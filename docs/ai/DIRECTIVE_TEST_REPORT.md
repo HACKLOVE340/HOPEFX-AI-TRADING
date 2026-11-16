@@ -3,8 +3,8 @@
 **Directive:** Master AI Intelligence, Neural Architecture, Market-Data Integrity & Full-Stack Engineering Remediation
 **Date:** 2026-11-16
 **Baseline tests:** 103 (commit `eea0968`)
-**Current tests:** 325
-**Result:** 325/325 PASSING
+**Current tests:** 352
+**Result:** 352/352 PASSING
 
 ---
 
@@ -21,22 +21,30 @@
 | Unit — Memory session | 0 | 15 | 15 | PASS |
 | Unit — Tool-calling | 0 | 20 | 20 | PASS |
 | Unit — Evaluation harness | 0 | 18 | 18 | PASS |
+| Unit — DeepEval judge | 0 | 13 | 13 | PASS |
 | Unit — Observability | 0 | 21 | 21 | PASS |
+| Unit — Langfuse observability | 0 | 14 | 14 | PASS |
 | Unit — Benchmark | 0 | 8 | 8 | PASS |
 | Unit — Red team | 0 | 23 | 23 | PASS |
 | Unit — Mixed source | 0 | 19 | 19 | PASS |
 | Unit — Frontend verify | 0 | 10 | 10 | PASS |
 | Unit — Governance gates | 0 | 14 | 14 | PASS |
 | Integration — Chat inference | 22 | 0 | 22 | PASS |
-| **Total** | **103** | **222** | **325** | **PASS** |
+| **Total** | **103** | **249** | **352** | **PASS** |
 
 ## 2. New Test Files (Second Batch — commit `49dd47d`)
 
 ### `tests/unit/test_evaluation_harness.py` (18 tests)
 Data-leakage detection, eval question set, evaluation engine, champion/challenger.
 
+### `tests/unit/test_deepeval_judge.py` (13 tests)
+DeepEval judge status, local judge model, relevancy/faithfulness/hallucination evaluation, report aggregation.
+
 ### `tests/unit/test_observability.py` (21 tests)
 Latency stats, error stats, token usage, tool call stats, AIMonitor, alerts, drift detection, timed_operation.
+
+### `tests/unit/test_langfuse_observability.py` (14 tests)
+Langfuse singleton, status, trace capture, error capture, JSON export, OTel integration.
 
 ### `tests/unit/test_benchmark.py` (8 tests)
 Benchmark result, latency benchmark, token throughput, concurrent benchmark, report.

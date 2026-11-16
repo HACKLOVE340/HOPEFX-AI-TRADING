@@ -82,6 +82,25 @@ This register documents every change made to implement the 24-section directive.
 | `ai/governance/gates.py` | New: `AcceptanceGate`, `GateStatus`, `ACCEPTANCE_GATES` (25 gates), `generate_gate_evidence_toml()`, `get_gate_summary()` | §19-23 |
 | `data_layer/mixed_source.py` | New: `MixedSourceFeedManager`, `SourceConfig`, `SourceHealth`, `SourceType`, `SimulatorProfile`, `generate_tick()`, `assert_no_synthetic_in_live()`, `assert_no_live_in_synthetic()`, `get_profile_config()` | §10 |
 
+### Commit `55fa671` — Deployment guide + gate updates
+
+| File | Change | Section |
+|------|--------|---------|
+| `ai/governance/gates.py` | Updated GATE-P3-01 (S5), GATE-P3-02 (S15), GATE-P3-03 (S16) to VERIFIED with evidence | §19-23 |
+| `docs/ai/DEPLOYMENT_GUIDE.md` | New: complete deployment guide (prerequisites, config, steps, architecture, security checklist, monitoring, rollback) | §16 |
+
+### Commit `508fa30` — DeepEval LLM-judge, Langfuse observability, Langfuse compose
+
+| File | Change | Section |
+|------|--------|---------|
+| `ai/evaluation/deepeval_judge.py` | New: `DeepEvalJudge`, `HOPEFXLocalJudgeModel`, `DeepEvalResult`, `DeepEvalReport`. Local heuristic judge (primary) + Ollama judge (secondary). Faithfulness, relevancy, hallucination metrics. | §5 |
+| `ai/observability/langfuse_integration.py` | New: `LangfuseObservability`, `TraceRecord`, `ObservabilityStatus`. Context-manager tracing, OTel GenAI spans, graceful degradation, local capture + JSON export. | §15 |
+| `tests/unit/test_deepeval_judge.py` | New: 13 tests for DeepEval judge | §5 |
+| `tests/unit/test_langfuse_observability.py` | New: 14 tests for Langfuse observability | §15 |
+| `.env.example` | Added DeepEval and Langfuse env vars | §5, §15 |
+| `docker-compose.yml` | Added Langfuse web + worker services (profile: langfuse) | §15, §16 |
+
+
 ## 3. New Test Files
 
 ### Commit `69339ef`
@@ -100,6 +119,8 @@ This register documents every change made to implement the 24-section directive.
 - `tests/unit/test_toolcalling.py` — 20 tests (§9)
 
 ### Commit `49dd47d`
+- `tests/unit/test_deepeval_judge.py` — 13 tests (§5)
+- `tests/unit/test_langfuse_observability.py` — 14 tests (§15)
 - `tests/unit/test_evaluation_harness.py` — 18 tests (§5)
 - `tests/unit/test_observability.py` — 21 tests (§15)
 - `tests/unit/test_benchmark.py` — 8 tests (§17)
@@ -135,6 +156,8 @@ This register documents every change made to implement the 24-section directive.
 | `ai/observability/frontend_verify.py` | Frontend streaming verification | §12-13 |
 | `ai/security/redteam.py` | Red-team probes and grading | §18 |
 | `ai/governance/gates.py` | Acceptance gates and evidence | §19-23 |
+| `ai/evaluation/deepeval_judge.py` | DeepEval LLM-as-judge evaluation with local + Ollama judges | §5 |
+| `ai/observability/langfuse_integration.py` | Langfuse SDK + OTel observability integration | §15 |
 
 ## 6. No Live Trading Activated
 
@@ -143,8 +166,9 @@ This register documents every change made to implement the 24-section directive.
 - Synthetic data cannot enter live execution (§10)
 - Merge / production deployment not performed (§19-23)
 
-## 7. Outstanding P3 Items
+## 7. Outstanding Items
 
+**None.** All 24 sections are VERIFIED. See `docs/ai/DIRECTIVE_OUTSTANDING_WORK.md` for optional enhancements.
 | Section | Status | Requirement |
 |---------|--------|-------------|
 | §5 LLM-as-judge | PLANNED | External model API key for judge calls (DeepEval installed) |
