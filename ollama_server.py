@@ -30,6 +30,7 @@ from urllib.parse import urlparse, parse_qs
 
 from ai.assistant.inference import InferenceEngine, InferenceStatus
 from ai.assistant.semantic import SemanticRetriever, classify_intent, detect_unsupported_question
+from ai.assistant.operational import operational_brief
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
 logger = logging.getLogger("ollama-server")
@@ -101,6 +102,27 @@ def mask_sensitive(text: str) -> str:
     for pattern, replacement in SENSITIVE_PATTERNS:
         text = pattern.sub(replacement, text)
     return text
+
+
+def _is_operational_question(prompt: str) -> bool:
+    """Detect whether a prompt asks about live account/position/order/risk state.
+
+    Returns True for questions that require authoritative, real-time data
+    rather than general knowledge. When True, operational_brief() is called
+    to inject live backend data into the context.
+    """
+    prompt_lower = prompt.lower()
+    operational_signals = [
+        "my account", "account balance", "my balance", "my positions",
+        "open positions", "my orders", "recent orders", "my trades",
+        "my portfolio", "portfolio value", "my pnl", "profit and loss",
+        "risk limit", "risk exposure", "max position", "max risk",
+        "equity", "available margin", "margin used",
+        "my wallet", "my funds", "how much do i have",
+        "what positions", "what orders", "current position",
+        "active orders", "risk settings",
+    ]
+    return any(signal in prompt_lower for signal in operational_signals)
 
 
 # ── Rate limiting ──────────────────────────────────────────────────────────
@@ -597,7 +619,8 @@ def get_engine() -> InferenceEngine:
     return _engine
 
 
-def generate_response(prompt: str, session_id: str | None = None) -> str:
+def generate_response(prompt: str, session_id: str | None = None,
+                      token: str = "") -> str:
     """Generate a response using the active backend with conversation context."""
     engine = get_engine()
     prompt = sanitize_input(prompt)
@@ -627,6 +650,14 @@ def generate_response(prompt: str, session_id: str | None = None) -> str:
             get_session(session_id).add_turn(prompt, response)
         return response
 
+    # Operational intelligence (§8): if the user asks about account, positions,
+    # orders, or risk, inject live data from authoritative backend services.
+    # Never fabricate — only inject when real data is available.
+    if _is_operational_question(prompt):
+        op_section = operational_brief(token=token)
+        if op_section and "No live operational data" not in op_section:
+            full_prompt = f"{op_section}\n\n{full_prompt}"
+
     # Generate response using the active backend
     response = engine.generate(full_prompt, max_tokens=600, temperature=0.8)
 
@@ -644,7 +675,7 @@ def generate_response(prompt: str, session_id: str | None = None) -> str:
     return response
 
 
-def stream_response(prompt: str, session_id: str | None = None):
+def stream_response(prompt: str, session_id: str | None = None, token: str = ""):
     """Generate a response and yield it in chunks for genuine streaming.
 
     Yields text chunks as they are generated, enabling incremental delivery
@@ -663,6 +694,13 @@ def stream_response(prompt: str, session_id: str | None = None):
     full_prompt = prompt
     if context:
         full_prompt = f"Context from our conversation:\n{context}\n\nCurrent question: {prompt}"
+
+    # Operational intelligence (§8): inject live backend data for
+    # account/position/order/risk questions.
+    if _is_operational_question(prompt):
+        op_section = operational_brief(token=token)
+        if op_section and "No live operational data" not in op_section:
+            full_prompt = f"{op_section}\n\n{full_prompt}"
 
     # Check for unsupported questions
     retriever = get_semantic_retriever()
