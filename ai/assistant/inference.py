@@ -290,3 +290,21 @@ def _lstm_version(path: str) -> str:
         return checkpoint.get("version", "1.0")
     except Exception:
         return "unknown"
+
+
+# ── Singleton accessor ─────────────────────────────────────────────────────
+
+_engine_singleton: InferenceEngine | None = None
+
+
+def get_inference_engine(model_name: str = "llama3") -> InferenceEngine:
+    """Get or create the singleton inference engine.
+
+    The engine is created on first call and starts up its available
+    backends. Subsequent calls return the same instance.
+    """
+    global _engine_singleton
+    if _engine_singleton is None:
+        _engine_singleton = InferenceEngine(model_name=model_name)
+        _engine_singleton.startup()
+    return _engine_singleton
