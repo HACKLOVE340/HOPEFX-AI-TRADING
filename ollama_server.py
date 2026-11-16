@@ -76,6 +76,8 @@ SENSITIVE_PATTERNS = [
     (re.compile(r'(?i)\b(?:token|api[_-]?key|secret)\b'), "[REDACTED]"),
     (re.compile(r'(?i)\b\d{16,}\b'), "[REDACTED_CARD]"),
     (re.compile(r'(?i)\b\d{3}[-]\d{2}[-]\d{4}\b'), "[REDACTED_SSN]"),
+    (re.compile(r'[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}'), "[REDACTED_EMAIL]"),
+    (re.compile(r'(?i)\b(?:\+?1[-. ])?\(?\d{3}\)?[-. ]\d{3}[-. ]\d{4}\b'), "[REDACTED_PHONE]"),
 ]
 
 # Prompt injection patterns — strip these from user input
@@ -500,39 +502,164 @@ def generate_deterministic(prompt: str) -> str:
 # ── Conversation context ─────────────────────────────────────────────────────
 
 class ConversationSession:
-    """Manages multi-turn conversation context for a single session."""
+    """Manages multi-turn conversation context for a single session.
 
-    def __init__(self, max_turns: int = MAX_HISTORY_TURNS):
+    Extended for directive §6: semantic retrieval of past conversation,
+    context-window management, sensitive-info masking in stored history,
+    and session metadata for cross-user isolation.
+    """
+
+    def __init__(self, max_turns: int = MAX_HISTORY_TURNS,
+                 max_context_chars: int = 4_000):
         self.max_turns = max_turns
+        self.max_context_chars = max_context_chars
         self._history: list[dict] = []
+        self._semantic_index: list[tuple[str, str, str]] = []  # (role, content, topic)
+        self.created_at: float = time.time()
+        self.last_access: float = time.time()
+        self.session_owner: str = ""
 
     def add_turn(self, user_message: str, response: str) -> None:
-        self._history.append({"role": "user", "content": user_message})
-        self._history.append({"role": "assistant", "content": response})
+        # Mask sensitive data before storing — §6: sensitive info not stored
+        safe_user = mask_sensitive(user_message)
+        safe_resp = mask_sensitive(response)
+
+        self._history.append({"role": "user", "content": safe_user})
+        self._history.append({"role": "assistant", "content": safe_resp})
+
+        # Build a semantic index entry for retrieval of past topics
+        retriever = get_semantic_retriever()
+        user_topic = self._classify_topic(user_message, retriever)
+        resp_topic = self._classify_topic(response, retriever)
+        self._semantic_index.append(("user", safe_user, user_topic))
+        self._semantic_index.append(("assistant", safe_resp, resp_topic))
+
+        # Trim history to max_turns
         if len(self._history) > self.max_turns * 2:
-            self._history = self._history[-(self.max_turns * 2):]
+            overflow = len(self._history) - self.max_turns * 2
+            self._history = self._history[overflow:]
+            self._semantic_index = self._semantic_index[overflow:]
+
+        self.last_access = time.time()
+
+    def _classify_topic(self, text: str, retriever: SemanticRetriever) -> str:
+        """Get the best-matching topic for a piece of text."""
+        try:
+            result = retriever.retrieve(text)
+            return result.best_topic or "general"
+        except Exception:
+            return "general"
 
     def get_context(self) -> str:
-        """Return a concise summary of recent conversation for context."""
+        """Return conversation context, prioritizing recent turns.
+
+        Uses the last 4 messages for immediate context, supplemented by
+        semantically relevant earlier turns if the budget allows.
+        """
         if not self._history:
             return ""
+
         lines = []
-        for turn in self._history[-4:]:  # Last 4 messages
+        # Always include the last 4 messages (immediate context)
+        for turn in self._history[-4:]:
             role = "User" if turn["role"] == "user" else "Assistant"
             lines.append(f"{role}: {turn['content'][:100]}")
+
+        current_len = sum(len(l) for l in lines)
+
+        # If budget allows, add semantically relevant earlier turns
+        if current_len < self.max_context_chars:
+            budget = self.max_context_chars - current_len
+            earlier = self._history[:-4]
+            retriever = get_semantic_retriever()
+            # Try to find earlier turns relevant to the most recent user message
+            if earlier and self._semantic_index:
+                # Pick the last user message as the query
+                last_user = ""
+                for i in range(len(self._history) - 1, -1, -1):
+                    if self._history[i]["role"] == "user":
+                        last_user = self._history[i]["content"]
+                        break
+                if last_user:
+                    result = retriever.retrieve(last_user)
+                    if result.best_topic and result.scores:
+                        # Find earlier turns matching that topic
+                        for idx, (role, content, topic) in enumerate(self._semantic_index):
+                            if topic == result.best_topic and idx < len(earlier):
+                                r = "User" if role == "user" else "Assistant"
+                                entry = f"{r}: {content[:100]}"
+                                if current_len + len(entry) > budget:
+                                    break
+                                lines.append(entry)
+                                current_len += len(entry)
+
         return "\n".join(lines)
+
+    def retrieve_relevant(self, query: str, limit: int = 3) -> list[dict]:
+        """Semantically retrieve past conversation turns relevant to a query.
+
+        Uses TF-IDF cosine similarity on stored content rather than exact
+        topic matching, so a query about "stop-loss orders" finds a prior
+        turn about stop-losses even if the topic label differs.
+        """
+        if not self._semantic_index:
+            return []
+        retriever = get_semantic_retriever()
+        result = retriever.retrieve(query)
+        if not result.best_topic and not result.scores:
+            return []
+
+        # Score each indexed turn by semantic similarity to the query
+        scored = []
+        qv = retriever.vectorizer.transform(query)
+        for role, content, _topic in self._semantic_index:
+            sv = retriever.vectorizer.transform(content)
+            best = retriever.vectorizer.cosine_similarity(qv, sv)
+            q_tokens = set(qv.keys())
+            c_tokens = set(sv.keys())
+            kw = len(q_tokens & c_tokens) / max(len(q_tokens), 1)
+            combined = best * 0.7 + kw * 0.3
+            if combined > 0:
+                scored.append((combined, role, content))
+
+        scored.sort(key=lambda x: x[0], reverse=True)
+        return [{"role": r, "content": c} for _, r, c in scored[:limit]]
+
+    def get_history(self) -> list[dict]:
+        """Return the full (masked) conversation history."""
+        return list(self._history)
 
     def clear(self) -> None:
         self._history = []
+        self._semantic_index = []
+        self.last_access = time.time()
+
+    def set_owner(self, owner: str) -> None:
+        """Set the session owner for cross-user isolation."""
+        self.session_owner = owner
+
+    def is_owned_by(self, owner: str) -> bool:
+        """Check if this session belongs to the given owner."""
+        return self.session_owner == owner
+
+    def age_seconds(self) -> float:
+        """Return the session's age in seconds since last access."""
+        return time.time() - self.last_access
 
 
 _conversation_sessions: dict[str, ConversationSession] = {}
 
 
-def get_session(session_id: str) -> ConversationSession:
-    """Get or create a conversation session."""
+def get_session(session_id: str, owner: str = "") -> ConversationSession:
+    """Get or create a conversation session.
+
+    Sessions are isolated by session_id. The optional `owner` parameter
+    binds a session to a user for cross-user isolation checks.
+    """
     if session_id not in _conversation_sessions:
         _conversation_sessions[session_id] = ConversationSession()
+    if owner:
+        _conversation_sessions[session_id].set_owner(owner)
     return _conversation_sessions[session_id]
 
 
