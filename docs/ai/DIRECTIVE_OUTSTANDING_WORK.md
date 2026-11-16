@@ -36,8 +36,8 @@ code rather than promised in a document:
 | No training run | Needs a GPU that this environment does not have | Pipeline complete and gated; `model_training` capability recorded unavailable |
 | No automatic capability grant | A system that grants itself capabilities is one that escalates | `CapabilityEvolution.mark_built` lands at PROTOTYPED; ESTABLISHED needs reliability ≥ 0.8 and approval |
 | No remediation auto-applied | Blue-team proposes; applying is a change to the live system | Remediation lifecycle refuses `apply` without `approve` |
-| No drift verdict without a reference | An absent measurement is not a clean one | `ml/drift_detector.py` reports `reference_insufficient` under 100 samples |
-| No calibration score without resolved predictions | A confidence with nothing scored behind it is not calibrated | `api/ai_core.py` reports `unmeasured` |
+| No drift verdict without a reference | An absent measurement is not a clean one | All 6 monitored models now carry a measured held-out reference (697–757 samples, from `ml/train_with_macro.py`, `train_advanced.py`, `train_lstm_signal.py`, `build_hybrid_reference.py`, `build_rl_reference.py`). A model with no live window still reports `warming_up`, never `stable`; `models_with_reference` is reported separately from `models_measured` so "waiting for a verdict" is not shown as "missing data". See `docs/ai/DATA_AND_MODELS.md` |
+| No calibration score without resolved predictions | A confidence with nothing scored behind it is not calibrated | Two distinct quantities, reported separately. **Agent** calibration (`api/ai_core.py`) is still `unmeasured` — no agent has resolved a stated prediction yet, which remains an honest absence. **Model** calibration is now measured: ECE 0.0509 / score 0.9491 on 751 held-out predictions (`ml/saved_models/calibration_report.json`), surfaced as `model_calibration` |
 | No GPU metrics without a driver | `NVMLError_LibraryNotFound` is an absence, not zero | `ai/telemetry/host.py` distinguishes missing pynvml from no GPU |
 
 ### Remaining Optional Enhancements (not required by the directive)
