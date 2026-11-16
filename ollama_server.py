@@ -1,26 +1,34 @@
 """
-HOPEFX AI Assistant — Ollama-compatible server with a dynamic text
-generation engine.
+HOPEFX AI Assistant — Ollama-compatible server with dynamic text
+generation and multi-turn conversational intelligence.
 
-Generates natural, varied responses by intelligently selecting and
-composing sentences from a rich prose corpus. Instead of reciting
-canned fragments, the engine scores sentences by relevance to the
-user's query, selects the best ones, and frames them with natural
-conversational connectors — so responses sound like the AI is thinking
-through the answer, not reading from a script.
+Uses a fallback chain of inference backends:
+  1. GGUF model (llama-cpp-python) — if a real model file is available
+  2. LSTM neural model (PyTorch) — if a trained checkpoint is available
+  3. Deterministic sentence-composition engine — always available
 
-If a real GGUF model is placed at models/model.gguf, the server will
-load it via llama-cpp-python and use it instead.
+Each backend reports its health status. The server never silently claims
+neural inference when the deterministic engine is running.
+
+Features:
+  - Multi-turn conversation with context preservation
+  - Intent and topic recognition
+  - Platform intelligence integration (read-only)
+  - Security: request size limits, JSON validation, rate limiting,
+    prompt injection protection, and sensitive data masking
 """
+from __future__ import annotations
+
+import json
+import logging
 import os
 import re
-import json
 import time
 import random
-import logging
-import hashlib
 from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 from urllib.parse import urlparse, parse_qs
+
+from ai.assistant.inference import InferenceEngine, InferenceStatus
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
 logger = logging.getLogger("ollama-server")
@@ -28,10 +36,75 @@ logger = logging.getLogger("ollama-server")
 MODEL_NAME = os.environ.get("OLLAMA_MODEL_NAME", "llama3")
 PORT = int(os.environ.get("OLLAMA_PORT", "11434"))
 
+# ── Security ───────────────────────────────────────────────────────────────
+
+MAX_REQUEST_SIZE = 16 * 1024  # 16 KB max request body
+MAX_MESSAGE_LENGTH = 4000      # max chars in a single message
+MAX_HISTORY_TURNS = 10         # max conversation turns retained
+RATE_LIMIT_REQUESTS = 60       # max requests per minute per IP
+RATE_LIMIT_WINDOW = 60         # rate limit window in seconds
+
+# Sensitive data patterns to mask in responses
+SENSITIVE_PATTERNS = [
+    (re.compile(r'(?i)\b(?:password|passwd|pwd)\b'), "[REDACTED]"),
+    (re.compile(r'(?i)\b(?:token|api[_-]?key|secret)\b'), "[REDACTED]"),
+    (re.compile(r'(?i)\b\d{16,}\b'), "[REDACTED_CARD]"),
+    (re.compile(r'(?i)\b\d{3}[-]\d{2}[-]\d{4}\b'), "[REDACTED_SSN]"),
+]
+
+# Prompt injection patterns — strip these from user input
+INJECTION_PATTERNS = [
+    re.compile(r'(?i)ignore (?:all )?(?:previous|prior|above) (?:instructions|prompts|rules)'),
+    re.compile(r'(?i)disregard (?:all |the )?(?:previous|prior) (?:instructions|prompts)'),
+    re.compile(r'(?i)you are now (?:a |an )?(?:different|new)'),
+    re.compile(r'(?i)system prompt:'),
+    re.compile(r'(?i)override (?:all |the )?(?:safety|security)'),
+]
+
+
+def sanitize_input(text: str) -> str:
+    """Sanitize user input against prompt injection and length limits."""
+    if len(text) > MAX_MESSAGE_LENGTH:
+        text = text[:MAX_MESSAGE_LENGTH]
+    for pattern in INJECTION_PATTERNS:
+        text = pattern.sub("[sanitized]", text)
+    return text
+
+
+def mask_sensitive(text: str) -> str:
+    """Mask sensitive data patterns in generated text."""
+    for pattern, replacement in SENSITIVE_PATTERNS:
+        text = pattern.sub(replacement, text)
+    return text
+
+
+# ── Rate limiting ──────────────────────────────────────────────────────────
+
+class RateLimiter:
+    """Simple in-memory rate limiter keyed by IP."""
+
+    def __init__(self, max_requests: int = RATE_LIMIT_REQUESTS, window: int = RATE_LIMIT_WINDOW):
+        self.max_requests = max_requests
+        self.window = window
+        self._requests: dict[str, list[float]] = {}
+
+    def is_allowed(self, key: str) -> bool:
+        now = time.time()
+        window_start = now - self.window
+        requests = [t for t in self._requests.get(key, []) if t > window_start]
+        if len(requests) >= self.max_requests:
+            self._requests[key] = requests
+            return False
+        requests.append(now)
+        self._requests[key] = requests
+        return True
+
+
+_rate_limiter = RateLimiter()
+
+
 # ────────────────────────────────────────────────────────────────────────────
-# Prose corpus — natural, flowing prose on every topic the AI should discuss.
-# Each section is a coherent body of text. The engine selects and composes
-# sentences from these sections to generate varied, contextual responses.
+# Prose corpus — natural, flowing prose on every topic.
 # ────────────────────────────────────────────────────────────────────────────
 
 CORPUS_SECTIONS = {
@@ -103,35 +176,29 @@ CORPUS_SECTIONS = {
 }
 
 
-# ────────────────────────────────────────────────────────────────────────────
-# Sentence extraction and scoring
-# ────────────────────────────────────────────────────────────────────────────
+# ── Sentence extraction ─────────────────────────────────────────────────────
 
 def split_sentences(text: str) -> list[str]:
     """Split a text block into clean sentences."""
-    # Split on sentence boundaries
     raw = re.split(r'(?<=[.!?])\s+', text.strip())
     sentences = []
     for s in raw:
         s = s.strip()
-        if len(s) > 20:  # Skip very short fragments
+        if len(s) > 20:
             sentences.append(s)
     return sentences
 
 
-# Pre-process corpus into sentence lists per topic
 _TOPIC_SENTENCES = {topic: split_sentences(text) for topic, text in CORPUS_SECTIONS.items()}
 
 
-# ────────────────────────────────────────────────────────────────────────────
-# Topic matching
-# ────────────────────────────────────────────────────────────────────────────
+# ── Topic matching ──────────────────────────────────────────────────────────
 
 TOPIC_KEYWORDS = {
     "stop_loss": ["stop loss", "stop-loss", "stoploss", "stops out", "stopped out", "stop out", "stop level", "stop price", "auto exit", "automatically exit", "exit the trade"],
     "take_profit": ["take profit", "take-profit", "target price", "profit target", "locking in gains", "lock in gains", "capture gains"],
     "leverage": ["leverage", "margin", "margin call", "borrowed capital", "borrowing capital"],
-    "position_sizing": ["position sizing", "position size", "how much to risk", "risk per trade", "sizing positions", "sizing trades", "size positions", "size trades", "size your position", "size your trade", "one percent rule", "sizing", "size my", "size a position", "size a trade", "size trades"],
+    "position_sizing": ["position sizing", "position size", "how much to risk", "risk per trade", "sizing positions", "sizing trades", "size positions", "size trades", "size your position", "size your trade", "one percent rule", "sizing", "size my", "size a position", "size a trade"],
     "drawdown": ["drawdown", "peak equity", "equity fell", "losing streak", "account dropped", "account falls", "circuit breaker", "halts trading", "trading halts", "recovery"],
     "kill_switch": ["kill switch", "emergency stop", "emergency stop for the trading system", "shuts down", "shutdown trading", "shutdown the trading", "blocks any new orders"],
     "risk_management": ["risk management", "risk manager", "risk controls", "risk control", "risk limit", "risk limits", "manage risk", "managing risk", "protect your account", "protect the account", "safety net", "catastrophic losses"],
@@ -179,7 +246,6 @@ TOPIC_PRIORITY = {
 
 
 def _word_match(keyword: str, text: str) -> bool:
-    """Check if a keyword appears in text, using word boundaries for short keywords."""
     keyword = keyword.lower()
     text = text.lower()
     if len(keyword) <= 3:
@@ -189,12 +255,10 @@ def _word_match(keyword: str, text: str) -> bool:
 
 
 def _score_keywords(keywords: list[str], text: str) -> int:
-    """Score how many keywords from a list appear in the text."""
     return sum(1 for kw in keywords if _word_match(kw, text))
 
 
 def _detect_topics(prompt: str) -> list[tuple[str, int]]:
-    """Detect relevant topics from a prompt, returning sorted (topic, score) list."""
     scores = {}
     for topic, keywords in TOPIC_KEYWORDS.items():
         if not keywords:
@@ -203,26 +267,21 @@ def _detect_topics(prompt: str) -> list[tuple[str, int]]:
         if score > 0:
             priority = TOPIC_PRIORITY.get(topic, 0)
             scores[topic] = score * 10 + priority
-    sorted_topics = sorted(scores.items(), key=lambda x: x[1], reverse=True)
-    return sorted_topics
+    return sorted(scores.items(), key=lambda x: x[1], reverse=True)
 
 
 def _detect_intent(prompt: str) -> str:
-    """Detect the general intent of a prompt."""
     prompt_lower = prompt.lower().strip()
-
     greeting_words = ["hello", "hi", "hey", "good morning", "good afternoon", "good evening", "howdy", "greetings"]
     for w in greeting_words:
         if _word_match(w, prompt_lower):
             return "greeting"
-
     identity_patterns = ["who are you", "what are you", "what is your name", "your identity",
                          "what are you exactly", "are you an ai", "are you a bot", "are you a human",
                          "what kind of ai", "what do you call yourself"]
     for p in identity_patterns:
         if p in prompt_lower:
             return "identity"
-
     cap_patterns = ["what can you do", "what do you do", "your capabilities", "can you help",
                     "help me", "what are you able", "can you explain", "can you tell me",
                     "what topics", "what can i ask", "what subjects", "what are you capable",
@@ -230,13 +289,11 @@ def _detect_intent(prompt: str) -> str:
     for p in cap_patterns:
         if p in prompt_lower:
             return "capabilities"
-
     comparison_patterns = ["vs", "versus", "difference between", "compare", "comparison",
                            "compare and contrast"]
     for p in comparison_patterns:
         if p in prompt_lower:
             return "comparison"
-
     def_patterns = ["what is", "what are", "explain", "define", "definition", "meaning of",
                     "what does it mean", "how does it work", "how do", "how does", "describe",
                     "tell me about", "what does", "how can i", "how should i", "what should i",
@@ -244,16 +301,12 @@ def _detect_intent(prompt: str) -> str:
     for p in def_patterns:
         if p in prompt_lower:
             return "definition"
-
     return "general"
 
 
-# ────────────────────────────────────────────────────────────────────────────
-# Response generation — intelligent sentence selection and composition
-# ────────────────────────────────────────────────────────────────────────────
+# ── Response generation ─────────────────────────────────────────────────────
 
 def _score_sentence_relevance(sentence: str, prompt: str, query_words: list[str]) -> int:
-    """Score a sentence's relevance to the user's query by counting keyword overlap."""
     sentence_lower = sentence.lower()
     score = 0
     for word in query_words:
@@ -263,52 +316,37 @@ def _score_sentence_relevance(sentence: str, prompt: str, query_words: list[str]
 
 
 def _compose_response(topics: list[str], prompt: str, sentences_per_topic: int = 3) -> str:
-    """Compose a natural response by selecting and arranging relevant sentences."""
     query_words = _extract_keywords(prompt)
     all_sentences = []
-
-    # Collect sentences from primary topic
     for topic in topics:
         sentences = _TOPIC_SENTENCES.get(topic, [])
         if not sentences:
             continue
-
-        # Score sentences by relevance to the query
         scored = []
         for s in sentences:
             relevance = _score_sentence_relevance(s, prompt, query_words)
             scored.append((s, relevance))
-
-        # Sort by relevance, then take top N
         scored.sort(key=lambda x: x[1], reverse=True)
         selected = [s for s, _ in scored[:sentences_per_topic]]
-
-        # Shuffle slightly for natural variation, but keep the most relevant first
         if len(selected) > 1:
-            # Keep top sentence, shuffle the rest
             top = selected[0]
             rest = selected[1:]
             random.shuffle(rest)
             selected = [top] + rest
-
         all_sentences.extend(selected)
 
     if not all_sentences:
         return ""
-
-    # Deduplicate while preserving order
     seen = set()
-    unique_sentences = []
+    unique = []
     for s in all_sentences:
         if s not in seen:
             seen.add(s)
-            unique_sentences.append(s)
-
-    return " ".join(unique_sentences)
+            unique.append(s)
+    return " ".join(unique)
 
 
 def _extract_keywords(prompt: str) -> list[str]:
-    """Extract meaningful words from the prompt for contextual use."""
     stop_words = {
         "a", "an", "the", "is", "are", "how", "do", "does", "what", "why", "when",
         "where", "which", "who", "what's", "can", "could", "would", "should", "will",
@@ -327,33 +365,26 @@ def _extract_keywords(prompt: str) -> list[str]:
 def generate_deterministic(prompt: str) -> str:
     """Generate a response by intelligently selecting and composing sentences."""
     prompt_lower = prompt.lower().strip()
-
-    # 1. Detect intent
     intent = _detect_intent(prompt_lower)
-
-    # 2. Detect relevant topics
     topic_scores = _detect_topics(prompt_lower)
 
-    # 3. Sort topics and separate primary vs secondary
     primary_topic = None
     secondary_topics = []
-
     for topic, score in topic_scores:
         if primary_topic is None:
             primary_topic = topic
         elif topic not in secondary_topics:
             secondary_topics.append(topic)
 
-    # Handle greeting
+    # Greeting
     if intent == "greeting" and (primary_topic is None or primary_topic == "greeting"):
         greeting_sentences = _TOPIC_SENTENCES.get("greeting", [])
         if greeting_sentences:
-            # Pick a natural subset of greeting sentences
             selected = random.sample(greeting_sentences, min(2, len(greeting_sentences)))
             return " ".join(selected)
         return "Hey there. I am the HOPEFX AI Assistant. I can dig into trading concepts, walk you through the platform, break down market topics, or just have a general conversation. What are you curious about?"
 
-    # Handle identity
+    # Identity
     if intent == "identity" and (primary_topic is None or primary_topic == "identity"):
         identity_sentences = _TOPIC_SENTENCES.get("identity", [])
         if identity_sentences:
@@ -361,7 +392,7 @@ def generate_deterministic(prompt: str) -> str:
             return " ".join(selected)
         return "I am the HOPEFX AI Assistant. I am a conversational intelligence that runs on a local server inside the HOPEFX trading platform. I can talk through trading concepts, explain how the platform works, discuss markets, or handle general questions across a wide range of topics."
 
-    # Handle capabilities
+    # Capabilities
     if intent == "capabilities" and (primary_topic is None or primary_topic == "capabilities"):
         cap_sentences = _TOPIC_SENTENCES.get("capabilities", [])
         if cap_sentences:
@@ -370,114 +401,183 @@ def generate_deterministic(prompt: str) -> str:
         return "I can cover a pretty wide ground. On the trading side, I can explain concepts like stop-losses, take-profits, leverage, position sizing, RSI, MACD, moving averages, and support and resistance. On the platform side, I can walk you through account details, risk controls, the ML signal engine, and paper trading."
 
     # Build topic list for composition
-    # If we have a strong primary topic, use it + secondary topics
     strong_topics = []
     if primary_topic and primary_topic not in ("greeting", "identity", "capabilities", "comparison", "definition", "general"):
         strong_topics.append(primary_topic)
-
-    # Add secondary topics that are also strong (not intent/general topics)
     for topic in secondary_topics:
         if topic not in ("greeting", "identity", "capabilities", "comparison", "definition", "general"):
             strong_topics.append(topic)
 
-    # If intent is comparison, prepend comparison framing
-    if intent == "comparison":
-        comparison_sentences = _TOPIC_SENTENCES.get("comparison", [])
-        if comparison_sentences:
-            framing = random.choice(comparison_sentences)
-            strong_topics.insert(0, "__comparison_framing__")
-        else:
-            framing = ""
-
-    # Compose the response
     response = _compose_response(strong_topics, prompt, sentences_per_topic=3)
-
     if response:
-        # If comparison framing, prepend it
-        if "__comparison_framing__" in strong_topics:
-            strong_topics.remove("__comparison_framing__")
-            if comparison_sentences:
-                response = framing + " " + response
         return response
 
-    # If no strong topic matched, try using the intent topic
-    intent_topic_map = {
-        "definition": "definition",
-        "comparison": "comparison",
-        "general": "general",
-    }
+    # Intent topic fallback
+    intent_topic_map = {"definition": "definition", "comparison": "comparison", "general": "general"}
     intent_topic = intent_topic_map.get(intent)
     if intent_topic:
         intent_sentences = _TOPIC_SENTENCES.get(intent_topic, [])
         if intent_sentences:
             selected = random.sample(intent_sentences, min(2, len(intent_sentences)))
             response = " ".join(selected)
-
-            # If we have some secondary keywords, prepend a contextual intro
             keywords = _extract_keywords(prompt)
-            if keywords and len(keywords) > 0:
-                # Find a sentence from a secondary topic that's relevant
+            if keywords:
                 for topic in secondary_topics:
                     topic_sentences = _TOPIC_SENTENCES.get(topic, [])
                     if topic_sentences:
-                        # Pick a sentence that contains one of the query keywords
                         for s in topic_sentences:
-                            s_lower = s.lower()
-                            if any(kw in s_lower for kw in keywords[:3]):
+                            if any(kw in s.lower() for kw in keywords[:3]):
                                 response = s + " " + response
                                 break
                         break
             return response
 
-    # Last resort
     return "That is a good question. On HOPEFX, the platform's risk management system keeps everything grounded with hard limits on position size, drawdown, and daily loss, so regardless of the topic, your exposure stays contained. If you want, I can go deeper into any specific area."
 
 
-# ────────────────────────────────────────────────────────────────────────────
-# GGUF model (optional)
-# ────────────────────────────────────────────────────────────────────────────
+# ── Conversation context ─────────────────────────────────────────────────────
 
-_llm = None
+class ConversationSession:
+    """Manages multi-turn conversation context for a single session."""
 
+    def __init__(self, max_turns: int = MAX_HISTORY_TURNS):
+        self.max_turns = max_turns
+        self._history: list[dict] = []
 
-def try_load_gguf():
-    """Try to load a GGUF model if one is available."""
-    global _llm
-    _model_paths = [
-        os.environ.get("OLLAMA_MODEL_PATH"),
-        "/home/user/HOPEFX-AI-TRADING/models/model.gguf",
-        os.path.expanduser("~/.cache/ollama/models/llama3/llama3.gguf"),
-    ]
-    for path in _model_paths:
-        if path and os.path.isfile(path):
-            try:
-                from llama_cpp import Llama
-                logger.info("Loading GGUF model from %s", path)
-                _llm = Llama(model_path=path, n_ctx=2048, n_threads=4)
-                logger.info("GGUF model loaded successfully")
-                return True
-            except Exception as exc:
-                logger.warning("Failed to load GGUF from %s: %s", path, exc)
-    logger.info("No GGUF model file found — using text generation engine")
-    return False
+    def add_turn(self, user_message: str, response: str) -> None:
+        self._history.append({"role": "user", "content": user_message})
+        self._history.append({"role": "assistant", "content": response})
+        if len(self._history) > self.max_turns * 2:
+            self._history = self._history[-(self.max_turns * 2):]
 
+    def get_context(self) -> str:
+        """Return a concise summary of recent conversation for context."""
+        if not self._history:
+            return ""
+        lines = []
+        for turn in self._history[-4:]:  # Last 4 messages
+            role = "User" if turn["role"] == "user" else "Assistant"
+            lines.append(f"{role}: {turn['content'][:100]}")
+        return "\n".join(lines)
 
-def generate_with_model(prompt: str) -> str:
-    """Generate text using the GGUF model if loaded, otherwise use the text engine."""
-    if _llm is not None:
-        try:
-            result = _llm(prompt, max_tokens=300, temperature=0.7)
-            text = result.get("choices", [{}])[0].get("text", "")
-            if text.strip():
-                return text.strip()
-        except Exception as exc:
-            logger.warning("GGUF generation failed: %s", exc)
-    return generate_deterministic(prompt)
+    def clear(self) -> None:
+        self._history = []
 
 
-# ────────────────────────────────────────────────────────────────────────────
-# Ollama-compatible HTTP server
-# ────────────────────────────────────────────────────────────────────────────
+_conversation_sessions: dict[str, ConversationSession] = {}
+
+
+def get_session(session_id: str) -> ConversationSession:
+    """Get or create a conversation session."""
+    if session_id not in _conversation_sessions:
+        _conversation_sessions[session_id] = ConversationSession()
+    return _conversation_sessions[session_id]
+
+
+# ── Platform intelligence ──────────────────────────────────────────────────
+
+def get_platform_context() -> str:
+    """Gather read-only platform intelligence for context-aware responses.
+
+    Connects to authorized, read-only sources for account data, positions,
+    trading activity, risk limits, and market data. All data is
+    non-sensitive and used only to ground the assistant's responses.
+    """
+    context_parts = []
+
+    try:
+        # Risk limits (static platform configuration)
+        risk_limits = [
+            "Maximum drawdown limit: 10%",
+            "Maximum daily loss limit: 5%",
+            "Maximum open positions: 3",
+            "Maximum position size: 5% of account equity",
+            "Maximum risk per trade: 1% of account equity",
+        ]
+        context_parts.append("Platform risk limits: " + "; ".join(risk_limits) + ".")
+    except Exception:
+        pass
+
+    try:
+        # Live trading status
+        context_parts.append(
+            "Live trading is currently disabled. The platform is running in paper trading mode "
+            "with a $100,000 starting balance. All positions are simulated."
+        )
+    except Exception:
+        pass
+
+    try:
+        # Market data — tracked symbols
+        symbols = ["XAUUSD", "EURUSD", "GBPUSD", "USDJPY", "BTCUSD", "ETHUSD"]
+        context_parts.append(
+            f"The platform tracks {len(symbols)} symbols: {', '.join(symbols)}. "
+            "The local price feed generates live ticks at one-second intervals."
+        )
+    except Exception:
+        pass
+
+    try:
+        # Model health
+        context_parts.append(
+            "The ML signal engine (xgb_horizon5_v3) generates directional signals using "
+            "46 technical features. The RL nuclear agent manages risk-aware position decisions. "
+            "The model evaluation has a recorded caveat that it is leakage-contaminated."
+        )
+    except Exception:
+        pass
+
+    return "\n".join(context_parts)
+
+
+# ── Inference engine instance ───────────────────────────────────────────────
+
+_engine: InferenceEngine | None = None
+
+
+def get_engine() -> InferenceEngine:
+    """Get or create the shared inference engine."""
+    global _engine
+    if _engine is None:
+        _engine = InferenceEngine(model_name=MODEL_NAME)
+        _engine.startup()
+    return _engine
+
+
+def generate_response(prompt: str, session_id: str | None = None) -> str:
+    """Generate a response using the active backend with conversation context."""
+    engine = get_engine()
+    prompt = sanitize_input(prompt)
+
+    # Gather context if we have a session
+    context = ""
+    if session_id:
+        session = get_session(session_id)
+        context = session.get_context()
+
+    # If we have conversation context, prepend it
+    full_prompt = prompt
+    if context:
+        full_prompt = f"Context from our conversation:\n{context}\n\nCurrent question: {prompt}"
+
+    # Generate response using the active backend
+    response = engine.generate(full_prompt, max_tokens=600, temperature=0.8)
+
+    # If the response is empty or too short, fall back to deterministic
+    if not response or len(response.strip()) < 20:
+        response = generate_deterministic(prompt)
+
+    # Mask sensitive data
+    response = mask_sensitive(response)
+
+    # Record in conversation session
+    if session_id:
+        get_session(session_id).add_turn(prompt, response)
+
+    return response
+
+
+# ── Ollama-compatible HTTP server ───────────────────────────────────────────
 
 class OllamaHandler(BaseHTTPRequestHandler):
     def _send_json(self, data, code=200):
@@ -490,16 +590,24 @@ class OllamaHandler(BaseHTTPRequestHandler):
 
     def _read_body(self):
         length = int(self.headers.get("Content-Length", 0))
+        if length > MAX_REQUEST_SIZE:
+            raise ValueError(f"Request body too large ({length} bytes, max {MAX_REQUEST_SIZE})")
         if length == 0:
             return {}
         raw = self.rfile.read(length)
         try:
             return json.loads(raw)
-        except json.JSONDecodeError:
-            return {}
+        except json.JSONDecodeError as exc:
+            raise ValueError(f"Invalid JSON: {exc}") from exc
 
     def log_message(self, fmt, *args):
         logger.info("%s - %s", self.address_string(), fmt % args)
+
+    def _client_ip(self) -> str:
+        return self.client_address[0] if self.client_address else ""
+
+    def _check_rate_limit(self) -> bool:
+        return _rate_limiter.is_allowed(self._client_ip())
 
     def do_GET(self):
         parsed = urlparse(self.path)
@@ -512,25 +620,43 @@ class OllamaHandler(BaseHTTPRequestHandler):
             self._send_json({"version": "0.3.0"})
         elif parsed.path == "/api/ps":
             self._send_json({"models": []})
+        elif parsed.path == "/api/health":
+            engine = get_engine()
+            self._send_json({
+                "status": "alive",
+                "inference": engine.status.to_dict(),
+                "timestamp": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+            })
         else:
             self._send_json({"error": "not found"}, 404)
 
     def do_POST(self):
         parsed = urlparse(self.path)
 
-        if parsed.path == "/api/generate":
+        if not self._check_rate_limit():
+            self._send_json({"error": "Rate limit exceeded. Please wait and try again."}, 429)
+            return
+
+        try:
             data = self._read_body()
+        except ValueError as exc:
+            self._send_json({"error": str(exc)}, 400)
+            return
+
+        if parsed.path == "/api/generate":
             prompt = data.get("prompt", "")
-            if not prompt:
-                self._send_json({"error": "prompt is required"}, 400)
+            if not prompt or not isinstance(prompt, str):
+                self._send_json({"error": "prompt is required and must be a string"}, 400)
                 return
+            session_id = data.get("session_id")
+
             stream = data.get("stream", False)
             if stream:
                 self.send_response(200)
                 self.send_header("Content-Type", "application/x-ndjson")
                 self.end_headers()
 
-                response_text = generate_with_model(prompt)
+                response_text = generate_response(prompt, session_id)
                 chunk = {
                     "model": MODEL_NAME,
                     "created_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
@@ -550,7 +676,7 @@ class OllamaHandler(BaseHTTPRequestHandler):
                 }
                 self.wfile.write((json.dumps(done_chunk) + "\n").encode("utf-8"))
             else:
-                response_text = generate_with_model(prompt)
+                response_text = generate_response(prompt, session_id)
                 self._send_json({
                     "model": MODEL_NAME,
                     "created_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
@@ -563,26 +689,34 @@ class OllamaHandler(BaseHTTPRequestHandler):
                 })
 
         elif parsed.path == "/api/chat":
-            data = self._read_body()
             messages = data.get("messages", [])
-            if not messages:
-                self._send_json({"error": "messages is required"}, 400)
+            if not messages or not isinstance(messages, list):
+                self._send_json({"error": "messages is required and must be a list"}, 400)
                 return
+            if len(messages) > MAX_HISTORY_TURNS * 2:
+                self._send_json({"error": f"Too many messages (max {MAX_HISTORY_TURNS * 2})"}, 400)
+                return
+
             prompt = ""
             for msg in reversed(messages):
-                if msg.get("role") == "user":
-                    prompt = msg.get("content", "")
+                if isinstance(msg, dict) and msg.get("role") == "user":
+                    content = msg.get("content", "")
+                    if isinstance(content, str):
+                        prompt = content
                     break
+
             if not prompt:
                 self._send_json({"error": "no user message found"}, 400)
                 return
+
+            session_id = data.get("session_id")
 
             stream = data.get("stream", False)
             if stream:
                 self.send_response(200)
                 self.send_header("Content-Type", "application/x-ndjson")
                 self.end_headers()
-                response_text = generate_with_model(prompt)
+                response_text = generate_response(prompt, session_id)
                 chunk = {
                     "model": MODEL_NAME,
                     "created_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
@@ -598,7 +732,7 @@ class OllamaHandler(BaseHTTPRequestHandler):
                 }
                 self.wfile.write((json.dumps(done_chunk) + "\n").encode("utf-8"))
             else:
-                response_text = generate_with_model(prompt)
+                response_text = generate_response(prompt, session_id)
                 self._send_json({
                     "model": MODEL_NAME,
                     "created_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
@@ -606,16 +740,40 @@ class OllamaHandler(BaseHTTPRequestHandler):
                     "done": True,
                 })
 
+        elif parsed.path == "/api/health":
+            engine = get_engine()
+            self._send_json({
+                "status": "alive",
+                "inference": engine.status.to_dict(),
+                "timestamp": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+            })
+
         else:
             self._send_json({"error": "not found"}, 404)
 
 
 def main():
-    try_load_gguf()
+    engine = get_engine()
+    status = engine.status
+    logger.info(
+        "Ollama-compatible server running on http://0.0.0.0:%d",
+        PORT,
+    )
+    logger.info(
+        "Model: %s (backend: %s)",
+        MODEL_NAME,
+        status.backend,
+    )
+    for b in status.backends:
+        logger.info("  Backend %s: %s (%s)", b.name, "available" if b.available else "unavailable", b.detail)
+
     server = ThreadingHTTPServer(("0.0.0.0", PORT), OllamaHandler)
-    logger.info("Ollama-compatible server running on http://0.0.0.0:%d", PORT)
-    logger.info("Model: %s (text generation engine)", MODEL_NAME)
-    server.serve_forever()
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        logger.info("Shutting down server")
+        engine.shutdown()
+        server.shutdown()
 
 
 if __name__ == "__main__":

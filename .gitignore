@@ -378,3 +378,4 @@ audit-2026-10/browser/*.jpg
 # Neural LM generated artifacts
 .neural_lm_corpus.txt
 .neural_lm_model.pt
+.neural_lm_provenance.json

@@ -1,21 +1,36 @@
 """
 Neural text generation model for the HOPEFX AI Assistant.
 
-Builds and trains a character-level LSTM language model on a rich corpus
-of trading, finance, and general knowledge text. The model learns word
-transition patterns from the corpus and generates natural, varied text
-by predicting the next character at each step — genuinely generating
-responses rather than matching keywords to canned strings.
+Character-level LSTM language model trained on a rich corpus of trading,
+finance, and general knowledge text. The model learns character transition
+patterns and generates text by predicting the next character at each step.
 
-The trained model is saved to a file and loaded by ollama_server.py for
-chat responses.
+Features:
+  - Deterministic seed support for reproducible training
+  - Train / validation / test dataset splits
+  - Training and validation loss tracking
+  - Overfitting detection (val loss worse than train loss by a threshold)
+  - Generation quality and repetition testing
+  - Versioned model artifacts with provenance metadata
+  - Safe checkpoint loading with compatibility checks
+
+Usage:
+    python3 neural_text_model.py train --epochs 30 --seed 42
+    python3 neural_text_model.py test
+    python3 neural_text_model.py generate "A stop-loss is"
 """
+from __future__ import annotations
+
+import argparse
+import json
 import os
-import sys
-import time
 import random
 import re
+import time
 import logging
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any
 
 import torch
 import torch.nn as nn
@@ -23,15 +38,71 @@ import torch.nn as nn
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
 logger = logging.getLogger("neural-lm")
 
-MODEL_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), ".neural_lm_model.pt")
-CORPUS_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), ".neural_lm_corpus.txt")
+BASE_DIR = Path(__file__).resolve().parent
+MODEL_PATH = BASE_DIR / ".neural_lm_model.pt"
+CORPUS_PATH = BASE_DIR / ".neural_lm_corpus.txt"
+PROVENANCE_PATH = BASE_DIR / ".neural_lm_provenance.json"
+
+MODEL_VERSION = "1.0.0"
 
 
-# ── Corpus ──────────────────────────────────────────────────────────────────
-# Rich natural-prose corpus covering trading, finance, crypto, forex,
-# gold, risk management, the HOPEFX platform, and general topics.
+# ── Training configuration ────────────────────────────────────────────────
 
-CORPUS = """A stop-loss is essentially your insurance policy on a trade. It is an order that automatically closes your position if the market moves against you to a predetermined price, which caps how much you can lose on that single trade. The way it works is straightforward. If you enter a long position on gold at one thousand seven hundred dollars and set your stop-loss at one thousand six hundred eighty dollars, the platform will automatically exit the trade if price drops to that level. Your maximum loss on that trade is locked in at that point. One thing that is important to understand is that stop-losses are not guarantees in fast moving markets. If price gaps through your stop level, you might get filled at a worse price than expected. That is the gap risk that comes with volatile conditions. On HOPEFX specifically, stop-losses are baked into the risk management system. The platform enforces a maximum of one percent risk per trade, meaning your position size is automatically calculated so that hitting your stop costs you no more than one percent of your account equity. This means you never have to worry about a single trade wiping out a large portion of your account. The stop-loss is the single most important risk management tool in trading, because it is the only mechanism that prevents a small loss from becoming a large one.
+@dataclass
+class TrainingConfig:
+    """Configuration for model training."""
+    epochs: int = 30
+    seq_len: int = 120
+    batch_size: int = 64
+    batches_per_epoch: int = 200
+    embed_dim: int = 128
+    hidden_dim: int = 256
+    num_layers: int = 2
+    dropout: float = 0.3
+    lr: float = 0.002
+    grad_clip: float = 5.0
+    seed: int = 42
+    val_split: float = 0.15
+    test_split: float = 0.10
+    overfit_threshold: float = 0.3  # val loss > train_loss * (1 + threshold)
+    version: str = MODEL_VERSION
+
+    def to_dict(self) -> dict[str, Any]:
+        return {k: v for k, v in self.__dict__.items()}
+
+    @classmethod
+    def from_dict(cls, d: dict) -> "TrainingConfig":
+        return cls(**{k: v for k, v in d.items() if k in cls.__dataclass_fields__})
+
+
+# ── Model definition ───────────────────────────────────────────────────────
+
+class LanguageModel(nn.Module):
+    """Character-level LSTM language model."""
+
+    def __init__(self, vocab_size: int, embed_dim: int = 128, hidden_dim: int = 256,
+                 num_layers: int = 2, dropout: float = 0.3):
+        super().__init__()
+        self.embedding = nn.Embedding(vocab_size, embed_dim)
+        self.lstm = nn.LSTM(
+            embed_dim, hidden_dim, num_layers=num_layers,
+            dropout=dropout if num_layers > 1 else 0,
+            batch_first=True,
+        )
+        self.fc = nn.Linear(hidden_dim, vocab_size)
+        self.dropout = nn.Dropout(dropout)
+
+    def forward(self, x, hidden=None):
+        x = self.embedding(x)
+        x, hidden = self.lstm(x, hidden)
+        x = self.dropout(x)
+        x = self.fc(x)
+        return x, hidden
+
+
+# ── Corpus ────────────────────────────────────────────────────────────────
+
+CORPUS = """A stop-loss is essentially your insurance policy on a trade. It is an order that automatically closes your position if the market moves against you to a predetermined price, which caps how much you can lose on that single trade. If you enter a long position on gold at one thousand seven hundred dollars and set your stop-loss at one thousand six hundred eighty dollars, the platform will automatically exit the trade if price drops to that level. Your maximum loss on that trade is locked in at that point. One thing that is important to understand is that stop-losses are not guarantees in fast moving markets. If price gaps through your stop level, you might get filled at a worse price than expected. That is the gap risk that comes with volatile conditions. On HOPEFX specifically, stop-losses are baked into the risk management system. The platform enforces a maximum of one percent risk per trade, meaning your position size is automatically calculated so that hitting your stop costs you no more than one percent of your account equity. This means you never have to worry about a single trade wiping out a large portion of your account. The stop-loss is the single most important risk management tool in trading, because it is the only mechanism that prevents a small loss from becoming a large one.
 
 A take-profit order is the mirror image of a stop-loss. It is the order that closes your trade when the market moves in your favor to a target price, locking in your gains automatically. For example, if you buy at one thousand seven hundred dollars and set a take-profit at one thousand seven hundred fifty dollars, the position closes itself when price reaches that level. You do not have to sit there watching the chart hoping to exit at the right moment. The key concept here is the risk-reward ratio. You are comparing the distance to your stop-loss, which is your risk, against the distance to your take-profit, which is your reward. A two-to-one ratio means you are risking one dollar to make two dollars, which means you only need to be right about a third of the time to break even. On HOPEFX, the risk manager enforces position limits alongside take-profit targets. With a maximum of three open positions and five percent position size, your take-profit placement needs to fit within the overall risk budget the platform has set up for you. The take-profit ensures that you capture gains when they are available, rather than giving them back by holding too long.
 
@@ -93,45 +164,47 @@ I can cover a pretty wide ground. On the trading side, I can explain concepts li
 """
 
 
-# ── Model definition ─────────────────────────────────────────────────────────
-
-class LanguageModel(nn.Module):
-    """Character-level LSTM language model."""
-
-    def __init__(self, vocab_size: int, embed_dim: int = 128, hidden_dim: int = 256,
-                 num_layers: int = 2, dropout: float = 0.3):
-        super().__init__()
-        self.embedding = nn.Embedding(vocab_size, embed_dim)
-        self.lstm = nn.LSTM(
-            embed_dim, hidden_dim, num_layers=num_layers,
-            dropout=dropout if num_layers > 1 else 0,
-            batch_first=True,
-        )
-        self.fc = nn.Linear(hidden_dim, vocab_size)
-        self.dropout = nn.Dropout(dropout)
-
-    def forward(self, x, hidden=None):
-        x = self.embedding(x)
-        x, hidden = self.lstm(x, hidden)
-        x = self.dropout(x)
-        x = self.fc(x)
-        return x, hidden
-
-
-# ── Training ────────────────────────────────────────────────────────────────
-
 def build_corpus() -> str:
     """Normalize and write the corpus to a file."""
     text = CORPUS.strip()
-    # Normalize whitespace
     text = re.sub(r'\s+', ' ', text)
     with open(CORPUS_PATH, 'w') as f:
         f.write(text)
     return text
 
 
-def train_model(epochs: int = 30, seq_len: int = 120, batch_size: int = 64):
-    """Train the language model on the corpus."""
+# ── Training ────────────────────────────────────────────────────────────────
+
+def set_seed(seed: int) -> None:
+    """Set all random seeds for reproducibility."""
+    random.seed(seed)
+    torch.manual_seed(seed)
+    if torch.cuda.is_available():
+        torch.cuda.manual_seed_all(seed)
+
+
+def split_dataset(data: torch.Tensor, val_split: float, test_split: float, seed: int):
+    """Split data into train, validation, and test segments."""
+    n = len(data)
+    n_test = max(int(n * test_split), 100)
+    n_val = max(int(n * val_split), 100)
+    n_train = n - n_val - n_test
+
+    # Use a fixed offset based on seed for deterministic split
+    offset = seed % 100
+    train_data = data[offset:offset + n_train]
+    val_data = data[offset + n_train:offset + n_train + n_val]
+    test_data = data[offset + n_train + n_val:offset + n_train + n_val + n_test]
+
+    return train_data, val_data, test_data
+
+
+def train_model(config: TrainingConfig | None = None):
+    """Train the language model with reproducible configuration."""
+    if config is None:
+        config = TrainingConfig()
+
+    set_seed(config.seed)
     text = build_corpus()
     logger.info("Corpus size: %d characters", len(text))
 
@@ -143,29 +216,39 @@ def train_model(epochs: int = 30, seq_len: int = 120, batch_size: int = 64):
     logger.info("Vocabulary size: %d", vocab_size)
 
     device = torch.device("cpu")
-    model = LanguageModel(vocab_size, embed_dim=128, hidden_dim=256, num_layers=2)
+    model = LanguageModel(
+        vocab_size,
+        embed_dim=config.embed_dim,
+        hidden_dim=config.hidden_dim,
+        num_layers=config.num_layers,
+        dropout=config.dropout,
+    )
     model.to(device)
-    model.train()
 
-    # Convert text to tensor of indices
-    data = torch.tensor([char_to_idx[c] for c in text], dtype=torch.long)
-    logger.info("Data tensor shape: %s", data.shape)
+    # Convert text to tensor
+    full_data = torch.tensor([char_to_idx[c] for c in text], dtype=torch.long)
+    train_data, val_data, test_data = split_dataset(
+        full_data, config.val_split, config.test_split, config.seed
+    )
+    logger.info("Split: train=%d, val=%d, test=%d", len(train_data), len(val_data), len(test_data))
 
-    optimizer = torch.optim.Adam(model.parameters(), lr=0.002)
+    optimizer = torch.optim.Adam(model.parameters(), lr=config.lr)
     criterion = nn.CrossEntropyLoss()
 
-    total_chars = len(data)
+    total_chars = len(train_data)
     t0 = time.time()
+    train_losses: list[float] = []
+    val_losses: list[float] = []
 
-    for epoch in range(epochs):
+    for epoch in range(config.epochs):
+        model.train()
         total_loss = 0.0
         num_batches = 0
-        # Shuffle by generating random start indices
-        for _ in range(min(200, total_chars // (seq_len * 2))):
-            start = random.randint(0, total_chars - seq_len - 2)
-            batch_data = data[start:start + seq_len + 1]
 
-            # Create input (all but last char) and target (all but first char)
+        for _ in range(config.batches_per_epoch):
+            start = random.randint(0, max(total_chars - config.seq_len - 2, 0))
+            batch_data = train_data[start:start + config.seq_len + 1]
+
             inputs = batch_data[:-1].unsqueeze(0)
             targets = batch_data[1:].unsqueeze(0)
 
@@ -173,28 +256,105 @@ def train_model(epochs: int = 30, seq_len: int = 120, batch_size: int = 64):
             outputs, _ = model(inputs)
             loss = criterion(outputs.reshape(-1, vocab_size), targets.reshape(-1))
             loss.backward()
-            torch.nn.utils.clip_grad_norm_(model.parameters(), 5.0)
+            torch.nn.utils.clip_grad_norm_(model.parameters(), config.grad_clip)
             optimizer.step()
 
             total_loss += loss.item()
             num_batches += 1
 
-        avg_loss = total_loss / max(num_batches, 1)
-        elapsed = time.time() - t0
-        logger.info("Epoch %d/%d — Loss: %.4f — Time: %.1fs", epoch + 1, epochs, avg_loss, elapsed)
+        train_loss = total_loss / max(num_batches, 1)
+        train_losses.append(train_loss)
 
-    # Save the model
-    torch.save({
+        # Validation loss
+        model.eval()
+        val_loss = 0.0
+        val_batches = 0
+        with torch.no_grad():
+            for _ in range(min(50, max(len(val_data) // (config.seq_len * 2), 1))):
+                start = random.randint(0, max(len(val_data) - config.seq_len - 2, 0))
+                batch_data = val_data[start:start + config.seq_len + 1]
+                inputs = batch_data[:-1].unsqueeze(0)
+                targets = batch_data[1:].unsqueeze(0)
+                outputs, _ = model(inputs)
+                v_loss = criterion(outputs.reshape(-1, vocab_size), targets.reshape(-1))
+                val_loss += v_loss.item()
+                val_batches += 1
+        val_loss = val_loss / max(val_batches, 1)
+        val_losses.append(val_loss)
+
+        elapsed = time.time() - t0
+        logger.info(
+            "Epoch %d/%d — Train Loss: %.4f — Val Loss: %.4f — Time: %.1fs",
+            epoch + 1, config.epochs, train_loss, val_loss, elapsed
+        )
+
+    # Overfitting detection
+    final_train = train_losses[-1] if train_losses else 0
+    final_val = val_losses[-1] if val_losses else 0
+    overfitting_detected = final_val > final_train * (1 + config.overfit_threshold)
+    if overfitting_detected:
+        logger.warning(
+            "Overfitting detected: val_loss (%.4f) exceeds train_loss (%.4f) by more than %.0f%%",
+            final_val, final_train, config.overfit_threshold * 100
+        )
+    else:
+        logger.info("No overfitting detected (val_loss %.4f, train_loss %.4f)", final_val, final_train)
+
+    # Test loss
+    model.eval()
+    test_loss = 0.0
+    test_batches = 0
+    with torch.no_grad():
+        for _ in range(min(50, max(len(test_data) // (config.seq_len * 2), 1))):
+            start = random.randint(0, max(len(test_data) - config.seq_len - 2, 0))
+            batch_data = test_data[start:start + config.seq_len + 1]
+            inputs = batch_data[:-1].unsqueeze(0)
+            targets = batch_data[1:].unsqueeze(0)
+            outputs, _ = model(inputs)
+            t_loss = criterion(outputs.reshape(-1, vocab_size), targets.reshape(-1))
+            test_loss += t_loss.item()
+            test_batches += 1
+    test_loss = test_loss / max(test_batches, 1)
+    logger.info("Final test loss: %.4f", test_loss)
+
+    # Save model with provenance
+    checkpoint = {
         "model_state": model.state_dict(),
         "char_to_idx": char_to_idx,
         "idx_to_char": {str(k): v for k, v in idx_to_char.items()},
         "vocab_size": vocab_size,
-        "embed_dim": 128,
-        "hidden_dim": 256,
-        "num_layers": 2,
-    }, MODEL_PATH)
-    logger.info("Model saved to %s", MODEL_PATH)
-    return model, char_to_idx, idx_to_char
+        "embed_dim": config.embed_dim,
+        "hidden_dim": config.hidden_dim,
+        "num_layers": config.num_layers,
+        "dropout": config.dropout,
+        "version": config.version,
+        "training_config": config.to_dict(),
+        "metrics": {
+            "final_train_loss": final_train,
+            "final_val_loss": final_val,
+            "final_test_loss": test_loss,
+            "overfitting_detected": overfitting_detected,
+            "train_losses": train_losses,
+            "val_losses": val_losses,
+        },
+        "provenance": {
+            "corpus_size": len(text),
+            "vocab_size": vocab_size,
+            "seed": config.seed,
+            "trained_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+            "torch_version": torch.__version__,
+            "model_version": config.version,
+        },
+    }
+    torch.save(checkpoint, MODEL_PATH)
+    logger.info("Model saved to %s (version %s)", MODEL_PATH, config.version)
+
+    # Save provenance
+    with open(PROVENANCE_PATH, 'w') as f:
+        json.dump(checkpoint["provenance"], f, indent=2)
+    logger.info("Provenance saved to %s", PROVENANCE_PATH)
+
+    return model, char_to_idx, idx_to_char, checkpoint
 
 
 # ── Generation ──────────────────────────────────────────────────────────────
@@ -202,34 +362,49 @@ def train_model(epochs: int = 30, seq_len: int = 120, batch_size: int = 64):
 class TextGenerator:
     """Loads a trained model and generates text from a prompt."""
 
-    def __init__(self, model_path: str = MODEL_PATH):
+    def __init__(self, model_path: str | os.PathLike = MODEL_PATH):
         self.model = None
-        self.char_to_idx = {}
-        self.idx_to_char = {}
+        self.char_to_idx: dict[str, int] = {}
+        self.idx_to_char: dict[int, str] = {}
         self.vocab_size = 0
+        self.version = "unknown"
+        self.metrics: dict[str, Any] = {}
         self._load(model_path)
 
-    def _load(self, model_path: str):
-        if not os.path.exists(model_path):
+    def _load(self, model_path: str | os.PathLike):
+        model_path = str(model_path)
+        if not os.path.isfile(model_path):
             logger.warning("Model file not found at %s", model_path)
             return
         try:
             checkpoint = torch.load(model_path, map_location="cpu", weights_only=False)
+
+            # Compatibility check
+            if "model_state" not in checkpoint:
+                raise ValueError("Checkpoint missing 'model_state' — incompatible format")
+
             self.char_to_idx = checkpoint["char_to_idx"]
             self.idx_to_char = {int(k): v for k, v in checkpoint["idx_to_char"].items()}
             self.vocab_size = checkpoint["vocab_size"]
+            self.version = checkpoint.get("version", "unknown")
+            self.metrics = checkpoint.get("metrics", {})
 
             self.model = LanguageModel(
                 self.vocab_size,
                 embed_dim=checkpoint.get("embed_dim", 128),
                 hidden_dim=checkpoint.get("hidden_dim", 256),
                 num_layers=checkpoint.get("num_layers", 2),
+                dropout=checkpoint.get("dropout", 0.3),
             )
             self.model.load_state_dict(checkpoint["model_state"])
             self.model.eval()
-            logger.info("Loaded neural language model: %d chars in vocab", self.vocab_size)
+            logger.info(
+                "Loaded neural language model v%s: %d chars in vocab",
+                self.version, self.vocab_size
+            )
         except Exception as exc:
             logger.error("Failed to load model: %s", exc)
+            self.model = None
 
     @property
     def available(self) -> bool:
@@ -243,21 +418,16 @@ class TextGenerator:
         device = torch.device("cpu")
         model = self.model
 
-        # Encode prompt
         prompt_ids = [self.char_to_idx.get(c, 0) for c in prompt]
         if len(prompt_ids) < 2:
             prompt_ids = [0, 0]
 
-        # Use the last 120 chars of the prompt as context
         context = prompt_ids[-120:]
-        input_tensor = torch.tensor(context, dtype=torch.long).unsqueeze(0)
-
         generated = list(context)
         hidden = None
 
         with torch.no_grad():
             for _ in range(max_length):
-                # Only process full sequence on first step, then just last char
                 if len(generated) <= len(context):
                     inputs = torch.tensor(generated, dtype=torch.long).unsqueeze(0)
                 else:
@@ -265,10 +435,8 @@ class TextGenerator:
                     inputs = last_char
 
                 outputs, hidden = model(inputs, hidden)
-                # Get probabilities for the last character
                 probs = torch.softmax(outputs[0, -1], dim=0)
 
-                # Sample from the distribution
                 if temperature < 1.0:
                     probs = probs ** (1.0 / temperature)
                     probs = probs / probs.sum()
@@ -276,29 +444,104 @@ class TextGenerator:
                 next_idx = torch.multinomial(probs, 1).item()
                 generated.append(next_idx)
 
-                # Stop at sentence boundaries
                 if len(generated) > len(context) + 10:
                     char = self.idx_to_char.get(next_idx, '')
                     if char in '.!?':
-                        # Check if we have enough text
-                        text_so_far = ''.join(self.idx_to_char.get(i, '') for i in generated[len(context):])
+                        text_so_far = ''.join(
+                            self.idx_to_char.get(i, '') for i in generated[len(context):]
+                        )
                         if len(text_so_far.strip()) > 100:
                             break
 
-        # Convert generated indices to text (skip the prompt context)
-        new_text = ''.join(self.idx_to_char.get(i, '') for i in generated[len(context):])
+        new_text = ''.join(
+            self.idx_to_char.get(i, '') for i in generated[len(context):]
+        )
         return new_text.strip()
+
+    def test_quality(self, prompts: list[str] | None = None, repetition_threshold: float = 0.5) -> dict[str, Any]:
+        """Test generation quality and detect repetition."""
+        if self.model is None:
+            return {"available": False, "error": "Model not loaded"}
+
+        if prompts is None:
+            prompts = ["A stop-loss is", "Leverage means", "Gold is"]
+
+        results = []
+        for prompt in prompts:
+            text = self.generate(prompt, max_length=400, temperature=0.8)
+            # Repetition detection: check if any sentence repeats
+            sentences = [s.strip() for s in re.split(r'(?<=[.!?])\s+', text) if len(s.strip()) > 10]
+            repeat_count = 0
+            for i, s in enumerate(sentences):
+                if s in sentences[i+1:]:
+                    repeat_count += 1
+            repetition_rate = repeat_count / max(len(sentences), 1)
+            results.append({
+                "prompt": prompt,
+                "response": text[:300],
+                "length": len(text),
+                "sentences": len(sentences),
+                "repetition_rate": repetition_rate,
+                "has_repetition": repetition_rate > repetition_threshold,
+            })
+
+        avg_repetition = sum(r["repetition_rate"] for r in results) / len(results)
+        return {
+            "available": True,
+            "version": self.version,
+            "results": results,
+            "avg_repetition_rate": avg_repetition,
+            "quality_acceptable": avg_repetition < repetition_threshold,
+        }
+
+
+# ── CLI ─────────────────────────────────────────────────────────────────────
+
+def main():
+    parser = argparse.ArgumentParser(description="Neural text model for HOPEFX AI Assistant")
+    sub = parser.add_subparsers(dest="command")
+
+    train_p = sub.add_parser("train", help="Train the model")
+    train_p.add_argument("--epochs", type=int, default=30)
+    train_p.add_argument("--seed", type=int, default=42)
+    train_p.add_argument("--seq-len", type=int, default=120)
+    train_p.add_argument("--batch-size", type=int, default=64)
+    train_p.add_argument("--lr", type=float, default=0.002)
+
+    test_p = sub.add_parser("test", help="Test generation quality")
+    test_p.add_argument("--model", type=str, default=str(MODEL_PATH))
+
+    gen_p = sub.add_parser("generate", help="Generate text from a prompt")
+    gen_p.add_argument("prompt", type=str)
+    gen_p.add_argument("--model", type=str, default=str(MODEL_PATH))
+
+    args = parser.parse_args()
+
+    if args.command == "train":
+        config = TrainingConfig(
+            epochs=args.epochs,
+            seed=args.seed,
+            seq_len=args.seq_len,
+            batch_size=args.batch_size,
+            lr=args.lr,
+        )
+        train_model(config)
+    elif args.command == "test":
+        gen = TextGenerator(args.model)
+        if gen.available:
+            result = gen.test_quality()
+            print(json.dumps(result, indent=2))
+        else:
+            print(json.dumps({"available": False, "error": "Model not loaded"}))
+    elif args.command == "generate":
+        gen = TextGenerator(args.model)
+        if gen.available:
+            print(gen.generate(args.prompt, max_length=500))
+        else:
+            print("Model not loaded. Run: python3 neural_text_model.py train", file=__import__('sys').stderr)
+    else:
+        parser.print_help()
 
 
 if __name__ == "__main__":
-    if len(sys.argv) > 1 and sys.argv[1] == "train":
-        train_model()
-    else:
-        # Test generation
-        gen = TextGenerator()
-        if gen.available:
-            for prompt in ["A stop-loss is", "Leverage in trading means", "Gold is"]:
-                print(f"\n--- Prompt: {prompt} ---")
-                print(gen.generate(prompt, max_length=400))
-        else:
-            print("Model not trained yet. Run: python3 neural_text_model.py train")
+    main()
