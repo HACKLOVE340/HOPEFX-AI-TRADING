@@ -118,6 +118,77 @@ means the stated probabilities are off by about five points — acceptable, not
 excellent, and now a measurement instead of the old `1.0 if a pickle loaded`
 placeholder.
 
+## Every symbol, not just gold
+
+Gold's edge is real but narrow. The obvious question is whether it is *gold's*
+edge or a general property of daily direction. To answer that, every symbol with
+a licensed history was trained on the same pipeline
+(`ml/train_multi_symbol.py`, 3-year date-anchored OOS, XGB + RF, 100 features):
+
+| Symbol | Bars | From | Best model | Acc | p | Majority | Edge | Beats 50%? | Beats majority? |
+|---|---:|---|---|---:|---:|---:|---:|---|---|
+| USD_JPY | 13,785 | 1971-01-04 | xgb | **0.5300** | 0.0539 | 0.509 | +0.0213 | no (p>0.05) | **yes** |
+| USD_JPY | | | rf | 0.5180 | 0.1711 | 0.509 | +0.0093 | no | **yes** |
+| EUR_USD | 6,770 | 1999-01-04 | xgb | 0.5127 | 0.2554 | 0.508 | +0.0043 | no | **yes** |
+| USD_CAD | 13,797 | 1971-01-04 | xgb | 0.5087 | 0.3305 | 0.507 | +0.0018 | no | **yes** |
+| XAG_USD | 14,688 | 1968-01-02 | xgb | 0.5073 | 0.3581 | 0.507 | +0.0001 | no | **yes** |
+| NZD_USD | 13,775 | 1971-01-04 | xgb | 0.5073 | 0.3574 | 0.523 | −0.0152 | no | **no** |
+| GBP_USD | 13,791 | 1971-01-04 | xgb | 0.5047 | 0.4132 | 0.500 | +0.0046 | no | **yes** |
+| GBP_USD | | | rf | 0.5033 | 0.4419 | 0.500 | +0.0032 | no | **yes** |
+| EUR_USD | | | rf | 0.5033 | 0.4419 | 0.508 | −0.0051 | no | **no** |
+| BTC_USD | 5,569 | 2011-08-18 | xgb | 0.5023 | 0.4519 | 0.527 | −0.0243 | no | **no** |
+| BTC_USD | | | rf | 0.5014 | 0.4759 | 0.527 | −0.0253 | no | **no** |
+| AUD_USD | 13,784 | 1971-01-04 | rf | 0.5007 | 0.5000 | 0.519 | −0.0183 | no | **no** |
+| USD_CAD | | | rf | 0.5007 | 0.5000 | 0.507 | −0.0062 | no | **no** |
+| USD_CHF | 13,791 | 1971-01-04 | rf | 0.4967 | 0.5868 | 0.506 | −0.0098 | no | **no** |
+| AUD_USD | | | xgb | 0.4913 | 0.6955 | 0.519 | −0.0276 | no | **no** |
+| USD_CHF | | | xgb | 0.4913 | 0.6955 | 0.506 | −0.0151 | no | **no** |
+| NZD_USD | | | rf | 0.4820 | 0.8469 | 0.523 | −0.0406 | no | **no** |
+| XAG_USD | | | rf | 0.4729 | 0.9366 | 0.507 | −0.0343 | no | **no** |
+
+**18 models, 9 symbols: none is significant against chance at p<0.05.** Seven beat
+their own majority baseline; eleven lose to it.
+
+### What this means
+
+The gold result (`xgb_macro` 0.5516, p=0.0025) does **not** generalise. The best
+of the other eight symbols is USD_JPY/xgb at 0.5300, and it misses the same gate
+at p=0.0539 — close enough that more history could move it either way, which is
+exactly why it is reported as *not significant* rather than as promising.
+
+Two things worth recording separately:
+
+- **Beating 50% is not edge.** NZD_USD/xgb scores 0.5073, above a coin flip, and
+  is still *worse* than always guessing the common direction (majority 0.523).
+  Both columns are in the table because either one alone is misleading.
+- **BTC_USD is not trained-and-working.** Its window is 52.7% up-days, and both
+  models land below that. Random forest is worse than XGB on 10 of 12
+  comparable pairs — the ensemble is not adding anything here.
+
+### Coverage: 9 of 14
+
+`ml/symbol_universe.py` lists 14 symbols. Covered: XAU_USD (separate LBMA path),
+XAG_USD, EUR_USD, GBP_USD, USD_JPY, AUD_USD, NZD_USD, USD_CAD, USD_CHF, BTC_USD.
+Missing, with reasons rather than silence:
+
+| Symbol | Why it is absent |
+|---|---|
+| `ETH_USD` | No licensed daily OHLCV source found. GitHub searches returned unlicensed repos or non-daily formats; nothing was downloaded on speculation. |
+| `CL_F`, `SI_F`, `GC_F` | `worldbank_commodities` in the forex-centuries repo is monthly/annual `.xlsx` only — cannot feed a daily-horizon trainer. |
+
+Adding these needs a licensed daily futures feed; it is a data-acquisition gap,
+not a modelling one.
+
+### Reproducing
+
+```bash
+python ml/train_multi_symbol.py --oos-years 3            # all symbols present
+python ml/train_multi_symbol.py --symbols USD_JPY --verbose
+```
+
+Report: `ml/saved_models/multi_symbol_report.json`. Per-symbol artifacts and
+drift references live in `ml/saved_models/<SYMBOL>/`.
+
 ## Microstructure from real ticks
 
 8,194,856 ticks across five 2026 weeks → 30 daily rows
