@@ -1,0 +1,258 @@
+"""Durable risk authorisation must reach the core execution path.
+
+**The gap.** This repository has two risk-enforcement implementations:
+
+* `risk/enforcement.py` — the *gate*: kill switch, trading pause, risk-manager
+  availability. It answers "may this process trade at all?"
+* `finance/risk_enforcement.py` — the *durable decision service*: it evaluates
+  policy, persists a decision record with a `decision_id` and an
+  `approval_token`, applies a TTL, and exposes `verify_approval()` so a caller
+  can re-check the decision immediately before submission.
+
+`ExecutionEngine` calls the first (`risk.pre_trade_gate.PreTradeGate`) and never
+the second. So the durable contract — a decision that can be named, re-verified
+and shown to match *this* order — is not what authorises an order. A
+route-level test asserting "gateway imports enforcement" does not close that:
+it proves a different module enforces something, not that the core engine's
+orders passed a verifiable decision.
+
+**What these tests pin.** An `ExecutionRequest` must be able to carry the
+decision that authorised it, and the engine must refuse an order whose decision
+is absent, expired, or issued for a different account/symbol/side/quantity. The
+absence case is the important one: it is what an unwired engine looks like.
+
+Kept deliberately narrow — this asserts the *contract* and the *refusal*, not
+that a real broker round-trip happened. Proving the round trip needs the paper
+broker and belongs to the end-to-end stage.
+"""
+
+from __future__ import annotations
+
+import inspect
+from datetime import UTC, datetime, timedelta
+
+import pytest
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# The contract: a request must be able to carry its authorisation
+# ─────────────────────────────────────────────────────────────────────────────
+
+
+def test_execution_request_can_carry_the_decision_that_authorised_it():
+    """Without a field for it, the durable decision cannot reach the broker."""
+    from execution.engine import ExecutionRequest
+
+    fields = set(inspect.signature(ExecutionRequest).parameters) | set(
+        getattr(ExecutionRequest, "__dataclass_fields__", {})
+    )
+
+    assert "decision_id" in fields, (
+        "ExecutionRequest has no decision_id, so an order cannot name the risk "
+        "decision that approved it and nothing downstream can re-verify it"
+    )
+
+
+def test_request_exposes_the_approval_token_for_verification():
+    from execution.engine import ExecutionRequest
+
+    fields = set(getattr(ExecutionRequest, "__dataclass_fields__", {}))
+    assert "approval_token" in fields
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# The refusal: an unapproved order must not proceed
+# ─────────────────────────────────────────────────────────────────────────────
+
+
+def _request(**over):
+    from execution.engine import ExecutionRequest
+
+    base = dict(symbol="XAU_USD", side="BUY", quantity=1.0)
+    base.update(over)
+    try:
+        return ExecutionRequest(**base)
+    except TypeError as exc:  # pragma: no cover - reported as the failure
+        pytest.fail(f"ExecutionRequest does not accept {sorted(over)}: {exc}")
+
+
+def test_an_order_with_no_decision_id_has_no_authorisation():
+    """The absence case — this is what an unwired engine produces."""
+    req = _request()
+
+    assert not getattr(req, "decision_id", None), (
+        "a request built with no decision must carry no decision; "
+        "if this fails the field was given a default that invents one"
+    )
+
+
+def test_a_decision_records_what_it_approved():
+    """Binding matters, and the record is where it has to live.
+
+    A decision table with `decision_id` and `account_id` proves *someone* said
+    yes to *an account*. It does not prove the yes was for **this** symbol, this
+    side and this size. Without those, an approval issued for a 0.1 lot BUY of
+    XAU_USD authorises a 10 lot SELL of EUR_USD for the rest of its TTL — the
+    token proves a decision happened, not what it approved.
+
+    Verified against the real model rather than an assumed one: `RiskDecision`
+    in `database/models.py` records `account_id` and `order_id` but carries no
+    symbol, side or quantity.
+    """
+    from database.models import RiskDecision
+
+    columns = set(RiskDecision.__table__.columns.keys())
+
+    assert "decision_id" in columns and "account_id" in columns
+    missing = [c for c in ("symbol", "side", "quantity") if c not in columns]
+    assert not missing, (
+        f"a risk decision cannot name the {missing} it approved, so the approval "
+        "token cannot be bound to the order it authorised"
+    )
+
+
+def test_verification_returns_false_for_an_unknown_decision():
+    """Fail-closed on the query too: an unknown id is not a valid one."""
+    from finance.risk_decision import RiskDecisionService
+
+    service = RiskDecisionService()
+    # An id that was never issued must never verify.
+    assert service.is_decision_valid("00000000-0000-0000-0000-000000000000") is False
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# The enforcement: a bad decision must not survive the gate
+# ─────────────────────────────────────────────────────────────────────────────
+
+
+def _engine():
+    from execution.engine import ExecutionEngine
+
+    engine = ExecutionEngine.__new__(ExecutionEngine)  # no broker, no threads
+    return engine
+
+
+def _blocked_result(engine, request):
+    """Run only the authorisation check and report what it returned."""
+    return engine._require_durable_authorisation(request, 0.0)
+
+
+def test_enforcement_is_off_unless_explicitly_enabled(monkeypatch):
+    """Existing deployments must not start blocking on an unset variable."""
+    monkeypatch.delenv("EXECUTION_REQUIRE_RISK_DECISION", raising=False)
+    assert _blocked_result(_engine(), _request()) is None
+
+
+def test_a_missing_decision_blocks_when_enforcement_is_on(monkeypatch):
+    """The absence case — the one an unwired engine produces."""
+    monkeypatch.setenv("EXECUTION_REQUIRE_RISK_DECISION", "1")
+    report = _blocked_result(_engine(), _request())
+
+    assert report is not None, "an order with no decision reached the broker path"
+    assert "RISK_DECISION" in (report.message or "")
+
+
+def test_an_unknown_decision_blocks(monkeypatch):
+    monkeypatch.setenv("EXECUTION_REQUIRE_RISK_DECISION", "1")
+    report = _blocked_result(_engine(), _request(decision_id="never-issued"))
+
+    assert report is not None and "unknown decision" in (report.message or "")
+
+
+@pytest.mark.parametrize(
+    "record,label",
+    [
+        ({"decision": "rejected", "symbol": "XAU_USD", "side": "BUY", "quantity": 1.0}, "rejected"),
+        ({"decision": "approved", "symbol": "EUR_USD", "side": "BUY", "quantity": 1.0}, "other symbol"),
+        ({"decision": "approved", "symbol": "XAU_USD", "side": "SELL", "quantity": 1.0}, "other side"),
+        ({"decision": "approved", "symbol": "XAU_USD", "side": "BUY", "quantity": 9.0}, "other size"),
+        ({"decision": "approved", "symbol": None, "side": "BUY", "quantity": 1.0}, "null binding"),
+    ],
+    ids=lambda v: v if isinstance(v, str) else "",
+)
+def test_a_decision_that_does_not_match_this_order_blocks(monkeypatch, record, label):
+    """Each of these is an approval that must NOT authorise this order."""
+    monkeypatch.setenv("EXECUTION_REQUIRE_RISK_DECISION", "1")
+
+    class _Store:
+        def get_decision(self, decision_id):
+            return {**record, "decision_id": decision_id, "account_id": "acct-1"}
+
+        def is_decision_valid(self, decision_id):
+            return True
+
+    import finance.risk_decision as rd
+
+    monkeypatch.setattr(rd, "risk_decision_service", _Store(), raising=False)
+
+    report = _blocked_result(_engine(), _request(decision_id="d-1", account_id="acct-1"))
+
+    assert report is not None, f"a decision issued for {label} authorised this order"
+
+
+def test_an_expired_decision_blocks(monkeypatch):
+    monkeypatch.setenv("EXECUTION_REQUIRE_RISK_DECISION", "1")
+
+    class _Store:
+        def get_decision(self, decision_id):
+            return {
+                "decision_id": decision_id,
+                "decision": "approved",
+                "account_id": "acct-1",
+                "symbol": "XAU_USD",
+                "side": "BUY",
+                "quantity": 1.0,
+            }
+
+        def is_decision_valid(self, decision_id):
+            return False  # expired
+
+    import finance.risk_decision as rd
+
+    monkeypatch.setattr(rd, "risk_decision_service", _Store(), raising=False)
+
+    report = _blocked_result(_engine(), _request(decision_id="d-1", account_id="acct-1"))
+
+    assert report is not None and "expired" in (report.message or "")
+
+
+def test_an_unreadable_store_blocks_rather_than_passing(monkeypatch):
+    """Fail-closed: an exception is not an approval."""
+    monkeypatch.setenv("EXECUTION_REQUIRE_RISK_DECISION", "1")
+
+    class _Broken:
+        def get_decision(self, decision_id):
+            raise RuntimeError("database is down")
+
+    import finance.risk_decision as rd
+
+    monkeypatch.setattr(rd, "risk_decision_service", _Broken(), raising=False)
+
+    report = _blocked_result(_engine(), _request(decision_id="d-1"))
+
+    assert report is not None and "unreadable" in (report.message or "")
+
+
+def test_a_matching_decision_passes(monkeypatch):
+    """The positive case: a correct, live, matching decision is allowed."""
+    monkeypatch.setenv("EXECUTION_REQUIRE_RISK_DECISION", "1")
+
+    class _Store:
+        def get_decision(self, decision_id):
+            return {
+                "decision_id": decision_id,
+                "decision": "approved",
+                "account_id": "acct-1",
+                "symbol": "XAU_USD",
+                "side": "BUY",
+                "quantity": 1.0,
+            }
+
+        def is_decision_valid(self, decision_id):
+            return True
+
+    import finance.risk_decision as rd
+
+    monkeypatch.setattr(rd, "risk_decision_service", _Store(), raising=False)
+
+    assert _blocked_result(_engine(), _request(decision_id="d-1", account_id="acct-1")) is None

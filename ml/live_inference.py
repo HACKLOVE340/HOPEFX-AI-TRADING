@@ -258,12 +258,20 @@ class AdvancedModelPredictor:
         cache: _FeatureCache | None = None,
         model_version: str | None = None,
         target_horizon_bars: int | None = None,
+        symbol: str | None = None,
     ) -> None:
+        # The symbol this predictor serves, when it serves exactly one. It is
+        # what verification must consult: the per-symbol loader resolves
+        # `USD_JPY` to its own artifact, and checking that artifact against the
+        # GLOBAL pointer rejects a correctly mapped model for not being the
+        # global one. None means "this predictor is not symbol-scoped" (the
+        # shared/global instance), which keeps the global check below.
+        self._symbol = str(symbol).strip().upper() if symbol else None
         resolved_version = model_version
         resolved_horizon = target_horizon_bars
         resolved_caveat = ""
         if model_path is None:
-            path, name, horizon, caveat = _serving_registry_identity()
+            path, name, horizon, caveat = _serving_registry_identity(self._symbol)
             if name:
                 model_path, resolved_version, resolved_horizon = path, name, horizon
                 resolved_caveat = caveat
@@ -358,7 +366,20 @@ class AdvancedModelPredictor:
             from ml.model_registry import get_registry, resolve_target_horizon_bars
 
             registry = get_registry()
-            active = registry.active_version()
+            # Symbol-scoped predictors verify against THEIR OWN active entry.
+            # Falling back to the global pointer here is the defect: it made a
+            # correctly mapped symbol model fail for not being the global one.
+            if self._symbol:
+                active = registry.active_version_for_symbol(self._symbol)
+                if active is None:
+                    logger.error(
+                        "REFUSING to load %s: no registry model is mapped to %s",
+                        self.model_path,
+                        self._symbol,
+                    )
+                    return False
+            else:
+                active = registry.active_version()
             mismatch = self._registered_digest_mismatch(registry)
             if mismatch:
                 logger.error("REFUSING to load %s: %s", self.model_path, mismatch)
@@ -844,6 +865,7 @@ def get_advanced_predictor(symbol: str | None = None) -> AdvancedModelPredictor:
             return AdvancedModelPredictor(
                 model_path=_SAVED / ".unmapped-symbol" / f"{token}.pkl",
                 model_version=f"unmapped-symbol:{token}",
+                symbol=symbol,
             )
 
         desired_path, desired_version, desired_horizon = identity
@@ -859,6 +881,9 @@ def get_advanced_predictor(symbol: str | None = None) -> AdvancedModelPredictor:
                 model_path=desired_path,
                 model_version=desired_version,
                 target_horizon_bars=desired_horizon,
+                # Verification must consult this symbol's registry identity, not
+                # the global pointer; see `_verify_model_integrity`.
+                symbol=symbol,
             )
             _symbol_predictors[key] = predictor
             if len(_symbol_predictors) > _MAX_SYMBOL_PREDICTORS:

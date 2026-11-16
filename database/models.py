@@ -1156,6 +1156,16 @@ class RiskDecision(Base):
     decision_expires_at = Column(DateTime(timezone=True), nullable=True, index=True)
     decided_by = Column(String(100), nullable=True)
     decided_at = Column(DateTime(timezone=True), default=_utcnow, nullable=False, index=True)
+    # ── What the decision approved ───────────────────────────────────────────
+    # Without these, a decision proves an account was approved for *something*.
+    # An approval issued for a 0.1-lot BUY of XAU_USD would then authorise a
+    # 10-lot SELL of EUR_USD for the rest of its TTL: the token would attest
+    # that a decision happened, not what it approved. Nullable because decisions
+    # recorded before these columns existed cannot be retro-fitted, and an
+    # unknown binding must not read as a match (see `is_decision_valid`).
+    symbol = Column(String(32), nullable=True, index=True)
+    side = Column(String(10), nullable=True)
+    quantity = Column(Float, nullable=True)
 
 
 class EventOutbox(Base):

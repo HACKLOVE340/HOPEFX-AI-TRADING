@@ -1588,9 +1588,24 @@ class InferenceEngine:
         """The typed record for the most recent prediction, served or refused."""
         return getattr(self, "_last_contract", None)
 
-    def _artifact_digest(self) -> str:
-        """Digest of the artefact bytes behind the current predictor, or ""."""
-        predictor = getattr(self, "_predictor", None)
+    def _artifact_digest(self, symbol: str | None = None) -> str:
+        """Digest of the artefact that scored *symbol*, or "".
+
+        This read `self._predictor` unconditionally, the engine's shared
+        instance. With one global model that was correct. With the per-symbol
+        models it is not: the engine can hold `xau_global` while a `USD_JPY`
+        prediction was produced by `USD_JPY/xgb.pkl`, and the contract then
+        stamped the wrong bytes beside the probability. A decision record whose
+        provenance is another model's is worse than one with no digest at all,
+        so an unknown symbol yields "" rather than a plausible lie.
+        """
+        if symbol:
+            key = str(symbol).strip().upper()
+            predictor = getattr(self, "_symbol_predictors", {}).get(key)
+            if predictor is None:
+                return ""
+        else:
+            predictor = getattr(self, "_predictor", None)
         digest = getattr(predictor, "artifact_digest", "") if predictor is not None else ""
         return digest if isinstance(digest, str) else ""
 
@@ -1622,7 +1637,7 @@ class InferenceEngine:
             symbol=symbol,
             event_time=datetime.now(UTC),
             model_version=model_version,
-            artifact_digest=self._artifact_digest(),
+            artifact_digest=self._artifact_digest(symbol),
             provider_chain=tuple(provider_chain),
             calibrator="isotonic" if getattr(self, "_calibrator", None) is not None else "raw",
             feature_schema_digest=feature_schema_digest,

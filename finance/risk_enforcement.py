@@ -237,6 +237,11 @@ class RiskEnforcementService:
                 account_id=account_id,
                 decision="approved" if approved else "rejected",
                 policy_version=self.policy_version,
+                # The binding, as columns a verifier can query — not only as
+                # JSON inside `inputs` below, which nothing compares against.
+                symbol=symbol,
+                side=side,
+                quantity=quantity,
                 reason_codes=reason_codes,
                 inputs={
                     "symbol": symbol,
@@ -314,6 +319,11 @@ class RiskEnforcementService:
                 account_id=account_id,
                 decision="approved" if approved else "rejected",
                 policy_version=self.policy_version,
+                # The binding, as columns a verifier can query — not only as
+                # JSON inside `inputs` below, which nothing compares against.
+                symbol=symbol,
+                side=side,
+                quantity=quantity,
                 reason_codes=reason_codes,
                 inputs={
                     "symbol": symbol,

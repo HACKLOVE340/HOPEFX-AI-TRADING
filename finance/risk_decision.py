@@ -54,6 +54,9 @@ class RiskDecisionService:
         order_id: str | None = None,
         decision_ttl_minutes: float = 0,
         decided_by: str | None = None,
+        symbol: str | None = None,
+        side: str | None = None,
+        quantity: float | None = None,
     ) -> dict[str, Any]:
         """Record a risk authorization decision.
 
@@ -78,6 +81,11 @@ class RiskDecisionService:
             Approved decisions should not remain valid indefinitely.
         decided_by
             The identity (user or system) that made the decision.
+        symbol, side, quantity
+            What the decision approved. Recorded so the authorisation can be
+            bound to the order it was issued for: without them a token attests
+            that a decision happened, not what it approved, and a single
+            approval would authorise any order within its TTL.
 
         Returns
         -------
@@ -107,6 +115,9 @@ class RiskDecisionService:
                 decision_expires_at=expires_at,
                 decided_by=decided_by,
                 decided_at=datetime.now(UTC),
+                symbol=str(symbol).strip().upper() if symbol else None,
+                side=str(side).strip().upper() if side else None,
+                quantity=float(quantity) if quantity is not None else None,
             )
             session.add(record)
             session.commit()
@@ -115,6 +126,9 @@ class RiskDecisionService:
                 "decision_id": decision_id,
                 "account_id": account_id,
                 "order_id": order_id,
+                "symbol": (str(symbol).strip().upper() if symbol else None),
+                "side": (str(side).strip().upper() if side else None),
+                "quantity": (float(quantity) if quantity is not None else None),
                 "decision": decision,
                 "policy_version": policy_version,
                 "reason_codes": reason_codes or [],
