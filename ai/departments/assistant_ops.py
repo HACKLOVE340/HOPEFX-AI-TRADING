@@ -180,8 +180,12 @@ def market_chart(*, operator: str, symbol: str = "XAUUSD", timeframe: str = "1d"
         return out
     if not isinstance(bars, list) or not bars:
         return {**out, "available": False, "reason": "the endpoint returned no bars"}
+    # Provenance is carried through, not stripped. The route declares `source`
+    # and `historical_only` on every bar; copying only the OHLC fields dropped
+    # them, so a synthetic or months-old close reached the model indistinguishable
+    # from a live one. `ai/live_provenance.py` classifies the set and says which.
     clean = [
-        {k: bar.get(k) for k in ("timestamp", "open", "high", "low", "close")}
+        {k: bar.get(k) for k in ("timestamp", "open", "high", "low", "close", "source", "historical_only")}
         for bar in bars[-limit:]
         if isinstance(bar, dict)
     ]
@@ -206,6 +210,12 @@ def market_chart(*, operator: str, symbol: str = "XAUUSD", timeframe: str = "1d"
         "as_of": last_ts.isoformat() if last_ts else None,
         "stale": age_s is None or age_s < -_FUTURE_TIMESTAMP_TOLERANCE_S or age_s > _STALE_AFTER_S[timeframe],
     }
+    # Say where it came from, in the answer itself, using the same vocabulary
+    # the governed-task evidence uses. `counts_as_live_price` is the field a
+    # reader (or a model) needs in order not to present history as the price.
+    from ai.live_provenance import from_bars
+
+    summary["provenance"] = from_bars(clean, as_of=summary.get("as_of"))
     return {**out, "summary": summary, "bars": clean}
 
 

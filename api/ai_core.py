@@ -1405,4 +1405,103 @@ def _job_runner() -> Any:
         return None
 
 
+@router.get("/governed-tasks")
+async def governed_tasks(limit: int = Query(50, ge=1, le=200), user: TokenPayload = Depends(_viewer)) -> dict[str, Any]:
+    """One governed task's evidence: agent, bounds, tools, provenance, outcome.
+
+    This is the surface stage 5 asks for and that the platform did not have.
+    Before it, the agentic loop's runs went to `ai.memory.store` (a trace) and
+    model calls went to the gateway audit trail (a call record), and nothing
+    joined them or exposed either. A chat turn that called no tools produced a
+    fluent answer and left evidence indistinguishable from a turn that looked
+    things up — because there was no evidence surface at all.
+
+    `outcome` is derived from what the run actually returned, not from its own
+    `completed` flag: a run whose tools all came back unavailable is
+    `no_evidence`, which is what an operator needs to know.
+    """
+    from ai.governed_tasks import get_journal
+
+    journal = get_journal()
+    entries = journal.recent(limit)
+    visible = entries if _is_superadmin(user) else [e for e in entries if e.get("operator") == user.sub]
+    return {
+        "tasks": visible,
+        "count": len(visible),
+        "journal": journal.stats(),
+    }
+
+
+@router.get("/governed-tasks/{task_id}")
+async def governed_task(task_id: str, user: TokenPayload = Depends(_viewer)) -> dict[str, Any]:
+    """One task by id, with its provenance summary."""
+    from ai.governed_tasks import get_journal
+
+    entry = get_journal().by_id(task_id)
+    if entry is None:
+        raise HTTPException(status_code=404, detail=f"No governed task {task_id} is retained.")
+    if not _is_superadmin(user) and entry.get("operator") != user.sub:
+        # Another operator's task is not this operator's to read.
+        raise HTTPException(status_code=404, detail=f"No governed task {task_id} is retained.")
+    return {"task": entry}
+
+
+@router.get("/agents")
+async def governed_agents(user: TokenPayload = Depends(_viewer)) -> dict[str, Any]:
+    """The agent inventory: what exists, what is approved, what it may call.
+
+    NIST AI RMF GOVERN 1/2 asks for a live inventory of every agent and the
+    authority delegated to it; MAP 2/3 asks for each agent's tools and blast
+    radius. The registry enforces all of that at execution time and had no read
+    surface, so the only way to answer "which agents may run, and what can they
+    call" was to read the source.
+
+    An empty inventory means every named agent is refused — the fail-closed
+    default — and this returns it as an empty list rather than as an error.
+    """
+    from ai.agent.registry import get_agent_registry
+
+    registry = get_agent_registry()
+    agents: list[dict[str, Any]] = []
+    for spec in registry.list():
+        try:
+            status = registry.status(spec.agent_id).value
+        except Exception:
+            status = "unknown"
+        agents.append(
+            {
+                "agent_id": spec.agent_id,
+                "version": spec.version,
+                "status": status,
+                "purpose": spec.purpose,
+                "owner": spec.owner,
+                "tier": str(getattr(spec.tier, "value", spec.tier)),
+                "model_route": spec.model_route,
+                "allowed_tools": sorted(spec.allowed_tools),
+                "tool_count": len(spec.allowed_tools),
+                "max_budget": spec.max_budget,
+                "timeout_seconds": spec.timeout_seconds,
+                "memory_policy": str(getattr(spec.memory_policy, "value", spec.memory_policy)),
+                "stop_condition": spec.stop_condition,
+            }
+        )
+    audit = [
+        {
+            "at": getattr(entry, "at", None),
+            "actor": getattr(entry, "actor", None),
+            "agent_id": getattr(entry, "agent_id", None),
+            "action": getattr(entry, "action", None),
+            "from": getattr(entry, "frm", None),
+            "to": getattr(entry, "to", None),
+        }
+        for entry in tuple(registry.audit())[-50:]
+    ]
+    return {
+        "agents": agents,
+        "count": len(agents),
+        "approved": sum(1 for a in agents if a["status"] == "approved"),
+        "audit": audit,
+    }
+
+
 __all__ = ["router"]

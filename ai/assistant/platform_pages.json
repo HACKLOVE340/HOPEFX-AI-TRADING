@@ -391,7 +391,7 @@
    "hub": "community",
    "plan": "free",
    "access": "user",
-   "description": "Talk to other traders in real time."
+   "description": "Unified chat: AI assistant, community, and admin — all in one place."
   },
   {
    "path": "/profile",
@@ -554,6 +554,15 @@
    "plan": "",
    "access": "superadmin",
    "description": "Which model answered, what it cost, and what was refused."
+  },
+  {
+   "path": "/red-team",
+   "label": "Red Team",
+   "group": "admin",
+   "hub": "operations",
+   "plan": "",
+   "access": "admin",
+   "description": "Adversarial probes against the model chain and the risk gates, and what each one found."
   },
   {
    "path": "/support-console",
