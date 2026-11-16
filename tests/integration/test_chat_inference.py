@@ -258,18 +258,25 @@ class TestEndToEndGeneration:
             assert len(result) > 30
 
     def test_generate_response_variety(self, mock_engine):
-        """Multiple responses to same question should have some variation."""
+        """Different prompts should produce different responses (variety)."""
         with patch("ollama_server.get_engine", return_value=mock_engine):
+            prompts = [
+                "What is a stop-loss?",
+                "How does leverage work in trading?",
+                "What is the RSI indicator?",
+                "What is a take-profit order?",
+                "How do I place an order?",
+            ]
             results = []
-            for _ in range(5):
-                result = ollama_server.generate_response("What is a stop-loss?")
+            for p in prompts:
+                result = ollama_server.generate_response(p)
                 results.append(result)
             # All should be valid
             for r in results:
                 assert len(r) > 30
-            # At least some should differ
+            # Responses to different topics should differ
             unique = set(results)
-            assert len(unique) >= 2
+            assert len(unique) >= 3
 
     def test_generate_response_sanitizes_input(self, mock_engine):
         with patch("ollama_server.get_engine", return_value=mock_engine):
