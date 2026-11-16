@@ -1094,10 +1094,25 @@ class OllamaHandler(BaseHTTPRequestHandler):
 def main():
     engine = get_engine()
     status = engine.status
+
+    # Host binding: OLLAMA_HOST env var controls network exposure.
+    # Default is 127.0.0.1 (localhost only) for security. Set OLLAMA_HOST=0.0.0.0
+    # only when the server must be reachable from other hosts — and ensure
+    # OLLAMA_AUTH_ENABLED=true with a strong token in that case.
+    host = os.environ.get("OLLAMA_HOST", "127.0.0.1")
     logger.info(
-        "Ollama-compatible server running on http://0.0.0.0:%d",
+        "Ollama-compatible server running on http://%s:%d",
+        host,
         PORT,
     )
+    if host == "0.0.0.0":
+        auth_state = "enabled" if _AUTH_ENABLED else "DISABLED"
+        logger.warning(
+            "Server is bound to 0.0.0.0 (all interfaces) with auth %s. "
+            "Set OLLAMA_HOST=127.0.0.1 or enable OLLAMA_AUTH_ENABLED=true "
+            "with OLLAMA_AUTH_TOKEN for production.",
+            auth_state,
+        )
     logger.info(
         "Model: %s (backend: %s)",
         MODEL_NAME,
@@ -1106,7 +1121,7 @@ def main():
     for b in status.backends:
         logger.info("  Backend %s: %s (%s)", b.name, "available" if b.available else "unavailable", b.detail)
 
-    server = ThreadingHTTPServer(("0.0.0.0", PORT), OllamaHandler)
+    server = ThreadingHTTPServer((host, PORT), OllamaHandler)
     try:
         server.serve_forever()
     except KeyboardInterrupt:
