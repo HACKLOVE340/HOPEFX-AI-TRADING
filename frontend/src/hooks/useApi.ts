@@ -748,6 +748,32 @@ export const aiCoreApi = {
   evals:        ()               => api.get('/ai-core/evals'),
   /** Live, read-only defensive evidence envelope for the AI Core workspace. */
   defensiveIntelligence: () => api.get('/ai-core/defensive-intelligence'),
+
+  // ── AI Operating System (volumes V–XII) ────────────────────────────────
+  //
+  // Read-only, superadmin-only, because the content is cross-operator: the
+  // knowledge graph holds findings from every mission. These endpoints are
+  // separate from `/ai-core` because they read a different engine, but the
+  // rule is the same one that module documents — nothing here mutates.
+  /** Every panel's state at once. Each section degrades on its own. */
+  aiOsStatus: () => api.get('/ai-os/status'),
+  /** The eight specialist agents and which department backs each. */
+  aiOsAgents: () => api.get('/ai-os/agents'),
+  /** Institutional memory: nodes, trust and contradictions. */
+  aiOsKnowledge: (params?: { limit?: number; node_type?: string; verified_only?: boolean }) =>
+    api.get('/ai-os/knowledge', { params }),
+  /** Outcomes recorded, lessons extracted, playbooks accumulated. */
+  aiOsLearning: (limit = 50) => api.get('/ai-os/learning', { params: { limit } }),
+  /** What the system believes, with confidence and freshness. */
+  aiOsWorldModel: () => api.get('/ai-os/world-model'),
+  /** Defensive coverage and remediation state. */
+  aiOsBlueTeam: () => api.get('/ai-os/blue-team'),
+  /** Capability inventory, gaps, and proposals awaiting approval. */
+  aiOsCapabilities: () => api.get('/ai-os/capabilities'),
+  /** Model specialisation jobs and their gate thresholds. */
+  aiOsFineTuning: () => api.get('/ai-os/fine-tuning'),
+  /** Recent missions and what they required approval for. */
+  aiOsMissions: (limit = 20) => api.get('/ai-os/missions', { params: { limit } }),
   /** Saved widget workspace layout (superadmin). Default and source are reported, never guessed. */
   widgetLayout: () => api.get('/ai-core/widget-layout'),
   saveWidgetLayout: (payload: { layout: string[]; sizes: Record<string, number> }) =>

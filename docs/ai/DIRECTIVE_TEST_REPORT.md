@@ -3,8 +3,9 @@
 **Directive:** Master AI Intelligence, Neural Architecture, Market-Data Integrity & Full-Stack Engineering Remediation
 **Date:** 2026-11-16
 **Baseline tests:** 103 (commit `eea0968`)
-**Current tests:** 352
-**Result:** 352/352 PASSING
+**Directive tests:** 352
+**AI Operating System tests:** 271 (backend) + 14 (frontend panel) + 5 (existing panels re-run)
+**Result:** 352/352 directive · 271/271 AI OS backend · 14/14 AI OS panel — ALL PASSING
 
 ---
 
@@ -30,7 +31,34 @@
 | Unit — Frontend verify | 0 | 10 | 10 | PASS |
 | Unit — Governance gates | 0 | 14 | 14 | PASS |
 | Integration — Chat inference | 22 | 0 | 22 | PASS |
-| **Total** | **103** | **249** | **352** | **PASS** |
+| **Total (directive)** | **103** | **249** | **352** | **PASS** |
+
+## 1b. AI Operating System (volumes V–XII)
+
+| File | Tests | Covers |
+|------|-------|--------|
+| `test_multi_agent.py` | 46 | §V agents, authority boundaries, collaboration, grounding honesty |
+| `test_knowledge_graph.py` | 33 | §VI graph, contradictions, persistence, retriever |
+| `test_learning_engine.py` | 52 | §VII pipeline + gates, §VIII experience learning |
+| `test_blueteam_worldmodel.py` | 43 | §IX defence lifecycle, §X beliefs and freshness |
+| `test_unified_intelligence.py` | 53 | §XI evolution governance, §XII engine cycle |
+| `test_ai_os_api.py` | 33 | API auth, shape, per-section degradation |
+| `test_ollama_body_size_ceiling.py` | 11 | The chat-400 regression |
+| **Backend total** | **271** | **PASS** |
+| `ai_operating_system_panel.test.tsx` | 14 | Panel renders authority, protects against false availability |
+
+`tsc --noEmit` on the frontend: clean.
+
+### Verified live, not only in tests
+
+| Check | Result |
+|-------|--------|
+| `POST /api/v1/chat` with a real prompt | `mode: "model"`, 2,604-char answer (was: offline fallback) |
+| 28 KB prompt through the gateway | Answered (was: HTTP 400) |
+| `GET /api/v1/ai-os/status` as superadmin | 200 — 8 agents, `tool_bus_attached: false`, 0 available capabilities |
+| `GET /api/v1/ai-os/*` as trader/admin | 403 |
+| `GET /api/v1/ai-os/*` unauthenticated | 401 |
+| `python -m ai.core.demo_operating_system` | Completes all 10 stages |
 
 ## 2. New Test Files (Second Batch — commit `49dd47d`)
 

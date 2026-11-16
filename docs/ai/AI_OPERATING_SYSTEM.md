@@ -250,19 +250,40 @@ Each section degrades independently: a failing subsystem reports its own
 error instead of blanking the page. A dashboard that 500s tells you
 nothing about the nine panels that work.
 
+### The operator panel
+
+`frontend/src/components/ai/AiOperatingSystemPanel.tsx`, on the AI Core
+Overview tab. It is read-only and it refuses to flatter:
+
+- **Authority is shown, not implied.** If more than the orchestrator were
+  ever marked as holding execution authority, the panel turns red and says
+  so, rather than rendering a tidy list of eight peers.
+- **Prototyped is not available.** With eight capabilities declared and
+  none established, the panel says *"Nothing is established yet, and that
+  is the intended state"* and explains the threshold. A bare count of 8
+  would read as 8 working.
+- **Approval is a queue, not a button.** Requests the engine raised are
+  listed, with the sentence *"This panel cannot approve any of these."*
+  There is no control here that could.
+- **A failed section says which section failed.** Each card fails alone.
+
+14 tests in `src/test/ai_operating_system_panel.test.tsx`.
+
 ---
 
 ## Tests
 
 | File | Tests | Covers |
 |---|---|---|
-| `test_multi_agent.py` | 79 | §V agents, boundaries, collaboration, grounding |
-| `test_knowledge_graph.py` | 33 | §VI graph and retrieval |
+| `test_multi_agent.py` | 46 | §V agents, boundaries, collaboration, grounding |
+| `test_knowledge_graph.py` | 33 | §VI graph, contradictions, retrieval |
 | `test_learning_engine.py` | 52 | §VII pipeline, §VIII experience |
 | `test_blueteam_worldmodel.py` | 43 | §IX defence, §X beliefs |
 | `test_unified_intelligence.py` | 53 | §XI evolution, §XII engine |
 | `test_ai_os_api.py` | 33 | API auth, shape, degradation |
-| **Total** | **293** | **all passing** |
+| `test_ollama_body_size_ceiling.py` | 11 | the chat-400 regression |
+| **Backend total** | **271** | **all passing** |
+| `ai_operating_system_panel.test.tsx` | 14 | panel: authority, false-availability, degradation |
 
 ---
 

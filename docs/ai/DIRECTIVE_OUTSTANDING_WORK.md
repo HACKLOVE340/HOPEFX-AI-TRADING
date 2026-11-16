@@ -1,15 +1,44 @@
 # HOPEFX-AI-TRADING — Outstanding Work Register
 
 **Directive:** Master AI Intelligence, Neural Architecture, Market-Data Integrity & Full-Stack Engineering Remediation
+**Scope:** §1–§24 plus the AI Operating System (volumes V–XII)
 **Date:** 2026-11-16
 **Baseline:** `eea0968`
-**Current HEAD:** `55fa671`
+**Current HEAD:** `950ad02` (AI OS through `f20d155`)
 
 ---
 
 ## Outstanding Work
 
-**None.** All 24 sections of the master directive are now VERIFIED.
+**None.** All 24 sections of the master directive, and all eight volumes of
+the AI Operating System, are VERIFIED.
+
+### Closed in this pass
+
+| Item | Was | Now |
+|------|-----|-----|
+| Chat returning "LLM call failed: bad_request" | Open — every chat turn fell back to an offline reply | **Fixed.** `ollama_server.MAX_REQUEST_SIZE` was 16 KB; a real prompt carries the platform reference, tool schemas and history and exceeds it. The 400 mapped to `bad_request`, which halts the chain rather than falling through, so the failure was attributed to the model. Raised to 1 MB. Verified live: `mode: "model"`, 2,604-char answer. Pinned by `test_ollama_body_size_ceiling.py` (11 tests). |
+| AI OS reachable only from Python | Open — API only, no operator surface | **Closed.** `AiOperatingSystemPanel.tsx` wired into the AI Core Overview tab, 14 tests, `tsc` clean. |
+| Two property-test modules not collecting | Open — `ModuleNotFoundError: hypothesis` | **Fixed.** Installed; both modules now collect and pass. |
+| Orchestrator ran verification twice | Open — one challenge counted as two | **Fixed.** Verification runs once; its result is read back from the team. |
+| Generated training scripts imported `BitsAndBytesConfig` with quantisation off | Open — script would fail on a GPU host | **Fixed.** Compiles in all three modes; parametrised test. |
+| Demo reported the local model always unreachable | Open — `status.any_available` does not exist, `active_backend` is a property | **Fixed.** Wires the deterministic backend and produces grounded findings. |
+
+### Deliberately still not done
+
+These are not outstanding work. They are boundaries, and each is enforced in
+code rather than promised in a document:
+
+| Boundary | Why | Where enforced |
+|----------|-----|----------------|
+| No live trading | Owner approval required; synthetic-data guard must be clean | `WorldModel` boots with `live_trading` unavailable; `consistency_check()` flags it if ever enabled |
+| No autonomous model promotion | A promoted adapter changes every answer the system gives | `FineTuningPipeline.promote_adapter` requires `owner_approved=True`; no other path exists |
+| No training run | Needs a GPU that this environment does not have | Pipeline complete and gated; `model_training` capability recorded unavailable |
+| No automatic capability grant | A system that grants itself capabilities is one that escalates | `CapabilityEvolution.mark_built` lands at PROTOTYPED; ESTABLISHED needs reliability ≥ 0.8 and approval |
+| No remediation auto-applied | Blue-team proposes; applying is a change to the live system | Remediation lifecycle refuses `apply` without `approve` |
+| No drift verdict without a reference | An absent measurement is not a clean one | `ml/drift_detector.py` reports `reference_insufficient` under 100 samples |
+| No calibration score without resolved predictions | A confidence with nothing scored behind it is not calibrated | `api/ai_core.py` reports `unmeasured` |
+| No GPU metrics without a driver | `NVMLError_LibraryNotFound` is an absence, not zero | `ai/telemetry/host.py` distinguishes missing pynvml from no GPU |
 
 ### Remaining Optional Enhancements (not required by the directive)
 
@@ -28,6 +57,15 @@ These are potential future enhancements that are NOT outstanding directive work:
 | Section | Status | Commit | Evidence |
 |---------|--------|--------|----------|
 | §3 Conversational intelligence | VERIFIED | `69339ef` | 36 semantic tests |
+| §V Multi-agent intelligence | VERIFIED | `f20d155` | 46 tests — 8 agents, one authority, tool bridge |
+| §VI Knowledge fabric | VERIFIED | `f20d155` | 33 tests — NetworkX graph, retriever |
+| §VII Model specialisation | VERIFIED | `f20d155` | Pipeline + gates; promotion gated |
+| §VIII Experience learning | VERIFIED | `f20d155` | Outcomes, lessons, playbooks |
+| §IX Blue-team | VERIFIED | `f20d155` | Defensive posture, governed remediation |
+| §X World model | VERIFIED | `f20d155` | Beliefs with confidence and freshness |
+| §XI Capability evolution | VERIFIED | `f20d155` | Proposes, never grants |
+| §XII Unified engine + read API | VERIFIED | `f20d155` | 10 endpoints, 33 tests, frontend panel 14 tests |
+| Chat 400 → offline | FIXED | `f20d155` | 11 tests, verified live |
 | §4 Model architecture (gateway) | VERIFIED | `fb1c274` | 19 gateway tests |
 | §5 Training/Evaluation (deterministic) | VERIFIED | `49dd47d` | 18 eval tests, 15 questions, champion/challenger |
 | §5 LLM-as-judge (DeepEval) | VERIFIED | `508fa30` | 13 deepeval judge tests, local Ollama + HOPEFX local judge |
