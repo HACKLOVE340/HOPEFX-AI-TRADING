@@ -162,8 +162,9 @@ Two things worth recording separately:
   is still *worse* than always guessing the common direction (majority 0.523).
   Both columns are in the table because either one alone is misleading.
 - **BTC_USD is not trained-and-working.** Its window is 52.7% up-days, and both
-  models land below that. Random forest is worse than XGB on 10 of 12
-  comparable pairs — the ensemble is not adding anything here.
+  models land below that. XGB beats random forest on 7 of the 9 symbols (RF wins
+  on AUD_USD and USD_CHF), so the ensemble is not adding an edge here — it is
+  mostly a weaker version of the same signal.
 
 ### Coverage: 9 of 14
 
