@@ -59,14 +59,36 @@ def _load_agent():
             f"{RL_MODEL} not found; run `python ml/train_rl_nuclear.py` first. "
             "No reference is written without a trained agent."
         )
+    # The RL reference is built from this agent's behaviour, so an unverified
+    # artifact produces an unverified reference. Check the bytes are the ones
+    # the shipped baseline records before handing them to a deserialiser.
+    from ml import _try_load
+
+    verified = _try_load(RL_MODEL)
+    if verified is None:
+        raise RuntimeError(
+            f"{RL_MODEL.name} was refused or could not be read by the integrity "
+            "gate; refusing to build a drift reference from unverified bytes. "
+            "An unverified agent measures unverified behaviour."
+        )
     agent = PPO.load(str(RL_MODEL), device="cpu")
     vecnorm = None
     if RL_VECNORM.exists():
         try:
-            import pickle
+            # Also a raw deserialisation. The provenance gate flags an
+            # ungated one for the same reason it flags the sklearn loader: these
+            # bytes become arbitrary objects, not merely a wrong number.
+            from ml import load_artifact
 
-            with RL_VECNORM.open("rb") as f:
-                vecnorm = pickle.load(f)
+            loaded = load_artifact(RL_VECNORM)
+            if loaded.value is None:
+                logger.warning(
+                    "VecNormalize stats refused by the integrity gate (%s): %s",
+                    loaded.status,
+                    loaded.reason,
+                )
+            else:
+                vecnorm = loaded.value
         except Exception as exc:
             logger.warning("VecNormalize stats could not be loaded: %s", exc)
     return agent, vecnorm

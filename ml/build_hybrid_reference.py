@@ -85,7 +85,21 @@ def _xgb_proba(X_train, y_train, X_oos) -> np.ndarray | None:
     if not path.exists():
         logger.warning("xgb component missing at %s", path)
         return None
-    model = joblib.load(path)
+    # Routed through the integrity gate rather than `joblib.load`. This is a
+    # pickle: what an ungated load permits is arbitrary code execution, not
+    # merely a wrong number, and this module builds the hybrid drift reference —
+    # a reference produced by an unverified artifact is not a reference.
+    from ml import load_artifact
+
+    loaded = load_artifact(path)
+    if loaded.value is None:
+        logger.warning(
+            "xgb component refused by the integrity gate (%s): %s",
+            loaded.status,
+            loaded.reason,
+        )
+        return None
+    model = loaded.value
     cols = getattr(model, "feature_names_in_", None)
     frame = X_oos
     if cols is not None:
