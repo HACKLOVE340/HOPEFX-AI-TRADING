@@ -64,8 +64,16 @@ def _check_auth_token(headers, token: str) -> bool:
 
 # ── Security ───────────────────────────────────────────────────────────────
 
-MAX_REQUEST_SIZE = 16 * 1024  # 16 KB max request body
-MAX_MESSAGE_LENGTH = 4000      # max chars in a single message
+#: Max request body. 16 KB was too small for a real chat turn: the prompt
+#: carries the platform reference, the read-only tool schemas and the
+#: conversation history, which together exceed 16 KB routinely. The server
+#: answered 400, `reason_for_status` mapped that to `bad_request`, and
+#: `bad_request` is an ANSWER — it halts the chain instead of falling
+#: through — so every such turn became an offline reply that blamed the
+#: model. The ceiling exists to bound memory, not to reject ordinary
+#: prompts; 1 MB does the first without doing the second.
+MAX_REQUEST_SIZE = 1024 * 1024  # 1 MB max request body
+MAX_MESSAGE_LENGTH = 4000       # truncate a *single* over-long message
 MAX_HISTORY_TURNS = 10         # max conversation turns retained
 RATE_LIMIT_REQUESTS = 60       # max requests per minute per IP
 RATE_LIMIT_WINDOW = 60         # rate limit window in seconds

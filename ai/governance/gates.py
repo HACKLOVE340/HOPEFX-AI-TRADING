@@ -452,6 +452,208 @@ ACCEPTANCE_GATES: list[AcceptanceGate] = [
         ],
         notes="VERIFIED: Full Docker Compose stack with app + nginx + postgres + redis + ollama + prometheus + grafana. Deployment guide and checklist created.",
     ),
+    # ── AI Operating System (volumes V–XII) ──────────────────────────────
+    AcceptanceGate(
+        gate_id="GATE-P3-04",
+        section="§V",
+        title="Multi-agent intelligence network",
+        description="Central orchestrator coordinating eight specialist agents with declared authority boundaries.",
+        criteria=[
+            "Eight specialist agents with role, capabilities and permitted tools",
+            "Only the orchestrator holds execution authority, and it authorises rather than acts",
+            "Agents bound to existing departments, not a parallel department system",
+            "Agent tool access routed through the existing governed tool bus",
+            "Structured inter-agent collaboration with an auditable message log",
+            "Independent verification pass that challenges findings",
+        ],
+        priority="P3",
+        status=GateStatus.VERIFIED,
+        evidence=[
+            "ai/agent/agents.py",
+            "tests/unit/test_multi_agent.py",
+            "api/ai_os.py",
+        ],
+        notes=(
+            "VERIFIED: 8 agents (orchestrator, research, engineering, ai_ml, security, "
+            "trading, verification, memory). AgentToolBridge enforces a per-role allowlist "
+            "on top of the existing ToolBus gates, so a research agent cannot reach "
+            "place_order. 79 tests."
+        ),
+    ),
+    AcceptanceGate(
+        gate_id="GATE-P3-05",
+        section="§VI",
+        title="Institutional memory and knowledge fabric",
+        description="Persistent knowledge graph of facts, decisions, lessons and outcomes.",
+        criteria=[
+            "NetworkX embedded graph with no external service dependency",
+            "Knowledge, decision, lesson, entity and mission node types",
+            "Relationship modelling including contradiction tracking",
+            "Confidence scoring and a verification workflow",
+            "JSON persistence and reload",
+            "Retrieval adapter that grounds agents in accumulated knowledge",
+        ],
+        priority="P3",
+        status=GateStatus.VERIFIED,
+        evidence=[
+            "ai/memory/knowledge_graph.py",
+            "tests/unit/test_knowledge_graph.py",
+        ],
+        notes=(
+            "VERIFIED: Owner chose NetworkX embedded graph. KnowledgeRetriever grounds "
+            "agents in prior missions, which is what makes mission N+1 better informed "
+            "than mission N. 33 tests."
+        ),
+    ),
+    AcceptanceGate(
+        gate_id="GATE-P3-06",
+        section="§VII",
+        title="Model specialisation pipeline",
+        description="LoRA/QLoRA fine-tuning pipeline with dataset curation, evaluation gates and governed promotion.",
+        criteria=[
+            "Dataset curation from approved sources with provenance on every example",
+            "Quality validation before training is permitted",
+            "Generated training script is valid Python for 4-bit, 8-bit and no-quantisation",
+            "Evaluation gates for accuracy, faithfulness, hallucination and regression",
+            "Promotion requires explicit owner approval — no automatic path",
+            "Rollback support",
+        ],
+        priority="P3",
+        status=GateStatus.VERIFIED,
+        evidence=[
+            "ai/learning/finetune_pipeline.py",
+            "tests/unit/test_learning_engine.py",
+        ],
+        notes=(
+            "VERIFIED: Owner chose full pipeline structure. Training requires a GPU and is "
+            "not run in the sandbox; dataset curation, validation, script generation, "
+            "evaluation and promotion governance are all exercised. Unverified mission "
+            "output yields zero training examples by design. 52 tests."
+        ),
+    ),
+    AcceptanceGate(
+        gate_id="GATE-P3-07",
+        section="§VIII",
+        title="Continuous experience learning",
+        description="Outcome recording, lesson extraction, playbook accumulation and feedback capture.",
+        criteria=[
+            "Every outcome recorded with kind, agents and duration",
+            "Lessons extracted, reinforced on recurrence, and promoted only above a confidence threshold",
+            "Playbooks of validated approaches and counter-playbooks of failures",
+            "Operator feedback captured and convertible to training signal",
+            "Nothing changes agent behaviour automatically",
+        ],
+        priority="P3",
+        status=GateStatus.VERIFIED,
+        evidence=[
+            "ai/learning/experience.py",
+            "tests/unit/test_learning_engine.py",
+        ],
+        notes=(
+            "VERIFIED: Lessons carry evidence and confidence; promotion is governed. "
+            "Only verified feedback becomes training examples."
+        ),
+    ),
+    AcceptanceGate(
+        gate_id="GATE-P3-08",
+        section="§IX",
+        title="Blue-team defensive counterpart",
+        description="Defensive security assessment, control coverage and governed remediation lifecycle.",
+        criteria=[
+            "Attack-surface inventory with risk scoring",
+            "Control assessment by category with evidence and gaps",
+            "Coverage reporting across control categories",
+            "Remediation lifecycle: proposed, approved, applied, verified — none automatic",
+            "Failed verification reopens the remediation rather than closing it",
+        ],
+        priority="P3",
+        status=GateStatus.VERIFIED,
+        evidence=[
+            "ai/security/blueteam.py",
+            "tests/unit/test_blueteam_worldmodel.py",
+        ],
+        notes=(
+            "VERIFIED: Complements the existing red-team module. Remediations cannot be "
+            "applied without approval, and a remediation whose verification fails returns "
+            "to APPROVED with the failure note rather than being marked closed."
+        ),
+    ),
+    AcceptanceGate(
+        gate_id="GATE-P3-09",
+        section="§X",
+        title="World model",
+        description="Internal model of market, operational and capability state with confidence and freshness.",
+        criteria=[
+            "Beliefs carry confidence, source and freshness",
+            "Stale beliefs detected rather than silently trusted",
+            "Market snapshots flag synthetic data",
+            "Capability state records what the system can and cannot do",
+            "Consistency check surfaces assumptions needing revalidation",
+        ],
+        priority="P3",
+        status=GateStatus.VERIFIED,
+        evidence=[
+            "ai/core/world_model.py",
+            "tests/unit/test_blueteam_worldmodel.py",
+        ],
+        notes=(
+            "VERIFIED: The engine boots with live_trading and model_training recorded as "
+            "unavailable, and consistency_check() flags it if either is ever marked "
+            "available. Synthetic markets are always surfaced."
+        ),
+    ),
+    AcceptanceGate(
+        gate_id="GATE-P3-10",
+        section="§XI",
+        title="Capability evolution under governance",
+        description="Gap identification and owner-approved capability extension that cannot self-grant.",
+        criteria=[
+            "Capability inventory with honest maturity states",
+            "Gap recording with recurrence tracking",
+            "Proposals grant nothing until approved",
+            "A built capability starts at PROTOTYPED, never ESTABLISHED",
+            "Reaching ESTABLISHED requires use evidence and reliability",
+        ],
+        priority="P3",
+        status=GateStatus.VERIFIED,
+        evidence=[
+            "ai/learning/capability_evolution.py",
+            "tests/unit/test_unified_intelligence.py",
+        ],
+        notes=(
+            "VERIFIED: Evolution proposes, never grants. Tests assert a proposal does not "
+            "register a capability, that build lands at PROTOTYPED, and that ESTABLISHED "
+            "requires both approval history and reliability >= 0.8."
+        ),
+    ),
+    AcceptanceGate(
+        gate_id="GATE-P3-11",
+        section="§XII",
+        title="Unified intelligence engine and read surface",
+        description="One engine connecting agents, knowledge, experience, world model, blue-team and learning.",
+        criteria=[
+            "Single entry point implementing the full mission cycle end to end",
+            "Composition of existing modules rather than duplication",
+            "Mission results persist knowledge, record outcomes and note gaps",
+            "Anything requiring approval is returned as a request, never executed",
+            "Read-only API surface at superadmin, degrading section by section",
+        ],
+        priority="P3",
+        status=GateStatus.VERIFIED,
+        evidence=[
+            "ai/core/unified_intelligence.py",
+            "ai/core/demo_operating_system.py",
+            "api/ai_os.py",
+            "tests/unit/test_unified_intelligence.py",
+            "tests/unit/test_ai_os_api.py",
+        ],
+        notes=(
+            "VERIFIED: 10 read endpoints under /api/v1/ai-os, all gated at superadmin "
+            "because the content is cross-operator. Each section degrades independently so "
+            "one failing subsystem does not blank the page. Runnable demo: "
+            "python -m ai.core.demo_operating_system"
+        ),
+    ),
 ]
 
 

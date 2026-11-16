@@ -379,3 +379,8 @@ audit-2026-10/browser/*.jpg
 .neural_lm_corpus.txt
 .neural_lm_model.pt
 .neural_lm_provenance.json
+
+# AI Operating System runtime state (knowledge graph, persisted beliefs).
+# Machine-written and environment-specific: two hosts running the engine
+# would otherwise commit conflicting institutional memory.
+.hopefx/
