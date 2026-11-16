@@ -352,13 +352,30 @@ class DriftDetectorService:
         else:
             overall_status = "unmeasured"
 
+        # Two different absences, which used to be reported as one.
+        #
+        # `models_measured` counts models that have a *verdict* — the KS test
+        # ran and returned stable or drifted. A model can have a perfectly good
+        # 700-sample reference and still have no verdict, because its live
+        # window has not filled yet (`warming_up`). Reporting that as
+        # "unmeasured" reads as "no reference exists", which is what the whole
+        # reference work was supposed to fix, and it made the summary say 0 of
+        # 6 measured directly above six non-zero `n_reference` values.
+        #
+        # `models_with_reference` is the count that answers "do we have real
+        # data to compare against?".
         measured_count = state_counts.get("stable", 0) + state_counts.get("drift_detected", 0)
+        with_reference = sum(1 for r in reports if int(r.get("n_reference") or 0) > 0)
         return {
             "drift_reports": reports,
             "total": len(reports),
             "models_drifted": drift_count,
+            # Models with a verdict (stable or drifted).
             "models_measured": measured_count,
             "models_unmeasured": len(reports) - measured_count,
+            # Models carrying a measured reference distribution, verdict or not.
+            "models_with_reference": with_reference,
+            "models_without_reference": len(reports) - with_reference,
             "status_counts": state_counts,
             "overall_status": overall_status,
             "last_observation_at": self._last_observation_at,

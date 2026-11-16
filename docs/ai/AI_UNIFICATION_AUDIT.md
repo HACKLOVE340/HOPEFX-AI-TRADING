@@ -21,7 +21,8 @@ No code was changed. Every figure here is a snapshot. Where a script disagrees, 
 2. **There is no measured predictive skill in production.** Of 28 components in
    `ml/component_skill_ledger.json`, 27 weigh 0.0. The exception is `SMCICTStrategy` at 0.0026
    (accuracy 0.5703 against a 0.5658 majority baseline). The active XGBoost artifact is refused by
-   the freshness gate (`MODEL-166-DAYS-OLD`). `lstm_signal.pt` does not exist. The PPO artifact has
+   the freshness gate (`MODEL-166-DAYS-OLD`). `lstm_signal.pt` now exists and scores 52.2% OOS
+   (p=0.12, not significant). The PPO artifact has
    no out-of-sample record. `AdvancedAIEnsemble`, `RobustPredictor` and `MLPipeline` are untrained.
 3. **No fakery was found on the backend AI paths.** The grep for unseeded `random` and `np.random`
    in `api/`, `ai/`, `core/signal_engine.py`, `core/decision`, `strategy` and `brain` came back empty.
@@ -59,7 +60,7 @@ real.
 | `ml/continuous_learning.py` (2,100 LOC) | Drift-triggered retrain pipeline with gates | `core/startup_factories.py`, `api/ml_ops.py` | Startup-wired, gated | No | Retrains the XGB family only. Does not read the experience store |
 | `ml/online_learner.py`, `research/pipeline/online_learning.py` | Partial-fit learners from fills | `startup_factories.py:3274` | Only with `FEATURE_ONLINE_LEARNING` | No | Not persisted, no OOS record (ledger) |
 | `ml/rl_agent.py`, `ml/train_rl_nuclear.py`, `ml/rl_models/nuclear_decision_ppo.zip` | PPO decision policy | `api/ml.py:1439/2098` (control endpoints only) | Not in the decision path | No | No OOS record. Weight 0 |
-| `ml/lstm_signal_layer.py` | LSTM signal | 2 | No artifact (`lstm_signal.pt` absent) | No | Dead until trained |
+| `ml/lstm_signal_layer.py` | LSTM signal | 2 | **Artifact now exists** (`lstm_signal.pt`, trained by `ml/train_lstm_signal.py`) | No | Live but not significant: 52.2% OOS, p=0.12 (n=757). See `docs/ai/DATA_AND_MODELS.md` |
 | `ml/advanced_ai.py`, `ml/robust_predictor.py`, `ml/pipeline.py` | Ensembles and pipelines | 0 / ledger-only | Untrained. Return neutral or raise | No (weighted 0) | Dead code candidates |
 | `core/signal_engine.py`, `core/decision/HOPEFXDecisionEngine.py` | Signal → grade → score gate → risk → OMS | `app.py` startup | Yes, with execution off unless `ENGINE_AUTOSTART` and `SIGNAL_ENGINE_AUTO_TRADE` are set | No | Correct gates |
 | `strategy/` (HybridEnsemblePredictor) | XGB + LSTM + RL blend | `core/signal_engine.py:86-107` | Partly. XGB is refused, LSTM is absent, RL has no record | No | Effectively empty |

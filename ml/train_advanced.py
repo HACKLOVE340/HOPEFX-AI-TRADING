@@ -145,7 +145,55 @@ def _assert_ohlc_integrity_for_training(df, source) -> None:
         ) from exc
 
 
-def _assert_price_history_is_plausible(df, csv_path) -> None:
+def _normalise_close_only_source(df, csv_path) -> tuple["pd.DataFrame", bool]:
+    """Return ``(frame, close_only)`` with a usable OHLC shape.
+
+    The LBMA gold PM fix is one official price per day: the published history
+    is close-only, and there is no open, high or low to recover from it. This
+    widens such a frame to the five columns the rest of the pipeline indexes by
+    name, filling the missing three with the fix itself, and reports that it
+    did so.
+
+    The flag is returned rather than stashed on the frame because the
+    plausibility gate needs it: every bar of a close-only series is flat by
+    construction, so the flat-bar test would measure the representation
+    instead of the data.
+    """
+    if "close" not in df.columns:
+        for alias in ("gold_pm_usd", "value", "price"):
+            if alias in df.columns:
+                df = df.rename(columns={alias: "close"})
+                break
+    if "close" not in df.columns:
+        raise ValueError(
+            f"{csv_path}: no close column (looked for close/gold_pm_usd/value/price); "
+            f"found {list(df.columns)}"
+        )
+
+    close_only = not {"open", "high", "low"}.issubset(df.columns)
+    if close_only:
+        for col in ("open", "high", "low"):
+            if col not in df.columns:
+                df[col] = df["close"]
+        if "volume" not in df.columns:
+            df["volume"] = 0.0
+        logger.info(
+            "%s: close-only series (one official fix per day); open/high/low "
+            "set to the fix. Flat bars are expected here, not a gap-fill.",
+            csv_path,
+        )
+
+    if (df["close"] <= 0).any():
+        dropped = int((df["close"] <= 0).sum())
+        df = df[df["close"] > 0]
+        logger.warning("%s: dropped %d bars with non-positive close", csv_path, dropped)
+
+    return df, close_only
+
+
+def _assert_price_history_is_plausible(
+    df, csv_path, *, close_only_source: bool = False
+) -> None:
     """Refuse to train on a price series containing impossible moves or
     manufactured bars.
 
@@ -187,6 +235,18 @@ def _assert_price_history_is_plausible(df, csv_path) -> None:
     ``TRAIN_MAX_SPIKE_RATE`` / ``TRAIN_MAX_FLAT_BAR_RATE`` raise the
     respective tolerance for a deliberate run; ``TRAIN_ALLOW_CORRUPT_HISTORY=
     true`` disables both gates entirely.
+
+    ``close_only_source`` is for a series that publishes one official fix per
+    day and no intrabar range — the LBMA PM fix is the case in point. Its bars
+    are flat at the source because there was never a high or a low to record,
+    so the flat-bar gate would measure the representation instead of the data
+    and reject a perfectly good history. The flat check is therefore skipped
+    for these sources, and only these; the period-mean signal is still
+    computed and logged, and the spike check — the one that actually tests
+    whether prices moved impossibly — still runs at full strength. Callers
+    must pass this explicitly; it is never inferred from the frame, because a
+    frame that merely *looks* close-only is exactly the gap-fill this gate
+    exists to catch.
     """
     import os as _os
 
@@ -239,7 +299,17 @@ def _assert_price_history_is_plausible(df, csv_path) -> None:
             f"{SYNTHETIC_MEAN_TOLERANCE * 100:.1f}% of their calendar month's mean close — a "
             "pattern consistent with a manufactured gap-fill, not a real thin session."
         )
-        if synth_report["flat_rate"] > flat_threshold:
+        if close_only_source:
+            # Flat by construction, not by manufacture: keep the diagnostic,
+            # skip the refusal. The spike check above already tested the
+            # close series for impossible moves.
+            logger.info(
+                "Price history sanity: %s — close-only source, flat-bar gate "
+                "not applicable (%s)",
+                csv_path,
+                detail,
+            )
+        elif synth_report["flat_rate"] > flat_threshold:
             window = f"{df.index[0]} → {df.index[-1]}" if len(df) else "(empty)"
             raise CorruptTrainingDataError(
                 f"Refusing to train on {csv_path} (window {window}): {detail}\n"
@@ -311,6 +381,7 @@ def fetch_gold_ohlcv(
                 logger.info("Loading cached OHLCV from %s", csv_path)
                 df = pd.read_csv(csv_path, index_col=0, parse_dates=True)
                 df.columns = [c.lower() for c in df.columns]
+                df, close_only_source = _normalise_close_only_source(df, csv_path)
                 cutoff = datetime.now(UTC) - timedelta(days=years * 365)
                 cache_index = pd.DatetimeIndex(df.index)
                 cutoff = cutoff if cache_index.tz is not None else cutoff.replace(tzinfo=None)
@@ -322,7 +393,9 @@ def fetch_gold_ohlcv(
                         df.index[0].date(),
                         df.index[-1].date(),
                     )
-                    _assert_price_history_is_plausible(df, csv_path)
+                    _assert_price_history_is_plausible(
+                        df, csv_path, close_only_source=close_only_source
+                    )
                     return df
                 logger.warning("Cached CSV empty after date filter — trying next source")
 
@@ -1458,6 +1531,14 @@ def oos_eval_advanced(
         "feature_set_version": FEATURE_SET_VERSION,
         "sharpe_gate": sharpe_gate,
         "sharpe_note": f"N={n} OOS classification bars; {sharpe_gate['message']}",
+        # The measured held-out distribution. ml/drift_detector loads exactly
+        # this key as the reference; without it the model reports
+        # `reference_insufficient` no matter how many OOS bars were scored.
+        # `proba` is already computed above for the AUC, so this records a
+        # measurement that was already made rather than a new estimate.
+        "oos_probabilities": [round(float(v), 6) for v in np.asarray(proba, dtype=float)],
+        "n_reference": int(len(proba)),
+        "reference_kind": "held_out_oos",
     }
     # ── Calibration, measured on the held-out set ────────────────────────────
     #

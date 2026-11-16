@@ -602,3 +602,72 @@ class TestSingleton:
             t.join()
 
         assert len({id(s) for s in seen}) == 1
+
+
+class TestReferenceIsNotAVerdict:
+    """A measured reference and a drift verdict are two different things.
+
+    `get_all_drift` used to count only models whose KS test had run, and call
+    everything else "unmeasured". Once every monitored model had a real
+    reference that produced a summary reading "0 of 6 measured" directly above
+    six non-zero `n_reference` values — the exact conflation this project
+    forbids: an absent verdict reported as absent data.
+    """
+
+    def test_warming_up_model_is_counted_as_having_a_reference(
+        self, tmp_path, monkeypatch
+    ):
+        import json
+
+        import ml.drift_detector as dd
+
+        # A reference with plenty of samples, but no live window yet.
+        (tmp_path / "xgb_macro_meta.json").write_text(
+            json.dumps({"oos_probabilities": [0.40, 0.55, 0.62] * 50})
+        )
+        detector = dd.DriftDetectorService(saved_model_dir=tmp_path)
+
+        report = detector.get_all_drift()
+        row = next(r for r in report["drift_reports"] if r["model"] == "xgb_macro")
+
+        assert row["status"] == "warming_up"
+        assert row["n_reference"] == 150
+        # The reference exists...
+        assert report["models_with_reference"] == 1
+        assert report["models_without_reference"] == report["total"] - 1
+        # ...but there is no verdict, and that is reported separately rather
+        # than being folded into "unmeasured".
+        assert report["models_measured"] == 0
+        assert report["models_unmeasured"] == report["total"]
+
+    def test_model_without_reference_counts_as_missing(self, tmp_path):
+        import ml.drift_detector as dd
+
+        detector = dd.DriftDetectorService(saved_model_dir=tmp_path)
+        report = detector.get_all_drift()
+
+        assert report["models_with_reference"] == 0
+        assert report["models_without_reference"] == report["total"]
+        assert report["overall_status"] == "reference_insufficient"
+
+    def test_a_verdict_is_counted_only_once_the_test_runs(self, tmp_path):
+        import json
+
+        import ml.drift_detector as dd
+
+        probs = [0.45 + (i % 20) / 200.0 for i in range(200)]
+        (tmp_path / "rf_macro_meta.json").write_text(
+            json.dumps({"oos_probabilities": probs})
+        )
+        detector = dd.DriftDetectorService(saved_model_dir=tmp_path)
+
+        # Fill the live window from the same distribution: a verdict now exists.
+        for p in probs[:40]:
+            detector.record_prediction("rf_macro", p)
+
+        report = detector.get_all_drift()
+        row = next(r for r in report["drift_reports"] if r["model"] == "rf_macro")
+
+        assert row["status"] == "stable"
+        assert report["models_measured"] == 1
+        assert report["models_with_reference"] == 1

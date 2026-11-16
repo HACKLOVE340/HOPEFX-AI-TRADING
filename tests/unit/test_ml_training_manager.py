@@ -436,8 +436,42 @@ class TestDispatchTraining:
         monkeypatch.setattr(advanced_predictor, "get_hybrid_predictor", lambda: _Hybrid())
         assert tm.TrainingManager()._dispatch_training("hybrid_ensemble") == {"meta_trained": True}
 
-    def test_lstm_signal_explains_that_no_trainer_exists(self):
-        with pytest.raises(RuntimeError, match="no training implementation"):
+    def test_lstm_signal_dispatches_to_its_trainer(self, monkeypatch):
+        """``lstm_signal`` has a trainer; the manager must reach it.
+
+        This used to assert the opposite — that dispatch raised "no training
+        implementation" — because ml/lstm_signal_layer.py is inference-only and
+        nothing wrote the artifact it loads. ml/train_lstm_signal.py now
+        drives the same DeepPredictor, so the assertion inverts: the trainer is
+        stubbed, and dispatch must hand control to it rather than raising.
+        """
+        from ml import train_lstm_signal
+
+        calls: list[dict] = []
+        monkeypatch.setattr(
+            train_lstm_signal, "train", lambda **kw: calls.append(kw) or {"model": "lstm_signal"}
+        )
+
+        result = tm.TrainingManager()._dispatch_training("lstm_signal")
+
+        assert result == {"model": "lstm_signal"}
+        assert len(calls) == 1
+        # --csv is opt-in via ML_GOLD_CSV; unset means "use the default source".
+        assert "csv_path" in calls[0]
+
+    def test_lstm_signal_reports_a_missing_torch_instead_of_crashing(self, monkeypatch):
+        """PyTorch is optional; without it the job fails with a named reason."""
+        import builtins
+
+        real_import = builtins.__import__
+
+        def _no_torch(name, *args, **kwargs):
+            if name.startswith("ml.train_lstm_signal"):
+                raise ImportError("No module named 'torch'")
+            return real_import(name, *args, **kwargs)
+
+        monkeypatch.setattr(builtins, "__import__", _no_torch)
+        with pytest.raises(RuntimeError, match="needs PyTorch"):
             tm.TrainingManager()._dispatch_training("lstm_signal")
 
     @pytest.mark.parametrize("model", ["rf_macro", "xgb_macro"])
@@ -468,6 +502,11 @@ class TestDispatchTraining:
 
         monkeypatch.setattr(train_advanced, "retrain_advanced_predictor", lambda: {})
         monkeypatch.setattr(advanced_predictor, "get_hybrid_predictor", lambda: _Hybrid())
+        # lstm_signal dispatches for real now, which would train a network and
+        # rewrite the committed artifact. Stub it: this test asserts routing.
+        from ml import train_lstm_signal
+
+        monkeypatch.setattr(train_lstm_signal, "train", lambda **kw: {"model": "lstm_signal"})
         mgr = tm.TrainingManager()
         for model in (item for item in tm._KNOWN_MODELS if item not in {"rl_ppo", "rl"}):
             try:

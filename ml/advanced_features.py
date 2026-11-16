@@ -585,6 +585,15 @@ def build_filtered_target(
     entry_price = o.shift(-1)  # open[t+1]  # lookahead-ok: label construction
     exit_price = c.shift(-horizon)  # close[t+horizon]  # lookahead-ok: label construction
 
+    # A close-only source (an official daily fix, e.g. the LBMA PM fix) has
+    # open == close on every bar, so entry and exit are the same number and
+    # every label is 0. The model then trains on one class and reports accuracy
+    # against it. For such a series the entry has to be the mid of the bar
+    # being predicted into — the only price that neither side of the trade is
+    # favoured at when the bar is one print rather than a range.
+    if len(df) and float((o == c).mean()) > 0.99:
+        entry_price = (c + c.shift(-1)) / 2.0  # straddle mid of bar t+1
+
     # Return from realistic entry to exit
     future_ret = (exit_price - entry_price) / entry_price.replace(0, np.nan)
 
@@ -681,6 +690,11 @@ def build_advanced_features(
         # Entry at open[t+1], exit at close[t+horizon].
         entry_price = d["open"].shift(-1)  # lookahead-ok: label construction
         exit_price = d["close"].shift(-horizon)  # lookahead-ok: label construction
+        # Close-only source: see build_filtered_target above. Same reason, same
+        # fallback — entry becomes the straddle mid so the label is not
+        # identically zero.
+        if len(d) and float((d["open"] == d["close"]).mean()) > 0.99:
+            entry_price = (d["close"] + d["close"].shift(-1)) / 2.0  # straddle mid
         future_ret = (exit_price - entry_price) / entry_price.replace(0, np.nan)
         # A0 D1: the last `horizon` bars have no knowable forward return. They
         # used to become 0 ("down"), because `NaN > 0` is False before any

@@ -1132,6 +1132,12 @@ def _model_health() -> dict[str, Any]:
             "models_measured": int(report.get("models_measured") or 0),
             "models_unmeasured": int(report.get("models_unmeasured") or 0),
             "models_drifted": int(report.get("models_drifted") or 0),
+            # "Measured" above means "has a verdict"; these mean "has a
+            # reference to compare against". A model waiting for its live
+            # window to fill is unmeasured but is NOT missing data, and the
+            # panel is wrong if it says so.
+            "models_with_reference": int(report.get("models_with_reference") or 0),
+            "models_without_reference": int(report.get("models_without_reference") or 0),
             "status_counts": dict(report.get("status_counts") or {}),
             "last_observation_at": report.get("last_observation_at"),
             "last_checked": report.get("last_checked"),
@@ -1178,7 +1184,55 @@ def _model_health() -> dict[str, Any]:
     except Exception as exc:  # reporting must not take the page down
         calibration = {"status": "unmeasured", "reason": f"calibration store unavailable: {type(exc).__name__}"}
 
-    return {"drift": drift, "calibration": calibration}
+    # Two different calibrations, and reporting only one of them is misleading.
+    #
+    # `calibration` above is AGENT calibration: does an AI agent's stated
+    # confidence match what happened? It needs resolved predictions and is
+    # legitimately unmeasured until there are some.
+    #
+    # MODEL calibration is a separate, measured quantity: when the direction
+    # model says 70%, does it happen 70% of the time? ml/train_advanced.py
+    # computes it on the held-out set and writes calibration_report.json.
+    # Showing "calibration: unmeasured" without this one reads as though the
+    # models are uncalibrated too, which is a different claim and a false one.
+    try:
+        from ml.inference_engine import get_inference_engine
+
+        _score = get_inference_engine()._recorded_calibration_score()
+        if _score is None:
+            model_calibration: dict[str, Any] = {
+                "status": "unmeasured",
+                "score": None,
+                "reason": (
+                    "no calibration_report.json was written by training, or the "
+                    "held-out set was single-class; an unmeasured calibration is "
+                    "not a passing one"
+                ),
+            }
+        else:
+            model_calibration = {
+                "status": "measured",
+                "score": round(float(_score), 4),
+                "metric": "1 - ECE on held-out predictions",
+                "source": "ml/saved_models/calibration_report.json",
+                "reason": (
+                    f"expected calibration error is {1.0 - float(_score):.4f} on the "
+                    "held-out window; this describes the probability outputs, not "
+                    "the agent confidence above"
+                ),
+            }
+    except Exception as exc:  # reporting must not take the page down
+        model_calibration = {
+            "status": "unmeasured",
+            "score": None,
+            "reason": f"inference engine unavailable: {type(exc).__name__}",
+        }
+
+    return {
+        "drift": drift,
+        "calibration": calibration,
+        "model_calibration": model_calibration,
+    }
 
 
 @router.get("/defensive-intelligence")

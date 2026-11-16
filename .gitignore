@@ -384,3 +384,16 @@ audit-2026-10/browser/*.jpg
 # Machine-written and environment-specific: two hosts running the engine
 # would otherwise commit conflicting institutional memory.
 .hopefx/
+
+# ── Real public market data (downloaded, not authored) ───────────────────────
+# The tick archives are 573 MB across 45 weekly files and the intraday CSVs are
+# tens of MB; committing them would put the repository's clone size in the
+# hundreds of megabytes for data anyone can re-download with one command.
+# The loader, the provenance record and the derived daily feature table are
+# committed instead — see data/real/README.md for the exact re-download steps.
+data/real/ticks/
+data/real/*_1m.csv
+data/real/*_3m.csv
+data/real/*_5m.csv
+data/real/XAUUSD_daily_2026.csv
+data/real/XAUUSD_lbma_daily.csv

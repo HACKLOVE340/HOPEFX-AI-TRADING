@@ -496,6 +496,8 @@ async def get_accuracy(user: TokenPayload = Depends(get_current_user)) -> Any:
     for p in eval_paths:
         if p.exists():
             try:
+                # `asyncio` is imported at module scope. The comment below
+                # records why this must not be re-imported inside the function.
                 data = json.loads(await asyncio.to_thread(p.read_text))
                 # Normalise field names across different file formats
                 accuracy = float(data.get("accuracy") or data.get("oos_accuracy") or data.get("test_accuracy") or 0.0)
@@ -536,7 +538,19 @@ async def get_accuracy(user: TokenPayload = Depends(get_current_user)) -> Any:
                 # Use a short timeout so a slow model load doesn't block the endpoint.
                 if accuracy == 0.0:
                     try:
-                        import asyncio
+                        # Do NOT `import asyncio` here. It is already a module
+                        # global, and a binding anywhere in this function makes
+                        # the name local for the entire body — so the
+                        # `await asyncio.to_thread(p.read_text)` that reads the
+                        # eval file above this point raised
+                        # "cannot access local variable 'asyncio' where it is
+                        # not associated with a value". That exception was caught
+                        # by the `except Exception ... logger.debug` ending this
+                        # loop and the file was skipped, so /api/ml/accuracy
+                        # reported "No evaluation data found" no matter what
+                        # training had written. Every measured number was
+                        # discarded and the endpoint looked like the model was
+                        # untrained.
                         import concurrent.futures as _cf
 
                         def _engine_health() -> dict:
@@ -583,7 +597,7 @@ async def get_accuracy(user: TokenPayload = Depends(get_current_user)) -> Any:
 
     # ── Live engine counters as last resort (with timeout) ────────────────────
     try:
-        import asyncio
+        # Module-scope `asyncio` only — see the note in the eval loop above.
         import concurrent.futures as _cf
 
         def _engine_health_fallback() -> dict:
