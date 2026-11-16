@@ -242,8 +242,12 @@ class LocalPriceFeed:
         self._assert_no_live_execution(tick_data)
 
         try:
-            from data_layer.orchestrator import orchestrator
-            from data_layer.types import FeedSource, GoldTick, TickQuality
+            from data_layer.orchestrator import (
+                FeedSource,
+                GoldTick,
+                TickQuality,
+                orchestrator,
+            )
 
             symbol = tick_data["symbol"]
             is_gold = symbol == "XAUUSD"

@@ -19,6 +19,8 @@ platform:
 
 from __future__ import annotations
 
+import pytest
+
 import asyncio
 import sys
 from datetime import UTC, datetime
@@ -247,16 +249,90 @@ def test_schedule_inventory_includes_reconciliation():
 
 
 def test_startup_factory_registers_reconciliation():
-    """init_reconciliation is registered in the component registry."""
-    import core.startup_factories as F
-
-    # The factory function exists
-    assert hasattr(F, "init_reconciliation")
-
-    # The registration chain is in build_component_registry — verify
-    # the key is present by checking the source contains the registration
+    """The component is registered, and its factory is the late-bound one."""
     import inspect
+
+    import core.startup_factories as F
 
     source = inspect.getsource(F.build_component_registry)
     assert '"financial_reconciliation"' in source
-    assert "F.init_reconciliation" in source
+    assert "F.init_financial_integrity_loop" in source
+
+    # The 2026-11-14 owner decision moved this wiring out of core so that
+    # `core` no longer imports `finance` (package_register.toml forbids it).
+    # The old assertion was `"F.init_reconciliation" in source`; it now points
+    # at the hook-driven factory instead of the direct import.
+    assert hasattr(F, "init_financial_integrity_loop")
+
+
+@pytest.mark.asyncio
+async def test_finance_registers_the_integrity_hook_on_import():
+    """Importing finance is what makes the loop reachable — proven, not read.
+
+    This is the whole point of the 2026-11-14 refactor: core names a capability
+    and finance supplies it. If nothing imports finance, core knows of no loop,
+    and the component reports a missing hook rather than silently doing
+    nothing.
+    """
+    import finance  # noqa: F401  — registration happens at import
+    import core.startup_factories as F
+
+    hooks = F.registered_startup_hooks()
+    assert "financial_integrity_loop" in hooks
+    assert callable(hooks["financial_integrity_loop"])
+
+
+@pytest.mark.asyncio
+async def test_the_registered_hook_is_what_the_component_starts():
+    """The factory scheduled by the registry is the one finance registered."""
+    import finance  # noqa: F401
+    import core.startup_factories as F
+
+    called: list[tuple] = []
+
+    async def _spy(app_state, stop_event=None):
+        called.append((app_state, stop_event))
+        return "ran"
+
+    original = dict(F._STARTUP_HOOKS)  # noqa: SLF001
+    F.register_startup_hook("financial_integrity_loop", _spy)
+    try:
+        state = _State()
+        task = await F.init_financial_integrity_loop(state)
+        result = await task
+    finally:
+        F._STARTUP_HOOKS.clear()  # noqa: SLF001
+        F._STARTUP_HOOKS.update(original)  # noqa: SLF001
+
+    assert result == "ran"
+    assert called and called[0][0] is state
+    assert task.get_name() == "financial_integrity_loop"
+    assert task in state.background_tasks
+
+
+@pytest.mark.asyncio
+async def test_a_missing_hook_fails_loudly_instead_of_doing_nothing():
+    """With finance unimported the component must raise, not no-op.
+
+    A reconciliation loop that is absent but reports success is worse than one
+    that fails: the startup table is the only place an operator sees it.
+    """
+    import core.startup_factories as F
+
+    original = dict(F._STARTUP_HOOKS)  # noqa: SLF001
+    F._STARTUP_HOOKS.clear()  # noqa: SLF001
+    try:
+        with pytest.raises(RuntimeError, match="never registered"):
+            await F.init_financial_integrity_loop(_State())
+    finally:
+        F._STARTUP_HOOKS.clear()  # noqa: SLF001
+        F._STARTUP_HOOKS.update(original)  # noqa: SLF001
+
+
+class _State:
+    """Minimal app_state stand-in: the factory only touches these two attrs."""
+
+    background_tasks: list = []
+
+    def __init__(self) -> None:
+        self.background_tasks = []

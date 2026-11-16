@@ -191,14 +191,46 @@ class TestGatewayOrderRiskEnforcement(unittest.TestCase):
 
     def _make_gateway_app(self):
         """Build a minimal gateway with the order route registered."""
-        from fastapi import FastAPI
         from fastapi.testclient import TestClient
 
-        from api.gateway import Gateway
+        from api.gateway import APIGateway
 
-        gateway = Gateway()
+        gateway = APIGateway(mcc=None, orchestra=None, pms=None, auth_secret="test-secret")
         gateway._setup_order_routes()
-        return gateway, gateway.app
+        return gateway, TestClient(gateway.app)
+
+    @staticmethod
+    def _trader_headers() -> dict[str, str]:
+        """A real signed access token with the role the order route requires.
+
+        Stubbing `_verify_token` does not work: the route declares
+        `Depends(self.security)`, so FastAPI's HTTPBearer dependency runs before
+        the handler and answers 401 without ever reaching it. Signing a token
+        keeps the security layer live, so the assertion below is about the gate
+        and not about authentication.
+        """
+        import time as _time
+
+        import jwt
+
+        from auth.jwt import JWT_AUDIENCE, JWT_ISSUER, _get_secret
+
+        now = int(_time.time())
+        token = jwt.encode(
+            {
+                "sub": "test-trader",
+                "role": "trader",
+                "iat": now,
+                "exp": now + 900,
+                "jti": "risk-enforcement-jti",
+                "type": "access",
+                "iss": JWT_ISSUER,
+                "aud": JWT_AUDIENCE,
+            },
+            _get_secret(),
+            algorithm="HS256",
+        )
+        return {"Authorization": f"Bearer {token}"}
 
     def test_gateway_enforcement_wired_in_source(self) -> None:
         """Static check: gateway.py calls enforce_pre_trade_gates."""
@@ -207,6 +239,69 @@ class TestGatewayOrderRiskEnforcement(unittest.TestCase):
         source = inspect.getsource(gw)
         self.assertIn("enforce_pre_trade_gates", source)
         self.assertIn("risk.enforcement", source)
+
+    def test_order_route_is_refused_when_the_kill_switch_is_engaged(self) -> None:
+        """The order route must not route past the pre-trade gates.
+
+        The helper above existed but was never called, and it named a class
+        (`Gateway`) that does not exist. So the only assertion about this route
+        was a grep for two strings in its source: the file said the gate was
+        called, and nothing checked that an engaged kill switch actually stops
+        an order. Deleting the helper would have removed the evidence that the
+        test was intended; calling it and forcing the gate to raise proves the
+        refusal is real.
+        """
+        from fastapi import HTTPException
+
+        from api.gateway import APIGateway
+
+        _gateway, client = self._make_gateway_app()
+        headers = self._trader_headers()
+
+        import risk.enforcement as enforcement
+
+        original = enforcement.enforce_pre_trade_gates
+
+        def _engaged() -> None:
+            raise HTTPException(status_code=503, detail="Kill switch engaged")
+
+        enforcement.enforce_pre_trade_gates = _engaged
+        try:
+            resp = client.post(
+                "/api/v1/orders",
+                json={"symbol": "XAUUSD", "action": "buy", "quantity": 1},
+                headers=headers,
+            )
+        finally:
+            enforcement.enforce_pre_trade_gates = original
+
+        assert resp.status_code == 503, resp.text
+        assert "Kill switch engaged" in resp.text
+
+    def test_order_route_refuses_when_the_gate_itself_errors(self) -> None:
+        """An unreachable gate must fail closed, not fall through to the broker."""
+        _gateway, client = self._make_gateway_app()
+        headers = self._trader_headers()
+
+        import risk.enforcement as enforcement
+
+        original = enforcement.enforce_pre_trade_gates
+
+        def _boom() -> None:
+            raise RuntimeError("gate unavailable")
+
+        enforcement.enforce_pre_trade_gates = _boom
+        try:
+            resp = client.post(
+                "/api/v1/orders",
+                json={"symbol": "XAUUSD", "action": "buy", "quantity": 1},
+                headers=headers,
+            )
+        finally:
+            enforcement.enforce_pre_trade_gates = original
+
+        assert resp.status_code == 503, resp.text
+        assert "halted" in resp.text.lower()
 
 
 class TestAdvancedOrdersRiskEnforcement(unittest.TestCase):

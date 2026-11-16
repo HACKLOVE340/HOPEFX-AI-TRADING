@@ -28,6 +28,8 @@ see more than an operator can.
 
 from __future__ import annotations
 
+import asyncio
+import concurrent.futures
 import importlib
 import logging
 import time
@@ -565,6 +567,50 @@ def _watch_kill_switch_state() -> Observation | None:
     )
 
 
+def _failing_health_components() -> list[str] | None:
+    """Names of components reporting an unhealthy status, or None if unreadable.
+
+    The first version of this watcher imported `get_health_summary` from
+    `api.health`. No such function exists there, and the import sat inside a
+    `except Exception: return None`, so the watcher could never fire and never
+    said so — a detection gap monitor that was itself an undetected gap. The
+    name is real in spirit but the function is `_run_all_checks`, which is
+    async; this is called from sync watcher code, so the coroutine is driven
+    here.
+
+    Returns None — never an empty list — when the answer is genuinely unknown,
+    so the caller can stay silent rather than report "all healthy".
+    """
+    try:
+        from api.health import _run_all_checks
+    except Exception:  # pragma: no cover - import cycle guard
+        logger.debug("detection-gap watcher: api.health unavailable", exc_info=True)
+        return None
+
+    try:
+        coro = _run_all_checks()
+        try:
+            asyncio.get_running_loop()
+        except RuntimeError:
+            components = asyncio.run(coro)
+        else:
+            # Already inside an event loop: we cannot block on our own loop, so
+            # run it on a private one rather than silently returning None.
+            with concurrent.futures.ThreadPoolExecutor(max_workers=1) as pool:
+                components = pool.submit(asyncio.run, coro).result(timeout=15)
+    except Exception:
+        logger.debug("detection-gap watcher: health checks unreadable", exc_info=True)
+        return None
+
+    failing = [
+        str(getattr(c, "name", ""))
+        for c in components or ()
+        if str(getattr(c, "status", "")).lower() in {"down", "degraded", "failed", "unhealthy"}
+    ]
+    failing = [name for name in failing if name]
+    return sorted(failing) or None
+
+
 def _watch_detection_gaps() -> Observation | None:
     """Spec §11 redteam: a component is failing health checks nobody has triaged.
 
@@ -573,20 +619,10 @@ def _watch_detection_gaps() -> Observation | None:
     no observation has been raised for it, nothing is looking. Only a measured
     unhealthy report fires; an unavailable health endpoint returns None.
     """
-    try:
-        from api.health import get_health_summary
-    except Exception:  # pragma: no cover - optional import
+    summary = _failing_health_components()
+    if not summary:
         return None
-    try:
-        summary = get_health_summary()
-    except Exception:
-        return None
-    if not isinstance(summary, dict):
-        return None
-    failing = summary.get("unhealthy") or summary.get("failed_components") or []
-    if not isinstance(failing, (list, tuple, set)) or not failing:
-        return None
-    names = sorted(str(name) for name in failing)
+    names = summary
     return Observation(
         department="redteam",
         trigger="detection gaps",

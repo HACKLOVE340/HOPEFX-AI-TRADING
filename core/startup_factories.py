@@ -2762,48 +2762,89 @@ async def init_outbox_relay(s: Any) -> Any:
     return relay
 
 
-async def init_reconciliation(s: Any) -> Any:
-    """
-    Start the broker/internal reconciliation background task.
+# ── Late-bound startup hooks ──────────────────────────────────────────────────
+# `core` is the composition root and sits above every feature package, but the
+# package register does not allow it to import `finance` (see
+# package_register.toml). That rule is right: a layer that may import anything
+# is not a layer, and the one edge it named was the wiring for the continuous
+# broker/internal reconciliation loop.
+#
+# Rather than exempting that edge, `finance` registers its own startup hook here
+# at import time and core calls whatever is registered. Core names the
+# *capability* ("a financial integrity loop") and never the package, so the
+# dependency points the way the register says it should: finance → core.
+#
+# The hook is registered by `finance/__init__.py`, which core reaches through
+# the broker's and API's imports of finance at normal startup. Calling
+# `register_startup_hook` is idempotent per name.
+_STARTUP_HOOKS: dict[str, Callable[[Any], Any]] = {}
 
-    Runs finance.reconciliation.run_forever on a recurring interval. Each
-    cycle records a broker snapshot and compares it against the internal
-    risk manager's equity/balance figures using Decimal arithmetic with
+
+def register_startup_hook(name: str, factory: Callable[[Any], Any]) -> None:
+    """Register an ``async def factory(app_state)`` under *name*.
+
+    Idempotent: registering the same name twice keeps the last registration, so
+    a module that is imported through several paths cannot grow a duplicate
+    component.
+    """
+    if not callable(factory):
+        raise TypeError(f"startup hook {name!r} must be callable")
+    _STARTUP_HOOKS[name] = factory
+
+
+def registered_startup_hooks() -> dict[str, Callable[[Any], Any]]:
+    """Return a copy of the registered hooks (name -> factory)."""
+    return dict(_STARTUP_HOOKS)
+
+
+def _startup_hook(name: str) -> Callable[[Any], Any]:
+    """Resolve a late-bound hook, or fail closed if nothing registered it.
+
+    Returns a factory that raises rather than a silent no-op: a missing
+    financial-integrity loop must be visible in the startup table, not inferred
+    from its absence. The component is registered `required=False`, so raising
+    here records a failure and lets the rest of startup proceed — which is the
+    same posture the old direct import had when reconciliation was unavailable.
+    """
+    factory = _STARTUP_HOOKS.get(name)
+    if factory is not None:
+        return factory
+
+    # Raise HERE rather than returning a coroutine that raises when awaited.
+    # A coroutine that fails later would be wrapped in a task by
+    # asyncio.create_task, the component would register successfully, and the
+    # RuntimeError would surface only as "Task exception was never retrieved"
+    # on stderr — which is precisely the silent absence this mechanism exists
+    # to prevent. Raising eagerly puts the failure in the startup table.
+    raise RuntimeError(
+        f"startup hook {name!r} was never registered. The package that owns it "
+        f"(see package_register.toml) must register it at import time."
+    )
+
+
+async def init_financial_integrity_loop(s: Any) -> Any:
+    """Start the late-bound financial integrity loop for this process.
+
+    Today the registered implementation is the broker/internal reconciliation
+    service: each cycle records a broker snapshot and compares it against the
+    risk manager's equity/balance figures using Decimal arithmetic with a
     tolerance. Discrepancies are logged at ERROR and left unresolved for
     operator action — the loop never auto-resolves financial discrepancies.
 
-    This is the operational wiring for the ReconciliationService, which
-    is a non-negotiable financial integrity requirement: broker/internal
-    reconciliation must run continuously.
+    Core owns the *schedule* (one background task on app_state, the same as
+    every other loop here) and the owner package owns the *behaviour*, so this
+    function contains no finance-specific logic.
     """
     import asyncio as _asyncio
 
-    from finance.reconciliation import run_forever as _run_reconciliation
-
-    broker = getattr(s, "broker", None)
-    risk_manager = getattr(s, "risk_manager", None)
-
+    factory = _startup_hook("financial_integrity_loop")
     stop_event = _asyncio.Event()
-    interval = float(
-        _os.getenv("RECONCILIATION_INTERVAL_SECONDS", "300")
-    )
-
     task = _asyncio.create_task(
-        _run_reconciliation(
-            interval_seconds=interval,
-            broker=broker,
-            risk_manager=risk_manager,
-            stop_event=stop_event,
-        ),
-        name="reconciliation_loop",
+        factory(s, stop_event=stop_event),
+        name="financial_integrity_loop",
     )
     s.background_tasks.append(task)
-    logger.info(
-        "ReconciliationService started (interval=%ss, broker=%s, risk_manager=%s)",
-        interval,
-        type(broker).__name__ if broker is not None else "none",
-        type(risk_manager).__name__ if risk_manager is not None else "none",
-    )
+    logger.info("Financial integrity loop started (owner-registered factory)")
     return task
 
 
@@ -4212,7 +4253,7 @@ def build_component_registry(app: Any, feature_flags: Any) -> Any:
         .register("outbox_relay", F.init_outbox_relay, required=False, deps=["database"])
         .register(
             "financial_reconciliation",
-            F.init_reconciliation,
+            F.init_financial_integrity_loop,
             required=False,
             deps=["database", "broker"],
         )

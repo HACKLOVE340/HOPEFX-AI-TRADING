@@ -860,6 +860,23 @@ async def startup_event():
 
     _enable_stack_dump_signal()
 
+    # Register the startup hooks owned by feature packages before the component
+    # registry is built. `core` may not import these packages (package_register
+    # .toml), so they cannot register themselves incidentally: every import of
+    # finance from execution/ and api/ is inside a function, so on a cold start
+    # nothing has loaded finance by the time the registry is built. Without this
+    # the financial integrity loop would report a missing hook and broker/
+    # internal reconciliation would not run — the exact silent absence the
+    # hook mechanism exists to surface.
+    #
+    # This runs in the composition root, which is the layer entitled to name
+    # every package, and it names the *capability* being registered rather than
+    # calling into it.
+    try:
+        import finance  # noqa: F401  — registers core's financial integrity hook
+    except Exception:  # pragma: no cover - finance is present in this tree
+        logger.exception("Finance startup hooks could not be registered")
+
     _registry = _build_component_registry(app, feature_flags)
     _tasks_done: list[str] = []
     _tasks_failed: list[str] = []

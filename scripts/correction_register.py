@@ -2368,6 +2368,121 @@ def _p_f108() -> tuple[str, str]:
     )
 
 
+def _p_gates_are_green_locally() -> tuple[str, str]:
+    """Run every gate script the way CI does and report the ones that fail.
+
+    P2-9 found that GitHub Actions contributes nothing to this repository — no
+    job on any run has ever been assigned a runner, so all 24 gate jobs fail at
+    setUp with zero steps. The gates therefore had never been *observed* to
+    pass on this tree, only assumed to. Running the same 20 scripts locally is
+    the only evidence available until F95's runner exists.
+
+    Exit code 2 means the script refused its command line (it needs a candidate
+    bundle or an audit report); those are not failures and are counted
+    separately rather than as passes.
+    """
+    import subprocess
+    import sys
+
+    root = Path(__file__).resolve().parents[1]
+    scripts = sorted((root / "scripts" / "ci").glob("gate_*.py"))
+    if not scripts:
+        return UNVERIFIED, "no scripts/ci/gate_*.py found"
+
+    failed, needs_args = [], []
+    for script in scripts:
+        try:
+            done = subprocess.run(
+                [sys.executable, str(script)],
+                cwd=root, capture_output=True, text=True, timeout=300,
+            )
+        except subprocess.TimeoutExpired:
+            failed.append(f"{script.stem} (timed out)")
+            continue
+        if done.returncode == 2:
+            needs_args.append(script.stem)
+        elif done.returncode != 0:
+            failed.append(script.stem)
+
+    ran = len(scripts) - len(needs_args)
+    if failed:
+        return OPEN, (
+            f"{len(failed)} of {ran} runnable gate(s) fail: {', '.join(failed)}"
+        )
+    return FIXED, (
+        f"all {ran} runnable gate(s) pass locally on this tree "
+        f"({len(needs_args)} need arguments and were not run: {', '.join(needs_args)})"
+    )
+
+
+def _p_github_actions_runs() -> tuple[str, str]:
+    """Is any workflow job ever assigned a runner?
+
+    F95 said Actions "does not run". It is worse than that and better specified:
+    scheduled and push runs are created and conclude in 2-4 seconds with every
+    job at conclusion=failure, **zero steps**, and ``runner_name`` empty. The
+    workflows are therefore valid — a malformed workflow does not create a run
+    at all — and the failure happens between queueing and 'Set up job'.
+
+    The probe reads the API rather than the workflow files, because the answer
+    is not in the files: 23 workflows pin their actions and name their runners
+    correctly. It needs a token, so it reports UNVERIFIED rather than guessing
+    when `gh` is unavailable.
+    """
+    import json
+    import subprocess
+
+    try:
+        done = subprocess.run(
+            ["gh", "run", "list", "--limit", "40",
+             "--json", "conclusion,event,workflowName,headBranch,databaseId"],
+            capture_output=True, text=True, timeout=120,
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        return UNVERIFIED, "gh CLI unavailable — cannot observe run history"
+    if done.returncode != 0:
+        return UNVERIFIED, f"gh run list failed: {done.stderr.strip()[:120]}"
+
+    try:
+        runs = json.loads(done.stdout or "[]")
+    except json.JSONDecodeError:
+        return UNVERIFIED, "gh run list returned unparseable output"
+    if not runs:
+        return UNVERIFIED, "no workflow runs in the history to inspect"
+
+    for run in runs[:3]:
+        detail = subprocess.run(
+            ["gh", "api",
+             f"repos/{{owner}}/{{repo}}/actions/runs/{run['databaseId']}/jobs"],
+            capture_output=True, text=True, timeout=120,
+        )
+        if detail.returncode != 0:
+            continue
+        try:
+            jobs = json.loads(detail.stdout).get("jobs", [])
+        except json.JSONDecodeError:
+            continue
+        if not jobs:
+            continue
+        steps = sum(len(j.get("steps") or []) for j in jobs)
+        named = [j for j in jobs if j.get("runner_name")]
+        if steps == 0 and not named:
+            return OPEN, (
+                f"run {run['databaseId']} ({run['workflowName']}) concluded "
+                f"{run['conclusion']!r} with {len(jobs)} job(s), ZERO steps executed "
+                f"and no runner assigned — jobs never reached a machine. This is "
+                f"runner/billing provisioning, not a workflow defect: the YAML is "
+                f"valid or no run would exist. Needs the self-hosted runner from "
+                f"docs/runbooks/ci-self-hosted-runner.md (labels "
+                f"self-hosted,linux,x64,hopefx)."
+            )
+        return FIXED, (
+            f"run {run['databaseId']} assigned a runner and executed {steps} step(s)"
+        )
+
+    return UNVERIFIED, "could not read job detail for any recent run"
+
+
 def _p_f106() -> tuple[str, str]:
     """Nothing exercises TradeExecutor against a connector that can refuse.
 
@@ -4183,6 +4298,96 @@ def _p_field_has_no_label() -> tuple[str, str]:
 
 
 FINDINGS: list[Finding] = [
+    Finding(
+        "CI-GATES-NEVER-RAN",
+        "All 24 CI gate jobs fail before executing a single step; no runner is ever assigned",
+        "OWNER",
+        "CI",
+        "P2-9, 2026-11-14 — `gh run list` plus the jobs API on the live workflow history",
+        "This is F95 measured precisely. F95 said GitHub Actions 'does not run'. It does "
+        "create runs: pushes to `main` and the scheduled workflows produce them, and the "
+        "recent ones sit in `queued` for hours. The ones that DO complete — every "
+        "scheduled workflow, and `Tests` on the branches its `on.push.branches` "
+        "allowlist admits — conclude `failure` in **3-4 seconds**. Reading the jobs API "
+        "gives the reason: each job has `conclusion: failure`, **zero steps**, and an "
+        "empty `runner_name`. Nothing was ever assigned a machine. The failure is "
+        "therefore between queueing and 'Set up job', which is runner/billing "
+        "provisioning, not a workflow defect — a malformed workflow creates no run at "
+        "all, and all 23 files pin their actions by SHA and name `ubuntu-latest`. A "
+        "second, independent defect surfaced while measuring this: the branch allowlists "
+        "in `ci.yml` (`main, develop, manus/phase3-integrated`) and `tests.yml` "
+        "(`main, develop, copilot/**, claude/**`) admit no `arena/**` or `agent/**` "
+        "branch, so a feature branch can be pushed indefinitely and trigger nothing. "
+        "Neither can be closed from inside the repository: the runner needs a machine "
+        "and a billing state, which is the owner's. `docs/runbooks/ci-self-hosted-runner."
+        "md` provisions the one the earlier owner decision chose; "
+        "`scripts/ci/runner_preflight.py` checks a candidate box against the runbook's "
+        "minimums before it registers, because a 2 vCPU box picks the job up and then "
+        "times out ninety minutes later looking like flaky tests.",
+        "`A `gates-self-hosted` run whose summary names the machine that ran it`, plus "
+        "one green `Tests` run on a feature branch. Until then every gate result in this "
+        "register is a local result.",
+        "python scripts/correction_register.py --id CI-GATES-NEVER-RAN",
+        _p_github_actions_runs,
+        [S_VBC],
+    ),
+    Finding(
+        "GATES-UNOBSERVED",
+        "Five gates failed on the tree they gated and nothing had ever run them",
+        "P1",
+        "CI",
+        "P2-9, 2026-11-14 — all 20 `scripts/ci/gate_*.py` executed against this commit",
+        "Because CI has never run (CI-GATES-NEVER-RAN), the gates had been validated by "
+        "reading them. Running the identical scripts locally found five genuine failures "
+        "plus one of my own. (a) `gate_a_auth_coverage`: `api/web_vitals.py`'s two report "
+        "routes are unauthenticated beacons; owner decision 2026-11-14 exempted them in "
+        "`KNOWN_PUBLIC` with the reasoning recorded there — a beacon must survive an "
+        "expired session, it writes to a bounded deque, and it cannot read anything back. "
+        "(b) `gate_b_env_consistency`: `LANGFUSE_SALT_KEY` is interpolated into the "
+        "langfuse container and was undocumented; added with a note that compose's "
+        "default `change-me-in-production` is a real value shaped like a placeholder. "
+        "(c) `gate_broken_imports` found three: `finance/reconciliation.py` imported "
+        "`get_state` from `core.startup_factories` (the accessor is `core.app_state."
+        "get_app_state`), and `tests/unit/test_risk_enforcement_routes.py` imported "
+        "`Gateway` from `api.gateway` (the class is `APIGateway`) inside a helper NOTHING "
+        "CALLED — so the only assertion about the gateway order route was a grep for two "
+        "strings, and an engaged kill switch had never been shown to stop an order. That "
+        "helper now builds a real `APIGateway`, and two tests drive a signed token "
+        "through the route to prove a kill switch and an unreachable gate both refuse "
+        "with 503. (d) the same file's fourth finding was mine: "
+        "`ai/awareness/watchers.py:577` imported `get_health_summary` from `api.health`, "
+        "which does not exist, inside `except Exception: return None` — so the watcher "
+        "whose job is to notice a failing component was itself a failing check nobody "
+        "could notice, and the module's own 'unmeasured is not a finding' rule made that "
+        "look correct. It now reads `_run_all_checks()` (driven on a private loop when "
+        "one is already running) and returns the measured answer. (e) `gate_g_import_"
+        "discipline`: `local_price_feed.py` imported `data_layer.types` directly when "
+        "`data_layer.orchestrator` re-exports the same names. (f) `gate_package_owner"
+        "ship`: one `core -> finance` edge wired the reconciliation startup task; owner "
+        "decision 2026-11-14 chose the refactor over the exemption, so `core` now "
+        "declares a late-bound hook table and `finance/__init__.py` registers the loop "
+        "into it, putting the dependency the direction the register allows. `app.py` "
+        "registers the hooks before building the registry, because EVERY finance import "
+        "in `execution/` and `api/` is function-local — on a cold start nothing had "
+        "loaded finance, and the fail-closed hook would have disabled the reconciliation "
+        "loop it was protecting. Proved live: `[OK] financial_reconciliation 1 ms` then "
+        "`Reconciliation: clean for account=paper broker=PaperTradingBroker`. "
+        "The one gate still failing is `gate_d_model_accuracy`, and it is NOT a new "
+        "defect: it reports that `registry.json`'s `active_version` (`xgb_horizon5_v3`) "
+        "names sha256 dc7454d8, whose file `advanced_oos.dc7454d8b0ca.pkl` is NOT "
+        "tracked by git, while the tracked `advanced_oos.pkl` hashes 900b33a9 and agrees "
+        "with its own tracked sidecar. The committed tree is self-consistent and the "
+        "registry disagrees with it, which is the owner finding MODEL-PROVENANCE-"
+        "DISAGREES. Which side is authoritative is the owner's decision, so this gate "
+        "stays red on purpose rather than being silenced.",
+        "Run all 20 gate scripts locally and assert zero exit 1; the two that exit 2 need "
+        "arguments and are excluded. Independence is proved by the reconciliation tests, "
+        "which fail if the hook is not registered (eagerly, not as an unretrieved task "
+        "exception).",
+        "python scripts/correction_register.py --id GATES-UNOBSERVED",
+        _p_gates_are_green_locally,
+        [S_TDD, S_VBC, S_DEAD],
+    ),
     Finding(
         "BALANCE-ZERO-RAISES",
         "A broker balance of exactly zero crashed the balance lookup, silently",

@@ -326,18 +326,16 @@ async def run_forever(
                 # Try to resolve from app state if not provided directly.
                 if broker is None:
                     try:
-                        from core.startup_factories import get_state
+                        from core.app_state import get_app_state
 
-                        state = get_state()
-                        broker = getattr(state, "broker", None)
+                        broker = getattr(get_app_state(), "broker", None)
                     except Exception:
                         broker = None
                 if risk_manager is None:
                     try:
-                        from core.startup_factories import get_state
+                        from core.app_state import get_app_state
 
-                        state = get_state()
-                        risk_manager = getattr(state, "risk_manager", None)
+                        risk_manager = getattr(get_app_state(), "risk_manager", None)
                     except Exception:
                         risk_manager = None
 
