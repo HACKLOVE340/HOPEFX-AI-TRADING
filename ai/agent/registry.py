@@ -292,6 +292,36 @@ class AgentRegistry:
         with self._lock:
             return tuple(self._audit)
 
+    def audit_tool_call(
+        self,
+        *,
+        tool_name: str,
+        arguments_hash: str,
+        success: bool,
+        error: str = "",
+        operator: str = "",
+        agent_id: str = "",
+    ) -> None:
+        """Record a tool call in the append-only audit trail.
+
+        Used by ``ai.assistant.toolcalling.ToolCaller`` so that every
+        assistant tool call is auditable, consistent with the registry's
+        existing governance model. The arguments hash (not the arguments
+        themselves) is stored, so sensitive data never enters the trail.
+        """
+        with self._lock:
+            self._record(
+                operator or "assistant",
+                agent_id,
+                f"tool_call:{tool_name}",
+                None,
+                None,
+                tool=tool_name,
+                arguments_hash=arguments_hash,
+                success=success,
+                error=error,
+            )
+
 
 # Seeding: the existing agents (ai/agent/loop.py department loops, the
 # ai/assistant/agentic.py chat planner) declare tools and read-only tier in
