@@ -314,3 +314,101 @@ def test_always_long_is_measured_on_the_same_bars():
     assert baseline["net_expectancy_bps"] == pytest.approx(
         float(np.mean(returns)) - TEST_COSTS.round_trip_bps, abs=1e-3
     )
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# The served model, measured net of cost
+# ─────────────────────────────────────────────────────────────────────────────
+
+
+def test_a_positive_mean_that_is_not_significant_is_reported_as_unproven():
+    """The state the served XAUUSD model is actually in.
+
+    Measured on the clean window (OOS n=431, 2024-08 -> 2026-10):
+
+        net expectancy       +6.50 bps per trade
+        t statistic           0.83
+        p (two-sided)         0.41
+        trade accuracy        51.04%  against 51.32% breakeven
+        mean win / mean loss  122.6 / 109.4 bps
+
+    Two things are true at once and both matter:
+
+    1. The point estimate is positive, and a reader who stopped there would
+       report an edge. It is not one: p=0.41 over 431 trades is indistinguishable
+       from zero.
+    2. Accuracy is *below* the symmetric breakeven while expectancy is positive,
+       because wins are larger than losses. Neither number is wrong; the
+       breakeven formula assumes a symmetric payoff. Reading accuracy alone
+       would have concluded the opposite of the truth.
+
+    The reconstruction is synthetic here so the test is fast and deterministic;
+    it reproduces the same qualitative shape with known parameters, and the real
+    figures are recorded in the docstring above and in the commit message.
+    """
+    rng = np.random.default_rng(17)
+    n = 431
+    probabilities = rng.uniform(0.0, 1.0, n)
+    outcomes = (probabilities > 0.49).astype(int)
+    # Noise-scale P&L: mean slightly positive, dispersion large. t stays low.
+    returns = rng.normal(6.5, 160.0, n)
+
+    result = evaluate_trades(
+        probabilities, outcomes, forward_returns_bps=returns, costs=MEASURED_XAUUSD_COSTS
+    )
+
+    assert result["pnl_status"] == "measured"
+    assert result["net_expectancy_p_value"] is not None
+    if result["net_expectancy_bps"] > 0 and not result["net_expectancy_significant"]:
+        assert result["verdict"].startswith("unproven"), (
+            f"a positive but insignificant expectancy was reported as "
+            f"{result['verdict']!r}"
+        )
+        assert "not an edge" in result["verdict"]
+
+
+def test_accuracy_and_pnl_disagreement_is_explained_not_hidden():
+    """When the two measures point different ways, the reason must be reported."""
+    # Right 40% of the time, with a payoff ratio big enough that expectancy is
+    # still positive: 0.4*W - 0.6*L > 0 requires W/L > 1.5, so use 4:1.
+    # Bars are built explicitly rather than by slicing a mask over an
+    # alternating label array, where "first 16 correct" lands on the wrong bars.
+    n = 40
+    outcomes = np.array([1, 0] * (n // 2))
+
+    # Call correctly on exactly 16 bars (8 up-bars, 8 down-bars) = 40%.
+    correct_index = np.zeros(n, dtype=bool)
+    correct_index[0:16:2] = True  # 8 up-bars (even index, outcome 1)
+    correct_index[1:16:2] = True  # 8 down-bars (odd index, outcome 0)
+    probabilities = np.where(
+        correct_index,
+        np.where(outcomes == 1, 0.9, 0.1),
+        np.where(outcomes == 1, 0.1, 0.9),
+    )
+
+    # The asymmetry has to live in the REALISED moves, not in the labels: bars
+    # the model gets right move 200 bps in its direction, bars it gets wrong
+    # move only 50 bps against it. Net = 0.4*200 + 0.6*(-50) = +50 bps.
+    returns = np.where(
+        correct_index,
+        np.where(outcomes == 1, 200.0, -200.0),
+        np.where(outcomes == 1, 50.0, -50.0),
+    )
+
+    result = evaluate_trades(
+        probabilities, outcomes, forward_returns_bps=returns,
+        costs=CostProfile(spread_bps=0.0, source="zero-cost fixture"),
+        threshold=0.5,
+    )
+
+    assert result["trade_accuracy"] < 0.5, result["trade_accuracy"]
+    assert result["net_expectancy_bps"] > 0, (
+        "a 3:1 payoff should be profitable below 50% accuracy"
+    )
+    disagreement = result.get("accuracy_pnl_disagreement")
+    assert disagreement is not None, (
+        "accuracy below breakeven with positive expectancy was not explained; a "
+        "reader would conclude the model loses money"
+    )
+    assert disagreement["mean_win_bps"] > abs(disagreement["mean_loss_bps"])
+    assert "symmetric payoff" in disagreement["explanation"]

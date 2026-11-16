@@ -289,6 +289,7 @@ def evaluate_trades(
 
     gross_traded = gross[traded]
     net_traded = net[traded]
+    fwd_gross = np.abs(returns)[traded]
 
     mean_net = float(net_traded.mean())
     std_net = float(net_traded.std(ddof=1)) if n_traded > 1 else float("nan")
@@ -321,24 +322,86 @@ def evaluate_trades(
             "not a separate measurement"
         )
 
+    # ── Is the net expectancy distinguishable from zero? ────────────────────
+    #
+    # The mean of a noisy P&L series is a point estimate, and reporting it
+    # without a test is how a +6 bps edge that is pure noise gets called a
+    # result. This became concrete on the served XAUUSD model: net +6.50 bps
+    # per trade, but t = 0.83, p = 0.41, Sharpe SE 0.048. Nothing.
+    net_mean = float(net_traded.mean())
+    t_stat = p_value = None
+    if n_traded > 2 and std_net > 0:
+        t_stat = net_mean / (std_net / math.sqrt(n_traded))
+        try:
+            from scipy import stats as _stats
+
+            p_value = float(
+                2.0 * (1.0 - _stats.t.cdf(abs(t_stat), df=n_traded - 1))
+            )
+        except Exception:  # pragma: no cover - scipy is a hard dependency elsewhere
+            p_value = None
+    result["net_expectancy_t_stat"] = round(t_stat, 4) if t_stat is not None else None
+    result["net_expectancy_p_value"] = round(p_value, 4) if p_value is not None else None
+    result["net_expectancy_significant"] = bool(p_value is not None and p_value < 0.05)
+
     # The blunt comparison the owner's rules require.
     breakeven = result["breakeven_accuracy"]
     if breakeven is not None:
         trade_accuracy = result["trade_accuracy"] or 0.0
         result["clears_breakeven_accuracy"] = bool(trade_accuracy >= breakeven)
-        if trade_accuracy < breakeven:
+
+        above_breakeven = trade_accuracy >= breakeven
+        significant = result["net_expectancy_significant"]
+
+        if mean_net > 0 and not significant:
+            # The most easily misreported state, and the one the served model is
+            # actually in: a positive point estimate that carries no evidence.
+            stat_text = (
+                f"t={t_stat:.2f}, p={p_value:.2f}"
+                if t_stat is not None and p_value is not None
+                else "insufficient trades for a significance test"
+            )
+            result["verdict"] = (
+                f"unproven: net expectancy {mean_net:+.2f} bps per trade "
+                f"({stat_text}), {trade_accuracy:.2%} accuracy against a "
+                f"{breakeven:.2%} breakeven. A positive mean over {n_traded} trades "
+                "that cannot be distinguished from zero is not an edge"
+            )
+        elif mean_net > 0 and significant:
+            result["verdict"] = (
+                f"positive net expectancy of {mean_net:+.2f} bps per trade over "
+                f"{n_traded} trades, significant at p={p_value:.4f} — a measurement, "
+                "still not a promotion"
+            )
+        elif mean_net <= 0 and not above_breakeven:
             result["verdict"] = (
                 f"loses money: {trade_accuracy:.2%} accuracy against a "
                 f"{breakeven:.2%} breakeven for a {round_trip:.2f} bps round trip on a "
                 f"{avg_move:.2f} bps average move"
             )
-        elif mean_net > 0:
-            result["verdict"] = (
-                f"positive net expectancy of {mean_net:.2f} bps per trade over "
-                f"{n_traded} trades — a measurement, not yet a significance claim"
-            )
         else:
-            result["verdict"] = "accuracy clears breakeven but net expectancy does not"
+            result["verdict"] = (
+                f"net expectancy {mean_net:+.2f} bps per trade does not beat the "
+                "breakeven accuracy implied by the cost"
+            )
+
+        # Accuracy and P&L can disagree, and when they do the reason is the
+        # payoff asymmetry. Say so rather than letting one number imply the other.
+        if above_breakeven != (mean_net > 0):
+            mean_win = float(fwd_gross[net_traded > 0].mean()) if (net_traded > 0).any() else None
+            mean_loss = float(fwd_gross[net_traded < 0].mean()) if (net_traded < 0).any() else None
+            result["accuracy_pnl_disagreement"] = {
+                "above_breakeven_accuracy": above_breakeven,
+                "positive_net_expectancy": bool(mean_net > 0),
+                "mean_win_bps": round(mean_win, 3) if mean_win is not None else None,
+                "mean_loss_bps": round(mean_loss, 3) if mean_loss is not None else None,
+                "explanation": (
+                    "breakeven_accuracy assumes a symmetric payoff. When wins are "
+                    "larger than losses, positive expectancy coexists with accuracy "
+                    "below the symmetric breakeven — and the reverse. Read the net "
+                    "expectancy and its p-value, not the accuracy, when they disagree."
+                ),
+            }
 
     return result
 
