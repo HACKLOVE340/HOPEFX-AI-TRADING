@@ -31,7 +31,7 @@ from typing import Any
 
 import numpy as np
 
-from ml.model_paths import find_model_file
+from ml.model_paths import find_model_file, model_dir
 
 logger = logging.getLogger(__name__)
 
@@ -59,6 +59,35 @@ _MONITORED_MODELS = [
     "xgb_macro",
     "rf_macro",
 ]
+
+
+# Multi-symbol artifacts live in per-symbol subdirectories and are named
+# `<symbol>_<model_type>`, e.g. `USD_JPY/xgb_meta.json` -> `USD_JPY_xgb`.
+# They were committed to the repo but were invisible to monitoring, because
+# `_MONITORED_MODELS` is a hardcoded list and reference resolution only looked
+# at the top level of the model directory. A model that ships without a drift
+# reference is a model nobody can tell has gone stale, so discovery is done
+# from the directory rather than from a second list that can drift out of sync.
+_MULTI_SYMBOL_META_GLOB = "*/*_meta.json"
+
+
+def discover_symbol_models(model_dir_path: Path) -> list[str]:
+    """Return ``<symbol>_<model>`` names for per-symbol artifacts on disk.
+
+    Only directories that actually carry a metadata sidecar are reported, so a
+    symbol directory containing something else is not silently announced as a
+    deployed model. Ordering is stable to keep the report diffable.
+    """
+    if not model_dir_path.is_dir():
+        return []
+    discovered: list[str] = []
+    for meta_path in sorted(model_dir_path.glob(_MULTI_SYMBOL_META_GLOB)):
+        model_type = meta_path.name[: -len("_meta.json")]
+        symbol = meta_path.parent.name
+        if not symbol or not model_type:
+            continue
+        discovered.append(f"{symbol}_{model_type}")
+    return discovered
 
 
 class ModelDriftTracker:
@@ -237,7 +266,12 @@ class DriftDetectorService:
         with self._lock:
             if self._initialised:
                 return
-            for model in _MONITORED_MODELS:
+            root = self._saved_model_dir if self._saved_model_dir is not None else model_dir()
+            models = list(_MONITORED_MODELS)
+            for discovered in discover_symbol_models(root):
+                if discovered not in models:
+                    models.append(discovered)
+            for model in models:
                 tracker = ModelDriftTracker(model)
                 self._trackers[model] = tracker
                 self._load_reference(model, tracker)
@@ -250,6 +284,12 @@ class DriftDetectorService:
         if alias and alias not in filenames:
             filenames.append(alias)
 
+        # `USD_JPY_xgb` -> `USD_JPY/xgb_meta.json`. Checked first because the
+        # flat filename cannot exist for a per-symbol artifact.
+        symbol_meta = self._symbol_meta_path(model)
+        if symbol_meta is not None:
+            return symbol_meta
+
         for filename in filenames:
             candidate: Path | None = None
             if self._saved_model_dir is not None:
@@ -261,6 +301,23 @@ class DriftDetectorService:
                 if candidate is not None:
                     return candidate
         return None
+
+    def _symbol_meta_path(self, model: str) -> Path | None:
+        """Resolve a per-symbol sidecar, or None when *model* is not one.
+
+        Splits on the last underscore-run so a symbol like ``BTC_USD`` keeps its
+        own underscore: ``BTC_USD_xgb`` -> (``BTC_USD``, ``xgb``).
+        """
+        symbol, _, model_type = model.rpartition("_")
+        if not symbol or not model_type:
+            return None
+        filename = f"{model_type}_meta.json"
+        root = self._saved_model_dir
+        if root is not None:
+            candidate = root / symbol / filename
+            return candidate if candidate.exists() else None
+        candidate = find_model_file(f"{symbol}/{filename}")
+        return candidate
 
     def _load_reference(self, model: str, tracker: ModelDriftTracker) -> None:
         """Load measured OOS probabilities; absence remains explicitly unmeasured."""

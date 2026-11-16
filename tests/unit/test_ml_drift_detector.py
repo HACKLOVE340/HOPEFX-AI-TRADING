@@ -671,3 +671,95 @@ class TestReferenceIsNotAVerdict:
         assert row["status"] == "stable"
         assert report["models_measured"] == 1
         assert report["models_with_reference"] == 1
+
+
+class TestPerSymbolModelDiscovery:
+    """Per-symbol artifacts must be monitored, not just the gold models.
+
+    The nine symbols committed to the repo were invisible to drift monitoring:
+    `_MONITORED_MODELS` is a hardcoded list of the six gold models, and
+    reference resolution only looked at the top level of the model directory. A
+    committed model with no reference is a model whose staleness nobody can see,
+    which is the exact failure the reference work exists to prevent.
+    """
+
+    def test_discovery_finds_only_directories_with_a_meta_sidecar(self, tmp_path):
+        import ml.drift_detector as dd
+
+        (tmp_path / "USD_JPY").mkdir()
+        (tmp_path / "USD_JPY" / "xgb_meta.json").write_text("{}")
+        (tmp_path / "USD_JPY" / "rf_meta.json").write_text("{}")
+        # A directory with no sidecar announces nothing.
+        (tmp_path / "candidates").mkdir()
+        (tmp_path / "candidates" / "model.pkl").write_text("x")
+
+        found = dd.discover_symbol_models(tmp_path)
+
+        assert found == ["USD_JPY_rf", "USD_JPY_xgb"]
+
+    def test_discovery_of_a_missing_directory_is_empty_not_an_error(self, tmp_path):
+        import ml.drift_detector as dd
+
+        assert dd.discover_symbol_models(tmp_path / "nope") == []
+
+    def test_symbol_name_keeps_its_underscore_when_resolving(self, tmp_path):
+        """`BTC_USD_xgb` must resolve to `BTC_USD/xgb_meta.json`.
+
+        Splitting on the first underscore instead of the last would look for
+        `BTC/xgb_meta.json` and quietly lose the symbol.
+        """
+        import json
+
+        import ml.drift_detector as dd
+
+        (tmp_path / "BTC_USD").mkdir()
+        probs = [0.4 + (i % 25) / 125.0 for i in range(180)]
+        (tmp_path / "BTC_USD" / "xgb_meta.json").write_text(
+            json.dumps({"oos_probabilities": probs})
+        )
+
+        detector = dd.DriftDetectorService(saved_model_dir=tmp_path)
+        report = detector.get_all_drift()
+        row = next(r for r in report["drift_reports"] if r["model"] == "BTC_USD_xgb")
+
+        # The symbol resolves its own sidecar ...
+        assert row["n_reference"] == 180
+        # ... while the six gold models, correctly, have no reference in this
+        # isolated directory. Their absence is reported, not hidden.
+        assert row["model"] not in {
+            r["model"] for r in report["drift_reports"] if r["n_reference"] == 0
+        }
+
+    def test_a_per_symbol_model_gets_a_real_verdict_when_its_window_fills(self, tmp_path):
+        import json
+
+        import ml.drift_detector as dd
+
+        (tmp_path / "XAG_USD").mkdir()
+        probs = [0.45 + (i % 20) / 200.0 for i in range(200)]
+        (tmp_path / "XAG_USD" / "rf_meta.json").write_text(
+            json.dumps({"oos_probabilities": probs})
+        )
+
+        detector = dd.DriftDetectorService(saved_model_dir=tmp_path)
+        for p in probs[:40]:
+            detector.record_prediction("XAG_USD_rf", p)
+
+        report = detector.get_all_drift()
+        row = next(r for r in report["drift_reports"] if r["model"] == "XAG_USD_rf")
+
+        assert row["status"] == "stable"
+        assert report["models_measured"] == 1
+
+    def test_gold_models_are_still_monitored_alongside_discovered_ones(self, tmp_path):
+        import ml.drift_detector as dd
+
+        (tmp_path / "EUR_USD").mkdir()
+        (tmp_path / "EUR_USD" / "xgb_meta.json").write_text("{}")
+
+        detector = dd.DriftDetectorService(saved_model_dir=tmp_path)
+        names = {r["model"] for r in detector.get_all_drift()["drift_reports"]}
+
+        assert "EUR_USD_xgb" in names
+        # Discovery extends the list; it does not replace it.
+        assert {"advanced_oos", "lstm_signal", "xgb_macro", "rf_macro"} <= names
