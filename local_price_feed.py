@@ -24,6 +24,24 @@ dashboard, trading engine, and ML features have live data to work with.
 When real API providers become reachable, this feed stops and the
 real feeds take over automatically.
 
+SYNTHETIC DATA ISOLATION (P0 — Financial Integrity Requirement):
+    Every tick event carries explicit provenance metadata:
+      - source_type: "synthetic" — never "live", "exchange", or "broker"
+      - source_id: "local_price_feed"
+      - synthetic_indicator: True
+      - environment: "sandbox" | "development"
+      - data_quality: "simulated"
+
+    The ``is_synthetic`` flag is propagated into the GoldTick and every
+    downstream consumer. A server-side guard (``_assert_no_live_execution``)
+    blocks synthetic ticks from authorizing live trades. Frontend labels
+    are a secondary indicator — the primary protection is server-side.
+
+    Synthetic data is permitted for: display, ML feature generation,
+    backtesting, paper trading, risk calculation demonstrations.
+    Synthetic data is DENIED for: live order execution, broker routing,
+    real-money position sizing.
+
 Symbols supported:
     XAUUSD  — gold spot (seeded from data/XAUUSD_2Y.csv)
     EURUSD  — EUR/FX (seeded from realistic range)
@@ -52,6 +70,13 @@ from typing import Any
 
 logger = logging.getLogger(__name__)
 
+# ── Synthetic data constants (provenance) ───────────────────────────────────
+
+SYNTHETIC_SOURCE_TYPE = "synthetic"
+SYNTHETIC_SOURCE_ID = "local_price_feed"
+SYNTHETIC_ENVIRONMENT = os.getenv("HOPEFX_ENVIRONMENT", "sandbox")
+SYNTHETIC_DATA_QUALITY = "simulated"
+
 # ── Symbol configuration ──────────────────────────────────────────────────────
 # Each symbol: (base_price, tick_size, spread_pips, pip_value, volatility)
 # tick_size = minimum price movement
@@ -72,6 +97,9 @@ _TICK_INTERVAL_S = float(os.getenv("LOCAL_FEED_INTERVAL_S", "1.0"))
 
 # Whether to seed XAUUSD from the historical CSV
 _SEED_FROM_CSV = os.getenv("LOCAL_FEED_SEED_CSV", "true").lower() == "true"
+
+# Whether live trading is enabled (synthetic data must never reach live execution)
+_LIVE_TRADING_ENABLED = os.getenv("LIVE_TRADING_ENABLED", "false").lower() == "true"
 
 
 def _seed_xau_price() -> float:
@@ -98,13 +126,18 @@ def _seed_xau_price() -> float:
 
 
 class LocalPriceFeed:
-    """Generates realistic market ticks and injects them into the orchestrator."""
+    """Generates realistic market ticks and injects them into the orchestrator.
+
+    Every tick carries synthetic-data provenance. The feed asserts that
+    synthetic data cannot authorize live execution.
+    """
 
     def __init__(self) -> None:
         self._running = False
         self._task: asyncio.Task | None = None
         self._prices: dict[str, float] = {}
         self._tick_count = 0
+        self._seq = 0
 
     def _init_prices(self) -> None:
         """Initialize price state, seeding XAUUSD from CSV if available."""
@@ -115,17 +148,22 @@ class LocalPriceFeed:
                 self._prices[sym] = cfg["base"]
         logger.info(
             "LocalPriceFeed initialized | XAUUSD=%.2f EURUSD=%.5f GBPUSD=%.5f "
-            "USDJPY=%.3f BTCUSD=%.2f ETHUSD=%.2f",
+            "USDJPY=%.3f BTCUSD=%.2f ETHUSD=%.2f | source=%s env=%s",
             self._prices["XAUUSD"],
             self._prices["EURUSD"],
             self._prices["GBPUSD"],
             self._prices["USDJPY"],
             self._prices["BTCUSD"],
             self._prices["ETHUSD"],
+            SYNTHETIC_SOURCE_TYPE,
+            SYNTHETIC_ENVIRONMENT,
         )
 
     def _generate_tick(self, symbol: str) -> dict[str, Any]:
-        """Generate one realistic tick for a symbol using random-walk model."""
+        """Generate one realistic tick for a symbol using random-walk model.
+
+        Every tick carries explicit synthetic-data provenance fields.
+        """
         cfg = _SYMBOL_CONFIG[symbol]
         price = self._prices[symbol]
         vol = cfg["vol"]
@@ -148,33 +186,61 @@ class LocalPriceFeed:
         half_spread = spread / 2.0
         bid = round(new_price - half_spread, len(str(tick).split(".")[-1]) if "." in str(tick) else 2)
         ask = round(new_price + half_spread, len(str(tick).split(".")[-1]) if "." in str(tick) else 2)
-        # Ensure minimum spread
         if ask - bid < tick:
             ask = round(bid + tick, 6)
+
+        self._seq += 1
 
         return {
             "symbol": symbol,
             "timestamp": datetime.now(timezone.utc),
+            "receive_time": time.time(),
             "bid": bid,
             "ask": ask,
             "mid": round((bid + ask) / 2.0, 6),
             "spread": round(ask - bid, 6),
-            "source": "local_feed",
+            # ── Synthetic data provenance (P0 — financial integrity) ──
+            "source": SYNTHETIC_SOURCE_ID,
+            "source_type": SYNTHETIC_SOURCE_TYPE,
+            "synthetic_indicator": True,
+            "environment": SYNTHETIC_ENVIRONMENT,
+            "data_quality": SYNTHETIC_DATA_QUALITY,
+            "sequence_id": self._seq,
             "confidence": 0.95,
         }
+
+    def _assert_no_live_execution(self, tick_data: dict[str, Any]) -> None:
+        """Server-side guard: block synthetic data from authorizing live trades.
+
+        This is the primary protection — frontend labels are secondary.
+        If live trading is enabled and a synthetic tick arrives, the feed
+        refuses to inject it into any live-execution path.
+        """
+        if tick_data.get("synthetic_indicator") and _LIVE_TRADING_ENABLED:
+            raise RuntimeError(
+                f"BLOCKED: Synthetic data ({tick_data.get('source')}) cannot "
+                f"authorize live execution. Live trading is enabled but the "
+                f"price source is synthetic. Refusing to inject tick."
+            )
 
     def _inject_into_orchestrator(self, tick_data: dict[str, Any]) -> None:
         """Inject a tick into the full data pipeline.
 
         Routing by symbol:
           - XAUUSD → GoldFeedManager consensus slot (orchestrator.get_latest_tick)
-          - Other symbols → MultiSourceFeed state (get_multisource_quote / 
+          - Other symbols → MultiSourceFeed state (get_multisource_quote /
             get_display_quote / trading prices)
           - All symbols → orchestrator._on_tick() (microstructure, lineage, WS)
 
         This ensures every consumer path finds the tick: data-layer tick
         endpoint, trading prices endpoint, watchlist, and ML features.
+
+        The ``is_synthetic`` flag is propagated into the GoldTick so that
+        downstream consumers can distinguish synthetic from live data.
         """
+        # P0 guard: never let synthetic data authorize live execution
+        self._assert_no_live_execution(tick_data)
+
         try:
             from data_layer.orchestrator import orchestrator
             from data_layer.types import FeedSource, GoldTick, TickQuality
@@ -194,12 +260,15 @@ class LocalPriceFeed:
                 confidence=tick_data["confidence"],
                 spread=tick_data["spread"],
                 lineage_id=f"local-{int(time.time() * 1000)}-{symbol}",
+                # Propagate synthetic provenance into the tick
+                is_synthetic=True,
+                source_type=SYNTHETIC_SOURCE_TYPE,
+                source_id=SYNTHETIC_SOURCE_ID,
+                environment=SYNTHETIC_ENVIRONMENT,
+                data_quality=SYNTHETIC_DATA_QUALITY,
             )
 
             # ── Gold symbol → GoldFeedManager consensus slot ────────────────
-            # orchestrator.get_latest_tick() reads _gold_feed._consensus_tick
-            # after the Redis cache miss. Store XAUUSD there so the data-layer
-            # tick endpoint and trading prices both find it.
             if is_gold:
                 if hasattr(orchestrator, "_gold_feed") and orchestrator._gold_feed is not None:
                     try:
@@ -209,9 +278,6 @@ class LocalPriceFeed:
                         pass
 
             # ── Non-gold symbols → MultiSourceFeed state ─────────────────────
-            # get_multisource_quote() reads msf._feed_instance._states[symbol]
-            # which is how get_display_quote() and the trading prices endpoint
-            # find non-gold prices. Without this, EURUSD/GBPUSD/etc return None.
             if not is_gold:
                 try:
                     from data_feed.multi_source_feed import _feed_instance as msf
@@ -230,6 +296,9 @@ class LocalPriceFeed:
             # Run the full _on_tick pipeline: microstructure, cache, lineage, WS
             orchestrator._on_tick(tick)
             self._tick_count += 1
+        except RuntimeError:
+            # Re-raise the live-execution block — this is a safety violation
+            raise
         except Exception as exc:
             logger.debug("LocalPriceFeed: orchestrator injection failed for %s: %s",
                          tick_data.get("symbol"), exc)
@@ -253,16 +322,19 @@ class LocalPriceFeed:
         """Main generation loop."""
         self._running = True
         logger.info(
-            "LocalPriceFeed loop started | interval=%.1fs symbols=%d",
+            "LocalPriceFeed loop started | interval=%.1fs symbols=%d | "
+            "synthetic=%s env=%s live_trading=%s",
             _TICK_INTERVAL_S,
             len(self._prices),
+            SYNTHETIC_SOURCE_TYPE,
+            SYNTHETIC_ENVIRONMENT,
+            _LIVE_TRADING_ENABLED,
         )
-        # Wait for orchestrator to be ready before injecting ticks
         if not await self._wait_for_orchestrator(timeout_s=30.0):
             logger.error("LocalPriceFeed: orchestrator never became ready — stopping")
             self._running = False
             return
-        logger.info("LocalPriceFeed: orchestrator ready — injecting ticks")
+        logger.info("LocalPriceFeed: orchestrator ready — injecting synthetic ticks")
 
         while self._running:
             for symbol in self._prices:
@@ -276,7 +348,7 @@ class LocalPriceFeed:
             return
         self._init_prices()
         self._task = asyncio.create_task(self._loop())
-        logger.info("LocalPriceFeed started — injecting %d symbols", len(self._prices))
+        logger.info("LocalPriceFeed started — injecting %d synthetic symbols", len(self._prices))
 
     async def stop(self) -> None:
         """Stop the background loop."""
@@ -288,16 +360,22 @@ class LocalPriceFeed:
             except asyncio.CancelledError:
                 pass
             self._task = None
-        logger.info("LocalPriceFeed stopped — %d ticks generated", self._tick_count)
+        logger.info("LocalPriceFeed stopped — %d synthetic ticks generated", self._tick_count)
 
     def stats(self) -> dict[str, Any]:
-        """Return feed statistics."""
+        """Return feed statistics including synthetic-data provenance."""
         return {
             "running": self._running,
             "tick_count": self._tick_count,
             "symbols": list(self._prices.keys()),
             "prices": {k: round(v, 6) for k, v in self._prices.items()},
             "interval_s": _TICK_INTERVAL_S,
+            "source_type": SYNTHETIC_SOURCE_TYPE,
+            "source_id": SYNTHETIC_SOURCE_ID,
+            "environment": SYNTHETIC_ENVIRONMENT,
+            "data_quality": SYNTHETIC_DATA_QUALITY,
+            "synthetic_indicator": True,
+            "live_trading_enabled": _LIVE_TRADING_ENABLED,
         }
 
 

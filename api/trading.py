@@ -254,6 +254,44 @@ def _get_kill_switch() -> Any | None:
         return None
 
 
+def _check_synthetic_data_source(*, symbol: str) -> None:
+    """P0 — Block live order execution when the market data is synthetic.
+
+    Synthetic data from the local price simulator must never authorize
+    live trades. This is a server-side guard at the order-placement
+    boundary — the frontend label is secondary protection.
+
+    Reads the latest tick from the orchestrator and checks its
+    ``is_synthetic`` provenance flag. If the tick is synthetic and
+    live trading is enabled, the order is refused.
+    """
+    import os
+    live_trading = os.getenv("LIVE_TRADING_ENABLED", "false").lower() == "true"
+    if not live_trading:
+        return  # Paper trading mode — synthetic data is expected and safe
+
+    try:
+        from data_layer.orchestrator import orchestrator
+        tick = orchestrator.get_latest_tick(symbol)
+        if tick is not None and getattr(tick, "is_synthetic", False):
+            raise HTTPException(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                detail=(
+                    f"Order refused: market data for {symbol} is synthetic. "
+                    "Live execution requires authoritative (non-synthetic) prices."
+                ),
+            )
+    except HTTPException:
+        raise
+    except Exception as exc:
+        # If we can't determine the data source, fail closed (safe)
+        logger.error("Synthetic data check unavailable — blocking order: %s", exc)
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Trading halted — market data provenance check unavailable",
+        ) from exc
+
+
 def _check_kill_switch() -> None:
     """Refuse orders when the kill switch is active or cannot be read."""
     ks = _get_kill_switch()
@@ -1993,6 +2031,7 @@ async def place_order(
         _run_gate(gates, "subscription_gate", lambda: _check_subscription_gate(user.sub, user.role))
         _run_gate(gates, "kill_switch", _check_kill_switch)  # hard block — must be first
         _run_gate(gates, "trading_paused", _check_trading_paused)  # soft halt set by superadmin /engine/pause
+        _run_gate(gates, "synthetic_data_source", lambda: _check_synthetic_data_source(symbol=order.symbol))  # P0: block synthetic→live
         _run_gate(gates, "live_deployment_gates", _check_live_deployment_gates)  # Sharpe gate + CI model guard
         _run_gate(gates, "authority_ladder", lambda: _check_authority_ladder(user, order))  # RESTRICTED + approval token
     except HTTPException as refuse:

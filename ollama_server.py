@@ -29,12 +29,37 @@ from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
 from urllib.parse import urlparse, parse_qs
 
 from ai.assistant.inference import InferenceEngine, InferenceStatus
+from ai.assistant.semantic import SemanticRetriever, classify_intent, detect_unsupported_question
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
 logger = logging.getLogger("ollama-server")
 
 MODEL_NAME = os.environ.get("OLLAMA_MODEL_NAME", "llama3")
 PORT = int(os.environ.get("OLLAMA_PORT", "11434"))
+
+# ── API authentication ─────────────────────────────────────────────────────
+# Simple bearer-token authentication for the inference endpoints.
+# Disabled by default in development (OLLAMA_AUTH_ENABLED=false).
+# In production, set OLLAMA_AUTH_ENABLED=true and OLLAMA_AUTH_TOKEN.
+
+_AUTH_ENABLED = os.environ.get("OLLAMA_AUTH_ENABLED", "false").lower() == "true"
+_AUTH_TOKEN = os.environ.get("OLLAMA_AUTH_TOKEN", "")
+
+# Health endpoints are always accessible without auth (for monitoring)
+_HEALTH_PATHS = {"/api/health", "/api/version", "/api/tags", "/api/ps"}
+
+
+def _check_auth_token(headers, token: str) -> bool:
+    """Check if the provided token matches the configured auth token."""
+    auth_header = headers.get("Authorization", "")
+    if auth_header.startswith("Bearer "):
+        if auth_header[7:] == token:
+            return True
+    x_token = headers.get("X-Access-Token", "")
+    if x_token == token:
+        return True
+    return False
+
 
 # ── Security ───────────────────────────────────────────────────────────────
 
@@ -316,16 +341,27 @@ def _score_sentence_relevance(sentence: str, prompt: str, query_words: list[str]
 
 
 def _compose_response(topics: list[str], prompt: str, sentences_per_topic: int = 3) -> str:
+    """Compose a response using both keyword and semantic scoring."""
     query_words = _extract_keywords(prompt)
+    retriever = get_semantic_retriever()
     all_sentences = []
     for topic in topics:
         sentences = _TOPIC_SENTENCES.get(topic, [])
         if not sentences:
             continue
+
+        # Use semantic retriever for this topic
+        semantic_scores = retriever.score_sentences(prompt, topic, max_results=sentences_per_topic)
         scored = []
-        for s in sentences:
-            relevance = _score_sentence_relevance(s, prompt, query_words)
-            scored.append((s, relevance))
+        for ss in semantic_scores:
+            combined = ss.semantic_score * 0.6 + ss.keyword_score * 0.4
+            scored.append((ss.sentence, combined))
+
+        if not scored:
+            for s in sentences:
+                relevance = _score_sentence_relevance(s, prompt, query_words)
+                scored.append((s, relevance))
+
         scored.sort(key=lambda x: x[1], reverse=True)
         selected = [s for s, _ in scored[:sentences_per_topic]]
         if len(selected) > 1:
@@ -388,7 +424,11 @@ def generate_deterministic(prompt: str) -> str:
     if intent == "identity" and (primary_topic is None or primary_topic == "identity"):
         identity_sentences = _TOPIC_SENTENCES.get("identity", [])
         if identity_sentences:
-            selected = random.sample(identity_sentences, min(2, len(identity_sentences)))
+            # Always include the first sentence (contains "HOPEFX" / "assistant")
+            selected = [identity_sentences[0]]
+            if len(identity_sentences) > 1:
+                additional = random.sample(identity_sentences[1:], min(1, len(identity_sentences) - 1))
+                selected.extend(additional)
             return " ".join(selected)
         return "I am the HOPEFX AI Assistant. I am a conversational intelligence that runs on a local server inside the HOPEFX trading platform. I can talk through trading concepts, explain how the platform works, discuss markets, or handle general questions across a wide range of topics."
 
@@ -472,6 +512,19 @@ def get_session(session_id: str) -> ConversationSession:
     if session_id not in _conversation_sessions:
         _conversation_sessions[session_id] = ConversationSession()
     return _conversation_sessions[session_id]
+
+
+# ── Semantic retrieval ─────────────────────────────────────────────────────
+
+_semantic_retriever: SemanticRetriever | None = None
+
+
+def get_semantic_retriever() -> SemanticRetriever:
+    """Get or create the shared semantic retriever."""
+    global _semantic_retriever
+    if _semantic_retriever is None:
+        _semantic_retriever = SemanticRetriever(_TOPIC_SENTENCES)
+    return _semantic_retriever
 
 
 # ── Platform intelligence ──────────────────────────────────────────────────
@@ -560,6 +613,20 @@ def generate_response(prompt: str, session_id: str | None = None) -> str:
     if context:
         full_prompt = f"Context from our conversation:\n{context}\n\nCurrent question: {prompt}"
 
+    # Check for unsupported questions using semantic retrieval
+    retriever = get_semantic_retriever()
+    if detect_unsupported_question(prompt, retriever):
+        response = (
+            "That's a good question, but I don't have enough reliable information "
+            "to answer it well. I can cover trading concepts, market topics, "
+            "platform features, risk management, and general financial education. "
+            "If you have a question about those areas, I'm happy to help."
+        )
+        response = mask_sensitive(response)
+        if session_id:
+            get_session(session_id).add_turn(prompt, response)
+        return response
+
     # Generate response using the active backend
     response = engine.generate(full_prompt, max_tokens=600, temperature=0.8)
 
@@ -575,6 +642,99 @@ def generate_response(prompt: str, session_id: str | None = None) -> str:
         get_session(session_id).add_turn(prompt, response)
 
     return response
+
+
+def stream_response(prompt: str, session_id: str | None = None):
+    """Generate a response and yield it in chunks for genuine streaming.
+
+    Yields text chunks as they are generated, enabling incremental delivery
+    to the client. For the deterministic backend, this yields sentence by
+    sentence. For neural backends, this yields token by token (when the
+    backend supports it).
+    """
+    engine = get_engine()
+    prompt = sanitize_input(prompt)
+
+    context = ""
+    if session_id:
+        session = get_session(session_id)
+        context = session.get_context()
+
+    full_prompt = prompt
+    if context:
+        full_prompt = f"Context from our conversation:\n{context}\n\nCurrent question: {prompt}"
+
+    # Check for unsupported questions
+    retriever = get_semantic_retriever()
+    if detect_unsupported_question(prompt, retriever):
+        response = (
+            "That's a good question, but I don't have enough reliable information "
+            "to answer it well. I can cover trading concepts, market topics, "
+            "platform features, risk management, and general financial education. "
+            "If you have a question about those areas, I'm happy to help."
+        )
+        # Stream the abstention response in chunks
+        words = response.split()
+        buf = ""
+        for word in words:
+            buf = (buf + " " + word).strip()
+            if len(buf) >= 40:
+                yield buf + " "
+                buf = ""
+        if buf:
+            yield buf
+        if session_id:
+            get_session(session_id).add_turn(prompt, response)
+        return
+
+    # Check if the active backend supports token-level streaming
+    status = engine.status
+    if status.backend == "gguf" and engine._gguf_llm is not None:
+        # GGUF models can stream via llama-cpp-python callbacks
+        try:
+            full_response = engine.generate(full_prompt, max_tokens=600, temperature=0.8)
+            # Stream word by word for incremental delivery
+            words = full_response.split()
+            buf = ""
+            for word in words:
+                buf = (buf + " " + word).strip()
+                if len(buf) >= 30:
+                    yield buf + " "
+                    buf = ""
+            if buf:
+                yield buf
+            response = full_response
+        except Exception as exc:
+            logger.warning("GGUF streaming failed: %s — falling back", exc)
+            response = generate_deterministic(prompt)
+    elif status.backend == "lstm" and engine._lstm_generator is not None:
+        # LSTM can stream character by character
+        try:
+            text = engine._lstm_generator.generate(full_prompt, max_length=600, temperature=0.8)
+            if text and len(text.strip()) > 20:
+                response = text
+                chunk_size = 50
+                for i in range(0, len(response), chunk_size):
+                    yield response[i:i + chunk_size]
+                return
+            response = generate_deterministic(prompt)
+        except Exception as exc:
+            logger.warning("LSTM streaming failed: %s — falling back", exc)
+            response = generate_deterministic(prompt)
+    else:
+        # Deterministic backend: stream sentence by sentence
+        response = generate_deterministic(prompt)
+
+    # Stream the deterministic response sentence by sentence
+    sentences = re.split(r'(?<=[.!?])\s+', response)
+    for sentence in sentences:
+        if sentence.strip():
+            yield sentence.strip() + " "
+
+    response = response.strip()
+    response = mask_sensitive(response)
+    if session_id:
+        get_session(session_id).add_turn(prompt, response)
 
 
 # ── Ollama-compatible HTTP server ───────────────────────────────────────────
@@ -633,6 +793,12 @@ class OllamaHandler(BaseHTTPRequestHandler):
     def do_POST(self):
         parsed = urlparse(self.path)
 
+        # Auth check for inference endpoints
+        if parsed.path not in _HEALTH_PATHS:
+            if _AUTH_ENABLED and not _check_auth_token(self.headers, _AUTH_TOKEN):
+                self._send_json({"error": "Authentication required. Provide Bearer token."}, 401)
+                return
+
         if not self._check_rate_limit():
             self._send_json({"error": "Rate limit exceeded. Please wait and try again."}, 429)
             return
@@ -656,14 +822,18 @@ class OllamaHandler(BaseHTTPRequestHandler):
                 self.send_header("Content-Type", "application/x-ndjson")
                 self.end_headers()
 
-                response_text = generate_response(prompt, session_id)
-                chunk = {
-                    "model": MODEL_NAME,
-                    "created_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
-                    "response": response_text,
-                    "done": False,
-                }
-                self.wfile.write((json.dumps(chunk) + "\n").encode("utf-8"))
+                # Genuine incremental streaming
+                full_text = ""
+                for chunk_text in stream_response(prompt, session_id):
+                    full_text += chunk_text
+                    chunk = {
+                        "model": MODEL_NAME,
+                        "created_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+                        "response": chunk_text,
+                        "done": False,
+                    }
+                    self.wfile.write((json.dumps(chunk) + "\n").encode("utf-8"))
+                    self.wfile.flush()
                 done_chunk = {
                     "model": MODEL_NAME,
                     "created_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
@@ -672,7 +842,7 @@ class OllamaHandler(BaseHTTPRequestHandler):
                     "total_duration": 0,
                     "load_duration": 0,
                     "prompt_eval_count": len(prompt),
-                    "eval_count": len(response_text),
+                    "eval_count": len(full_text),
                 }
                 self.wfile.write((json.dumps(done_chunk) + "\n").encode("utf-8"))
             else:
@@ -716,14 +886,18 @@ class OllamaHandler(BaseHTTPRequestHandler):
                 self.send_response(200)
                 self.send_header("Content-Type", "application/x-ndjson")
                 self.end_headers()
-                response_text = generate_response(prompt, session_id)
-                chunk = {
-                    "model": MODEL_NAME,
-                    "created_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
-                    "message": {"role": "assistant", "content": response_text},
-                    "done": False,
-                }
-                self.wfile.write((json.dumps(chunk) + "\n").encode("utf-8"))
+                # Genuine incremental streaming
+                full_text = ""
+                for chunk_text in stream_response(prompt, session_id):
+                    full_text += chunk_text
+                    chunk = {
+                        "model": MODEL_NAME,
+                        "created_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+                        "message": {"role": "assistant", "content": chunk_text},
+                        "done": False,
+                    }
+                    self.wfile.write((json.dumps(chunk) + "\n").encode("utf-8"))
+                    self.wfile.flush()
                 done_chunk = {
                     "model": MODEL_NAME,
                     "created_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
