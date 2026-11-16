@@ -232,6 +232,50 @@ def _pause_store_answers(monkeypatch, request):
     return state
 
 
+@pytest.fixture
+def safe_platform_store(monkeypatch):
+    """An in-memory stand-in for the safe-platform persisted state.
+
+    `api.state_store.SafePlatformState` was migrated from module-level lists in
+    `api.safe_agent_platform` (`_PROPOSALS`, `_TASKS`, ...) to a transactional
+    store backed by `core.config_store`, so those lists no longer exist and any
+    test that pokes them fails at fixture setup before it asserts anything.
+
+    This fixture provides the missing seam in the shape the production code
+    actually uses: one dict keyed by the store's own `KEY_*` constants, with
+    the write path returning True so `_persist_all` commits instead of raising
+    its 503. The staging key is accepted and ignored, matching production, where
+    staging is cleaned up on success.
+
+    It replaces the store, it does not bypass a gate: reads and writes still go
+    through `SafePlatformState`'s own revision check, transactional commit and
+    rollback. The failure paths are exercised by
+    `test_safe_platform_evidence_and_persistence.py`, which overrides this.
+
+    Yields the dict so a test can seed or inspect state directly.
+    """
+    from core.config_store import config_store
+
+    state: dict = {}
+
+    def _get(key, default=None):
+        return state.get(key, default)
+
+    def _set(key, value, changed_by="system"):
+        state[key] = value
+        return True
+
+    def _delete(key):
+        state.pop(key, None)
+        return True
+
+    monkeypatch.setattr(config_store, "get", _get)
+    monkeypatch.setattr(config_store, "set", _set)
+    monkeypatch.setattr(config_store, "delete", _delete)
+    monkeypatch.setattr(config_store, "get_with_status", lambda key: (_get(key), True))
+    return state
+
+
 @pytest.fixture(autouse=True)
 def _production_model_registry_is_untouched(request):
     """Fail the test that rewrites the committed model registry, and restore it.

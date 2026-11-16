@@ -22,12 +22,44 @@ from pydantic import BaseModel, Field
 
 from api.auth import TokenPayload, require_role
 from ai.policy.roles import quorum
+from contextlib import contextmanager
+
 from api.superadmin._shared import require_superadmin_2fa
-from api.state_store import safe_platform_state
+from api.state_store import StateUnavailableError, safe_platform_state
 
 logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/api/safe-platform", tags=["Safe Agent Platform"])
+
+#: Messages for a store that will not accept a write. One place, so every
+#: endpoint that persists says the same thing and none of them can report a
+#: write that did not happen as though it had.
+_STATE_UNAVAILABLE = (
+    "The change could not be persisted because the shared platform state is "
+    "unavailable. Nothing was recorded. Retry later."
+)
+
+
+@contextmanager
+def _persisted() -> Any:
+    """Turn a failed store write into a 503 rather than an uncaught 500.
+
+    `SafePlatformState` raises `StateUnavailableError` when the transactional
+    commit cannot complete. Uncaught, that reaches the operator as a generic
+    server error, which reads as a bug in the endpoint rather than an outage in
+    the shared store -- and, worse, the surrounding payload is discarded so
+    nobody can tell whether the change landed. Nothing here swallows the
+    failure: the request still fails, it just says why.
+    """
+    try:
+        yield
+    except StateUnavailableError as exc:
+        logger.error("safe-platform state write failed: %s", exc)
+        raise HTTPException(
+            status_code=503,
+            detail=_STATE_UNAVAILABLE,
+            headers={"Retry-After": "1"},
+        ) from None
 
 _AGENTS = [
     {
@@ -112,6 +144,11 @@ _MODELS = [
 ]
 _MAX_REQUESTS_PER_MINUTE = 20
 _MAX_RESEARCH_UNITS_PER_HOUR = 30
+
+#: How many diagnostic runs the evidence store retains. Named here because the
+#: cap is quoted back to the operator when a run_id has aged out, and the two
+#: must not be able to drift apart.
+_EVIDENCE_LIMIT = 200
 
 
 def _reject_untrusted_instructions(value: str) -> None:
@@ -1676,7 +1713,8 @@ async def create_proposal(request: ProposalRequest, user: TokenPayload = Depends
         "rollback": {"required": True, "checkpoint": "created-before-apply", "automatic": True},
         "required_approvals": 2 if request.kind in {"repair", "upgrade"} else 1,
     }
-    safe_platform_state.add_proposal(proposal, user.sub)
+    with _persisted():
+        safe_platform_state.add_proposal(proposal, user.sub)
     return {"proposal": copy.deepcopy(proposal), "message": "Proposal created. No change has been applied."}
 
 
@@ -1747,7 +1785,8 @@ async def decide_approval(request: ApprovalRequest, user: TokenPayload = Depends
         "reason": request.reason,
         "created_at": datetime.now(UTC).isoformat(),
     }
-    safe_platform_state.add_approval(decision, user.sub)
+    with _persisted():
+        safe_platform_state.add_approval(decision, user.sub)
     if request.decision == "reject":
         safe_platform_state.update_proposal(
             request.proposal_id, {"status": "rejected"}, user.sub

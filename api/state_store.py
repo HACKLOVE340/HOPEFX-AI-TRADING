@@ -47,6 +47,19 @@ class StaleStateError(Exception):
     """Raised when a write targets a revision that is no longer current."""
 
 
+class StateUnavailableError(RuntimeError):
+    """Raised when the shared store will not accept a write.
+
+    Distinct from a caller's mistake: nothing in the request was wrong, the
+    store simply could not be written. Callers answer 503 so an operator sees
+    "retry" rather than "server error", and so a write that did not happen is
+    never reported as though it had.
+
+    `RuntimeError` is kept as a base for compatibility with callers that
+    already catch it.
+    """
+
+
 class SafePlatformState:
     """Durable, multi-worker-safe state for the Safe Agent Platform.
 
@@ -148,7 +161,7 @@ class SafePlatformState:
         try:
             blob = json.dumps(values, default=str)
             if not config_store.set(staging_key, blob, changed_by=changed_by):
-                raise RuntimeError(
+                raise StateUnavailableError(
                     "SafePlatformState: staging write failed — state not committed"
                 )
         except Exception:
@@ -168,7 +181,7 @@ class SafePlatformState:
             for key, value in values.items():
                 previous_values[key] = config_store.get(key, default=None)
                 if not config_store.set(key, value, changed_by=changed_by):
-                    raise RuntimeError(
+                    raise StateUnavailableError(
                         f"SafePlatformState: commit write failed for {key}"
                     )
                 committed_keys.append(key)
@@ -190,7 +203,7 @@ class SafePlatformState:
                 config_store.delete(staging_key)
             except Exception:
                 pass
-            raise RuntimeError(
+            raise StateUnavailableError(
                 f"SafePlatformState: transactional commit failed: {exc}. "
                 f"Previous state restored for {len(committed_keys)} keys."
             ) from exc

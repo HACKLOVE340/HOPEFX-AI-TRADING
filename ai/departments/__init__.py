@@ -1290,9 +1290,13 @@ DEPARTMENTS: Final[dict[str, Department]] = {
             "audit trail",
         ),
         awareness=(
-            "threat intelligence",
+            # Only what something actually watches. "threat intelligence" and
+            # "remediation status" have no telemetry in this repository, so they
+            # are listed in the awareness module's prose exemptions instead of
+            # being declared here as though a watcher existed. Declaring them
+            # here is how a department gets to claim it notices things it does
+            # not notice.
             "detection gaps",
-            "remediation status",
             "kill switch state",
         ),
     ),

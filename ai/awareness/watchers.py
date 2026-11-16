@@ -521,6 +521,85 @@ def _watch_host_pressure() -> Observation | None:
     )
 
 
+def _watch_kill_switch_state() -> Observation | None:
+    """Spec §11 redteam: the trading halt is engaged and nobody has said why.
+
+    The kill switch is the highest-consequence piece of state in the platform:
+    while it is active nothing trades. That is the correct behaviour and not
+    itself a finding — an operator who pulled it deliberately should not be
+    nagged. What is worth noticing is a halt whose reason is empty, which is
+    what an unexplained or unknown trigger leaves behind, and which nobody is
+    then investigating.
+
+    A switch that cannot be read returns None. An unreadable switch is not an
+    active one, and reporting it as active would raise a security alarm on
+    every deployment where the module is absent.
+    """
+    try:
+        from kill_switch import get_kill_switch
+    except Exception:  # pragma: no cover - optional import
+        return None
+    try:
+        switch = get_kill_switch()
+        status = switch.status()
+    except Exception:
+        return None
+    if not isinstance(status, dict) or not status.get("active"):
+        return None
+    reason = str(status.get("reason") or "").strip()
+    if reason:
+        return None
+    return Observation(
+        department="redteam",
+        trigger="kill switch state",
+        severity="critical",
+        summary=(
+            "Trading is halted by the kill switch with no reason recorded. A halt "
+            "without a cause cannot be reviewed, so the question of whether it was "
+            "correct cannot be answered from the platform's own state."
+        ),
+        detail={
+            "activated_at": status.get("activated_at"),
+            "flag_file_exists": status.get("flag_file_exists"),
+        },
+    )
+
+
+def _watch_detection_gaps() -> Observation | None:
+    """Spec §11 redteam: a component is failing health checks nobody has triaged.
+
+    A degraded or failed component is the closest thing this platform has to a
+    detection gap it can observe from inside: something is not working and, if
+    no observation has been raised for it, nothing is looking. Only a measured
+    unhealthy report fires; an unavailable health endpoint returns None.
+    """
+    try:
+        from api.health import get_health_summary
+    except Exception:  # pragma: no cover - optional import
+        return None
+    try:
+        summary = get_health_summary()
+    except Exception:
+        return None
+    if not isinstance(summary, dict):
+        return None
+    failing = summary.get("unhealthy") or summary.get("failed_components") or []
+    if not isinstance(failing, (list, tuple, set)) or not failing:
+        return None
+    names = sorted(str(name) for name in failing)
+    return Observation(
+        department="redteam",
+        trigger="detection gaps",
+        severity="warning",
+        summary=(
+            f"{len(names)} component(s) are failing health checks: "
+            f"{', '.join(names[:5])}. A failing component that raises no finding "
+            "is a detection gap, not a resolved incident."
+        ),
+        detail={"failing_components": names},
+    )
+
+
 def _watch_camera_consent_withdrawn() -> Observation | None:
     """Spec §11 vision agent: vision is configured and consent is not held.
 
@@ -887,6 +966,12 @@ def install_default_watchers() -> None:
     register("system_ops", "resource_pressure", _watch_host_pressure)
     register("vision_ops", "camera_consent_withdrawn", _watch_camera_consent_withdrawn)
     register("memory_ops", "memory_not_durable", _watch_memory_not_durable)
+    # Redteam's two live triggers (2026-11-14). The other two it declares --
+    # "threat intelligence" and "remediation status" -- have no telemetry in
+    # this repository and are named as prose exemptions rather than given
+    # watchers that would never fire.
+    register("redteam", "kill switch state", _watch_kill_switch_state)
+    register("redteam", "detection gaps", _watch_detection_gaps)
     # The chat assistant's tools (2026-10-02).
     register("assistant", "chat_lookups_refused", _watch_chat_lookups_refused)
 

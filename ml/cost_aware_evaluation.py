@@ -353,6 +353,17 @@ def evaluate_trades(
         above_breakeven = trade_accuracy >= breakeven
         significant = result["net_expectancy_significant"]
 
+        # A machine-readable code beside the prose verdict, so tests and report
+        # consumers pin the outcome rather than the wording.
+        if mean_net > 0 and significant:
+            result["verdict_code"] = "pass"
+        elif mean_net <= 0 and not above_breakeven:
+            result["verdict_code"] = "loses_money"
+        elif mean_net > 0:
+            result["verdict_code"] = "unproven"
+        else:
+            result["verdict_code"] = "below_breakeven"
+
         if mean_net > 0 and not significant:
             # The most easily misreported state, and the one the served model is
             # actually in: a positive point estimate that carries no evidence.

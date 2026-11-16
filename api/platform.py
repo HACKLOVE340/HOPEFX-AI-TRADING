@@ -668,6 +668,39 @@ async def override_flag_for_user(
 # ─────────────────────────────────────────────────────────────────────────────
 
 
+def install_state_unavailable_handler(app: Any) -> Any:
+    """Answer 503, not 500, when the shared platform store will not take a write.
+
+    `SafePlatformState` raises `StateUnavailableError` from its transactional
+    commit. Every endpoint that persists would otherwise surface that as a
+    generic server error, which reads as a bug in the endpoint rather than an
+    outage in the store behind it.
+
+    Registered once on the app so all of them are covered, rather than a
+    try/except repeated at each of the twenty write sites. Nothing is
+    swallowed: the request still fails, and it still fails closed.
+    """
+    from fastapi.responses import JSONResponse
+
+    from api.state_store import StateUnavailableError
+
+    async def _handler(_request: Any, exc: Exception) -> Any:
+        logger.error("Shared platform state write failed: %s", exc)
+        return JSONResponse(
+            status_code=503,
+            content={
+                "detail": (
+                    "Shared platform state is unavailable. The change was not "
+                    "recorded. Retry later."
+                )
+            },
+            headers={"Retry-After": "1"},
+        )
+
+    app.add_exception_handler(StateUnavailableError, _handler)
+    return app
+
+
 def setup_rate_limiting(app: Any) -> Any:
     """Attach Redis-backed slowapi rate limiter to the FastAPI app.
 

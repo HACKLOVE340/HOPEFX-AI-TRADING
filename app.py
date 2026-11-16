@@ -187,7 +187,7 @@ from api.admin import (
     apply_persisted_risk_settings,
     log_activity,
 )
-from api.platform import init_sentry, setup_rate_limiting
+from api.platform import init_sentry, install_state_unavailable_handler, setup_rate_limiting
 from api.signals import create_signals_router as _create_signals_router
 from config.feature_flags import flags as feature_flags
 from kill_switch import create_kill_switch_router
@@ -597,6 +597,9 @@ async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
     init_sentry()
     # Task 38: Redis-backed rate limiting
     setup_rate_limiting(_app)
+    # A store that cannot accept a write is an outage, not an endpoint bug:
+    # answer 503 so the operator retries instead of filing a server error.
+    install_state_unavailable_handler(_app)
     # Rebuild in-memory subscription records from persisted users.plan so
     # plan gates survive process restarts (see core/startup_helpers.py).
     _seed_subscriptions_from_user_plans()
