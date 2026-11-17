@@ -234,6 +234,20 @@ def validate_trade_evidence(
     # A caller-supplied multiplier could manufacture a high Sharpe from weak
     # returns. The current trade-gate convention is fixed at 100 periods/year
     # (factor 10), so a report cannot choose a larger factor to pass.
+    #
+    # OD-06 (owner decision, 2026-11-14): KEEP factor 10. Recorded here because
+    # the factor decides the verdict and that must not be invisible:
+    #
+    #     the same ledger, mean/std = 0.0682
+    #       factor 10          -> Sharpe 0.6822  -> FAILS the 1.0 gate
+    #       factor sqrt(252)   -> Sharpe 1.0830  -> PASSES it
+    #
+    # The convention alone flips this model from unpromotable to promotable, so
+    # any change to it is a change to what "passing" means — and would
+    # retroactively alter every historical gate result at once. Factor 10 is
+    # arbitrary in the sense that it is not derived from the data; it is not
+    # arbitrary in that the 1.0 threshold was calibrated against it. Changing
+    # one without the other is how a gate gets quietly loosened.
     factor = data.get("annualization_factor")
     if isinstance(factor, bool) or not isinstance(factor, (int, float)) or not math.isfinite(factor):
         return False, "trade evidence requires a finite annualization_factor", {"n_trades": n}

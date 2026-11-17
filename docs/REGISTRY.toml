@@ -5027,6 +5027,13 @@ owner = "hacklove340"
 state = "draft"
 
 [[document]]
+path = "docs/audit/RETRAIN-COLLAPSE-ROOT-CAUSE.md"
+tier = "T2"
+subject = "retrain-collapse-root-cause"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
 path = "docs/audit/SLICE1_MANIFEST.md"
 tier = "T3"
 subject = "slice1_manifest"
@@ -6235,6 +6242,13 @@ owner = "hacklove340"
 state = "draft"
 
 [[document]]
+path = "docs/runbooks/cloudflare-pages-deployment.md"
+tier = "T2"
+subject = "cloudflare-pages-deployment"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
 path = "docs/runbooks/credential-rotation.md"
 tier = "T2"
 subject = "credential-rotation"
@@ -6371,6 +6385,13 @@ state = "draft"
 path = "ml/saved_models/MODEL_IDENTITY.md"
 tier = "T2"
 subject = "ml-saved-models-model-identity"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "ml/saved_models/README_RETIRED_ARTIFACTS.md"
+tier = "T2"
+subject = "readme_retired_artifacts"
 owner = "hacklove340"
 state = "draft"
 

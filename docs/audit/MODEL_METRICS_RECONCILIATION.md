@@ -175,16 +175,34 @@ what chasing it found — including a hypothesis of mine that measurement destro
 | horizon: 1 bar vs 5 bars | **none** | investigated, **not a cause** |
 | remaining | ~1.28x | unexplained |
 
+### OD-06, decided 2026-11-14: keep factor 10
+
+The two conventions are 1.587x apart and the difference **decides promotion**:
+
+| factor | Sharpe for the shipped ledger | verdict at 1.0 |
+|---|---|---|
+| 10 (the gate's) | 0.6822 | **fail** |
+| sqrt(252) (Gate M's) | 1.0830 | **pass** |
+| sqrt(6240/5) | 2.4102 | pass |
+
+Owner decision: keep factor 10 and keep the 1.0 threshold. The factor is arbitrary
+in the sense that it is not derived from the data; it is not arbitrary in that the
+threshold was calibrated against it, and moving one without the other is how a
+gate is quietly loosened. Standardising on sqrt(252) would have promoted this
+model by changing the units — the model did not change.
+
+Locked by `tests/unit/test_the_annualisation_convention_cannot_change_silently.py`,
+which fails if the factor, the threshold, or the relationship between them moves.
+
 ### Defect — two annualisation conventions for one concept
 
 Gate M multiplies by `sqrt(252)`. The ledger multiplies by a hardcoded `10`
 (`ml/verify_model.py` rejects any other value outright). Ratio **1.587x**,
 entirely from convention, in two gates that OD-05 made comparable.
 
-Not changed: `validate_trade_evidence` hard-rejects any factor but 10, and the
-1.0 threshold was evidently set against that convention. Changing either side
-moves the goalposts for every historical result. It needs a decision (OD-06), not
-a patch.
+`validate_trade_evidence` hard-rejects any factor but 10. OD-06 chose to keep it
+(above). Gate M keeps sqrt(252) because it is a regression guard, not the
+promotion gate, and a guard's job is to notice change relative to itself.
 
 ### The horizon mismatch is real, and it does not matter — measured
 

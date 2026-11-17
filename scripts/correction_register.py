@@ -4713,6 +4713,70 @@ FINDINGS: list[Finding] = [
         [S_VBC],
     ),
     Finding(
+        "MODEL-ARTIFACT-AMBIGUITY",
+        "Two tracked .pkl artifacts with different digests, and the unsold one scores worse than a coin",
+        "FIXED",
+        "ML",
+        "2026-11-14 — owner decision OD-07",
+        "`ml/saved_models/` carried BOTH `advanced_oos.pkl` (sha 900b33a9) and "
+        "`advanced_oos.dc7454d8b0ca.pkl` (sha dc7454d8) as tracked files, each with its own "
+        "sidecar, and one of the sidecars describes bytes the other artifact does not have. That "
+        "is what made the registry look like it disagreed with the tree. Measured: the registry "
+        "names dc7454d8, that file is tracked, its sidecar binds its bytes, and `verify_active()` "
+        "reports 'Integrity OK' — so the registry was never wrong. The retired file scores "
+        "**0.4927** (worse than a coin) against the served 0.5734, and was reachable ONLY through "
+        "`ml/__init__.py`'s Priority-2 fallback, which runs exclusively when `registry.json` is "
+        "absent. A present registry that fails to load returns early and refuses substitution, so "
+        "inference could never reach it — the file was unreachable and therefore invisible, which "
+        "is worse than either being wrong or being absent.\n\n"
+        "Removed both the artifact and its sidecar, with a tombstone "
+        "(`ml/saved_models/README_RETIRED_ARTIFACTS.md`) recording both digests, why the served "
+        "one is authoritative, and how to recover the retired bytes from history. String "
+        "references to `advanced_oos.pkl` were deliberately NOT rewritten: each is a default "
+        "path, a health-probe filename or a trainer-output path under `${{ runner.temp }}`, none "
+        "of them a claim about which artifact serves.\n\n"
+        "One detail left uncorrected on purpose: BOTH sidecars record "
+        "`\"model_file\": \"advanced_oos.pkl\"`, so the surviving artifact's sidecar names a "
+        "filename that no longer exists. That field was written by the trainer and is bound into "
+        "the provenance story; rewriting a sidecar to match a later reorganisation is how "
+        "provenance becomes fiction. The registry's `file` field is authoritative.",
+        "If the trainer is ever re-run and produces `advanced_oos.pkl` again, register it with a "
+        "digest rather than letting it sit beside the served artifact.",
+        "python -m pytest tests/unit/test_ml_verify_model.py "
+        "tests/unit/test_model_gate_quality_and_identity_are_different_modes.py",
+        lambda: _p_tests_exist(
+            (
+                "tests/unit/test_ml_verify_model.py",
+                "tests/unit/test_model_gate_quality_and_identity_are_different_modes.py",
+            )
+        ),
+        [S_VBC],
+    ),
+    Finding(
+        "ANNUALISATION-DECIDES-PROMOTION",
+        "The Sharpe annualisation factor alone flips this model between failing and promotable",
+        "FIXED",
+        "ML",
+        "2026-11-14 — owner decision OD-06",
+        "Two annualisation conventions coexist in the gates: the promotion gate multiplies by a "
+        "hardcoded 10, Gate M by sqrt(252) — a ratio of 1.587x on identical input. On the shipped "
+        "ledger (mean/std 0.0682) the choice decides the verdict: factor 10 gives Sharpe **0.6822** "
+        "and FAILS the 1.0 threshold, sqrt(252) gives **1.0830** and PASSES. The convention alone "
+        "is sufficient to promote a model that was evaluated unchanged.\n\n"
+        "OD-06: keep factor 10 and keep the threshold. Standardising on sqrt(252) would have "
+        "promoted this model by changing the units — the model did not change, the measurement "
+        "did. The factor is arbitrary in that it is not derived from the data; it is not "
+        "arbitrary in that the 1.0 threshold was calibrated against it, and moving one without the "
+        "other is how a gate is quietly loosened. Now documented at the constant itself, and "
+        "locked by a test that fails if the factor, the threshold, or the relationship between "
+        "them moves.",
+        "A future decision to re-standardise would need a recalibrated threshold in the same "
+        "change, and every historical gate result re-stated.",
+        "python -m pytest tests/unit/test_the_annualisation_convention_cannot_change_silently.py",
+        lambda: _p_tests_exist(("tests/unit/test_the_annualisation_convention_cannot_change_silently.py",)),
+        [S_VBC],
+    ),
+    Finding(
         "CI-GATES-NEVER-RAN",
         "All 24 CI gate jobs fail before executing a single step; no runner is ever assigned",
         "OWNER",
@@ -4753,7 +4817,14 @@ FINDINGS: list[Finding] = [
         "is not in this repository: no machine is ever offered for these jobs. "
         "Recording that precisely matters, because 'Actions does not run' invited "
         "fixes to the workflows, and the workflows are correct — now measured on "
-        "every branch rather than on main alone.",
+        "every branch rather than on main alone. **Re-measured 2026-11-14 on the "
+        "current HEAD**: runs 44071650287 (CI, 10 jobs) and 44071650244 (Tests, 25 "
+        "jobs), plus an earlier pair 44071151021/44071150948 — 35 jobs total, "
+        "**0 steps executed, 0 with a runner_name**. The workflows trigger correctly "
+        "on this branch, every job is created, and not one reaches a machine. So the "
+        "single remaining cause is runner/billing provisioning, and it is outside "
+        "this repository. The `gates-self-hosted` run sits `queued` with runner "
+        "`NONE`.",
         "`A `gates-self-hosted` run whose summary names the machine that ran it`, plus "
         "one green `Tests` run on a feature branch. Until then every gate result in this "
         "register is a local result.",
