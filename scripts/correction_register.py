@@ -4441,7 +4441,15 @@ FINDINGS: list[Finding] = [
         "md` provisions the one the earlier owner decision chose; "
         "`scripts/ci/runner_preflight.py` checks a candidate box against the runbook's "
         "minimums before it registers, because a 2 vCPU box picks the job up and then "
-        "times out ninety minutes later looking like flaky tests.",
+        "times out ninety minutes later looking like flaky tests. TWO of the three "
+        "causes are now fixed and measurable: the branch allowlists were corrected "
+        "2026-11-14 (owner decision), and pushing to this branch produced the first "
+        "runs it had ever had — run 44008919506 (CI, 10 jobs) and run 44008919462 "
+        "(Tests, 25 jobs). Both then failed identically: **35 jobs, 0 steps executed, "
+        "no runner assigned**. So the remaining cause is isolated to one thing and it "
+        "is not in this repository: no machine is ever offered for these jobs. "
+        "Recording that precisely matters, because 'Actions does not run' invited "
+        "fixes to the workflows, and the workflows are correct.",
         "`A `gates-self-hosted` run whose summary names the machine that ran it`, plus "
         "one green `Tests` run on a feature branch. Until then every gate result in this "
         "register is a local result.",
