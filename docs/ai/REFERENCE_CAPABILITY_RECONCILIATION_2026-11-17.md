@@ -516,3 +516,48 @@ The source trace found two stale module docstrings that still claimed the govern
 - `ai/tools/bus.py`: documents the actual assistant chat production caller and the ordered permission/invariant/approval/handler boundary without claiming every department is wired.
 
 These are documentation-only changes. No runtime code, permissions, dependencies, financial routes, trading settings or deployment controls were changed. Tests were not run in this GitHub-only review environment.
+
+
+## 16. AI Core UI → registry/readiness integration check (2026-11-17)
+
+A targeted frontend source trace checked `frontend/src/pages/AICore.tsx`, `frontend/src/hooks/useApi.ts`, the `api/ai_core.py` endpoints and the registry tests.
+
+### What is wired
+
+- The AI Core page is the actual Presence host: it imports and renders `PresencePanel` from `frontend/src/components/ai/PresencePanel.tsx`.
+- The AI Core page fetches and refreshes summary, Presence snapshot, model chain, budget, call history, cache, evaluation report, caller-specific permissions and defensive-intelligence evidence.
+- The API client defines `aiCoreApi.capabilityRegistry()` and `aiCoreApi.capabilityReadiness()`.
+- The backend implements `GET /api/ai-core/capabilities/registry` and `GET /api/ai-core/capabilities/readiness`.
+- `tests/unit/test_hub_capability_registry.py` tests the registry endpoint, 233 rows, readiness vectors, the static reachability distinction and the no-unknown/invalid-vector conditions recorded in that test baseline.
+- `tests/unit/test_ai_core_surface.py` tests the caller permission surface and the superadmin-only app-surface route.
+
+### What is not wired in the inspected UI
+
+The inspected `AICore.tsx` imports `aiCoreApi` and defines queries for `summary`, `presence`, `chain`, `budget`, `calls`, `cache`, `evals`, `capabilities` and `defensiveIntelligence`. Its Governance tab renders cache, evaluation and **"What your role may do"** (the caller-specific permission list). It does not call `capabilityRegistry()` or `capabilityReadiness()`.
+
+A directory listing of `frontend/src/components/ai` showed `AgentThreadView.tsx`, `BoundedAgentTrace.tsx`, and `PresencePanel.tsx`, but no dedicated capability-registry/readiness panel. The `frontend/src/hub` directory contains Presence and page-capability files, but no reference-catalogue browser.
+
+Therefore the current architecture is:
+
+- 233 capability registry: **backend registry + API + tests exist**.
+- 233 readiness vectors: **backend API + tests exist; the inspected AI Core page does not fetch/display them**.
+- 91 reference catalogue: **generated documentation inventory and promotion-decision documents exist; no in-hub reference browser was found in the inspected frontend surface**.
+- Per-user role/action permissions: **shown in AI Core Governance**, but this is not the 233-row product capability registry.
+
+The 233 readiness test's 229 static reachability passes plus 4 roll-up not-applicable results must not be confused with the 60-domain/320-capability register's zero runtime-verified rows. Nor do they prove that the AI Core frontend displays the complete registry.
+
+### Required next UI flow — approval gate
+
+A coherent AI Core Governance capability view would need to show, from server responses:
+
+1. Capability ID/title/spec section and domain mapping.
+2. Declared state separately from evidence resolution and production-consumer reachability.
+3. Runtime-served status as a distinct dimension; never infer it from a static import.
+4. Owner, permission tier, dependencies, feature flags and known blockers where the API contract supplies them.
+5. Reference IDs and their disposition (native equivalent / adopted upstream / deliberate non-adoption / blocked / device-gated).
+6. Evidence source, timestamp, test commit and explicit `unverified` states.
+7. Filters by domain, state, reference ID and gap; drill-down to evidence without exposing secrets or untrusted content as instructions.
+
+This is a material Governance UI change. Per `flow-by-flow` v2.0.1 and owner directive 5, do not change production UI until a read-only flow prototype is reviewed and explicitly approved by the owner. No prototype or production UI was created in this source review. Backend registry routes and existing permission boundaries remain unchanged.
+
+**Result:** the hub is connected to the capability backend at the API layer, but the complete registry/readiness/reference catalogue is not yet proven as a navigable frontend capability inside AI Core.
