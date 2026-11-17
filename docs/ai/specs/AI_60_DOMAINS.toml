@@ -264,16 +264,16 @@ original_16 = "3.5"
 layer = "D"
 title = "Agentic AI"
 status = "PARTIALLY_IMPLEMENTED"
-evidence = ["ai/agent/loop.py", "ai/agent/runtime.py", "ai/tools/bus.py", "ai/agent/registry.py", "ai/agent/specs/chat.py", "ai/agent/credentials.py", "ai/jobs/durable.py", "app.py", "ai/assistant/agentic.py", "tests/unit/test_agent_registry.py"]
-gap = "Durable multi-step tasks (ai/jobs/durable.py: SQLite checkpoints, per-step idempotency keys, transient/permanent retry, duration/cost budgets escalating to a human, cancellation, dependency order, history) exist but have no production caller. The process-wide AgentRegistry is consulted by run_loop(agent_id=...); one governed chat AgentSpec (hopefx.assistant.chat) is registered and approved at app startup and lazily from the chat path, with READ_ONLY tools, and the live chat loop passes its agent_id. No specialist/domain-agent roster is registered. The separate multi-step chat handoff remains behind CHAT_ORCHESTRATOR_ENABLED (default off), and the domain-32 register says no live route declares steps. Signed short-lived agent credentials, subset delegation and verified-outcome reputation exist, but no production caller presents credentials; revocation state is in memory. DurableTaskRunner still has no production worker/admin caller."
+evidence = ["ai/agent/loop.py", "ai/agent/runtime.py", "ai/tools/bus.py", "ai/agent/registry.py", "ai/agent/specs/chat.py", "ai/agent/credentials.py", "ai/jobs/durable.py", "app.py", "ai/assistant/agentic.py", "ai/agent/sweep.py", "ai/schedules.py", "ai/nucleus/planner.py", "api/safe_agent_platform.py", "frontend/src/pages/AIOperations.tsx", "tests/unit/test_agent_registry.py", "tests/unit/test_ai_operations_surface_api.py"]
+gap = "One governed chat AgentSpec (hopefx.assistant.chat) is registered/approved at startup and the live chat loop passes its agent_id; the bounded department loop and scheduled health sweep use read-only ToolBus actions. A separate operator-facing supervisor workflow can plan, approve, delegate and execute read-only tasks, but it uses a static _AGENTS roster rather than AgentRegistry. The route constructs CentralNucleus without a registry; select_agents therefore generates synthetic agent-{division} IDs, chooses divisions from prompt keywords rather than binding the selected specialist ID to a registered AgentSpec, and _run_agent_task calls ToolBus without per-agent AgentSpec authorization/budget. ToolBus risk/invariant checks still apply. No specialist/domain AgentSpecs are seeded, no production caller presents the signed short-lived agent credentials, and credential revocation remains process-local. DurableTaskRunner has no production worker/admin caller. The separate multi-step chat handoff remains behind CHAT_ORCHESTRATOR_ENABLED (default off)."
 original_16 = "3.3"
 
 [domain-32]
 layer = "D"
 title = "Multi-Agent Systems"
 status = "PARTIALLY_IMPLEMENTED"
-evidence = ["ai/bus/agent_bus.py", "ai/council", "ai/debate", "ai/assistant/handoff.py"]
-gap = "Chat can hand read-only steps to the orchestrator behind CHAT_ORCHESTRATOR_ENABLED (default off), recorded per operator; no live chat route declares steps yet."
+evidence = ["ai/bus/agent_bus.py", "ai/council", "ai/debate", "ai/assistant/handoff.py", "ai/nucleus/planner.py", "ai/bus/graph.py", "ai/tools/bus.py", "api/safe_agent_platform.py", "frontend/src/pages/AIOperations.tsx", "tests/unit/test_ai_operations_surface_api.py", "frontend/src/test/ai_operations_separates_approval_from_execution.test.tsx"]
+gap = "An operator-facing supervisor workflow is wired through AIOperations and the safe-platform API: create, plan, human approval, delegation, execution, cancellation and review; execution requires superadmin 2FA and the exact confirmation phrase, and dispatches read-only ToolBus actions. The delegated path is not yet a governed multi-agent runtime: it uses a static _AGENTS list, constructs CentralNucleus without AgentRegistry, creates synthetic agent IDs, re-selects divisions from prompt keywords (not the selected specialist AgentSpec), and does not apply per-AgentSpec tool allowlists/budgets. ToolBus permission and invariant gates remain in force. The chat multi-step handoff is separately behind CHAT_ORCHESTRATOR_ENABLED (default off). Durable checkpoints/retries are not connected to this supervisor path, and the delegated multi-agent path needs explicit runtime/identity/role binding evidence."
 original_16 = "3.3"
 
 [domain-33]
@@ -336,8 +336,8 @@ original_16 = "3.13"
 layer = "D"
 title = "Human-AI Collaboration"
 status = "PARTIALLY_IMPLEMENTED"
-evidence = ["ai/policy/roles.py", "api/ai_core.py", "ai/skills_learning/skills.py"]
-gap = "Approval tiers exist (ADR 0031). Experience-to-skill candidates require approval by someone other than the proposer (ai/skills_learning), and durable tasks escalate budget breaches to a human; neither has a review queue UI, API route or production caller."
+evidence = ["ai/policy/roles.py", "api/ai_core.py", "ai/skills_learning/skills.py", "api/safe_agent_platform.py", "frontend/src/pages/AIOperations.tsx", "tests/unit/test_ai_operations_surface_api.py", "frontend/src/test/ai_operations_separates_approval_from_execution.test.tsx", "ai/agent/registry.py"]
+gap = "A real operator review queue and API now exist in AIOperations/safe_agent_platform for supervisor tasks and proposals: plan/approve/execute are separate, task ownership is enforced, execution requires superadmin 2FA and typed confirmation, and change proposals use two-person approval plus checkpoint/validation gates. The earlier claim that no review queue/API existed is stale. Remaining gap: the queue is not unified with AgentRegistry approval/state transitions; static supervisor specialists are not AgentSpecs; experience-to-skill candidates and durable-task budget escalation are not yet routed through the same review workflow. The UI/API lifecycle has unit/ASGI and frontend tests recorded, but this review did not rerun them."
 original_16 = "4.4"
 
 [domain-41]
@@ -480,8 +480,8 @@ original_16 = "3.10"
 layer = "F"
 title = "Explainable AI, Evaluation and Benchmarking"
 status = "PARTIALLY_IMPLEMENTED"
-evidence = ["ai/evals/suite.py", "ai/evals/rag_agent.py", "ai/evals/fixtures_retrieval.py", "ai/evals/cases/retrieval_cases.json", "ai/evals/cases/agent_cases.json", "ai/evals/cases/baseline.json", "explainability"]
-gap = "Committed case sets exist (22 retrieval cases from platform_facts.md/platform_pages.json, 7 held out; 10 hand-recorded agent trajectories + 3 negative controls) with a measured baseline (retrieval recall@5 0.977, held-out 0.929; agent 1.0 on hand-recorded trajectories). Still missing: agent trajectories captured from real model runs, generation-quality/faithfulness scoring, and CI execution of the suite."
+evidence = ["ai/evals/suite.py", "ai/evals/runner.py", "ai/evals/store.py", "ai/evals/schedule.py", "ai/evals/rag_agent.py", "ai/evals/fixtures_retrieval.py", "ai/evals/cases/retrieval_cases.json", "ai/evals/cases/agent_cases.json", "ai/evals/cases/baseline.json", "api/safe_agent_platform.py", "frontend/src/pages/AIOperations.tsx", "tests/unit/test_ai_operations_surface_api.py", "explainability"]
+gap = "Committed retrieval cases and hand-recorded agent trajectories still lack real-model trajectory evidence, generation-quality/faithfulness scoring and CI execution. However, a real operator-triggered POST /api/safe-platform/evals/run route now calls ai/evals/runner.py::run_and_publish through the model gateway, binds the report to the serving candidate/artifact digest, rate-limits paid calls, files failing reports too, and returns the promotion-gate decision; AIOperations calls this route. ASGI tests prove refusal when the suite cannot run and prove a failing report is filed, but those tests mock the provider. No actual successful provider-backed evaluation report or trajectory was found in the inspected evidence, so evaluation remains PARTIALLY_IMPLEMENTED."
 original_16 = "3.9"
 
 [domain-59]
