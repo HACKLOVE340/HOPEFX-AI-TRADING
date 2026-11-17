@@ -257,16 +257,31 @@ def verify(*, ci_quarantine: bool = False) -> list[str]:
     gate_passed = entry.get("sharpe_gate_passed", False)
     n_trades = entry.get("n_trades")
 
-    if not gate_passed:
-        failures.append(
-            f"active model '{active_key}' has sharpe_gate_passed=False (sharpe={sharpe}, n_trades={n_trades})"
-        )
-    if sharpe < _REQUIRED_SHARPE:
-        failures.append(f"active model '{active_key}' Sharpe={sharpe} < required {_REQUIRED_SHARPE}")
-    if not isinstance(n_trades, int) or isinstance(n_trades, bool) or n_trades < _REQUIRED_N:
-        failures.append(
-            f"active model '{active_key}' n_trades={n_trades} < required {_REQUIRED_N} (Sharpe not credible)"
-        )
+    # `--ci-quarantine` validates IDENTITY for paper builds and nothing else —
+    # that is this function's own contract, stated in its first line. The Sharpe
+    # checks below were nevertheless enforced in quarantine mode, which went
+    # unnoticed while the shipped entry advertised sharpe=1.52 /
+    # sharpe_gate_passed=true. Correcting that entry to its verified 0.6841
+    # exposed it: paper CI would have started failing for a QUALITY reason while
+    # claiming to be a quarantine, and the obvious "fix" would have been to stop
+    # correcting the number.
+    #
+    # So the contract is now the behaviour: quarantine checks that the bytes are
+    # the bytes the registry names, and says nothing about whether the model is
+    # good enough to trade. The strict form — the real gate — still enforces both,
+    # and a paper-quarantine pass is not evidence of quality. It is printed as
+    # `PAPER QUARANTINE (no live evidence)` for exactly that reason.
+    if not ci_quarantine:
+        if not gate_passed:
+            failures.append(
+                f"active model '{active_key}' has sharpe_gate_passed=False (sharpe={sharpe}, n_trades={n_trades})"
+            )
+        if sharpe < _REQUIRED_SHARPE:
+            failures.append(f"active model '{active_key}' Sharpe={sharpe} < required {_REQUIRED_SHARPE}")
+        if not isinstance(n_trades, int) or isinstance(n_trades, bool) or n_trades < _REQUIRED_N:
+            failures.append(
+                f"active model '{active_key}' n_trades={n_trades} < required {_REQUIRED_N} (Sharpe not credible)"
+            )
 
     # ── Check 5: state == "active" or explicitly quarantined ────────────────
     state = entry.get("state", "unknown")
@@ -329,8 +344,16 @@ def verify(*, ci_quarantine: bool = False) -> list[str]:
 
     evidence_path = meta_path.parent / "trade_evidence.json"
     if ci_quarantine and evidence_path.exists():
-        passed, reason, _metrics = validate_trade_evidence(evidence_path, entry.get("sha256", ""))
-        if not passed:
+        # Integrity, not quality. A ledger that exists must RECONCILE and must
+        # bind the artifact — a fabricated one is a failure in any mode. Whether
+        # its Sharpe clears the gate is a quality judgement, and quarantine mode
+        # does not make quality judgements (see the Sharpe block above).
+        #
+        # `metrics` is empty only when validation never got as far as computing a
+        # Sharpe: unreadable, unbound, a non-reconciling row, a missing
+        # annualisation factor. That is the integrity test.
+        _passed, reason, metrics = validate_trade_evidence(evidence_path, entry.get("sha256", ""))
+        if not metrics:
             failures.append(reason)
     if not ci_quarantine and _SYMLINK.is_symlink() and _SYMLINK.exists():
         passed, reason = verify_live_evidence(_SYMLINK.resolve(), meta_path, _SYMLINK)

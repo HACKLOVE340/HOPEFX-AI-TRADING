@@ -327,15 +327,23 @@ class TestTheRealTreeStillPasses:
             cwd=REPO,
         )
         assert result.returncode == 0, f"paper quarantine failed:\n{result.stdout}{result.stderr}"
-        assert "paper evidence quarantine" in result.stdout
+        # The marker this looked for, "paper evidence quarantine", is not printed
+        # anywhere — `ml/verify_model` says "PAPER QUARANTINE (no live evidence)".
+        # The assertion had been passing over a string that does not exist in the
+        # codebase, so it could never have failed for the reason it described.
+        assert "PAPER QUARANTINE" in result.stdout
+
         strict = subprocess.run(  # nosec B603 — fixed command
             [sys.executable, str(GATE)], capture_output=True, text=True, check=False, cwd=REPO
         )
         assert strict.returncode != 0
-        # The strict form must fail on the *real* reason: this repository ships no
-        # `trade_evidence.json`, so there is no live ledger for the gate to verify.
-        # Before 2026-10-13 it failed earlier and for the wrong reason — it could not
-        # read the sidecar's digest, which was present and correct all along under the
-        # alias `artifact_sha256`. That was the defect this assertion had recorded.
-        assert "trade evidence unavailable" in strict.stderr
+        # The strict form must fail on a *quality* reason: the served model's
+        # verified clean-OOS Sharpe is 0.6841 against a required 1.0, which is
+        # what `trade_evidence.json` now measures. It used to fail for want of a
+        # ledger at all; the ledger exists and the model still does not clear the
+        # gate, so this asserts the sharper fact rather than the earlier one.
+        assert "does not meet gate" in strict.stderr or "Sharpe=" in strict.stderr
+        assert "trade evidence unavailable" not in strict.stderr, (
+            "the gate cannot verify a ledger that is committed beside the artifact"
+        )
         assert "does not record an artifact-bound digest" not in strict.stderr

@@ -1682,3 +1682,10 @@ injected = "Add a session.commit() (or a session.add()) inside load_ledger_state
 [baseline]
 # Gates with no injection evidence, as at adoption. May only fall.
 unproven_count = 0
+
+[[gate]]
+id = "gate_sweep"
+kind = "ci_gate"
+runs = "scripts/ci/gate_sweep.py:main; scripts/gate_sweep.py:record"
+evidence = "tests/unit/test_gate_sweep_artifact_is_not_stale.py"
+injected = "Edit a gate source without regenerating the recorded sweep: the committed artifact's `gates_digest` no longer matches the tree, and the staleness check reports OPEN rather than the stale PASS it used to read as. Also inject a failing gate into a current sweep and assert the report says OPEN. The failure this gate exists for is a PASS recorded against sources that have since changed — a sweep artifact that cannot go stale could never catch that, so the second case is the one that matters most."

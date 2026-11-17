@@ -267,6 +267,11 @@ def sha256_file(path: Path, chunk: int = 1 << 20) -> str:
 # ── ModelRegistry ─────────────────────────────────────────────────────────────
 
 
+#: The promotion gate's Sharpe requirement, mirrored here so a correction cannot
+#: invent a friendlier one. `ml.verify_model` enforces the same two numbers.
+_SHARPE_GATE_MIN = 1.0
+_SHARPE_GATE_MAX_SE = 0.10
+
 #: Prefix of every ``verify`` message whose bytes differ from the recorded digest.
 #: Callers that must fail closed on tampering test for this, not for a message
 #: fragment they might not match.
@@ -1590,6 +1595,121 @@ class ModelRegistry:
 
         logger.debug("ModelRegistry: digest unchanged for '%s' (%s…)", name, new_digest[:12])
         return new_digest
+
+    def record_verified_trade_evidence(
+        self,
+        name: str,
+        evidence_path: Path,
+        *,
+        superseded_by: str,
+        reason: str,
+    ) -> dict[str, Any]:
+        """Replace an entry's Sharpe claim with the figure a verified ledger supports.
+
+        Why this method exists
+        ----------------------
+        `xgb_horizon5_v3` advertised ``sharpe: 1.52`` with
+        ``sharpe_gate_passed: true``, both computed on a window its own
+        ``metrics_caveat`` calls "base rate plus leakage, not skill". The clean
+        figure is 0.684. There was no way to say so: `register` refuses an
+        existing name, `refresh_digest` correctly refuses changed bytes, and
+        `promote` puts a model forward. So the false claim could only be
+        corrected by hand-editing JSON, which is exactly what a registry exists
+        to prevent — and the claim survived several passes because there was no
+        safe way to touch it.
+
+        What it will and will not do
+        ----------------------------
+        It changes the Sharpe fields ONLY, and only when a caller supplies a
+        ledger that `ml.verify_model.validate_trade_evidence` accepts as binding
+        this entry's artifact. Everything that describes what the model IS —
+        ``sha256``, ``file``, ``state``, ``oos_accuracy`` and its caveat — is left
+        alone. A correction is not a promotion: the state does not move, no
+        symlink moves, and nothing becomes eligible for live trading.
+
+        Refusals, all deliberate:
+
+        * the ledger must bind this entry's digest;
+        * the ledger must reconcile row by row (`validate_trade_evidence` does it);
+        * the previous figures are kept under ``superseded_metrics`` rather than
+          deleted, because "it used to say 1.52" is the audit trail;
+        * ``reason`` is required and non-empty — a correction without a stated
+          cause is indistinguishable from a tidy-up.
+        """
+        manifest = self._load()
+        if name not in manifest["versions"]:
+            raise KeyError(f"Version '{name}' not found in registry")
+        entry = manifest["versions"][name]
+
+        if not isinstance(reason, str) or not reason.strip():
+            raise ValueError("a correction needs a stated reason; 'tidy-up' is not one")
+        if not isinstance(superseded_by, str) or not superseded_by.strip():
+            raise ValueError("a correction needs the path of the evidence that supersedes it")
+
+        # Local import: ml.verify_model imports this module.
+        from ml.verify_model import validate_trade_evidence
+
+        digest = str(entry.get("sha256") or "")
+        if not digest:
+            raise RuntimeError(f"Version '{name}' has no registered SHA-256; nothing to bind a ledger to")
+
+        # The CONTRADICTION has not verified. That distinction is the whole point:
+        # a ledger that fails the gate is precisely what makes a "gate passed"
+        # claim false, so requiring it to pass would refuse every legitimate
+        # correction and leave only the option of deleting the entry or editing
+        # JSON by hand. `validate_trade_evidence` does the row-by-row
+        # reconciliation and binding; `passed` additionally asks whether the
+        # resulting Sharpe clears the gate, and here it must NOT.
+        verified, detail, metrics = validate_trade_evidence(Path(evidence_path), digest)
+        if not metrics:
+            raise RuntimeError(
+                f"Refusing to correct '{name}': the supplied ledger does not bind this "
+                f"artifact or does not reconcile — {detail}"
+            )
+
+        previous = {
+            "sharpe": entry.get("sharpe"),
+            "sharpe_se": entry.get("sharpe_se"),
+            "sharpe_gate_passed": entry.get("sharpe_gate_passed"),
+            "n_trades": entry.get("n_trades"),
+        }
+        entry["sharpe"] = round(float(metrics["sharpe"]), 4)
+        entry["sharpe_se"] = round(float(metrics["sharpe_se"]), 4)
+        entry["sharpe_gate_passed"] = bool(
+            metrics["sharpe"] >= _SHARPE_GATE_MIN and metrics["sharpe_se"] <= _SHARPE_GATE_MAX_SE
+        )
+        entry["n_trades"] = int(metrics["n_trades"])
+        entry["metrics_corrected_at"] = datetime.now(UTC).isoformat()
+        entry["metrics_correction_reason"] = reason.strip()
+        entry["superseded_metrics"] = {
+            **previous,
+            "superseded_by": superseded_by.strip(),
+            "note": (
+                "These figures came from the evaluation this correction supersedes and "
+                "must not be quoted as current. Kept rather than deleted so the change "
+                "is auditable."
+            ),
+        }
+        # A corrected claim that still fails its own gate must not read as passed
+        # upward anywhere: the caveat is extended, not replaced.
+        if not entry["sharpe_gate_passed"]:
+            caveat = str(entry.get("metrics_caveat") or "").rstrip()
+            entry["metrics_caveat"] = (
+                f"{caveat}\n\nSharpe corrected 2026-11-17: the recorded 1.52 came from the "
+                f"leakage-contaminated window. The verified clean-OOS figure is "
+                f"{entry['sharpe']:.4f} (SE {entry['sharpe_se']:.4f}, n={entry['n_trades']}), "
+                f"which does NOT meet the {_SHARPE_GATE_MIN} gate. See {superseded_by.strip()}."
+            ).strip()
+
+        self._save(manifest)
+        logger.info(
+            "ModelRegistry: corrected Sharpe for '%s' from %s to %.4f (gate %s)",
+            name,
+            previous.get("sharpe"),
+            entry["sharpe"],
+            "pass" if entry["sharpe_gate_passed"] else "FAIL",
+        )
+        return entry
 
     def retire(self, name: str) -> None:
         """Mark *name* as retired without changing the active version."""

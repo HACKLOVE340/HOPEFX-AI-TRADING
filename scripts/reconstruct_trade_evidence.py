@@ -150,7 +150,13 @@ def build_ledger(*, cost_bps: float) -> dict:
     index = pd.DatetimeIndex(x_oos.index)
     if index.tz is None:
         index = index.tz_localize("UTC")
-    forward = np.log(raw["close"].shift(-1) / raw["close"]).reindex(index)
+    # lookahead-ok: this is TARGET CONSTRUCTION, not feature engineering.
+    # Looking forward is the entire point — the ledger's row for bar t records what
+    # the position taken at t actually earned by t+1, which is what a settled trade
+    # is. No model ever sees this series: the probabilities come from the committed
+    # sidecar, produced by a walk-forward split with its own purge. The analyzer's
+    # rule ("never shift(-N) in feature engineering") is correct and does not apply.
+    forward = np.log(raw["close"].shift(-1) / raw["close"]).reindex(index)  # lookahead-ok
 
     usable = forward.notna().to_numpy()
     if not usable.any():

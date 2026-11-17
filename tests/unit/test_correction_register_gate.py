@@ -737,6 +737,12 @@ def _provenance_dir(tmp_path, monkeypatch, meta: dict, *, selected_trained: str 
     model = b"isolated provenance fixture"
     (tmp_path / "advanced_oos.pkl").write_bytes(model)
     sha = hashlib.sha256(model).hexdigest()
+    # The probe resolves the active artifact through `current.pkl` — the pointer
+    # the runtime actually loads — not through a hardcoded filename. The fixture
+    # has to provide that pointer, or it is describing a tree the platform never
+    # serves. (It used to write only `advanced_oos.pkl`, which matched the old
+    # hardcode and so pinned the bug the probe had.)
+    (tmp_path / "current.pkl").symlink_to("advanced_oos.pkl")
     registry = {
         "active_version": "v3",
         "authoritative_version": "v3",
@@ -744,15 +750,21 @@ def _provenance_dir(tmp_path, monkeypatch, meta: dict, *, selected_trained: str 
             # The selected entry: the one the engine checks.
             "v3": {
                 "sha256": sha,
+                "file": "advanced_oos.pkl",
                 "trained_at": selected_trained,
                 "registered_at": selected_trained,
                 "authoritative": True,
             },
             # A historical entry with the same bytes and an older date. It must not decide.
-            "v1": {"sha256": sha, "trained_at": _PROV_OLD, "registered_at": _PROV_OLD},
+            "v1": {"sha256": sha, "file": "advanced_oos.pkl", "trained_at": _PROV_OLD, "registered_at": _PROV_OLD},
         },
     }
     (tmp_path / "registry.json").write_text(json.dumps(registry))
+    # A sidecar must BIND the artifact by digest to be eligible for comparison.
+    # Without this the probe correctly refuses to compare timestamps across two
+    # different artifacts — which is the defect it was fixed to catch — so a
+    # fixture that omitted the digest was pinning the looser old behaviour.
+    meta = {**meta, "model_sha256": meta.get("model_sha256", sha)}
     (tmp_path / "advanced_oos_meta.json").write_text(json.dumps(meta))
     ie, why = cr._ml_runtime()
     assert ie is not None, why

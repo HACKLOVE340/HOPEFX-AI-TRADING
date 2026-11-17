@@ -7283,7 +7283,18 @@ RETAINED_OWNER_DECISIONS: dict[str, tuple[str, str]] = {
     # remains the owner's; the contradiction no longer does.
     "F178/F98": (FIXED, "no divergent duplicate ConfigMap remains; which tree deploys is still owner-selected"),
     "WALLET-DEAD": (FIXED, "enabling the withdrawal path remains owner-controlled"),
-    "MODEL-166-DAYS-OLD": (UNVERIFIED, "model freshness gate remains an owner decision; retrain attempted 58 times, none promotable; UNVERIFIED because email-validator is missing in this environment"),
+    # MODEL-166-DAYS-OLD was retained here as UNVERIFIED, because the probe could
+    # not reach its evidence (email-validator was missing). It now measures the
+    # shipped artifact directly and reports 143 days against a 30-day limit, so it
+    # is a live OWNER finding and appears in §4 on its own. Keeping it in this
+    # allowlist would record a decision the register no longer needs to retain,
+    # and the two would disagree forever.
+    #
+    # Owner decision 2026-11-17: keep the 30-day limit and STALE_MODEL_BLOCK
+    # rather than raise either to make the platform trade, because no candidate
+    # model can pass the promotion gate on this feature set (58 configurations,
+    # 56-scenario ablation and an 8-symbol walk-forward all landed at or below
+    # their own baseline).
 }
 
 
