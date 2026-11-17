@@ -9927,3 +9927,6 @@ The inspected integration branch records:
 **Branch discipline:** the reviewed branch was 204 commits ahead and 3 behind `main` at the comparison baseline. Do not merge or rebase as part of this work without reviewing the three missing commits and confirming the designated branch. No live trading or financial permissions are changed. Live trading remains NO-GO.
 
 The reconciliation is a source/document baseline only. No local tests, browser/device sessions, hosted CI, external provider calls or production actions were run. Do not mark any of these rows runtime-verified until fresh reproducible evidence is recorded.
+
+
+**2026-11-17 evidence correction:** follow-up source inspection found two stale gaps in `docs/ai/specs/AI_60_DOMAINS.toml`. Domain 21 now records the optional `ai/perception` OCR/YOLOX/MediaPipe providers, app-startup registration, pinned weights and their limited 2026-11-09 synthetic/sample evidence; it remains PARTIALLY_IMPLEMENTED. Domain 31 now records the single approved READ_ONLY chat AgentSpec registered at startup and passed by the chat loop; it still has no specialist-agent roster, no production DurableTaskRunner worker, and no production credential presenter. The 60-domain status counts are unchanged. Full evidence and limitations are in `docs/ai/REFERENCE_CAPABILITY_RECONCILIATION_2026-11-17.md` §12.
