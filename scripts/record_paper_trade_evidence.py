@@ -151,12 +151,25 @@ def _closed_trades_from_broker() -> list[Any]:
     from brokers.paper_trading import PaperTradingBroker
 
     broker = PaperTradingBroker()
-    restore = getattr(broker, "_restore_history_from_redis", None)
+    restore = getattr(broker, "_restore_state_from_redis", None)
     if callable(restore):
         # The trades live in the shared account state. Without restoring it the
         # broker looks empty and this script would report "no evidence" for an
         # account that has plenty.
+        #
+        # This named `_restore_history_from_redis` first, which DOES NOT EXIST on
+        # PaperTradingBroker. The `getattr(..., None)` guard made that silent, so
+        # the script reported "0 closed trades" against a broker it had never
+        # asked for its history — a wrong answer delivered confidently, which is
+        # worse than a crash. The method is now named correctly AND its absence is
+        # an error.
         restore()
+    else:
+        raise RuntimeError(
+            "PaperTradingBroker has no state-restoration method; the closed-trade "
+            "history could not be loaded, so an empty result would be wrong rather "
+            "than informative"
+        )
     return list(getattr(broker, "_closed_trades", []) or [])
 
 
@@ -291,6 +304,10 @@ def build_ledger(
             "close, divided by the notional at the recorded entry fill"
         ),
         "annualization_factor": factor,
+        # Declared so the gate can check it against the registry's model horizon.
+        # Absent, the check silently passes by being unanswerable — the same
+        # defect class as the reconstruction ledger, caught here before it shipped.
+        "horizon": horizon_bars,
         "horizon_bars": horizon_bars,
         "symbols": symbols,
         "summary": {

@@ -302,6 +302,34 @@ def test_the_script_writes_and_that_file_passes_the_gate(tmp_path, active_digest
     assert "not a record of realised trades" not in str(reason)
 
 
+def test_the_ledger_declares_a_horizon_the_gate_can_check(active_digest):
+    """Absent, the horizon check passes by being unanswerable.
+
+    Exactly the defect the reconstruction ledger had: a field the gate wanted to
+    verify and could not, because the file never said. The recorder shipped
+    without it for one turn — caught by running the gate against its own output.
+    """
+    from ml.verify_model import validate_trade_evidence
+
+    ledger = _build([_closed_trade(i, pnl=10.0) for i in range(60)], active_digest)
+    assert ledger.get("horizon") == 5
+
+    # And a disagreement is a refusal, not a warning.
+    ledger["horizon"] = 1
+    import json as _json
+
+    import tempfile
+
+    with tempfile.NamedTemporaryFile("w", suffix=".json", delete=False) as fh:
+        fh.write(_json.dumps(ledger))
+        path = Path(fh.name)
+    passed, reason, _ = validate_trade_evidence(
+        path, active_digest, expected_horizon=5
+    )
+    assert passed is False
+    assert "horizon" in reason
+
+
 def test_the_script_honours_min_trades(tmp_path):
     snap = tmp_path / "snap.json"
     snap.write_text(_as_json_snapshot([_closed_trade(i, pnl=10.0) for i in range(5)]))

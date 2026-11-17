@@ -199,14 +199,6 @@ def validate_trade_evidence(
                 return False, "trade evidence net return does not reconcile with raw return minus cost", empty
             returns.append(net)
     n = len(returns)
-    if n < _REQUIRED_N:
-        return False, f"trade evidence n_trades={n} < required {_REQUIRED_N}", {"n_trades": n}
-    volatility = stdev(returns)
-    if volatility <= 0:
-        return False, "trade evidence has zero trade-return dispersion", {"n_trades": n}
-    # A caller-supplied multiplier could manufacture a high Sharpe from weak
-    # returns. The current trade-gate convention is fixed at 100 periods/year
-    # (factor 10), so a report cannot choose a larger factor to pass.
     # The ledger must measure the horizon the model predicts. Absent from the
     # file entirely until 2026-11-14, which is how a 1-bar ledger for a 5-bar
     # model went unnoticed: nothing recorded what the rows meant.
@@ -234,6 +226,14 @@ def validate_trade_evidence(
                 {"n_trades": n},
             )
 
+    if n < _REQUIRED_N:
+        return False, f"trade evidence n_trades={n} < required {_REQUIRED_N}", {"n_trades": n}
+    volatility = stdev(returns)
+    if volatility <= 0:
+        return False, "trade evidence has zero trade-return dispersion", {"n_trades": n}
+    # A caller-supplied multiplier could manufacture a high Sharpe from weak
+    # returns. The current trade-gate convention is fixed at 100 periods/year
+    # (factor 10), so a report cannot choose a larger factor to pass.
     factor = data.get("annualization_factor")
     if isinstance(factor, bool) or not isinstance(factor, (int, float)) or not math.isfinite(factor):
         return False, "trade evidence requires a finite annualization_factor", {"n_trades": n}
