@@ -4435,7 +4435,6 @@ FINDINGS: list[Finding] = [
         _p_register_witness_reads_blindness,
         [S_TDD, S_VBC],
     ),
-
     Finding(
         "SERVED-ARTIFACT-UNSHIPPED",
         "The model the server serves was excluded by .gitignore, so no clone could serve it",
@@ -4503,7 +4502,20 @@ FINDINGS: list[Finding] = [
         "no runner assigned**. So the remaining cause is isolated to one thing and it "
         "is not in this repository: no machine is ever offered for these jobs. "
         "Recording that precisely matters, because 'Actions does not run' invited "
-        "fixes to the workflows, and the workflows are correct.",
+        "fixes to the workflows, and the workflows are correct.\n\n"
+        "**Re-measured 2026-11-17 at `a7df922`, and GitHub now says why in as many words.** "
+        "Runs 44045625319 (CI) and 44045625259 (Tests) completed `failure` in seconds with the "
+        "same shape as before — every job `steps: 0`, `runner_name` empty, nothing assigned — "
+        "and the check-run annotation on the first job reads verbatim: `The job was not started "
+        "because recent account payments have failed or your spending limit needs to be "
+        "increased. Please check the 'Billing & plans' section in your settings`. So the cause is "
+        "named, not inferred: not queueing, not YAML, not the branch allowlists (those were "
+        "fixed, which is why these runs exist at all). The self-hosted alternative chosen by "
+        "owner decision OD-003 on 2026-11-17 routes around billing but not around a machine: "
+        "`scripts/ci/runner_preflight.py` on the sandbox box fails cpu (2 vCPU vs 4), ram (3.8 GB "
+        "vs 8) and disk (18.5 GB vs 40 free), and `gh api repos/.../actions/runners` answers 403 "
+        "`Resource not accessible by integration`, so this session can neither register a runner "
+        "nor mint a registration token.",
         "`A `gates-self-hosted` run whose summary names the machine that ran it`, plus "
         "one green `Tests` run on a feature branch. Until then every gate result in this "
         "register is a local result.",
@@ -5578,15 +5590,30 @@ FINDINGS: list[Finding] = [
         "one, and appends a `[[venue]]` entry to `docs/VENUE_EVIDENCE.toml`. It refuses a live or "
         "unidentifiable account, a side it cannot normalise, and a booked side that disagrees; "
         "`--from-json` records a hand-placed order but marks it `by-hand`, which does not close this. "
-        "Half done, deliberately. `AsyncOANDAConnector = OANDABroker` is still a bare "
-        "alias with no `place_market_order`, but a test now makes that fail where "
-        "someone can see it instead of at the first live order. Writing the adapter is "
-        "a feature and needs a practice venue to test against: `place_order` takes "
-        "`direction` ('long'/'short') and returns a dict, while the caller passes an "
-        "`_OrderSide` and expects a `MarketOrderResult`. Guessed wrong, it places the "
-        "opposite side. Live OANDA is the stated next milestone, so this is the gating item.",
-        "The existing loud-failure test stays; the adapter needs paper-venue contract "
-        "tests for side, quantity and result shape before it is wired.",
+        "Half done, deliberately — and the halves moved. `AsyncOANDAConnector` was a "
+        "bare alias with no `place_market_order`; the adapter now exists at "
+        "`brokers/oanda.py:433`, mapping `OrderSide.BUY`/`\"long\"` to `buy` and "
+        "`OrderSide.SELL`/`\"short\"` to `sell` through the one shared "
+        "`_normalise_side_value` table the synchronous `OANDAConnector` also uses, "
+        "raising on anything ambiguous rather than defaulting — because `_units()` "
+        "treats an unrecognised direction as a SELL, so a guess places the opposite "
+        "of the intended trade. It rejects a non-positive quantity and forwards only "
+        "the brackets actually asked for. The reason this text used to describe a "
+        "missing method is that it was written before the adapter landed and then "
+        "carried forward by later sessions that read the prose instead of the tree — "
+        "the exact failure this register exists to catch. Re-measured 2026-11-17 at "
+        "`a7df922`: `brokers.oanda.AsyncOANDAConnector is OANDABroker`, "
+        "`hasattr(…, \"place_market_order\")` is true, and "
+        "`tests/unit/test_broker_type_oanda_is_not_silently_broken.py` measures 6 "
+        "passed. What is still missing cannot be written: every test drives a stubbed "
+        "`place_order`, so the side mapping has never been confirmed against a booked "
+        "fill. Live OANDA is the stated next milestone, so that venue evidence is the "
+        "gating item, and `scripts/record_venue_evidence.py` is the tool that "
+        "produces it — it needs a practice token, not code.",
+        "The existing loud-failure test stays as the shape pin. What closes the "
+        "finding is one `[[venue]]` entry in `docs/VENUE_EVIDENCE.toml` recorded from "
+        "a practice account, whose booked side the tool compares against the side "
+        "requested — not another stub.",
         "pytest tests/unit/test_broker_type_oanda_is_not_silently_broken.py -q",
         _p_f61,
         [S_MONEY, S_DEBUG],
