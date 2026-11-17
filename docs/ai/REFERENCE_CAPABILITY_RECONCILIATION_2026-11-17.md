@@ -289,3 +289,33 @@ The reference programme is complete only when:
 ## 11. Review limitations
 
 This baseline is based on GitHub source and project-document inspection on the named branch. No local checkout, unit test, integration test, browser session, physical device, hosted CI job, external provider call, production deployment or live broker action was executed as part of this record. Any runtime claim above is explicitly attributed to the repository's dated evidence rather than represented as a newly reproduced test result.
+
+
+## 12. Evidence corrections after cross-checking the current implementation (2026-11-17)
+
+Two domain-register gaps were stale and have been corrected in `docs/ai/specs/AI_60_DOMAINS.toml` without changing either domain's PARTIALLY_IMPLEMENTED status or the overall 57-partial / 3-experimental / 0-verified counts.
+
+### Domain 21 — Computer Vision
+
+The earlier gap described OCR and object detection as unavailable. That was incomplete because a separate optional CPU perception stack was added after the original register snapshot:
+
+- `ai/perception/providers.py` implements RapidOCR, YOLOX ONNX object detection, MediaPipe hand landmarks/gesture rules, MediaPipe face landmarks/expression heuristics, and a TF-IDF toxicity provider.
+- `app.py` calls `register_available()` during FastAPI lifespan startup. Registration is optional and records missing providers in `SKIPPED`; it does not make absent models available.
+- `ai/perception/weights.py` pins external YOLOX and Davidson data artifacts by SHA-256 and records source/licence metadata; wheel-bundled OCR/MediaPipe weights are separately recorded.
+- `docs/audit/evidence/perception-providers-2026-11-09.json` records the measured limitations: OCR 73% exact / 100% character recall on 30 synthetic strings; YOLOX checked on two public sample images and ten noise frames without mAP; hand/face accuracy unmeasured; toxicity/hate results carry a third-party data licensing concern and weak hate F1.
+
+This does not make domain 21 complete. The `ai/vision` gateway description route and `ai/perception` local CPU providers are different paths. Optional packages/weights must be present, startup registration must be observed, and actual production caller/device evidence is still required. No facial identity inference is permitted; face-expression requests require explicit consent and a consent reference.
+
+### Domain 31 — Agentic AI
+
+The earlier statement that no agent is registered was stale. Current source shows:
+
+- `app.py` calls `ensure_chat_agent()` at startup.
+- `ai/agent/specs/chat.py` registers and approves `hopefx.assistant.chat` with READ_ONLY tools.
+- `ai/assistant/agentic.py` passes that agent ID to `run_loop`; the registry resolves approval and authorizes every tool.
+
+The accurate gap is: one governed read-only chat agent exists, but no specialist/domain-agent roster is registered. Multi-step chat handoff remains behind `CHAT_ORCHESTRATOR_ENABLED` (default off) and the domain-32 register says no live route declares steps. `ai/jobs/durable.py::DurableTaskRunner` still has no production worker/admin caller, and the signed credential/delegation layer has no production credential presenter. The domain remains PARTIALLY_IMPLEMENTED.
+
+### Evidence hierarchy reminder
+
+The 60-domain register and 320 crosswalk were created on 2026-11-08, while later code/evidence exists on the reviewed branch. Their counts remain the declared snapshot until validators are run in a checkout. This correction is source-based; it does not add runtime evidence or mark any row VERIFIED_EXISTING.
