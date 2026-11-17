@@ -163,6 +163,89 @@ configuration to keep tuning.
 
 ---
 
+## Where the Gate M / Gate D gap actually comes from
+
+OD-05 assumed the gap was mainly the missing cost. Charging it moved Gate M from
+3.03 to 2.889 and the rule from 2.86 to 2.720, so that was wrong. This section is
+what chasing it found — including a hypothesis of mine that measurement destroyed.
+
+| cause | size | verdict |
+|---|---|---|
+| annualisation convention | 1.587x | **a real inconsistency, unfixed** |
+| horizon: 1 bar vs 5 bars | **none** | investigated, **not a cause** |
+| remaining | ~1.28x | unexplained |
+
+### Defect — two annualisation conventions for one concept
+
+Gate M multiplies by `sqrt(252)`. The ledger multiplies by a hardcoded `10`
+(`ml/verify_model.py` rejects any other value outright). Ratio **1.587x**,
+entirely from convention, in two gates that OD-05 made comparable.
+
+Not changed: `validate_trade_evidence` hard-rejects any factor but 10, and the
+1.0 threshold was evidently set against that convention. Changing either side
+moves the goalposts for every historical result. It needs a decision (OD-06), not
+a patch.
+
+### The horizon mismatch is real, and it does not matter — measured
+
+`scripts/reconstruct_trade_evidence.py` builds each row from
+
+```python
+forward = np.log(raw["close"].shift(-1) / raw["close"])
+```
+
+A **one-bar** forward return, while the registry records `horizon: 5` for the
+model whose probabilities fill that ledger. Verified against the CSV rather than
+inferred: the ledger's `raw_return` correlates **0.9999** with a recomputed 1-bar
+return and **0.39** with a 5-bar return. The ledger has no `horizon` field, so
+nothing could have caught the mismatch. That is a genuine defect in labelling.
+
+I then predicted it would be **material**: a 1-bar Sharpe should understate a
+5-bar Sharpe by roughly √5, and 0.6841 × √5 = **1.5297**, against the superseded
+registry figure of **1.52**. That coincidence looked like the whole story — the
+"leakage-contaminated" 1.52 might have been a correct number measured over the
+horizon the model actually predicts.
+
+**It was wrong, and rebuilding the ledger is what proved it:**
+
+| forward horizon | n | mean | std | Sharpe (factor 10) | gate |
+|---|---|---|---|---|---|
+| 1 bar | 756 | +0.00094467 | 0.01380892 | **0.6841** | fail |
+| 3 bars | 754 | +0.00098651 | 0.02262772 | 0.4360 | fail |
+| **5 bars** | 752 | +0.00195414 | 0.02864300 | **0.6822** | fail |
+| 10 bars | 747 | +0.00095189 | 0.03924308 | 0.2426 | fail |
+
+At horizon 5 the Sharpe is **0.6822** — indistinguishable from the 0.6841 the
+1-bar construction reports. The reason is arithmetic: both the mean and the
+standard deviation scale by ~2.07 going from 1 bar to 5, so `mean/std` is
+invariant. √H scaling applies to the *standard deviation* of a sum of
+independent increments; it does not divide a mean, and the mean here grows with
+the horizon too. The √5 "explanation" was a numerological coincidence between a
+wrong factor and a similar-looking number, and I would have recorded it as a
+finding if I had not rebuilt the ledger.
+
+Two things follow, and the second is the one worth keeping:
+
+1. The 1.52 is **not** rehabilitated. The horizon defect does not produce it. It
+   remains disowned, and the coincidence with √5 × 0.684 was arithmetic noise.
+2. **Gate D's 0.684 is robust to the horizon question.** That was not knowable
+   before: the ledger's horizon was wrong, and a wrong input made the verdict
+   unauditable even when the verdict was right. It is now audited, and the
+   conclusion survives — the model does not clear the gate at any horizon from 1
+   to 10.
+
+The horizon labelling is still a defect worth fixing (a reader cannot tell what a
+row means), but it is **not** the explanation for the gap, and an earlier version
+of this section said it was.
+
+### The mystery that remains
+
+Correcting the annualisation accounts for 1.587x of the 4.22x. The rest is the
+expected difference between two different models fitted to two different targets
+with two different return conventions — Gate M trains fresh and labels its own
+target; the ledger reads a committed sidecar. That is a legitimate explanation
+and it is **not yet established** that it is the whole of the remainder.
+
 ## Would retraining help? Measured 2026-11-14 — no.
 
 `MODEL-166-DAYS-OLD` is 143 days past a 30-day limit, and the obvious repair is to

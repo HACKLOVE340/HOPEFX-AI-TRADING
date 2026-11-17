@@ -4638,6 +4638,34 @@ FINDINGS: list[Finding] = [
         [S_VBC],
     ),
     Finding(
+        "LEDGER-HORIZON-MISLABELLED",
+        "The trade ledger measures 1-bar returns for a model the registry says predicts 5 bars ahead",
+        "PARTIAL",
+        "ML",
+        "2026-11-14 — found chasing the Gate M vs Gate D Sharpe gap, verified against the CSV",
+        "`scripts/reconstruct_trade_evidence.py` builds every row from `shift(-1)` — a one-bar "
+        "forward return — while `registry.json` records `horizon: 5` for `xgb_horizon5_v3`, the "
+        "model whose probabilities fill the ledger. Measured rather than inferred: the ledger's "
+        "`raw_return` correlates 0.9999 with a recomputed 1-bar return and 0.39 with a 5-bar one. "
+        "The ledger carries no `horizon` field, so nothing could catch it.\n\n"
+        "**The materiality hypothesis was wrong, and rebuilding the ledger is what disproved it.** "
+        "A 1-bar Sharpe should understate a 5-bar Sharpe by about sqrt(5), and 0.6841*sqrt(5) = "
+        "1.5297 against the superseded registry figure of 1.52 — a coincidence that suggested the "
+        "removed claim might have been right. Reconstructed at each horizon: 1 bar 0.6841, 3 bars "
+        "0.4360, 5 bars **0.6822**, 10 bars 0.2426. Going from 1 bar to 5 scales the mean and the "
+        "standard deviation by the same ~2.07, so mean/std is invariant; sqrt(H) applies to the "
+        "dispersion of independent increments, not to their mean. The 1.52 is NOT rehabilitated.\n\n"
+        "So the finding is PARTIAL: the labelling is genuinely wrong and worth fixing, and the "
+        "verdict it was suspected of distorting is unaffected — Gate D's 0.684 survives an input "
+        "that was mislabelled at every horizon from 1 to 10. That robustness was not knowable "
+        "until the rebuild, which is the reason to record it rather than quietly relabel.",
+        "Rebuild `trade_evidence.json` with an explicit `horizon` field validated against the "
+        "registry, so a reader can tell what a row means without reading the script.",
+        "python -m pytest tests/unit/test_the_ledger_horizon_matches_the_model_it_binds.py",
+        lambda: _p_tests_pass(("tests/unit/test_the_ledger_horizon_matches_the_model_it_binds.py",)),
+        [S_VBC],
+    ),
+    Finding(
         "CI-GATES-NEVER-RAN",
         "All 24 CI gate jobs fail before executing a single step; no runner is ever assigned",
         "OWNER",
