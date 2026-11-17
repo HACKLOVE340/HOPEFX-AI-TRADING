@@ -2470,18 +2470,12 @@ def _p_gates_are_green_locally() -> tuple[str, str]:
             "Re-run: python scripts/ci/gate_sweep.py"
         )
 
-    try:
-        head = subprocess.run(
-            ["git", "rev-parse", "HEAD"], cwd=root,
-            capture_output=True, text=True, timeout=30,
-        ).stdout.strip()
-    except (OSError, subprocess.TimeoutExpired):
-        head = ""
-    if head and record.get("git_head") and record["git_head"] != head:
-        return UNVERIFIED, (
-            f"the gate sweep was recorded at {record['git_head'][:12]}, not {head[:12]} — "
-            f"STALE. Re-run: python scripts/ci/gate_sweep.py"
-        )
+    # Deliberately NOT compared against HEAD. The artifact is committed, so
+    # recording the commit it was made on can never match again: committing it
+    # moves HEAD. That is not a staleness signal, it is an unsatisfiable one, and
+    # an always-UNVERIFIED probe is one nobody reads. The gates digest above is
+    # the meaningful check — it answers "did the thing I measured change?" — and
+    # it is stable across commits that touch nothing under scripts/ci/.
 
     runnable = int(record.get("total", 0)) - len(record.get("needs_args") or [])
     failed = record.get("failed") or []

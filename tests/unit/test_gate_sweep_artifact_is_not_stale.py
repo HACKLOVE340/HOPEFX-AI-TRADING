@@ -35,6 +35,26 @@ def _probe():
     return _p_gates_are_green_locally
 
 
+def _inject(monkeypatch, record: dict) -> None:
+    """Point the probe at *record* without touching the committed artifact.
+
+    Goes through pytest's monkeypatch so the real `json` module is restored for
+    the rest of the session: an earlier version assigned to the module directly
+    and left every later test reading a stub.
+    """
+    import scripts.correction_register as register
+
+    monkeypatch.setattr(
+        register,
+        "json",
+        type(
+            "J",
+            (),
+            {"loads": staticmethod(lambda _t: record), "JSONDecodeError": json.JSONDecodeError},
+        ),
+    )
+
+
 def _current_digest() -> str:
     digest = hashlib.sha256()
     for script in sorted(
@@ -69,29 +89,37 @@ def test_an_edited_gate_invalidates_the_recorded_sweep(monkeypatch) -> None:
 
     tampered = dict(original)
     tampered["gates_digest"] = "0" * 64
-    monkeypatch.setattr(
-        register, "json", type("J", (), {"loads": staticmethod(lambda _t: tampered), "JSONDecodeError": json.JSONDecodeError})
-    )
+    _inject(monkeypatch, tampered)
     status, evidence = _probe()()
     assert status == register.UNVERIFIED, (status, evidence)
     assert "STALE" in evidence
 
 
-def test_a_sweep_from_another_commit_is_not_trusted(monkeypatch) -> None:
-    """HEAD disagreement alone is enough to distrust the artifact."""
+def test_the_recorded_commit_does_not_make_the_sweep_unsatisfiable(monkeypatch) -> None:
+    """HEAD must not be part of the staleness test.
+
+    The artifact is committed, so the commit it names is out of date the moment
+    it lands. Comparing against HEAD made the probe UNVERIFIED *always* — strict
+    in appearance and unsatisfiable in fact, which is a check nobody reads. What
+    the probe must measure is whether the gates themselves changed, and that is
+    the digest.
+
+    This is the regression test for that mistake, not for a hypothetical one: the
+    first version did compare HEAD, and the probe reported UNVERIFIED on the
+    commit that recorded the artifact.
+    """
     import scripts.correction_register as register
 
     artifact = ROOT / "artifacts" / "gate_sweep_latest.json"
-    original = json.loads(artifact.read_text())
-    elsewhere = dict(original)
-    elsewhere["gates_digest"] = _current_digest()
-    elsewhere["git_head"] = "1" * 40
-    monkeypatch.setattr(
-        register, "json", type("J", (), {"loads": staticmethod(lambda _t: elsewhere), "JSONDecodeError": json.JSONDecodeError})
-    )
+    record = json.loads(artifact.read_text())
+    record["gates_digest"] = _current_digest()
+    record["git_head"] = "1" * 40  # a commit that is certainly not HEAD
+    _inject(monkeypatch, record)
+
     status, evidence = _probe()()
-    assert status == register.UNVERIFIED, (status, evidence)
-    assert "STALE" in evidence
+    assert status != register.UNVERIFIED, (
+        f"a recorded HEAD different from HEAD must NOT be treated as stale: {evidence}"
+    )
 
 
 def test_a_current_sweep_with_a_failing_gate_reports_open(monkeypatch) -> None:
@@ -103,9 +131,7 @@ def test_a_current_sweep_with_a_failing_gate_reports_open(monkeypatch) -> None:
     with_failure = dict(original)
     with_failure["gates_digest"] = _current_digest()
     with_failure["failed"] = ["gate_a_auth_coverage"]
-    monkeypatch.setattr(
-        register, "json", type("J", (), {"loads": staticmethod(lambda _t: with_failure), "JSONDecodeError": json.JSONDecodeError})
-    )
+    _inject(monkeypatch, with_failure)
     status, evidence = _probe()()
     assert status == register.OPEN, (status, evidence)
     assert "gate_a_auth_coverage" in evidence

@@ -21,10 +21,15 @@ So the split is:
   * the register probe reads that file, and its status is only FIXED when the
     sweep it read ran against the tree that is checked in.
 
-A stale artifact is therefore not a pass. The probe compares the recorded git
-HEAD and a digest of the gate scripts against the working tree, so an artifact
-from another commit reports STALE instead of FIXED — the same rule
+A stale artifact is therefore not a pass. The probe compares a digest of the
+gate scripts against the working tree, so an artifact recorded before a gate was
+edited reports STALE instead of FIXED — the same rule
 `correction_register.py --check` applies to its own headline.
+
+`git_head` is still recorded for a human reading the artifact, but it is
+deliberately NOT part of the staleness test. The artifact is committed, so the
+commit it names is out of date the moment it lands: including it made the probe
+unsatisfiable rather than strict, which is a check nobody reads.
 
 ## Exit codes
 
