@@ -561,3 +561,13 @@ A coherent AI Core Governance capability view would need to show, from server re
 This is a material Governance UI change. Per `flow-by-flow` v2.0.1 and owner directive 5, do not change production UI until a read-only flow prototype is reviewed and explicitly approved by the owner. No prototype or production UI was created in this source review. Backend registry routes and existing permission boundaries remain unchanged.
 
 **Result:** the hub is connected to the capability backend at the API layer, but the complete registry/readiness/reference catalogue is not yet proven as a navigable frontend capability inside AI Core.
+
+
+## 15. Candidate mappings to the 233-row and 320-row capability inventories
+
+Created two additional additive matrices:
+
+- `audit/REFERENCE_233_CAPABILITY_CANDIDATES_2026-11-17.md`: all 91 references have candidate IDs validated against the 233-row `ai/hub/capabilities.py` registry; 83 unique candidate capability IDs. It includes source-level consumer paths where the static consumer map has an entry. These are related/native capability candidates, not proof of equivalence or runtime serving.
+- `audit/REFERENCE_320_CAPABILITY_CANDIDATES_2026-11-17.md`: all 91 references have candidate IDs validated against the 320-row original 16-domain crosswalk; 78 unique candidate 320 IDs. Each candidate's `maps_to` 60-domain IDs are derived from the crosswalk. R-19 is intentionally outside the AI crosswalk; R-44 and R-50 are not required; R-51 WebXR is not applicable to the current trading workflow.
+
+**Important:** 91/91 candidate-mapped does not mean 91/91 owner-approved or implemented. Exact owner-approved mapping remains 0/91, and runtime proof remains 0/91. Original intended-use notes are still absent from the inspected checkout, so candidates require human/research validation. The next phase is to inspect each candidate capability's declared implementation locator and production consumer, then verify API/department/ToolBus/frontend wiring and runtime behavior.
