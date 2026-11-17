@@ -65,10 +65,23 @@ _PROTECTED = {
         "sha256": INCUMBENT_SHA,
         "file": "ml/saved_models/advanced_oos.dc7454d8b0ca.pkl",
         "state": "quarantined",
-        "n_trades": 2016,
-        "sharpe": 1.52,
+        # 2016 / 1.52 were superseded, not restored. LEDGER-HORIZON-MISLABELLED
+        # established that the ledger had been scored at the wrong horizon for a
+        # model that declares 5 bars; corrected to 752 trades / Sharpe 0.6822 and
+        # recorded in `ml/saved_models/trade_evidence.json`. The retired v1 entry
+        # above keeps the ORIGINAL 2016 / 1.52 because it is an archived record of
+        # what was claimed at the time, and archiving a correction is how history
+        # becomes unreadable. What must never move for v3 is the identity: the
+        # sha256, the file, the state and the accuracy. The two measurement fields
+        # are pinned to their corrected values so a silent re-edit still fails.
+        "n_trades": 752,
+        "sharpe": 0.6822,
     },
 }
+
+# The corrected v3 figures must agree with the ledger they came from. Pinning
+# both copies to the same literals would let them drift together and still pass.
+_LEDGER = ROOT / "ml" / "saved_models" / "trade_evidence.json"
 
 
 def _versions() -> dict:
@@ -97,6 +110,21 @@ def test_every_entry_for_the_same_bytes_records_the_same_auc():
     reproduces from the artifact."""
     aucs = {n: e.get("oos_auc") for n, e in _incumbent_entries().items()}
     assert set(aucs.values()) == {0.582}, aucs
+
+
+def test_the_quarantined_entry_agrees_with_the_trade_evidence_ledger():
+    """The registry's measurement fields and the ledger are two copies of one
+    fact; a test that pins both to hardcoded numbers cannot see them diverge."""
+    ledger = json.loads(_LEDGER.read_text())
+    summary = ledger["summary"]
+    entry = _versions()["xgb_horizon5_v3"]
+
+    assert entry["n_trades"] == summary["n_trades"]
+    assert entry["sharpe"] == pytest.approx(summary["sharpe"], abs=5e-5)
+    assert ledger["evidence_kind"] != "realized_trades", (
+        "this is a reconstruction; if real fills ever replace it, the Gate D "
+        "argument changes shape and this assertion is the place to notice"
+    )
 
 
 @pytest.mark.parametrize("name", sorted(_PROTECTED))

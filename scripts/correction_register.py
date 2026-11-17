@@ -2493,6 +2493,32 @@ def _p_gates_are_green_locally() -> tuple[str, str]:
     )
 
 
+def _p_csv_audit() -> tuple[str, str]:
+    """Run the dataset audit in-process and report which checks fail.
+
+    Cheap by construction: no pytest, no subprocess, one CSV parse (~0.5s). The
+    register's own guidance is that a probe costing minutes gets switched off, so
+    this measures the thing itself rather than the suite that guards it.
+    """
+    try:
+        from scripts.audit_market_dataset import audit
+    except Exception as exc:  # pragma: no cover - import wiring
+        return UNVERIFIED, f"cannot import the audit: {type(exc).__name__}: {exc}"
+
+    csv = ROOT / "data" / "XAUUSD_40Y.csv"
+    if not csv.exists():
+        return UNVERIFIED, f"dataset absent: {csv}"
+    try:
+        result = audit(csv)
+    except Exception as exc:
+        return UNVERIFIED, f"audit raised {type(exc).__name__}: {exc}"
+
+    blocking = [f"{c.name} ({c.detail.split(';')[0]})" for c in result.blocking_failures]
+    if blocking:
+        return OPEN, f"DATASET FAILED: {len(blocking)} blocking — " + "; ".join(blocking)
+    return FIXED, f"all {len(result.checks)} checks pass on {result.rows} rows"
+
+
 def _p_tests_exist(paths: tuple[str, ...]) -> tuple[str, str]:
     """The named regression tests are present and are real test files.
 
@@ -4774,6 +4800,68 @@ FINDINGS: list[Finding] = [
         "change, and every historical gate result re-stated.",
         "python -m pytest tests/unit/test_the_annualisation_convention_cannot_change_silently.py",
         lambda: _p_tests_exist(("tests/unit/test_the_annualisation_convention_cannot_change_silently.py",)),
+        [S_VBC],
+    ),
+    Finding(
+        "MONTH-MEAN-CLAIM-MEASURED-AT-THE-WRONG-TOLERANCE",
+        "A true leakage finding was nearly 'disproved' by testing exact equality against a tolerance claim",
+        "FIXED",
+        "DATA",
+        "2026-11-14 — this pass, measured from `data/XAUUSD_50Y.csv` and `data/XAUUSD_40Y.csv`",
+        "The registry's `metrics_caveat` says the leakage came from flat bars \"priced at the "
+        "month's mean close\". An audit in this pass reported that claim FALSE, citing 0 of 812 "
+        "flat bars in `data/XAUUSD_40Y.csv` matching their month mean exactly. Both parts were "
+        "wrong. First, the caveat is about `XAUUSD_50Y.csv` — the file the trainer prefers — and "
+        "measuring 40Y tests a different file. Second, the repository's own detector, "
+        "`detect_synthetic_bars`, compares at `SYNTHETIC_MEAN_TOLERANCE = 0.002`; demanding exact "
+        "equality tests a strictly harder hypothesis than the one the caveat makes, so a near-miss "
+        "bar 0.1% off the mean reads as a disproof.\n\n"
+        "Measured at the correct file and the correct tolerance, the caveat is substantially "
+        "supported and the file is WORSE than documented: `XAUUSD_50Y.csv` is **51.5% flat bars** "
+        "overall (7,821 of 15,197) and **36.9%** in the 2016+ window, with **17.4%** of all bars "
+        "(33.8% of flat bars) within 0.2% of their month mean overall and **22.9%** (62.0% of "
+        "flat bars) in 2016+. The 40Y fallback carries the same signature at only 1.2%, so the "
+        "training gate's preference for it was correct.\n\n"
+        "The `metrics_caveat` text stands unchanged; it was right. What changed is the audit: "
+        "`scripts/audit_market_dataset.py` now IMPORTS `SYNTHETIC_MEAN_TOLERANCE` from "
+        "`data_layer.orchestrator` instead of re-typing a threshold, so the audit and the gate "
+        "cannot drift apart, and a test pins that a bar offset by half the tolerance is counted "
+        "as sitting on the month mean.\n\n"
+        "The lesson is the general one: a stricter test than the claim is not a fair test of the "
+        "claim. 'Disproving' a finding with an unstated extra assumption is how a real defect gets "
+        "retired early.",
+        "`scripts/audit_market_dataset.py --csv data/XAUUSD_50Y.csv` must report the month-mean "
+        "match count at 0.2% tolerance, and the constant must be imported, not re-typed.",
+        "python -m pytest tests/unit/test_market_dataset_audit_catches_real_defects.py",
+        lambda: _p_tests_exist(("tests/unit/test_market_dataset_audit_catches_real_defects.py",)),
+        [S_VBC],
+    ),
+    Finding(
+        "DATASET-FAILS-ITS-OWN-AUDIT",
+        "Both training CSVs carry impossible OHLC bars; the 40Y file also has 31 weekend bars",
+        "OPEN",
+        "DATA",
+        "2026-11-14 — `scripts/audit_market_dataset.py` on both committed files",
+        "`data/XAUUSD_40Y.csv` (sha256 `e9ebf9f1...`, 6,602 rows, 2000-08-30 → 2026-10-30) fails "
+        "two blocking checks: **463 bars (7.01%) have impossible OHLC geometry** (236 with "
+        "`high < max(open, close)`, 227 with `low > min(open, close)`) and **31 bars (0.47%) fall "
+        "on a weekend**. `data/XAUUSD_50Y.csv` fails the OHLC check too (308 bars, 2.03%).\n\n"
+        "This matters because an impossible bar silently corrupts every ATR, range and breakout "
+        "feature built from it, and 7% of the training history is affected. It is a better "
+        "candidate for \"why nothing beat the baseline\" than the synthetic-flat-bar story was, "
+        "because the flat bars are concentrated in the 50Y file the gate already rejects while "
+        "the impossible bars are in the 40Y file the gate prefers.\n\n"
+        "Not fixed here: repairing OHLC geometry changes the training set, and the experiments "
+        "that follow must be re-run against one frozen cleaned file rather than a file that "
+        "changes under them. The audit script and its 9 tests are in place so the defect is "
+        "measured, reproducible and cannot quietly disappear. Cleaning measured so far: drop the "
+        "31 weekend bars and widen the high/low envelope to contain open and close → 5,771 rows, "
+        "0 violations, 0 rows discarded for the geometry repair.",
+        "Freeze a cleaned dataset artifact with its own digest, train against that, and re-run the "
+        "walk-forward suite against it. Until then no accuracy figure from this repository is "
+        "measured on fully valid bars.",
+        "python3 scripts/audit_market_dataset.py --csv data/XAUUSD_40Y.csv",
+        lambda: _p_csv_audit(),
         [S_VBC],
     ),
     Finding(

@@ -4938,6 +4938,12 @@ owner = "hacklove340"
 state = "draft"
 
 [[document]]
+path = "docs/audit/ML-RESEARCH-PROGRAMME-2026-11-14.md"
+tier = "T3"
+owner = ""
+state = "draft"
+
+[[document]]
 path = "docs/audit/MODEL_METRICS_RECONCILIATION.md"
 tier = "T2"
 subject = "model_metrics_reconciliation_audit"
