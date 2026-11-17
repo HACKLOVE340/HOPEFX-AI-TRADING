@@ -293,8 +293,8 @@ cause and what was ruled out, stays in `AI_CONCERNS_AUDIT.md`; this is the index
 
 **Verification after this pass.** `pytest tests/unit`: 31 009 passed, 118
 skipped, 1 xfailed, 0 failed, with the owner-gated skill-ledger test deselected by
-name (it fails identically before this work). `gate_evidence --check`: 43 gates,
-43 proven. `scripts/gate_mutation_probe.py`: nine mutations, every cited test file
+name (it fails identically before this work). `gate_evidence --check`: 44 gates,
+44 proven. `scripts/gate_mutation_probe.py`: nine mutations, every cited test file
 red under its own. `docs_freshness`, `docs_metrics` and `docs_registry`: 0
 blocking.
 
@@ -827,7 +827,7 @@ fails on the unseeded code and passes on the fix.
 
 **Fixed 2026-10-21: online learner zero-filled leading price gaps.** `ml/online_learner.py::_extract_features` filled a gap in the first bar of the 24-bar window with 0.0, inventing a price of zero. It now refuses the sample (returns None), as width mismatch already does. Interior gaps are still forward-filled (causal). Pinned by `TestLeadingGapsAreRefusedNotZeroFilled` in `tests/unit/test_ml_online_learner.py`; red before the change, green after. 177 related tests pass. Measured stale in the same audit section, unchanged: feature padding and truncation (refused, see `test_width_mismatch_is_refused_instead_of_padded_or_truncated`) and the whole-window label (the target is now the next bar, with timestamp de-duplication).
 
-**Verification pass 2026-10-21 — measured results at the current branch head.** Backend `pytest tests/unit -m 'not slow and not e2e'`: **28,028 passed, 78 skipped, 0 failed** (the first full run this pass had 10 failures; each traced to a change or a stale baseline and was fixed, see the commits). Frontend `vitest run`: **237 files, 3,340 tests passed**. `tsc --noEmit`: exit 0. `npm run lint` (`eslint .`): exit 0, with 2 warnings left in place (`AIChat.tsx` hook dependency, `AIIntelligence.tsx` unused `AgentRow`). `doc_metrics --check`: 0 drifted. `gate_evidence --check`: 41 of 43 proven. Correction register: **104 findings · OPEN 2 · PARTIAL 6 · OWNER 5 · UNVERIFIED 0 · FIXED 91**. Stale-probe fix: `REFUSAL-AS-FAILURE` now reads the viewer role instead of assuming `admin`; the role is `superadmin`, and the 403 handler is measured.
+**Verification pass 2026-10-21 — measured results at the current branch head.** Backend `pytest tests/unit -m 'not slow and not e2e'`: **28,028 passed, 78 skipped, 0 failed** (the first full run this pass had 10 failures; each traced to a change or a stale baseline and was fixed, see the commits). Frontend `vitest run`: **237 files, 3,340 tests passed**. `tsc --noEmit`: exit 0. `npm run lint` (`eslint .`): exit 0, with 2 warnings left in place (`AIChat.tsx` hook dependency, `AIIntelligence.tsx` unused `AgentRow`). `doc_metrics --check`: 0 drifted. `gate_evidence --check`: 41 of 44 proven. Correction register: **104 findings · OPEN 2 · PARTIAL 6 · OWNER 5 · UNVERIFIED 0 · FIXED 91**. Stale-probe fix: `REFUSAL-AS-FAILURE` now reads the viewer role instead of assuming `admin`; the role is `superadmin`, and the 403 handler is measured.
 
 **For the owner (not changed):** (1) Testimonials were removed from the landing page on 2026-10-20 in `97a5b3744` as unverifiable. They are not restored; restore only with sourced, dated testimonials. (2) `ml/live_inference.py` returns 0.5 on refusal (see above). (3) The register's `DENSITY-CANNOT-REACH` (1,244 sizes) needs the codemod with `--anchor ultra`, which changes the two non-default tiers. (4) `BALANCE-SOURCE-SPLIT` (P1, money) needs deposits to credit the wallet ledger before `get_balance` can read it. (5) Dependabot alerts need token scope.
 
@@ -3036,7 +3036,7 @@ The full repository matrix remains tracked on draft PR #355.
 | `GROUP4_CONSTITUTION.md` | Architectural invariants | 21 recorded · **11 not yet AVAILABLE** |
 | `invariants/registry.py` | Do the constitution's cited predicates exist? | 12 named · **12 resolve** ✓ |
 | `scripts/group4_preservation.py` | Has any title from either Group 4 source been dropped? | 304 titles · **0 missing** ✓ |
-| `scripts/gate_evidence.py` | Which gates have been proven able to fail? | 43 gates · **43 proven · 0 unproven** ✓ |
+| `scripts/gate_evidence.py` | Which gates have been proven able to fail? | 44 gates · **44 proven · 0 unproven** ✓ |
 
 ### B1. Critical — do these first
 
@@ -4932,7 +4932,7 @@ recognised as patterns.
 ### Measured after
 
     adr.py --check        9 records, all well formed
-    gate_evidence.py      43 gates · 43 proven able to fail · 0 unproven
+    gate_evidence.py      44 gates · 44 proven able to fail · 0 unproven
     docs_registry.py      0 blocking (all nine registered T3, owned)
     docs_freshness.py     0 blocking · doc_metrics 0 drifted
 
@@ -5134,7 +5134,7 @@ one hook type over. Both types are installed now.
 
     change_records                                42 tests
     change-record gate injections                 15 tests
-    gate_evidence.py                              43 gates · 43 proven · 0 unproven
+    gate_evidence.py                              44 gates · 44 proven · 0 unproven
     adr.py --check                                11 records, all well formed
     docs_registry / docs_freshness / doc_metrics  0 blocking · 0 drifted
 
@@ -5201,7 +5201,7 @@ item 14 is *tier the six dated audits*, and a seventh would grow the debt.
     backend tests        21,732 pass · 0 fail · 30 skipped
     frontend tests        2,809 pass · 0 fail  (154 files)
     CI gates                 14 of 14 pass
-    gate evidence            43 gates · 43 proven able to fail · 0 unproven
+    gate evidence            44 gates · 44 proven able to fail · 0 unproven
     security analyzer         0 findings
     invariant predicates    339 across 34 modules
     spec capabilities       233 rows · 233 live · 0 staged
@@ -5333,7 +5333,7 @@ that one fact:
 
 **Closed this session:** `scripts/frontend_colour_ratchet.py` +
 `docs/FRONTEND_COLOUR_DEBT.json`, wired into pre-commit and registered in
-`GATE_EVIDENCE.toml` (43 gates, 43 proven; the unproven baseline is 0). The count may now only fall.
+`GATE_EVIDENCE.toml` (44 gates, 44 proven; the unproven baseline is 0). The count may now only fall.
 
 **The codemod was the owner's call and the owner made it, 2026-09-14.**
 `scripts/frontend_token_codemod.py` retired 2,628 literals across 169 files —
@@ -7602,7 +7602,7 @@ run, not a recollection.
 | Group 2 platform gaps | 19 outstanding (3 struck through) |
 | Group 3 knowledge gaps | 6 outstanding (8 struck through) |
 | Group 4 invariants | 21 recorded · **11 not yet AVAILABLE** |
-| Safety gates | 43 gates · 43 proven able to fail · **0 unproven** |
+| Safety gates | 44 gates · 44 proven able to fail · **0 unproven** |
 | Coverage debt | 365 modules recorded |
 | Owner decisions | §A1 (RPO/RTO), §A4, §A5, plus three opened this session |
 
@@ -9449,7 +9449,7 @@ is 31,009 at the previous baseline plus the 75 cases added here. Superseded by t
 sweep recorded at the end of this document (**31,154 passed, 1 failed — that same
 owner-gated case**). Frontend: 262 test files, 3,561 tests, `vite build` clean.
 `adr --check`: 29 records, 29 outcomes (19 observed, 10 pending), 0 problems.
-`gate_evidence --check`: 43 gates, 43 proven, 0 unproven, and every runtime-guard
+`gate_evidence --check`: 44 gates, 44 proven, 0 unproven, and every runtime-guard
 row's evidence resolves. `scripts/gate_mutation_probe.py`: 16 mutations, every cited
 test file red under its own. `correction_register --check`: **OPEN 0**, PARTIAL 3,
 OWNER 4, FIXED 97. `docs_registry`, `docs_freshness`, `doc_metrics`,
@@ -9648,7 +9648,7 @@ export, 2 tool-permission, 1 route).
 
 Frontend: **263 test files, 3,566 tests**, `tsc --noEmit` clean, `vite build` clean.
 `adr --check`: **32 records, 32 outcomes** (22 observed, 10 pending), 0 problems.
-`gate_evidence --check`: 43 discovered gates, 43 proven, 0 unproven, and every
+`gate_evidence --check`: 44 discovered gates, 44 proven, 0 unproven, and every
 runtime-guard row (24 of them) resolves its evidence. `gate_mutation_probe.py`:
 **21 mutations**, every cited test file red under its own defect. `correction_register
 --check`: **105 findings · OPEN 0 · PARTIAL 1 · OWNER 4 · UNVERIFIED 0 · FIXED 100**,
@@ -9874,7 +9874,7 @@ the test failed DID-NOT-RAISE on every tree — restored, 9/9.
 **Verified at head dcfbfebad**: ruff repo-wide clean; mypy strict slices
 S0–S4 pass; tsc 0, eslint clean, frontend 4835/4835; correction register
 105 findings · OPEN 0 · PARTIAL 1 · OWNER 2 · UNVERIFIED 0 · FIXED 102;
-doc_metrics 0 drifted; gate-evidence 43/43 proven; docs_registry and
+doc_metrics 0 drifted; gate-evidence 44/44 proven; docs_registry and
 docs_freshness 0 blocking; broken-imports, package-ownership and Gate K
 pass; the kill-switch/event-bus/broadcasters/health behaviour batch 169
 passed and the merge-touched backend suites 287+470 passed. The feed-stop

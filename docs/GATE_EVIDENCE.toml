@@ -172,6 +172,13 @@ evidence = "tests/unit/test_package_ownership_gate.py"
 injected = "An unregistered Python package, a previously unlisted import edge, and a forbidden shim importer each fail with their package names and source locations"
 
 [[gate]]
+id = "gate_sweep"
+kind = "ci_gate"
+runs = "scripts/ci/gate_sweep.py"
+evidence = "tests/unit/test_gate_sweep_artifact_is_not_stale.py"
+injected = "A recorded sweep whose gates digest no longer matches the gate sources is STALE and reads UNVERIFIED, never FIXED; a current sweep that recorded a failing gate reads OPEN naming that gate. The HEAD comparison that made the check unsatisfiable (the artifact is committed, so HEAD moves on landing) is pinned by a regression test asserting a foreign recorded HEAD does not read as stale."
+
+[[gate]]
 id = "adr-check"
 kind = "precommit_hook"
 runs = "scripts/adr.py"
