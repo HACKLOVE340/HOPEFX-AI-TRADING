@@ -86,23 +86,23 @@ The table below maps all 91 reference IDs into their requirement families. It is
 | R-42 | MediaDevices.getUserMedia | Presence microphone/listening gate | Native browser capture likely/partly wired; exact device lifecycle not certified | Verify permission, revoke, device change, tab-hidden/focus loss, track stop and mobile Safari |
 | R-43 | Web Audio API | Voice playback architecture | Direct integration not established by current evidence | Trace actual playback path, audio context lifecycle, autoplay policy, buffering and interruption |
 | R-44 | AudioWorklet | Voice/audio architecture | No direct integration evidenced | Only needed if low-latency custom processing is required; test CPU, latency and browser support |
-| R-45 | HTMLMediaElement playback events | Voice playback ownership requirement | No complete ownership evidence | Define a single playback owner, cancellation token, queue, error/ended state and avatar synchronization |
+| R-45 | HTMLMediaElement playback events | `useVoice` media playback handles progress, ended and error events under the shared voice playback lease | Partial native capability; browser autoplay/event behavior unverified | Preserve the shared lease; verify real browser media events, autoplay policy, interruption and device behavior |
 | R-48 | Babylon.js | 3D Presence | No integration; Three.js is already used | Do not add a second 3D engine without measured need |
 | R-49 | WebGPU | 3D/compute acceleration | No WebGPU implementation evidenced | Optional; browser feature detection and fallback required before adoption |
 | R-50 | Theatre.js | 3D animation authoring | No integration evidenced | Native animation may suffice; prove timeline authoring requirement before adopting |
-| R-51 | WebXR | Spatial/immersive Presence | Register says reference-only; caller inspection says WebXR unimplemented | Explicit product gap only if XR is required; WebGL support is not WebXR support |
+| R-51 | WebXR | Spatial/immersive Presence | 2026-10-31 product decision: not applicable to the present trading workflow; device-gated if reconsidered | No XR requirement or headset/browser canary; WebGL is not WebXR |
 | R-52 | Mozilla Hubs | Multi-user spatial world | No integration evidenced | Not required for single-operator Presence; define collaboration need first |
-| R-55 | AutoGen | Multi-agent framework | `ai/frameworks/autogen_bridge.py` exists | Adapter code only; real package not run; verify approval, tool boundary, conversation lifecycle and failure semantics |
-| R-56 | CrewAI | Multi-agent framework | `ai/frameworks/crewai_bridge.py` exists | Adapter code only; real package not run; verify agent tools are only approved AgentSpec tools routed through ToolBus |
+| R-55 | AutoGen | Multi-agent framework | A bridge file exists in the later 320-capability adapter layer, but there is no production caller; real package execution is unverified. 2026-10-31 decision: reference-only, not adopted | Do not describe as active AutoGen integration; require explicit product need and real-package governance tests before adoption |
+| R-56 | CrewAI | Multi-agent framework | A bridge file exists in the later 320-capability adapter layer, but there is no production caller; real package execution is unverified. 2026-10-31 decision: reference-only, not adopted | Do not describe as active CrewAI integration; require explicit product need and real-package governance tests before adoption |
 | R-58 | Browser Use | Browser automation | Native application discovery and browser-facing UI exist | No upstream integration evidenced; owner-approved automation scope and browser security boundary required |
 | R-59 | BrowserGym | Browser agent evaluation | Evaluation cases exist | No BrowserGym integration evidenced; consider only if browser task benchmark is required; licence must be read |
 | R-60 | SWE-agent | Software engineering agent | Native coding/agent infrastructure exists | No SWE-agent integration evidenced; verify isolated repo execution, patch validation and human approval before adoption |
 | R-61 | MCP specification | `ai/tools/mcp_readonly.py`, `api/ai_core.py` `POST /api/ai-core/mcp` | Partial native JSON-RPC MCP shape; no SDK | Validate protocol conformance, auth, payload limits, read-only allowlist, error envelopes and client interoperability |
 | R-62 | Composio | External tool connector framework | Native ToolBus and capability adapters exist | No Composio integration evidenced; compare connector lifecycle, secrets, OAuth, scopes and revocation before adoption |
-| R-64 | OpenTelemetry GenAI semantic conventions | `ai/gateway/genai_semconv.py` | Native semantic-convention mapper exists; no runtime proof in this review | Verify gateway caller invokes span emitter, exporter availability, semantic attribute correctness, no prompt/content leakage and latency overhead |
+| R-64 | OpenTelemetry GenAI semantic conventions | `ai/gateway/genai_semconv.py` exists on this branch, but the 2026-10-31 product decision explicitly says reference-only and no GenAI convention claim | File presence is not adoption; no production caller or semantic-conformance/runtime evidence is established | Preserve the no-claim disposition until the mapper is reviewed, wired, tested and approved |
 | R-65 | D3.js | Data visualisation | Native chart/graph code exists; no D3 integration evidenced | Map specific graph needs; avoid duplicate renderer unless native implementation fails requirements |
 | R-66 | Observable Plot | Statistical charts | No direct integration evidenced | Optional; map against current chart requirements |
-| R-68 | Plotly.js | Charting; dependency declared but no source use per register | Declared dependency without demonstrated integration | Remove only through normal dependency review if unused; do not claim it powers production charts |
+| R-68 | Plotly.js | Charting | A Python `plotly` dependency/reference is recorded; this does not prove Plotly.js in the browser or a supported chart route | No frontend Plotly.js adapter/canary is claimed | Do not claim browser integration; keep the existing chart renderer unless a requirement justifies Plotly.js |
 | R-69 | Vega-Lite | Declarative charts | No direct integration evidenced | Optional; define chart schema requirement before adoption |
 | R-70 | Cytoscape.js | Network/knowledge graph visualisation | Native graph backend exists; no Cytoscape UI integration evidenced | Verify whether AI Core has a usable graph visualisation; backend graph code alone is not a visual graph UI |
 | R-71 | Mermaid | Diagrams | No direct integration evidenced | Optional; use only if authored diagrams are a supported product surface |
@@ -120,7 +120,7 @@ The table below maps all 91 reference IDs into their requirement families. It is
 | R-88 | Apple Human Interface Guidelines | iOS interaction design | Design reference only | Apply to native iPad interaction decisions; no upstream dependency |
 | R-89 | Rive WASM | Interactive animation | No integration evidenced | Optional; compare with existing Three.js/CSS animation and bundle/performance cost |
 | R-90 | Lottie web player | Vector animation | No integration evidenced | Optional; avoid duplicate animation runtimes without a measured requirement |
-| R-91 | Voice playback ownership | Audio lifecycle and single-owner policy | Voice routes and playback code exist, but the referenced research record is absent from this checkout | Recover source research; inspect all speech producers and playback consumers; implement/test one authoritative playback state machine |
+| R-91 | Voice playback ownership | `frontend/src/hub/voicePlayback.ts`, `useVoice.ts`, `GovernedActionPanel.tsx` and `audit/R91_VOICE_PLAYBACK_OWNERSHIP.md` | Partial native capability; focused unit/component tests recorded as 38/38, with frontend suite 257 files / 3,507 tests, typecheck, build and changed-file ESLint reported passing on 2026-10-31 | No real browser/device/provider canary; generated `audit/reference-91.md` remains static-only/reference-only for upstream status; do not call this production-ready |
 
 ### 3.1 Duplicate identity handling
 
@@ -319,3 +319,26 @@ The accurate gap is: one governed read-only chat agent exists, but no specialist
 ### Evidence hierarchy reminder
 
 The 60-domain register and 320 crosswalk were created on 2026-11-08, while later code/evidence exists on the reviewed branch. Their counts remain the declared snapshot until validators are run in a checkout. This correction is source-based; it does not add runtime evidence or mark any row VERIFIED_EXISTING.
+
+
+## 13. Recovered per-reference audit trail and local promotion decisions (2026-11-17)
+
+The earlier baseline incorrectly treated the absence of `docs/ai/research/2026-10-17/...` source records as the absence of all per-reference research. The source branch `claude/hopefx-60-domain-register` contains `audit/AI_PLATFORM_DISCOVERY_AND_GAP_REGISTER.md`, `audit/reference_evidence_matrix.json`, `audit/REFERENCE_EVIDENCE_MATRIX.md`, and per-reference reports. Its 2026-10-31 inventory records **43 substantive per-reference reports, 48 generated static-only reports, and 0 missing report files**. This is distinct from the exact indexed research-note files: those were still absent in that checkout, so original upstream-specific research and licence notes remain unrecovered.
+
+The generated report population is R-01–R-43 substantive and R-44–R-91 static-only. `audit/reference-44.md` through `audit/reference-91.md` explicitly say they are deterministic checkout inventories, not upstream/runtime/licence proof. Do not conflate this audit-population metric with the separate generated `REFERENCE_REGISTER_91.md` classifications (84 reference-only, 6 partial, 1 blocked), which are measured dependency/source/endpoint statuses.
+
+The integration branch also contains `audit/R44_R91_PROMOTION_DECISIONS_2026-10-31.md`. This is the product-applicability decision layer for R-44–R-91. It records explicit non-adoption decisions for AudioWorklet, Babylon.js, Theatre.js, React Flow, LangGraph, AutoGen, CrewAI, OpenHands, BrowserGym, SWE-agent, Composio, AgentOps, ECharts, D3, Observable Plot, Vega-Lite, Cytoscape, Mermaid, ComfyUI, InvokeAI, Blender, Manim, Remotion, FFmpeg, WaveSurfer, Audacity, Excalidraw, Rive and Lottie; roadmap/device gates for WebGPU, Web Vitals, Safari and VoiceOver; WebXR as not applicable to the present trading workflow; partial native capability for HTMLMediaElement playback, Three.js/R3F, MCP and accessibility; and R-91 voice ownership as partial native capability. The full decision table remains authoritative for exact per-ID rationale.
+
+### R-91 correction
+
+`audit/R91_VOICE_PLAYBACK_OWNERSHIP.md` records a page-wide playback lease in `frontend/src/hub/voicePlayback.ts`, claimed by `useVoice.ts` before asynchronous cloud/browser speech and shared by `GovernedActionPanel.tsx` Web Speech. The lease cancels the prior owner, prevents stale owners from releasing a newer lease, and scopes stop operations. The report records 38/38 focused tests and a frontend suite of 257 files / 3,507 tests, plus typecheck/build and changed-file ESLint. These are branch-recorded test results, not tests rerun in this review. Browser autoplay/media events, Safari/iPad/VoiceOver, device permissions, provider availability/fallback and production behavior remain unverified. The generated R-91 upstream report remains static-only/reference-only; native capability completion is a separate status.
+
+### Framework bridge reconciliation
+
+The later `ai/frameworks/` adapter layer must not silently overturn the 2026-10-31 product decisions that LangGraph, AutoGen and CrewAI were reference-only/not adopted. The 60-domain/320-capability crosswalk records optional bridge source, but `CLAUDE.md` says these adapters have no production caller, optional packages are outside normal requirements/lock/Docker images, only ONNX Runtime was installed, and other adapters were tested with injected fake modules. They remain adapter contracts/research until real-package execution, governed ToolBus tests, a production caller and an explicit adoption decision exist.
+
+### R-64 correction
+
+A file named `ai/gateway/genai_semconv.py` exists on the integration branch. The 2026-10-31 promotion decision nevertheless says R-64 is reference-only and explicitly rejects claiming GenAI semantic-convention adoption from generic OpenTelemetry. No source/runtime proof in this review demonstrates production use or standards conformance. Keep the owner disposition until the implementation is inspected, wired and approved.
+
+These corrections do not alter the 91-reference generator's measured status counts or promote any row to runtime-verified.
