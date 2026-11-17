@@ -5,8 +5,8 @@ for all project workstreams, findings, invariants, and completion status.
 
 **Repository:** `HACKLOVE340/HOPEFX-AI-TRADING`
 **Branch:** `arena/baccd4c0-hopefx-ai-trading`
-**Last updated:** 2026-11-14
-**Base commit:** `2381710ec92db65cd55d47ea03cae1e5b79d15e2`
+**Last updated:** 2026-11-17
+**Audited branch HEAD:** `91b4b17bb4394ad104bc01c79fdd691416a7299e`
 
 ---
 
@@ -240,3 +240,28 @@ without explicit owner approval.
 
 *This register is the canonical project reference. Update it after every
 milestone, audit, or structural change.*
+
+
+---
+
+## 10. Research Integrity Follow-up — 2026-11-17
+
+### REGIME-THRESHOLD-FUTURE-LEAKAGE
+
+**Status: REMEDIATED IN CODE · EXECUTION UNVERIFIED · RESEARCH RESULT REQUIRES RE-RUN**
+
+The regime analysis used rolling indicators shifted to prior bars, but its tercile classification thresholds were calculated over the complete feature history. Earlier fold labels could therefore depend on observations after their evaluation window. This was future-distribution leakage and invalidated the prior claim that all regime labels were strictly prior-only.
+
+Remediation on the Arena branch:
+- `scripts/regime_analysis.py`: `_label()` accepts a calibration reference; `_attach_regimes()` fits thresholds separately from each fold's training prefix, ending at `train_end`.
+- `tests/unit/test_regime_thresholds_are_prior_only.py`: causal perturbation tests assert that observations after a fold cannot change that fold's labels.
+- Full evidence and commands: `docs/audit/REGIME-THRESHOLD-FUTURE-LEAKAGE.md`.
+
+Commits:
+- Remediation: `c1d5a8e3f99a20fc50699d06a201f9d56e670279`.
+- Regression tests: `91b4b17bb4394ad104bc01c79fdd691416a7299e`.
+- Follow-up evidence document: `8326b53f0deb58a248a7e8396e50bd7e592cb088`.
+
+GitHub Actions run `44179410825` was created, but Python 3.11 and 3.12 jobs failed before executing any steps; step lists were empty. This is not a test pass. Re-run the focused tests and the 20-fold study on a functioning runner, then bind the new report to the exact commit and dataset digest.
+
+**Disposition:** Preserve previous results as historical evidence, do not treat them as ex-ante regime evidence, and do not promote regime-conditioned trading. No risk control or live-execution setting was changed. Live trading remains **NO-GO**.
