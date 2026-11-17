@@ -350,6 +350,76 @@ class ArtifactLoad:
         return self.status == "loaded"
 
 
+def _install_integrity_verifier_into_research() -> None:
+    """Hand `research.pipeline.models_deep` the check its loader must run.
+
+    That loader calls ``torch.load(..., weights_only=False)``, which executes a
+    pickle, and the package-ownership rules forbid ``research`` from importing
+    ``ml`` to reach this baseline. So the direction is inverted here: importing
+    `ml` installs the verifier, and the loader refuses to deserialise anything
+    when none is installed.
+
+    Import is optional and silent: `research` is a standalone pipeline that must
+    keep working without the serving package. What it cannot do without this
+    verifier is load a checkpoint — which is the point.
+    """
+    try:
+        from research.pipeline.models_deep import install_integrity_verifier
+    except Exception:  # research not present, or torch-less environment
+        return
+    try:
+        install_integrity_verifier(_verify_checksum)
+    except Exception as exc:  # pragma: no cover - a bare module attribute mismatch
+        _ml_logger.warning("Could not install the artifact integrity verifier: %s", exc)
+
+
+_install_integrity_verifier_into_research()
+
+
+def verify_artifact_bytes(path: _Path) -> ArtifactLoad:
+    """Verify an artifact's digest WITHOUT deserialising it.
+
+    Why this exists separately from :func:`load_artifact`: not every shipped
+    artifact is a pickle. The RL agent is a Stable-Baselines3 ZIP
+    (``nuclear_decision_ppo.zip``), and handing it to joblib/pickle does not
+    merely fail — it fails *after* the integrity check and *before* the correct
+    loader runs, so ``_try_load`` returned ``None`` for a perfectly valid model.
+    `ml/build_rl_reference.py` checked it that way and would have refused to
+    build a reference from a file whose only problem was being a ZIP.
+
+    That is the general defect, not an RL quirk: the integrity gate answers
+    "are these the bytes the baseline records?", which is a question about a
+    file, while deserialisation answers "can this become an object?", which is
+    a question about a format. Conflating them means every non-pickle artefact
+    is refused by whichever generic loader is tried first.
+
+    Returns an ArtifactLoad with:
+      ``loaded``        bytes present and matching their recorded digest.
+                        ``value`` stays None: nothing was deserialised.
+      ``absent``        no such file
+      ``refused``       digest mismatch, or (in production) unlisted
+      ``unreadable``    present and listed, but the digest could not be computed
+    """
+    if not path.exists():
+        return ArtifactLoad("absent", None, f"{path.name} is not present")
+    if not _verify_checksum(path):
+        return ArtifactLoad(
+            "refused",
+            None,
+            f"{path.name} failed the integrity check — it exists but was refused, "
+            f"which is not the same as missing",
+        )
+    try:
+        digest = _sha256(path)
+    except OSError as exc:
+        return ArtifactLoad("unreadable", None, f"{path.name} could not be read: {exc}")
+    return ArtifactLoad(
+        "loaded",
+        None,
+        f"{path.name} verified by digest ({digest[:12]}…); not deserialised",
+    )
+
+
 def load_artifact(path: _Path) -> ArtifactLoad:
     """Load one model artifact, reporting WHICH way it failed.
 

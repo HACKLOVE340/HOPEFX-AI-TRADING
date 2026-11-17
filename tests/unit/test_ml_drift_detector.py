@@ -33,6 +33,8 @@ import threading
 import numpy as np
 import pytest
 
+from tests.unit.drift_reference_fixtures import write_reference
+
 import ml.drift_detector as dd_mod
 from ml.drift_detector import (
     _registry_serving_version,
@@ -410,7 +412,9 @@ class TestServiceInitialisation:
         saved = tmp_path / "models"
         saved.mkdir(parents=True)
         probs = [0.31] * 150
-        (saved / "advanced_oos_meta.json").write_text(json.dumps({"oos_probabilities": probs}))
+        # A reference the detector would accept: probabilities plus the identity
+        # that binds them to an artifact (see tests/unit/drift_reference_fixtures.py).
+        write_reference(saved, "advanced_oos_meta.json", probs)
 
         svc = DriftDetectorService(saved_model_dir=saved)
         svc._ensure_initialised()
@@ -420,7 +424,20 @@ class TestServiceInitialisation:
     def test_a_validation_distribution_is_the_second_choice(self, tmp_path):
         saved = tmp_path / "models"
         saved.mkdir(parents=True)
-        (saved / "lstm_signal_meta.json").write_text(json.dumps({"val_probabilities": [0.62] * 150}))
+        # `val_probabilities` is the second choice behind `oos_probabilities`, but
+        # it is still a reference and still has to be bindable. The LSTM is not a
+        # registry entry, so the sidecar binds through the artifact its trainer
+        # wrote beside it (`model_file`) and the digest of those bytes.
+        import hashlib
+        from pathlib import Path as _Path
+
+        payload = {"val_probabilities": [0.62] * 150}
+        artifact = _Path(__file__).resolve().parents[2] / "ml" / "saved_models" / "lstm_signal.pt"
+        if artifact.exists():
+            payload["model_file"] = "ml/saved_models/lstm_signal.pt"
+            payload["model_sha256"] = hashlib.sha256(artifact.read_bytes()).hexdigest()
+            payload["feature_count"] = 100
+        (saved / "lstm_signal_meta.json").write_text(json.dumps(payload))
 
         svc = DriftDetectorService(saved_model_dir=saved)
         svc._ensure_initialised()
@@ -430,7 +447,7 @@ class TestServiceInitialisation:
     def test_too_few_saved_probabilities_are_ignored(self, tmp_path):
         saved = tmp_path / "models"
         saved.mkdir(parents=True)
-        (saved / "advanced_oos_meta.json").write_text(json.dumps({"oos_probabilities": [0.9] * 5}))
+        write_reference(saved, "advanced_oos_meta.json", [0.9] * 5)
 
         svc = DriftDetectorService(saved_model_dir=saved)
         svc._ensure_initialised()
@@ -646,9 +663,7 @@ class TestReferenceIsNotAVerdict:
         import ml.drift_detector as dd
 
         # A reference with plenty of samples, but no live window yet.
-        (tmp_path / "xgb_macro_meta.json").write_text(
-            json.dumps({"oos_probabilities": [0.40, 0.55, 0.62] * 50})
-        )
+        write_reference(tmp_path, "xgb_macro_meta.json", [0.40, 0.55, 0.62] * 50)
         detector = dd.DriftDetectorService(saved_model_dir=tmp_path)
 
         report = detector.get_all_drift()
@@ -680,9 +695,7 @@ class TestReferenceIsNotAVerdict:
         import ml.drift_detector as dd
 
         probs = [0.45 + (i % 20) / 200.0 for i in range(200)]
-        (tmp_path / "rf_macro_meta.json").write_text(
-            json.dumps({"oos_probabilities": probs})
-        )
+        write_reference(tmp_path, "rf_macro_meta.json", probs)
         detector = dd.DriftDetectorService(saved_model_dir=tmp_path)
 
         # Fill the live window from the same distribution: a verdict now exists.
@@ -738,9 +751,7 @@ class TestPerSymbolModelDiscovery:
 
         (tmp_path / "BTC_USD").mkdir()
         probs = [0.4 + (i % 25) / 125.0 for i in range(180)]
-        (tmp_path / "BTC_USD" / "xgb_meta.json").write_text(
-            json.dumps({"oos_probabilities": probs})
-        )
+        write_reference(tmp_path, "BTC_USD/xgb_meta.json", probs)
 
         detector = dd.DriftDetectorService(saved_model_dir=tmp_path)
         report = detector.get_all_drift()
@@ -761,9 +772,7 @@ class TestPerSymbolModelDiscovery:
 
         (tmp_path / "XAG_USD").mkdir()
         probs = [0.45 + (i % 20) / 200.0 for i in range(200)]
-        (tmp_path / "XAG_USD" / "rf_meta.json").write_text(
-            json.dumps({"oos_probabilities": probs})
-        )
+        write_reference(tmp_path, "XAG_USD/rf_meta.json", probs)
 
         detector = dd.DriftDetectorService(saved_model_dir=tmp_path)
         for p in probs[:40]:

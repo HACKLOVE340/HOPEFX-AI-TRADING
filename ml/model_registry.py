@@ -1421,6 +1421,50 @@ class ModelRegistry:
             return None
         return self._resolve_artifact(entry)
 
+    def entry_for_model(self, model: str) -> dict[str, Any] | None:
+        """Return the registry entry behind tracker name *model*, or None.
+
+        Tracker names are not registry versions. The drift detector tracks
+        ``xgb_horizon5_v3``, ``USD_JPY_xgb``, ``lstm_signal`` and so on, while
+        ``registry.json`` keys entries by version name and maps symbols through
+        ``active_models``. Binding a reference to an artifact needs the ENTRY —
+        its ``file``, ``sha256`` and ``feature_count`` — so this resolves the
+        three shapes a tracker name can take:
+
+        1. an exact version name (``xgb_horizon5_v3``);
+        2. the active entry for a declared symbol (``USD_JPY_xgb`` -> USD_JPY);
+        3. the bare active entry when the name matches its artifact stem.
+
+        Returning None is a real answer: it means the model is not registered,
+        and a caller binding a reference to it must then decline rather than
+        assume an identity.
+        """
+        manifest = self._load()
+        versions = manifest.get("versions")
+        if not isinstance(versions, dict):
+            return None
+
+        name = str(model or "").strip()
+        if not name:
+            return None
+        if name in versions:
+            return versions[name]
+
+        # `USD_JPY_xgb` -> symbol `USD_JPY`. Split on the last separator only, so
+        # a symbol that itself contains an underscore survives.
+        symbol_key, _, _model_type = name.rpartition("_")
+        if symbol_key:
+            by_symbol = self.active_version_for_symbol(symbol_key)
+            if by_symbol is not None:
+                return by_symbol
+
+        # Fall back to whichever entry names this model's artifact stem.
+        for entry in versions.values():
+            declared = str(entry.get("file") or "")
+            if declared and Path(declared).stem == name:
+                return entry
+        return None
+
     def active_version_for_symbol(self, symbol: str) -> dict[str, Any] | None:
         """Return the active model explicitly mapped to *symbol*, or refuse.
 

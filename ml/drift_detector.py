@@ -68,6 +68,46 @@ _MONITORED_MODELS = [
 # at the top level of the model directory. A model that ships without a drift
 # reference is a model nobody can tell has gone stale, so discovery is done
 # from the directory rather than from a second list that can drift out of sync.
+#: Instruments that legitimately appear under more than one canonical spelling.
+#:
+#: The registry declares the SERVED entry's instrument as ``symbol: "GC=F"`` —
+#: the Yahoo ticker the model was trained on — and canonicalises to ``GCF``. The
+#: drift reference measured on the same instrument's venue pair declares
+#: ``XAU_USD``. Both are correct names for gold, and comparing them as strings
+#: refused a correct reference for being spelled the other way.
+#:
+#: This table exists rather than fuzzy matching on purpose. A "close enough"
+#: symbol test is how a XAG reference gets accepted by a XAU tracker, and the
+#: whole point of the check is that a reference must describe the model reading
+#: it. Entries are explicit, each names the instruments it unifies, and an
+#: unknown spelling is NOT merged with anything.
+_SYMBOL_EQUIVALENCE: tuple[frozenset[str], ...] = (
+    frozenset({"GCF", "XAUUSD", "XAU"}),
+    frozenset({"SIF", "XAGUSD", "XAG"}),
+    frozenset({"CLF", "USOIL", "WTI"}),
+)
+
+
+def _symbols_agree(observed: str, accepted: set[str]) -> bool:
+    """True when *observed* names the same instrument as any of *accepted*.
+
+    Exact match, or membership of the same equivalence class. Deliberately not
+    substring or prefix matching: ``XAU`` is a prefix of ``XAUUSD`` and also of
+    nothing else here, but ``EUR`` would prefix ``EURUSD`` and ``EURJPY`` alike.
+    """
+    if not observed:
+        return True
+    if observed in accepted:
+        return True
+    for group in _SYMBOL_EQUIVALENCE:
+        if observed in group and (group & accepted):
+            return True
+    return False
+
+
+# Repository root, for resolving registry `file` paths declared relative.
+_ROOT = Path(__file__).resolve().parents[1]
+
 _MULTI_SYMBOL_META_GLOB = "*/*_meta.json"
 
 
@@ -354,6 +394,222 @@ class DriftDetectorService:
         candidate = find_model_file(f"{symbol}/{filename}")
         return candidate
 
+    def _reference_identity_problem(self, model: str, meta: dict) -> str | None:
+        """Return why this reference must NOT be trusted for *model*, or None.
+
+        The sidecar says which artifact it measured: `model_sha256`, `model_file`,
+        `feature_count`, `symbol`. Until now only a TEST compared those to the
+        serving artifact; the runtime loader read `oos_probabilities` and
+        accepted whatever it found. So a reference copied from another model, or
+        left behind by a previous artifact under the same name, would be adopted
+        by the detector and every drift verdict after that would be measured
+        against the wrong distribution — quietly, and with a number attached.
+
+        Checks are deliberately "refuse if we cannot confirm", not "refuse only
+        if we can prove it wrong": a reference that does not declare its identity
+        cannot be bound to the model it is supposed to describe.
+        """
+        if not isinstance(meta, dict):
+            return "reference is not a JSON object"
+
+        # A sidecar may spell the digest two ways; if both are present they must
+        # agree. Taking "model_sha256 or artifact_sha256" let a file carry a
+        # correct digest in one field and a wrong one in the other, and the check
+        # silently used whichever it read first — so tampering with the second
+        # field was accepted.
+        candidates = {
+            str(meta[field]).strip().lower()
+            for field in ("model_sha256", "artifact_sha256")
+            if meta.get(field)
+        }
+        if not candidates:
+            return "reference records no model_sha256, so it cannot be bound to an artifact"
+        if len(candidates) > 1:
+            return (
+                "reference declares two different digests (model_sha256 and "
+                "artifact_sha256 disagree), so it does not identify one artifact"
+            )
+        recorded = candidates.pop()
+
+        # Resolve the artifact this model serves.
+        #
+        # Two sources, in order. The registry is authoritative for models it
+        # knows. Per-symbol models (`BTC_USD_xgb`) are not registry entries but
+        # are not unbound either: their sidecar declares its own `model_file`,
+        # written by the trainer beside the artifact. Checking the digest against
+        # THAT file's bytes is what makes the declaration more than a claim —
+        # the sidecar cannot name a file whose contents it does not match.
+        expected = self._serving_artifact_sha256(model)
+        if expected is None:
+            declared_file = meta.get("model_file")
+            expected = self._declared_artifact_sha256(declared_file)
+            if expected is None and declared_file:
+                return (
+                    f"reference names model_file {declared_file!r} but that artifact "
+                    f"could not be read, so its bytes cannot be verified"
+                )
+        if expected is None:
+            return (
+                "the serving artifact's digest could not be determined, so the "
+                "reference cannot be bound to it"
+            )
+        if recorded != expected.lower():
+            return (
+                f"reference measured sha256 {str(recorded)[:12]}… but the model "
+                f"serves {expected[:12]}… — this reference describes a different artifact"
+            )
+
+        declared_count = meta.get("feature_count")
+        if declared_count is None:
+            return "reference records no feature_count, so its feature space is unknown"
+        actual_count = self._serving_feature_count(model)
+        if actual_count is not None and int(declared_count) != int(actual_count):
+            return (
+                f"reference measured {declared_count} features but the model expects "
+                f"{actual_count}"
+            )
+
+        declared_symbol = meta.get("symbol")
+        if declared_symbol:
+            observed = "".join(c for c in str(declared_symbol).upper() if c.isascii() and c.isalnum())
+            accepted = self._accepted_symbols_for_model(model)
+            if accepted and not _symbols_agree(observed, accepted):
+                return (
+                    f"reference measured symbol {declared_symbol!r} but this tracker "
+                    f"is for {sorted(accepted)}, so the reference describes a different "
+                    f"instrument"
+                )
+        return None
+
+    def _accepted_symbols_for_model(self, model: str) -> set[str]:
+        """Every canonical spelling of the instrument *model* trades, or empty.
+
+        Not a single string, because one instrument legitimately has several
+        canonical forms and the registry and the drift reference use different
+        ones. The served entry declares ``symbol: "GC=F"`` — the Yahoo ticker —
+        while the reference measured on XAUUSD declares ``XAU_USD``. Comparing
+        raw strings refused a correct reference for being spelled the other way,
+        which is a false alarm that would have sent an operator to regenerate
+        something that was already right.
+
+        The accepted set is therefore: the registry entry's canonical symbols
+        (via the module's own ``_entry_symbols``, so the alias rules live in one
+        place), plus the canonical form of its declared ``symbol``, plus — for a
+        per-symbol tracker name like ``BTC_USD_xgb`` — the symbol in the name.
+        Empty means "the model declares no instrument", and the caller then
+        skips the check rather than failing it.
+        """
+        accepted: set[str] = set()
+        try:
+            from ml.model_registry import _canonical_symbol, _entry_symbols, get_registry
+
+            entry = get_registry().entry_for_model(model)
+        except Exception:
+            entry = None
+        if entry:
+            try:
+                accepted |= {str(s) for s in _entry_symbols(entry) if s}
+            except Exception:
+                pass
+            declared = entry.get("symbol")
+            if isinstance(declared, str) and declared.strip():
+                accepted.add(_canonical_symbol(declared))
+
+        # A tracker named after a symbol (`BTC_USD_xgb`) declares its instrument
+        # in its own name — but only that shape. Splitting on the last underscore
+        # alone also turns `xgb_horizon5_v3` into a "symbol" (`XGBHORIZON5`),
+        # which then makes every correct reference look like a wrong instrument.
+        # So the prefix is accepted only when it matches a directory that holds a
+        # per-symbol artifact.
+        symbol_part, _, _kind = str(model or "").rpartition("_")
+        if symbol_part and "_" in symbol_part:
+            candidate = "".join(c for c in symbol_part.upper() if c.isascii() and c.isalnum())
+            root = self._saved_model_dir
+            if root is not None and (root / symbol_part.upper()).is_dir():
+                accepted.add(candidate)
+        return {a for a in accepted if a}
+
+    def _serving_artifact_sha256(self, model: str) -> str | None:
+        """sha256 of the artifact this *model* serves, or None if undeterminable."""
+        path = self._serving_artifact_path(model)
+        if path is None or not path.exists():
+            return None
+        try:
+            import hashlib
+
+            digest = hashlib.sha256()
+            with path.open("rb") as handle:
+                for chunk in iter(lambda: handle.read(65536), b""):
+                    digest.update(chunk)
+            return digest.hexdigest()
+        except OSError:
+            return None
+
+    def _serving_artifact_path(self, model: str) -> Path | None:
+        """Resolve the artifact file for *model* from the registry, if declared."""
+        try:
+            from ml.model_registry import get_registry
+
+            registry = get_registry()
+        except Exception:
+            return None
+        try:
+            entry = registry.entry_for_model(model)
+        except Exception:
+            entry = None
+        if not entry:
+            return None
+        declared = entry.get("file")
+        if not declared:
+            return None
+        candidate = Path(declared)
+        if not candidate.is_absolute():
+            candidate = _ROOT / candidate
+        return candidate
+
+    def _declared_artifact_sha256(self, declared: object) -> str | None:
+        """sha256 of an artifact a sidecar names by repository-relative path.
+
+        Only paths that resolve INSIDE the repository are read. A sidecar is data
+        from a training run; letting it pull in an arbitrary filesystem path would
+        make the digest check a way to probe files rather than bind artifacts.
+        """
+        if not isinstance(declared, str) or not declared.strip():
+            return None
+        try:
+            candidate = Path(declared)
+            if not candidate.is_absolute():
+                candidate = _ROOT / candidate
+            resolved = candidate.resolve()
+            resolved.relative_to(_ROOT.resolve())
+        except (ValueError, OSError):
+            return None
+        if not resolved.is_file():
+            return None
+        try:
+            import hashlib
+
+            digest = hashlib.sha256()
+            with resolved.open("rb") as handle:
+                for chunk in iter(lambda: handle.read(65536), b""):
+                    digest.update(chunk)
+            return digest.hexdigest()
+        except OSError:
+            return None
+
+    def _serving_feature_count(self, model: str) -> int | None:
+        """Feature count the served artifact expects, from the registry entry."""
+        try:
+            from ml.model_registry import get_registry
+
+            entry = get_registry().entry_for_model(model)
+        except Exception:
+            return None
+        if not entry:
+            return None
+        count = entry.get("feature_count")
+        return int(count) if isinstance(count, int) else None
+
     def _load_reference(self, model: str, tracker: ModelDriftTracker) -> None:
         """Load measured OOS probabilities; absence remains explicitly unmeasured."""
         meta_path = self._reference_meta_path(model)
@@ -367,6 +623,23 @@ class DriftDetectorService:
         try:
             with open(meta_path, encoding="utf-8") as f:
                 meta = json.load(f)
+
+            # Bind the reference to the artifact BEFORE reading a single number.
+            # The identity check used to live only in a test; a stale or
+            # mis-copied sidecar was therefore accepted by the service that acts
+            # on it.
+            problem = self._reference_identity_problem(model, meta)
+            if problem is not None:
+                logger.warning(
+                    "DriftDetector[%s]: REFUSING reference %s — %s. Drift stays "
+                    "unmeasured for this model rather than measured against the "
+                    "wrong distribution.",
+                    model,
+                    meta_path.name,
+                    problem,
+                )
+                return
+
             probs = meta.get("oos_probabilities") or meta.get("val_probabilities") or []
             if len(probs) < _MIN_REFERENCE_SAMPLES:
                 logger.warning(

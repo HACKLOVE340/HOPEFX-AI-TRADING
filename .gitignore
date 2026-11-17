@@ -164,6 +164,14 @@ ml/saved_models/*_meta.json
 # bytes without the measurement would leave the audit unable to see the served
 # model at all.
 !ml/saved_models/advanced_oos.dc7454d8b0ca_meta.json
+# The drift reference for the served model. Without it committed, the detector
+# runs with no measured reference in a fresh deployment and reports every model
+# as unmeasured — which looks like "nothing has drifted" rather than "nothing was
+# ever measured". Owner decision 2026-11-14: ship the reference the service reads.
+# The runtime loader now verifies its model_sha256/feature_count/symbol against
+# the serving artifact before accepting a single number, so shipping it cannot
+# bind a stale reference to the wrong model.
+!ml/saved_models/xgb_horizon5_v3_meta.json
 ml/saved_models/ab_baseline_report.json
 # model_checksums.json is tracked so CI can verify model integrity
 # !ml/saved_models/model_checksums.json

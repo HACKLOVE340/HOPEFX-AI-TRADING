@@ -144,16 +144,21 @@ def train(
     # slice of this data and comparing shapes catches a divergence here, at
     # training time, with a message that names the cause — instead of at
     # inference with an opaque "inference_failed" after is_available() said yes.
-    from ml.lstm_signal_layer import LSTMSignalLayer
+    # The width comes from the serving layer's own feature builder. Calling
+    # `_build_sequence` here would be a question about a LOADED serving layer —
+    # and since the preprocessing contract was added, an unloaded layer correctly
+    # refuses (no scaler -> no transform), which would abort training for a
+    # reason that has nothing to do with this check. Ask the narrow question.
+    from ml.lstm_signal_layer import _serving_feature_width
 
-    _probe = LSTMSignalLayer()
-    _probe_seq = _probe._build_sequence(ohlcv.tail(seq_len * 2))
-    if _probe_seq is None:
+    serving_width = _serving_feature_width(
+        ohlcv.tail(seq_len * 2), None, seq_len
+    )
+    if serving_width is None:
         raise RuntimeError(
-            "the serving layer (_build_sequence) could not build a sequence from "
+            "the serving layer's feature builder could not produce a sequence from "
             "this data, so a model trained here could not be scored by it either"
         )
-    serving_width = int(_probe_seq.shape[2])
     if serving_width != X.shape[1]:
         raise RuntimeError(
             f"feature-width mismatch: training matrix has {X.shape[1]} columns "
@@ -184,6 +189,9 @@ def train(
     from sklearn.preprocessing import StandardScaler
 
     scaler = StandardScaler().fit(X_train_raw.to_numpy(dtype=np.float64))
+    # Feature order is part of the contract: the scaler's mean_ vector is
+    # positional, so serving must present columns in exactly this order.
+    feature_names = [str(c) for c in X_train_raw.columns]
     train_features = scaler.transform(X_train_raw.to_numpy(dtype=np.float64))
     oos_features = scaler.transform(X_oos_raw.to_numpy(dtype=np.float64))
 
@@ -248,8 +256,57 @@ def train(
         p_value < 0.05,
     )
 
+    # The scaler is part of the artifact. Without this the checkpoint carries
+    # weights only, and the serving layer — which never scaled — feeds the
+    # network raw features while these weights were trained on scaled ones.
+    predictor.scaler = scaler
+    predictor.feature_names = feature_names
+
     MODEL_DIR.mkdir(parents=True, exist_ok=True)
     predictor.save(MODEL_PATH)
+
+    # Prove save→reload→predict parity NOW, on the artifact just written, rather
+    # than trusting that the two paths agree. This is the assertion the whole
+    # contract exists for: a reloaded checkpoint must reproduce the in-memory
+    # probabilities exactly, through the same `transform` the serving layer uses.
+    try:
+        # Register the artifact we just wrote BEFORE reloading it. The loader is
+        # fail-closed: an unlisted artifact, or one whose bytes differ from the
+        # baseline, is refused. A retrain legitimately changes the bytes, so the
+        # trainer is the one place allowed to update the record — and it does so
+        # only for the file it produced, in the directory it wrote to.
+        from ml import _record_checksums
+
+        _record_checksums(MODEL_PATH.parent)
+
+        from research.pipeline.models_deep import DeepPredictor as _DP
+
+        reloaded = _DP.load(str(MODEL_PATH))
+        probe = X_te[: min(64, len(X_te))]
+        before = np.asarray(predictor.predict_proba(probe), dtype=float).ravel()
+        after = np.asarray(reloaded.predict_proba(probe), dtype=float).ravel()
+        if before.shape != after.shape or not np.allclose(before, after, atol=1e-6):
+            raise RuntimeError(
+                "save→reload→predict parity FAILED: the reloaded checkpoint does not "
+                "reproduce the in-memory model's probabilities, so the artifact cannot "
+                "be trusted to serve what was evaluated"
+            )
+        probe_raw = X_oos_raw.to_numpy(dtype=np.float64)[: min(64, len(X_oos_raw))]
+        scaled = reloaded.transform(probe_raw)
+        if not np.allclose(scaled, scaler.transform(probe_raw), atol=1e-5):
+            raise RuntimeError(
+                "the reloaded preprocessing does not reproduce the trainer's scaling"
+            )
+        logger.info(
+            "Parity OK: reloaded checkpoint reproduces probabilities (max |Δ| = %.2e) "
+            "and preprocessing",
+            float(np.max(np.abs(before - after))) if before.size else 0.0,
+        )
+    except Exception:
+        # A checkpoint that cannot be reloaded must not be left in place looking
+        # like a servable artifact.
+        MODEL_PATH.unlink(missing_ok=True)
+        raise
 
     oos_start = X_oos_raw.index[0].date() if hasattr(X_oos_raw.index[0], "date") else str(X_oos_raw.index[0])
     oos_end = X_oos_raw.index[-1].date() if hasattr(X_oos_raw.index[-1], "date") else str(X_oos_raw.index[-1])
@@ -261,6 +318,15 @@ def train(
         "trained_at": datetime.now(UTC).isoformat(),
         "seq_len": seq_len,
         "n_features": int(X_tr.shape[2]),
+        # The sidecar declares the same preprocessing contract as the checkpoint,
+        # so a drift reference can be bound to the artifact that produced it
+        # without opening the .pt. `feature_count` was null here, which is what
+        # made the reference unbindable at runtime.
+        "feature_count": int(X_tr.shape[2]),
+        "checkpoint_format": int(getattr(predictor, "checkpoint_format", 2)),
+        "scaled": True,
+        "feature_names": feature_names,
+        "model_sha256": __import__("hashlib").sha256(MODEL_PATH.read_bytes()).hexdigest(),
         "train_size": int(len(X_tr)),
         "oos_size": n,
         "correct_predictions": k,

@@ -2810,6 +2810,113 @@ class RiskManager:
             return f"kill_switch:unreadable:{exc}"
         return None
 
+    def _drift_refusal(self, symbol: str) -> str | None:
+        """A reason to refuse because the model behind *symbol* has drifted, or None.
+
+        Drift was measured and reported — `ml/drift_detector` tracks every
+        monitored model and `/superadmin` shows the states — and then nothing
+        consumed it. A model whose live output has measurably stopped matching
+        the distribution it was validated on kept producing signals at full size,
+        which is the case this gate exists for: the numbers were visible and the
+        trading did not change.
+
+        Policy, deliberately narrow:
+
+        * ``drift_detected``      -> refuse. The reference exists, the live window
+          is large enough to test, and the test says the model no longer matches.
+        * ``stable`` / ``warming_up`` / ``reference_insufficient`` /
+          ``not_monitored`` / ``unmeasured`` -> allow. None of these says the
+          model is wrong; they say it is unknown or still accumulating. Refusing
+          on "unknown" would halt every strategy on every fresh process, which is
+          a control nobody keeps switched on.
+        * the detector being unreadable -> allow, and log loudly. This is the one
+          place that does NOT mirror the kill switch, and the asymmetry is the
+          point: an unreadable kill switch may mean trading is halted; an
+          unreadable drift detector means only that a measurement is missing, and
+          the kill switch already covers the dangerous case.
+
+        The cost of the asymmetry is stated rather than hidden: drift is a
+        degradation signal, not a safety interlock, and the safety interlocks are
+        separate and already enforced above.
+
+        A **read at decision time**, like the kill switch: no callback to
+        register, so no subscription that can be forgotten.
+        """
+        try:
+            from ml.drift_detector import get_drift_detector
+
+            detector = get_drift_detector()
+        except Exception as exc:
+            logger.warning(
+                "RiskManager: drift detector unavailable for %s (%s); trading on an "
+                "UNMEASURED drift state. This is a missing measurement, not a "
+                "detected problem.",
+                symbol,
+                exc,
+            )
+            return None
+
+        # Which tracker speaks for this symbol? The drift detector keys models,
+        # not instruments, so any monitored model that trades this symbol is
+        # taken to describe it. When none matches, there is nothing measured
+        # about this symbol and the answer is "no refusal", not "unknown symbol".
+        models: list[str] = []
+
+        def _canonical(value: str) -> str:
+            """Letters and digits only, upper-cased: `XAU_USD` -> `XAUUSD`."""
+            return "".join(c for c in str(value).upper() if c.isascii() and c.isalnum())
+
+        try:
+            report = detector.get_all_drift()
+            for row in report.get("drift_reports") or []:
+                name = str(row.get("model") or "")
+                if not name:
+                    continue
+                if symbol and _canonical(symbol) not in _canonical(name):
+                    # `XAU_USD` vs `xgb_horizon5_v3`: the gold models are named
+                    # after the task, not the pair, so a pure substring test
+                    # would miss every one of them. Fall back to the registry to
+                    # decide whether the model actually serves this symbol.
+                    if not self._model_serves_symbol(name, symbol):
+                        continue
+                models.append(name)
+        except Exception as exc:
+            logger.warning("RiskManager: could not read drift states (%s)", exc)
+            return None
+
+        drifted: list[str] = []
+        for name in models:
+            row = detector.get_drift_report(name)
+            if str(row.get("status") or "") == "drift_detected":
+                drifted.append(name)
+
+        if drifted:
+            return f"model_drift:{','.join(sorted(drifted))}"
+        return None
+
+    @staticmethod
+    def _model_serves_symbol(model: str, symbol: str) -> bool:
+        """Whether the registry says *model* trades *symbol*.
+
+        Used only to attribute a drift verdict to an instrument. An unregistered
+        model (a tracker with no registry entry) is not attributed — it cannot be
+        tied to this order, and guessing would refuse trades for a model that has
+        nothing to do with them.
+        """
+        try:
+            from ml.model_registry import _canonical_symbol, _entry_symbols, get_registry
+
+            entry = get_registry().entry_for_model(model)
+        except Exception:
+            return False
+        if not entry:
+            return False
+        try:
+            wanted = _canonical_symbol(symbol)
+            return bool(wanted) and wanted in _entry_symbols(entry)
+        except Exception:
+            return False
+
     def validate_trade(
         self,
         symbol: str,
@@ -2841,6 +2948,13 @@ class RiskManager:
 
         if self._halt or self._trading_halted:
             return False, f"halted:{self._halt_reason}"
+
+        # A model whose live distribution has measurably drifted stops being a
+        # source of sized orders. Read here, at the one choke point every order
+        # passes through, so no caller can bypass it.
+        drift_reason = self._drift_refusal(symbol)
+        if drift_reason:
+            return False, drift_reason
 
         n_open = len(self._open_positions_list) + self._state.open_positions
         if n_open >= self._config.max_open_positions:
