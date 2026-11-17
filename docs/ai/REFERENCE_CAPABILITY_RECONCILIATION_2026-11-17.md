@@ -571,3 +571,41 @@ Created two additional additive matrices:
 - `audit/REFERENCE_320_CAPABILITY_CANDIDATES_2026-11-17.md`: all 91 references have candidate IDs validated against the 320-row original 16-domain crosswalk; 78 unique candidate 320 IDs. Each candidate's `maps_to` 60-domain IDs are derived from the crosswalk. R-19 is intentionally outside the AI crosswalk; R-44 and R-50 are not required; R-51 WebXR is not applicable to the current trading workflow.
 
 **Important:** 91/91 candidate-mapped does not mean 91/91 owner-approved or implemented. Exact owner-approved mapping remains 0/91, and runtime proof remains 0/91. Original intended-use notes are still absent from the inspected checkout, so candidates require human/research validation. The next phase is to inspect each candidate capability's declared implementation locator and production consumer, then verify API/department/ToolBus/frontend wiring and runtime behavior.
+
+
+## 16. Supervisor, multi-agent, human-review and evaluation wiring corrections (2026-11-17)
+
+Source inspection found that the 60-domain register understated existing UI/API work while overstating the completeness of agent governance. Domains 31, 32, 40 and 58 were corrected in `docs/ai/specs/AI_60_DOMAINS.toml`; all remain PARTIALLY_IMPLEMENTED and the overall 57/3/0 status totals are unchanged.
+
+### 16.1 What is genuinely wired
+
+- `frontend/src/pages/AIOperations.tsx` is a real operator UI for the supervisor and change-control workflows. It loads tasks/proposals, plans, approves, delegates, executes, cancels, reviews, and runs evaluation. It separates approved from executed state and requires the exact confirmation phrase for execution.
+- `api/safe_agent_platform.py` provides the task lifecycle. Plan requires human approval; execution requires a current approved plan, superadmin 2FA and `EXECUTE APPROVED PLAN`; task ownership is enforced. `tests/unit/test_ai_operations_surface_api.py` exercises create → plan → approve → execute, refusal without approval, confirmation phrase, privilege separation, ownership and cancellation. `frontend/src/test/ai_operations_separates_approval_from_execution.test.tsx` covers the UI distinction.
+- The delegated supervisor path uses `CentralNucleus`, builds a `TaskGraph`, resolves division actions through `DivisionActionResolver`, invokes the real ToolBus and collects structured outcomes. ToolBus applies `ToolPermissionRegistry`, invariant enforcement, approval binding/consumption for consequential tools, refusal audit and fail-closed missing-handler behavior.
+- The regular chat path is separately governed: `hopefx.assistant.chat` is an approved READ_ONLY `AgentSpec`, and `ai/agent/loop.py::run_loop(agent_id=...)` resolves approval, authorizes each tool against the spec, and caps budget/time.
+- The bounded department loop and scheduled health sweep are read-only. This is real agent-loop execution, but it is not a complete specialist-agent workforce.
+- Evaluation has a real operator-triggered path: `POST /api/safe-platform/evals/run` calls `ai/evals/runner.py::run_and_publish` through the model gateway, binds the report to the serving candidate/artifact digest, rate-limits paid calls, files failing reports, and returns the canary-gate result. `AIOperations.tsx` calls it. ASGI tests cover refusal when the suite cannot run and filing a failing report; provider calls are mocked in those tests.
+
+### 16.2 Material governance/wiring gap — supervisor AgentSpec identity is not unified
+
+The supervisor route uses a static `_AGENTS` roster, not `AgentRegistry`. It constructs `CentralNucleus(workspace=ws)` without a registry. `select_agents()` therefore creates synthetic `agent-{division}` IDs when no registry is supplied and selects divisions by keyword scoring of the prompt. The selected static specialist ID/mission is embedded in a prompt, but is not resolved to an approved AgentSpec or guaranteed to match the division actually selected. `CentralNucleus._run_agent_task()` calls `ToolBus.invoke(action, operator=...)` without an agent ID; `ToolBus.invoke` has no `agent_id` parameter. Therefore generic ToolPermissionRegistry and invariant gates still apply, but the per-AgentSpec allowlist, per-agent budget/timeout and AgentRegistry audit are not applied to this delegated path.
+
+This is not evidence of a bypass of the ToolBus risk gate; it is a governance inconsistency between two execution paths. The correct fix is to unify the supervisor's static roster with approved AgentSpecs, bind each selected specialist to an exact division and tool allowlist, pass a trusted server-side agent context through the loop, and test that an unregistered, suspended, revoked or mismatched agent cannot execute. Do not weaken ToolBus or the human approval/2FA gates.
+
+`TaskGraph` currently creates tasks with empty dependencies and executes the assignments in a sequential loop. It should not be described as parallel multi-agent execution. The durable job runner/checkpoint store remains disconnected from the supervisor workflow.
+
+### 16.3 Domain 40 correction — review queue exists
+
+The earlier domain-40 statement that no review queue UI/API existed is stale. AIOperations and safe-platform APIs provide supervisor task review and proposal approval, including ownership, two-person approval for change proposals, checkpoint/validation and superadmin execution controls. Remaining gaps are the absence of a unified AgentRegistry approval UI/state workflow and the fact that skills-learning candidates and durable-task budget escalations are not routed through this same review queue.
+
+### 16.4 Domain 58 correction — evaluation route exists, real provider evidence does not
+
+The earlier domain-58 statement omitted the manual real-model evaluation route. The route and UI are wired, and the runner is designed to call paid models through the gateway. However, the test suite mocks the provider, and no actual successful provider-backed report/trajectory was found in the inspected evidence. Real-model trajectory capture, generation-quality/faithfulness scoring, CI execution and fresh promotion evidence remain open. Domain 58 stays PARTIALLY_IMPLEMENTED.
+
+### 16.5 Wiring evidence update
+
+`audit/REFERENCE_WIRING_EVIDENCE_2026-11-17.md` shows 83/83 candidate capability IDs have registered static consumer locators. This must not be interpreted as 83 real agent/workflow implementations. For example, `agents.development` is statically associated with `ai/awareness/watchers.py`, whose use is a module-health/broken-import watcher; that does not prove a production autonomous development agent. `agents.orchestrator` is associated with the scheduled health sweep; the supervisor workflow is a separate path. `voice.tts` has a concrete `Toast.tsx` → `useVoice` consumer, but actual provider/device/browser behavior remains unverified. Static consumer correctness and semantic adequacy are separate gates.
+
+### New critical work item REF-16
+
+Unify supervisor specialist identity with AgentRegistry: replace or derive the static `_AGENTS` roster from approved AgentSpecs; bind selected ID to one exact division and allowlisted ToolBus actions; pass trusted agent identity to authorization; enforce per-agent budget/timeout; persist registry approval/revocation/audit; reject synthetic/unregistered IDs; test mismatched division, revoked agent, unapproved tool and prompt-injected agent selection. Preserve superadmin 2FA, explicit confirmation, task ownership and ToolBus permission/invariant checks.
