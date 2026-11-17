@@ -146,3 +146,57 @@ def test_a_different_instrument_is_never_merged_with_gold(reference):
         candidate = dict(reference)
         candidate["symbol"] = spelling
         assert svc._reference_identity_problem(SERVED, candidate) is not None, spelling
+
+
+def test_a_model_outside_the_registry_binds_through_its_own_sidecar():
+    """The LSTM and per-symbol models are not registry entries but ARE bindable.
+
+    Their trainers write `model_file` + `model_sha256` beside the artifact, and
+    the digest is checked against THOSE bytes — which is what makes the
+    declaration more than a claim. Getting this wrong in either direction is a
+    real failure: too strict and every reference for these models is refused
+    (drift silently unmeasured), too loose and the digest is decoration.
+
+    Found by running the real loader rather than calling the check directly: the
+    LSTM trainer records a bare filename (`lstm_signal.pt`) while the
+    multi-symbol trainer records a repository-relative path, and resolving both
+    against the repo root refused the first.
+    """
+    import json
+
+    svc = _service()
+    cases = [
+        ("lstm_signal", SAVED / "lstm_signal_meta.json"),
+        ("BTC_USD_xgb", SAVED / "BTC_USD" / "xgb_meta.json"),
+    ]
+    for model, path in cases:
+        if not path.exists():
+            pytest.skip(f"{path.name} not present")
+        meta = json.loads(path.read_text())
+        problem = svc._reference_identity_problem(model, meta, path)
+        assert problem is None, f"{model}: a correct reference was refused — {problem}"
+
+        # And the same reference with tampered bytes must still be refused.
+        tampered = dict(meta)
+        tampered["model_sha256"] = "9" * 64
+        assert svc._reference_identity_problem(model, tampered, path) is not None
+
+
+def test_the_reference_loads_through_the_real_service_path():
+    """The binding is only useful if the service actually reaches it.
+
+    Calling `_reference_identity_problem` directly proves the rule; this drives
+    `_load_reference`, which is the code the detector runs, and asserts a
+    reference ends up attached.
+    """
+    import ml.drift_detector as dd
+
+    svc = dd.DriftDetectorService(saved_model_dir=SAVED)
+    tracker = dd.ModelDriftTracker("xgb_horizon5_v3")
+    svc._load_reference("xgb_horizon5_v3", tracker)
+
+    assert tracker._reference is not None, (
+        "the served model's committed drift reference did not load; drift would "
+        "be reported as unmeasured in a fresh deployment"
+    )
+    assert len(tracker._reference) > 100

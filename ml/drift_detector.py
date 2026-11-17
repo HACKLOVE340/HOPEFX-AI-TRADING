@@ -394,7 +394,9 @@ class DriftDetectorService:
         candidate = find_model_file(f"{symbol}/{filename}")
         return candidate
 
-    def _reference_identity_problem(self, model: str, meta: dict) -> str | None:
+    def _reference_identity_problem(
+        self, model: str, meta: dict, sidecar: Path | None = None
+    ) -> str | None:
         """Return why this reference must NOT be trusted for *model*, or None.
 
         The sidecar says which artifact it measured: `model_sha256`, `model_file`,
@@ -442,7 +444,7 @@ class DriftDetectorService:
         expected = self._serving_artifact_sha256(model)
         if expected is None:
             declared_file = meta.get("model_file")
-            expected = self._declared_artifact_sha256(declared_file)
+            expected = self._declared_artifact_sha256(declared_file, sidecar)
             if expected is None and declared_file:
                 return (
                     f"reference names model_file {declared_file!r} but that artifact "
@@ -463,7 +465,24 @@ class DriftDetectorService:
         if declared_count is None:
             return "reference records no feature_count, so its feature space is unknown"
         actual_count = self._serving_feature_count(model)
-        if actual_count is not None and int(declared_count) != int(actual_count):
+        if actual_count is None:
+            # The digest check above already pinned the reference to these exact
+            # artifact bytes, so a reference that names the right artifact and the
+            # wrong feature count can only mean the sidecar was edited by hand —
+            # it cannot happen by measuring a different model. There IS no
+            # authoritative expected value for an artifact the registry does not
+            # describe (the LSTM and the per-symbol models), and inventing one by
+            # reading it out of the sidecar would be checking the file against
+            # itself. So: not checked, and said out loud.
+            logger.debug(
+                "DriftDetector[%s]: no registry entry, so the reference's "
+                "feature_count (%s) has nothing authoritative to match. The digest "
+                "is verified against the artifact bytes, which is the binding that "
+                "matters.",
+                model,
+                declared_count,
+            )
+        elif int(declared_count) != int(actual_count):
             return (
                 f"reference measured {declared_count} features but the model expects "
                 f"{actual_count}"
@@ -567,7 +586,7 @@ class DriftDetectorService:
             candidate = _ROOT / candidate
         return candidate
 
-    def _declared_artifact_sha256(self, declared: object) -> str | None:
+    def _declared_artifact_sha256(self, declared: object, sidecar: Path | None = None) -> str | None:
         """sha256 of an artifact a sidecar names by repository-relative path.
 
         Only paths that resolve INSIDE the repository are read. A sidecar is data
@@ -579,7 +598,20 @@ class DriftDetectorService:
         try:
             candidate = Path(declared)
             if not candidate.is_absolute():
-                candidate = _ROOT / candidate
+                # Trainers write this two ways. The multi-symbol trainer records
+                # a repository-relative path (`ml/saved_models/BTC_USD/xgb.pkl`);
+                # the LSTM trainer records the bare filename beside the sidecar
+                # (`lstm_signal.pt`). Resolving both against the repo root failed
+                # the second, which refused a correct reference. Try the sidecar's
+                # own directory first for a bare name, then the repo root.
+                if candidate.parent == Path(".") and sidecar is not None:
+                    beside = sidecar.parent / candidate
+                    if beside.is_file():
+                        candidate = beside
+                    else:
+                        candidate = _ROOT / candidate
+                else:
+                    candidate = _ROOT / candidate
             resolved = candidate.resolve()
             resolved.relative_to(_ROOT.resolve())
         except (ValueError, OSError):
@@ -628,7 +660,7 @@ class DriftDetectorService:
             # The identity check used to live only in a test; a stale or
             # mis-copied sidecar was therefore accepted by the service that acts
             # on it.
-            problem = self._reference_identity_problem(model, meta)
+            problem = self._reference_identity_problem(model, meta, meta_path)
             if problem is not None:
                 logger.warning(
                     "DriftDetector[%s]: REFUSING reference %s — %s. Drift stays "
