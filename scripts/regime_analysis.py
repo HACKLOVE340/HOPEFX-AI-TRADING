@@ -109,13 +109,23 @@ def regime_features(ohlcv: pd.DataFrame, *, lookback: int = 60) -> pd.DataFrame:
     return out
 
 
-def _label(series: pd.Series, *, q_low: float, q_high: float) -> pd.Series:
-    """Tercile-style label from the series' own distribution."""
-    lo, hi = series.quantile(q_low), series.quantile(q_high)
+def _label(
+    series: pd.Series,
+    *,
+    q_low: float,
+    q_high: float,
+    reference: pd.Series | None = None,
+) -> pd.Series:
+    """Label values using quantiles fitted on an explicitly prior reference set."""
+    calibration = series if reference is None else reference
+    calibration = calibration.replace([np.inf, -np.inf], np.nan).dropna()
+    if calibration.empty:
+        return pd.Series("unknown", index=series.index, dtype=object)
+    lo, hi = calibration.quantile(q_low), calibration.quantile(q_high)
     lab = pd.Series("mid", index=series.index, dtype=object)
     lab[series <= lo] = "low"
     lab[series >= hi] = "high"
-    lab[series.isna()] = "unknown"
+    lab[~np.isfinite(series.astype(float))] = "unknown"
     return lab
 
 
@@ -185,15 +195,29 @@ def run_walk_forward(X: pd.DataFrame, y: pd.Series, regimes: pd.DataFrame, folds
 
 
 def _attach_regimes(folds: list[Fold], regimes: pd.DataFrame, index: pd.DatetimeIndex) -> None:
-    """Label each fold by the regime that dominated its evaluation window."""
-    vol_lab = _label(regimes["prior_vol"], q_low=1 / 3, q_high=2 / 3)
-    eff_lab = _label(regimes["prior_efficiency"], q_low=1 / 3, q_high=2 / 3)
-    cmp_lab = _label(regimes["prior_compression"], q_low=1 / 3, q_high=2 / 3)
+    """Label each evaluation fold using thresholds fitted on its training prefix.
 
+    Fitting tercile cutoffs on the complete history leaks the future distribution
+    into earlier folds even when each rolling feature is correctly shifted. The
+    threshold reference therefore ends at train_end for each fold.
+    """
+    columns = {
+        "vol": "prior_vol",
+        "trend": "prior_efficiency",
+        "compression": "prior_compression",
+    }
     for f in folds:
         window = index[f.eval_start : f.eval_end]
-        for name, lab in (("vol", vol_lab), ("trend", eff_lab), ("compression", cmp_lab)):
-            vals = lab.reindex(window).dropna()
+        train_index = index[: f.train_end]
+        for name, column in columns.items():
+            values = regimes[column]
+            lab = _label(
+                values.reindex(index),
+                q_low=1 / 3,
+                q_high=2 / 3,
+                reference=values.reindex(train_index),
+            )
+            vals = lab.reindex(window)
             vals = vals[vals != "unknown"]
             if len(vals):
                 f.regimes[name] = str(vals.mode().iloc[0])
