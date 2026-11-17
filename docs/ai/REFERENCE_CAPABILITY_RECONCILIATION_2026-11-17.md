@@ -465,3 +465,8 @@ The next implementation work must follow approved product scope, not reference p
 - **Defer/blocked:** WebGPU/WebXR, Browser Use, terminal host, third-party avatar/video/image tools, training clusters and framework adoption remain gated by product need, owner approval, licence or infrastructure.
 
 The detailed source decisions remain in the cited decision and utilisation documents. This correction does not change generated reference status counts, domain/crosswalk statuses or release gates.
+
+
+## 14. Complete 91-row evidence inventory snapshot
+
+Created `audit/REFERENCE_CAPABILITY_MATRIX_2026-11-17.md` with all **91 unique reference IDs**, joining the current 91-register status, the historical 43-substantive/48-static-only audit population, the earlier parser status, R-44–R-91 product decisions, provisional 60-domain family mappings, and runtime-proof state. The matrix deliberately leaves exact 233 capability IDs and 320 crosswalk IDs unmapped until the per-reference intent and capability contracts are checked. Its domain IDs are provisional family mappings, not owner-approved traceability. The file is a static snapshot; no tests or runtime canaries were run to generate it.
