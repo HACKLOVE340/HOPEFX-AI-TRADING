@@ -86,6 +86,10 @@ class ModelTree:
             json.dumps(
                 {
                     "model_sha256": PKL_SHA,
+                    # A passing fixture must be a record of realised fills; the
+                    # gate now refuses an unlabelled ledger, and this class exists
+                    # to test the PASS path.
+                    "evidence_kind": "realized_trades",
                     "annualization_factor": 10,
                     "symbols": [{"symbol": "XAUUSD", "trades": trades}],
                 }

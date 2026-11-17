@@ -11,6 +11,11 @@ def bind_trades(registry_path: Path, artifact: Path, *, n: int = 700) -> None:
     digest = hashlib.sha256(artifact.read_bytes()).hexdigest()
     ledger = {
         "model_sha256": digest,
+        # These fixtures stand in for a promoted model, so the ledger must claim
+        # to be a record of realised fills. An unlabelled one is now refused for
+        # want of a kind, and a promotion fixture that cannot promote would fail
+        # every registry test for a reason unrelated to what it asserts.
+        "evidence_kind": "realized_trades",
         "annualization_factor": 10,
         "symbols": [
             {

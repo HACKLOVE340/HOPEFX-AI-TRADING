@@ -97,6 +97,7 @@ class TestSymbolBundleLookup(unittest.TestCase):
             json.dumps(
                 {
                     "model_sha256": digest,
+                    "evidence_kind": "realized_trades",
                     "annualization_factor": 10,
                     "symbols": [
                         {

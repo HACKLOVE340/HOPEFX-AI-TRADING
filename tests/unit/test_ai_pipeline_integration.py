@@ -30,6 +30,8 @@ from __future__ import annotations
 
 from unittest.mock import MagicMock, patch
 
+from typing import Any
+
 import pytest
 
 from ai.nucleus.planner import (
@@ -219,7 +221,7 @@ class TestRestartRecoveryIntegration:
 class TestPermissionEnforcementIntegration:
     """Verify the permission chain is enforced at every stage."""
 
-    def _make_registry(self) -> "ToolPermissionRegistry":
+    def _make_registry(self) -> Any:
         """Create a ToolPermissionRegistry with a test tool."""
         from core.ai_tool_permissions import (
             ToolPermission,

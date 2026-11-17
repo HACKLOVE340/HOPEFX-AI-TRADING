@@ -470,7 +470,11 @@ class LedgerService:
                     Decimal(0),
                 )
             ).join(
-                LedgerTransactionModel if False else LedgerTxnModel,
+                # Was `LedgerTransactionModel if False else LedgerTxnModel` — a
+                # name this module never imports, dead behind a constant-false
+                # condition. It never raised because the else-branch always won,
+                # so nothing here ever proved the class exists.
+                LedgerTxnModel,
                 LedgerEntryModel.transaction_id == LedgerTxnModel.transaction_id,
             ).filter(
                 LedgerEntryModel.account_id == account_id,
