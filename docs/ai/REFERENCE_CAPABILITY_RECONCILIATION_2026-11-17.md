@@ -342,3 +342,126 @@ The later `ai/frameworks/` adapter layer must not silently overturn the 2026-10-
 A file named `ai/gateway/genai_semconv.py` exists on the integration branch. The 2026-10-31 promotion decision nevertheless says R-64 is reference-only and explicitly rejects claiming GenAI semantic-convention adoption from generic OpenTelemetry. No source/runtime proof in this review demonstrates production use or standards conformance. Keep the owner disposition until the implementation is inspected, wired and approved.
 
 These corrections do not alter the 91-reference generator's measured status counts or promote any row to runtime-verified.
+
+
+## 14. Promotion-decision corrections — authoritative product applicability (2026-11-17)
+
+**This section supersedes conflicting first-pass adoption recommendations in §§3–4.** The earlier table was a source-presence screening pass. It must not be interpreted as a mandate to install every named upstream project. The authoritative product decisions are `audit/R44_R91_PROMOTION_DECISIONS_2026-10-31.md`, `docs/ai/REFERENCE_UTILIZATION.md`, the owner directives and the relevant ADRs. A reference can be correctly classified as reference-only because the owner decided not to adopt it, even when a native implementation exists.
+
+### 14.1 R-44 through R-91 — authoritative decisions
+
+| ID | Current product disposition | Required action / constraint |
+|---|---|---|
+| R-44 AudioWorklet | Reference-only; not required for current speech | Do not add unless low-latency custom audio processing becomes a proven requirement |
+| R-45 HTMLMediaElement playback events | Partial native capability | `useVoice` handles media progress/end/error under the shared lease; browser autoplay/event behavior remains open |
+| R-46 Three.js | Partial native spatial capability | Keep current Three.js surface; device/GPU/browser proof remains open |
+| R-47 React Three Fiber | Partial native spatial capability | Keep current R3F surface; browser/GPU/accessibility/mobile proof remains open |
+| R-48 Babylon.js | Reference-only; not adopted | Three.js/R3F already cover the current spatial requirement; do not add a second engine |
+| R-49 WebGPU | Roadmap / device-gated | No adoption until product need and supported-device canary are demonstrated |
+| R-50 Theatre.js | Reference-only; not adopted | No required timeline-authoring workflow |
+| R-51 WebXR | Not applicable to current trading workflow; reconsider only with a device-gated requirement | WebGL is not WebXR; no XR claim |
+| R-52 Mozilla Hubs | Reference-only; not adopted | No multi-user immersive-room requirement |
+| R-53 React Flow | Reference-only; not adopted | Native graph/workflow structures are not React Flow; no additional graph-editor requirement |
+| R-54 LangGraph | Reference-only; not adopted | Native orchestration and a bridge file do not mean LangGraph adoption |
+| R-55 AutoGen | Reference-only; not adopted | Native agent code/adapter is not AutoGen adoption |
+| R-56 CrewAI | Reference-only; not adopted | Native agent code/adapter is not CrewAI adoption |
+| R-57 OpenHands | Reference-only; not adopted | Native agent canvas is not OpenHands SDK integration; arbitrary code execution remains outside approved boundary |
+| R-58 Browser Use | Blocked / no adoption | Authenticated/external browser automation needs a separate approved read-only contract and security boundary |
+| R-59 BrowserGym | Reference-only; not adopted | No approved browser-agent benchmark environment |
+| R-60 SWE-agent | Reference-only; not adopted | No autonomous repository-editing runtime required in product; this engineering session is not product integration |
+| R-61 MCP specification | Partial native read-only boundary | Local bounded JSON-RPC/MCP shape exists; not upstream SDK/client integration or external server canary |
+| R-62 Composio | Reference-only; not adopted | No approved external connector catalog, user grant or provider adapter requirement |
+| R-63 AgentOps | Reference-only; not adopted | Native tracing/audit is not AgentOps; no AgentOps destination/export verified |
+| R-64 OpenTelemetry GenAI semantic conventions | Reference-only; no GenAI-convention claim | Generic OTel and a local mapper file do not prove standards adoption; no production-conformance claim |
+| R-65 D3.js | Reference-only; not adopted | No D3-specific visualization contract |
+| R-66 Observable Plot | Reference-only; not adopted | No second plotting library requirement |
+| R-67 Apache ECharts | Reference-only; not adopted | Native chart surfaces are not ECharts |
+| R-68 Plotly.js | Reference-only as a frontend integration | Python Plotly dependency is not browser Plotly.js integration |
+| R-69 Vega-Lite | Reference-only; not adopted | No declarative Vega-Lite contract/viewer |
+| R-70 Cytoscape.js | Reference-only; not adopted | No separate graph-analysis UI requirement |
+| R-71 Mermaid | Reference-only; not adopted | No approved Markdown-to-diagram rendering contract |
+| R-72 ComfyUI | Reference-only; not adopted | No image-generation workflow requirement; GPL does not grant adoption approval |
+| R-73 InvokeAI | Reference-only; not adopted | No image-generation runtime/model provenance workflow |
+| R-74 Blender | Reference-only; no code/assets reused | No 3D asset production pipeline requirement |
+| R-75 ManimCE | Reference-only; not adopted | No math-video production/export requirement |
+| R-76 Remotion | Reference-only; no adoption | No video workflow or organizational licence decision |
+| R-77 FFmpeg | Reference-only; no adoption | No server-side media transcode requirement or binary/licence deployment decision |
+| R-78 WaveSurfer.js | Reference-only; not adopted | No waveform inspection/editing workflow |
+| R-79 Audacity | Reference-only; no code/assets reused | Desktop audio editor is not a web dependency |
+| R-80 Excalidraw | Reference-only; not adopted | No collaborative whiteboard requirement |
+| R-81 WCAG 2.2 | Partial native accessibility evidence; conformance open | Automated contracts do not equal full WCAG conformance audit |
+| R-82 WAI-ARIA APG | Partial native pattern evidence; runtime verification open | Test keyboard/focus/screen-reader behavior on productive routes |
+| R-83 prefers-reduced-motion | Partial native behavior; device/browser verification open | Verify all animated surfaces and OS/browser behavior |
+| R-84 Khronos WebGL guidance | Partial native WebGL-related surface; device gate open | Run GPU/browser/mobile performance and context-loss canaries |
+| R-85 Web Vitals | Roadmap / runtime measurement open | Capture field metrics with route/device/network context |
+| R-86 Safari support | Blocked on Safari browser testing | No Safari compatibility claim without real runtime |
+| R-87 VoiceOver on iPad | Blocked on physical iPad/VoiceOver testing | No assistive-technology sign-off without device test |
+| R-88 Apple HIG | Reference-only design guidance; native/device gate open | Design reference, not package integration or conformance proof |
+| R-89 Rive WASM | Reference-only; not adopted | No third animation runtime/state-machine pipeline requirement |
+| R-90 Lottie | Reference-only; not adopted | No imported Lottie asset workflow requirement |
+| R-91 Voice playback ownership | Partial native capability; focused unit/component tests recorded | Shared page-wide lease exists; browser/provider/device/production proof remains open; generated upstream report remains static-only |
+
+### 14.2 R-01 through R-43 — source use is not adoption
+
+The branch's `docs/ai/REFERENCE_UTILIZATION.md` is the source-use map for AI-relevant references. It identifies, among other things:
+
+- LangGraph (R-02/R-54), AutoGen (R-55) and CrewAI (R-56): thin optional bridges, no production caller, not adopted by decision.
+- OpenHands (R-01/R-57) and SWE-agent (R-60): native draft-only code-improvement patterns; no sandboxed autonomous patch execution by decision.
+- Browser Use/BrowserGym (R-58/R-59): action-plan contracts only; no browser handler. R-58 is separately blocked from adoption.
+- MCP (R-61): local bounded read-only implementation, not upstream SDK integration.
+- Composio (R-62): no connector integration; owner/vendor decision required.
+- AgentOps (R-04/R-63): no AgentOps integration; local audit is not equivalent to AgentOps.
+- OpenTelemetry GenAI (R-64): inference spans are recorded in the gateway, but agent/tool spans are absent and the product promotion decision still rejects a GenAI-convention adoption claim.
+- OpenAI Realtime (R-08/R-37): no realtime speech-to-speech integration.
+- ElevenLabs (R-38): TTS endpoint exists; provider runtime remains to be verified.
+- Whisper (R-39): hosted `whisper-1` transcription exists; local Whisper is not used.
+- Piper/Coqui (R-40/R-41): no local TTS adoption; licensing constraints apply.
+- Lip-sync models (R-31–R-35): no provider integration evidenced.
+- Three.js/R3F (R-11/R-46/R-47): native Presence integration exists; browser/device proof remains open.
+- LiveKit Agents (R-09/R-30): no WebRTC voice-agent integration.
+- BOPS (R-21): patterns only under the recorded FSL restriction; no code/asset copying.
+- REA (R-17): capability evidence locators exist; evidence-cited explanations remain open.
+- NautilusTrader (R-19): event-bus patterns only; no adoption decision to replace canonical OMS/execution.
+
+The source-use inventory itself is dated 2026-11-08 and should be refreshed before changing any disposition. Preserve its caveat that its checks are code-oriented, not runtime proof.
+
+### 14.3 Owner-authority and terminal boundary
+
+The owner directives and ADRs supersede generic framework adoption recommendations:
+
+- AI Core remains the sole AI hub; the retired standalone AI Hub must not be revived.
+- Presence is superadmin-only. Its permitted non-financial mutations go through ToolBus, an approved AgentSpec and plan-digest-bound approval with audit.
+- The sandbox terminal is a human-operated superadmin facility only, isolated from the app host, with 2FA, complete recording, resource/network limits and owner-visible controls. The AI Presence and agents may not drive it. It remains design-only until the owner supplies a separate host.
+- Financial actions, risk controls, kill switches, model promotion and live trading remain outside Presence authority.
+- Owner self-approval is limited to the owner role with fresh 2FA and does not apply to financial/live-trading approvals; two-person controls remain for the specified security/production decisions.
+
+No reference integration can widen these boundaries. The first-pass §3 table is not an adoption authorization.
+
+### 14.4 Reconciliation corrections to the first-pass report
+
+1. R-45 and R-91 have partial native playback ownership; they are not simply absent.
+2. R-46/R-47 have native Three.js/R3F usage; only runtime/device assurance remains open.
+3. R-51 WebXR is currently not applicable to the trading workflow, not an automatic implementation backlog.
+4. R-54/R-55/R-56 adapter source exists, but product decisions say upstream frameworks are not adopted and no production caller exists.
+5. R-57/OpenHands and R-60/SWE-agent must not be framed as missing features to build; autonomous code execution is outside the approved product scope.
+6. R-58 Browser Use remains blocked; do not implement browser automation without a new explicit owner decision and bounded security contract.
+7. R-61 is a partial native read-only MCP surface; it is not an upstream SDK integration.
+8. R-64 must remain reference-only under the current product decision even though a local semantic-convention mapper exists.
+9. R-68's Python package declaration does not establish Plotly.js frontend integration.
+10. R-81–R-87 are conformance/device/runtime gates, not instructions to add dependencies.
+11. R-72–R-80 and R-89–R-90 are mostly deliberate non-adoption decisions, not missing runtime features.
+12. R-05/R-18 terminal reference cannot be used to justify an AI-operated terminal; owner directive 14 explicitly prohibits Presence/agents from driving it.
+
+### 14.5 Work priority adjustment
+
+The next implementation work must follow approved product scope, not reference popularity:
+
+- **P0 evidence:** verify AI Core read-only chat AgentSpec, ToolBus denial/approval behavior, and the registered chat path from API request to tool result.
+- **P1 operational integration:** connect DurableTaskRunner to an approved worker only after the task execution contract, durable idempotency, leases, crash recovery, cancellation and human escalation are reviewed and tested.
+- **P1 voice:** browser E2E for the existing playback lease, including interruption, route changes, hidden tab, permission revocation and provider failure.
+- **P1 knowledge/context:** production callers for SQL knowledge registry and context assembler with workspace isolation, retention/deletion and source provenance.
+- **P1 evaluation/observability:** real-model trajectories, CI-executed evaluation suite, agent/tool spans, durable audit and content privacy tests.
+- **P2 UI/device:** accessibility and performance canaries; no adoption of extra chart, graph, animation or 3D libraries without a measured requirement.
+- **Defer/blocked:** WebGPU/WebXR, Browser Use, terminal host, third-party avatar/video/image tools, training clusters and framework adoption remain gated by product need, owner approval, licence or infrastructure.
+
+The detailed source decisions remain in the cited decision and utilisation documents. This correction does not change generated reference status counts, domain/crosswalk statuses or release gates.
