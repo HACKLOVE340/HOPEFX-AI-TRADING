@@ -125,6 +125,20 @@ def _evaluate(report: dict[str, object], min_lift: float, min_ml_acc: float) -> 
     if any(value < 0.0 or value > 1.0 for value in (ml_acc, base_acc)):
         return ["accuracy metrics must be between 0 and 1"], ""
 
+    # A model whose output does not depend on its input cannot earn a verdict,
+    # in either direction. Found 2026-11-14: the ML arm was emitting "up" for 97%
+    # of OOS bars, so its costed Sharpe of 2.889 was the base rate traded long and
+    # its -1.2pp accuracy loss was arithmetic, not a finding. Every check above
+    # read correctly-computed numbers from a degenerate object. This is the one
+    # check that can tell the difference, so it runs first and fails closed.
+    health = report.get("prediction_health") or {}
+    if health.get("healthy") is not True:
+        reason = health.get("summary") or (
+            "prediction health was not measured; a missing measurement must not "
+            "read as a pass"
+        )
+        return [f"the ML's predictions are unusable — {reason}"], ""
+
     carried = ""
     if ml_acc < min_ml_acc:
         # The coin floor is absolute: economics never rescues a coin.

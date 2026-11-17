@@ -4639,15 +4639,19 @@ FINDINGS: list[Finding] = [
     ),
     Finding(
         "LEDGER-HORIZON-MISLABELLED",
-        "The trade ledger measures 1-bar returns for a model the registry says predicts 5 bars ahead",
-        "PARTIAL",
+        "The trade ledger measured 1-bar returns for a model the registry says predicts 5 bars ahead",
+        "FIXED",
         "ML",
         "2026-11-14 — found chasing the Gate M vs Gate D Sharpe gap, verified against the CSV",
         "`scripts/reconstruct_trade_evidence.py` builds every row from `shift(-1)` — a one-bar "
         "forward return — while `registry.json` records `horizon: 5` for `xgb_horizon5_v3`, the "
         "model whose probabilities fill the ledger. Measured rather than inferred: the ledger's "
         "`raw_return` correlates 0.9999 with a recomputed 1-bar return and 0.39 with a 5-bar one. "
-        "The ledger carries no `horizon` field, so nothing could catch it.\n\n"
+        "The ledger carried no `horizon` field, so nothing could catch it.\n\n"
+        "**Repaired 2026-11-14.** `MEASURED_HORIZON = 5` is now the shift the script uses, the "
+        "ledger declares `horizon`, `validate_trade_evidence` refuses a ledger whose horizon "
+        "disagrees with the registry's model, and the ledger was rebuilt at horizon 5 (Sharpe "
+        "0.6822 over 752 rows, registry corrected through `record_verified_trade_evidence`).\n\n"
         "**The materiality hypothesis was wrong, and rebuilding the ledger is what disproved it.** "
         "A 1-bar Sharpe should understate a 5-bar Sharpe by about sqrt(5), and 0.6841*sqrt(5) = "
         "1.5297 against the superseded registry figure of 1.52 — a coincidence that suggested the "
@@ -4663,6 +4667,45 @@ FINDINGS: list[Finding] = [
         "registry, so a reader can tell what a row means without reading the script.",
         "python -m pytest tests/unit/test_the_ledger_horizon_matches_the_model_it_binds.py",
         lambda: _p_tests_pass(("tests/unit/test_the_ledger_horizon_matches_the_model_it_binds.py",)),
+        [S_VBC],
+    ),
+    Finding(
+        "GATE-M-PASSED-ON-A-MODEL-THAT-COULD-NOT-CLASSIFY",
+        "Gate M's ML arm emitted one class for 97% of bars and the gate passed it on economics",
+        "FIXED",
+        "ML",
+        "2026-11-14 — found by adding an output-distribution check, which fired on the first run",
+        "Gate M compared a trained XGBoost against a trend rule and passed on ADR 0058's economics "
+        "clause (costed Sharpe 2.889 vs 2.720). It was passing on the economics of a model whose "
+        "prediction was 'up' for **97% of out-of-sample bars**: `prediction health: DEGENERATE — "
+        "up_share=0.970 p05/50/95=0.551/0.551/0.553 distinct=15`. Its -1.2pp accuracy 'loss' was "
+        "arithmetic, not a finding, and its Sharpe edge was the base rate held long. Every number "
+        "the gate read was correctly computed from an object that cannot classify, which is why "
+        "accuracy and AUC could not detect it — they measure agreement with labels, and a constant "
+        "agrees with the prior.\n\n"
+        "Root cause, isolated by elimination rather than by re-tuning: the target is correct "
+        "(corr 0.929 with the forward-5 direction), class balance is 44.7/55.3, the features carry "
+        "signal (a plain logistic regression on the same 100 columns spreads 0.09-0.84 and scores "
+        "0.5608), and raw XGBoost spreads normally (54.7% up, range 0.061-0.929). The collapse "
+        "appears only with `CalibratedClassifierCV(method='isotonic', cv=3)`, which averages three "
+        "isotonic maps of which **one fitted a floor of 0.500** — it cannot emit a value below 0.5, "
+        "and with three equal-weight folds it floors the ensemble above the boundary for nearly "
+        "every input. `ml/prediction_health.py` now measures this before any verdict is reached, "
+        "and Gate M fails closed when the measurement is absent or unhealthy. "
+        "docs/audit/RETRAIN-COLLAPSE-ROOT-CAUSE.md records the full elimination.\n\n"
+        "Deliberately NOT done: swapping isotonic for sigmoid, dropping cv=3, or re-running the "
+        "sweep until a number improves. That would replace a diagnosed fault with an undiagnosed "
+        "one that looks better.",
+        "Re-run the configuration sweep against a pipeline that can emit both classes, with "
+        "prediction health asserted per candidate. That is compute the owner should choose to spend.",
+        "python -m pytest tests/unit/test_prediction_health_catches_a_collapsed_classifier.py "
+        "tests/unit/test_gate_m_ml_edge_injections.py",
+        lambda: _p_tests_pass(
+            (
+                "tests/unit/test_prediction_health_catches_a_collapsed_classifier.py",
+                "tests/unit/test_gate_m_ml_edge_injections.py",
+            )
+        ),
         [S_VBC],
     ),
     Finding(

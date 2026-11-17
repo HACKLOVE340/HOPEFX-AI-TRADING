@@ -1700,13 +1700,32 @@ class ModelRegistry:
         # A corrected claim that still fails its own gate must not read as passed
         # upward anywhere: the caveat is extended, not replaced.
         if not entry["sharpe_gate_passed"]:
-            caveat = str(entry.get("metrics_caveat") or "").rstrip()
+            now_iso = now[:10] if isinstance(now := datetime.now(UTC).isoformat(), str) else "unknown"
+            # REPLACE the correction paragraph, do not append to it. The first
+            # implementation appended, so a second correction produced two
+            # "Sharpe corrected" paragraphs — the older one naming a figure that
+            # was no longer current, and the newer one describing a different
+            # supersession. A caveat that accumulates stale claims is worse than
+            # no caveat, because it reads as diligence.
+            #
+            # The superseding reason is the caller's, not a constant: it was
+            # hardcoded to "the recorded 1.52 came from the leakage-contaminated
+            # window", which was true of the first correction and false of the
+            # second (a horizon repair), so the text asserted a cause that had
+            # not happened.
+            marker = "\n---\nSharpe correction:"
+            caveat = str(entry.get("metrics_caveat") or "")
+            if marker in caveat:
+                caveat = caveat.split(marker)[0]
             entry["metrics_caveat"] = (
-                f"{caveat}\n\nSharpe corrected 2026-11-17: the recorded 1.52 came from the "
-                f"leakage-contaminated window. The verified clean-OOS figure is "
+                f"{caveat.rstrip()}\n"
+                f"{marker}\n"
+                f"Corrected {now_iso}: the verified clean-OOS figure is "
                 f"{entry['sharpe']:.4f} (SE {entry['sharpe_se']:.4f}, n={entry['n_trades']}), "
-                f"which does NOT meet the {_SHARPE_GATE_MIN} gate. See {superseded_by.strip()}."
-            ).strip()
+                f"which does NOT meet the {_SHARPE_GATE_MIN} gate. Reason: "
+                f"{superseded_by.strip()}. Superseded figures are preserved under "
+                "`superseded_metrics` and must not be quoted as current."
+            )
 
         self._save(manifest)
         logger.info(

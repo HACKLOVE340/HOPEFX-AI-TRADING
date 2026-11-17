@@ -24,7 +24,7 @@ and the clean measurement was 0.534. Three different numbers, one sentence.
 | 1 | Registry `oos_accuracy` | **0.5734** | the served artifact, contaminated window | none | nothing — disowned by its own caveat |
 | 2 | Clean-OOS accuracy | **0.534** (AUC 0.520) | the served artifact, clean window | none | that it does not beat the base rate |
 | 3 | Ledger Sharpe | **0.6841** (SE 0.0404, n=756) | the served artifact, clean window | **2.5 bps per trade** | Gate D — and it fails |
-| 4 | Gate M Sharpe | **2.889** vs rule 2.720 | a *freshly trained* XGBoost | **2.5 bps** (OD-05) | Gate M only — a regression guard |
+| 4 | Gate M Sharpe | **FAILS** (was 2.889 vs 2.720) | a *freshly trained* XGBoost, which **cannot classify** (97% one class) | **2.5 bps** (OD-05) | nothing — the model is degenerate |
 
 The always-up baseline on the clean window is **0.5578**. That is the number
 figure 2 must be read against, not 0.5 and not 0.68.
@@ -237,6 +237,35 @@ Two things follow, and the second is the one worth keeping:
 The horizon labelling is still a defect worth fixing (a reader cannot tell what a
 row means), but it is **not** the explanation for the gap, and an earlier version
 of this section said it was.
+
+### SOLVED — the gap is a model that cannot classify
+
+After charging the same cost and correcting the annualisation, one question
+remained: why does Gate M still show a +0.17 costed Sharpe edge over the rule
+while the ledger shows 0.68 against a 1.0 gate?
+
+`ml/prediction_health.py` answered it on the first run:
+
+```
+prediction health: DEGENERATE — n=756 up_share=0.970 p05/50/95=0.551/0.551/0.553
+distinct=15 — 97.0% of predictions are 'up'
+```
+
+**Gate M's ML arm emits "up" for 97% of out-of-sample bars.** Its costed Sharpe of
+2.889 is the base rate held long, not a forecast. Its -1.2pp accuracy "loss" is
+arithmetic, not a finding. Gate M had been passing on the economics of a model
+whose output does not depend on its input.
+
+Root cause (`docs/audit/RETRAIN-COLLAPSE-ROOT-CAUSE.md`):
+`CalibratedClassifierCV(method="isotonic", cv=3)` averages three isotonic maps,
+and one of them fitted a floor of **0.500** — it could not emit a value below 0.5.
+With three equal-weight folds, one such fold floors the ensemble above the
+decision boundary for nearly every input. Raw XGBoost on identical features
+spreads normally (54.7% up, range 0.061–0.929).
+
+So there is no gap left to explain. There were two measurements, and one of them
+was of an object that is not a classifier. Gate M now refuses on prediction health
+before it evaluates any economics, and it fails on the committed data.
 
 ### The mystery that remains
 

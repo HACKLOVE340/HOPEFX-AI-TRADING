@@ -2066,6 +2066,28 @@ def main(argv: list[str] | None = None):
                 oos_metrics.get("oos_predicted_up_rate"),
                 oos_metrics.get("oos_base_rate"),
             )
+        # Is this a classifier at all? Accuracy and AUC are computed correctly from
+        # a degenerate prediction vector and therefore cannot detect one — that is
+        # how sixty configurations were rejected as "no edge in the data" while the
+        # object in front of them emitted a single class. See
+        # docs/audit/RETRAIN-COLLAPSE-ROOT-CAUSE.md. Warning, not a hard failure:
+        # the sweep exists to explore, and a run that cannot classify is a result
+        # worth recording rather than a crash.
+        try:
+            from ml.prediction_health import check_probabilities
+
+            _health = check_probabilities(oos_metrics.get("oos_probabilities") or [])
+            if _health.n:
+                if _health.healthy:
+                    logger.info("  Prediction health     : OK — %s", _health.summary())
+                else:
+                    logger.warning(
+                        "  Prediction health     : DEGENERATE — %s. This model cannot "
+                        "classify; its accuracy is the base rate by construction.",
+                        _health.summary(),
+                    )
+        except Exception as _health_exc:  # never let the diagnostic break a run
+            logger.debug("prediction-health check skipped: %s", _health_exc)
         logger.info("  OOS F1                : %.3f", oos_metrics["f1"])
         logger.info("  OOS AUC               : %.3f", oos_metrics["auc"])
         logger.info("  OOS p-value (binomial): %.4f  %s", oos_metrics["p_value_binomial"], sig)

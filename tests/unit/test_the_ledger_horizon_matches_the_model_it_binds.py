@@ -57,27 +57,46 @@ def test_the_registry_says_the_model_predicts_five_bars_ahead(entry):
     )
 
 
-def test_the_reconstruction_uses_a_one_bar_forward_return():
-    """The mechanism, not a derived symptom."""
+def test_the_reconstruction_measures_at_the_models_horizon():
+    """INVERTED when the defect was fixed — it used to assert `shift(-1)`.
+
+    Deleting this would let the script silently go back to 1 bar, which is how the
+    mismatch survived in the first place.
+    """
     source = SCRIPT.read_text()
-    assert 'shift(-1)' in source, (
-        "the reconstruction no longer uses a 1-bar forward return; if it now "
-        "respects the horizon, this finding is FIXED and the ledger should be rebuilt"
+    assert "MEASURED_HORIZON = 5" in source
+    assert "shift(-MEASURED_HORIZON)" in source
+    assert "shift(-1)" not in source, (
+        "the reconstruction is back to a fixed 1-bar forward return; the ledger no "
+        "longer measures what the model predicts"
     )
-    assert 'shift(-5)' not in source and 'horizon=5' not in source
 
 
-def test_the_ledger_does_not_declare_a_horizon():
-    """It cannot, because it has no concept of one — which is the defect."""
+def test_the_ledger_declares_its_horizon_and_it_matches_the_registry(entry):
+    """INVERTED: absence was the defect; now the field must exist AND agree."""
     ledger = json.loads(LEDGER.read_text())
-    horizon_keys = [k for k in ledger if "horizon" in k.lower()]
-    assert horizon_keys == [], (
-        f"the ledger now declares {horizon_keys}; if a horizon field exists it "
-        "should be validated against the registry rather than absent"
+    assert ledger.get("horizon") == entry["horizon"], (
+        f"ledger horizon {ledger.get('horizon')!r} vs registry {entry['horizon']!r}"
     )
 
 
-def test_rebuilding_at_the_models_horizon_does_not_change_the_verdict(entry):
+def test_the_gate_refuses_a_ledger_that_disagrees_with_the_registry(tmp_path, entry):
+    """Declaring a horizon is only useful if a disagreement is a refusal."""
+    from ml.verify_model import validate_trade_evidence
+
+    ledger = json.loads(LEDGER.read_text())
+    ledger["horizon"] = 1
+    path = tmp_path / "wrong_horizon.json"
+    path.write_text(json.dumps(ledger))
+
+    passed, reason, _ = validate_trade_evidence(
+        path, ledger["model_sha256"], require_realized=False, expected_horizon=entry["horizon"]
+    )
+    assert passed is False
+    assert "horizon" in reason
+
+
+def test_the_ledger_now_measures_the_models_horizon_and_still_fails(entry):
     """The measurement that killed the sqrt(5) hypothesis — kept as a test.
 
     Recomputed here rather than trusted from a document: a 1-bar construction
@@ -110,7 +129,11 @@ def test_rebuilding_at_the_models_horizon_does_not_change_the_verdict(entry):
 
     one, five = sharpe_at(1), sharpe_at(entry["horizon"])
 
-    assert abs(one - ledger["summary"]["sharpe"]) < 0.01, "the ledger's own factor changed"
+    # The ledger's CURRENT figure is the horizon-5 one, because that is what it
+    # measures now. It used to report the 1-bar figure, which is what made the
+    # mismatch a defect rather than a footnote.
+    assert abs(five - ledger["summary"]["sharpe"]) < 0.01, "the ledger no longer measures horizon 5"
+    assert abs(one - five) < 0.10
     assert abs(five - one) < 0.10, (
         f"horizon {entry['horizon']} now gives Sharpe {five:.4f} against {one:.4f} at "
         "1 bar. The horizon DOES matter — withdraw the robustness claim in "

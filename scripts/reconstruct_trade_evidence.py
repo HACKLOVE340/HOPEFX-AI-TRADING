@@ -89,6 +89,17 @@ DEFAULT_COST_BPS = 2.5
 #: other value), so a rebuilt ledger cannot pick a friendlier annualisation.
 ANNUALIZATION_FACTOR = 10
 
+#: The forward horizon this script measures, in bars. It matches the model it
+#: binds by construction (`shift(-1 * MEASURED_HORIZON)`), and the ledger now says
+#: so out loud so `ml.verify_model` can check it against the registry.
+#:
+#: This field exists because its absence was a defect: the script measured ONE bar
+#: while the registry said the model predicts FIVE, the file recorded nothing, and
+#: nothing could catch the disagreement. Measurement showed the Sharpe is
+#: insensitive to the horizon (0.6841 at 1 bar, 0.6822 at 5), so the defect did not
+#: change the verdict — but it made the verdict unauditable, which is its own harm.
+MEASURED_HORIZON = 5
+
 SYMBOL = "XAU_USD"
 
 
@@ -161,11 +172,13 @@ def build_ledger(*, cost_bps: float) -> dict:
         index = index.tz_localize("UTC")
     # lookahead-ok: this is TARGET CONSTRUCTION, not feature engineering.
     # Looking forward is the entire point — the ledger's row for bar t records what
-    # the position taken at t actually earned by t+1, which is what a settled trade
-    # is. No model ever sees this series: the probabilities come from the committed
+    # the position taken at t actually earned by t+MEASURED_HORIZON, which is what a
+    # settled trade is. No model ever sees this series: the probabilities come from the committed
     # sidecar, produced by a walk-forward split with its own purge. The analyzer's
     # rule ("never shift(-N) in feature engineering") is correct and does not apply.
-    forward = np.log(raw["close"].shift(-1) / raw["close"]).reindex(index)  # lookahead-ok
+    forward = np.log(
+        raw["close"].shift(-MEASURED_HORIZON) / raw["close"]
+    ).reindex(index)  # lookahead-ok
 
     usable = forward.notna().to_numpy()
     if not usable.any():
@@ -223,6 +236,7 @@ def build_ledger(*, cost_bps: float) -> dict:
         "probability_source": f"ml/saved_models/{SIDECAR.name}",
         "return_source": measurement.CLEAN_CSV.name,
         "annualization_factor": ANNUALIZATION_FACTOR,
+        "horizon": MEASURED_HORIZON,
         "symbols": [
             {
                 "symbol": SYMBOL,

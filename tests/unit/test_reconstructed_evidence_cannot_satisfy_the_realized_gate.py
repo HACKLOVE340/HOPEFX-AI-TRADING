@@ -48,11 +48,30 @@ def _shifted(ledger: dict, bump: float) -> dict:
     return out
 
 
+def _shift_that_clears_the_gate(ledger: dict, factor: float = 10.0, target: float = 1.2) -> float:
+    """The smallest uniform shift that takes this ledger's Sharpe above *target*.
+
+    Computed rather than hardcoded. A fixed 0.0005 was tuned to one particular
+    ledger and stopped clearing the bar the moment the ledger was rebuilt at the
+    model's horizon — so the test began failing for a reason unrelated to what it
+    asserts. Adding a constant to every return raises the mean by exactly that
+    constant and leaves the dispersion unchanged, so the required shift is
+    linear and has a closed form.
+    """
+    nets = [row["net_return"] for row in ledger["symbols"][0]["trades"]]
+    n = len(nets)
+    mean = sum(nets) / n
+    var = sum((x - mean) ** 2 for x in nets) / (n - 1)
+    std = var**0.5
+    # (mean + d) / std * factor >= target  ->  d >= target * std / factor - mean
+    return max(target * std / factor - mean, 0.0) + 1e-6
+
+
 def test_a_reconstruction_that_clears_every_threshold_still_fails(tmp_path, reconstruction):
     """The exact construction that PASSED before this check existed."""
     from ml.verify_model import validate_trade_evidence
 
-    ledger = _shifted(reconstruction, 0.0005)
+    ledger = _shifted(reconstruction, _shift_that_clears_the_gate(reconstruction))
     path = tmp_path / "shifted.json"
     path.write_text(json.dumps(ledger))
 
@@ -118,7 +137,7 @@ def test_a_genuine_realized_ledger_is_still_accepted(tmp_path, reconstruction):
     """
     from ml.verify_model import validate_trade_evidence
 
-    ledger = _shifted(reconstruction, 0.0005)
+    ledger = _shifted(reconstruction, _shift_that_clears_the_gate(reconstruction))
     ledger["evidence_kind"] = "realized_paper_trades"
     path = tmp_path / "realized.json"
     path.write_text(json.dumps(ledger))

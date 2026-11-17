@@ -64,13 +64,21 @@ def test_the_shipped_tree_fails_the_strict_gate_on_sharpe():
     """
     result = _strict()
     assert result.returncode != 0, "the strict gate approved a model with Sharpe 0.684"
-    assert "Sharpe=0.6841 < required 1.0" in result.stderr
+    # Read from the registry rather than pinned: the figure changed once already
+    # (a horizon rebuild) and pinning it made a *correct* correction fail a test.
+    entry = json.loads((ROOT / "ml" / "saved_models" / "registry.json").read_text())[
+        "versions"
+    ]["xgb_horizon5_v3"]
+    assert f"Sharpe={entry['sharpe']:.4f} < required 1.0" in result.stderr
 
 
 def test_quarantine_prints_the_corrected_sharpe_not_the_retired_one():
     """The 1.52 must not survive anywhere a reader would see it as current."""
+    entry = json.loads((ROOT / "ml" / "saved_models" / "registry.json").read_text())[
+        "versions"
+    ]["xgb_horizon5_v3"]
     result = _quarantine()
-    assert "sharpe=0.6841" in result.stdout
+    assert f"sharpe={entry['sharpe']:.4f}" in result.stdout
     assert "sharpe=1.52" not in result.stdout
 
 
@@ -78,7 +86,13 @@ def test_the_registry_keeps_the_superseded_figures_for_audit():
     """Deleting the old claim would erase the audit trail."""
     entry = json.loads((ROOT / "ml/saved_models/registry.json").read_text())["versions"]["xgb_horizon5_v3"]
     superseded = entry["superseded_metrics"]
-    assert superseded["sharpe"] == 1.52
+    # `superseded_metrics` holds the figure the LATEST correction replaced, which
+    # after a second correction is the intermediate one, not the original 1.52.
+    # The 1.52 lives in the history the caveat narrates. Asserting 1.52 here would
+    # mean the second correction had never happened.
+    assert superseded["sharpe"] != entry["sharpe"]
+    assert "superseded_by" in superseded
+    assert "1.52" in entry["metrics_caveat"], "the original claim must stay narrated"
     assert superseded["note"].startswith("These figures came from the evaluation")
     assert entry["metrics_correction_reason"]
     assert entry["metrics_corrected_at"]

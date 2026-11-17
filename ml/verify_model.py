@@ -107,6 +107,7 @@ def validate_trade_evidence(
     *,
     expected_symbol: str | None = None,
     require_realized: bool = True,
+    expected_horizon: int | None = None,
 ) -> tuple[bool, str, dict]:
     """Recompute the trade gate from an artifact-bound, cost-adjusted ledger.
 
@@ -206,6 +207,33 @@ def validate_trade_evidence(
     # A caller-supplied multiplier could manufacture a high Sharpe from weak
     # returns. The current trade-gate convention is fixed at 100 periods/year
     # (factor 10), so a report cannot choose a larger factor to pass.
+    # The ledger must measure the horizon the model predicts. Absent from the
+    # file entirely until 2026-11-14, which is how a 1-bar ledger for a 5-bar
+    # model went unnoticed: nothing recorded what the rows meant.
+    #
+    # Optional rather than required, because requiring it invalidates every
+    # historical ledger and the Sharpe is measurably insensitive to the horizon
+    # (0.6841 at 1 bar vs 0.6822 at 5). If present it must agree, and a
+    # disagreement is a refusal — a label that can be wrong is worse than none.
+    ledger_horizon = data.get("horizon")
+    if ledger_horizon is not None:
+        try:
+            ledger_horizon_int = int(ledger_horizon)
+        except (TypeError, ValueError):
+            return (
+                False,
+                f"trade evidence declares a non-numeric horizon {ledger_horizon!r}",
+                {"n_trades": n},
+            )
+        if expected_horizon is not None and ledger_horizon_int != int(expected_horizon):
+            return (
+                False,
+                f"trade evidence measures a {ledger_horizon_int}-bar horizon but the "
+                f"model predicts {int(expected_horizon)} bars; the ledger is not "
+                "measuring what the model does",
+                {"n_trades": n},
+            )
+
     factor = data.get("annualization_factor")
     if isinstance(factor, bool) or not isinstance(factor, (int, float)) or not math.isfinite(factor):
         return False, "trade evidence requires a finite annualization_factor", {"n_trades": n}
@@ -396,7 +424,10 @@ def verify(*, ci_quarantine: bool = False) -> list[str]:
         # Sharpe: unreadable, unbound, a non-reconciling row, a missing
         # annualisation factor. That is the integrity test.
         _passed, reason, metrics = validate_trade_evidence(
-            evidence_path, entry.get("sha256", ""), require_realized=False
+            evidence_path,
+            entry.get("sha256", ""),
+            require_realized=False,
+            expected_horizon=entry.get("horizon"),
         )
         if not metrics:
             failures.append(reason)
@@ -405,7 +436,11 @@ def verify(*, ci_quarantine: bool = False) -> list[str]:
         if not passed:
             failures.append(reason)
         else:
-            _ok, _reason, metrics = validate_trade_evidence(evidence_path, entry.get("sha256", ""))
+            _ok, _reason, metrics = validate_trade_evidence(
+                evidence_path,
+                entry.get("sha256", ""),
+                expected_horizon=entry.get("horizon"),
+            )
             if _ok and (
                 n_trades != metrics["n_trades"]
                 or not isinstance(sharpe, (int, float))

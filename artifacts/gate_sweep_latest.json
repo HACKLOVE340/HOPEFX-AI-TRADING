@@ -1,11 +1,12 @@
 {
-  "generated_at": "2026-11-17T11:09:05.787836+00:00",
-  "git_head": "692bd665f99c182fe68e79eb1846ff0e303fd886",
-  "gates_digest": "97a000a765e3c5fb30635b8146b84f3583509201441ddc584e9192db27f8f256",
+  "generated_at": "2026-11-17T12:23:18.807275+00:00",
+  "git_head": "c7b6e9b57de783544782aca29d2fcea2ed965b76",
+  "gates_digest": "b0f34d4b57c9e49d4cf85df50be34e382f55c43e3f3d4d10784447027cc67024",
   "total": 20,
-  "passed": 17,
+  "passed": 16,
   "failed": [
-    "gate_d_model_accuracy"
+    "gate_d_model_accuracy",
+    "gate_m_ml_edge"
   ],
   "needs_args": [
     "gate_candidate_model",
@@ -58,7 +59,7 @@
       "gate": "gate_d_model_accuracy",
       "status": "failed",
       "exit_code": 1,
-      "output_tail": "Gate D FAILED \u2014 ml.verify_model exited 1\n[verify_model] FAILED:\n  [1] active model 'xgb_horizon5_v3' has sharpe_gate_passed=False (sharpe=0.6841, n_trades=756)\n  [2] active model 'xgb_horizon5_v3' Sharpe=0.6841 < required 1.0\n  [3] trade evidence is a 'reconstructed_from_oos_probabilities', not a record of realised trades. A derivation from the model's own evaluation cannot qualify it for live trading, however well its arithmetic reconciles \u2014 reconciliation proves the ledger is self-consistent, not that anything was executed."
+      "output_tail": "Gate D FAILED \u2014 ml.verify_model exited 1\n[verify_model] FAILED:\n  [1] active model 'xgb_horizon5_v3' has sharpe_gate_passed=False (sharpe=0.6822, n_trades=752)\n  [2] active model 'xgb_horizon5_v3' Sharpe=0.6822 < required 1.0\n  [3] trade evidence is a 'reconstructed_from_oos_probabilities', not a record of realised trades. A derivation from the model's own evaluation cannot qualify it for live trading, however well its arithmetic reconciles \u2014 reconciliation proves the ledger is self-consistent, not that anything was executed."
     },
     {
       "gate": "gate_dependency_audit_report",
@@ -106,7 +107,7 @@
       "gate": "gate_j_circular_imports",
       "status": "passed",
       "exit_code": 0,
-      "output_tail": "Gate J PASSED \u2014 no circular imports detected across 520 modules in core, risk, execution, kill_switch, brokers, ml, brain, strategies, data_layer, auth, api."
+      "output_tail": "Gate J PASSED \u2014 no circular imports detected across 521 modules in core, risk, execution, kill_switch, brokers, ml, brain, strategies, data_layer, auth, api."
     },
     {
       "gate": "gate_k_requirements_consistency",
@@ -122,9 +123,9 @@
     },
     {
       "gate": "gate_m_ml_edge",
-      "status": "passed",
-      "exit_code": 0,
-      "output_tail": "lift=-0.012 | cost=2.5bps | sharpe 2.889 vs 2.720 | mean_ret 0.00528 vs 0.00498 | window_end=2026-10-30 (min_lift=+0.000, min_ml_acc=0.520)\nGate M PASSED \u2014 carried by economics, with 2.5 bps charged per trade. This is a REGRESSION GUARD, not evidence of edge: it trains its own model and loads no served artifact, so it says nothing about the artifact that serves. Promotion is Gate D's decision, and no model currently passes it.\n2026-11-17 11:08:33,183 INFO Loading /home/user/HOPEFX-AI-TRADING/data/XAUUSD_40Y.csv\n2026-11-17 11:08:53,408 INFO Advanced features: 5813 bars \u00d7 100 features (filtered from 6602, horizon=5)\n2026-11-17 11:08:56,858 INFO \n================================================================\n2026-11-17 11:08:56,858 INFO A/B \u2014 ML vs RULE BASELINE  (OOS bars: 756, horizon: 5)\n2026-11-17 11:08:56,858 INFO ================================================================\n2026-11-17 11:08:56,858 INFO   baseline   acc=0.595  sharpe=2.72  (n=756)\n2026-11-17 11:08:56,858 INFO   ml         acc=0.583  sharpe=2.89  (n=756)\n2026-11-17 11:08:56,858 INFO   ml_filter  acc=0.617  sharpe=3.75  (n=577, agree=76%)\n2026-11-17 11:08:56,858 INFO   ML lift    -1.2pp\n2026-11-17 11:08:56,859 INFO   VERDICT: ML UNDERPERFORMS the rule baseline (-1.2pp) \u2014 investigate before trusting Phase 2.\n2026-11-17 11:08:56,859 INFO ================================================================\n2026-11-17 11:08:56,859 INFO Report \u2192 /home/user/HOPEFX-AI-TRADING/ml/saved_models/ab_baseline_report.json"
+      "status": "failed",
+      "exit_code": 1,
+      "output_tail": "ret 0.00528 vs 0.00498 | window_end=2026-10-30 (min_lift=+0.000, min_ml_acc=0.520)\nGate M FAILED \u2014 ML edge regression:\n  \u2022 the ML's predictions are unusable \u2014 prediction health: DEGENERATE \u2014 n=756 up_share=0.970 p05/50/95=0.551/0.551/0.553 distinct=15 \u2014 97.0% of predictions are 'up' (limit 85%); the output does not depend on the input\nSee docs/AB_ML_VS_BASELINE.md and ADR 0058. Investigate features/labels/model before merging.\n2026-11-17 12:22:44,514 INFO Loading /home/user/HOPEFX-AI-TRADING/data/XAUUSD_40Y.csv\n2026-11-17 12:23:06,579 INFO Advanced features: 5813 bars \u00d7 100 features (filtered from 6602, horizon=5)\n2026-11-17 12:23:09,738 INFO \n================================================================\n2026-11-17 12:23:09,738 INFO A/B \u2014 ML vs RULE BASELINE  (OOS bars: 756, horizon: 5)\n2026-11-17 12:23:09,738 INFO ================================================================\n2026-11-17 12:23:09,738 INFO   baseline   acc=0.595  sharpe=2.72  (n=756)\n2026-11-17 12:23:09,738 INFO   ml         acc=0.583  sharpe=2.89  (n=756)\n2026-11-17 12:23:09,738 INFO   ml_filter  acc=0.617  sharpe=3.75  (n=577, agree=76%)\n2026-11-17 12:23:09,738 INFO   ML lift    -1.2pp\n2026-11-17 12:23:09,738 INFO   VERDICT: ML UNDERPERFORMS the rule baseline (-1.2pp) \u2014 investigate before trusting Phase 2.\n2026-11-17 12:23:09,738 INFO ================================================================\n2026-11-17 12:23:09,738 INFO Report \u2192 /home/user/HOPEFX-AI-TRADING/ml/saved_models/ab_baseline_report.json"
     },
     {
       "gate": "gate_package_ownership",

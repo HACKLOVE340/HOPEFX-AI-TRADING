@@ -128,6 +128,27 @@ def _directional_pnl(
 # ─────────────────────────────────────────────────────────────────────────────
 
 
+def _health_block(probabilities: np.ndarray) -> dict[str, Any]:
+    """`ml.prediction_health` for the report, or a stated inability to measure.
+
+    Returns the findings rather than raising: `ab_baseline` is a measurement tool,
+    and "the model could not classify" is a measurement.
+    """
+    try:
+        from ml.prediction_health import check_probabilities
+
+        health = check_probabilities(probabilities)
+        return {
+            "healthy": health.healthy,
+            "up_share": round(health.up_share, 4),
+            "distinct": health.distinct,
+            "findings": health.findings,
+            "summary": health.summary(),
+        }
+    except Exception as exc:
+        return {"healthy": None, "findings": [f"check did not run: {exc}"]}
+
+
 def run_ab(
     df: pd.DataFrame,
     horizon: int = 5,
@@ -238,6 +259,10 @@ def run_ab(
             "agreement_rate": round(n_agree / max(len(base_pred), 1), 4),
         },
         "cost_bps_per_trade": cost_bps,
+        # The fitted object's health, not its score. `ml` above reports accuracy
+        # and Sharpe, both of which are computed correctly from a degenerate
+        # prediction vector — so they cannot detect one. This can.
+        "prediction_health": _health_block(ml_proba),
         "ml_accuracy_lift": round(lift, 4),
         "ml_beats_baseline": bool(ml_acc > base_acc),
         "verdict": _verdict(base_acc, ml_acc, lift),
