@@ -184,8 +184,8 @@ original_16 = "3.13"
 layer = "C"
 title = "Computer Vision"
 status = "PARTIALLY_IMPLEMENTED"
-evidence = ["ai/vision/contract.py", "ai/vision/stats.py", "ai/vision/providers.py", "tests/unit/test_vision_contract.py"]
-gap = "Contract, image statistics, chart-screenshot sanity checks, dHash duplicate detection and a gateway-routed description provider exist. Object detection, content classification and OCR need a trained vision model or OCR engine; none is installed and the providers refuse rather than invent. Model description needs a vision-capable gateway route (none verified configured)."
+evidence = ["ai/vision/contract.py", "ai/vision/stats.py", "ai/vision/providers.py", "ai/perception/contract.py", "ai/perception/providers.py", "ai/perception/weights.py", "tests/unit/test_vision_contract.py", "tests/unit/test_perception_providers.py", "docs/audit/evidence/perception-providers-2026-11-09.json"]
+gap = "Two distinct paths exist: ai/vision provides the typed gateway-description path (a configured sighted gateway route is still unverified); ai/perception adds optional CPU OCR, YOLOX object detection, MediaPipe hand/face landmarks and TF-IDF toxicity, registered at app startup only when packages and pinned/bundled weights are available. The 2026-11-09 evidence is limited: OCR 73% exact / 100% character recall on 30 synthetic strings, not real charts; YOLOX was checked on two public sample photos and ten noise frames, no mAP; hand/face accuracy is UNMEASURED (blank frames only); toxicity uses third-party tweet text with licence/use review still required and hate F1 is weak. Missing providers/weights refuse and are logged. No general scene understanding or verified production workflow is established."
 original_16 = "3.8"
 
 [domain-22]
@@ -264,8 +264,8 @@ original_16 = "3.5"
 layer = "D"
 title = "Agentic AI"
 status = "PARTIALLY_IMPLEMENTED"
-evidence = ["ai/agent/loop.py", "ai/agent/runtime.py", "ai/tools/bus.py", "ai/agent/registry.py", "ai/jobs/durable.py", "ai/agent/credentials.py"]
-gap = "Durable multi-step tasks (ai/jobs/durable.py: SQLite checkpoints, per-step idempotency keys, transient/permanent retry, duration/cost budgets escalating to a human, cancellation, dependency order, history) exist with no production caller. Agent registry is consulted (process-wide get_agent_registry; run_loop(agent_id=...) resolves the agent before planning, authorizes every tool and bounds tool calls/time by the stricter of spec and caller; chat handoff uses the shared registry) but no agent is registered yet (owner, budget unit and model route undeclared), so no production caller passes agent_id. Signed short-lived agent credentials, subset delegation (depth-limited, revocation cascades) and verified-outcome reputation exist in ai/agent/credentials.py (HMAC, key required, in-memory revocation list) but nothing presents a credential yet."
+evidence = ["ai/agent/loop.py", "ai/agent/runtime.py", "ai/tools/bus.py", "ai/agent/registry.py", "ai/agent/specs/chat.py", "ai/agent/credentials.py", "ai/jobs/durable.py", "app.py", "ai/assistant/agentic.py", "tests/unit/test_agent_registry.py"]
+gap = "Durable multi-step tasks (ai/jobs/durable.py: SQLite checkpoints, per-step idempotency keys, transient/permanent retry, duration/cost budgets escalating to a human, cancellation, dependency order, history) exist but have no production caller. The process-wide AgentRegistry is consulted by run_loop(agent_id=...); one governed chat AgentSpec (hopefx.assistant.chat) is registered and approved at app startup and lazily from the chat path, with READ_ONLY tools, and the live chat loop passes its agent_id. No specialist/domain-agent roster is registered. The separate multi-step chat handoff remains behind CHAT_ORCHESTRATOR_ENABLED (default off), and the domain-32 register says no live route declares steps. Signed short-lived agent credentials, subset delegation and verified-outcome reputation exist, but no production caller presents credentials; revocation state is in memory. DurableTaskRunner still has no production worker/admin caller."
 original_16 = "3.3"
 
 [domain-32]
