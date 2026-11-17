@@ -158,6 +158,60 @@ luckiest stretch of a series whose mean is 54%, not a property of the system.
 This is exactly the failure mode the brief warned about — "do not promote because
 one metric improves" — and the holdout metric was the one improving.
 
+## 4a. Regime labelling — the hypothesis the spread suggested, tested and failed
+
+The fold spread suggested a specific, testable hypothesis: the good folds share a
+market character the others lack, which would turn "no edge" into "edge in an
+identifiable state". `scripts/regime_analysis.py` tests it.
+
+Every label is **prior-only** — rolling statistics computed so the label at bar `t`
+never sees bar `t`. That is enforced by a test that perturbs bar `t` and asserts
+the label does not move, and by mutants: removing the lag from the volatility or
+compression features fails the suite.
+
+| fold | selective acc | volatility | trend | compression |
+|---|---|---|---|---|
+| 1 | 0.613 | high | high | mid |
+| 2 | 0.398 | high | mid | mid |
+| 3 | 0.473 | mid | low | mid |
+| 4 | 0.505 | low | mid | mid |
+| 5 | 0.548 | low | high | low |
+| 6 | 0.613 | mid | mid | mid |
+| 7 | 0.473 | mid | high | high |
+| 8 | 0.723 | high | high | mid |
+
+| dimension | comparison | gap | permutation p | verdict |
+|---|---|---|---|---|
+| volatility | high 0.578 (n=3) vs mid 0.520 (n=3) | +0.058 | 0.70 | **no separation** |
+| trend | high 0.590 (n=4) vs mid 0.505 (n=3) | +0.084 | 0.40 | **no separation** |
+| compression | one group reaches n≥2 | — | — | **unproven, no comparison possible** |
+
+**None separates.** Fold 1 and fold 2 sit in the same volatility bucket and score
+0.613 and 0.398 — a 21-point gap inside one regime. That is a cleaner refutation
+than any p-value.
+
+Two things worth recording, because both nearly became false positives:
+
+**A power ceiling.** With 8 folds the exact permutation test has C(8,4) = 70 splits,
+so the smallest p-value this design can produce is 0.014 — and for the 3-vs-3
+comparison it is 0.05. Against a Bonferroni bar of 0.0167 for three tested
+dimensions, *this study cannot demonstrate a regime effect whatever the data say*.
+That is a fact about the design. The honest remedy is more folds, not a looser
+threshold.
+
+**An effect that was an artefact of one bar.** An earlier revision carried a
+redundant `.shift(1)` on the trend-efficiency feature and reported a gap of
+**0.131**, clearing the 0.10 effect-size bar. Removing that shift changed no
+leakage property — both versions were prior-only — but it moved fold 7 between
+groups and the gap fell to **0.084**. The "effect" was a one-bar window offset. The
+permutation test refused it either way (p = 0.14), which is exactly why the test
+sits inside the script rather than being applied afterwards by whoever likes the
+answer.
+
+**Conclusion: the fold spread is not explained by volatility, trend or
+compression.** Either it is luck, or it is a regime these three labels do not
+capture. Both readings forbid sizing the selective engine.
+
 ## 5. Why this matters more than any single number
 
 Three independent things in this pass looked like success and were not:
@@ -186,15 +240,24 @@ Each was caught by running something, not by reading something.
 | Provenance and evidence gates | **FAIL** — Gate D; evidence is still a reconstruction |
 
 **Recommendation: NO-GO.** Not because the models are bad, but because the only
-evidence of edge is a holdout that walk-forward contradicts. The honest next step
-is not a bigger network — it is to ask why folds 4, 5, 8 carry all the edge, which
-is a regime question and needs regime labelling, not more capacity.
+evidence of edge is a holdout that walk-forward contradicts. The regime question
+that the spread suggested has now been asked and answered negatively — the good
+folds are not distinguished by volatility, trend or compression — so the remaining
+explanation is luck, or a regime these labels do not capture. Neither justifies
+more capacity or a larger position.
 
 ## 7. Reproducing this
 
 ```bash
 # data audit (fails 2 blocking checks on the committed CSV)
 python3 scripts/audit_market_dataset.py --csv data/XAUUSD_40Y.csv
+
+# freeze the cleaned dataset (committed: data/frozen/, sha256 c102c2e1852b, 6571 rows)
+python3 scripts/freeze_market_dataset.py --csv data/XAUUSD_40Y.csv
+python3 scripts/freeze_market_dataset.py --csv data/XAUUSD_40Y.csv --check
+
+# regime analysis: does volatility/trend/compression explain the fold spread?
+python3 scripts/regime_analysis.py
 
 # install the architectures compared (catboost was absent and is required)
 pip install --break-system-packages catboost

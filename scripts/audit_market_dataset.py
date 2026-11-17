@@ -6,15 +6,26 @@
 
 Why this is a script and not a paragraph
 ---------------------------------------
-The registry's `metrics_caveat` says 37% of a window's bars are "synthetic flat
-bars priced at the month's mean close". Auditing `data/XAUUSD_40Y.csv` in this
-repository found 812 flat bars (12.3%) and **0 of them** equal their own month's
-mean close to any decimal place. The claim is specific, checkable, and false.
+The registry's `metrics_caveat` says a window's bars are "synthetic flat bars
+priced at the month's mean close". An earlier version of this file called that
+claim false, having measured 0 of 812 flat bars in `data/XAUUSD_40Y.csv` matching
+their month mean *exactly*. That was wrong twice, and the correction is worth
+keeping in view because it is the same class of error the audit exists to catch:
 
-A wrong diagnosis is worse than none: it sent three passes of investigation toward
-"leakage in the source data" when the actual defects were impossible OHLC values
-and a small number of genuinely non-trading bars. So the checks live in code that
-runs, with numbers attached, rather than in prose that gets copied forward.
+* the caveat is about `data/XAUUSD_50Y.csv` — the file the trainer prefers — and
+  40Y was measured instead;
+* `detect_synthetic_bars` compares at `SYNTHETIC_MEAN_TOLERANCE` (0.2%), so
+  exact equality tested a strictly harder claim than the one being made.
+
+Measured correctly, the caveat is supported and the file is worse than it says:
+50Y is 51.5% flat bars overall, and 22.9% of all its bars in the 2016+ window sit
+within 0.2% of their month mean. The tolerance is therefore IMPORTED below, not
+re-typed, so this audit and the training gate cannot drift apart.
+
+The real defects found here are different ones: impossible OHLC geometry in both
+files, and weekend bars in the 40Y file. A wrong diagnosis is worse than none, so
+the checks live in code that runs, with numbers attached, rather than in prose
+that gets copied forward.
 
 What this reports, and why each item matters
 --------------------------------------------

@@ -2493,6 +2493,23 @@ def _p_gates_are_green_locally() -> tuple[str, str]:
     )
 
 
+def _p_frozen_dataset() -> tuple[str, str]:
+    """The committed frozen dataset must still reproduce from its source."""
+    try:
+        from scripts.freeze_market_dataset import verify
+    except Exception as exc:  # pragma: no cover - import wiring
+        return UNVERIFIED, f"cannot import the freeze script: {type(exc).__name__}: {exc}"
+
+    src = ROOT / "data" / "XAUUSD_40Y.csv"
+    if not src.exists():
+        return UNVERIFIED, f"source absent: {src}"
+    try:
+        ok, message = verify(src)
+    except Exception as exc:
+        return UNVERIFIED, f"verify raised {type(exc).__name__}: {exc}"
+    return (FIXED, message) if ok else (OPEN, message)
+
+
 def _p_csv_audit() -> tuple[str, str]:
     """Run the dataset audit in-process and report which checks fail.
 
@@ -4862,6 +4879,73 @@ FINDINGS: list[Finding] = [
         "measured on fully valid bars.",
         "python3 scripts/audit_market_dataset.py --csv data/XAUUSD_40Y.csv",
         lambda: _p_csv_audit(),
+        [S_VBC],
+    ),
+    Finding(
+        "REGIME-DOES-NOT-EXPLAIN-THE-WALK-FORWARD-SPREAD",
+        "Volatility, trend and compression each fail to separate the folds that had edge",
+        "OPEN",
+        "ML",
+        "2026-11-14 — `scripts/regime_analysis.py` on the frozen dataset, 8 purged folds",
+        "Eight walk-forward folds gave selective accuracy 0.398 / 0.473 / 0.473 / 0.505 / "
+        "0.548 / 0.613 / 0.613 / 0.723 — mean 0.543 ± 0.103. The mean is not the finding; the "
+        "SPREAD is. The hypothesis tested here was that the good folds share a market character "
+        "the others lack, which would convert \"no edge\" into \"edge in an identifiable state\". "
+        "All three candidate regimes were labelled from information strictly prior to the bar "
+        "labelled (rolling statistics shifted so the label at t never sees bar t; proven by a "
+        "test that perturbs bar t and asserts the label does not move).\n\n"
+        "**None separates.** Volatility: high 0.578 (n=3) vs mid 0.520 (n=3), gap +0.058, "
+        "p = 0.70. Trend efficiency: high 0.590 (n=4) vs mid 0.505 (n=3), gap +0.084, p = 0.40. "
+        "Range compression: only one group reaches n>=2, so no comparison is possible at all. "
+        "Every dimension also fails a power check: with 8 folds the smallest p-value the design "
+        "can produce is 0.0286 against a Bonferroni bar of 0.0167, so this study CANNOT reach "
+        "significance whatever the data say.\n\n"
+        "One intermediate result is worth recording because it nearly became a false positive. "
+        "An earlier revision of the regime features carried a redundant one-bar offset on trend "
+        "efficiency and produced a trend gap of 0.131 that cleared the effect-size bar. Removing "
+        "the offset — which changed no leakage property at all, both versions were prior-only — "
+        "moved fold 7 into the high group and the gap fell to 0.084. **The \"effect\" was an "
+        "artefact of a one-bar window shift.** A permutation test would have reported p = 0.14 "
+        "and refused it even before that, which is why the test is part of the script and not an "
+        "afterthought.\n\n"
+        "Conclusion: the fold spread is NOT explained by volatility, trend or compression. It is "
+        "either luck, or a regime these three labels do not capture. Both readings forbid sizing "
+        "the selective engine, and neither justifies more model capacity.",
+        "A powered design: at least 20 walk-forward folds before any regime claim is made. The "
+        "current 8-fold geometry cannot distinguish a real regime effect from chance at "
+        "corrected alpha, so more folds are needed rather than a different threshold.",
+        "python3 scripts/regime_analysis.py",
+        lambda: _p_tests_exist(("tests/unit/test_regime_labels_use_only_prior_information.py",)),
+        [S_VBC],
+    ),
+    Finding(
+        "TRAINING-DATA-WAS-NEVER-FROZEN",
+        "Experiments were measured against a training set that could change under them",
+        "FIXED",
+        "DATA",
+        "2026-11-14 — `scripts/freeze_market_dataset.py`, owner decision on this pass",
+        "Every accuracy figure in this repository was measured against `data/XAUUSD_40Y.csv` "
+        "read directly, which carries 463 impossible OHLC bars and 31 weekend bars. Repairing "
+        "that in place would change the training set between runs and make every result "
+        "unfalsifiable — you could no longer tell whether a number moved because of the model or "
+        "because the bars moved.\n\n"
+        "`scripts/freeze_market_dataset.py` now produces `data/frozen/XAUUSD_40Y_frozen.csv` "
+        "(sha256 `c102c2e1852b...`, 6,571 rows) with a manifest recording every step and its row "
+        "count: 31 weekend bars removed; 441 bars with impossible OHLC repaired by widening the "
+        "high/low envelope; 813 flat bars retained. The freeze is byte-reproducible (two runs "
+        "produce the same digest) and `--check` re-derives the frame and compares digests, so the "
+        "committed artifact can be proven to still match its stated provenance.\n\n"
+        "Two deliberate choices. **Widening, not dropping**: removing 441 bars would delete them "
+        "non-randomly and bias the window toward whichever bars happened to look plausible. "
+        "**open and close are never altered**, because they build the direction target — a test "
+        "asserts they are untouched, and a mutation that changed close failed it. One honest side "
+        "effect is documented rather than hidden: the 2009-11-23 source bar has open == close == "
+        "low with an impossible high below them, so widening collapses it to flat and the frozen "
+        "file has 813 flat bars against the source's 812.",
+        "All future training and evaluation must read the frozen artifact, never the raw CSV. "
+        "Re-freezing requires a new manifest and a re-run of every reported figure.",
+        "python3 scripts/freeze_market_dataset.py --csv data/XAUUSD_40Y.csv --check",
+        lambda: _p_frozen_dataset(),
         [S_VBC],
     ),
     Finding(
