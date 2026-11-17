@@ -2493,6 +2493,33 @@ def _p_gates_are_green_locally() -> tuple[str, str]:
     )
 
 
+def _p_tests_pass(paths: tuple[str, ...]) -> tuple[str, str]:
+    """Run the named test files and report what they measured.
+
+    Not a marker file and not a code grep: the finding says these tests pass, so
+    the probe runs them. A correction that asserts its own proof without executing
+    it is the failure this register exists to record.
+    """
+    import subprocess as _sp
+
+    present = [p for p in paths if (ROOT / p).exists()]
+    if len(present) != len(paths):
+        missing = [p for p in paths if p not in present]
+        return UNVERIFIED, f"test file(s) missing: {', '.join(missing)}"
+    done = _sp.run(
+        [sys.executable, "-m", "pytest", *present, "-q", "--timeout=300", "-p", "no:randomly"],
+        cwd=ROOT,
+        capture_output=True,
+        text=True,
+        timeout=1800,
+    )
+    tail = (done.stdout or "").strip().splitlines()
+    summary = tail[-1] if tail else "(no output)"
+    if done.returncode == 0:
+        return FIXED, f"the tests pass as recorded: {summary}"
+    return OPEN, f"the tests do not pass: {summary}"
+
+
 def _p_github_actions_runs() -> tuple[str, str]:
     """Is any workflow job ever assigned a runner?
 
@@ -4495,6 +4522,120 @@ FINDINGS: list[Finding] = [
         "python scripts/correction_register.py --id SERVED-ARTIFACT-UNSHIPPED",
         _p_served_artifact_ships,
         [S_VBC, S_DEAD],
+    ),
+    Finding(
+        "RECONSTRUCTION-PASSED-THE-GATE",
+        "A ledger reconstructed from the model's own probabilities passed the realised-trade gate at Sharpe 1.046",
+        "FIXED",
+        "ML",
+        "2026-11-14 — found by mutating the committed ledger, not by reading the gate",
+        "`ml/saved_models/trade_evidence.json` declares `evidence_kind: "
+        "reconstructed_from_oos_probabilities` and its own note says no order was placed. Adding "
+        "0.0005 to every return took its Sharpe from 0.684 to 1.046 and `validate_trade_evidence` "
+        "returned **PASSED**. Every predicate that should have caught it passed for a real reason: "
+        "`net = raw - cost` still reconciled exactly, because shifting a constant preserves it. So "
+        "the gate was asking whether a ledger is SELF-CONSISTENT, which a fabrication is, rather "
+        "than whether anything was EXECUTED, which only the ledger's declaration of its own kind "
+        "can say — and `evidence_kind` was read by nothing in `ml/verify_model.py`. The "
+        "consequence is the exact one the gate exists to prevent: a model could have been promoted "
+        "to live on evidence that proves nothing about execution. Fixed by an allowlist "
+        "(`REALIZED_EVIDENCE_KINDS`) that defaults to refusing an UNLABELLED ledger, since absence "
+        "of a label is what a hand-written ledger looks like. `require_realized=False` is the "
+        "integrity-only path, used by the quarantine check and by "
+        "`record_verified_trade_evidence`, so a derivation can still LOWER a claim. Proven both "
+        "ways: the shifting construction that passed now fails, and a genuinely realised ledger "
+        "still passes — a blanket refusal would have looked just as fixed and been useless.",
+        "Hold the allowlist: any new evidence kind must be added deliberately, and a ledger with no "
+        "kind must keep being refused.",
+        "python -m pytest tests/unit/test_reconstructed_evidence_cannot_satisfy_the_realized_gate.py",
+        lambda: _p_tests_pass(
+            ("tests/unit/test_reconstructed_evidence_cannot_satisfy_the_realized_gate.py",)
+        ),
+        [S_VBC],
+    ),
+    Finding(
+        "NO-WRITER-FOR-REALISED-EVIDENCE",
+        "After the kind check, no code path produced realised-trade evidence at all",
+        "FIXED",
+        "ML",
+        "2026-11-14 — consequence of RECONSTRUCTION-PASSED-THE-GATE, noticed immediately after",
+        "Closing the hole above made the promotion gate UNSATISFIABLE BY CONSTRUCTION: the only "
+        "ledger in the tree is a reconstruction, and nothing anywhere wrote a realised one. That is "
+        "honest and still useless — a gate no evidence can satisfy is indistinguishable from one "
+        "that is broken, and the next person to hit it would weaken it. "
+        "`scripts/record_paper_trade_evidence.py` turns `PaperTradingBroker._closed_trades` into a "
+        "ledger: it COPIES the broker's `realized_pnl` and fills and divides, and never derives a "
+        "return from a probability, which is the whole difference between it and the "
+        "reconstruction. It refuses to write an empty or thin ledger rather than shipping a file "
+        "that could later be mistaken for evidence, and it reports a losing paper run as losing "
+        "rather than tuning until it passes. It binds the artifact paper inference actually uses "
+        "(`serving_state()['paper']`, not `active_version()`, which is None because nothing "
+        "promotes) and carries the registry's own paper-only label into the file. Measured on real "
+        "invocation, as every other script in this audit had to be: it initially crashed on a "
+        "missing snapshot and silently exited 0 through a shell pipe, both now covered.",
+        "One real paper run long enough to clear `--min-trades`, with the resulting ledger kept.",
+        "python -m pytest tests/unit/test_paper_evidence_recorder_writes_real_evidence.py",
+        lambda: _p_tests_pass(("tests/unit/test_paper_evidence_recorder_writes_real_evidence.py",)),
+        [S_VBC],
+    ),
+    Finding(
+        "DRIFT-UNMEASURED-TRADED-LIVE",
+        "An unmeasured drift state was treated identically to a healthy one, including for live orders",
+        "FIXED",
+        "RISK",
+        "2026-11-14 — owner decision OD-04",
+        "`_drift_refusal` refused only `drift_detected` and allowed every other state by falling off "
+        "the end of the function, so `warming_up`, `reference_insufficient`, `not_monitored`, "
+        "`unmeasured`, a missing source, a raising source, an unreadable report and any status "
+        "string added later were all indistinguishable from verified health at the point of order. "
+        "That was defensible while there was no live path: the only cost of trading an unmeasured "
+        "model was paper P&L. It stopped being defensible the moment an order could reach a "
+        "real-money venue. OD-04: detected drift blocks paper and live; an unmeasured state refuses "
+        "LIVE and allows PAPER with an explicit warning. Enumerating the SAFE cases and defaulting "
+        "to refuse-on-live inverts the old logic, so a fifth state cannot silently become healthy. "
+        "Whether a process routes live is decided by the destination (`FEATURE_LIVE_TRADING`, "
+        "`BROKER_TYPE`, `OANDA_ENVIRONMENT`, `OANDA_PRACTICE`, `TRADING_MODE`) and fails closed: if "
+        "it cannot be determined, it is treated as live. Proven through `PreTradeGate.check`, the "
+        "gate `TradeExecutor` and `brain` actually construct, not only through `validate_trade` — a "
+        "policy that is correct but never reached is inert, which this audit has now found four "
+        "times.",
+        "A live process refusing an order on a real unmeasured model in production, which needs a "
+        "live account to observe honestly.",
+        "python -m pytest tests/unit/test_unmeasured_drift_refuses_the_real_order_route.py "
+        "tests/unit/test_unmeasured_drift_is_blocked_for_live_and_allowed_for_paper.py",
+        lambda: _p_tests_pass(
+            (
+                "tests/unit/test_unmeasured_drift_is_blocked_for_live_and_allowed_for_paper.py",
+                "tests/unit/test_unmeasured_drift_refuses_the_real_order_route.py",
+            )
+        ),
+        [S_VBC],
+    ),
+    Finding(
+        "GATE-M-OVERSTATED-ITS-OWN-VERDICT",
+        "Gate M passed while printing that the ML underperforms, and claimed a superiority its own numbers contradict",
+        "FIXED",
+        "ML",
+        "2026-11-14 — read the pass message against the log line directly above it",
+        "Gate M's pass branch printed 'the ML beats the rule baseline' on a run whose log said 'ML "
+        "UNDERPERFORMS the rule baseline (-1.2pp)'. The pass was carried by ADR 0058's economics "
+        "clause, which is a legitimate documented standard, but the message asserted directional "
+        "superiority that was false on the very run printing it. Two further facts had to be "
+        "established before the number could be described honestly, and both were: `ml/ab_baseline."
+        "py` trains its own `XGBClassifier` and loads NO served artifact, and it charges NO "
+        "transaction costs. So its Sharpe 3.03 and the cost-adjusted ledger Sharpe 0.6841 are not "
+        "two estimates of one quantity — they are a costless measurement of a different model. "
+        "Message and header now say REGRESSION GUARD and name the incomparability; "
+        "`docs/audit/MODEL_METRICS_RECONCILIATION.md` states what each of the four numbers "
+        "measures. Known limitation recorded rather than papered over: `AB_MIN_LIFT` defaults to "
+        "0.0 and the economics clause covers the losing case, which makes the accuracy clause "
+        "vacuous — no threshold separates a real accuracy edge from noise. Making Gate M "
+        "cost-aware is owner decision OD-05, because it could flip a green gate red.",
+        "An owner decision on OD-05 (charge a cost inside `ab_baseline`), and a non-zero "
+        "`AB_MIN_LIFT` that is not covered by the economics fallback.",
+        "python -m pytest tests/unit/test_the_models_four_numbers_stay_reconcilable.py",
+        lambda: _p_tests_pass(("tests/unit/test_the_models_four_numbers_stay_reconcilable.py",)),
+        [S_VBC],
     ),
     Finding(
         "CI-GATES-NEVER-RAN",
