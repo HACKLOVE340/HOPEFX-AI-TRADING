@@ -79,6 +79,43 @@ _MIN_POSITION_PCT = float(os.getenv("RISK_MIN_POSITION_PCT", "0.001"))
 _THRESHOLD_LISTENERS: list[Any] = []
 
 
+#: Late-bound hooks for the drift gate, filled by whoever owns the drift source.
+#:
+#: `risk` may not import `ml` (package_register.toml records `risk`'s imports, and
+#: `ml` is not among them — the dependency runs the other way: `ml` may import
+#: `risk`). A risk manager that reached into the drift package would invert that.
+#:
+#: So the source is registered into here instead. This is not a subscription that
+#: can be forgotten: an unregistered hook is READ at decision time and reported by
+#: name, and `core.startup_factories` registers it on every cold start beside the
+#: other ML wiring. If that wiring ever stops running, the log says the drift
+#: state is unmeasured rather than pretending the model is fine.
+_DRIFT_HOOKS: "dict[str, Any]" = {}
+
+
+def register_drift_hooks(
+    *,
+    detector_source: Any = None,
+    serves_symbol: Any = None,
+) -> None:
+    """Register the drift source the risk manager reads at decision time.
+
+    ``detector_source`` returns the drift detector (or None). ``serves_symbol``
+    answers whether a monitored model trades a given instrument, and exists
+    because a drift verdict keyed on `xgb_horizon5_v3` must not be attributed to
+    an unrelated pair.
+    """
+    if detector_source is not None:
+        _DRIFT_HOOKS["detector"] = detector_source
+    if serves_symbol is not None:
+        _DRIFT_HOOKS["serves_symbol"] = serves_symbol
+
+
+def clear_drift_hooks() -> None:
+    """Remove the hooks. For tests and for an explicit teardown."""
+    _DRIFT_HOOKS.clear()
+
+
 def add_threshold_listener(listener: Any) -> None:
     """Register `listener(event: dict)`. Idempotent per callable."""
     if listener not in _THRESHOLD_LISTENERS:
@@ -2842,17 +2879,30 @@ class RiskManager:
         A **read at decision time**, like the kill switch: no callback to
         register, so no subscription that can be forgotten.
         """
+        source = _DRIFT_HOOKS.get("detector")
+        if source is None:
+            logger.warning(
+                "RiskManager: no drift source is registered for %s; trading on an "
+                "UNMEASURED drift state. This is a missing measurement, not a "
+                "detected problem. `core.startup_factories` registers the source.",
+                symbol,
+            )
+            return None
         try:
-            from ml.drift_detector import get_drift_detector
-
-            detector = get_drift_detector()
+            detector = source()
         except Exception as exc:
             logger.warning(
-                "RiskManager: drift detector unavailable for %s (%s); trading on an "
-                "UNMEASURED drift state. This is a missing measurement, not a "
-                "detected problem.",
+                "RiskManager: the drift source raised for %s (%s); trading on an "
+                "UNMEASURED drift state.",
                 symbol,
                 exc,
+            )
+            return None
+        if detector is None:
+            logger.warning(
+                "RiskManager: the drift source produced no detector for %s; trading "
+                "on an UNMEASURED drift state.",
+                symbol,
             )
             return None
 
@@ -2903,17 +2953,11 @@ class RiskManager:
         tied to this order, and guessing would refuse trades for a model that has
         nothing to do with them.
         """
-        try:
-            from ml.model_registry import _canonical_symbol, _entry_symbols, get_registry
-
-            entry = get_registry().entry_for_model(model)
-        except Exception:
-            return False
-        if not entry:
+        serves = _DRIFT_HOOKS.get("serves_symbol")
+        if serves is None:
             return False
         try:
-            wanted = _canonical_symbol(symbol)
-            return bool(wanted) and wanted in _entry_symbols(entry)
+            return bool(serves(model, symbol))
         except Exception:
             return False
 

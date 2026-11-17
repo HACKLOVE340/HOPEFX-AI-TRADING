@@ -22,6 +22,12 @@ import pytest
 
 pytestmark = pytest.mark.unit
 
+# Imported at module scope, not inside a fixture: `ml` is what installs the
+# artifact-integrity verifier into `research.pipeline.models_deep`, and a
+# module-scoped fixture here loads a checkpoint before any function-scoped
+# fixture would run. Bottom-of-file imports cannot express that ordering.
+import ml  # noqa: E402,F401  installs the verifier
+
 
 @pytest.fixture(autouse=True)
 def _integrity_verifier_installed():
@@ -32,7 +38,6 @@ def _integrity_verifier_installed():
     `from research.pipeline.models_deep import DeepPredictor` in a fresh process
     cannot load anything until `ml` has been imported.
     """
-    import ml  # noqa: F401  installs the verifier into research.pipeline.models_deep
     from research.pipeline import models_deep
 
     assert models_deep._integrity_verifier() is not None

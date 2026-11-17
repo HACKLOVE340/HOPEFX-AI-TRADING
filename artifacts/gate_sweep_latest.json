@@ -1,6 +1,6 @@
 {
-  "generated_at": "2026-11-17T04:33:40.206507+00:00",
-  "git_head": "7d452648fe82f84c735329ab56fc146ab4572b15",
+  "generated_at": "2026-11-17T05:04:55.187247+00:00",
+  "git_head": "cfc235bdc29554939b6d2aa2c28c2c32d1d5f9c4",
   "gates_digest": "c731400667672f6aa027dacdd764a9a05527aeff1384240cf7a2bfdf6d456bf3",
   "total": 20,
   "passed": 17,
@@ -52,7 +52,7 @@
       "gate": "gate_chroma_embedded_only",
       "status": "passed",
       "exit_code": 0,
-      "output_tail": "gate_chroma_embedded_only: PASS \u2014 embedded client only (3557 files scanned)"
+      "output_tail": "gate_chroma_embedded_only: PASS \u2014 embedded client only (3563 files scanned)"
     },
     {
       "gate": "gate_d_model_accuracy",
@@ -124,7 +124,7 @@
       "gate": "gate_m_ml_edge",
       "status": "passed",
       "exit_code": 0,
-      "output_tail": "Gate M \u2014 running A/B: csv=data/XAUUSD_40Y.csv horizon=5 oos_years=3\nGate M \u2014 baseline_acc=0.595 ml_acc=0.583 lift=-0.012 | sharpe 3.026 vs 2.857 | mean_ret 0.00553 vs 0.00523 | window_end=2026-10-30 (min_lift=+0.000, min_ml_acc=0.520)\nGate M PASSED \u2014 carried by economics: the ML beats the rule baseline on the leakage-safe OOS split.\n2026-11-17 04:33:09,506 INFO Loading /home/user/HOPEFX-AI-TRADING/data/XAUUSD_40Y.csv\n2026-11-17 04:33:28,906 INFO Advanced features: 5813 bars \u00d7 100 features (filtered from 6602, horizon=5)\n2026-11-17 04:33:31,895 INFO \n================================================================\n2026-11-17 04:33:31,895 INFO A/B \u2014 ML vs RULE BASELINE  (OOS bars: 756, horizon: 5)\n2026-11-17 04:33:31,896 INFO ================================================================\n2026-11-17 04:33:31,896 INFO   baseline   acc=0.595  sharpe=2.86  (n=756)\n2026-11-17 04:33:31,896 INFO   ml         acc=0.583  sharpe=3.03  (n=756)\n2026-11-17 04:33:31,896 INFO   ml_filter  acc=0.617  sharpe=3.89  (n=577, agree=76%)\n2026-11-17 04:33:31,896 INFO   ML lift    -1.2pp\n2026-11-17 04:33:31,896 INFO   VERDICT: ML UNDERPERFORMS the rule baseline (-1.2pp) \u2014 investigate before trusting Phase 2.\n2026-11-17 04:33:31,896 INFO ================================================================\n2026-11-17 04:33:31,896 INFO Report \u2192 /home/user/HOPEFX-AI-TRADING/ml/saved_models/ab_baseline_report.json"
+      "output_tail": "Gate M \u2014 running A/B: csv=data/XAUUSD_40Y.csv horizon=5 oos_years=3\nGate M \u2014 baseline_acc=0.595 ml_acc=0.583 lift=-0.012 | sharpe 3.026 vs 2.857 | mean_ret 0.00553 vs 0.00523 | window_end=2026-10-30 (min_lift=+0.000, min_ml_acc=0.520)\nGate M PASSED \u2014 carried by economics: the ML beats the rule baseline on the leakage-safe OOS split.\n2026-11-17 05:04:24,243 INFO Loading /home/user/HOPEFX-AI-TRADING/data/XAUUSD_40Y.csv\n2026-11-17 05:04:43,428 INFO Advanced features: 5813 bars \u00d7 100 features (filtered from 6602, horizon=5)\n2026-11-17 05:04:46,414 INFO \n================================================================\n2026-11-17 05:04:46,415 INFO A/B \u2014 ML vs RULE BASELINE  (OOS bars: 756, horizon: 5)\n2026-11-17 05:04:46,415 INFO ================================================================\n2026-11-17 05:04:46,415 INFO   baseline   acc=0.595  sharpe=2.86  (n=756)\n2026-11-17 05:04:46,415 INFO   ml         acc=0.583  sharpe=3.03  (n=756)\n2026-11-17 05:04:46,415 INFO   ml_filter  acc=0.617  sharpe=3.89  (n=577, agree=76%)\n2026-11-17 05:04:46,415 INFO   ML lift    -1.2pp\n2026-11-17 05:04:46,415 INFO   VERDICT: ML UNDERPERFORMS the rule baseline (-1.2pp) \u2014 investigate before trusting Phase 2.\n2026-11-17 05:04:46,415 INFO ================================================================\n2026-11-17 05:04:46,415 INFO Report \u2192 /home/user/HOPEFX-AI-TRADING/ml/saved_models/ab_baseline_report.json"
     },
     {
       "gate": "gate_package_ownership",

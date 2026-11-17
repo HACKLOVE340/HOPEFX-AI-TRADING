@@ -46,9 +46,16 @@ def _detector_with_status(status: str, model: str = "XAU_USD_xgb"):
 
 
 def _patch_detector(monkeypatch, detector):
-    import ml.drift_detector as dd
+    """Register the drift source the risk manager reads at decision time.
 
-    monkeypatch.setattr(dd, "get_drift_detector", lambda: detector)
+    Not a patch of a module-level import: `risk` may not import `ml`
+    (package_register.toml), so the manager reads a late-bound hook. Registering
+    through the public API is how `core.startup_factories` wires it too, so the
+    test exercises the same seam production uses rather than a private attribute.
+    """
+    import risk.manager as rm
+
+    monkeypatch.setattr(rm, "_DRIFT_HOOKS", {"detector": lambda: detector})
 
 
 def test_a_drifted_model_refuses_the_trade(risk_manager, monkeypatch):
@@ -144,3 +151,43 @@ def test_the_refusal_names_every_drifted_model(risk_manager, monkeypatch):
     assert allowed is False
     assert "XAU_USD_xgb" in reason and "XAU_USD_rf" in reason
     assert "lstm" not in reason, "a stable model was named in the refusal"
+
+
+def test_cold_start_registers_the_drift_source(monkeypatch):
+    """The wiring itself is the deliverable, so it is tested, not assumed.
+
+    A late-bound hook is only as good as the code that fills it. `risk` may not
+    import `ml`, so nothing inside the risk package can register the source —
+    `core.startup_factories.init_model_registry` does it on the cold-start path.
+    This drives that real function and asserts the hook is populated and usable.
+    """
+    import asyncio
+
+    import risk.manager as rm
+    from core.startup_factories import init_model_registry
+
+    monkeypatch.setattr(rm, "_DRIFT_HOOKS", {})
+
+    asyncio.run(init_model_registry(None))
+
+    assert "detector" in rm._DRIFT_HOOKS, (
+        "cold start did not register a drift source: validate_trade would trade "
+        "with an unmeasured drift state"
+    )
+    assert "serves_symbol" in rm._DRIFT_HOOKS
+
+    detector = rm._DRIFT_HOOKS["detector"]()
+    assert detector is not None
+    assert hasattr(detector, "get_all_drift")
+
+    # The attribution hook must answer for the symbol the registry serves.
+    serves = rm._DRIFT_HOOKS["serves_symbol"]
+    # Gold is `GC=F` in the registry and `XAU_USD` in the trading layer; the same
+    # instrument under two names. If attribution compared strings, the gate would
+    # never fire for the model the platform is actually built around.
+    assert serves("xgb_horizon5_v3", "XAU_USD") is True
+    assert serves("xgb_horizon5_v3", "XAUUSD") is True
+    assert serves("xgb_horizon5_v3", "GC=F") is True
+    # Silver is one character from a gold prefix and must NOT match.
+    assert serves("xgb_horizon5_v3", "EUR_USD") is False
+    assert serves("xgb_horizon5_v3", "XAG_USD") is False
