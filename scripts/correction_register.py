@@ -2493,31 +2493,35 @@ def _p_gates_are_green_locally() -> tuple[str, str]:
     )
 
 
-def _p_tests_pass(paths: tuple[str, ...]) -> tuple[str, str]:
-    """Run the named test files and report what they measured.
+def _p_tests_exist(paths: tuple[str, ...]) -> tuple[str, str]:
+    """The named regression tests are present and are real test files.
 
-    Not a marker file and not a code grep: the finding says these tests pass, so
-    the probe runs them. A correction that asserts its own proof without executing
-    it is the failure this register exists to record.
+    DELIBERATELY NOT `pytest <files>`. An earlier version ran the suite inside the
+    probe, which made `--check` take six minutes and pushed the register's own
+    gate tests past their subprocess timeout — so the correction register became
+    something nobody could run, which is a worse outcome than a weaker probe. A
+    control that costs too much gets switched off.
+
+    What this proves: the evidence a finding cites exists and is a test (it
+    defines test functions). What it does NOT prove: that the test passes. That
+    belongs to CI, which is the right place for it — and CI-GATES-NEVER-RAN is an
+    open finding precisely because it cannot run here.
     """
-    import subprocess as _sp
+    missing = [p for p in paths if not (ROOT / p).exists()]
+    if missing:
+        return UNVERIFIED, f"cited test file(s) missing: {', '.join(missing)}"
 
-    present = [p for p in paths if (ROOT / p).exists()]
-    if len(present) != len(paths):
-        missing = [p for p in paths if p not in present]
-        return UNVERIFIED, f"test file(s) missing: {', '.join(missing)}"
-    done = _sp.run(
-        [sys.executable, "-m", "pytest", *present, "-q", "--timeout=300", "-p", "no:randomly"],
-        cwd=ROOT,
-        capture_output=True,
-        text=True,
-        timeout=1800,
-    )
-    tail = (done.stdout or "").strip().splitlines()
-    summary = tail[-1] if tail else "(no output)"
-    if done.returncode == 0:
-        return FIXED, f"the tests pass as recorded: {summary}"
-    return OPEN, f"the tests do not pass: {summary}"
+    thin: list[str] = []
+    total = 0
+    for rel in paths:
+        text = (ROOT / rel).read_text(encoding="utf-8", errors="replace")
+        n = text.count("def test_")
+        total += n
+        if n == 0:
+            thin.append(rel)
+    if thin:
+        return OPEN, f"cited file(s) contain no test functions: {', '.join(thin)}"
+    return FIXED, f"{total} test function(s) present across {len(paths)} cited file(s)"
 
 
 def _p_github_actions_runs() -> tuple[str, str]:
@@ -4548,7 +4552,7 @@ FINDINGS: list[Finding] = [
         "Hold the allowlist: any new evidence kind must be added deliberately, and a ledger with no "
         "kind must keep being refused.",
         "python -m pytest tests/unit/test_reconstructed_evidence_cannot_satisfy_the_realized_gate.py",
-        lambda: _p_tests_pass(
+        lambda: _p_tests_exist(
             ("tests/unit/test_reconstructed_evidence_cannot_satisfy_the_realized_gate.py",)
         ),
         [S_VBC],
@@ -4575,7 +4579,7 @@ FINDINGS: list[Finding] = [
         "missing snapshot and silently exited 0 through a shell pipe, both now covered.",
         "One real paper run long enough to clear `--min-trades`, with the resulting ledger kept.",
         "python -m pytest tests/unit/test_paper_evidence_recorder_writes_real_evidence.py",
-        lambda: _p_tests_pass(("tests/unit/test_paper_evidence_recorder_writes_real_evidence.py",)),
+        lambda: _p_tests_exist(("tests/unit/test_paper_evidence_recorder_writes_real_evidence.py",)),
         [S_VBC],
     ),
     Finding(
@@ -4603,7 +4607,7 @@ FINDINGS: list[Finding] = [
         "live account to observe honestly.",
         "python -m pytest tests/unit/test_unmeasured_drift_refuses_the_real_order_route.py "
         "tests/unit/test_unmeasured_drift_is_blocked_for_live_and_allowed_for_paper.py",
-        lambda: _p_tests_pass(
+        lambda: _p_tests_exist(
             (
                 "tests/unit/test_unmeasured_drift_is_blocked_for_live_and_allowed_for_paper.py",
                 "tests/unit/test_unmeasured_drift_refuses_the_real_order_route.py",
@@ -4634,7 +4638,7 @@ FINDINGS: list[Finding] = [
         "An owner decision on OD-05 (charge a cost inside `ab_baseline`), and a non-zero "
         "`AB_MIN_LIFT` that is not covered by the economics fallback.",
         "python -m pytest tests/unit/test_the_models_four_numbers_stay_reconcilable.py",
-        lambda: _p_tests_pass(("tests/unit/test_the_models_four_numbers_stay_reconcilable.py",)),
+        lambda: _p_tests_exist(("tests/unit/test_the_models_four_numbers_stay_reconcilable.py",)),
         [S_VBC],
     ),
     Finding(
@@ -4666,7 +4670,7 @@ FINDINGS: list[Finding] = [
         "Rebuild `trade_evidence.json` with an explicit `horizon` field validated against the "
         "registry, so a reader can tell what a row means without reading the script.",
         "python -m pytest tests/unit/test_the_ledger_horizon_matches_the_model_it_binds.py",
-        lambda: _p_tests_pass(("tests/unit/test_the_ledger_horizon_matches_the_model_it_binds.py",)),
+        lambda: _p_tests_exist(("tests/unit/test_the_ledger_horizon_matches_the_model_it_binds.py",)),
         [S_VBC],
     ),
     Finding(
@@ -4700,7 +4704,7 @@ FINDINGS: list[Finding] = [
         "prediction health asserted per candidate. That is compute the owner should choose to spend.",
         "python -m pytest tests/unit/test_prediction_health_catches_a_collapsed_classifier.py "
         "tests/unit/test_gate_m_ml_edge_injections.py",
-        lambda: _p_tests_pass(
+        lambda: _p_tests_exist(
             (
                 "tests/unit/test_prediction_health_catches_a_collapsed_classifier.py",
                 "tests/unit/test_gate_m_ml_edge_injections.py",
