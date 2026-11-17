@@ -329,3 +329,16 @@ intervals are 400 moving-block resamples and 8 walk-forward folds respectively.
   three-class target would confound each other if changed together.
 * **No registry change, no promotion, no gate relaxed.** Gate D remains red, Gate M
   remains red, live trading remains NO-GO.
+
+
+## 4c. Research-integrity correction — regime cutoffs were not prior-only
+
+**2026-11-17 follow-up:** Review of the powered regime study found that rolling indicators were shifted correctly, but the tercile thresholds in `_attach_regimes()` were calculated from the complete feature history. This allowed future observations to influence the regime labels assigned to earlier evaluation folds.
+
+The earlier 20-fold regime separation result must therefore be treated as **historical / not valid ex-ante evidence**. The power simulation does not repair or validate this leakage.
+
+The implementation now fits each fold's quantile thresholds only on that fold's training prefix (ending at `train_end`). Causal perturbation regression tests were added in `tests/unit/test_regime_thresholds_are_prior_only.py`.
+
+**Verification is pending:** the push triggered GitHub Actions run 44179410825, but Python 3.11 and 3.12 jobs failed with zero steps executed. No successful execution is claimed. Re-run the focused causal tests and the full 20-fold analysis on a functioning runner, then replace the research result with commit- and dataset-bound output.
+
+Full finding and remediation evidence: `docs/audit/REGIME-THRESHOLD-FUTURE-LEAKAGE.md`. Live trading and regime-conditioned promotion remain NO-GO.
