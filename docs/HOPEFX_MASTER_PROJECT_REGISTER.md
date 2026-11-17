@@ -6,7 +6,7 @@ for all project workstreams, findings, invariants, and completion status.
 **Repository:** `HACKLOVE340/HOPEFX-AI-TRADING`
 **Branch:** `arena/baccd4c0-hopefx-ai-trading`
 **Last updated:** 2026-11-17
-**Audited branch HEAD:** `91b4b17bb4394ad104bc01c79fdd691416a7299e`
+**Code review baseline:** `91b4b17bb4394ad104bc01c79fdd691416a7299e` (subsequent documentation-only commits are listed in §10)
 
 ---
 
