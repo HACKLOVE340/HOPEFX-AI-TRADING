@@ -115,3 +115,19 @@
 - `docs/ai/MASTER_OUTSTANDING.md` — historical 229/233 static reachability report.
 
 **No test suite or runtime path was executed to generate this report.**
+
+
+## Semantic caller review — registered path is not a specialist agent
+
+The 83/83 registered-consumer result is only static locator evidence. A review of important consumers found these distinctions:
+
+- `agents.development` is associated with `ai/awareness/watchers.py`; the inspected use is a platform-engineering/broken-import watcher, not proof of an autonomous development agent.
+- `agents.orchestrator` is associated with `ai/agent/sweep.py`; this is a bounded scheduled health sweep, not proof that chat multi-step orchestration is active.
+- The governed chat AgentSpec is real: `hopefx.assistant.chat` is approved READ_ONLY and the chat loop passes its ID into `run_loop`, which enforces the per-agent allowlist/budget.
+- The supervisor workflow is separately real: AIOperations → safe-platform task API → human plan approval → superadmin 2FA + typed execution confirmation → CentralNucleus → DivisionActionResolver → ToolBus. ASGI/UI tests are recorded.
+- The supervisor path does **not** pass through AgentRegistry. It uses static `_AGENTS`, constructs CentralNucleus without a registry, generates synthetic division IDs, chooses divisions by keyword scoring, and invokes ToolBus without agent identity. ToolBus still applies general tool permissions and invariant gates, but per-AgentSpec tool allowlists/budgets/approval are absent from this path. Treat this as REF-16, a critical governance-integration gap.
+- `TaskGraph` in the delegated path currently has no dependencies and assignments execute sequentially; do not call this parallel agent execution.
+- `voice.tts` has a concrete frontend consumer through `Toast.tsx`/`useVoice`; actual provider/device/browser canary remains unverified.
+- Evaluation is operator-triggered via `POST /api/safe-platform/evals/run` and AIOperations. Tests mock providers; no successful real provider-backed evaluation report was found.
+
+Static import reachability, semantic adequacy, actual execution and operational proof remain separate statuses.
