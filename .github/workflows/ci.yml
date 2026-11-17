@@ -4,7 +4,12 @@ on:
   push:
     # The audited integration branch must receive the same CI record before
     # its changes are considered for promotion.
-    branches: [main, develop, manus/phase3-integrated]
+    # `arena/**` and `agent/**` added 2026-11-14 (owner decision). Without them
+    # an agent branch could be pushed indefinitely and trigger nothing — which
+    # is exactly what happened to the branch that found this: three pushes, zero
+    # runs. Harmless while no runner is assigned (see the CI-GATES-NEVER-RAN
+    # correction-register finding), and load-bearing the moment one is.
+    branches: [main, develop, manus/phase3-integrated, "arena/**", "agent/**"]
     paths-ignore:
       - "frontend/**"
       - "dashboard/**"

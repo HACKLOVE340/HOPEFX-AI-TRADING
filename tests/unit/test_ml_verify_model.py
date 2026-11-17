@@ -380,8 +380,17 @@ class TestTheMetaFileMustAgreeWithTheRegistry:
     which from inside either file."""
 
     def test_a_missing_meta_file_is_refused(self, tree: ModelTree) -> None:
+        """No sidecar, no approval — and the refusal names the file it wanted.
+
+        The assertion checks the meaning (not found, and says which path) rather
+        than one exact sentence: the sidecar path is now derived from whichever
+        artifact the registry serves, so a message hard-coding a filename would
+        have to change every time the serving pointer moves.
+        """
         tree.meta_path.unlink()
-        assert "advanced_oos_meta.json not found" in _one(vm.verify(), "not found")
+        refusal = _one(vm.verify(), "not found")
+        assert "meta.json" in refusal
+        assert str(tree.meta_path) in refusal or "sidecar" in refusal
 
     def test_a_corrupt_meta_file_is_reported_and_the_rest_still_runs(self, tree: ModelTree) -> None:
         """A parse failure must not skip the checks that follow it — they are
@@ -529,3 +538,50 @@ class TestWhereThisGateActuallyRuns:
     def test_the_deploy_script_refuses_to_deploy_when_it_fails(self) -> None:
         script = (REPO / "scripts" / "retrain.sh").read_text()
         assert "python3 -m ml.verify_model || fail" in script
+
+
+class TestTheSidecarFollowsTheServedArtifact:
+    """verify_model must read the sidecar belonging to the model it serves.
+
+    History: `_META` was a fixed filename, `advanced_oos_meta.json`. While the
+    registry's active artifact was `advanced_oos.pkl` that was correct by
+    coincidence. When the serving pointer moved to the digest-suffixed
+    `advanced_oos.dc7454d8b0ca.pkl`, verify_model compared THOSE bytes to the
+    OTHER model's sidecar and reported "the sidecar records 900b33a9…" as a
+    mismatch — blaming the sidecar for describing a different model, which is
+    what it was supposed to do. gate_d_model_accuracy failed for that reason,
+    not because anything was wrong with the served artifact.
+    """
+
+    def test_the_sidecar_is_derived_from_the_artifacts_stem(self, tree: ModelTree) -> None:
+        """A sidecar next to the artifact wins, whatever the fixed path says."""
+        beside = tree.saved / "xgb_horizon5_v3_meta.json"
+        beside.write_text(json.dumps(tree.meta))
+        assert vm._sidecar_for(tree.pkl) == beside
+
+    def test_a_trailing_dot_pkl_stem_is_handled(self, tree: ModelTree) -> None:
+        """`advanced_oos.dc7454d8b0ca.pkl` -> `..._meta.json`, not `...pkl_meta.json`."""
+        digest_named = tree.saved / "advanced_oos.dc7454d8b0ca.pkl"
+        digest_named.write_bytes(PKL_BYTES)
+        expected = tree.saved / "advanced_oos.dc7454d8b0ca_meta.json"
+        expected.write_text(json.dumps(tree.meta))
+        assert vm._sidecar_for(digest_named) == expected
+
+    def test_without_a_beside_sidecar_the_configured_one_is_used(self, tree: ModelTree) -> None:
+        """Legacy trees and fixtures keep their sidecar at the configured path."""
+        assert vm._sidecar_for(tree.pkl) == tree.meta_path
+
+    def test_another_models_sidecar_is_still_refused(self, tree: ModelTree) -> None:
+        """Following the artifact must not weaken the digest binding.
+
+        The new resolution could have been written as "trust whatever sidecar is
+        nearby". This proves it was not: a beside-sidecar describing different
+        bytes is refused exactly as before.
+        """
+        beside = tree.saved / "xgb_horizon5_v3_meta.json"
+        wrong = dict(tree.meta)
+        wrong["model_sha256"] = "9" * 64
+        wrong["sha256"] = "9" * 64
+        beside.write_text(json.dumps(wrong))
+        failures = tree.verify()
+        assert any("digest does not match" in f for f in failures), failures

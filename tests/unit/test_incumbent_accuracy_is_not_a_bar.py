@@ -26,6 +26,16 @@ INCUMBENT_SHA = "dc7454d8b0cae44e34d2d6b2f2882021e24a01062500cf30792447b546c87ed
 
 # What the annotation must NOT have changed (values at 5b22f8a6 / 0392f0d3).
 #
+# The `file` values below name `advanced_oos.dc7454d8b0ca.pkl`, not the bare
+# `advanced_oos.pkl`. When this table was written the bare file CONTAINED the
+# dc7454d8 bytes; a later in-place retrain replaced it with a different model
+# (195 features, acc 0.4927/n=751) while the digest-suffixed copy kept the
+# original. 2026-11-14 (owner decision) the registry was repointed at the
+# digest-suffixed artifact, which is the file these entries describe. The
+# identity fields below are still the ones that must never move, and
+# `test_the_named_file_is_actually_the_incumbent` now proves the path names
+# bytes with the incumbent digest rather than merely asserting a string.
+#
 # `advanced_oos_v1`/`v2` read `staging` when this table was written. On
 # 2026-11-05 the owner retired both as aliases of the quarantined artifact (same
 # sha256, worn under three names), so their state is pinned to `retired` here —
@@ -34,26 +44,26 @@ INCUMBENT_SHA = "dc7454d8b0cae44e34d2d6b2f2882021e24a01062500cf30792447b546c87ed
 _PROTECTED = {
     "advanced_oos_v1": {
         "sha256": INCUMBENT_SHA,
-        "file": "ml/saved_models/advanced_oos.pkl",
+        "file": "ml/saved_models/advanced_oos.dc7454d8b0ca.pkl",
         "state": "retired",
         "n_trades": 1260,
     },
     "advanced_oos_v2": {
         "sha256": INCUMBENT_SHA,
-        "file": "ml/saved_models/advanced_oos.pkl",
+        "file": "ml/saved_models/advanced_oos.dc7454d8b0ca.pkl",
         "state": "retired",
         "n_trades": 2016,
     },
     "xgb_horizon5_v1": {
         "sha256": INCUMBENT_SHA,
-        "file": "ml/saved_models/advanced_oos.pkl",
+        "file": "ml/saved_models/advanced_oos.dc7454d8b0ca.pkl",
         "state": "retired",
         "n_trades": 2016,
         "sharpe": 1.52,
     },
     "xgb_horizon5_v3": {
         "sha256": INCUMBENT_SHA,
-        "file": "ml/saved_models/advanced_oos.pkl",
+        "file": "ml/saved_models/advanced_oos.dc7454d8b0ca.pkl",
         "state": "quarantined",
         "n_trades": 2016,
         "sharpe": 1.52,
@@ -231,3 +241,25 @@ def test_superadmin_status_names_the_record_its_baseline_came_from():
     body = asyncio.run(get_ml_status(user=None))
     assert body["accuracy_baseline_source"] == declared
     assert body["accuracy_baseline_state"] == manifest["versions"][declared]["state"]
+
+
+def test_the_named_file_is_actually_the_incumbent():
+    """The `file` these entries name must hash to the incumbent digest.
+
+    Guards the 2026-11-14 repoint. Updating a protected `file` value is exactly
+    the kind of edit this module exists to catch, so the edit is not allowed to
+    be a bare string change: the path has to resolve to bytes whose sha256 is
+    the digest the entry records. Otherwise "fixing" the registry by pointing it
+    somewhere convenient would pass unnoticed and serve a different model.
+    """
+    import hashlib
+
+    for name in _PROTECTED:
+        entry = _versions()[name]
+        artifact = ROOT / entry["file"]
+        assert artifact.is_file(), f"{name} names {entry['file']}, which does not exist"
+        digest = hashlib.sha256(artifact.read_bytes()).hexdigest()
+        assert digest == entry["sha256"], (
+            f"{name} names {entry['file']}, whose bytes hash to {digest[:12]}…, "
+            f"not the recorded {entry['sha256'][:12]}…"
+        )

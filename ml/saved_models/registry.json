@@ -4,7 +4,7 @@
   "versions": {
     "advanced_oos_v1": {
       "feature_count": 193,
-      "file": "/home/user/HOPEFX-AI-TRADING/ml/saved_models/advanced_oos.dc7454d8b0ca.pkl",
+      "file": "ml/saved_models/advanced_oos.dc7454d8b0ca.pkl",
       "macro_features": false,
       "metrics_annotated_at": "2026-09-25",
       "metrics_caveat": "Recorded oos_accuracy 0.5734 is base rate plus leakage, not skill (docs/audit/2026-09-24-a0-no-edge-investigation.md Q4, measured 2026-09-24 from these bytes): on the same 2016-row window always-predict-up scores 0.5516, and 37% of that window's XAUUSD_50Y.csv bars are synthetic flat bars priced at the month's mean close. On clean XAUUSD_40Y.csv features the same artifact scores 0.534 against always-up 0.5578 (AUC 0.520): below the base rate. No AUC confidence bound was measured, so the base-rate promotion gate refuses these bytes. Do not use 0.5734 as a bar to beat.",
@@ -39,7 +39,7 @@
     },
     "advanced_oos_v2": {
       "feature_count": 193,
-      "file": "/home/user/HOPEFX-AI-TRADING/ml/saved_models/advanced_oos.dc7454d8b0ca.pkl",
+      "file": "ml/saved_models/advanced_oos.dc7454d8b0ca.pkl",
       "horizon": 5,
       "macro_features": false,
       "metrics_annotated_at": "2026-09-25",
@@ -155,7 +155,7 @@
       "cv_accuracy": 0.5626,
       "cv_accuracy_std": 0.0626,
       "feature_count": 193,
-      "file": "/home/user/HOPEFX-AI-TRADING/ml/saved_models/advanced_oos.dc7454d8b0ca.pkl",
+      "file": "ml/saved_models/advanced_oos.dc7454d8b0ca.pkl",
       "hold_period_bars": 5,
       "horizon": 5,
       "macro_features": false,
@@ -209,7 +209,7 @@
     "xgb_horizon5_v3": {
       "cv_accuracy": 0.5392,
       "feature_count": 193,
-      "file": "/home/user/HOPEFX-AI-TRADING/ml/saved_models/advanced_oos.dc7454d8b0ca.pkl",
+      "file": "ml/saved_models/advanced_oos.dc7454d8b0ca.pkl",
       "hold_period_bars": 5,
       "horizon": 5,
       "macro_features": false,

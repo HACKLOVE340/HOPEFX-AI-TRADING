@@ -49,11 +49,43 @@ from ml.artifact_provenance import SIDECAR_DIGEST_FIELDS, digest_matches, sideca
 _SAVED = Path(__file__).parent / "saved_models"
 _REGISTRY = _SAVED / "registry.json"
 _SYMLINK = _SAVED / "current.pkl"
+#: Fallback sidecar, used only when the active artifact cannot be resolved.
+#: The real sidecar is derived from whichever artifact the registry serves —
+#: see ``_sidecar_for``. This constant used to be the only source of truth,
+#: which assumed the active artifact was always `advanced_oos.pkl`. When the
+#: registry's active_version moved to a digest-suffixed file, verify_model kept
+#: reading the OTHER model's sidecar and reported a digest mismatch against
+#: itself: it compared artfact dc7454d8 to sidecar 900b33a9 and blamed the
+#: sidecar, when the two simply described different models.
 _META = _SAVED / "advanced_oos_meta.json"
 _TRADE_EVIDENCE = _SAVED / "trade_evidence.json"
 
 _REQUIRED_SHARPE = 1.0  # minimum credible Sharpe for production
 _REQUIRED_N = 600  # minimum OOS trades for credible Sharpe
+
+
+def _sidecar_for(artifact: Path | None) -> Path:
+    """Return the sidecar written beside *artifact*, or the legacy fallback.
+
+    The trainer writes ``<stem>_meta.json`` next to ``<stem>.pkl`` in the same
+    run, so the sidecar is the measurement of THOSE bytes. Deriving it from the
+    resolved artifact keeps verify_model honest when the serving pointer moves:
+    previously it read a fixed filename, so a registry whose active artifact had
+    a different stem was checked against another model's measurements.
+    """
+    if artifact is None:
+        return _META
+    candidate = artifact.with_name(f"{artifact.stem}_meta.json")
+    if candidate.exists():
+        return candidate
+    # No sidecar beside the artifact. Prefer the configured path when it exists,
+    # because that is where a legacy tree or a test fixture puts it — and a
+    # genuinely wrong sidecar is still caught: every caller compares the
+    # sidecar's recorded digest against the active artifact's, so falling back
+    # cannot silently pass another model's measurements off as this one's.
+    if _META.exists():
+        return _META
+    return candidate
 
 
 def validate_trade_evidence(
@@ -243,11 +275,22 @@ def verify(*, ci_quarantine: bool = False) -> list[str]:
         failures.append(f"active_version '{active_key}' has state='{state}', expected 'active'")
 
     # ── Check 6: meta consistency ─────────────────────────────────────────────
-    if _META.exists():
+    # Follow the artifact the registry actually serves. Resolving this from the
+    # symlink target rather than a fixed filename is what stops the check from
+    # comparing one model's bytes to another model's measurements.
+    served = None
+    if _SYMLINK.is_symlink() and _SYMLINK.exists():
+        served = _SYMLINK.resolve()
+    # `_sidecar_for` returns the legacy `_META` whenever the artifact-stem
+    # sidecar is absent, so a tree whose sidecar lives at a redirected path (as
+    # the unit tests arrange) keeps working, and a tree that ships a sidecar
+    # beside a digest-suffixed artifact is read correctly.
+    meta_path = _sidecar_for(served) if served is not None else _META
+    if meta_path.exists():
         try:
-            meta = json.loads(_META.read_text())
+            meta = json.loads(meta_path.read_text())
         except json.JSONDecodeError as exc:
-            failures.append(f"advanced_oos_meta.json is not valid JSON: {exc}")
+            failures.append(f"{meta_path.name} is not valid JSON: {exc}")
             meta = {}
 
         # horizon must match
@@ -274,20 +317,23 @@ def verify(*, ci_quarantine: bool = False) -> list[str]:
         # oos_accuracy must not be null for the active production model
         if meta.get("oos_accuracy") is None:
             failures.append(
-                "advanced_oos_meta.json has oos_accuracy=null — "
+                f"{meta_path.name} has oos_accuracy=null — "
                 "meta is not reconciled with the 50-year OOS run. "
                 "Run: python ml/train_advanced.py --years 50 --oos-years 4 --stacking"
             )
     else:
-        failures.append(f"advanced_oos_meta.json not found at {_META}")
+        failures.append(
+            f"{meta_path.name} not found at {meta_path} — the active artifact has no "
+            f"sidecar recording its measurements"
+        )
 
-    evidence_path = _META.parent / "trade_evidence.json"
+    evidence_path = meta_path.parent / "trade_evidence.json"
     if ci_quarantine and evidence_path.exists():
         passed, reason, _metrics = validate_trade_evidence(evidence_path, entry.get("sha256", ""))
         if not passed:
             failures.append(reason)
     if not ci_quarantine and _SYMLINK.is_symlink() and _SYMLINK.exists():
-        passed, reason = verify_live_evidence(_SYMLINK.resolve(), _META, _SYMLINK)
+        passed, reason = verify_live_evidence(_SYMLINK.resolve(), meta_path, _SYMLINK)
         if not passed:
             failures.append(reason)
         else:

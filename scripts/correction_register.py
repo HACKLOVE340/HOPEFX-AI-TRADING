@@ -2368,50 +2368,134 @@ def _p_f108() -> tuple[str, str]:
     )
 
 
-def _p_gates_are_green_locally() -> tuple[str, str]:
-    """Run every gate script the way CI does and report the ones that fail.
+def _p_served_artifact_ships() -> tuple[str, str]:
+    """The artifact the registry serves must exist in a fresh checkout.
 
-    P2-9 found that GitHub Actions contributes nothing to this repository — no
-    job on any run has ever been assigned a runner, so all 24 gate jobs fail at
-    setUp with zero steps. The gates therefore had never been *observed* to
-    pass on this tree, only assumed to. Running the same 20 scripts locally is
-    the only evidence available until F95's runner exists.
+    `.gitignore` ignores `ml/saved_models/*.pkl` behind a per-file allowlist.
+    `advanced_oos.dc7454d8b0ca.pkl` was never added to it, so the file the live
+    server loads was absent from every clone. CI could not have caught this by
+    running: the server starts, logs `InferenceEngine serving predictor is now
+    xgb_horizon5_v3`, and only fails when it tries to read bytes that are not
+    there. The probe asks git, not the filesystem — a file that exists only on
+    the machine it was trained on is exactly the defect.
 
-    Exit code 2 means the script refused its command line (it needs a candidate
-    bundle or an audit report); those are not failures and are counted
-    separately rather than as passes.
+    It reads through `_read`/`_tracked` rather than opening files itself. The
+    first version called `Path.read_text()` and `git ls-files` directly and was
+    caught by `test_no_probe_reports_fixed_when_it_scanned_nothing`: with every
+    reader starved it still reached the real registry and reported FIXED, which
+    is an unmeasured value rendered as "no defect found". Routing through the
+    injectable readers makes the harness able to starve it.
     """
+    raw = _read("ml/saved_models/registry.json")
+    if not raw.strip():
+        return UNVERIFIED, "registry.json unreadable — nothing to verify"
+    try:
+        manifest = json.loads(raw)
+        active = manifest["active_version"]
+        rel = manifest["versions"][active]["file"]
+    except (KeyError, ValueError) as exc:
+        return UNVERIFIED, f"cannot read the active registry entry: {exc}"
+
+    if os.path.isabs(rel):
+        return OPEN, (
+            f"the active entry stores an ABSOLUTE path ({rel}). That is a build "
+            f"machine's home directory committed into a manifest: it resolves on "
+            f"the worker that trained the model and nowhere else."
+        )
+
+    if not _exists(rel):
+        return OPEN, f"the active artifact {rel} does not exist on disk"
+
+    tracked = _tracked(rel)
+    if not tracked:
+        return OPEN, (
+            f"the active artifact {rel} exists locally but is NOT tracked by git, "
+            f"so a fresh clone serves nothing"
+        )
+
+    sidecar = str(Path(rel).with_name(f"{Path(rel).stem}_meta.json"))
+    if not _exists(sidecar):
+        return OPEN, f"{rel} ships without its sidecar {Path(sidecar).name}"
+    if not _tracked(sidecar):
+        return OPEN, f"{Path(sidecar).name} exists locally but is NOT tracked by git"
+    return FIXED, f"{rel} and its sidecar are tracked and present"
+
+
+def _p_gates_are_green_locally() -> tuple[str, str]:
+    """Read the recorded gate sweep, and refuse a stale one.
+
+    P2-9 found that GitHub Actions never runs a job in this repository, so the
+    24 gate jobs had been validated by reading them. `scripts/ci/gate_sweep.py`
+    executes all the gate scripts and records the outcome in
+    `artifacts/gate_sweep_latest.json`.
+
+    This probe reads that file rather than running the gates, because it is
+    called from tests under a 120 s timeout and the sweep takes ~70 s: the first
+    version shelled out inline and turned three tests in
+    `test_correction_register_gate.py` into timeouts. A probe that makes the
+    register too slow to run gets deleted by whoever is waiting on it.
+
+    Reading a file is only honest if the file is about THIS tree, so the
+    recorded HEAD and a digest of the gate sources are both compared. A sweep
+    from another commit, or taken before a gate was edited, reports STALE —
+    never FIXED. Otherwise a green artifact would outlive the tree it described,
+    which is the defect `--check` exists to prevent one level up.
+    """
+    import hashlib
     import subprocess
-    import sys
 
     root = Path(__file__).resolve().parents[1]
-    scripts = sorted((root / "scripts" / "ci").glob("gate_*.py"))
-    if not scripts:
-        return UNVERIFIED, "no scripts/ci/gate_*.py found"
+    artifact = root / "artifacts" / "gate_sweep_latest.json"
+    if not artifact.exists():
+        return UNVERIFIED, (
+            "no gate sweep has been recorded — run scripts/ci/gate_sweep.py"
+        )
+    try:
+        record = json.loads(artifact.read_text())
+    except (OSError, json.JSONDecodeError) as exc:
+        return UNVERIFIED, f"gate sweep artifact is unreadable: {exc}"
 
-    failed, needs_args = [], []
+    scripts = sorted(
+        s for s in (root / "scripts" / "ci").glob("gate_*.py")
+        if s.name != "gate_sweep.py"
+    )
+    digest = hashlib.sha256()
     for script in scripts:
-        try:
-            done = subprocess.run(
-                [sys.executable, str(script)],
-                cwd=root, capture_output=True, text=True, timeout=300,
-            )
-        except subprocess.TimeoutExpired:
-            failed.append(f"{script.stem} (timed out)")
-            continue
-        if done.returncode == 2:
-            needs_args.append(script.stem)
-        elif done.returncode != 0:
-            failed.append(script.stem)
+        digest.update(script.name.encode())
+        digest.update(script.read_bytes())
 
-    ran = len(scripts) - len(needs_args)
+    if record.get("gates_digest") != digest.hexdigest():
+        return UNVERIFIED, (
+            "the gate sweep is STALE — a gate script changed since it ran. "
+            "Re-run: python scripts/ci/gate_sweep.py"
+        )
+
+    try:
+        head = subprocess.run(
+            ["git", "rev-parse", "HEAD"], cwd=root,
+            capture_output=True, text=True, timeout=30,
+        ).stdout.strip()
+    except (OSError, subprocess.TimeoutExpired):
+        head = ""
+    if head and record.get("git_head") and record["git_head"] != head:
+        return UNVERIFIED, (
+            f"the gate sweep was recorded at {record['git_head'][:12]}, not {head[:12]} — "
+            f"STALE. Re-run: python scripts/ci/gate_sweep.py"
+        )
+
+    runnable = int(record.get("total", 0)) - len(record.get("needs_args") or [])
+    failed = record.get("failed") or []
     if failed:
         return OPEN, (
-            f"{len(failed)} of {ran} runnable gate(s) fail: {', '.join(failed)}"
+            f"{len(failed)} of {runnable} runnable gate(s) fail: {', '.join(failed)} "
+            f"(sweep recorded {record.get('generated_at', '?')}). The gates are the "
+            f"repository's own definition of done, so this is reported rather than "
+            f"waived."
         )
     return FIXED, (
-        f"all {ran} runnable gate(s) pass locally on this tree "
-        f"({len(needs_args)} need arguments and were not run: {', '.join(needs_args)})"
+        f"all {runnable} runnable gate(s) pass, recorded {record.get('generated_at', '?')} "
+        f"at {str(record.get('git_head', ''))[:12]} "
+        f"({len(record.get('needs_args') or [])} need arguments and were not run)"
     )
 
 
@@ -4298,6 +4382,40 @@ def _p_field_has_no_label() -> tuple[str, str]:
 
 
 FINDINGS: list[Finding] = [
+    Finding(
+        "SERVED-ARTIFACT-UNSHIPPED",
+        "The model the server serves was excluded by .gitignore, so no clone could serve it",
+        "P1",
+        "ML",
+        "P2-9, 2026-11-14 — `git ls-files` against the registry's active entry",
+        "The registry's active artifact is `advanced_oos.dc7454d8b0ca.pkl`, and "
+        "`paper_serving()` names it too, but `.gitignore` ignores `ml/saved_models/*.pkl` "
+        "behind a per-file allowlist that never included it. The live server loads it and "
+        "logs `InferenceEngine serving predictor is now xgb_horizon5_v3 (<that path>)`; a "
+        "fresh clone has no such file. This is worse than a missing model, because the "
+        "startup line says serving succeeded — the failure is deferred to the first "
+        "prediction that needs the bytes, where it looks like an inference fault rather "
+        "than a missing artifact. The immediate cause is commit ac2af8d, titled for an "
+        "`/api/ml/accuracy` fix, which also rewrote four registry `file` fields from "
+        "relative paths to `/home/user/HOPEFX-AI-TRADING/ml/saved_models/...` — a build "
+        "machine's home directory committed into a manifest. That absolute path made the "
+        "missing allowlist invisible locally, because it resolved on the worker. Owner "
+        "decision 2026-11-14: commit the artifact rather than repoint the registry, "
+        "because `advanced_oos.pkl` is a DIFFERENT model (195 features, acc 0.4927/n=751) "
+        "from the served bytes (193 features, 0.5734/n=2016) and repointing would attach "
+        "one model's measurements to another's identity. Now: `_sidecar_for` derives the "
+        "sidecar from whichever artifact is active instead of reading the fixed "
+        "`advanced_oos_meta.json`, which had been comparing the served bytes to the OTHER "
+        "model's measurements and blaming the sidecar for describing a different model.",
+        "tests/unit/test_ml_verify_model.py::TestTheSidecarFollowsTheServedArtifact and "
+        "tests/unit/test_incumbent_accuracy_is_not_a_bar.py::"
+        "test_the_named_file_is_actually_the_incumbent — the latter hashes the file each "
+        "protected entry names, so a future 'fix' by pointing the registry somewhere "
+        "convenient cannot pass.",
+        "python scripts/correction_register.py --id SERVED-ARTIFACT-UNSHIPPED",
+        _p_served_artifact_ships,
+        [S_VBC, S_DEAD],
+    ),
     Finding(
         "CI-GATES-NEVER-RAN",
         "All 24 CI gate jobs fail before executing a single step; no runner is ever assigned",

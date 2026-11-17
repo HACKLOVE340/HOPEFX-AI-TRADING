@@ -1,0 +1,136 @@
+{
+  "generated_at": "2026-11-17T03:15:23.033484+00:00",
+  "git_head": "411831969e625a4da3aaa6383e2f83e575d5c2ea",
+  "gates_digest": "c731400667672f6aa027dacdd764a9a05527aeff1384240cf7a2bfdf6d456bf3",
+  "total": 20,
+  "passed": 17,
+  "failed": [
+    "gate_d_model_accuracy"
+  ],
+  "needs_args": [
+    "gate_candidate_model",
+    "gate_dependency_audit_report"
+  ],
+  "results": [
+    {
+      "gate": "gate_a_auth_coverage",
+      "status": "passed",
+      "exit_code": 0,
+      "output_tail": "Gate A PASSED \u2014 157 files scanned, all mutating endpoints have auth."
+    },
+    {
+      "gate": "gate_b_env_consistency",
+      "status": "passed",
+      "exit_code": 0,
+      "output_tail": "Gate B PASSED \u2014 all 65 docker-compose env vars have .env.example entries (983 total in .env.example)."
+    },
+    {
+      "gate": "gate_broken_imports",
+      "status": "passed",
+      "exit_code": 0,
+      "output_tail": "Gate broken-imports PASSED \u2014 no new broken local imports (2 known, tracked in docs/HARDENING_BACKLOG.md)."
+    },
+    {
+      "gate": "gate_c_docker_compose",
+      "status": "passed",
+      "exit_code": 0,
+      "output_tail": "Gate C PASSED \u2014 docker-compose.yml structural validation OK."
+    },
+    {
+      "gate": "gate_candidate_model",
+      "status": "needs_args",
+      "exit_code": 2,
+      "output_tail": "usage: gate_candidate_model.py [-h]\n                               (--candidate-dir CANDIDATE_DIR | --bundle-dir BUNDLE_DIR)\n                               [--manifest MANIFEST]\ngate_candidate_model.py: error: one of the arguments --candidate-dir --bundle-dir is required"
+    },
+    {
+      "gate": "gate_capability_execution_boundary",
+      "status": "passed",
+      "exit_code": 0,
+      "output_tail": "[capability-boundary] PASSED: 13 Python source(s) are declarative-only"
+    },
+    {
+      "gate": "gate_chroma_embedded_only",
+      "status": "passed",
+      "exit_code": 0,
+      "output_tail": "gate_chroma_embedded_only: PASS \u2014 embedded client only (3555 files scanned)"
+    },
+    {
+      "gate": "gate_d_model_accuracy",
+      "status": "failed",
+      "exit_code": 1,
+      "output_tail": "Gate D FAILED \u2014 ml.verify_model exited 1\n[verify_model] FAILED:\n  [1] trade evidence unavailable or invalid at /home/user/HOPEFX-AI-TRADING/ml/saved_models/trade_evidence.json: [Errno 2] No such file or directory: '/home/user/HOPEFX-AI-TRADING/ml/saved_models/trade_evidence.json'. The file must be a JSON object whose model_sha256 equals the active artifact's sha256"
+    },
+    {
+      "gate": "gate_dependency_audit_report",
+      "status": "needs_args",
+      "exit_code": 2,
+      "output_tail": "usage: gate_dependency_audit_report.py [-h] --kind {npm,pypi}\n                                       --audit-exit-code AUDIT_EXIT_CODE\n                                       report\ngate_dependency_audit_report.py: error: the following arguments are required: report, --kind, --audit-exit-code"
+    },
+    {
+      "gate": "gate_e_dead_files",
+      "status": "passed",
+      "exit_code": 0,
+      "output_tail": "vent_bus_legacy.py imports this file, which also keeps it in the mypy target list in .github/workflows/ci.yml. Recorded rather than deleted because the standing instruction is that nothing is deleted and because adopting its zero-copy path over the current bus is a throughput decision with a live blast radius, not a tidy-up.\n  \u00b7 core/tenancy.py\n      Superseded. Written because /api/trading/orders, /balance and portfolio did not filter rows by owner. Verified 2026-09-09: all three now resolve per-user broker accounts via _resolve_account(user.sub) and _user_broker_call(user.sub, ...), so the leak it targeted is closed by a different mechanism. Not a live security gap.\n  \u00b7 execution/execution.py\n      Alternative startup wiring, like trader_full.py. The container runs app.py and run.py uses HopeFXEngine, so nothing imports this \u2014 it is invoked directly when someone wants the standalone execution system.\n  \u00b7 risk/analytics.py\n      Quantitative risk analytics engine; risk/advanced_analytics.py is the wired one.\n  \u00b7 risk/compliance/prop_engine.py\n      Prop-firm compliance engine; prop_firm_mode.json config is read elsewhere.\n  \u00b7 risk/position_sizing.py\n      ATR/fixed-risk/Kelly sizing; risk/manager.py carries the sizing that runs.\n  \u00b7 risk/risk_manager.py\n      Backwards-compatibility shim re-exporting risk.manager. 63 lines, kept so external or older imports keep resolving.\n\nGate E PASSED \u2014 no dead files found in guarded packages (brokers, core, execution, kill_switch, risk)."
+    },
+    {
+      "gate": "gate_f_doc_consistency",
+      "status": "passed",
+      "exit_code": 0,
+      "output_tail": "[gate-f] PASS \u2014 checked 3 docs, no violations"
+    },
+    {
+      "gate": "gate_frontend_artifact",
+      "status": "passed",
+      "exit_code": 0,
+      "output_tail": "[gate-frontend-artifact] PASS \u2014 build and mount both 'static' (mounted as 'static/'); manifest, app.py and both Dockerfiles agree"
+    },
+    {
+      "gate": "gate_g_import_discipline",
+      "status": "passed",
+      "exit_code": 0,
+      "output_tail": "[gate-g] PASS \u2014 checked 15 packages, no new legacy imports"
+    },
+    {
+      "gate": "gate_h_wordmap_schema",
+      "status": "passed",
+      "exit_code": 0,
+      "output_tail": "[gate-h] PASS  WORDMAP.json.example: 8 categories, 44 keywords, all weights in [0.0, 10.0]"
+    },
+    {
+      "gate": "gate_i_migration_chain",
+      "status": "passed",
+      "exit_code": 0,
+      "output_tail": "Gate I PASSED \u2014 50 migrations form a valid linear chain (root: '1b0666c43575', head: 'a1c4e7f209b3')."
+    },
+    {
+      "gate": "gate_j_circular_imports",
+      "status": "passed",
+      "exit_code": 0,
+      "output_tail": "Gate J PASSED \u2014 no circular imports detected across 520 modules in core, risk, execution, kill_switch, brokers, ml, brain, strategies, data_layer, auth, api."
+    },
+    {
+      "gate": "gate_k_requirements_consistency",
+      "status": "passed",
+      "exit_code": 0,
+      "output_tail": "Gate K PASSED \u2014 requirements.txt (115 pkgs), requirements.lock (299 pkgs), requirements-ci.txt (107 pkgs) are consistent."
+    },
+    {
+      "gate": "gate_l_safety_invariants",
+      "status": "passed",
+      "exit_code": 0,
+      "output_tail": "Gate L PASSED \u2014 8 safety invariant(s) verified (BROKER_TYPE, FEATURE_LIVE_TRADING, DRIFT_BLOCK, STALE_MODEL_BLOCK, WS_AUTH_REQUIRED, REDIS_FORCE_TLS all safe)."
+    },
+    {
+      "gate": "gate_m_ml_edge",
+      "status": "passed",
+      "exit_code": 0,
+      "output_tail": "Gate M \u2014 running A/B: csv=data/XAUUSD_40Y.csv horizon=5 oos_years=3\nGate M \u2014 baseline_acc=0.595 ml_acc=0.583 lift=-0.012 | sharpe 3.026 vs 2.857 | mean_ret 0.00553 vs 0.00523 | window_end=2026-10-30 (min_lift=+0.000, min_ml_acc=0.520)\nGate M PASSED \u2014 carried by economics: the ML beats the rule baseline on the leakage-safe OOS split.\n2026-11-17 03:14:54,259 INFO Loading /home/user/HOPEFX-AI-TRADING/data/XAUUSD_40Y.csv\n2026-11-17 03:15:11,912 INFO Advanced features: 5813 bars \u00d7 100 features (filtered from 6602, horizon=5)\n2026-11-17 03:15:14,799 INFO \n================================================================\n2026-11-17 03:15:14,799 INFO A/B \u2014 ML vs RULE BASELINE  (OOS bars: 756, horizon: 5)\n2026-11-17 03:15:14,799 INFO ================================================================\n2026-11-17 03:15:14,799 INFO   baseline   acc=0.595  sharpe=2.86  (n=756)\n2026-11-17 03:15:14,799 INFO   ml         acc=0.583  sharpe=3.03  (n=756)\n2026-11-17 03:15:14,799 INFO   ml_filter  acc=0.617  sharpe=3.89  (n=577, agree=76%)\n2026-11-17 03:15:14,799 INFO   ML lift    -1.2pp\n2026-11-17 03:15:14,799 INFO   VERDICT: ML UNDERPERFORMS the rule baseline (-1.2pp) \u2014 investigate before trusting Phase 2.\n2026-11-17 03:15:14,799 INFO ================================================================\n2026-11-17 03:15:14,800 INFO Report \u2192 /home/user/HOPEFX-AI-TRADING/ml/saved_models/ab_baseline_report.json"
+    },
+    {
+      "gate": "gate_package_ownership",
+      "status": "passed",
+      "exit_code": 0,
+      "output_tail": "Package register and import edges match the repository"
+    }
+  ]
+}

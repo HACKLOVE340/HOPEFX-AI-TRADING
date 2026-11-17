@@ -2,7 +2,10 @@ name: Tests
 
 on:
   push:
-    branches: [ main, develop, copilot/**, claude/** ]
+    # `arena/**` and `agent/**` added 2026-11-14 (owner decision), for the same
+    # reason as ci.yml: an agent branch that triggers no workflow produces no CI
+    # record at all.
+    branches: [ main, develop, copilot/**, claude/**, "arena/**", "agent/**" ]
     paths-ignore:
       - "frontend/**"
       - "dashboard/**"
