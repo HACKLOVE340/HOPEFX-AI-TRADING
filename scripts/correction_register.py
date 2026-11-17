@@ -4375,7 +4375,67 @@ def _p_field_has_no_label() -> tuple[str, str]:
     )
 
 
+def _p_register_witness_reads_blindness() -> tuple[str, str]:
+    """The register's PYTHONPATH test must watch blindness, not the UNVERIFIED count.
+
+    Read from the test's code with docstrings and comments stripped, which is how
+    this register avoids the defect it catalogues (F255): the file's prose names
+    both the old proxy and the new witness, so a whole-file substring search would
+    report FIXED against a tree that still carried the broken assertion.
+    """
+    text = _read("tests/unit/test_correction_register_gate.py")
+    if not text:
+        return UNVERIFIED, "the register's own gate test is not readable"
+    code = re.sub(r'"""[\s\S]*?"""', "", text)
+    code = re.sub(r"(?m)^\s*#.*$", "", code)
+    if '"UNVERIFIED 0" in' in code:
+        return OPEN, (
+            "the witness still asserts `UNVERIFIED 0`, which fails on any tree "
+            "carrying an honestly-unmeasurable owner finding"
+        )
+    if '"the ML runtime could not be imported" not in proc.stdout' not in code:
+        return OPEN, "the witness does not read the probe's own degradation reason"
+    if 'for label, proc in (("without PYTHONPATH", bare), ("with PYTHONPATH", rooted))' not in code:
+        return PARTIAL, "only one environment is witnessed, so two blind runs can still agree"
+    return FIXED, "both runs are witnessed on the reason the probe prints when the import fails"
+
+
 FINDINGS: list[Finding] = [
+    Finding(
+        "REGISTER-WITNESS-COUNTED-BLINDNESS",
+        "The register's own PYTHONPATH test failed on any tree carrying an honestly-unmeasurable owner finding",
+        "P2",
+        "CI",
+        "This session, 2026-11-17 — surfaced while correcting the prose of GATES-UNOBSERVED; reproduced at `7d45264` and at `50a1c3c`",
+        "`tests/unit/test_correction_register_gate.py::test_the_verdict_does_not_depend_on_pythonpath` "
+        "compares `python scripts/correction_register.py --check` with and without "
+        "`PYTHONPATH`, then refuses to accept the agreement unless a witness proves "
+        "the model probes measured instead of going blind. That witness asserted "
+        "`UNVERIFIED 0` in the bare run — which is not a claim about blindness, it is "
+        "a claim that no finding on this tree is UNVERIFIED. Two legitimately are: "
+        "`MODEL-PROVENANCE-DISAGREES` and `MODEL-166-DAYS-OLD` measure UNVERIFIED "
+        "because the registry's selected entry does not describe the shipped artifact, "
+        "and that is the owner decision this register exists to surface (see "
+        "`docs/HOPEFX_MASTER_PROJECT_REGISTER.md` §11.1). The test was therefore red "
+        "on a self-consistent tree, and the only edits that could have turned it green "
+        "were edits that hid owner work — the inversion this repository calls a dead "
+        "control. The witness now reads the failure mode itself: `_ml_runtime()` prints "
+        "`the ML runtime could not be imported` when the import fails, and the test "
+        "asserts that string appears in NEITHER run. Both runs, because the defect being "
+        "watched is two environments agreeing while both are blind.",
+        "Written as the shape the repair uses, and checked before the repair: forcing "
+        "`import ml.inference_engine` to raise makes `_p_meta_registry_agree()` return "
+        "`UNVERIFIED · the ML runtime could not be imported (ImportError: …)`, so the "
+        "asserted string is one the code really prints on failure rather than one nobody "
+        "emits; and the count proxy failed identically at `7d45264`, where the register "
+        "otherwise agreed with itself. A shadow `ml` package on `PYTHONPATH` is NOT a "
+        "valid injection — `scripts/correction_register.py` puts `ROOT` at `sys.path[0]`, "
+        "the real package wins, and the run looks clean. Proved that way and rejected.",
+        "python -m pytest tests/unit/test_correction_register_gate.py::test_the_verdict_does_not_depend_on_pythonpath",
+        _p_register_witness_reads_blindness,
+        [S_TDD, S_VBC],
+    ),
+
     Finding(
         "SERVED-ARTIFACT-UNSHIPPED",
         "The model the server serves was excluded by .gitignore, so no clone could serve it",
@@ -4493,13 +4553,20 @@ FINDINGS: list[Finding] = [
         "loop it was protecting. Proved live: `[OK] financial_reconciliation 1 ms` then "
         "`Reconciliation: clean for account=paper broker=PaperTradingBroker`. "
         "The one gate still failing is `gate_d_model_accuracy`, and it is NOT a new "
-        "defect: it reports that `registry.json`'s `active_version` (`xgb_horizon5_v3`) "
-        "names sha256 dc7454d8, whose file `advanced_oos.dc7454d8b0ca.pkl` is NOT "
-        "tracked by git, while the tracked `advanced_oos.pkl` hashes 900b33a9 and agrees "
-        "with its own tracked sidecar. The committed tree is self-consistent and the "
-        "registry disagrees with it, which is the owner finding MODEL-PROVENANCE-"
-        "DISAGREES. Which side is authoritative is the owner's decision, so this gate "
-        "stays red on purpose rather than being silenced.",
+        "defect: `python -m ml.verify_model` reports that `trade_evidence.json` is "
+        "absent, and the gate refuses to pass a model whose trade-level outcomes were "
+        "never measured. The sentence written here at `7d45264` claimed the served "
+        "artifact `advanced_oos.dc7454d8b0ca.pkl` was not tracked by git; that was true "
+        "when it was written and is false now — the owner decision 2026-11-14 allowlisted "
+        "and committed it, and the registry entry matches its bytes, which is what "
+        "SERVED-ARTIFACT-UNSHIPPED measures as FIXED. What remains is the owner finding "
+        "MODEL-PROVENANCE-DISAGREES: the register's model probes resolve the shipped "
+        "`advanced_oos.pkl` (sha256 `900b33a9`), which carries no registry row at all, "
+        "while the authoritative entry describes the served, tracked artifact — whose "
+        "OOS evaluation is recorded as leakage-contaminated and which does not beat the "
+        "majority baseline on clean data, and whose sha-bound `trained_at` puts it past "
+        "the 30-day freshness limit. Neither artifact is promotable, so this gate stays "
+        "red on purpose rather than being silenced.",
         "Run all 20 gate scripts locally and assert zero exit 1; the two that exit 2 need "
         "arguments and are excluded. Independence is proved by the reconciliation tests, "
         "which fail if the hook is not registered (eagerly, not as an unretrieved task "

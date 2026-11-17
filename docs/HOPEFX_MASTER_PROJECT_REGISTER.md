@@ -4,9 +4,10 @@
 for all project workstreams, findings, invariants, and completion status.
 
 **Repository:** `HACKLOVE340/HOPEFX-AI-TRADING`
-**Branch:** `arena/baccd4c0-hopefx-ai-trading`
-**Last updated:** 2026-11-14
+**Branch:** `arena/366e09af-hopefx-ai-trading` (previous session: `arena/baccd4c0-hopefx-ai-trading`)
+**Last updated:** 2026-11-17
 **Base commit:** `2381710ec92db65cd55d47ea03cae1e5b79d15e2`
+**This session branched from:** `7d452648fe82f84c735329ab56fc146ab4572b15`
 
 ---
 
@@ -226,7 +227,134 @@ without explicit owner approval.
 
 ---
 
-## 11. Related Documents
+## 11. Owner Decisions — 2026-11-17 Session
+
+Four decisions were put to the owner in the register's decision format
+(subject / why it matters / current evidence / recommendation / trade-offs)
+and answered. This section records what was answered, what was executed, and
+what measurement contradicted — including where the evidence presented with a
+question turned out to be wrong.
+
+| ID | Subject | Owner answer | Executed in this session |
+|---|---|---|---|
+| OD-001 | Which side is authoritative for the active model | A — tracked artifact authoritative | **No.** Measurement contradicted the premise the question was built on; see 11.1 |
+| OD-002 | How to close `MODEL-166-DAYS-OLD` | A — new feature set (funding, positioning, venue flow) | **Scoped, not started.** The data the new features need is not reachable from this sandbox; see 11.2 |
+| OD-003 | CI runner provisioning | A — self-hosted runner per `docs/runbooks/ci-self-hosted-runner.md` | **Blocked here.** Preflight fails on this machine's minimums and the token cannot register a runner; see 11.3 |
+| OD-004 | OANDA venue evidence | A — place one minimum-size practice order and record it | **Blocked here.** No venue credentials, and no venue egress; see 11.4 |
+
+### 11.1 OD-001 — the premise was wrong, so nothing was promoted
+
+The question asked the owner to settle a claim carried in the correction
+register since `7d45264`: that `registry.json`'s `active_version`
+(`xgb_horizon5_v3`, sha256 `dc7454d8…`) names bytes no clone contains, while
+the tracked `advanced_oos.pkl` (sha256 `900b33a9…`) is what actually ships.
+Measured at `50a1c3c`:
+
+- `ml/saved_models/advanced_oos.dc7454d8b0ca.pkl` **is tracked** (`git
+  ls-files`), is present, and hashes to exactly `dc7454d8…`. The owner decision
+  of 2026-11-14 allowlisted it in `.gitignore` and committed it;
+  `SERVED-ARTIFACT-UNSHIPPED` measures **FIXED** — "ml/saved_models/
+  advanced_oos.dc7454d8b0ca.pkl and its sidecar are tracked and present".
+- `python -m ml.verify_model` fails on one check only: `trade_evidence.json` is
+  absent. It does not report a provenance or tracking inconsistency at all.
+- What remains is one-directional. `scripts/correction_register.py` resolves
+  `_SHIPPED_ARTIFACT = "advanced_oos.pkl"` and requires the registry's selected
+  entry to carry that digest, so `MODEL-PROVENANCE-DISAGREES` and
+  `MODEL-166-DAYS-OLD` both measure UNVERIFIED with "the selected registry entry
+  does not match this artifact's sha256 `900b33a9ccd0…`".
+- The shipped artifact is **not promotable**: `advanced_oos_meta.json` records
+  `trained_at 2026-11-16`, `oos_accuracy 0.4927` against
+  `oos_majority_baseline_accuracy 0.5499`, `oos_auc 0.4946` (CI 0.4565–0.5319),
+  `oos_significant false`, and a Sharpe gate `BLOCKED: unmeasured OOS trade
+  outcomes`. `ml/model_registry.py::_base_rate_skill_check` exists precisely to
+  refuse a candidate that does not beat the base rate of its own window.
+- The served artifact is **quarantined and stale**: `trained_at
+  2026-06-26` exceeds `MODEL_MAX_AGE_DAYS = 30`, `oos_leakage_contaminated:
+  true`, and its clean-data accuracy is below always-up.
+
+So option A as framed would crown a model measured worse than predicting "up"
+every bar, and would do it by lifting the staleness block — restoring exactly
+the behaviour the freshness gate was added to prevent. `serving.promoted` stays
+`null`, `registry.json` is untouched, and the false sentence in the register's
+own prose was corrected (the finding text for `GATES-UNOBSERVED` in
+`scripts/correction_register.py`, regenerated into
+`docs/audit/CORRECTION_REGISTER.md`). OD-001 is re-put to the owner with the
+corrected evidence; the safe reading of "tracked artifact authoritative" is
+already true for the served bytes.
+
+### 11.2 OD-002 — what the new feature set needs, and what it does not
+
+Funding, positioning and venue-flow features require sources outside the
+repository. This sandbox reaches `github.com`, `registry.npmjs.org` and
+`files.pythonhosted.org` only, so no provider fetch is possible here, and
+`torch`/`xgboost` are not installed. Retraining on the bundled data is not a
+substitute and the register says why: `ml/model_registry.py::_data_recency_check`
+refuses a candidate whose `data_end` is older than the freshness limit, and the
+offline `XAUUSD_50Y.csv` window is the one that produced the leakage-inflated
+incumbent. A second sweep of the same 58 configurations is excluded by the
+finding itself — the negative result is measured, not a tuning problem.
+Owner-only input: a named provider and key for gold spot data from 2026-10-30
+forward (the newest offline bar in `data/XAUUSD_40Y.csv`), plus the funding and
+positioning source for the same window.
+
+### 11.3 OD-003 — measured state of the self-hosted runner path
+
+`python scripts/ci/runner_preflight.py` on this machine:
+
+```
+OK   platform, python, git, node, npm, venv, training data
+FAIL cpu    2 vCPU (minimum 4)
+FAIL ram    3.8 GB (minimum 8)
+FAIL disk   18.5 GB free (minimum 40)
+```
+
+The runbook's own conclusion applies verbatim: a runner registered here would be
+picked up and then fail slowly, which reads like flaky tests. Additionally
+`gh api repos/HACKLOVE340/HOPEFX-AI-TRADING/actions/runners` returns 403
+"Resource not accessible by integration" — this session's token cannot list
+runners or mint a registration token. Owner-only input: a machine meeting the
+minimums and a registration token (or Actions billing state, if hosted runners
+are preferred after all).
+
+### 11.4 OD-004 — venue evidence needs credentials this sandbox does not have
+
+`scripts/record_venue_evidence.py` places one minimum-size order through the
+named adapter, confirms the booked side against the requested side, and appends
+a `[[venue]]` entry to `docs/VENUE_EVIDENCE.toml`; it refuses an account whose
+practice-ness cannot be established from the connector or the environment. There
+is no `OANDA_*` variable in this environment and no egress to the practice host,
+so the order cannot be placed from here. `AsyncOANDAConnector` remains a bare
+alias of `OANDABroker` with no `place_market_order`, pinned by
+`tests/unit/test_broker_type_oanda_is_not_silently_broken.py`, so the alias needs
+that method before the tool has anything to call. Owner-only input: a practice
+account token, and a decision on writing `place_market_order` against recorded
+fixtures before any venue call is attempted.
+
+---
+
+## 12. Control-Gate Reconciliation — 2026-11-17
+
+At `50a1c3c` the three control gates that had been red on measurement were
+re-measured green, and two register findings were closed by code, not prose:
+
+| Control | Measurement |
+|---|---|
+| `scripts/gate_evidence.py --check` | 44 gates · 44 proven able to fail · 0 unproven (added the `gate_sweep` row) |
+| `scripts/doc_metrics.py --check` | 13 living documents · 50 stated figures · 0 drifted (11 figures updated 43→44) |
+| `scripts/correction_register.py --check` | 110 findings · OPEN 2 · PARTIAL 1 · OWNER 1 · UNVERIFIED 2 · FIXED 104 · document agrees |
+| `REGISTER-WITNESS-COUNTED-BLINDNESS` | Opened and closed in this session: `test_the_verdict_does_not_depend_on_pythonpath` witnessed blindness with `UNVERIFIED 0`, so it was red on a tree whose register agreed with itself (reproduced at `7d45264`). The witness now reads `_ml_runtime()`'s own degradation reason in both runs; the negative control forces `import ml.inference_engine` to raise and shows the asserted string is really emitted |
+| `A8` (model manifest) | FIXED — the `lstm_signal.pt` row was removed from `ml/saved_models/model_checksums.json`; `tests/unit/test_model_artifact_manifest_gate.py` 9/9 |
+| `DENSITY-CANNOT-REACH` | FIXED — the last inline `fontSize: 13` in `frontend/src/pages/UnifiedChatPage.tsx` became `var(--fs-body)`; `frontend_size_ratchet.py --check` reports 0 unreachable sizes |
+| Frontend | `npm ci` 0, `tsc --noEmit` 0, vitest 56/56 (`unified_chat_page.test.tsx` 53, `density_is_not_a_dead_control.test.ts` 3) |
+| `scripts/ci/gate_sweep.py` | 17 of 18 runnable gates pass; `gate_d_model_accuracy` fails on absent trade evidence, by design |
+
+The two OPEN findings, `CI-GATES-NEVER-RAN` and `GATES-UNOBSERVED`, are owner
+items (runner provisioning) and a by-design red (Gate D) respectively. Live
+trading remains **NO-GO** under `docs/production/release-gates.md`.
+
+---
+
+## 13. Related Documents
 
 | Document | Role |
 |---|---|
