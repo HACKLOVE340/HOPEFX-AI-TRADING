@@ -154,10 +154,52 @@ All three, simultaneously, on the same bytes:
 | Evidence kind | ledger must record **realised** trades | reconstruction | ✗ |
 | Freshness | artifact ≤ 30 days old | 143 days | ✗ |
 
+A retrain clears freshness and still fails the base rate — see the section above.
+There is no ordering of these four gates in which this feature set reaches
+production.
+
 62 configurations have been scored and **0 pass**. That is the finding, not a
 configuration to keep tuning.
 
 ---
+
+## Would retraining help? Measured 2026-11-14 — no.
+
+`MODEL-166-DAYS-OLD` is 143 days past a 30-day limit, and the obvious repair is to
+train a fresh artifact. The committed CSV ends **2026-10-30**, only 15 days old,
+so freshness is available. I ran the actual trainer rather than assuming:
+
+```
+python3 ml/train_advanced.py --years 8 --no-macro
+```
+
+| measure | result |
+|---|---|
+| OOS accuracy | **0.5531** |
+| always-majority on the same window | **0.5531** |
+| AUC 95% CI | **[0.5, 0.5158]** |
+| walk-forward accuracy | 0.478 ± 0.046 |
+| final holdout accuracy / AUC | 0.451 / 0.489 |
+| OOS AUC | 0.507 |
+| Sharpe SE gate | BLOCKED (n=508 < 600) |
+
+The new model scores **exactly** the base rate — 0.5531 against 0.5531 — with an
+AUC confidence bound whose lower edge is exactly 0.5, and the trainer reported
+the reason in its own words: *"model predicts up on 1.0 of bars"*. It has
+degenerated to predicting a constant. A constant predictor scores the majority
+class by construction, which is why the two figures are identical to four decimal
+places, and accuracy below chance in most folds is what a constant does when the
+majority class flips.
+
+So retraining would clear the freshness gate and fail the base-rate gate, and it
+would do so for the **most decisive reason available**: it would produce a model
+that is not a model. `MODEL-166-DAYS-OLD` is therefore not "stale but fixable by
+retraining". It is stale, and retraining on the current feature set produces
+something that cannot be promoted for a much more fundamental reason.
+
+This is the strongest single piece of evidence in this document, and it is worth
+being explicit that it cost one command and twenty minutes to obtain. The finding
+had been carried as an owner decision about a limit for several passes.
 
 ## The single sentence
 
