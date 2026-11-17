@@ -470,3 +470,49 @@ The detailed source decisions remain in the cited decision and utilisation docum
 ## 14. Complete 91-row evidence inventory snapshot
 
 Created `audit/REFERENCE_CAPABILITY_MATRIX_2026-11-17.md` with all **91 unique reference IDs**, joining the current 91-register status, the historical 43-substantive/48-static-only audit population, the earlier parser status, R-44–R-91 product decisions, provisional 60-domain family mappings, and runtime-proof state. The matrix deliberately leaves exact 233 capability IDs and 320 crosswalk IDs unmapped until the per-reference intent and capability contracts are checked. Its domain IDs are provisional family mappings, not owner-approved traceability. The file is a static snapshot; no tests or runtime canaries were run to generate it.
+
+
+## 15. Agent → ToolBus production-path source verification (2026-11-17)
+
+A focused source trace was completed after the reference decisions were reconciled:
+
+```text
+POST /api/chat (authenticated + per-user quota)
+  -> ai.assistant.agentic.converse_with_tools
+  -> ensure_chat_agent()
+  -> ai.agent.loop.run_loop(agent_id="hopefx.assistant.chat")
+  -> AgentRegistry.resolve_for_execution (must be APPROVED before planner)
+  -> department allowlist
+  -> AgentRegistry.authorize_tool (per-tool AgentSpec scope)
+  -> ToolBus.invoke
+  -> ToolPermissionRegistry.review
+  -> invariants.enforcement.enforce_agent_action
+  -> atomic approval consumption when the action requires approval
+  -> registered handler
+  -> ToolResult / audit
+```
+
+Source locators and tests inspected:
+
+- `api/chat.py`: authenticated chat endpoint; per-user quota is part of the route dependency.
+- `ai/assistant/agentic.py`: both live loop paths pass `agent_id=_chat_agent_id()`; the helper calls `ensure_chat_agent()`.
+- `ai/agent/specs/chat.py`: registers `hopefx.assistant.chat`, owner `platform:assistant`, approver `platform:agent-governance`, READ_ONLY tier and exact chat-tool allowlist.
+- `app.py`: application startup calls `ensure_chat_agent()`.
+- `ai/agent/loop.py`: resolves approval before asking the planner; caps timeout and tool-call budget to the stricter of caller and AgentSpec; checks the selected tool against the agent spec before bus dispatch.
+- `ai/tools/bus.py`: applies the permission registry, invariant enforcement and required atomic approval consumption before dispatch; handler failures are recorded.
+- Tests present: `tests/unit/test_chat_agent_is_governed.py`, `tests/unit/test_agent_loop_consults_registry.py`, `tests/unit/test_agent_registry.py`, plus ToolBus and invariant tests.
+
+This is stronger than a static-import-only reference: the source establishes a connected production chat call path and targeted tests encode important positive and negative cases. However, this review fetched source and test definitions only. It did not execute them or drive an authenticated browser/API request. Therefore the flow is **source-wired; runtime-unverified in this review**.
+
+### Remaining governance limitation
+
+`AgentRegistry` is process-local and the chat AgentSpec is deterministically registered/approved at startup. This is a bounded READ_ONLY assistant agent, not evidence of a durable enterprise agent control plane. Specialist-agent registrations, approval history persistence, credential presentation, cross-worker revocation consistency and durable task-worker execution remain open. Do not generalise this one read-only chat path to all 233 capabilities or all departments.
+
+### Documentation corrections made
+
+The source trace found two stale module docstrings that still claimed the governance controls had no production caller / no seeded agent. They were corrected in this branch:
+
+- `ai/agent/registry.py`: documents the startup-registered and approved READ_ONLY chat AgentSpec, while preserving the process-local/specialist-agent limitations.
+- `ai/tools/bus.py`: documents the actual assistant chat production caller and the ordered permission/invariant/approval/handler boundary without claiming every department is wired.
+
+These are documentation-only changes. No runtime code, permissions, dependencies, financial routes, trading settings or deployment controls were changed. Tests were not run in this GitHub-only review environment.
