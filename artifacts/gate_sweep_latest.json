@@ -1,6 +1,6 @@
 {
-  "generated_at": "2026-11-17T05:10:12.510809+00:00",
-  "git_head": "c50f28e27760e0193068ebe9d1515c2cb01cb06c",
+  "generated_at": "2026-11-17T05:42:50.033417+00:00",
+  "git_head": "5837689e0a13d9b594cffc9c7877d12706003074",
   "gates_digest": "c731400667672f6aa027dacdd764a9a05527aeff1384240cf7a2bfdf6d456bf3",
   "total": 20,
   "passed": 17,
@@ -58,7 +58,7 @@
       "gate": "gate_d_model_accuracy",
       "status": "failed",
       "exit_code": 1,
-      "output_tail": "Gate D FAILED \u2014 ml.verify_model exited 1\n[verify_model] FAILED:\n  [1] trade evidence unavailable or invalid at /home/user/HOPEFX-AI-TRADING/ml/saved_models/trade_evidence.json: [Errno 2] No such file or directory: '/home/user/HOPEFX-AI-TRADING/ml/saved_models/trade_evidence.json'. The file must be a JSON object whose model_sha256 equals the active artifact's sha256"
+      "output_tail": "Gate D FAILED \u2014 ml.verify_model exited 1\n[verify_model] FAILED:\n  [1] verified trade Sharpe=0.6841, SE=0.0404 does not meet gate"
     },
     {
       "gate": "gate_dependency_audit_report",
@@ -124,7 +124,7 @@
       "gate": "gate_m_ml_edge",
       "status": "passed",
       "exit_code": 0,
-      "output_tail": "Gate M \u2014 running A/B: csv=data/XAUUSD_40Y.csv horizon=5 oos_years=3\nGate M \u2014 baseline_acc=0.595 ml_acc=0.583 lift=-0.012 | sharpe 3.026 vs 2.857 | mean_ret 0.00553 vs 0.00523 | window_end=2026-10-30 (min_lift=+0.000, min_ml_acc=0.520)\nGate M PASSED \u2014 carried by economics: the ML beats the rule baseline on the leakage-safe OOS split.\n2026-11-17 05:09:43,196 INFO Loading /home/user/HOPEFX-AI-TRADING/data/XAUUSD_40Y.csv\n2026-11-17 05:10:01,514 INFO Advanced features: 5813 bars \u00d7 100 features (filtered from 6602, horizon=5)\n2026-11-17 05:10:04,300 INFO \n================================================================\n2026-11-17 05:10:04,300 INFO A/B \u2014 ML vs RULE BASELINE  (OOS bars: 756, horizon: 5)\n2026-11-17 05:10:04,300 INFO ================================================================\n2026-11-17 05:10:04,300 INFO   baseline   acc=0.595  sharpe=2.86  (n=756)\n2026-11-17 05:10:04,300 INFO   ml         acc=0.583  sharpe=3.03  (n=756)\n2026-11-17 05:10:04,300 INFO   ml_filter  acc=0.617  sharpe=3.89  (n=577, agree=76%)\n2026-11-17 05:10:04,300 INFO   ML lift    -1.2pp\n2026-11-17 05:10:04,300 INFO   VERDICT: ML UNDERPERFORMS the rule baseline (-1.2pp) \u2014 investigate before trusting Phase 2.\n2026-11-17 05:10:04,300 INFO ================================================================\n2026-11-17 05:10:04,300 INFO Report \u2192 /home/user/HOPEFX-AI-TRADING/ml/saved_models/ab_baseline_report.json"
+      "output_tail": "Gate M \u2014 running A/B: csv=data/XAUUSD_40Y.csv horizon=5 oos_years=3\nGate M \u2014 baseline_acc=0.595 ml_acc=0.583 lift=-0.012 | sharpe 3.026 vs 2.857 | mean_ret 0.00553 vs 0.00523 | window_end=2026-10-30 (min_lift=+0.000, min_ml_acc=0.520)\nGate M PASSED \u2014 carried by economics: the ML beats the rule baseline on the leakage-safe OOS split.\n2026-11-17 05:42:17,123 INFO Loading /home/user/HOPEFX-AI-TRADING/data/XAUUSD_40Y.csv\n2026-11-17 05:42:37,515 INFO Advanced features: 5813 bars \u00d7 100 features (filtered from 6602, horizon=5)\n2026-11-17 05:42:40,484 INFO \n================================================================\n2026-11-17 05:42:40,484 INFO A/B \u2014 ML vs RULE BASELINE  (OOS bars: 756, horizon: 5)\n2026-11-17 05:42:40,484 INFO ================================================================\n2026-11-17 05:42:40,484 INFO   baseline   acc=0.595  sharpe=2.86  (n=756)\n2026-11-17 05:42:40,484 INFO   ml         acc=0.583  sharpe=3.03  (n=756)\n2026-11-17 05:42:40,484 INFO   ml_filter  acc=0.617  sharpe=3.89  (n=577, agree=76%)\n2026-11-17 05:42:40,484 INFO   ML lift    -1.2pp\n2026-11-17 05:42:40,484 INFO   VERDICT: ML UNDERPERFORMS the rule baseline (-1.2pp) \u2014 investigate before trusting Phase 2.\n2026-11-17 05:42:40,484 INFO ================================================================\n2026-11-17 05:42:40,484 INFO Report \u2192 /home/user/HOPEFX-AI-TRADING/ml/saved_models/ab_baseline_report.json"
     },
     {
       "gate": "gate_package_ownership",

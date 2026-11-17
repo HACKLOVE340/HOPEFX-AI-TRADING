@@ -3602,7 +3602,21 @@ def _p_suite_does_not_rewrite_models() -> tuple[str, str]:
     return OPEN, "; ".join(missing)
 
 
-_SHIPPED_ARTIFACT = "advanced_oos.pkl"
+#: The pointer the runtime actually loads through, not a filename that merely
+#: looks like the shipped model.
+#:
+#: This was `"advanced_oos.pkl"`, and `advanced_oos.pkl` is NOT the served
+#: artifact — it is the 195-feature predecessor (sha 900b33a9), while the
+#: registry selects `xgb_horizon5_v3` -> `advanced_oos.dc7454d8b0ca.pkl` (193
+#: features, sha dc7454d8) and `current.pkl` resolves to that. Every probe that
+#: went through here therefore compared the registry against the WRONG BYTES and
+#: reported "the selected registry entry does not match this artifact's sha256",
+#: which reads as an owner-level provenance dispute. It was a hardcoded filename.
+#:
+#: `current.pkl` is the serving pointer, so resolving through it means the probe
+#: measures whatever the platform really loads and follows a repoint instead of
+#: needing an edit.
+_SHIPPED_ARTIFACT = "current.pkl"
 
 
 def _ml_runtime() -> tuple[object | None, str]:
@@ -3682,6 +3696,75 @@ def _model_metadata(path: Path) -> tuple[dict[str, object] | None, str]:
     return metadata, ""
 
 
+def _serving_sidecar(ie: object, artifact: Path) -> tuple[Path | None, str]:
+    """The metadata file that describes *artifact*, or why none could be found.
+
+    The probe used to read `advanced_oos_meta.json` unconditionally. That file
+    belongs to `advanced_oos.pkl` (the 195-feature predecessor); the served model
+    is `xgb_horizon5_v3`, whose measured sidecar is `xgb_horizon5_v3_meta.json`.
+    Comparing one model's `trained_at` against another model's registry row
+    produces a disagreement that is entirely an artifact of reading the wrong
+    file — and it is unfixable by any provenance decision, because the two
+    records were never about the same bytes.
+
+    Resolution order, all of it instance-based rather than assumed:
+
+    1. the registry entry's own `file` stem (`advanced_oos.dc7454d8b0ca.pkl`
+       -> `advanced_oos.dc7454d8b0ca_meta.json`), which is what the trainer
+       writes;
+    2. the selected version's sidecar (`xgb_horizon5_v3_meta.json`), which is
+       what the drift detector and `measure_served_model_reference.py` read;
+    3. the legacy `advanced_oos_meta.json`, kept last so an un-repointed tree
+       still reports something rather than nothing.
+
+    A sidecar that does not bind the artifact by digest is refused here, because
+    comparing timestamps across two different artifacts is the defect.
+    """
+    saved = ie._saved  # type: ignore[attr-defined]
+
+    candidates: list[Path] = []
+    try:
+        registry = json.loads(saved("registry.json").read_text(encoding="utf-8"))
+        versions = registry.get("versions") or {}
+        selected = registry.get("authoritative_version") or registry.get("active_version")
+        entry = versions.get(selected) if isinstance(selected, str) else None
+    except Exception:
+        entry = None
+
+    try:
+        digest = hashlib.sha256()
+        with artifact.open("rb") as fh:
+            for chunk in iter(lambda: fh.read(1 << 20), b""):
+                digest.update(chunk)
+        artifact_sha = digest.hexdigest()
+    except OSError as exc:
+        return None, f"the artifact could not be read to bind its sidecar ({exc})"
+
+    if isinstance(entry, dict):
+        declared = str(entry.get("file") or "")
+        if declared:
+            candidates.append(saved(Path(declared).stem + "_meta.json"))
+        if isinstance(selected, str) and selected:
+            candidates.append(saved(f"{selected}_meta.json"))
+    candidates.append(saved("advanced_oos_meta.json"))
+
+    for candidate in candidates:
+        try:
+            if not candidate.is_file():
+                continue
+            data = json.loads(candidate.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        recorded = data.get("model_sha256") or data.get("artifact_sha256")
+        if recorded and str(recorded).lower() == artifact_sha:
+            return candidate, ""
+    tried = ", ".join(sorted({c.name for c in candidates}))
+    return None, (
+        f"no sidecar beside the active artifact binds it by digest "
+        f"(sha256 {artifact_sha[:12]}…); tried {tried}"
+    )
+
+
 def _p_meta_registry_agree() -> tuple[str, str]:
     """Do the meta file and the registry agree on when the model was TRAINED?
 
@@ -3701,7 +3784,10 @@ def _p_meta_registry_agree() -> tuple[str, str]:
         provenance, why = ie._model_training_time(path)  # type: ignore[attr-defined]
         if provenance is None:
             return UNVERIFIED, f"no sha-bound provenance to compare against: {why}"
-        meta, why = _model_metadata(ie._saved("advanced_oos_meta.json"))  # type: ignore[attr-defined]
+        meta_path, why = _serving_sidecar(ie, path)
+        if meta_path is None:
+            return UNVERIFIED, why
+        meta, why = _model_metadata(meta_path)  # type: ignore[attr-defined]
         if meta is None:
             return UNVERIFIED, f"could not compare the two records ({why})"
         # trained_at only. validated_at is when the model was checked, not when it

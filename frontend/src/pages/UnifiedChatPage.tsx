@@ -694,7 +694,10 @@ const UnifiedChatPage: React.FC = () => {
           </div>
         ))}
         {filteredEntries.length === 0 && (
-          <div style={{ padding: '20px 8px', textAlign: 'center', color: 'var(--text-muted)', fontSize: 13 }}>
+          <div
+            className="text-body"
+            style={{ padding: '20px 8px', textAlign: 'center', color: 'var(--text-muted)' }}
+          >
             No conversations found
           </div>
         )}
