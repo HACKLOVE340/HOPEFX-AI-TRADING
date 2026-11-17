@@ -9908,3 +9908,22 @@ control is un-xfailed, and the accuracy record itself is unchanged: the gate
 measures the same three facts and merely stopped calling one of them the
 whole verdict. The ML remains unpromoted; freshness and the model pointer
 remain owner-side.
+
+
+## Reference-to-capability reconciliation — 2026-11-17
+
+**Status: WORKING BASELINE — runtime verification outstanding.** The additive reconciliation is recorded in `docs/ai/REFERENCE_CAPABILITY_RECONCILIATION_2026-11-17.md`. It preserves the generated 91-reference register and the separate 233-capability, 60-domain and 320-capability inventories.
+
+The inspected integration branch records:
+- 91 upstream-reference rows: 84 reference-only, 6 partial, 1 blocked. This measures upstream declarations/source mentions/endpoints, not native equivalents or runtime.
+- 233 AI Hub capability rows: historical 2026-11-03 report of 229 static reachability passes, 4 derived roll-ups not applicable, and 0 unknown/fail. Static reachability is not runtime serving.
+- 60 AI domains: 57 partially implemented, 3 experimental, 0 runtime-verified in the 2026-11-08 register baseline.
+- 320 original capability crosswalk rows: all 320 partially implemented, 0 runtime-verified in the 2026-11-08 baseline.
+- Framework bridge source now exists in `ai/frameworks/`; the crosswalk says only ONNX Runtime had run against its real package in the recorded baseline. Other bridges remain unverified against real packages.
+- Explicit production-caller gaps include durable task execution, context assembly, knowledge registry, evaluation/real-model trajectories, improvement lifecycle, voice browser E2E, and multiple domain-specific paths.
+
+**New work items REF-01 through REF-15** are detailed in the reconciliation document. They cover recovering the 91 research records, normalising duplicate reference identities without deleting IDs, mapping each reference to the 60/320/233 capability inventories, recording native-equivalent/adoption decisions, real-package adapter tests, durable worker/AgentSpec wiring, voice and Presence E2E, RAG/memory integration, evaluations/observability, media/licensing and confirming the canonical register path.
+
+**Branch discipline:** the reviewed branch was 204 commits ahead and 3 behind `main` at the comparison baseline. Do not merge or rebase as part of this work without reviewing the three missing commits and confirming the designated branch. No live trading or financial permissions are changed. Live trading remains NO-GO.
+
+The reconciliation is a source/document baseline only. No local tests, browser/device sessions, hosted CI, external provider calls or production actions were run. Do not mark any of these rows runtime-verified until fresh reproducible evidence is recorded.
