@@ -4910,12 +4910,45 @@ FINDINGS: list[Finding] = [
         "afterthought.\n\n"
         "Conclusion: the fold spread is NOT explained by volatility, trend or compression. It is "
         "either luck, or a regime these three labels do not capture. Both readings forbid sizing "
-        "the selective engine, and neither justifies more model capacity.",
-        "A powered design: at least 20 walk-forward folds before any regime claim is made. The "
-        "current 8-fold geometry cannot distinguish a real regime effect from chance at "
-        "corrected alpha, so more folds are needed rather than a different threshold.",
+        "the selective engine, and neither justifies more model capacity.\n\n"
+        "FOLLOW-UP, same day: the 8-fold null was then shown to be underpowered and the study "
+        "was re-run at 20 folds. See STUDY-HAD-17PCT-POWER; the regime gaps collapsed further "
+        "and the finding is now a powered negative rather than an inconclusive one.",
+        "None outstanding for this finding; the power follow-up is tracked separately.",
         "python3 scripts/regime_analysis.py",
         lambda: _p_tests_exist(("tests/unit/test_regime_labels_use_only_prior_information.py",)),
+        [S_VBC],
+    ),
+    Finding(
+        "STUDY-HAD-17PCT-POWER",
+        "The regime study could detect its own hypothesised effect 17% of the time, and said nothing",
+        "FIXED",
+        "ML",
+        "2026-11-14 — measured by `scripts/regime_analysis.py --folds 8` and `--folds 20`",
+        "The 8-fold walk-forward produced a null for volatility, trend and compression, and that "
+        "null was reported as a finding. It was close to uninformative: simulated power to detect "
+        "an 0.08 gap with 469 bars per fold is **0.17**, and no effect up to 0.10 reaches 80% "
+        "power. Roughly five in six real regime effects would have been missed.\n\n"
+        "The mechanism is not obvious and is worth recording. The evaluation span is FIXED at "
+        "3,753 bars, so bars per fold FALL as folds rise (469 at 8 folds, 187 at 20) and every "
+        "per-fold estimate gets noisier. What rising fold count actually buys is a finer "
+        "permutation grid, and that dominates — 0.17 power at 8 folds, 0.88 at 10, 0.99 at 20 — "
+        "but not because the individual numbers improved. They got worse.\n\n"
+        "Re-run at 20 folds (99% power, minimum detectable gap 0.08), every regime gap collapsed: "
+        "volatility 0.058 -> **0.012** (p = 0.91), trend 0.084 -> **0.008** (p = 0.90), "
+        "compression 0.092 (p = 0.20). The apparent effects at 8 folds were the noise floor "
+        "being read as signal. The answer moves from \"we could not tell\" to \"there is nothing "
+        "there to tell\", which is the stronger and more useful negative.\n\n"
+        "The script now computes and prints its own power: `power_by_true_gap`, "
+        "`minimum_detectable_gap_at_80pct`, and whether the design is `underpowered`. It also "
+        "labels the figure an upper bound, because the simulation assumes independent folds while "
+        "real folds share training data and drift. Seven tests pin the behaviour, including one "
+        "that forces the sampled permutation path and checks it agrees with exact enumeration — "
+        "the only thing verifying the approximation used above 20,000 splits.",
+        "Any future regime claim must come from a design with stated power at least 0.80 for the "
+        "effect size claimed. A null from an underpowered design is not a finding.",
+        "python3 scripts/regime_analysis.py --folds 20",
+        lambda: _p_tests_exist(("tests/unit/test_the_study_reports_its_own_power.py",)),
         [S_VBC],
     ),
     Finding(

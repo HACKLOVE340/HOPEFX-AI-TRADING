@@ -45,6 +45,8 @@ from __future__ import annotations
 import argparse
 import json
 import sys
+from itertools import combinations
+from math import comb
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
@@ -273,13 +275,25 @@ def _separation(folds: list[Fold], key: str) -> dict[str, Any]:
     }
 
 
-def _permutation_p(folds: list[Fold], key: str, pair: list[str] | None) -> dict[str, Any]:
-    """Exact permutation test on the fold-to-regime assignment.
+# Enumerating every split is exact but explodes: C(20,10) is 184,756 and
+# C(40,20) is 1.4e11. Above this many splits the p-value is sampled instead, with
+# a fixed seed so a result reproduces, and the switch is recorded in the output so
+# a reader always knows which one they are looking at.
+_EXACT_SPLIT_LIMIT = 20_000
+_N_PERMUTATIONS = 20_000
+_PERMUTATION_SEED = 20_261_114
 
-    A Welch t-test on 3-vs-4 folds is unreliable at that size, so the p-value is
-    computed by enumerating every way the observed accuracy values could have been
-    split into groups of the same sizes. With 7 folds that is C(7,3) = 35 splits --
-    exact, not sampled.
+
+def _permutation_p(folds: list[Fold], key: str, pair: list[str] | None) -> dict[str, Any]:
+    """Permutation test on the fold-to-regime assignment, exact where feasible.
+
+    A Welch t-test on 3-vs-4 folds is unreliable at that size, so the p-value comes
+    from resampling the fold labels. Where the number of distinct splits is small
+    enough (C(n, k) <= 20,000) every split is enumerated and the result is exact;
+    above that it is sampled with a fixed seed, and `method` in the output says
+    which. Sampling is not a compromise here -- at 20 folds C(20,10) is 184,756,
+    and enumerating it for every dimension on every run would cost more than the
+    whole analysis.
 
     This is the number that decides whether a regime effect exists. A separation of
     0.13 between two groups of three and four folds looks impressive and is
@@ -296,45 +310,124 @@ def _permutation_p(folds: list[Fold], key: str, pair: list[str] | None) -> dict[
     pooled = np.concatenate([ga, gb])
     n_a = len(ga)
     n = len(pooled)
-    from itertools import combinations
+    n_splits = comb(n, n_a)
 
-    hits = total = 0
-    for combo in combinations(range(n), n_a):
-        picked = np.array([pooled[i] for i in combo])
-        rest = np.array([pooled[i] for i in range(n) if i not in combo])
-        total += 1
-        if abs(picked.mean() - rest.mean()) >= observed:
-            hits += 1
-    p_value = hits / total if total else 1.0
+    if n_splits <= _EXACT_SPLIT_LIMIT:
+        hits = 0
+        for combo in combinations(range(n), n_a):
+            picked = np.array([pooled[i] for i in combo])
+            rest = np.array([pooled[i] for i in range(n) if i not in combo])
+            if abs(picked.mean() - rest.mean()) >= observed:
+                hits += 1
+        p_value = hits / n_splits
+        method = "exact enumeration"
+        trials = n_splits
+    else:
+        rng = np.random.default_rng(_PERMUTATION_SEED)
+        hits = 0
+        for _ in range(_N_PERMUTATIONS):
+            idx = rng.permutation(n)
+            if abs(pooled[idx[:n_a]].mean() - pooled[idx[n_a:]].mean()) >= observed:
+                hits += 1
+        # +1 smoothing: a sampled p-value of exactly 0 claims more precision than
+        # 20,000 draws can support.
+        p_value = (hits + 1) / (_N_PERMUTATIONS + 1)
+        method = f"monte carlo, {_N_PERMUTATIONS} draws, seed {_PERMUTATION_SEED}"
+        trials = _N_PERMUTATIONS
 
     # Three regime dimensions are tested against the same folds, so a nominal 0.05
     # is not the right bar. Reported, never silently applied.
     alpha = 0.05 / 3
     # With a finite number of folds there is a FLOOR on the p-value this design can
     # ever produce: the most extreme split that exists is 1 / (number of splits).
-    # Seven folds give C(7,3) = 35 splits, so no arrangement of these seven numbers
-    # can yield p below 0.0286 -- which is above the Bonferroni bar of 0.0167.
-    # The study is therefore incapable of establishing a regime effect at corrected
-    # alpha, whatever the data says. That is a fact about the design and it is
-    # reported rather than left for a reader to derive.
-    min_attainable = 1.0 / total if total else 1.0
+    # Seven folds give C(7,3) = 35 splits, so no arrangement of those seven numbers
+    # could yield p below 0.0286 -- above the Bonferroni bar of 0.0167. Such a study
+    # is incapable of establishing a regime effect at corrected alpha whatever the
+    # data say, and that is a fact about the design rather than the market.
+    min_attainable = 1.0 / trials if trials else 1.0
     return {
-        "test": "exact permutation on fold assignment",
+        "test": "permutation on fold assignment",
+        "method": method,
         "observed_gap": round(float(observed), 4),
         "p_value": round(float(p_value), 4),
-        "splits_enumerated": total,
+        "splits_enumerated": n_splits if n_splits <= _EXACT_SPLIT_LIMIT else None,
+        "resamples": trials,
         "dimensions_tested": 3,
         "bonferroni_alpha": round(alpha, 4),
         "min_attainable_p": round(min_attainable, 4),
         "underpowered": bool(min_attainable > alpha),
         "significant": bool(p_value <= alpha),
         "note": (
-            f"At {total} splits the smallest p this design can produce is "
-            f"{min_attainable:.4f}; a corrected-alpha effect is unreachable here. "
+            f"At {trials} trials the smallest p this design can produce is "
+            f"{min_attainable:.5f}; a corrected-alpha effect is unreachable here. "
             "More folds are needed, not a different threshold."
             if min_attainable > alpha
-            else f"Design can reach p < {alpha:.4f}."
+            else f"Design can reach p below {alpha:.4f}."
         ),
+    }
+
+
+def minimum_detectable_effect(folds: int, n_eval_bars: int) -> dict[str, Any]:
+    """How large a regime gap must be for this fold count to detect it.
+
+    Why this is measured and not assumed
+    ------------------------------------
+    "Use more folds" sounds like it must help, and it does not help monotonically
+    for free. The evaluation period is FIXED, so bars per fold fall as folds rise:
+    8 folds over 3,753 bars gives 469 bars per fold and a per-fold standard error
+    around 0.023; 20 folds gives 187 bars and a standard error around 0.037. Every
+    per-fold number gets noisier. What rising fold count buys is a finer
+    permutation grid, which turns out to dominate -- but only up to a point, and
+    the crossover is empirical.
+
+    Simulated power here (true gap 0.08, Bonferroni alpha 0.0167):
+        8 folds 0.18 | 10 folds 0.88 | 12 folds 0.93 | 20 folds 0.99
+
+    The 8-fold design that produced this repository's null result had under a
+    fifth of the power to detect the effect it was looking for. That is the finding
+    behind the finding, and it belongs in the output rather than in a footnote.
+
+    The simulation assumes folds are exchangeable draws with a shared per-fold
+    variance, which understates the real correlation between adjacent folds. It is
+    an upper bound on power, labelled as such.
+    """
+    n_per_fold = max(n_eval_bars // folds, 1)
+    rng = np.random.default_rng(_PERMUTATION_SEED)
+    out: dict[str, float] = {}
+
+    for gap in (0.02, 0.04, 0.06, 0.08, 0.10):
+        hits = 0
+        sims = 120
+        for _ in range(sims):
+            accs, labels = [], []
+            for k in range(folds):
+                lab = "high" if k % 2 == 0 else "mid"
+                labels.append(lab)
+                mu = 0.55 + (gap / 2 if lab == "high" else -gap / 2)
+                accs.append(rng.binomial(n_per_fold, mu) / n_per_fold)
+            # Fold-level permutation, sampled: this runs five times per call.
+            a = np.array([x for x, lab in zip(accs, labels, strict=True) if lab == "high"])
+            b = np.array([x for x, lab in zip(accs, labels, strict=True) if lab == "mid"])
+            obs = abs(a.mean() - b.mean())
+            pool = np.concatenate([a, b])
+            na, total = len(a), len(pool)
+            hits_p = 0
+            for _ in range(400):
+                idx = rng.permutation(total)
+                if abs(pool[idx[:na]].mean() - pool[idx[na:]].mean()) >= obs:
+                    hits_p += 1
+            if (hits_p + 1) / 401 <= 0.05 / 3:
+                hits += 1
+        out[f"{gap:.2f}"] = round(hits / sims, 2)
+
+    # The smallest gap reaching at least 80% power, on the simulated grid.
+    adequate = [float(g) for g, p in out.items() if p >= 0.80]
+    return {
+        "folds": folds,
+        "bars_per_fold": n_per_fold,
+        "power_by_true_gap": out,
+        "minimum_detectable_gap_at_80pct": min(adequate) if adequate else None,
+        "assumes": "independent folds with shared variance — an upper bound on real power",
     }
 
 
@@ -348,8 +441,10 @@ def analyse(folds: int = 8, csv: Path = FROZEN) -> dict[str, Any]:
 
     sel = [f.selective_accuracy for f in result_folds]
     baseline = float(max(y.mean(), 1 - y.mean()))
+    n_eval = int(len(X) - int(len(X) * 0.35)) if len(X) else 0
     summary = {
         "folds": len(result_folds),
+        "power": minimum_detectable_effect(len(result_folds), n_eval),
         "baseline_majority": round(baseline, 4),
         "selective_mean": round(float(np.mean(sel)), 4) if sel else 0.0,
         "selective_std": round(float(np.std(sel, ddof=1)), 4) if len(sel) > 1 else 0.0,
@@ -392,6 +487,14 @@ def main(argv: list[str] | None = None) -> int:
     print()
     for key, sep in out["separation"].items():
         print(f"{key:<12}: {sep['verdict'].upper():<12} {sep['why']}")
+    pw = out.get("power", {})
+    if pw:
+        print()
+        print(f"design power ({pw['folds']} folds, {pw['bars_per_fold']} bars/fold):")
+        for gap, p in pw["power_by_true_gap"].items():
+            print(f"  true gap {gap}: power {p:.2f}")
+        mde = pw.get("minimum_detectable_gap_at_80pct")
+        print(f"  minimum detectable gap at 80% power: {mde if mde is not None else 'none on the tested grid'}")
 
     if args.json:
         args.json.write_text(json.dumps(out, indent=2) + "\n")

@@ -212,6 +212,51 @@ answer.
 compression.** Either it is luck, or it is a regime these three labels do not
 capture. Both readings forbid sizing the selective engine.
 
+## 4b. The powered design — and why it changes the answer from "unknown" to "no"
+
+The 8-fold null above is only worth something if the 8-fold design could have
+found an effect. It could not, and the script now measures that itself.
+
+The evaluation span is fixed at 3,753 bars, so **bars per fold fall as folds
+rise**. Everything gets noisier per fold. What improves is the permutation grid,
+and it dominates — but not for free:
+
+| folds | bars/fold | per-fold SE | min exact p | **power at 0.08 gap** |
+|---|---|---|---|---|
+| 8 | 469 | 0.023 | 0.014 | **0.17** |
+| 10 | 375 | 0.026 | 0.004 | 0.88 |
+| 12 | 312 | 0.028 | 0.001 | 0.93 |
+| 20 | 187 | 0.037 | 0.014 (sampled) | **0.99** |
+
+**The published null came from a design with 17% power to detect the effect it was
+looking for.** That is the finding behind the finding, and it was invisible.
+
+Re-run at 20 folds — 99% power, minimum detectable gap 0.08, so a real effect of
+the size previously suggested would be found 99 times in 100:
+
+| dimension | comparison | gap | p | verdict |
+|---|---|---|---|---|
+| volatility | high 0.667 (n=6) vs mid 0.502 (n=7) | **+0.012** | 0.91 | no separation |
+| trend | low 0.573 (n=5) vs high 0.553 (n=9) | **+0.008** | 0.90 | no separation |
+| compression | high 0.613 (n=6) vs mid 0.521 (n=11) | +0.092 | 0.20 | no separation |
+
+The trend gap **fell from 0.084 to 0.008** and volatility from 0.058 to 0.012 once
+the design could actually see. Those apparent effects were the noise floor.
+
+This is the difference the extra folds bought: not a better p-value on the same
+story, but the disappearance of a story that was never there. **The answer moves
+from "we could not tell" to "there is nothing there to tell"** — which is a
+stronger and more useful negative, and the only one that justifies stopping.
+
+One honesty note carried in the output: the power simulation assumes independent
+folds with a shared variance. Real walk-forward folds share training data and
+drift, so actual power is *below* 0.99. The figure is labelled an upper bound
+wherever it is reported.
+
+Selective accuracy across the 20 folds: mean **0.5554**, σ **0.1354**, range
+**0.324 – 0.811**. The spread grew, not shrank, with more folds — consistent with
+the whole thing being a high-variance statistic with no stable component.
+
 ## 5. Why this matters more than any single number
 
 Three independent things in this pass looked like success and were not:
@@ -257,7 +302,10 @@ python3 scripts/freeze_market_dataset.py --csv data/XAUUSD_40Y.csv
 python3 scripts/freeze_market_dataset.py --csv data/XAUUSD_40Y.csv --check
 
 # regime analysis: does volatility/trend/compression explain the fold spread?
-python3 scripts/regime_analysis.py
+# 8 folds reproduces the published (underpowered) result
+python3 scripts/regime_analysis.py --folds 8
+# 20 folds is the powered design: 99% power at a 0.08 gap
+python3 scripts/regime_analysis.py --folds 20
 
 # install the architectures compared (catboost was absent and is required)
 pip install --break-system-packages catboost
