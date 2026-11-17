@@ -16,7 +16,7 @@ known_duplicate_subjects = []
 [[document]]
 path = ".claude/skills/README.md"
 tier = "T2"
-subject = "claude-skills-readme"
+subject = "model_metrics_reconciliation"
 owner = "hacklove340"
 state = "draft"
 
@@ -4934,6 +4934,13 @@ state = "draft"
 [[document]]
 path = "docs/audit/MERGE_AND_FIX_PLAN_2026-10-09.md"
 tier = "T4"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/audit/MODEL_METRICS_RECONCILIATION.md"
+tier = "T2"
+subject = "model_metrics_reconciliation_audit"
 owner = "hacklove340"
 state = "draft"
 

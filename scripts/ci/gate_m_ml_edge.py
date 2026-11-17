@@ -45,6 +45,16 @@
 #     accuracy lift >= AB_MIN_LIFT
 #     OR (ml sharpe > baseline sharpe  AND  ml mean_return > baseline mean_return)
 #
+# KNOWN LIMITATION, stated here because the numbers get quoted without it:
+# AB_MIN_LIFT defaults to 0.0, and the economics clause covers the losing case,
+# which makes the accuracy clause vacuous — every run is carried by one clause or
+# the other, and no threshold separates a real accuracy edge from noise. The
+# economics are also COSTLESS: no spread is charged, so beating the baseline on
+# Sharpe here does not mean the strategy makes money. The 2.5 bps ledger behind
+# Gate D says the same model loses. Owner decision OD-05 covers making this
+# cost-aware; until then, read a green here as "nothing regressed", never as
+# "the model has edge".
+#
 # — economics carries the verdict only when it wins on BOTH measures, so a
 # model cannot pass by cherry-picking one flattering metric. The accuracy floor
 # AB_MIN_ML_ACC (must beat a coin) is unchanged and economics never rescues it:
@@ -226,7 +236,17 @@ def main() -> int:
         print("See docs/AB_ML_VS_BASELINE.md and ADR 0058. Investigate features/labels/model before merging.")
         return 1
 
-    print(f"Gate M PASSED — carried by {carried}: the ML beats the rule baseline on the leakage-safe OOS split.")
+    # Name what was actually established. The old wording said "the ML beats the
+    # rule baseline", which was false on the very run it was printed from: the ML
+    # loses accuracy by -1.2pp and wins only on COSTLESS economics. A pass
+    # message that overstates its own evidence is how 3.03 ends up quoted as the
+    # model's Sharpe. See docs/audit/MODEL_METRICS_RECONCILIATION.md.
+    print(
+        f"Gate M PASSED — carried by {carried}. This is a REGRESSION GUARD, not "
+        "evidence of edge: it trains its own model, loads no served artifact, and "
+        "applies no transaction costs. Its Sharpe is not comparable to the "
+        "cost-adjusted ledger Sharpe in Gate D."
+    )
     return 0
 
 

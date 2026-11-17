@@ -637,7 +637,10 @@ def _fetch_macro_df(
     _store = _get_macro_store()
     if _store is None or len(_store) == 0:
         logger.debug(
-            "MacroStore empty for %s — advanced model on OHLCV features only (accuracy may be lower than 68%%)",
+            "MacroStore empty for %s — advanced model on OHLCV features only. This is "
+            "its normal operating mode: the served artifact is registered with "
+            "macro_features=false, so there is no macro variant to degrade from. "
+            "Measured clean-OOS accuracy is 0.534 against a 0.5578 always-up baseline.",
             symbol,
         )
         return None
@@ -929,7 +932,13 @@ def _predict_advanced(
     """
     Run the full advanced ML chain (Phases 1–4) and return (prob, version).
 
-    Phase 1: advanced_oos.pkl with macro + MTF features (122+ features, 68% OOS).
+    Phase 1: the served advanced artifact (193 features, macro off — the registry
+             records macro_features=false for it, so the macro path is not a
+             degraded mode). Measured clean-OOS accuracy is 0.534 against a 0.5578
+             always-up baseline and the Sharpe gate is not met, so a probability
+             from this chain is a ranking signal, not a demonstrated edge. The
+             "68% OOS" this docstring used to state came from the
+             leakage-contaminated window and must not be quoted.
     Phase 2: anomaly weighting — down-weight on anomalous bars.
     Phase 3: online learning blend — incremental XGBoost.
     Phase 4: deep ensemble blend — LSTM/Transformer/TCN stacking.

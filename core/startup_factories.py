@@ -3584,7 +3584,8 @@ async def init_signal_engine(s: Any) -> Any:
                 details={
                     "Symbols": os.getenv("SIGNAL_ENGINE_SYMBOLS", "XAUUSD"),
                     "Interval": f"{os.getenv('SIGNAL_ENGINE_INTERVAL', '300')}s",
-                    "Model": "advanced_oos.pkl (68% OOS accuracy)",
+                    "Model": "advanced_oos.dc7454d8b0ca.pkl (clean-OOS acc 0.534, "
+                    "below the 0.5578 always-up baseline; Sharpe gate NOT met)",
                 },
             ),
         )

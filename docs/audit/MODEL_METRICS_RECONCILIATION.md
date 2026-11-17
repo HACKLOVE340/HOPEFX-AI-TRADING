@@ -1,0 +1,151 @@
+# Reconciling the model's four numbers
+
+*Written 2026-11-14. Every figure below was produced by a command in this repo;
+none is copied from an earlier document.*
+
+The repository carries four numbers that all look like "how good is the model,
+really" and are not comparable. Read together without their provenance they
+suggest the model is strong (Gate M Sharpe 3.03) and weak (registry Sharpe 0.684)
+at the same time. They are not in conflict. They describe **different objects,
+on different windows, with different cost assumptions and different arithmetic**,
+and three of the four are answering a question that has nothing to do with live
+performance.
+
+This document exists because that ambiguity was load-bearing: an earlier
+description of the model quoted "68% accuracy" while the registry recorded 0.5734
+and the clean measurement was 0.534. Three different numbers, one sentence.
+
+---
+
+## The four numbers
+
+| # | Figure | Value | Object measured | Cost model | What it can decide |
+|---|--------|-------|-----------------|------------|--------------------|
+| 1 | Registry `oos_accuracy` | **0.5734** | the served artifact, contaminated window | none | nothing — disowned by its own caveat |
+| 2 | Clean-OOS accuracy | **0.534** (AUC 0.520) | the served artifact, clean window | none | that it does not beat the base rate |
+| 3 | Ledger Sharpe | **0.6841** (SE 0.0404, n=756) | the served artifact, clean window | **2.5 bps per trade** | Gate D — and it fails |
+| 4 | Gate M Sharpe | **3.03** vs rule 2.86 | a *freshly trained* XGBoost | **none** | Gate M only — a regression guard |
+
+The always-up baseline on the clean window is **0.5578**. That is the number
+figure 2 must be read against, not 0.5 and not 0.68.
+
+---
+
+## Why each is what it is
+
+### 1. `oos_accuracy` = 0.5734 — not a measurement of skill
+
+Recorded on the served bytes from a window where, by the registry's own
+`metrics_caveat`, always-predict-up scores 0.5516 and **37% of the bars are
+synthetic flat bars priced at the month's mean close**. The 0.5734 is base rate
+plus leakage. `serving_state()` refuses to promote on it and labels the model
+`paper-only`.
+
+It is retained rather than deleted because deleting a recorded measurement is how
+a registry becomes a marketing page. It is marked, and it gates nothing.
+
+### 2. Clean-OOS accuracy = 0.534 — the honest accuracy
+
+Same artifact, evaluated on `data/XAUUSD_40Y.csv` features instead. Against
+always-up at 0.5578 it is **below the base rate**: the model would have been
+better off predicting "up" every time. AUC 0.520, and **no confidence bound was
+ever measured** — which is why the base-rate promotion gate refuses these bytes
+outright rather than merely scoring them low.
+
+This is the number to quote. It is not a number anyone wants to quote.
+
+### 3. Ledger Sharpe = 0.6841 — the one that gates
+
+From `ml/saved_models/trade_evidence.json`: 756 reconstructed trades, cost
+**2.5 bps per trade actually deducted**, annualised by √(6240/5). Sharpe 1.0 is
+required; 0.6841 fails with SE 0.0404, so it is not a near miss that more data
+would fix. A cost sweep from 0.0 to 3.0 bps moves it from 0.8651 to 0.6479 —
+**it fails at zero cost too**. The conclusion does not depend on the cost
+assumption, which is the useful property of doing the sweep.
+
+Note what this ledger is: a **reconstruction** from the model's own out-of-sample
+probabilities, not a record of executed trades. Since 2026-11-14 it cannot pass
+the promotion gate even if its Sharpe cleared 1.0, because
+`ml.verify_model.REALIZED_EVIDENCE_KINDS` excludes it. Before that check existed,
+adding 0.0005 to every return took it to Sharpe 1.046 and it **passed**.
+
+### 4. Gate M Sharpe = 3.03 — a different model, with no costs
+
+This is the trap. **Gate M does not evaluate the served artifact.** It trains a
+fresh `XGBClassifier` on the in-sample window and compares it to a trend rule on
+the OOS window (`ml/ab_baseline.py`, steps 4–5). So:
+
+* it measures *a model that has never been served*, on the same features;
+* it applies **no transaction costs at all** — grep `ab_baseline.py` for `cost`
+  or `bps` and the only hit is a comment about skipping;
+* its 3.03 and the ledger's 0.684 therefore share a name and nothing else. The
+  gap is not a contradiction to be explained; it is ~2.5 bps per trade times 756
+  trades plus a different fit.
+
+Gate M is a **regression guard**: it catches a silently broken feature builder or
+a leak introduced into the pipeline. That is a real and useful job. It is not
+evidence about the model's edge, and it must never be cited as such.
+
+---
+
+## The Gate M verdict, stated plainly
+
+Gate M **passes**, and its own log says the ML **underperforms**:
+
+```
+baseline   acc=0.595  sharpe=2.86  (n=756)
+ml         acc=0.583  sharpe=3.03  (n=756)
+ML lift    -1.2pp
+VERDICT: ML UNDERPERFORMS the rule baseline (-1.2pp) — investigate before trusting Phase 2.
+```
+
+The pass comes from ADR 0058's economics clause: accuracy lift ≥ 0 **or**
+(Sharpe > baseline **and** mean return > baseline). The ML loses on accuracy and
+wins on both economics measures, so the economics clause carries it.
+
+Two things are true and both are uncomfortable:
+
+1. **The signature is set up to be passed by luck.** `AB_MIN_LIFT` defaults to
+   `0.0`. Because the economics clause covers the losing case, the accuracy
+   clause is **vacuous**: every comparison ends in either "accuracy carried it"
+   or "economics carried it". A run that loses on accuracy *and* economics still
+   fails, but the gate has no threshold that distinguishes a real accuracy edge
+   from a rounding artefact in the other direction.
+
+2. **The economics that carry it are costless.** Winning on Sharpe without
+   charging a spread is not a demonstration that the strategy makes money. The
+   ledger, which does charge, says the same model loses.
+
+**Recommendation (owner decision, OD-05):** charge a cost inside `ab_baseline`
+so Gate M's economics are comparable to the ledger's, and treat Gate M purely as
+a regression guard — rename its success message to say so, since "the ML beats
+the rule baseline" is not what a `-1.2pp` accuracy loss with costless returns
+demonstrates. I have **not** changed either without your decision: making Gate M
+cost-aware could flip it red, and that is a standard-setting choice, not a bug
+fix.
+
+---
+
+## What a promotion would actually require
+
+All three, simultaneously, on the same bytes:
+
+| Gate | Requirement | Current | Met |
+|---|---|---|---|
+| Base rate | accuracy > same-window always-majority **and** AUC lower bound > 0.5 | 0.534 vs 0.5578; no AUC bound exists | ✗ |
+| Sharpe | ledger Sharpe ≥ 1.0 with SE reported | 0.6841 (SE 0.0404) | ✗ |
+| Evidence kind | ledger must record **realised** trades | reconstruction | ✗ |
+| Freshness | artifact ≤ 30 days old | 143 days | ✗ |
+
+62 configurations have been scored and **0 pass**. That is the finding, not a
+configuration to keep tuning.
+
+---
+
+## The single sentence
+
+The served model does not beat a constant "up" prediction on clean data, its
+cost-adjusted Sharpe is 0.68 against a 1.0 gate, its evidence is a reconstruction
+rather than a record of fills, and its artifact is 143 days old — so it is
+labelled paper-only, it cannot size live risk, and Gate M's 3.03 is a costless
+measurement of a different model that must not be quoted as evidence of edge.

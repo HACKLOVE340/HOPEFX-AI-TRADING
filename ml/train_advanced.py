@@ -2089,7 +2089,9 @@ def main(argv: list[str] | None = None):
         logger.info("  ────────────────────────────────────────────────────────────")
 
     logger.info("")
-    # Evaluate against OOS target (68% validated) rather than in-sample target
+    # Evaluate against the OOS target rather than the in-sample target. (The
+    # "68% validated" this comment cited is the leakage-contaminated figure; the
+    # clean measurement is ~0.534 against a 0.5578 baseline.)
     oos_acc = oos_metrics.get("accuracy", 0) if oos_metrics else 0
     final_acc = final_metrics["accuracy"]
     if oos_acc >= 0.68:

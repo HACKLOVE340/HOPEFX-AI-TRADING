@@ -2847,6 +2847,46 @@ class RiskManager:
             return f"kill_switch:unreadable:{exc}"
         return None
 
+    #: Drift states that mean "checked, and the model no longer matches".
+    _DRIFT_MEASURED_BAD = frozenset({"drift_detected"})
+
+    #: Drift states that mean "checked, and it matches".
+    _DRIFT_MEASURED_GOOD = frozenset({"stable"})
+
+    @staticmethod
+    def _is_live_routing() -> bool:
+        """Whether this process would route an order to a real-money venue.
+
+        Owner decision OD-04 (2026-11-14): the unmeasured-drift policy differs by
+        destination, so the refusal must know the destination. The test is about
+        *where an order would go*, not about which broker class is wired: a paper
+        account at a live venue is still paper money, and `FEATURE_LIVE_TRADING`
+        being absent for a real-money account is the configuration error
+        `core.live_trading_gate` already blocks earlier. So the only state that
+        permits the relaxed policy is one that positively says "paper".
+
+        Fails CLOSED: anything unreadable is treated as live.
+        """
+        try:
+            import os
+
+            if os.getenv("FEATURE_LIVE_TRADING", "false").strip().lower() == "true":
+                return True
+            broker = os.getenv("BROKER_TYPE", "paper").strip().lower()
+            if broker not in ("paper", ""):
+                return True
+            env_raw = os.getenv("OANDA_ENVIRONMENT", "").strip().lower()
+            if env_raw == "live":
+                return True
+            practice = os.getenv("OANDA_PRACTICE", "").strip().lower()
+            if practice in ("false", "0", "no", "off"):
+                return True
+            if os.getenv("TRADING_MODE", "").strip().lower() == "live":
+                return True
+            return False
+        except Exception:
+            return True
+
     def _drift_refusal(self, symbol: str) -> str | None:
         """A reason to refuse because the model behind *symbol* has drifted, or None.
 
@@ -2857,54 +2897,84 @@ class RiskManager:
         which is the case this gate exists for: the numbers were visible and the
         trading did not change.
 
-        Policy, deliberately narrow:
+        Policy (owner decision OD-04, 2026-11-14), which differs by destination
+        because "we could not check" and "we checked and it is broken" are
+        different facts and only the second is evidence of a problem:
 
-        * ``drift_detected``      -> refuse. The reference exists, the live window
-          is large enough to test, and the test says the model no longer matches.
-        * ``stable`` / ``warming_up`` / ``reference_insufficient`` /
-          ``not_monitored`` / ``unmeasured`` -> allow. None of these says the
-          model is wrong; they say it is unknown or still accumulating. Refusing
-          on "unknown" would halt every strategy on every fresh process, which is
-          a control nobody keeps switched on.
-        * the detector being unreadable -> allow, and log loudly. This is the one
-          place that does NOT mirror the kill switch, and the asymmetry is the
-          point: an unreadable kill switch may mean trading is halted; an
-          unreadable drift detector means only that a measurement is missing, and
-          the kill switch already covers the dangerous case.
+        * ``drift_detected`` -> refuse EVERYWHERE. The reference exists, the live
+          window is large enough to test, and the test says the model no longer
+          matches. Paper losses are how the next mistake gets paid for cheaply;
+          continuing to trade a model you know has broken spends that budget on
+          something you were already told about.
+        * unmeasured — ``warming_up`` / ``reference_insufficient`` /
+          ``not_monitored`` / ``unmeasured``, no source registered, the source
+          raising, the detector missing, the report unreadable, or a state this
+          code does not recognise -> **refuse for LIVE**, **allow for PAPER**
+          with an explicit warning. Live money must not be staked on a model
+          whose behaviour is currently unknown; paper is exactly where an
+          unmeasured model should be accumulating the window that will measure
+          it. The warning is not decoration: it is the only signal that a
+          strategy is running unverified.
 
-        The cost of the asymmetry is stated rather than hidden: drift is a
-        degradation signal, not a safety interlock, and the safety interlocks are
-        separate and already enforced above.
+        This REPLACES the previous "allow on unknown everywhere" policy for the
+        live path. That policy was defensible while there was no live path; the
+        moment one exists, "unknown" and "verified fine" must not be the same
+        answer at the point of order.
+
+        An unrecognised *status string* is treated as unmeasured rather than as
+        stable. The previous code spelled out four statuses it considered fine
+        and let everything else through by falling off the end of the function —
+        so a detector that grew a fifth state would have had it silently treated
+        as healthy. Enumerating the safe cases and defaulting to refuse-on-live
+        inverts that.
 
         A **read at decision time**, like the kill switch: no callback to
         register, so no subscription that can be forgotten.
         """
-        source = _DRIFT_HOOKS.get("detector")
-        if source is None:
-            logger.warning(
-                "RiskManager: no drift source is registered for %s; trading on an "
-                "UNMEASURED drift state. This is a missing measurement, not a "
-                "detected problem. `core.startup_factories` registers the source.",
+        try:
+            live = self._is_live_routing()
+        except Exception as exc:
+            # Deciding whether an order is live must never be the thing that
+            # crashes the order path. Fail closed: treat it as live.
+            logger.error(
+                "RiskManager: could not determine whether this process routes live (%s); "
+                "treating it as live and refusing on unmeasured drift.",
+                exc,
+            )
+            live = True
+
+        def _unmeasured(detail: str) -> str | None:
+            """Why an unmeasured state does or does not refuse."""
+            if not live:
+                logger.warning(
+                    "RiskManager: %s for %s — PAPER trading continues on an UNMEASURED "
+                    "drift state. This is a missing measurement, not a detected "
+                    "problem, but it is not a clean bill of health either.",
+                    detail,
+                    symbol,
+                )
+                return None
+            logger.error(
+                "RiskManager: %s for %s — refusing the order because this process "
+                "could route to a real-money venue and the model's drift state is "
+                "UNMEASURED (OD-04: paper allowed, live blocked).",
+                detail,
                 symbol,
             )
-            return None
+            return f"model_drift_unmeasured:{symbol}"
+
+
+        source = _DRIFT_HOOKS.get("detector")
+        if source is None:
+            return _unmeasured(
+                "no drift source is registered (`core.startup_factories` registers it)"
+            )
         try:
             detector = source()
         except Exception as exc:
-            logger.warning(
-                "RiskManager: the drift source raised for %s (%s); trading on an "
-                "UNMEASURED drift state.",
-                symbol,
-                exc,
-            )
-            return None
+            return _unmeasured(f"the drift source raised ({exc})")
         if detector is None:
-            logger.warning(
-                "RiskManager: the drift source produced no detector for %s; trading "
-                "on an UNMEASURED drift state.",
-                symbol,
-            )
-            return None
+            return _unmeasured("the drift source produced no detector")
 
         # Which tracker speaks for this symbol? The drift detector keys models,
         # not instruments, so any monitored model that trades this symbol is
@@ -2931,17 +3001,35 @@ class RiskManager:
                         continue
                 models.append(name)
         except Exception as exc:
-            logger.warning("RiskManager: could not read drift states (%s)", exc)
-            return None
+            return _unmeasured(f"the drift states could not be read ({exc})")
+
+        if not models:
+            # No tracker describes this symbol. That is an absent measurement, not
+            # a clean one: nothing about this symbol has been checked.
+            return _unmeasured("no drift report covers this symbol")
 
         drifted: list[str] = []
+        unmeasured: list[str] = []
         for name in models:
-            row = detector.get_drift_report(name)
-            if str(row.get("status") or "") == "drift_detected":
+            try:
+                row = detector.get_drift_report(name) or {}
+            except Exception as exc:
+                unmeasured.append(f"{name}:unreadable({exc})")
+                continue
+            status = str(row.get("status") or "").strip().lower()
+            if status in self._DRIFT_MEASURED_BAD:
                 drifted.append(name)
+            elif status not in self._DRIFT_MEASURED_GOOD:
+                # warming_up / reference_insufficient / not_monitored /
+                # unmeasured / an unrecognised string. Not evidence of health.
+                unmeasured.append(f"{name}:{status or 'no_status'}")
 
+        # A detected drift is a stronger statement than a missing measurement, so
+        # it wins when both are present: report the thing we actually know.
         if drifted:
             return f"model_drift:{','.join(sorted(drifted))}"
+        if unmeasured:
+            return _unmeasured(f"drift unmeasured for {','.join(sorted(unmeasured))}")
         return None
 
     @staticmethod

@@ -35,6 +35,15 @@ What this does NOT do
   `evidence_kind: "reconstructed_from_oos_probabilities"` and the note says so in
   the same words, because a ledger that looks like fills and is not is worse
   than no ledger.
+* **It can never satisfy the promotion gate, by construction.**
+  `ml.verify_model.REALIZED_EVIDENCE_KINDS` lists the kinds that can, and this
+  value is not among them, so `validate_trade_evidence` refuses it for
+  qualification even if every number happened to clear the thresholds. That is
+  deliberate: before that check existed, this very file inflated by 0.0005 per
+  return verified at Sharpe 1.046 and PASSED the realised-trade gate — the
+  arithmetic reconciled perfectly, because shifting a constant preserves
+  `net = raw - cost` exactly. Reconciling proves a ledger is self-consistent; it
+  cannot prove anything was executed.
 * It does not round in its own favour. The gate's fixed annualisation factor is
   10 (100 periods/year) and the Sharpe is computed exactly as
   `ml/verify_model.validate_trade_evidence` will recompute it.
@@ -202,6 +211,9 @@ def build_ledger(*, cost_bps: float) -> dict:
     sharpe_se = float(math.sqrt((1 + 0.5 * sharpe**2) / len(returns)))
 
     return {
+        # Not in ml.verify_model.REALIZED_EVIDENCE_KINDS, so this ledger can
+        # support a claim (or correct one) but never qualify a model for live
+        # trading. See the module docstring.
         "evidence_kind": "reconstructed_from_oos_probabilities",
         "model_sha256": EXPECTED_SHA256,
         "model_file": SERVED_ARTIFACT.name,

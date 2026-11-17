@@ -1660,7 +1660,14 @@ class ModelRegistry:
         # JSON by hand. `validate_trade_evidence` does the row-by-row
         # reconciliation and binding; `passed` additionally asks whether the
         # resulting Sharpe clears the gate, and here it must NOT.
-        verified, detail, metrics = validate_trade_evidence(Path(evidence_path), digest)
+        # Integrity-only: a correction may be justified by a derived ledger (the
+        # clean-OOS reconstruction is exactly that), but it can never PROMOTE on
+        # one. `require_realized=False` here, and `sharpe_gate_passed` below is
+        # still whatever the numbers say — a derivation can lower a claim, which
+        # is all this method is for.
+        verified, detail, metrics = validate_trade_evidence(
+            Path(evidence_path), digest, require_realized=False
+        )
         if not metrics:
             raise RuntimeError(
                 f"Refusing to correct '{name}': the supplied ledger does not bind this "

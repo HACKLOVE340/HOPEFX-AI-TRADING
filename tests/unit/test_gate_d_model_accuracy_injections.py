@@ -108,6 +108,11 @@ def mirror(tmp_path: Path) -> Path:
         json.dumps(
             {
                 "model_sha256": sha,
+                # This mirror is about Gate D's arithmetic, so the ledger must be
+                # labelled a record of realised trades: an unlabelled one is now
+                # refused for want of a kind, which would make these tests pass
+                # for a reason unrelated to what they assert.
+                "evidence_kind": "realized_trades",
                 "annualization_factor": 10,
                 "symbols": [
                     {

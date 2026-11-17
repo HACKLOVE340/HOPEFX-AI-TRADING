@@ -88,11 +88,25 @@ def _sidecar_for(artifact: Path | None) -> Path:
     return candidate
 
 
+#: What a ledger's `evidence_kind` must say for it to be a record of REALISED
+#: trades. Anything else is a derivation from the model's own evaluation.
+#:
+#: This exists because nothing checked it. A ledger reconstructed from the served
+#: model's out-of-sample probabilities — no order ever placed — altered only by
+#: adding 0.0005 to every return, verified at Sharpe 1.046 and PASSED this gate.
+#: Reconciliation checks that the arithmetic is self-consistent, which a
+#: derivation is; the multiplication and shifting that fabricates a passing
+#: Sharpe preserves self-consistency perfectly. So the gate could be satisfied by
+#: evidence that proves nothing about execution, which is the one thing it is for.
+REALIZED_EVIDENCE_KINDS = frozenset({"realized_trades", "realized_paper_trades"})
+
+
 def validate_trade_evidence(
     path: Path,
     model_sha256: str,
     *,
     expected_symbol: str | None = None,
+    require_realized: bool = True,
 ) -> tuple[bool, str, dict]:
     """Recompute the trade gate from an artifact-bound, cost-adjusted ledger.
 
@@ -100,6 +114,11 @@ def validate_trade_evidence(
     evidence. Each trade carries its gross and cost fractions so the net P&L
     can be reconciled independently. The schema is intentionally small enough
     to inspect and archive alongside each promoted model.
+
+    ``require_realized`` (default True) additionally demands that the ledger
+    declares itself a record of executed trades. Pass False only to check the
+    INTEGRITY of a derived ledger — a reconstruction for drift measurement or an
+    audit — never to qualify a model. See ``REALIZED_EVIDENCE_KINDS``.
     """
     empty: dict = {}
     try:
@@ -118,6 +137,30 @@ def validate_trade_evidence(
         # binds — and an unknown or self-contradicting one is refused.
         detail = f" ({bind_why})" if bind_why else ""
         return False, f"trade evidence does not bind the active artifact{detail}", empty
+
+    if require_realized:
+        kind = data.get("evidence_kind")
+        if kind is None:
+            # Absence is not permission. An unlabelled ledger is exactly the
+            # shape a hand-written one takes, and the default must not be the
+            # permissive one.
+            return (
+                False,
+                "trade evidence declares no evidence_kind, so it cannot be shown to "
+                f"record realised fills (expected one of {sorted(REALIZED_EVIDENCE_KINDS)})",
+                empty,
+            )
+        if str(kind) not in REALIZED_EVIDENCE_KINDS:
+            return (
+                False,
+                f"trade evidence is a {kind!r}, not a record of realised trades. A "
+                "derivation from the model's own evaluation cannot qualify it for "
+                "live trading, however well its arithmetic reconciles — "
+                "reconciliation proves the ledger is self-consistent, not that "
+                "anything was executed.",
+                empty,
+            )
+
     symbols = data.get("symbols")
     if not isinstance(symbols, list) or not symbols:
         return False, "trade evidence has no symbols with realized trades", empty
@@ -352,7 +395,9 @@ def verify(*, ci_quarantine: bool = False) -> list[str]:
         # `metrics` is empty only when validation never got as far as computing a
         # Sharpe: unreadable, unbound, a non-reconciling row, a missing
         # annualisation factor. That is the integrity test.
-        _passed, reason, metrics = validate_trade_evidence(evidence_path, entry.get("sha256", ""))
+        _passed, reason, metrics = validate_trade_evidence(
+            evidence_path, entry.get("sha256", ""), require_realized=False
+        )
         if not metrics:
             failures.append(reason)
     if not ci_quarantine and _SYMLINK.is_symlink() and _SYMLINK.exists():

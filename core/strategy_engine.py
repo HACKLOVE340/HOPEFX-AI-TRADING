@@ -15,9 +15,16 @@ Flow
 
 ML integration
 --------------
-Uses ml.live_inference.AdvancedModelPredictor (advanced_oos.pkl — 122-feature
-XGBoost pipeline, ~68% OOS accuracy on XAUUSD H1). Requires at least 100 bars
-of OHLCV history to produce reliable features.
+Uses ml.live_inference.AdvancedModelPredictor (the served advanced artifact — a
+193-feature XGBoost pipeline). Requires at least 100 bars of OHLCV history to
+produce reliable features.
+
+Measured accuracy is 0.534 clean-OOS directional, against a 0.5578 always-up
+baseline over the same window, with Sharpe 0.684 against a 1.0 gate. This module
+used to describe the model as ~68% accurate; that figure came from a
+leakage-contaminated window and is disowned by the registry's own
+metrics_caveat. Do not quote it, and do not treat this pipeline's output as
+having demonstrated edge.
 
 Falls back to EMA-crossover rule when:
   - advanced_oos.pkl is not present (run ml/run_training.py first)
