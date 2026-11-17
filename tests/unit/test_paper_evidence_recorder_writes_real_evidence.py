@@ -174,6 +174,45 @@ def test_a_written_ledger_passes_the_realized_trade_gate(active_digest, tmp_path
     assert passed is (metrics.get("sharpe", 0) >= 1.0), reason
 
 
+def test_the_ledger_uses_the_gates_fixed_annualisation_factor(active_digest):
+    """The gate rejects any factor but 10, so the writer must not compute its own.
+
+    Caught by running it, not by reading it: an earlier version derived
+    sqrt(6240/horizon) = 35.33 and every ledger it wrote would have been refused
+    outright. The tests around it passed because none of them checked the factor
+    — they asserted that a ledger was accepted, and the Sharpe happened to clear
+    the bar anyway once the factor was smaller.
+    """
+    from ml.verify_model import validate_trade_evidence
+
+    ledger = _build(
+        [_closed_trade(i, pnl=12.0 if i % 8 else -9.0) for i in range(60)], active_digest
+    )
+    assert ledger["annualization_factor"] == 10
+
+    # And the gate's own words, so this is not a private convention.
+    import inspect
+
+    assert "must equal the gate's fixed factor 10" in inspect.getsource(validate_trade_evidence)
+
+
+def test_a_ledger_with_a_made_up_factor_is_refused(active_digest, tmp_path):
+    """The complement: prove the gate really does check it."""
+    from ml.verify_model import validate_trade_evidence
+
+    # 600 rows so the count check does not fire first and hide the factor check.
+    ledger = _build(
+        [_closed_trade(i, pnl=12.0 if i % 8 else -9.0) for i in range(600)], active_digest
+    )
+    ledger["annualization_factor"] = 35.327
+    path = tmp_path / "bad_factor.json"
+    path.write_text(json.dumps(ledger))
+
+    passed, reason, _ = validate_trade_evidence(path, active_digest)
+    assert passed is False
+    assert "annualization_factor" in reason
+
+
 def test_a_losing_paper_run_reports_a_losing_ledger(active_digest, tmp_path):
     """The recorder reports; it does not launder a bad result into a pass."""
     from ml.verify_model import validate_trade_evidence

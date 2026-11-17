@@ -118,15 +118,31 @@ def test_gate_m_does_not_load_the_served_artifact():
         )
 
 
-def test_gate_m_applies_no_transaction_costs():
-    """The other half of the incomparability claim."""
+def test_gate_m_charges_the_same_cost_the_ledger_does():
+    """OD-05. This guard previously asserted the OPPOSITE — that Gate M charged
+    nothing — which was true and is now false, so it had to be inverted rather
+    than deleted. A deleted guard would let the cost silently go back to zero,
+    and the two Sharpes would drift out of comparability again."""
     source = (ROOT / "ml" / "ab_baseline.py").read_text()
-    code = "\n".join(
-        line for line in source.splitlines() if not line.strip().startswith("#")
-    ).lower()
-    assert "cost_bps" not in code and "commission" not in code, (
-        "gate M now charges a cost; its Sharpe is closer to the ledger's than the "
-        "reconciliation document says"
+    assert "cost_bps" in source
+    assert "DEFAULT_COST_BPS = 2.5" in source
+
+    gate = (ROOT / "scripts" / "ci" / "gate_m_ml_edge.py").read_text()
+    assert 'os.getenv("AB_COST_BPS", "2.5")' in gate, (
+        "Gate M must charge a cost by default; 0 would restore the costless "
+        "numbers the reconciliation document no longer claims"
+    )
+
+
+def test_the_two_gates_charge_the_ledger_the_same_cost():
+    """If these drift apart, 'comparable' stops being true."""
+    ledger = json.loads(LEDGER.read_text())["summary"]["cost_bps_per_trade"]
+    ab = float(
+        re.search(r"DEFAULT_COST_BPS = ([0-9.]+)", (ROOT / "ml" / "ab_baseline.py").read_text()).group(1)
+    )
+    assert ledger == ab, (
+        f"Gate D charges {ledger} bps and Gate M charges {ab} bps; the "
+        "reconciliation's comparability claim is no longer true"
     )
 
 

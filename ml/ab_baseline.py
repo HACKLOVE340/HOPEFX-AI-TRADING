@@ -96,10 +96,31 @@ def _trade_sharpe(returns: np.ndarray, periods_per_year: int = 252) -> float:
     )  # healer: ignore — sd guarded above (if sd < 1e-12: return 0.0)
 
 
-def _directional_pnl(pred: np.ndarray, fwd_ret: np.ndarray) -> np.ndarray:
-    """Long when pred==1, short when pred==0; PnL = position * forward return."""
+#: Round-trip cost charged per trade, in basis points, when a caller asks for a
+#: cost-aware run. Deliberately the same 2.5 bps the ledger behind Gate D
+#: deducts, so the two Sharpe figures are finally the same quantity. Owner
+#: decision OD-05 (2026-11-14).
+DEFAULT_COST_BPS = 2.5
+
+
+def _directional_pnl(
+    pred: np.ndarray, fwd_ret: np.ndarray, cost_bps: float = 0.0
+) -> np.ndarray:
+    """Long when pred==1, short when pred==0; PnL = position * forward return.
+
+    ``cost_bps`` deducts a round-trip cost from EVERY trade — wins and losses
+    alike, since a spread is paid either way. Subtracting it only from winners
+    would flatter the strategy exactly where flattery is most expensive.
+
+    Zero by default: existing callers and the committed report keep their
+    historical numbers, and a gate that silently changed meaning would be worse
+    than one that was costless and said so.
+    """
     position = np.where(np.asarray(pred) == 1, 1.0, -1.0)
-    return position * np.asarray(fwd_ret, dtype=float)
+    gross = position * np.asarray(fwd_ret, dtype=float)
+    if cost_bps:
+        gross = gross - (float(cost_bps) / 10_000.0)
+    return gross
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -113,8 +134,13 @@ def run_ab(
     oos_years: float = 3.0,
     min_move_atr: float = 0.25,
     n_estimators: int = 300,
+    cost_bps: float = 0.0,
 ) -> dict[str, Any]:
-    """Run the baseline-vs-ML A/B on a single OHLCV frame. Returns a report dict."""
+    """Run the baseline-vs-ML A/B on a single OHLCV frame. Returns a report dict.
+
+    ``cost_bps`` charges a round-trip cost per trade (OD-05). Off by default so
+    the committed report stays reproducible; Gate M passes ``DEFAULT_COST_BPS``.
+    """
     import xgboost as xgb
 
     CalibratedClassifierCV = importlib.import_module("sklearn.calibration").CalibratedClassifierCV
@@ -178,8 +204,8 @@ def run_ab(
     base_acc = float(accuracy_score(y_oos_arr, base_pred))
     ml_acc = float(accuracy_score(y_oos_arr, ml_pred))
 
-    base_pnl = _directional_pnl(base_pred, fwd_oos)
-    ml_pnl = _directional_pnl(ml_pred, fwd_oos)
+    base_pnl = _directional_pnl(base_pred, fwd_oos, cost_bps)
+    ml_pnl = _directional_pnl(ml_pred, fwd_oos, cost_bps)
 
     # ML-as-filter: only take the baseline trade when ML agrees with it.
     agree = ml_pred == base_pred
@@ -211,6 +237,7 @@ def run_ab(
             "trades": n_agree,
             "agreement_rate": round(n_agree / max(len(base_pred), 1), 4),
         },
+        "cost_bps_per_trade": cost_bps,
         "ml_accuracy_lift": round(lift, 4),
         "ml_beats_baseline": bool(ml_acc > base_acc),
         "verdict": _verdict(base_acc, ml_acc, lift),
@@ -280,6 +307,16 @@ def main() -> None:
         ),
     )
     ap.add_argument(
+        "--cost-bps",
+        type=float,
+        default=0.0,
+        help=(
+            "Round-trip cost charged per trade, in basis points (OD-05). 0 keeps "
+            "the historical costless numbers; Gate M passes 2.5, the same figure "
+            "the Gate D ledger deducts, so both Sharpes measure one quantity."
+        ),
+    )
+    ap.add_argument(
         "--smoke", action="store_true", help="synthetic data, fast"
     )  # healer: ignore — argparse help text, not production data
     args = ap.parse_args()
@@ -314,6 +351,7 @@ def main() -> None:
         oos_years=args.oos_years,
         min_move_atr=args.min_move,
         n_estimators=n_est,
+        cost_bps=args.cost_bps,
     )
     # The window the measurement actually saw, so a reader (and the gate) can
     # tell a pinned window from a drifted one without trusting the CSV mtime.

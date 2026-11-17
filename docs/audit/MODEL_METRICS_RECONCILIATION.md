@@ -24,7 +24,7 @@ and the clean measurement was 0.534. Three different numbers, one sentence.
 | 1 | Registry `oos_accuracy` | **0.5734** | the served artifact, contaminated window | none | nothing — disowned by its own caveat |
 | 2 | Clean-OOS accuracy | **0.534** (AUC 0.520) | the served artifact, clean window | none | that it does not beat the base rate |
 | 3 | Ledger Sharpe | **0.6841** (SE 0.0404, n=756) | the served artifact, clean window | **2.5 bps per trade** | Gate D — and it fails |
-| 4 | Gate M Sharpe | **3.03** vs rule 2.86 | a *freshly trained* XGBoost | **none** | Gate M only — a regression guard |
+| 4 | Gate M Sharpe | **2.889** vs rule 2.720 | a *freshly trained* XGBoost | **2.5 bps** (OD-05) | Gate M only — a regression guard |
 
 The always-up baseline on the clean window is **0.5578**. That is the number
 figure 2 must be read against, not 0.5 and not 0.68.
@@ -69,18 +69,23 @@ the promotion gate even if its Sharpe cleared 1.0, because
 `ml.verify_model.REALIZED_EVIDENCE_KINDS` excludes it. Before that check existed,
 adding 0.0005 to every return took it to Sharpe 1.046 and it **passed**.
 
-### 4. Gate M Sharpe = 3.03 — a different model, with no costs
+### 4. Gate M Sharpe = 2.889 — a different model, with costs since OD-05
 
 This is the trap. **Gate M does not evaluate the served artifact.** It trains a
 fresh `XGBClassifier` on the in-sample window and compares it to a trend rule on
 the OOS window (`ml/ab_baseline.py`, steps 4–5). So:
 
 * it measures *a model that has never been served*, on the same features;
-* it applies **no transaction costs at all** — grep `ab_baseline.py` for `cost`
-  or `bps` and the only hit is a comment about skipping;
-* its 3.03 and the ledger's 0.684 therefore share a name and nothing else. The
-  gap is not a contradiction to be explained; it is ~2.5 bps per trade times 756
-  trades plus a different fit.
+* it applied **no transaction costs at all** until OD-05 (2026-11-14), when
+  `ab_baseline.run_ab` gained `cost_bps` and Gate M began passing 2.5 bps — the
+  same figure the Gate D ledger deducts. Measured after the change: Sharpe
+  **2.889** against the rule's **2.720**, still passing. The costless figure was
+  3.03/2.86, so charging a spread moved both arms by ~0.14 and did not change
+  the verdict;
+* even costed, its 2.889 and the ledger's 0.684 share a name and nothing else.
+  The gap is a different fit on a different target plus a different return
+  convention, and it is not a contradiction to be explained away — it is
+  precisely why a regression guard must not be quoted as evidence of edge.
 
 Gate M is a **regression guard**: it catches a silently broken feature builder or
 a leak introduced into the pipeline. That is a real and useful job. It is not
@@ -112,17 +117,29 @@ Two things are true and both are uncomfortable:
    fails, but the gate has no threshold that distinguishes a real accuracy edge
    from a rounding artefact in the other direction.
 
-2. **The economics that carry it are costless.** Winning on Sharpe without
-   charging a spread is not a demonstration that the strategy makes money. The
-   ledger, which does charge, says the same model loses.
+2. **The economics that carry it were costless.** They no longer are: OD-05
+   charged 2.5 bps and Gate M still passes (2.889 vs 2.720). That is a real
+   improvement in the measurement and it does **not** rescue the strategy — the
+   ledger behind Gate D charges the same 2.5 bps and reports 0.684 against a 1.0
+   gate. Two measurements, same cost, opposite conclusions, because they measure
+   different models and different return conventions. The gap between them is the
+   thing nobody has yet explained, and it is the most valuable open question in
+   this document.
 
-**Recommendation (owner decision, OD-05):** charge a cost inside `ab_baseline`
-so Gate M's economics are comparable to the ledger's, and treat Gate M purely as
-a regression guard — rename its success message to say so, since "the ML beats
-the rule baseline" is not what a `-1.2pp` accuracy loss with costless returns
-demonstrates. I have **not** changed either without your decision: making Gate M
-cost-aware could flip it red, and that is a standard-setting choice, not a bug
-fix.
+**OD-05, decided 2026-11-14:** charge a cost inside `ab_baseline`. Done —
+`cost_bps` threads through `run_ab`, `ml/ab_baseline.py --cost-bps` exposes it,
+and Gate M passes `AB_COST_BPS` (default 2.5). The pass message no longer claims
+the ML "beats the rule baseline"; it names the cost charged and says the gate is
+a regression guard, not evidence of edge.
+
+This was the honest change even though it risked a red gate. It did not flip
+Gate M, which is worth stating plainly rather than as a relief: charging a spread
+moved the ML from 3.03 to 2.889 and the rule from 2.86 to 2.720, so the
+*ordering* was never an artefact of costless accounting. What remains unexplained
+is not Gate M's verdict — it is why a costed ML-vs-rule comparison shows a +0.17
+Sharpe edge while the costed ledger for the served model shows 0.684 against
+1.0. Different model, different target, different return convention; and that
+last one is a real candidate for a defect.
 
 ---
 

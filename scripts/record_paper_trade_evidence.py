@@ -72,17 +72,28 @@ if str(REPO_ROOT) not in sys.path:
 EVIDENCE_KIND = "realized_paper_trades"
 
 
-def _annualisation_factor(horizon_bars: int) -> float:
-    """How many non-overlapping holding periods fit in a year.
+#: The gate's own convention: `ml.verify_model.validate_trade_evidence` rejects
+#: any other value outright ("annualization_factor must equal the gate's fixed
+#: factor 10"). Kept identical to `scripts/reconstruct_trade_evidence.py` so the
+#: two ledgers are directly comparable — a difference in Sharpe between them is a
+#: difference in the trading, not in the arithmetic.
+ANNUALIZATION_FACTOR = 10
 
-    Kept identical to `scripts/reconstruct_trade_evidence.py` so the two ledgers
-    are directly comparable: a difference in Sharpe between them is a difference
-    in the trading, not in the arithmetic.
+
+def _annualisation_factor(horizon_bars: int) -> float:
+    """The gate's fixed annualisation factor.
+
+    Deliberately not derived from *horizon_bars*: an earlier version of this
+    function computed sqrt(6240/horizon) = 35.33 and would have been rejected by
+    the gate for the factor alone, so the writer would never have produced a
+    usable ledger. The parameter is kept (and validated) because a caller who
+    passes a nonsense horizon should hear about it, not have it silently
+    discarded. Its Sharpe effect is NOT comparable to a per-bar convention —
+    that is Gate D's business, and Gate D uses the same fixed 10.
     """
     if horizon_bars <= 0:
         raise ValueError("horizon must be positive")
-    # XAUUSD H1: ~6,240 tradable hours a year.
-    return math.sqrt(6240.0 / horizon_bars)
+    return float(ANNUALIZATION_FACTOR)
 
 
 def _sha256(path: Path) -> str:

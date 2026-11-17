@@ -180,6 +180,15 @@ def main() -> int:
     except ImportError as exc:
         return _skip(f"ML deps unavailable ({exc})")
 
+    ab_cost_bps = os.getenv("AB_COST_BPS", "2.5")
+    try:
+        if not math.isfinite(float(ab_cost_bps)) or float(ab_cost_bps) < 0:
+            print(f"Gate M FAILED — AB_COST_BPS {ab_cost_bps!r} must be a finite number >= 0")
+            return 1
+    except ValueError:
+        print(f"Gate M FAILED — AB_COST_BPS {ab_cost_bps!r} is not a number")
+        return 1
+
     pin_note = f" (window pinned at {end_date}, ADR 0058)" if end_date else ""
     print(f"Gate M — running A/B: csv={csv} horizon={horizon} oos_years={oos_years}{pin_note}")
     cmd = [
@@ -192,6 +201,8 @@ def main() -> int:
         horizon,
         "--oos-years",
         oos_years,
+        "--cost-bps",
+        ab_cost_bps,
     ]
     if end_date:
         cmd += ["--end-date", end_date]
@@ -225,6 +236,7 @@ def main() -> int:
 
     print(
         f"Gate M — baseline_acc={base_acc:.3f} ml_acc={ml_acc:.3f} lift={lift:+.3f} | "
+        f"cost={ab_cost_bps}bps | "
         f"sharpe {ml_sharpe:.3f} vs {base_sharpe:.3f} | mean_ret {ml_mr:.5f} vs {base_mr:.5f} | "
         f"window_end={window_end} (min_lift={min_lift:+.3f}, min_ml_acc={min_ml_acc:.3f})"
     )
@@ -242,10 +254,10 @@ def main() -> int:
     # message that overstates its own evidence is how 3.03 ends up quoted as the
     # model's Sharpe. See docs/audit/MODEL_METRICS_RECONCILIATION.md.
     print(
-        f"Gate M PASSED — carried by {carried}. This is a REGRESSION GUARD, not "
-        "evidence of edge: it trains its own model, loads no served artifact, and "
-        "applies no transaction costs. Its Sharpe is not comparable to the "
-        "cost-adjusted ledger Sharpe in Gate D."
+        f"Gate M PASSED — carried by {carried}, with {ab_cost_bps} bps charged per "
+        "trade. This is a REGRESSION GUARD, not evidence of edge: it trains its own "
+        "model and loads no served artifact, so it says nothing about the artifact "
+        "that serves. Promotion is Gate D's decision, and no model currently passes it."
     )
     return 0
 
