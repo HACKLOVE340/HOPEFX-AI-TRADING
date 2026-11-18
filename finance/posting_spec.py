@@ -33,6 +33,16 @@ __all__ = [
 ]
 
 
+def _ref_tag(fill_ref: str | None) -> str:
+    """The per-fill discriminator appended to an idempotency key.
+
+    Empty when the caller has no distinct fill identity, so an existing retry
+    keys exactly as it did before and the guarantee does not weaken for callers
+    that cannot supply one.
+    """
+    return f":{fill_ref}" if fill_ref else ""
+
+
 def _qty_tag(quantity: float) -> str:
     """A stable, comparable rendering of a fill quantity for key composition.
 
@@ -56,6 +66,7 @@ def post_fill(
     realized_pnl: float | None = None,
     entry_type: str = "trade_open",
     entry_price: float | None = None,
+    fill_ref: str | None = None,
     service: Any = None,
     session: Any = None,
 ) -> tuple[str, str | None]:
@@ -70,11 +81,23 @@ def post_fill(
     `realized_pnl` is credit-normal, so a profit is a credit and a loss is a
     debit. Commission is a cost: debited to `commission`, credited from capital.
 
-    The idempotency key is derived from (entry_type, order_ref), so replaying a
-    fill whose response was lost cannot double-post it. A genuinely separate
-    partial fill must carry a distinct order reference — silently reusing one
-    reference for two real fills would understate the book, which is why the
-    caller builds `order_ref` rather than this function inventing one.
+    The idempotency key is derived from (entry_type, order_ref, quantity, fill_ref),
+    so replaying a fill whose response was lost cannot double-post it.
+
+    `fill_ref` exists because (order_ref, quantity) is NOT an identity for a
+    close. Two equal-sized partial closes on one position produce the same
+    order_ref and the same quantity, so the second one deduplicated against the
+    first and its margin release and realised P&L were silently dropped — the
+    book understated by exactly one of the two closes. The caller supplies the
+    broker's own fill identity where it has one (a paper close's `trade_id`, a
+    venue's fill id) and omits it where it does not; omitting it keeps the old
+    behaviour, which is correct for a genuine retry of a single fill.
+
+    For an OPEN, `order_ref` additionally becomes the Trade row's
+    `client_order_id`, which is UNIQUE: two real fills of one parent order each
+    need their own `order_ref`, because they are two rows. A caller that reuses
+    one reference for two opens gets a constraint violation that rolls back the
+    whole transaction — loudly, which is the outcome to want.
     """
     try:
         if service is None:
@@ -131,7 +154,7 @@ def post_fill(
             # understates the position. Measured: open 2 @ 1500, close 0.5, then
             # close the remaining 1.5 — the final margin stayed at 2,250 instead
             # of releasing to 0, because the second close reused the first's key.
-            idem = f"trade_open:{order_ref}:{_qty_tag(quantity)}"
+            idem = f"trade_open:{order_ref}:{_qty_tag(quantity)}{_ref_tag(fill_ref)}"
             desc = f"Trade open: {side} {symbol} x{quantity} @ {price}"
         else:
             entries = [
@@ -212,7 +235,7 @@ def post_fill(
                     }
                 )
             # Same reasoning, and the same measured failure, on the close side.
-            idem = f"trade_close:{order_ref}:{_qty_tag(quantity)}"
+            idem = f"trade_close:{order_ref}:{_qty_tag(quantity)}{_ref_tag(fill_ref)}"
             desc = f"Trade close: {symbol} x{quantity} @ {price}"
 
         service.create_transaction(

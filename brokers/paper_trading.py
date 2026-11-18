@@ -1384,11 +1384,18 @@ class PaperTradingBroker(BrokerConnector):
         exit_price: float | None = None
         realized_pnl: float | None = None
         new_records = self._closed_trades[closed_before:]
+        fill_ref: str | None = None
         if new_records:
             last = new_records[-1]
             exit_price = float(getattr(last, "exit_price", 0.0) or 0.0) or None
             filled = float(getattr(last, "exit_quantity", filled) or filled)
             realized_pnl = float(getattr(last, "realized_pnl", 0.0) or 0.0)
+            # Each close produces its own Trade row with its own trade_id. That
+            # id is the only thing that distinguishes two equal-sized partial
+            # closes on the same position, whose order_ref and quantity are
+            # identical — without it the second close deduplicates against the
+            # first in the ledger and disappears.
+            fill_ref = str(getattr(last, "trade_id", "") or "") or None
         elif position.symbol in self.positions:
             # No closed record means the order did not reduce the position at all.
             # Say so instead of returning a success-shaped dict.
@@ -1408,6 +1415,7 @@ class PaperTradingBroker(BrokerConnector):
             "realized_pnl": realized_pnl,
             "entry_price": entry_price,
             "side": str(position.side),
+            "fill_ref": fill_ref,
         }
 
     @_consistent_account

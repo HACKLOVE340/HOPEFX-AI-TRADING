@@ -88,6 +88,7 @@ def record_fill_in_one_transaction(
     realized_pnl: float | None = None,
     entry_type: str = "trade_open",
     entry_price: float | None = None,
+    fill_ref: str | None = None,
     session_factory: Any = None,
 ) -> tuple[str, str | None]:
     """Record a local fill row AND its ledger postings in ONE transaction.
@@ -133,6 +134,9 @@ def record_fill_in_one_transaction(
 
         if entry_type == "trade_open":
             # An OPEN creates the authoritative record for this position.
+            # `client_order_id` is UNIQUE, so `order_ref` is the row's identity.
+            # Two real fills of one parent order therefore need two order_refs;
+            # reusing one is a loud constraint violation, not a silent merge.
             fill = Trade(
                 trade_id=str(order_ref),
                 client_order_id=str(order_ref),
@@ -224,6 +228,7 @@ def record_fill_in_one_transaction(
             realized_pnl=realized_pnl,
             entry_type=entry_type,
             entry_price=entry_price,
+            fill_ref=fill_ref,
             service=LedgerService(session_factory=sessionmaker(bind=session.get_bind())),
             # THE SAME SESSION, not a factory that opens a second one. A factory
             # here would post the ledger on a connection this transaction cannot

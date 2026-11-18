@@ -2918,6 +2918,7 @@ async def _post_rest_close_to_ledger(
     entry_price: Any,
     symbol: Any,
     side: Any,
+    fill_ref: str | None = None,
 ) -> tuple[str, str | None]:
     """Record a CONFIRMED close through REST in the book and in the trade row.
 
@@ -2995,6 +2996,7 @@ async def _post_rest_close_to_ledger(
         realized_pnl=pnl,
         entry_type="trade_close",
         entry_price=entry_px,
+        fill_ref=fill_ref,
     )
 
 
@@ -3576,6 +3578,13 @@ async def partial_close_position(
         entry_price=getattr(_pre_target, "entry_price", None),
         symbol=getattr(_pre_target, "symbol", None),
         side=getattr(_pre_target, "side", None),
+        # Two equal-sized partial closes on one position share an order_ref AND a
+        # quantity, so the ledger used to deduplicate the second against the
+        # first and drop its release. The broker's own per-fill id is what makes
+        # them distinct.
+        fill_ref=(
+            result.get("fill_ref") if isinstance(result, dict) else getattr(result, "fill_ref", None)
+        ),
     )
     if _pst != "posted":
         logger.error(
