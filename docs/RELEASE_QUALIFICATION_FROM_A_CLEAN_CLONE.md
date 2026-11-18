@@ -117,4 +117,36 @@ reasons, and neither is silenced.
   forward paper trading. No amount of re-running this campaign converts one into
   the other.
 
+---
+
+## The forward-paper campaign, started and at zero
+
+`scripts/run_forward_paper_campaign.py` is the prospective campaign the release
+checklist actually asks for. Running it once at `2026-11-18T11:56Z`:
+
+```text
+no live feed answered for XAUUSD: nothing observed.
+VERDICT: 0/600 trades over 0.000 days. This campaign has not produced release evidence.
+```
+
+**That is the correct result and it is the whole point.** The script cannot
+manufacture evidence:
+
+- it refuses a bar that is not newer than the last one it saw (no double count);
+- it refuses a bar dated in the future (a bar that has not closed is not an
+  observation);
+- it refuses a bar predating the campaign start (that is history, not a forward
+  observation);
+- with no live feed it records **nothing** rather than borrowing the frozen CSV,
+  because a forward campaign fed from a historical file is a replay;
+- its day count comes from wall-clock time, not from bar count, so 5,000 bars in
+  two days still reports two days.
+
+Seven tests pin all of that, mutation-verified three ways: removing the time
+refusals fails three of them, and deriving days from bar count fails another.
+
+The campaign is at **0 trades, 0.000 days**. It needs 600 trades and 30 days of
+real elapsed time. Nothing in this repository can accelerate that, and any run
+that appeared to would be wrong.
+
 **Live trading remains NO-GO.**

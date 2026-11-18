@@ -2475,6 +2475,55 @@ def _p_f239() -> tuple[str, str]:
         "swapped argument order is reported as one",
     )
 
+
+def _p_f240() -> tuple[str, str]:
+    """A prospective forward campaign must exist, and must not be satisfiable fast."""
+    body = _read_source("scripts/run_forward_paper_campaign.py") or ""
+    if not body:
+        return OPEN, "no prospective forward-paper runner exists; the only evidence is replay"
+    if "prospective_forward_paper" not in body:
+        return OPEN, "the campaign does not declare itself prospective"
+
+    # The three time refusals, checked by AST-scoped source so commentary cannot
+    # satisfy them.
+    accept = _function_source(body, "accept_bar")
+    for needed, why in (
+        ("bar_at > now", "a bar dated in the future is not refused"),
+        ("bar_at <= datetime.fromisoformat(last)", "the same bar can be counted twice"),
+        ("predates the campaign start", "historical bars can be counted as forward observations"),
+    ):
+        if needed not in accept:
+            return OPEN, why
+
+    # Days must come from the clock, not from the bar count.
+    report_fn = _function_source(body, "report")
+    if "observed_days = float(state.get" in report_fn:
+        return OPEN, "days observed are derived from the bar count rather than the clock"
+
+    # The feed must not borrow a historical file.
+    feed = _function_source(body, "fetch_last_closed_bar")
+    if "XAUUSD_40Y" in feed or "frozen/" in feed:
+        return OPEN, "the forward feed reads a historical file instead of a live source"
+
+    test = _read("tests/unit/test_forward_paper_campaign_cannot_manufacture_evidence.py")
+    for needed in (
+        "test_the_same_bar_cannot_be_counted_twice",
+        "test_a_future_bar_is_refused",
+        "test_a_bar_predating_the_campaign_is_refused",
+        "test_days_observed_comes_from_the_clock_not_the_bar_count",
+        "test_no_live_feed_means_no_observation_rather_than_a_csv_fallback",
+    ):
+        if needed not in test:
+            return OPEN, f"the forward campaign's guarantee is not pinned by {needed}"
+
+    # Deliberately OPEN: the runner is correct and has observed nothing.
+    return _named(
+        OPEN,
+        "the runner exists and cannot manufacture evidence, but it has observed 0 bars in 0.000 "
+        "days. The 600-trade / 30-day forward-paper requirement is STARTED AND UNMET; only real "
+        "elapsed time can change it, and no code change may be presented as progress on it.",
+    )
+
 def _p_f230() -> tuple[str, str]:
     """close_position must capture the position BEFORE the broker closes it.
 
@@ -9564,6 +9613,32 @@ FINDINGS: list[Finding] = [
         "python3 scripts/correction_register.py --id F239",
         _p_f239,
         [S_TDD],
+    ),
+
+    Finding(
+        "F240",
+        "No prospective forward-paper campaign existed; every figure came from replay",
+        "P1",
+        "Evidence",
+        "The external review's central evidence-limitation finding: the 82 committed trades are "
+        "HISTORICAL REPLAY. The broker opened and closed them at recorded prices, so they are "
+        "real paper trades, but the bars were already known when the run started. A strategy "
+        "selected by looking at a window is not tested by being replayed over that same window, "
+        "and no amount of re-running the campaign converts one into a forward test. The release "
+        "checklist asks for >=30 days and 200+ trades of forward paper; nothing in the "
+        "repository could produce it.",
+        "STARTED, DELIBERATELY UNMET. `scripts/run_forward_paper_campaign.py` advances a clock, "
+        "asks the live feed for the bar that has just closed, and records. It is built so it "
+        "CANNOT manufacture evidence: it refuses a bar that is not newer than the last one seen, "
+        "a bar dated in the future, and a bar predating the campaign start; with no live feed it "
+        "records nothing rather than borrowing the frozen CSV; and its day count comes from "
+        "wall-clock time, not from bar count. First run: 0 trades, 0.000 days.",
+        "Tests that pin the three time refusals, the no-CSV-fallback rule, and that 700 trades "
+        "over 2 days still does not pass a 30-day bar. Mutation-verified: removing the refusals "
+        "fails three, and deriving days from the bar count fails another.",
+        "python3 scripts/correction_register.py --id F240",
+        _p_f240,
+        [S_TDD, S_VBC],
     ),
 
 ]
