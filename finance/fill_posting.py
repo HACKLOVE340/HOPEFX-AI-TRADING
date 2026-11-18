@@ -110,7 +110,12 @@ def record_fill_in_one_transaction(
     from sqlalchemy.orm import sessionmaker
 
     from finance.ledger import LedgerService
-    from finance.posting_spec import ACCOUNTING_POSTED, ACCOUNTING_UNCONFIRMED, post_fill
+    from finance.posting_spec import (
+        ACCOUNTING_ALREADY_POSTED,
+        ACCOUNTING_POSTED,
+        ACCOUNTING_UNCONFIRMED,
+        post_fill,
+    )
 
     if session_factory is None:
         session_factory = _default_session_factory()
@@ -146,6 +151,25 @@ def record_fill_in_one_transaction(
             # `client_order_id` is UNIQUE, so `order_ref` is the row's identity.
             # Two real fills of one parent order therefore need two order_refs;
             # reusing one is a loud constraint violation, not a silent merge.
+            #
+            # A REPLAY of the same open is the one case that must not be loud: the
+            # row already exists and the ledger already has the posting. Detected
+            # here rather than left to blow up on the constraint, so a retried or
+            # recovered open reports `already_posted` instead of an IntegrityError
+            # that reads like a data fault.
+            # Match on `client_order_id` ONLY, because that is the column this
+            # function writes from `order_ref` and the one that is UNIQUE. An
+            # earlier version also matched `trade_id`, which is the PRIMARY KEY
+            # and can legitimately collide with an unrelated row: a test that
+            # occupies `trade_id` to force an insert failure then looked like a
+            # replay, and a fill that genuinely could not be recorded reported
+            # `already_posted` — a false claim that the books had it.
+            existing_open = (
+                session.query(Trade).filter(Trade.client_order_id == str(order_ref)).first()
+            )
+            if existing_open is not None:
+                session.rollback()
+                return ACCOUNTING_ALREADY_POSTED, None
             fill = Trade(
                 trade_id=str(order_ref),
                 client_order_id=str(order_ref),
@@ -192,16 +216,16 @@ def record_fill_in_one_transaction(
                     "against a position that was never opened",
                 )
 
+            # STAGE the row change; do not apply it yet.
+            #
+            # Applying it before the post meant a REPLAY mutated the row anyway:
+            # the ledger deduplicated the posting, but `exit_quantity` was added
+            # a second time and the position looked twice as closed as it was.
+            # A test caught it — `exit_quantity` read 2.0 after the same recovery
+            # ran twice. So the values are computed here, and written only when
+            # post_fill says something was actually posted.
             now = datetime.now(UTC)
-            fill.exit_price = float(price)
-            fill.exit_time = now
-            fill.exit_quantity = float(quantity)
-            fill.realized_pnl = float(realized_pnl or 0.0)
-            fill.total_pnl = float(realized_pnl or 0.0) - float(commission or 0.0)
-            if commission is not None:
-                # Fees on the closing leg are an addition to the position's cost,
-                # not a replacement of what the open already paid.
-                fill.commission = float(fill.commission or 0.0) + float(commission)
+            _prior_commission = float(getattr(fill, "commission", 0.0) or 0.0)
 
             # PARTIAL closes preserve the remainder. A close for the full size
             # ends the position; anything less leaves it open with the reduced
@@ -219,15 +243,15 @@ def record_fill_in_one_transaction(
             tolerance = 1e-9
             # `exit_quantity` accumulates every close against this position, so a
             # partial close records its own size and leaves the position open.
-            fill.exit_quantity = already_closed + float(quantity)
+            staged_exit_quantity = already_closed + float(quantity)
             if remaining > tolerance:
-                fill.size = remaining
-                fill.status = TradeStatus.OPEN
-                fill.is_open = True
+                staged_size = remaining
+                staged_status = TradeStatus.OPEN
+                staged_is_open = True
             else:
-                fill.size = 0.0
-                fill.status = TradeStatus.CLOSED
-                fill.is_open = False
+                staged_size = 0.0
+                staged_status = TradeStatus.CLOSED
+                staged_is_open = False
 
         state, error = post_fill(
             order_ref=order_ref,
@@ -250,12 +274,38 @@ def record_fill_in_one_transaction(
             # insert left margin at 1,500 and zero fill rows.
             session=session,
         )
+        if state == ACCOUNTING_ALREADY_POSTED:
+            # The posting was already in the book. Undo the staged row change and
+            # commit nothing: a replay must leave the position exactly as the
+            # first post left it. Reporting `already_posted` rather than `posted`
+            # is what lets a recovery run say "no work was needed" instead of
+            # claiming one it did not do.
+            session.rollback()
+            return ACCOUNTING_ALREADY_POSTED, None
+
         if state != ACCOUNTING_POSTED:
             # The fill record is rolled back WITH the failed post. A local record
             # that claims a fill we could not account for is the split state this
             # function exists to prevent.
             session.rollback()
             return ACCOUNTING_UNCONFIRMED, error
+
+        if entry_type != "trade_open":
+            # NOW write the row change: the post is confirmed to be new, so this
+            # is the first time it is applied. A replay rolled back above and
+            # never reaches here.
+            fill.exit_price = float(price)
+            fill.exit_time = now
+            fill.exit_quantity = staged_exit_quantity
+            fill.realized_pnl = float(realized_pnl or 0.0)
+            fill.total_pnl = float(realized_pnl or 0.0) - float(commission or 0.0)
+            if commission is not None:
+                # Fees on the closing leg are an addition to the position's cost,
+                # not a replacement of what the open already paid.
+                fill.commission = _prior_commission + float(commission)
+            fill.size = staged_size
+            fill.status = staged_status
+            fill.is_open = staged_is_open
 
         session.commit()
         return ACCOUNTING_POSTED, None

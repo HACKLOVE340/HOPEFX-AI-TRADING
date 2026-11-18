@@ -179,15 +179,24 @@ def test_a_partial_close_preserves_the_remainder():
     src = inspect.getsource(fill_posting.record_fill_in_one_transaction)
     assert "remaining" in src
     assert "TradeStatus.OPEN" in src, "a partial close ends the position instead of leaving it open"
-    assert "fill.is_open = True" in src
+    # Staged, then applied: see test_a_full_close_ends_the_position.
+    assert "staged_is_open = True" in src or "fill.is_open = True" in src
+    assert "fill.is_open = staged_is_open" in src
 
 
 def test_a_full_close_ends_the_position():
     from finance import fill_posting
 
     src = inspect.getsource(fill_posting.record_fill_in_one_transaction)
-    assert "fill.is_open = False" in src
+    # The row change is now STAGED and applied only after a confirmed new post,
+    # so the literal assignment lives next to the staged values rather than
+    # inline. What must hold is that a full close ends the position: the staged
+    # state for a zero remainder is CLOSED and not-open, and it is applied.
+    assert "staged_is_open = False" in src or "fill.is_open = False" in src
     assert "TradeStatus.CLOSED" in src
+    assert "fill.is_open = staged_is_open" in src, (
+        "the staged close state is never applied to the row"
+    )
 
 
 def test_the_two_different_account_id_vocabularies_are_resolved_not_passed_through():

@@ -2342,6 +2342,51 @@ def _blank_comments(text: str) -> str:
     """Strip `#` comments so a source probe reads code, not commentary."""
     return "\n".join(line.split("#", 1)[0] if "#" in line else line for line in text.splitlines())
 
+
+def _p_f236() -> tuple[str, str]:
+    """Unresolved fills must be detectable AND recoverable, auditable, idempotent."""
+    rec = _read_source("finance/reconciliation.py") or ""
+    posting = _read_source("finance/fill_posting.py") or ""
+    spec = _read_source("finance/posting_spec.py") or ""
+    if not rec or not posting or not spec:
+        return OPEN, "a source file could not be read"
+    if "def find_unresolved_fills" not in rec or "def recover_fill" not in rec:
+        return OPEN, "the recovery path does not exist, so an unconfirmed fill stays unconfirmed for ever"
+    recover = _function_source(rec, "recover_fill")
+    if "recovered_by" not in recover or "source" not in recover:
+        return OPEN, "recovery does not require an operator and a source"
+    if 'if not recovered_by or not source:' not in recover:
+        return OPEN, "recovery is callable with no attribution, so a replay cannot be audited"
+    if "ACCOUNTING_ALREADY_POSTED" not in recover and "already_posted" not in recover:
+        return OPEN, "recovery cannot report a no-op, so a replay would claim work it did not do"
+    scan = _function_source(rec, "find_unresolved_fills")
+    if '"complete"' not in scan:
+        return OPEN, "the scan does not report whether every signal was measured"
+    # PRESENCE IS NOT COMPUTATION. `"complete": True` satisfies a token check
+    # while reporting a scan it never performed — the mutation this probe was
+    # written to catch, and it did NOT catch it on the first attempt. Assert the
+    # derivation instead: every signal must be consulted.
+    if 'all(v == "measured" for v in signals.values())' not in scan:
+        return OPEN, "`complete` is not derived from the per-signal outcomes, so it can assert a measurement that never ran"
+    if "NOT MEASURED" not in scan:
+        return OPEN, "an unavailable signal is not marked as unmeasured"
+    # The replay must not touch the row.
+    writer = _function_source(posting, "record_fill_in_one_transaction")
+    if "ACCOUNTING_ALREADY_POSTED" not in writer:
+        return OPEN, "the writer does not distinguish a replay from a first post"
+    if "if state == ACCOUNTING_ALREADY_POSTED:" not in writer:
+        return OPEN, "the writer does not short-circuit on a replay, so the row is mutated again"
+    if "ACCOUNTING_ALREADY_POSTED = " not in spec:
+        return OPEN, "the already-posted state is not defined"
+    # Layering: finance may not import execution.
+    if "from execution." in rec or "import execution" in rec:
+        return OPEN, "finance imports execution; the journal reader must be injected instead"
+    return _named(
+        FIXED,
+        "fills are detectable, recovery needs an operator and a source, a replay is a reported no-op, "
+        "and an unmeasured signal is never called clean",
+    )
+
 def _p_f230() -> tuple[str, str]:
     """close_position must capture the position BEFORE the broker closes it.
 
@@ -9324,6 +9369,34 @@ FINDINGS: list[Finding] = [
         "python3 scripts/correction_register.py --id F235",
         _p_f235,
         [S_TDD],
+    ),
+
+    Finding(
+        "F236",
+        "An unconfirmed fill had no recovery path, and a replay silently double-counted it",
+        "P0",
+        "Financial integrity",
+        "External review 2026-11-18 (P0 financial-integrity verification). Every write path "
+        "can end in one honest state: the broker filled and the books could not record it. "
+        "The executor reports `unconfirmed`, the REST routes report `accounting_state: "
+        "unconfirmed`, and `record_fill_in_one_transaction` rolls both row and posting back. "
+        "None of that RECOVERS anything — it only refuses to lie. An unconfirmed fill stayed "
+        "unconfirmed for ever, with a log line and an equity difference that looks like a "
+        "dozen other causes. `finance.reconciliation` only compared equity and balance.",
+        "Done: `find_unresolved_fills` scans for the two observable shapes (a local open "
+        "trade with no recorded close; a write-ahead intent with no terminal state) and "
+        "returns a REPORT whose `complete` flag separates \"nothing found\" from \"nothing "
+        "looked for\". `recover_fill` replays a broker-reported fill through the same "
+        "idempotent writer, requires a named operator and a stated source, and reports "
+        "`already_posted` on a replay instead of claiming work it did not do.",
+        "A test that runs the same recovery twice and asserts the row's `exit_quantity` and "
+        "`realized_pnl` are unchanged by the second run. This found a real defect: the "
+        "posting deduplicated but the ROW accumulated, so the position looked twice as "
+        "closed as it was. The row change is now staged and applied only after a confirmed "
+        "new post.",
+        "python3 scripts/correction_register.py --id F236",
+        _p_f236,
+        [S_INV, S_MONEY],
     ),
 
 ]

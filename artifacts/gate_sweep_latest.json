@@ -1,6 +1,6 @@
 {
-  "generated_at": "2026-11-18T11:06:49.740102+00:00",
-  "git_head": "5d7c9da3e40aceb27c5fd934d329db8522cd34ec",
+  "generated_at": "2026-11-18T11:22:27.593324+00:00",
+  "git_head": "a843d30e8f1b0ea80d19b71bcb0da9383976e056",
   "gates_digest": "b0f34d4b57c9e49d4cf85df50be34e382f55c43e3f3d4d10784447027cc67024",
   "total": 20,
   "passed": 16,
@@ -53,7 +53,7 @@
       "gate": "gate_chroma_embedded_only",
       "status": "passed",
       "exit_code": 0,
-      "output_tail": "gate_chroma_embedded_only: PASS \u2014 embedded client only (3607 files scanned)"
+      "output_tail": "gate_chroma_embedded_only: PASS \u2014 embedded client only (3608 files scanned)"
     },
     {
       "gate": "gate_d_model_accuracy",
@@ -125,7 +125,7 @@
       "gate": "gate_m_ml_edge",
       "status": "failed",
       "exit_code": 1,
-      "output_tail": "ret 0.00528 vs 0.00498 | window_end=2026-10-30 (min_lift=+0.000, min_ml_acc=0.520)\nGate M FAILED \u2014 ML edge regression:\n  \u2022 the ML's predictions are unusable \u2014 prediction health: DEGENERATE \u2014 n=756 up_share=0.970 p05/50/95=0.551/0.551/0.553 distinct=15 \u2014 97.0% of predictions are 'up' (limit 85%); the output does not depend on the input\nSee docs/AB_ML_VS_BASELINE.md and ADR 0058. Investigate features/labels/model before merging.\n2026-11-18 11:06:18,542 INFO Loading /home/user/HOPEFX-AI-TRADING/data/XAUUSD_40Y.csv\n2026-11-18 11:06:38,076 INFO Advanced features: 5813 bars \u00d7 100 features (filtered from 6602, horizon=5)\n2026-11-18 11:06:41,141 INFO \n================================================================\n2026-11-18 11:06:41,142 INFO A/B \u2014 ML vs RULE BASELINE  (OOS bars: 756, horizon: 5)\n2026-11-18 11:06:41,142 INFO ================================================================\n2026-11-18 11:06:41,142 INFO   baseline   acc=0.595  sharpe=2.72  (n=756)\n2026-11-18 11:06:41,142 INFO   ml         acc=0.583  sharpe=2.89  (n=756)\n2026-11-18 11:06:41,142 INFO   ml_filter  acc=0.617  sharpe=3.75  (n=577, agree=76%)\n2026-11-18 11:06:41,142 INFO   ML lift    -1.2pp\n2026-11-18 11:06:41,142 INFO   VERDICT: ML UNDERPERFORMS the rule baseline (-1.2pp) \u2014 investigate before trusting Phase 2.\n2026-11-18 11:06:41,142 INFO ================================================================\n2026-11-18 11:06:41,142 INFO Report \u2192 /home/user/HOPEFX-AI-TRADING/ml/saved_models/ab_baseline_report.json"
+      "output_tail": "ret 0.00528 vs 0.00498 | window_end=2026-10-30 (min_lift=+0.000, min_ml_acc=0.520)\nGate M FAILED \u2014 ML edge regression:\n  \u2022 the ML's predictions are unusable \u2014 prediction health: DEGENERATE \u2014 n=756 up_share=0.970 p05/50/95=0.551/0.551/0.553 distinct=15 \u2014 97.0% of predictions are 'up' (limit 85%); the output does not depend on the input\nSee docs/AB_ML_VS_BASELINE.md and ADR 0058. Investigate features/labels/model before merging.\n2026-11-18 11:21:57,868 INFO Loading /home/user/HOPEFX-AI-TRADING/data/XAUUSD_40Y.csv\n2026-11-18 11:22:16,157 INFO Advanced features: 5813 bars \u00d7 100 features (filtered from 6602, horizon=5)\n2026-11-18 11:22:19,101 INFO \n================================================================\n2026-11-18 11:22:19,101 INFO A/B \u2014 ML vs RULE BASELINE  (OOS bars: 756, horizon: 5)\n2026-11-18 11:22:19,101 INFO ================================================================\n2026-11-18 11:22:19,101 INFO   baseline   acc=0.595  sharpe=2.72  (n=756)\n2026-11-18 11:22:19,101 INFO   ml         acc=0.583  sharpe=2.89  (n=756)\n2026-11-18 11:22:19,101 INFO   ml_filter  acc=0.617  sharpe=3.75  (n=577, agree=76%)\n2026-11-18 11:22:19,101 INFO   ML lift    -1.2pp\n2026-11-18 11:22:19,102 INFO   VERDICT: ML UNDERPERFORMS the rule baseline (-1.2pp) \u2014 investigate before trusting Phase 2.\n2026-11-18 11:22:19,102 INFO ================================================================\n2026-11-18 11:22:19,102 INFO Report \u2192 /home/user/HOPEFX-AI-TRADING/ml/saved_models/ab_baseline_report.json"
     },
     {
       "gate": "gate_package_ownership",

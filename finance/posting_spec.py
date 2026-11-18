@@ -24,6 +24,11 @@ from decimal import Decimal
 from typing import Any
 
 ACCOUNTING_POSTED = "posted"
+#: The fill was already in the book; nothing was posted and nothing needed to be.
+#: Distinguished from `posted` because a caller replaying a fill (recovery, a
+#: retried request) must be able to report "this was a no-op" rather than
+#: claiming work it did not do.
+ACCOUNTING_ALREADY_POSTED = "already_posted"
 ACCOUNTING_UNCONFIRMED = "unconfirmed"
 
 __all__ = [
@@ -238,7 +243,7 @@ def post_fill(
             idem = f"trade_close:{order_ref}:{_qty_tag(quantity)}{_ref_tag(fill_ref)}"
             desc = f"Trade close: {symbol} x{quantity} @ {price}"
 
-        service.create_transaction(
+        result = service.create_transaction(
             account_id=account_id,
             entries=entries,
             reference=order_ref,
@@ -247,6 +252,13 @@ def post_fill(
             created_by="execution",
             session=session,
         )
+        # The ledger tells us when it short-circuited on the idempotency key. A
+        # caller that cannot see this cannot distinguish "posted now" from
+        # "already there" — which is exactly the distinction a recovery run has
+        # to report honestly, and the reason this return used to be a lie by
+        # omission for every replay.
+        if isinstance(result, dict) and result.get("idempotent_replay"):
+            return ACCOUNTING_ALREADY_POSTED, None
         return ACCOUNTING_POSTED, None
     except Exception as exc:
         # Deliberately broad: a financial post can fail in the ledger, in the DB,
