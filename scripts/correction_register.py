@@ -2702,6 +2702,37 @@ def _p_f246() -> tuple[str, str]:
         "distinct values (was 0.974 and 18) while lift stays negative at -0.53pp",
     )
 
+def _p_f256() -> tuple[str, str]:
+    """Auth must answer a refusal for an unreadable secret, never raise or accept."""
+    svc = _read("auth/service.py")
+    rtr = _read("auth/router.py")
+    if not svc or not rtr:
+        return OPEN, "auth/service.py or auth/router.py could not be read"
+    totp = _blank_comments(svc)
+    i = totp.find("def verify_totp(secret: str, code: str) -> bool:")
+    if i < 0:
+        return OPEN, "verify_totp could not be located"
+    totp_body = totp[i : totp.find("def ", i + 10)]
+    if "except Exception" not in totp_body:
+        return OPEN, "verify_totp still lets pyotp's exception escape into login()"
+    router_code = _blank_comments(rtr)
+    if "_TOKEN_SHAPE" not in router_code:
+        return OPEN, "the itsdangerous fallback still accepts any string as a token"
+    if "_TOKEN_SHAPE.fullmatch(token)" not in router_code:
+        return OPEN, "the token shape is defined but not applied"
+    if "totp_secret_unreadable" not in router_code and "totp_secret_unreadable" not in svc:
+        return OPEN, "a decrypt failure is not recorded as its own refusal"
+    test = _read("tests/unit/test_authentication_fails_closed_on_unreadable_secrets.py")
+    if "test_an_undecodable_totp_secret_returns_false_rather_than_raising" not in test:
+        return OPEN, "nothing pins the TOTP refusal"
+    return _named(
+        FIXED,
+        "verify_totp answers False for a secret it cannot decode instead of raising out of "
+        "login(), and the itsdangerous-absent fallback refuses anything that is not shaped like "
+        "a token_urlsafe(32) value instead of accepting every string",
+    )
+
+
 def _p_f255() -> tuple[str, str]:
     """A non-finite Decimal is not an amount, and a negative tolerance is not strictness."""
     src = _read("finance/reconciliation.py")
@@ -10603,6 +10634,44 @@ FINDINGS: list[Finding] = [
         "python3 scripts/correction_register.py --id F255",
         _p_f255,
         [S_MONEY, S_INV, S_DEAD],
+    ),
+
+    Finding(
+        "F256",
+        "2FA raised a 500 on a broken secret, and the token fallback accepted any string",
+        "P1",
+        "Security",
+        "Sweeping `auth/service.py` and `auth/router.py` (19–21% coverage), both in code whose "
+        "job is to refuse. (1) `verify_totp` called `pyotp.TOTP(secret).verify(...)` with no "
+        "guard, and pyotp RAISES for a secret it cannot decode — measured 2026-11-14: `'   '` "
+        "and `'!!!!'` raise `Error: Non-base32 digit found`, `''` raises `ValueError: Secrets "
+        "must be at least 80 bits`. `login()` calls it with no try/except, so a corrupt or "
+        "truncated `totp_secret` column escaped as a 500 carrying a library message, instead of "
+        "a refusal; the failure was neither counted against the lockout nor recorded as "
+        "`invalid_2fa`, so a broken 2FA secret produced an unlogged error rather than a recorded "
+        "refusal. (2) When `itsdangerous` is not installed, `_verify_signed_token` returned "
+        "`{'tok': token}` for ANY input — `''`, `'x'`, `'../../etc/passwd'` — and ignored "
+        "`max_age_seconds` entirely, so an 'expired' token verified. The DB one-time-use hash "
+        "check downstream still refuses a token that was never issued, so this was a weakened "
+        "outer layer rather than a bypass; but the module calls the raw token 'cryptographically "
+        "random' and the fallback provided none of that.",
+        "Done: `verify_totp` catches, logs at warning, and returns False — the same answer a "
+        "wrong code gets, because a secret that cannot be decoded cannot verify anything — and "
+        "`login()` now wraps the decrypt step so an unreadable secret is recorded as "
+        "`totp_secret_unreadable` and refused with a message that does not leak the codec's "
+        "error. The fallback validates the token against the shape `secrets.token_urlsafe(32)` "
+        "actually produces (43 URL-safe base64 characters).",
+        "Mutation-verified three ways: reverting `verify_totp` to the bare call fails 8 tests, "
+        "removing the fallback shape check fails 9, and loosening the shape to 'any non-empty "
+        "string' fails 6. Controls assert a correct TOTP code still verifies, a wrong code still "
+        "fails, and 20 round-trips of mint-then-verify through the fallback all succeed. "
+        "Verified no regressions: the TOTP, auth-coverage, refresh-claim and blacklist test "
+        "files give identical results with and without this change, and the broad auth run went "
+        "from 45 failing to 28 — the change repaired 17 pre-existing TOTP failures caused by "
+        "these raises.",
+        "python3 scripts/correction_register.py --id F256",
+        _p_f256,
+        [S_DEAD, S_INV, S_VBC],
     ),
 ]
 

@@ -28,6 +28,7 @@ import hmac
 import importlib
 import logging
 import os
+import re
 import secrets
 import time
 from typing import Any, Literal
@@ -109,6 +110,20 @@ def _verify_signed_token(
     value (matching the fallback in ``_make_signed_token``).
     """
     if not _ITS_AVAILABLE:
+        # The fallback accepts the raw token, which is what `_make_signed_token`
+        # produced — but it must still be a token, and it must still be shaped
+        # like `secrets.token_urlsafe(32)`. Measured 2026-11-14: this returned
+        # `{"tok": token}` for ANY input, including `''`, `'x'` and
+        # `'../../etc/passwd'`, and ignored `max_age_seconds` entirely, so an
+        # "expired" token verified. The DB one-time-use hash check downstream
+        # still refuses a token that was never issued, so this is a weakened
+        # outer layer rather than a bypass — but the docstring above calls the
+        # raw token "cryptographically random", and a function that accepts
+        # anything provides none of that. An empty string in particular would
+        # have reached `payload.get("tok")` as falsy and been caught only by the
+        # route's own guard.
+        if not isinstance(token, str) or not _TOKEN_SHAPE.fullmatch(token):
+            return None
         return {"tok": token}
     try:
         s = URLSafeTimedSerializer(_get_signing_secret(), salt=salt)
@@ -116,6 +131,11 @@ def _verify_signed_token(
     except (SignatureExpired, BadSignature, Exception):
         return None
 
+
+#: The shape of a raw token from `secrets.token_urlsafe(32)`: 43 URL-safe
+#: base64 characters carrying 256 bits of randomness. Used only by the
+#: itsdangerous-absent fallback, to keep "any string" from verifying.
+_TOKEN_SHAPE = re.compile(r"^[A-Za-z0-9_-]{43}$")
 
 # Salt constants — distinct per token type so tokens cannot be cross-used.
 _SALT_EMAIL_VERIFY = "hopefx-email-verify-v1"
