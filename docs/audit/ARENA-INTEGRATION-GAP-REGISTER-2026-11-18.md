@@ -139,7 +139,7 @@ This evidence must be refreshed against the current Arena head; its date is not 
 
 ### Open repository work and branch reconciliation
 
-There are 17 open GitHub issues and 2 open PRs at this review. The open issue set includes repeated scheduled ML retrain failures (#391, #343, #319, #295, #275, #270, #186, #185, #184, #183), replay empty-state recovery (#387), authorization exception gates (#327/#329), repository MyPy (#324), and frontend build/acceptance (#323).
+There are 15 open GitHub issues and 2 open PRs at this review (the GitHub issues endpoint also includes pull requests). The open issue set includes repeated scheduled ML retrain failures (#391, #343, #319, #295, #275, #270, #186, #185, #184, #183), replay empty-state recovery (#387), authorization exception gates (#327/#329), repository MyPy (#324), and frontend build/acceptance (#323).
 
 PR #414 and PR #415 must not be merged wholesale into Arena. Comparing their heads to this Arena review baseline shows only five changed files relative to Arena, while the PR heads are substantially behind Arena (PR #414: 4 commits ahead / 197 behind; PR #415: 5 ahead / 281 behind). The five differing paths are:
 - `ai/learning/experience_store.py`
