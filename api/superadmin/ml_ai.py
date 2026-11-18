@@ -396,6 +396,7 @@ async def retrain_model(
     oos_years: int = 3,
     horizon: int = 5,
     smoke: bool = False,
+    no_macro: bool = False,
     user: TokenPayload = Depends(_require_superadmin),
 ) -> dict:
     """Queue a real per-model training job and report the job's recorded state.
@@ -452,6 +453,7 @@ async def retrain_model(
         oos_years=int(oos_years),
         horizon=int(horizon),
         smoke=bool(smoke),
+        no_macro=bool(no_macro),
     )
     try:
         job, created = runner.create_job(spec, requested_by=str(getattr(user, "sub", "") or ""))

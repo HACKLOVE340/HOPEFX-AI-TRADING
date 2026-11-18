@@ -156,6 +156,7 @@ class JobSpec:
     oos_years: int = 3
     horizon: int = 5
     smoke: bool = False
+    no_macro: bool = False
 
     def to_argv(self) -> list[str]:
         argv = [
@@ -170,6 +171,8 @@ class JobSpec:
         ]
         if self.smoke:
             argv.append("--smoke")
+        if self.no_macro:
+            argv.append("--no-macro")
         return argv
 
     def digest(self) -> str:
@@ -181,6 +184,7 @@ class JobSpec:
                 "oos_years": self.oos_years,
                 "horizon": self.horizon,
                 "smoke": self.smoke,
+                "no_macro": self.no_macro,
                 "script": SUPPORTED_SCRIPT,
             },
             sort_keys=True,
