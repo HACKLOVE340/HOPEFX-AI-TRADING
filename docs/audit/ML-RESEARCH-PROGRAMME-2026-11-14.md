@@ -248,6 +248,37 @@ story, but the disappearance of a story that was never there. **The answer moves
 from "we could not tell" to "there is nothing there to tell"** — which is a
 stronger and more useful negative, and the only one that justifies stopping.
 
+### CORRECTION (later the same day): that conclusion was wrong
+
+The 20-fold numbers above were produced with **leaked tercile thresholds**. The
+rolling features were prior-only, but `_attach_regimes` fitted its high/mid/low
+cutoffs on the **complete history**, so an early fold's regime label depended on
+the distribution of observations that came after it. I tested the features for
+leakage and never tested the thresholds that classified them. Found by a later
+pass, recorded in `docs/audit/REGIME-THRESHOLD-FUTURE-LEAKAGE.md`.
+
+Re-run with per-fold thresholds fitted only on each fold's own training prefix:
+
+| dimension | leaked run | **causal run** | p (causal) |
+|---|---|---|---|
+| volatility | +0.012 | **+0.150** | **0.0573** |
+| trend | +0.008 | +0.035 | 0.6692 |
+| compression | +0.092 | +0.106 | 0.1515 |
+
+**The leaked run understated the volatility effect by a factor of twelve.** The
+collapse I described as the noise floor disappearing was an artefact of the leak,
+not a finding. Volatility's high group (0.667, n=6) sits 15 points above its mid
+group (0.496, n=6) under causal thresholds.
+
+It is still **not significant**: p = 0.0573 fails even a nominal 0.05, and the
+Bonferroni bar for three tested dimensions is 0.0167. So the honest state is
+**a live candidate that the current data cannot establish** — materially different
+from the "there is nothing there" I published, and a reason the programme is
+paused rather than concluded.
+
+The lesson is the one this document keeps re-learning: I verified the component I
+remembered writing and not the one next to it.
+
 One honesty note carried in the output: the power simulation assumes independent
 folds with a shared variance. Real walk-forward folds share training data and
 drift, so actual power is *below* 0.99. The figure is labelled an upper bound

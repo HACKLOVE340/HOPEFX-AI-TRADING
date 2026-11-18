@@ -372,7 +372,37 @@ def fetch_gold_ohlcv(
     """
     # ── 1. Cached CSV (the default, broker-free data source) ───────────────────
     if use_cached:
-        candidates = [cached_csv] if cached_csv else [str(ROOT / "data" / "XAUUSD_40Y.csv")]
+        # Prefer the FROZEN dataset. The raw CSV carries 463 bars (7.01%) with
+        # impossible OHLC geometry and 31 weekend bars, so training directly on it
+        # means every accuracy figure is measured on bars that cannot have existed
+        # — and because the raw file can be repaired between runs, a result that
+        # moves may have moved because the BARS moved. `data/frozen/` is repaired
+        # once, carries a digest, and reproduces byte-for-byte; see
+        # `scripts/freeze_market_dataset.py`.
+        #
+        # The frozen file is preferred but not required: a checkout that predates
+        # it, or an operator who deliberately points `--cached-csv` elsewhere, must
+        # still work. When it is used, that is logged with its digest so a run can
+        # be tied to the exact bytes it saw.
+        _frozen = ROOT / "data" / "frozen" / "XAUUSD_40Y_frozen.csv"
+        if cached_csv:
+            candidates = [cached_csv]
+        elif _frozen.exists():
+            candidates = [str(_frozen)]
+            logger.info(
+                "Training data: using frozen dataset %s (preferred over the raw CSV; "
+                "the raw file fails 2 blocking dataset-audit checks)",
+                _frozen,
+            )
+        else:
+            candidates = [str(ROOT / "data" / "XAUUSD_40Y.csv")]
+            logger.warning(
+                "Training data: frozen dataset absent, falling back to the RAW CSV "
+                "(%s). That file carries 463 impossible OHLC bars and 31 weekend "
+                "bars; results measured on it are not comparable with frozen-dataset "
+                "results. Run scripts/freeze_market_dataset.py to create it.",
+                ROOT / "data" / "XAUUSD_40Y.csv",
+            )
         for csv_candidate in candidates:
             if not csv_candidate:
                 continue
@@ -2070,28 +2100,55 @@ def main(argv: list[str] | None = None):
         # a degenerate prediction vector and therefore cannot detect one — that is
         # how sixty configurations were rejected as "no edge in the data" while the
         # object in front of them emitted a single class. See
-        # docs/audit/RETRAIN-COLLAPSE-ROOT-CAUSE.md. Warning, not a hard failure:
-        # the sweep exists to explore, and a run that cannot classify is a result
-        # worth recording rather than a crash.
+        # docs/audit/RETRAIN-COLLAPSE-ROOT-CAUSE.md.
+        #
+        # This is now BLOCKING, not a warning. The earlier version logged
+        # "DEGENERATE" and then printed accuracy, AUC and a binomial p-value for an
+        # object that emitted one class — so the very run that should have been
+        # discarded produced the most confident-looking output in the sweep. A
+        # diagnostic that does not stop the thing it diagnoses is decoration.
+        #
+        # `record_degenerate` keeps the run in the results as a recorded
+        # non-result rather than a crash: the sweep exists to explore, and "this
+        # configuration cannot classify" is a finding. What must not happen is that
+        # it gets scored as if it were a model.
+        _health = None
         try:
             from ml.prediction_health import check_probabilities
 
             _health = check_probabilities(oos_metrics.get("oos_probabilities") or [])
-            if _health.n:
-                if _health.healthy:
-                    logger.info("  Prediction health     : OK — %s", _health.summary())
-                else:
-                    logger.warning(
-                        "  Prediction health     : DEGENERATE — %s. This model cannot "
-                        "classify; its accuracy is the base rate by construction.",
-                        _health.summary(),
-                    )
         except Exception as _health_exc:  # never let the diagnostic break a run
             logger.debug("prediction-health check skipped: %s", _health_exc)
-        logger.info("  OOS F1                : %.3f", oos_metrics["f1"])
-        logger.info("  OOS AUC               : %.3f", oos_metrics["auc"])
-        logger.info("  OOS p-value (binomial): %.4f  %s", oos_metrics["p_value_binomial"], sig)
-        logger.info("")
+
+        if _health is not None and _health.n and not _health.healthy:
+            logger.error(
+                "  Prediction health     : DEGENERATE — %s\n"
+                "  REFUSING to report this configuration's metrics as a model result. "
+                "An object that emits one class scores the base rate by construction, "
+                "so its accuracy, AUC and p-value describe the target's prior and not "
+                "the model.",
+                _health.summary(),
+            )
+            oos_metrics["degenerate"] = True
+            oos_metrics["promotion_eligible"] = False
+            oos_metrics["promotion_blockers"] = [
+                f"degenerate prediction distribution: {_health.summary()}"
+            ]
+            # Deliberately NOT raising and NOT returning early: this block lives in
+            # `main()`, so a bare `return` would abort the rest of the CLI run —
+            # including the summaries and the exit status — over one bad
+            # configuration. The metrics below are skipped instead.
+            _skip_metric_report = True
+        else:
+            _skip_metric_report = False
+            if _health is not None and _health.n:
+                logger.info("  Prediction health     : OK — %s", _health.summary())
+
+        if not _skip_metric_report:
+            logger.info("  OOS F1                : %.3f", oos_metrics["f1"])
+            logger.info("  OOS AUC               : %.3f", oos_metrics["auc"])
+            logger.info("  OOS p-value (binomial): %.4f  %s", oos_metrics["p_value_binomial"], sig)
+            logger.info("")
         # Sharpe SE gate — always shown when OOS is run
         sg = oos_metrics.get("sharpe_gate", {})
         gate_status = "PASSED ✓" if sg.get("gate_passed") else "BLOCKED ✗"

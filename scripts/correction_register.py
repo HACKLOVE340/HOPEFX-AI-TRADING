@@ -2493,6 +2493,103 @@ def _p_gates_are_green_locally() -> tuple[str, str]:
     )
 
 
+def _read_source(relative: str) -> str | None:
+    """Read a source file as text, without importing it.
+
+    Deliberately not an import. `package_register.toml` forbids `scripts` importing
+    `finance`, and the gate enforces it — a probe that reached into the ledger by
+    import would have turned a read-only check into an architectural violation.
+    Reading the text is enough to answer a structural question and keeps the
+    review boundary intact.
+    """
+    path = ROOT / relative
+    return path.read_text(encoding="utf-8") if path.is_file() else None
+
+
+def _extract_function(src: str, name: str) -> str | None:
+    """Return the source of a definition, signature and body, by indentation.
+
+    The signature must be walked separately. A multi-line `def` has parameter
+    lines at the SAME indentation as the `def` itself, so a naive
+    "stop at the first line at or below the def's indent" rule stops at the
+    second parameter and returns a fragment containing no body at all. That
+    happened here: the probe then searched an empty body for `raise`, found
+    none, and reported a swallowed failure as FIXED — a false negative produced
+    by the probe rather than by the code. Parens are counted to find where the
+    signature really ends.
+    """
+    lines = src.splitlines()
+    start = None
+    for i, line in enumerate(lines):
+        if line.strip().startswith(f"def {name}("):
+            start = i
+            break
+    if start is None:
+        return None
+
+    base_indent = len(lines[start]) - len(lines[start].lstrip())
+
+    # Walk the signature to its closing paren.
+    end_of_sig = start
+    depth = 0
+    seen_open = False
+    for i in range(start, len(lines)):
+        for ch in lines[i]:
+            if ch == "(":
+                depth += 1
+                seen_open = True
+            elif ch == ")":
+                depth -= 1
+        end_of_sig = i
+        if seen_open and depth <= 0:
+            break
+
+    out = lines[start : end_of_sig + 1]
+    for line in lines[end_of_sig + 1 :]:
+        if line.strip() and (len(line) - len(line.lstrip())) <= base_indent:
+            break
+        out.append(line)
+    return "\n".join(out)
+
+
+def _p_ledger_shape() -> tuple[str, str]:
+    """Does the ledger still lack a ledger-account dimension?"""
+    src = _read_source("finance/ledger.py")
+    if src is None:
+        return UNVERIFIED, "finance/ledger.py absent"
+    fn = _extract_function(src, "get_account_balance")
+    if fn is None:
+        return UNVERIFIED, "get_account_balance not found — the probe cannot measure"
+
+    # The defect: balance is summed over the trading account_id with no
+    # ledger-account dimension, so a balanced debit/credit pair nets to zero.
+    filters_on_trading_account = "LedgerEntryModel.account_id == account_id" in fn
+    has_ledger_account = "ledger_account" in fn or "position_margin" in fn
+    if filters_on_trading_account and not has_ledger_account:
+        return (
+            OPEN,
+            "no ledger-account dimension: balance sums credits minus debits over the trading "
+            "account_id, so balanced debit/credit pairs net to exactly zero",
+        )
+    return FIXED, "get_account_balance distinguishes ledger accounts"
+
+
+def _p_ledger_best_effort() -> tuple[str, str]:
+    """Is a failed ledger write still swallowed?"""
+    src = _read_source("execution/trade_executor.py")
+    if src is None:
+        return UNVERIFIED, "execution/trade_executor.py absent"
+    fn = _extract_function(src, "_post_trade_to_ledger")
+    if fn is None:
+        return UNVERIFIED, "_post_trade_to_ledger not found — the probe cannot measure"
+
+    after_except = fn.split("except Exception", 1)[1] if "except Exception" in fn else ""
+    swallows = bool(after_except) and "raise" not in after_except
+    if swallows:
+        return OPEN, "ledger post failure is logged and swallowed; the fill still reports success"
+    return FIXED, "ledger post failures propagate or are recorded durably"
+
+
 def _p_frozen_dataset() -> tuple[str, str]:
     """The committed frozen dataset must still reproduce from its source."""
     try:
@@ -4979,6 +5076,125 @@ FINDINGS: list[Finding] = [
         "Re-freezing requires a new manifest and a re-run of every reported figure.",
         "python3 scripts/freeze_market_dataset.py --csv data/XAUUSD_40Y.csv --check",
         lambda: _p_frozen_dataset(),
+        [S_VBC],
+    ),
+    Finding(
+        "REGIME-THRESHOLD-LEAKAGE-AND-A-TEST-THAT-COULD-NOT-FAIL",
+        "Tercile cutoffs were fitted on the full history; the regression test for it passed on the bug",
+        "FIXED",
+        "ML",
+        "2026-11-14/17 — `docs/audit/REGIME-THRESHOLD-FUTURE-LEAKAGE.md`, then this pass",
+        "The rolling regime features were correctly shifted to be prior-only, but the high/mid/low "
+        "tercile cutoffs were fitted on the COMPLETE history, so an early fold's regime label "
+        "depended on observations that came after it. I tested the features for leakage and never "
+        "tested the thresholds that classified them. Fixed by fitting each fold's cutoffs only on "
+        "its own training prefix.\n\n"
+        "The re-run changes the published conclusion, in the opposite direction from what the "
+        "leak would normally do. Under leaked thresholds volatility showed a 0.012 gap at "
+        "p = 0.91; under causal thresholds it shows **0.150 at p = 0.0573** — the leak UNDERSTATED "
+        "the effect twelvefold. The \"there is nothing there to tell\" conclusion I published was "
+        "an artefact of the leak. It is still not significant (0.0573 fails even nominal 0.05; the "
+        "Bonferroni bar is 0.0167), so the honest state is a live candidate the data cannot "
+        "establish — materially different from a powered negative.\n\n"
+        "**The regression test for the fix could not fail.** Mutation-checked by reverting "
+        "`_attach_regimes` to global thresholds: 2 passed, 2 passed. With `np.arange(100)` and the "
+        "last 30 values set to 1e6, the sorted series is 0..69 then 1e6 x30, so the 33rd and 66th "
+        "percentiles still land at 33 and 66 — inside the untouched range. The quantiles never "
+        "moved, so the leak was unobservable through them. Perturbing DOWNWARD moves them "
+        "decisively. Three tests were added: a downward perturbation, a direct check that the "
+        "perturbation actually moves the global quantile before asserting invariance (a vacuous "
+        "test proves nothing), and a structural check that the reference series stops before "
+        "`train_end`. Both mutants now fail two tests each.",
+        "Re-run the 20-fold study on any change to the labelling path, and mutation-check every "
+        "prior-only claim. A regression test that passes on the defect it describes is worse than "
+        "none: it converts an open defect into a closed one.",
+        "python -m pytest tests/unit/test_regime_thresholds_are_prior_only.py",
+        lambda: _p_tests_exist(("tests/unit/test_regime_thresholds_are_prior_only.py",)),
+        [S_VBC],
+    ),
+    Finding(
+        "TRAINING-IGNORED-THE-FROZEN-DATASET",
+        "The trainer defaulted to the raw CSV and merely warned about a model that cannot classify",
+        "FIXED",
+        "ML",
+        "2026-11-14 — whole-platform review, verified in this pass",
+        "Two defects in `ml/train_advanced.py`.\n\n"
+        "**1. The frozen dataset was never used.** The loader defaulted to `data/XAUUSD_40Y.csv`, "
+        "which carries 463 impossible OHLC bars and 31 weekend bars, even after "
+        "`data/frozen/XAUUSD_40Y_frozen.csv` existed with a recorded digest. Results measured on "
+        "the raw file are not comparable with frozen-dataset results, and because the raw file can "
+        "be repaired between runs, a number that moved may have moved because the BARS moved. The "
+        "frozen file is now preferred, with an explicit log line naming it; an explicit "
+        "`--cached-csv` still wins; and if the frozen file is missing the fallback to raw WARNS "
+        "rather than happening silently.\n\n"
+        "**2. Prediction health only warned.** A run whose model emitted a single class logged "
+        "\"DEGENERATE\" and then printed accuracy, AUC and a binomial p-value for it — so the one "
+        "object that could not classify produced the most confident-looking output in the sweep. "
+        "That is the mechanism behind sixty configurations being rejected as \"no edge in the "
+        "data\". A degenerate result now sets `promotion_eligible = False` with a stated blocker "
+        "and the metric block is skipped. The run is still recorded rather than raised: \"this "
+        "configuration cannot classify\" is a finding worth keeping, and aborting `main()` over it "
+        "would lose the rest of the CLI run.\n\n"
+        "Both fixes are mutation-checked: reverting the frozen preference or re-enabling "
+        "promotion eligibility each fails a test.",
+        "Every training consumer must read the frozen artifact. `ml/prediction_health.assert_usable` "
+        "exists for call sites that must hard-fail rather than record-and-continue.",
+        "python -m pytest tests/unit/test_training_reads_frozen_and_refuses_degenerate.py",
+        lambda: _p_tests_exist(("tests/unit/test_training_reads_frozen_and_refuses_degenerate.py",)),
+        [S_VBC],
+    ),
+    Finding(
+        "LEDGER-HAS-NO-ACCOUNT-DIMENSION",
+        "Ledger balance nets balanced double-entry to zero, and a DB error returns 0 rather than an error",
+        "OWNER",
+        "FINANCE",
+        "2026-11-14 — whole-platform review, verified in this pass at `finance/ledger.py:450`",
+        "Two structural defects in `LedgerService.get_account_balance`, both confirmed by reading "
+        "the code.\n\n"
+        "**1. Balanced entries sum to zero.** Every entry is written as a debit/credit pair of equal "
+        "amount against a single `account_id` — `_post_trade_to_ledger` writes "
+        "`debit trading_capital / credit position_margin` for the same notional, both stamped with "
+        "the same `account_id`. `get_account_balance` then sums credits minus debits across "
+        "that one dimension. A balanced set of pairs therefore nets to **exactly zero**, always, "
+        "by construction. There is no ledger-account dimension to separate trading capital from "
+        "position margin, so no per-account balance can be computed from this schema.\n\n"
+        "**2. A database error returns `Decimal(0)`.** The `except` branch logs a warning and "
+        "returns zero — indistinguishable from a genuinely empty ledger. Rule 2 of this register is "
+        "that an unmeasured value is absent, never zero; this returns zero for a failure.\n\n"
+        "Not fixed here, deliberately. Both repairs need schema and transaction semantics — a "
+        "chart-of-accounts dimension on `LedgerEntry`, and a decision about what a failed balance "
+        "read should return. Changing financial schema by assumption is how an accounting system "
+        "becomes unauditable. Owner approval requested; the proposed design is in "
+        "`docs/audit/ARENA-INTEGRATION-GAP-REGISTER-2026-11-18.md`.",
+        "Owner decision required on the chart-of-accounts design before any schema change.",
+        "sed -n '450,505p' finance/ledger.py",
+        lambda: _p_ledger_shape(),
+        [S_VBC],
+    ),
+    Finding(
+        "LEDGER-POSTING-IS-BEST-EFFORT",
+        "A confirmed fill is reported successful even when the authoritative ledger write fails",
+        "OWNER",
+        "FINANCE",
+        "2026-11-14 — verified at `execution/trade_executor.py:775`",
+        "`_post_trade_to_ledger` catches every exception, logs \"trade is executed but not recorded "
+        "in the authoritative ledger\", and returns normally. The caller then returns "
+        "`ExecutionResult(success=...)`. So a fill whose accounting write failed is indistinguishable "
+        "from one that succeeded.\n\n"
+        "The docstring defends this — the broker has already filled, so the trade is real and a "
+        "ledger gap is a reconciliation issue rather than a reason to disown the fill. That "
+        "reasoning is sound and is why this is an OWNER finding rather than a bug: the trade "
+        "genuinely cannot be un-filled. But \"the trade happened\" and \"the books record it\" are "
+        "different claims, and the result object currently conflates them. A reconciliation service "
+        "cannot fix a gap it was never told about.\n\n"
+        "The repair is a design choice, not a patch: either the result carries an "
+        "`accounting_state` (posted/deferred/failed) that downstream must handle, or fills are "
+        "written to a durable outbox inside the same transaction boundary and replayed. Both "
+        "require the owner's accounting decision.",
+        "Owner decision on whether failed ledger writes block, defer with an outbox, or are "
+        "resolved by reconciliation.",
+        "sed -n '775,865p' execution/trade_executor.py",
+        lambda: _p_ledger_best_effort(),
         [S_VBC],
     ),
     Finding(

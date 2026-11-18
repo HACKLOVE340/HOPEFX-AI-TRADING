@@ -4835,6 +4835,12 @@ owner = "hacklove340"
 state = "draft"
 
 [[document]]
+path = "docs/audit/ARENA-INTEGRATION-GAP-REGISTER-2026-11-18.md"
+tier = "T3"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
 path = "docs/audit/BALANCE_SOURCE_MEASUREMENT_2026-10-28.md"
 tier = "T3"
 owner = "hacklove340"
@@ -5016,6 +5022,13 @@ state = "draft"
 path = "docs/audit/RED_TEAM_TOOL_SAFE_EQUIVALENTS.md"
 tier = "T2"
 subject = "docs-audit-red-team-tool-safe-equivalents"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/audit/REGIME-THRESHOLD-FUTURE-LEAKAGE.md"
+tier = "T2"
+subject = "regime-threshold-future-leakage"
 owner = "hacklove340"
 state = "draft"
 
