@@ -828,6 +828,7 @@ class TradeExecutor:
         commission: float | None,
         realized_pnl: float | None = None,
         entry_type: str = "trade_open",
+        entry_price: float | None = None,
     ) -> tuple["AccountingState", str | None]:
         """Post a trade fill to the authoritative double-entry ledger.
 
@@ -847,95 +848,34 @@ class TradeExecutor:
         The return value is `(AccountingState, error_or_None)`. Failure is now
         visible to the caller rather than only to the log.
         """
-        try:
-            from decimal import Decimal
-            from finance.ledger import LedgerService
+        # Delegated, not duplicated. The REST order route has to post through the
+        # same spec, and two implementations of one set of postings is how the
+        # books and the dashboards end up describing different worlds.
+        from execution.accounting_bridge import post_fill
 
-            ledger = LedgerService()
-            qty = Decimal(str(quantity))
-            px = Decimal(str(price)) if price and price > 0 else Decimal("0")
-            notional = qty * px
-
-            # Every line names which PART of the book it moves. Without that the
-            # pair balances but describes nothing: both rows carry this account's
-            # `account_id`, so a balance over it sums to zero however much was
-            # traded. The memos below used to be the only record of which side was
-            # capital and which was margin, which is not a record.
-            #
-            # Counter-account for margin: `position_margin`. Value leaves trading
-            # capital INTO reserved margin, so capital is credited and margin
-            # debited on open, and the reverse on close.
-            if entry_type == "trade_open":
-                entries = [
-                    {"entry_type": "debit", "amount": notional, "currency": "USD",
-                     "ledger_account": "position_margin",
-                     "memo": f"Open {side} {symbol} x{quantity} @ {price}"},
-                    {"entry_type": "credit", "amount": notional, "currency": "USD",
-                     "ledger_account": "trading_capital",
-                     "memo": f"Position margin reserved: {symbol}"},
-                ]
-                idem = f"trade_open:{order_ref}"
-                desc = f"Trade open: {side} {symbol} x{quantity} @ {price}"
-            else:
-                entries = [
-                    {"entry_type": "debit", "amount": notional, "currency": "USD",
-                     "ledger_account": "trading_capital",
-                     "memo": f"Close {symbol} x{quantity} @ {price}"},
-                    {"entry_type": "credit", "amount": notional, "currency": "USD",
-                     "ledger_account": "position_margin",
-                     "memo": f"Position margin released: {symbol}"},
-                ]
-                if realized_pnl is not None and realized_pnl != 0:
-                    pnl_dec = Decimal(str(realized_pnl))
-                    if pnl_dec > 0:
-                        entries.append({"entry_type": "debit", "amount": pnl_dec,
-                                        "currency": "USD", "ledger_account": "trading_capital",
-                                        "memo": f"Realized P&L: {symbol}"})
-                        entries.append({"entry_type": "credit", "amount": pnl_dec,
-                                        "currency": "USD", "ledger_account": "realized_pnl",
-                                        "memo": f"P&L credit: {symbol}"})
-                    else:
-                        entries.append({"entry_type": "debit", "amount": abs(pnl_dec),
-                                        "currency": "USD", "ledger_account": "realized_pnl",
-                                        "memo": f"Realized P&L loss: {symbol}"})
-                        entries.append({"entry_type": "credit", "amount": abs(pnl_dec),
-                                        "currency": "USD", "ledger_account": "trading_capital",
-                                        "memo": f"P&L debit: {symbol}"})
-                if commission is not None and commission > 0:
-                    comm_dec = Decimal(str(commission))
-                    entries.append({"entry_type": "debit", "amount": comm_dec,
-                                    "currency": "USD", "ledger_account": "commission",
-                                    "memo": f"Commission: {symbol}"})
-                    entries.append({"entry_type": "credit", "amount": comm_dec,
-                                    "currency": "USD", "ledger_account": "trading_capital",
-                                    "memo": f"Commission paid: {symbol}"})
-                idem = f"trade_close:{order_ref}"
-                desc = f"Trade close: {symbol} x{quantity} @ {price}"
-
-            ledger.create_transaction(
-                account_id=account_id,
-                entries=entries,
-                reference=order_ref,
-                idempotency_key=idem,
-                currency="USD",
-                description=desc,
-                created_by="trade_executor",
-            )
-            logger.info(
-                "TradeExecutor: posted %s to ledger for %s (order=%s, notional=%s)",
-                entry_type, symbol, order_ref, notional,
-            )
-            return AccountingState.POSTED, None
-        except Exception as exc:
-            # Logged AND returned. A reconciliation service cannot chase a gap it
-            # was never told about, and a caller cannot report `unconfirmed` for a
-            # failure it was never handed.
+        state, error = post_fill(
+            order_ref=order_ref,
+            account_id=account_id,
+            symbol=symbol,
+            side=side,
+            quantity=quantity,
+            price=price,
+            commission=commission,
+            realized_pnl=realized_pnl,
+            entry_type=entry_type,
+            entry_price=entry_price,
+        )
+        if state != "posted":
             logger.error(
-                "TradeExecutor: ledger post failed for %s %s (order=%s): %s — "
-                "trade is executed but NOT recorded in the authoritative ledger.",
-                entry_type, symbol, order_ref, exc,
+                "Ledger post FAILED for %s %s (order=%s): %s — the broker filled, "
+                "the books did not record it",
+                entry_type,
+                symbol,
+                order_ref,
+                error,
             )
-            return AccountingState.UNCONFIRMED, f"{type(exc).__name__}: {exc}"
+            return AccountingState.UNCONFIRMED, error
+        return AccountingState.POSTED, None
 
     def _record_position_event(
         self,
@@ -1312,6 +1252,52 @@ class TradeExecutor:
                     _rm_exc,
                 )
 
+            # The SAME derivation the open path uses. If these two ever disagree
+            # the close credits an account the open never debited, the margin
+            # stays reserved in the book for ever, and every balance is wrong
+            # while the pair still balances. One expression, used by both.
+            _close_account_id = getattr(self.broker, "account_id", None) or "default"
+
+            # ── Release the margin in the authoritative ledger ────────────
+            # The open path posts; this path did not. Every closed trade
+            # therefore left its margin reserved in the book forever, so
+            # position_margin grew with the number of trades ever placed rather
+            # than the number currently open, and free balance (equity minus
+            # margin) decayed toward nothing over a long run. Nothing caught it
+            # because the in-memory risk manager was updated here and the two
+            # figures were never compared — which is the reconciliation defect
+            # fixed in the same pass.
+            _close_acct_state, _close_acct_error = self._post_trade_to_ledger(
+                order_ref=str(position_id),
+                account_id=str(_close_account_id),
+                symbol=str(getattr(closed_position, "symbol", position_id) or position_id),
+                side=str(getattr(closed_position, "side", "buy") or "buy"),
+                quantity=float(position.quantity),
+                price=float(close_fill_price or 0.0),
+                commission=(
+                    closed_position.commission
+                    if closed_position is not None
+                    else None
+                ),
+                realized_pnl=realized_pnl,
+                entry_type="trade_close",
+                entry_price=float(getattr(closed_position, "entry_price", 0.0) or 0.0),
+            )
+            self._record_position_event(
+                order_ref=str(position_id),
+                account_id=str(_close_account_id),
+                symbol=str(getattr(closed_position, "symbol", position_id) or position_id),
+                event_type="close",
+                quantity_change=-float(position.quantity),
+                entry_price=float(close_fill_price or 0.0),
+            )
+            if _close_acct_state is not AccountingState.POSTED:
+                logger.error(
+                    "TradeExecutor: close of %s was executed but NOT recorded in the ledger: %s",
+                    position_id,
+                    _close_acct_error,
+                )
+
             # ── Post-close drawdown check ─────────────────────────────────
             self._trigger_drawdown_halt_if_needed()
 
@@ -1354,6 +1340,12 @@ class TradeExecutor:
             ),
             status=OrderStatus.FILLED if success else OrderStatus.ERROR,
             message="Position closed" if success else "Close failed",
+            accounting_state=(
+                _close_acct_state if success else AccountingState.NOT_REQUIRED
+            ),
+            accounting_error=(
+                None if (not success or _close_acct_state is AccountingState.POSTED) else _close_acct_error
+            ),
         )
 
     # ── Risk circuit breakers ─────────────────────────────────────────────────

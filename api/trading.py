@@ -1907,6 +1907,38 @@ async def _record_fill(
             exc,
         )
 
+    # ── Post the fill to the authoritative ledger ───────────────────────────
+    # This route placed orders, recorded positions, broadcast fills, sent
+    # push and email, incremented metrics and returned `status: success` —
+    # and never wrote a single ledger entry. Not "wrote and swallowed the
+    # error": never wrote. Every order placed through REST therefore produced
+    # a position the dashboard could see and a book that did not contain it.
+    #
+    # The posting itself is shared with TradeExecutor so the two routes cannot
+    # describe different books.
+    from execution.accounting_bridge import post_fill
+
+    accounting_state, accounting_error = post_fill(
+        order_ref=order_id,
+        # Ledger account identity: the user's id. The route has no account object
+        # here, and inventing one (a broker account number read from elsewhere)
+        # would let two different callers post to one book.
+        account_id=str(user_id),
+        symbol=order.symbol,
+        side=order.side.upper(),
+        quantity=filled_qty,
+        price=fill_price,
+        commission=_get("commission"),
+        entry_type="trade_open",
+    )
+    if accounting_state != "posted":
+        logger.error(
+            "REST path: fill NOT recorded in the authoritative ledger for user=%s order=%s: %s",
+            user_id,
+            order_id,
+            accounting_error,
+        )
+
     await _broadcast_fill_ws(executed_order, executed_result, user_id)
     _send_fill_push(executed_order, executed_result, user_id)
     _send_fill_email(executed_order, executed_result, user_id)
@@ -1917,11 +1949,19 @@ async def _record_fill(
     brackets_requested = bool(_get("brackets_requested"))
     sl_placed = bool(_get("brackets_applied")) if brackets_requested else None
     return {
+        # `status` still describes the BROKER's outcome, because that is what it
+        # has always meant and callers size their next order from it. The
+        # accounting outcome is reported separately rather than folded in: a fill
+        # that the books did not record is still a fill, and pretending otherwise
+        # would be its own lie. What must never happen again is a response that
+        # gives the caller no way to tell the two apart.
         "status": ("success" if result_status == "filled" and filled_qty == order.quantity else "partial"),
         "order_id": order_id,
         "filled_price": fill_price,
         "filled_quantity": filled_qty,
         "stop_loss_placed": sl_placed,
+        "accounting_state": ("posted" if accounting_state == "posted" else "unconfirmed"),
+        "accounting_error": None if accounting_state == "posted" else accounting_error,
     }
 
 

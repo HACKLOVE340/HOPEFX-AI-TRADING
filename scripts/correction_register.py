@@ -2592,6 +2592,30 @@ def _p_migration_schema_matches() -> tuple[str, str]:
     return OPEN, "migrations omit ledger_transactions.reversed_by, which the model and the ledger writer both require"
 
 
+def _p_rest_fills_post() -> tuple[str, str]:
+    """Does the REST fill path write to the ledger, through the shared bridge?"""
+    api = _read_source("api/trading.py")
+    ex = _read_source("execution/trade_executor.py")
+    bridge = _read_source("execution/accounting_bridge.py")
+    if api is None or ex is None:
+        return UNVERIFIED, "api/trading.py or execution/trade_executor.py absent"
+    if bridge is None:
+        return OPEN, "execution/accounting_bridge.py absent"
+    if "post_fill(" not in api:
+        return OPEN, "the REST fill path does not post to the ledger"
+    if "accounting_state" not in api:
+        return OPEN, "the REST response does not report the accounting outcome"
+    if "from execution.accounting_bridge import post_fill" not in ex:
+        return OPEN, "the executor still holds its own posting code"
+    close = ex[ex.index("async def _execute_close") :] if "async def _execute_close" in ex else ""
+    if "_post_trade_to_ledger(" not in close:
+        return OPEN, "the executor close path does not post"
+    if "release_notional" not in bridge:
+        return OPEN, "margin is not released at the notional it was reserved at"
+    return FIXED, "both routes post through the bridge; close posts and releases at entry notional"
+
+
+
 def _p_reconciliation_reads_ledger() -> tuple[str, str]:
     """Does reconciliation still compare the broker against process memory?"""
     src = _read_source("finance/reconciliation.py")
@@ -5300,6 +5324,50 @@ FINDINGS: list[Finding] = [
         "historical balance can be reconstructed for pre-migration rows.",
         "python -m pytest tests/unit/test_ledger_balance_is_meaningful.py",
         _p_ledger_shape,
+        [S_VBC],
+    ),
+    Finding(
+        "REST-FILLS-NEVER-REACHED-THE-LEDGER",
+        "The REST order route reported success for fills it never wrote to the ledger, and closed positions never released their margin",
+        "FIXED",
+        "FINANCE",
+        "2026-11-14 — whole-platform review; the REST route and the executor close path were read line by line",
+        "Two execution routes kept two different sets of books, and one of them kept none.\n\n"
+        "**The REST route never posted at all.** `api/trading.py:_record_fill` called the broker, "
+        "recorded a position, broadcast a WebSocket fill, sent a push and an email, incremented "
+        "Prometheus counters and returned `status: success`. It did not write a ledger entry — not "
+        "'wrote and swallowed the error', never wrote. Every order placed through REST produced a "
+        "position the dashboard could see and a double-entry book that did not contain it. "
+        "`TradeExecutor` did post, so the same trade placed two different ways produced two "
+        "different books, and only one existed.\n\n"
+        "**The executor's own close path never posted either.** `_execute_close` released the "
+        "broker position, updated the risk manager's equity, notified the streak tracker and the "
+        "signal filter — and never called `_post_trade_to_ledger`, the method sitting in the same "
+        "class that its own open path calls. Every closed trade therefore left its margin reserved "
+        "in the book for ever: `position_margin` grew with the number of trades ever placed rather "
+        "than the number currently open, and free balance (equity minus margin) decayed toward "
+        "nothing over a long run. Nothing caught it because the in-memory risk manager was updated "
+        "correctly and the two figures were never compared — which is precisely the reconciliation "
+        "defect fixed in the same pass.\n\n"
+        "Both routes now post through `execution/accounting_bridge.post_fill`, one spec of the "
+        "postings used by both, so they cannot drift into describing different books. The REST "
+        "response carries `accounting_state` and `accounting_error`; `status` still reports the "
+        "BROKER's outcome because that is what it has always meant and callers size their next "
+        "order from it, and a fill the books did not record is still a fill. What must never happen "
+        "again is a response that gives the caller no way to tell the two apart.\n\n"
+        "**A third defect surfaced while verifying the fix.** Margin was released at the EXIT "
+        "notional rather than the ENTRY notional it was reserved at. That is not a rounding "
+        "difference: the gap lands in the wash account and never reaches `realized_pnl`, so the same "
+        "profit is counted twice — once as released margin, once as booked P&L. On a real ledger, "
+        "open 1 @ 1500 then close 1 @ 1550 with +50 P&L left `position_margin` at -50 instead of 0 "
+        "and free balance wrong by the size of the move. Found only because the round trip was run "
+        "against a migrated database and the resulting balances were checked against the "
+        "accounting identity, not against the numbers the code had just written.",
+        "The REST path posts as a `trade_open` on every fill; a REST-side close still has no posting "
+        "route of its own, so closing through REST leaves the margin reserved until the executor or "
+        "reconciliation deals with it. Same-transaction fill+ledger boundary also still absent.",
+        "python -m pytest tests/unit/test_rest_fills_reach_the_ledger.py",
+        _p_rest_fills_post,
         [S_VBC],
     ),
     Finding(
