@@ -68,6 +68,9 @@ logger = logging.getLogger(__name__)
 _DEFAULT_TO = os.getenv("SMTP_TO", "")
 
 
+from core.task_handles import spawn
+
+
 def _get_email_channel():
     """Return the EmailChannel from the global NotificationManager, or None."""
     try:
@@ -117,16 +120,23 @@ def _send(
         return True
 
     try:
-        import asyncio
-
-        try:
-            asyncio.get_running_loop()
-            # Running inside an async context — fire-and-forget
-            asyncio.ensure_future(channel.send_email_async([to], subject, plain_body=subject, html_body=html))
-            return True
-        except RuntimeError:
-            # No running loop — call synchronously
-            return asyncio.run(channel.send_email_async([to], subject, plain_body=subject, html_body=html))
+        # One call, both shapes. `spawn` already contains the branch this function was
+        # hand-rolling — schedule it if a loop is running, `asyncio.run` it if not — and
+        # returns the coroutine's result in the second case, so the synchronous caller still
+        # gets a real True/False instead of "we intended to send it".
+        #
+        # What the old line lost was the *handle*: `asyncio.ensure_future(...)` with the
+        # result discarded leaves the task reachable only from the loop's own weak
+        # references, so it can be garbage-collected between scheduling and its first
+        # await. The send then never happens, and nothing raises, because nothing was ever
+        # waiting for it. A trade fill, a risk halt or a payment confirmation that reads
+        # `return True` here is an email that was reported as sent and may not have been.
+        return bool(
+            spawn(
+                channel.send_email_async([to], subject, plain_body=subject, html_body=html),
+                name=f"email:{template}",
+            )
+        )
     except Exception as exc:
         logger.error("email_triggers: send failed for %s: %s", template, exc)
         return False

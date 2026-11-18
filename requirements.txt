@@ -141,6 +141,15 @@ stripe>=7.0.0
 # ── Visualisation ─────────────────────────────────────────────────────────────
 plotly>=5.18.0
 matplotlib>=3.8.0
+# Declared because `ai/memory/knowledge_graph.py:28` imports it unconditionally and nothing in this
+# file supplied it: `networkx` reached production only as a transitive of torch (`requirements.lock`
+# pins `networkx==3.7  # via torch`, and the Dockerfile installs `requirements-cpu.txt` first). The
+# app treats torch as optional — it prints "PyTorch is not installed. The following ML components
+# will be disabled" and starts anyway — so in exactly that configuration the mounted `/api/ai-os/*`
+# routes raised `ImportError` per request. A product import should not borrow its dependency from a
+# package the product advertises as skippable. Floor is maintenance, not security: the module's only
+# networkx API is `nx.DiGraph`, stable across 2.x and 3.x.
+networkx>=3.0
 
 # ── Config & utilities ────────────────────────────────────────────────────────
 python-dotenv>=1.2.2  # CVE: SNYK-PYTHON-PYTHONDOTENV-16115271 fixed in 1.2.2+

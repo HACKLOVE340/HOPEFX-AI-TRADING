@@ -33,11 +33,12 @@ POST /superadmin/diagnostics/checks/{check_name}/run
 
 from __future__ import annotations
 
-import asyncio
 import json
 import logging
 from datetime import timezone
 from typing import TYPE_CHECKING, Any
+
+from core.task_handles import spawn
 
 if TYPE_CHECKING:
     from security.diagnostics import DiagnosticsEngine
@@ -185,7 +186,9 @@ async def run_diagnostics(
         except Exception as exc:
             logger.warning("diagnostics: background run failed (job=%s): %s", job_id, exc)
 
-    asyncio.create_task(_run_bg())
+    # The endpoint answers "running" and returns, so nothing else in the process keeps
+  # a reference to this task — precisely the shape the CPython docs warn about.
+    spawn(_run_bg(), name=f"diag_run_{job_id}")
 
     return DiagnosticRunResponse(
         job_id=job_id,

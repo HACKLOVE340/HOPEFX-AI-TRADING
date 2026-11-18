@@ -533,7 +533,7 @@ def get_db() -> Generator[Session, None, None]:
 # Middleware helpers extracted to core/middleware.py
 
 
-# Background task implementations extracted to core/background_tasks.py
+# Background task implementations extracted to core/task_handles.py
 from core.background_tasks import nuclear_price_bridge as _nuclear_price_bridge
 
 # Startup helpers extracted to core/startup_helpers.py

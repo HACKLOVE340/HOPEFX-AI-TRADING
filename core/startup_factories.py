@@ -19,6 +19,8 @@ Keeping factories here reduces startup_event() from ~428 lines to ~60 lines.
 from __future__ import annotations
 
 import asyncio
+
+from core.task_handles import spawn
 import importlib
 import logging
 import math
@@ -3024,7 +3026,11 @@ async def init_hopefx_brain(s: Any) -> Any:
     start_brain: Any = b.start
     await start_brain()
     dominate: Any = b.dominate
-    asyncio.create_task(dominate(), name="hopefx-brain")
+    # The trading brain used to be a fire-and-forget task with no reference: the one
+    # loop that makes every decision in the app could be garbage collected — or die of
+    # any exception — with nothing logged and `logger.info("dominate() loop running")`
+    # already printed above it. spawn() holds it and reports the death at ERROR.
+    spawn(dominate(), name="hopefx-brain", require_loop=True)
     logger.info("HOPEFXBrain: started — dominate() loop running")
     return b
 
@@ -3521,7 +3527,7 @@ async def init_signal_engine(s: Any) -> Any:
 
         broker_type = os.getenv("BROKER_TYPE", "paper")
         env_label = os.getenv("APP_ENV", "development")
-        asyncio.create_task(
+        spawn(
             discord_signal_bot.post_alert(
                 message=(
                     f"**HOPEFX Signal Engine Online** — `{env_label}` environment\n"
@@ -3535,6 +3541,7 @@ async def init_signal_engine(s: Any) -> Any:
                     "Model": "advanced_oos.pkl (68% OOS accuracy)",
                 },
             ),
+            name="discord_startup_alert",
         )
     except Exception as _disc_exc:
         logger.debug("Discord startup alert skipped: %s", _disc_exc)

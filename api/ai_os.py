@@ -43,6 +43,25 @@ _VIEWER_ROLE = "superadmin"
 _engine: Any = None
 
 
+class EngineUnavailable(HTTPException):
+    """The shared engine cannot be built, which is every route's failure, not one's.
+
+    Raised as an ``HTTPException`` so FastAPI answers 503 with a body naming the
+    missing dependency on all ten routes without each one owning a try/except. A
+    bare 500 — the previous behaviour — is worse in two ways: it reads as "the AI
+    operating system is broken" rather than "this deployment is missing a package",
+    and it names nothing, so the answer had to come from the server log.
+
+    503 rather than 4xx because the fault is the deployment's, not the caller's, and
+    retrying after an install is a reasonable ask. Boot-time refusal was the other
+    option on the table and was rejected deliberately: a dashboard panel's optional
+    dependency should not be able to stop the trading application from starting.
+    """
+
+    def __init__(self, detail: str) -> None:
+        super().__init__(status_code=503, detail=detail, headers={"Retry-After": "60"})
+
+
 def _get_engine() -> Any:
     """Return the process-wide engine, creating it on first use.
 
@@ -52,10 +71,30 @@ def _get_engine() -> Any:
     """
     global _engine
     if _engine is None:
-        from ai.core.unified_intelligence import UnifiedIntelligenceEngine
-        _engine = UnifiedIntelligenceEngine(
-            knowledge_path=".hopefx/knowledge.json",
-        )
+        # The import and the constructor are both inside the guard: this line is
+        # where a deployment-time dependency surfaces (networkx, and whatever the
+        # engine pulls in), and it is the one failure every panel on this router
+        # shares. `_safe` cannot see it because `_safe` wraps the panels *below*
+        # it — which is how a per-section mitigation ended up not covering the
+        # section that was actually load-bearing.
+        try:
+            from ai.core.unified_intelligence import UnifiedIntelligenceEngine
+
+            engine = UnifiedIntelligenceEngine(
+                knowledge_path=".hopefx/knowledge.json",
+            )
+        except Exception as exc:
+            name = getattr(exc, "name", None) or type(exc).__name__
+            logger.error("AI OS engine could not be constructed (%s: %s)", name, exc)
+            raise EngineUnavailable(
+                f"AI Operating System is unavailable: its shared engine could not be constructed "
+                f"({name}: {exc}). Every panel behind this route depends on the same object, so "
+                f"the deployment is missing something rather than the request being wrong."
+            ) from exc
+        # Cached only on success, so a deployment that installs the package
+        # recovers on the next request instead of needing a restart to clear a
+        # memoised failure.
+        _engine = engine
         logger.info("AI Operating System engine initialised")
     return _engine
 
@@ -77,20 +116,64 @@ def _safe(section: str, fn) -> Any:
         return {"error": str(exc), "available": False}
 
 
+#: The panels the status surface reports, in the order the dashboard renders them.
+#: Named once so the degraded answer and the live answer cannot drift apart — a
+#: second list is how "the failure shape" stops matching the success shape.
+_PANELS: tuple[str, ...] = (
+    "agents",
+    "summary",
+    "knowledge",
+    "experience",
+    "world",
+    "world_issues",
+    "capabilities",
+    "blue_team",
+)
+
+
+def _panel_callers(engine: Any) -> dict[str, Any]:
+    return {
+        "agents": engine.list_agents,
+        "summary": engine.summary,
+        "knowledge": lambda: engine.knowledge.get_stats(),  # noqa: PLW0108 - the lambda defers the attribute lookup into _safe
+        "experience": lambda: engine.experience.get_stats(),  # noqa: PLW0108 - the lambda defers the attribute lookup into _safe
+        "world": lambda: engine.world.summary(),  # noqa: PLW0108 - the lambda defers the attribute lookup into _safe
+        "world_issues": engine.world.consistency_check,
+        "capabilities": lambda: engine.evolution.report(),  # noqa: PLW0108 - the lambda defers the attribute lookup into _safe
+        "blue_team": lambda: engine.blue_team.coverage_report(),  # noqa: PLW0108 - the lambda defers the attribute lookup into _safe
+    }
+
+
 @router.get("/status")
 def ai_os_status(user: TokenPayload = Depends(_viewer)) -> dict[str, Any]:
-    """Overall state of the operating system, panel by panel."""
-    engine = _get_engine()
+    """Overall state of the operating system, panel by panel.
+
+    This is the one route on the router that answers 200 when the engine cannot be
+    built. It is the observability surface: a degraded board *is* the report, and a
+    503 here would leave a monitoring panel showing nothing about why. Every other
+    route refuses instead, because a command that never ran must not look like it
+    did.
+
+    A value that could not be measured is absent or null, never zero: a
+    ``missions_run: 0`` in a degraded report is the same kind of lie as an empty
+    position list from a broker that never answered.
+    """
+    try:
+        engine = _get_engine()
+    except EngineUnavailable as exc:
+        logger.warning("AI OS status served degraded: %s", exc.detail)
+        degraded = {"available": False, "error": exc.detail}
+        return {
+            "available": False,
+            "error": exc.detail,
+            **{name: dict(degraded) for name in _PANELS},
+            "missions_run": None,
+            "tool_bus_attached": None,
+        }
+    callers = _panel_callers(engine)
     return {
         "available": True,
-        "agents": _safe("agents", engine.list_agents),
-        "summary": _safe("summary", engine.summary),
-        "knowledge": _safe("knowledge", lambda: engine.knowledge.get_stats()),
-        "experience": _safe("experience", lambda: engine.experience.get_stats()),
-        "world": _safe("world", lambda: engine.world.summary()),
-        "world_issues": _safe("world_issues", engine.world.consistency_check),
-        "capabilities": _safe("capabilities", lambda: engine.evolution.report()),
-        "blue_team": _safe("blue_team", lambda: engine.blue_team.coverage_report()),
+        **{name: _safe(name, callers[name]) for name in _PANELS},
         "missions_run": len(engine.missions()),
         "tool_bus_attached": engine.has_tool_bus,
     }
@@ -104,9 +187,7 @@ def ai_os_agents(user: TokenPayload = Depends(_viewer)) -> dict[str, Any]:
     return {
         "count": len(agents),
         "agents": agents,
-        "execution_authority": [
-            a["role"] for a in agents if a.get("can_execute")
-        ],
+        "execution_authority": [a["role"] for a in agents if a.get("can_execute")],
         "note": (
             "Only the orchestrator holds execution authority, and it "
             "authorises rather than acts. No specialist agent executes."
@@ -128,9 +209,7 @@ def ai_os_knowledge(
     if node_type:
         nodes = graph.query_by_type(node_type)
     else:
-        nodes = [
-            n for t in graph.types for n in graph.query_by_type(t)
-        ]
+        nodes = [n for t in graph.types for n in graph.query_by_type(t)]
     if verified_only:
         nodes = [n for n in nodes if n.verified]
 
@@ -198,9 +277,7 @@ def ai_os_world_model(user: TokenPayload = Depends(_viewer)) -> dict[str, Any]:
         "beliefs": [b.to_dict() for b in engine.world.beliefs()],
         "capabilities": [c.to_dict() for c in engine.world.capabilities()],
         "issues": engine.world.consistency_check(),
-        "synthetic_markets": [
-            m.symbol for m in engine.world.synthetic_markets()
-        ],
+        "synthetic_markets": [m.symbol for m in engine.world.synthetic_markets()],
     }
 
 

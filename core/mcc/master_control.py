@@ -508,6 +508,8 @@ class MasterControlCore:
         import asyncio
         import inspect
 
+        from core.task_handles import spawn
+
         logger.critical("KILL SWITCH TRIGGERED: %s", reason)
         self.kill_switch_triggered = True
 
@@ -534,8 +536,15 @@ class MasterControlCore:
                 # event loop can drive the coroutine to completion without
                 # blocking the caller.
                 try:
-                    loop = asyncio.get_running_loop()
-                    loop.create_task(self._async_close_all_via_mgr(broker_mgr, raw))
+                    asyncio.get_running_loop()
+                    # `spawn`, not a bare create_task: nobody awaits this, and a
+                    # close-all that is collected mid-flight leaves the book open
+                    # while the caller has already reported "close scheduled".
+                    spawn(
+                        self._async_close_all_via_mgr(broker_mgr, raw),
+                        name="mcc_close_all",
+                        require_loop=True,
+                    )
                     return
                 except RuntimeError:
                     # No running loop — resolve synchronously

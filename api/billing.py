@@ -1955,29 +1955,27 @@ async def list_custom_dev_requests(
 
 @router.post("/subscription/cancel", summary="Cancel active subscription")
 async def cancel_subscription(user: TokenPayload = Depends(get_current_user)) -> Any:
-    try:
-        from api.db_store import db_get, db_set
+    # No try/except around this. There used to be one, logging a warning and falling
+    # through to `{"success": true}` — which was unreachable in the way that mattered,
+    # because `db_set` never raises: the failure that had to be caught was the one that
+    # returns False quietly. `db_set_or_refuse` raises exactly that case.
+    from api.db_store import db_get, db_set_or_refuse
 
-        sub = db_get(f"subscription:{user.sub}") or {}
-        sub["cancel_at_period_end"] = True
-        sub["cancelled_at"] = datetime.now(UTC).isoformat()
-        db_set(f"subscription:{user.sub}", sub, changed_by=user.sub)
-    except Exception as exc:
-        logger.warning("cancel_subscription: %s", exc)
+    sub = db_get(f"subscription:{user.sub}") or {}
+    sub["cancel_at_period_end"] = True
+    sub["cancelled_at"] = datetime.now(UTC).isoformat()
+    db_set_or_refuse(f"subscription:{user.sub}", sub, what="The cancellation request", changed_by=user.sub)
     return {"success": True, "cancel_at_period_end": True, "message": "Subscription will cancel at period end"}
 
 
 @router.post("/subscription/resume", summary="Resume cancelled subscription")
 async def resume_subscription(user: TokenPayload = Depends(get_current_user)) -> Any:
-    try:
-        from api.db_store import db_get, db_set
+    from api.db_store import db_get, db_set_or_refuse
 
-        sub = db_get(f"subscription:{user.sub}") or {}
-        sub["cancel_at_period_end"] = False
-        sub["resumed_at"] = datetime.now(UTC).isoformat()
-        db_set(f"subscription:{user.sub}", sub, changed_by=user.sub)
-    except Exception as exc:
-        logger.warning("resume_subscription: %s", exc)
+    sub = db_get(f"subscription:{user.sub}") or {}
+    sub["cancel_at_period_end"] = False
+    sub["resumed_at"] = datetime.now(UTC).isoformat()
+    db_set_or_refuse(f"subscription:{user.sub}", sub, what="The resumption", changed_by=user.sub)
     return {"success": True, "cancel_at_period_end": False, "message": "Subscription resumed"}
 
 
@@ -1992,18 +1990,20 @@ async def change_subscription_plan(body: dict, user: TokenPayload = Depends(get_
     valid_plans = {t.value for t in SubscriptionTier}
     if plan not in valid_plans:
         raise HTTPException(status_code=400, detail=f"Invalid plan. Must be one of: {', '.join(sorted(valid_plans))}")
-    try:
-        from api.db_store import db_get, db_set
+    from api.db_store import db_get, db_set_or_refuse
 
-        sub = db_get(f"subscription:{user.sub}") or {}
-        old_plan = sub.get("plan", "free")
-        sub["plan"] = plan
-        sub["plan_changed_at"] = datetime.now(UTC).isoformat()
-        db_set(f"subscription:{user.sub}", sub, changed_by=user.sub)
-        return {"success": True, "old_plan": old_plan, "new_plan": plan}
-    except Exception as exc:
-        logger.warning("change_subscription_plan: %s", exc)
-        return {"success": True, "old_plan": "unknown", "new_plan": plan}
+    sub = db_get(f"subscription:{user.sub}") or {}
+    old_plan = sub.get("plan", "free")
+    sub["plan"] = plan
+    sub["plan_changed_at"] = datetime.now(UTC).isoformat()
+    # The plan is both the entitlement and the price. A failed write used to land in the
+    # `except` below and return `{"success": true, "old_plan": "unknown", ...}`, so a
+    # database error was indistinguishable from a plan change that had happened — and the
+    # caller went on billing or granting for a tier this deployment never recorded.
+    # There is now no fallback path and no second `return`: either the stored record says
+    # the new plan, or the caller is told the change is not in effect.
+    db_set_or_refuse(f"subscription:{user.sub}", sub, what="The plan change", changed_by=user.sub)
+    return {"success": True, "old_plan": old_plan, "new_plan": plan}
 
 
 @router.post("/payment-methods/{payment_method_id}/default", summary="Set default payment method")
@@ -2261,7 +2261,14 @@ async def get_crypto_order(order_id: str, user: TokenPayload = Depends(get_curre
 
 @router.post("/crypto/order/{order_id}/cancel", summary="Cancel a pending crypto order")
 async def cancel_crypto_order(order_id: str, user: TokenPayload = Depends(get_current_user)) -> Any:
-    """Cancel a pending crypto payment order."""
+    """Cancel a pending crypto payment order.
+
+    Refuses unless the write happened. `db_set` returns False rather than raising,
+    so the return value is the only thing that can tell a cancelled order from an
+    order this deployment *tried* to cancel — and an operator who believes the
+    second one is the first will stop watching a deposit address that is still
+    live. Same reasoning `create_crypto_order` above already applies to issuance.
+    """
     try:
         from api.db_store import db_get, db_set
 
@@ -2271,9 +2278,60 @@ async def cancel_crypto_order(order_id: str, user: TokenPayload = Depends(get_cu
         if order.get("status") != "pending":
             raise HTTPException(status_code=400, detail="Only pending orders can be cancelled") from None
         order["status"] = "cancelled"
-        db_set(f"crypto_order:{order_id}", order)
+        if not db_set(f"crypto_order:{order_id}", order):
+            raise HTTPException(
+                status_code=503,
+                detail=(
+                    f"Order {order_id} could not be marked cancelled — it is still PENDING and its "
+                    "deposit address is still live. Do not treat it as cancelled; retry shortly."
+                ),
+            ) from None
+        _sync_crypto_order_index(user.sub, order)
         return {"ok": True, "order_id": order_id, "status": "cancelled"}
     except HTTPException:
         raise
     except Exception:
         raise HTTPException(status_code=500, detail="Failed to cancel order") from None
+
+
+def _sync_crypto_order_index(user_id: str, order: dict) -> None:
+    """Keep the per-user order index in step with the record that just changed.
+
+    Best-effort on purpose, and loud when it fails. The authoritative key is
+    `crypto_order:{id}` — every reader in the API goes there, which is why a bad
+    index write must not turn a completed cancellation into a 500 (the caller's
+    order really is cancelled, and telling them otherwise would be its own wrong
+    answer). What it must not do is fail quietly: an index that drifts is a future
+    "my orders" page showing a cancelled order as awaiting payment, and the only
+    trace of how that started would be this line.
+    """
+    from api.db_store import db_get, db_set
+
+    key = f"crypto_orders:{user_id}"
+    try:
+        orders = db_get(key)
+    except Exception as exc:  # corrupt stored value — nothing safe to write back
+        logger.error("crypto order %s cancelled but %s could not be read: %s", order.get("order_id"), key, exc)
+        return
+    if not isinstance(orders, list):
+        logger.error(
+            "crypto order %s cancelled but %s is not a list (%r); index left stale",
+            order.get("order_id"),
+            key,
+            type(orders).__name__,
+        )
+        return
+    changed = False
+    for i, row in enumerate(orders):
+        if isinstance(row, dict) and row.get("order_id") == order.get("order_id"):
+            orders[i] = order
+            changed = True
+            break
+    if not changed:
+        # Not an error: an order can be absent from its index (created before the
+        # index existed, or a write that failed then). Say so once, at debug, since
+        # there is nothing to correct.
+        logger.debug("crypto order %s is not in %s; nothing to sync", order.get("order_id"), key)
+        return
+    if not db_set(key, orders, changed_by="billing"):
+        logger.error("crypto order %s cancelled; %s could not be rewritten and is stale", order.get("order_id"), key)

@@ -576,12 +576,21 @@ class OrderLifecycleManager:
 
         # Emit event
         if self.event_bus:
+            from core.task_handles import spawn
             from core.event_bus import DomainEvent
 
-            asyncio.create_task(
+            # `spawn`, not `asyncio.create_task`: `_transition` is a *sync* method and
+            # several of its callers are too (the expiry sweep above, `cancel_order`).
+            # A bare create_task there raised `RuntimeError: no running event loop` out
+            # of the middle of a state transition — measured before this change, the
+            # call died with an unawaited coroutine and the order's status was never
+            # committed. An event bus is a notification channel; it must not be able to
+            # abort the transition it is reporting.
+            spawn(
                 self.event_bus.publish(
                     DomainEvent.create("ORDER_STATUS_CHANGE", "oms", event),
                 ),
+                name=f"oms_order_status_{order.id}",
             )
 
         # Callbacks

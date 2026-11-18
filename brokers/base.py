@@ -467,11 +467,47 @@ class BrokerConnector(ABC):
         self.config = config
         self.connected = False
         self.name = self.__class__.__name__
-        # Per-connector rate limiter (default 10 req/s; override in subclass)
-        self.rate_limiter = RateLimiter(
-            calls_per_second=float(config.get("rate_limit_rps", 10.0)),
-        )
+        # A token bucket only limits anything if some request path awaits it.
+        #
+        # Measured 2026-11-17: this constructor built a `RateLimiter` on *every* connector
+        # from a `rate_limit_rps` config key, and `acquire()` had exactly zero call sites
+        # outside its own unit tests — repo-wide. So the attribute read as an armed control to
+        # anyone grepping for rate limiting, the config key changed nothing, and `brokers/*`
+        # carried a limiter object whose only effect was memory. (The paths that really are
+        # bounded — `execution/async_engine.py` per-venue semaphores, `brokers/__init__.py`,
+        # OANDA's reactive 429/Retry-After backoff — are separate mechanisms and still work.)
+        #
+        # It is opt-in now. `enable_rate_limiting()` builds it, `throttle()` awaits it, and a
+        # connector that sets the key without calling either hears about it once, because the
+        # key is evidence that someone wanted the limit.
+        self.rate_limiter: RateLimiter | None = None
+        if config.get("rate_limit_rps") is not None:
+            logger.warning(
+                "%s: config sets rate_limit_rps=%r, but no request path in this connector "
+                "awaits a limiter — call enable_rate_limiting() and `await self.throttle()` "
+                "around the calls that need pacing, or drop the key so it stops looking "
+                "configured",
+                self.name,
+                config["rate_limit_rps"],
+            )
         logger.info("Initialized %s broker connector", self.name)
+
+    def enable_rate_limiting(self) -> RateLimiter:
+        """Build this connector's token bucket, sized by `rate_limit_rps` (default 10 req/s).
+
+        Kept separate from the constructor on purpose: a connector that never awaits
+        `throttle()` should not own a limiter that looks active, and a connector that does
+        should say so at one call site rather than rely on a default.
+        """
+        self.rate_limiter = RateLimiter(
+            calls_per_second=float(self.config.get("rate_limit_rps", 10.0)),
+        )
+        return self.rate_limiter
+
+    async def throttle(self) -> None:
+        """Wait for one request token; a no-op while `rate_limiter` is None."""
+        if self.rate_limiter is not None:
+            await self.rate_limiter.acquire()
 
     @abstractmethod
     async def connect(self) -> bool:

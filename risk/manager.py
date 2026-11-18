@@ -2017,8 +2017,7 @@ class RiskManager:
         outage.
         """
         try:
-            import asyncio
-
+            from core.task_handles import spawn
             from notifications import get_alert_engine
 
             engine = get_alert_engine()
@@ -2029,12 +2028,11 @@ class RiskManager:
             async def _send() -> None:
                 await engine.send_alert("warning", message)
 
-            # Post onto a running loop if one exists; otherwise fire sync.
-            try:
-                loop = asyncio.get_running_loop()
-                loop.create_task(_send())
-            except RuntimeError:
-                asyncio.run(_send())
+            # Post onto a running loop if one exists; otherwise fire sync. `spawn` is
+            # that rule with the two things the hand-written version omitted: a strong
+            # reference while the alert is in flight, and an ERROR log when it fails —
+            # a suppressed risk alert is not a small thing.
+            spawn(_send(), name="risk_telegram_alert")
         except Exception as exc:  # nosec B110 — notification must never crash risk
             logger.debug("Telegram alert suppressed: %s", exc)
 

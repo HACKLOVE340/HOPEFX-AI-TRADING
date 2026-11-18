@@ -340,7 +340,7 @@ async def kyc_submit_alias(user: TokenPayload = Depends(get_current_user)) -> di
     """
     from datetime import datetime, timezone
 
-    from api.db_store import db_get, db_set
+    from api.db_store import db_get, db_set_or_refuse
 
     record = db_get(f"kyc:{user.sub}") or {}
     documents = record.get("documents") or []
@@ -357,8 +357,10 @@ async def kyc_submit_alias(user: TokenPayload = Depends(get_current_user)) -> di
     # A failure to persist must not report success: the previous version
     # swallowed every exception and returned {"success": True}, so a user whose
     # submission was never recorded would wait 1-2 days for a review that had not
-    # been queued.
-    db_set(f"kyc:{user.sub}", record, changed_by=user.sub)
+    # been queued. That comment described an intent the code did not implement, which is
+    # the part worth remembering: removing the bare `except` was not enough, because
+    # `db_set` signals failure by returning False and never raises.
+    db_set_or_refuse(f"kyc:{user.sub}", record, what="Your KYC submission", changed_by=user.sub)
     return {"success": True, "status": "pending", "message": "KYC application submitted for review"}
 
 
@@ -442,16 +444,17 @@ async def kyc_upload_document_alias(
         "content_type": file.content_type if file else None,
     }
 
-    try:
-        from api.db_store import db_get, db_set
+    from api.db_store import db_get, db_set_or_refuse
 
-        record = db_get(f"kyc:{user.sub}") or {}
-        docs = record.get("documents", [])
-        docs.append(doc)
-        record["documents"] = docs
-        db_set(f"kyc:{user.sub}", record, changed_by=user.sub)
-    except Exception as exc:
-        logger.warning("Failed to persist KYC document metadata: %s", exc)
+    record = db_get(f"kyc:{user.sub}") or {}
+    docs = record.get("documents", [])
+    docs.append(doc)
+    record["documents"] = docs
+    # Refuse rather than log. The file is already on disk, and `{"success": true}` with no
+    # record means the reviewer never sees a document that exists and the uploader never
+    # learns to re-send it. The orphaned file is left deliberately: deleting it on a write
+    # failure would destroy the upload, and a retry can put the record right.
+    db_set_or_refuse(f"kyc:{user.sub}", record, what="The document record", changed_by=user.sub)
 
     return {"success": True, "document": doc}
 

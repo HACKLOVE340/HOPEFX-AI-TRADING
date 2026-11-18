@@ -8,7 +8,7 @@ Platform Quality API — Tasks 35–41
 
 Task 35 — Session Management (Multi-Device Logout)
   GET    /api/auth/sessions          — list active sessions
-  DELETE /api/auth/sessions/{id}     — revoke specific session
+  DELETE /api/auth/sessions/{id}     — served by auth/router.py, not here
   DELETE /api/auth/sessions          — revoke all sessions (logout everywhere)
 
 Task 36 — User Admin Panel
@@ -285,21 +285,19 @@ async def list_sessions(user: TokenPayload = Depends(get_current_user)) -> Any:
     return {"sessions": user_sessions, "total": len(user_sessions)}
 
 
-@router.delete("/api/auth/sessions/{session_id}")
-async def revoke_session(
-    session_id: str,
-    request: Request,
-    user: TokenPayload = Depends(get_current_user),
-) -> Any:
-    """Revoke a specific session (log out that device)."""
-    session = _session_get(session_id)
-    if not session or session["user_id"] != user.sub:
-        raise HTTPException(status_code=404, detail="Session not found")
-    session["revoked"] = True
-    session["revoked_at"] = datetime.now(UTC).isoformat()
-    _session_set(session_id, session)
-    _log_audit(user.sub, "session.revoked", f"Session {session_id[:8]} revoked", ip=_client_ip(request))
-    return {"revoked": True, "session_id": session_id}
+# ── DELETE /api/auth/sessions/{session_id} lives in auth/router.py ─────────
+# It used to be declared here too, with a different contract: this file returned
+# `{"revoked": true, "session_id": …}` and a 404 for a session belonging to
+# somebody else, while the live handler scopes its lookup to the token subject
+# and answers an id it cannot revoke with the same idempotent 200 a nonexistent
+# id gets — so the call stays idempotent and does not become an enumeration
+# oracle — and raises 503 when the write fails, because "Session revoked" over a
+# failed revocation is the one answer that costs an operator their account. Two
+# declarations of one path meant anyone auditing this file believed the wrong
+# semantics; the duplicate is gone rather than reconciled (owner ruling,
+# 2026-11-18, the same call made for the shadowed kill-switch registrar).
+# `tests/integration/test_money_and_access_boundaries.py` pins what the live
+# route does, so if this file ever re-declares the path, a test says so.
 
 
 @router.delete("/api/auth/sessions")
@@ -688,12 +686,7 @@ def install_state_unavailable_handler(app: Any) -> Any:
         logger.error("Shared platform state write failed: %s", exc)
         return JSONResponse(
             status_code=503,
-            content={
-                "detail": (
-                    "Shared platform state is unavailable. The change was not "
-                    "recorded. Retry later."
-                )
-            },
+            content={"detail": ("Shared platform state is unavailable. The change was not recorded. Retry later.")},
             headers={"Retry-After": "1"},
         )
 

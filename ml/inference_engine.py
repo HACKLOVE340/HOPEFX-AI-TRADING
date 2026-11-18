@@ -32,7 +32,6 @@ Usage
 
 from __future__ import annotations
 
-import asyncio
 import contextlib
 import functools
 import hashlib
@@ -1272,10 +1271,10 @@ class InferenceEngine:
             return False
 
         try:
+            from core.task_handles import spawn
             from core.event_bus import bus as _event_bus
 
-            loop = asyncio.get_running_loop()
-            loop.create_task(
+            spawn(
                 _event_bus.publish(
                     "ml:prediction",
                     {

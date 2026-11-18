@@ -95,7 +95,16 @@ def _strip_symbols() -> list[str]:
 
 
 def test_server_and_auth_enforce_the_same_default_allowlist():
-    """api/server.py must not carry its own copy of the literal."""
+    """api/server.py must not carry its own copy of the literal.
+
+    Conditional now, because the file no longer parses an allowlist at all: the compatibility
+    registrars that consumed `_ALLOWED_SYMBOLS`/`_MAX_QTY` were deleted on owner decision
+    2026-11-18, and they never enforced what they were handed — they forwarded to
+    `Depends(trading.place_order)`, which does. Requiring the import to be present would have
+    asserted a dependency the app has outgrown, so the contract is stated as it should be: *if*
+    `api/server.py` ever mentions the allowlist again, it must import the constant rather than
+    restate it.
+    """
     src = (ROOT / "api/server.py").read_text(encoding="utf-8")
     code = re.sub(r"^\s*#.*$", "", src, flags=re.M)
 
@@ -105,7 +114,11 @@ def test_server_and_auth_enforce_the_same_default_allowlist():
         "Import DEFAULT_ALLOWED_SYMBOLS from api.auth instead — the two copies "
         "drifted on ETHUSD and shipped two different gates."
     )
-    assert "DEFAULT_ALLOWED_SYMBOLS" in code
+    if "ALLOWED_SYMBOLS" in code:
+        assert "DEFAULT_ALLOWED_SYMBOLS" in code, (
+            "api/server.py reads ALLOWED_SYMBOLS without importing the shared default — the "
+            "divergence pattern that shipped two different instrument gates"
+        )
 
 
 def test_env_example_matches_the_code_default():

@@ -486,6 +486,47 @@ def _reset_ws_limiter_state():
         pass
 
 
+# ── HTTP rate-limiter isolation ───────────────────────────────────────────────
+
+
+@pytest.fixture(autouse=True)
+def _reset_http_rate_limiter_state():
+    """Clear the in-process HTTP rate-limit windows before and after every test.
+
+    Same hazard the WebSocket fixture above already handles, for the other half of
+    the limiter: with Redis unreachable — CI, and any contributor without a local
+    Redis — `advanced.is_allowed` falls back to `_fallback_limiter`, whose counters
+    are process-global and keyed by client IP. `TestClient` is always the same IP,
+    so the whole session shares one 120-per-minute bucket, and whichever test file
+    happens to be the one that fills it does not merely fail itself: every later
+    request in the run is answered 429.
+
+    Measured, not theorised. Adding three route test files (~130 requests) turned
+    `tests/integration` from 598 passed into 21 failed: 18 of my own tests, and 3
+    in `test_record_routes_resolve.py`, which asserts that an anonymous reader is
+    refused and was getting 429 instead of 401. One file's request volume was
+    deciding the verdict of the whole directory — and only in one direction, since
+    a suite that passes while the previous file stays under a budget is a stopwatch,
+    not a check.
+
+    Clearing per test cannot hide a real limit: a test that wants to see the
+    limiter trip still accumulates its own 121 requests inside its own run.
+    """
+    try:
+        from rate_limiting.advanced import _fallback_limiter
+
+        _fallback_limiter._windows.clear()
+    except Exception:  # pragma: no cover - the limiter is optional in a slim install
+        pass
+    yield
+    try:
+        from rate_limiting.advanced import _fallback_limiter
+
+        _fallback_limiter._windows.clear()
+    except Exception:
+        pass
+
+
 # ── Kill switch isolation ─────────────────────────────────────────────────────
 
 

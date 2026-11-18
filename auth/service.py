@@ -422,7 +422,13 @@ try:
         return _pyotp.random_base32()
 
     def get_totp_uri(secret: str, email: str) -> str:
-        return _pyotp.totp.TOTP(secret).provisioning_uri(email, issuer_name="HOPEFX")
+        # `name` became keyword-only in pyotp 2.10, and the declared range
+        # (`pyotp>=2.9.0,<3.0.0`) installs 2.12 — so the positional form raised
+        # `TypeError: TOTP.provisioning_uri() takes 1 positional argument but 2
+        # positional arguments (and 1 keyword-only argument) were given` on every
+        # 2FA enrolment. Keyword form works on both sides of that line, which is why
+        # the fix is here rather than a pin change.
+        return _pyotp.totp.TOTP(secret).provisioning_uri(name=email, issuer_name="HOPEFX")
 
     def verify_totp(secret: str, code: str) -> bool:
         return _pyotp.TOTP(secret).verify(code, valid_window=1)

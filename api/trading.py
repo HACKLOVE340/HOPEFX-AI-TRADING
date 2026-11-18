@@ -826,9 +826,13 @@ def _journal_write_order_intent(user_id: str, intent: dict[str, Any]) -> None:
         if save is None:
             return
         if _inspect.iscoroutinefunction(save):
-            import asyncio as _asyncio
+            from core.task_handles import spawn
 
-            _asyncio.ensure_future(save(intent))
+            # `spawn`, not `ensure_future`, because this is the record that makes a
+            # crash recoverable. An unreferenced task can be garbage collected before
+            # the store write happens, and the intent — the ONLY evidence the order
+            # existed — would then be gone with no exception raised anywhere.
+            spawn(save(intent), name=f"journal_intent_{intent.get('client_order_id')}")
         else:
             save(intent)
     except Exception as exc:
@@ -2858,9 +2862,9 @@ async def close_position(
     # Publish POSITION_CLOSED through the shared event bus so StrategyOrchestra
     # can update its allocation tracking and rebalancer.
     try:
+        from core.task_handles import spawn
         from core.event_bus import CH_SYSTEM
         from core.strategy_orchestra import _get_shared_orchestra as _get_orch
-        import asyncio as _asyncio
 
         _orch = _get_orch()
         if _orch is not None:
@@ -2871,8 +2875,11 @@ async def close_position(
                 "user_id": user.sub,
             }
             try:
-                _loop = _asyncio.get_running_loop()
-                _loop.create_task(_orch.event_bus.publish(CH_SYSTEM, _event))
+                spawn(
+                    _orch.event_bus.publish(CH_SYSTEM, _event),
+                    name=f"position_closed_{position_id}",
+                    require_loop=True,
+                )
             except RuntimeError:  # nosec B110 — publish is non-fatal without an event loop
                 logger.debug("POSITION_CLOSED event not published: no running event loop")
     except Exception as _pc_exc:

@@ -21,6 +21,7 @@ Tests cover:
 
 from __future__ import annotations
 
+import contextlib
 import unittest
 from unittest.mock import MagicMock, patch
 
@@ -200,6 +201,41 @@ class TestGatewayOrderRiskEnforcement(unittest.TestCase):
         return gateway, TestClient(gateway.app)
 
     @staticmethod
+    @contextlib.contextmanager
+    def _reachable_revocation_store():
+        """Give the auth dependency a store it can ask, so the *route* is what answers.
+
+        `auth.service._TokenBlacklist.is_revoked` fails closed when Redis cannot answer — every
+        authenticated request becomes a 503 while a token's revocation status is unknown, which is
+        deliberate (F-33: two workers must not disagree about which tokens still work) and is the
+        correct behaviour for this platform. It is also what these two tests were tripping over:
+        they assert about the risk gate, and the gate never ran because the request died in
+        authentication one step earlier.
+
+        Only the network client is replaced. The `exists()` call, its exception handling, and the
+        fail-closed branch stay the production ones, so a regression in the fail-closed logic still
+        changes this test's outcome rather than being hidden by a stubbed `is_revoked`.
+        """
+        import auth.service as auth_service
+
+        class _Store:
+            def __init__(self) -> None:
+                self.revoked: set[str] = set()
+
+            def exists(self, key: str) -> int:
+                return 1 if key.removeprefix("revoked:") in self.revoked else 0
+
+            def setex(self, key: str, ttl: int, value: str) -> None:
+                self.revoked.add(key.removeprefix("revoked:"))
+
+        store = _Store()
+        blacklist = auth_service._blacklist
+        with patch.object(blacklist, "_redis", store), patch.object(
+            blacklist, "_try_connect", lambda *args, **kwargs: None
+        ):
+            yield store
+
+    @staticmethod
     def _trader_headers() -> dict[str, str]:
         """A real signed access token with the role the order route requires.
 
@@ -207,7 +243,9 @@ class TestGatewayOrderRiskEnforcement(unittest.TestCase):
         `Depends(self.security)`, so FastAPI's HTTPBearer dependency runs before
         the handler and answers 401 without ever reaching it. Signing a token
         keeps the security layer live, so the assertion below is about the gate
-        and not about authentication.
+        and not about authentication. A signed token is not enough on its own:
+        the same dependency asks the revocation store, and `_reachable_revocation_store`
+        below is what keeps that question answerable.
         """
         import time as _time
 
@@ -267,11 +305,12 @@ class TestGatewayOrderRiskEnforcement(unittest.TestCase):
 
         enforcement.enforce_pre_trade_gates = _engaged
         try:
-            resp = client.post(
-                "/api/v1/orders",
-                json={"symbol": "XAUUSD", "action": "buy", "quantity": 1},
-                headers=headers,
-            )
+            with self._reachable_revocation_store():
+                resp = client.post(
+                    "/api/v1/orders",
+                    json={"symbol": "XAUUSD", "action": "buy", "quantity": 1},
+                    headers=headers,
+                )
         finally:
             enforcement.enforce_pre_trade_gates = original
 
@@ -292,11 +331,12 @@ class TestGatewayOrderRiskEnforcement(unittest.TestCase):
 
         enforcement.enforce_pre_trade_gates = _boom
         try:
-            resp = client.post(
-                "/api/v1/orders",
-                json={"symbol": "XAUUSD", "action": "buy", "quantity": 1},
-                headers=headers,
-            )
+            with self._reachable_revocation_store():
+                resp = client.post(
+                    "/api/v1/orders",
+                    json={"symbol": "XAUUSD", "action": "buy", "quantity": 1},
+                    headers=headers,
+                )
         finally:
             enforcement.enforce_pre_trade_gates = original
 

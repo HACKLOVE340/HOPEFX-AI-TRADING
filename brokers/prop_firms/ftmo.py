@@ -17,19 +17,60 @@ import hashlib
 import hmac
 import json
 import logging
+import os
 from dataclasses import asdict, dataclass
 from datetime import datetime, timezone
 from types import TracebackType
 
 UTC = timezone.utc
 from enum import Enum
-from typing import Any
+from typing import Any, Final
 
 import aiohttp
+from brokers.prop_firms.http_errors import require_side, venue_error
 import pandas as pd
 
 logger = logging.getLogger(__name__)
 
+
+#: A wall-clock ceiling on every prop-firm HTTP call, set once on the session.
+#:
+#: Both clients built their `aiohttp.ClientSession()` with no timeout, and most of their
+#: request sites passed no per-call `timeout=` either: measured by parsing the two files,
+#: 24 HTTP call sites in total, 7 with their own timeout, 17 with none. Under aiohttp's
+#: default `ClientTimeout(total=None)`, a prop
+#: firm's API that accepts the TCP connection and then stops responding holds the
+#: request open forever. That is not a slow page: an order POST that never returns
+#: never reaches its own error handling, so the caller keeps no answer about whether the
+#: venue took the trade, and in `all_brokers.py` the intent has already been journalled
+#: with a client_order_id the reconciliation path will not resolve for a hung request.
+#:
+#: 30 s total, 10 s to connect — the same ceiling the 7 sites that did set a timeout
+#: chose, so nothing that works today can start failing, and the ones that could hang
+#: now fail into the `logger.error(...); raise` that already wraps them.
+#: Override with PROP_FIRM_HTTP_TIMEOUT_S if a venue needs longer for a bulk endpoint.
+_REQUEST_TIMEOUT_S = float(os.getenv("PROP_FIRM_HTTP_TIMEOUT_S", "30"))
+_CONNECT_TIMEOUT_S = float(os.getenv("PROP_FIRM_HTTP_CONNECT_TIMEOUT_S", "10"))
+
+
+#: One object for both the session and the per-request overrides, so a bulk endpoint
+#: that needs its own ceiling says so at the call site and nothing else silently keeps
+#: the 30 s literal this replaces.
+_REQUEST_TIMEOUT: Final = aiohttp.ClientTimeout(total=_REQUEST_TIMEOUT_S, connect=_CONNECT_TIMEOUT_S)
+
+
+def _client_session(**kwargs: Any) -> aiohttp.ClientSession:
+    """An `aiohttp.ClientSession` that cannot hang; a caller may still pick its own ceiling.
+
+    `timeout=` is passed as an explicit keyword — not injected into **kwargs — so the
+    check in `tests/unit/test_prop_firm_http_timeout.py` can see it in the parse tree
+    instead of having to trust a `setdefault` three lines up. A request that genuinely
+    needs longer (a bulk export) passes its own `timeout=` and is respected.
+    """
+    timeout = kwargs.pop("timeout", None) or aiohttp.ClientTimeout(
+        total=_REQUEST_TIMEOUT_S, connect=_CONNECT_TIMEOUT_S
+    )
+    return aiohttp.ClientSession(timeout=timeout, **kwargs)
 
 class FTMOPhase(Enum):
     """FTMO Account Phases"""
@@ -108,7 +149,7 @@ class FTMOBroker:
         self._rate_limit_reset = 0
 
     async def __aenter__(self) -> FTMOBroker:
-        self.session = aiohttp.ClientSession()
+        self.session = _client_session()
         return self
 
     async def __aexit__(
@@ -171,11 +212,10 @@ class FTMOBroker:
             async with self.session.get(
                 f"{self.BASE_URL}{endpoint}",
                 headers=headers,
-                timeout=aiohttp.ClientTimeout(total=30),
+                timeout=_REQUEST_TIMEOUT,
             ) as resp:
                 if resp.status != 200:
-                    error_data = await resp.json()
-                    raise RuntimeError(f"FTMO API Error: {error_data}")
+                    raise await venue_error(resp)
 
                 data = await resp.json()
 
@@ -239,6 +279,11 @@ class FTMOBroker:
         Returns:
             Order placement response
         """
+        # The venue's own direction token, checked before the request exists.
+        # See brokers/prop_firms/http_errors.require_side — an unrecognised direction
+        # must be a refusal here, not a field the API decides what to do with.
+        side = require_side(side, venue="FTMO")
+
         if not self.session:
             raise RuntimeError("Session not initialized")
 
@@ -278,11 +323,10 @@ class FTMOBroker:
                 f"{self.BASE_URL}{endpoint}",
                 headers=headers,
                 json=payload,
-                timeout=aiohttp.ClientTimeout(total=30),
+                timeout=_REQUEST_TIMEOUT,
             ) as resp:
                 if resp.status not in [200, 201]:
-                    error_data = await resp.json()
-                    raise RuntimeError(f"Order placement failed: {error_data}")
+                    raise await venue_error(resp)
 
                 return _require_json_object(await resp.json())
 
@@ -311,7 +355,7 @@ class FTMOBroker:
                 params=params,
             ) as resp:
                 if resp.status != 200:
-                    raise RuntimeError(await resp.json())
+                    raise await venue_error(resp)
 
                 data = await resp.json()
                 df = pd.DataFrame(data["trades"])
@@ -359,7 +403,7 @@ class FTMOBroker:
                 json=payload,
             ) as resp:
                 if resp.status not in [200, 201]:
-                    raise RuntimeError(await resp.json())
+                    raise await venue_error(resp)
                 return _require_json_object(await resp.json())
         except Exception as e:
             logger.error("Payout request failed: %s", e)

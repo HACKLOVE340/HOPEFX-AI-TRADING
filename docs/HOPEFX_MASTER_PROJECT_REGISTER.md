@@ -238,7 +238,7 @@ question turned out to be wrong.
 | ID | Subject | Owner answer | Executed in this session |
 |---|---|---|---|
 | OD-001 | Which side is authoritative for the active model | A — tracked artifact authoritative | **No.** Measurement contradicted the premise the question was built on; see 11.1 |
-| OD-002 | How to close `MODEL-166-DAYS-OLD` | A — new feature set (funding, positioning, venue flow) | **Scoped, not started.** The data the new features need is not reachable from this sandbox; see 11.2 |
+| OD-002 | How to close `MODEL-166-DAYS-OLD` | A — new feature set (funding, positioning, venue flow) | **Scoped, not started.** Egress measured: provider APIs unreachable, GitHub *repo files* reachable (411 KB tarball fetched), and no COT / funding / XAUUSD dataset exists on GitHub to fetch; commit one and this becomes a loader task. See 11.2 |
 | OD-003 | CI runner provisioning | A — self-hosted runner per `docs/runbooks/ci-self-hosted-runner.md` | **Blocked here.** Preflight fails on this machine's minimums and the token cannot register a runner; see 11.3 |
 | OD-004 | OANDA venue evidence | A — place one minimum-size practice order and record it | **Blocked on credentials only.** Re-checked 2026-11-17: the adapter code this was waiting on already exists; no `OANDA_*` token and no venue egress here. See 11.4 |
 
@@ -285,9 +285,21 @@ already true for the served bytes.
 ### 11.2 OD-002 — what the new feature set needs, and what it does not
 
 Funding, positioning and venue-flow features require sources outside the
-repository. This sandbox reaches `github.com`, `registry.npmjs.org` and
-`files.pythonhosted.org` only, so no provider fetch is possible here, and
-`torch`/`xgboost` are not installed. Retraining on the bundled data is not a
+repository, and "outside the repository" is now a measured boundary rather than an
+assumption (2026-11-18, `curl` with a 12 s timeout, status 000 meaning no route):
+`stooq.com` 000, `query1.finance.yahoo.com` 000, `raw.githubusercontent.com` 000 —
+while `api.github.com` 200, `pypi.org` 200, and `codeload.github.com` 200 with a
+411 KB tarball of `datasets/oil-prices` downloading cleanly (8 CSVs plus its
+license). So a provider fetch is impossible here, **a committed dataset is not**:
+anything a repo holds as a file can be pulled in, which turns OD-002 from
+"no data reachable" into "no data on GitHub for these three features" — searched
+via the API for CFTC COT position CSVs, perpetual funding-rate history and daily
+`XAUUSD` CSVs, all three queries returning zero repositories. The practical
+unblock is therefore the owner's to make cheap: commit the funding/positioning
+extract to any repo this session can reach and the constraint becomes a loader
+problem, not an egress problem. `torch` and `lightgbm` are not installed; `xgboost`
+**is** (3.2.0) and `scikit-learn` 1.9.1, so the boosting-side retrain needs no new
+dependency — an earlier line here claimed `xgboost` was absent, which was stale. Retraining on the bundled data is not a
 substitute and the register says why: `ml/model_registry.py::_data_recency_check`
 refuses a candidate whose `data_end` is older than the freshness limit, and the
 offline `XAUUSD_50Y.csv` window is the one that produced the leakage-inflated
@@ -400,6 +412,32 @@ evidence.
 
 
 ---
+
+**Session note, 2026-11-18 — the routes with no citing test, and what one of them
+confessed.** Six P0 routes that had zero citing tests are now driven over HTTP by
+`tests/integration/test_authority_ladder_routes.py` (20) and
+`tests/integration/test_money_and_access_boundaries.py` (13); P0 absent moves 25 → 19 and
+`DELETE /api/auth/account` became COVERED rather than weakly covered. Writing them is what
+turned one of the audit's open questions into a measured defect and then into a repair: the
+approval ladder's `POST /api/nucleus/authority/approval` documented an *atomic* get-and-delete
+for single-use tokens, while the durable path was `get()` then `delete()` — two statements. A
+two-thread probe against a store with the real method shapes returned the same approval to 2 of
+2 workers, so one human signature could authorise two executions of a `kill_switch`-class
+action; with the process lock removed from the fixed code the same probe still returns 2, which
+is what makes the new test worth keeping rather than admiring.
+
+Closed as `APPROVAL-TOKEN-READ-THEN-DELETED-AND-ITS-STORE-FAILURES-SWALLOWED`, with the residual
+gap recorded instead of papered over: retirement now prefers the store's atomic `GETDEL` and
+otherwise serializes the read-and-delete in-process, so a multi-worker deployment with no Redis
+is *not* covered by a lock and still needs the atomic store path or a row-level transaction. A
+store that refuses the approval write now answers 503 at issuance rather than handing out a token
+nobody can redeem — previously `ConfigStore.set`'s `False` and an `except Exception: pass` turned
+a storage failure into "Approval token not found", the same message a forged token produces. The
+second finding from the same batch, `SESSION-REVOKE-ROUTE-DECLARED-TWICE-WITH-DIFFERENT-CONTRACTS`,
+records that `api/platform.py` declares the live session-revocation route a second time with a
+contract it does not have (`{"revoked": true}`, a 404 for a foreign id) and is never reached —
+open, because the honest repair is the owner's earlier ruling applied again: delete the duplicate,
+not the test.
 
 ## 13. Related Documents
 

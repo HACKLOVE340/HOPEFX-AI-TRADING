@@ -1,9 +1,9 @@
 {
-  "generated_at": "2026-11-17T03:24:32.537671+00:00",
-  "git_head": "cbd041f3dcadab3d9e4602e5f7aebf64f79edaa8",
-  "gates_digest": "c731400667672f6aa027dacdd764a9a05527aeff1384240cf7a2bfdf6d456bf3",
-  "total": 20,
-  "passed": 17,
+  "generated_at": "2026-11-18T15:59:33.588608+00:00",
+  "git_head": "62c626ade96cbfcdaa5d63317402fb6eafa3ae77",
+  "gates_digest": "6ceabadc32e1b7dca8fadf92e18040cc70ddf3873d1dbcf31428776a6b9bc83d",
+  "total": 23,
+  "passed": 20,
   "failed": [
     "gate_d_model_accuracy"
   ],
@@ -25,6 +25,12 @@
       "output_tail": "Gate B PASSED \u2014 all 65 docker-compose env vars have .env.example entries (983 total in .env.example)."
     },
     {
+      "gate": "gate_background_task_handles",
+      "status": "passed",
+      "exit_code": 0,
+      "output_tail": "[gate-background-task-handles] scanned 3492 files \u00b7 278 task-scheduling calls \u00b7 0 discarded\n[gate-background-task-handles] PASS \u2014 every asyncio task created is referenced"
+    },
+    {
       "gate": "gate_broken_imports",
       "status": "passed",
       "exit_code": 0,
@@ -40,7 +46,7 @@
       "gate": "gate_candidate_model",
       "status": "needs_args",
       "exit_code": 2,
-      "output_tail": "usage: gate_candidate_model.py [-h]\n                               (--candidate-dir CANDIDATE_DIR | --bundle-dir BUNDLE_DIR)\n                               [--manifest MANIFEST]\ngate_candidate_model.py: error: one of the arguments --candidate-dir --bundle-dir is required"
+      "output_tail": "ib_insync not installed. Install with: pip install ib_insync==0.9.86\nPyTorch is not installed. The following ML components will be disabled: LSTM signal layer, RL/PPO agent (RLAgent), EWC online learner. Install with: pip install torch>=2.1.1  These components will fall back to stubs \u2014 predictions may be degraded.\nusage: gate_candidate_model.py [-h]\n                               (--candidate-dir CANDIDATE_DIR | --bundle-dir BUNDLE_DIR)\n                               [--manifest MANIFEST]\ngate_candidate_model.py: error: one of the arguments --candidate-dir --bundle-dir is required"
     },
     {
       "gate": "gate_capability_execution_boundary",
@@ -52,13 +58,13 @@
       "gate": "gate_chroma_embedded_only",
       "status": "passed",
       "exit_code": 0,
-      "output_tail": "gate_chroma_embedded_only: PASS \u2014 embedded client only (3557 files scanned)"
+      "output_tail": "gate_chroma_embedded_only: PASS \u2014 embedded client only (3586 files scanned)"
     },
     {
       "gate": "gate_d_model_accuracy",
       "status": "failed",
       "exit_code": 1,
-      "output_tail": "Gate D FAILED \u2014 ml.verify_model exited 1\n[verify_model] FAILED:\n  [1] trade evidence unavailable or invalid at /home/user/HOPEFX-AI-TRADING/ml/saved_models/trade_evidence.json: [Errno 2] No such file or directory: '/home/user/HOPEFX-AI-TRADING/ml/saved_models/trade_evidence.json'. The file must be a JSON object whose model_sha256 equals the active artifact's sha256"
+      "output_tail": "Gate D FAILED \u2014 ml.verify_model exited 1\nib_insync not installed. Install with: pip install ib_insync==0.9.86\nPyTorch is not installed. The following ML components will be disabled: LSTM signal layer, RL/PPO agent (RLAgent), EWC online learner. Install with: pip install torch>=2.1.1  These components will fall back to stubs \u2014 predictions may be degraded.\n[verify_model] FAILED:\n  [1] trade evidence unavailable or invalid at /home/user/HOPEFX-AI-TRADING/ml/saved_models/trade_evidence.json: [Errno 2] No such file or directory: '/home/user/HOPEFX-AI-TRADING/ml/saved_models/trade_evidence.json'. The file must be a JSON object whose model_sha256 equals the active artifact's sha256"
     },
     {
       "gate": "gate_dependency_audit_report",
@@ -85,6 +91,12 @@
       "output_tail": "[gate-frontend-artifact] PASS \u2014 build and mount both 'static' (mounted as 'static/'); manifest, app.py and both Dockerfiles agree"
     },
     {
+      "gate": "gate_frontend_initial_payload",
+      "status": "passed",
+      "exit_code": 0,
+      "output_tail": "[gate-frontend-initial-payload] payload UNMEASURED \u2014 no build at /home/user/HOPEFX-AI-TRADING/static (shape check still ran)\n[gate-frontend-initial-payload] PASS \u2014 no route-named chunk groups; payload not measurable here"
+    },
+    {
       "gate": "gate_g_import_discipline",
       "status": "passed",
       "exit_code": 0,
@@ -106,13 +118,13 @@
       "gate": "gate_j_circular_imports",
       "status": "passed",
       "exit_code": 0,
-      "output_tail": "Gate J PASSED \u2014 no circular imports detected across 520 modules in core, risk, execution, kill_switch, brokers, ml, brain, strategies, data_layer, auth, api."
+      "output_tail": "Gate J PASSED \u2014 no circular imports detected across 522 modules in core, risk, execution, kill_switch, brokers, ml, brain, strategies, data_layer, auth, api."
     },
     {
       "gate": "gate_k_requirements_consistency",
       "status": "passed",
       "exit_code": 0,
-      "output_tail": "Gate K PASSED \u2014 requirements.txt (115 pkgs), requirements.lock (299 pkgs), requirements-ci.txt (107 pkgs) are consistent."
+      "output_tail": "Gate K PASSED \u2014 requirements.txt (116 pkgs), requirements.lock (299 pkgs), requirements-ci.txt (107 pkgs) are consistent."
     },
     {
       "gate": "gate_l_safety_invariants",
@@ -124,13 +136,19 @@
       "gate": "gate_m_ml_edge",
       "status": "passed",
       "exit_code": 0,
-      "output_tail": "Gate M \u2014 running A/B: csv=data/XAUUSD_40Y.csv horizon=5 oos_years=3\nGate M \u2014 baseline_acc=0.595 ml_acc=0.583 lift=-0.012 | sharpe 3.026 vs 2.857 | mean_ret 0.00553 vs 0.00523 | window_end=2026-10-30 (min_lift=+0.000, min_ml_acc=0.520)\nGate M PASSED \u2014 carried by economics: the ML beats the rule baseline on the leakage-safe OOS split.\n2026-11-17 03:24:03,921 INFO Loading /home/user/HOPEFX-AI-TRADING/data/XAUUSD_40Y.csv\n2026-11-17 03:24:21,613 INFO Advanced features: 5813 bars \u00d7 100 features (filtered from 6602, horizon=5)\n2026-11-17 03:24:24,526 INFO \n================================================================\n2026-11-17 03:24:24,526 INFO A/B \u2014 ML vs RULE BASELINE  (OOS bars: 756, horizon: 5)\n2026-11-17 03:24:24,526 INFO ================================================================\n2026-11-17 03:24:24,526 INFO   baseline   acc=0.595  sharpe=2.86  (n=756)\n2026-11-17 03:24:24,526 INFO   ml         acc=0.583  sharpe=3.03  (n=756)\n2026-11-17 03:24:24,526 INFO   ml_filter  acc=0.617  sharpe=3.89  (n=577, agree=76%)\n2026-11-17 03:24:24,526 INFO   ML lift    -1.2pp\n2026-11-17 03:24:24,526 INFO   VERDICT: ML UNDERPERFORMS the rule baseline (-1.2pp) \u2014 investigate before trusting Phase 2.\n2026-11-17 03:24:24,526 INFO ================================================================\n2026-11-17 03:24:24,526 INFO Report \u2192 /home/user/HOPEFX-AI-TRADING/ml/saved_models/ab_baseline_report.json"
+      "output_tail": "_ml_acc=0.520)\nGate M PASSED \u2014 carried by economics: the ML beats the rule baseline on the leakage-safe OOS split.\nib_insync not installed. Install with: pip install ib_insync==0.9.86\nPyTorch is not installed. The following ML components will be disabled: LSTM signal layer, RL/PPO agent (RLAgent), EWC online learner. Install with: pip install torch>=2.1.1  These components will fall back to stubs \u2014 predictions may be degraded.\n2026-11-18 15:56:34,123 INFO Loading /home/user/HOPEFX-AI-TRADING/data/XAUUSD_40Y.csv\n2026-11-18 15:56:59,261 INFO Advanced features: 5813 bars \u00d7 100 features (filtered from 6602, horizon=5)\n2026-11-18 15:57:02,762 INFO \n================================================================\n2026-11-18 15:57:02,762 INFO A/B \u2014 ML vs RULE BASELINE  (OOS bars: 756, horizon: 5)\n2026-11-18 15:57:02,763 INFO ================================================================\n2026-11-18 15:57:02,763 INFO   baseline   acc=0.595  sharpe=2.86  (n=756)\n2026-11-18 15:57:02,763 INFO   ml         acc=0.583  sharpe=3.03  (n=756)\n2026-11-18 15:57:02,763 INFO   ml_filter  acc=0.617  sharpe=3.89  (n=577, agree=76%)\n2026-11-18 15:57:02,763 INFO   ML lift    -1.2pp\n2026-11-18 15:57:02,763 INFO   VERDICT: ML UNDERPERFORMS the rule baseline (-1.2pp) \u2014 investigate before trusting Phase 2.\n2026-11-18 15:57:02,763 INFO ================================================================\n2026-11-18 15:57:02,763 INFO Report \u2192 /home/user/HOPEFX-AI-TRADING/ml/saved_models/ab_baseline_report.json"
     },
     {
       "gate": "gate_package_ownership",
       "status": "passed",
       "exit_code": 0,
       "output_tail": "Package register and import edges match the repository"
+    },
+    {
+      "gate": "gate_requirements_traceability",
+      "status": "passed",
+      "exit_code": 0,
+      "output_tail": "[gate-requirements-traceability] PASS \u2014 traceability: 1482 requirements \u00b7 P0 absent 6 \u00b7 P0 weak 15 \u00b7 mock-only 419 \u00b7 matrix current at HEAD 62b7afc"
     }
   ]
 }

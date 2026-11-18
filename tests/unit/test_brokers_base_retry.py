@@ -324,8 +324,11 @@ class TestBrokerConnector:
         assert "ConcreteBroker" in repr(b)
 
     def test_rate_limiter_uses_config(self):
+        # Opt-in since 2026-11-17: constructing a connector no longer builds a bucket
+        # nothing awaits. The configured rate still governs it once a path asks for one.
         b = self._make_concrete()
-        assert b.rate_limiter._rate == 5.0
+        assert b.rate_limiter is None
+        assert b.enable_rate_limiting()._rate == 5.0
 
     def test_default_rate_limiter(self):
         class MinBroker(BrokerConnector):
@@ -357,4 +360,5 @@ class TestBrokerConnector:
                 return []
 
         b = MinBroker({})
-        assert b.rate_limiter._rate == 10.0
+        assert b.rate_limiter is None
+        assert b.enable_rate_limiting()._rate == 10.0

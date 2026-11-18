@@ -250,7 +250,7 @@ async def reindex_tests(
     user: TokenPayload = Depends(_require_superadmin),
 ) -> dict:
     """Trigger a full codebase test scan using async_reindex (non-blocking)."""
-    import asyncio
+    from core.task_handles import spawn
 
     _log_superadmin_action(user, "auto_healing_test_reindex")
 
@@ -267,7 +267,9 @@ async def reindex_tests(
         except Exception as exc:
             logger.warning("auto_healing: test re-index failed: %s", exc)
 
-    asyncio.create_task(_run_scan())
+    # Same shape as diagnostics: the response is returned before the scan finishes, so
+    # without a held reference the re-index can be dropped silently.
+    spawn(_run_scan(), name="auto_healing_reindex")
     return {"ok": True, "status": "scan_started", "triggered_at": _utcnow().isoformat()}
 
 
