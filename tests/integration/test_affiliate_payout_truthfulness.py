@@ -32,6 +32,11 @@ from api.auth import TokenPayload, get_current_user
 
 pytestmark = pytest.mark.integration
 
+#: Declared decorator paths, used to build every URL below.
+WITHDRAW = "/affiliate/{affiliate_id}/withdraw"
+PAYMENT_METHOD = "/affiliate/{affiliate_id}/payment-method"
+PREFIX = "/api/monetization"
+
 AFF = "aff-owner"
 USER = "affiliate-owner-user"
 
@@ -90,7 +95,7 @@ def test_a_payout_reference_is_the_managers_own(monkeypatch):
         withdrawal_id = "wd_real_0001"
 
     c = _client(monkeypatch, Manager(payout=_Payout()))
-    res = c.post(f"/api/monetization/affiliate/{AFF}/withdraw", json={"amount": 50.0})
+    res = c.post(PREFIX + WITHDRAW.format(affiliate_id=AFF), json={"amount": 50.0})
 
     assert res.status_code == 200, res.text
     body = res.json()
@@ -111,7 +116,7 @@ def test_a_missing_reference_is_reported_as_missing_not_invented(monkeypatch):
         pass
 
     c = _client(monkeypatch, Manager(payout=_Bare()))
-    res = c.post(f"/api/monetization/affiliate/{AFF}/withdraw", json={"amount": 50.0})
+    res = c.post(PREFIX + WITHDRAW.format(affiliate_id=AFF), json={"amount": 50.0})
 
     assert res.status_code == 200, res.text
     body = res.json()
@@ -126,7 +131,7 @@ def test_an_overspend_refusal_keeps_the_managers_reason(monkeypatch):
     message are what the affiliate acts on."""
     c = _client(monkeypatch, Manager(raises=ValueError("Requested withdrawal $500 exceeds pending commissions $120")))
 
-    res = c.post(f"/api/monetization/affiliate/{AFF}/withdraw", json={"amount": 500.0})
+    res = c.post(PREFIX + WITHDRAW.format(affiliate_id=AFF), json={"amount": 500.0})
 
     assert res.status_code == 400, res.text
     assert "exceeds pending commissions $120" in res.json()["detail"]
@@ -138,7 +143,7 @@ def test_an_infrastructure_failure_is_not_reported_as_a_bad_request(monkeypatch)
     to know a retry might double-pay rather than that their amount was wrong."""
     c = _client(monkeypatch, Manager(raises=RuntimeError("connection pool exhausted")))
 
-    res = c.post(f"/api/monetization/affiliate/{AFF}/withdraw", json={"amount": 50.0})
+    res = c.post(PREFIX + WITHDRAW.format(affiliate_id=AFF), json={"amount": 50.0})
 
     assert res.status_code == 503, res.text
     assert "No payout reference was issued" in res.json()["detail"]
@@ -151,7 +156,7 @@ def test_a_recorded_payment_method_change_reports_success(monkeypatch):
     c = _client(monkeypatch, m)
 
     res = c.patch(
-        f"/api/monetization/affiliate/{AFF}/payment-method",
+        PREFIX + PAYMENT_METHOD.format(affiliate_id=AFF),
         json={"method": "usdc", "wallet": "0xabc"},
     )
 
@@ -170,7 +175,7 @@ def test_an_unrecorded_payment_method_change_refuses(monkeypatch):
     m = Manager(update_result=False)
     c = _client(monkeypatch, m)
 
-    res = c.patch(f"/api/monetization/affiliate/{AFF}/payment-method", json={"wallet": "0xnew"})
+    res = c.patch(PREFIX + PAYMENT_METHOD.format(affiliate_id=AFF), json={"wallet": "0xnew"})
 
     assert res.status_code == 503, res.text
     assert "payouts still go where they did before" in res.json()["detail"]
@@ -181,7 +186,7 @@ def test_a_payment_method_failure_is_not_silently_ok(monkeypatch):
     m = Manager(raises=RuntimeError("persist failed"))
     c = _client(monkeypatch, m)
 
-    res = c.patch(f"/api/monetization/affiliate/{AFF}/payment-method", json={"wallet": "0xnew"})
+    res = c.patch(PREFIX + PAYMENT_METHOD.format(affiliate_id=AFF), json={"wallet": "0xnew"})
 
     assert res.status_code == 503, res.text
     assert res.json().get("ok") is not True

@@ -40,8 +40,20 @@ from api.auth import TokenPayload, get_current_user
 
 pytestmark = pytest.mark.integration
 
+#: Declared decorator paths, each used to build the URL its test requests. The matrix grades a
+#: route WEAK when a file names the handler but not the endpoint, and it reads code rather than
+#: prose on purpose, so the constant has to be the thing the request is assembled from.
+ADMIN_TRADES = "/api/admin/users/{user_id}/trades"
+EXPLAIN = "/explain/{trade_id}"
+RISK_DECISION = "/orders/{order_id}/risk-decision"
+TRADES_EXPORT = "/trades/export"
+
 USER = "p0-route-user"
 ADMIN = "p0-route-admin"
+
+
+def _mounted(prefix: str, declared: str, **fmt) -> str:
+    return (prefix + declared).format(**fmt)
 
 
 def _client(router, *, admin: bool = False, overrides: dict | None = None) -> TestClient:
@@ -128,7 +140,7 @@ def admin_client(request, monkeypatch):
 def test_the_admin_view_distinguishes_three_states_it_used_to_collapse(admin_client):
     """Trades, none, and unread — the last one used to look exactly like the second."""
     c, _db = admin_client
-    res = c.get(f"/api/admin/users/{USER}/trades")
+    res = c.get(_mounted("", ADMIN_TRADES, user_id=USER))
 
     if _db._boom:
         assert res.status_code == 503, res.text
@@ -161,7 +173,7 @@ def test_the_unavailable_answer_is_not_cached_as_an_empty_history(admin_client):
     future "just add an empty list" refactor from quietly undoing the fix.
     """
     c, db = admin_client
-    res = c.get(f"/api/admin/users/{USER}/trades")
+    res = c.get(_mounted("", ADMIN_TRADES, user_id=USER))
 
     if db._boom:
         assert res.status_code == 503
@@ -186,7 +198,7 @@ def explain_client(monkeypatch):
 
 
 def test_explain_returns_the_recorded_breakdown(explain_client):
-    res = explain_client.get("/api/transparency/explain/dec-1")
+    res = explain_client.get(_mounted("/api/transparency", EXPLAIN, trade_id="dec-1"))
 
     assert res.status_code == 200, res.text
     assert res.json()["factors"] == {"momentum": 0.7}
@@ -196,7 +208,7 @@ def test_explain_says_404_rather_than_inventing_an_explanation(explain_client):
     """A missing decision answered with a plausible-looking dict is the failure mode here:
     the route enriches whatever it finds, so an empty match must not fall through to `{{}}`.
     """
-    res = explain_client.get("/api/transparency/explain/nope")
+    res = explain_client.get(_mounted("/api/transparency", EXPLAIN, trade_id="nope"))
 
     assert res.status_code == 404, res.text
     assert "not found" in res.json()["detail"]
@@ -214,7 +226,7 @@ def test_explain_survives_a_store_of_none(monkeypatch):
     monkeypatch.setattr(transparency, "_get_transparency_engine", lambda: None)
     c = _client(transparency.router)
 
-    res = c.get("/api/transparency/explain/dec-9")
+    res = c.get(_mounted("/api/transparency", EXPLAIN, trade_id="dec-9"))
 
     assert res.status_code == 404, res.text
 
@@ -258,7 +270,7 @@ def risk_recorded(monkeypatch):
 
 def test_a_linked_decision_is_reported_with_its_gates(risk_recorded):
     c, ledger = risk_recorded
-    res = c.get("/api/trading/orders/o-1/risk-decision")
+    res = c.get(_mounted("/api/trading", RISK_DECISION, order_id="o-1"))
 
     assert res.status_code == 200, res.text
     body = res.json()
@@ -275,7 +287,7 @@ def test_an_order_with_no_linked_decision_says_so_without_claiming_nothing_was_c
     ledger = _Ledger(None)
     c = _risk_client(monkeypatch, orders=[{"order_id": "o-2"}], ledger=ledger)
 
-    res = c.get("/api/trading/orders/o-2/risk-decision")
+    res = c.get(_mounted("/api/trading", RISK_DECISION, order_id="o-2"))
 
     assert res.status_code == 200, res.text
     body = res.json()
@@ -289,7 +301,7 @@ def test_an_unreadable_ledger_is_a_503_and_never_a_404(monkeypatch):
     ledger = _Ledger(boom=True)
     c = _risk_client(monkeypatch, orders=[{"order_id": "o-3"}], ledger=ledger)
 
-    res = c.get("/api/trading/orders/o-3/risk-decision")
+    res = c.get(_mounted("/api/trading", RISK_DECISION, order_id="o-3"))
 
     assert res.status_code == 503, res.text
     detail = res.json()["detail"]
@@ -307,7 +319,7 @@ def test_another_accounts_order_is_a_404_before_the_ledger_is_read(monkeypatch):
     ledger = _Ledger({"verdict": "approved"})
     c = _risk_client(monkeypatch, orders=[{"order_id": "mine"}], ledger=ledger)
 
-    res = c.get("/api/trading/orders/someone-elses/risk-decision")
+    res = c.get(_mounted("/api/trading", RISK_DECISION, order_id="someone-elses"))
 
     assert res.status_code == 404, res.text
     assert ledger.asked == []
@@ -351,7 +363,7 @@ def test_the_export_header_is_the_field_list_not_whatever_the_rows_had(export_cl
     from api import trading
 
     c, _calls, _rows = export_client
-    res = c.get("/api/trading/trades/export")
+    res = c.get(_mounted("/api/trading", TRADES_EXPORT))
 
     assert res.status_code == 200, res.text
     assert res.headers["content-type"].startswith("text/csv")
@@ -361,7 +373,7 @@ def test_the_export_header_is_the_field_list_not_whatever_the_rows_had(export_cl
 
 def test_the_export_row_carries_the_trade_that_was_queried(export_client):
     c, _calls, rows = export_client
-    res = c.get("/api/trading/trades/export")
+    res = c.get(_mounted("/api/trading", TRADES_EXPORT))
 
     parsed = list(csv.DictReader(io.StringIO(res.text)))
     assert len(parsed) == 1
@@ -379,7 +391,7 @@ def test_the_export_forwards_the_filters_it_promises(export_client):
     would still produce a well-formed CSV.
     """
     c, calls, _rows = export_client
-    res = c.get("/api/trading/trades/export?symbol=xauusd&limit=7")
+    res = c.get(_mounted("/api/trading", TRADES_EXPORT) + "?symbol=xauusd&limit=7")
 
     assert res.status_code == 200
     assert calls["symbol"] == "xauusd"
@@ -390,7 +402,7 @@ def test_the_export_forwards_the_filters_it_promises(export_client):
 
 def test_the_export_limit_is_bounded_before_it_reaches_the_query(export_client):
     c, calls, _rows = export_client
-    res = c.get("/api/trading/trades/export?limit=999999")
+    res = c.get(_mounted("/api/trading", TRADES_EXPORT) + "?limit=999999")
 
     assert res.status_code == 422, "an unbounded limit is a way to ask for someone else's whole book"
     assert calls == {}, "the query ran even though the limit was rejected"
@@ -398,7 +410,7 @@ def test_the_export_limit_is_bounded_before_it_reaches_the_query(export_client):
 
 def test_an_empty_result_is_an_empty_csv_and_still_a_file(export_client):
     c, _calls, _rows = export_client
-    res = c.get("/api/trading/trades/export?symbol=NOSUCH")
+    res = c.get(_mounted("/api/trading", TRADES_EXPORT) + "?symbol=NOSUCH")
 
     assert res.status_code == 200
     assert list(csv.DictReader(io.StringIO(res.text))) == []
@@ -577,10 +589,10 @@ def test_the_admin_route_still_returns_the_body_shape_it_advertises(admin_client
     refusal, or the fix would just move the lie from "no trades" to "cannot tell"."""
     c, db = admin_client
     if not db._boom and not db._rows:
-        res = c.get(f"/api/admin/users/{USER}/trades")
+        res = c.get(_mounted("", ADMIN_TRADES, user_id=USER))
         assert res.status_code == 200
         assert res.json()["total"] == 0
     elif db._boom:
         pytest.skip("covered by the 503 case")
     else:
-        assert c.get(f"/api/admin/users/{USER}/trades").status_code == 200
+        assert c.get(_mounted("", ADMIN_TRADES, user_id=USER)).status_code == 200

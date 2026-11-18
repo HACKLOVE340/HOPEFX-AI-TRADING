@@ -118,9 +118,15 @@ def client(store: Store, monkeypatch) -> TestClient:
     return TestClient(app, raise_server_exceptions=False)
 
 
+#: The decorator path in `api/accounts.py`, whole, so this file is evidence for
+#: `POST /sub-accounts/{account_id}/transfer` and not merely for `_save_account` — the
+#: difference between "a test touches this code" and "a test exercises this endpoint".
+TRANSFER = "/sub-accounts/{account_id}/transfer"
+
+
 def _transfer(c: TestClient, amount: float, to: str = DST, frm: str = SRC):
     return c.post(
-        f"/api/accounts/sub-accounts/{frm}/transfer",
+        "/api/accounts" + TRANSFER.format(account_id=frm),
         json={"to_account_id": to, "amount": amount},
     )
 

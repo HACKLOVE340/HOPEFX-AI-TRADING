@@ -1,6 +1,6 @@
 {
   "generated_by": "scripts/requirements_traceability.py",
-  "head": "24e460c",
+  "head": "3e95337",
   "requirements": [
     {
       "assertions_in_citing_files": 14,
@@ -6208,7 +6208,7 @@
       ]
     },
     {
-      "assertions_in_citing_files": 56,
+      "assertions_in_citing_files": 122,
       "cited_via": "path",
       "key": "route:DELETE /orders/{order_id}",
       "kind": "route",
@@ -6268,7 +6268,7 @@
       ]
     },
     {
-      "assertions_in_citing_files": 86,
+      "assertions_in_citing_files": 152,
       "cited_via": "path",
       "key": "route:DELETE /{order_id}",
       "kind": "route",
@@ -6337,15 +6337,15 @@
       ]
     },
     {
-      "assertions_in_citing_files": 0,
-      "cited_via": "handler",
+      "assertions_in_citing_files": 66,
+      "cited_via": "path",
       "key": "route:GET /api/admin/users/{user_id}/trades",
       "kind": "route",
       "name": "GET /api/admin/users/{user_id}/trades",
       "priority": "P0",
-      "real_boundary": false,
+      "real_boundary": true,
       "source": "api/platform.py:440",
-      "status": "WEAK",
+      "status": "COVERED",
       "test_count": 1,
       "test_files": [
         "tests/integration/test_p0_read_routes_and_an_upload.py"
@@ -6456,15 +6456,15 @@
       ]
     },
     {
-      "assertions_in_citing_files": 0,
-      "cited_via": "handler",
+      "assertions_in_citing_files": 66,
+      "cited_via": "path",
       "key": "route:GET /explain/{trade_id}",
       "kind": "route",
       "name": "GET /explain/{trade_id}",
       "priority": "P0",
-      "real_boundary": false,
+      "real_boundary": true,
       "source": "api/transparency.py:90",
-      "status": "WEAK",
+      "status": "COVERED",
       "test_count": 1,
       "test_files": [
         "tests/integration/test_p0_read_routes_and_an_upload.py"
@@ -6613,7 +6613,7 @@
       ]
     },
     {
-      "assertions_in_citing_files": 56,
+      "assertions_in_citing_files": 122,
       "cited_via": "path",
       "key": "route:GET /orders/{order_id}",
       "kind": "route",
@@ -6633,15 +6633,15 @@
       ]
     },
     {
-      "assertions_in_citing_files": 0,
-      "cited_via": "handler",
+      "assertions_in_citing_files": 66,
+      "cited_via": "path",
       "key": "route:GET /orders/{order_id}/risk-decision",
       "kind": "route",
       "name": "GET /orders/{order_id}/risk-decision",
       "priority": "P0",
-      "real_boundary": false,
+      "real_boundary": true,
       "source": "api/trading.py:2494",
-      "status": "WEAK",
+      "status": "COVERED",
       "test_count": 1,
       "test_files": [
         "tests/integration/test_p0_read_routes_and_an_upload.py"
@@ -6827,7 +6827,7 @@
       ]
     },
     {
-      "assertions_in_citing_files": 86,
+      "assertions_in_citing_files": 152,
       "cited_via": "path",
       "key": "route:GET /{order_id}",
       "kind": "route",
@@ -6977,7 +6977,7 @@
       ]
     },
     {
-      "assertions_in_citing_files": 56,
+      "assertions_in_citing_files": 122,
       "cited_via": "path",
       "key": "route:PATCH /orders/{order_id}",
       "kind": "route",
@@ -7052,15 +7052,15 @@
       ]
     },
     {
-      "assertions_in_citing_files": 0,
-      "cited_via": "handler",
+      "assertions_in_citing_files": 22,
+      "cited_via": "path",
       "key": "route:POST /affiliate/{affiliate_id}/withdraw",
       "kind": "route",
       "name": "POST /affiliate/{affiliate_id}/withdraw",
       "priority": "P0",
       "real_boundary": false,
       "source": "api/monetization.py:1526",
-      "status": "WEAK",
+      "status": "COVERED",
       "test_count": 2,
       "test_files": [
         "tests/integration/test_affiliate_payout_truthfulness.py",
@@ -7252,17 +7252,18 @@
       ]
     },
     {
-      "assertions_in_citing_files": 0,
-      "cited_via": "handler",
+      "assertions_in_citing_files": 30,
+      "cited_via": "path",
       "key": "route:POST /deposit",
       "kind": "route",
       "name": "POST /deposit",
       "priority": "P0",
-      "real_boundary": false,
+      "real_boundary": true,
       "source": "api/payments.py:677",
-      "status": "WEAK",
-      "test_count": 4,
+      "status": "COVERED",
+      "test_count": 5,
       "test_files": [
+        "tests/integration/test_declared_route_paths_for_money_and_halt.py",
         "tests/unit/test_a_deposit_is_attributable_to_a_user.py",
         "tests/unit/test_billing_payments_idempotency.py",
         "tests/unit/test_money_rounds_to_cents_never_truncates.py",
@@ -7303,43 +7304,43 @@
       ]
     },
     {
-      "assertions_in_citing_files": 0,
-      "cited_via": "handler",
+      "assertions_in_citing_files": 30,
+      "cited_via": "path",
       "key": "route:POST /kill_switch/activate",
       "kind": "route",
       "name": "POST /kill_switch/activate",
       "priority": "P0",
-      "real_boundary": false,
+      "real_boundary": true,
       "source": "api/nuclear.py:316",
-      "status": "WEAK",
-      "test_count": 8,
+      "status": "COVERED",
+      "test_count": 9,
       "test_files": [
+        "tests/integration/test_declared_route_paths_for_money_and_halt.py",
         "tests/unit/test_action_dispatcher.py",
         "tests/unit/test_gatekeeper_deep.py",
         "tests/unit/test_kill_switch_single_instance.py",
         "tests/unit/test_news_blackout_windows.py",
-        "tests/unit/test_redteam_capability_suite.py",
-        "tests/unit/test_redteam_isolation_sandbox.py"
+        "tests/unit/test_redteam_capability_suite.py"
       ]
     },
     {
-      "assertions_in_citing_files": 0,
-      "cited_via": "handler",
+      "assertions_in_citing_files": 30,
+      "cited_via": "path",
       "key": "route:POST /kill_switch/deactivate",
       "kind": "route",
       "name": "POST /kill_switch/deactivate",
       "priority": "P0",
-      "real_boundary": false,
+      "real_boundary": true,
       "source": "api/nuclear.py:331",
-      "status": "WEAK",
-      "test_count": 6,
+      "status": "COVERED",
+      "test_count": 7,
       "test_files": [
+        "tests/integration/test_declared_route_paths_for_money_and_halt.py",
         "tests/unit/test_action_dispatcher.py",
         "tests/unit/test_gatekeeper_deep.py",
         "tests/unit/test_news_blackout_windows.py",
         "tests/unit/test_redteam_capability_suite.py",
-        "tests/unit/test_redteam_testing_quality_engineering.py",
-        "tests/unit/test_risk_manager_shim.py"
+        "tests/unit/test_redteam_testing_quality_engineering.py"
       ]
     },
     {
@@ -7504,15 +7505,15 @@
       ]
     },
     {
-      "assertions_in_citing_files": 0,
-      "cited_via": "handler",
+      "assertions_in_citing_files": 22,
+      "cited_via": "path",
       "key": "route:POST /sub-accounts/{account_id}/transfer",
       "kind": "route",
       "name": "POST /sub-accounts/{account_id}/transfer",
       "priority": "P0",
-      "real_boundary": false,
+      "real_boundary": true,
       "source": "api/accounts.py:571",
-      "status": "WEAK",
+      "status": "COVERED",
       "test_count": 1,
       "test_files": [
         "tests/integration/test_sub_account_transfer_durability.py"
@@ -7605,17 +7606,18 @@
       ]
     },
     {
-      "assertions_in_citing_files": 0,
-      "cited_via": "handler",
+      "assertions_in_citing_files": 30,
+      "cited_via": "path",
       "key": "route:POST /workspace/deposit",
       "kind": "route",
       "name": "POST /workspace/deposit",
       "priority": "P0",
-      "real_boundary": false,
+      "real_boundary": true,
       "source": "api/nucleus.py:502",
-      "status": "WEAK",
-      "test_count": 1,
+      "status": "COVERED",
+      "test_count": 2,
       "test_files": [
+        "tests/integration/test_declared_route_paths_for_money_and_halt.py",
         "tests/unit/test_ai_pipeline_integration.py"
       ]
     },
@@ -8082,15 +8084,15 @@
       ]
     },
     {
-      "assertions_in_citing_files": 0,
-      "cited_via": "handler",
+      "assertions_in_citing_files": 22,
+      "cited_via": "path",
       "key": "route:DELETE /sub-accounts/{account_id}",
       "kind": "route",
       "name": "DELETE /sub-accounts/{account_id}",
       "priority": "P1",
-      "real_boundary": false,
+      "real_boundary": true,
       "source": "api/accounts.py:542",
-      "status": "WEAK",
+      "status": "COVERED",
       "test_count": 1,
       "test_files": [
         "tests/integration/test_sub_account_transfer_durability.py"
@@ -8170,7 +8172,7 @@
       "test_files": []
     },
     {
-      "assertions_in_citing_files": 60,
+      "assertions_in_citing_files": 126,
       "cited_via": "path",
       "key": "route:DELETE /users/{user_id}",
       "kind": "route",
@@ -8290,7 +8292,7 @@
       ]
     },
     {
-      "assertions_in_citing_files": 38821,
+      "assertions_in_citing_files": 38851,
       "cited_via": "path",
       "key": "route:GET /",
       "kind": "route",
@@ -8299,7 +8301,7 @@
       "real_boundary": true,
       "source": "api/admin.py:1088",
       "status": "COVERED",
-      "test_count": 1539,
+      "test_count": 1540,
       "test_files": [
         "tests/e2e/test_auth_billing_trading.py",
         "tests/e2e/test_dashboard_realtime.py",
@@ -9385,7 +9387,7 @@
       "real_boundary": false,
       "source": "api/gateway.py:197",
       "status": "COVERED",
-      "test_count": 792,
+      "test_count": 793,
       "test_files": [
         "tests/e2e/test_auth_billing_trading.py",
         "tests/e2e/test_dashboard_realtime.py",
@@ -15308,15 +15310,15 @@
       ]
     },
     {
-      "assertions_in_citing_files": 0,
-      "cited_via": "handler",
+      "assertions_in_citing_files": 22,
+      "cited_via": "path",
       "key": "route:GET /sub-accounts/{account_id}",
       "kind": "route",
       "name": "GET /sub-accounts/{account_id}",
       "priority": "P1",
-      "real_boundary": false,
+      "real_boundary": true,
       "source": "api/accounts.py:497",
-      "status": "WEAK",
+      "status": "COVERED",
       "test_count": 1,
       "test_files": [
         "tests/integration/test_sub_account_transfer_durability.py"
@@ -16175,7 +16177,7 @@
       ]
     },
     {
-      "assertions_in_citing_files": 60,
+      "assertions_in_citing_files": 126,
       "cited_via": "path",
       "key": "route:GET /users/{user_id}",
       "kind": "route",
@@ -16490,7 +16492,7 @@
       ]
     },
     {
-      "assertions_in_citing_files": 39,
+      "assertions_in_citing_files": 69,
       "cited_via": "path",
       "key": "route:GET /workspace",
       "kind": "route",
@@ -16499,8 +16501,9 @@
       "real_boundary": true,
       "source": "api/nucleus.py:450",
       "status": "COVERED",
-      "test_count": 2,
+      "test_count": 3,
       "test_files": [
+        "tests/integration/test_declared_route_paths_for_money_and_halt.py",
         "tests/unit/test_frontend_page_shell_ratchet.py",
         "tests/unit/test_symlink_integrity.py"
       ]
@@ -16725,15 +16728,15 @@
       ]
     },
     {
-      "assertions_in_citing_files": 0,
-      "cited_via": "handler",
+      "assertions_in_citing_files": 22,
+      "cited_via": "path",
       "key": "route:PATCH /affiliate/{affiliate_id}/payment-method",
       "kind": "route",
       "name": "PATCH /affiliate/{affiliate_id}/payment-method",
       "priority": "P1",
       "real_boundary": false,
       "source": "api/monetization.py:1584",
-      "status": "WEAK",
+      "status": "COVERED",
       "test_count": 1,
       "test_files": [
         "tests/integration/test_affiliate_payout_truthfulness.py"
@@ -17006,15 +17009,15 @@
       "test_files": []
     },
     {
-      "assertions_in_citing_files": 0,
-      "cited_via": "handler",
+      "assertions_in_citing_files": 22,
+      "cited_via": "path",
       "key": "route:PATCH /sub-accounts/{account_id}",
       "kind": "route",
       "name": "PATCH /sub-accounts/{account_id}",
       "priority": "P1",
-      "real_boundary": false,
+      "real_boundary": true,
       "source": "api/accounts.py:509",
-      "status": "WEAK",
+      "status": "COVERED",
       "test_count": 3,
       "test_files": [
         "tests/integration/test_sub_account_transfer_durability.py",
@@ -17051,7 +17054,7 @@
       ]
     },
     {
-      "assertions_in_citing_files": 60,
+      "assertions_in_citing_files": 126,
       "cited_via": "path",
       "key": "route:PATCH /users/{user_id}",
       "kind": "route",
@@ -17178,7 +17181,7 @@
       ]
     },
     {
-      "assertions_in_citing_files": 38821,
+      "assertions_in_citing_files": 38851,
       "cited_via": "path",
       "key": "route:POST /",
       "kind": "route",
@@ -17187,7 +17190,7 @@
       "real_boundary": true,
       "source": "api/alerts.py:152",
       "status": "COVERED",
-      "test_count": 1540,
+      "test_count": 1541,
       "test_files": [
         "tests/e2e/test_auth_billing_trading.py",
         "tests/e2e/test_dashboard_realtime.py",
@@ -17240,7 +17243,7 @@
       "test_files": []
     },
     {
-      "assertions_in_citing_files": 300,
+      "assertions_in_citing_files": 330,
       "cited_via": "path",
       "key": "route:POST /activate",
       "kind": "route",
@@ -17249,14 +17252,14 @@
       "real_boundary": true,
       "source": "api/dynamic_strategies.py:165",
       "status": "COVERED",
-      "test_count": 17,
+      "test_count": 18,
       "test_files": [
         "tests/integration/test_api_routing.py",
+        "tests/integration/test_declared_route_paths_for_money_and_halt.py",
         "tests/unit/test_auth_coverage_ext.py",
         "tests/unit/test_auth_free_tier_activation.py",
         "tests/unit/test_billing_webhook.py",
-        "tests/unit/test_core_full.py",
-        "tests/unit/test_core_strategy_orchestra.py"
+        "tests/unit/test_core_full.py"
       ]
     },
     {
@@ -18418,7 +18421,7 @@
       ]
     },
     {
-      "assertions_in_citing_files": 168,
+      "assertions_in_citing_files": 198,
       "cited_via": "path",
       "key": "route:POST /deactivate",
       "kind": "route",
@@ -18427,14 +18430,14 @@
       "real_boundary": true,
       "source": "api/dynamic_strategies.py:190",
       "status": "COVERED",
-      "test_count": 9,
+      "test_count": 10,
       "test_files": [
+        "tests/integration/test_declared_route_paths_for_money_and_halt.py",
         "tests/unit/test_action_dispatcher.py",
         "tests/unit/test_auth_coverage_ext.py",
         "tests/unit/test_core_full.py",
         "tests/unit/test_core_strategy_orchestra.py",
-        "tests/unit/test_kill_switch_clear_is_audited.py",
-        "tests/unit/test_kill_switch_redis_latch.py"
+        "tests/unit/test_kill_switch_clear_is_audited.py"
       ]
     },
     {
@@ -22090,7 +22093,7 @@
       "real_boundary": true,
       "source": "api/notifications.py:338",
       "status": "COVERED",
-      "test_count": 516,
+      "test_count": 517,
       "test_files": [
         "tests/e2e/test_auth_billing_trading.py",
         "tests/e2e/test_dashboard_realtime.py",
@@ -22980,14 +22983,14 @@
       "real_boundary": false,
       "source": "api/support.py:330",
       "status": "COVERED",
-      "test_count": 71,
+      "test_count": 72,
       "test_files": [
+        "tests/integration/test_declared_route_paths_for_money_and_halt.py",
         "tests/system/test_production_wiring.py",
         "tests/unit/test_adr_outcome_ledger.py",
         "tests/unit/test_agent_bus_and_task_graph.py",
         "tests/unit/test_agent_scaler_budget_recovery.py",
-        "tests/unit/test_agent_singleton_symbol_and_task_refs.py",
-        "tests/unit/test_ai_core_tasks.py"
+        "tests/unit/test_agent_singleton_symbol_and_task_refs.py"
       ]
     },
     {
@@ -23307,8 +23310,8 @@
       },
       "route": {
         "ABSENT": 277,
-        "COVERED": 572,
-        "WEAK": 224
+        "COVERED": 585,
+        "WEAK": 211
       }
     },
     "covered_without_real_boundary": [
@@ -23710,6 +23713,8 @@
       "route:GET /wgc",
       "route:GET /{alert_id}",
       "route:GET /{ticket_id}",
+      "route:PATCH /affiliate/{affiliate_id}/payment-method",
+      "route:POST /affiliate/{affiliate_id}/withdraw",
       "route:POST /api/indicators",
       "route:POST /calculate",
       "route:POST /calculator/history",
@@ -23735,22 +23740,13 @@
     "p0_absent": [],
     "p0_weak": [
       "route:GET /account/equity-curve",
-      "route:GET /api/admin/users/{user_id}/trades",
-      "route:GET /explain/{trade_id}",
       "route:GET /marketplace/creators/{creator_id}/balance",
-      "route:GET /orders/{order_id}/risk-decision",
       "route:GET /{trader_id}/performance",
-      "route:POST /affiliate/{affiliate_id}/withdraw",
       "route:POST /api/admin/users/{user_id}/reset-password",
       "route:POST /api/v1/emergency/kill-switch",
-      "route:POST /deposit",
-      "route:POST /kill_switch/activate",
-      "route:POST /kill_switch/deactivate",
       "route:POST /positions/{position_id}/hedge",
       "route:POST /positions/{position_id}/partial-close",
-      "route:POST /rebalancer/returns",
-      "route:POST /sub-accounts/{account_id}/transfer",
-      "route:POST /workspace/deposit"
+      "route:POST /rebalancer/returns"
     ],
     "requirements": 1482
   }
