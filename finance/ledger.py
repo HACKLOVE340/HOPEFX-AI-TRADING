@@ -23,7 +23,7 @@ entries. The service enforces the financial invariants:
 
 from __future__ import annotations
 
-import hashlib
+import contextlib
 import logging
 import uuid
 from datetime import UTC, datetime
@@ -100,6 +100,7 @@ class LedgerService:
         currency: str = "USD",
         description: str | None = None,
         created_by: str | None = None,
+        session: Any = None,
     ) -> dict[str, Any]:
         """Create and post a balanced double-entry transaction.
 
@@ -120,6 +121,13 @@ class LedgerService:
             a duplicate.
         currency
             Currency code for all entries.
+        session
+            An OUTER session to JOIN. When given, this method adds the rows and
+            flushes but does NOT commit: the caller owns the transaction
+            boundary and can roll the post back together with whatever else it
+            wrote in the same transaction. That is what makes a fill record and
+            its ledger entries atomic rather than merely sequential. Default
+            None preserves the historical behaviour (open, commit, close).
 
         Returns
         -------
@@ -230,8 +238,17 @@ class LedgerService:
                 "(Invariant F: repeated processing must not create duplicates)"
             )
 
-        # Idempotency check (mandatory — Invariant F)
-        session = self._session()
+        # Idempotency check (mandatory — Invariant F).
+        #
+        # Uses the OUTER session when one is supplied, so the check sees rows the
+        # caller has already flushed in this transaction. With a private session
+        # it would miss them and post a duplicate on a retry inside the same
+        # transaction.
+        # Capture the CALLER's session before anything rebinds the local name.
+        _outer_session = session
+        _owns_idem_session = _outer_session is None
+        if _owns_idem_session:
+            session = self._session()
         try:
             from database.models import LedgerTransaction as LedgerTxnModel
 
@@ -244,7 +261,6 @@ class LedgerService:
                 .first()
             )
             if existing:
-                session.close()
                 return {
                     "transaction_id": existing.transaction_id,
                     "status": existing.status,
@@ -253,16 +269,28 @@ class LedgerService:
         except Exception as exc:
             logger.warning("LedgerService: idempotency check failed: %s", exc)
         finally:
-            try:
-                session.close()
-            except Exception:
-                pass
+            if _owns_idem_session:
+                # Closing a session the caller owns would end their transaction's
+                # visibility; only close the one opened here.
+                with contextlib.suppress(Exception):
+                    session.close()
 
         # Generate transaction ID
         transaction_id = str(uuid.uuid4())
 
-        # Persist transaction and entries atomically
-        session = self._session()
+        # Persist transaction and entries atomically.
+        #
+        # `session` was already bound above for the idempotency probe and then
+        # unconditionally REBOUND here, so the probe's session was leaked
+        # unclosed and — more importantly — an outer session could never be
+        # joined. Both are fixed: the outer session is used for the write, and
+        # the probe's own session is closed when it is not the outer one.
+        # Read from the captured parameter, not the local `session`, which the
+        # idempotency block above has since rebound and closed. Reading the local
+        # name made _owns_session False on the ordinary path, so nothing was ever
+        # committed and every post silently vanished.
+        _owns_session = _outer_session is None
+        session = self._session() if _owns_session else _outer_session
         try:
             from database.models import LedgerEntry as LedgerEntryModel
             from database.models import LedgerTransaction as LedgerTxnModel
@@ -329,7 +357,14 @@ class LedgerService:
                     exc,
                 )
 
-            session.commit()
+            if _owns_session:
+                session.commit()
+            else:
+                # The CALLER owns the boundary. Flushing here surfaces a
+                # constraint violation (an unmigrated column, a bad FK) while it
+                # is still rollback-able, instead of at the caller's commit where
+                # it is indistinguishable from an unrelated failure.
+                session.flush()
             return {
                 "transaction_id": transaction_id,
                 "status": "posted",
@@ -338,10 +373,12 @@ class LedgerService:
                 "entry_count": len(normalized),
             }
         except Exception as exc:
-            session.rollback()
+            if _owns_session:
+                session.rollback()
             raise LedgerTransactionError(f"Failed to post transaction: {exc}") from exc
         finally:
-            session.close()
+            if _owns_session:
+                session.close()
 
     def reverse_transaction(
         self,

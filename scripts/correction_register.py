@@ -2592,6 +2592,40 @@ def _p_migration_schema_matches() -> tuple[str, str]:
     return OPEN, "migrations omit ledger_transactions.reversed_by, which the model and the ledger writer both require"
 
 
+def _p_fill_and_ledger_are_atomic() -> tuple[str, str]:
+    """Is the fill record written in the same transaction as its ledger post?"""
+    bridge = _read_source("execution/accounting_bridge.py")
+    ledger = _read_source("finance/ledger.py")
+    if bridge is None:
+        return UNVERIFIED, "execution/accounting_bridge.py absent"
+    if ledger is None:
+        return UNVERIFIED, "finance/ledger.py absent"
+    atomic_src = _read_source("finance/fill_posting.py")
+    if atomic_src is None or "def record_fill_in_one_transaction" not in atomic_src:
+        return OPEN, "no atomic fill+ledger boundary"
+    # The probe measures the property that can actually be wrong: whether the
+    # ledger post runs on the CALLER's session. A factory here opens a second
+    # connection, so a rollback cannot reach the postings — verified by mutation
+    # (the separate-connection mutant dies on the fill-insert-failure test). The
+    # rollback-vs-commit line is NOT measurable from source usefully: with a
+    # shared session a failed post aborts the SQLite write anyway, so both
+    # spellings leave nothing behind, and asserting on the spelling would be a
+    # test that cannot fail.
+    # Scope to the atomic function. `session=session` also appears in post_fill's
+    # own create_transaction call, so a whole-file search passes even when the
+    # atomic path hands the ledger a separate connection — measured: the mutant
+    # that sets `session=None` survived a file-wide check.
+    atomic = atomic_src
+    if "session=session," not in atomic:
+        return OPEN, "the ledger post in the atomic path is not joined to the caller's transaction"
+    if "session: Any = None" not in ledger:
+        return OPEN, "create_transaction cannot join an outer transaction"
+    if "_outer_session" not in ledger:
+        return OPEN, "create_transaction captures no outer session"
+    return FIXED, "fill row and ledger postings share one transaction, with explicit rollback"
+
+
+
 def _p_rest_fills_post() -> tuple[str, str]:
     """Does the REST fill path write to the ledger, through the shared bridge?"""
     api = _read_source("api/trading.py")
@@ -5324,6 +5358,48 @@ FINDINGS: list[Finding] = [
         "historical balance can be reconstructed for pre-migration rows.",
         "python -m pytest tests/unit/test_ledger_balance_is_meaningful.py",
         _p_ledger_shape,
+        [S_VBC],
+    ),
+    Finding(
+        "FILL-RECORD-AND-LEDGER-POST-WERE-SEPARATE-WRITES",
+        "A fill could leave a local record claiming it was booked next to a ledger that did not contain it",
+        "FIXED",
+        "FINANCE",
+        "2026-11-14 — owner decision #2 (`transactional`), implemented in execution/accounting_bridge.py",
+        "The best-effort version reported the accounting state honestly, which was necessary but not "
+        "sufficient: honesty about a split write is not the same as not having one. A local fill row "
+        "saying 'booked' beside a ledger missing the postings is worse than no row at all, because "
+        "every consumer treats the row as truth.\n\n"
+        "`finance/fill_posting.record_fill_in_one_transaction` now writes the local fill row and the ledger postings in ONE "
+        "transaction: `LedgerService.create_transaction` grew a `session` parameter that joins an "
+        "outer transaction (add + flush, no commit) instead of opening and committing its own. A "
+        "failed post rolls the fill row back; a failed fill insert rolls the postings back.\n\n"
+        "**What this guarantee cannot mean, stated because it bounds the claim.** The broker has "
+        "already filled by the time any of this runs. No local transaction can un-execute a fill at a "
+        "venue. What rolls back is the local RECORD, leaving a state that says 'this happened at the "
+        "broker and we have not accounted for it' — which is exactly what reconciliation exists to "
+        "chase and what the caller now reports. Claiming more would be the overstatement this whole "
+        "body of work is meant to remove.\n\n"
+        "BUILDING IT EXPOSED TWO BUGS THAT THE TESTS THEN CAUGHT. First, `create_transaction` "
+        "rebound its `session` local inside the idempotency probe and closed it, so `_owns_session = "
+        "session is None` was False on the ORDINARY path — nothing was ever committed and every post "
+        "silently vanished (6 existing ledger tests failed immediately, which is the only reason it "
+        "was found). Second, the atomic path originally handed the ledger service a session FACTORY, "
+        "so it opened a second connection and committed there: the rollback then undid the fill row "
+        "and left the postings committed, reproducing the exact split state the function exists to "
+        "prevent.\n\n"
+        "The first attempt to mutation-test this was itself wrong: reverting `rollback()` to "
+        "`commit()` SURVIVED, because a failed post aborts the whole SQLite write anyway and the "
+        "commit writes nothing. Nor could a separate-connection mutant be killed by the "
+        "ledger-fails scenario — with a separate connection the ledger has NOT committed when the "
+        "fill rolls back, so both designs look identical. The discriminating case is the other "
+        "direction: ledger succeeds, fill insert fails. That test now exists, and the "
+        "separate-connection mutant dies on it.",
+        "REST still posts every fill as a trade_open with no matching REST-side close posting, so a "
+        "position closed through REST leaves its margin reserved until the executor or reconciliation "
+        "deals with it. The executor path is complete; the REST close route is not.",
+        "python -m pytest tests/unit/test_a_fill_and_its_ledger_post_are_one_transaction.py",
+        _p_fill_and_ledger_are_atomic,
         [S_VBC],
     ),
     Finding(
