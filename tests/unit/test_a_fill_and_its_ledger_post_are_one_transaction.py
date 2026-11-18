@@ -44,13 +44,14 @@ def factory(tmp_path):
         cwd=REPO,
         env=dict(os.environ, DATABASE_URL=url),
         capture_output=True,
+        check=False,
         text=True,
     )
     assert result.returncode == 0, result.stderr[-800:]
     engine = create_engine(url)
 
     @event.listens_for(engine, "connect")
-    def _fk(dbapi_conn, _rec):  # noqa: ANN001
+    def _fk(dbapi_conn, _rec):
         dbapi_conn.execute("PRAGMA foreign_keys=ON")
 
     return engine, sessionmaker(bind=engine)
@@ -273,16 +274,24 @@ def test_both_paths_still_shallow_the_shared_spec():
     )
 
 
-def test_the_execution_facade_only_reexports():
-    """A second copy of the postings is how the routes diverge again."""
+def test_there_is_exactly_one_definition_of_the_postings():
+    """A second copy is how the routes diverge again.
+
+    There used to be an `execution/accounting_bridge` facade re-exporting these.
+    Once both routes moved to the atomic writer nothing imported it, and
+    `gate_e_dead_files` was right to fail it — a module kept "for compatibility"
+    with no importers is a place for a second definition to grow.
+    """
     import inspect
 
-    from execution import accounting_bridge
+    from finance import posting_spec
 
-    src = inspect.getsource(accounting_bridge)
-    assert "from finance.posting_spec import" in src
-    assert "create_transaction" not in src, "the facade grew its own write path"
-    assert "def post_fill(" not in src, "the facade reimplemented post_fill"
+    src = inspect.getsource(posting_spec)
+    assert "def post_fill(" in src
+    repo = __import__("pathlib").Path(__file__).resolve().parents[2]
+    assert not (repo / "execution" / "accounting_bridge.py").exists(), (
+        "a second posting module has reappeared"
+    )
 
 
 def test_the_layering_gate_permits_every_edge_used():

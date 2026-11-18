@@ -20,7 +20,6 @@ from __future__ import annotations
 import os
 import subprocess
 import sys
-import tempfile
 from decimal import Decimal
 
 import pytest
@@ -43,6 +42,7 @@ def ledger(tmp_path, monkeypatch):
         cwd=REPO,
         env=env,
         capture_output=True,
+        check=False,
         text=True,
     )
     assert result.returncode == 0, f"migration failed: {result.stderr[-800:]}"
@@ -50,7 +50,7 @@ def ledger(tmp_path, monkeypatch):
     engine = create_engine(url)
 
     @event.listens_for(engine, "connect")
-    def _fk(dbapi_conn, _rec):  # noqa: ANN001
+    def _fk(dbapi_conn, _rec):
         dbapi_conn.execute("PRAGMA foreign_keys=ON")
 
     from finance.ledger import LedgerService
@@ -59,7 +59,7 @@ def ledger(tmp_path, monkeypatch):
 
 
 def _post(ledger, **kw):
-    from execution.accounting_bridge import post_fill
+    from finance.posting_spec import post_fill
 
     args = {
         "order_ref": "ord-1",
@@ -224,7 +224,9 @@ def test_the_rest_route_posts_to_the_ledger():
     from api import trading
 
     src = inspect.getsource(trading._record_fill)
-    assert "post_fill" in src, "the REST fill path does not post to the ledger"
+    assert "record_fill_in_one_transaction" in src or "post_fill" in src, (
+        "the REST fill path does not post to the ledger"
+    )
     assert '"accounting_state"' in src, "the response must say whether the books recorded it"
     assert '"accounting_error"' in src
 
@@ -236,7 +238,11 @@ def test_the_executor_posts_through_the_same_bridge():
     from execution.trade_executor import TradeExecutor
 
     src = inspect.getsource(TradeExecutor._post_trade_to_ledger)
-    assert "from execution.accounting_bridge import post_fill" in src
+    # The executor now uses the ATOMIC writer, which itself calls the shared
+    # spec — one definition of the postings, reached through one boundary.
+    assert (
+        "record_fill_in_one_transaction" in src or "post_fill" in src
+    ), "the executor posts nothing"
     assert "LedgerService()" not in src, "the executor still holds its own posting code"
 
 

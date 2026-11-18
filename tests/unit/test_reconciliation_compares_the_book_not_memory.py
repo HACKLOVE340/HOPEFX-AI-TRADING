@@ -178,7 +178,10 @@ def test_the_fallback_is_announced_not_silent():
     assert 'ledger_source = "risk_manager_memory"' in src
     assert "WEAKER than a" in src
     assert 'result["internal_figures_source"] = ledger_source' in src
-    assert "it was NOT checked" in src, "a matched verdict from the fallback must be flagged"
+    # Stronger than a warning: a match computed from memory does not carry the
+    # same status word as a ledger-backed match.
+    assert "matched_unverified_source" in src, "a memory-backed match is not distinguished"
+    assert "not a\n                        \"ledger-backed match\"" in src or "ledger-backed match" in src
 
 
 def test_the_result_can_report_a_discrepancy_the_memory_path_could_not_see():
@@ -210,3 +213,55 @@ def test_a_broken_ledger_makes_the_loop_fall_back_without_crashing():
     # The fallback must not be reachable via a bare pass.
     assert "ledger_source = \"risk_manager_memory\"" in src
     assert asyncio.iscoroutinefunction(reconciliation.run_forever)
+
+
+# ── missing measurements are UNMEASURED, not zero ────────────────────────────
+
+def test_an_absent_measurement_is_not_converted_to_zero():
+    """A broker that omits its balance has told us nothing, not "flat"."""
+    from finance.reconciliation import ReconciliationService
+
+    with pytest.raises(ValueError):
+        ReconciliationService._to_decimal(None)
+
+
+def test_an_unparseable_measurement_is_not_converted_to_zero():
+    from finance.reconciliation import ReconciliationService
+
+    with pytest.raises(ValueError):
+        ReconciliationService._to_decimal("not-a-number")
+
+
+def test_a_boolean_is_not_an_amount_of_money():
+    from finance.reconciliation import ReconciliationService
+
+    with pytest.raises(ValueError):
+        ReconciliationService._to_decimal(True)
+
+
+def test_a_non_finite_measurement_is_refused():
+    from finance.reconciliation import ReconciliationService
+
+    with pytest.raises(ValueError):
+        ReconciliationService._to_decimal(float("nan"))
+    with pytest.raises(ValueError):
+        ReconciliationService._to_decimal(float("inf"))
+
+
+def test_a_genuine_zero_is_still_accepted():
+    """The check is on the TYPE, not the value — a flat account must work."""
+    from finance.reconciliation import ReconciliationService
+
+    assert ReconciliationService._to_decimal(0) == Decimal("0")
+    assert ReconciliationService._to_decimal(0.0) == Decimal("0")
+
+
+def test_the_loop_does_not_default_missing_broker_figures_to_zero():
+    import inspect
+
+    from finance import reconciliation
+
+    src = inspect.getsource(reconciliation.run_forever)
+    assert 'getattr(account_info, "balance", 0.0)' not in src
+    assert 'getattr(account_info, "equity", 0.0)' not in src
+    assert "UNMEASURED, not zero" in src

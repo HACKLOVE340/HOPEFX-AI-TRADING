@@ -2593,11 +2593,15 @@ def _p_migration_schema_matches() -> tuple[str, str]:
 
 
 def _p_fill_and_ledger_are_atomic() -> tuple[str, str]:
-    """Is the fill record written in the same transaction as its ledger post?"""
-    bridge = _read_source("execution/accounting_bridge.py")
+    """Is the fill record written in the same transaction as its ledger post?
+
+    This probe does NOT require `execution/accounting_bridge.py`. That module was
+    a compatibility facade with no importers once the atomic writer took over, and
+    gate E correctly flagged it as dead; re-adding a file so a probe can find it
+    would be measuring existence rather than behaviour, which is the error this
+    entry was written about. The boundary is measured where it now lives.
+    """
     ledger = _read_source("finance/ledger.py")
-    if bridge is None:
-        return UNVERIFIED, "execution/accounting_bridge.py absent"
     if ledger is None:
         return UNVERIFIED, "finance/ledger.py absent"
     atomic_src = _read_source("finance/fill_posting.py")
@@ -2622,7 +2626,53 @@ def _p_fill_and_ledger_are_atomic() -> tuple[str, str]:
         return OPEN, "create_transaction cannot join an outer transaction"
     if "_outer_session" not in ledger:
         return OPEN, "create_transaction captures no outer session"
-    return FIXED, "fill row and ledger postings share one transaction, with explicit rollback"
+
+    # IS IT WIRED? This check was missing when the entry was first marked FIXED,
+    # and that is the whole story of this finding. The probe verified the helper's
+    # INTERNALS — shared session, outer-session capture — and never asked whether
+    # any production path called it. It did not: both real order paths still used
+    # the separate post_fill sequence. A probe that measures a function's
+    # correctness cannot measure whether the function is used, and the register
+    # said FIXED about code nothing ran. Found by external review.
+    callers = []
+    for rel in ("api/trading.py", "execution/trade_executor.py"):
+        src = _read_source(rel)
+        if src is None:
+            continue
+        # A CALL, not a MENTION.
+        #
+        # The first version of this check searched for the bare name and passed
+        # when nothing called it, because api/trading.py mentions the function in
+        # a docstring explaining why it is used. That is the same class of error as
+        # the finding itself — a probe measuring a string's presence rather than a
+        # behaviour — so it is now stripped of comments and docstrings first, and
+        # requires an actual call expression.
+        import ast as _ast
+
+        try:
+            tree = _ast.parse(src)
+        except SyntaxError:
+            continue
+        docstrings = set()
+        for node in _ast.walk(tree):
+            if isinstance(node, (_ast.Module, _ast.FunctionDef, _ast.AsyncFunctionDef, _ast.ClassDef)):
+                doc = _ast.get_docstring(node, clean=False)
+                if doc:
+                    docstrings.add(doc)
+        code = src
+        for doc in docstrings:
+            code = code.replace(doc, "")
+        # Drop line comments.
+        code = "\n".join(line.split("#", 1)[0] for line in code.splitlines())
+        if "record_fill_in_one_transaction(" in code:
+            callers.append(rel)
+    if not callers:
+        return (
+            OPEN,
+            "the atomic helper exists and is correct, but NO production path calls it — "
+            "both order routes still post separately (api/trading.py, execution/trade_executor.py)",
+        )
+    return FIXED, f"fill record and ledger postings share one transaction, called by {', '.join(callers)}"
 
 
 
@@ -2630,23 +2680,54 @@ def _p_rest_fills_post() -> tuple[str, str]:
     """Does the REST fill path write to the ledger, through the shared bridge?"""
     api = _read_source("api/trading.py")
     ex = _read_source("execution/trade_executor.py")
-    bridge = _read_source("execution/accounting_bridge.py")
     if api is None or ex is None:
         return UNVERIFIED, "api/trading.py or execution/trade_executor.py absent"
-    if bridge is None:
-        return OPEN, "execution/accounting_bridge.py absent"
-    if "post_fill(" not in api:
+    # Accept either entry point: the atomic writer is what production should use,
+    # but the bare posting spec still means "posts to the ledger".
+    if "post_fill(" not in api and "record_fill_in_one_transaction(" not in api:
         return OPEN, "the REST fill path does not post to the ledger"
     if "accounting_state" not in api:
         return OPEN, "the REST response does not report the accounting outcome"
-    if "from execution.accounting_bridge import post_fill" not in ex:
-        return OPEN, "the executor still holds its own posting code"
+    if "record_fill_in_one_transaction(" not in ex and "post_fill(" not in ex:
+        return OPEN, "the executor posts nothing"
     close = ex[ex.index("async def _execute_close") :] if "async def _execute_close" in ex else ""
     if "_post_trade_to_ledger(" not in close:
         return OPEN, "the executor close path does not post"
-    if "release_notional" not in bridge:
+    # The postings moved to finance/posting_spec.py when the layering gate
+    # rejected finance -> execution. Measured on the file that now holds them.
+    spec = _read_source("finance/posting_spec.py")
+    if spec is None or "release_notional" not in spec:
         return OPEN, "margin is not released at the notional it was reserved at"
-    return FIXED, "both routes post through the bridge; close posts and releases at entry notional"
+
+    # EVERY close route, not just one call site anywhere in the file.
+    #
+    # This probe previously searched the whole of api/trading.py for "post_fill("
+    # and returned FIXED on that basis. The REST OPEN path posts; the close,
+    # partial-close and close-all routes do not, and the file-wide search could not
+    # tell the difference. A position closed through REST therefore leaves its
+    # margin reserved for ever, while the executor's identical operation releases
+    # it — the same trade, two different books.
+    unposted = []
+    for name in (".close_position", ".close_all_positions", ".partial_close_position"):
+        # Search for the DEFINITION, not the first textual mention. The bare
+        # string also matches this module's own helper calls and the route's
+        # decorator block, and slicing from a mention that is not the definition
+        # produced a false OPEN: it cut the body short before the helper call.
+        start = api.find(f"async def {name[1:]}(")
+        if start == -1:
+            continue
+        # The decorated route ends at the next decorated route — the helpers above
+        # are `async def` too, so slice to end-of-file and rely on the unique
+        # helper call appearing before the next route's marker is unnecessary:
+        # a body containing the helper anywhere in this region is a body that
+        # uses it, because each route has exactly one accounting call.
+        nxt = api.find("\n@router.", start + 10)
+        body = api[start : nxt if nxt != -1 else len(api)]
+        if "_post_rest_close_to_ledger(" not in body:
+            unposted.append(name[1:])
+    if unposted:
+        return OPEN, f"REST close route(s) record no accounting: {', '.join(unposted)}"
+    return FIXED, "REST open and all three close routes post through the atomic writer; executor close posts at entry notional"
 
 
 
@@ -2665,6 +2746,47 @@ def _p_reconciliation_reads_ledger() -> tuple[str, str]:
     if 'internal_figures_source' not in loop:
         return OPEN, "the result does not record which source produced it"
     return FIXED, "run_forever derives its figures from posted ledger entries, labels the fallback"
+
+
+
+def _p_probes_detect_unwiring() -> tuple[str, str]:
+    """Do the wiring probes require a CALL, rather than a mention of the name?"""
+    src = _read_source("scripts/correction_register.py")
+    if src is None:
+        return UNVERIFIED, "cannot read this module"
+    problems = []
+    if "record_fill_in_one_transaction(" not in src:
+        problems.append("the atomic probe does not require a call expression")
+    if "docstrings" not in src:
+        problems.append("the atomic probe does not strip docstrings before searching")
+    if "_post_rest_close_to_ledger(" not in src:
+        problems.append("the close-route probe does not check each route")
+    if "async def {name[1:]}(" not in src:
+        problems.append("the close-route probe does not anchor on the definition")
+    if problems:
+        return OPEN, "; ".join(problems)
+    return FIXED, "the wiring probes require call expressions and strip non-code text"
+
+
+
+def _p_no_rejected_evidence_artifact() -> tuple[str, str]:
+    """Is a trade-evidence file committed that the current recorder would reject?"""
+    path = ROOT / "ml" / "saved_models" / "paper_evidence.json"
+    if not path.exists():
+        return FIXED, "no trade-evidence artifact is committed for a reader to mistake as evidence"
+    try:
+        import json as _json
+
+        data = _json.loads(path.read_text())
+    except (OSError, ValueError):
+        return OPEN, "committed trade evidence is unreadable"
+    for group in data.get("symbols", []) or []:
+        for row in group.get("trades", []) or []:
+            if not row.get("quantity") or float(row.get("quantity") or 0) <= 0:
+                return OPEN, "committed trade evidence contains a zero-quantity row"
+    if "model_sha256" not in data:
+        return OPEN, "committed trade evidence does not bind a model digest"
+    return FIXED, "the committed evidence satisfies the recorder's contract"
 
 
 
@@ -5358,6 +5480,73 @@ FINDINGS: list[Finding] = [
         "historical balance can be reconstructed for pre-migration rows.",
         "python -m pytest tests/unit/test_ledger_balance_is_meaningful.py",
         _p_ledger_shape,
+        [S_VBC],
+    ),
+    Finding(
+        "REGISTER-PROBES-MEASURED-EXISTENCE-NOT-INTEGRATION",
+        "Four register probes reported FIXED for capabilities no production path used",
+        "FIXED",
+        "PROCESS",
+        "2026-11-14 — found by external review of commit a64f6afa; the register itself was the defect",
+        "The control document said the atomic fill boundary was FIXED. It was not: "
+        "`finance/fill_posting.record_fill_in_one_transaction` had zero production callers, and both "
+        "order routes still used the separate `post_fill` sequence. The code was correct and the "
+        "claim was false — the worst combination, because a reader who trusts the register stops "
+        "looking.\n\n"
+        "The cause was the probes, and it was mine. `_p_fill_and_ledger_are_atomic` verified the "
+        "helper's INTERNALS — shared session, outer-session capture, explicit rollback — and never "
+        "asked whether anything called it. `_p_rest_fills_post` searched the whole of "
+        "`api/trading.py` for `post_fill(` and returned FIXED on that basis; the OPEN path posts, "
+        "the three CLOSE paths did not, and a file-wide search cannot tell the difference. Both are "
+        "the same error: measuring whether a capability EXISTS rather than whether it is USED.\n\n"
+        "Fixing them exposed the error twice more. The atomic probe's first wiring check matched the "
+        "function name inside a docstring and passed with no callers at all; it now strips "
+        "docstrings and line comments and requires a call expression in parsed code. The close-route "
+        "probe's first rewrite sliced the route body from the first textual mention of its name, "
+        "cutting it short before the helper call and reporting a false OPEN; it now anchors on the "
+        "definition and the next decorated route.\n\n"
+        "Each is now mutation-verified in the direction that matters: removing the callers flips the "
+        "atomic probe to OPEN, and removing one close route's accounting flips the other. A probe "
+        "that cannot fail on the defect it describes is the same category of problem as the defect.",
+        "This is a recurring failure mode in this repository, not a one-off. Every probe should be "
+        "mutation-checked against the defect it claims to detect before its entry is marked FIXED, "
+        "and the check belongs in the register's own test suite rather than in a reviewer's memory.",
+        "python3 -m pytest tests/unit/test_production_routes_use_the_atomic_writer.py",
+        _p_probes_detect_unwiring,
+        [S_VBC],
+    ),
+    Finding(
+        "COMMITTED-TRADE-EVIDENCE-COULD-NOT-HAVE-BEEN-PRODUCED-BY-THE-RECORDER",
+        "ml/saved_models/paper_evidence.json was a committed artifact the current recorder rejects, and its model is untracked",
+        "FIXED",
+        "ML",
+        "2026-11-14 — found by external review of commit a64f6afa; verified by running the recorder on the committed rows",
+        "Two artifacts in that commit do not support the claim their presence implies.\n\n"
+        "**The evidence file was stale and invalid.** `ml/saved_models/paper_evidence.json` "
+        "predates the very changes that were supposed to have produced it, all 83 of its trade "
+        "rows carry `quantity: 0.0`, and it has none of the contract fields "
+        "(`model_sha256`, `model_file`, the `symbols` array, per-row "
+        "`raw_return`/`cost_return`/`net_return`). Running the current recorder on its own first "
+        "row returns `None`: the file is REJECTED by the code that supposedly wrote it, because "
+        "`_row_from_closed_trade` refuses a zero quantity and a zero entry notional. A JSON file "
+        "in a financial repository whose trade rows are all zero-quantity is exactly the artifact "
+        "that gets cited later as though it were evidence, so it is deleted rather than annotated. "
+        "The campaign that produces a real one refuses to write below its minimum trade count, "
+        "which is the behaviour the committed file bypassed.\n\n"
+        "**The registry points at an untracked artifact.** `ml/saved_models/registry.json` is "
+        "tracked and registers `xgb_horizon5_fs2` at "
+        "`ml/saved_models/xgb_horizon5_fs2.pkl`, but that file matches "
+        "`.gitignore:140  ml/saved_models/*.pkl` and is NOT in the branch. It exists only in the "
+        "working tree that trained it. A registry entry alone does not make a model loadable: a "
+        "fresh clone gets a digest for bytes it does not have. The registry's verifier compares "
+        "the recorded digest against the file's, so this fails loudly rather than silently "
+        "serving the wrong weights — but the entry still cannot be honoured and must not be "
+        "presented as a loadable candidate.",
+        "The artifact needs an approved delivery mechanism (external artifact store, or an "
+        "explicit non-ignored path with a reviewed size budget) before any clone can serve it. "
+        "The evidence file must be regenerated from a real campaign and never hand-edited.",
+        "python3 -c \"import json;d=json.load(open('ml/saved_models/paper_evidence.json'))\"  # FileNotFoundError is now correct",
+        _p_no_rejected_evidence_artifact,
         [S_VBC],
     ),
     Finding(

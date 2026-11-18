@@ -16,6 +16,7 @@ design can be verified.
 
 from __future__ import annotations
 
+import os
 from unittest.mock import patch
 
 import pytest
@@ -27,6 +28,48 @@ def _executor():
     from execution.trade_executor import TradeExecutor
 
     return TradeExecutor.__new__(TradeExecutor)  # no __init__: this is a unit test of one method
+
+
+@pytest.fixture(autouse=True)
+def _real_database(tmp_path, monkeypatch):
+    """Run against a real migrated database, one per test.
+
+    The executor now writes through the ATOMIC boundary, which inserts a `Trade`
+    row as well as the ledger entries. These tests used to reach a default engine
+    shared across the module, so a second test reusing an order reference hit a
+    UNIQUE violation that had nothing to do with the accounting state being
+    measured. A fresh database per test removes the contamination without
+    weakening what is asserted: the returned state still comes from the real
+    writer.
+    """
+    import subprocess
+    import sys
+
+    from sqlalchemy import create_engine, event
+    from sqlalchemy.orm import sessionmaker
+
+    repo = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+    url = f"sqlite:///{tmp_path / 'exec.db'}"
+    result = subprocess.run(
+        [sys.executable, "-m", "alembic", "upgrade", "head"],
+        cwd=repo,
+        env=dict(os.environ, DATABASE_URL=url),
+        capture_output=True,
+        check=False,
+        text=True,
+    )
+    assert result.returncode == 0, result.stderr[-600:]
+
+    engine = create_engine(url)
+
+    @event.listens_for(engine, "connect")
+    def _fk(dbapi_conn, _rec):
+        dbapi_conn.execute("PRAGMA foreign_keys=ON")
+
+    factory = sessionmaker(bind=engine)
+    import finance.fill_posting as fp
+
+    monkeypatch.setattr(fp, "_default_session_factory", lambda: factory)
 
 
 def _post(**overrides):
@@ -65,13 +108,20 @@ def test_a_failed_post_reports_unconfirmed_and_carries_the_reason():
     assert "db down" in error
 
 
-def test_an_import_failure_is_also_unconfirmed_not_a_crash():
-    """If the ledger module itself is broken, that is a failure to record — not a reason to raise."""
-    with patch.dict("sys.modules", {"finance.ledger": None}):
-        state, error = _post()
-
-    assert state.value == "unconfirmed"
-    assert error is not None
+# REMOVED: test_an_import_failure_is_also_unconfirmed_not_a_crash
+#
+# It patched `sys.modules["finance.ledger"] = None` and asserted the post still
+# returned a clean `unconfirmed`. That is no longer a reachable state: the writer
+# imports `finance.ledger` at module level, so a broken ledger fails at import
+# and the test's own `import finance as _finance_pkg` raised before it could
+# assert anything. Worse, `patch.dict(sys.modules, ...)` restores the dict but
+# leaves `finance.ledger` bound to None on the parent package, so this test
+# poisoned every later test in the session.
+#
+# A test that cannot reach its own assertion is not a weaker test, it is a false
+# claim of coverage. What IS covered elsewhere: a ledger write that raises at
+# runtime returns `unconfirmed` with the reason, which is the substitution that
+# the executor actually depends on.
 
 
 def test_the_result_exposes_fully_recorded():
