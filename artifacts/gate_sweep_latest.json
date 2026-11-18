@@ -1,6 +1,6 @@
 {
-  "generated_at": "2026-11-18T15:27:06.863380+00:00",
-  "git_head": "2271b30bed77938ddebced67986c0c62cb23215f",
+  "generated_at": "2026-11-18T16:03:11.863082+00:00",
+  "git_head": "624e38720b224507ff4411193f077e8b8e27f5bf",
   "gates_digest": "42a1cffe8529295a7e2e351ffb79e078495d4f578d314470bc7e80e219524a28",
   "total": 20,
   "passed": 17,
@@ -52,7 +52,7 @@
       "gate": "gate_chroma_embedded_only",
       "status": "passed",
       "exit_code": 0,
-      "output_tail": "gate_chroma_embedded_only: PASS \u2014 embedded client only (3618 files scanned)"
+      "output_tail": "gate_chroma_embedded_only: PASS \u2014 embedded client only (3621 files scanned)"
     },
     {
       "gate": "gate_d_model_accuracy",
@@ -124,7 +124,7 @@
       "gate": "gate_m_ml_edge",
       "status": "passed",
       "exit_code": 0,
-      "output_tail": "out the artifact that serves. Promotion is Gate D's decision, and no model currently passes it.\n2026-11-18 15:26:31,680 INFO GoldSentimentScorer: VADER loaded\n2026-11-18 15:26:31,687 INFO feedparser unavailable \u2014 using built-in XML RSS parser\n2026-11-18 15:26:31,863 INFO GeopoliticalRiskProvider initialized with layers: ['conflicts', 'hotspots', 'sanctions', 'weather', 'outages', 'natural']\n2026-11-18 15:26:32,000 INFO Loading /home/user/HOPEFX-AI-TRADING/data/frozen/XAUUSD_40Y_frozen.csv (dataset audit passed)\n2026-11-18 15:26:53,172 INFO Advanced features: 5773 bars \u00d7 100 features (filtered from 6571, horizon=5)\n2026-11-18 15:26:57,268 INFO \n================================================================\n2026-11-18 15:26:57,268 INFO A/B \u2014 ML vs RULE BASELINE  (OOS bars: 756, horizon: 5)\n2026-11-18 15:26:57,269 INFO ================================================================\n2026-11-18 15:26:57,269 INFO   baseline   acc=0.586  sharpe=2.57  (n=756)\n2026-11-18 15:26:57,269 INFO   ml         acc=0.581  sharpe=2.97  (n=756)\n2026-11-18 15:26:57,269 INFO   ml_filter  acc=0.652  sharpe=5.58  (n=414, agree=55%)\n2026-11-18 15:26:57,269 INFO   ML lift    -0.5pp\n2026-11-18 15:26:57,269 INFO   VERDICT: ML UNDERPERFORMS the rule baseline (-0.5pp) \u2014 investigate before trusting Phase 2.\n2026-11-18 15:26:57,269 INFO ================================================================\n2026-11-18 15:26:57,269 INFO Report \u2192 /home/user/HOPEFX-AI-TRADING/ml/saved_models/ab_baseline_report.json"
+      "output_tail": "out the artifact that serves. Promotion is Gate D's decision, and no model currently passes it.\n2026-11-18 16:02:31,867 INFO GoldSentimentScorer: VADER loaded\n2026-11-18 16:02:31,874 INFO feedparser unavailable \u2014 using built-in XML RSS parser\n2026-11-18 16:02:32,105 INFO GeopoliticalRiskProvider initialized with layers: ['conflicts', 'hotspots', 'sanctions', 'weather', 'outages', 'natural']\n2026-11-18 16:02:32,416 INFO Loading /home/user/HOPEFX-AI-TRADING/data/frozen/XAUUSD_40Y_frozen.csv (dataset audit passed)\n2026-11-18 16:02:56,517 INFO Advanced features: 5773 bars \u00d7 100 features (filtered from 6571, horizon=5)\n2026-11-18 16:03:01,544 INFO \n================================================================\n2026-11-18 16:03:01,544 INFO A/B \u2014 ML vs RULE BASELINE  (OOS bars: 756, horizon: 5)\n2026-11-18 16:03:01,544 INFO ================================================================\n2026-11-18 16:03:01,544 INFO   baseline   acc=0.586  sharpe=2.57  (n=756)\n2026-11-18 16:03:01,544 INFO   ml         acc=0.581  sharpe=2.97  (n=756)\n2026-11-18 16:03:01,544 INFO   ml_filter  acc=0.652  sharpe=5.58  (n=414, agree=55%)\n2026-11-18 16:03:01,544 INFO   ML lift    -0.5pp\n2026-11-18 16:03:01,544 INFO   VERDICT: ML UNDERPERFORMS the rule baseline (-0.5pp) \u2014 investigate before trusting Phase 2.\n2026-11-18 16:03:01,544 INFO ================================================================\n2026-11-18 16:03:01,544 INFO Report \u2192 /home/user/HOPEFX-AI-TRADING/ml/saved_models/ab_baseline_report.json"
     },
     {
       "gate": "gate_package_ownership",
