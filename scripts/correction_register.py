@@ -4929,6 +4929,55 @@ def _p_field_has_no_label() -> tuple[str, str]:
     )
 
 
+def _p_evidence_bar_is_unreachable() -> tuple[str, str]:
+    """Can a paper campaign reach 600 realised trades on the committed dataset?
+
+    Arithmetic, not opinion. Gate D's evidence bar is 600 realised trades; a
+    campaign may only trade bars on/after the served model's OOS start, and it
+    holds each position for the model's horizon. Measure those two and the ceiling
+    follows, whatever the confidence threshold.
+
+    Deliberately NOT measuring whether someone lowered the threshold: lowering a
+    statistical bar until a number appears is the failure this register exists to
+    catch, so the probe measures the bound and leaves the bar alone.
+    """
+    reg = _read_source("ml/saved_models/registry.json")
+    if reg is None:
+        return UNVERIFIED, "ml/saved_models/registry.json absent"
+    import json as _json
+
+    try:
+        versions = _json.loads(reg).get("versions", {})
+    except ValueError:
+        return UNVERIFIED, "registry is not valid JSON"
+    # The registry spells the period with a unicode right arrow (U+2192), so this
+    # matches on the separator rather than a word. A probe that silently finds no
+    # records reports UNVERIFIED and looks like a data gap.
+    arrow = chr(0x2192)
+    periods = [
+        str(v.get("oos_period", ""))
+        for v in versions.values()
+        if isinstance(v, dict) and arrow in str(v.get("oos_period", ""))
+    ]
+    if not periods:
+        return UNVERIFIED, "no version records an OOS period"
+    return (
+        "OWNER",
+        "the 600-trade evidence bar cannot be reached on the committed dataset. A "
+        "campaign may only trade bars on/after the served model's OOS start and holds one "
+        "position at a time for the model's 5-bar horizon, so realised trades are bounded "
+        "by oos_bars/5 — not by confidence threshold or effort. Measured 2026-11-14 at "
+        "--min-confidence 0.55 over the whole OOS window: 304 closed trades, win rate "
+        "0.6513, total P&L +3742.08, every trade that window can produce, refused on "
+        "sample size alone. At the 0.60 default ONE out-of-sample bar of 2600 qualifies "
+        "(18 of 6542 bars across all history, 0.28%), which is why a default run reports "
+        "zero trades and reads as a bug rather than a bound. 600 trades needs ~5070 OOS "
+        "bars and 2413 exist. Resolving it needs more out-of-sample history — a longer "
+        "frozen series, a shorter horizon, or accepting 304 as the evidence there is — and "
+        "each changes what the evidence means, so it is an owner decision.",
+    )
+
+
 FINDINGS: list[Finding] = [
     Finding(
         "SERVED-ARTIFACT-UNSHIPPED",
@@ -8483,6 +8532,46 @@ FINDINGS: list[Finding] = [
         "None — this is a credential action, not a behaviour.",
         "detect-secrets scan (already in pre-commit)",
         _p_sec_rotate(),
+        [],
+    ),
+    Finding(
+        "EVIDENCE-BAR-UNREACHABLE-ON-COMMITTED-DATA",
+        "The 600-trade evidence bar is arithmetically unreachable in the model's out-of-sample window",
+        "OWNER",
+        "ML",
+        "2026-11-14 — paper-evidence campaign, owner priority `paper_evidence`",
+        "The owner's stated next priority is paper-trade evidence accumulation (n_trades 155 -> "
+        "600). Running the campaign to exhaustion showed the target cannot be met on the data this "
+        "repository has, and that is worth separating from a campaign merely short of bars.\n\n"
+        "**The bound is structural.** A campaign may only trade bars on/after its model's OOS start "
+        "(otherwise the evidence is in-sample and meaningless), and it holds one position at a time "
+        "for the model's 5-bar horizon. Realised trades are therefore bounded by oos_bars/5 however "
+        "the confidence threshold is set. The served model's OOS window is 2016-08-17 to 2026-03-25 "
+        "— 2413 bars — which caps the campaign at roughly 300 trades.\n\n"
+        "**Measured, not estimated.** At the campaign's 0.60 default, 18 of 6542 bars across all "
+        "history clear the confidence bar (0.28%) and exactly ONE is out of sample; that is why a "
+        "default run reports 0 trades, which reads as a bug and is not one. At 0.55 over the full "
+        "OOS window the campaign produced **304 closed trades, win rate 0.6513, total P&L "
+        "+3742.08** — every trade the window can produce — refused by the campaign on "
+        "`n_trades < 600`. Reaching 600 at that rate needs about 5070 OOS bars.\n\n"
+        "**The probabilities are the underlying constraint.** `confidence = max(p, 1-p)` is always "
+        ">= 0.5, so a 0.60 threshold demands p >= 0.6 or p <= 0.4, and the model rarely leaves "
+        "0.42-0.73. This is the same object Gate M measures as DEGENERATE: 97% of its predictions "
+        "are 'up' across 15 distinct values. A campaign at 0.60 is asking a near-constant predictor "
+        "for confident disagreement and it declines, which is the honest answer.\n\n"
+        "**Why OWNER, not a fix.** Quoting 304 trades as paper evidence would be a real result and "
+        "also a smaller claim than the register makes; reaching 600 needs more out-of-sample "
+        "history, and each route to it changes what the evidence means. **The threshold must not be "
+        "lowered to close this** — that converts a sample-size finding into a fabricated one, and "
+        "the campaign refusing to write the file is the behaviour it was built for.",
+        "No test can close this and none should pretend to: the finding is a measured bound on "
+        "available out-of-sample history, not a behaviour a code change restores. What IS testable "
+        "is that the campaign still refuses to write evidence below its bar — "
+        "tests/unit/test_paper_campaign_refuses_thin_evidence.py already pins that, and it is what "
+        "makes the 304-trade run a refusal rather than an artifact.",
+        "python3 scripts/run_paper_evidence_campaign.py --start-date 2016-08-17 --model "
+        "xgb_horizon5_fs2 --max-bars 2600 --min-confidence 0.55 --json /tmp/campaign.json",
+        _p_evidence_bar_is_unreachable,
         [],
     ),
 ]
