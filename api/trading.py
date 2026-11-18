@@ -4727,15 +4727,24 @@ def _load_gold_history_csv(timeframe: str, limit: int) -> list[dict]:
     import pandas as pd
 
     repo_root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-    # Prefer the clean 40Y file (daily, back to 2000, no corrupted bars).
-    # XAUUSD_50Y.csv is intentionally NOT used as the primary source: its
-    # pre-2000 bars are corrupted (isolated bad prints, e.g. $43 when gold was
-    # ~$270), which would feed bad data into charts. 40Y covers 2000→today
-    # cleanly, which is the supported chart range.
+    # THE FROZEN ARTIFACT FIRST, and the raw file only as a fallback.
+    #
+    # The comment here used to call 40Y "clean" and say so confidently. It is not:
+    # measured on the committed file, 441 bars have `high` below `max(open, close)`
+    # or `low` above `min(open, close)`, and 31 bars are dated Saturday or Sunday.
+    # training and the paper campaign read `data/frozen/XAUUSD_40Y_frozen.csv`,
+    # which has zero of both, so the chart and the backtester were drawing bars the
+    # model was never trained on — the same defect the freeze exists to remove,
+    # still present on the two paths that were not switched over.
+    #
+    # XAUUSD_50Y.csv remains excluded: its pre-2000 bars carry isolated bad prints
+    # (e.g. $43 when gold traded near $270) and 37% of its 2016+ bars are
+    # manufactured flat prints.
     path = next(
         (
             p
             for p in (
+                os.path.join(repo_root, "data", "frozen", "XAUUSD_40Y_frozen.csv"),
                 os.path.join(repo_root, "data", "XAUUSD_40Y.csv"),
                 os.path.join(repo_root, "data", "XAUUSD_5Y.csv"),
             )
