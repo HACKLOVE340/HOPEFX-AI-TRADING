@@ -2338,6 +2338,38 @@ def _function_source(text: str, name: str) -> str:
     return ""
 
 
+def _method_source(text: str, class_name: str, method: str) -> str:
+    """The source of one METHOD, scoped to its class.
+
+    `_function_source` walks the whole module and returns the first function with
+    the given name, which for a method name shared by a base class and its
+    subclass returns whichever is defined first. The F248 probe wanted
+    `SecretsManager.close` and silently got `SecretsProvider.close` — an empty
+    ABC stub — and reported OPEN against a correct fix. Scope by class when the
+    name is not unique.
+    """
+    import ast
+
+    try:
+        tree = ast.parse(text)
+    except SyntaxError:
+        return ""
+    for node in ast.walk(tree):
+        if not isinstance(node, ast.ClassDef) or node.name != class_name:
+            continue
+        for sub in node.body:
+            if isinstance(sub, (ast.FunctionDef, ast.AsyncFunctionDef)) and sub.name == method:
+                lines = text.splitlines()
+                start = sub.lineno - 1
+                end = getattr(sub, "end_lineno", None) or len(lines)
+                body = "\n".join(lines[start:end])
+                doc = ast.get_docstring(sub)
+                if doc:
+                    body = body.replace('"""' + doc + '"""', '""', 1)
+                return body
+    return ""
+
+
 def _blank_comments(text: str) -> str:
     """Strip `#` comments so a source probe reads code, not commentary."""
     return "\n".join(line.split("#", 1)[0] if "#" in line else line for line in text.splitlines())
@@ -2669,6 +2701,31 @@ def _p_f246() -> tuple[str, str]:
         f"committed report shows up-share {health.get('up_share')} with {health.get('distinct')} "
         "distinct values (was 0.974 and 18) while lift stays negative at -0.53pp",
     )
+
+def _p_f248() -> tuple[str, str]:
+    """close() must actually forget the secrets it was holding."""
+    src = _read("core/secrets_vault.py")
+    if not src:
+        return OPEN, "core/secrets_vault.py could not be read"
+    body = _method_source(src, "SecretsManager", "close")
+    if not body:
+        return OPEN, "SecretsManager.close could not be located"
+    if "cached.value" not in body:
+        return OPEN, "close() dereferences the cache without overwriting the cached plaintext"
+    if "self._cache.clear()" not in body:
+        return OPEN, "close() does not clear the cache"
+    if "self._provider = None" not in body:
+        return OPEN, "close() retains the provider reference after shutdown"
+    test = _read("tests/unit/test_the_secrets_vault_forgets_on_shutdown.py")
+    if "cached_obj" not in test:
+        return OPEN, "no test holds a reference across close(), so a leaked value would pass"
+    return _named(
+        FIXED,
+        "SecretsManager.close() overwrites each cached value, clears the cache and drops the "
+        "provider, so a shutdown manager holds no credentials; a test holds the CachedSecret "
+        "object across close() because clearing the dict alone leaves the plaintext reachable",
+    )
+
 
 def _p_f247() -> tuple[str, str]:
     """The live gate must validate the numbers, not the flags in front of them."""
@@ -10131,6 +10188,36 @@ FINDINGS: list[Finding] = [
         "python3 scripts/correction_register.py --id F247",
         _p_f247,
         [S_MONEY, S_INV, S_VBC],
+    ),
+
+    Finding(
+        "F248",
+        "Shutting down the secrets vault left every cached credential in memory",
+        "P1",
+        "Security",
+        "Found by sweeping `core/secrets_vault.py`, which had 0% statement coverage and is "
+        "where the platform's credentials come from. Its `close()` docstring says 'Shut down "
+        "the secrets manager'; measured 2026-11-14, it did not. After `close()` returned, a "
+        "manager that had read one secret still held its **plaintext in `_cache`**: 'cached "
+        "AFTER close: 1 -> [\'super-secret-value\']'. `get()` returned None afterwards, which is "
+        "what made the residue invisible rather than absent — the manager behaved as though "
+        "shut down while the credential stayed resident for the lifetime of the object, and in "
+        "a service that rebuilds the manager on config reload that is the lifetime of the "
+        "process. Shutdown that leaves plaintext in memory is the appearance of shutdown.",
+        "Done: `close()` overwrites each cached value with an empty string before dropping the "
+        "entry (so the string is not merely unreferenced), clears the cache, and drops the "
+        "provider reference. Verified: after close the cache is empty, `provider_name` is "
+        "'none', `get()` returns None, and `health()` reports zero cached.",
+        "Mutation-verified three ways. Reverting close() to the original fails the test. "
+        "Replacing the purge with `self._leaked = list(self._cache.values()); "
+        "self._cache.clear()` — clearing the dict while keeping the objects reachable, which is "
+        "the realistic form of this bug — SURVIVED the first version of the test, which only "
+        "inspected `manager._cache`. The test now holds the `CachedSecret` object across "
+        "`close()` and asserts its value was overwritten. Clearing the cache on every `get()` "
+        "is caught by a control asserting a repeated read is served from cache.",
+        "python3 scripts/correction_register.py --id F248",
+        _p_f248,
+        [S_DEAD, S_INV, S_VBC],
     ),
 ]
 

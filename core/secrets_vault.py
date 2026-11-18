@@ -729,6 +729,16 @@ class SecretsManager:
             await self._provider.close()
 
         self._initialized = False
+        # Purge cached plaintext. Measured 2026-11-14: `close()` left every
+        # cached secret readable in `_cache` after shutdown — a manager that
+        # reports itself shut down should not still be holding credentials, and
+        # `get()` returning None afterwards made the residue invisible rather
+        # than absent. Overwrite the value before dropping the entry so it is not
+        # merely unreferenced.
+        for cached in self._cache.values():
+            cached.value = ""
+        self._cache.clear()
+        self._provider = None
         logger.info("SecretsManager shut down")
 
     def health(self) -> dict[str, Any]:
