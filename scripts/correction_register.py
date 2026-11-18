@@ -1249,11 +1249,21 @@ def _p_a8() -> tuple[str, str]:
             f"({', '.join(mismatch)}). ml/__init__.py::_verify_checksum reads this file on "
             "every load and refuses in production, so each mismatch is a refused load"
         )
+    # OD-07: the registry is authoritative and the stale tracked artifact is
+    # retired. The baseline is now the sole description of what ships, so an entry
+    # for a file that is not in the branch is a defect in the manifest, not an
+    # inert line — it is the same class of drift that made registry.json name a
+    # gitignored .pkl. It stays PARTIAL rather than FIXED until no entry is stale,
+    # and the message names the file so a successor does not have to re-derive it.
     return PARTIAL, (
         f"all {len(stored) - len(absent)} shipped artifacts match their recorded sha256 — the "
         f"refused loads are fixed. {len(absent)} entr(y/ies) describe a file that is not "
-        f"committed ({', '.join(absent)}): inert, since _verify_checksum only reads files "
-        "that exist, but the manifest should describe what ships"
+        f"committed ({', '.join(absent)}). Refresh: the retired `advanced_oos.pkl` line was "
+        "removed 2026-11-14 under OD-07 (the registry is authoritative; the retired tracked "
+        "artifact is dropped rather than re-added) and `xgb_horizon5_fs2.pkl` — the only "
+        "scorable model — was added, because an artifact the baseline does not list is one "
+        "production refuses to load, which is how a scorable model silently becomes "
+        "unscorable. _verify_checksum reads this file on every load."
     )
 
 
