@@ -2670,6 +2670,37 @@ def _p_f246() -> tuple[str, str]:
         "distinct values (was 0.974 and 18) while lift stays negative at -0.53pp",
     )
 
+def _p_f247() -> tuple[str, str]:
+    """The live gate must validate the numbers, not the flags in front of them."""
+    src = _read("core/live_trading_gate.py")
+    if not src:
+        return OPEN, "core/live_trading_gate.py could not be read"
+    oos = _function_source(src, "_check_oos_accuracy")
+    clock = _function_source(src, "_check_paper_clock")
+    if not oos or not clock:
+        return OPEN, "the two checks could not be located"
+    for marker, why in (
+        ("_MIN_OOS_BARS", "the OOS check has no sample-size floor"),
+        ("if n_raw is None", "the OOS check does not distinguish a missing n from zero"),
+        ("0.0 <= acc <= 1.0", "the OOS check accepts an accuracy outside [0, 1]"),
+        ("0.0 <= pval <= 1.0", "the OOS check accepts a p-value outside [0, 1]"),
+    ):
+        if marker not in oos:
+            return OPEN, why
+    if "elapsed < _PAPER_DAYS" not in clock:
+        return OPEN, "the paper clock trusts `complete` without checking elapsed against the requirement"
+    if "math.isfinite(elapsed)" not in clock:
+        return OPEN, "a non-finite elapsed time is not refused"
+    test = _read("tests/unit/test_the_live_gate_checks_the_numbers_not_the_flags.py")
+    if "test_an_unsupportable_sample_size_blocks" not in test:
+        return OPEN, "the sample-size floor is not pinned by a test"
+    return _named(
+        FIXED,
+        "oos_n is compared to a floor and must be present, accuracy and p-value must lie in "
+        "[0, 1], and the 30-day clock is enforced against elapsed_days rather than its own "
+        "complete flag",
+    )
+
 def _p_f242() -> tuple[str, str]:
     """The lock must not advertise an install it cannot perform on a supported Python.
 
@@ -10056,6 +10087,50 @@ FINDINGS: list[Finding] = [
         "python3 scripts/correction_register.py --id F246",
         _p_f246,
         [S_TDD, S_VBC],
+    ),
+
+    Finding(
+        "F247",
+        "The gate before real capital accepted an empty sample and a zero-day paper run",
+        "P0",
+        "Financial integrity",
+        "Found by sweeping the least-exercised safety-critical module: "
+        "`core/live_trading_gate.py` had 20.6% statement coverage, and it is the single "
+        "authoritative check before any live order. Its docstring promises it 'defaults to "
+        "BLOCKED (fail-safe)'. It does fail closed when a component is MISSING. It did not fail "
+        "closed when a component answered with numbers that cannot be true, which is the harder "
+        "case: the file exists, the read succeeds, and the values are not measurements. "
+        "`_check_oos_accuracy` given `{oos_accuracy: 0.65, oos_p_value: 0.01, oos_n: 0}` returned "
+        "**'gate passed'**. So did `oos_n: -100`, a file with `oos_n` omitted entirely, "
+        "`oos_accuracy: 1.5`, and `oos_p_value: -3.0`. The sample size was read and never "
+        "compared to anything, so zero observations satisfied a statistical claim and an "
+        "accuracy above 1.0 was accepted as a reading. `_check_paper_clock` had the same shape: "
+        "it read `complete` and reported the 30-day requirement met without comparing "
+        "`elapsed_days` to 30. A clock claiming `complete: true` passed with elapsed 0.0, with "
+        "3.0, and with **-5.0** — the one requirement the external review says no amount of "
+        "replay can satisfy was decorative, and a negative elapsed time counted as a completed "
+        "run.",
+        "Done: the OOS check requires `oos_n` to be PRESENT (a missing key is an unmeasured "
+        "sample, not zero), enforces a minimum of 30 observations, and refuses an accuracy or "
+        "p-value outside [0, 1]. The paper clock enforces the 30-day requirement against the "
+        "elapsed time it actually reports, and refuses a non-finite elapsed. Both keep the "
+        "module's contract — measure and return a refusal, never raise. Verified end to end: the "
+        "real gate now blocks on 7 of its 10 checks, with the paper clock reading 0.0/30 days.",
+        "Every previously-passing impossible input now blocks and every genuine measurement "
+        "still passes, in both directions: a control asserts `oos_n=679, acc=0.65, p=0.01` still "
+        "PASSES and that elapsed 30.0 still PASSES, so the new checks cannot be satisfied by "
+        "blocking everything. Mutation-verified six ways: removing the sample floor, the "
+        "missing-n check, the accuracy range, the p-value range, the elapsed check, and the "
+        "non-finite check each fail their test. The four aggregate tests this file had "
+        "broken were also fixed rather than left red: `_all_pass_gate` named seven of ten "
+        "checks, so 'all pass' had stopped meaning all pass, and one test asserted `len == 9` "
+        "with a comment saying the count was the point. Both are now derived from the class, "
+        "so adding a check cannot rot them; deliberately dropping `venue_evidence` from "
+        "`check()` now fails with \"these checks did not run: ['venue_evidence']\" instead of a "
+        "bare count mismatch.",
+        "python3 scripts/correction_register.py --id F247",
+        _p_f247,
+        [S_MONEY, S_INV, S_VBC],
     ),
 ]
 

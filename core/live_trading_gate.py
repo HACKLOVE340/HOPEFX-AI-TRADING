@@ -48,6 +48,7 @@ from __future__ import annotations
 
 import functools
 import json
+import math
 import logging
 import os
 from collections.abc import Callable
@@ -85,6 +86,12 @@ _OOS_MIN_ACC = float(os.getenv("LIVE_GATE_OOS_MIN_ACC", "0.60"))
 _OOS_MAX_PVAL = float(os.getenv("LIVE_GATE_OOS_MAX_PVAL", "0.05"))
 _MIN_TRADES = int(os.getenv("LIVE_GATE_MIN_TRADES", "600"))
 _PAPER_DAYS = int(os.getenv("LIVE_GATE_PAPER_DAYS", "30"))
+#: Minimum OOS observations before an accuracy/p-value pair means anything.
+#: Chosen as the point below which a binomial p-value cannot reach 0.05 at
+#: all: with fewer than ~30 observations even a perfect record is not
+#: significant at that level. Configurable, because a venue with a genuine
+#: reason may differ — but the default must not admit an empty sample.
+_MIN_OOS_BARS = int(os.getenv("LIVE_GATE_MIN_OOS_BARS", "30"))
 
 
 def validate_trading_mode_config() -> tuple[bool, list[str]]:
@@ -211,8 +218,23 @@ class LiveTradingGate:
             if status.get("unmeasured"):
                 reason = status.get("refusal_reason", "qualification state is unavailable")
                 return False, f"Paper clock unavailable: {reason}"
-            elapsed = status.get("elapsed_days", 0.0)
+            elapsed = float(status.get("elapsed_days", 0.0))
             complete = status.get("complete", False)
+            # `complete` is a FLAG from the clock, and a flag can be wrong. The
+            # 30-day requirement is a number in this file, so it is enforced
+            # here against the number the clock actually reports. Measured
+            # 2026-11-14: a clock returning complete=True passed this check with
+            # elapsed_days of 0.0, of 3.0, and of -5.0 — the requirement was
+            # decorative, and a negative elapsed time was accepted as a
+            # completed run.
+            if not math.isfinite(elapsed):
+                return False, f"Paper clock reports a non-finite elapsed time ({elapsed})"
+            if complete and elapsed < _PAPER_DAYS:
+                return False, (
+                    f"Paper clock claims complete but reports {elapsed:.1f} days elapsed, "
+                    f"below the {_PAPER_DAYS}-day requirement. The flag and the measurement "
+                    "disagree, so neither is trusted."
+                )
             if not complete:
                 remaining = status.get("remaining_days", _PAPER_DAYS)
                 # Fire Sentry alert
@@ -251,7 +273,40 @@ class LiveTradingGate:
                 oos = meta.get("oos", meta)
                 acc = float(oos.get("oos_accuracy", oos.get("accuracy", 0.0)))
                 pval = float(oos.get("oos_p_value", oos.get("p_value_binomial", 1.0)))
-                n_oos = int(oos.get("oos_n", oos.get("oos_size", 0)))
+                n_raw = oos.get("oos_n", oos.get("oos_size"))
+                # A MISSING n is not zero observations to be waved through; it is
+                # an unmeasured sample size. `int(None or 0)` produced 0 and 0 was
+                # never compared to anything, so a metadata file with no `oos_n`
+                # at all passed this gate on an accuracy and a p-value that no
+                # sample backed.
+                n_oos = 0 if n_raw is None else int(n_raw)
+
+                # Measured 2026-11-14: every one of the following passed this gate
+                # before these checks existed — n=0, n omitted, n=-100,
+                # accuracy=1.5 and p=-3.0. This is the single authoritative check
+                # before real capital, and it was accepting claims that cannot be
+                # true of any measurement.
+                if n_raw is None:
+                    return False, (
+                        f"OOS metadata records no sample size (oos_n/oos_size absent) in {path.name}. "
+                        "An accuracy and a p-value with no n behind them are not a measurement."
+                    )
+                if n_oos < _MIN_OOS_BARS:
+                    return False, (
+                        f"OOS sample size {n_oos} < required {_MIN_OOS_BARS} (in {path.name}). "
+                        "An accuracy computed on fewer observations than this cannot support a "
+                        "statistical claim, whatever its value."
+                    )
+                if not (0.0 <= acc <= 1.0):
+                    return False, (
+                        f"OOS accuracy {acc} is outside [0, 1], so it is not an accuracy "
+                        f"(in {path.name})."
+                    )
+                if not (0.0 <= pval <= 1.0):
+                    return False, (
+                        f"OOS p-value {pval} is outside [0, 1], so it is not a p-value "
+                        f"(in {path.name})."
+                    )
 
                 if acc < _OOS_MIN_ACC:
                     return False, (
