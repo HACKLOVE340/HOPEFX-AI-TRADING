@@ -5229,7 +5229,7 @@ FINDINGS: list[Finding] = [
     Finding(
         "LEDGER-POSTING-IS-BEST-EFFORT",
         "A confirmed fill is reported successful even when the authoritative ledger write fails",
-        "OWNER",
+        "FIXED",
         "FINANCE",
         "2026-11-14 — verified at `execution/trade_executor.py:775`",
         "`_post_trade_to_ledger` catches every exception, logs \"trade is executed but not recorded "
@@ -5242,13 +5242,26 @@ FINDINGS: list[Finding] = [
         "genuinely cannot be un-filled. But \"the trade happened\" and \"the books record it\" are "
         "different claims, and the result object currently conflates them. A reconciliation service "
         "cannot fix a gap it was never told about.\n\n"
-        "The repair is a design choice, not a patch: either the result carries an "
-        "`accounting_state` (posted/deferred/failed) that downstream must handle, or fills are "
-        "written to a durable outbox inside the same transaction boundary and replayed. Both "
-        "require the owner's accounting decision.",
-        "Owner decision on whether failed ledger writes block, defer with an outbox, or are "
-        "resolved by reconciliation.",
-        "sed -n '775,865p' execution/trade_executor.py",
+        "FIXED under owner decision. `ExecutionResult` now carries `accounting_state` "
+        "(POSTED / UNCONFIRMED / NOT_REQUIRED / UNKNOWN) and `accounting_error`, plus a "
+        "`fully_recorded` property so a caller does not have to combine two fields in the right "
+        "order. `_post_trade_to_ledger` returns `(state, error)` instead of swallowing. A fill the "
+        "ledger rejected reports `success=True` (the broker DID fill it) but "
+        "`fully_recorded=False`, and its message says NOT recorded in the authoritative ledger — "
+        "so a caller reading only the text cannot conclude the books are right.\n\n"
+        "The default is UNKNOWN, never POSTED: a result built without an attempt cannot be "
+        "mistaken for one that was posted. That distinction caught a real bug during the change — "
+        "binding the state only inside the filled/partial branch made every routine rejection "
+        "raise UnboundLocalError, converting a rejection into a crash. Found by the existing "
+        "executor suite, fixed, and pinned by a test that asserts the binding precedes the branch.\n\n"
+        "NOT the same-transaction design. The owner's chosen direction is that the fill record and "
+        "the ledger write share one boundary, so a ledger failure rolls the fill back and the order "
+        "reports `unconfirmed`. That requires the fill record to be written by this process, which "
+        "it currently is not — the broker holds it. Making the state visible is the prerequisite: "
+        "without it, no transaction design can be verified. Tracked as its own remaining item.",
+        "Same-transaction fill+ledger boundary still outstanding: it requires an owned local fill "
+        "record before the broker call, which is an OMS change rather than a ledger change.",
+        "python -m pytest tests/unit/test_a_fill_that_the_ledger_rejected_is_not_reported_as_booked.py",
         lambda: _p_ledger_best_effort(),
         [S_VBC],
     ),

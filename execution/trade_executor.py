@@ -91,9 +91,31 @@ class OrderStatus(Enum):
     UNCERTAIN = "uncertain"
 
 
+class AccountingState(str, Enum):
+    """Whether a confirmed fill is recorded in the authoritative ledger.
+
+    A fill and its accounting are two different facts, and a result object that
+    reports only one of them forces every caller to assume the other. The old
+    `success=True` meant "the broker filled it", which was silently taken to mean
+    "the books record it" — they are not the same claim, and the gap is exactly
+    where money goes missing.
+    """
+
+    POSTED = "posted"        # the ledger accepted it; the books and the broker agree
+    UNCONFIRMED = "unconfirmed"  # the broker filled it, the ledger did NOT accept it
+    NOT_REQUIRED = "not_required"  # nothing to account for (e.g. a rejected order)
+    UNKNOWN = "unknown"      # never attempted, or an older caller built this result
+
+
 @dataclass
 class ExecutionResult:
-    """Order execution result."""
+    """Order execution result.
+
+    `success` means the BROKER confirmed the fill. It deliberately does not mean
+    the ledger recorded it — that is `accounting_state`. A caller that needs both
+    must check both; the default `UNKNOWN` exists so a result built without an
+    attempt cannot be mistaken for one that was posted.
+    """
 
     success: bool
     order_id: str | None
@@ -104,6 +126,17 @@ class ExecutionResult:
     message: str
     latency_ms: float = 0.0
     timestamp: datetime = field(default_factory=lambda: datetime.now(UTC))
+    accounting_state: AccountingState = AccountingState.UNKNOWN
+    accounting_error: str | None = None
+
+    @property
+    def fully_recorded(self) -> bool:
+        """True only when the broker filled AND the ledger accepted it.
+
+        The single question most callers actually want. Exists as a property so
+        nobody has to reconstruct it from two fields in the right order.
+        """
+        return self.success and self.accounting_state is AccountingState.POSTED
 
 
 class TradeExecutor:
@@ -611,6 +644,14 @@ class TradeExecutor:
                 order_status = "uncertain"
                 logger.critical("Uncertain broker fill %s: no measured quantity or identifier", order_ref)
 
+        # Declared BEFORE the filled/partial branch, not inside it. A rejected or
+        # uncertain order leaves through this same return statement, and binding
+        # these only in the fill branch made that path raise UnboundLocalError —
+        # converting a routine rejection into a crash. Default is UNKNOWN, never
+        # POSTED: nothing has been posted until something posts it.
+        _acct_state: AccountingState = AccountingState.UNKNOWN
+        _acct_error: str | None = "no ledger post was attempted"
+
         if order_status in ("filled", "partial"):
             # The broker has ALREADY EXECUTED this order. A missing or zero
             # fill price is a reporting gap, not a reason to disown the
@@ -624,6 +665,7 @@ class TradeExecutor:
             # Record the position at a provisional price, flag it so nothing
             # downstream treats that price as confirmed, and alert.
             # See docs/HARDENING_BACKLOG.md S7-01.
+
             raw_fill_price = getattr(order, "average_fill_price", None)
             try:
                 measured_fill_price = float(raw_fill_price) if not isinstance(raw_fill_price, bool) else math.nan  # type: ignore[arg-type]
@@ -717,7 +759,7 @@ class TradeExecutor:
             # transaction with a deterministic idempotency key, so a
             # replayed fill cannot produce a duplicate entry.
             _account_id = getattr(self.broker, "account_id", None) or "default"
-            self._post_trade_to_ledger(
+            _acct_state, _acct_error = self._post_trade_to_ledger(
                 order_ref=order_ref,
                 account_id=str(_account_id),
                 symbol=symbol,
@@ -753,14 +795,24 @@ class TradeExecutor:
                     order_ref,
                 )
 
+        _broker_filled = order_status in ("filled", "partial")
         return ExecutionResult(
-            success=order_status in ("filled", "partial"),
+            success=_broker_filled,
             order_id=order_ref,
             filled_quantity=measured_quantity,
             average_price=reported_fill_price,
             commission=_commission,
             status=OrderStatus(order_status),
-            message=f"Order {order_status}",
+            # The message says which of the two facts held. A caller reading only
+            # `message` must not be able to conclude the books are right when they
+            # are not.
+            message=(
+                f"Order {order_status}"
+                if _acct_state is AccountingState.POSTED
+                else f"Order {order_status}; NOT recorded in the authoritative ledger"
+            ),
+            accounting_state=_acct_state,
+            accounting_error=_acct_error,
         )
 
 
@@ -776,7 +828,7 @@ class TradeExecutor:
         commission: float | None,
         realized_pnl: float | None = None,
         entry_type: str = "trade_open",
-    ) -> None:
+    ) -> tuple["AccountingState", str | None]:
         """Post a trade fill to the authoritative double-entry ledger.
 
         This is the financial-integrity bridge between execution and
@@ -785,11 +837,15 @@ class TradeExecutor:
         key derived from the order reference, so a replayed fill cannot
         produce a duplicate ledger entry.
 
-        Best-effort: a ledger failure is logged at ERROR but does not
-        fail the trade — the broker has already filled. The ledger is
-        the authoritative record; a gap here is a reconciliation issue
-        to be caught by the reconciliation service, not a reason to
-        disown a confirmed fill.
+        Returns the accounting outcome instead of swallowing it. The broker has
+        already filled, so the trade cannot be un-done and this method does not
+        pretend otherwise — but "the trade happened" and "the books record it" are
+        different claims, and the caller needs both. Previously every exception was
+        logged and discarded, so a fill whose ledger write failed returned
+        `success=True` identically to one that succeeded.
+
+        The return value is `(AccountingState, error_or_None)`. Failure is now
+        visible to the caller rather than only to the log.
         """
         try:
             from decimal import Decimal
@@ -869,13 +925,17 @@ class TradeExecutor:
                 "TradeExecutor: posted %s to ledger for %s (order=%s, notional=%s)",
                 entry_type, symbol, order_ref, notional,
             )
+            return AccountingState.POSTED, None
         except Exception as exc:
+            # Logged AND returned. A reconciliation service cannot chase a gap it
+            # was never told about, and a caller cannot report `unconfirmed` for a
+            # failure it was never handed.
             logger.error(
                 "TradeExecutor: ledger post failed for %s %s (order=%s): %s — "
-                "trade is executed but not recorded in the authoritative ledger. "
-                "Reconciliation will flag this gap.",
+                "trade is executed but NOT recorded in the authoritative ledger.",
                 entry_type, symbol, order_ref, exc,
             )
+            return AccountingState.UNCONFIRMED, f"{type(exc).__name__}: {exc}"
 
     def _record_position_event(
         self,
