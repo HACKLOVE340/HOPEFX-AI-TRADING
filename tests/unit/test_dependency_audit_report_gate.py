@@ -155,3 +155,203 @@ def test_duplicate_python_advisory_ids_keep_the_fix_and_do_not_inflate_counts():
     blocked, remaining = assess(report, "pypi", 1)
     assert blocked == ["pkg@1.0: same-advisory"]
     assert remaining == []
+
+
+# ---------------------------------------------------------------------------
+# The published-fix policy must only fire on a fix that is actually a fix.
+#
+# `npm audit` sets `fixAvailable` for any resolve that clears the advisory,
+# including one that clears it by moving a package BACKWARDS, and including
+# packages that inherit an advisory from one with no patched release at all.
+# Counting either as "a published fix exists, so this build is blocked" makes
+# the gate unsatisfiable. These tests pin the three shapes measured on
+# frontend/dashboard/mobile-app on 2026-11-14.
+# ---------------------------------------------------------------------------
+
+
+def _one(entry, metadata_high=1):
+    """A one-entry npm report, so `assess` accepts it as complete."""
+    report = npm_report()
+    report["vulnerabilities"]["example"] = entry
+    report["metadata"]["vulnerabilities"].update(total=metadata_high, high=metadata_high)
+    return report
+
+
+def test_a_downgrade_offered_as_a_fix_does_not_block():
+    """`vite` 8.3.5 with range `>=6.3.0-beta.0`; npm's fix is `vite 6.2.7`.
+
+    Two majors backwards is not a published fix, and a gate that calls it one
+    cannot be satisfied by any legitimate action.
+    """
+    entry = {
+        "name": "vite",
+        "severity": "high",
+        "range": ">=6.3.0-beta.0",
+        "via": [{"severity": "high", "title": "picomatch ReDoS"}],
+        "fixAvailable": {"name": "vite", "version": "6.2.7", "isSemVerMajor": True},
+    }
+    blocked, remaining = assess(_one(entry), "npm", 1)
+    assert blocked == []
+    assert remaining, "a downgraded finding must remain visible, not disappear"
+
+
+def test_a_target_below_the_installed_version_does_not_block():
+    """Rule 3, using the lock file: installed 4.1.12, npm offers 3.1.4."""
+    entry = {
+        "name": "vitest",
+        "severity": "high",
+        "range": ">=3.1.2",
+        "via": [{"severity": "high", "title": "advisory"}],
+        "fixAvailable": {"name": "vitest", "version": "3.1.4", "isSemVerMajor": True},
+    }
+    blocked, _ = assess(_one(entry), "npm", 1, {"vitest": "4.1.12"})
+    assert blocked == [], "3.1.4 applied to 4.1.12 is a downgrade"
+
+
+def test_a_genuine_upgrade_still_blocks():
+    """The control: an installed version below the target must still block.
+
+    Without this, every rule above could be satisfied by never blocking
+    anything.
+    """
+    entry = {
+        "name": "minimatch",
+        "severity": "high",
+        "range": ">=7.0.0, <11.0.1",
+        "via": [{"severity": "high", "title": "advisory"}],
+        "fixAvailable": {"name": "minimatch", "version": "11.0.1", "isSemVerMajor": True},
+    }
+    blocked, remaining = assess(_one(entry), "npm", 1, {"minimatch": "10.2.5"})
+    assert len(blocked) == 1, "an upgrade to a patched release must still block"
+    assert remaining == []
+
+
+def test_an_unbounded_vulnerable_range_is_not_a_published_fix():
+    """`picomatch` range `*` — GHSA-fc5q-39xc-vjpf has no patched release.
+
+    `fixAvailable` describes a tree npm can build, not a release that clears the
+    advisory. An advisory that covers every version has no fix by construction.
+    """
+    entry = {
+        "name": "picomatch",
+        "severity": "high",
+        "range": "*",
+        "via": [{"severity": "high", "title": "single-branch repeated extglobs"}],
+        "fixAvailable": {"name": "vite", "version": "6.2.7", "isSemVerMajor": True},
+    }
+    blocked, remaining = assess(_one(entry), "npm", 1)
+    assert blocked == []
+    assert remaining
+
+
+def test_an_inherited_unpatchable_advisory_does_not_block_the_child():
+    """`fdir` is high only via `picomatch`, whose own range is `*`.
+
+    `fixAvailable: true` there means "your ranges are not the constraint". No
+    action on fdir clears an advisory with no patched release, so demanding one
+    is a permanent, unactionable block.
+    """
+    report = npm_report()
+    report["vulnerabilities"] = {
+        "picomatch": {
+            "name": "picomatch",
+            "severity": "high",
+            "range": "*",
+            "via": [{"severity": "high", "title": "unpatchable"}],
+            "fixAvailable": {"name": "vite", "version": "6.2.7"},
+        },
+        "fdir": {
+            "name": "fdir",
+            "severity": "high",
+            "range": ">=5.2.1",
+            "via": ["picomatch"],
+            "fixAvailable": True,
+        },
+    }
+    report["metadata"]["vulnerabilities"].update(total=2, high=2)
+    blocked, remaining = assess(report, "npm", 1)
+    assert blocked == [], "a child cannot fix an advisory its parent cannot"
+    assert len(remaining) == 2
+
+
+def test_a_child_is_still_blocked_when_its_parent_is_fixable():
+    """The control for the rule above: inheritance is not a blanket excuse."""
+    report = npm_report()
+    report["vulnerabilities"] = {
+        "minimatch": {
+            "name": "minimatch",
+            "severity": "high",
+            "range": ">=7.0.0, <11.0.1",
+            "via": [{"severity": "high", "title": "advisory"}],
+            "fixAvailable": {"name": "minimatch", "version": "11.0.1"},
+        },
+        "child": {
+            "name": "child",
+            "severity": "high",
+            "range": ">=1.0.0",
+            "via": ["minimatch"],
+            "fixAvailable": True,
+        },
+    }
+    report["metadata"]["vulnerabilities"].update(total=2, high=2)
+    blocked, _ = assess(report, "npm", 1, {"minimatch": "10.2.5"})
+    assert len(blocked) == 2, "both the fixable parent and its child must block"
+
+
+def test_a_package_with_its_own_advisory_is_judged_on_that_advisory():
+    """Mixed `via` (own advisory + parent) must not inherit an excuse.
+
+    If a package carries any advisory of its own, the parent's unpatchability
+    says nothing about that one.
+    """
+    report = npm_report()
+    report["vulnerabilities"] = {
+        "picomatch": {
+            "name": "picomatch",
+            "severity": "high",
+            "range": "*",
+            "via": [{"severity": "high", "title": "unpatchable"}],
+            "fixAvailable": True,
+        },
+        "mixed": {
+            "name": "mixed",
+            "severity": "high",
+            "range": ">=1.0.0, <2.0.0",
+            "via": [{"severity": "high", "title": "its own advisory"}, "picomatch"],
+            "fixAvailable": {"name": "mixed", "version": "2.0.1"},
+        },
+    }
+    report["metadata"]["vulnerabilities"].update(total=2, high=2)
+    blocked, _ = assess(report, "npm", 1, {"mixed": "1.4.0"})
+    assert any("mixed" in label for label in blocked), (
+        "a package with its own advisory and a real upgrade available must block"
+    )
+
+
+def test_an_unreadable_lock_file_falls_back_to_report_only_rules():
+    """A missing lock must not crash, and must not silently unblock things."""
+    entry = {
+        "name": "minimatch",
+        "severity": "high",
+        "range": ">=7.0.0, <11.0.1",
+        "via": [{"severity": "high", "title": "advisory"}],
+        "fixAvailable": {"name": "minimatch", "version": "11.0.1"},
+    }
+    blocked, _ = assess(_one(entry), "npm", 1, None)
+    assert len(blocked) == 1, "without a lock the gate keeps its previous policy"
+
+
+def test_the_python_path_ignores_npm_remediation_logic():
+    """`pypi` findings have no `fixAvailable`; the new rules must not touch them."""
+    report = {
+        "dependencies": [
+            {
+                "name": "chromadb",
+                "version": "1.5.9",
+                "vulns": [{"id": "PYSEC-2026-311", "fix_versions": []}],
+            }
+        ]
+    }
+    blocked, remaining = assess(report, "pypi", 1, {"chromadb": "1.5.9"})
+    assert blocked == []
+    assert remaining == ["chromadb@1.5.9: PYSEC-2026-311"]

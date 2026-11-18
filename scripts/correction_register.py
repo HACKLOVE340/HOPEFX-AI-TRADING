@@ -2569,6 +2569,45 @@ def _p_f243() -> tuple[str, str]:
         "branch that cannot install a fix is marked as the compromise it is",
     )
 
+def _p_f244() -> tuple[str, str]:
+    """A remediation must be forward, or it is not a remediation.
+
+    `npm audit` reports `fixAvailable` for a resolve that clears an advisory by
+    downgrading, and for packages that inherit an advisory with no patched
+    release. Read literally, that made the CI gate demand fixes that do not
+    exist, for a `picomatch` advisory whose first_patched_version is empty.
+    """
+    gate = _read("scripts/ci/gate_dependency_audit_report.py")
+    if not gate:
+        return OPEN, "the dependency audit gate could not be read"
+    for marker, why in (
+        ("_no_published_fix", "the gate does not inspect what npm calls a fix"),
+        ("_depends_on_unpatchable", "the gate does not check inherited advisories"),
+        ("_remediation_is_forward", "the gate has no single forward-remediation decision"),
+    ):
+        if marker not in gate:
+            return OPEN, why
+    if "_remediation_is_forward(entry, entries, installed)" not in gate:
+        return OPEN, "the forward-remediation decision is not the one the policy uses"
+    workflow = _read(".github/workflows/security-scan.yml")
+    if "--lock package-lock.json" not in workflow:
+        return OPEN, "CI does not pass the lock file, so a downgrade cannot be told from an upgrade"
+    test = _read("tests/unit/test_dependency_audit_report_gate.py")
+    for case in (
+        "test_a_downgrade_offered_as_a_fix_does_not_block",
+        "test_an_unbounded_vulnerable_range_is_not_a_published_fix",
+        "test_an_inherited_unpatchable_advisory_does_not_block_the_child",
+        "test_a_genuine_upgrade_still_blocks",
+    ):
+        if case not in test:
+            return OPEN, f"{case} is missing, so the rule is unpinned in one direction"
+    return _named(
+        FIXED,
+        "the gate blocks only forward remediations, reads the lock file for installed versions, "
+        "and keeps an upgrade-still-blocks control so the rules cannot be satisfied by never "
+        "blocking",
+    )
+
 def _p_f242() -> tuple[str, str]:
     """The lock must not advertise an install it cannot perform on a supported Python.
 
@@ -9842,6 +9881,41 @@ FINDINGS: list[Finding] = [
         "to 2.10, and re-permitting 2.8.4 on the modern branch each fail.",
         "python3 scripts/correction_register.py --id F243",
         _p_f243,
+        [S_VBC, S_FIX],
+    ),
+
+    Finding(
+        "F244",
+        "The npm audit gate blocked builds for fixes that were actually downgrades",
+        "P1",
+        "Build and supply chain",
+        "Triage of the 144 Dependabot alerts GitHub reports on the default branch. The local "
+        "audit measured 26 advisories in frontend, 13 in dashboard and 73 in mobile-app (112, "
+        "none critical), and `gate_dependency_audit_report.py` reported 19, 11 and 61 of them "
+        "as BLOCKED — \"published fix available\". They were not. `npm audit` sets "
+        "`fixAvailable` for any resolve that clears the advisory, including one that clears it "
+        "by moving a package BACKWARDS: for `vite` 8.3.5 its answer is `vite` 6.2.7, and for "
+        "`vitest` 4.1.12 it is 3.1.4. Worse, the root advisory `picomatch` "
+        "(GHSA-fc5q-39xc-vjpf) has an EMPTY first_patched_version — nothing clears it — and "
+        "every glob tool above it inherits it with `fixAvailable: true`. So the gate demanded "
+        "that somebody apply a downgrade to a version that is still vulnerable. That is not a "
+        "check; it is an unsatisfiable red.",
+        "Done: a remediation counts only when it is FORWARD. Three provable rules — an "
+        "unbounded vulnerable range has no fix by construction; a target below a `>=` range's "
+        "floor only leaves the range by going under it; a target below the version the lock "
+        "file reports installed is a downgrade. Plus dependency inheritance: a package high "
+        "only through an unpatchable parent is unpatchable too. CI now passes "
+        "`--lock package-lock.json`, because the audit report carries no installed versions. "
+        "Measured effect: blocking entries fell 19 -> 1 (frontend), 11 -> 0 (dashboard), "
+        "61 -> 8 (mobile-app). The remaining blocks are genuine upgrades — "
+        "`@typescript-eslint/typescript-estree` depends on `minimatch` 10.2.5 where 11.0.1 "
+        "carries the fix.",
+        "Tests for each rule and, critically, two controls: a genuine upgrade must still "
+        "block, and a child of a FIXABLE parent must still block. Without the controls the "
+        "new rules could be satisfied by never blocking anything. Mutation-verified: disabling "
+        "each rule individually fails its test.",
+        "python3 scripts/correction_register.py --id F244",
+        _p_f244,
         [S_VBC, S_FIX],
     ),
 ]

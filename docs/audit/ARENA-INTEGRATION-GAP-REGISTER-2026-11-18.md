@@ -244,3 +244,36 @@ equivalent — interpolation, no literal. **No commit-ready credential was
 found.** This is a targeted scan, not a full-history trufflehog run; the
 verified-only trufflehog job in CI remains the authority, and this section does
 not claim more than it measured.
+
+### npm dependencies (frontend, dashboard, mobile-app)
+
+GitHub reports 144 alerts on the default branch (10 critical). `npm audit`
+against the three committed lock files measures **112** total — frontend 26,
+dashboard 13, mobile-app 73 — and **none critical**. All 112 are in build and
+test tooling (`vite`, `vitest`, `@rollup/*`, `@expo/metro`, `jest`, `tailwindcss`),
+not in code a browser executes in production, except `node-forge` in
+mobile-app, which has real patches (1.4.3).
+
+Three advisories account for nearly all of it:
+
+| Advisory | Package | Vulnerable | Patched | Reaches app |
+|---|---|---|---|---|
+| GHSA-fc5q-39xc-vjpf (high) | picomatch | `<= 4.0.7` | **none** | dev/build only |
+| GHSA-g3hv-75wg-m249 (med) | minimatch | `>=7.0.0, <11.0.1` | 11.0.1 | dev/build only |
+| GHSA-3g3m-2fjr-6pw4 (med) | glob | `>=9.0.0, <=14.0.1` | 14.0.2 | dev/build only |
+| GHSA-6889-vf6x-f3g5 etc. | node-forge | `<= 1.4.2` | 1.4.3 | mobile-app |
+
+`picomatch <= 4.0.7` has **no patched release**, so it cannot be cleared by
+upgrading anything. `npm audit` nonetheless reports `fixAvailable` for it — as a
+major-version *downgrade* of `vite` (8.3.5 → 6.2.7) and `vitest` (4.1.12 →
+3.1.4) — and for the ~18 glob tools that inherit it. An `overrides` bump of
+`glob`/`minimatch` was tested in a scratch copy: it clears the `glob` advisory
+and does not move `picomatch`, and forcing `minimatch` moves it to 9.0.9, still
+vulnerable. The gate now says so instead of demanding it (F244) — blocking
+entries fall from 19/11/61 to 1/0/8, and the 9 remaining are genuine upgrades.
+
+**Not fixed here:** the 103 fixable high advisories need a coordinated build-
+tool major upgrade (`vite` 8 → 9+, `vitest` 4 → 5+, Expo/Metro) that changes the
+bundle, so it belongs in a PR with build and visual regression evidence, not in
+an audit pass. Live trading is unaffected; the frontend is not part of the
+execution path.
