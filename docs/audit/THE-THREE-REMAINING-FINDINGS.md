@@ -1,0 +1,172 @@
+# The three remaining open findings: what each needs, and who can supply it
+
+*Written 2026-11-18. Every figure below was measured on this tree, not read from
+another document. This exists because "OPEN 3" had been sitting in a list next to
+ordinary defects, where it reads as neglect — and none of the three is neglect.*
+
+## The short version
+
+| finding | blocked on | can a commit close it? |
+|---|---|---|
+| `CI-GATES-NEVER-RAN` | a machine for jobs to run on, and an account state | **No** |
+| `GATES-UNOBSERVED` (gate D) | ≥600 executed trades | **No** — but it is *correct* |
+| `F240` | 30 days of wall clock + a live gold feed | **No** |
+
+None of these is "unfixed". Two are *decided and working as intended*, and one is
+*started and unmet by design*. Collapsing that into a green tick would be the
+failure, not the fix.
+
+---
+
+## 1. `CI-GATES-NEVER-RAN` — no runner is ever assigned
+
+**Measured this turn.** Run `44361290444` (`Tests`): 25 jobs, **0 steps executed,
+0 jobs with a `runner_name`**. Every workflow triggers correctly on this branch —
+a malformed workflow creates no run at all — so the failure is between queueing
+and "Set up job".
+
+GitHub's own annotation on the failing check run, read 2026-11-14:
+
+> *"The job was not started because recent account payments have failed or your
+> spending limit needs to be increased. Please check the 'Billing & plans'
+> section in your settings."*
+
+**Why no commit can close it.** The repository can only decide *what* should run
+and *where* it may run. It cannot supply the machine or the payment method.
+`docs/runbooks/ci-self-hosted-runner.md` is the pre-written path: it provisions a
+self-hosted runner with labels `self-hosted,linux,x64,hopefx`, and
+`scripts/ci/runner_preflight.py` checks a candidate box against the runbook's
+minimums first — because a 2 vCPU box accepts the job and then times out ninety
+minutes later looking like flaky tests.
+
+**What actually helps in the meantime, and is already done.** The gates are the
+repository's definition of done, so they were all executed locally:
+`python3 scripts/ci/gate_sweep.py` runs every gate and records the result in
+`artifacts/gate_sweep_latest.json`, and a probe refuses a STALE sweep by digesting
+the gate sources. That is 17 of 18 runnable gates passing, on the record, without
+a runner. It is a substitute for the *signal*, not for CI.
+
+**How you close it:** attach a payment method, or register the self-hosted runner.
+Then re-measure — `tests/unit/test_the_open_items_need_the_world_not_a_patch.py`
+will **fail** and tell you to close this finding. That is by design.
+
+---
+
+## 2. `GATES-UNOBSERVED` — gate D is red, and that is the correct answer
+
+This one is the most important to get right, because the obvious "fix" is to make
+it green and that would be a serious regression.
+
+**Gate D's own output, quoted:**
+
+```
+[1] active model 'xgb_horizon5_v3' has sharpe_gate_passed=False (sharpe=0.6822, n_trades=752)
+[2] active model 'xgb_horizon5_v3' Sharpe=0.6822 < required 1.0
+[3] trade evidence is a 'reconstructed_from_oos_probabilities', not a record of
+    realised trades. A derivation from the model's own evaluation cannot qualify it
+    for live trading, however well its arithmetic reconciles — reconciliation proves
+    the ledger is self-consistent, not that anything was executed.
+```
+
+**Cause [1] and [2] are already decided.** Owner decision **OD-06 (2026-11-14)**
+chose to keep the annualisation factor at 10 and keep the 1.0 threshold:
+
+| convention | Sharpe on this ledger | verdict |
+|---|---|---|
+| factor 10 (OD-06, current) | **0.6822** | fails 1.0 |
+| √252 | 1.0830 | passes |
+
+The convention alone flips the model from unpromotable to promotable **without
+the model changing**. OD-06 refused that on the grounds that moving the units and
+the threshold separately is how a gate is quietly loosened. That decision is
+locked by `tests/unit/test_the_annualisation_convention_cannot_change_silently.py`,
+which fails if the factor, the threshold, or their relationship moves, and which
+also asserts the two conventions still disagree here — if the model's edge ever
+grows enough that both agree, that test fails and says the document must be
+updated rather than keep citing OD-06.
+
+So **cause [1]/[2] is not a bug and must not be "fixed".** Gate D's Sharpe
+requirement is working exactly as the owner specified.
+
+**Cause [3] cannot be fixed by deriving harder.** It is really the same wall as
+F240, and the current evidence file shows how hard the wall is:
+
+```
+evidence_kind   : reconstructed_from_oos_probabilities
+return_source   : XAUUSD_40Y.csv          <- the historic CSV, not fills
+summary.n_trades: 752
+note            : RECONSTRUCTION, NOT A RECORD OF FILLS. No order was ever placed.
+```
+
+The gate's refusal is precise and correct: a derivation from the model's own
+evaluation cannot qualify it for live trading. Producing a *better* derivation
+would not help — the gate does not accept any derivation.
+
+**What would turn it green:** ≥600 rows in `trade_evidence.json` with
+`evidence_kind: realized_paper_trades`, written by the forward campaign, carrying
+this kind of edge. That is F240.
+
+---
+
+## 3. `F240` — the forward-paper campaign has observed nothing
+
+**Measured:** 0 trades, 0.000 days. The requirement is 600 trades **and** 30 days.
+
+**Why no commit can close it.** "Prospective" is not a property of the code, it is
+a property of the *elapsed time*. The runner is built so it cannot manufacture
+evidence — verified by test and by source:
+
+- it refuses a bar not newer than the last one it saw, a bar dated in the future,
+  and a bar predating the campaign start;
+- with no live feed it records **nothing** rather than borrowing the frozen CSV;
+- its day count comes from wall clock, not bar count, so 5,000 bars in two days
+  still reports two days.
+
+I could write a script that emits 600 rows. Every invariant above would still
+pass, and the result would be worthless, because the number would be a property
+of the script rather than of a market observed forward.
+
+**What you need to do, and it is one command.** Full runbook:
+`docs/runbooks/forward-paper-campaign.md`.
+
+```bash
+export GOLDAPI_IO_KEY='<your key>'      # or any of the five accepted providers
+
+# Prove the feed answers BEFORE starting.
+python3 scripts/run_forward_paper_campaign.py --once --dry-run
+
+# Start it. 30s day count, 600 trades, from wall clock.
+nohup python3 scripts/run_forward_paper_campaign.py \
+    --symbol XAUUSD --interval-seconds 900 \
+    >> var/log/forward-paper.log 2>&1 &
+```
+
+The blocker in this sandbox was measured, not assumed: egress here reaches only
+GitHub and PyPI, so the five feed providers are unreachable and the campaign
+correctly recorded zero. On a machine with egress and a key it will collect.
+
+**Expectation to set now:** at roughly one signal per day per symbol, 600 trades
+is on the order of 1.5–2 years, not 30 days. The 30-day condition is the shorter
+one. This is the honest cost of the evidence bar, and it is why the alternative
+was always going to be tempting.
+
+---
+
+## What is deliberately *not* done here
+
+- **The gates were not made green by weakening them.** No threshold lowered, no
+  derivation substituted, no gate silenced.
+- **OD-06 was not reversed.** It is an owner decision and gate D depends on it.
+- **No synthetic trade rows were generated.** The one thing that would "close"
+  F240 and gate D is also the one thing that would make both meaningless.
+
+## The one decision that is genuinely yours
+
+Not whether to close these — two of them can't be closed and one is already
+correct. It is whether to **start the campaign**, which requires a gold-feed key
+and a machine that stays up. Everything else is written and waiting for it.
+
+If you want a different evidence bar — fewer trades, or accepting reconstructed
+evidence — that is a legitimate owner call, but it should be made explicitly and
+recorded as a decision, the way OD-06 was, rather than arrived at by editing a
+number until a gate goes green.

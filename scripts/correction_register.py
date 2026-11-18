@@ -2702,6 +2702,41 @@ def _p_f246() -> tuple[str, str]:
         "distinct values (was 0.974 and 18) while lift stays negative at -0.53pp",
     )
 
+def _p_f259() -> tuple[str, str]:
+    """The blocked-findings document must stay true, and be tested against the tree."""
+    doc = _read("docs/audit/THE-THREE-REMAINING-FINDINGS.md")
+    if not doc:
+        return OPEN, "no document explains what the remaining blockers need"
+    for finding in ("CI-GATES-NEVER-RAN", "GATES-UNOBSERVED", "F240"):
+        if finding not in doc:
+            return OPEN, f"the document does not cover {finding}"
+    for claim in (
+        "gate D is red, and that is the correct answer",
+        "The gates were not made green by weakening them",
+        "OD-06 was not reversed",
+        "No synthetic trade rows were generated",
+    ):
+        if claim not in doc:
+            return OPEN, f"the document lost a safety claim: {claim!r}"
+    test = _read("tests/unit/test_the_blocked_findings_document_stays_true.py")
+    if not test:
+        return OPEN, "nothing asserts the document against the artifacts it quotes"
+    for needed in (
+        "test_gate_d_quotes_are_verbatim_from_its_own_output",
+        "test_the_od06_table_is_still_arithmetically_true",
+        "test_every_repo_path_the_document_points_at_exists",
+    ):
+        if needed not in test:
+            return OPEN, f"the document's claims are not all provisioned: missing {needed}"
+    return _named(
+        FIXED,
+        "docs/audit/THE-THREE-REMAINING-FINDINGS.md states what each of the three blockers "
+        "needs and who can supply it, and every figure it quotes — gate D's verbatim output, "
+        "the OD-06 arithmetic, the ledger's evidence kind, the sweep's 17/18 — is asserted "
+        "against the artifact it came from, so a stale claim fails a test instead of ageing",
+    )
+
+
 def _p_f258() -> tuple[str, str]:
     """The open items are tripwires, and the stale explanation is corrected."""
     test = _read("tests/unit/test_the_open_items_need_the_world_not_a_patch.py")
@@ -10843,6 +10878,43 @@ FINDINGS: list[Finding] = [
         "python3 scripts/correction_register.py --id F258",
         _p_f258,
         [S_VBC, S_TDD, S_DEAD],
+    ),
+
+    Finding(
+        "F259",
+        "The three remaining findings were a list, not an account of what blocks them",
+        "P2",
+        "Process",
+        "Asked to fix the remaining OPEN items for the third time, the honest answer had to be "
+        "measured rather than repeated. Each of the three is blocked outside the repository, and "
+        "two of them are not defects at all: `GATES-UNOBSERVED` reports gate D red because owner "
+        "decision **OD-06 (2026-11-14)** chose to keep the annualisation factor at 10 and the "
+        "1.0 threshold, which makes this model fail at 0.6822 where sqrt(252) would pass it at "
+        "1.0830 — the gate is working exactly as specified, and is locked by a test that fails "
+        "if the factor, the threshold or their relationship moves. `F240` is STARTED AND "
+        "DELIBERATELY UNMET: 0 trades over 0 days, because its day count comes from the wall "
+        "clock and it refuses to borrow the frozen CSV. `CI-GATES-NEVER-RAN` is an account "
+        "state: re-measured this turn, run 44361290444 has 25 jobs, 0 steps executed and 0 with "
+        "a runner_name. None of the three was written down with its blocker, its evidence and "
+        "the decision that would change it, which is why 'OPEN 3' read as neglect.",
+        "Done: `docs/audit/THE-THREE-REMAINING-FINDINGS.md` states, for each finding, exactly "
+        "what it is blocked on, whether a commit can close it, and who can. It records gate D's "
+        "output verbatim, the OD-06 table recomputed from the live ledger, the ledger's "
+        "`reconstructed_from_oos_probabilities` kind with its `XAUUSD_40Y.csv` return source, "
+        "and the one command that starts the campaign where a feed exists. A closing section "
+        "states what was deliberately NOT done — no threshold lowered, OD-06 not reversed, no "
+        "synthetic trade rows — because that is the distinction the document exists to protect.",
+        "The document is tested against the artifacts it quotes, so it cannot go stale the way "
+        "the register's gate-D paragraph did (F258): mutation-verified five ways — misquoting "
+        "gate D fails 1 test, claiming the gate is green fails 1, breaking a path the document "
+        "points at fails 1 and names the path, deleting the 'not done' safety section fails 1, "
+        "and flipping the ledger to `realized_paper_trades` fails with a message telling the "
+        "reader to re-measure F240. The path check extracts every backticked repo file from the "
+        "document rather than checking a hand-listed set, after mutation showed a hand-listed "
+        "set let a broken reference through.",
+        "python3 scripts/correction_register.py --id F259",
+        _p_f259,
+        [S_VBC, S_DOC, S_DEAD],
     ),
 ]
 
