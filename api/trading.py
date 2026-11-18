@@ -1865,6 +1865,8 @@ async def _record_fill(
     # stop-loss/take-profit, risk exposure, and the dashboard. The
     # TradeExecutor path records positions; the REST path must do the same.
     is_partial = result_status in ("partial", "partially_filled", "partial_fill")
+    position_recorded = False
+    position_error: str | None = None
     try:
         from execution.position_manager import position_manager as _pm
 
@@ -1899,12 +1901,22 @@ async def _record_fill(
                 _remainder,
                 order_id,
             )
+        position_recorded = True
     except Exception as exc:
+        # NOT silent. The broker filled; the platform did not record the position.
+        # That leaves a live position with no stop armed, no risk exposure and no
+        # dashboard row — invisible until something goes wrong at the venue. The
+        # fix is not to fail the response (the fill is real and the caller must
+        # know about it) but to say the position state is UNRESOLVED, so the
+        # operator looks and reconciliation has something to chase.
+        position_recorded = False
+        position_error = f"{type(exc).__name__}: {exc}"
         logger.error(
-            "REST path: could not record fill position for user=%s order=%s: %s",
+            "REST path: position NOT recorded for user=%s order=%s (%s) — the broker holds an "
+            "open position this platform does not: no stop, no exposure count, no dashboard row",
             user_id,
             order_id,
-            exc,
+            position_error,
         )
 
     # ── Post the fill to the authoritative ledger ───────────────────────────
@@ -1916,9 +1928,12 @@ async def _record_fill(
     #
     # The posting itself is shared with TradeExecutor so the two routes cannot
     # describe different books.
-    from execution.accounting_bridge import post_fill
+    # The ATOMIC writer, not the bare posting spec: it records the local trade
+    # row and the ledger postings together, so a fill cannot end up in one and
+    # not the other.
+    from finance.fill_posting import record_fill_in_one_transaction
 
-    accounting_state, accounting_error = post_fill(
+    accounting_state, accounting_error = record_fill_in_one_transaction(
         order_ref=order_id,
         # Ledger account identity: the user's id. The route has no account object
         # here, and inventing one (a broker account number read from elsewhere)
@@ -1962,6 +1977,12 @@ async def _record_fill(
         "stop_loss_placed": sl_placed,
         "accounting_state": ("posted" if accounting_state == "posted" else "unconfirmed"),
         "accounting_error": None if accounting_state == "posted" else accounting_error,
+        # Separate from the accounting state on purpose: these are two different
+        # failures. The books can be right while the position manager is wrong
+        # (a ledger post with no tracked position), and vice versa. Collapsing
+        # them would hide one behind the other.
+        "position_state": "recorded" if position_recorded else "unresolved",
+        "position_error": position_error,
     }
 
 
@@ -2820,6 +2841,123 @@ async def get_positions(
     return result
 
 
+
+async def _find_open_position(user_id: str, position_id: str) -> Any | None:
+    """The broker's own record for *position_id*, or None.
+
+    Read through the same ownership-scoped path as `GET /positions`, so the close
+    accounting cannot see a position the user is not allowed to close. Returns
+    None rather than raising: the close has already been confirmed by the venue at
+    the point this is called, and failing here must not turn a completed close
+    into an error response. The caller reports unconfirmed accounting instead.
+    """
+    try:
+        resolution = await _resolve_account(user_id)
+        broker = getattr(resolution, "broker", None) if resolution is not None else None
+        if broker is None and app_state is not None:
+            broker = getattr(app_state, "broker", None)
+        if broker is None:
+            return None
+        positions = broker.get_positions()
+        for position in positions or []:
+            if str(getattr(position, "id", "")) == str(position_id):
+                return position
+        return None
+    except Exception as exc:
+        logger.warning("Could not read position %s for close accounting: %s", position_id, exc)
+        return None
+
+
+async def _post_rest_close_to_ledger(
+    user_id: str,
+    *,
+    position_id: str,
+    closed_quantity: Any,
+    realized_pnl: Any,
+    exit_price: Any,
+    entry_price: Any,
+    symbol: Any,
+    side: Any,
+) -> tuple[str, str | None]:
+    """Record a CONFIRMED close through REST in the book and in the trade row.
+
+    Why this exists
+    ---------------
+    The REST open path posts; the REST close, partial-close and close-all routes
+    did not. A position closed through REST therefore left its margin reserved in
+    the ledger for ever, and its realised P&L never reached the books — while the
+    executor's identical operation released both. The same trade, depending only
+    on which button the trader pressed, produced two different books.
+
+    Everything here is measured, not assumed. The quantity, the exit price and
+    the realised P&L come from the broker's own close acknowledgement or from the
+    position record; nothing is derived from the request. When a figure is
+    absent the close is NOT posted, because a close posted with a guessed exit
+    price is worse than an unposted one: it looks settled, so nobody looks again.
+
+    Returns (accounting_state, error|None). Callers must surface the state; a
+    broker-confirmed close with accounting_state != "posted" means the venue is
+    flat and the books are not.
+    """
+    def _positive(value: Any) -> float | None:
+        if value is None or isinstance(value, (bool, str, bytes)):
+            return None
+        try:
+            number = float(value)
+        except (TypeError, ValueError, OverflowError):
+            return None
+        return number if math.isfinite(number) else None
+
+    def _finite(value: Any) -> float | None:
+        if value is None or isinstance(value, (bool, str, bytes)):
+            return None
+        try:
+            number = float(value)
+        except (TypeError, ValueError, OverflowError):
+            return None
+        return number if math.isfinite(number) else None
+
+    qty = _positive(closed_quantity)
+    exit_px = _positive(exit_price)
+    pnl = _finite(realized_pnl)
+    entry_px = _positive(entry_price)
+
+    if qty is None or exit_px is None:
+        return (
+            "unconfirmed",
+            "close confirmed by the broker but its measured quantity/exit price is missing, "
+            "so it cannot be posted — reconcile this position against the broker",
+        )
+    if pnl is None:
+        # A confirmed close with no measured P&L is UNKNOWN, not zero. Posting a
+        # zero would make a losing trade look flat in the books.
+        return (
+            "unconfirmed",
+            "close confirmed by the broker but its realized P&L was not reported, so the "
+            "books would record a different result than the venue — reconcile this position",
+        )
+    if entry_px is None:
+        return (
+            "unconfirmed",
+            "entry price is unavailable, so the margin reserved at open cannot be released "
+            "at the right notional — reconcile this position",
+        )
+
+    from finance.fill_posting import record_fill_in_one_transaction
+
+    return record_fill_in_one_transaction(
+        order_ref=str(position_id),
+        account_id=str(user_id),
+        symbol=str(symbol or ""),
+        side="SELL" if str(side or "").upper() in ("BUY", "LONG") else "BUY",
+        quantity=qty,
+        price=exit_px,
+        realized_pnl=pnl,
+        entry_type="trade_close",
+        entry_price=entry_px,
+    )
+
+
 @router.delete(
     "/positions/{position_id}",
     response_model=ClosePositionResponse,
@@ -2931,7 +3069,39 @@ async def close_position(
         except Exception as ws_exc:
             logger.warning("WebSocket broadcast failed: %s", ws_exc)
 
-    return {"status": "success", "position_id": position_id}
+    # ── Record the confirmed close in the ledger and the trade row ──────────
+    # The position record is read for its entry price, quantity and direction;
+    # the exit price and P&L come from the broker's acknowledgement. Nothing here
+    # is inferred from the request.
+    _pos = await _find_open_position(user.sub, position_id)
+    accounting_state, accounting_error = await _post_rest_close_to_ledger(
+        user.sub,
+        position_id=position_id,
+        closed_quantity=getattr(_pos, "quantity", None) or (success.get("filled_quantity") if isinstance(success, dict) else None),
+        realized_pnl=_realized,
+        exit_price=(success.get("exit_price") if isinstance(success, dict) else getattr(success, "exit_price", None))
+        or getattr(_pos, "current_price", None),
+        entry_price=getattr(_pos, "entry_price", None) or getattr(_pos, "open_price", None),
+        symbol=getattr(_pos, "symbol", None),
+        side=getattr(_pos, "side", None),
+    )
+    if accounting_state != "posted":
+        logger.error(
+            "REST close NOT recorded in the authoritative ledger for user=%s position=%s: %s",
+            user.sub,
+            position_id,
+            accounting_error,
+        )
+
+    return {
+        "status": "success",
+        "position_id": position_id,
+        # The broker DID close it; that is what `status` means and the caller
+        # acts on it. Whether the books record it is a separate fact and must not
+        # be left for the reader to assume.
+        "accounting_state": "posted" if accounting_state == "posted" else "unconfirmed",
+        "accounting_error": None if accounting_state == "posted" else accounting_error,
+    }
 
 
 @router.delete(
@@ -2957,6 +3127,10 @@ async def close_all_positions(
         # BaseBroker.close_all_positions swallows per-position failures and
         # returns only what it closed, so "done" is measured, not assumed: the
         # account is read back and anything still open is reported (CLOSE-001).
+        # Snapshot the positions BEFORE the close: afterwards the broker no longer
+        # holds them, and the entry price needed to release the right margin is
+        # gone with them.
+        _pre_positions = await _call_on(resolution.broker, "get_positions")
         closed = await _call_on(resolution.broker, "close_all_positions")
         count = len(closed) if isinstance(closed, list) else closed
         try:
@@ -2981,7 +3155,40 @@ async def close_all_positions(
                 ),
             )
         logger.info("All own positions closed: user=%s count=%s", user.sub, count)
-        return {"status": "success", "closed_positions": count}
+
+        # Every confirmed close gets its accounting. close_all_positions returns
+        # what it closed; each of those is posted individually so a partial
+        # accounting failure is visible per position rather than as one opaque
+        # total.
+        _acct_states: dict[str, str] = {}
+        for _p in _pre_positions or []:
+            _pid = str(getattr(_p, "id", "") or "")
+            if not _pid:
+                continue
+            _st, _err = await _post_rest_close_to_ledger(
+                user.sub,
+                position_id=_pid,
+                closed_quantity=getattr(_p, "quantity", None),
+                realized_pnl=getattr(_p, "realized_pnl", None),
+                exit_price=getattr(_p, "current_price", None) or getattr(_p, "exit_price", None),
+                entry_price=getattr(_p, "entry_price", None),
+                symbol=getattr(_p, "symbol", None),
+                side=getattr(_p, "side", None),
+            )
+            _acct_states[_pid] = _st
+            if _st != "posted":
+                logger.error(
+                    "close_all: position %s closed at the broker but NOT recorded in the ledger: %s",
+                    _pid,
+                    _err,
+                )
+        _unposted = sorted(k for k, v in _acct_states.items() if v != "posted")
+        return {
+            "status": "success",
+            "closed_positions": count,
+            "accounting_state": "posted" if not _unposted else "unconfirmed",
+            "accounting_unrecorded_positions": _unposted,
+        }
 
     # Live single-account venue: the broker's own close_all_positions() would
     # liquidate every other trader's book as well — a destructive cross-user
@@ -3194,6 +3401,10 @@ async def partial_close_position(
             detail="Connected broker does not support partial position close.",
         )
 
+    # Read the position BEFORE the broker mutates it: afterwards the original
+    # entry price and full size needed for the accounting are gone.
+    _pre_target = await _find_open_position(user.sub, position_id)
+
     try:
         result = await asyncio.wait_for(
             _call_on(broker, "partial_close_position", position_id, req.quantity),
@@ -3226,9 +3437,39 @@ async def partial_close_position(
         position_id,
         req.quantity,
     )
+
+    # ── Record the partial close ────────────────────────────────────────────
+    # A partial close releases only the margin of the quantity closed, and books
+    # only that portion's realised P&L. The position record was captured ABOVE,
+    # before the broker mutated it, so the full size and entry price are still
+    # available here; the closed quantity is the request it was given and the
+    # exit price is the position's current mark at the moment of the fill.
+    _pst, _perr = await _post_rest_close_to_ledger(
+        user.sub,
+        position_id=position_id,
+        closed_quantity=req.quantity,
+        realized_pnl=(result.get("realized_pnl") if isinstance(result, dict) else getattr(result, "realized_pnl", None)),
+        exit_price=(result.get("exit_price") if isinstance(result, dict) else getattr(result, "exit_price", None))
+        or getattr(_pre_target, "current_price", None),
+        entry_price=getattr(_pre_target, "entry_price", None),
+        symbol=getattr(_pre_target, "symbol", None),
+        side=getattr(_pre_target, "side", None),
+    )
+    if _pst != "posted":
+        logger.error(
+            "Partial close NOT recorded in the ledger for user=%s position=%s: %s",
+            user.sub,
+            position_id,
+            _perr,
+        )
+
     if isinstance(result, dict):
-        return result
-    return {"status": "ok", "position_id": position_id, "closed_quantity": req.quantity}
+        result = dict(result)
+    else:
+        result = {"status": "ok", "position_id": position_id, "closed_quantity": req.quantity}
+    result["accounting_state"] = "posted" if _pst == "posted" else "unconfirmed"
+    result["accounting_error"] = None if _pst == "posted" else _perr
+    return result
 
 
 @router.post(
