@@ -2442,7 +2442,6 @@ def _p_gates_are_green_locally() -> tuple[str, str]:
     which is the defect `--check` exists to prevent one level up.
     """
     import hashlib
-    import subprocess
 
     root = Path(__file__).resolve().parents[1]
     artifact = root / "artifacts" / "gate_sweep_latest.json"
@@ -2591,6 +2590,65 @@ def _p_migration_schema_matches() -> tuple[str, str]:
     if "reversed_by" in cols:
         return FIXED, "migration chain creates ledger_transactions.reversed_by"
     return OPEN, "migrations omit ledger_transactions.reversed_by, which the model and the ledger writer both require"
+
+
+def _p_no_servable_model() -> tuple[str, str]:
+    """Is every model on disk unusable under the current feature set?
+
+    Reads the artifacts' declared feature counts against the builder's output,
+    using source text only (scripts may not import ml or finance). The model that
+    the registry serves was fitted on 193 features; the training builder now
+    produces a different set, and `ml/feature_set.py` refuses any artifact that
+    consumes a removed or redefined column. So the question is not "is the model
+    good" but "can anything be scored at all".
+    """
+    ver = _read_source("ml/feature_set.py")
+    if ver is None:
+        return UNVERIFIED, "ml/feature_set.py unreadable"
+    import re as _re
+
+    m = _re.search(r"^FEATURE_SET_VERSION\s*=\s*(\d+)", ver, _re.M)
+    if not m:
+        return UNVERIFIED, "cannot read FEATURE_SET_VERSION"
+    current = int(m.group(1))
+
+    # The served artifact's declared feature count, from its metadata sidecar.
+    meta_path = ROOT / "ml" / "saved_models" / "xgb_horizon5_v3_meta.json"
+    if not meta_path.exists():
+        return UNVERIFIED, "no xgb_horizon5_v3 metadata"
+    try:
+        import json as _json
+
+        meta = _json.loads(meta_path.read_text())
+    except Exception:
+        return UNVERIFIED, "metadata unreadable"
+    declared = meta.get("feature_count")
+    if declared is None:
+        return UNVERIFIED, "metadata states no feature_count"
+
+    # A stamp at FEATURE_SET_VERSION is what training writes onto the artifact now.
+    # No artifact in the repository carries one, so nothing is scorable.
+    stamped = []
+    for pkl in sorted((ROOT / "ml" / "saved_models").glob("*.pkl")):
+        sidecar = pkl.with_suffix("").with_suffix(".meta.json")
+        alt = ROOT / "ml" / "saved_models" / f"{pkl.stem}_meta.json"
+        for path in (sidecar, alt):
+            if path.exists():
+                try:
+                    if _json.loads(path.read_text()).get("feature_set_version") == current:
+                        stamped.append(pkl.name)
+                except (OSError, ValueError):
+                    pass  # an unreadable sidecar cannot be shown to carry the stamp
+                break
+
+    if not stamped:
+        return (
+            OPEN,
+            f"no artifact declares feature_set_version={current}; the served model was fitted "
+            f"on {declared} features and ml/feature_set.py refuses it (it consumes removed "
+            f"columns inst_poc/inst_vah/inst_val). Nothing in the repository can be scored.",
+        )
+    return FIXED, f"{len(stamped)} artifact(s) stamped at feature set {current}"
 
 
 def _p_ledger_shape() -> tuple[str, str]:
@@ -5016,7 +5074,7 @@ FINDINGS: list[Finding] = [
         "walk-forward suite against it. Until then no accuracy figure from this repository is "
         "measured on fully valid bars.",
         "python3 scripts/audit_market_dataset.py --csv data/XAUUSD_40Y.csv",
-        lambda: _p_csv_audit(),
+        _p_csv_audit,
         [S_VBC],
     ),
     Finding(
@@ -5116,7 +5174,7 @@ FINDINGS: list[Finding] = [
         "All future training and evaluation must read the frozen artifact, never the raw CSV. "
         "Re-freezing requires a new manifest and a re-run of every reported figure.",
         "python3 scripts/freeze_market_dataset.py --csv data/XAUUSD_40Y.csv --check",
-        lambda: _p_frozen_dataset(),
+        _p_frozen_dataset,
         [S_VBC],
     ),
     Finding(
@@ -5223,7 +5281,47 @@ FINDINGS: list[Finding] = [
         "Reconciliation should consume `unclassified_total()` and report it as a chased gap. No "
         "historical balance can be reconstructed for pre-migration rows.",
         "python -m pytest tests/unit/test_ledger_balance_is_meaningful.py",
-        lambda: _p_ledger_shape(),
+        _p_ledger_shape,
+        [S_VBC],
+    ),
+    Finding(
+        "NO-SERVABLE-MODEL-UNDER-CURRENT-FEATURE-SET",
+        "Every model artifact predates the current feature set, so nothing in the repository can be scored",
+        "OPEN",
+        "ML",
+        "2026-11-14 — found while building the paper-evidence campaign; the blocker is real, not a "
+        "campaign bug",
+        "Building a paper campaign surfaced this: the model cannot be fed.\n\n"
+        "`scripts/run_paper_evidence_campaign.py` first used `build_advanced_features` and got "
+        "\"The feature names should match those that were passed during fit\": the served model was "
+        "fitted on **193** features and that builder produces **100**. Switching to the training "
+        "builder (`build_inference_features` -> `build_extended_features_with_data_layer`) produced "
+        "**230**, of which the model's 193 are all present except `inst_poc`, `inst_vah`, `inst_val`.\n\n"
+        "Those three are not an oversight. `ml/feature_set.py` records feature set 2 as having "
+        "**removed** them (D4: raw price levels, |corr(close)| > 0.9, replaced by ATR distances) and "
+        "**redefined** ten others, including `dist_to_swing_high`/`dist_to_swing_low`/`breakout_high`/"
+        "`breakout_low` where a fractal swing was used from the bar it formed, five bars before it "
+        "could be confirmed. The served artifact `xgb_horizon5_v3` carries no feature-set stamp, so it "
+        "is version 1, consumes all three removed columns and at least four redefined ones, and "
+        "`assert_feature_set_compatible` refuses it.\n\n"
+        "That refusal is CORRECT and is wired into every scorer (`ml/live_inference.py:686`, "
+        "`ml/advanced_predictor.py:641` and `:1057`, `ml/continuous_learning.py:2011`). The "
+        "consequence is the finding: no artifact on disk is stamped at feature set 2, so no artifact "
+        "can be scored, so there is no inference path at all. The platform does not have a weak model; "
+        "it has no usable one.\n\n"
+        "This is why the paper-evidence campaign cannot accumulate a single trade. It is not a "
+        "sampling problem and it is not a threshold problem — 600 trades is unreachable until a model "
+        "is trained on the current feature set.\n\n"
+        "Deliberately NOT repaired here. Zero-filling the three missing columns, or pinning the "
+        "builder to the old definitions, would each make the pipeline run again and each would feed "
+        "the model values it was never trained on — turning a loud refusal into a quiet number that "
+        "describes nothing. The repair is a retrain, and a retrain must clear the promotion gate on "
+        "its own measurements; that is an owner decision about compute and expectation, not a patch.",
+        "Retrain on feature set 2 and stamp the artifact, then re-run the campaign. Until then "
+        "n_trades cannot move off its current realised count of 0, and Gate D stays red for a reason "
+        "that is now precisely understood.",
+        "python3 -c \"from ml.feature_set import assert_feature_set_compatible as a; from ml.model_registry import ModelRegistry as R; a(R().load_model('xgb_horizon5_v3'))\"",
+        _p_no_servable_model,
         [S_VBC],
     ),
     Finding(
@@ -5262,7 +5360,7 @@ FINDINGS: list[Finding] = [
         "Same-transaction fill+ledger boundary still outstanding: it requires an owned local fill "
         "record before the broker call, which is an OMS change rather than a ledger change.",
         "python -m pytest tests/unit/test_a_fill_that_the_ledger_rejected_is_not_reported_as_booked.py",
-        lambda: _p_ledger_best_effort(),
+        _p_ledger_best_effort,
         [S_VBC],
     ),
     Finding(
@@ -5288,7 +5386,7 @@ FINDINGS: list[Finding] = [
         "Audit the remaining model tables against the migration chain. Prefer migration-built "
         "fixtures in any test that touches persistence.",
         "python -m pytest tests/unit/test_ledger_balance_is_meaningful.py",
-        lambda: _p_migration_schema_matches(),
+        _p_migration_schema_matches,
         [S_VBC],
     ),
     Finding(
