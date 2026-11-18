@@ -783,6 +783,11 @@ async def run_forever(
             # never posted, posted twice, or posted to the wrong account). Against
             # an in-memory figure, those all reconcile clean.
             ledger_source = "durable_ledger"
+            # Declared as possibly-None UNION rather than inferred from the
+            # first branch: the fallback path may legitimately find no figure,
+            # and that must be representable instead of silently becoming zero.
+            internal_equity: Any
+            internal_balance: Any
             try:
                 figures = ledger_account_figures(str(account_id), service=service)
                 internal_equity = figures["equity"]
@@ -801,12 +806,25 @@ async def run_forever(
                     account_id,
                     exc,
                 )
-                internal_equity = getattr(risk_manager, "account_equity", None)
-                if internal_equity is None:
-                    internal_equity = getattr(risk_manager, "current_equity", None)
-                if internal_equity is None:
-                    internal_equity = getattr(risk_manager, "current_balance", 0.0)
-                internal_balance = getattr(risk_manager, "current_balance", 0.0)
+                # Fall back through the risk manager's three spellings of
+                # "equity", and require that SOME value was found. The chain used
+                # to end at a literal `0.0`, so a risk manager exposing none of
+                # the three produced an equity of zero — which reconciles against
+                # a broker balance as a huge discrepancy, or worse, as a match
+                # when the broker also reported near zero. `None` here is
+                # unmeasurable and is handled below, not coerced to a number.
+                _equity_candidates = (
+                    getattr(risk_manager, "account_equity", None),
+                    getattr(risk_manager, "current_equity", None),
+                    getattr(risk_manager, "current_balance", None),
+                )
+                internal_equity = next((v for v in _equity_candidates if v is not None), None)
+                internal_balance = getattr(risk_manager, "current_balance", None)
+                if internal_equity is None or internal_balance is None:
+                    raise ReconciliationError(
+                        "the risk manager exposes no equity/balance figure, so this cycle cannot be "
+                        "measured from it — skipping rather than comparing against zero"
+                    ) from None
 
             # 3. Record broker snapshot
             try:

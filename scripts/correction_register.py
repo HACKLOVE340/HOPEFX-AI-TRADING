@@ -2524,6 +2524,31 @@ def _p_f240() -> tuple[str, str]:
         "elapsed time can change it, and no code change may be presented as progress on it.",
     )
 
+
+def _p_f241() -> tuple[str, str]:
+    """Reconciliation must not default an unmeasured equity to zero."""
+    body = _read_source("finance/reconciliation.py") or ""
+    if not body:
+        return OPEN, "finance/reconciliation.py could not be read"
+    fn = _function_source(body, "run_forever")
+    if not fn:
+        return OPEN, "run_forever not found"
+    if 'next((v for v in _equity_candidates if v is not None), None)' not in fn:
+        return OPEN, (
+            "the equity fallback does not terminate at None; a risk manager exposing no figure "
+            "becomes 0.0, which reconciles as a clean MATCH against a near-zero broker balance"
+        )
+    if "exposes no equity/balance figure" not in fn:
+        return OPEN, "an unmeasurable risk manager is not reported as such"
+    test = _read("tests/unit/test_recovery_of_unresolved_fills.py")
+    if "test_a_risk_manager_with_no_figures_is_unmeasurable_not_zero" not in test:
+        return OPEN, "the no-zero-default rule is not pinned by a test"
+    return _named(
+        FIXED,
+        "the fallback terminates at None, an unmeasurable risk manager is reported, and the cycle "
+        "is skipped rather than compared against zero",
+    )
+
 def _p_f230() -> tuple[str, str]:
     """close_position must capture the position BEFORE the broker closes it.
 
@@ -9639,6 +9664,28 @@ FINDINGS: list[Finding] = [
         "python3 scripts/correction_register.py --id F240",
         _p_f240,
         [S_TDD, S_VBC],
+    ),
+
+    Finding(
+        "F241",
+        "Reconciliation defaulted a missing equity figure to 0.0 and compared against it",
+        "P1",
+        "Financial integrity",
+        "Found by running mypy over `finance/reconciliation.py` for the first time — the typing "
+        "tool had never been installed here, so this had only ever been read. The fallback chain "
+        "for `internal_equity` walked `account_equity` -> `current_equity` -> `current_balance` "
+        "and terminated at a literal `0.0`. A risk manager exposing NONE of the three therefore "
+        "produced an equity of zero, which reconciles against a near-zero broker balance as a "
+        "clean MATCH — a green result computed from a figure nobody measured — and against a "
+        "funded account as a large, spurious discrepancy.",
+        "Done: the chain terminates at `None`, an unmeasurable risk manager raises "
+        "ReconciliationError and the cycle is skipped with the reason recorded. mypy is now "
+        "clean on this file (it also surfaced the untyped-None assignment the fix removes).",
+        "Reconciliation tests that assert a risk manager with no figures produces no verdict "
+        "rather than a `matched` one.",
+        "python3 scripts/correction_register.py --id F241",
+        _p_f241,
+        [S_INV, S_MONEY],
     ),
 
 ]

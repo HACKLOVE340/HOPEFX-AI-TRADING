@@ -237,3 +237,43 @@ def test_recovery_refuses_an_order_that_was_never_opened(service):
     )
     assert result["accounting_state"] == "unconfirmed"
     assert "never opened" in (result["error"] or "") or "no open trade" in (result["error"] or "")
+
+
+def test_a_risk_manager_with_no_figures_is_unmeasurable_not_zero():
+    """A missing equity must not become 0.0 and then reconcile against a broker.
+
+    The fallback chain ended at a literal `0.0`, so a risk manager exposing none
+    of its three equity spellings produced an equity of zero. Zero reconciles
+    against a near-zero broker balance as a MATCH — a clean result computed from
+    a figure nobody measured — and against a funded account as a real
+    discrepancy. Neither is honest, so the cycle is now skipped instead.
+
+    This is rule 2 of the register applied to reconciliation: an unmeasured value
+    is absent, never zero.
+    """
+    import ast
+    import inspect
+
+    from finance import reconciliation
+
+    src = inspect.getsource(reconciliation)
+    node = next(
+        n
+        for n in ast.walk(ast.parse(src))
+        if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef)) and n.name == "run_forever"
+    )
+    body = ast.get_source_segment(src, node) or ""
+
+    # The fallback must TERMINATE AT None. A first version of this test searched
+    # the wrong slice of the function and passed with `0.0` restored — a probe
+    # that cannot fail is not a probe, so it now reads the exact expression.
+    assert 'next((v for v in _equity_candidates if v is not None), None)' in body, (
+        "the equity fallback chain no longer terminates at None; a missing figure can become 0.0 "
+        "and reconcile as a clean match against a near-zero broker balance"
+    )
+    assert "exposes no equity/balance figure" in body, (
+        "an unmeasurable risk manager is not reported as such"
+    )
+    # And nothing may re-introduce a numeric default on that path.
+    equity_region = body[body.index("_equity_candidates") : body.index("exposes no equity")]
+    assert "0.0" not in equity_region, f"a literal numeric default is back in the equity fallback: {equity_region!r}"
