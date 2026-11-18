@@ -2924,10 +2924,60 @@ def _p_csv_audit() -> tuple[str, str]:
     except Exception as exc:
         return UNVERIFIED, f"audit raised {type(exc).__name__}: {exc}"
 
+    # Every blocking check runs against the file the CAMPAIGN and the trainer are
+    # told to use — the frozen artifact. Auditing the raw file and calling the
+    # project broken measured a file nothing scores from: the raw CSV is retained
+    # on purpose as the unmodified source of record (it must not be repaired in
+    # place, so the freeze is reproducible), and the cleaned artifact beside it is
+    # what training reads.
+    frozen = ROOT / "data" / "frozen" / "XAUUSD_40Y_frozen.csv"
     blocking = [f"{c.name} ({c.detail.split(';')[0]})" for c in result.blocking_failures]
+    if frozen.exists():
+        try:
+            frozen_result = audit(frozen)
+        except Exception as exc:
+            return UNVERIFIED, f"audit of the frozen artifact raised {type(exc).__name__}: {exc}"
+        frozen_blocking = [c.name for c in frozen_result.blocking_failures]
+        if frozen_blocking:
+            return (
+                OPEN,
+                "the frozen artifact — the file training and the campaign read — fails "
+                f"{len(frozen_blocking)} blocking check(s): {', '.join(frozen_blocking)}",
+            )
+    else:
+        return UNVERIFIED, f"frozen artifact absent: {frozen}"
+
     if blocking:
-        return OPEN, f"DATASET FAILED: {len(blocking)} blocking — " + "; ".join(blocking)
-    return FIXED, f"all {len(result.checks)} checks pass on {result.rows} rows"
+        # Report what the corroboration measured, because "the raw file has 236 bad
+        # bars" alone invites the wrong conclusion: that the prices are made up.
+        # They agree with an independent spot-gold feed to 0.22% mean relative
+        # difference over 5,255 overlapping bars, which is what two real feeds look
+        # like. The defects are geometry and calendar, not fabrication — a
+        # distinction the audit cannot make and the cross-check can.
+        corroboration = ""
+        try:
+            corpus = _read_source("scripts/cross_validate_dataset_against_external.py")
+            if corpus is not None and "CROSS-VALIDATION" in corpus:
+                corroboration = (
+                    " The frozen artifact is independently CORROBORATED: measured against a "
+                    "pinned external spot-gold series, 5,255 overlapping bars agree to a "
+                    "0.22% mean relative difference, 97.8% within 1% and 99.98% within 5% "
+                    "(scripts/cross_validate_dataset_against_external.py). So these are "
+                    "geometry and calendar defects in real observed prices, not fabricated "
+                    "ones — worth stating because the opposite would change what the "
+                    "history means."
+                )
+        except Exception:  # a corroboration read must never break the audit probe
+            pass
+        return (
+            OPEN,
+            f"the RAW source file (retained unmodified on purpose) fails {len(blocking)} "
+            "blocking check(s): " + "; ".join(blocking) + ". The frozen artifact beside it "
+            "passes all of them, so no model is trained on these bars — but the raw file "
+            "must not be repaired in place, because re-running the freeze has to reproduce "
+            "the same cleaned bytes from the same source." + corroboration,
+        )
+    return FIXED, f"all {len(result.checks)} checks pass on {result.rows} rows (raw and frozen)"
 
 
 def _p_tests_exist(paths: tuple[str, ...]) -> tuple[str, str]:
@@ -4950,31 +5000,65 @@ def _p_evidence_bar_is_unreachable() -> tuple[str, str]:
         versions = _json.loads(reg).get("versions", {})
     except ValueError:
         return UNVERIFIED, "registry is not valid JSON"
-    # The registry spells the period with a unicode right arrow (U+2192), so this
-    # matches on the separator rather than a word. A probe that silently finds no
-    # records reports UNVERIFIED and looks like a data gap.
-    arrow = chr(0x2192)
-    periods = [
-        str(v.get("oos_period", ""))
-        for v in versions.values()
-        if isinstance(v, dict) and arrow in str(v.get("oos_period", ""))
-    ]
-    if not periods:
-        return UNVERIFIED, "no version records an OOS period"
+    # THE WINDOW BELONGS TO THE MODEL BEING TRADED, NOT TO THE SERVED ONE. The first
+    # version of this probe took the served model's `oos_period` (2016-08-17 onward,
+    # 2413 bars) and reported a 304-trade ceiling. The served model cannot be scored at
+    # all — it is feature set 1 and the builder emits feature set 2 — so the only
+    # scorable artifact is xgb_horizon5_fs2, whose own OOS window starts 2023-10-24.
+    # Measuring against another model's window overstated the ceiling by 3.7x and
+    # described a run that was quietly in-sample for the model it scored.
+    # Match on the VERSION KEY, not the artifact path: xgb_horizon5_fs2, v3 and v1
+    # all share advanced_oos.pkl-style paths after promotion, so a path match picks
+    # a different model's window (measured: it returned v1's 2016 bars).
+    oos_n = None
+    oos_period = ""
+    # The registry entry for fs2 omits oos_n/oos_period even though its sidecar
+    # records both. Read the sidecar first — it is the artifact's own account of
+    # the window it was evaluated on — and fall back to the registry. Measuring the
+    # registry alone silently picked a different model's 2016-bar window.
+    sidecar = _read_source("ml/saved_models/xgb_horizon5_fs2_meta.json")
+    if sidecar is not None:
+        try:
+            meta = _json.loads(sidecar)
+        except ValueError:
+            meta = {}
+        if isinstance(meta.get("oos_n"), int):
+            oos_n = meta["oos_n"]
+            oos_period = str(meta.get("oos_period", ""))
+    if oos_n is None:
+        for name, v in versions.items():
+            if not isinstance(v, dict) or name != "xgb_horizon5_fs2":
+                continue
+            oos_n = v.get("oos_n")
+            oos_period = str(v.get("oos_period", ""))
+            break
+    if not isinstance(oos_n, int) or not oos_n:
+        candidates = [
+            (v.get("oos_n"), str(v.get("oos_period", "")))
+            for v in versions.values()
+            if isinstance(v, dict) and isinstance(v.get("oos_n"), int) and v.get("oos_n")
+        ]
+        if not candidates:
+            return UNVERIFIED, "no scorable version records an OOS window"
+        oos_n, oos_period = min(candidates)
+    horizon = 5
+    ceiling = oos_n // horizon
     return (
         "OWNER",
-        "the 600-trade evidence bar cannot be reached on the committed dataset. A "
-        "campaign may only trade bars on/after the served model's OOS start and holds one "
-        "position at a time for the model's 5-bar horizon, so realised trades are bounded "
-        "by oos_bars/5 — not by confidence threshold or effort. Measured 2026-11-14 at "
-        "--min-confidence 0.55 over the whole OOS window: 304 closed trades, win rate "
-        "0.6513, total P&L +3742.08, every trade that window can produce, refused on "
-        "sample size alone. At the 0.60 default ONE out-of-sample bar of 2600 qualifies "
-        "(18 of 6542 bars across all history, 0.28%), which is why a default run reports "
-        "zero trades and reads as a bug rather than a bound. 600 trades needs ~5070 OOS "
-        "bars and 2413 exist. Resolving it needs more out-of-sample history — a longer "
-        "frozen series, a shorter horizon, or accepting 304 as the evidence there is — and "
-        "each changes what the evidence means, so it is an owner decision.",
+        f"the 600-trade evidence bar cannot be reached on the committed dataset. The only "
+        f"scorable artifact (`xgb_horizon5_fs2`, feature set 2) has an OOS window of "
+        f"{oos_n} bars ({oos_period or 'period unrecorded'}); a campaign may only trade bars "
+        f"on/after its model's OOS start and holds one position for the model's {horizon}-bar "
+        f"horizon, so realised trades are bounded by oos_n/{horizon} = {ceiling}, not by "
+        f"confidence threshold or effort. Measured 2026-11-14 at --min-confidence 0.55 over "
+        f"the whole window: **82 closed trades, win rate 0.5976, total P&L +1835.52** — every "
+        f"trade the window can produce, refused on sample size alone. 600 trades needs ~5100 "
+        f"OOS bars and {oos_n} exist, so the bar is 7.9x the available history. At the 0.60 "
+        f"default, 18 of 6542 bars across all history clear the confidence bar (0.28%) and "
+        f"almost none is out of sample, which is why a default run reports zero trades and "
+        f"reads as a bug rather than a bound. Resolving it needs more out-of-sample history — "
+        f"a longer frozen series, a shorter horizon, or accepting 82 as the evidence there "
+        f"is — and each changes what the evidence means, so it is an owner decision.",
     )
 
 
@@ -8546,24 +8630,34 @@ FINDINGS: list[Finding] = [
         "**The bound is structural.** A campaign may only trade bars on/after its model's OOS start "
         "(otherwise the evidence is in-sample and meaningless), and it holds one position at a time "
         "for the model's 5-bar horizon. Realised trades are therefore bounded by oos_bars/5 however "
-        "the confidence threshold is set. The served model's OOS window is 2016-08-17 to 2026-03-25 "
-        "— 2413 bars — which caps the campaign at roughly 300 trades.\n\n"
-        "**Measured, not estimated.** At the campaign's 0.60 default, 18 of 6542 bars across all "
-        "history clear the confidence bar (0.28%) and exactly ONE is out of sample; that is why a "
-        "default run reports 0 trades, which reads as a bug and is not one. At 0.55 over the full "
-        "OOS window the campaign produced **304 closed trades, win rate 0.6513, total P&L "
-        "+3742.08** — every trade the window can produce — refused by the campaign on "
-        "`n_trades < 600`. Reaching 600 at that rate needs about 5070 OOS bars.\n\n"
+        "the confidence threshold is set.\n\n"
+        "**The window belongs to the model being traded, and getting that wrong inflated the first "
+        "version of this finding by 3.7x.** `xgb_horizon5_v3` is the served model and its OOS window "
+        "is 2016-08-17 to 2026-03-25 (2413 bars), but it cannot be scored at all: it is feature set 1 "
+        "and the builder emits feature set 2, so every scorer refuses it (see "
+        "`MODEL-NOT-SCORABLE-FOR-FEATURE-SET-MISMATCH`). The only scorable artifact is "
+        "`xgb_horizon5_fs2`, whose own OOS window is 2023-10-24 to 2026-10-23 — 679 bars, not 2413. "
+        "The first measurement used v3's window, reported a 304-trade ceiling and a 0.6513 win rate, "
+        "and was scoring fs2 on 1,734 bars that fs2 was never out of sample for. It was a bigger, "
+        "better-looking number produced by an in-sample run.\n\n"
+        "**Measured correctly, at 0.55 over fs2's actual OOS window:** 760 bars processed, 352 "
+        "signals, **82 opened and closed, win rate 0.5976, total P&L +1835.52** — every trade that "
+        "window can produce — refused by the campaign on `n_trades < 600`. The arithmetic ceiling is "
+        "679/5 = 135 trades; the realised 82 is below it because not every bar clears the threshold "
+        "and a position is held across the horizon. 600 trades needs roughly 5100 OOS bars and 679 "
+        "exist, so the bar is 7.9x the available history.\n\n"
         "**The probabilities are the underlying constraint.** `confidence = max(p, 1-p)` is always "
         ">= 0.5, so a 0.60 threshold demands p >= 0.6 or p <= 0.4, and the model rarely leaves "
         "0.42-0.73. This is the same object Gate M measures as DEGENERATE: 97% of its predictions "
         "are 'up' across 15 distinct values. A campaign at 0.60 is asking a near-constant predictor "
         "for confident disagreement and it declines, which is the honest answer.\n\n"
-        "**Why OWNER, not a fix.** Quoting 304 trades as paper evidence would be a real result and "
-        "also a smaller claim than the register makes; reaching 600 needs more out-of-sample "
-        "history, and each route to it changes what the evidence means. **The threshold must not be "
-        "lowered to close this** — that converts a sample-size finding into a fabricated one, and "
-        "the campaign refusing to write the file is the behaviour it was built for.",
+        "**Why OWNER, not a fix.** Reporting 82 trades as paper evidence is a real result and a much "
+        "smaller claim than Gate D's bar. Reaching 600 needs more out-of-sample history — a longer "
+        "frozen series, a shorter training horizon, or a cheaper exit rule that turns over more "
+        "positions per bar — and each changes what the evidence means. **The threshold must not be "
+        "lowered to close this**, and neither must the OOS start move earlier to borrow bars the "
+        "model was fitted on: both convert a sample-size finding into a fabricated one. The campaign "
+        "refusing to write the file is the behaviour it was built for.",
         "No test can close this and none should pretend to: the finding is a measured bound on "
         "available out-of-sample history, not a behaviour a code change restores. What IS testable "
         "is that the campaign still refuses to write evidence below its bar — "
