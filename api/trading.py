@@ -2087,6 +2087,7 @@ async def place_order(
     # before the broker is called, so an order that exists always has a readable
     # decision behind it, and a ledger that cannot be written stops the order:
     # a trade nobody can evidence is not one this platform places.
+    _source = "api.trading.place_order"
     gates: list[dict[str, Any]] = []
     try:
         _run_gate(gates, "subscription_gate", lambda: _check_subscription_gate(user.sub, user.role))
@@ -2111,6 +2112,42 @@ async def place_order(
     # journal in execution/trade_executor.py::_journal_intent (S7-02). Naming a
     # control that does not run is worse than recording the gap, because it
     # closes the question.
+    return await _run_order_lifecycle(
+        order,
+        user,
+        idempotency_key=idempotency_key,
+        source=_source,
+        response=response,
+        gates=gates,
+    )
+
+
+async def _run_order_lifecycle(
+    order: "OrderRequest",
+    user: TokenPayload,
+    *,
+    idempotency_key: str | None,
+    source: str,
+    response: Any = None,
+    gates: list[dict[str, Any]] | None = None,
+) -> dict[str, Any]:
+    """Everything that must happen between the pre-trade gates and a returned fill.
+
+    This body used to live inline in `place_order`, and that was the defect the
+    external review found in the hedge route: `POST /positions/{id}/hedge` called
+    `_route_to_broker()` directly, so a hedge skipped idempotency claiming, the
+    safety kernel, order validation, the risk manager, the CVaR gate, the compliance
+    log, the durable order-intent journal and the decision ledger. A hedge is a new
+    exposure and must clear the same gates as any other order; "hedging" is not a
+    reason to be trusted.
+
+    The caller is responsible for running the PRE-trade gates first (`gates`), since
+    those decide whether this function is reached at all.
+
+    *source* labels the intent journal so an operator can tell a hedge from an
+    ordinary order when reconciling.
+    """
+    gates = [] if gates is None else gates
     body = order.model_dump()
     if idempotency_key:
         # P0-D: Live execution must not proceed with a per-worker idempotency
@@ -2145,7 +2182,8 @@ async def place_order(
         if replayed is not None:
             # The order already exists. Return the original response rather than
             # placing a second one.
-            response.headers["Idempotency-Replayed"] = "true"
+            if response is not None:
+                response.headers["Idempotency-Replayed"] = "true"
             logger.info("order replay served from idempotency store for user %s", user.sub)
             return replayed
 
@@ -2212,7 +2250,7 @@ async def place_order(
         "status": "intent",
         "stop_loss": order.stop_loss,
         "take_profit": order.take_profit,
-        "source": "api.trading.place_order",
+        "source": source,
     }
     _journal_write_order_intent(user.sub, journal_intent)
 
@@ -2278,10 +2316,12 @@ async def place_order(
                 placed_order_id,
             )
 
-    response.headers["X-Risk-Decision"] = decision_id
+    if response is not None:
+        response.headers["X-Risk-Decision"] = decision_id
     if idempotency_key:
         _idem.complete(user.sub, idempotency_key, body, jsonable_encoder(placed))
     return placed
+
 
 
 async def _collect_orders(user: TokenPayload, status_filter: str | None = None) -> list[dict]:
@@ -3561,6 +3601,16 @@ async def partial_close_position(
 async def hedge_position(
     position_id: str,
     user: TokenPayload = Depends(require_role("trader")),
+    idempotency_key: str | None = Header(
+        None,
+        alias="Idempotency-Key",
+        max_length=200,
+        description=(
+            "Optional but REQUIRED for live execution by the safety kernel. A hedge "
+            "is a new order and is claimed, admitted and journalled exactly like one; "
+            "send a unique value per intended hedge so a retry cannot double the book."
+        ),
+    ),
 ) -> Any:
     """Place an equal-and-opposite order to hedge an open position. Requires: role >= 'trader'.
 
@@ -3619,8 +3669,34 @@ async def hedge_position(
         trailing_distance=None,
         comment=None,
     )
-    result = await _route_to_broker(hedge_order, user.sub)
-    placed = await _record_fill(hedge_order, result, user.sub)
+    # ── The same pre-trade gates as any other order ──────────────────────────
+    # This route used to call `_route_to_broker()` and `_record_fill()` directly,
+    # skipping the subscription, kill-switch, pause, synthetic-source, live
+    # deployment and authority gates, the idempotency claim, the safety kernel,
+    # order validation, the risk manager, the CVaR gate, the compliance log, the
+    # durable order-intent journal and the decision ledger. A hedge is a NEW
+    # exposure: doubling a book on the opposite side is a trade, and treating it
+    # as an afterthought on an existing position let it reach a live venue with
+    # none of the controls an ordinary order must clear. It now shares the exact
+    # lifecycle, so the two routes cannot drift again.
+    gates: list[dict[str, Any]] = []
+    try:
+        _run_gate(gates, "subscription_gate", lambda: _check_subscription_gate(user.sub, user.role))
+        _run_gate(gates, "kill_switch", _check_kill_switch)
+        _run_gate(gates, "trading_paused", _check_trading_paused)
+        _run_gate(gates, "synthetic_data_source", lambda: _check_synthetic_data_source(symbol=hedge_order.symbol))
+        _run_gate(gates, "live_deployment_gates", _check_live_deployment_gates)
+        _run_gate(gates, "authority_ladder", lambda: _check_authority_ladder(user, hedge_order))
+    except HTTPException as refuse:
+        raise _with_decision_header(refuse, _record_refusal(user.sub, hedge_order, gates, idempotency_key)) from None
+
+    placed = await _run_order_lifecycle(
+        hedge_order,
+        user,
+        idempotency_key=idempotency_key,
+        source=f"api.trading.hedge_position:{position_id}",
+        gates=gates,
+    )
     placed_status = str(placed.get("status") or "")
     if placed_status == "uncertain":
         raise OrderOutcomeUnknown(

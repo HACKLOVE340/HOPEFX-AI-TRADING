@@ -145,8 +145,24 @@ async def test_hedge_route_builds_a_complete_market_order_request(monkeypatch):
     monkeypatch.setattr(trading, "_resolve_account", AsyncMock(return_value=SimpleNamespace(isolated=True)))
     monkeypatch.setattr(trading, "_user_broker_call", broker_call)
     monkeypatch.setattr(trading, "_route_to_broker", route)
+    # The hedge now runs the same pre-trade gate stack as POST /orders, so every
+    # gate is permitted here; this test is about the OrderRequest the route
+    # builds, and the gates have their own tests. The safety kernel is patched
+    # because a live order requires an idempotency key that this test does not
+    # send — the refusal path is covered by
+    # test_hedge_route_requires_confirmation.py.
+    monkeypatch.setattr(trading, "_check_subscription_gate", lambda *a, **k: None)
+    monkeypatch.setattr(trading, "_check_trading_paused", lambda *a, **k: None)
+    monkeypatch.setattr(trading, "_check_synthetic_data_source", lambda *a, **k: None)
+    monkeypatch.setattr(trading, "_check_live_deployment_gates", lambda *a, **k: None)
+    monkeypatch.setattr(trading, "_check_authority_ladder", lambda *a, **k: None)
+    monkeypatch.setattr(trading, "_admit_order_safety", AsyncMock(return_value=None))
+    monkeypatch.setattr(trading, "_validate_order", AsyncMock(return_value=None))
+    monkeypatch.setattr(trading, "_apply_risk_checks", AsyncMock(return_value=None))
+    monkeypatch.setattr(trading, "_record_decision", lambda *a, **k: "dec-1")
+    monkeypatch.setattr(trading, "_log_compliance", lambda *a, **k: None)
 
-    await trading.hedge_position("position-1", TokenPayload(sub="alice", role="trader"))
+    await trading.hedge_position("position-1", TokenPayload(sub="alice", role="trader"), idempotency_key=None)
 
     request = route.await_args.args[0]
     assert isinstance(request, trading.OrderRequest)
