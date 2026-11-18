@@ -175,6 +175,19 @@ class ReconciliationService:
             # bool is an int subclass; `True` is not an amount of money.
             raise ValueError("a boolean is not a monetary measurement")
         if isinstance(value, Decimal):
+            # A Decimal is not automatically an amount. Measured 2026-11-14:
+            # `Decimal("NaN")` and `Decimal("Infinity")` passed this branch
+            # untouched, because the finite check existed only on the float and
+            # str paths — and those are the two types this function is most
+            # likely to RECEIVE from a driver, since SQLAlchemy Numeric columns
+            # hand back Decimal. `abs(Decimal("NaN"))` raises InvalidOperation,
+            # so a NaN broker equity made `reconcile()` throw, roll back, and
+            # write no row at all: the reconciliation silently did not happen,
+            # which is indistinguishable from it never having been attempted.
+            # Infinity took the other branch: recorded as an enormous
+            # "discrepancy", a wrong diagnosis of a broken measurement.
+            if not value.is_finite():
+                raise ValueError(f"non-finite measurement {value!r} is not an amount")
             return value
         if isinstance(value, int):
             return Decimal(value)
@@ -290,14 +303,31 @@ class ReconciliationService:
 
             internal_eq = self._to_decimal(internal_equity)
             internal_bal = self._to_decimal(internal_balance)
-            broker_eq = snapshot.reported_equity
-            broker_bal = snapshot.reported_balance
+            # The broker's figures come from a Numeric column, i.e. Decimal, and
+            # are converted here rather than trusted. `_to_decimal` now refuses a
+            # non-finite Decimal, so a NaN equity is reported as an unmeasured
+            # broker figure instead of raising inside the tolerance comparison.
+            broker_eq = self._to_decimal(snapshot.reported_equity)
+            broker_bal = self._to_decimal(snapshot.reported_balance)
 
             eq_diff = internal_eq - broker_eq
             bal_diff = internal_bal - broker_bal
 
-            eq_ok = abs(eq_diff) <= self._to_decimal(equity_tolerance)
-            bal_ok = abs(bal_diff) <= self._to_decimal(balance_tolerance)
+            eq_tol = self._to_decimal(equity_tolerance)
+            bal_tol = self._to_decimal(balance_tolerance)
+            # A NEGATIVE tolerance is not a stricter tolerance, it is an
+            # impossible one: `abs(x) <= -1` is False for every x, so every
+            # account would be reported as a discrepancy and the report would be
+            # useless in a way that looks like the books are broken.
+            for name, tol in (("equity_tolerance", eq_tol), ("balance_tolerance", bal_tol)):
+                if tol < 0:
+                    raise ReconciliationError(
+                        f"{name}={tol} is negative; an absolute difference cannot be "
+                        "within a negative tolerance, so this would flag every account"
+                    )
+
+            eq_ok = abs(eq_diff) <= eq_tol
+            bal_ok = abs(bal_diff) <= bal_tol
 
             if eq_ok and bal_ok:
                 status = "matched"

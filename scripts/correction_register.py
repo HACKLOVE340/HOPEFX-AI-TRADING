@@ -2702,6 +2702,34 @@ def _p_f246() -> tuple[str, str]:
         "distinct values (was 0.974 and 18) while lift stays negative at -0.53pp",
     )
 
+def _p_f255() -> tuple[str, str]:
+    """A non-finite Decimal is not an amount, and a negative tolerance is not strictness."""
+    src = _read("finance/reconciliation.py")
+    if not src:
+        return OPEN, "finance/reconciliation.py could not be read"
+    body = _method_source(src, "ReconciliationService", "_to_decimal")
+    if not body:
+        return OPEN, "_to_decimal could not be located"
+    code = _blank_comments(body)
+    decimal_branch = code[code.index("isinstance(value, Decimal)") :] if "isinstance(value, Decimal)" in code else ""
+    if "is_finite" not in decimal_branch.split("return value")[0]:
+        return OPEN, "a Decimal is still returned without a finiteness check"
+    recon = _blank_comments(src)
+    if "broker_eq = self._to_decimal(" not in recon:
+        return OPEN, "the broker's own figures are still trusted as-is"
+    if "is negative; an absolute difference cannot be" not in recon:
+        return OPEN, "a negative tolerance is still accepted"
+    test = _read("tests/unit/test_reconciliation_refuses_a_non_finite_figure.py")
+    if "test_a_non_finite_decimal_is_not_an_amount" not in test:
+        return OPEN, "nothing pins the non-finite Decimal refusal"
+    return _named(
+        FIXED,
+        "_to_decimal refuses NaN/Infinity Decimals as it already refused their float and str "
+        "forms, the broker's reported figures are converted through it instead of trusted, and "
+        "a negative tolerance is refused rather than flagging every account",
+    )
+
+
 def _p_f254() -> tuple[str, str]:
     """The gate's disposable repo must carry every module the gate imports."""
     src = _read("tests/unit/test_gate_d_model_accuracy_injections.py")
@@ -10540,6 +10568,41 @@ FINDINGS: list[Finding] = [
         "python3 scripts/correction_register.py --id F254",
         _p_f254,
         [S_TDD, S_VBC, S_DEAD],
+    ),
+
+    Finding(
+        "F255",
+        "Reconciliation accepted a NaN amount and then silently wrote no record",
+        "P0",
+        "Financial integrity",
+        "Sweeping `finance/reconciliation.py` (27% coverage). `_to_decimal` carries a careful "
+        "docstring about 'the venue reported zero' versus 'the venue did not report', and "
+        "refuses `None`, `bool`, unparseable strings and non-finite FLOATS — but returned any "
+        "`Decimal` untouched, because the finiteness check existed only on the float and str "
+        "branches. `Decimal` is exactly what a SQLAlchemy `Numeric` column hands back, so it is "
+        "the shape a broker figure actually arrives in. Measured 2026-11-14: `_to_decimal("
+        "Decimal('NaN'))` returned `Decimal('NaN')` as an amount, and so did `Decimal("
+        "'Infinity')`. `reconcile` then computes `eq_diff = internal_eq - broker_eq` and "
+        "`abs(eq_diff) <= tolerance`; `abs(Decimal('NaN'))` raises `InvalidOperation`, so a NaN "
+        "broker equity made the method throw, roll back, and write NO ROW — the reconciliation "
+        "silently did not happen, which from outside is indistinguishable from it never having "
+        "been attempted. `Infinity` took the other path and was recorded as an enormous "
+        "'discrepancy', a confident wrong diagnosis of a broken reading.",
+        "Done: `_to_decimal` requires `is_finite()` on the Decimal branch, matching what it "
+        "already did for float and str. The broker's `reported_equity` and `reported_balance` "
+        "are converted through it rather than trusted, so an unreadable venue figure is named as "
+        "such. An adjacent defect found in the same read is fixed too: a NEGATIVE tolerance is "
+        "refused, because `abs(x) <= -1` is False for every x, so a negative tolerance flags "
+        "every account as discrepant — a report that looks like the books are broken when the "
+        "parameter is.",
+        "Mutation-verified four ways: removing the Decimal finiteness check fails 7 tests, "
+        "removing the broker-figure conversion fails 1, removing the negative-tolerance guard "
+        "fails 1, and dropping the parameter name from the refusal fails 1. Controls assert "
+        "`0`, `0.0`, `Decimal('0')`, `'0'`, `Decimal('12.50')` and `-1` all still convert, so a "
+        "flat account is not refused. All 341 tests matching 'reconcil' pass.",
+        "python3 scripts/correction_register.py --id F255",
+        _p_f255,
+        [S_MONEY, S_INV, S_DEAD],
     ),
 ]
 
