@@ -18,44 +18,34 @@ and is deliberately dependency-free, so both routes still share one definition.
 
 from __future__ import annotations
 
+import logging
 from datetime import UTC, datetime
 from typing import Any
 
 __all__ = ["record_fill_in_one_transaction", "resolve_trade_account_pk"]
 
+logger = logging.getLogger(__name__)
+
 
 def resolve_trade_account_pk(session: Any, account_id: str) -> int | None:
-    """Map a LEDGER account string onto the `trades.account_id` integer FK.
+    """The `trades.account_id` integer FK for a ledger account string, or None.
 
-    Two different identity vocabularies meet here and the audit was right to name
-    it. The ledger keys `account_id` as a string — the REST route passes the
-    user's id, the executor passes `broker.account_id` or "default", and
-    reconciliation passes whatever the broker reports. `trades.account_id` is an
-    INTEGER foreign key into `accounts.id`. Passing the string straight through
-    either wrote NULL or raised.
+    Kept as a named function because existing callers and tests import it, but it
+    now delegates to `finance.account_identity` rather than carrying a second
+    copy of the resolution rules. There is ONE resolution; this is a view of it.
 
-    This resolves what it can and returns None when it cannot, which is honest:
+    It returns None when the identity cannot be resolved, which is honest:
     `trades.account_id` is nullable, so an unresolved mapping loses the link but
     not the trade. What it must NOT do is invent a row — a fabricated account
     would make every later reconciliation compare against a book that describes
     nobody.
-
-    A canonical single account identity across all routes is still outstanding;
-    this makes the mismatch explicit and non-destructive rather than silent.
     """
+    from finance.account_identity import resolve_account_identity
+
     if not account_id:
         return None
-    from database.models import Account
-
-    # A bare integer is already the PK.
-    if str(account_id).isdigit():
-        found = session.query(Account).filter(Account.id == int(account_id)).first()
-        return found.id if found else None
-    for column in (Account.account_id, Account.user_id):
-        found = session.query(Account).filter(column == str(account_id)).first()
-        if found is not None:
-            return found.id
-    return None
+    identity = resolve_account_identity(session, account_id)
+    return identity.account_pk if identity.resolved else None
 
 
 def _default_session_factory() -> Any:
@@ -131,6 +121,25 @@ def record_fill_in_one_transaction(
     session = session_factory()
     try:
         from database.models import Trade, TradeStatus
+        from finance.account_identity import resolve_account_identity
+
+        # CANONICALISE ONCE, HERE. The ledger keys account_id as a string and
+        # trades.account_id as an integer FK, and the three call sites used to
+        # supply three different vocabularies for one trader: the REST route a
+        # user id, the executor a broker account id or "default", reconciliation
+        # whatever the broker reported. Each spelling opened its own book. Every
+        # writer now posts under the one canonical string, so a balance cannot
+        # omit activity that was written under another name.
+        identity = resolve_account_identity(session, account_id)
+        ledger_account = identity.ledger_account or str(account_id)
+        if not identity.resolved:
+            logger.warning(
+                "Fill for %s has an unresolved account %r (%s); posting under the supplied string "
+                "so the fill is not lost, but its account link is unconfirmed",
+                order_ref,
+                account_id,
+                identity.reason,
+            )
 
         if entry_type == "trade_open":
             # An OPEN creates the authoritative record for this position.
@@ -140,7 +149,10 @@ def record_fill_in_one_transaction(
             fill = Trade(
                 trade_id=str(order_ref),
                 client_order_id=str(order_ref),
-                account_id=resolve_trade_account_pk(session, account_id),
+                # The resolved PK, not a second independent lookup: one
+                # resolution, used for both the ledger string and the trade FK,
+                # so the two cannot disagree.
+                account_id=identity.account_pk if identity.resolved else None,
                 symbol=symbol,
                 side=str(side).upper(),
                 entry_price=float(price),
@@ -219,7 +231,7 @@ def record_fill_in_one_transaction(
 
         state, error = post_fill(
             order_ref=order_ref,
-            account_id=account_id,
+            account_id=ledger_account,
             symbol=symbol,
             side=side,
             quantity=quantity,

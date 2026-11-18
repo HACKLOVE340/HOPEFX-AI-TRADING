@@ -196,8 +196,21 @@ def test_the_two_different_account_id_vocabularies_are_resolved_not_passed_throu
 
     assert hasattr(fill_posting, "resolve_trade_account_pk")
     src = inspect.getsource(fill_posting.resolve_trade_account_pk)
-    assert "Account.id" in src
+    # The rules now live in ONE place — finance/account_identity.py — and this
+    # function delegates. Asserting the delegation rather than the old inline
+    # `Account.id` lookup is the point: what has to hold is that a single
+    # resolution serves both vocabularies, not that it is spelled out here.
+    assert "resolve_account_identity" in src, (
+        "the FK mapping must go through the canonical resolver, or a second copy of the "
+        "rules can drift from the one the writers use"
+    )
     assert "return None" in src, "an unresolved mapping must not invent an account row"
+
+    identity_src = inspect.getsource(
+        __import__("finance.account_identity", fromlist=["resolve_account_identity"]).resolve_account_identity
+    )
+    assert "Account.id" in identity_src
+    assert "Account.account_id" in identity_src
 
 
 # ── the routes are actually mounted ──────────────────────────────────────────
