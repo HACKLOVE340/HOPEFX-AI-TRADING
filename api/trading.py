@@ -53,6 +53,7 @@ from api.auth import (
     validate_order_quantity,
     validate_order_symbol,
 )
+from api.auth import factor_policy_satisfied
 from persistence.risk_decision_store import (
     PreTradeDecisionLedger,
     RiskDecisionStorageUnavailable,
@@ -505,7 +506,11 @@ def _check_authority_ladder(user: Any, order: Any) -> None:
     # In a production deployment, this would come from a prior
     # /api/nucleus/authority/approval call or a signed request header.
     approval_token = getattr(order, "approval_token", None) or ""
-    _2fa_verified = getattr(user, "two_factor_verified", False)
+    # `factor_policy_satisfied`, not the raw claim: this is the authority ladder for ordinary
+    # order placement, and "the account has no factor configured" is not a reason to refuse a
+    # trade. The nuclear gates in `api/superadmin/_shared.py` read the claim itself, which is
+    # the distinction that was missing while the service conflated them.
+    _2fa_verified = factor_policy_satisfied(user)
 
     try:
         gate.check(

@@ -42,11 +42,50 @@ def require_superadmin_2fa(
     before it reaches any nuclear control endpoint.
     """
     if not getattr(user, "two_factor_verified", False):
+        if _superadmin_without_2fa_allowed(user):
+            return user
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
-            detail=("Superadmin nuclear operations require 2FA verification. Log in again with a valid TOTP code."),
+            detail=(
+                "Superadmin nuclear operations require 2FA verification. Enable 2FA on this "
+                "account and log in again with a valid TOTP code."
+            ),
         )
     return user
+
+
+def _superadmin_without_2fa_allowed(user: TokenPayload) -> bool:
+    """The only way a token without a proved factor reaches a nuclear control, said out loud.
+
+    Until 2026-11-18 the auth service handed `two_factor_verified=true` to superadmin
+    accounts that had never enrolled TOTP, which made this gate decorative for exactly the
+    accounts it guards — a stolen password was a nuclear credential. The claim is truthful
+    now, and what the old behaviour was *really* for (a single operator developing locally
+    with no authenticator) is available here instead, under two conditions that both have to
+    hold and neither of which is the default:
+
+    * `APP_ENV` is exactly `development`; and
+    * `AUTH_ALLOW_SUPERADMIN_WITHOUT_2FA=true`.
+
+    And even then only for an account that genuinely has no factor configured
+    (`second_factor_required` false) — someone who enrolled TOTP and skipped it is refused,
+    because that is the case the gate exists for.
+    """
+    import os
+
+    if os.getenv("APP_ENV", "").strip().lower() != "development":
+        return False
+    if os.getenv("AUTH_ALLOW_SUPERADMIN_WITHOUT_2FA", "false").strip().lower() != "true":
+        return False
+    if bool(getattr(user, "second_factor_required", True)):
+        # A factor exists and was not proved. Nothing about the environment changes that.
+        return False
+    logger.warning(
+        "SUPERADMIN NUCLEAR ACCESS WITHOUT A PROVED SECOND FACTOR: %s — permitted only because "
+        "APP_ENV=development and AUTH_ALLOW_SUPERADMIN_WITHOUT_2FA=true",
+        getattr(user, "sub", "?"),
+    )
+    return True
 
 
 # D5 (docs/ai/AI_HUB_DECISIONS.md, owner decision 2026-10-18): every existing
