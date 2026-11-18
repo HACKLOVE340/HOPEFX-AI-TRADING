@@ -97,3 +97,83 @@ the report will say which branch ran.
 - No target changes.
 - No threshold tuning on the metrics above.
 - No promotion of any model on these numbers. Live trading remains **NO-GO**.
+
+---
+
+# RESULT — measured after the change
+
+*Run 2026-11-14 on `data/frozen/XAUUSD_40Y_frozen.csv`, horizon 5, 3 OOS years,
+2.5 bps. Every figure below is from `ml/saved_models/ab_baseline_report.json`.*
+
+## What the fix actually had to be
+
+Moving to contiguous folds was **necessary but not sufficient**. Re-running with
+temporal folds still produced a fold whose isotonic floor was **0.531** — because
+isotonic regression on a weak-signal fold fits a step function whose lowest
+observed frequency *is* that fold's class prior, and a fold that happened to run
+mostly-up gets a floor above one half regardless of how the folds are laid out.
+
+So the floor is **intrinsic to isotonic calibration under weak signal**, not an
+artifact of shuffled splitting. Both faults identified in the root-cause document
+were real; only the fold-layout one has a cause that changing the fold layout can
+reach. The load-bearing part of the change is therefore the guard: measure every
+fold's floor, and refuse the calibrated output when any is degenerate, recording
+which branch ran.
+
+## Which branch ran
+
+```
+branch = raw
+reason = fold(s) [0] fitted a map whose floor is >= 0.5; averaging it would
+         floor the ensemble above one half, which is the defect this replaced
+floors = [fold0=0.500, fold1=0.000, fold2=0.000]
+```
+
+Fold 0 fitted at **exactly 0.500** again — the same coordinate as the shipped
+artifact. The shuffle was not the cause.
+
+## The criteria, scored
+
+| # | Criterion | Result |
+|---|---|---|
+| A1 | Prediction health | **PASS** — up-share 0.974 → **0.553**, distinct 18 → **756**, healthy=True |
+| A2 | Not degenerate on noise | **PASS** — the returned vector is the raw one, which varies per input |
+| A3 | Calibration did not destroy ranking | **PASS** — the degenerate map was refused, so no ranking was lost |
+| A4 | Per-fold maps + branch recorded | **PASS** — three fold rows with floor/ceiling/thresholds, plus `branch` and `reason` |
+| P1 | Accuracy lift > 0 | **FAIL** — lift **−0.53 pp** (baseline 0.586, ML 0.581) |
+| P2 | ML accuracy ≥ 0.52 | **PASS** — 0.5807 |
+| P3 | Mean return > always-long | **PASS** — 0.005452 vs 0.004532 |
+
+## What this means, and what it does not
+
+**The model is now a classifier.** It went from answering "up" for 97.4% of
+out-of-sample bars to 55.3%, with 756 distinct probabilities instead of 18. That
+is a real change in kind, not in degree, and every downstream metric is now a
+measurement of a model rather than of a constant.
+
+**It still loses to a rule baseline on directional accuracy.** −0.53 pp, which is
+better than the −0.79 pp measured on the same clean data before the fix and the
+−1.2 pp measured on the contaminated data before that, but still negative.
+
+This is the outcome the criteria document predicted in advance:
+
+> The pipeline is now a working classifier and it still loses to a rule baseline
+> on clean data. That is a real, measured "no edge", replacing an unmeasured one.
+
+**Nothing is promoted.** `ml_beats_baseline` is false. Gate M passes on
+economics — higher Sharpe and mean return at 2.5 bps — and Gate M's own message
+states that this is a regression guard, not evidence of edge, because it trains
+its own model and loads no served artifact. Gate D still fails, correctly, on
+missing realized-trade evidence. Live trading remains **NO-GO**.
+
+## Side effects worth recording
+
+- Gate M now passes, so the gate sweep is **17/18** (was 16/18). The single
+  remaining failure is Gate D, whose reason is an absent evidence artefact rather
+  than a defect.
+- The dataset audit moved to `data_layer/dataset_audit.py` because `ml` may not
+  import `scripts`. Two gates caught my first two attempts to place it — the
+  package-ownership gate refused `ml -> scripts` and `market_data -> data_layer`,
+  and the circular-import gate refused the orchestrator re-export I reached for
+  next. The final shape imports the tolerance from `data_layer.validation`, where
+  it is defined, so the audit adds no edge to the dependency graph at all.

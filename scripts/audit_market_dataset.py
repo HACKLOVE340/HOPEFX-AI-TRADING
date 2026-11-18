@@ -70,11 +70,11 @@ if str(Path(__file__).resolve().parents[1]) not in sys.path:  # run as a script
 # an invalid dataset before it reads a bar — so the logic had to be importable
 # from a package both sides are allowed to reach. This module keeps the CLI and
 # every documented invocation working; it decides nothing.
-from data_layer.dataset_audit import (  # noqa: F401  (re-exported for callers)
+from data_layer.orchestrator import (  # noqa: F401  (public surface, re-exported for callers)
     SYNTHETIC_MEAN_TOLERANCE,
-    Check,
     DatasetAudit,
-    audit,
+    DatasetCheck as Check,
+    audit_dataset as audit,
 )
 
 

@@ -1,12 +1,11 @@
 {
-  "generated_at": "2026-11-18T14:36:08.964433+00:00",
-  "git_head": "3621dfaccd89a81b29f3ad00e7cc6f712d5a2e24",
+  "generated_at": "2026-11-18T15:27:06.863380+00:00",
+  "git_head": "2271b30bed77938ddebced67986c0c62cb23215f",
   "gates_digest": "42a1cffe8529295a7e2e351ffb79e078495d4f578d314470bc7e80e219524a28",
   "total": 20,
-  "passed": 16,
+  "passed": 17,
   "failed": [
-    "gate_d_model_accuracy",
-    "gate_m_ml_edge"
+    "gate_d_model_accuracy"
   ],
   "needs_args": [
     "gate_candidate_model",
@@ -53,7 +52,7 @@
       "gate": "gate_chroma_embedded_only",
       "status": "passed",
       "exit_code": 0,
-      "output_tail": "gate_chroma_embedded_only: PASS \u2014 embedded client only (3616 files scanned)"
+      "output_tail": "gate_chroma_embedded_only: PASS \u2014 embedded client only (3618 files scanned)"
     },
     {
       "gate": "gate_d_model_accuracy",
@@ -107,7 +106,7 @@
       "gate": "gate_j_circular_imports",
       "status": "passed",
       "exit_code": 0,
-      "output_tail": "Gate J PASSED \u2014 no circular imports detected across 523 modules in core, risk, execution, kill_switch, brokers, ml, brain, strategies, data_layer, auth, api."
+      "output_tail": "Gate J PASSED \u2014 no circular imports detected across 524 modules in core, risk, execution, kill_switch, brokers, ml, brain, strategies, data_layer, auth, api."
     },
     {
       "gate": "gate_k_requirements_consistency",
@@ -123,9 +122,9 @@
     },
     {
       "gate": "gate_m_ml_edge",
-      "status": "failed",
-      "exit_code": 1,
-      "output_tail": "Gate M \u2014 running A/B: csv=data/frozen/XAUUSD_40Y_frozen.csv horizon=5 oos_years=3\nGate M FAILED \u2014 ml.ab_baseline exited 1\nTraceback (most recent call last):\n  File \"<frozen runpy>\", line 198, in _run_module_as_main\n  File \"<frozen runpy>\", line 88, in _run_code\n  File \"/home/user/HOPEFX-AI-TRADING/ml/ab_baseline.py\", line 463, in <module>\n    main()\n  File \"/home/user/HOPEFX-AI-TRADING/ml/ab_baseline.py\", line 399, in main\n    _refuse_invalid_dataset(args.csv)\n  File \"/home/user/HOPEFX-AI-TRADING/ml/ab_baseline.py\", line 337, in _refuse_invalid_dataset\n    from market_data.dataset_audit import audit\nModuleNotFoundError: No module named 'market_data.dataset_audit'"
+      "status": "passed",
+      "exit_code": 0,
+      "output_tail": "out the artifact that serves. Promotion is Gate D's decision, and no model currently passes it.\n2026-11-18 15:26:31,680 INFO GoldSentimentScorer: VADER loaded\n2026-11-18 15:26:31,687 INFO feedparser unavailable \u2014 using built-in XML RSS parser\n2026-11-18 15:26:31,863 INFO GeopoliticalRiskProvider initialized with layers: ['conflicts', 'hotspots', 'sanctions', 'weather', 'outages', 'natural']\n2026-11-18 15:26:32,000 INFO Loading /home/user/HOPEFX-AI-TRADING/data/frozen/XAUUSD_40Y_frozen.csv (dataset audit passed)\n2026-11-18 15:26:53,172 INFO Advanced features: 5773 bars \u00d7 100 features (filtered from 6571, horizon=5)\n2026-11-18 15:26:57,268 INFO \n================================================================\n2026-11-18 15:26:57,268 INFO A/B \u2014 ML vs RULE BASELINE  (OOS bars: 756, horizon: 5)\n2026-11-18 15:26:57,269 INFO ================================================================\n2026-11-18 15:26:57,269 INFO   baseline   acc=0.586  sharpe=2.57  (n=756)\n2026-11-18 15:26:57,269 INFO   ml         acc=0.581  sharpe=2.97  (n=756)\n2026-11-18 15:26:57,269 INFO   ml_filter  acc=0.652  sharpe=5.58  (n=414, agree=55%)\n2026-11-18 15:26:57,269 INFO   ML lift    -0.5pp\n2026-11-18 15:26:57,269 INFO   VERDICT: ML UNDERPERFORMS the rule baseline (-0.5pp) \u2014 investigate before trusting Phase 2.\n2026-11-18 15:26:57,269 INFO ================================================================\n2026-11-18 15:26:57,269 INFO Report \u2192 /home/user/HOPEFX-AI-TRADING/ml/saved_models/ab_baseline_report.json"
     },
     {
       "gate": "gate_package_ownership",

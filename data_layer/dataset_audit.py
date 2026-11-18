@@ -57,7 +57,15 @@ import pandas as pd
 # Bind the tolerance to the repository's own detector rather than re-deciding it
 # here. If `detect_synthetic_bars` is recalibrated, this audit must move with it
 # or the two will silently disagree about the same file.
-from data_layer.orchestrator import SYNTHETIC_MEAN_TOLERANCE
+#
+# Imported from `data_layer.validation`, where it is DEFINED, not from
+# `data_layer.orchestrator`, which merely re-exports it. Going through the
+# orchestrator created a real import cycle — orchestrator re-exports this module
+# so that callers outside `data_layer` can reach it through the public surface,
+# and this module imported the orchestrator to get the tolerance back. The gate
+# caught it (gate_j_circular_imports). Importing the definition rather than the
+# re-export removes the edge entirely.
+from data_layer.validation import SYNTHETIC_MEAN_TOLERANCE
 
 __all__ = ["Check", "DatasetAudit", "audit", "blocking_summary"]
 

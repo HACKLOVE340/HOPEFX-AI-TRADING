@@ -164,7 +164,6 @@ def run_ab(
     """
     import xgboost as xgb
 
-    CalibratedClassifierCV = importlib.import_module("sklearn.calibration").CalibratedClassifierCV
     accuracy_score = importlib.import_module("sklearn.metrics").accuracy_score
     Pipeline = importlib.import_module("sklearn.pipeline").Pipeline
     StandardScaler = importlib.import_module("sklearn.preprocessing").StandardScaler
@@ -213,10 +212,51 @@ def run_ab(
         random_state=42,
         n_jobs=1,
     )
-    model = Pipeline([("scaler", StandardScaler()), ("model", CalibratedClassifierCV(base, method="isotonic", cv=3))])
-    model.fit(X_cv, y_cv)
-    ml_pred = np.asarray(model.predict(X_oos))
-    ml_proba = model.predict_proba(X_oos)[:, 1]
+    # Calibration is fitted OUTSIDE CalibratedClassifierCV, on contiguous folds.
+    #
+    # The previous construction was
+    #   CalibratedClassifierCV(base, method="isotonic", cv=3)
+    # whose default cv=3 is a shuffled KFold over autocorrelated daily bars, and
+    # whose shipped artifact had a fold with an isotonic floor of exactly 0.500 —
+    # structurally unable to predict "down". See
+    # docs/audit/RETRAIN-COLLAPSE-ROOT-CAUSE.md. Fitting the map here means the
+    # fold boundaries are ours (ordered, never crossing), the thresholds are
+    # readable, and a degenerate map can be refused instead of averaged in.
+    #
+    # No hyperparameter below this line changed. The acceptance criteria for this
+    # change were committed before it ran: docs/audit/CALIBRATION-FIX-ACCEPTANCE-CRITERIA.md
+    from ml.temporal_calibration import calibrate_temporally
+
+    def _fit_raw(train_X, train_y):
+        pipe = Pipeline([("scaler", StandardScaler()), ("model", base)])
+        pipe.fit(train_X, train_y)
+        return pipe
+
+    def _oof_probabilities(train_X, train_y, folds: int = 3):
+        """Out-of-fold probabilities in date order, from contiguous splits."""
+        n = len(train_X)
+        edges = np.linspace(0, n, folds + 2, dtype=int)
+        out = np.full(n, np.nan)
+        for i in range(folds):
+            train_slice = slice(0, edges[i + 1])
+            hold_slice = slice(edges[i + 1], edges[i + 2])
+            if hold_slice.start >= hold_slice.stop:
+                continue
+            pipe = _fit_raw(train_X.iloc[train_slice], train_y.iloc[train_slice])
+            out[hold_slice] = pipe.predict_proba(train_X.iloc[hold_slice])[:, 1]
+        return out
+
+    raw_train_proba = _oof_probabilities(X_cv, y_cv)
+    usable = ~np.isnan(raw_train_proba) & np.isfinite(raw_train_proba)
+    if usable.sum() < 60:
+        raise ValueError(f"too few usable out-of-fold probabilities ({int(usable.sum())}) to calibrate")
+
+    model = _fit_raw(X_cv, y_cv)
+    raw_oos = model.predict_proba(X_oos)[:, 1]
+    ml_proba, calibration = calibrate_temporally(
+        raw_train_proba[usable], y_cv.to_numpy()[usable], raw_oos, cv=3
+    )
+    ml_pred = (ml_proba >= 0.5).astype(int)
 
     # 5. Baseline predictions on the same OOS bars.
     base_pred = rule_baseline_signal(df).reindex(X_oos.index).fillna(0).astype(int).to_numpy()
@@ -263,6 +303,11 @@ def run_ab(
         # and Sharpe, both of which are computed correctly from a degenerate
         # prediction vector — so they cannot detect one. This can.
         "prediction_health": _health_block(ml_proba),
+        # Which calibration branch ran, and every fold's fitted floor. Without
+        # this a degenerate fold is inferable only from a collapsed output —
+        # which is exactly how it went unnoticed for sixty configurations.
+        "calibration": calibration.as_dict(),
+        "calibration_summary": calibration.summary(),
         "ml_accuracy_lift": round(lift, 4),
         "ml_beats_baseline": bool(ml_acc > base_acc),
         "verdict": _verdict(base_acc, ml_acc, lift),
@@ -334,7 +379,7 @@ def _refuse_invalid_dataset(csv_path: str) -> None:
     measurement tool that silently accepts an invalid input is how 7% broken
     bars end up inside a "measured" Sharpe.
     """
-    from market_data.dataset_audit import audit
+    from data_layer.orchestrator import audit_dataset as audit
 
     result = audit(Path(csv_path))
     if not result.blocking_failures:

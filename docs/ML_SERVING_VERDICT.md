@@ -84,14 +84,25 @@ itself a finding: the contaminated input was flattering the ML arm.
 | | Accuracy | ML lift | Sharpe (rule / ML) | ML prediction health |
 |---|---|---|---|---|
 | raw `XAUUSD_40Y.csv` (superseded) | 0.595 / 0.583 | **−1.2 pp** | 2.72 / 2.89 | DEGENERATE — 97.0% up, 15 distinct |
-| **`XAUUSD_40Y_frozen.csv` (current)** | **0.586 / 0.578** | **−0.8 pp** (−0.79) | **2.57 / 2.76** | **DEGENERATE — 97.4% up, 18 distinct** |
+| frozen artifact, before the calibration fix | 0.586 / 0.578 | **−0.8 pp** (−0.79) | 2.57 / 2.76 | DEGENERATE — 97.4% up, 18 distinct |
+| **frozen artifact, after the calibration fix (current)** | **0.586 / 0.581** | **−0.5 pp** (−0.53) | **2.57 / 2.97** | **HEALTHY — 55.3% up, 756 distinct** |
 
-The lift narrows from −1.2 pp to −0.79 pp on clean bars and the ML's Sharpe
-advantage shrinks from +0.17 to +0.19 on a lower base — but `ml_beats_baseline`
-is still false and the prediction vector is still degenerate. **Cleaning the data
-did not rescue the model**, which is what distinguishes the two findings: F245 was
-a contaminated-input defect, and the calibration collapse in
-`docs/audit/RETRAIN-COLLAPSE-ROOT-CAUSE.md` is a fitting defect that survives it.
+Three runs, each isolating one defect, and each one narrows the deficit without
+ever reversing it:
+
+1. **Contaminated input** (F245). Cleaning the bars moved the lift from −1.2 pp to
+   −0.79 pp. The raw file was flattering the model.
+2. **Calibration collapse** (F246). Fixing the fitting moved it from −0.79 pp to
+   **−0.53 pp**, and — this is the part that matters — turned a constant into an
+   actual classifier: up-share 97.4% → 55.3%, distinct values 18 → 756.
+3. **Still negative.** `ml_beats_baseline` remains false. The measured conclusion
+   is not "the model is good after all"; it is that the model now genuinely loses
+   to a rule baseline by half a percentage point, where before it was not
+   measurable at all.
+
+The progression −1.2 → −0.79 → −0.53 pp is worth stating plainly because it is
+tempting to read as convergence on a win. It is not: each step removed a defect
+that was suppressing the true figure, and the true figure is still negative.
 
 Gate M's own verdict: *"ML UNDERPERFORMS the rule baseline (-0.8pp) — investigate
 before trusting Phase 2"*, followed by *"the ML's predictions are unusable —

@@ -2635,6 +2635,41 @@ def _p_f245() -> tuple[str, str]:
         "artifact, and re-running on it gives lift -0.0079 with the ML arm STILL degenerate",
     )
 
+def _p_f246() -> tuple[str, str]:
+    """Calibration must not be able to turn a classifier into a constant."""
+    mod = _read("ml/temporal_calibration.py")
+    if not mod:
+        return OPEN, "ml/temporal_calibration.py is missing; the guard is not implemented"
+    for marker, why in (
+        ("DEGENERATE_FLOOR", "there is no floor threshold to refuse on"),
+        ("_contiguous_folds", "folds are not contiguous; ordered bars can leak backwards"),
+        ("calibrated_distinct < MIN_DISTINCT", "there is no distinctness guard"),
+        ("report.branch = \"raw\"", "the guard has no fallback branch to take"),
+    ):
+        if marker not in mod:
+            return OPEN, why
+    ab = _read("ml/ab_baseline.py")
+    if "ml_proba, calibration = calibrate_temporally(" not in ab:
+        return OPEN, "ab_baseline does not use the calibrated vector for its metrics"
+    code = "\n".join(line.split("#", 1)[0] for line in ab.splitlines())
+    if 'CalibratedClassifierCV(base, method="isotonic"' in code:
+        return OPEN, "the construction that produced the collapse is back in ab_baseline as code"
+    report = _read("ml/saved_models/ab_baseline_report.json")
+    if not report:
+        return OPEN, "no A/B report is committed, so the outcome is unmeasured"
+    data = json.loads(report)
+    health = data.get("prediction_health") or {}
+    if health.get("healthy") is not True:
+        return OPEN, f"the committed report's ML arm is still degenerate: {health.get('summary')}"
+    if not (data.get("calibration") or {}).get("branch"):
+        return OPEN, "the report does not record which calibration branch ran"
+    return _named(
+        FIXED,
+        f"the fitted maps are measured per fold, a degenerate floor forces the raw branch, and the "
+        f"committed report shows up-share {health.get('up_share')} with {health.get('distinct')} "
+        "distinct values (was 0.974 and 18) while lift stays negative at -0.53pp",
+    )
+
 def _p_f242() -> tuple[str, str]:
     """The lock must not advertise an install it cannot perform on a supported Python.
 
@@ -9983,6 +10018,44 @@ FINDINGS: list[Finding] = [
         "python3 scripts/correction_register.py --id F245",
         _p_f245,
         [S_VBC, S_TDD],
+    ),
+
+    Finding(
+        "F246",
+        "The calibration step turned a classifier into a constant, and nothing measured it",
+        "P1",
+        "ML validity",
+        "The defect diagnosed in `docs/audit/RETRAIN-COLLAPSE-ROOT-CAUSE.md` and re-confirmed "
+        "today by reading the committed artifact directly: `CalibratedClassifierCV(cv=3)` fitted "
+        "three isotonic maps, and fold 0's `y_thresholds_` were exactly `[0.500000, 0.666667]`. "
+        "That map cannot emit a probability below one half, so averaging it with its siblings "
+        "floored the ensemble above 0.5 for essentially every input. Measured consequence: the "
+        "shipped model answers 'up' for **78%** of 2,000 rows of pure random noise and for "
+        "**97.4%** of out-of-sample bars with only **18 distinct probabilities across 756 bars**. "
+        "It is not a weak model, it is a constant. `CalibratedClassifierCV`'s default `cv=3` is "
+        "also a SHUFFLED KFold applied to ordered, autocorrelated daily bars, so a fold can "
+        "calibrate on bars that sit in the future of its own validation bars.",
+        "Done, and the fix is not the one the diagnosis first suggested. Contiguous "
+        "expanding-window folds replaced the shuffled ones, per-fold maps are now reported, and a "
+        "guard refuses any calibrated vector whose fold floor is >= 0.5 or whose distinct-value "
+        "count collapses, falling back to the raw probabilities and recording which branch ran. "
+        "That guard turned out to be the load-bearing part: re-running with temporal folds STILL "
+        "produced a 0.531 floor, because the floor is intrinsic to isotonic regression under weak "
+        "signal and not an artifact of shuffling. Result on the frozen artifact: up-share 0.974 -> "
+        "**0.553**, distinct 18 -> **756**, prediction health OK. The model is now a classifier. "
+        "Acceptance criteria committed BEFORE the run in "
+        "`docs/audit/CALIBRATION-FIX-ACCEPTANCE-CRITERIA.md`, separating 'became a classifier' "
+        "(A1-A4, all pass) from 'has edge' (P1-P3). P1 FAILS: lift is -0.53 pp, so "
+        "`ml_beats_baseline` is false and nothing is promoted. Gate M now passes on economics "
+        "only, and its own message says that is a regression guard rather than evidence of edge. "
+        "Gate D still fails on absent realized-trade evidence. Live trading remains NO-GO.",
+        "Tests that folds are contiguous and expanding, that no calibration index precedes a "
+        "training index, that a 0.5-floor map forces the raw branch, that a collapsing map is "
+        "refused separately from the floor case, and a source guard that ab_baseline still routes "
+        "its metrics through the calibrator. Mutation-verified five ways.",
+        "python3 scripts/correction_register.py --id F246",
+        _p_f246,
+        [S_TDD, S_VBC],
     ),
 ]
 
