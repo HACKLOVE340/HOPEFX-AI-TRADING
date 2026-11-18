@@ -2476,6 +2476,13 @@ state = "archived"
 note = "Point-in-time retraining evidence; the candidate failed promotion gates and was not copied into serving models. Recheck data and runtime before relying on this snapshot."
 
 [[document]]
+path = "docs/ML_SERVING_VERDICT.md"
+tier = "T1"
+subject = "ml_serving_verdict"
+owner = "hacklove340"
+state = "active"
+
+[[document]]
 path = "docs/MOBILE_GUIDE.md"
 tier = "T2"
 subject = "mobile"

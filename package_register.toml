@@ -37,7 +37,10 @@ forbidden_importers = []
 domain = "product"
 status = "canonical"
 tier = "core"
-imports = ["ai", "analysis", "analytics", "auth", "backtesting", "brain", "brokers", "cache", "chaos", "charting", "compliance", "config", "core", "data", "data_feed", "data_layer", "database", "devices", "execution", "explainability", "finance", "infrastructure", "invariants", "market_data", "ml", "mobile", "monetization", "monitoring", "news", "nocode", "notifications", "nuclear", "payments", "persistence", "portfolio", "rate_limiting", "redis", "reports", "research", "resilience", "risk", "security", "social", "strategies", "support", "tracing", "transparency", "tutorials", "utils", "whitelabel"]
+# `ops` is allowed for `api/superadmin/ml_ai.py`, which queues a training job. The
+# alternative — having `api` spawn processes itself — is the shape that made the old
+# retrain route report a queue that never ran. Reviewed decision, 2026-11-14.
+imports = ["ai", "analysis", "analytics", "auth", "backtesting", "brain", "brokers", "cache", "chaos", "charting", "compliance", "config", "core", "data", "data_feed", "data_layer", "database", "devices", "execution", "explainability", "finance", "infrastructure", "invariants", "market_data", "ml", "mobile", "monetization", "monitoring", "news", "nocode", "notifications", "nuclear", "ops", "payments", "persistence", "portfolio", "rate_limiting", "redis", "reports", "research", "resilience", "risk", "security", "social", "strategies", "support", "tracing", "transparency", "tutorials", "utils", "whitelabel"]
 forbidden_importers = []
 
 [package.audit]
@@ -315,6 +318,18 @@ tier = "supporting"
 imports = ["brain", "data_layer"]
 forbidden_importers = []
 
+[package.ops]
+domain = "platform"
+status = "canonical"
+tier = "supporting"
+# Operational job execution. The runner deliberately imports NOTHING from the
+# domain packages: it shells out to a reviewed script by absolute path and reads
+# the exit code and the artifacts. That keeps a job runner from becoming a second
+# way to reach into `ml` or `finance` — the script it runs is the same one an
+# operator would run, so a job cannot do anything a shell user could not.
+imports = []
+forbidden_importers = []
+
 [package.nocode]
 domain = "product"
 status = "canonical"
@@ -481,7 +496,7 @@ forbidden_importers = []
 domain = "platform"
 status = "canonical"
 tier = "supporting"
-imports = ["ai", "analysis", "analytics", "api", "auth", "backtest", "backtesting", "brain", "brokers", "cache", "charting", "chaos", "compliance", "config", "core", "dashboard", "data", "data_feed", "data_layer", "database", "deployment", "devices", "events", "execution", "explainability", "finance", "forensics", "infrastructure", "invariants", "market_data", "ml", "mobile", "monetization", "monitoring", "news", "nocode", "notifications", "nuclear", "payments", "persistence", "portfolio", "rate_limiting", "redis", "replay", "reports", "research", "resilience", "risk", "scripts", "security", "shadow", "social", "strategies", "strategy", "support", "teams", "tracing", "transparency", "tutorials", "utils", "whitelabel"]
+imports = ["ai", "analysis", "analytics", "api", "auth", "backtest", "backtesting", "brain", "brokers", "cache", "charting", "chaos", "compliance", "config", "core", "dashboard", "data", "data_feed", "data_layer", "database", "deployment", "devices", "events", "execution", "explainability", "finance", "forensics", "infrastructure", "invariants", "market_data", "ml", "mobile", "monetization", "monitoring", "news", "nocode", "notifications", "nuclear", "ops", "payments", "persistence", "portfolio", "rate_limiting", "redis", "replay", "reports", "research", "resilience", "risk", "scripts", "security", "shadow", "social", "strategies", "strategy", "support", "teams", "tracing", "transparency", "tutorials", "utils", "whitelabel"]
 forbidden_importers = []
 
 [package.tracing]

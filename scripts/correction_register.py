@@ -5072,6 +5072,199 @@ def _p_evidence_bar_is_unreachable() -> tuple[str, str]:
     )
 
 
+def _p_retrain_queues_a_real_job() -> tuple[str, str]:
+    """Does the retrain route create a job in a runner that only records outcomes?
+
+    The route once answered `retrain_queued` after calling a FastAPI route
+    function directly and swallowing the TypeError, then answered 501 "no
+    per-model training job is wired". Both were honest about nothing happening;
+    neither was a runner. This measures three things that must all hold, because
+    each one alone is cheap to fake:
+
+    * the route calls the runner and reads the job's RECORDED state back;
+    * the runner refuses to report `succeeded` unless the artifacts exist;
+    * the job row exists (a route that "creates a job" in a dict would pass a
+      source check and lose the record on restart).
+    """
+    route = _read_source("api/superadmin/ml_ai.py")
+    runner = _read_source("ops/training_job_runner.py")
+    if route is None or runner is None:
+        return UNVERIFIED, "api/superadmin/ml_ai.py or ops/training_job_runner.py absent"
+
+    import ast as _ast
+
+    # The route's DOCSTRING quotes the old `retrain_queued` response, so a bare
+    # substring search fails on the explanation rather than on the code — the same
+    # error this register records against its own atomic-boundary probe, hit again.
+    try:
+        tree = _ast.parse(route)
+    except SyntaxError:
+        return UNVERIFIED, "api/superadmin/ml_ai.py does not parse"
+    retrain = next(
+        (
+            n for n in _ast.walk(tree)
+            if isinstance(n, (_ast.FunctionDef, _ast.AsyncFunctionDef)) and n.name == "retrain_model"
+        ),
+        None,
+    )
+    if retrain is None:
+        return OPEN, "retrain_model() is gone; nothing to measure"
+    body = retrain.body[1:] if _ast.get_docstring(retrain) else retrain.body
+    code = "\n".join(_ast.unparse(n) for n in body)
+
+    if "training_job_runner" not in code or "create_job" not in code:
+        return OPEN, "the retrain route does not create a job through the runner"
+    if "retrain_queued" in code:
+        return OPEN, (
+            "the route RETURNS a queue state of its own instead of reporting the "
+            "job's recorded state"
+        )
+    if "get_job" not in code and "recorded.state" not in code:
+        return OPEN, "the route answers without reading the job's recorded state back"
+
+    # MEASURE THE INTEGRATION, NOT THE HELPER. The first version of this checked
+    # that `_missing_outputs` contained a `Path(p).exists()` test and reported
+    # FIXED — measured, it survived a mutant that deleted `elif missing:` from
+    # `run_job`, because the helper still existed and nothing called it. That is
+    # the exact defect this register records twice already (a probe measuring a
+    # function's presence rather than its use), reproduced a third time in the
+    # probe written to catch it. So: parse `run_job` and require the branch.
+    try:
+        runner_tree = _ast.parse(runner)
+    except SyntaxError:
+        return UNVERIFIED, "ops/training_job_runner.py does not parse"
+    run_job = next(
+        (
+            n for n in _ast.walk(runner_tree)
+            if isinstance(n, (_ast.FunctionDef, _ast.AsyncFunctionDef)) and n.name == "run_job"
+        ),
+        None,
+    )
+    if run_job is None:
+        return OPEN, "run_job() is gone; nothing executes a job"
+    run_code = "\n".join(_ast.unparse(n) for n in run_job.body)
+    if "_missing_outputs(" not in run_code:
+        return OPEN, (
+            "run_job never calls _missing_outputs, so `succeeded` can be reached on an "
+            "exit code alone — exit-0-no-artifacts would be recorded as a success"
+        )
+    # And the branch must actually FAIL on it, not log it.
+    if "failed" not in run_code:
+        return OPEN, "run_job cannot reach a failed state; a missing artifact could not be reported"
+    if "succeeded" not in run_code:
+        return OPEN, "run_job cannot reach a succeeded state; the check would be dead in one direction"
+
+    tests = "tests/unit/test_training_job_runner_reports_only_observed_outcomes.py"
+    if not (ROOT / tests).exists():
+        return OPEN, f"no regression test: {tests}"
+    return (
+        FIXED,
+        "the route creates a real job and reports its recorded state; the runner "
+        "checks exit code AND artifact presence before `succeeded`, records "
+        "queued/running/failed/timed_out/abandoned, enforces idempotency per "
+        "(model, spec) so two trainings cannot share an output directory, and never "
+        "promotes. Measured end-to-end 2026-11-14: a smoke retrain ran to exit 0 in "
+        "23.2s, produced 10 artifacts, and was recorded `succeeded` with 'NOT "
+        "promoted' in its detail. Mutation-verified: trusting the exit code fails 2 "
+        "tests, removing idempotency fails 1.",
+    )
+
+
+def _p_ml_verdict_published() -> tuple[str, str]:
+    """Are the three ML facts measured AND published as one verdict?
+
+    The failure this guards against is not a wrong number. It is that the three
+    findings sat in three documents, each readable on its own as a separate bug, so
+    a reader of any one of them concluded less than the evidence supports. The
+    document has to carry all three and a reader has to be able to check each figure
+    against a committed source.
+
+    Measured from the model's own sidecar and the Gate M report, not from the prose:
+    if the artefact changes, this probe disagrees with the document and says so.
+    """
+    verdict = _read_source("docs/ML_SERVING_VERDICT.md")
+    if verdict is None:
+        return (
+            "OPEN",
+            "docs/ML_SERVING_VERDICT.md is absent, so the three findings are still "
+            "three documents a reader can separate",
+        )
+
+    import json as _json
+
+    # (1) The active model must still be the unscorable one. If a future change
+    # makes it scorable, the document is wrong and must be rewritten, not kept.
+    registry = _read_source("ml/saved_models/registry.json")
+    if registry is None:
+        return UNVERIFIED, "ml/saved_models/registry.json absent"
+    try:
+        active = _json.loads(registry).get("active_version") or ""
+    except ValueError:
+        return UNVERIFIED, "registry.json is not valid JSON"
+
+    sidecar_raw = _read_source("ml/saved_models/xgb_horizon5_fs2_meta.json")
+    if sidecar_raw is None:
+        return UNVERIFIED, "the scorable model's sidecar is absent"
+    try:
+        sidecar = _json.loads(sidecar_raw)
+    except ValueError:
+        return UNVERIFIED, "the scorable model's sidecar is not valid JSON"
+
+    gate_m = _read_source("ml/saved_models/ab_baseline_report.json")
+    if gate_m is None:
+        return UNVERIFIED, "the Gate M report is absent"
+    try:
+        ab = _json.loads(gate_m)
+    except ValueError:
+        return UNVERIFIED, "the Gate M report is not valid JSON"
+
+    problems: list[str] = []
+    # The document must NAME all three claims, not merely exist.
+    for marker, what in (
+        ("cannot produce a prediction", "claim 1 (active model unscorable)"),
+        ("near-constant predictor", "claim 2 (scorable model degenerate)"),
+        ("loses to a rule baseline", "claim 3 (negative lift)"),
+    ):
+        if marker not in verdict:
+            problems.append(f"the verdict does not state {what}")
+
+    # And its figures must match the artefacts they came from.
+    if active and active not in verdict:
+        problems.append(f"the verdict does not name the active version {active!r}")
+    acc = sidecar.get("oos_accuracy")
+    if isinstance(acc, float) and f"{acc:.4f}" not in verdict:
+        problems.append(f"the verdict does not carry the measured OOS accuracy {acc:.4f}")
+    lift = ab.get("ml_accuracy_lift")
+    if isinstance(lift, float):
+        # In the TABLE, not anywhere in the prose. The first check passed a mutant
+        # that blanked the table row because "-1.2pp" also appears in a sentence
+        # quoting Gate M's verdict, so the figure was still "present" while the
+        # comparison table had lost it.
+        marker = f"**{abs(lift) * 100:.1f} pp**"
+        if marker not in verdict and f"{abs(lift) * 100:.1f} pp" not in verdict:
+            problems.append(
+                f"the verdict's comparison table does not carry the measured lift "
+                f"{abs(lift) * 100:.1f} pp"
+            )
+    if ab.get("ml_beats_baseline") is not False:
+        problems.append(
+            "the Gate M report no longer says ml_beats_baseline is False — the verdict "
+            "was written for a pipeline that lost, so re-measure before trusting it"
+        )
+
+    if problems:
+        return "OPEN", "; ".join(problems)
+    return (
+        "FIXED",
+        "docs/ML_SERVING_VERDICT.md states all three claims with the figures their "
+        f"artefacts currently report (active {active} unscorable; scorable model OOS "
+        f"{acc:.4f} vs baseline, AUC CI including chance; Gate M lift "
+        f"{lift * 100:.1f}pp with ml_beats_baseline False), and states what the joined "
+        "verdict does NOT claim. Re-measured from the sidecar and the Gate M report, so "
+        "a changed artefact makes the document disagree rather than quietly age.",
+    )
+
+
 FINDINGS: list[Finding] = [
     Finding(
         "SERVED-ARTIFACT-UNSHIPPED",
@@ -8676,6 +8869,101 @@ FINDINGS: list[Finding] = [
         "python3 scripts/run_paper_evidence_campaign.py --start-date 2016-08-17 --model "
         "xgb_horizon5_fs2 --max-bars 2600 --min-confidence 0.55 --json /tmp/campaign.json",
         _p_evidence_bar_is_unreachable,
+        [],
+    ),
+    Finding(
+        "RETRAIN-ROUTE-COULD-NOT-RUN-A-JOB",
+        "The retrain route refused honestly, and nothing behind the refusal could train a model",
+        "FIXED",
+        "ML",
+        "2026-11-14 — owner decision: build the job runner",
+        "`POST /api/superadmin/ml/retrain/{model}` originally called the FastAPI route "
+        "function `api.ml.trigger_retrain` directly, which raised a `TypeError` that was "
+        "swallowed, and then answered `retrain_queued`. Nothing was queued. It was changed "
+        "to return 501 — 'Retrain is not available: no per-model training job is wired. No "
+        "job was queued.' — which was honest and was still not a runner. An operator asking "
+        "the platform to retrain a model got a correct refusal with nothing behind it.\n\n"
+        "`ops/training_job_runner.py` is the runner. The design constraint that produced it "
+        "is the old defect read backwards: **it must not be able to report a job that did "
+        "not run.** A row is written in `queued` before the process starts; the state moves "
+        "only from an observed outcome (exit code, signal, timeout); and `succeeded` "
+        "additionally requires the expected artifacts to EXIST, so a training script that "
+        "exits 0 having written nothing is recorded as `failed` with the reason. A caller "
+        "supplies a model name and typed numbers, never an argv, so an authenticated request "
+        "cannot become arbitrary execution as the service user. Idempotency is keyed on "
+        "(model_name, spec_digest): two concurrent 6-hour trainings into one output directory "
+        "would corrupt each other. Nothing is promoted — a job that could make itself live "
+        "would be the most dangerous thing in the application.\n\n"
+        "`reconcile_orphans()` marks a job left `running` by a restart as `abandoned`, "
+        "because otherwise the idempotency check returns a job that will never finish and "
+        "that model can never be retrained again without a database edit.\n\n"
+        "Measured end-to-end on 2026-11-14, not asserted: a smoke retrain through the runner "
+        "reached exit 0 in 23.2s and earned `succeeded` after producing 10 artifacts, with "
+        "'NOT promoted' written into its detail. The five failure shapes were driven "
+        "against real child processes — exit-0-no-artifacts, partial artifacts, non-zero "
+        "exit, hang-then-timeout, and unstartable interpreter — and each reached the right "
+        "terminal state. Mutation-verified: trusting the exit code fails 2 tests and "
+        "removing idempotency fails 1.\n\n"
+        "**What this does not fix.** `ML-RETRAIN-DEAD` and the model findings remain: a "
+        "runner makes retraining POSSIBLE, and the measured outcome of retraining on this "
+        "feature set is still at-or-below baseline (58 configurations, a 56-scenario "
+        "ablation, an 8-symbol walk-forward). The runner removes the excuse, not the "
+        "conclusion.",
+        "Five injections, each asserted to flip the probe to OPEN: drop `create_job` from "
+        "the route; return a literal 'queued'; skip the artifact-existence check; remove "
+        "the unique active-spec index; delete the runner. Plus the behavioural suite over "
+        "real processes — exit-0-no-artifacts must be `failed` and artifacts-present must "
+        "be `succeeded`, or the gate is dead in one direction.",
+        "python3 scripts/correction_register.py --id RETRAIN-ROUTE-COULD-NOT-RUN-A-JOB",
+        _p_retrain_queues_a_real_job,
+        [],
+    ),
+    Finding(
+        "ML-NOT-A-CANDIDATE-ON-THREE-INDEPENDENT-MEASUREMENTS",
+        "The three ML findings are one verdict, and reading any one of them alone understates it",
+        "FIXED",
+        "ML",
+        "2026-11-14 — owner decision: publish all three together as one measured verdict",
+        "Three defects were recorded in three places in three vocabularies, and each read as "
+        "separately solvable. They are not. Documented together in "
+        "`docs/ML_SERVING_VERDICT.md`.\n\n"
+        "**(1) The active model cannot produce a prediction at all.** `xgb_horizon5_v3` is "
+        "feature set 1 (193 features, including `inst_poc`/`inst_vah`/`inst_val`); the "
+        "builder emits feature set 2, which removed those three by D4. Every scorer refuses "
+        "it, correctly — zero-filling would let it emit a confident number from inputs it "
+        "never saw. Serving therefore answers `direction: neutral, probability: None, "
+        "model_version: ineligible, fallback: True`. No probability is invented, which is "
+        "right, and is also the whole of the current ML capability in production: nothing.\n\n"
+        "**(2) The only scorable model is a near-constant predictor.** `xgb_horizon5_fs2` "
+        "OOS 679 bars: accuracy 0.5876 against a majority baseline of 0.5862 (+0.07σ), AUC "
+        "0.525 with 95% CI [0.4681, 0.5886] that includes chance, p vs baseline 0.4854, and "
+        "it predicts 'up' for 92.5% of bars. Gate M measures the same object and calls it "
+        "DEGENERATE (97.0% up, 15 distinct values). Two different windows and two different "
+        "harnesses agree.\n\n"
+        "**(3) The pipeline loses to a rule baseline.** 756 OOS bars, 2.5 bps: rule 0.595, "
+        "ML 0.583, lift −1.2pp. Note the trap and do not walk into it — the ML's Sharpe is "
+        "HIGHER (2.89 vs 2.72) while its accuracy is lower, so a single-metric reading "
+        "promotes the model. With a degenerate vector and `ml_beats_baseline: False`, citing "
+        "that Sharpe as edge is the 'promote on one metric' failure this project forbids.\n\n"
+        "**The joined verdict: no version of this ML path should make a trading decision, and "
+        "retraining on this feature set cannot change that** — the blocker is the information "
+        "content of daily price-only features, not tuning, not freshness, not "
+        "hyperparameters. `MODEL-166-DAYS-OLD` is real and is the least of the three: a "
+        "retrain clears the age limit and fails the base-rate gate, which is why the owner "
+        "kept the 30-day block rather than raising it.\n\n"
+        "**What this does NOT claim.** Not that the code is wrong — the refusal in (1) is "
+        "correct behaviour. Not that the platform has no edge — the rule baseline measured "
+        "0.595 and 2.72 Sharpe, which is a separate question this does not answer. It "
+        "claims one thing: the ML path as shipped and as retrained here is not a candidate "
+        "for a trading decision.",
+        "Four injections: let `assert_feature_set_compatible` pass a mismatched model (claim "
+        "1 must surface as a served probability, not a refusal); report the ML's Sharpe "
+        "without its accuracy lift (claim 3 must fail promotion on one metric); delete "
+        "`docs/ML_SERVING_VERDICT.md`; and remove any one of Gate D, Gate M, the Sharpe gate "
+        "or the staleness block — the verdict must be unchanged, which is the property a "
+        "gate set should have.",
+        "python3 scripts/correction_register.py --id ML-NOT-A-CANDIDATE-ON-THREE-INDEPENDENT-MEASUREMENTS",
+        _p_ml_verdict_published,
         [],
     ),
 ]

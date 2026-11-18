@@ -418,3 +418,10 @@ data/real/*_3m.csv
 data/real/*_5m.csv
 data/real/XAUUSD_daily_2026.csv
 data/real/XAUUSD_lbma_daily.csv
+
+# Runtime operational state — job records and per-job training artifacts.
+# The job table is operational history, not source: a committed sqlite file would
+# carry one machine's run log into every clone, and the per-job directories hold
+# multi-megabyte model artifacts that must go through the reviewed artifact path,
+# not through git. `*.sqlite3` above covers the database; these cover the rest.
+instance/
