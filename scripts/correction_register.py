@@ -2525,6 +2525,95 @@ def _p_f240() -> tuple[str, str]:
     )
 
 
+def _p_f243() -> tuple[str, str]:
+    """A security floor must REQUIRE a fixed version on the interpreters that can install one.
+
+    The defect was not a missing floor but a floor that permits rather than
+    requires: `soupsieve>=2.8.4` admits 2.10, which is what a fresh resolve picks.
+    """
+    req = _read("requirements.txt")
+    if not req:
+        return OPEN, "requirements.txt could not be read"
+    lock = _read("requirements.lock")
+    if not lock:
+        return OPEN, "requirements.lock could not be read"
+    soupsieve = [
+        line.strip()
+        for line in req.splitlines()
+        if line.strip().startswith("soupsieve") and not line.lstrip().startswith("#")
+    ]
+    if not soupsieve:
+        return OPEN, "requirements.txt no longer mentions soupsieve; the advisories are unwatched"
+    fixed = [line for line in soupsieve if re.search(r">=\s*4\.0", line)]
+    if not fixed:
+        return OPEN, (
+            "no soupsieve floor requires a fixed release, so a fresh resolve takes 2.10 and "
+            "carries CVE-2026-126190/126191/126193"
+        )
+    permissive_modern = [
+        line
+        for line in soupsieve
+        if 'python_version >= "3.11.5"' in line and not re.search(r">=\s*4\.0", line)
+    ]
+    if permissive_modern:
+        return OPEN, "the interpreter range that can install the fix is still floored below it"
+    pinned = re.search(r"^soupsieve==([0-9][0-9.]*)", lock, re.MULTILINE)
+    if not pinned or int(pinned.group(1).split(".")[0]) < 4:
+        return OPEN, "requirements.lock pins a soupsieve release that still carries the advisories"
+    test = _read("tests/unit/test_soupsieve_floor_is_installable.py")
+    if "test_the_fixed_path_is_the_one_a_modern_interpreter_installs" not in test:
+        return OPEN, "the installable-and-fixed floor is not pinned by a test"
+    return _named(
+        FIXED,
+        "Python >=3.11.5 floors soupsieve at 4.0.1, the lock pins 4.0.1, and the sub-3.11.5 "
+        "branch that cannot install a fix is marked as the compromise it is",
+    )
+
+def _p_f242() -> tuple[str, str]:
+    """The lock must not advertise an install it cannot perform on a supported Python.
+
+    Three facts have to hold together, and the defect was that nothing compared
+    them: pyproject.toml declares a 3.11 floor, requirements.lock's usage line
+    promised a bare `pip install -r requirements.lock`, and seven of the lock's
+    pins require >=3.12. The probe reads all three rather than trusting any one.
+    """
+    lock = _read("requirements.lock")
+    if not lock:
+        return OPEN, "requirements.lock could not be read"
+    pyproject = _read("pyproject.toml")
+    floor = re.search(r'requires-python\s*=\s*">=\s*(\d+)\.(\d+)', pyproject)
+    if not floor:
+        return OPEN, "pyproject.toml no longer declares a readable requires-python floor"
+    if (int(floor.group(1)), int(floor.group(2))) >= (3, 12):
+        return _named(
+            FIXED,
+            "pyproject.toml now floors at 3.12, so the pins that need 3.12 no longer "
+            "contradict a supported 3.11 install",
+        )
+    # Only indented usage lines count. Third instance of this register's recurring
+    # error: a probe that greps the whole header matches the prose paragraph that
+    # EXPLAINS the caveat and reports the opposite of the truth.
+    usage = [
+        line for line in lock.splitlines()[:30] if line.lstrip("# ").startswith("pip install -r requirements.lock")
+    ]
+    if not usage:
+        return OPEN, "requirements.lock no longer documents how to install itself"
+    bare = [line for line in usage if "3.12" not in line]
+    if bare:
+        return OPEN, (
+            "requirements.lock advertises an unqualified `pip install -r requirements.lock` "
+            "while seven of its pins require >=3.12 and pyproject.toml supports 3.11"
+        )
+    test = _read("tests/unit/test_the_lock_is_installable_where_it_claims.py")
+    if "test_the_lock_does_not_claim_unqualified_installability" not in test:
+        return OPEN, "the install-claim rule is not pinned by a test"
+    return _named(
+        FIXED,
+        "the usage line names 3.12, the seven 3.12-only pins are enumerated, and the "
+        "regeneration workflow emits the caveat instead of the bare claim",
+    )
+
+
 def _p_f241() -> tuple[str, str]:
     """Reconciliation must not default an unmeasured equity to zero."""
     body = _read_source("finance/reconciliation.py") or ""
@@ -9688,6 +9777,73 @@ FINDINGS: list[Finding] = [
         [S_INV, S_MONEY],
     ),
 
+    Finding(
+        "F242",
+        "The lock file promised `pip install -r requirements.lock` on a Python it cannot install on",
+        "P1",
+        "Build and supply chain",
+        "Found by trying to audit the pins. `pip-audit -r requirements.lock` failed with "
+        "`Failed to install packages`, so the lock-file vulnerability audit produced no JSON at "
+        "all — the first attempt was read as a tool problem and the real cause is this. The "
+        "first line of the file's usage block says `pip install -r requirements.lock   # exact "
+        "reproducible install`, and on Python 3.11.2 that command fails: `ERROR: Could not find a "
+        "version that satisfies the requirement contourpy==1.4.0`, because contourpy 1.4.0 "
+        "declares Requires-Python >=3.12. Six more pins agree — deprecated 3.0.1, networkx 3.7, "
+        "numpy 2.5.4, scipy 1.18.1, shap 0.54.1, xgboost 3.4.1 — so seven of 300 pins cannot "
+        "install on the interpreter `pyproject.toml` declares: `requires-python = "
+        "'>=3.11,<3.13'`. The cause is upstream of the pins: `.github/workflows/lockfile.yml` "
+        "regenerates the lock on 3.12, and pip-compile resolves to what THAT interpreter can "
+        "install, so the file silently tracks the generator rather than the declared floor. "
+        "Production is unaffected — the Dockerfile is python:3.12-slim and CI at 3.11 installs "
+        "requirements-ci.lock.txt, whose pins (contourpy 1.3.3, numpy 2.4.6, scipy 1.17.1, "
+        "xgboost 3.2.0) do resolve. The defect is that the file stated a guarantee it does not "
+        "meet, and no check compared the claim to the pins.",
+        "Done: the usage line names Python 3.12 and the seven pins are enumerated with the "
+        "observed failure text, so nobody follows the documented command into a dead end. The "
+        "regeneration workflow emits that caveat, so a fresh `pip-compile` cannot silently "
+        "restore the bare claim. Seven tests cover the premise, the claim, the recorded pin "
+        "set, the container image, and the 3.11 CI control.",
+        "Tests pinning that the usage line carries the interpreter, that the enumerated pins "
+        "still match the file, that the CI lock does NOT pin them, and that the Dockerfile is "
+        ">=3.12. Mutation-verified six ways: reverting the header, changing a pinned version, "
+        "dropping a name from the caveat, downgrading the image, moving the pyproject floor, "
+        "and aligning the CI lock each fail the corresponding test.",
+        "python3 scripts/correction_register.py --id F242",
+        _p_f242,
+        [S_VBC, S_FIX],
+    ),
+
+    Finding(
+        "F243",
+        "A security floor permitted the vulnerable version it was added to exclude",
+        "P1",
+        "Build and supply chain",
+        "Same audit that produced F242. `requirements.txt` floored soupsieve at `>=2.8.4` with "
+        "the comment \"pinned by Snyk to avoid a vulnerability\", and `requirements.lock` pins "
+        "`soupsieve==4.0.1`, which audits clean. The manifest beneath the lock did not agree: a "
+        "floor is a MINIMUM, and a fresh resolve of `>=2.8.4` takes the newest version it "
+        "allows, which is 2.10. Measured: `pip install 'soupsieve>=2.8.4'` yields 2.10, and "
+        "pip-audit reports three advisories on it — CVE-2026-126190 (fixed 4.0.0), "
+        "CVE-2026-126191 and CVE-2026-126193 (fixed 3.0.2). So the documented development "
+        "install — `pip install -r requirements.txt`, the \"flexible\" path the lock header "
+        "recommends — shipped the vulnerable build while the pinned path shipped a fixed one.",
+        "Done, with the constraint recorded rather than smoothed over: soupsieve 3.0.2 and "
+        "later require Python >=3.11.5, and pyproject.toml declares >=3.11. Raising the floor "
+        "to a bare `>=4.0.1` makes the install FAIL on CPython 3.11.2 — measured, "
+        "`No matching distribution found for soupsieve>=4.0.1` — which is a broken install "
+        "rather than a fixed one. The floor is split by interpreter version instead: "
+        "`>=4.0.1` on Python >=3.11.5, where every current build runs, and the old floor below "
+        "it with a comment naming the release requirement. The compromise is localised and "
+        "labelled instead of silent.",
+        "Tests that the >=3.11.5 floor demands a fixed release, that every floor permitting a "
+        "vulnerable release is the labelled sub-3.11.5 branch, that the lock pins 4.0.1, and "
+        "that the sub-3.11.5 branch carries its justification. Mutation-verified four ways: "
+        "restoring the old single floor, dropping the compromise comment, reverting the lock "
+        "to 2.10, and re-permitting 2.8.4 on the modern branch each fail.",
+        "python3 scripts/correction_register.py --id F243",
+        _p_f243,
+        [S_VBC, S_FIX],
+    ),
 ]
 
 

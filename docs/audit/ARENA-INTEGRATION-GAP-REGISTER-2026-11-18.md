@@ -177,3 +177,70 @@ A work item is not complete because a file, class, endpoint, page, test or docum
 - canonical register update and commit reference.
 
 **No production-financial, security-sensitive, destructive, deployment or live-execution change is authorized by this audit report.** Preserve the current branch, preserve historical evidence, and keep live trading NO-GO.
+
+## 6. Work-order item 7 — dependency and secret scanning, measured 2026-11-14
+
+The §4 item 7 line "dependency and secret scanning" had never been run against
+this tree; the Security workflow reads a report, and no local audit existed. What
+was measured, and what it found:
+
+### Dependency scanning (the pins, not the ranges)
+
+`requirements.txt` holds ranges, so auditing it resolves versions that do not
+ship — the failure `tests/unit/test_dependency_scan_reads_the_pins.py` records
+as F271. Auditing `requirements.lock`, the real pin file:
+
+| Package | Pinned | Advisories | Fix | Status |
+|---|---|---|---|---|
+| chromadb | 1.5.9 | PYSEC-2026-311, 3813, 3814, 3815 (CVE-2026-45829/45830/45831/45833) | none published | accepted in `.trivyignore.yaml`; embedded `PersistentClient` only, no listener |
+| ecdsa | 0.19.2 | PYSEC-2026-1325 (CVE-2024-23342, Minerva) | wontfix upstream | accepted; transitive, not on any signing path |
+| soupsieve | 4.0.1 | none | — | clean; earlier `2.10` findings came from auditing the range file (F243) |
+
+`python scripts/ci/gate_dependency_audit_report.py` on the audited lock report:
+**0 blocking, 5 remaining**, all five covered by an acceptance with a stated
+unreachability argument and an expiry date. Cross-checking the CVE aliases in
+`.trivyignore.yaml` against the audited set: **5 observed, 5 accepted, 0
+observed-but-unaccepted.** (The three remaining acceptances — `CVE-2025-71329`,
+`CVE-2025-71330`, `CVE-2026-81726` — cover `image-size` and `nltk`, which this
+Python audit does not reach.)
+
+Two defects fell out of doing this, both of which the scan alone would not have
+surfaced:
+
+- **F242.** `pip-audit -r requirements.lock` first failed with `Failed to
+  install packages`. The cause was not the tool: `requirements.lock` documents
+  `pip install -r requirements.lock` as an "exact reproducible install", and
+  seven of its 300 pins require Python >=3.12 while `pyproject.toml` declares
+  `>=3.11`. The usage line now names 3.12, the seven pins are listed, and the
+  regeneration workflow emits the caveat.
+- **F243.** `requirements.txt` floored `soupsieve` at `>=2.8.4`, which a fresh
+  resolve satisfies with 2.10 — the vulnerable version the floor was added to
+  exclude. Fixed releases need Python >=3.11.5 and the project floor is >=3.11,
+  so a bare `>=4.0.1` breaks the install on 3.11.2; the floor is now split by
+  interpreter version with the compromise labelled.
+
+### Secret scanning
+
+`.secrets.baseline` holds **1,745** entries across **121** files (prior
+audit output, `generated_at` 2026-11-13). The pre-commit hook enforces the
+baseline, and `security-scan.yml` runs trufflehog with `--only-verified`.
+
+A fresh entropy scan of all 6,906 tracked files did not complete inside a
+900-second budget, so what follows is a targeted scan for credential *shapes*
+across every tracked text file — the classes where a false negative would
+actually matter:
+
+| Shape | Hits | Verdict |
+|---|---|---|
+| postgres/redis URI with embedded password | 100 | all `${VAR}` interpolation or `user:password@host` doc placeholders |
+| AWS access key id | 2 | test fixtures |
+| private key block | 4 | test fixtures |
+| GitHub PAT / Slack / OpenAI / Anthropic | 16 | test fixtures and one doc example (`docs/audit/AI_CORE_SPEC_INTAKE.md:191`) |
+| JWT (HS256-shaped, two-segment payload) | 2 | test fixtures |
+| Stripe live key, Google API key, SendGrid key | 0 | — |
+
+Every deployment manifest hit is `redis://:${REDIS_PASSWORD}@redis:6379/0` or
+equivalent — interpolation, no literal. **No commit-ready credential was
+found.** This is a targeted scan, not a full-history trufflehog run; the
+verified-only trufflehog job in CI remains the authority, and this section does
+not claim more than it measured.
