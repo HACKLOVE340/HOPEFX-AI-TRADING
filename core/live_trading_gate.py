@@ -489,9 +489,27 @@ class LiveTradingGate:
         try:
             from core.venue_evidence import check_oanda_practice_evidence
 
-            return check_oanda_practice_evidence()
+            result = check_oanda_practice_evidence()
         except Exception as exc:
             return False, f"OANDA practice venue evidence unavailable: {exc}"
+
+        # Validate the shape. Measured 2026-11-14: this returned whatever the
+        # helper returned, with no check, and `check()` decides with
+        # `if not passed:` — so a helper answering `("false", "no evidence")`
+        # opened the gate on a truthy non-empty STRING while recording
+        # `passed: 'false'` and the message "no evidence". The verdict and the
+        # evidence that produced it disagreed, and the gate believed the string.
+        # Any non-bool is a contract violation, and the safe reading of an
+        # unreadable verdict on a real-money check is refusal.
+        if not isinstance(result, tuple) or len(result) != 2:
+            return False, f"OANDA practice venue evidence returned an unreadable verdict: {result!r}"
+        allowed, reason = result
+        if not isinstance(allowed, bool):
+            return False, (
+                f"OANDA practice venue evidence returned {allowed!r} for its verdict, which is "
+                f"not a boolean, so it cannot be read as approval (message was {reason!r})"
+            )
+        return allowed, str(reason)
 
     def _check_feature_flag(self) -> tuple[bool, str]:
         """Check 5: FEATURE_LIVE_TRADING=true must be set."""
@@ -514,8 +532,19 @@ class LiveTradingGate:
             from ml.verify_model import verify
 
             failures = verify()
+            # `verify()` is contracted to return `list[str]` — the refusals, empty
+            # when everything checks out. Measured 2026-11-14: `None`, `""` and
+            # `0` all certified the model, because the only test was `if failures`
+            # and every falsy non-list is falsy. A verifier that returns nothing at
+            # all is not a verifier that found nothing; it is one whose contract
+            # was broken, and "no answer" must not clear a real-money check.
+            if not isinstance(failures, list):
+                return False, (
+                    f"Model evidence verifier returned {type(failures).__name__} instead of a "
+                    "list of refusals — an absent answer is not a clean bill of health"
+                )
             if failures:
-                return False, "Model evidence BLOCKED: " + "; ".join(failures)
+                return False, "Model evidence BLOCKED: " + "; ".join(str(f) for f in failures)
             return True, "Active model and realized trade evidence verified"
         except Exception as exc:
             logger.warning("Live model evidence verification unavailable: %s", exc)
@@ -602,6 +631,15 @@ class LiveTradingGate:
                 passed, msg = fn()
             except Exception as exc:
                 passed, msg = False, f"Check error: {exc}"
+            # Every check must answer with a bool. `if not passed:` below reads any
+            # truthy value as approval, so a check that leaked a non-bool could
+            # open the gate while its own message said otherwise. With each check
+            # validating its own inputs this should never fire; it is here because
+            # this is the one place where the decision is actually made, and a
+            # verdict that is not a boolean is not a pass.
+            if not isinstance(passed, bool):
+                msg = f"Check returned {passed!r} ({type(passed).__name__}) instead of a boolean: {msg}"
+                passed = False
             checks[name] = {"passed": passed, "message": msg}
             if not passed:
                 all_passed = False

@@ -2702,6 +2702,33 @@ def _p_f246() -> tuple[str, str]:
         "distinct values (was 0.974 and 18) while lift stays negative at -0.53pp",
     )
 
+def _p_f252() -> tuple[str, str]:
+    """A verdict that is not a boolean must not be read as approval."""
+    src = _read("core/live_trading_gate.py")
+    if not src:
+        return OPEN, "core/live_trading_gate.py could not be read"
+    code = _blank_comments(src)
+    venue = _method_source(src, "LiveTradingGate", "_check_venue_evidence")
+    model = _method_source(src, "LiveTradingGate", "_check_model_evidence")
+    if not venue or not model:
+        return OPEN, "the two checks could not be located"
+    if "isinstance(allowed, bool)" not in _blank_comments(venue):
+        return OPEN, "the venue check still returns the helper's verdict unvalidated"
+    if "isinstance(failures, list)" not in _blank_comments(model):
+        return OPEN, "the model evidence check still reads a non-list as 'no failures'"
+    if "if not isinstance(passed, bool):" not in code:
+        return OPEN, "check() still treats any truthy value as a pass"
+    test = _read("tests/unit/test_the_live_gate_checks_the_numbers_not_the_flags.py")
+    if "test_the_venue_check_itself_refuses_a_non_boolean_verdict" not in test:
+        return OPEN, "nothing pins the refusal at the check's own boundary"
+    return _named(
+        FIXED,
+        "the venue check refuses any verdict that is not a bool, the model evidence check "
+        "refuses any verifier return that is not a list, and check() records a non-bool as a "
+        "failure rather than reading its truthiness",
+    )
+
+
 def _p_f251() -> tuple[str, str]:
     """The gate tests must construct absence, not read whatever the tree holds."""
     src = _read("tests/unit/test_model_quality_gate_is_wired.py")
@@ -10381,6 +10408,39 @@ FINDINGS: list[Finding] = [
         "python3 scripts/correction_register.py --id F251",
         _p_f251,
         [S_TDD, S_VBC, S_DEAD],
+    ),
+
+    Finding(
+        "F252",
+        "A string verdict of \"false\" opened the live-trading gate",
+        "P0",
+        "Financial integrity",
+        "Second pass over `core/live_trading_gate.py`, exercising the checks the first pass did "
+        "not reach. `_check_venue_evidence` returned whatever "
+        "`core.venue_evidence.check_oanda_practice_evidence()` returned, unvalidated, and "
+        "`check()` decides with `if not passed:`. Measured 2026-11-14: a helper answering "
+        "`('false', 'no evidence')` — a truthy non-empty STRING — **opened the gate**, recording "
+        "`passed: 'false'` and the message 'no evidence'. The verdict and its own message "
+        "disagreed and the gate believed the string; `(1, 'ok')` and `([''], 'weird')` did the "
+        "same. `_check_model_evidence` had the adjacent form: `failures = verify(); if "
+        "failures:` against a function annotated `-> list[str]`, so `None`, `''` and `0` each "
+        "certified the model. A verifier that returns nothing at all is not a verifier that "
+        "found nothing.",
+        "Done: the venue check validates that the helper answered a 2-tuple with a bool verdict "
+        "and refuses otherwise; the model evidence check requires a list and names the type it "
+        "got; and `check()` converts any non-bool verdict into a failure, because that is the "
+        "one place the decision is actually made. Genuine `(True, ...)`, `(False, ...)` and `[]` "
+        "are unaffected.",
+        "Mutation-verified three ways: removing the venue validation now fails 6 tests, removing "
+        "the verify() list check fails 5, removing check()'s non-bool guard fails 1. The first "
+        "version of the venue test was VACUOUS and mutation caught it: asserting only "
+        "`check().allowed is False` passed against the unfixed code, because check()'s new "
+        "non-bool net blocked it anyway. The test now asserts the check's own return value and "
+        "that its message names the offending value, which pins the layer that fixed the "
+        "finding.",
+        "python3 scripts/correction_register.py --id F252",
+        _p_f252,
+        [S_MONEY, S_INV, S_DEAD],
     ),
 ]
 

@@ -195,3 +195,159 @@ def test_every_gate_check_returns_a_pair_and_never_raises(gate):
         allowed, reason = getattr(gate, name)()
         assert isinstance(allowed, bool), f"{name} returned {type(allowed)}"
         assert isinstance(reason, str) and reason, f"{name} returned an empty reason"
+
+
+# ---------------------------------------------------------------------------
+# Checks 6 and 8 — a verdict that is not a boolean is not an approval
+# ---------------------------------------------------------------------------
+#
+# Measured 2026-11-14, two more instances of the same class of defect in the same
+# gate, found by exercising the checks the first pass did not reach.
+#
+# `_check_venue_evidence` returned whatever `core.venue_evidence.
+# check_oanda_practice_evidence()` returned, with no validation. `check()` decides
+# with `if not passed:`, so a helper answering `("false", "no evidence")` —
+# a truthy non-empty STRING — OPENED the gate while recording
+# `passed: 'false'` and the message "no evidence". The verdict and the message
+# disagreed and the gate believed the string.
+#
+# `_check_model_evidence` did `failures = verify(); if failures:` against a
+# function contracted to return `list[str]`. `None`, `""` and `0` therefore all
+# certified the model. A verifier that returns nothing at all is not one that
+# found nothing.
+
+
+def _gate_with_stubbed_checks(tmp_path, monkeypatch):
+    import sys
+    import types
+
+    from core import live_trading_gate as gm
+
+    monkeypatch.setattr(gm, "ROOT", tmp_path)
+    g = gm.LiveTradingGate()
+    for name in [n for n in dir(g) if n.startswith("_check_")]:
+        setattr(g, name, lambda _n=name: (True, f"stubbed pass: {_n}"))
+    return g, gm, sys, types
+
+
+@pytest.mark.parametrize(
+    "verdict",
+    [
+        ("false", "no evidence"),
+        ("no", "blocked"),
+        (1, "ok"),
+        (None, "unknown"),
+        ("just a string",),
+        None,
+    ],
+)
+def test_the_venue_check_itself_refuses_a_non_boolean_verdict(tmp_path, monkeypatch, verdict):
+    """The check must refuse at its OWN boundary, not rely on `check()` to catch it.
+
+    This distinction is the whole test. Verified by mutation: with the check-level
+    validation removed, `check()`'s own "non-bool is not a pass" net still blocks
+    the gate — so asserting only `check().allowed is False` PASSED against the
+    unfixed code, and the first version of this test was vacuous. Asserting the
+    check's own return, and that its message names the offending VALUE, pins the
+    layer that actually fixed the finding.
+    """
+    g, gm, sys, types = _gate_with_stubbed_checks(tmp_path, monkeypatch)
+    fake = types.ModuleType("core.venue_evidence")
+    fake.check_oanda_practice_evidence = lambda: verdict
+
+    monkeypatch.setenv("BROKER_TYPE", "oanda")
+    monkeypatch.setitem(sys.modules, "core.venue_evidence", fake)
+
+    allowed, reason = gm.LiveTradingGate._check_venue_evidence(g)
+    assert allowed is False, (
+        f"the venue check accepted {verdict!r} as a verdict; it answered {allowed!r} / {reason!r}"
+    )
+    assert isinstance(allowed, bool)
+    assert "not a boolean" in reason or "unreadable verdict" in reason, (
+        f"refusal did not name the problem: {reason!r}"
+    )
+
+
+@pytest.mark.parametrize("verdict", [("false", "no evidence"), (None,), None])
+def test_a_non_boolean_venue_verdict_cannot_open_the_gate(tmp_path, monkeypatch, verdict):
+    """End to end, through the master check. Belt and braces on the same finding."""
+    g, gm, sys, types = _gate_with_stubbed_checks(tmp_path, monkeypatch)
+    fake = types.ModuleType("core.venue_evidence")
+    fake.check_oanda_practice_evidence = lambda: verdict
+
+    monkeypatch.setenv("BROKER_TYPE", "oanda")
+    monkeypatch.setitem(sys.modules, "core.venue_evidence", fake)
+    g._check_venue_evidence = gm.LiveTradingGate._check_venue_evidence.__get__(g)
+
+    result = g.check()
+    assert result.allowed is False, (
+        f"a venue verdict of {verdict!r} opened the live-trading gate; the check recorded "
+        f"{result.checks['venue_evidence']!r}"
+    )
+    assert isinstance(result.checks["venue_evidence"]["passed"], bool)
+
+
+def test_a_genuine_true_venue_verdict_still_passes(tmp_path, monkeypatch):
+    """The control, or refusing everything would satisfy the test above."""
+    g, gm, sys, types = _gate_with_stubbed_checks(tmp_path, monkeypatch)
+    fake = types.ModuleType("core.venue_evidence")
+    fake.check_oanda_practice_evidence = lambda: (True, "practice evidence bound to adapter bytes")
+
+    monkeypatch.setenv("BROKER_TYPE", "oanda")
+    monkeypatch.setitem(sys.modules, "core.venue_evidence", fake)
+    g._check_venue_evidence = gm.LiveTradingGate._check_venue_evidence.__get__(g)
+
+    assert g.check().allowed is True
+
+
+def test_a_genuine_false_venue_verdict_still_blocks(tmp_path, monkeypatch):
+    g, gm, sys, types = _gate_with_stubbed_checks(tmp_path, monkeypatch)
+    fake = types.ModuleType("core.venue_evidence")
+    fake.check_oanda_practice_evidence = lambda: (False, "no practice evidence recorded")
+
+    monkeypatch.setenv("BROKER_TYPE", "oanda")
+    monkeypatch.setitem(sys.modules, "core.venue_evidence", fake)
+    g._check_venue_evidence = gm.LiveTradingGate._check_venue_evidence.__get__(g)
+
+    result = g.check()
+    assert result.allowed is False
+    assert "no practice evidence recorded" in result.reason
+
+
+@pytest.mark.parametrize("returned", [None, "", 0, 1.5, {"failures": []}])
+def test_a_verifier_that_returns_no_list_cannot_certify_the_model(monkeypatch, returned):
+    """`verify()` is contracted to return `list[str]`; anything else is broken."""
+    import sys
+    import types
+
+    fake = types.ModuleType("ml.verify_model")
+    fake.verify = lambda: returned
+    monkeypatch.setitem(sys.modules, "ml.verify_model", fake)
+
+    allowed, reason = gate_module.LiveTradingGate()._check_model_evidence()
+    assert allowed is False, f"verify() returning {returned!r} certified the model"
+    assert "instead of a list" in reason
+
+
+def test_a_clean_verifier_still_certifies(monkeypatch):
+    """The control: `[]` means "checked, found nothing" and must still pass."""
+    import sys
+    import types
+
+    fake = types.ModuleType("ml.verify_model")
+    fake.verify = lambda: []
+    monkeypatch.setitem(sys.modules, "ml.verify_model", fake)
+
+    allowed, reason = gate_module.LiveTradingGate()._check_model_evidence()
+    assert allowed is True, reason
+
+
+def test_a_check_returning_a_non_bool_is_recorded_as_a_failure(tmp_path, monkeypatch):
+    """`check()` is where the decision is made; a non-bool verdict is not a pass."""
+    g, gm, sys, types = _gate_with_stubbed_checks(tmp_path, monkeypatch)
+    g._check_kill_switch = lambda: ("false", "kill-switch is ACTIVE")
+
+    result = g.check()
+    assert result.allowed is False
+    assert "instead of a boolean" in result.checks["kill_switch"]["message"]
+    assert result.checks["kill_switch"]["passed"] is False
