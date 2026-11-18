@@ -2387,6 +2387,29 @@ def _p_f236() -> tuple[str, str]:
         "and an unmeasured signal is never called clean",
     )
 
+
+def _p_f237() -> tuple[str, str]:
+    """Live intent must not receive the weakest feed quorum by omission."""
+    mgr = _read_source("data_layer/feeds/gold/manager.py") or ""
+    if not mgr:
+        return OPEN, "data_layer/feeds/gold/manager.py could not be read"
+    if 'os.getenv("MIN_FEED_QUORUM", "1")' in mgr:
+        return OPEN, "the quorum still defaults to 1 unconditionally, so live capital gets one source"
+    if 'FEATURE_LIVE_TRADING' not in mgr:
+        return OPEN, "the quorum default does not consult live intent"
+    if '"2" if _live_intent else "1"' not in mgr:
+        return OPEN, "the default is not derived from live intent"
+    if "a single price source can" not in mgr:
+        return OPEN, "an operator choosing 1 source for live is not warned"
+    test = _read("tests/unit/test_feed_quorum_defaults_to_safety.py")
+    if "test_live_intent_gets_two_sources_with_no_configuration" not in test:
+        return OPEN, "no test pins the live-intent default"
+    return _named(
+        FIXED,
+        "paper keeps 1, live intent gets 2 with no configuration, an explicit value is honoured and "
+        "live-with-one warns",
+    )
+
 def _p_f230() -> tuple[str, str]:
     """close_position must capture the position BEFORE the broker closes it.
 
@@ -9397,6 +9420,33 @@ FINDINGS: list[Finding] = [
         "python3 scripts/correction_register.py --id F236",
         _p_f236,
         [S_INV, S_MONEY],
+    ),
+
+    Finding(
+        "F237",
+        "The feed quorum defaulted to one source even for live capital",
+        "P1",
+        "Market data",
+        "Master register §11 (still open) and the external review's P1 execution/market-data "
+        "item. `data_layer/feeds/gold/manager.py` required `MIN_FEED_QUORUM` independent live "
+        "sources before publishing a consensus price, documented that \"operators handling "
+        "live capital should raise this to >= 2\", and defaulted it to 1. The safe "
+        "configuration was a manual step nobody was required to take; the dangerous one was "
+        "what you got by doing nothing, so a single compromised or malfunctioning feed could "
+        "drive live execution unchecked. A malformed value (`MIN_FEED_QUORUM=two`) also "
+        "raised out of the integer conversion, which fail-closed the whole update path "
+        "rather than the quorum alone.",
+        "Done: the default is derived from live intent — paper keeps 1 so a lone feed is a "
+        "usable simulator, `FEATURE_LIVE_TRADING=true` gets 2 with no configuration at all. "
+        "An explicit `MIN_FEED_QUORUM` is always honoured, including 1, because an operator "
+        "may choose deliberately; the property is only that nobody reaches real capital by "
+        "omission. An unreadable value falls back to the intent default rather than to 1, "
+        "and a live configuration with one source logs CRITICAL.",
+        "Tests for the three defaults (paper, live, explicit), for the unreadable value, and "
+        "a source guard so the default cannot silently revert to a literal 1.",
+        "python3 scripts/correction_register.py --id F237",
+        _p_f237,
+        [S_TDD],
     ),
 
 ]
