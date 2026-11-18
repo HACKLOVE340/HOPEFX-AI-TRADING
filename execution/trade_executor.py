@@ -800,43 +800,59 @@ class TradeExecutor:
             px = Decimal(str(price)) if price and price > 0 else Decimal("0")
             notional = qty * px
 
+            # Every line names which PART of the book it moves. Without that the
+            # pair balances but describes nothing: both rows carry this account's
+            # `account_id`, so a balance over it sums to zero however much was
+            # traded. The memos below used to be the only record of which side was
+            # capital and which was margin, which is not a record.
+            #
+            # Counter-account for margin: `position_margin`. Value leaves trading
+            # capital INTO reserved margin, so capital is credited and margin
+            # debited on open, and the reverse on close.
             if entry_type == "trade_open":
-                # Open: debit trading_capital, credit position_margin
                 entries = [
-                    {"entry_type": "debit", "amount": notional,
-                     "currency": "USD", "memo": f"Open {side} {symbol} x{quantity} @ {price}"},
-                    {"entry_type": "credit", "amount": notional,
-                     "currency": "USD", "memo": f"Position margin reserved: {symbol}"},
+                    {"entry_type": "debit", "amount": notional, "currency": "USD",
+                     "ledger_account": "position_margin",
+                     "memo": f"Open {side} {symbol} x{quantity} @ {price}"},
+                    {"entry_type": "credit", "amount": notional, "currency": "USD",
+                     "ledger_account": "trading_capital",
+                     "memo": f"Position margin reserved: {symbol}"},
                 ]
                 idem = f"trade_open:{order_ref}"
                 desc = f"Trade open: {side} {symbol} x{quantity} @ {price}"
             else:
-                # Close: debit position_margin, credit trading_capital,
-                # plus PnL and commission entries.
                 entries = [
-                    {"entry_type": "debit", "amount": notional,
-                     "currency": "USD", "memo": f"Close {symbol} x{quantity} @ {price}"},
-                    {"entry_type": "credit", "amount": notional,
-                     "currency": "USD", "memo": f"Position margin released: {symbol}"},
+                    {"entry_type": "debit", "amount": notional, "currency": "USD",
+                     "ledger_account": "trading_capital",
+                     "memo": f"Close {symbol} x{quantity} @ {price}"},
+                    {"entry_type": "credit", "amount": notional, "currency": "USD",
+                     "ledger_account": "position_margin",
+                     "memo": f"Position margin released: {symbol}"},
                 ]
                 if realized_pnl is not None and realized_pnl != 0:
                     pnl_dec = Decimal(str(realized_pnl))
                     if pnl_dec > 0:
                         entries.append({"entry_type": "debit", "amount": pnl_dec,
-                                        "currency": "USD", "memo": f"Realized P&L: {symbol}"})
+                                        "currency": "USD", "ledger_account": "trading_capital",
+                                        "memo": f"Realized P&L: {symbol}"})
                         entries.append({"entry_type": "credit", "amount": pnl_dec,
-                                        "currency": "USD", "memo": f"P&L credit: {symbol}"})
+                                        "currency": "USD", "ledger_account": "realized_pnl",
+                                        "memo": f"P&L credit: {symbol}"})
                     else:
-                        entries.append({"entry_type": "credit", "amount": abs(pnl_dec),
-                                        "currency": "USD", "memo": f"Realized P&L loss: {symbol}"})
                         entries.append({"entry_type": "debit", "amount": abs(pnl_dec),
-                                        "currency": "USD", "memo": f"P&L debit: {symbol}"})
+                                        "currency": "USD", "ledger_account": "realized_pnl",
+                                        "memo": f"Realized P&L loss: {symbol}"})
+                        entries.append({"entry_type": "credit", "amount": abs(pnl_dec),
+                                        "currency": "USD", "ledger_account": "trading_capital",
+                                        "memo": f"P&L debit: {symbol}"})
                 if commission is not None and commission > 0:
                     comm_dec = Decimal(str(commission))
                     entries.append({"entry_type": "debit", "amount": comm_dec,
-                                    "currency": "USD", "memo": f"Commission: {symbol}"})
+                                    "currency": "USD", "ledger_account": "commission",
+                                    "memo": f"Commission: {symbol}"})
                     entries.append({"entry_type": "credit", "amount": comm_dec,
-                                    "currency": "USD", "memo": f"Commission paid: {symbol}"})
+                                    "currency": "USD", "ledger_account": "trading_capital",
+                                    "memo": f"Commission paid: {symbol}"})
                 idem = f"trade_close:{order_ref}"
                 desc = f"Trade close: {symbol} x{quantity} @ {price}"
 

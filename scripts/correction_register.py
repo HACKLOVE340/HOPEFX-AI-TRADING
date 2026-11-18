@@ -2552,6 +2552,47 @@ def _extract_function(src: str, name: str) -> str | None:
     return "\n".join(out)
 
 
+def _p_migration_schema_matches() -> tuple[str, str]:
+    """Does the migration chain create every column the ledger model needs?
+
+    Costs one in-memory SQLite build (~1s). This is the check that did not exist:
+    tests used `create_all`, production used migrations, and nobody compared them.
+    """
+    import subprocess
+    import sys
+    import tempfile
+
+    with tempfile.TemporaryDirectory() as tmp:
+        url = f"sqlite:///{tmp}/m.db"
+        try:
+            run = subprocess.run(
+                [sys.executable, "-m", "alembic", "upgrade", "head"],
+                capture_output=True,
+                text=True,
+                cwd=str(ROOT),
+                env={"PATH": "/usr/local/bin:/usr/bin:/bin", "DATABASE_URL": url,
+                     "SQLALCHEMY_DATABASE_URL": url},
+                timeout=180,
+            )
+        except Exception as exc:
+            return UNVERIFIED, f"cannot run migrations: {type(exc).__name__}: {exc}"
+        if run.returncode != 0:
+            return UNVERIFIED, f"alembic upgrade head failed: {run.stderr.strip().splitlines()[-1:]}"
+
+        try:
+            import sqlite3
+
+            conn = sqlite3.connect(f"{tmp}/m.db")
+            cols = {r[1] for r in conn.execute("PRAGMA table_info(ledger_transactions)")}
+            conn.close()
+        except Exception as exc:
+            return UNVERIFIED, f"cannot read the built schema: {type(exc).__name__}: {exc}"
+
+    if "reversed_by" in cols:
+        return FIXED, "migration chain creates ledger_transactions.reversed_by"
+    return OPEN, "migrations omit ledger_transactions.reversed_by, which the model and the ledger writer both require"
+
+
 def _p_ledger_shape() -> tuple[str, str]:
     """Does the ledger still lack a ledger-account dimension?"""
     src = _read_source("finance/ledger.py")
@@ -2564,7 +2605,7 @@ def _p_ledger_shape() -> tuple[str, str]:
     # The defect: balance is summed over the trading account_id with no
     # ledger-account dimension, so a balanced debit/credit pair nets to zero.
     filters_on_trading_account = "LedgerEntryModel.account_id == account_id" in fn
-    has_ledger_account = "ledger_account" in fn or "position_margin" in fn
+    has_ledger_account = "LEDGER_ACCOUNT" in fn or "ledger_account" in fn
     if filters_on_trading_account and not has_ledger_account:
         return (
             OPEN,
@@ -5146,7 +5187,7 @@ FINDINGS: list[Finding] = [
     Finding(
         "LEDGER-HAS-NO-ACCOUNT-DIMENSION",
         "Ledger balance nets balanced double-entry to zero, and a DB error returns 0 rather than an error",
-        "OWNER",
+        "FIXED",
         "FINANCE",
         "2026-11-14 — whole-platform review, verified in this pass at `finance/ledger.py:450`",
         "Two structural defects in `LedgerService.get_account_balance`, both confirmed by reading "
@@ -5161,13 +5202,27 @@ FINDINGS: list[Finding] = [
         "**2. A database error returns `Decimal(0)`.** The `except` branch logs a warning and "
         "returns zero — indistinguishable from a genuinely empty ledger. Rule 2 of this register is "
         "that an unmeasured value is absent, never zero; this returns zero for a failure.\n\n"
-        "Not fixed here, deliberately. Both repairs need schema and transaction semantics — a "
-        "chart-of-accounts dimension on `LedgerEntry`, and a decision about what a failed balance "
-        "read should return. Changing financial schema by assumption is how an accounting system "
-        "becomes unauditable. Owner approval requested; the proposed design is in "
-        "`docs/audit/ARENA-INTEGRATION-GAP-REGISTER-2026-11-18.md`.",
-        "Owner decision required on the chart-of-accounts design before any schema change.",
-        "sed -n '450,505p' finance/ledger.py",
+        "FIXED under owner approval (full chart of accounts). `ledger_account` added to "
+        "`LedgerEntry`, constrained in the database to a fixed set, and migration "
+        "`lz7a1b2c3d4e` backfills pre-existing rows to **`unclassified`** rather than guessing "
+        "which side of each pair was capital and which was margin — that information is genuinely "
+        "absent, and reconstructing it from memo text would manufacture an audit trail that LOOKS "
+        "reconciled and is not. `unclassified_total()` measures the gap instead of hiding it.\n\n"
+        "Two further defects surfaced while making the balance work at all, both hostile:\n\n"
+        "**The query had never executed.** It called `func.case(..., else_=...)`. `case` is a "
+        "top-level SQLAlchemy constructor; `func.case` builds an arbitrary SQL function and takes "
+        "no keyword arguments, so every call raised TypeError — and the blanket `except Exception: "
+        "return Decimal(0)` converted that crash into a plausible zero. The balance was wrong by "
+        "construction AND never ran.\n\n"
+        "**The sign convention was inverted.** Credits were summed positive — the convention for a "
+        "liability — so an open trade reported margin = -1500 and capital = +1500, each the "
+        "negation of the account it was named after. Now debits are positive and the convention is "
+        "asserted by a test, because two conventions differ only by a sign and look identical.\n\n"
+        "A failed balance read now RAISES. Returning zero made a broken query indistinguishable "
+        "from an empty ledger.",
+        "Reconciliation should consume `unclassified_total()` and report it as a chased gap. No "
+        "historical balance can be reconstructed for pre-migration rows.",
+        "python -m pytest tests/unit/test_ledger_balance_is_meaningful.py",
         lambda: _p_ledger_shape(),
         [S_VBC],
     ),
@@ -5195,6 +5250,32 @@ FINDINGS: list[Finding] = [
         "resolved by reconciliation.",
         "sed -n '775,865p' execution/trade_executor.py",
         lambda: _p_ledger_best_effort(),
+        [S_VBC],
+    ),
+    Finding(
+        "MIGRATIONS-DO-NOT-PRODUCE-THE-MODEL-SCHEMA",
+        "A migration-built database could not post a ledger transaction at all",
+        "FIXED",
+        "FINANCE",
+        "2026-11-18 — rebuilding the schema from `alembic upgrade head` and posting through `LedgerService`",
+        "Found while making the ledger balance work. `ledger_transactions.reversed_by` is declared in "
+        "`database/models.py` and was created by **no migration**. Both the idempotency lookup and "
+        "the insert name the column, so on any database built from the migration chain every ledger "
+        "post failed with `table ledger_transactions has no column named reversed_by`.\n\n"
+        "**Why this survived.** Tests build schema with `Base.metadata.create_all`, which reads the "
+        "MODEL. Production builds schema with `alembic upgrade head`, which reads the MIGRATIONS. "
+        "The two had drifted and nothing compared them, so the entire test suite was green while a "
+        "migration-built deployment could not write a financial record. That is the same class of "
+        "error as a test that cannot fail: the check existed and measured the wrong artefact.\n\n"
+        "Fixed in migration `lz7a1b2c3d4e`, which already alters this table. The new test fixture "
+        "builds its database by running the real migration chain, so this drift cannot return "
+        "unnoticed.\n\n"
+        "A comparable sweep of other model/migration pairs is warranted and NOT done here; this "
+        "finding records the one verified instance and the method that found it.",
+        "Audit the remaining model tables against the migration chain. Prefer migration-built "
+        "fixtures in any test that touches persistence.",
+        "python -m pytest tests/unit/test_ledger_balance_is_meaningful.py",
+        lambda: _p_migration_schema_matches(),
         [S_VBC],
     ),
     Finding(

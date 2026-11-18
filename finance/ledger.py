@@ -30,6 +30,10 @@ from datetime import UTC, datetime
 from decimal import Decimal, InvalidOperation
 from typing import Any
 
+from sqlalchemy import case as sa_case
+
+from database.models import LEDGER_ACCOUNTS, UNCLASSIFIED_LEDGER_ACCOUNT
+
 logger = logging.getLogger(__name__)
 
 
@@ -166,12 +170,35 @@ class LedgerService:
                     credit_by_currency.get(entry_currency, Decimal(0)) + amount
                 )
 
+            # Every line must name which PART of the book it moves. Without this
+            # the transaction balances but describes nothing: a debit and its
+            # matching credit sit under one account_id and any balance over them
+            # nets to zero. See database.models.LEDGER_ACCOUNTS.
+            ledger_account = entry.get("ledger_account")
+            if ledger_account is None:
+                raise LedgerTransactionError(
+                    f"Entry {i}: ledger_account is required — name which part of the "
+                    f"book this line moves (one of: {', '.join(LEDGER_ACCOUNTS)}). "
+                    "A transaction that does not say is unbalanceable in any useful sense."
+                )
+            if ledger_account == UNCLASSIFIED_LEDGER_ACCOUNT:
+                raise LedgerTransactionError(
+                    f"Entry {i}: '{UNCLASSIFIED_LEDGER_ACCOUNT}' is reserved for rows that "
+                    "predate the account dimension and cannot be posted deliberately."
+                )
+            if ledger_account not in LEDGER_ACCOUNTS:
+                raise LedgerTransactionError(
+                    f"Entry {i}: unknown ledger_account {ledger_account!r}. "
+                    f"Valid: {', '.join(LEDGER_ACCOUNTS)}"
+                )
+
             normalized.append(
                 {
                     "entry_type": entry_type,
                     "amount": amount,
                     "currency": entry_currency,
                     "memo": entry.get("memo"),
+                    "ledger_account": ledger_account,
                 }
             )
 
@@ -259,6 +286,7 @@ class LedgerService:
                         entry_id=str(uuid.uuid4()),
                         transaction_id=transaction_id,
                         account_id=account_id,
+                        ledger_account=entry["ledger_account"],
                         entry_type=entry["entry_type"],
                         amount=entry["amount"],
                         currency=entry["currency"],
@@ -365,7 +393,15 @@ class LedgerService:
             if not original_entries:
                 raise LedgerTransactionError(f"Original transaction has no entries: {original_transaction_id}")
 
-            # Build reversing entries: swap debit/credit, same amounts
+            # Build reversing entries: swap debit/credit, same amounts.
+            #
+            # `ledger_account` is carried over UNCHANGED. A reversal must undo a
+            # movement in the account it was made in; sending it to a different
+            # part of the book would balance while corrupting both balances. A
+            # pre-migration row can carry `unclassified`, which create_transaction
+            # rejects — that is deliberate, because reversing a row whose account
+            # is unknown would require guessing, and a reversal is exactly the
+            # wrong place to guess.
             reversing_entries = []
             for entry in original_entries:
                 opposite = "credit" if entry.entry_type == "debit" else "debit"
@@ -374,6 +410,7 @@ class LedgerService:
                         "entry_type": opposite,
                         "amount": entry.amount,
                         "currency": entry.currency,
+                        "ledger_account": entry.ledger_account,
                         "memo": f"Reversal of {original_transaction_id}: {reason}",
                     }
                 )
@@ -447,10 +484,38 @@ class LedgerService:
         finally:
             session.close()
 
-    def get_account_balance(self, account_id: str, currency: str = "USD") -> Decimal:
-        """Compute the net balance for an account from posted entries.
+    def get_account_balance(
+        self,
+        account_id: str,
+        currency: str = "USD",
+        *,
+        ledger_account: str | None = None,
+    ) -> Decimal:
+        """Net balance for one part of an account's book, from posted entries.
 
-        Credits increase the balance, debits decrease it.
+        Why `ledger_account` exists
+        ---------------------------
+        The previous signature took only `account_id` and summed credits minus
+        debits over it. Every ledger transaction is a balanced debit/credit PAIR
+        stamped with the SAME `account_id`, so that sum was zero for **every**
+        account, for all time, by construction. It could not be otherwise: there
+        was no dimension distinguishing the two sides, so the query had no way to
+        tell capital from margin.
+
+        With `ledger_account` the question becomes answerable: a movement from
+        `trading_capital` to `position_margin` credits one and debits the other,
+        and each balance means something on its own.
+
+        `ledger_account=None` (the default) preserves the OLD behaviour exactly: the
+        net across all parts of the book, which for balanced postings is zero. That
+        default is kept deliberately — callers written against the old signature
+        must not silently start receiving a different number — and it is why a
+        balance request that does not name an account is now logged. If you want a
+        meaningful figure you must say which part of the book you mean.
+
+        A database failure raises rather than returning zero. Returning
+        ``Decimal(0)`` made a broken query indistinguishable from an empty ledger,
+        which is the one confusion a financial system must never permit.
         """
         session = self._session()
         try:
@@ -459,11 +524,45 @@ class LedgerService:
             from database.models import LedgerEntry as LedgerEntryModel
             from database.models import LedgerTransaction as LedgerTxnModel
 
-            result = session.query(
+            if ledger_account is None:
+                logger.debug(
+                    "LedgerService.get_account_balance(account_id=%s) called without a "
+                    "ledger_account: this sums across every part of the book and is zero "
+                    "for balanced postings. Pass ledger_account for a meaningful figure.",
+                    account_id,
+                )
+            elif ledger_account == UNCLASSIFIED_LEDGER_ACCOUNT:
+                raise ValueError(
+                    "unclassified is not a ledger account: rows carrying it predate the "
+                    "account dimension and cannot support a balance. Use "
+                    "unclassified_total() to measure the gap."
+                )
+
+            # SIGN CONVENTION — debits positive, credits negative.
+            #
+            # The original code summed credits positive and debits negative, which
+            # is the convention for a LIABILITY or equity account and the opposite
+            # of the one these account names imply: "position_margin" is an asset
+            # (margin posted out), so a debit must increase it. With the old sign
+            # an open trade reported margin = -1500 and capital = +1500, i.e. both
+            # numbers were the negation of the thing they were named after.
+            #
+            # Stated here rather than left to be inferred, because the only way to
+            # tell two sign conventions apart is to read a number and know what it
+            # is supposed to mean.
+            #
+            # And `func.case(...)` with `else_=` is not an API: `case` is a
+            # top-level constructor, and `func.case` builds an arbitrary SQL
+            # function named "case", which takes no keyword arguments. That line
+            # raised TypeError on EVERY call, was swallowed by the blanket
+            # `except Exception` below, and returned Decimal(0). So the balance was
+            # doubly broken: wrong by construction once the sum worked, and never
+            # actually executed. The blanket except is why nobody noticed.
+            query = session.query(
                 func.coalesce(
                     func.sum(
-                        func.case(
-                            (LedgerEntryModel.entry_type == "credit", LedgerEntryModel.amount),
+                        sa_case(
+                            (LedgerEntryModel.entry_type == "debit", LedgerEntryModel.amount),
                             else_=LedgerEntryModel.amount * -1,
                         )
                     ),
@@ -480,12 +579,64 @@ class LedgerService:
                 LedgerEntryModel.account_id == account_id,
                 LedgerEntryModel.currency == currency,
                 LedgerTxnModel.status == "posted",
-            ).first()
+            )
+            if ledger_account is not None:
+                query = query.filter(LedgerEntryModel.ledger_account == ledger_account)
 
-            return result[0] if result else Decimal(0)
+            result = query.first()
+            return result[0] if result and result[0] is not None else Decimal(0)
+        except ValueError:
+            raise
         except Exception as exc:
-            logger.warning("LedgerService: balance query failed: %s", exc)
-            return Decimal(0)
+            # Was: log a warning and return Decimal(0). A financial read that
+            # cannot be performed must say so. Callers that genuinely want "zero
+            # on failure" have to choose that explicitly.
+            logger.error("LedgerService: balance query failed for %s: %s", account_id, exc)
+            raise
+        finally:
+            session.close()
+
+    def unclassified_total(self, account_id: str, currency: str = "USD") -> Decimal:
+        """How much posted value sits in rows written before the account dimension.
+
+        This is the honest counterpart to the backfill in migration
+        ``lz7a1b2c3d4e``. Those rows cannot support a per-account balance, so
+        rather than distributing them across accounts and pretending the history
+        reconciles, they are counted here and surfaced as a gap.
+        """
+        session = self._session()
+        try:
+            from sqlalchemy import func
+
+            from database.models import LedgerEntry as LedgerEntryModel
+            from database.models import LedgerTransaction as LedgerTxnModel
+
+            # A debit and its matching credit cancel, so the reported figure is the
+            # NET unclassified exposure rather than double the activity. Both are
+            # worth knowing; the net is what reconciliation needs to chase.
+            result = session.query(
+                func.coalesce(
+                    func.sum(
+                        sa_case(
+                            (LedgerEntryModel.entry_type == "debit", LedgerEntryModel.amount),
+                            else_=LedgerEntryModel.amount * -1,
+                        )
+                    ),
+                    Decimal(0),
+                )
+            ).join(
+                LedgerTxnModel,
+                LedgerEntryModel.transaction_id == LedgerTxnModel.transaction_id,
+            ).filter(
+                LedgerEntryModel.account_id == account_id,
+                LedgerEntryModel.currency == currency,
+                LedgerEntryModel.ledger_account == UNCLASSIFIED_LEDGER_ACCOUNT,
+                LedgerTxnModel.status == "posted",
+            ).first()
+            return result[0] if result and result[0] is not None else Decimal(0)
+        except Exception as exc:
+            logger.error("LedgerService: unclassified query failed for %s: %s", account_id, exc)
+            raise
         finally:
             session.close()
 
