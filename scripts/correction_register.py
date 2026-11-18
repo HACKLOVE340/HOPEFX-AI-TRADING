@@ -2447,6 +2447,34 @@ def _p_f238() -> tuple[str, str]:
         return OPEN, "no test pins the registry-to-artifact digest agreement"
     return _named(FIXED, f"{len(versions)} version(s) checked; digests and artifacts agree")
 
+
+def _p_f239() -> tuple[str, str]:
+    """The inference engine must abstain with no probability, not guess one."""
+    eng = _read_source("ml/inference_engine.py") or ""
+    if not eng:
+        return OPEN, "ml/inference_engine.py could not be read"
+    # A fabricated probability is the worst failure available here.
+    for bad in ("random.uniform", "np.random.uniform", "return 0.5"):
+        if bad in eng:
+            return OPEN, f"{bad!r} appears in the inference engine — a fabricated probability"
+    if 'sym_label = symbol or "unknown"' in eng:
+        return OPEN, "a swapped argument order still raises a pandas DataFrame-truth ValueError"
+    if "the signature is" not in eng:
+        return OPEN, "the argument-order mistake is not explained"
+    test = _read("tests/unit/test_inference_engine_abstains_rather_than_guessing.py")
+    for needed in (
+        "test_with_no_servable_model_it_returns_no_probability",
+        "test_a_swapped_argument_order_is_reported_as_such",
+        "test_an_abstention_carries_a_reason",
+    ):
+        if needed not in test:
+            return OPEN, f"the abstention contract is not pinned by {needed}"
+    return _named(
+        FIXED,
+        "no probability is invented, a failed serving check returns None with a reason, and a "
+        "swapped argument order is reported as one",
+    )
+
 def _p_f230() -> tuple[str, str]:
     """close_position must capture the position BEFORE the broker closes it.
 
@@ -9512,6 +9540,30 @@ FINDINGS: list[Finding] = [
         "python3 scripts/correction_register.py --id F238",
         _p_f238,
         [S_TDD, S_INV],
+    ),
+
+    Finding(
+        "F239",
+        "The inference engine's abstention path is the only path a real caller reaches",
+        "P1",
+        "ML pipeline",
+        "`ml/inference_engine.py` had never been exercised in this work. Measured directly: "
+        "with the committed registry, `predict()` returns `probability: None`, "
+        "`direction: neutral`, `model_version: ineligible`, `fallback: True` — which is "
+        "exactly the verdict's claim 1 (no model can serve the frozen dataset). The "
+        "abstention path is therefore the ONLY path production reaches, and no test pinned "
+        "it. Separately, `predict(ohlcv, symbol)` called in the other order raised "
+        "`ValueError: The truth value of a DataFrame is ambiguous` from pandas, which names "
+        "the wrong problem: a plausible caller mistake read as a library fault.",
+        "Done: the argument order is validated and reported as the mistake it is, and four "
+        "tests pin the abstention contract — no fabricated probability, a stated reason, no "
+        "claim of active serving, and the argument-order error naming the argument order.",
+        "Assert that a probability is `None` rather than any float. A test asserting only "
+        "`<= 1.0` would pass for 0.5, which is the failure the whole register exists to "
+        "prevent.",
+        "python3 scripts/correction_register.py --id F239",
+        _p_f239,
+        [S_TDD],
     ),
 
 ]
