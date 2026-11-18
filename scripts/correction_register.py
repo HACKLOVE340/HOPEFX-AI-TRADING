@@ -6468,7 +6468,8 @@ FINDINGS: list[Finding] = [
     ),
     Finding(
         "DATASET-FAILS-ITS-OWN-AUDIT",
-        "Both training CSVs carry impossible OHLC bars; the 40Y file also has 31 weekend bars",
+        "The raw training CSV carries impossible OHLC bars and weekend bars by design; the frozen "
+        "artifact it freezes to is clean, and the second CSV is permanently out of scope",
         "OPEN",
         "DATA",
         "2026-11-14 — `scripts/audit_market_dataset.py` on both committed files",
@@ -6484,12 +6485,30 @@ FINDINGS: list[Finding] = [
         "Not fixed here: repairing OHLC geometry changes the training set, and the experiments "
         "that follow must be re-run against one frozen cleaned file rather than a file that "
         "changes under them. The audit script and its 9 tests are in place so the defect is "
-        "measured, reproducible and cannot quietly disappear. Cleaning measured so far: drop the "
-        "31 weekend bars and widen the high/low envelope to contain open and close → 5,771 rows, "
-        "0 violations, 0 rows discarded for the geometry repair.",
-        "Freeze a cleaned dataset artifact with its own digest, train against that, and re-run the "
-        "walk-forward suite against it. Until then no accuracy figure from this repository is "
-        "measured on fully valid bars.",
+        "measured, reproducible and cannot quietly disappear.\n\n"
+        "**Measured 2026-11-18 — how far this can actually be taken.** The 40Y repair is DONE and "
+        "committed: `data/frozen/XAUUSD_40Y_frozen.csv` is 6,571 rows with 0 impossible bars and "
+        "0 weekend bars, and `scripts/freeze_market_dataset.py --check` reproduces it "
+        "byte-identically at digest `c102c2e1`. `ml/cached_series.py` reads that file first.\n\n"
+        "The 50Y file is NOT repairable and this entry should not be read as awaiting its "
+        "repair. `data/XAUUSD_50Y.csv` is 7,821 of 15,197 bars (51.5%) ENTIRELY FLAT "
+        "(open == high == low == close), and 48 of its 700 months carry a single distinct close "
+        "across every bar in the month. Its 308 geometry violations are the smaller problem: "
+        "cleaning those would still leave a file that is half synthetic, and freezing it would "
+        "produce an artifact carrying a digest, a manifest and zero impossible bars — "
+        "indistinguishable from a genuinely clean one. The repository already excluded this file "
+        "from automatic selection in three docstrings; as of F257 the freezer ENFORCES it, "
+        "refusing any source above 25% flat bars (the accepted file measures 12.4%).\n\n"
+        "So the honest status is: the defect is FIXED for the file the platform trains on, and "
+        "the second file is permanently out of scope rather than pending. What remains open is "
+        "narrower and is stated in the fix below.",
+        "The 40Y path is complete. For the 50Y file there is nothing to do that would make it "
+        "usable, and the freezer now refuses rather than producing a misleading artifact. This "
+        "entry stays OPEN only for the residual: `data/XAUUSD_40Y.csv` itself must remain "
+        "unrepaired in place — re-running the freeze has to reproduce the same cleaned bytes "
+        "from the same source — so the raw file's 463 geometry and 31 weekend bars remain "
+        "present by design, and the audit on the RAW file will keep reporting them. That is the "
+        "intended end state, not an outstanding task.",
         "python3 scripts/audit_market_dataset.py --csv data/XAUUSD_40Y.csv",
         _p_csv_audit,
         [S_VBC],
