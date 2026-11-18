@@ -19,6 +19,7 @@ valuation conventions and account scope.
 
 from __future__ import annotations
 
+import math
 import logging
 import uuid
 from datetime import UTC, datetime
@@ -136,13 +137,41 @@ class ReconciliationService:
 
     @staticmethod
     def _to_decimal(value: Any) -> Decimal:
+        """Convert a measured figure. An UNMEASURED one is not zero.
+
+        This returned ``Decimal(0)`` for anything it did not recognise, so a
+        broker that omitted its equity, a field that arrived as ``None`` and a
+        genuinely flat account were all the same number. A reconciliation built on
+        that cannot distinguish "the venue reported zero" from "the venue did not
+        report", and the second is the case where something is wrong.
+
+        Raises ``ValueError`` instead. Callers that have a legitimate zero pass
+        ``0`` and get ``Decimal("0")`` — the type is what is checked, not the
+        value.
+        """
+        if isinstance(value, bool):
+            # bool is an int subclass; `True` is not an amount of money.
+            raise ValueError("a boolean is not a monetary measurement")
         if isinstance(value, Decimal):
             return value
-        if isinstance(value, (int, str)):
+        if isinstance(value, int):
             return Decimal(value)
         if isinstance(value, float):
+            if not math.isfinite(value):
+                raise ValueError(f"non-finite measurement {value!r} is not an amount")
             return Decimal(str(value))
-        return Decimal(0)
+        if isinstance(value, str):
+            try:
+                parsed = Decimal(value.strip())
+            except (ArithmeticError, ValueError) as exc:
+                raise ValueError(f"unparseable measurement {value!r}") from exc
+            if not parsed.is_finite():
+                raise ValueError(f"non-finite measurement {value!r} is not an amount")
+            return parsed
+        raise ValueError(
+            f"UNMEASURED: {type(value).__name__} is not a monetary figure — this is not zero, "
+            "it is an absent measurement and reconciliation must not proceed as if it were flat"
+        )
 
     def record_broker_snapshot(
         self,
@@ -468,11 +497,35 @@ async def run_forever(
                 await _asyncio.sleep(interval_seconds)
                 continue
 
-            broker_balance = getattr(account_info, "balance", 0.0)
-            broker_equity = getattr(account_info, "equity", 0.0)
+            # No `0.0` default. A broker that omits its balance has told us
+            # NOTHING, and treating that as a flat account makes the comparison
+            # pass against a real position or fail against a real zero — either
+            # way the verdict describes our default, not the venue. The cycle is
+            # skipped with an explicit reason instead.
+            broker_balance = getattr(account_info, "balance", None)
+            broker_equity = getattr(account_info, "equity", None)
+            if broker_balance is None or broker_equity is None:
+                logger.error(
+                    "Reconciliation: broker reported no balance/equity for account=%s "
+                    "(balance=%r equity=%r) — UNMEASURED, not zero. Skipping this cycle.",
+                    getattr(account_info, "account_id", "unknown"),
+                    broker_balance,
+                    broker_equity,
+                )
+                if stop_event is not None:
+                    await _asyncio.wait_for(stop_event.wait(), timeout=interval_seconds)
+                    return
+                await _asyncio.sleep(interval_seconds)
+                continue
             broker_margin = getattr(account_info, "margin_used", 0.0)
             broker_free_margin = getattr(account_info, "margin_available", 0.0)
-            account_id = getattr(account_info, "account_id", "unknown")
+            account_id = getattr(account_info, "account_id", None)
+            if not account_id:
+                logger.error(
+                    "Reconciliation: broker reported no account identity — an unattributable "
+                    "comparison is not a check. Skipping this cycle."
+                )
+                continue
 
             # 2. Read internal figures FROM THE DURABLE LEDGER.
             #
@@ -535,6 +588,17 @@ async def run_forever(
                     internal_balance=internal_balance,
                 )
                 result["internal_figures_source"] = ledger_source
+                # A "matched" verdict computed from process memory is NOT a
+                # ledger-backed match and must not carry the same word. The
+                # comparison ran; what it checked against was not the book, so the
+                # status says so rather than relying on a reader noticing the
+                # source field.
+                if result.get("status") == "matched" and ledger_source != "durable_ledger":
+                    result["status"] = "matched_unverified_source"
+                    result["discrepancy_reason"] = (
+                        "figures came from process memory, not the durable ledger: a match here "
+                        "cannot detect an unposted or misposted movement"
+                    )
                 if result.get("status") == "discrepancy":
                     logger.error(
                         "Reconciliation: DISCREPANCY detected for account=%s "
@@ -546,10 +610,11 @@ async def run_forever(
                         result.get("balance_difference"),
                         result.get("reconciliation_id"),
                     )
-                elif ledger_source != "durable_ledger":
+                elif result.get("status") == "matched_unverified_source":
                     logger.warning(
-                        "Reconciliation: 'matched' for account=%s but it was NOT checked "
-                        "against the durable ledger (source=%s)",
+                        "Reconciliation: no discrepancy found for account=%s, but the internal "
+                        "figures came from %s, NOT the durable ledger — this is not a "
+                        "ledger-backed match",
                         account_id,
                         ledger_source,
                     )
