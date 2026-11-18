@@ -351,3 +351,104 @@ def test_a_check_returning_a_non_bool_is_recorded_as_a_failure(tmp_path, monkeyp
     assert result.allowed is False
     assert "instead of a boolean" in result.checks["kill_switch"]["message"]
     assert result.checks["kill_switch"]["passed"] is False
+
+
+# ---------------------------------------------------------------------------
+# Check 4 — the Sharpe gate's four resolution paths
+# ---------------------------------------------------------------------------
+#
+# Third instance of the same class, found on the third pass. Every one of the
+# Sharpe gate's four paths read its pass/fail flag with `bool(...)`, and
+# `bool("false")` is **True**. Measured 2026-11-14: a report recording
+# `gate_passed: "false"` — and `"no"` — CERTIFIED the gate on all four paths.
+# A report that spells out a failure in a string was read as an approval.
+
+
+def _sharpe_probe(tmp_path, monkeypatch, meta):
+    import json
+
+    from core import live_trading_gate as gm
+
+    saved = tmp_path / "ml" / "saved_models"
+    saved.mkdir(parents=True)
+    (saved / "advanced_oos_meta.json").write_text(json.dumps(meta))
+    monkeypatch.setattr(gm, "ROOT", tmp_path)
+    return gm.LiveTradingGate()._check_sharpe_gate()
+
+
+@pytest.mark.parametrize("flag", ["false", "no", "0", "False", "NO"])
+def test_a_string_failure_flag_cannot_certify_the_primary_sharpe_gate(tmp_path, monkeypatch, flag):
+    """Path 4: `bool("false")` is True, so a spelled-out failure passed."""
+    allowed, reason = _sharpe_probe(
+        tmp_path, monkeypatch, {"sharpe_gate": {"gate_passed": flag, "n_trades": 700, "se": 0.05}}
+    )
+    assert allowed is False, f"gate_passed={flag!r} certified the Sharpe gate: {reason!r}"
+
+
+@pytest.mark.parametrize("flag", ["false", "no"])
+def test_a_string_failure_flag_cannot_certify_the_authoritative_gate(tmp_path, monkeypatch, flag):
+    """Path 2."""
+    allowed, reason = _sharpe_probe(
+        tmp_path,
+        monkeypatch,
+        {"sharpe_gate_authoritative": {"gate_passed": flag, "pooled_n_trades": 628, "pooled_sharpe_se": 0.05}},
+    )
+    assert allowed is False, f"gate_passed={flag!r} certified the authoritative gate: {reason!r}"
+
+
+@pytest.mark.parametrize("flag", ["false", "no"])
+def test_a_string_failure_flag_cannot_certify_the_extended_gate(tmp_path, monkeypatch, flag):
+    """Path 3."""
+    allowed, reason = _sharpe_probe(
+        tmp_path,
+        monkeypatch,
+        {
+            "multi_symbol_backtest_extended": {
+                "sharpe_gate_passed": flag,
+                "pooled_n_trades": 700,
+                "pooled_sharpe_se": 0.05,
+            }
+        },
+    )
+    assert allowed is False, f"sharpe_gate_passed={flag!r} certified the extended gate: {reason!r}"
+
+
+@pytest.mark.parametrize("flag", [None, "nonsense", 2, 1.5, []])
+def test_an_unreadable_flag_is_refused_not_guessed(tmp_path, monkeypatch, flag):
+    """A flag that is neither pass nor fail is not a pass."""
+    allowed, reason = _sharpe_probe(
+        tmp_path, monkeypatch, {"sharpe_gate": {"gate_passed": flag, "n_trades": 700, "se": 0.05}}
+    )
+    assert allowed is False, f"gate_passed={flag!r} was guessed into a pass"
+    assert "not a boolean" in reason or "not be read" in reason
+
+
+# Controls: the fix must not refuse flags that are genuinely readable.
+
+
+@pytest.mark.parametrize("flag", [True, "true", "yes", 1])
+def test_a_genuine_pass_flag_still_passes(tmp_path, monkeypatch, flag):
+    allowed, reason = _sharpe_probe(
+        tmp_path, monkeypatch, {"sharpe_gate": {"gate_passed": flag, "n_trades": 700, "se": 0.05}}
+    )
+    assert allowed is True, f"gate_passed={flag!r} was refused: {reason!r}"
+
+
+@pytest.mark.parametrize("flag", [False, "false", "no", 0])
+def test_a_genuine_fail_flag_still_blocks(tmp_path, monkeypatch, flag):
+    allowed, _ = _sharpe_probe(
+        tmp_path, monkeypatch, {"sharpe_gate": {"gate_passed": flag, "n_trades": 700, "se": 0.05}}
+    )
+    assert allowed is False
+
+
+@pytest.mark.parametrize(
+    ("n", "se"),
+    [(100, 0.05), (700, 0.2), (700, -0.05), (700, float("nan"))],
+)
+def test_the_numeric_requirements_still_bite(tmp_path, monkeypatch, n, se):
+    """A true flag cannot substitute for an inadequate sample or SE."""
+    allowed, _ = _sharpe_probe(
+        tmp_path, monkeypatch, {"sharpe_gate": {"gate_passed": True, "n_trades": n, "se": se}}
+    )
+    assert allowed is False

@@ -2702,6 +2702,54 @@ def _p_f246() -> tuple[str, str]:
         "distinct values (was 0.974 and 18) while lift stays negative at -0.53pp",
     )
 
+def _p_f254() -> tuple[str, str]:
+    """The gate's disposable repo must carry every module the gate imports."""
+    src = _read("tests/unit/test_gate_d_model_accuracy_injections.py")
+    if not src:
+        return OPEN, "the gate injection test file could not be read"
+    code = _blank_comments(src)
+    if "ML_DIR.glob" not in code:
+        return OPEN, "the mirror still copies a hand-listed set of ml modules"
+    if 'if "from ml." in source or "import ml." in source:' not in code:
+        return OPEN, "the mirror copies modules without excluding self-importing ones"
+    return _named(
+        FIXED,
+        "the mirror repo is seeded from every dependency-light module in ml/, so a new "
+        "top-level import in verify_model.py cannot leave four gate tests failing with "
+        "ModuleNotFoundError against code that works",
+    )
+
+
+def _p_f253() -> tuple[str, str]:
+    """A pass/fail flag must be read as a boolean, not coerced by truthiness."""
+    src = _read("core/live_trading_gate.py")
+    if not src:
+        return OPEN, "core/live_trading_gate.py could not be read"
+    code = _blank_comments(src)
+    if "def _as_gate_flag" not in code:
+        return OPEN, "there is no reader that distinguishes a boolean from a string"
+    for leftover in (
+        'bool(auth.get("gate_passed"',
+        'bool(mse.get("sharpe_gate_passed"',
+        'bool(sg.get("gate_passed"',
+        'bool(pooled.get("sharpe_gate_passed"',
+    ):
+        if leftover in code:
+            return OPEN, f"a Sharpe gate path still coerces its flag: {leftover}"
+    if code.count("_as_gate_flag(") < 5:
+        return OPEN, "not every Sharpe gate path reads its flag through the validating reader"
+    test = _read("tests/unit/test_the_live_gate_checks_the_numbers_not_the_flags.py")
+    if "test_a_string_failure_flag_cannot_certify_the_primary_sharpe_gate" not in test:
+        return OPEN, "nothing pins the string-failure case on any path"
+    return _named(
+        FIXED,
+        "all four Sharpe gate resolution paths read their pass/fail flag through "
+        "_as_gate_flag, which accepts only booleans and the explicit spellings "
+        "true/false/yes/no/1/0 and refuses anything else, so gate_passed='false' no longer "
+        "certifies the gate",
+    )
+
+
 def _p_f252() -> tuple[str, str]:
     """A verdict that is not a boolean must not be read as approval."""
     src = _read("core/live_trading_gate.py")
@@ -10441,6 +10489,57 @@ FINDINGS: list[Finding] = [
         "python3 scripts/correction_register.py --id F252",
         _p_f252,
         [S_MONEY, S_INV, S_DEAD],
+    ),
+
+    Finding(
+        "F253",
+        "Every Sharpe gate path read gate_passed=\"false\" as an approval",
+        "P0",
+        "Financial integrity",
+        "Third pass over `core/live_trading_gate.py`, on the fallback paths the earlier passes "
+        "did not reach. All four Sharpe gate resolution paths read their pass/fail flag with "
+        "`bool(...)`, and `bool('false')` is **True**. Measured 2026-11-14: a report recording "
+        "`gate_passed: 'false'` — and `'no'` — CERTIFIED the Sharpe gate on every path: "
+        "`multi_symbol_report.json`'s pooled block, `sharpe_gate_authoritative`, "
+        "`multi_symbol_backtest_extended`, and the primary `sharpe_gate` block. A report that "
+        "spells out a failure in a string was read as an approval, which is the same defect "
+        "class as F252 reached a third time in the same file. The numeric requirements (N, SE) "
+        "were correctly enforced throughout; only the flag was coerced.",
+        "Done: a single `_as_gate_flag` reader accepts a bool, or the explicit spellings "
+        "true/false/yes/no/1/0 in either type, and REFUSES anything else — including None, "
+        "'nonsense', 2, 1.5 and []. All four paths route through it, so a flag that cannot be "
+        "read as pass or fail blocks the gate instead of being coerced into one.",
+        "Mutation-verified three ways: reverting path 4 to `bool()` fails 12 tests, reverting "
+        "path 2 fails 2, and replacing the whole reader with `bool(value)` — i.e. restoring the "
+        "original defect — fails 16. Controls assert `true`/`'true'`/`'yes'`/`1` still pass, "
+        "`false`/`'false'`/`'no'`/`0` still block, and a true flag still cannot substitute for "
+        "N<600 or SE>0.10.",
+        "python3 scripts/correction_register.py --id F253",
+        _p_f253,
+        [S_MONEY, S_INV, S_DEAD],
+    ),
+
+    Finding(
+        "F254",
+        "A gate test mirror copied a hand-listed set of files and went stale",
+        "P2",
+        "Testing",
+        "Found verifying the sweep. `tests/unit/test_gate_d_model_accuracy_injections.py` builds "
+        "a disposable repository in `tmp_path` by copying exactly three files. "
+        "`ml/verify_model.py` later gained a top-level `from ml.sharpe_uncertainty import "
+        "sharpe_standard_error`; nobody added that module to the copy list, so four gate tests "
+        "began failing with `ModuleNotFoundError: No module named 'ml.sharpe_uncertainty'` "
+        "against code that works in the real repository. Nothing caught it because CI has never "
+        "run (CI-GATES-NEVER-RAN, owner-blocked) — the same blind spot that let F251 hide.",
+        "Done: the fixture now copies every module in `ml/` that does not import from the "
+        "package itself, so the mirror stays a few hundred bytes while tracking what the "
+        "scripts under test actually import. `ml/__init__.py` is still written empty, because "
+        "the real one pulls in the whole ML stack the gate does not need.",
+        "Mutation-verified: removing the derived copy block fails 18 of the file's 22 tests. "
+        "The full file passes.",
+        "python3 scripts/correction_register.py --id F254",
+        _p_f254,
+        [S_TDD, S_VBC, S_DEAD],
     ),
 ]
 

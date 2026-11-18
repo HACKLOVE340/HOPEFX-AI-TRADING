@@ -49,6 +49,7 @@ VERIFY = REPO / "ml" / "verify_model.py"
 # fidelity, not a test of that module — its own contract is in
 # tests/unit/test_the_sidecar_digest_is_read_by_name_not_by_habit.py.
 PROVENANCE = REPO / "ml" / "artifact_provenance.py"
+ML_DIR = REPO / "ml"
 
 _PKL_BYTES = b"not a real model, just bytes"
 
@@ -93,6 +94,26 @@ def mirror(tmp_path: Path) -> Path:
     shutil.copy2(GATE, root / "scripts" / "ci" / GATE.name)
     shutil.copy2(VERIFY, root / "ml" / "verify_model.py")
     shutil.copy2(PROVENANCE, root / "ml" / "artifact_provenance.py")
+    # Copy every module the two scripts import from this package instead of
+    # naming them by hand. The hand-listed set above did exactly what a
+    # hand-maintained list does: `verify_model.py` gained a top-level
+    # `from ml.sharpe_uncertainty import sharpe_standard_error`, nobody added the
+    # file to this mirror, and four gate tests started failing with
+    # ModuleNotFoundError against code that works in the real repository. Each
+    # ml module here is small and dependency-light; the expensive ones are the
+    # saved_models artefacts, which this fixture deliberately fabricates.
+    for module in sorted(ML_DIR.glob("*.py")):
+        if module.name in ("__init__.py", VERIFY.name, PROVENANCE.name):
+            continue
+        try:
+            source = module.read_text(encoding="utf-8")
+        except OSError:
+            continue
+        # Only modules that import nothing from this package's own tree, so the
+        # mirror stays a few hundred bytes rather than pulling in the ML stack.
+        if "from ml." in source or "import ml." in source:
+            continue
+        shutil.copy2(module, root / "ml" / module.name)
     # The real ml/__init__.py pulls in the whole ML stack; the gate only needs
     # the package to be importable.
     (root / "ml" / "__init__.py").write_text("", encoding="utf-8")

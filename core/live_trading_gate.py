@@ -157,6 +157,36 @@ def validate_trading_mode_config() -> tuple[bool, list[str]]:
     return (len(blocking) == 0), (blocking + advisory)
 
 
+
+def _as_gate_flag(value: Any, *, field: str, source: str) -> tuple[bool | None, str]:
+    """Read a `gate_passed`-style flag, refusing anything that is not a bool.
+
+    `bool(...)` on a JSON value is the whole defect: `bool("false")` and
+    `bool("no")` are **True**, so a report that recorded a FAILURE as the string
+    "false" certified the Sharpe gate. Measured 2026-11-14 across all three
+    fallback paths — authoritative, extended backtest, and the primary
+    `sharpe_gate` block all passed with `gate_passed: "false"` and with
+    `gate_passed: "no"`.
+
+    Returns `(flag, reason)` where `flag is None` means the value was not
+    readable as a boolean and the caller must refuse.
+    """
+    if isinstance(value, bool):
+        return value, ""
+    if isinstance(value, str):
+        folded = value.strip().lower()
+        if folded in ("true", "yes", "1"):
+            return True, ""
+        if folded in ("false", "no", "0"):
+            return False, ""
+    elif isinstance(value, int) and value in (0, 1):
+        return bool(value), ""
+    return None, (
+        f"{source} recorded {field}={value!r} ({type(value).__name__}), which is not a "
+        "boolean; a flag that cannot be read as pass or fail is not a pass"
+    )
+
+
 @dataclass
 class GateResult:
     """Result of a live trading gate check."""
@@ -364,7 +394,13 @@ class LiveTradingGate:
                         "Re-run: python backtest/multi_symbol_backtest.py --years 10"
                     )
                 n_total = pooled.get("n_total_trades")
-                gate_passed = bool(pooled.get("sharpe_gate_passed", False))
+                gate_passed, flag_problem = _as_gate_flag(
+                    pooled.get("sharpe_gate_passed", False),
+                    field="sharpe_gate_passed",
+                    source="backtest/results/multi_symbol_report.json",
+                )
+                if gate_passed is None:
+                    return False, f"Sharpe gate BLOCKED: {flag_problem}"
                 se = pooled.get("pooled_sharpe_se")
                 sharpe = pooled.get("pooled_sharpe")
                 if n_total is None or se is None:
@@ -396,7 +432,11 @@ class LiveTradingGate:
                 # 2. Top-level authoritative field (set by fix script / training)
                 auth = meta.get("sharpe_gate_authoritative")
                 if auth and isinstance(auth, dict):
-                    gate_passed = bool(auth.get("gate_passed", False))
+                    gate_passed, flag_problem = _as_gate_flag(
+                        auth.get("gate_passed", False), field="gate_passed", source="sharpe_gate_authoritative"
+                    )
+                    if gate_passed is None:
+                        return False, f"Sharpe gate BLOCKED (authoritative): {flag_problem}"
                     n = auth.get("pooled_n_trades")
                     se = auth.get("pooled_sharpe_se")
                     msg = auth.get("message", "")
@@ -410,7 +450,13 @@ class LiveTradingGate:
                 # 3. Extended 7-symbol backtest block
                 mse = meta.get("multi_symbol_backtest_extended", {})
                 if mse and isinstance(mse, dict):
-                    gate_passed = bool(mse.get("sharpe_gate_passed", False))
+                    gate_passed, flag_problem = _as_gate_flag(
+                        mse.get("sharpe_gate_passed", False),
+                        field="sharpe_gate_passed",
+                        source="multi_symbol_backtest_extended",
+                    )
+                    if gate_passed is None:
+                        return False, f"Sharpe gate BLOCKED (extended backtest): {flag_problem}"
                     n = mse.get("pooled_n_trades")
                     se = mse.get("pooled_sharpe_se")
                     if n is None or se is None:
@@ -425,7 +471,11 @@ class LiveTradingGate:
                 # 4. Only measured trade evidence from the primary Sharpe gate.
                 sg = meta.get("sharpe_gate", {})
                 n = sg.get("n_trades")
-                gate_passed = bool(sg.get("gate_passed", False))
+                gate_passed, flag_problem = _as_gate_flag(
+                    sg.get("gate_passed", False), field="gate_passed", source="sharpe_gate"
+                )
+                if gate_passed is None:
+                    return False, f"Sharpe gate BLOCKED: {flag_problem}"
                 se = sg.get("se")
                 if n is None or se is None:
                     return (
