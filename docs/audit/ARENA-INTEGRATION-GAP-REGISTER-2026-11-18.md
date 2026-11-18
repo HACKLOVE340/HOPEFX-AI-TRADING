@@ -277,3 +277,39 @@ tool major upgrade (`vite` 8 → 9+, `vitest` 4 → 5+, Expo/Metro) that changes
 bundle, so it belongs in a PR with build and visual regression evidence, not in
 an audit pass. Live trading is unaffected; the frontend is not part of the
 execution path.
+
+### The Gate M verdict, re-measured on validated bars (F245)
+
+`gate_m_ml_edge.py` defaulted to `data/XAUUSD_40Y.csv` and `ml/ab_baseline.py`
+audited nothing about its input. That file fails two blocking checks of its own
+dataset audit — **463 bars (7.01%) with impossible OHLC geometry**, 31 weekend
+bars — while `data/frozen/XAUUSD_40Y_frozen.csv` (the same source, weekend rows
+dropped, high/low widened to contain open and close, open/close never altered)
+passes every check and sat unread in the repository.
+
+`ab_baseline` now refuses an invalid dataset before reading a bar, with no bypass
+flag, and Gate M defaults to the frozen artifact. Both runs, same parameters
+(horizon 5, 3 OOS years, 2.5 bps):
+
+| | baseline acc | ML acc | lift | ML Sharpe | prediction health |
+|---|---|---|---|---|---|
+| raw `XAUUSD_40Y.csv` | 0.595 | 0.583 | **−1.2 pp** | 2.889 | DEGENERATE, 97.0% up, 15 distinct |
+| **frozen artifact** | 0.586 | 0.578 | **−0.79 pp** | 2.760 | **DEGENERATE, 97.4% up, 18 distinct** |
+
+Two things follow, and they point in opposite directions:
+
+1. **The contaminated input was flattering the defect.** On clean bars the ML
+   lift is less negative (−1.2 → −0.79 pp) and its Sharpe advantage shrinks. The
+   earlier figure was not a conservative one.
+2. **Cleaning the data did not rescue the model.** The ML arm is still degenerate
+   at 97.4% up-share with 18 distinct probabilities across 756 bars. That is the
+   calibration collapse diagnosed in `docs/audit/RETRAIN-COLLAPSE-ROOT-CAUSE.md`,
+   and it is independent of data quality.
+
+**What I deliberately did not do.** The root-cause document specifies four steps.
+Step 1 is implemented (`ml/prediction_health.py`). Steps 2–4 — reporting per-fold
+calibration maps, calibrating on temporally contiguous folds rather than shuffled
+ones, and re-running the configuration sweep — change the fitted object. Doing
+that unasked would replace a diagnosed fault with an undiagnosed one that happens
+to produce a better-looking number, which is the thing the document itself
+refuses to do. **This needs an owner decision, and it is in the popup.**

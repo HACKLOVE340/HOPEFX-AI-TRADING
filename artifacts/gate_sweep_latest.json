@@ -1,7 +1,7 @@
 {
-  "generated_at": "2026-11-18T13:48:18.948410+00:00",
-  "git_head": "8b73d23f056694f9f21bfdc4a88a1c3d4426fcf0",
-  "gates_digest": "15f4582ad739bcff4fc5f807774a7aa89058cb6187db0a8258f14874f7830185",
+  "generated_at": "2026-11-18T14:36:08.964433+00:00",
+  "git_head": "3621dfaccd89a81b29f3ad00e7cc6f712d5a2e24",
+  "gates_digest": "42a1cffe8529295a7e2e351ffb79e078495d4f578d314470bc7e80e219524a28",
   "total": 20,
   "passed": 16,
   "failed": [
@@ -107,7 +107,7 @@
       "gate": "gate_j_circular_imports",
       "status": "passed",
       "exit_code": 0,
-      "output_tail": "Gate J PASSED \u2014 no circular imports detected across 522 modules in core, risk, execution, kill_switch, brokers, ml, brain, strategies, data_layer, auth, api."
+      "output_tail": "Gate J PASSED \u2014 no circular imports detected across 523 modules in core, risk, execution, kill_switch, brokers, ml, brain, strategies, data_layer, auth, api."
     },
     {
       "gate": "gate_k_requirements_consistency",
@@ -125,7 +125,7 @@
       "gate": "gate_m_ml_edge",
       "status": "failed",
       "exit_code": 1,
-      "output_tail": "ret 0.00528 vs 0.00498 | window_end=2026-10-30 (min_lift=+0.000, min_ml_acc=0.520)\nGate M FAILED \u2014 ML edge regression:\n  \u2022 the ML's predictions are unusable \u2014 prediction health: DEGENERATE \u2014 n=756 up_share=0.970 p05/50/95=0.551/0.551/0.553 distinct=15 \u2014 97.0% of predictions are 'up' (limit 85%); the output does not depend on the input\nSee docs/AB_ML_VS_BASELINE.md and ADR 0058. Investigate features/labels/model before merging.\n2026-11-18 13:47:48,015 INFO Loading /home/user/HOPEFX-AI-TRADING/data/XAUUSD_40Y.csv\n2026-11-18 13:48:06,845 INFO Advanced features: 5813 bars \u00d7 100 features (filtered from 6602, horizon=5)\n2026-11-18 13:48:10,121 INFO \n================================================================\n2026-11-18 13:48:10,121 INFO A/B \u2014 ML vs RULE BASELINE  (OOS bars: 756, horizon: 5)\n2026-11-18 13:48:10,121 INFO ================================================================\n2026-11-18 13:48:10,121 INFO   baseline   acc=0.595  sharpe=2.72  (n=756)\n2026-11-18 13:48:10,121 INFO   ml         acc=0.583  sharpe=2.89  (n=756)\n2026-11-18 13:48:10,122 INFO   ml_filter  acc=0.617  sharpe=3.75  (n=577, agree=76%)\n2026-11-18 13:48:10,122 INFO   ML lift    -1.2pp\n2026-11-18 13:48:10,122 INFO   VERDICT: ML UNDERPERFORMS the rule baseline (-1.2pp) \u2014 investigate before trusting Phase 2.\n2026-11-18 13:48:10,122 INFO ================================================================\n2026-11-18 13:48:10,122 INFO Report \u2192 /home/user/HOPEFX-AI-TRADING/ml/saved_models/ab_baseline_report.json"
+      "output_tail": "Gate M \u2014 running A/B: csv=data/frozen/XAUUSD_40Y_frozen.csv horizon=5 oos_years=3\nGate M FAILED \u2014 ml.ab_baseline exited 1\nTraceback (most recent call last):\n  File \"<frozen runpy>\", line 198, in _run_module_as_main\n  File \"<frozen runpy>\", line 88, in _run_code\n  File \"/home/user/HOPEFX-AI-TRADING/ml/ab_baseline.py\", line 463, in <module>\n    main()\n  File \"/home/user/HOPEFX-AI-TRADING/ml/ab_baseline.py\", line 399, in main\n    _refuse_invalid_dataset(args.csv)\n  File \"/home/user/HOPEFX-AI-TRADING/ml/ab_baseline.py\", line 337, in _refuse_invalid_dataset\n    from market_data.dataset_audit import audit\nModuleNotFoundError: No module named 'market_data.dataset_audit'"
     },
     {
       "gate": "gate_package_ownership",

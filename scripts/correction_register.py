@@ -2608,6 +2608,33 @@ def _p_f244() -> tuple[str, str]:
         "blocking",
     )
 
+def _p_f245() -> tuple[str, str]:
+    """No metric may be computed from bars that fail the dataset's own audit."""
+    ab = _read("ml/ab_baseline.py")
+    if not ab:
+        return OPEN, "ml/ab_baseline.py could not be read"
+    if "_refuse_invalid_dataset" not in ab:
+        return OPEN, (
+            "ab_baseline does not audit its input, so an A/B can be measured on "
+            "data/XAUUSD_40Y.csv, which fails 2 of its own blocking checks"
+        )
+    if "data/frozen/XAUUSD_40Y_frozen.csv" not in ab:
+        return OPEN, "the refusal does not name the cleaned artifact"
+    for flag in ("--force", "--allow-invalid", "--skip-audit", "--no-audit"):
+        if flag in ab:
+            return OPEN, f"{flag} re-opens the invalid measurement"
+    gate = _read("scripts/ci/gate_m_ml_edge.py")
+    if 'os.getenv("AB_CSV", "data/frozen/XAUUSD_40Y_frozen.csv")' not in gate:
+        return OPEN, "Gate M still defaults to the raw file with 463 impossible bars"
+    test = _read("tests/unit/test_no_metric_is_measured_on_invalid_bars.py")
+    if "test_ab_baseline_validates_its_dataset_before_reading_it" not in test:
+        return OPEN, "the precondition is not pinned by a test"
+    return _named(
+        FIXED,
+        "ab_baseline refuses an invalid dataset before reading it, Gate M defaults to the frozen "
+        "artifact, and re-running on it gives lift -0.0079 with the ML arm STILL degenerate",
+    )
+
 def _p_f242() -> tuple[str, str]:
     """The lock must not advertise an install it cannot perform on a supported Python.
 
@@ -9917,6 +9944,39 @@ FINDINGS: list[Finding] = [
         "python3 scripts/correction_register.py --id F244",
         _p_f244,
         [S_VBC, S_FIX],
+    ),
+
+    Finding(
+        "F245",
+        "Every Gate M verdict was computed on a file that fails its own dataset audit",
+        "P1",
+        "ML validity",
+        "`gate_m_ml_edge.py` defaulted to `data/XAUUSD_40Y.csv` and `ml/ab_baseline.py` "
+        "validated nothing about its input. That file fails two blocking checks of "
+        "`scripts/audit_market_dataset.py`: 463 bars (7.01%) with impossible OHLC geometry — "
+        "236 with high < max(open, close) and 227 with low > min(open, close) — and 31 weekend "
+        "bars. An impossible bar does not give a slightly wrong ATR; it makes every range, "
+        "breakout and volatility feature built on it meaningless, and those features feed the "
+        "model. So the accuracy, Sharpe and lift on Gate M were measurements of a contaminated "
+        "input, reported as measurements of a model. `data/frozen/XAUUSD_40Y_frozen.csv` — the "
+        "same source with weekend bars dropped and the high/low envelope widened to contain "
+        "open and close, open and close never altered so no label moved — passes every "
+        "blocking check and was sitting in the repository unread.",
+        "Done: `ab_baseline` audits the dataset before it reads a single bar and REFUSES an "
+        "invalid one, naming the cleaned artifact; there is no bypass flag, because a switch "
+        "is how the contaminated number stayed quotable. Gate M now defaults to the frozen "
+        "file. Re-measured on the clean input: baseline 0.586, ML 0.578, lift -0.0079 (was "
+        "-0.012), and the ML arm is STILL degenerate at 97.4% up-share with 18 distinct "
+        "probabilities. Cleaning the data did not rescue the model — the collapse is the "
+        "calibration defect in RETRAIN-COLLAPSE-ROOT-CAUSE.md, which I deliberately have not "
+        "fixed, because fixing it would change the fitted object and needs an owner decision.",
+        "Tests that the audit runs before the load, that no bypass flag exists, that the "
+        "refusal names the cleaned artifact, that Gate M defaults to it, that the frozen file "
+        "still passes while the raw one still fails, and that freezing changed no label — "
+        "open and close are byte-comparable across both files. Mutation-verified four ways.",
+        "python3 scripts/correction_register.py --id F245",
+        _p_f245,
+        [S_VBC, S_TDD],
     ),
 ]
 

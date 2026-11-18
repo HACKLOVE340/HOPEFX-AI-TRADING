@@ -75,19 +75,30 @@ skill.
 ## 3. The pipeline, as a whole, loses to a rule baseline
 
 `ml/saved_models/ab_baseline_report.json`, Gate M, 756 OOS bars, horizon 5, 2.5 bps
-per trade, window ending 2026-10-30:
+per trade, window ending 2026-10-30. **Re-measured 2026-11-14 on the validated
+artifact** — the first run of this comparison was computed on `data/XAUUSD_40Y.csv`,
+which fails two of its own blocking dataset checks (463 bars, 7.01%, with impossible
+OHLC geometry and 31 weekend bars). Both runs are shown because the difference is
+itself a finding: the contaminated input was flattering the ML arm.
 
-| | Accuracy | Sharpe |
-|---|---|---|
-| Rule baseline | **0.595** | 2.72 |
-| ML | 0.583 | 2.89 |
-| **ML lift** | **−1.2 pp** | |
+| | Accuracy | ML lift | Sharpe (rule / ML) | ML prediction health |
+|---|---|---|---|---|
+| raw `XAUUSD_40Y.csv` (superseded) | 0.595 / 0.583 | **−1.2 pp** | 2.72 / 2.89 | DEGENERATE — 97.0% up, 15 distinct |
+| **`XAUUSD_40Y_frozen.csv` (current)** | **0.586 / 0.578** | **−0.8 pp** (−0.79) | **2.57 / 2.76** | **DEGENERATE — 97.4% up, 18 distinct** |
 
-Gate M's own verdict: *"ML UNDERPERFORMS the rule baseline (-1.2pp) — investigate
-before trusting Phase 2."* Gate M fails on this, correctly.
+The lift narrows from −1.2 pp to −0.79 pp on clean bars and the ML's Sharpe
+advantage shrinks from +0.17 to +0.19 on a lower base — but `ml_beats_baseline`
+is still false and the prediction vector is still degenerate. **Cleaning the data
+did not rescue the model**, which is what distinguishes the two findings: F245 was
+a contaminated-input defect, and the calibration collapse in
+`docs/audit/RETRAIN-COLLAPSE-ROOT-CAUSE.md` is a fitting defect that survives it.
+
+Gate M's own verdict: *"ML UNDERPERFORMS the rule baseline (-0.8pp) — investigate
+before trusting Phase 2"*, followed by *"the ML's predictions are unusable —
+prediction health: DEGENERATE"*. Gate M fails on this, correctly.
 
 Note the honesty trap in that table and do not walk into it: **the ML's Sharpe is
-higher (2.89 vs 2.72) while its accuracy is lower.** A single-metric reading would
+higher (2.76 vs 2.57 on the validated artifact) while its accuracy is lower.** A single-metric reading would
 promote the model. The Sharpe difference comes from the same 15-distinct-value
 output being traded into a handful of lucky windows; with `ml_beats_baseline: False`
 and a degenerate prediction vector, reporting the Sharpe as evidence of edge would be

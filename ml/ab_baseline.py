@@ -313,6 +313,48 @@ def _load_csv(path: str) -> pd.DataFrame:
     return df[["open", "high", "low", "close", "volume"]].dropna()
 
 
+def _refuse_invalid_dataset(csv_path: str) -> None:
+    """Refuse to measure on bars that fail the dataset's own audit.
+
+    Every Gate M verdict up to 2026-11-14 was computed on `data/XAUUSD_40Y.csv`,
+    which fails two of its own blocking checks — 463 bars (7.01%) with
+    impossible OHLC geometry and 31 weekend bars. An impossible bar silently
+    corrupts every ATR, range and breakout feature derived from it, so the
+    accuracy, Sharpe and lift that come out the other side are measurements of
+    a contaminated input rather than of the model.
+
+    `data/frozen/XAUUSD_40Y_frozen.csv` is the cleaned artifact: same source,
+    weekend bars dropped and the high/low envelope widened to contain open and
+    close (open and close are never altered, so the direction target is
+    unchanged). It passes every blocking check.
+
+    This is a PRECONDITION, not a hyperparameter. It does not change how the
+    model is fitted and it does not move a number in either direction; it
+    refuses to produce a number at all from a file that cannot support one. A
+    measurement tool that silently accepts an invalid input is how 7% broken
+    bars end up inside a "measured" Sharpe.
+    """
+    from market_data.dataset_audit import audit
+
+    result = audit(Path(csv_path))
+    if not result.blocking_failures:
+        return
+    detail = "; ".join(f"{c.name} ({c.detail})" for c in result.blocking_failures)
+    cleaned = Path("data/frozen/XAUUSD_40Y_frozen.csv")
+    hint = (
+        f"\n\nThe cleaned artifact is {cleaned} "
+        f"(sha256 c102c2e1…, {cleaned.exists() and 'present' or 'MISSING'}), which passes every "
+        "blocking check. Re-run against it."
+        if cleaned.exists()
+        else "\n\nNo cleaned artifact is present; freeze one with scripts/freeze_market_dataset.py."
+    )
+    raise SystemExit(
+        f"REFUSED — {csv_path} fails {len(result.blocking_failures)} blocking dataset check(s): "
+        f"{detail}. Measuring a model on this file would report a contaminated input as a "
+        f"model result.{hint}"
+    )
+
+
 def main() -> None:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
     ap = argparse.ArgumentParser(description="A/B: ML model vs rule baseline on OOS")
@@ -351,7 +393,11 @@ def main() -> None:
         df = _synthetic_ohlcv()
         n_est = 120
     else:
-        logger.info("Loading %s", args.csv)
+        # Precondition, before a single bar is read. There is no flag to skip
+        # it: a "just give me the number" switch is exactly how the contaminated
+        # figure got quoted for as long as it did.
+        _refuse_invalid_dataset(args.csv)
+        logger.info("Loading %s (dataset audit passed)", args.csv)
         df = _load_csv(args.csv)
         n_est = 300
 

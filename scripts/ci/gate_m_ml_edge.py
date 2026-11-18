@@ -160,7 +160,15 @@ def _evaluate(report: dict[str, object], min_lift: float, min_ml_acc: float) -> 
 
 
 def main() -> int:
-    csv = os.getenv("AB_CSV", "data/XAUUSD_40Y.csv")
+    # Default to the FROZEN artifact, not the raw source. `data/XAUUSD_40Y.csv`
+    # has 463 bars (7.01%) with impossible OHLC geometry and 31 weekend bars;
+    # every Gate M verdict before 2026-11-14 was computed on it. An impossible
+    # bar corrupts every ATR, range and breakout feature derived from it, so
+    # those numbers measured a contaminated input. `ml/ab_baseline.py` now
+    # refuses such a file outright, so this default is the difference between a
+    # gate that runs and a gate that refuses — both honest, but only one of them
+    # is a measurement. Override with AB_CSV to reproduce an older figure.
+    csv = os.getenv("AB_CSV", "data/frozen/XAUUSD_40Y_frozen.csv")
     horizon = os.getenv("AB_HORIZON", "5")
     oos_years = os.getenv("AB_OOS_YEARS", "3")
     end_date = os.getenv("AB_END_DATE", "").strip()
