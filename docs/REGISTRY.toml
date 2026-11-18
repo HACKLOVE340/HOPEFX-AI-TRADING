@@ -2469,6 +2469,14 @@ owner = "hacklove340"
 state = "draft"
 
 [[document]]
+path = "docs/RELEASE_QUALIFICATION_FROM_A_CLEAN_CLONE.md"
+tier = "T1"
+subject = "release_qualification"
+owner = "hacklove340"
+state = "active"
+note = "What was executed against a fresh clone rather than the working tree, and what that cannot prove. Not a CI result: no runner has ever been assigned (F95)."
+
+[[document]]
 path = "docs/ML_RETRAIN_2026-10-12.md"
 tier = "T3"
 owner = "hacklove340"

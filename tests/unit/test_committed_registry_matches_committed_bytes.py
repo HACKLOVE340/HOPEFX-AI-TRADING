@@ -95,3 +95,39 @@ def test_a_correct_digest_is_not_mistaken_for_evidence(versions):
         "evidence fields must say so, or it was invented"
     )
     assert entry.get("evidence_missing"), "the missing-evidence list was emptied without evidence"
+
+
+def test_the_evidence_artifact_is_in_the_tree_and_matches_its_ledger():
+    """The external review's claim E, pinned so it cannot regress.
+
+    `xgb_horizon5_fs2.pkl` was gitignored, so a fresh checkout could not
+    reproduce the campaign the committed paper evidence is bound to. The bytes
+    are now committed AFTER verifying that their digest equals the ledger's
+    recorded `model_sha256` — committing an artifact whose digest nobody checked
+    would only move the problem.
+    """
+    ledger_path = REPO / "ml" / "saved_models" / "paper_evidence.json"
+    artifact = REPO / "ml" / "saved_models" / "xgb_horizon5_fs2.pkl"
+    if not ledger_path.exists():
+        pytest.skip("no paper-evidence ledger")
+    ledger = json.loads(ledger_path.read_text())
+
+    assert artifact.exists(), (
+        "the artifact the committed paper evidence is bound to is not in the tree, so the "
+        "campaign cannot be reproduced from a fresh clone"
+    )
+    actual = hashlib.sha256(artifact.read_bytes()).hexdigest()
+    assert actual == ledger["model_sha256"], (
+        "the committed artifact does not hash to the digest the ledger records, so the evidence "
+        "is bound to different bytes than the ones shipped"
+    )
+
+
+def test_the_release_qualification_document_is_registered():
+    """A qualification record nobody can find is not a record."""
+    registry = REPO / "docs" / "REGISTRY.toml"
+    doc = REPO / "docs" / "RELEASE_QUALIFICATION_FROM_A_CLEAN_CLONE.md"
+    if not registry.exists():
+        pytest.skip("the docs registry is not present")
+    assert doc.exists(), "the release-qualification record is missing"
+    assert "RELEASE_QUALIFICATION_FROM_A_CLEAN_CLONE.md" in registry.read_text()
