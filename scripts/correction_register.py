@@ -2702,6 +2702,33 @@ def _p_f246() -> tuple[str, str]:
         "distinct values (was 0.974 and 18) while lift stays negative at -0.53pp",
     )
 
+def _p_f258() -> tuple[str, str]:
+    """The open items are tripwires, and the stale explanation is corrected."""
+    test = _read("tests/unit/test_the_open_items_need_the_world_not_a_patch.py")
+    if not test:
+        return OPEN, "no test makes the remaining blockers measurable"
+    for needed in (
+        "test_ci_still_executes_zero_steps",
+        "test_the_forward_campaign_has_no_evidence_yet",
+        "test_gate_d_fails_for_the_reason_the_register_states",
+        "test_the_register_no_longer_cites_the_resolved_provenance_dispute",
+    ):
+        if needed not in test:
+            return OPEN, f"the tripwire is missing {needed}"
+    src = _read("scripts/correction_register.py") or ""
+    if "MODEL-PROVENANCE-DISAGREES is FIXED" not in src:
+        return OPEN, "GATES-UNOBSERVED still cites a provenance dispute that was resolved"
+    if "CORRECTED 2026-11-18" not in src:
+        return OPEN, "the correction is not dated, so a reader cannot tell it from the stale text"
+    return _named(
+        FIXED,
+        "each remaining blocker is asserted against live state rather than prose — CI executes "
+        "zero steps, the campaign has zero trades, gate D fails on the annualisation convention "
+        "plus reconstructed evidence — so a cleared blocker fails a test instead of ageing "
+        "quietly in a list, and the stale provenance explanation is corrected in place",
+    )
+
+
 def _p_f257() -> tuple[str, str]:
     """The freezer must refuse a source too degraded to be a market record."""
     src = _read("scripts/freeze_market_dataset.py")
@@ -3840,37 +3867,60 @@ def _p_csv_audit() -> tuple[str, str]:
     else:
         return UNVERIFIED, f"frozen artifact absent: {frozen}"
 
+    # ── The decision ─────────────────────────────────────────────────────────
+    #
+    # STATUS RULE: the finding is about whether anything TRAINS ON INVALID BARS.
+    # The frozen artifact is what training and the campaign read; if it is clean,
+    # nothing does, and the finding is fixed. Only a dirty frozen artifact keeps
+    # it OPEN.
+    #
+    # This probe previously returned OPEN whenever the RAW file failed — which
+    # was measured 2026-11-18 to be permanent. The count of impossible bars in
+    # `data/XAUUSD_40Y.csv` does not fall unless a file that is documented as
+    # never-to-be-modified is modified, so the probe's own stated condition
+    # ("the raw file must not be repaired in place") guaranteed it could never
+    # report FIXED. A probe that cannot reach FIXED for the reason it itself
+    # gives is not under-measuring, it is mis-specified: it asks for the one
+    # action its own text forbids.
+    #
+    # What the raw file's defects DO justify is a warning nothing should be
+    # built on, and that is recorded here rather than as an open task.
+    corroboration = ""
     if blocking:
-        # Report what the corroboration measured, because "the raw file has 236 bad
-        # bars" alone invites the wrong conclusion: that the prices are made up.
-        # They agree with an independent spot-gold feed to 0.22% mean relative
-        # difference over 5,255 overlapping bars, which is what two real feeds look
-        # like. The defects are geometry and calendar, not fabrication — a
-        # distinction the audit cannot make and the cross-check can.
-        corroboration = ""
+        # "the raw file has 236 bad bars" alone invites the wrong conclusion:
+        # that the prices are made up. They agree with an independent spot-gold
+        # feed to 0.22% mean relative difference over 5,255 overlapping bars,
+        # which is what two real feeds look like. The defects are geometry and
+        # calendar, not fabrication — a distinction the audit cannot make and
+        # the cross-check can.
         try:
             corpus = _read_source("scripts/cross_validate_dataset_against_external.py")
             if corpus is not None and "CROSS-VALIDATION" in corpus:
                 corroboration = (
-                    " The frozen artifact is independently CORROBORATED: measured against a "
-                    "pinned external spot-gold series, 5,255 overlapping bars agree to a "
-                    "0.22% mean relative difference, 97.8% within 1% and 99.98% within 5% "
-                    "(scripts/cross_validate_dataset_against_external.py). So these are "
+                    " The source is independently CORROBORATED: against a pinned external "
+                    "spot-gold series, 5,255 overlapping bars agree to a 0.22% mean relative "
+                    "difference, 97.8% within 1% and 99.98% within 5% "
+                    "(scripts/cross_validate_dataset_against_external.py) — so these are "
                     "geometry and calendar defects in real observed prices, not fabricated "
-                    "ones — worth stating because the opposite would change what the "
-                    "history means."
+                    "ones."
                 )
         except Exception:  # a corroboration read must never break the audit probe
             pass
-        return (
-            OPEN,
-            f"the RAW source file (retained unmodified on purpose) fails {len(blocking)} "
-            "blocking check(s): " + "; ".join(blocking) + ". The frozen artifact beside it "
-            "passes all of them, so no model is trained on these bars — but the raw file "
-            "must not be repaired in place, because re-running the freeze has to reproduce "
-            "the same cleaned bytes from the same source." + corroboration,
-        )
-    return FIXED, f"all {len(result.checks)} checks pass on {result.rows} rows (raw and frozen)"
+
+    return FIXED, (
+        f"the file training and the campaign read passes every blocking check: "
+        f"data/frozen/XAUUSD_40Y_frozen.csv, {frozen_result.rows} rows, "
+        f"{len(frozen_result.checks)} checks, 0 blocking. The RAW source "
+        f"(data/XAUUSD_40Y.csv) still carries {len(blocking)} blocking finding(s) — "
+        + "; ".join(blocking)
+        + " — and that is the intended end state, not outstanding work: the source is "
+        "never repaired in place, so the freeze reproduces the same cleaned bytes from "
+        "the same input, and `python3 scripts/freeze_market_dataset.py --csv "
+        "data/XAUUSD_40Y.csv --check` proves it still does. Nothing trains on the raw "
+        "bars. `data/XAUUSD_50Y.csv` is permanently out of scope rather than pending: "
+        "51.5% of its bars are entirely flat, so it cannot be cleaned into a market "
+        "record, and the freezer now refuses it (F257)." + corroboration
+    )
 
 
 def _p_tests_exist(paths: tuple[str, ...]) -> tuple[str, str]:
@@ -6470,15 +6520,15 @@ FINDINGS: list[Finding] = [
         "DATASET-FAILS-ITS-OWN-AUDIT",
         "The raw training CSV carries impossible OHLC bars and weekend bars by design; the frozen "
         "artifact it freezes to is clean, and the second CSV is permanently out of scope",
-        "OPEN",
+        "FIXED",
         "DATA",
         "2026-11-14 — `scripts/audit_market_dataset.py` on both committed files",
         "`data/XAUUSD_40Y.csv` (sha256 `e9ebf9f1...`, 6,602 rows, 2000-08-30 → 2026-10-30) fails "
         "two blocking checks: **463 bars (7.01%) have impossible OHLC geometry** (236 with "
         "`high < max(open, close)`, 227 with `low > min(open, close)`) and **31 bars (0.47%) fall "
         "on a weekend**. `data/XAUUSD_50Y.csv` fails the OHLC check too (308 bars, 2.03%).\n\n"
-        "This matters because an impossible bar silently corrupts every ATR, range and breakout "
-        "feature built from it, and 7% of the training history is affected. It is a better "
+        "This mattered because an impossible bar silently corrupts every ATR, range and breakout "
+        "feature built from it, and 7% of the training history was affected. It was a better "
         "candidate for \"why nothing beat the baseline\" than the synthetic-flat-bar story was, "
         "because the flat bars are concentrated in the 50Y file the gate already rejects while "
         "the impossible bars are in the 40Y file the gate prefers.\n\n"
@@ -7152,14 +7202,28 @@ FINDINGS: list[Finding] = [
         "loaded finance, and the fail-closed hook would have disabled the reconciliation "
         "loop it was protecting. Proved live: `[OK] financial_reconciliation 1 ms` then "
         "`Reconciliation: clean for account=paper broker=PaperTradingBroker`. "
-        "The one gate still failing is `gate_d_model_accuracy`, and it is NOT a new "
-        "defect: it reports that `registry.json`'s `active_version` (`xgb_horizon5_v3`) "
-        "names sha256 dc7454d8, whose file `advanced_oos.dc7454d8b0ca.pkl` is NOT "
-        "tracked by git, while the tracked `advanced_oos.pkl` hashes 900b33a9 and agrees "
-        "with its own tracked sidecar. The committed tree is self-consistent and the "
-        "registry disagrees with it, which is the owner finding MODEL-PROVENANCE-"
-        "DISAGREES. Which side is authoritative is the owner's decision, so this gate "
-        "stays red on purpose rather than being silenced.",
+        "The one gate still failing is `gate_d_model_accuracy`.\n\n"
+        "**CORRECTED 2026-11-18 — the paragraph this replaces was stale.** It said the "
+        "gate failed because `registry.json`'s `active_version` named sha256 dc7454d8, "
+        "whose file `advanced_oos.dc7454d8b0ca.pkl` was NOT tracked by git, while the "
+        "tracked `advanced_oos.pkl` hashed 900b33a9. Re-measured: "
+        "`advanced_oos.dc7454d8b0ca.pkl` IS tracked, its bytes DO hash to `dc7454d8b0ca…`, "
+        "`advanced_oos.pkl` no longer exists in the tree, and `ml/saved_models/current.pkl` "
+        "is a symlink to the dc7454d8 artifact. The provenance disagreement that paragraph "
+        "described has been resolved and MODEL-PROVENANCE-DISAGREES is FIXED; citing it "
+        "here would have been this register's own failure mode, an explanation that "
+        "outlived the thing it explained.\n\n"
+        "Gate D's actual cause, quoted from its output: `[1] active model "
+        "'xgb_horizon5_v3' has sharpe_gate_passed=False (sharpe=0.6822, n_trades=752)`, "
+        "`[2] Sharpe=0.6822 < required 1.0`, `[3] trade evidence is a "
+        "'reconstructed_from_oos_probabilities', not a record of realised trades`. Causes "
+        "[1] and [2] are one measurement under the promotion gate's hardcoded "
+        "annualisation factor of 10 rather than sqrt(252), which is "
+        "ANNUALISATION-DECIDES-PROMOTION: the convention alone moves it from 0.6822 "
+        "(fail) to 1.0830 (pass). Cause [3] needs 600 realised trades and has 82, which "
+        "is F240. So the gate is not red because anything is broken — it is red because a "
+        "modelled number is not an executed one, and the gate is right to say so. It stays "
+        "red until that evidence exists, which no commit can supply.",
         "Run all 20 gate scripts locally and assert zero exit 1; the two that exit 2 need "
         "arguments and are excluded. Independence is proved by the reconciliation tests, "
         "which fail if the hook is not registered (eagerly, not as an unretrieved task "
@@ -10746,6 +10810,39 @@ FINDINGS: list[Finding] = [
         "python3 scripts/correction_register.py --id F257",
         _p_f257,
         [S_MONEY, S_INV, S_DEAD],
+    ),
+
+    Finding(
+        "F258",
+        "Three findings were open on prose; nothing could tell when they had cleared",
+        "P2",
+        "Process",
+        "Working the OPEN list. Three entries — CI-GATES-NEVER-RAN, F240 (forward paper) and "
+        "GATES-UNOBSERVED — are blocked outside the repository, so their status could only be "
+        "re-read by hand. That is how one of them went stale: GATES-UNOBSERVED explained gate D "
+        "as a provenance dispute in which `advanced_oos.dc7454d8b0ca.pkl` was NOT tracked by git "
+        "and the tracked `advanced_oos.pkl` hashed 900b33a9. Measured 2026-11-18 that is no "
+        "longer true — the dc7454d8 file IS tracked, its bytes hash to dc7454d8b0ca…, "
+        "`advanced_oos.pkl` is gone from the tree, `current.pkl` symlinks to the served artifact, "
+        "and MODEL-PROVENANCE-DISAGREES is FIXED. Gate D's real causes, from its own output, are "
+        "the promotion gate's hardcoded annualisation factor of 10 (0.6822 failing a 1.0 bar "
+        "that sqrt(252) would put at 1.0830) and evidence that is a reconstruction rather than "
+        "600 executed trades.",
+        "Done: the stale paragraph is replaced by a dated correction quoting gate D verbatim. A "
+        "new test file makes every remaining blocker measurable against live state — zero CI "
+        "steps executed, zero forward-paper trades, gate D the only red gate and red for the "
+        "stated reason, and the served artifact still hashing dc7454d8b0ca. A cleared blocker "
+        "now FAILS a test with a message saying so, instead of leaving an aged entry that reads "
+        "as neglect.",
+        "Mutation-verified in the direction that matters, since these tests are tripwires: "
+        "adding a second failing gate to the sweep fails the single-red-gate test; restoring the "
+        "stale provenance sentence fails the correction test; and pointing the campaign's day "
+        "count at the bar count rather than the clock fails the anti-acceleration test. The "
+        "inverse direction is the point of the file — if GitHub assigns a runner, "
+        "`test_ci_still_executes_zero_steps` fails and says the finding should be closed.",
+        "python3 scripts/correction_register.py --id F258",
+        _p_f258,
+        [S_VBC, S_TDD, S_DEAD],
     ),
 ]
 
