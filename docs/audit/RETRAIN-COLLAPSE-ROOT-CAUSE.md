@@ -111,9 +111,12 @@ Not a hyperparameter. A **precondition**, in this order:
 2. **Report per-fold calibration maps** alongside OOS metrics, so a degenerate
    fold is visible in the artifact rather than inferable only from a collapsed
    prediction distribution.
-3. **Calibrate on a temporally contiguous fold, not a shuffled one.** Market
-   folds are regimes; averaging across regimes is what lets one fold's prior
-   leak into every prediction.
+3. **Calibrate on a temporally contiguous fold, not a shuffled one.**
+   ~~Market folds are regimes; averaging across regimes is what lets one fold's
+   prior leak into every prediction.~~ **This step was implemented and it does
+   not fix the collapse — see "Correction" below.** It was done anyway, because
+   shuffled folds leak future information and a temporal split is required for
+   honesty whatever it does to the floor.
 4. **Only then** re-run the configuration sweep, against a pipeline that can
    emit both classes.
 
@@ -121,10 +124,63 @@ Step 1 is implemented as `ml/prediction_health.py` with tests; steps 2–4 are
 owner decisions about how the sweep should be re-run, because re-running sixty
 configurations is compute the user should choose to spend.
 
+## Correction, 2026-11-14: the shuffled fold is NOT the cause of the floor
+
+This document originally implied — in the heading of the root-cause section and
+in step 3 above — that `CalibratedClassifierCV`'s **shuffled** fold layout was
+what let "one fold's prior leak into every prediction". That was a plausible
+reading of the evidence and it is **wrong**, which the fix attempt measured.
+
+When the calibration was rewritten to use contiguous expanding folds and the
+floor was still present, the cause had to be re-examined. Reproducing it away
+from the pipeline settles the question:
+
+| fold layout | fold 1 floor |
+|---|---|
+| shuffled (`cv=3`, the original) | 0.500 |
+| **contiguous expanding, synthetic** | **0.531** |
+| contiguous expanding, anti-correlated synthetic | 0.618 |
+
+Isotonic regression fitted on a fold whose labels are weakly predictable
+produces a step function whose lowest step sits at that fold's own positive rate.
+Under a 55% up-prior that is around 0.5; where the fold's minority class is
+rare enough the floor lands higher still. **The floor is intrinsic to isotonic
+calibration under weak signal.** Changing the fold geometry redistributes where
+it bites; it does not remove it. There is no fold layout that makes a weak-signal
+isotonic map able to emit low probabilities.
+
+So the two faults are separate, and only one of them is a fold-layout bug:
+
+- **Shuffled folds** leak future bars into calibration. Real defect, temporal
+  split is correct, and fixing it does not change the floor.
+- **The floor itself** is a property of the calibration method at this signal
+  strength. It is not fixable by resampling. What fixes it is refusing the fitted
+  map — step 1, the degeneracy guard — which is what actually rescues the model.
+
+Measured after the guard, on the frozen artifact, 3 OOS years, 2.5 bps:
+
+```
+branch=raw  reason: fold(s) [0] fitted a map whose floor is >= 0.5
+floors: fold0=0.500 | fold1=0.000 | fold2=0.000
+prediction health: up-share 0.974 -> 0.553, distinct values 18 -> 756
+```
+
+The model became a classifier. It still loses to the rule baseline by
+**0.53 pp** (baseline 0.586, ML 0.5807) — which is the point, and which no fold
+layout was ever going to change.
+
+The lesson worth carrying: the original diagnosis was reached by reasoning about
+which component *looked* wrong, and it survived because it was never tested
+against an alternative. The guard was originally written as a precaution *in
+addition to* the fold change, on the assumption the fold change was the fix. It
+turned out to be the fix.
+
 ## The one-line finding
 
 The target, features and hyperparameters are all sound; the probabilities
 collapse because `CalibratedClassifierCV(cv=3)` averages three isotonic maps of
 which at least one can never emit a value below 0.5, and the resulting "model"
 predicts the class prior — which is why its accuracy equals the base rate to four
-decimal places.
+decimal places. **The shuffled fold layout is not the cause of that floor**; a
+contiguous split reproduces it. The guard is the fix, and the model it rescued
+still loses to a rule baseline.
