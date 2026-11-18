@@ -63,8 +63,18 @@ _DATA = _ROOT / "data"
 #: XAUUSD_50Y.csv is deliberately absent: its pre-2000 bars carry isolated bad
 #: prints (e.g. $43 when gold was ~$270), the same reason api/trading.py prefers
 #: the 40Y file for charts. 40Y covers 2000→ cleanly.
+#:
+#: THE FROZEN ARTIFACT COMES FIRST. It is the cleaned, digested copy the trainer,
+#: the campaign, the chart and the backtester were all measured against
+#: (`data/frozen/XAUUSD_40Y_frozen.csv`, 6,571 rows, 0 impossible OHLC, 0 weekend
+#: bars, sha256 c102c2e1…, provenance in the sibling manifest). The raw 40Y file
+#: is only a fallback for development checkouts that lack the frozen tree; it
+#: carries 441 impossible bars and 31 weekend bars, and a retrain that silently
+#: loaded it would produce a model nobody could compare to the recorded
+#: benchmarks. Paths carry a subdirectory because the frozen file does not live
+#: beside the raw one.
 DEFAULT_FILES: dict[str, tuple[str, ...]] = {
-    "XAUUSD": ("XAUUSD_40Y.csv", "XAUUSD_5Y.csv", "XAUUSD_2Y.csv"),
+    "XAUUSD": ("frozen/XAUUSD_40Y_frozen.csv", "XAUUSD_40Y.csv", "XAUUSD_5Y.csv", "XAUUSD_2Y.csv"),
 }
 
 _COLUMNS = ["open", "high", "low", "close", "volume"]
@@ -331,5 +341,8 @@ def load_cached_daily(symbol: str, *, filename: str | None = None, since: dt.dat
         path = _DATA / name
         if path.exists():
             return load_series_file(path, symbol=key, since=since)
+    # Every registered candidate was missing. Say which ones, so the failure names
+    # the frozen artifact a caller was supposed to have rather than only the raw
+    # file it fell back to.
 
     raise FileNotFoundError(f"no cached series file present for {key}; looked for {list(candidates)} in {_DATA}")

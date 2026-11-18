@@ -368,6 +368,12 @@ async def run_campaign(
                 "quantity": float(getattr(trade, "quantity", 0) or 0),
                 "entry_price": float(getattr(trade, "entry_price", 0) or 0),
                 "exit_price": float(getattr(trade, "exit_price", 0) or 0),
+                # The pre-slippage mids. Without these the recorder cannot tell
+                # what execution cost, and falls back to reading a commission
+                # field that defaults to zero — which flatters every trade.
+                "entry_mid": getattr(trade, "entry_mid", None),
+                "exit_mid": getattr(trade, "exit_mid", None),
+                "commission": float(getattr(trade, "commission", 0) or 0),
                 "realized_pnl": float(getattr(trade, "realized_pnl", 0) or 0),
                 "entry_time": str(getattr(trade, "entry_time", "")),
                 "exit_time": str(getattr(trade, "exit_time", "")),

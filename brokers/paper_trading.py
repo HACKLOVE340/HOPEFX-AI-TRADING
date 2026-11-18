@@ -656,6 +656,7 @@ class PaperTradingBroker(BrokerConnector):
                     "take_profit": getattr(pos, "take_profit", None),
                     "timestamp": pos.timestamp.isoformat() if getattr(pos, "timestamp", None) else None,  # type: ignore[union-attr]
                     "entry_commission": getattr(pos, "entry_commission", 0.0),
+                    "entry_mid": getattr(pos, "entry_mid", None),
                     "model_version": getattr(pos, "model_version", None),
                     "model_realized_pnl": getattr(pos, "model_realized_pnl", 0.0),
                 }
@@ -931,6 +932,8 @@ class PaperTradingBroker(BrokerConnector):
                     timestamp=(datetime.fromisoformat(pos_dict["timestamp"]) if pos_dict.get("timestamp") else None),
                 )
                 self.positions[sym].entry_commission = float(pos_dict.get("entry_commission", 0))
+                _em = pos_dict.get("entry_mid")
+                self.positions[sym].entry_mid = float(_em) if _em is not None else None
                 self.positions[sym].model_version = pos_dict.get("model_version")
                 self.positions[sym].model_realized_pnl = pos_dict.get("model_realized_pnl", 0.0)
                 restored_positions += 1
@@ -1213,6 +1216,7 @@ class PaperTradingBroker(BrokerConnector):
                 commission=commission,
                 model_version=model_version,
                 order_id=order_id,
+                reference_mid=current_price,
             )
             order.brackets_requested = stop_loss is not None or take_profit is not None
             order.brackets_applied = True
@@ -1361,8 +1365,50 @@ class PaperTradingBroker(BrokerConnector):
         if not math.isfinite(quantity) or not 0 < quantity < position.quantity:
             raise ValueError("Partial quantity must be positive and below the open quantity")
         side = OrderSide.SELL if position.side == OrderSide.BUY else OrderSide.BUY
+        entry_price = position.entry_price
+        realized_before = float(getattr(position, "realized_pnl", 0.0) or 0.0)
+        closed_before = len(self._closed_trades)
         self.place_order(position.symbol, side, OrderType.MARKET, quantity)
-        return {"status": "ok", "position_id": position_id, "closed_quantity": quantity}
+
+        # REPORT WHAT THE FILL MEASURED, not what was asked for.
+        #
+        # This used to return only `closed_quantity: quantity` — the REQUEST — and
+        # no exit price and no realised P&L. The REST route then posted that
+        # requested quantity as if it were filled and fell back to the position's
+        # MARK as the exit price, so a partial close was booked at a price nobody
+        # traded and a size nobody confirmed. `quantity` is bounded by the check
+        # above and a market order fills in full here, so the size is right; the
+        # price and the P&L are the figures that were previously invented, and
+        # they exist only in the closed-trade record the fill just produced.
+        filled = quantity
+        exit_price: float | None = None
+        realized_pnl: float | None = None
+        new_records = self._closed_trades[closed_before:]
+        if new_records:
+            last = new_records[-1]
+            exit_price = float(getattr(last, "exit_price", 0.0) or 0.0) or None
+            filled = float(getattr(last, "exit_quantity", filled) or filled)
+            realized_pnl = float(getattr(last, "realized_pnl", 0.0) or 0.0)
+        elif position.symbol in self.positions:
+            # No closed record means the order did not reduce the position at all.
+            # Say so instead of returning a success-shaped dict.
+            return {
+                "status": "rejected",
+                "position_id": position_id,
+                "closed_quantity": 0.0,
+                "reason": "market order did not reduce the position",
+            }
+        else:
+            realized_pnl = float(getattr(position, "realized_pnl", 0.0) or 0.0) - realized_before
+        return {
+            "status": "ok",
+            "position_id": position_id,
+            "closed_quantity": filled,
+            "exit_price": exit_price,
+            "realized_pnl": realized_pnl,
+            "entry_price": entry_price,
+            "side": str(position.side),
+        }
 
     @_consistent_account
     def _check_brackets(self, symbol: str, tick=None) -> None:
@@ -1582,8 +1628,19 @@ class PaperTradingBroker(BrokerConnector):
         exit_price: float,
         realized_pnl: float,
         commission: float = 0.0,
+        exit_mid: float | None = None,
     ) -> None:
-        """Stage closed history; defer SQL until a shared account commit succeeds."""
+        """Stage closed history; defer SQL until a shared account commit succeeds.
+
+        *exit_mid* and the position's own `entry_mid` are recorded alongside the
+        fill prices because the broker's trading costs live in the PRICES, not in
+        the `commission` field: it crosses a per-symbol half-spread and applies a
+        slippage model before the fill exists, while `commission_per_lot` defaults
+        to 0.0. Without the mid there is no way for a downstream reader (or the
+        paper-evidence recorder) to tell what execution actually cost, and reading
+        the reported commission as "the cost" makes a strategy look cheaper than
+        it traded.
+        """
         from core.side import normalise_side
 
         record = SimpleNamespace(
@@ -1599,6 +1656,8 @@ class PaperTradingBroker(BrokerConnector):
             realized_pnl=realized_pnl,
             total_pnl=realized_pnl,
             commission=commission,
+            entry_mid=getattr(position, "entry_mid", None),
+            exit_mid=exit_mid,
             status="closed",
             is_open=False,
             strategy=getattr(position, "strategy", "paper"),
@@ -2009,8 +2068,15 @@ class PaperTradingBroker(BrokerConnector):
         commission: float = 0.0,
         model_version: str | None = None,
         order_id: str | None = None,
+        reference_mid: float | None = None,
     ):
-        """Update or create position"""
+        """Update or create position.
+
+        *reference_mid* is the pre-slippage mid the fill was priced from. It is
+        stored on the position (and on the closed record) so realised execution
+        cost stays measurable instead of being inferred from a commission field
+        that defaults to zero.
+        """
         position_side = "LONG" if side == OrderSide.BUY else "SHORT"
 
         if symbol in self.positions and self.positions[symbol].side != side:
@@ -2030,6 +2096,7 @@ class PaperTradingBroker(BrokerConnector):
                 timestamp=position.timestamp,
             )
             closed.model_version = getattr(position, "model_version", None)
+            closed.entry_mid = getattr(position, "entry_mid", None)
             prior_pnl = getattr(position, "model_realized_pnl", 0.0)
             if isinstance(prior_pnl, bool) or not isinstance(prior_pnl, (int, float)):
                 prior_pnl = float("nan")
@@ -2037,7 +2104,13 @@ class PaperTradingBroker(BrokerConnector):
             closed.model_outcome_pnl = aggregate_net_pnl if closed_qty == position.quantity else None
             self.balance += gross
             self._save_balance_to_redis()
-            self._persist_trade(closed, price, gross - entry_fee - exit_fee, commission=entry_fee + exit_fee)
+            self._persist_trade(
+                closed,
+                price,
+                gross - entry_fee - exit_fee,
+                commission=entry_fee + exit_fee,
+                exit_mid=reference_mid,
+            )
             if quantity < position.quantity:
                 position.model_realized_pnl = aggregate_net_pnl
                 position.entry_commission = getattr(position, "entry_commission", 0.0) - entry_fee
@@ -2074,6 +2147,8 @@ class PaperTradingBroker(BrokerConnector):
             position.quantity = total_quantity
             position.entry_price = avg_price
             position.entry_commission = getattr(position, "entry_commission", 0.0) + commission
+            if reference_mid is not None and getattr(position, "entry_mid", None) is None:
+                position.entry_mid = reference_mid
             if getattr(position, "model_version", None) != model_version:
                 position.model_version = None  # mixed/unattributed entries stay unmeasured
             # Update SL/TP when explicitly provided
@@ -2096,6 +2171,7 @@ class PaperTradingBroker(BrokerConnector):
                 timestamp=datetime.now(UTC),
             )
             self.positions[symbol].entry_commission = commission
+            self.positions[symbol].entry_mid = reference_mid
             self.positions[symbol].model_version = (
                 model_version
                 if isinstance(model_version, str)

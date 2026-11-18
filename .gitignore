@@ -156,6 +156,13 @@ ml/saved_models/*.pkl
 !ml/saved_models/xgb_macro.pkl
 !ml/saved_models/xgb_macro_oos.pkl
 !ml/saved_models/feature_scaler.pkl
+# The artifact the committed paper evidence is BOUND to. `paper_evidence.json`
+# records model_sha256 cb49df1d13ae… and 82 realised trades replayed through it;
+# without these bytes in the tree a fresh checkout cannot reproduce the campaign
+# at all, so the ledger's reproducibility claim was unbacked. Verified before
+# allowlisting: the file's sha256 equals the ledger's model_sha256 exactly.
+!ml/saved_models/xgb_horizon5_fs2.pkl
+!ml/saved_models/xgb_horizon5_fs2_meta.json
 ml/saved_models/*.joblib
 ml/saved_models/*_training_report.json
 ml/saved_models/*_meta.json

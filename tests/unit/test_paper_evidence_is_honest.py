@@ -108,3 +108,57 @@ def test_it_is_honestly_short_of_the_bar(ledger):
             f"n required for SE<=0.10 is {needed}, which is at or above {REQUIRED_TRADES} "
             "— the bar may have become unreachable rather than merely unmet"
         )
+
+
+def test_costs_are_measured_not_assumed(ledger):
+    """Every row's cost must come from the fill, not from a configured constant.
+
+    The ledger used to report `cost_bps_per_trade: 2.5` while every single
+    `cost_return` was 0.0 — the paper broker reports `commission: 0.0` (its
+    `commission_per_lot` defaults to zero and its real costs are paid in the fill
+    PRICE via half-spread and slippage), and the recorder read that zero as a
+    measured cost. A configured assumption was being presented as a measured
+    charge: the strategy looked 2.5 bps/trade cheaper than it had to be.
+
+    Now the cost is measured from the fill against the pre-slippage mid the
+    broker records, and the configured figure is kept separately and labelled.
+    """
+    summary = ledger["summary"]
+    rows = [row for group in ledger["symbols"] for row in group["trades"]]
+    assert rows
+
+    # The two numbers must be distinguishable by name. A single
+    # `cost_bps_per_trade` field cannot say which of them it holds.
+    assert "measured_cost_bps_per_trade" in summary, "measured cost is not reported"
+    assert "configured_cost_bps_per_trade" in summary, "the assumption is not labelled as one"
+
+    bases = {row.get("cost_basis") for row in rows}
+    assert bases == {"measured_from_fill_vs_mid"}, (
+        f"cost is not measured from the fill for every row: {sorted(b or 'MISSING' for b in bases)}"
+    )
+    # A measured cost of exactly zero on every row means the mids went missing
+    # again and the measurement silently degraded to "no cost".
+    assert any(row["cost_return"] > 0 for row in rows), "every measured cost is zero — mids are not being recorded"
+
+    mean_bps = 10_000.0 * sum(row["cost_return"] for row in rows) / len(rows)
+    assert mean_bps == pytest.approx(summary["measured_cost_bps_per_trade"], rel=1e-6)
+    # The measurement must be consistent with the assumption it is compared to.
+    # An order-of-magnitude disagreement means one of the two is wrong.
+    assert 0.2 * summary["configured_cost_bps_per_trade"] <= mean_bps <= 5.0 * summary["configured_cost_bps_per_trade"]
+
+
+def test_sharpe_se_is_the_gate_definition(ledger):
+    """The ledger's SE must be the number the gate actually decides with.
+
+    Two formulas coexisted: the recorder wrote `factor/sqrt(n)` (1.1043 here) while
+    the gate computed `sqrt((1+S^2/2)/n)` (0.2506). A 4.41x disagreement over the
+    same 82 trades, and the published "needs n>=515" came from the gate's figure
+    while the ledger published the other. Both now import one definition.
+    """
+    from ml.sharpe_uncertainty import sharpe_standard_error
+
+    summary = ledger["summary"]
+    expected = sharpe_standard_error(summary["sharpe"], summary["n_trades"])
+    assert summary["sharpe_se"] == pytest.approx(expected, rel=1e-9), (
+        f"ledger SE {summary['sharpe_se']} != gate SE {expected}; the two formulas have diverged again"
+    )

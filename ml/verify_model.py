@@ -39,6 +39,8 @@ from __future__ import annotations
 import hashlib
 import json
 import math
+
+from ml.sharpe_uncertainty import sharpe_standard_error
 import os
 import sys
 from pathlib import Path
@@ -254,7 +256,10 @@ def validate_trade_evidence(
     if factor != 10:
         return False, "trade evidence annualization_factor must equal the gate's fixed factor 10", {"n_trades": n}
     sharpe = mean(returns) / volatility * factor
-    se = math.sqrt((1 + 0.5 * sharpe**2) / n)
+    # One definition of the Sharpe standard error, shared with the recorder that
+    # writes the ledger. These disagreed by 4.41x on the same file (1.1043 vs
+    # 0.2506) until they were unified — see ml/sharpe_uncertainty.py.
+    se = sharpe_standard_error(sharpe, n)
     metrics = {"n_trades": n, "sharpe": sharpe, "sharpe_se": se}
     if sharpe < _REQUIRED_SHARPE or se > 0.10:
         return False, f"verified trade Sharpe={sharpe:.4f}, SE={se:.4f} does not meet gate", metrics

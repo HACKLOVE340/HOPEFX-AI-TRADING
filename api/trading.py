@@ -2986,6 +2986,17 @@ async def close_position(
 
     from brokers.cancel_outcome import CLOSE_CONFIRMED, CLOSE_REFUSED
 
+    # CAPTURE THE POSITION BEFORE THE CLOSE, not after.
+    # This read used to sit below, next to the ledger call, which meant it ran
+    # after the venue had already been told to close. The broker no longer holds
+    # the position at that point, so the lookup returned None and the close was
+    # posted with symbol/entry_price/side all missing — and
+    # `_post_rest_close_to_ledger` refuses to post a close it cannot attribute.
+    # The practical effect was that EVERY REST close left its margin reserved and
+    # its realised P&L unbooked, while the executor's identical operation released
+    # both. The pre-close record is the only place those figures exist.
+    _pos_before_close = await _find_open_position(user.sub, position_id)
+
     success = await _user_broker_call(user.sub, "close_position", position_id)
     if success is False:
         # BaseBroker contract: False means there was no such position to close.
@@ -3073,7 +3084,9 @@ async def close_position(
     # The position record is read for its entry price, quantity and direction;
     # the exit price and P&L come from the broker's acknowledgement. Nothing here
     # is inferred from the request.
-    _pos = await _find_open_position(user.sub, position_id)
+    # The pre-close record, read above. Re-reading here would return None by
+    # construction, which is exactly the defect this call site used to have.
+    _pos = _pos_before_close
     accounting_state, accounting_error = await _post_rest_close_to_ledger(
         user.sub,
         position_id=position_id,
@@ -3200,6 +3213,19 @@ async def close_all_positions(
     if not owned:
         return {"status": "success", "closed_positions": 0}
 
+    # Snapshot each position BEFORE closing it. The broker stops holding a
+    # position once the close is confirmed, so the entry price, quantity and
+    # direction needed to release margin and book realised P&L exist only here.
+    # The paper branch below has done this all along; this branch did not do it
+    # AND never called `_post_rest_close_to_ledger` at all, so every live
+    # close-all left the books untouched — same action, two different accounting
+    # outcomes, depending only on which broker was behind it.
+    _pre_close: dict[str, Any] = {}
+    for pos_id in owned:
+        _snapshot = await _find_open_position(user.sub, pos_id)
+        if _snapshot is not None:
+            _pre_close[pos_id] = _snapshot
+
     closed = 0
     refused: list[str] = []
     unknown: list[str] = []
@@ -3236,7 +3262,45 @@ async def close_all_positions(
             detail=" ".join(parts),
         )
     logger.info("Own positions closed: user=%s count=%d", user.sub, closed)
-    return {"status": "success", "closed_positions": closed}
+
+    # Record every CONFIRMED close. A broker-confirmed close that is not posted
+    # leaves the venue flat and the books still holding the position — the exact
+    # divergence reconciliation exists to catch, and one we can avoid here.
+    _acct_states: dict[str, str] = {}
+    for pos_id in owned:
+        _p = _pre_close.get(pos_id)
+        if _p is None:
+            _acct_states[pos_id] = "unconfirmed"
+            logger.error(
+                "close_all(live): position %s was closed but no pre-close record was captured, "
+                "so it cannot be attributed in the ledger",
+                pos_id,
+            )
+            continue
+        _st, _err = await _post_rest_close_to_ledger(
+            user.sub,
+            position_id=pos_id,
+            closed_quantity=getattr(_p, "quantity", None),
+            realized_pnl=getattr(_p, "realized_pnl", None),
+            exit_price=getattr(_p, "current_price", None) or getattr(_p, "exit_price", None),
+            entry_price=getattr(_p, "entry_price", None),
+            symbol=getattr(_p, "symbol", None),
+            side=getattr(_p, "side", None),
+        )
+        _acct_states[pos_id] = _st
+        if _st != "posted":
+            logger.error(
+                "close_all(live): position %s closed at the broker but NOT recorded in the ledger: %s",
+                pos_id,
+                _err,
+            )
+    _unposted = sorted(k for k, v in _acct_states.items() if v != "posted")
+    return {
+        "status": "success",
+        "closed_positions": closed,
+        "accounting_state": "posted" if not _unposted else "unconfirmed",
+        "accounting_unrecorded_positions": _unposted,
+    }
 
 
 # ---------------------------------------------------------------------------
@@ -3444,13 +3508,31 @@ async def partial_close_position(
     # before the broker mutated it, so the full size and entry price are still
     # available here; the closed quantity is the request it was given and the
     # exit price is the position's current mark at the moment of the fill.
+    #
+    # Everything posted here must be MEASURED. The previous version posted
+    # `req.quantity` — the amount the caller asked to close — and fell back to the
+    # position's MARK when the broker reported no exit price. Two invented figures
+    # in the authoritative books: a size nobody confirmed as filled and a price
+    # nobody traded at. Where the broker does not report them the close is now
+    # reported `unconfirmed` and reconciled, which is the honest outcome; a
+    # plausible-looking guess is worse, because it settles.
+    _measured_qty = (
+        result.get("closed_quantity", result.get("filled_quantity"))
+        if isinstance(result, dict)
+        else getattr(result, "closed_quantity", None)
+    )
+    _measured_exit = (
+        result.get("exit_price") if isinstance(result, dict) else getattr(result, "exit_price", None)
+    )
+    _measured_pnl = (
+        result.get("realized_pnl") if isinstance(result, dict) else getattr(result, "realized_pnl", None)
+    )
     _pst, _perr = await _post_rest_close_to_ledger(
         user.sub,
         position_id=position_id,
-        closed_quantity=req.quantity,
-        realized_pnl=(result.get("realized_pnl") if isinstance(result, dict) else getattr(result, "realized_pnl", None)),
-        exit_price=(result.get("exit_price") if isinstance(result, dict) else getattr(result, "exit_price", None))
-        or getattr(_pre_target, "current_price", None),
+        closed_quantity=_measured_qty,
+        realized_pnl=_measured_pnl,
+        exit_price=_measured_exit,
         entry_price=getattr(_pre_target, "entry_price", None),
         symbol=getattr(_pre_target, "symbol", None),
         side=getattr(_pre_target, "side", None),

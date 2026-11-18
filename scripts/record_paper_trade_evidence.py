@@ -54,7 +54,7 @@ import hashlib
 import json
 import math
 import sys
-from collections import defaultdict
+from collections import Counter, defaultdict
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -65,6 +65,11 @@ if str(REPO_ROOT) not in sys.path:
     # Without this, `import ml.model_registry` raises ModuleNotFoundError and the
     # script could never run at all — measured, not theorised.
     sys.path.insert(0, str(REPO_ROOT))
+
+#: The ONE definition of Sharpe uncertainty. Imported at module scope, not inside
+#: the function that uses it: a second copy is exactly how the recorder and the
+#: gate drifted to a 4.41x disagreement over the same 82 trades.
+from ml.sharpe_uncertainty import sharpe_standard_error
 
 #: The kind that `ml.verify_model.validate_trade_evidence` accepts for
 #: qualification. Must stay in that allowlist or this writer produces ledgers the
@@ -208,14 +213,58 @@ def _row_from_closed_trade(trade: Any, cost_bps: float) -> dict[str, Any] | None
     if notional <= 0:
         return None
 
-    # The broker's reported commission, as a fraction of notional. This is the
-    # cost that was actually charged; `cost_bps` is only the modelled fallback
-    # for records that do not carry one.
+    # THE COMMISSION IS NOT THE COST, and treating it as one made this ledger lie
+    # in a way that flattered the strategy. The paper broker defaults
+    # `commission_per_lot` to 0.0 and reports `commission: 0.0`; the previous code
+    # read that as a MEASURED zero, so every `cost_return` came out 0.0 while the
+    # summary still printed `cost_bps_per_trade: 2.5`. A configured assumption was
+    # being presented as a measured charge — the exact substitution this file
+    # exists to refuse.
+    #
+    # The broker's real costs are in the PRICES, not in a commission field: it
+    # crosses a per-symbol half-spread and applies a slippage model before the fill
+    # is recorded (brokers/paper_trading.py). So the executed cost is measured from
+    # the recorded entry and mid, and the commission is added on top of it when one
+    # was actually charged.
     commission = _as_float(payload.get("commission"))
-    if commission is None:
-        cost_return = cost_bps / 10_000.0
+    entry_mid = _as_float(payload.get("entry_mid")) or _as_float(payload.get("mid_price"))
+    exit_mid = _as_float(payload.get("exit_mid"))
+    # A recorded 0.0 is not a price. Treat it as absent so it cannot be read as a
+    # measured mid and turned into a spurious "cost" of the whole notional.
+    if entry_mid is not None and entry_mid <= 0:
+        entry_mid = None
+    if exit_mid is not None and exit_mid <= 0:
+        exit_mid = None
+
+    def _crossing(executed: float | None, reference: float | None) -> float:
+        """Fraction paid to cross from *reference* to the recorded fill."""
+        if executed is None or reference is None or reference <= 0:
+            return 0.0
+        return abs(executed - reference) / reference
+
+    measured_cost = 0.0
+    cost_basis = "unmeasured"
+    if entry_mid is not None:
+        # Entry crossing is always paid; the exit crossing is only measurable when
+        # the broker recorded the mid it filled against.
+        measured_cost = _crossing(entry, entry_mid)
+        cost_basis = "measured_from_fill_vs_mid"
+        if exit_mid is not None and exit_price is not None:
+            measured_cost += _crossing(exit_price, exit_mid)
+            cost_basis = "measured_from_fill_vs_mid"
+    if commission is not None and commission != 0.0:
+        measured_cost += abs(commission) / notional
+        if cost_basis == "unmeasured":
+            cost_basis = "commission_only"
+
+    if cost_basis == "unmeasured":
+        # Nothing was measured. Do NOT substitute the configured assumption and
+        # call it a cost: record the assumption as an assumption and leave the
+        # measured figure at zero, so a reader can tell the two apart.
+        cost_return = 0.0
+        cost_basis = "unmeasured_configured_assumption_not_charged"
     else:
-        cost_return = abs(commission) / notional
+        cost_return = measured_cost
 
     net_return = pnl / notional
     gross_return = net_return + cost_return
@@ -238,6 +287,7 @@ def _row_from_closed_trade(trade: Any, cost_bps: float) -> dict[str, Any] | None
         "direction": direction,
         "raw_return": round(gross_return, 12),
         "cost_return": round(cost_return, 12),
+        "cost_basis": cost_basis,
         "net_return": round(net_return, 12),
         "entry_price": entry,
         "exit_price": exit_price,
@@ -279,12 +329,24 @@ def build_ledger(
         symbols.append({"symbol": symbol, "trades": rows})
 
     n = len(all_net)
+    all_rows = [r for s in symbols for r in s["trades"]]
+    basis_counts = Counter(r.get("cost_basis") for r in all_rows)
+    cost_basis = basis_counts.most_common(1)[0][0] if basis_counts else "unmeasured"
+    measured_cost_bps = (
+        10_000.0 * sum(r.get("cost_return", 0.0) for r in all_rows) / n if n else 0.0
+    )
     mean = sum(all_net) / n if n else 0.0
     var = sum((x - mean) ** 2 for x in all_net) / (n - 1) if n > 1 else 0.0
     std = math.sqrt(max(var, 0.0))
     factor = _annualisation_factor(horizon_bars)
     sharpe = (mean / std * factor) if std > 0 else 0.0
-    sharpe_se = (factor / math.sqrt(n)) if n > 0 else 0.0
+    # THE SAME DEFINITION THE GATE USES. This line was `factor / sqrt(n)`, which is
+    # the standard error of a MEAN return scaled by the annualisation factor — a
+    # different statistic from the standard error of the SHARPE. On the 82-trade
+    # ledger the two gave 1.1043 and 0.2506, a 4.41x disagreement, and the gate
+    # decided promotion from its own number while the file recorded the other.
+    # Imported, not re-typed: a second copy is how they drifted apart.
+    sharpe_se = sharpe_standard_error(sharpe, n)
     long_share = (
         sum(1 for s in symbols for r in s["trades"] if r["direction"] == "long") / n if n else 0.0
     )
@@ -316,7 +378,14 @@ def build_ledger(
             "std_net_return": std,
             "sharpe": sharpe,
             "sharpe_se": sharpe_se,
-            "cost_bps_per_trade": cost_bps,
+            # These are two DIFFERENT numbers and used to be conflated. The
+            # configured assumption is what the gate would apply; the measured
+            # figure is what the broker's fills actually paid. Reporting only the
+            # assumption, as this summary did, described a charge that no trade
+            # in the file carried.
+            "configured_cost_bps_per_trade": cost_bps,
+            "measured_cost_bps_per_trade": measured_cost_bps,
+            "cost_basis": cost_basis,
             "long_share": long_share,
             "records_dropped_as_unusable": dropped,
         },
