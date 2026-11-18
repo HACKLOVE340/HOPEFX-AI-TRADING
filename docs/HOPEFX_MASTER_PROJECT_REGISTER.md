@@ -5,8 +5,8 @@ for all project workstreams, findings, invariants, and completion status.
 
 **Repository:** `HACKLOVE340/HOPEFX-AI-TRADING`
 **Branch:** `arena/baccd4c0-hopefx-ai-trading`
-**Last updated:** 2026-11-17
-**Code review baseline:** `91b4b17bb4394ad104bc01c79fdd691416a7299e` (subsequent documentation-only commits are listed in §10)
+**Last updated:** 2026-11-18
+**Code review baseline:** `53a643fc3514f08b133a05315514c131efe1a952` (source-path audit recorded in §11)
 
 ---
 
@@ -265,3 +265,31 @@ Commits:
 GitHub Actions run `44179410825` was created, but Python 3.11 and 3.12 jobs failed before executing any steps; step lists were empty. This is not a test pass. Re-run the focused tests and the 20-fold study on a functioning runner, then bind the new report to the exact commit and dataset digest.
 
 **Disposition:** Preserve previous results as historical evidence, do not treat them as ex-ante regime evidence, and do not promote regime-conditioned trading. No risk control or live-execution setting was changed. Live trading remains **NO-GO**.
+
+
+---
+
+## 11. Whole-Platform Integration Gap Audit — 2026-11-18
+
+### ARENA-INTEGRATION-GAP-REGISTER-2026-11-18
+
+**Status: AUDIT RECORDED · P0 FINANCIAL/OMS FINDINGS OPEN · RUNTIME VERIFICATION UNAVAILABLE · LIVE NO-GO**
+
+A source-path review of Arena baseline `53a643fc3514f08b133a05315514c131efe1a952` found material gaps that supersede earlier assumptions of complete ledger, position-event and reconciliation integration:
+
+- REST order/close/partial-close/close-all/hedge routes do not share the same authoritative lifecycle as `TradeExecutor`. REST fill recording can swallow a PositionManager failure and still return success; it does not post to the financial ledger or position-event service.
+- `TradeExecutor._execute_close()` does not call the ledger or position-event helpers. Existing close tests call the helpers directly and do not prove the actual close route invokes them.
+- The ledger schema stores all transaction entries under the same account identifier and has no ledger-account dimension. Its net-balance query sums balanced debits and credits and therefore cannot derive meaningful sub-account balances; on query failure it returns zero.
+- The reconciliation loop compares broker snapshots with in-memory risk-manager values, not the durable ledger, and defaults missing values to zero.
+- The frozen research dataset is used by regime analysis, but `ml/train_advanced.py` still defaults to the raw `data/XAUUSD_40Y.csv`. The existing frozen-data probe verifies artifact reproducibility, not that every training consumer uses it.
+- Model prediction-health is diagnostic in the training path rather than a hard candidate-acceptance condition; the retired model remains unpromoted and the corrected regime study still requires execution.
+- `MIN_FEED_QUORUM` defaults to 1; the production provider/quorum path has not been demonstrated at runtime.
+- AI capability status remains 57/60 PARTIALLY_IMPLEMENTED, 3/60 EXPERIMENTAL, 0 VERIFIED_EXISTING; all 320 crosswalk rows remain PARTIALLY_IMPLEMENTED.
+
+Evidence, source paths, test-quality gaps, acceptance criteria, branch/PR reconciliation and the ordered remediation programme are recorded in:
+
+`docs/audit/ARENA-INTEGRATION-GAP-REGISTER-2026-11-18.md`.
+
+**Verification boundary:** this was a static source and repository-evidence review. No test suite, database, Redis/Celery worker, broker, staging deployment or browser/mobile acceptance run was executed. GitHub Actions tests/CI runs `44179410825` and `44179410868` failed with zero steps; the latest self-hosted gate run `44179674406` remained queued with zero steps at review. The release-gate document remains NO-GO and is dated 2026-11-14.
+
+**Owner approval required:** the ledger chart-of-accounts/subledger design and any schema migration are material financial changes. Do not implement them by assumption. Do not merge PR #414/#415 wholesale; review only their five file-level differences against current Arena. Preserve all prior history and keep live trading **NO-GO**.
