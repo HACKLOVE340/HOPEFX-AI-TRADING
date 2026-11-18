@@ -64,7 +64,12 @@ MODES: Final[tuple[str, ...]] = ("paper", "live", "api", "backtest")
 #: Brokers whose venue is named by the OANDA_* variables.
 _OANDA_BROKERS: Final[frozenset[str]] = frozenset({"oanda"})
 
+_FALSE: Final[frozenset[str]] = frozenset({"false", "0", "no", "off"})
 _TRUE: Final[frozenset[str]] = frozenset({"true", "1", "yes", "on"})
+
+#: Values a boolean-ish venue variable may legitimately hold, both directions.
+#: Anything outside this set is refused rather than read as False.
+_BOOLEANS: Final[frozenset[str]] = _TRUE | _FALSE
 
 
 @dataclass(frozen=True)
@@ -175,12 +180,44 @@ def resolve_run_mode(
     # ── Venue ────────────────────────────────────────────────────────────────
     venue: str | None = None
     if broker in _OANDA_BROKERS:
+        practice_raw = str(env.get("OANDA_PRACTICE", "")).strip()
         practice_set = "OANDA_PRACTICE" in env
         environment_set = "OANDA_ENVIRONMENT" in env
+        # A boolean that is neither true nor false is not a preference to resolve
+        # in one direction. Measured 2026-11-14: `OANDA_PRACTICE=treu`,
+        # `=flase`, `=maybe` and `=yess` all resolved to the LIVE venue with no
+        # conflict — because `_is_true` returns False for anything it does not
+        # recognise, and False means live. An operator typoing their way toward
+        # practice was routed to real money, silently. `OANDA_PRACTICE=""` did
+        # the same, so "unset" and "empty" were not distinguished either.
+        #
+        # `live_trading_gate` validates these names too, and reports them as
+        # blocking — but it runs AFTER this resolver has decided and been
+        # published, so a run that should never have resolved could already be
+        # driving an engine. Refusing here is the earlier refusal.
+        practice_unknown = practice_set and practice_raw.lower() not in _BOOLEANS
+        if practice_unknown:
+            conflicts.append(
+                f"OANDA_PRACTICE={practice_raw!r} is not a recognised boolean "
+                f"(true/false/1/0/yes/no/on/off); it cannot be read as a venue"
+            )
         from_practice = "practice" if _is_true(env, "OANDA_PRACTICE") else "live"
         from_environment = str(env.get("OANDA_ENVIRONMENT", "")).strip().lower() or None
 
-        if practice_set and environment_set and from_environment != from_practice:
+        # Same argument for the venue name: 'prod', 'PRODUCTION' and 'real' are
+        # plausible attempts to name the live venue that are not the string this
+        # codebase reads. Measured: they fell through to the `else` branch and
+        # were reported as "no OANDA venue configured" — describing a setting
+        # that was configured, on a run that then traded practice while the
+        # operator believed otherwise. 'Live' worked only by case-folding.
+        environment_unknown = environment_set and from_environment not in (None, "practice", "live")
+        if environment_unknown:
+            conflicts.append(
+                f"OANDA_ENVIRONMENT={str(env.get('OANDA_ENVIRONMENT', ''))!r} is not "
+                f"'practice' or 'live'; it cannot be read as a venue"
+            )
+
+        if practice_set and environment_set and from_environment != from_practice and not environment_unknown:
             conflicts.append(
                 f"OANDA_PRACTICE={env.get('OANDA_PRACTICE')!r} and "
                 f"OANDA_ENVIRONMENT={from_environment!r} name two different venues"
@@ -191,8 +228,18 @@ def resolve_run_mode(
             reasons.append("paper mode pins the OANDA venue to practice")
         elif environment_set and from_environment in ("practice", "live"):
             venue = from_environment
-        elif practice_set:
+        elif practice_set and not practice_unknown:
             venue = from_practice
+        elif environment_unknown or practice_unknown:
+            # A refusal, not a default. Saying "not configured" here would
+            # describe a variable that IS set, which is how the original defect
+            # stayed invisible.
+            venue = "practice"
+            reasons.append(
+                "an OANDA venue variable is set but unreadable — the venue is "
+                "UNRESOLVED and this run must not start (defaulting to practice "
+                "only so the refusal names a defined venue)"
+            )
         else:
             venue = "practice"
             reasons.append("no OANDA venue configured — defaulting to practice")

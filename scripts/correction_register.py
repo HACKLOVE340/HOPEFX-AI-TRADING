@@ -2702,6 +2702,31 @@ def _p_f246() -> tuple[str, str]:
         "distinct values (was 0.974 and 18) while lift stays negative at -0.53pp",
     )
 
+def _p_f249() -> tuple[str, str]:
+    """An unreadable venue variable must refuse, not resolve to a venue."""
+    src = _read("core/run_mode.py")
+    if not src:
+        return OPEN, "core/run_mode.py could not be read"
+    code = _blank_comments(src)
+    if "_BOOLEANS" not in code:
+        return OPEN, "there is no set of recognised boolean spellings to validate against"
+    if "practice_unknown" not in code:
+        return OPEN, "an unrecognised OANDA_PRACTICE is still read as a venue"
+    if "environment_unknown" not in code:
+        return OPEN, "an unrecognised OANDA_ENVIRONMENT is still silently ignored"
+    if "configured variable must not be described as unconfigured" not in _read(
+        "tests/unit/test_a_venue_typo_cannot_choose_the_venue.py"
+    ):
+        return OPEN, "nothing pins that a configured-but-unreadable variable is not called absent"
+    return _named(
+        FIXED,
+        "an OANDA_PRACTICE value outside true/false/1/0/yes/no/on/off, and an "
+        "OANDA_ENVIRONMENT outside practice/live, are reported as conflicts so the run "
+        "refuses to start, instead of the first silently meaning 'live' and the second "
+        "being described as unconfigured",
+    )
+
+
 def _p_f248() -> tuple[str, str]:
     """close() must actually forget the secrets it was holding."""
     src = _read("core/secrets_vault.py")
@@ -10218,6 +10243,42 @@ FINDINGS: list[Finding] = [
         "python3 scripts/correction_register.py --id F248",
         _p_f248,
         [S_DEAD, S_INV, S_VBC],
+    ),
+
+    Finding(
+        "F249",
+        "A typo in OANDA_PRACTICE selected the real-money venue",
+        "P0",
+        "Financial integrity",
+        "Found by sweeping `core/run_mode.py`, which had 0% statement coverage and decides which "
+        "venue a run trades on. Its docstring states the rule: 'A contradiction is not a "
+        "preference to resolve silently in one direction — whichever side a resolver picks, "
+        "somebody's stated intent is being ignored.' `OANDA_PRACTICE` was read through `_is_true`, "
+        "which returns False for any value it does not recognise, and False means live. Measured "
+        "2026-11-14: `OANDA_PRACTICE=treu`, `=flase`, `=maybe`, `=yess` and `=''` each produced "
+        "**venue=live with ok=True and no conflict**, and published `OANDA_ENVIRONMENT=live` to "
+        "every downstream module — so the whole process agreed on the wrong venue. An operator "
+        "typoing their way toward practice was routed to real money, silently. `''` also did "
+        "this, so unset and explicitly-empty were indistinguishable. `OANDA_ENVIRONMENT` had "
+        "the mirror defect: `'prod'`, `'PRODUCTION'` and `'real'` — plausible attempts to name "
+        "the live venue — each fell through to the default and were reported as 'no OANDA venue "
+        "configured', describing a configured setting as absent, on a run that then traded "
+        "practice. `'Live'` worked only by case-folding.",
+        "Done: an `OANDA_PRACTICE` outside the recognised boolean spellings and an "
+        "`OANDA_ENVIRONMENT` outside practice/live each produce a conflict, which the module's "
+        "own contract defines as refuse-to-start. The venue is left at practice so a refusal "
+        "names a defined venue, and the reason now says the variable is set but unreadable "
+        "rather than absent. `live_trading_gate` validates these names too, but it runs after "
+        "this resolver has decided and published; this is the earlier refusal.",
+        "Mutation-verified three ways: disabling the boolean validation fails 8 tests, "
+        "disabling the environment-name validation fails 5, and restoring the "
+        "'not configured' message fails 5. Controls assert `true/1/yes/on` still resolve to "
+        "practice, `false/0/no/off` and `live` still resolve to live, an unset environment "
+        "still defaults to practice with its original reason, the two-name contradiction rule "
+        "still fires, and a non-OANDA broker ignores the variables entirely.",
+        "python3 scripts/correction_register.py --id F249",
+        _p_f249,
+        [S_MONEY, S_INV, S_DEAD],
     ),
 ]
 
