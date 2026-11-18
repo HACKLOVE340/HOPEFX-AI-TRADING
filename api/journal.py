@@ -781,7 +781,13 @@ async def upload_screenshot(
         )
         db2.commit()
     except Exception as exc:
-        logger.debug("screenshot URL persist error: %s", exc)
+        # Best effort, deliberately, and named here so the absence of an `if` is not read
+        # as an oversight (see CONFIG-STORE-WRITE-RESULT-DISCARDED). The file *is* written
+        # and the returned URL is true; only the journal row's pointer may be stale, which
+        # costs a link in one list. Refusing would have to delete a user's upload to protect
+        # a field nobody transacts on — the trade this project has already declined for the
+        # leaderboard snapshot.
+        logger.warning("screenshot URL not linked on the journal row (file is still at %s): %s", url, exc)
     finally:
         db2.close()
 

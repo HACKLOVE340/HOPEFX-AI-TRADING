@@ -1,6 +1,6 @@
 {
-  "generated_at": "2026-11-18T15:59:33.588608+00:00",
-  "git_head": "62c626ade96cbfcdaa5d63317402fb6eafa3ae77",
+  "generated_at": "2026-11-18T17:01:09.127265+00:00",
+  "git_head": "aaaed497f136d9739b2d414a05393585c70fdc99",
   "gates_digest": "6ceabadc32e1b7dca8fadf92e18040cc70ddf3873d1dbcf31428776a6b9bc83d",
   "total": 23,
   "passed": 20,
@@ -28,7 +28,7 @@
       "gate": "gate_background_task_handles",
       "status": "passed",
       "exit_code": 0,
-      "output_tail": "[gate-background-task-handles] scanned 3492 files \u00b7 278 task-scheduling calls \u00b7 0 discarded\n[gate-background-task-handles] PASS \u2014 every asyncio task created is referenced"
+      "output_tail": "[gate-background-task-handles] scanned 3494 files \u00b7 278 task-scheduling calls \u00b7 0 discarded\n[gate-background-task-handles] PASS \u2014 every asyncio task created is referenced"
     },
     {
       "gate": "gate_broken_imports",
@@ -58,7 +58,7 @@
       "gate": "gate_chroma_embedded_only",
       "status": "passed",
       "exit_code": 0,
-      "output_tail": "gate_chroma_embedded_only: PASS \u2014 embedded client only (3586 files scanned)"
+      "output_tail": "gate_chroma_embedded_only: PASS \u2014 embedded client only (3587 files scanned)"
     },
     {
       "gate": "gate_d_model_accuracy",
@@ -136,7 +136,7 @@
       "gate": "gate_m_ml_edge",
       "status": "passed",
       "exit_code": 0,
-      "output_tail": "_ml_acc=0.520)\nGate M PASSED \u2014 carried by economics: the ML beats the rule baseline on the leakage-safe OOS split.\nib_insync not installed. Install with: pip install ib_insync==0.9.86\nPyTorch is not installed. The following ML components will be disabled: LSTM signal layer, RL/PPO agent (RLAgent), EWC online learner. Install with: pip install torch>=2.1.1  These components will fall back to stubs \u2014 predictions may be degraded.\n2026-11-18 15:56:34,123 INFO Loading /home/user/HOPEFX-AI-TRADING/data/XAUUSD_40Y.csv\n2026-11-18 15:56:59,261 INFO Advanced features: 5813 bars \u00d7 100 features (filtered from 6602, horizon=5)\n2026-11-18 15:57:02,762 INFO \n================================================================\n2026-11-18 15:57:02,762 INFO A/B \u2014 ML vs RULE BASELINE  (OOS bars: 756, horizon: 5)\n2026-11-18 15:57:02,763 INFO ================================================================\n2026-11-18 15:57:02,763 INFO   baseline   acc=0.595  sharpe=2.86  (n=756)\n2026-11-18 15:57:02,763 INFO   ml         acc=0.583  sharpe=3.03  (n=756)\n2026-11-18 15:57:02,763 INFO   ml_filter  acc=0.617  sharpe=3.89  (n=577, agree=76%)\n2026-11-18 15:57:02,763 INFO   ML lift    -1.2pp\n2026-11-18 15:57:02,763 INFO   VERDICT: ML UNDERPERFORMS the rule baseline (-1.2pp) \u2014 investigate before trusting Phase 2.\n2026-11-18 15:57:02,763 INFO ================================================================\n2026-11-18 15:57:02,763 INFO Report \u2192 /home/user/HOPEFX-AI-TRADING/ml/saved_models/ab_baseline_report.json"
+      "output_tail": "_ml_acc=0.520)\nGate M PASSED \u2014 carried by economics: the ML beats the rule baseline on the leakage-safe OOS split.\nib_insync not installed. Install with: pip install ib_insync==0.9.86\nPyTorch is not installed. The following ML components will be disabled: LSTM signal layer, RL/PPO agent (RLAgent), EWC online learner. Install with: pip install torch>=2.1.1  These components will fall back to stubs \u2014 predictions may be degraded.\n2026-11-18 16:58:59,934 INFO Loading /home/user/HOPEFX-AI-TRADING/data/XAUUSD_40Y.csv\n2026-11-18 16:59:16,814 INFO Advanced features: 5813 bars \u00d7 100 features (filtered from 6602, horizon=5)\n2026-11-18 16:59:19,689 INFO \n================================================================\n2026-11-18 16:59:19,689 INFO A/B \u2014 ML vs RULE BASELINE  (OOS bars: 756, horizon: 5)\n2026-11-18 16:59:19,689 INFO ================================================================\n2026-11-18 16:59:19,689 INFO   baseline   acc=0.595  sharpe=2.86  (n=756)\n2026-11-18 16:59:19,689 INFO   ml         acc=0.583  sharpe=3.03  (n=756)\n2026-11-18 16:59:19,689 INFO   ml_filter  acc=0.617  sharpe=3.89  (n=577, agree=76%)\n2026-11-18 16:59:19,689 INFO   ML lift    -1.2pp\n2026-11-18 16:59:19,689 INFO   VERDICT: ML UNDERPERFORMS the rule baseline (-1.2pp) \u2014 investigate before trusting Phase 2.\n2026-11-18 16:59:19,689 INFO ================================================================\n2026-11-18 16:59:19,689 INFO Report \u2192 /home/user/HOPEFX-AI-TRADING/ml/saved_models/ab_baseline_report.json"
     },
     {
       "gate": "gate_package_ownership",
@@ -148,7 +148,7 @@
       "gate": "gate_requirements_traceability",
       "status": "passed",
       "exit_code": 0,
-      "output_tail": "[gate-requirements-traceability] PASS \u2014 traceability: 1482 requirements \u00b7 P0 absent 6 \u00b7 P0 weak 15 \u00b7 mock-only 419 \u00b7 matrix current at HEAD 62b7afc"
+      "output_tail": "[gate-requirements-traceability] PASS \u2014 traceability: 1482 requirements \u00b7 P0 absent 1 \u00b7 P0 weak 16 \u00b7 mock-only 419 \u00b7 matrix current at HEAD aaaed49"
     }
   ]
 }

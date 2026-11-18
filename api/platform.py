@@ -466,7 +466,23 @@ async def get_user_trades(
         finally:
             db.close()
     except Exception as exc:
-        logger.debug("get_user_trades.db_unavailable: %s — returning empty list", exc)
+        # Not an empty list. This handler used to log at DEBUG and return
+        # `{"trades": [], "total": 0}`, which is the exact response a user with no trades
+        # gets, shown to the one caller with the authority to act on it — an admin could
+        # read an outage as "this account never traded" and close the case on that.
+        #
+        # Not a 404 either, and the shape is deliberately the one this repository already
+        # uses for the distinction (`GET /api/trading/orders/{order_id}/risk-decision`,
+        # `api/nucleus.py`): the answer names what it is *not* claiming, so nobody has to
+        # infer the difference between "none" and "unknown" from a status code.
+        logger.error("get_user_trades.db_unavailable: %s — refusing to report an empty history", exc)
+        raise HTTPException(
+            status_code=503,
+            detail=(
+                f"Trade history for {user_id} could not be read — this is not a claim that the "
+                "user has no trades. Retry shortly."
+            ),
+        ) from exc
     return {"trades": trades, "user_id": user_id, "total": len(trades)}
 
 
