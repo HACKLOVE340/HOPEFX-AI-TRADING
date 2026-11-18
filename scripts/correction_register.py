@@ -2702,6 +2702,29 @@ def _p_f246() -> tuple[str, str]:
         "distinct values (was 0.974 and 18) while lift stays negative at -0.53pp",
     )
 
+def _p_f250() -> tuple[str, str]:
+    """A failed scan must report itself and must not advance the watermark."""
+    src = _read("core/self_healer.py")
+    if not src:
+        return OPEN, "core/self_healer.py could not be read"
+    code = _blank_comments(src)
+    if '"scan_failed": True' not in code:
+        return OPEN, "the wrapper still returns the same empty result for a crash as for a clean scan"
+    if 'if not result.get("scan_failed"):' not in code:
+        return OPEN, "scan() still advances the watermark unconditionally"
+    test = _read("tests/unit/test_a_failed_scan_does_not_hide_drift.py")
+    if "drift_during_an_outage" not in test:
+        return OPEN, "nothing pins that drift from the outage window is reported after recovery"
+    if "test_a_crashing_scan_is_REPORTED_not_swallowed" not in _read("tests/unit/test_core_self_healer_shim.py"):
+        return OPEN, "the shim test still documents the swallow instead of the fix"
+    return _named(
+        FIXED,
+        "a crashing scan returns scan_failed=True with the error, and the proxy advances its "
+        "watermark only on success, so a broken healer is distinguishable from a quiet one and "
+        "drift that occurred during an outage is still reported after recovery",
+    )
+
+
 def _p_f249() -> tuple[str, str]:
     """An unreadable venue variable must refuse, not resolve to a venue."""
     src = _read("core/run_mode.py")
@@ -10279,6 +10302,37 @@ FINDINGS: list[Finding] = [
         "python3 scripts/correction_register.py --id F249",
         _p_f249,
         [S_MONEY, S_INV, S_DEAD],
+    ),
+
+    Finding(
+        "F250",
+        "A failed integrity scan reported a clean system and skipped the window it missed",
+        "P1",
+        "Observability",
+        "Found by sweeping `core/self_healer.py`, which had 0% statement coverage and is the shim "
+        "Celery's periodic integrity scan runs through. `_scan_wrapper` caught every exception "
+        "and returned `{'actions_taken': []}` — the same value a genuinely clean scan returns — "
+        "while `_SelfHealerProxy.scan` advanced its watermark unconditionally. Measured "
+        "2026-11-14: a scan that raised still moved `_last_celery_scan_ts` to now, and an "
+        "existing test, `test_a_crashing_scan_is_swallowed_and_looks_clean`, asserted exactly "
+        "that with a docstring calling it 'a real weakness' pinned 'so a future fix has a test "
+        "to change rather than a silence to discover'. Two consequences, both silent: a broken "
+        "healer was indistinguishable from a quiet one at every layer above the shim, and drift "
+        "that occurred while the integrity store was unreachable was filtered out of every "
+        "later scan as older than the watermark — confirmed by replaying the timeline, where an "
+        "event present after recovery was still not reported.",
+        "Done: a crash returns `scan_failed: True` with the error message and is logged, and the "
+        "proxy advances the watermark only when the scan actually completed. Verified: after a "
+        "failed scan the watermark is unset, and a drift event that occurred during the outage "
+        "is reported by the first successful scan afterwards. The pre-existing test that "
+        "documented the swallow was rewritten to assert the fix, as its own docstring asked.",
+        "Mutation-verified twice: advancing the watermark unconditionally fails 3 tests, and "
+        "reporting the crash as a clean scan fails 4. Controls assert a successful scan still "
+        "advances the watermark and still does not re-report old drift, and that unknown "
+        "attributes still pass through the proxy.",
+        "python3 scripts/correction_register.py --id F250",
+        _p_f250,
+        [S_DEAD, S_INV, S_VBC],
     ),
 ]
 

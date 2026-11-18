@@ -15,10 +15,13 @@ Also provides:
 
 from __future__ import annotations
 
+import logging
 from datetime import datetime, timezone
 from typing import Any
 
 from security.self_healer import SelfHealer, get_healer
+
+logger = logging.getLogger(__name__)
 
 
 async def _scan_wrapper(healer: SelfHealer) -> dict[str, Any]:
@@ -34,10 +37,15 @@ async def _scan_wrapper(healer: SelfHealer) -> dict[str, Any]:
                 {"type": "drift_alert", "path": e.get("path"), "drift_type": e.get("type")}
                 for e in drift_events
                 if e.get("ts", "") > getattr(healer, "_last_celery_scan_ts", "")
-            ]
+            ],
+            "scan_failed": False,
         }
-    except Exception:
-        return {"actions_taken": []}
+    except Exception as exc:
+        # Report the failure. The previous version returned the same empty
+        # actions_taken as a healthy scan that found nothing, so a broken healer
+        # was indistinguishable from a quiet one at every layer above this.
+        logger.warning("self-healer scan failed: %s", exc)
+        return {"actions_taken": [], "scan_failed": True, "error": str(exc)}
 
 
 class _SelfHealerProxy:
@@ -51,7 +59,17 @@ class _SelfHealerProxy:
 
     async def scan(self) -> dict[str, Any]:
         result = await _scan_wrapper(self._healer)
-        object.__setattr__(self._healer, "_last_celery_scan_ts", datetime.now(timezone.utc).isoformat())
+        # Advance the watermark ONLY when the scan actually completed. Measured
+        # 2026-11-14: `_scan_wrapper` swallows every exception and returns
+        # {"actions_taken": []}, and the watermark advanced unconditionally — so a
+        # scan that failed because the integrity store was unreachable reported
+        # "nothing to do" AND moved the cutoff past the outage window. Drift that
+        # occurred while the healer was blind was then filtered out of every
+        # later scan as older than the watermark, permanently and silently.
+        # A failed scan must leave the cutoff where it was so the next successful
+        # one still sees the window it missed.
+        if not result.get("scan_failed"):
+            object.__setattr__(self._healer, "_last_celery_scan_ts", datetime.now(timezone.utc).isoformat())
         return result
 
     def __getattr__(self, name: str) -> Any:
