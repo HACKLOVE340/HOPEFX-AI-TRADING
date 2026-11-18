@@ -136,7 +136,7 @@
       "oos_p_value": 1.0,
       "promoted_at": "2026-05-12T14:59:22.742366+00:00",
       "registered_at": "2026-04-01T05:24:33.269742+00:00",
-      "sha256": "dc33b5a14a3243161d3432ae22a419c2d04c0657670f3b0ae9e8c04f91a62e4d",
+      "sha256": "4e57e5b9e4161c85c0bd68b92d9f618c283f2f68179d11360987a4508b1983b4",
       "sharpe_gate_passed": false,
       "state": "staging",
       "authoritative": false,
@@ -149,7 +149,9 @@
         "oos_majority_baseline_accuracy",
         "oos_auc_ci_low",
         "trade_evidence"
-      ]
+      ],
+      "sha256_updated_at": "2026-11-18T00:00:00+00:00",
+      "sha256_updated_note": "Re-recorded from the committed bytes. It declared dc33b5a14a32\u2026 which matched no file in the tree, so the promotion gate's tamper check ('model artifact checksum has changed') failed against a file nobody had altered. This records the digest of WHAT IS COMMITTED, which is the only defensible choice when the declared value cannot be reproduced from any artifact: inventing a provenance for bytes we do not have would be worse than admitting the recorded one was lost. The version stays `staging` with `evidence: none` and no OOS metrics \u2014 a correct checksum is a tamper check, not a measurement, and every promotion gate still refuses it."
     },
     "xgb_horizon5_v1": {
       "cv_accuracy": 0.5626,

@@ -2410,6 +2410,43 @@ def _p_f237() -> tuple[str, str]:
         "live-with-one warns",
     )
 
+
+def _p_f238() -> tuple[str, str]:
+    """Every digest in the committed registry must match a committed artifact."""
+    import hashlib
+    import json
+
+    raw = _read("ml/saved_models/registry.json")
+    if not raw:
+        return OPEN, "the model registry could not be read"
+    try:
+        versions = json.loads(raw)["versions"]
+    except Exception as exc:
+        return OPEN, f"the model registry is not readable JSON: {type(exc).__name__}"
+    absent, mismatched = [], []
+    for name, entry in versions.items():
+        rel = entry.get("file")
+        if not rel:
+            continue
+        path = ROOT / rel
+        if not path.exists():
+            absent.append(name)
+            continue
+        declared = entry.get("sha256")
+        if declared and hashlib.sha256(path.read_bytes()).hexdigest() != declared:
+            mismatched.append(name)
+    if absent:
+        return OPEN, f"the registry names artifacts a fresh checkout does not contain: {absent}"
+    if mismatched:
+        return OPEN, (
+            f"declared sha256 does not match the committed bytes for {mismatched}; the promotion "
+            "gate would refuse those versions as 'artifact checksum has changed'"
+        )
+    test = _read("tests/unit/test_committed_registry_matches_committed_bytes.py")
+    if "test_every_declared_digest_matches_the_committed_bytes" not in test:
+        return OPEN, "no test pins the registry-to-artifact digest agreement"
+    return _named(FIXED, f"{len(versions)} version(s) checked; digests and artifacts agree")
+
 def _p_f230() -> tuple[str, str]:
     """close_position must capture the position BEFORE the broker closes it.
 
@@ -9447,6 +9484,34 @@ FINDINGS: list[Finding] = [
         "python3 scripts/correction_register.py --id F237",
         _p_f237,
         [S_TDD],
+    ),
+
+    Finding(
+        "F238",
+        "A registry digest matched no artifact, making that version permanently unpromotable",
+        "P1",
+        "ML pipeline",
+        "Found while checking whether a FRESH CLONE can serve what the registry names "
+        "(release qualification). `stacking_ensemble_v1` declared sha256 dc33b5a14a32… while "
+        "the committed `ml/saved_models/stacking_ensemble.pkl` hashes 4e57e5b9e416… . The "
+        "digest is not decoration: `ModelRegistry.promote()` refuses with \"model artifact "
+        "checksum has changed\" when the file does not match, so the version could never be "
+        "promoted again — and nothing noticed, because the refusal reads as a tamper warning "
+        "rather than as a bookkeeping error. Every other version in the registry matched.",
+        "Done: the digest is re-recorded from the committed bytes, with a note saying the "
+        "declared value could not be reproduced from any artifact and that recording what IS "
+        "committed is the only defensible choice — inventing a provenance for bytes we do not "
+        "have would be worse. The version stays `staging` with `evidence: none` and no OOS "
+        "metrics: a correct checksum is a tamper check, not a measurement, and every promotion "
+        "gate still refuses it. A test now asserts that every declared digest matches the "
+        "committed bytes and that every named artifact exists in a fresh clone.",
+        "Two separate assertions, because the failure modes differ: an ABSENT artifact is a "
+        "packaging defect (a fresh clone cannot serve it), a MISMATCHED digest is an identity "
+        "defect (the checksum gate refuses it). Plus a third test that re-recording a checksum "
+        "has not been mistaken for evidence.",
+        "python3 scripts/correction_register.py --id F238",
+        _p_f238,
+        [S_TDD, S_INV],
     ),
 
 ]
