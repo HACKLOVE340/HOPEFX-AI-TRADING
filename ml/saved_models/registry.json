@@ -276,6 +276,24 @@
       "symbol": "XAUUSD",
       "timeframe_s": 86400,
       "target_horizon_bars": 5
+    },
+    "xgb_horizon5_fs2": {
+      "name": "xgb_horizon5_fs2",
+      "file": "ml/saved_models/xgb_horizon5_fs2.pkl",
+      "sha256": "cb49df1d13aec621c942691253d7570ac3d382f08f10c6de91a948f15920f8ad",
+      "registered_at": "2026-11-18T01:41:54.366784+00:00",
+      "promoted_at": null,
+      "state": "staging",
+      "oos_accuracy": 0.5876,
+      "oos_auc": 0.525,
+      "oos_p_value": 0.0,
+      "sharpe_gate_passed": false,
+      "n_trades": 0,
+      "feature_count": 193,
+      "notes": "Feature set 2 retrain on data/frozen/XAUUSD_40Y_frozen.csv. Scorable (stamped v2). Does NOT beat the window's own majority baseline: 0.5876 vs 0.5862 (+0.0014, 0.07 sigma). AUC 0.525 with 95% lower bound ~0.482, which includes chance. Registered to make paper evidence POSSIBLE, not to claim edge. Paper mode only.",
+      "data_end": null,
+      "oos_majority_baseline_accuracy": 0.5862,
+      "oos_base_rate": 0.5862
     }
   },
   "authoritative_version": "xgb_horizon5_v3",

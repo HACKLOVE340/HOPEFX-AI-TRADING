@@ -5317,9 +5317,24 @@ FINDINGS: list[Finding] = [
         "the model values it was never trained on — turning a loud refusal into a quiet number that "
         "describes nothing. The repair is a retrain, and a retrain must clear the promotion gate on "
         "its own measurements; that is an owner decision about compute and expectation, not a patch.",
-        "Retrain on feature set 2 and stamp the artifact, then re-run the campaign. Until then "
-        "n_trades cannot move off its current realised count of 0, and Gate D stays red for a reason "
-        "that is now precisely understood.",
+        "RETRAIN DONE, MODEL STILL NOT PROMOTABLE. `xgb_horizon5_fs2` was trained on the frozen "
+        "dataset with the current builder and is stamped feature set 2, so it IS scorable — the "
+        "inference path exists again for the first time. It does not earn promotion: OOS accuracy "
+        "0.5876 against the window's own always-majority baseline 0.5862 (+0.0014, about 0.07 "
+        "standard errors at SE 0.0189), and AUC 0.525 whose 95% lower bound of roughly 0.482 includes "
+        "chance. Registered as `staging`, paper-served only, with those numbers in its notes.\n\n"
+        "The campaign now runs end to end: 83 realised paper trades over the 764-bar out-of-sample "
+        "window 2023-10-24 onward, win rate 0.5904. Validated against `validate_trade_evidence` and "
+        "refused for exactly one reason — 83 < 600. That is now a pure sample-size limit at 0.1086 "
+        "trades per bar, needing about 5,500 bars, and it is the only thing between this repository "
+        "and a real Gate D evaluation. Running that longer window is the next step; no further code "
+        "change is needed to unblock it.\n\n"
+        "Two defects were found and fixed in the campaign itself on the way: `place_order` was being "
+        "passed the strings \"buy\"/\"market\" rather than OrderSide/OrderType enums, which does not "
+        "raise — the strings land in **kwargs, the position never opens, and the run reports zero "
+        "trades with no error anywhere; and `PaperTradingBroker.connect()` restores 155 closed trades "
+        "from persisted Redis history, which the campaign would have claimed as its own evidence. "
+        "Both are exactly the class of silently-wrong result this work exists to remove.",
         "python3 -c \"from ml.feature_set import assert_feature_set_compatible as a; from ml.model_registry import ModelRegistry as R; a(R().load_model('xgb_horizon5_v3'))\"",
         _p_no_servable_model,
         [S_VBC],
