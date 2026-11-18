@@ -72,6 +72,13 @@ if str(Path(__file__).resolve().parents[1]) not in sys.path:  # run as a script
 from scripts.audit_market_dataset import audit
 
 REPO = Path(__file__).resolve().parents[1]
+#: Above this share of entirely-flat bars, a file is treated as synthetic rather
+#: than merely noisy, and `freeze` refuses it. Chosen from measurement, not taste:
+#: the accepted source is 12.4% flat (813/6,571) and the excluded one is 51.5%,
+#: so the line sits well clear of both. Genuine quiet sessions are a real thing;
+#: half a file of them is not.
+MAX_FLAT_FRACTION = 0.25
+
 DEFAULT_OUT = REPO / "data" / "frozen"
 # Fixed precision so a re-run cannot differ in the last float digit. Six decimals
 # is far finer than the data's own precision (gold quoted to cents) and coarser
@@ -144,10 +151,11 @@ def _sha256(path: Path) -> str:
     return h.hexdigest()
 
 
-def clean(df: pd.DataFrame) -> tuple[pd.DataFrame, list[Step]]:
+def clean(df: pd.DataFrame, *, name: str = "the source") -> tuple[pd.DataFrame, list[Step]]:
     """Apply the documented repairs; return the frame and what each one did.
 
-    Pure: no I/O, no globals, so the tests can call it directly.
+    Pure: no I/O, no globals, so the tests can call it directly. *name* is used
+    only in the refusal message, so a caller knows which file was rejected.
     """
     steps: list[Step] = []
     work = df.sort_index().copy()
@@ -193,6 +201,7 @@ def clean(df: pd.DataFrame) -> tuple[pd.DataFrame, list[Step]]:
 
     # 3. flat bars kept, but counted ---------------------------------------
     flat = (work["open"] == work["high"]) & (work["high"] == work["low"]) & (work["low"] == work["close"])
+    flat_fraction = float(flat.sum()) / len(work) if len(work) else 0.0
     steps.append(
         Step(
             name="keep_flat_bars",
@@ -205,6 +214,32 @@ def clean(df: pd.DataFrame) -> tuple[pd.DataFrame, list[Step]]:
             bars_touched=int(flat.sum()),
         )
     )
+
+    # 4. A source this degraded is not freezable ------------------------------
+    #
+    # Cleaning fixes geometry and calendar. It cannot make a file that is mostly
+    # synthetic into a record of the market, and freezing one would LAUNDER it:
+    # the output would carry a digest, a manifest, and zero impossible bars,
+    # which is exactly what a clean dataset looks like — so later work would
+    # have no way to tell it apart from one.
+    #
+    # Measured 2026-11-18 on `data/XAUUSD_50Y.csv`: 7,821 of its 15,197 bars
+    # (51.5%) are entirely flat (open == high == low == close), and 48 of its 700
+    # months have a single distinct close across every bar in the month. The
+    # repository already excludes that file from automatic selection; this makes
+    # the exclusion something the tooling ENFORCES rather than something three
+    # docstrings agree about. A genuine quiet session is a flat bar; a file that
+    # is half flat bars is a file that was filled in.
+    if flat_fraction > MAX_FLAT_FRACTION:
+        raise SystemExit(
+            f"REFUSING to freeze {name}: {flat_fraction:.1%} of its bars are flat "
+            f"(limit {MAX_FLAT_FRACTION:.0%}, {int(flat.sum())} of {len(work)}). Freezing "
+            "repairs geometry and calendar defects; it cannot turn a file that is mostly "
+            "synthetic into a market record, and a frozen artifact with a digest and zero "
+            "impossible bars is indistinguishable from a clean one. This file is not a "
+            "training input, and this tool will not make it look like one."
+        )
+
     return work, steps
 
 
@@ -216,7 +251,7 @@ def freeze(
 ) -> FreezeReport:
     """Clean *source*, write the frozen CSV plus manifest, and record both digests."""
     df = pd.read_csv(source, parse_dates=["Date"]).set_index("Date")
-    frozen, steps = clean(df)
+    frozen, steps = clean(df, name=source.name)
 
     out_dir.mkdir(parents=True, exist_ok=True)
     stem = f"{source.stem}_frozen"

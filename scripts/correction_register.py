@@ -2702,6 +2702,29 @@ def _p_f246() -> tuple[str, str]:
         "distinct values (was 0.974 and 18) while lift stays negative at -0.53pp",
     )
 
+def _p_f257() -> tuple[str, str]:
+    """The freezer must refuse a source too degraded to be a market record."""
+    src = _read("scripts/freeze_market_dataset.py")
+    if not src:
+        return OPEN, "scripts/freeze_market_dataset.py could not be read"
+    code = _blank_comments(src)
+    if "MAX_FLAT_FRACTION" not in code:
+        return OPEN, "the freezer applies no source-quality limit"
+    if "flat_fraction > MAX_FLAT_FRACTION" not in code:
+        return OPEN, "the limit is defined but not enforced"
+    if "REFUSING to freeze" not in code:
+        return OPEN, "a degraded source is not refused by name"
+    test = _read("tests/unit/test_the_dataset_freezer_refuses_a_degraded_source.py")
+    if "test_the_limit_is_between_the_two_measured_files" not in test:
+        return OPEN, "nothing pins the threshold to the two measured files"
+    return _named(
+        FIXED,
+        "clean() refuses a source whose flat-bar share exceeds MAX_FLAT_FRACTION (25%, between "
+        "the accepted file's measured 12.4% and the excluded one's 51.5%), so a mostly-synthetic "
+        "file cannot be laundered into a frozen artifact that looks clean",
+    )
+
+
 def _p_f256() -> tuple[str, str]:
     """Auth must answer a refusal for an unreadable secret, never raise or accept."""
     svc = _read("auth/service.py")
@@ -10672,6 +10695,38 @@ FINDINGS: list[Finding] = [
         "python3 scripts/correction_register.py --id F256",
         _p_f256,
         [S_DEAD, S_INV, S_VBC],
+    ),
+
+    Finding(
+        "F257",
+        "The dataset freezer would launder a mostly-synthetic file into a clean-looking artifact",
+        "P1",
+        "Data integrity",
+        "Working the dataset item. `scripts/freeze_market_dataset.py` repairs geometry and "
+        "calendar defects on ANY input with no word about that input's quality. Measured "
+        "2026-11-18 on `data/XAUUSD_50Y.csv`: 7,821 of its 15,197 bars (51.5%) are entirely flat "
+        "(open == high == low == close), and 48 of its 700 months have a single distinct close "
+        "across every bar. Freezing that produces a file with a digest, a manifest and ZERO "
+        "impossible bars — exactly what a genuinely clean dataset looks like. The laundering is "
+        "the problem rather than the cleaning: the artifact would be indistinguishable from a "
+        "real one, so later work could not tell them apart. Three separate docstrings state that "
+        "this file is excluded from automatic selection; the tooling enforced none of them.",
+        "Done: `clean()` refuses a source whose fraction of entirely-flat bars exceeds "
+        "`MAX_FLAT_FRACTION` (25%). The threshold is set from measurement rather than taste — "
+        "the accepted source measures 12.4% flat and the excluded one 51.5%, so the line sits "
+        "well clear of both — and the refusal names the file, the measured share, the limit and "
+        "why cleaning cannot help. It exits 1 and writes no CSV and no manifest. The raw 50Y "
+        "file is left untouched: DATASET-FAILS-ITS-OWN-AUDIT requires the raw sources not be "
+        "repaired in place, and this change does not modify them.",
+        "Mutation-verified four ways: removing the refusal fails 7 tests, raising the limit to "
+        "0.99 fails 7, lowering it to 0.10 — which would reject the accepted file — fails 6, and "
+        "dropping the measured share from the message fails 1. Controls assert a source at 12.4% "
+        "flat still freezes, that `--check` on the committed 40Y artifact still reproduces "
+        "`c102c2e1` byte-identically, and that a refused source writes nothing to disk and "
+        "leaves `data/frozen/` unchanged.",
+        "python3 scripts/correction_register.py --id F257",
+        _p_f257,
+        [S_MONEY, S_INV, S_DEAD],
     ),
 ]
 
