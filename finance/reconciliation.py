@@ -32,6 +32,95 @@ class ReconciliationError(Exception):
     """Raised when a reconciliation operation fails."""
 
 
+def ledger_account_figures(
+    account_id: str,
+    *,
+    service: Any = None,
+    currency: str = "USD",
+) -> dict[str, Decimal]:
+    """Derive the account's balance and equity from POSTED ledger entries.
+
+    Why this exists
+    ---------------
+    ``run_forever`` compared the broker's reported balance against
+    ``risk_manager.current_balance`` — a value held in process memory. In-memory
+    state is not a record of anything: it is re-derived at startup, resets on
+    restart, and is exactly what the ledger was built to outlive. Comparing a
+    broker against it can only ever find differences that already announced
+    themselves; it can never find the ones that matter, which are the movements
+    that were never posted, posted twice, or posted to the wrong account. Those
+    leave the in-memory figure untouched and the ledger wrong.
+
+    So reconciliation reads the durable book.
+
+    What "balance" and "equity" mean here
+    -------------------------------------
+    The ledger is debit-positive. Against the chart of accounts:
+
+      trading_capital  credit-normal  — capital contributed, so its balance is
+                                        NEGATIVE when capital is present
+      position_margin  debit-normal   — margin tied up in open positions
+      realized_pnl     credit-normal  — realised profit, negative when profitable
+
+    Equity is the sum of the whole book: what the account is worth. Balance (the
+    free cash a broker reports and a withdrawal draws against) is equity minus
+    margin committed to open positions, which is the same identity
+    ``finance/withdrawals`` relies on.
+
+    A missing or unreadable ledger RAISES. Returning zeros here would produce a
+    reconciliation that reports "clean" against a broker that also happens to be
+    flat, and a clean report is a claim.
+    """
+    from finance.ledger import LedgerService
+
+    svc = service or LedgerService()
+
+    def _bal(account: str):
+        return svc.get_account_balance(account_id, currency, ledger_account=account)
+
+    deposits = _bal("deposits")
+    withdrawals = _bal("withdrawals")
+    realized = _bal("realized_pnl")
+    commission = _bal("commission")
+    fees = _bal("fees")
+    margin = _bal("position_margin")
+
+    # Equity is what the account is WORTH: what went in, less what came out, plus
+    # profit, less costs.
+    #
+    #   deposits     debit-normal  positive
+    #   withdrawals  debit-normal  positive, so subtracted
+    #   realized_pnl credit-normal negative when profitable, so subtracted
+    #   commission   debit-normal  positive, so subtracted
+    #   fees         debit-normal  positive, so subtracted
+    #
+    # NOTE: `trading_capital` is NOT equity. It is the wash account every other
+    # posting balances against, so its balance is the negative of the net effect
+    # of all of them and says nothing on its own. Verified against a real
+    # migrated ledger: deposit 100,000, open 1,500, close, +200 P&L, 15
+    # commission leaves trading_capital at -99,815 while equity is 100,185. An
+    # earlier version of this function summed the account balances and returned
+    # -trading_capital; against a funded account with an open position it
+    # reported 101,500 instead of 100,000, which would have made every
+    # reconciliation a false discrepancy.
+    equity = deposits - withdrawals - realized - commission - fees
+
+    # Free balance is equity less margin committed to open positions — the same
+    # identity finance/withdrawals draws against.
+    balance = equity - margin
+
+    return {
+        "equity": equity,
+        "balance": balance,
+        "margin_used": margin,
+        "realized_pnl": -realized,
+        "commission": commission,
+        "fees": fees,
+        "deposits": deposits,
+        "withdrawals": withdrawals,
+    }
+
+
 class ReconciliationService:
     """Broker-vs-internal reconciliation domain service."""
 
@@ -385,13 +474,38 @@ async def run_forever(
             broker_free_margin = getattr(account_info, "margin_available", 0.0)
             account_id = getattr(account_info, "account_id", "unknown")
 
-            # 2. Read internal figures
-            internal_equity = getattr(risk_manager, "account_equity", None)
-            if internal_equity is None:
-                internal_equity = getattr(risk_manager, "current_equity", None)
-            if internal_equity is None:
-                internal_equity = getattr(risk_manager, "current_balance", 0.0)
-            internal_balance = getattr(risk_manager, "current_balance", 0.0)
+            # 2. Read internal figures FROM THE DURABLE LEDGER.
+            #
+            # This read `risk_manager.current_balance` — process memory. Memory is
+            # not a record: it is re-derived at startup, resets on restart, and is
+            # untouched by the failures reconciliation exists to find (a movement
+            # never posted, posted twice, or posted to the wrong account). Against
+            # an in-memory figure, those all reconcile clean.
+            ledger_source = "durable_ledger"
+            try:
+                figures = ledger_account_figures(str(account_id), service=service)
+                internal_equity = figures["equity"]
+                internal_balance = figures["balance"]
+            except Exception as exc:
+                # Falling back is a real loss of assurance, not a detail. Say so
+                # once per cycle at error level and record the source in the
+                # result, so a "matched" verdict can never be read as having been
+                # checked against the book when it was not.
+                ledger_source = "risk_manager_memory"
+                logger.error(
+                    "Reconciliation: the durable ledger could not be read for account=%s (%s). "
+                    "Falling back to the in-memory risk-manager figure, which cannot detect an "
+                    "unposted or misposted movement — this cycle's verdict is WEAKER than a "
+                    "ledger-backed one.",
+                    account_id,
+                    exc,
+                )
+                internal_equity = getattr(risk_manager, "account_equity", None)
+                if internal_equity is None:
+                    internal_equity = getattr(risk_manager, "current_equity", None)
+                if internal_equity is None:
+                    internal_equity = getattr(risk_manager, "current_balance", 0.0)
+                internal_balance = getattr(risk_manager, "current_balance", 0.0)
 
             # 3. Record broker snapshot
             try:
@@ -420,6 +534,7 @@ async def run_forever(
                     internal_equity=internal_equity,
                     internal_balance=internal_balance,
                 )
+                result["internal_figures_source"] = ledger_source
                 if result.get("status") == "discrepancy":
                     logger.error(
                         "Reconciliation: DISCREPANCY detected for account=%s "
@@ -430,6 +545,13 @@ async def run_forever(
                         result.get("equity_difference"),
                         result.get("balance_difference"),
                         result.get("reconciliation_id"),
+                    )
+                elif ledger_source != "durable_ledger":
+                    logger.warning(
+                        "Reconciliation: 'matched' for account=%s but it was NOT checked "
+                        "against the durable ledger (source=%s)",
+                        account_id,
+                        ledger_source,
                     )
                 else:
                     logger.info(
@@ -450,7 +572,7 @@ async def run_forever(
             try:
                 await _asyncio.wait_for(stop_event.wait(), timeout=interval_seconds)
                 return
-            except _asyncio.TimeoutError:
+            except TimeoutError:
                 continue
         else:
             await _asyncio.sleep(interval_seconds)

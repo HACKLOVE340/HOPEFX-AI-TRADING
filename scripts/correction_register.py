@@ -2592,6 +2592,24 @@ def _p_migration_schema_matches() -> tuple[str, str]:
     return OPEN, "migrations omit ledger_transactions.reversed_by, which the model and the ledger writer both require"
 
 
+def _p_reconciliation_reads_ledger() -> tuple[str, str]:
+    """Does reconciliation still compare the broker against process memory?"""
+    src = _read_source("finance/reconciliation.py")
+    if src is None:
+        return UNVERIFIED, "finance/reconciliation.py absent"
+    if "def ledger_account_figures" not in src:
+        return OPEN, "no durable-ledger figure derivation"
+    loop = src[src.index("async def run_forever") :] if "async def run_forever" in src else src
+    if "ledger_account_figures(" not in loop:
+        return OPEN, "run_forever does not call ledger_account_figures"
+    if loop.index("ledger_account_figures(") > loop.index('getattr(risk_manager, "current_balance"'):
+        return OPEN, "the memory fallback is reached before the ledger"
+    if 'internal_figures_source' not in loop:
+        return OPEN, "the result does not record which source produced it"
+    return FIXED, "run_forever derives its figures from posted ledger entries, labels the fallback"
+
+
+
 def _p_no_servable_model() -> tuple[str, str]:
     """Is every model on disk unusable under the current feature set?
 
@@ -5282,6 +5300,45 @@ FINDINGS: list[Finding] = [
         "historical balance can be reconstructed for pre-migration rows.",
         "python -m pytest tests/unit/test_ledger_balance_is_meaningful.py",
         _p_ledger_shape,
+        [S_VBC],
+    ),
+    Finding(
+        "RECONCILIATION-COMPARES-AGAINST-PROCESS-MEMORY",
+        "Reconciliation compared the broker against an in-memory risk-manager figure, so it could not detect the failures it exists to find",
+        "FIXED",
+        "FINANCE",
+        "2026-11-14 — whole-platform review; verified at finance/reconciliation.py run_forever",
+        "`run_forever` read `internal_balance = getattr(risk_manager, \"current_balance\", 0.0)` "
+        "and compared the broker's reported balance against it.\n\n"
+        "Process memory is not a record of anything. It is re-derived at startup, resets on "
+        "restart, and — decisively — is untouched by every failure reconciliation is supposed to "
+        "catch: a fill whose ledger post silently failed, a movement posted twice, a movement "
+        "posted to the wrong account. In each case the in-memory figure reflects the position, "
+        "not the book, so the comparison either blames the broker for a bookkeeping error or "
+        "passes clean while the books are wrong. A reconciliation that cannot fail on the cases it "
+        "exists to detect is decoration.\n\n"
+        "Reconciliation now derives its figures from posted ledger entries. Equity is deposits "
+        "minus withdrawals, minus realized P&L (credit-normal, so negative is profit), minus "
+        "commission and fees; free balance is equity less margin committed to open positions.\n\n"
+        "DERIVING THAT IDENTITY CAUGHT A MISTAKE OF MINE. The first version summed the account "
+        "balances and returned `-trading_capital`. Checked against a real migrated ledger — deposit "
+        "100,000, open 1,500 — it reported equity 101,500 where the truth was 100,000. "
+        "`trading_capital` is the WASH account every other posting balances against, so its balance "
+        "is the negative of the net effect of all of them and says nothing on its own. Had this "
+        "shipped, every reconciliation would have been a false discrepancy, and the obvious remedy "
+        "for that is to widen the tolerance — which would have silently disabled the check this "
+        "entry is about. The identity is now verified against the migrated schema: funded + open "
+        "margin gives equity 100,000 / balance 98,500; after close with +200 and 15 commission, "
+        "equity and balance are both 100,185.\n\n"
+        "A ledger read failure still falls back to the in-memory figure, because the loop must keep "
+        "running — but the fallback logs at error level, records `internal_figures_source` on the "
+        "result, and explicitly warns when a 'matched' verdict came from memory rather than the "
+        "book. A weaker verdict must never be readable as a stronger one.",
+        "The fallback path is still a fallback. If the ledger is persistently unreadable, "
+        "reconciliation should eventually refuse to report rather than keep comparing against "
+        "memory; that escalation is not implemented.",
+        "python -m pytest tests/unit/test_reconciliation_compares_the_book_not_memory.py",
+        _p_reconciliation_reads_ledger,
         [S_VBC],
     ),
     Finding(
