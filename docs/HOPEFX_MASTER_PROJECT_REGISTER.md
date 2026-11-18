@@ -273,18 +273,22 @@ GitHub Actions run `44179410825` was created, but Python 3.11 and 3.12 jobs fail
 
 ### ARENA-INTEGRATION-GAP-REGISTER-2026-11-18
 
-**Status: AUDIT RECORDED · P0 FINANCIAL/OMS FINDINGS OPEN · RUNTIME VERIFICATION UNAVAILABLE · LIVE NO-GO**
+**Status: AUDIT RECORDED · P0 FINANCIAL/OMS FINDINGS CLOSED IN CODE · RUNTIME VERIFICATION UNAVAILABLE · LIVE NO-GO**
 
-A source-path review of Arena baseline `53a643fc3514f08b133a05315514c131efe1a952` found material gaps that supersede earlier assumptions of complete ledger, position-event and reconciliation integration:
+A source-path review of Arena baseline `53a643fc3514f08b133a05315514c131efe1a952` found material gaps that superseded earlier assumptions of complete ledger, position-event and reconciliation integration. Each is now dispositioned below. **Read the disposition column as "what a reader of the current branch can verify", not as a completion claim** — closing a source-level gap is not the same as observing the system work.
 
-- REST order/close/partial-close/close-all/hedge routes do not share the same authoritative lifecycle as `TradeExecutor`. REST fill recording can swallow a PositionManager failure and still return success; it does not post to the financial ledger or position-event service.
-- `TradeExecutor._execute_close()` does not call the ledger or position-event helpers. Existing close tests call the helpers directly and do not prove the actual close route invokes them.
-- The ledger schema stores all transaction entries under the same account identifier and has no ledger-account dimension. Its net-balance query sums balanced debits and credits and therefore cannot derive meaningful sub-account balances; on query failure it returns zero.
-- The reconciliation loop compares broker snapshots with in-memory risk-manager values, not the durable ledger, and defaults missing values to zero.
-- The frozen research dataset is used by regime analysis, but `ml/train_advanced.py` still defaults to the raw `data/XAUUSD_40Y.csv`. The existing frozen-data probe verifies artifact reproducibility, not that every training consumer uses it.
-- Model prediction-health is diagnostic in the training path rather than a hard candidate-acceptance condition; the retired model remains unpromoted and the corrected regime study still requires execution.
-- `MIN_FEED_QUORUM` defaults to 1; the production provider/quorum path has not been demonstrated at runtime.
-- AI capability status remains 57/60 PARTIALLY_IMPLEMENTED, 3/60 EXPERIMENTAL, 0 VERIFIED_EXISTING; all 320 crosswalk rows remain PARTIALLY_IMPLEMENTED.
+| Audit finding | Disposition on this branch | Evidence |
+|---|---|---|
+| REST order/close/partial-close/close-all routes do not share the `TradeExecutor` lifecycle; REST fills swallow a PositionManager failure and never post to the ledger | **CLOSED.** All four REST routes post through `record_fill_in_one_transaction`; `_record_fill` reports `position_state`/`position_error` separately from `accounting_state` and no longer swallows the failure. | `tests/unit/test_production_routes_use_the_atomic_writer.py` (23, including route-mounting assertions), `test_rest_fills_reach_the_ledger.py` (14) |
+| `TradeExecutor._execute_close()` does not call the ledger helpers; tests call the helpers directly | **CLOSED.** `_execute_close` posts via `_post_trade_to_ledger` → the atomic writer, on the same session as its fill row. | `test_a_fill_and_its_ledger_post_are_one_transaction.py` (11), `test_trade_executor_comprehensive.py` (64) |
+| The ledger has no ledger-account dimension; its net-balance query sums balanced debits and credits and returns zero on failure | **CLOSED** under owner decision #1 (`full_coa`). `ledger_account` is required on every entry, `UNCLASSIFIED` marks backfilled history without inferring sides, and `get_account_balance(..., ledger_account=...)` returns a real sub-account balance. | `test_ledger_balance_is_meaningful.py` (13) |
+| Reconciliation compares broker snapshots against in-memory risk-manager values, not the durable ledger, and defaults missing values to zero | **CLOSED.** It reads the book; a match computed from process memory is reported `matched_unverified_source`, never `matched`. `_to_decimal` raises on unmeasurable input and `run_forever` skips a cycle with no broker figures rather than comparing against 0.0. | `test_reconciliation_compares_the_book_not_memory.py` (19), `test_balance_reconciliation_is_automatic.py` (17), `test_reconciliation_integration.py` (9) |
+| `ml/train_advanced.py` still defaults to the raw `data/XAUUSD_40Y.csv` | **OPEN, unchanged.** The 40Y file fails its own audit (impossible OHLC bars, 31 weekend bars); the cleaned artifact is frozen beside it but the trainer's default still points at the raw file. Tracked as `DATASET-FAILS-ITS-OWN-AUDIT`. | correction register, OPEN |
+| Prediction-health is diagnostic, not a candidate-acceptance condition | **CLOSED.** It is blocking: a degenerate distribution sets `promotion_eligible = False` with a stated blocker and the run is recorded as a non-result rather than scored. Gate M still measures the shipped model as DEGENERATE — the gate is doing its job. | `ml/train_advanced.py`; `test_training_reads_frozen_and_refuses_degenerate.py` |
+| `MIN_FEED_QUORUM` defaults to 1; the production quorum path is not demonstrated at runtime | **OPEN, unchanged.** Not addressed by this work. | `data_layer/feeds/gold/manager.py:357` |
+| AI capability status remains 57/60 PARTIALLY_IMPLEMENTED, 3/60 EXPERIMENTAL, 0 VERIFIED_EXISTING; all 320 crosswalk rows PARTIALLY_IMPLEMENTED | **OPEN, unchanged.** No AI capability was verified in this cycle; the figures stand as stated. | AI registers |
+
+**What this table does not claim.** Every "CLOSED" above is a source-level and unit-test-level disposition run on the branch. No database, Redis/Celery worker, broker, staging deployment or browser acceptance run was executed, and GitHub Actions has never assigned a runner (see `F95`, `CI-GATES-NEVER-RAN`). A capability with a passing unit test and no production observation is integrated in code and unproven in operation. Live trading remains **NO-GO**.
 
 Evidence, source paths, test-quality gaps, acceptance criteria, branch/PR reconciliation and the ordered remediation programme are recorded in:
 
