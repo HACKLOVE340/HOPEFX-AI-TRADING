@@ -95,6 +95,54 @@ the exact "promote on one metric" failure this project forbids.
 
 ---
 
+## 4. The 82-trade result is not distinguishable from simply being long
+
+`ml/saved_models/always_long_baseline.json`, produced by
+`scripts/measure_always_long_baseline.py`, same window (2023-10-24 onward), same
+5-bar horizon, same 2.5 bps per side.
+
+The ledger is **76 long and 6 short** — a long share of 0.927. On a window where
+gold rose, a nearly-always-long strategy makes money whether or not it has any
+skill, so the win rate and the Sharpe must be compared against indiscriminate
+long exposure before either means anything.
+
+| | Per-trade mean | Win rate | Sharpe | n |
+|---|---|---|---|---|
+| Always long, every bar | 0.4532% | 0.5916 | 1.585 | 759 |
+| The strategy | 0.7412% | 0.5976 | 2.880 | 82 |
+| **Difference** | **+0.2880 pp** | +0.0060 | | |
+
+**The difference is 0.95 standard errors from zero (t = 0.952).** It is not
+distinguishable from noise. Stated plainly: on this evidence the strategy has
+not been shown to beat being long gold.
+
+Two cautions, both of which cut against reading the table as a win and against
+reading it as a precise loss:
+
+- The two rows are **not like-for-like**. The baseline takes 759 full-exposure
+  entries; the strategy takes 82 selective ones. Their means must not be
+  subtracted as if they measured the same thing — the t-statistic above is
+  indicative, not a matched-exposure test, because the campaign does not emit
+  per-trade entry bars. **That gap is recorded rather than closed.**
+- The baseline uses the gate's 2.5 bps, while the fills actually paid a measured
+  **4.106 bps** (`paper_evidence.json.summary.measured_cost_bps_per_trade`). So
+  the baseline is generous to itself, and a properly costed one would be lower —
+  which would make the strategy look *better*, not worse. That direction does not
+  rescue the result: a 0.95σ difference stays inconclusive either way.
+
+The Sharpe CI is worth seeing in full: **2.880 ± 0.2505, so [2.389, 3.371]**. The
+baseline's 1.585 falls outside it — but a Sharpe interval computed from 82
+overlapping 5-bar trades, with `sqrt((1+S²/2)/n)` (the optimistic i.i.d. bound),
+is exactly the kind of single number that must not be promoted on. The accuracy
+tests, the AUC interval containing 0.5, the negative lift against the rule
+baseline, and the 0.95σ difference above all point the same way.
+
+**This section was added because the external review asked what the 76/6 long
+tilt would look like against buy-and-hold.** It looks like this: nothing to
+claim.
+
+---
+
 ## The single verdict
 
 1. No model can serve → the ML path produces nothing.

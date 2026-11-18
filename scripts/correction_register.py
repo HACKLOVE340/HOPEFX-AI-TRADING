@@ -2300,6 +2300,179 @@ def _p_f144() -> tuple[str, str]:
     )
 
 
+
+
+def _function_source(text: str, name: str) -> str:
+    """The source of one top-level function, found by AST rather than by regex.
+
+    Necessary because a probe that searches a whole MODULE for a fragment matches
+    whatever else mentions it — including the docstring explaining the defect.
+    That mistake was made twice in this register already (see the `ast.parse`
+    lessons on F95 and the retrain probe), so function scoping is done properly
+    here: `ast` finds the span, the text is sliced from it.
+    """
+    import ast
+
+    try:
+        tree = ast.parse(text)
+    except SyntaxError:
+        # An unparseable file is not a pass: the probe reports what it could not
+        # read rather than silently finding nothing.
+        return ""
+    # Walk every node, not just module-level ones: the probe targets include
+    # METHODS (`partial_close_position` is a broker method), and a body-only walk
+    # reported "not found" for a function that plainly exists.
+    for node in ast.walk(tree):
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and node.name == name:
+            lines = text.splitlines()
+            start = node.lineno - 1
+            end = getattr(node, "end_lineno", None) or len(lines)
+            body = "\n".join(lines[start:end])
+            # Drop the docstring, so a probe cannot be satisfied by prose
+            # describing the fix instead of the fix.
+            doc = ast.get_docstring(node)
+            if doc:
+                doc_block = '"""' + doc + '"""'
+                body = body.replace(doc_block, '""', 1)
+            return body
+    return ""
+
+
+def _blank_comments(text: str) -> str:
+    """Strip `#` comments so a source probe reads code, not commentary."""
+    return "\n".join(line.split("#", 1)[0] if "#" in line else line for line in text.splitlines())
+
+def _p_f230() -> tuple[str, str]:
+    """close_position must capture the position BEFORE the broker closes it.
+
+    Source-probe with the ordering made explicit: the capture must appear
+    earlier in the body than the call that closes. A name-presence check would
+    pass with the read still sitting after the close, which was the defect.
+    """
+    body = _read_source("api/trading.py") or ""
+    if not body:
+        return OPEN, "api/trading.py could not be read"
+    fn = _function_source(body, "close_position")
+    if not fn:
+        return OPEN, "close_position not found"
+    capture = fn.find("_pos_before_close")
+    close_call = fn.find('"close_position", position_id')
+    if capture == -1:
+        return OPEN, "close_position does not capture the position before the close"
+    if close_call != -1 and capture > close_call:
+        return OPEN, "the position is still read AFTER the broker close, so the lookup returns None"
+    late = fn.find("_pos = await _find_open_position")
+    if late != -1:
+        return OPEN, "a post-close _find_open_position call is back"
+    return _named(FIXED, "position captured before the close; no post-close re-read")
+
+
+def _p_f231() -> tuple[str, str]:
+    """The LIVE close-all branch must post each confirmed close to the ledger."""
+    body = _read_source("api/trading.py") or ""
+    if not body:
+        return OPEN, "api/trading.py could not be read"
+    fn = _function_source(body, "close_all_positions")
+    if not fn:
+        return OPEN, "close_all_positions not found"
+    # Two branches: the isolated (paper) one and the shared/live one. The live
+    # one begins at the comment naming the shared venue.
+    marker = fn.find("Live single-account venue")
+    if marker == -1:
+        return OPEN, "the live/shared branch of close_all_positions was not found"
+    live = fn[marker:]
+    if "_post_rest_close_to_ledger" not in live:
+        return OPEN, "the live close-all branch closes positions without posting them"
+    if "_pre_close" not in live:
+        return OPEN, "the live close-all branch does not snapshot positions before closing"
+    if "accounting_state" not in live:
+        return OPEN, "the live close-all branch does not report its accounting state"
+    return _named(FIXED, "live close-all snapshots then posts, and reports accounting_state")
+
+
+def _p_f232() -> tuple[str, str]:
+    """A partial close must post MEASURED figures, never the request or the mark."""
+    route = _read_source("api/trading.py") or ""
+    broker = _read_source("brokers/paper_trading.py") or ""
+    if not route or not broker:
+        return OPEN, "a source file could not be read"
+    fn = _function_source(route, "partial_close_position")
+    if not fn:
+        return OPEN, "partial_close_position not found"
+    if "closed_quantity=req.quantity" in fn:
+        return OPEN, "the route still posts the REQUESTED quantity as the closed size"
+    if 'or getattr(_pre_target, "current_price", None)' in fn:
+        return OPEN, "the route still falls back to the position mark as the exit price"
+    if "_measured_qty" not in fn or "_measured_exit" not in fn:
+        return OPEN, "the route does not read the measured close figures"
+    bfn = _function_source(broker, "partial_close_position")
+    if not bfn:
+        return OPEN, "the broker's partial_close_position not found"
+    for needed in ("exit_price", "realized_pnl", "fill_ref"):
+        if needed not in bfn:
+            return OPEN, f"the broker does not report {needed}, so the route has nothing measured to post"
+    return _named(FIXED, "route posts measured quantity/price/P&L; broker reports all three plus fill_ref")
+
+
+def _p_f233() -> tuple[str, str]:
+    """Two equal partial closes must compose different ledger idempotency keys."""
+    spec = _read_source("finance/posting_spec.py") or ""
+    posting = _read_source("finance/fill_posting.py") or ""
+    if not spec or not posting:
+        return OPEN, "a finance source file could not be read"
+    if "fill_ref" not in spec:
+        return OPEN, "post_fill has no per-fill discriminator, so equal closes collide"
+    if "_ref_tag(fill_ref)" not in spec:
+        return OPEN, "fill_ref is accepted but not composed into the idempotency key"
+    if "fill_ref" not in posting:
+        return OPEN, "the atomic writer does not pass a fill_ref through to post_fill"
+    return _named(FIXED, "the key carries the per-fill discriminator; equal closes are distinct")
+
+
+def _p_f234() -> tuple[str, str]:
+    """The hedge route must run the order lifecycle, not call the broker directly."""
+    body = _read_source("api/trading.py") or ""
+    if not body:
+        return OPEN, "api/trading.py could not be read"
+    fn = _function_source(body, "hedge_position")
+    if not fn:
+        return OPEN, "hedge_position not found"
+    if "_run_order_lifecycle" not in fn:
+        return OPEN, "the hedge does not run the shared order lifecycle"
+    if re.search(r"_route_to_broker\s*\(", _blank_comments(fn)):
+        return OPEN, "hedge_position still calls _route_to_broker directly, bypassing the controls"
+    if "_admit_order_safety" not in _function_source(body, "_run_order_lifecycle"):
+        return OPEN, "the shared lifecycle does not include the safety kernel"
+    return _named(FIXED, "the hedge runs the same lifecycle, safety kernel included")
+
+
+def _p_f235() -> tuple[str, str]:
+    """One canonical account resolver, used by the writers."""
+    ident = _read_source("finance/account_identity.py") or ""
+    posting = _read_source("finance/fill_posting.py") or ""
+    if not ident:
+        return OPEN, "finance/account_identity.py does not exist"
+    for needed in ("resolve_account_identity", "same_book", "AccountIdentity"):
+        if needed not in ident:
+            return OPEN, f"the resolver does not provide {needed}"
+    if "if len(matches) > 1" not in ident:
+        return OPEN, "an ambiguous identity is not detected, so a user's account is chosen by row order"
+    if "resolve_account_identity" not in posting:
+        return OPEN, "record_fill_in_one_transaction does not canonicalise the account"
+    if "identity.account_pk" not in posting:
+        return OPEN, "the trade FK is not taken from the same resolution as the ledger string"
+    # PRESENCE IS NOT USE. An earlier version of this probe passed while the
+    # writer had been reverted to `account_id=account_id`, because the resolver
+    # was still imported and still named in the FK line. The property that
+    # matters is that the CANONICAL STRING is what reaches the ledger, so assert
+    # that on the actual post_fill call.
+    call = _function_source(posting, "record_fill_in_one_transaction")
+    if not call:
+        return OPEN, "the atomic writer could not be read"
+    if "account_id=ledger_account" not in call:
+        return OPEN, "the writer does not post the canonical account string; an alias would open a second book"
+    return _named(FIXED, "one resolver; the writer canonicalises once and posts the canonical string")
+
 def _p_f99() -> tuple[str, str]:
     """The placeholder-secret test must cover the variables it exempted."""
     body = _read("tests/unit/test_placeholder_secrets_are_rejected.py")
@@ -9013,6 +9186,146 @@ FINDINGS: list[Finding] = [
         _p_ml_verdict_published,
         [],
     ),
+    # ── External review, 2026-11-18: the P0 OMS defects ─────────────────────
+    Finding(
+        "F230",
+        "Every REST close was posted unattributable: the position was read after the close",
+        "P0",
+        "OMS / accounting",
+        "External review 2026-11-18 (P0 OMS), confirmed in source before fixing. "
+        "`close_position` called `_find_open_position()` next to the ledger call, which "
+        "is AFTER `_user_broker_call(..., \"close_position\", ...)`. The broker no longer "
+        "holds the position at that point, so the lookup returned None and the close was "
+        "offered to `_post_rest_close_to_ledger` with symbol, entry price and side all "
+        "missing — and it refuses a close it cannot attribute. The effect was that EVERY "
+        "REST close left its margin reserved and its realised P&L unbooked, while the "
+        "executor's identical operation released both. The pre-close record is the only "
+        "place those figures exist.",
+        "Done: the position is captured once, before the broker close, and that record is "
+        "what the ledger call uses. No post-close re-read remains.",
+        "A test that closes a position through REST and asserts the ledger posting carries "
+        "the entry price and quantity — the fix is observable only in what the posting "
+        "contains, not in whether the endpoint returns 200.",
+        "python3 scripts/correction_register.py --id F230",
+        _p_f230,
+        [S_TDD],
+    ),
+    Finding(
+        "F231",
+        "The live close-all branch closed positions and posted nothing",
+        "P0",
+        "OMS / accounting",
+        "External review 2026-11-18 (P0 OMS), confirmed in source. `close_all_positions` "
+        "has two branches: an isolated (paper) one that snapshots positions and posts each "
+        "close individually, and a shared/live one that closed only the caller's positions "
+        "and returned `closed_positions` with no accounting at all. The same button "
+        "produced two different books depending on which broker was behind it.",
+        "Done: the live branch snapshots each position before closing and posts every "
+        "confirmed close, returning `accounting_state` and the unrecorded ids, exactly as "
+        "the paper branch does.",
+        "A branch-specific runtime test: the live branch needs a shared venue, so patching "
+        "`_owned_position_ids` and the broker call is the only way to exercise it. A "
+        "source probe alone would pass with the call present in the wrong branch.",
+        "python3 scripts/correction_register.py --id F231",
+        _p_f231,
+        [S_TDD],
+    ),
+    Finding(
+        "F232",
+        "A partial close posted the REQUESTED quantity and the mark as its exit price",
+        "P0",
+        "OMS / accounting",
+        "External review 2026-11-18 (P0 OMS), confirmed in source. The paper broker's "
+        "`partial_close_position` returned only `{status, position_id, closed_quantity: "
+        "<the request>}` — no exit price, no realised P&L — so the REST route posted "
+        "`req.quantity` as the closed size and fell back to the position's `current_price` "
+        "as the exit price. Two invented figures in the authoritative books: a size nobody "
+        "confirmed as filled and a price nobody traded at.",
+        "Done: the broker reports the fill it actually produced (exit price, realised P&L, "
+        "confirmed quantity, per-fill id) from the closed-trade record the fill created; "
+        "the route posts only those and reports `unconfirmed` rather than guessing when "
+        "they are absent.",
+        "A test that partially closes at a price different from the position mark and "
+        "asserts the posting's exit price is the fill, not the mark — the two are only "
+        "distinguishable when they differ.",
+        "python3 scripts/correction_register.py --id F232",
+        _p_f232,
+        [S_TDD],
+    ),
+    Finding(
+        "F233",
+        "Two equal-sized partial closes on one position collapsed into one ledger posting",
+        "P0",
+        "OMS / accounting",
+        "External review 2026-11-18 (P0 OMS). The posting idempotency key was "
+        "`{entry_type}:{order_ref}:{quantity}`. Close 0.5 of a 1.0 position twice and both "
+        "calls compose the SAME key, so the ledger deduplicated the second against the "
+        "first: half the margin release and half the realised P&L vanished silently. "
+        "`Trade.client_order_id` is UNIQUE, so multi-fill orders also need distinct fill "
+        "identities rather than one order reference.",
+        "Done: `post_fill` and the atomic writer take an optional `fill_ref` — the broker's "
+        "own per-fill identity — and append it to the key. The paper broker returns the "
+        "closed row's `trade_id`. Omitting it reproduces the previous key exactly, so a "
+        "genuine retry of one fill still deduplicates.",
+        "A property test on key composition: two distinct fills on one position must "
+        "compose different keys, and a replay of the same fill must compose the same one. "
+        "Both halves matter — fixing only the first would weaken retry safety.",
+        "python3 scripts/correction_register.py --id F233",
+        _p_f233,
+        [S_TDD],
+    ),
+    Finding(
+        "F234",
+        "The hedge route bypassed the entire order lifecycle, including the safety kernel",
+        "P0",
+        "Trading / safety",
+        "External review 2026-11-18 (P0 OMS). `POST /positions/{id}/hedge` called "
+        "`_route_to_broker()` and `_record_fill()` directly. Skipped: the subscription, "
+        "kill-switch, pause, synthetic-source, live-deployment and authority gates; the "
+        "idempotency claim; the safety kernel; order validation; the risk manager and CVaR "
+        "gate; the compliance log; the durable order-intent journal; and the decision "
+        "ledger. A hedge is a NEW exposure — doubling a book on the opposite side is a "
+        "trade — and it could reach a live venue with none of the controls an ordinary "
+        "order must clear.",
+        "Done: the lifecycle body is extracted from `place_order` into "
+        "`_run_order_lifecycle` and BOTH routes call it. The hedge runs the same pre-trade "
+        "gate stack and accepts an Idempotency-Key header, which the safety kernel requires "
+        "for live orders and which the route previously had no way to supply.",
+        "Three tests: the safety kernel is actually awaited for a hedge; a live hedge "
+        "without an idempotency key is refused 503 with the broker never called; and an "
+        "`ast` guard asserts `hedge_position` contains no direct `_route_to_broker` call, "
+        "so a future edit cannot quietly restore the bypass.",
+        "python3 scripts/correction_register.py --id F234",
+        _p_f234,
+        [S_TDD, S_DEAD],
+    ),
+    Finding(
+        "F235",
+        "Three vocabularies for one account meant one trader could have three books",
+        "P0",
+        "OMS / accounting",
+        "External review 2026-11-18 (P0 OMS). The REST route passed the user id, the "
+        "executor passed `broker.account_id` or the literal \"default\", reconciliation "
+        "passed whatever the broker reported. The ledger keys `account_id` as a STRING so "
+        "all three \"worked\", each opening its own book; `trades.account_id` is an INTEGER "
+        "FK so the same three strings resolved to a row, a different row and nothing. A "
+        "balance for one spelling omitted everything written under another — the way a "
+        "book looks balanced while half its activity is elsewhere.",
+        "Done: `finance/account_identity.py` is the one resolver. `Account.account_id` is "
+        "canonical; a numeric PK, a user id and any broker identifier are aliases. "
+        "`same_book()` answers whether two identities name one account. An AMBIGUOUS "
+        "identity (one user, several accounts) is refused rather than resolved to whichever "
+        "row the planner returns, and an unknown identity never defaults to the legacy "
+        "\"default\" bucket.",
+        "Tests that every alias resolves to the same ledger string, that an ambiguous "
+        "identity is refused, that an unknown identity is unresolved rather than bucketed, "
+        "and an end-to-end post under an alias whose trade row points at the canonical "
+        "account.",
+        "python3 scripts/correction_register.py --id F235",
+        _p_f235,
+        [S_TDD],
+    ),
+
 ]
 
 

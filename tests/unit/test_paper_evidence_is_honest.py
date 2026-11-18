@@ -162,3 +162,46 @@ def test_sharpe_se_is_the_gate_definition(ledger):
     assert summary["sharpe_se"] == pytest.approx(expected, rel=1e-9), (
         f"ledger SE {summary['sharpe_se']} != gate SE {expected}; the two formulas have diverged again"
     )
+
+
+def test_the_ledger_is_compared_against_being_simply_long(ledger):
+    """The 82 trades are 76 long / 6 short; the strategy must be compared to that.
+
+    On a rising window a nearly-always-long strategy earns money with or without
+    skill, so a win rate and a Sharpe alone say nothing. This pins that the
+    comparison EXISTS and that its result is reported honestly — not that it
+    flatters the strategy.
+    """
+    baseline_path = EVIDENCE.parent / "always_long_baseline.json"
+    if not baseline_path.exists():
+        pytest.skip("the always-long baseline has not been measured")
+    baseline = json.loads(baseline_path.read_text())
+
+    assert baseline["always_long"]["n_entries"] > 100, "the baseline did not measure a real window"
+    assert baseline["same_per_trade_horizon_comparison_possible"] is False, (
+        "the file must state that the comparison is not like-for-like, or a reader will subtract "
+        "two averages taken over different exposures"
+    )
+    assert baseline.get("limitations"), "the baseline must state what it does not model"
+
+    ledger_rows = [row for group in ledger["symbols"] for row in group["trades"]]
+    long_share = sum(1 for r in ledger_rows if r["direction"] == "long") / len(ledger_rows)
+    assert long_share >= 0.9, (
+        f"the ledger is only {long_share:.2%} long, so the always-long comparison may no longer be "
+        "the right one — re-examine rather than leaving a stale baseline in place"
+    )
+
+
+def test_the_verdict_reports_the_always_long_comparison():
+    """A measured comparison nobody publishes is not a measured comparison."""
+    verdict = EVIDENCE.parent.parent.parent / "docs" / "ML_SERVING_VERDICT.md"
+    if not verdict.exists():
+        pytest.skip("the verdict document is not present")
+    body = verdict.read_text()
+    assert "0.95 standard errors" in body or "0.95σ" in body or "0.95 " in body, (
+        "the verdict must state how far the strategy's advantage is from zero"
+    )
+    assert "Always long" in body, "the verdict must publish the always-long row"
+    assert "not like-for-like" in body.lower(), (
+        "the verdict must say the two rows are not directly comparable"
+    )
