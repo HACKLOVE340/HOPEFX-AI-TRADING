@@ -9,7 +9,7 @@ REST route calls `finance.fill_posting.record_fill_in_one_transaction`, which
 uses the same function. There is no second copy to drift.
 
 This module imports `finance.ledger` and nothing else, deliberately. An earlier
-attempt put `post_fill` in `execution/accounting_bridge.py` and the atomic
+attempt put `post_fill` in an `execution/accounting_bridge.py` module and the atomic
 wrapper in `finance/fill_posting.py`, which required `finance -> execution` — an
 edge `package_register.toml` does not allow, and `gate_package_ownership` said so
 before it could merge. The layering is the reason the code lives in this order.
@@ -31,6 +31,17 @@ __all__ = [
     "ACCOUNTING_UNCONFIRMED",
     "post_fill",
 ]
+
+
+def _qty_tag(quantity: float) -> str:
+    """A stable, comparable rendering of a fill quantity for key composition.
+
+    `str(float)` is not stable enough to be an identity (0.1 + 0.2 renders as
+    0.30000000000000004), and a rounding that loses a real difference would
+    reintroduce the collision this exists to prevent. Eight decimal places is far
+    below any tradable lot increment and far above float noise.
+    """
+    return f"{Decimal(str(quantity)).normalize():f}"
 
 
 def post_fill(
@@ -114,7 +125,13 @@ def post_fill(
                     "memo": f"Position margin reserved: {symbol}",
                 },
             ]
-            idem = f"trade_open:{order_ref}"
+            # A partial FILL and its remainder are two genuine events that share
+            # one order reference. Keying the idempotency on the reference alone
+            # collapses them: the second fill is deduplicated away and the book
+            # understates the position. Measured: open 2 @ 1500, close 0.5, then
+            # close the remaining 1.5 — the final margin stayed at 2,250 instead
+            # of releasing to 0, because the second close reused the first's key.
+            idem = f"trade_open:{order_ref}:{_qty_tag(quantity)}"
             desc = f"Trade open: {side} {symbol} x{quantity} @ {price}"
         else:
             entries = [
@@ -194,7 +211,8 @@ def post_fill(
                         "memo": f"Commission paid: {symbol}",
                     }
                 )
-            idem = f"trade_close:{order_ref}"
+            # Same reasoning, and the same measured failure, on the close side.
+            idem = f"trade_close:{order_ref}:{_qty_tag(quantity)}"
             desc = f"Trade close: {symbol} x{quantity} @ {price}"
 
         service.create_transaction(

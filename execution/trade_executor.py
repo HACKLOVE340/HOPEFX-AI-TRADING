@@ -848,12 +848,20 @@ class TradeExecutor:
         The return value is `(AccountingState, error_or_None)`. Failure is now
         visible to the caller rather than only to the log.
         """
-        # Delegated, not duplicated. The REST order route has to post through the
-        # same spec, and two implementations of one set of postings is how the
-        # books and the dashboards end up describing different worlds.
-        from execution.accounting_bridge import post_fill
+        # THE ATOMIC BOUNDARY, not the bare posting spec.
+        #
+        # `post_fill` posts the ledger but writes no local fill record, so a
+        # post could succeed while the trade row it describes was never written —
+        # the split state in the other direction. `record_fill_in_one_transaction`
+        # writes both or neither.
+        #
+        # An earlier version of this method called `post_fill` directly and the
+        # register still reported the atomic boundary as FIXED, because the probe
+        # checked that the helper existed and was correct, never that anything
+        # used it. External review caught that; the probe now checks for callers.
+        from finance.fill_posting import record_fill_in_one_transaction
 
-        state, error = post_fill(
+        state, error = record_fill_in_one_transaction(
             order_ref=order_ref,
             account_id=account_id,
             symbol=symbol,

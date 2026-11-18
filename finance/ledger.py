@@ -510,6 +510,14 @@ class LedgerService:
                 "entries": [
                     {
                         "entry_id": e.entry_id,
+                        # WHICH PART OF THE BOOK MOVED. Omitting this made the
+                        # read projection strictly poorer than the write: the
+                        # model recorded the account dimension, this result
+                        # dropped it, so an auditor could see that 1,500 moved
+                        # but not that it moved from capital into margin. A
+                        # ledger read that cannot say which account was affected
+                        # is a list of amounts, not a set of books.
+                        "ledger_account": e.ledger_account,
                         "entry_type": e.entry_type,
                         "amount": str(e.amount),
                         "currency": e.currency,

@@ -12,15 +12,68 @@ the books. Putting it in `execution` produced a real gate failure the moment it
 was written (`gate_package_ownership`: execution -> database is not allowed), and
 the correct response to a layering gate is to move the code, not to add the edge.
 
-`execution.accounting_bridge.post_fill` remains the single spec of the postings
+`finance.posting_spec.post_fill` is the single spec of the postings
 and is deliberately dependency-free, so both routes still share one definition.
 """
 
 from __future__ import annotations
 
+from datetime import UTC, datetime
 from typing import Any
 
-__all__ = ["record_fill_in_one_transaction"]
+__all__ = ["record_fill_in_one_transaction", "resolve_trade_account_pk"]
+
+
+def resolve_trade_account_pk(session: Any, account_id: str) -> int | None:
+    """Map a LEDGER account string onto the `trades.account_id` integer FK.
+
+    Two different identity vocabularies meet here and the audit was right to name
+    it. The ledger keys `account_id` as a string — the REST route passes the
+    user's id, the executor passes `broker.account_id` or "default", and
+    reconciliation passes whatever the broker reports. `trades.account_id` is an
+    INTEGER foreign key into `accounts.id`. Passing the string straight through
+    either wrote NULL or raised.
+
+    This resolves what it can and returns None when it cannot, which is honest:
+    `trades.account_id` is nullable, so an unresolved mapping loses the link but
+    not the trade. What it must NOT do is invent a row — a fabricated account
+    would make every later reconciliation compare against a book that describes
+    nobody.
+
+    A canonical single account identity across all routes is still outstanding;
+    this makes the mismatch explicit and non-destructive rather than silent.
+    """
+    if not account_id:
+        return None
+    from database.models import Account
+
+    # A bare integer is already the PK.
+    if str(account_id).isdigit():
+        found = session.query(Account).filter(Account.id == int(account_id)).first()
+        return found.id if found else None
+    for column in (Account.account_id, Account.user_id):
+        found = session.query(Account).filter(column == str(account_id)).first()
+        if found is not None:
+            return found.id
+    return None
+
+
+def _default_session_factory() -> Any:
+    """The process-wide session factory, resolved lazily and replaceable.
+
+    A module-level seam rather than an inline import so tests can point the whole
+    writer at an isolated database without monkeypatching `database.connection`
+    itself — patching a shared module's attribute leaks into every other test in
+    the session, which is how one suite's fixture starts corrupting another's.
+
+    `database.session` does not exist. The original inline import was never
+    exercised because this function had no production caller; the moment the
+    executor was wired to it, seven tests failed with ModuleNotFoundError. The
+    factories live in database/connection.py.
+    """
+    from database.connection import SessionLocal
+
+    return SessionLocal
 
 
 def record_fill_in_one_transaction(
@@ -69,9 +122,7 @@ def record_fill_in_one_transaction(
     from finance.posting_spec import ACCOUNTING_POSTED, ACCOUNTING_UNCONFIRMED, post_fill
 
     if session_factory is None:
-        from database.session import SessionLocal as _SessionLocal
-
-        session_factory = _SessionLocal
+        session_factory = _default_session_factory()
 
     if not order_ref:
         return ACCOUNTING_UNCONFIRMED, "no order reference; a fill cannot be recorded without one"
@@ -80,18 +131,87 @@ def record_fill_in_one_transaction(
     try:
         from database.models import Trade, TradeStatus
 
-        fill = Trade(
-            trade_id=str(order_ref),
-            client_order_id=str(order_ref),
-            symbol=symbol,
-            side=str(side).upper(),
-            entry_price=float(price),
-            entry_quantity=float(quantity),
-            size=float(quantity),
-            status=TradeStatus.OPEN if entry_type == "trade_open" else TradeStatus.CLOSED,
-            commission=float(commission or 0.0),
-        )
-        session.add(fill)
+        if entry_type == "trade_open":
+            # An OPEN creates the authoritative record for this position.
+            fill = Trade(
+                trade_id=str(order_ref),
+                client_order_id=str(order_ref),
+                account_id=resolve_trade_account_pk(session, account_id),
+                symbol=symbol,
+                side=str(side).upper(),
+                entry_price=float(price),
+                entry_quantity=float(quantity),
+                size=float(quantity),
+                status=TradeStatus.OPEN,
+                is_open=True,
+                commission=float(commission or 0.0),
+            )
+            session.add(fill)
+        else:
+            # A CLOSE UPDATES the position it closes. It does not insert a new
+            # row: `client_order_id` is UNIQUE, so a close keyed on the same
+            # order reference collided with its own open and rolled the whole
+            # transaction back — measured, the close could not be recorded at
+            # all. An earlier version also wrote the EXIT price into
+            # `entry_price`, left `exit_price`/`exit_quantity`/`exit_time` NULL,
+            # never recorded `realized_pnl`, and left `is_open` at the model
+            # default of True. That is not a closed trade, it is a second open
+            # one.
+            fill = (
+                session.query(Trade)
+                .filter(
+                    (Trade.client_order_id == str(order_ref))
+                    | (Trade.trade_id == str(order_ref))
+                )
+                .first()
+            )
+            if fill is None:
+                # Closing something we never opened is a data-integrity fault,
+                # not an accounting entry. Refuse rather than invent an opening
+                # record from the exit price.
+                session.rollback()
+                return (
+                    ACCOUNTING_UNCONFIRMED,
+                    f"no open trade record for {order_ref!r}; a close cannot be recorded "
+                    "against a position that was never opened",
+                )
+
+            now = datetime.now(UTC)
+            fill.exit_price = float(price)
+            fill.exit_time = now
+            fill.exit_quantity = float(quantity)
+            fill.realized_pnl = float(realized_pnl or 0.0)
+            fill.total_pnl = float(realized_pnl or 0.0) - float(commission or 0.0)
+            if commission is not None:
+                # Fees on the closing leg are an addition to the position's cost,
+                # not a replacement of what the open already paid.
+                fill.commission = float(fill.commission or 0.0) + float(commission)
+
+            # PARTIAL closes preserve the remainder. A close for the full size
+            # ends the position; anything less leaves it open with the reduced
+            # quantity so exposure, margin and the position count stay right.
+            # NO `open_quantity` COLUMN EXISTS on Trade — an earlier version
+            # invented one and every open failed with an invalid-keyword
+            # TypeError. The authoritative quantities on the row are
+            # `entry_quantity` (what was opened) and `exit_quantity` (what has
+            # been closed so far), so the remainder is their difference.
+            opened = float(fill.entry_quantity or 0.0)
+            # On a re-read of a still-open row `exit_quantity` holds the prior
+            # partial closes; on a first close it is unset.
+            already_closed = float(getattr(fill, "exit_quantity", 0.0) or 0.0)
+            remaining = opened - already_closed - float(quantity)
+            tolerance = 1e-9
+            # `exit_quantity` accumulates every close against this position, so a
+            # partial close records its own size and leaves the position open.
+            fill.exit_quantity = already_closed + float(quantity)
+            if remaining > tolerance:
+                fill.size = remaining
+                fill.status = TradeStatus.OPEN
+                fill.is_open = True
+            else:
+                fill.size = 0.0
+                fill.status = TradeStatus.CLOSED
+                fill.is_open = False
 
         state, error = post_fill(
             order_ref=order_ref,
@@ -114,7 +234,7 @@ def record_fill_in_one_transaction(
             session=session,
         )
         if state != ACCOUNTING_POSTED:
-            # The fill row is rolled back WITH the failed post. A local record
+            # The fill record is rolled back WITH the failed post. A local record
             # that claims a fill we could not account for is the split state this
             # function exists to prevent.
             session.rollback()
