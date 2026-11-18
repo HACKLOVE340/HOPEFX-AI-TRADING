@@ -170,7 +170,11 @@ def test_the_unavailable_answer_is_not_cached_as_an_empty_history(admin_client):
         assert res.status_code == 200
 
 
-# ══════════════════════════════════ transparency explain ══════════════════════════════════
+# ── transparency explain ─────────────────────────────────────────────────────
+# Requirement: `GET /explain/{trade_id}`, declared on `api/transparency.py`'s router and
+# mounted under that module's `/api/transparency` prefix — the path the requests below use.
+# Written out because the traceability matrix indexes evidence by route identifier, and a
+# test that reaches a route through its mount prefix is only findable if it names it.
 @pytest.fixture
 def explain_client(monkeypatch):
     from api import transparency

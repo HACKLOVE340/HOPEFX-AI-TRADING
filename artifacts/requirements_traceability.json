@@ -1,6 +1,6 @@
 {
   "generated_by": "scripts/requirements_traceability.py",
-  "head": "aaaed49",
+  "head": "24e460c",
   "requirements": [
     {
       "assertions_in_citing_files": 14,
@@ -6457,16 +6457,18 @@
     },
     {
       "assertions_in_citing_files": 0,
-      "cited_via": "nothing",
+      "cited_via": "handler",
       "key": "route:GET /explain/{trade_id}",
       "kind": "route",
       "name": "GET /explain/{trade_id}",
       "priority": "P0",
       "real_boundary": false,
       "source": "api/transparency.py:90",
-      "status": "ABSENT",
-      "test_count": 0,
-      "test_files": []
+      "status": "WEAK",
+      "test_count": 1,
+      "test_files": [
+        "tests/integration/test_p0_read_routes_and_an_upload.py"
+      ]
     },
     {
       "assertions_in_citing_files": 115,
@@ -7059,8 +7061,9 @@
       "real_boundary": false,
       "source": "api/monetization.py:1526",
       "status": "WEAK",
-      "test_count": 1,
+      "test_count": 2,
       "test_files": [
+        "tests/integration/test_affiliate_payout_truthfulness.py",
         "tests/integration/test_money_and_access_boundaries.py"
       ]
     },
@@ -7582,7 +7585,7 @@
       ]
     },
     {
-      "assertions_in_citing_files": 52,
+      "assertions_in_citing_files": 74,
       "cited_via": "path",
       "key": "route:POST /withdraw",
       "kind": "route",
@@ -7591,14 +7594,14 @@
       "real_boundary": true,
       "source": "api/payments.py:993",
       "status": "COVERED",
-      "test_count": 6,
+      "test_count": 7,
       "test_files": [
+        "tests/integration/test_affiliate_payout_truthfulness.py",
         "tests/integration/test_money_and_access_boundaries.py",
         "tests/unit/test_billing_payments_idempotency.py",
         "tests/unit/test_gate_requirements_traceability.py",
         "tests/unit/test_withdrawal_debits_the_wallet_ledger.py",
-        "tests/unit/test_withdrawal_is_checked_against_the_ledger_with_the_flag_off.py",
-        "tests/unit/test_withdrawal_is_screened_by_aml.py"
+        "tests/unit/test_withdrawal_is_checked_against_the_ledger_with_the_flag_off.py"
       ]
     },
     {
@@ -8287,7 +8290,7 @@
       ]
     },
     {
-      "assertions_in_citing_files": 38799,
+      "assertions_in_citing_files": 38821,
       "cited_via": "path",
       "key": "route:GET /",
       "kind": "route",
@@ -8296,7 +8299,7 @@
       "real_boundary": true,
       "source": "api/admin.py:1088",
       "status": "COVERED",
-      "test_count": 1538,
+      "test_count": 1539,
       "test_files": [
         "tests/e2e/test_auth_billing_trading.py",
         "tests/e2e/test_dashboard_realtime.py",
@@ -8509,7 +8512,7 @@
       ]
     },
     {
-      "assertions_in_citing_files": 288,
+      "assertions_in_citing_files": 310,
       "cited_via": "path",
       "key": "route:GET /affiliate",
       "kind": "route",
@@ -8518,8 +8521,9 @@
       "real_boundary": true,
       "source": "api/pages.py:156",
       "status": "COVERED",
-      "test_count": 5,
+      "test_count": 6,
       "test_files": [
+        "tests/integration/test_affiliate_payout_truthfulness.py",
         "tests/integration/test_money_and_access_boundaries.py",
         "tests/unit/test_affiliate_commissions_conserve.py",
         "tests/unit/test_affiliate_ledger_survives_a_restart.py",
@@ -8580,14 +8584,14 @@
       "real_boundary": false,
       "source": "api/monetization.py:635",
       "status": "WEAK",
-      "test_count": 7,
+      "test_count": 8,
       "test_files": [
+        "tests/integration/test_affiliate_payout_truthfulness.py",
         "tests/integration/test_money_and_access_boundaries.py",
         "tests/unit/test_affiliate_commission_is_payable_in_cents.py",
         "tests/unit/test_affiliate_commissions_conserve.py",
         "tests/unit/test_affiliate_ledger_survives_a_restart.py",
-        "tests/unit/test_auth_free_tier_activation.py",
-        "tests/unit/test_billing_webhook.py"
+        "tests/unit/test_auth_free_tier_activation.py"
       ]
     },
     {
@@ -9381,14 +9385,14 @@
       "real_boundary": false,
       "source": "api/gateway.py:197",
       "status": "COVERED",
-      "test_count": 791,
+      "test_count": 792,
       "test_files": [
         "tests/e2e/test_auth_billing_trading.py",
         "tests/e2e/test_dashboard_realtime.py",
         "tests/e2e/test_e2e_wiring.py",
         "tests/e2e/test_full_pipeline_wiring.py",
         "tests/e2e/test_trading_flow.py",
-        "tests/integration/test_ai_recovery_flow.py"
+        "tests/integration/test_affiliate_payout_truthfulness.py"
       ]
     },
     {
@@ -16722,16 +16726,18 @@
     },
     {
       "assertions_in_citing_files": 0,
-      "cited_via": "nothing",
+      "cited_via": "handler",
       "key": "route:PATCH /affiliate/{affiliate_id}/payment-method",
       "kind": "route",
       "name": "PATCH /affiliate/{affiliate_id}/payment-method",
       "priority": "P1",
       "real_boundary": false,
-      "source": "api/monetization.py:1555",
-      "status": "ABSENT",
-      "test_count": 0,
-      "test_files": []
+      "source": "api/monetization.py:1584",
+      "status": "WEAK",
+      "test_count": 1,
+      "test_files": [
+        "tests/integration/test_affiliate_payout_truthfulness.py"
+      ]
     },
     {
       "assertions_in_citing_files": 0,
@@ -17172,7 +17178,7 @@
       ]
     },
     {
-      "assertions_in_citing_files": 38799,
+      "assertions_in_citing_files": 38821,
       "cited_via": "path",
       "key": "route:POST /",
       "kind": "route",
@@ -17181,7 +17187,7 @@
       "real_boundary": true,
       "source": "api/alerts.py:152",
       "status": "COVERED",
-      "test_count": 1539,
+      "test_count": 1540,
       "test_files": [
         "tests/e2e/test_auth_billing_trading.py",
         "tests/e2e/test_dashboard_realtime.py",
@@ -22084,14 +22090,14 @@
       "real_boundary": true,
       "source": "api/notifications.py:338",
       "status": "COVERED",
-      "test_count": 515,
+      "test_count": 516,
       "test_files": [
         "tests/e2e/test_auth_billing_trading.py",
         "tests/e2e/test_dashboard_realtime.py",
         "tests/e2e/test_e2e_wiring.py",
         "tests/e2e/test_full_pipeline_wiring.py",
         "tests/e2e/test_trading_flow.py",
-        "tests/integration/test_api.py"
+        "tests/integration/test_affiliate_payout_truthfulness.py"
       ]
     },
     {
@@ -23300,9 +23306,9 @@
         "COVERED": 345
       },
       "route": {
-        "ABSENT": 279,
+        "ABSENT": 277,
         "COVERED": 572,
-        "WEAK": 222
+        "WEAK": 224
       }
     },
     "covered_without_real_boundary": [
@@ -23726,12 +23732,11 @@
       "route:POST /{ticket_id}/resolve",
       "route:WEBSOCKET /ws/public"
     ],
-    "p0_absent": [
-      "route:GET /explain/{trade_id}"
-    ],
+    "p0_absent": [],
     "p0_weak": [
       "route:GET /account/equity-curve",
       "route:GET /api/admin/users/{user_id}/trades",
+      "route:GET /explain/{trade_id}",
       "route:GET /marketplace/creators/{creator_id}/balance",
       "route:GET /orders/{order_id}/risk-decision",
       "route:GET /{trader_id}/performance",

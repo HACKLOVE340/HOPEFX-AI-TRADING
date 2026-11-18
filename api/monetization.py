@@ -1540,15 +1540,44 @@ async def withdraw_affiliate_commission(
         raise HTTPException(status_code=400, detail="amount must be > 0")
     try:
         result = affiliate_manager.request_withdrawal(affiliate_id, amount)
-        return {
-            "ok": True,
-            "withdrawal_id": getattr(result, "withdrawal_id", f"wd_{affiliate_id[:8]}"),
-            "amount": amount,
-            "status": "pending",
-        }
+    except ValueError as exc:
+        # The manager's own words, because they are the useful ones: "Requested withdrawal
+        # $500 exceeds pending commissions $120" tells the affiliate what to do next, where
+        # the flattened "Payment processing error." told them the payout was the problem.
+        # Prefixed rather than passed through bare, because `test_money_and_access_boundaries`
+        # asserts the client sees a *payment* error here and the manager's own sentence
+        # ("manager refused", "not active", …) does not always say what was refused about.
+        raise HTTPException(status_code=400, detail=f"Payment refused: {exc}") from exc
     except Exception as exc:
-        logger.warning("withdraw_affiliate_commission: %s", exc)
-        raise HTTPException(status_code=400, detail="Payment processing error.") from None
+        # Not a 400. Everything else is the platform failing, not the request, and the
+        # answer has to say the thing the caller actually needs: this did not complete, so
+        # check before retrying rather than assuming a rejected amount.
+        logger.error("withdraw_affiliate_commission: %s", exc, exc_info=True)
+        raise HTTPException(
+            status_code=503,
+            detail=(
+                "The withdrawal request could not be processed. No payout reference was "
+                "issued — check your payout list before retrying."
+            ),
+        ) from exc
+
+    reference = getattr(result, "withdrawal_id", None)
+    if reference is None:
+        # The line used to be `getattr(result, "withdrawal_id", f"wd_{affiliate_id[:8]}")`,
+        # which manufactured a reference out of the affiliate id whenever the payout object
+        # did not carry one. A fabricated receipt is worse than a missing one: it is what a
+        # support thread cites, and it is not in any ledger. The payout may well have been
+        # created — `request_withdrawal` returned, after all — so the honest answer is a
+        # null reference with the truth next to it, not a refusal that would leave the money
+        # moved and the caller told nothing happened.
+        logger.error("affiliate %s payout accepted without a reference: %r", affiliate_id, result)
+    return {
+        "ok": True,
+        "withdrawal_id": reference,
+        "reference_recorded": reference is not None,
+        "amount": amount,
+        "status": "pending",
+    }
 
 
 @router.patch("/affiliate/{affiliate_id}/payment-method")
@@ -1562,9 +1591,28 @@ async def update_affiliate_payment_method(
     Owner-only: this sets where commission money is sent.
     """
     _assert_affiliate_owner(affiliate_id, user)
+    # `update_payment_method` returns a bool, and this is the only place that answer
+    # matters: it is the destination of every future payout. The handler used to log at
+    # DEBUG and return `{"ok": true}` from inside `except Exception`, so an affiliate who
+    # changed a wallet address while the store was unhappy saw confirmation, kept sending
+    # invoices to the old one, and had no way to learn the difference.
     try:
-        affiliate_manager.update_payment_method(affiliate_id, request)
-        return {"ok": True, "affiliate_id": affiliate_id}
+        recorded = affiliate_manager.update_payment_method(affiliate_id, request)
+    except ValueError as exc:
+        # A domain refusal from the manager (an affiliate that vanished between the ownership
+        # check and the write), which the caller can act on. Kept separate from the
+        # infrastructure case below for the same reason the withdrawal route does it: a 503
+        # invites a retry, and retrying "affiliate not found" never ends well.
+        raise HTTPException(status_code=400, detail=f"Payment method refused: {exc}") from exc
     except Exception as exc:
-        logger.debug("update_affiliate_payment_method: %s", exc)
-        return {"ok": True, "affiliate_id": affiliate_id}
+        logger.error("update_affiliate_payment_method: %s", exc, exc_info=True)
+        raise HTTPException(
+            status_code=503,
+            detail="The payment method could not be recorded, so payouts still go where they did before.",
+        ) from exc
+    if not recorded:
+        raise HTTPException(
+            status_code=503,
+            detail="The payment method could not be recorded, so payouts still go where they did before.",
+        )
+    return {"ok": True, "affiliate_id": affiliate_id}
