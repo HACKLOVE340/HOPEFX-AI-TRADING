@@ -2702,6 +2702,26 @@ def _p_f246() -> tuple[str, str]:
         "distinct values (was 0.974 and 18) while lift stays negative at -0.53pp",
     )
 
+def _p_f251() -> tuple[str, str]:
+    """The gate tests must construct absence, not read whatever the tree holds."""
+    src = _read("tests/unit/test_model_quality_gate_is_wired.py")
+    if not src:
+        return OPEN, "the gate wiring test file could not be read"
+    code = _blank_comments(src)
+    if "with patch(\"ml.inference_engine._saved\", return_value=tmp_path / \"absent.json\")" not in code:
+        return OPEN, "the unmeasured test still reads the ambient calibration_report.json"
+    if 'monkeypatch.setattr(ie, "_saved", lambda _name: absent)' not in code:
+        return OPEN, "the reported-not-blocking test still reads the ambient calibration_report.json"
+    if "_saved" in code and "absent.json" not in code:
+        return OPEN, "an _saved patch exists but absence is not constructed"
+    return _named(
+        FIXED,
+        "both unmeasured-calibration tests point _saved at a file they know is absent, and the "
+        "measured-drift case points it at a report they write, so the tests no longer flip when "
+        "a real calibration_report.json is committed",
+    )
+
+
 def _p_f250() -> tuple[str, str]:
     """A failed scan must report itself and must not advance the watermark."""
     src = _read("core/self_healer.py")
@@ -10333,6 +10353,34 @@ FINDINGS: list[Finding] = [
         "python3 scripts/correction_register.py --id F250",
         _p_f250,
         [S_DEAD, S_INV, S_VBC],
+    ),
+
+    Finding(
+        "F251",
+        "Two gate tests passed only while a file was missing from the repo",
+        "P2",
+        "Testing",
+        "Found while verifying the defect sweep did not regress the ML gates. "
+        "`tests/unit/test_model_quality_gate_is_wired.py` had two tests asserting that an ABSENT "
+        "calibration report yields `calibration_score is None` and `unmeasured == "
+        "(\'calibration\',)`. Neither test patched `_saved`; both called the engine directly and "
+        "read whatever `ml/saved_models/calibration_report.json` happened to contain at the "
+        "moment they ran. They therefore passed only while that file did not exist, and turned "
+        "into false failures the moment a real report was committed with calibration_score "
+        "0.949 — no code changed, the tests inverted. Nothing caught it because CI has never run "
+        "a single job (CI-GATES-NEVER-RAN, owner-blocked), so ambient-state coupling had no "
+        "detector.",
+        "Done: each test now constructs the state it is named for. The unmeasured test patches "
+        "`ml.inference_engine._saved` to a path under `tmp_path` that does not exist; the "
+        "reported-not-blocking test points the absence case at a missing file and the "
+        "measured-drift case at a report it writes, so both behaviours are exercised in one run "
+        "regardless of what the tree contains.",
+        "Mutation-verified twice: restoring the ambient read in either test fails exactly that "
+        "test while the tree still contains a real report — which is the only condition under "
+        "which the original defect was observable. The 17 tests in the file pass.",
+        "python3 scripts/correction_register.py --id F251",
+        _p_f251,
+        [S_TDD, S_VBC, S_DEAD],
     ),
 ]
 
