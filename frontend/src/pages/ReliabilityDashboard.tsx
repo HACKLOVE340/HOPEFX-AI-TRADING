@@ -23,6 +23,7 @@ import {
   Zap, Clock, Server, Shield, RotateCcw, ChevronDown, ChevronUp,
   Play, Cpu, Database, Wifi,
 } from 'lucide-react'
+import { PageShell } from '../components/system/PageShell'
 import { api } from '../hooks/useApi'
 
 // ── Types ─────────────────────────────────────────────────────────────────────
@@ -294,18 +295,12 @@ export default function ReliabilityDashboard() {
   const rollback = status?.rollback
 
   return (
-    <div className="p-6 max-w-5xl mx-auto space-y-2">
-      {/* Header */}
-      <div className="flex items-center justify-between mb-2">
-        <div>
-          <h1 className="text-xl font-bold text-white flex items-center gap-2">
-            <Shield className="w-5 h-5 text-blue-400" />
-            Reliability
-          </h1>
-          <p className="text-xs text-slate-500 mt-0.5">
-            Circuit breakers · Hot standby · Auto-rollback · Component probes
-          </p>
-        </div>
+    <PageShell
+      title="Reliability"
+      icon={Shield}
+      subtitle="Circuit breakers · Hot standby · Auto-rollback · Component probes"
+      width="standard"
+      actions={
         <div className="flex gap-2">
           <button
             onClick={load}
@@ -324,7 +319,8 @@ export default function ReliabilityDashboard() {
             {selfTesting ? 'Running…' : 'Self-test'}
           </button>
         </div>
-      </div>
+      }
+    >
 
       {error && (
         <div className="bg-[color-mix(in_srgb,var(--loss)_10%,var(--surface))] border border-red-500/20 rounded-xl px-4 py-3 text-sm text-red-400">
@@ -440,6 +436,6 @@ export default function ReliabilityDashboard() {
       <p className="text-xs text-slate-600 text-right pt-2">
         Auto-refreshes every 30s · {status ? `Last checked ${fmtAgo(status.checked_at)}` : ''}
       </p>
-    </div>
+    </PageShell>
   )
 }

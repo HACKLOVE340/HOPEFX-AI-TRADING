@@ -14,6 +14,7 @@ import {
   RefreshCw, AlertTriangle, Calculator, Activity,
   ChevronLeft, ChevronRight, Clock,
 } from 'lucide-react'
+import { PageShell } from '../components/system/PageShell'
 import { useStore } from '../store'
 import { tradingApi, performanceApi } from '../hooks/useApi'
 import { PositionCard } from '../components/PositionCard'
@@ -606,14 +607,10 @@ export default function Positioning() {
   ] as const
 
   return (
-    <div className="space-y-6">
-      <div className="flex items-center justify-between">
-        <div>
-          <h1 className="text-2xl font-bold">Positions</h1>
-          <p className="text-sm text-slate-400 mt-0.5">
-            Manage open positions, review history, and size trades
-          </p>
-        </div>
+    <PageShell
+      title="Positions"
+      subtitle="Manage open positions, review history, and size trades"
+      actions={
         <button
           onClick={loadPositions}
           className="flex items-center gap-2 px-3 py-2 bg-slate-800 border border-slate-700 rounded-lg text-sm text-slate-300 hover:bg-slate-700 transition-colors"
@@ -621,7 +618,8 @@ export default function Positioning() {
           <RefreshCw className="w-4 h-4" />
           Refresh
         </button>
-      </div>
+      }
+    >
 
       <SummaryBar />
 
@@ -668,6 +666,6 @@ export default function Positioning() {
       )}
 
       {activeTab === 'corr' && <CorrelationMatrix />}
-    </div>
+    </PageShell>
   )
 }
