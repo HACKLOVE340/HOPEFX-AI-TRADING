@@ -1,0 +1,6 @@
+{
+  "max_risk": 1.0,
+  "trading_allowed": true,
+  "hedge_active": false,
+  "hedge_positions": []
+}

@@ -417,6 +417,17 @@ async def unban_user(user_id: str, request: Request, admin: TokenPayload = Depen
 @router.post("/api/admin/users/{user_id}/reset-password")
 async def reset_password(user_id: str, request: Request, admin: TokenPayload = Depends(_require_admin_dep)) -> Any:
     """Trigger a password reset email for a user. Admin only."""
+    # The `except` used to be the last thing between the admin and a lie: the handler logged a
+    # warning and fell through to `{"reset_triggered": true}` below, so "the reset email went
+    # out" and "the mailer is down" were the same response, to the person who would not try a
+    # second time. An unknown recipient is still answered uniformly on purpose — that is what
+    # keeps this route from being an existence oracle — but a failure to *send* is not a
+    # nothing-to-learn-about case, so it refuses.
+    #
+    # (The template it sends is `send_risk_halt_email`, a risk-halt mail reusing its `reason`
+    # field for reset wording. Left alone: retargeting an email template is a product call
+    # about what users receive, not part of making the answer honest.)
+    sent = False
     try:
         from notifications.email_triggers import send_risk_halt_email
 
@@ -430,10 +441,27 @@ async def reset_password(user_id: str, request: Request, admin: TokenPayload = D
                 limit_pct=0.0,
                 to=recipient,
             )
+            sent = True
     except Exception as exc:
-        logger.warning("reset_password.email_failed: %s", exc)
-    _log_audit(admin.sub, "user.password_reset", f"Password reset triggered for {user_id}", ip=_client_ip(request))
-    return {"reset_triggered": True, "user_id": user_id}
+        logger.error("reset_password.email_failed: %s", exc, exc_info=True)
+        raise HTTPException(
+            status_code=503,
+            detail=(
+                "The reset email could not be sent, so no reset was triggered. This is not a "
+                "claim that the user is unaffected — set a temporary password instead."
+            ),
+        ) from exc
+    _log_audit(
+        admin.sub,
+        "user.password_reset",
+        f"Password reset email {'sent' if sent else 'not sent: no address on file'} for {user_id}",
+        ip=_client_ip(request),
+    )
+    # `reset_triggered` keeps its meaning for the unknown-user case (the request was accepted,
+    # and the answer must not distinguish a missing account from an account with no address),
+    # but the audit line above now says which of the two happened, because that is the record
+    # an operator reads afterwards.
+    return {"reset_triggered": True, "email_delivered": sent, "user_id": user_id}
 
 
 @router.get("/api/admin/users/{user_id}/trades")
