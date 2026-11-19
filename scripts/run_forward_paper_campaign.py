@@ -73,8 +73,44 @@ def load_state(path: Path) -> dict[str, Any]:
 
 
 def save_state(path: Path, state: dict[str, Any]) -> None:
+    """Write state atomically and durably.
+
+    Two properties this needs and a plain `write_text` does not have, both of which
+    only matter for a campaign measured in years:
+
+    * ATOMIC — write to a temp file in the same directory, fsync, then
+      `os.replace`. `write_text` truncates first, so a crash or a full disk between
+      truncate and write leaves a zero-length file and every observation is gone.
+    * DURABLE — fsync before the rename, so the rename cannot land while the
+      contents are still only in the page cache.
+    """
+    import os
+    import tempfile
+
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(state, indent=2) + "\n")
+    payload = json.dumps(state, indent=2) + "\n"
+    fd, tmp_name = tempfile.mkstemp(dir=str(path.parent), prefix=path.name + ".", suffix=".tmp")
+    try:
+        with os.fdopen(fd, "w") as handle:
+            handle.write(payload)
+            handle.flush()
+            os.fsync(handle.fileno())
+        os.replace(tmp_name, path)
+    except BaseException:
+        try:
+            os.unlink(tmp_name)
+        except OSError:
+            pass
+        raise
+    # Also fsync the directory, so the rename itself survives a power loss.
+    try:
+        dir_fd = os.open(str(path.parent), os.O_RDONLY)
+        try:
+            os.fsync(dir_fd)
+        finally:
+            os.close(dir_fd)
+    except OSError:
+        pass
 
 
 def accept_bar(state: dict[str, Any], bar_at: datetime, now: datetime) -> tuple[bool, str]:
@@ -531,6 +567,35 @@ def _tick(state: dict[str, Any], bars: list[dict[str, Any]], now: datetime, args
     )
 
 
+
+def _install_stop_handlers() -> dict[str, bool]:
+    """Turn SIGINT/SIGTERM into a flag so the loop can save before exiting."""
+    import signal
+
+    flag = {"requested": False}
+
+    def _request(signum, frame):  # noqa: ANN001, ARG001
+        flag["requested"] = True
+
+    for name in ("SIGINT", "SIGTERM"):
+        sig = getattr(signal, name, None)
+        if sig is not None:
+            try:
+                signal.signal(sig, _request)
+            except (ValueError, OSError):
+                pass  # not the main thread; the loop still checks the flag
+    return flag
+
+
+def _sleep_until(*, sleep_seconds: float, stop: dict[str, bool]) -> None:
+    """Sleep in ≤2s slices so a stop request is noticed quickly."""
+    remaining = max(0.0, float(sleep_seconds))
+    while remaining > 0 and not stop["requested"]:
+        slice_seconds = min(2.0, remaining)
+        time.sleep(slice_seconds)
+        remaining -= slice_seconds
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     parser.add_argument("--symbol", default="XAUUSD")
@@ -543,6 +608,12 @@ def main(argv: list[str] | None = None) -> int:
         help="how often to look for a newly closed bar (default 15 min)",
     )
     parser.add_argument("--max-iterations", type=int, default=1)
+    parser.add_argument(
+        "--forever",
+        action="store_true",
+        help="run until stopped (the mode a release campaign uses); state is saved after "
+        "every tick",
+    )
     parser.add_argument(
         "--min-confidence",
         type=float,
@@ -560,8 +631,22 @@ def main(argv: list[str] | None = None) -> int:
         state["started_at"] = now.isoformat()
         print(f"campaign started at {state['started_at']}")
 
-    iterations = 1 if args.once else max(1, args.max_iterations)
-    for i in range(iterations):
+    # `--forever` exists because this is the mode a release campaign actually
+    # runs in: a 5-bar horizon means ~6 trades a month, so the process must stay
+    # up for years, not for `--max-iterations` ticks. Without it the only way to
+    # run a campaign is a shell loop that restarts the Python process every tick,
+    # which reloads the model and the feature builder each time.
+    if args.forever:
+        iterations = None
+    elif args.once:
+        iterations = 1
+    else:
+        iterations = max(1, args.max_iterations)
+
+    stop = _install_stop_handlers()
+
+    i = 0
+    while (iterations is None or i < iterations) and not stop["requested"]:
         now = _now()
         try:
             bars = asyncio.run(fetch_recent_bars(args.symbol))
@@ -586,8 +671,19 @@ def main(argv: list[str] | None = None) -> int:
             )
         else:
             _tick(state, bars, now, args, dry_run=args.dry_run)
-        if i + 1 < iterations:
-            time.sleep(args.interval_seconds)
+
+        # Persist after EVERY tick, not once at the end. A campaign that saves on
+        # exit loses everything since the last clean shutdown — and over years a
+        # crash, a reboot or a deploy is a certainty, not a risk.
+        if not args.dry_run:
+            save_state(path, state)
+
+        i += 1
+        if iterations is not None and i >= iterations:
+            break
+        # Sleep in short slices so SIGTERM is honoured promptly instead of after a
+        # full 15-minute interval.
+        _sleep_until(sleep_seconds=args.interval_seconds, stop=stop)
 
     summary = report(state, _now())
     print()

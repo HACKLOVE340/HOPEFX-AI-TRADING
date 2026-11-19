@@ -14,6 +14,11 @@ outcome for one period and cannot be re-run.
 
 - **Bar:** `REQUIRED_TRADES = 600`, `REQUIRED_DAYS = 30`.
 - **Current state:** `0/600 trades over 0.000 days`. Nothing has been observed.
+- **Mechanism status (2026-11-18):** READY. F260 fixed the feed read (it called a
+  method that did not exist and reported the AttributeError as a missing
+  subscription), F261 fixed the missing trade path (it recorded bars and never
+  opened a position, pinning `trades_recorded` at 0), and F262 fixed durability
+  (state was saved once, at the end, and non-atomically).
 - Register entry: `F240`, deliberately left **OPEN**.
 
 ## What the script refuses to do
@@ -49,6 +54,16 @@ recorded zero.
 
 **3. Python with the repository's dependencies installed.**
 
+## Read this before you start: the campaign never exits on its own
+
+An earlier version of this runbook started the campaign with
+`--interval-seconds 900` and no other flag. That ran **one iteration and exited**,
+because `--max-iterations` defaults to 1. Anyone following it would have collected
+one bar, had the process end, and concluded the campaign was running.
+
+The release campaign is now `--forever`. It polls for a newly closed daily bar,
+saves state after every tick, and runs until you stop it.
+
 ## The command
 
 From the repository root, on a machine with a feed key exported:
@@ -56,58 +71,59 @@ From the repository root, on a machine with a feed key exported:
 ```bash
 export GOLDAPI_IO_KEY='<your key>'      # or any one of the five above
 
-# 1. Prove the feed answers BEFORE starting. Expected: a timestamp and a price.
-#    If this prints "no live feed answered", nothing below will collect anything.
+# 1. Prove the feed answers BEFORE starting.
+#    A timestamp and a price = good. "FEED ERROR" = a key is set and failing.
+#    "no live feed answered" = no key is set at all. They need different fixes,
+#    and the script distinguishes them.
 python3 scripts/run_forward_paper_campaign.py --once --dry-run
 
-# 2. Start the campaign. It polls every 15 minutes for a newly closed daily bar.
-#    State goes to instance/forward_paper_state.json.
-python3 scripts/run_forward_paper_campaign.py --symbol XAUUSD --interval-seconds 900
+# 2. Start the campaign, continuously. State goes to instance/forward_paper_state.json
+#    and is written atomically after EVERY tick, so a crash costs at most one tick.
+python3 scripts/run_forward_paper_campaign.py --symbol XAUUSD --forever --interval-seconds 900
 
 # 3. Read progress at any time, without disturbing the campaign.
 python3 scripts/run_forward_paper_campaign.py --once --dry-run
 ```
 
-## Running it as a service (so a closed terminal does not end it)
+`Ctrl-C` (SIGINT) or `SIGTERM` stops it within about two seconds, and it saves
+before exiting.
+
+## Running it as a service
+
+A ready-made unit is in the repository: `deployment/hopefx-forward-paper.service`.
+It runs `--forever`, sets `Restart=always`, and `KillSignal=SIGTERM` with a 30s
+stop timeout. Copy it, set the paths, and enable it:
 
 ```bash
-mkdir -p var/log
-
-nohup python3 scripts/run_forward_paper_campaign.py \
-    --symbol XAUUSD --interval-seconds 900 \
-    >> var/log/forward-paper.log 2>&1 &
-
-echo $! > var/run/forward-paper.pid
-```
-
-A systemd unit is preferable on a long-lived host, because `nohup` does not
-survive a reboot:
-
-```ini
-# /etc/systemd/system/hopefx-forward-paper.service
-[Unit]
-Description=HOPEFX prospective forward paper campaign
-After=network-online.target
-
-[Service]
-Type=simple
-WorkingDirectory=/opt/HOPEFX-AI-TRADING
-Environment=GOLDAPI_IO_KEY=<your key>
-ExecStart=/usr/bin/python3 scripts/run_forward_paper_campaign.py --symbol XAUUSD --interval-seconds 900
-Restart=always
-RestartSec=60
-StandardOutput=append:/var/log/hopefx-forward-paper.log
-StandardError=append:/var/log/hopefx-forward-paper.log
-
-[Install]
-WantedBy=multi-user.target
-```
-
-```bash
+sudo cp deployment/hopefx-forward-paper.service /etc/systemd/system/
 sudo systemctl daemon-reload
 sudo systemctl enable --now hopefx-forward-paper
 sudo systemctl status hopefx-forward-paper
+journalctl -u hopefx-forward-paper -f
 ```
+
+Do **not** use `nohup` for this. A campaign measured in years will outlive the
+terminal, the SSH session, and probably the host; a supervisor that restarts it
+and a state file that survives the restart are the difference between a campaign
+and a lost afternoon. `nohup` does not survive a reboot.
+
+## How long this actually takes, and why the earlier estimate was wrong
+
+One position at a time, held for a 5-bar horizon, means a daily campaign produces
+at most **one closed trade per 5 bars** — about 6 a month. So:
+
+| target | time at one symbol |
+|---|---|
+| 30 days of wall clock | 30 days |
+| 600 trades | **roughly 8 years** |
+
+An earlier version of this document said 1.5–2 years. That was wrong: it assumed
+one trade per day, which the 5-bar holding period makes impossible. The corrected
+figure is recorded because the difference decides whether the plan is realistic.
+
+The 30-day condition is met long before the trade count. What the campaign does
+in its first month is establish that the mechanism works end to end on real data;
+what it proves about the model's edge arrives much later.
 
 ## What "done" looks like
 

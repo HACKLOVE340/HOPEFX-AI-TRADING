@@ -2702,6 +2702,51 @@ def _p_f246() -> tuple[str, str]:
         "distinct values (was 0.974 and 18) while lift stays negative at -0.53pp",
     )
 
+def _p_f262() -> tuple[str, str]:
+    """A years-long campaign must survive years of operation."""
+    src = _read("scripts/run_forward_paper_campaign.py")
+    if not src:
+        return OPEN, "the forward campaign script is missing"
+    if "os.replace" not in src or "os.fsync" not in src:
+        return OPEN, (
+            "state is written non-atomically and without fsync, so a crash or power loss "
+            "loses the whole campaign rather than the last tick"
+        )
+    if "--forever" not in src:
+        return OPEN, "the campaign cannot run continuously"
+    loop_at = src.index("while (iterations is None")
+    if "save_state(path, state)" not in src[loop_at:]:
+        return OPEN, "state is saved only after the loop ends, which for this target is years"
+    if src[loop_at:].index("break") < src[loop_at:].index("save_state(path, state)"):
+        return OPEN, "the loop breaks before saving, so the final tick is never persisted"
+    if "_sleep_until" not in src:
+        return OPEN, "the loop sleeps in one long call, so SIGTERM waits a full interval"
+    unit = _read("deployment/hopefx-forward-paper.service")
+    if not unit:
+        return OPEN, "no service unit supervises the campaign"
+    for needed in ("Restart=always", "KillSignal=SIGTERM", "--forever"):
+        if needed not in unit:
+            return OPEN, f"the service unit is missing {needed!r}"
+    test = _read("tests/unit/test_the_campaign_survives_being_a_long_running_service.py")
+    if not test:
+        return OPEN, "nothing pins the campaign's durability"
+    for needed in (
+        "test_a_failed_save_leaves_the_previous_state_intact",
+        "test_a_restart_does_not_restart_the_clock",
+        "test_sigterm_runs_the_campaign_and_it_exits_cleanly",
+        "test_the_service_unit_uses_flags_the_script_supports",
+    ):
+        if needed not in test:
+            return OPEN, f"durability is not fully pinned: missing {needed}"
+    return _named(
+        FIXED,
+        "scripts/run_forward_paper_campaign.py writes state atomically and durably (fsync + "
+        "os.replace) after every tick, runs continuously under --forever, honours SIGTERM "
+        "within 2s, and resumes without restarting its clock; "
+        "deployment/hopefx-forward-paper.service supervises it with Restart=always",
+    )
+
+
 def _p_f261() -> tuple[str, str]:
     """The campaign must be able to turn a bar into a closed trade."""
     src = _read("scripts/run_forward_paper_campaign.py")
@@ -11064,6 +11109,39 @@ FINDINGS: list[Finding] = [
         "exactly 5 bars.",
         "python3 scripts/correction_register.py --id F261",
         _p_f261,
+        [S_VBC, S_TDD, S_DEAD],
+    ),
+
+    Finding(
+        "F262",
+        "The campaign saved state once, at the end — which for a 600-trade target is years",
+        "P1",
+        "Data",
+        "Once F260 and F261 made it possible for the forward campaign to collect a trade, the "
+        "collection target became the problem: 600 trades at one position per 5-bar horizon is "
+        "roughly 6 a month, so the process must stay up for years. Three defects only a "
+        "long-running process meets were present. State was written once, after the whole loop "
+        "finished — and with 600 trades as the exit condition that moment is years away, so any "
+        "crash, reboot or deploy discarded every observation since the process started. The "
+        "write was `path.write_text(...)`, which truncates before writing, so a crash or full "
+        "disk in that window left a ZERO-LENGTH state file: the entire campaign lost, not the "
+        "last tick. And SIGTERM was unhandled while the interval slept in one call, so a stop "
+        "request waited up to 15 minutes and then killed the process mid-tick.",
+        "Done: `save_state` writes to a temp file in the same directory, fsyncs, `os.replace`s "
+        "into place and fsyncs the directory, so the file is never observed truncated and a "
+        "failed serialisation leaves the previous state byte-identical. `--forever` runs until "
+        "stopped and state is saved after EVERY tick. SIGTERM/SIGINT set a flag that the loop "
+        "checks, and sleeps are sliced to 2s so a stop is honoured promptly. "
+        "`deployment/hopefx-forward-paper.service` supervises it with Restart=always, "
+        "KillSignal=SIGTERM and TimeoutStopSec=30.",
+        "Eleven tests, mutation-verified four ways: reverting to `write_text` fails 1, moving "
+        "the save outside the loop fails 2, restarting the clock on load fails 1, and passing a "
+        "flag the script does not define fails 1. Measured end to end: `--forever "
+        "--interval-seconds 2` ran, wrote state during the run, produced 3 ticks, exited within "
+        "30s of SIGTERM, and a reload preserved bars_observed, the trade list and started_at "
+        "while still refusing a previously-seen bar.",
+        "python3 scripts/correction_register.py --id F262",
+        _p_f262,
         [S_VBC, S_TDD, S_DEAD],
     ),
 ]
