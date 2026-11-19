@@ -104,12 +104,17 @@ MUST_STAY_CLEAN = [
 #: inflating the ceiling would have been the alternative, and deleting the finding from the file would
 #: have been worse.
 CEILINGS = {
-    "VACUOUS": 805,
-    "NO-PRODUCTION": 171,
-    "MOCK-ONLY": 276,
-    "TAUTOLOGY": 93,
-    "RANGE-OK-5XX": 45,
-    "RANGE-OK-4XX": 99,
+    # Each of these moved UP on 2026-11-19 by exactly the number of findings a blind spot in the
+    # instrument had never reported — see the `parametrize` correction below. That is the one
+    # legitimate reason a ceiling rises here, and it comes with an obligation: the newly visible
+    # findings are now somebody's queue, so `docs/audit/CORRECTION_REGISTER.md` carries them as
+    # PARAMETRISED-WEAK-TESTS-BECAME-VISIBLE rather than leaving them as an unexplained number.
+    "VACUOUS": 817,  # 805 + 12
+    "NO-PRODUCTION": 174,  # 171 + 3
+    "MOCK-ONLY": 280,  # 276 + 4
+    "TAUTOLOGY": 97,  # 93 + 4
+    "RANGE-OK-5XX": 49,  # 45 + 4
+    "RANGE-OK-4XX": 107,  # 99 + 8
 }
 
 #: What moved each number, so a lowering is attributable and can be challenged:
@@ -123,16 +128,25 @@ CEILINGS = {
 #:   RANGE-OK-5XX 81 → 45, RANGE-OK-4XX 128 → 99: the 66 range assertions in `test_api_routing.py`,
 #:     each replaced by an exact status plus the reason a refusal gave.
 #:   NO-PRODUCTION 365 → 171: not test work at all — the rule correction described above.
+#:   2026-11-19, every kind above +3..+12: also not test work. `NON_TEST_DECORATORS` listed
+#:   `parametrize`, and `_is_test` used it to skip the function — so 1,047 parametrised test bodies
+#:   (3.2% of the suite, 35 weak findings) were outside every rule and outside `test_functions`,
+#:   which this file publishes as "how many bodies the auditor read". Removing the entry is the fix;
+#:   the ceilings moved to the corrected measurement rather than the findings being quietly waived,
+#:   and the auditor now ships a two-sided control so the exclusion cannot come back: a parametrised
+#:   vacuous test must still be flagged, and a `@pytest.fixture` named `test_config` must still not be.
 #: Total weak findings 1,855 → 1,489. In the three rewritten files that is 143 findings removed and 2
 #: net new tests (the websocket handshake split in two, and the measured full-execution path added to
 #: `test_signal_engine_status_report.py`); the other 223 came from the asserting-helper rule, which
 #: forgives a test that delegates to a helper that genuinely asserts.
 #:
-#: The committed artifact measures 32,072 test functions across 1,809 modules. The two files written
-#: against the open product defects add 30 of them (10 + 20 functions, collecting 37 cases because
-#: the override file parametrises its store states) and no finding, which is why no ceiling moved
-#: when they landed: a new file can only lower a ceiling, and if adding tests ever *raises* one, the
-#: new file is the thing to fix — not the ceiling. The override file's later functions are the ones
+#: The committed artifact measures 33,121 test functions across 1,809 modules — 32,074 read by the
+#: auditor before it stopped treating `@pytest.mark.parametrize` as a reason not to look inside, plus
+#: the 1,047 bodies that exclusion hid. The two files written
+#: against the open product defects add 34 of them (10 + 24 functions, collecting 44 cases because
+#: the override file parametrises its store states and its two `check_modify_order` bodies) and no
+#: finding, which is why no ceiling moved when they landed: a new file can only lower a ceiling, and
+#: if adding tests ever *raises* one, the new file is the thing to fix — not the ceiling. The override file's later functions are the ones
 #: that matter to this ratchet's honesty: the pair pinning `check_modify_order` to the same ceiling
 #: `size_order` uses is a behaviour change in its own right (a deployment configuring 10 % was
 #: limited to 5 % on open and to 10 % on modify), and the four asserting the provider seam exist
@@ -140,7 +154,11 @@ CEILINGS = {
 #: process owners and asserted by syntax tree, not by a grep that a comment would satisfy.
 #:
 #: Count this number as a total of examined bodies, and note it moves whenever anyone writes a test:
-#: it was 32,042, then 32,065, then 32,066 inside one working day. The gate below compares the
+#: it was 32,042, 32,065, 32,066, 32,072, 32,074 inside one working day — each step a real addition
+#: or an instrument correction rather than a re-pin, and each one caught by re-running the auditor
+#: last instead of trusting the note. (My own four new tests moved it by only 2, not 4, which is how
+#: the `parametrize` blind spot announced itself: two of the four were parametrised and therefore
+#: invisible to the counter that was supposed to count them.) The gate below compares the
 #: artifact against `CEILINGS`, never against this sentence — a comment cannot fail a build, which is
 #: why the ceiling table exists beside it.
 
@@ -225,9 +243,8 @@ def test_files_written_by_this_programme_stay_clean(rel: str):
     waivers = CLEAN_LIST_WAIVERS.get(rel, {})
     findings = [f for f in audit.scan([path]) if _owner_of(tree, f.line) and f.kind not in waivers]
     own = findings
-    assert not own, (
-        f"{rel} regressed — weak assertion(s) in {len(declared)} real test(s): "
-        + "; ".join(f"{f.kind}:{f.line} {f.test} ({f.note})" for f in own[:6])
+    assert not own, f"{rel} regressed — weak assertion(s) in {len(declared)} real test(s): " + "; ".join(
+        f"{f.kind}:{f.line} {f.test} ({f.note})" for f in own[:6]
     )
 
 
@@ -251,19 +268,16 @@ def test_a_waiver_must_still_be_earning_its_place():
 
 #: Snippets for the release rule that corrected NO-PRODUCTION, kept as module constants so the
 #: quoting stays readable and a future reader can paste them into a file to check the behaviour.
-_SNIPPET_SUBPROCESS = (
-    '''SCRIPT = ROOT / "scripts" / "tool.py"
+_SNIPPET_SUBPROCESS = """SCRIPT = ROOT / "scripts" / "tool.py"
 import subprocess
 
 
 def test_cli_refuses_without_a_key():
     proc = subprocess.run([sys.executable, str(SCRIPT)], capture_output=True)
     assert proc.returncode == 1
-'''
-)
+"""
 
-_SNIPPET_LOADER = (
-    '''import importlib.util
+_SNIPPET_LOADER = """import importlib.util
 
 SCRIPT = REPO / "scripts" / "audit_me.py"
 
@@ -271,14 +285,11 @@ SCRIPT = REPO / "scripts" / "audit_me.py"
 def test_the_rule_catches_its_fixture():
     spec = importlib.util.spec_from_file_location("audited", SCRIPT)
     assert spec and spec.name
-'''
-)
+"""
 
-_SNIPPET_STDLIB_ONLY = (
-    '''def test_string_helper_is_lowercase():
+_SNIPPET_STDLIB_ONLY = """def test_string_helper_is_lowercase():
     assert "AbC".lower() == "abc"
-'''
-)
+"""
 
 
 def _kinds(src: str) -> set[str]:

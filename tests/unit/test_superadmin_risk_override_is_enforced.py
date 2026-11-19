@@ -99,12 +99,20 @@ def _grant(monkeypatch, store: _Store | None) -> None:
     monkeypatch.setattr("cache.redis_client.get_sync_redis_client", lambda: store)
 
 
-def _manager() -> RiskManager:
-    mgr = RiskManager(config=RiskConfig(max_position_size_pct=CEILING_PCT))
-    # `check_modify_order` prefers the drawdown tracker when one exists, and this file is about the
-    # ceiling the tracker does not own. Cleared rather than stubbed so the assertion runs the
-    # fallback limit the override is supposed to widen.
-    mgr._dd_tracker = None
+def _manager(*, tracker: bool = False, config: RiskConfig | None = None) -> RiskManager:
+    """A `RiskManager` with the store seam left to the caller.
+
+    `tracker=False` clears `_dd_tracker`, which selects the fallback limit inside `check_modify_order`
+    rather than the drawdown tracker's own check. It used to be the only mode this file ran, on the
+    reasoning that the tracker "does not own the ceiling" — and that reasoning was the bug: the
+    tracker *did* own it, because it re-derived 5 % from `RISK_MAX_POSITION_SIZE_PCT` while the
+    manager resolved config and grant. Production builds a tracker in `__init__` unless the import
+    raises, so a file that only ever nulled it was testing the degenerate branch of its own fix. Both
+    modes are now driven, by the tests at the bottom of the file.
+    """
+    mgr = RiskManager(config=config or RiskConfig(max_position_size_pct=CEILING_PCT))
+    if not tracker:
+        mgr._dd_tracker = None
     return mgr
 
 
@@ -595,3 +603,112 @@ def test_the_status_page_says_so_when_the_resolver_cannot_be_consulted(monkeypat
     assert out["risk_override_state"] == "unverifiable", out
     assert out["state_availability"] == "unavailable", out
     assert out["unavailable_reason"], "an unverifiable override must be named in the reason, not just in the state"
+
+
+# ── the ceiling on BOTH modify paths ─────────────────────────────────────────────────────────────
+#: `check_modify_order` has two bodies: the drawdown tracker's when a tracker exists, and this
+#: class's own notional check otherwise. `RiskManager.__init__` builds a tracker unless the import
+#: raises, so **the tracker is the production path** and the fallback is the degenerate one. Before
+#: this pair of tests the file only ever nulled the tracker — which is how a fix to the fallback
+#: ceiling could land, be green, and change nothing for a deployed process. Both paths are therefore
+#: driven through the same three numbers, and the assertions are written so a path that consults a
+#: different ceiling fails: `pytest.mark.parametrize` over the tracker, not over the expectation.
+
+TRACKER_STATES = pytest.mark.parametrize("tracker", [True, False], ids=["with-tracker (production)", "fallback"])
+
+
+@TRACKER_STATES
+def test_a_tighter_config_ceiling_binds_the_modify_path(monkeypatch, tracker: bool):
+    """`RiskConfig(max_position_size_pct=0.02)` must refuse 3 %, with or without a tracker.
+
+    The tracker used to answer this with `RISK_MAX_POSITION_SIZE_PCT` (0.05) because it re-derived
+    the ceiling from the environment instead of taking the one the manager resolved: HARDENING S1-13
+    fixed exactly that in the sizing path, and the same bug survived here. A deployment that sets its
+    limit in config — which is how `get_limits()` reports it back and how the app wires risk — was
+    measured against a number it never chose.
+    """
+    monkeypatch.setattr(manager_mod, "_MAX_POSITION_PCT", 0.05)
+    mgr = _manager(tracker=tracker, config=RiskConfig(max_position_size_pct=0.02))
+    _grant(monkeypatch, _Store({}))  # wired, but holding nothing
+
+    allowed, reason = _risk_at(mgr, 3.0)  # 3 % of the account at the new stop
+    assert allowed is False, f"the ceiling was not consulted: {reason}"
+    assert "2.0" in reason, f"the refusal must name the ceiling it used, and it used {reason!r}"
+    assert _risk_at(mgr, 1.5)[0] is True, "1.5 % is inside 2 %"
+
+
+@TRACKER_STATES
+def test_a_live_grant_widens_the_modify_path_too(monkeypatch, tracker: bool):
+    """A 12 % grant has to lift the modification check, not only the sizing check.
+
+    The finding this file exists for was "the override is decoration". Wiring it into `size_order`
+    alone would have reproduced the same complaint in miniature: the modification path is the one an
+    operator reaches for while unwinding a position during the incident the grant was created for,
+    so a widened open and an un-widened modify is the worst possible split.
+    """
+    monkeypatch.setattr(manager_mod, "_MAX_POSITION_PCT", 0.05)
+    mgr = _manager(tracker=tracker, config=RiskConfig(max_position_size_pct=0.10))
+    empty = _Store({})
+    _grant(monkeypatch, empty)
+    refused, why = _risk_at(mgr, 7.0)  # 7 % sits above the 5 % env ceiling
+    assert refused is False, f"there is no grant yet, so nothing should widen: {why}"
+
+    _grant(monkeypatch, _store_with({"max_position_size_pct": 0.12, "expires_at": _expiry(hours=2), "set_by": SUPER}))
+    allowed, reason = _risk_at(mgr, 7.0)
+    assert allowed is True, f"a live grant did not reach the modify path: {reason}"
+
+
+def test_the_two_modify_paths_answer_with_the_same_number(monkeypatch):
+    """One question, one ceiling: the tracker and the fallback must not disagree.
+
+    Asserted across two managers in one test because the failure mode is divergence, not a wrong
+    value — either path is defensible in isolation, and only a 10 % position held overnight is
+    refused by one and accepted by the other.
+    """
+    monkeypatch.setattr(manager_mod, "_MAX_POSITION_PCT", 0.05)
+    with_tracker = _manager(tracker=True, config=RiskConfig(max_position_size_pct=0.02))
+    fallback = _manager(tracker=False, config=RiskConfig(max_position_size_pct=0.02))
+    _grant(monkeypatch, _Store({}))
+
+    a_reason = _risk_at(with_tracker, 3.0)[1]
+    b_reason = _risk_at(fallback, 3.0)[1]
+    assert _ceiling_named(a_reason) == _ceiling_named(b_reason) == 2.0, f"{a_reason!r} vs {b_reason!r}"
+
+
+def _ceiling_named(text: str) -> float | None:
+    """The ceiling the refusal cites, not the risk it measured.
+
+    Both messages state two percentages — the position's risk and the limit that beat it — so the
+    first draft of this helper read the first one and compared the observed risk across the two
+    paths. That is the number that *should* agree by construction (same inputs), so the assertion
+    would have been near-vacuous; the ceiling is the one the two branches could disagree about, and
+    the one a log reader needs.
+    """
+    import re
+
+    m = re.search(r"(?:max|limit)\s+(\d+(?:\.\d+)?)\s*%?", text)
+    return float(m.group(1)) if m else None
+
+
+@TRACKER_STATES
+def test_the_tracker_ceiling_is_honoured_when_handed_in(monkeypatch, tracker: bool):
+    """`DrawdownTracker.check_modify(max_risk_pct=…)` is the seam; the env default is not the policy.
+
+    The tracker is a reusable object with its own callers (its module docstring shows one), so it
+    keeps a default. What it may not do is be the answer a `RiskManager` gives when it has already
+    resolved one — hence this asserts the parameter binds, at a value the environment cannot produce.
+    """
+    from risk.drawdown_tracker import DrawdownTracker
+
+    monkeypatch.delenv("RISK_MAX_POSITION_SIZE_PCT", raising=False)
+    t = DrawdownTracker(initial_balance=100_000.0, max_total_dd_pct=0.99, max_daily_dd_pct=0.99)
+    kwargs = {"current_equity": 100_000.0, "new_stop_loss_distance": 100.0, "lots": 3.0, "account_balance": 100_000.0, "pip_value": 10.0}
+    assert t.check_modify(**kwargs)[0] is True, "3 % is inside the 5 % environment default"
+    allowed, reason = t.check_modify(**kwargs, max_risk_pct=0.02)
+    assert allowed is False, f"the handed-in ceiling was ignored: {reason}"
+    if not tracker:
+        # The fallback path in `RiskManager` is where the same number is enforced without a tracker;
+        # pinning the equivalence here keeps the two from drifting apart again.
+        mgr = _manager(tracker=False, config=RiskConfig(max_position_size_pct=0.02))
+        _grant(monkeypatch, _Store({}))
+        assert _risk_at(mgr, 3.0)[0] is False

@@ -50,7 +50,7 @@ unmeasured gate may not be passed is enforced by writing BLOCKED and naming the 
 | `gate_package_ownership` | passed | 0 |
 | `gate_requirements_traceability` | passed | 0 |
 
-Recorded summary: `{"failed": ["gate_d_model_accuracy"], "needs_args": ["gate_candidate_model", "gate_dependency_audit_report"], "passed": 20, "total": 23}` at `5b699790df85c29b3a1c1bdf98eab28a16c65665` (generated 2026-11-19T08:09:05.255725+00:00).
+Recorded summary: `{"failed": ["gate_d_model_accuracy"], "needs_args": ["gate_candidate_model", "gate_dependency_audit_report"], "passed": 20, "total": 23}` at `e283a479ddd6d622c0faa7b42cf5de5035c09d3e` (generated 2026-11-19T09:06:26.319793+00:00).
 
 Read the sweep as **N of the runnable gates**, never as a count of all gates: some need
 arguments and are reported as such by `scripts/ci/gate_sweep.py`.
@@ -71,6 +71,6 @@ Mock and fake identification lives where the double is installed: every fake in 
 suite is named and commented at its seam, and `tests/support/` holds the shared ones so a
 stub cannot be mistaken for a dependency.
 
-- weak-test inventory at generation time: 1489 findings over 1809 modules
+- weak-test inventory at generation time: 1524 findings over 1809 modules
 - route-truthfulness findings still open: 0
 

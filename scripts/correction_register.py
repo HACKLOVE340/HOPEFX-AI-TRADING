@@ -6228,6 +6228,154 @@ def _p_ci_lint_scope_is_actually_clean() -> tuple[str, str]:
     return _named(FIXED, f"0 errors and 0 unformatted files across {len(check_paths)} declared paths")
 
 
+def _p_modify_ceiling_is_the_resolved_one_on_both_paths() -> tuple[str, str]:
+    """The tracker takes the manager's ceiling now — proved by the witness, not by reading.
+
+    Both halves matter. The keyword must exist on the tracker's signature (or the manager's call is a
+    `TypeError` waiting for the first production modify), and the file that drives both paths must
+    pass. A grep for `max_risk_pct=cap_pct` would have been satisfied by the comment that explains
+    why it was added, which is the trap this register keeps hitting.
+    """
+    import ast
+
+    tree = ast.parse((ROOT / "risk/drawdown_tracker.py").read_text(encoding="utf-8"))
+    takes = False
+    for node in ast.walk(tree):
+        if isinstance(node, ast.FunctionDef) and node.name == "check_modify":
+            takes = "max_risk_pct" in [a.arg for a in node.args.args]
+    if not takes:
+        return OPEN, "DrawdownTracker.check_modify does not accept a ceiling — the manager's call cannot bind"
+    return _run_witness_test("tests/unit/test_superadmin_risk_override_is_enforced.py")
+
+
+def _p_modify_risk_check_reaches_a_production_path() -> tuple[str, str]:
+    """Does anything outside `risk/` and `tests/` actually call `check_modify_order`?
+
+    Found while wiring the ceiling: the method that enforces it has no caller in the process that
+    trades. The scan is by syntax tree over the packages that own order flow, so a docstring or a
+    comment naming the method cannot close the finding — and `api/trading.py`'s modify route, whose
+    own docstring says "Moving a stop is a risk decision", is the site that has to answer to it.
+    """
+    import ast
+
+    callers: list[str] = []
+    scanned = 0
+    for pkg in ("api", "execution", "brokers", "core", "invariants"):
+        for path in iter_tracked_files(ROOT / pkg, "*.py"):
+            scanned += 1
+            try:
+                src = path.read_text(encoding="utf-8")
+            except OSError:
+                continue
+            if "check_modify_order" not in src:
+                continue
+            try:
+                tree = ast.parse(src)
+            except SyntaxError:
+                continue
+            for node in ast.walk(tree):
+                if not isinstance(node, ast.Call):
+                    continue
+                fname = node.func.attr if isinstance(node.func, ast.Attribute) else getattr(node.func, "id", "")
+                if fname == "check_modify_order":
+                    callers.append(f"{path.relative_to(ROOT)}:{node.lineno}")
+                    break
+    if not scanned:
+        return UNVERIFIED, "no tracked sources matched the order-flow packages — the scan is broken, not the code"
+    if callers:
+        return _named(FIXED, f"called from {', '.join(sorted(set(callers)))}")
+    return OPEN, (
+        f"no call to `check_modify_order` anywhere in {scanned} files under api/, execution/, brokers/, "
+        "core/ or invariants/ — the ceiling it enforces is unreachable from every path that trades; "
+        "`api/trading.py::modify_order_for_user` checks the kill switch and the broker ack and no risk limit"
+    )
+
+
+def _p_auditor_reads_parametrised_tests() -> tuple[str, str]:
+    """`@pytest.mark.parametrize` must not be a reason to skip a test body.
+
+    Measured by asking the auditor itself: the constant must not list `parametrize`, and the shipped
+    two-sided control must hold — a parametrised vacuous test flagged, a `@pytest.fixture` named
+    `test_config` not flagged. Running `--self-test` rather than reading the tuple is the point: a
+    grep for the name would also be satisfied by the comment that explains why it is gone.
+    """
+    if "parametrize" in _code("scripts/audit_test_quality.py").split("NON_TEST_DECORATORS = ")[-1].split(")")[0]:
+        return OPEN, "`parametrize` is still listed in NON_TEST_DECORATORS — 1,047 test bodies are invisible"
+    try:
+        done = subprocess.run(  # nosec B603 - the repo's own auditor, fixed argv
+            [sys.executable, "scripts/audit_test_quality.py", "--self-test"],
+            capture_output=True,
+            text=True,
+            timeout=120,
+            check=False,
+            cwd=ROOT,
+        )
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        return UNVERIFIED, f"the auditor could not run ({type(exc).__name__}: {exc})"
+    out = (done.stdout or "") + (done.stderr or "")
+    if done.returncode != 0:
+        return OPEN, f"the auditor's own controls fail: {out.strip()[-240:]}"
+    return _named(FIXED, out.strip().splitlines()[-1])
+
+
+def _p_parametrised_findings_are_being_repaired() -> tuple[str, str]:
+    """The 35 findings the blind spot hid are a queue, not a footnote.
+
+    Reads the committed artifact and asks, per finding, whether the function it names carries
+    `@pytest.mark.parametrize` in the source. That is the set the ratchet ceilings moved for, so the
+    number can only go down: when it reaches zero the exclusion's debt is paid and the ceilings can be
+    tightened past their pre-correction values for the first time.
+    """
+    import ast
+
+    artifact = ROOT / "artifacts" / "test_quality_audit.json"
+    if not artifact.exists():
+        return UNVERIFIED, "artifacts/test_quality_audit.json is absent — regenerate it before measuring this"
+    data = json.loads(artifact.read_text(encoding="utf-8"))
+    findings = data.get("findings", []) + data.get("skips", [])
+    if not isinstance(findings, list) or not findings:
+        return UNVERIFIED, "the artifact carries no findings list — that is not a clean register, it is a stale one"
+
+    by_file: dict[str, set[str]] = {}
+    for item in findings:
+        rel = item.get("file") or ""
+        name = item.get("test") or ""
+        if not rel or not name:
+            continue
+        if rel not in by_file:
+            path = ROOT / rel
+            parametrised: set[str] = set()
+            if path.exists():
+                try:
+                    tree = ast.parse(path.read_text(encoding="utf-8"))
+                except (SyntaxError, OSError):
+                    tree = None
+                if tree is not None:
+                    for node in ast.walk(tree):
+                        if not isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef):
+                            continue
+                        for dec in node.decorator_list:
+                            target = dec.func if isinstance(dec, ast.Call) else dec
+                            if (getattr(target, "attr", "") or getattr(target, "id", "")) == "parametrize":
+                                parametrised.add(node.name)
+                                break
+            by_file[rel] = parametrised
+        if name in by_file[rel]:
+            by_file.setdefault("_hits", set()).add(f"{rel}:{item.get('kind')}:{name}")
+
+    hits = by_file.get("_hits", set())
+    if not hits:
+        return _named(FIXED, f"no finding in the artifact sits inside a parametrised test ({len(findings)} total)")
+    kinds: dict[str, int] = {}
+    for h in hits:
+        kinds[h.split(":")[1]] = kinds.get(h.split(":")[1], 0) + 1
+    worst = ", ".join(f"{k} {v}" for k, v in sorted(kinds.items(), key=lambda kv: -kv[1])[:4])
+    return (
+        OPEN,
+        f"{len(hits)} finding(s) still sit inside parametrised tests — the debt the ceiling re-pin made visible: {worst}",
+    )
+
+
 FINDINGS: list[Finding] = [
     # ------------------------------------------------- 2026-11-17 route-truthfulness programme
     Finding(
@@ -6288,7 +6436,9 @@ FINDINGS: list[Finding] = [
         "cannot silently lower a configured limit — with a 3600-second expiry "
         "(`SUPERADMIN_RISK_OVERRIDE_TTL_SECONDS`) so a permanent override is not the default shape, and the "
         'refusal cases come back as states (`unusable`, `unreachable`) rather than collapsing into "no grant". '
-        "`size_order` and `check_modify_order` consume one shared `_effective_ceiling()`: a grant that widened "
+        "`size_order` and `check_modify_order` consume one shared `effective_position_cap_pct()`, on both bodies of "
+        "the modify path (see RISK-MODIFY-CHECK-MEASURED-AGAINST-AN-ENV-CEILING-THE-MANAGER-NEVER-SET, which "
+        "this sentence used to over-claim): a grant that widened "
         "sizing while a modification was still measured against the base limit would let an operator raise a "
         "position above the ceiling the control was supposed to lift, which is the mirror of HARDENING S1-13. "
         "The store is reached through a registered provider (`risk.set_risk_override_provider`) and not by "
@@ -10106,6 +10256,102 @@ FINDINGS: list[Finding] = [
         ".venv/bin/python scripts/correction_register.py --id CI-LINT-SCOPE-DECLARES-CLEANLINESS-IT-DOES-NOT-HAVE",
         _p_ci_lint_scope_is_actually_clean,
         [S_VBC, S_DEAD],
+    ),
+    Finding(
+        "RISK-MODIFY-CHECK-MEASURED-AGAINST-AN-ENV-CEILING-THE-MANAGER-NEVER-SET",
+        "`check_modify_order` delegated to `DrawdownTracker.check_modify`, which re-derived its ceiling from `RISK_MAX_POSITION_SIZE_PCT` — so on the production path a `RiskConfig` limit was not enforced on modifications and a live superadmin grant did not widen them",
+        "P1",
+        "Risk",
+        "This session, 2026-11-19 - Phase 1 re-verification of `baa1da8`/`e283a47` at their actual callers: the commit that claimed `size_order` and `check_modify_order` share one ceiling was true of the fallback branch only, because `RiskManager.__init__` builds a tracker unless the import raises",
+        "`RiskManager.check_modify_order` resolves `effective_position_cap_pct()` once and hands that "
+        "number to whichever body answers — `DrawdownTracker.check_modify(..., max_risk_pct=cap_pct)` when "
+        "a tracker exists, its own notional check otherwise — and logs the widening on both, so the "
+        "operator reading a refusal can tell a granted 12 % from an ungranted 2 %. The tracker keeps a "
+        "default for standalone callers, which is what its module docstring shows; what it may no longer "
+        "do is be the policy for anything routed through the manager. The two environment names "
+        "(`RISK_MAX_POSITION_PCT` for the manager, `RISK_MAX_POSITION_SIZE_PCT` for that default) are "
+        "left alone on purpose — unifying them changes what a deployment's variables mean, which is the "
+        "owner's call, and the trap is written into `risk/drawdown_tracker.py` where the second is read.",
+        "Write the test on both paths before fixing either: parametrise `check_modify_order` over "
+        "`_dd_tracker` present and absent and assert the same refusal, the same lift under a grant, and "
+        "the same ceiling cited in both messages. A file that nulls the tracker in its own helper tests "
+        "the degenerate branch and reports green — which is exactly what this finding's first repair did.",
+        ".venv/bin/python -m pytest tests/unit/test_superadmin_risk_override_is_enforced.py -q",
+        _p_modify_ceiling_is_the_resolved_one_on_both_paths,
+        [S_INV, S_VBC],
+    ),
+    Finding(
+        "RISK-MODIFY-ORDER-CHECK-HAS-NO-PRODUCTION-CALLER",
+        "nothing outside `risk/` calls `check_modify_order`, so a stop-loss widening sent through `PATCH /api/trading/orders/{id}` or the GraphQL `modifyOrder` mutation reaches the broker with no risk consultation at all",
+        "P1",
+        "Risk",
+        "This session, 2026-11-19 - found by asking the register's own question of the fix above: an AST scan for callers of `check_modify_order` across api/, execution/, brokers/, core/ and invariants/ returned nothing but the definition, its tests and this file's prose",
+        "`api/trading.py::modify_order_for_user` is careful about everything except risk: it checks the "
+        "kill switch, requires an isolated account, refuses a broker without `modify_order`, times the "
+        'call out at 10 s, and maps an unrecognised answer to 502 rather than `{"status": "ok"}` — its '
+        'docstring says "Moving a stop is a risk decision" and then never asks the risk manager. The '
+        "paper path is covered by accident of design: `execution/async_engine.py::modify_order` is a "
+        "cancel-and-replace, and `submit_order` runs a pre-trade check, so the widened stop goes back "
+        "through a gate. The live path does not. Closing this needs a decision this session cannot "
+        "prove: the check wants an entry price, lots and a pip value, and `RiskManager`'s position "
+        "registry is only populated by `clear_position_state_unknown()` (an authoritative broker "
+        "reconcile) — nothing in the API process calls `register_position()`. So either the route "
+        "refuses what the gate cannot see, which would block stop management for any position the "
+        "platform did not size, or the registry has to be kept in step with the broker first. The "
+        "second is the defensible order of work, and it is the one to take to the owner.",
+        "Write the refusal test first, at the route: a signed-in trader widening a stop past the ceiling "
+        "on a position the risk manager knows about gets 409 with the ceiling in the reason, an "
+        "unmeasurable position gets its own answer rather than silence, and a risk manager that cannot "
+        "be reached does not turn a modification into an unchecked broker call.",
+        "python scripts/correction_register.py --id RISK-MODIFY-ORDER-CHECK-HAS-NO-PRODUCTION-CALLER",
+        _p_modify_risk_check_reaches_a_production_path,
+        [S_DEAD, S_INV],
+    ),
+    Finding(
+        "AUDITOR-TREATED-EVERY-PARAMETRIZED-TEST-AS-A-NON-TEST",
+        '`scripts/audit_test_quality.py` listed `parametrize` in `NON_TEST_DECORATORS`, so 1,047 real test functions (3.2% of the suite) were skipped by every weak-test rule and by the `test_functions` denominator the register publishes as "bodies read"',
+        "P1",
+        "Testing",
+        "This session, 2026-11-19 - found while reconciling a test-function count: I added four test functions and the artifact moved by two, and the two that vanished were the parametrised pair",
+        "The tuple exists to stop `tests/conftest.py`'s `@pytest.fixture def test_config()` from being "
+        "reported as a vacuous test, which is a real false positive worth killing. `parametrize` does not "
+        "belong in it for the same reason the others do: `@pytest.fixture`, `@property` and the pydantic "
+        "validators decorate things that are not tests, while `@pytest.mark.parametrize` decorates tests. "
+        "So the rule named in the artifact's own prose — how many bodies the auditor read — was a count of "
+        "bodies it chose not to read. The fix is the one-word removal plus the obligation it creates: 35 "
+        "previously invisible findings appeared (VACUOUS +12, RANGE-OK-4XX +8, MOCK-ONLY +4, TAUTOLOGY +4, "
+        "RANGE-OK-5XX +4, NO-PRODUCTION +3), the ratchet ceilings were moved to that corrected measurement "
+        "with the arithmetic written next to each number, and the auditor ships the two-sided control so the "
+        "exclusion cannot return by accident or on purpose — a parametrised vacuous test is flagged, a "
+        "fixture named `test_config` is not.",
+        "Write the control before the fix: `run_negative_controls()` gains a parametrised vacuous test that "
+        "must be flagged and a `@pytest.fixture def test_config()` that must not be, and `--self-test` fails "
+        "if either direction is wrong. A one-sided control would have permitted the original bug.",
+        ".venv/bin/python scripts/audit_test_quality.py --self-test",
+        _p_auditor_reads_parametrised_tests,
+        [S_DEBUG, S_VBC],
+    ),
+    Finding(
+        "PARAMETRIZED-WEAK-TESTS-BECAME-VISIBLE",
+        "the 35 weak findings that the `parametrize` exclusion hid are now reported and still unfixed, and the ratchet ceilings are pinned to the corrected number rather than to the pre-correction one",
+        "P2",
+        "Testing",
+        "This session, 2026-11-19 - measured by re-scanning the tree with and without the exclusion; the diff is the queue this entry tracks",
+        "Not a code defect and deliberately not folded into the fix above: an instrument that starts "
+        "seeing does not fix what it sees. The findings are ordinary weak tests — asserts against a mock's "
+        "own return value, status ranges where an exact code is knowable, a body that cannot fail — that "
+        "happen to sit under a parameter table, concentrated in `tests/integration/test_compliance_risk.py` "
+        "(6) and a long tail of one-to-three across about twenty files. Repair them file by file and the "
+        "probe here counts them down from the committed artifact, so the debt has a number that only moves "
+        "in one direction. When it reaches zero, every ceiling in `tests/integration/test_test_quality_ratchet.py` "
+        "should be tightened below its 2026-11-19 value — that is the first moment the pre-correction "
+        "figures can be defended as ceilings rather than as records of a blind spot.",
+        "Pick up each file in the artifact's `by_file` order and rewrite the assertion, as the three "
+        "rewritten files did; `--write` the artifact and run the ratchet after each file so a repair is "
+        "never measured against a stale register.",
+        "python scripts/correction_register.py --id PARAMETRIZED-WEAK-TESTS-BECAME-VISIBLE",
+        _p_parametrised_findings_are_being_repaired,
+        [S_DEBUG, S_TDD],
     ),
 ]
 

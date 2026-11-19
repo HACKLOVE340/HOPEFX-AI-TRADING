@@ -1,7 +1,7 @@
 {
  "audited_files": 1809,
  "by_file": {
-  "tests/e2e/test_auth_billing_trading.py": 19,
+  "tests/e2e/test_auth_billing_trading.py": 20,
   "tests/e2e/test_dashboard_realtime.py": 23,
   "tests/e2e/test_e2e_wiring.py": 3,
   "tests/e2e/test_full_pipeline_wiring.py": 2,
@@ -9,7 +9,7 @@
   "tests/integration/test_api.py": 8,
   "tests/integration/test_api_db_flow.py": 1,
   "tests/integration/test_authority_ladder_routes.py": 2,
-  "tests/integration/test_compliance_risk.py": 17,
+  "tests/integration/test_compliance_risk.py": 23,
   "tests/integration/test_copy_trading_routes.py": 3,
   "tests/integration/test_crypto_order_cancel.py": 3,
   "tests/integration/test_declared_route_paths_for_money_and_halt.py": 1,
@@ -41,7 +41,7 @@
   "tests/unit/test_adaptive_edge_selector_batch1.py": 1,
   "tests/unit/test_adaptive_edge_selector_batch2.py": 1,
   "tests/unit/test_admin_improve_route.py": 3,
-  "tests/unit/test_advanced_ai_is_superseded.py": 1,
+  "tests/unit/test_advanced_ai_is_superseded.py": 2,
   "tests/unit/test_advanced_predictor.py": 1,
   "tests/unit/test_agent_loop_consults_registry.py": 1,
   "tests/unit/test_agent_network_agents_delegate_and_never_invent.py": 1,
@@ -54,6 +54,7 @@
   "tests/unit/test_ai_domain_capabilities.py": 1,
   "tests/unit/test_ai_frameworks.py": 1,
   "tests/unit/test_ai_gateway.py": 4,
+  "tests/unit/test_ai_hub_is_superadmin_only.py": 1,
   "tests/unit/test_ai_operations_surface_api.py": 5,
   "tests/unit/test_ai_platform_evidence_report.py": 1,
   "tests/unit/test_ai_presence_signals.py": 1,
@@ -69,7 +70,7 @@
   "tests/unit/test_api_doc_summaries.py": 1,
   "tests/unit/test_api_exception_leak_fixes.py": 7,
   "tests/unit/test_api_tracing.py": 4,
-  "tests/unit/test_approval_db_adapter.py": 1,
+  "tests/unit/test_approval_db_adapter.py": 2,
   "tests/unit/test_async_engine.py": 3,
   "tests/unit/test_async_engine_comprehensive.py": 2,
   "tests/unit/test_async_engine_delayed_fill.py": 5,
@@ -122,6 +123,7 @@
   "tests/unit/test_chart_shared_scaling.py": 1,
   "tests/unit/test_child_order_fill_aggregation.py": 1,
   "tests/unit/test_chip_spacing_token.py": 1,
+  "tests/unit/test_ci_checkout_prerequisites.py": 1,
   "tests/unit/test_ci_deploy_evidence.py": 1,
   "tests/unit/test_ci_postgres_driver_contract.py": 1,
   "tests/unit/test_ci_workflow_capacity.py": 1,
@@ -172,6 +174,7 @@
   "tests/unit/test_coverage_omit_does_not_hide_the_risk_core.py": 1,
   "tests/unit/test_coveragerc_exclusions_are_honest.py": 1,
   "tests/unit/test_cpu_reading_carries_its_window.py": 1,
+  "tests/unit/test_creator_ledger_schema.py": 1,
   "tests/unit/test_critical_paths.py": 2,
   "tests/unit/test_currency_exposure.py": 2,
   "tests/unit/test_data_layer_startup_retries.py": 1,
@@ -185,7 +188,7 @@
   "tests/unit/test_dependency_scan_reads_the_pins.py": 1,
   "tests/unit/test_deploy_py_flow.py": 4,
   "tests/unit/test_deploy_workflow_is_gated_and_pinned.py": 1,
-  "tests/unit/test_deployment_alternates_fit.py": 1,
+  "tests/unit/test_deployment_alternates_fit.py": 2,
   "tests/unit/test_deployment_docs_name_the_real_interpreter.py": 1,
   "tests/unit/test_deployment_guide_checks.py": 1,
   "tests/unit/test_deployment_identity.py": 1,
@@ -267,6 +270,7 @@
   "tests/unit/test_immutable_deployment_release_gate.py": 1,
   "tests/unit/test_inference_engine_lifecycle.py": 1,
   "tests/unit/test_integration_pipeline.py": 1,
+  "tests/unit/test_internal_telemetry_requires_auth.py": 1,
   "tests/unit/test_job_progress_is_pushed_privately.py": 1,
   "tests/unit/test_jwt_pyjwt.py": 1,
   "tests/unit/test_k6_load_tests.py": 3,
@@ -281,6 +285,7 @@
   "tests/unit/test_kill_switch_redis_latch.py": 16,
   "tests/unit/test_kill_switch_stops_the_ai.py": 4,
   "tests/unit/test_langfuse_observability.py": 1,
+  "tests/unit/test_learning_engine.py": 1,
   "tests/unit/test_ledger_outbox_delivery.py": 3,
   "tests/unit/test_live_feed_starts_and_keys_take_effect.py": 2,
   "tests/unit/test_live_safe_threshold.py": 7,
@@ -338,7 +343,7 @@
   "tests/unit/test_model_registry_gates.py": 2,
   "tests/unit/test_model_registry_shadow_loading.py": 1,
   "tests/unit/test_model_registry_symbol_bundle.py": 4,
-  "tests/unit/test_monetization_ownership.py": 4,
+  "tests/unit/test_monetization_ownership.py": 5,
   "tests/unit/test_money_rounds_to_cents_never_truncates.py": 2,
   "tests/unit/test_monte_carlo.py": 1,
   "tests/unit/test_mt5_bridge.py": 2,
@@ -354,6 +359,7 @@
   "tests/unit/test_nginx_is_not_started_by_default.py": 1,
   "tests/unit/test_no_credential_reaches_a_model.py": 1,
   "tests/unit/test_no_model_call_bypasses_the_gateway.py": 1,
+  "tests/unit/test_no_model_is_promoted_and_the_platform_says_so.py": 2,
   "tests/unit/test_no_module_uses_an_undefined_name.py": 1,
   "tests/unit/test_no_shared_broker_in_handlers.py": 1,
   "tests/unit/test_no_stdlib_package_shadowing.py": 1,
@@ -364,6 +370,7 @@
   "tests/unit/test_nuclear_supervisor_rl.py": 13,
   "tests/unit/test_nuclear_ws_server.py": 2,
   "tests/unit/test_numeric_spacing_reaches_the_density_scale.py": 1,
+  "tests/unit/test_oanda_factory_connector_contract.py": 1,
   "tests/unit/test_oanda_paper_clock_full.py": 3,
   "tests/unit/test_ohlc_clamp_and_clean_window.py": 1,
   "tests/unit/test_ollama_server.py": 1,
@@ -413,6 +420,7 @@
   "tests/unit/test_public_performance_uses_pool_owner_loop.py": 1,
   "tests/unit/test_push_notifications.py": 3,
   "tests/unit/test_push_reports_what_happened.py": 1,
+  "tests/unit/test_pyjwt_security_pin.py": 1,
   "tests/unit/test_python_pin_matches_the_runtime.py": 1,
   "tests/unit/test_python_security_dependency_refresh.py": 1,
   "tests/unit/test_quickfix_marker_skips_apple_silicon.py": 1,
@@ -428,7 +436,7 @@
   "tests/unit/test_redis_from_url_applies_password.py": 1,
   "tests/unit/test_redis_tick_writer.py": 1,
   "tests/unit/test_redis_tls.py": 1,
-  "tests/unit/test_redis_url_password_injection.py": 1,
+  "tests/unit/test_redis_url_password_injection.py": 2,
   "tests/unit/test_refund_policy_setting.py": 1,
   "tests/unit/test_regime_router.py": 1,
   "tests/unit/test_reliability_and_audit_defects.py": 1,
@@ -438,6 +446,7 @@
   "tests/unit/test_research_pipeline_wiring.py": 1,
   "tests/unit/test_retrain_horizon5_data_source_and_output.py": 1,
   "tests/unit/test_retrain_model_bundle.py": 1,
+  "tests/unit/test_retrain_workflow_checks_its_own_output.py": 1,
   "tests/unit/test_retry_policy.py": 5,
   "tests/unit/test_risk.py": 1,
   "tests/unit/test_risk_assessment_reports_unmeasured.py": 1,
@@ -468,6 +477,7 @@
   "tests/unit/test_security_global_fortress_actions_and_approval.py": 2,
   "tests/unit/test_security_lock_delta.py": 1,
   "tests/unit/test_sentry_config.py": 2,
+  "tests/unit/test_sentry_scrubs_sensitive_data.py": 1,
   "tests/unit/test_sentry_wiring.py": 2,
   "tests/unit/test_setup_docs_name_a_working_env_generator.py": 1,
   "tests/unit/test_setup_py_metadata.py": 1,
@@ -477,10 +487,11 @@
   "tests/unit/test_shared_state_integrity.py": 1,
   "tests/unit/test_sharpe_circuit_breaker.py": 8,
   "tests/unit/test_signal_engine_shared_rl_advisory.py": 1,
-  "tests/unit/test_signal_execution_score_contract.py": 2,
+  "tests/unit/test_signal_execution_score_contract.py": 4,
   "tests/unit/test_simple_backtesting_modules.py": 3,
   "tests/unit/test_size_codemod_approved_mapping.py": 1,
   "tests/unit/test_size_codemod_only_touches_css.py": 1,
+  "tests/unit/test_sltp_monitor_accepts_both_position_shapes.py": 3,
   "tests/unit/test_sltp_monitor_comprehensive.py": 8,
   "tests/unit/test_smart_router_comprehensive.py": 2,
   "tests/unit/test_smart_router_venue_scoring.py": 2,
@@ -498,7 +509,8 @@
   "tests/unit/test_stream_publisher_paths.py": 4,
   "tests/unit/test_stress_test.py": 1,
   "tests/unit/test_stripe_webhook_handlers_do_the_work.py": 1,
-  "tests/unit/test_superadmin.py": 16,
+  "tests/unit/test_superadmin.py": 18,
+  "tests/unit/test_superadmin_ai_operations_routes.py": 1,
   "tests/unit/test_superadmin_circuit_breaker_control.py": 1,
   "tests/unit/test_superadmin_infra_health.py": 1,
   "tests/unit/test_support_answering.py": 1,
@@ -518,7 +530,7 @@
   "tests/unit/test_trade_executor_comprehensive.py": 1,
   "tests/unit/test_trade_executor_ledger_integration.py": 6,
   "tests/unit/test_trading_auth.py": 6,
-  "tests/unit/test_trading_ml_outcome_handoff.py": 2,
+  "tests/unit/test_trading_ml_outcome_handoff.py": 4,
   "tests/unit/test_train_advanced.py": 3,
   "tests/unit/test_training_pipeline_boundaries.py": 2,
   "tests/unit/test_tutorials_generator.py": 1,
@@ -537,10 +549,10 @@
   "tests/unit/test_worker_count_fits_the_cpu_quota.py": 1,
   "tests/unit/test_write_route_reachability_is_measured.py": 1,
   "tests/unit/test_ws_backpressure.py": 1,
-  "tests/unit/test_ws_broadcaster_bodies.py": 2,
+  "tests/unit/test_ws_broadcaster_bodies.py": 3,
   "tests/unit/test_ws_broadcaster_paths.py": 2,
   "tests/unit/test_ws_connection_limiter_paths.py": 1,
-  "tests/unit/test_ws_live_behaviour.py": 1,
+  "tests/unit/test_ws_live_behaviour.py": 2,
   "tests/unit/test_ws_live_handshake_helpers.py": 1,
   "tests/unit/test_ws_tick_and_price_paths.py": 2,
   "tests/unit/test_ws_token_not_in_query_string.py": 1,
@@ -548,14 +560,14 @@
   "tests/unit/test_zmq_bridge_start_stop.py": 4
  },
  "counts": {
-  "MOCK-ONLY": 276,
-  "NO-PRODUCTION": 171,
-  "RANGE-OK-4XX": 99,
-  "RANGE-OK-5XX": 45,
+  "MOCK-ONLY": 280,
+  "NO-PRODUCTION": 174,
+  "RANGE-OK-4XX": 107,
+  "RANGE-OK-5XX": 49,
   "SKIP-SKIPIF": 30,
   "SKIP-XFAIL": 2,
-  "TAUTOLOGY": 93,
-  "VACUOUS": 805
+  "TAUTOLOGY": 97,
+  "VACUOUS": 817
  },
  "findings": [
   {
@@ -1304,6 +1316,15 @@
    "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
    "snippet": "def test_outside_production_nothing_is_required(self, monkeypatch):",
    "test": "test_outside_production_nothing_is_required"
+  },
+  {
+   "extra": {},
+   "file": "tests/unit/test_approval_db_adapter.py",
+   "kind": "VACUOUS",
+   "line": 100,
+   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
+   "snippet": "@pytest.mark.parametrize('value', ['true', '1', 'YES', ' on '])",
+   "test": "test_an_attested_backup_passes"
   },
   {
    "extra": {},
@@ -3026,6 +3047,15 @@
   },
   {
    "extra": {},
+   "file": "tests/unit/test_creator_ledger_schema.py",
+   "kind": "VACUOUS",
+   "line": 210,
+   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
+   "snippet": "@pytest.mark.parametrize('status', ['pending', 'processing', 'paid', 'failed', 'simulated'])",
+   "test": "test_every_status_the_engine_emits_is_permitted"
+  },
+  {
+   "extra": {},
    "file": "tests/unit/test_critical_paths.py",
    "kind": "VACUOUS",
    "line": 110,
@@ -4457,6 +4487,15 @@
   },
   {
    "extra": {},
+   "file": "tests/unit/test_learning_engine.py",
+   "kind": "VACUOUS",
+   "line": 204,
+   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
+   "snippet": "@pytest.mark.parametrize('quantization', ['4bit', '8bit', 'none'])",
+   "test": "test_generated_script_is_valid_python"
+  },
+  {
+   "extra": {},
    "file": "tests/unit/test_ledger_outbox_delivery.py",
    "kind": "VACUOUS",
    "line": 209,
@@ -5219,6 +5258,15 @@
    "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
    "snippet": "def test_own_records_allowed(self):",
    "test": "test_own_records_allowed"
+  },
+  {
+   "extra": {},
+   "file": "tests/unit/test_monetization_ownership.py",
+   "kind": "VACUOUS",
+   "line": 99,
+   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
+   "snippet": "@pytest.mark.parametrize('role', ['admin', 'superadmin'])",
+   "test": "test_staff_may_read_across_accounts"
   },
   {
    "extra": {},
@@ -6124,7 +6172,7 @@
    "extra": {},
    "file": "tests/unit/test_position_size_recommendations.py",
    "kind": "VACUOUS",
-   "line": 1099,
+   "line": 1114,
    "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
    "snippet": "def test_amber_warning_not_repeated(self):",
    "test": "test_amber_warning_not_repeated"
@@ -6371,6 +6419,15 @@
    "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
    "snippet": "def test_reset_idempotent(self):",
    "test": "test_reset_idempotent"
+  },
+  {
+   "extra": {},
+   "file": "tests/unit/test_redis_url_password_injection.py",
+   "kind": "VACUOUS",
+   "line": 88,
+   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
+   "snippet": "@pytest.mark.parametrize('url', ['', 'localhost:6379', '   '])",
+   "test": "test_it_returns_rather_than_raises_on_a_schemeless_url"
   },
   {
    "extra": {},
@@ -6923,6 +6980,15 @@
   },
   {
    "extra": {},
+   "file": "tests/unit/test_sentry_scrubs_sensitive_data.py",
+   "kind": "VACUOUS",
+   "line": 163,
+   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
+   "snippet": "@pytest.mark.parametrize('region', [{'logentry': None}, {'breadcrumbs': None}, {'contexts': None}, {'request': None}, {'",
+   "test": "test_malformed_regions_do_not_raise"
+  },
+  {
+   "extra": {},
    "file": "tests/unit/test_sentry_wiring.py",
    "kind": "VACUOUS",
    "line": 368,
@@ -7042,10 +7108,28 @@
    "extra": {},
    "file": "tests/unit/test_signal_execution_score_contract.py",
    "kind": "VACUOUS",
+   "line": 27,
+   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
+   "snippet": "@pytest.mark.asyncio",
+   "test": "test_invalid_score_never_reaches_risk_or_execution"
+  },
+  {
+   "extra": {},
+   "file": "tests/unit/test_signal_execution_score_contract.py",
+   "kind": "VACUOUS",
    "line": 52,
    "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
    "snippet": "@pytest.mark.asyncio",
    "test": "test_valid_score_reaches_execution"
+  },
+  {
+   "extra": {},
+   "file": "tests/unit/test_signal_execution_score_contract.py",
+   "kind": "VACUOUS",
+   "line": 76,
+   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
+   "snippet": "@pytest.mark.asyncio",
+   "test": "test_invalid_threshold_blocks_execution"
   },
   {
    "extra": {},
@@ -7073,6 +7157,24 @@
    "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
    "snippet": "def test_matplotlib_unavailable_import_branch(self, monkeypatch):",
    "test": "test_matplotlib_unavailable_import_branch"
+  },
+  {
+   "extra": {},
+   "file": "tests/unit/test_sltp_monitor_accepts_both_position_shapes.py",
+   "kind": "VACUOUS",
+   "line": 95,
+   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
+   "snippet": "@pytest.mark.parametrize('make_position', [_tracker_position, _manager_position])",
+   "test": "test_checking_positions_does_not_raise"
+  },
+  {
+   "extra": {},
+   "file": "tests/unit/test_sltp_monitor_accepts_both_position_shapes.py",
+   "kind": "VACUOUS",
+   "line": 104,
+   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
+   "snippet": "@pytest.mark.parametrize('make_position', [_tracker_position, _manager_position])",
+   "test": "test_a_position_already_closing_is_not_closed_twice"
   },
   {
    "extra": {},
@@ -7600,6 +7702,15 @@
    "extra": {},
    "file": "tests/unit/test_trading_ml_outcome_handoff.py",
    "kind": "VACUOUS",
+   "line": 28,
+   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
+   "snippet": "@pytest.mark.parametrize('close_result', [True, {'status': 'closed'}, {'status': 'closed', 'realized_pnl': True}, {'succ",
+   "test": "test_close_without_finite_numeric_realized_pnl_does_not_train"
+  },
+  {
+   "extra": {},
+   "file": "tests/unit/test_trading_ml_outcome_handoff.py",
+   "kind": "VACUOUS",
    "line": 70,
    "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
    "snippet": "@pytest.mark.asyncio",
@@ -7730,6 +7841,15 @@
    "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
    "snippet": "@pytest.mark.asyncio",
    "test": "test_an_unknown_task_name_does_not_crash_the_callback"
+  },
+  {
+   "extra": {},
+   "file": "tests/unit/test_ws_live_behaviour.py",
+   "kind": "VACUOUS",
+   "line": 625,
+   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
+   "snippet": "@pytest.mark.parametrize('name', ENDPOINTS)",
+   "test": "test_a_client_that_simply_leaves_is_not_an_error"
   },
   {
    "extra": {},
@@ -8239,6 +8359,40 @@
    },
    "file": "tests/integration/test_compliance_risk.py",
    "kind": "RANGE-OK-5XX",
+   "line": 498,
+   "note": "passing on [503] \u2014 the route refusing to serve is counted as a success",
+   "snippet": "resp.status_code in (200, 503)",
+   "test": "test_accessible_with_auth"
+  },
+  {
+   "extra": {
+    "severe": [
+     503
+    ],
+    "statuses": [
+     200,
+     503
+    ]
+   },
+   "file": "tests/integration/test_compliance_risk.py",
+   "kind": "RANGE-OK-5XX",
+   "line": 530,
+   "note": "passing on [503] \u2014 the route refusing to serve is counted as a success",
+   "snippet": "resp.status_code in (200, 503)",
+   "test": "test_user_settings_accessible_with_auth"
+  },
+  {
+   "extra": {
+    "severe": [
+     503
+    ],
+    "statuses": [
+     200,
+     503
+    ]
+   },
+   "file": "tests/integration/test_compliance_risk.py",
+   "kind": "RANGE-OK-5XX",
    "line": 544,
    "note": "passing on [503] \u2014 the route refusing to serve is counted as a success",
    "snippet": "resp.status_code in (200, 503)",
@@ -8517,6 +8671,24 @@
   {
    "extra": {
     "severe": [
+     503
+    ],
+    "statuses": [
+     200,
+     404,
+     503
+    ]
+   },
+   "file": "tests/unit/test_superadmin.py",
+   "kind": "RANGE-OK-5XX",
+   "line": 1297,
+   "note": "passing on [404, 503] \u2014 the route refusing to serve is counted as a success",
+   "snippet": "resp.status_code in (200, 404, 503)",
+   "test": "test_read_route_responds"
+  },
+  {
+   "extra": {
+    "severe": [
      501,
      503
     ],
@@ -8553,6 +8725,24 @@
    "note": "passing on [400, 404, 422, 503] \u2014 the route refusing to serve is counted as a success",
    "snippet": "resp.status_code in (400, 404, 422, 503)",
    "test": "test_rl_control_rejects_an_unknown_action"
+  },
+  {
+   "extra": {
+    "severe": [
+     503
+    ],
+    "statuses": [
+     200,
+     404,
+     503
+    ]
+   },
+   "file": "tests/unit/test_superadmin.py",
+   "kind": "RANGE-OK-5XX",
+   "line": 1347,
+   "note": "passing on [404, 503] \u2014 the route refusing to serve is counted as a success",
+   "snippet": "resp.status_code in (200, 404, 503)",
+   "test": "test_read_route_responds"
   },
   {
    "extra": {
@@ -8957,6 +9147,15 @@
   },
   {
    "extra": {},
+   "file": "tests/unit/test_advanced_ai_is_superseded.py",
+   "kind": "TAUTOLOGY",
+   "line": 135,
+   "note": "the whole test is one existence check: it passes for an empty or wrong file",
+   "snippet": "assert (REPO / replacement).exists(), f'{part} is documented as superseded by {replacement}, which is gone'",
+   "test": "test_the_named_replacement_exists"
+  },
+  {
+   "extra": {},
    "file": "tests/unit/test_broker_factory_selection.py",
    "kind": "TAUTOLOGY",
    "line": 1882,
@@ -9080,6 +9279,15 @@
    "note": "the whole test is one existence check: it passes for an empty or wrong file",
    "snippet": "assert out.exists(), 'a valid dump was destroyed for a header difference'",
    "test": "test_a_dump_with_no_marker_is_kept_and_warned_about"
+  },
+  {
+   "extra": {},
+   "file": "tests/unit/test_deployment_alternates_fit.py",
+   "kind": "TAUTOLOGY",
+   "line": 61,
+   "note": "the whole test is one existence check: it passes for an empty or wrong file",
+   "snippet": "assert resolved.exists() or resolved.name in runtime_dirs, f'{name}: bind mount {source} does not exist'",
+   "test": "test_every_bind_mount_source_exists"
   },
   {
    "extra": {},
@@ -9341,6 +9549,24 @@
    "note": "the whole test is one existence check: it passes for an empty or wrong file",
    "snippet": "assert path.exists()",
    "test": "test_write_json_locked_fallback_on_rename_failure"
+  },
+  {
+   "extra": {},
+   "file": "tests/unit/test_no_model_is_promoted_and_the_platform_says_so.py",
+   "kind": "TAUTOLOGY",
+   "line": 266,
+   "note": "asserts only that a file is on disk",
+   "snippet": "assert Path(manifest[name]['file']).exists()",
+   "test": "test_a_retired_alias_still_resolves_to_its_artifact"
+  },
+  {
+   "extra": {},
+   "file": "tests/unit/test_no_model_is_promoted_and_the_platform_says_so.py",
+   "kind": "TAUTOLOGY",
+   "line": 266,
+   "note": "the whole test is one existence check: it passes for an empty or wrong file",
+   "snippet": "assert Path(manifest[name]['file']).exists()",
+   "test": "test_a_retired_alias_still_resolves_to_its_artifact"
   },
   {
    "extra": {},
@@ -11617,6 +11843,17 @@
    "extra": {
     "assertions": 1
    },
+   "file": "tests/unit/test_oanda_factory_connector_contract.py",
+   "kind": "MOCK-ONLY",
+   "line": 125,
+   "note": "all 1 assertion(s) are about a double; nothing checks a value the production code produced",
+   "snippet": "session.post.assert_not_called()",
+   "test": "test_an_ambiguous_side_is_refused_before_any_wire_call"
+  },
+  {
+   "extra": {
+    "assertions": 1
+   },
    "file": "tests/unit/test_orchestrator_symbol_isolation.py",
    "kind": "MOCK-ONLY",
    "line": 100,
@@ -11861,7 +12098,7 @@
    },
    "file": "tests/unit/test_position_size_recommendations.py",
    "kind": "MOCK-ONLY",
-   "line": 351,
+   "line": 353,
    "note": "all 1 assertion(s) are about a double; nothing checks a value the production code produced",
    "snippet": "lineage.record_signal.assert_called_once()",
    "test": "test_lineage_write_called"
@@ -12255,6 +12492,17 @@
    "extra": {
     "assertions": 1
    },
+   "file": "tests/unit/test_sltp_monitor_accepts_both_position_shapes.py",
+   "kind": "MOCK-ONLY",
+   "line": 104,
+   "note": "all 1 assertion(s) are about a double; nothing checks a value the production code produced",
+   "snippet": "close.assert_not_called()",
+   "test": "test_a_position_already_closing_is_not_closed_twice"
+  },
+  {
+   "extra": {
+    "assertions": 1
+   },
    "file": "tests/unit/test_sltp_monitor_comprehensive.py",
    "kind": "MOCK-ONLY",
    "line": 203,
@@ -12433,6 +12681,17 @@
    },
    "file": "tests/unit/test_trading_ml_outcome_handoff.py",
    "kind": "MOCK-ONLY",
+   "line": 28,
+   "note": "all 1 assertion(s) are about a double; nothing checks a value the production code produced",
+   "snippet": "notify.assert_not_called()",
+   "test": "test_close_without_finite_numeric_realized_pnl_does_not_train"
+  },
+  {
+   "extra": {
+    "assertions": 1
+   },
+   "file": "tests/unit/test_trading_ml_outcome_handoff.py",
+   "kind": "MOCK-ONLY",
    "line": 70,
    "note": "all 1 assertion(s) are about a double; nothing checks a value the production code produced",
    "snippet": "publish.assert_awaited_once_with(CH_SYSTEM, {'type': 'POSITION_CLOSED', 'source': 'trading_api', 'position_id': 'position-1', 'user_id': 'us",
@@ -12492,6 +12751,17 @@
    "note": "all 1 assertion(s) are about a double; nothing checks a value the production code produced",
    "snippet": "assert reg.call_count == 0, 'an idle server still hit the account registry'",
    "test": "test_an_idle_server_resolves_nothing"
+  },
+  {
+   "extra": {
+    "assertions": 1
+   },
+   "file": "tests/unit/test_ws_broadcaster_bodies.py",
+   "kind": "MOCK-ONLY",
+   "line": 377,
+   "note": "all 1 assertion(s) are about a double; nothing checks a value the production code produced",
+   "snippet": "assert sleeper.calls >= 2, f'{shell} stopped sleeping \u2014 an early return would spin'",
+   "test": "test_the_shell_sleeps_between_iterations"
   },
   {
    "extra": {
@@ -12559,7 +12829,7 @@
    "line": 29,
    "note": "the module imports no repository package and launches no source by path, so no production code path \"is exercised",
    "snippet": "__future__, app, fastapi, jwt, time",
-   "test": "46 test(s)"
+   "test": "57 test(s)"
   },
   {
    "extra": {
@@ -12579,7 +12849,7 @@
    "line": 23,
    "note": "the module imports no repository package and launches no source by path, so no production code path \"is exercised",
    "snippet": "__future__, app, copy, fastapi, jwt, time",
-   "test": "12 test(s)"
+   "test": "13 test(s)"
   },
   {
    "extra": {
@@ -12784,7 +13054,7 @@
    "line": 49,
    "note": "the module imports no repository package and launches no source by path, so no production code path \"is exercised",
    "snippet": "__future__, shutil, subprocess, yaml",
-   "test": "8 test(s)"
+   "test": "13 test(s)"
   },
   {
    "extra": {
@@ -12951,7 +13221,7 @@
    "line": 18,
    "note": "the module imports no repository package and launches no source by path, so no production code path \"is exercised",
    "snippet": "__future__, pandas, scripts",
-   "test": "5 test(s)"
+   "test": "6 test(s)"
   },
   {
    "extra": {
@@ -12969,7 +13239,7 @@
    "line": 18,
    "note": "the module imports no repository package and launches no source by path, so no production code path \"is exercised",
    "snippet": "__future__, pandas, scripts",
-   "test": "10 test(s)"
+   "test": "11 test(s)"
   },
   {
    "extra": {
@@ -13021,7 +13291,7 @@
    "line": 17,
    "note": "the module imports no repository package and launches no source by path, so no production code path \"is exercised",
    "snippet": "__future__, deployment",
-   "test": "18 test(s)"
+   "test": "19 test(s)"
   },
   {
    "extra": {
@@ -13037,7 +13307,7 @@
    "line": 41,
    "note": "the module imports no repository package and launches no source by path, so no production code path \"is exercised",
    "snippet": "__future__, deployment, subprocess",
-   "test": "25 test(s)"
+   "test": "27 test(s)"
   },
   {
    "extra": {
@@ -13056,7 +13326,7 @@
    "line": 6,
    "note": "the module imports no repository package and launches no source by path, so no production code path \"is exercised",
    "snippet": "__future__, shutil, subprocess, yaml",
-   "test": "9 test(s)"
+   "test": "10 test(s)"
   },
   {
    "extra": {
@@ -13078,6 +13348,21 @@
     "roots": [
      "__future__",
      "pathlib",
+     "pytest"
+    ]
+   },
+   "file": "tests/unit/test_ci_checkout_prerequisites.py",
+   "kind": "NO-PRODUCTION",
+   "line": 8,
+   "note": "the module imports no repository package and launches no source by path, so no production code path \"is exercised",
+   "snippet": "__future__",
+   "test": "1 test(s)"
+  },
+  {
+   "extra": {
+    "roots": [
+     "__future__",
+     "pathlib",
      "pytest",
      "scripts",
      "typing",
@@ -13089,7 +13374,7 @@
    "line": 3,
    "note": "the module imports no repository package and launches no source by path, so no production code path \"is exercised",
    "snippet": "__future__, scripts, yaml",
-   "test": "5 test(s)"
+   "test": "7 test(s)"
   },
   {
    "extra": {
@@ -13119,7 +13404,7 @@
    "line": 40,
    "note": "the module imports no repository package and launches no source by path, so no production code path \"is exercised",
    "snippet": "__future__, yaml",
-   "test": "10 test(s)"
+   "test": "14 test(s)"
   },
   {
    "extra": {
@@ -13190,7 +13475,7 @@
    "line": 40,
    "note": "the module imports no repository package and launches no source by path, so no production code path \"is exercised",
    "snippet": "__future__, yaml",
-   "test": "6 test(s)"
+   "test": "7 test(s)"
   },
   {
    "extra": {
@@ -13228,7 +13513,7 @@
    "line": 34,
    "note": "the module imports no repository package and launches no source by path, so no production code path \"is exercised",
    "snippet": "__future__, re, scripts",
-   "test": "3 test(s)"
+   "test": "4 test(s)"
   },
   {
    "extra": {
@@ -13244,7 +13529,7 @@
    "line": 8,
    "note": "the module imports no repository package and launches no source by path, so no production code path \"is exercised",
    "snippet": "__future__, re",
-   "test": "1 test(s)"
+   "test": "2 test(s)"
   },
   {
    "extra": {
@@ -13312,7 +13597,7 @@
    "line": 34,
    "note": "the module imports no repository package and launches no source by path, so no production code path \"is exercised",
    "snippet": "__future__, configparser, re",
-   "test": "5 test(s)"
+   "test": "6 test(s)"
   },
   {
    "extra": {
@@ -13329,7 +13614,7 @@
    "line": 32,
    "note": "the module imports no repository package and launches no source by path, so no production code path \"is exercised",
    "snippet": "__future__, re, subprocess",
-   "test": "2 test(s)"
+   "test": "5 test(s)"
   },
   {
    "extra": {
@@ -13346,7 +13631,7 @@
    "line": 19,
    "note": "the module imports no repository package and launches no source by path, so no production code path \"is exercised",
    "snippet": "__future__, re, yaml",
-   "test": "1 test(s)"
+   "test": "8 test(s)"
   },
   {
    "extra": {
@@ -13395,7 +13680,7 @@
    "line": 25,
    "note": "the module imports no repository package and launches no source by path, so no production code path \"is exercised",
    "snippet": "__future__, re, yaml",
-   "test": "6 test(s)"
+   "test": "8 test(s)"
   },
   {
    "extra": {
@@ -13454,7 +13739,7 @@
    "line": 10,
    "note": "the module imports no repository package and launches no source by path, so no production code path \"is exercised",
    "snippet": "__future__, deploy, deployment_guide, glob, re, subprocess",
-   "test": "13 test(s)"
+   "test": "19 test(s)"
   },
   {
    "extra": {
@@ -13470,7 +13755,7 @@
    "line": 31,
    "note": "the module imports no repository package and launches no source by path, so no production code path \"is exercised",
    "snippet": "__future__, re",
-   "test": "1 test(s)"
+   "test": "3 test(s)"
   },
   {
    "extra": {
@@ -13508,7 +13793,7 @@
    "line": 12,
    "note": "the module imports no repository package and launches no source by path, so no production code path \"is exercised",
    "snippet": "__future__, re, yaml",
-   "test": "6 test(s)"
+   "test": "7 test(s)"
   },
   {
    "extra": {
@@ -13526,7 +13811,7 @@
    "line": 20,
    "note": "the module imports no repository package and launches no source by path, so no production code path \"is exercised",
    "snippet": "__future__, re, scripts, subprocess",
-   "test": "37 test(s)"
+   "test": "46 test(s)"
   },
   {
    "extra": {
@@ -13557,7 +13842,7 @@
    "line": 7,
    "note": "the module imports no repository package and launches no source by path, so no production code path \"is exercised",
    "snippet": "__future__, scripts",
-   "test": "2 test(s)"
+   "test": "4 test(s)"
   },
   {
    "extra": {
@@ -13605,7 +13890,7 @@
    "line": 30,
    "note": "the module imports no repository package and launches no source by path, so no production code path \"is exercised",
    "snippet": "__future__, scripts",
-   "test": "16 test(s)"
+   "test": "17 test(s)"
   },
   {
    "extra": {
@@ -13622,7 +13907,7 @@
    "line": 22,
    "note": "the module imports no repository package and launches no source by path, so no production code path \"is exercised",
    "snippet": "__future__, asyncio, hopefx_engine, types",
-   "test": "4 test(s)"
+   "test": "6 test(s)"
   },
   {
    "extra": {
@@ -13659,7 +13944,7 @@
    "line": 9,
    "note": "the module imports no repository package and launches no source by path, so no production code path \"is exercised",
    "snippet": "__future__, ast, re",
-   "test": "3 test(s)"
+   "test": "4 test(s)"
   },
   {
    "extra": {
@@ -13729,7 +14014,7 @@
    "line": 3,
    "note": "the module imports no repository package and launches no source by path, so no production code path \"is exercised",
    "snippet": "__future__, scripts",
-   "test": "1 test(s)"
+   "test": "3 test(s)"
   },
   {
    "extra": {
@@ -13800,7 +14085,7 @@
    "line": 17,
    "note": "the module imports no repository package and launches no source by path, so no production code path \"is exercised",
    "snippet": "__future__, scripts",
-   "test": "19 test(s)"
+   "test": "20 test(s)"
   },
   {
    "extra": {
@@ -13837,7 +14122,7 @@
    "line": 3,
    "note": "the module imports no repository package and launches no source by path, so no production code path \"is exercised",
    "snippet": "ast, asyncio, fastapi, scripts, textwrap, types",
-   "test": "1 test(s)"
+   "test": "4 test(s)"
   },
   {
    "extra": {
@@ -13925,7 +14210,7 @@
    "line": 34,
    "note": "the module imports no repository package and launches no source by path, so no production code path \"is exercised",
    "snippet": "__future__, dotenv, importlib, shutil, sqlalchemy, subprocess",
-   "test": "7 test(s)"
+   "test": "8 test(s)"
   },
   {
    "extra": {
@@ -14020,7 +14305,7 @@
    "line": 8,
    "note": "the module imports no repository package and launches no source by path, so no production code path \"is exercised",
    "snippet": "__future__",
-   "test": "2 test(s)"
+   "test": "3 test(s)"
   },
   {
    "extra": {
@@ -14037,7 +14322,7 @@
    "line": 3,
    "note": "the module imports no repository package and launches no source by path, so no production code path \"is exercised",
    "snippet": "__future__, re, yaml",
-   "test": "8 test(s)"
+   "test": "9 test(s)"
   },
   {
    "extra": {
@@ -14092,7 +14377,7 @@
    "line": 23,
    "note": "the module imports no repository package and launches no source by path, so no production code path \"is exercised",
    "snippet": "__future__, stat",
-   "test": "14 test(s)"
+   "test": "17 test(s)"
   },
   {
    "extra": {
@@ -14242,7 +14527,7 @@
    "line": 29,
    "note": "the module imports no repository package and launches no source by path, so no production code path \"is exercised",
    "snippet": "__future__, re, scripts",
-   "test": "2 test(s)"
+   "test": "3 test(s)"
   },
   {
    "extra": {
@@ -14261,7 +14546,7 @@
    "line": 3,
    "note": "the module imports no repository package and launches no source by path, so no production code path \"is exercised",
    "snippet": "__future__, scripts, subprocess",
-   "test": "15 test(s)"
+   "test": "16 test(s)"
   },
   {
    "extra": {
@@ -14497,7 +14782,7 @@
    "line": 31,
    "note": "the module imports no repository package and launches no source by path, so no production code path \"is exercised",
    "snippet": "__future__, importlib, websocket",
-   "test": "2 test(s)"
+   "test": "3 test(s)"
   },
   {
    "extra": {
@@ -14634,7 +14919,7 @@
    "line": 22,
    "note": "the module imports no repository package and launches no source by path, so no production code path \"is exercised",
    "snippet": "__future__, import_price_history",
-   "test": "15 test(s)"
+   "test": "16 test(s)"
   },
   {
    "extra": {
@@ -14690,6 +14975,21 @@
    "extra": {
     "roots": [
      "__future__",
+     "pathlib",
+     "pytest"
+    ]
+   },
+   "file": "tests/unit/test_pyjwt_security_pin.py",
+   "kind": "NO-PRODUCTION",
+   "line": 1,
+   "note": "the module imports no repository package and launches no source by path, so no production code path \"is exercised",
+   "snippet": "__future__",
+   "test": "1 test(s)"
+  },
+  {
+   "extra": {
+    "roots": [
+     "__future__",
      "ast",
      "packaging",
      "pathlib",
@@ -14704,7 +15004,7 @@
    "line": 40,
    "note": "the module imports no repository package and launches no source by path, so no production code path \"is exercised",
    "snippet": "__future__, ast, packaging, re, tomllib, urllib",
-   "test": "10 test(s)"
+   "test": "11 test(s)"
   },
   {
    "extra": {
@@ -14728,7 +15028,7 @@
    "line": 3,
    "note": "the module imports no repository package and launches no source by path, so no production code path \"is exercised",
    "snippet": "__future__, gc, importlib, multidict, oauthlib, packaging, requests_oauthlib, types, werkzeug",
-   "test": "2 test(s)"
+   "test": "5 test(s)"
   },
   {
    "extra": {
@@ -14745,7 +15045,7 @@
    "line": 38,
    "note": "the module imports no repository package and launches no source by path, so no production code path \"is exercised",
    "snippet": "__future__, packaging, re",
-   "test": "5 test(s)"
+   "test": "6 test(s)"
   },
   {
    "extra": {
@@ -14780,7 +15080,7 @@
    "line": 29,
    "note": "the module imports no repository package and launches no source by path, so no production code path \"is exercised",
    "snippet": "__future__, re, yaml",
-   "test": "1 test(s)"
+   "test": "3 test(s)"
   },
   {
    "extra": {
@@ -14817,7 +15117,7 @@
    "line": 9,
    "note": "the module imports no repository package and launches no source by path, so no production code path \"is exercised",
    "snippet": "__future__, ast, redis_url",
-   "test": "5 test(s)"
+   "test": "7 test(s)"
   },
   {
    "extra": {
@@ -14850,7 +15150,7 @@
    "line": 9,
    "note": "the module imports no repository package and launches no source by path, so no production code path \"is exercised",
    "snippet": "__future__, re",
-   "test": "3 test(s)"
+   "test": "4 test(s)"
   },
   {
    "extra": {
@@ -14890,6 +15190,23 @@
    "note": "the module imports no repository package and launches no source by path, so no production code path \"is exercised",
    "snippet": "__future__, hashlib, scripts, subprocess, types",
    "test": "3 test(s)"
+  },
+  {
+   "extra": {
+    "roots": [
+     "__future__",
+     "pathlib",
+     "pytest",
+     "re",
+     "yaml"
+    ]
+   },
+   "file": "tests/unit/test_retrain_workflow_checks_its_own_output.py",
+   "kind": "NO-PRODUCTION",
+   "line": 31,
+   "note": "the module imports no repository package and launches no source by path, so no production code path \"is exercised",
+   "snippet": "__future__, re, yaml",
+   "test": "10 test(s)"
   },
   {
    "extra": {
@@ -14995,7 +15312,7 @@
    "line": 3,
    "note": "the module imports no repository package and launches no source by path, so no production code path \"is exercised",
    "snippet": "__future__, deployments, subprocess, types, yaml",
-   "test": "19 test(s)"
+   "test": "21 test(s)"
   },
   {
    "extra": {
@@ -15047,7 +15364,7 @@
    "line": 27,
    "note": "the module imports no repository package and launches no source by path, so no production code path \"is exercised",
    "snippet": "__future__, functools, scripts",
-   "test": "14 test(s)"
+   "test": "16 test(s)"
   },
   {
    "extra": {
@@ -15062,7 +15379,7 @@
    "line": 3,
    "note": "the module imports no repository package and launches no source by path, so no production code path \"is exercised",
    "snippet": "__future__, scripts",
-   "test": "2 test(s)"
+   "test": "3 test(s)"
   },
   {
    "extra": {
@@ -15175,7 +15492,7 @@
    "line": 20,
    "note": "the module imports no repository package and launches no source by path, so no production code path \"is exercised",
    "snippet": "__future__, scripts",
-   "test": "19 test(s)"
+   "test": "20 test(s)"
   },
   {
    "extra": {
@@ -15192,7 +15509,7 @@
    "line": 16,
    "note": "the module imports no repository package and launches no source by path, so no production code path \"is exercised",
    "snippet": "__future__, itertools, re",
-   "test": "4 test(s)"
+   "test": "5 test(s)"
   },
   {
    "extra": {
@@ -15259,7 +15576,7 @@
    "line": 32,
    "note": "the module imports no repository package and launches no source by path, so no production code path \"is exercised",
    "snippet": "__future__",
-   "test": "9 test(s)"
+   "test": "10 test(s)"
   },
   {
    "extra": {
@@ -15314,7 +15631,7 @@
    "line": 67,
    "note": "the module imports no repository package and launches no source by path, so no production code path \"is exercised",
    "snippet": "__future__, scripts, yaml",
-   "test": "5 test(s)"
+   "test": "6 test(s)"
   },
   {
    "extra": {
@@ -15414,7 +15731,7 @@
    "line": 28,
    "note": "the module imports no repository package and launches no source by path, so no production code path \"is exercised",
    "snippet": "__future__, record_venue_evidence",
-   "test": "16 test(s)"
+   "test": "18 test(s)"
   },
   {
    "extra": {
@@ -15484,7 +15801,7 @@
    "line": 35,
    "note": "the module imports no repository package and launches no source by path, so no production code path \"is exercised",
    "snippet": "__future__, re, yaml",
-   "test": "6 test(s)"
+   "test": "8 test(s)"
   },
   {
    "extra": {
@@ -15581,6 +15898,21 @@
    "note": "passing on [401, 403]",
    "snippet": "res.status_code in (401, 403)",
    "test": "test_subscription_requires_auth"
+  },
+  {
+   "extra": {
+    "severe": [],
+    "statuses": [
+     401,
+     403
+    ]
+   },
+   "file": "tests/e2e/test_auth_billing_trading.py",
+   "kind": "RANGE-OK-4XX",
+   "line": 408,
+   "note": "passing on [401, 403]",
+   "snippet": "res.status_code in (401, 403)",
+   "test": "test_checkout_requires_auth"
   },
   {
    "extra": {
@@ -15931,6 +16263,36 @@
    },
    "file": "tests/integration/test_compliance_risk.py",
    "kind": "RANGE-OK-4XX",
+   "line": 199,
+   "note": "passing on [403, 422]",
+   "snippet": "resp.status_code in (403, 422)",
+   "test": "test_user_token_returns_403"
+  },
+  {
+   "extra": {
+    "severe": [],
+    "statuses": [
+     403,
+     422
+    ]
+   },
+   "file": "tests/integration/test_compliance_risk.py",
+   "kind": "RANGE-OK-4XX",
+   "line": 210,
+   "note": "passing on [403, 422]",
+   "snippet": "resp.status_code in (403, 422)",
+   "test": "test_trader_token_returns_403"
+  },
+  {
+   "extra": {
+    "severe": [],
+    "statuses": [
+     403,
+     422
+    ]
+   },
+   "file": "tests/integration/test_compliance_risk.py",
+   "kind": "RANGE-OK-4XX",
    "line": 356,
    "note": "passing on [403, 422]",
    "snippet": "client.post('/kyc/sanctions/screen', json=body, headers=_user_headers()).status_code in (403, 422)",
@@ -15995,6 +16357,36 @@
    "note": "passing on [403, 422]",
    "snippet": "client.post('/api/chaos/mutation/run', headers=_user_headers()).status_code in (403, 422)",
    "test": "test_mutation_run_requires_admin"
+  },
+  {
+   "extra": {
+    "severe": [],
+    "statuses": [
+     403,
+     422
+    ]
+   },
+   "file": "tests/integration/test_compliance_risk.py",
+   "kind": "RANGE-OK-4XX",
+   "line": 537,
+   "note": "passing on [403, 422]",
+   "snippet": "getattr(client, method.lower())(path, headers=_user_headers()).status_code in (403, 422)",
+   "test": "test_admin_settings_require_admin"
+  },
+  {
+   "extra": {
+    "severe": [],
+    "statuses": [
+     403,
+     422
+    ]
+   },
+   "file": "tests/integration/test_compliance_risk.py",
+   "kind": "RANGE-OK-4XX",
+   "line": 539,
+   "note": "passing on [403, 422]",
+   "snippet": "getattr(client, method.lower())(path, headers=_user_headers(), json={}).status_code in (403, 422)",
+   "test": "test_admin_settings_require_admin"
   },
   {
    "extra": {
@@ -16360,6 +16752,21 @@
    "extra": {
     "severe": [],
     "statuses": [
+     401,
+     403
+    ]
+   },
+   "file": "tests/unit/test_ai_hub_is_superadmin_only.py",
+   "kind": "RANGE-OK-4XX",
+   "line": 81,
+   "note": "passing on [401, 403]",
+   "snippet": "response.status_code in (401, 403)",
+   "test": "test_hub_surface_refuses_anonymous_callers"
+  },
+  {
+   "extra": {
+    "severe": [],
+    "statuses": [
      400,
      422
     ]
@@ -16581,6 +16988,21 @@
    "note": "passing on [401, 403]",
    "snippet": "_admin_client().post('/api/geospatial/location/rover-1/observations', json=body).status_code in {401, 403}",
    "test": "test_recording_a_position_needs_the_second_factor"
+  },
+  {
+   "extra": {
+    "severe": [],
+    "statuses": [
+     401,
+     403
+    ]
+   },
+   "file": "tests/unit/test_internal_telemetry_requires_auth.py",
+   "kind": "RANGE-OK-4XX",
+   "line": 108,
+   "note": "passing on [401, 403]",
+   "snippet": "response.status_code in (401, 403)",
+   "test": "test_anonymous_request_is_rejected"
   },
   {
    "extra": {
@@ -16883,6 +17305,21 @@
    "note": "passing on [401, 403]",
    "snippet": "resp.status_code in (401, 403)",
    "test": "test_rollback_still_requires_two_factor"
+  },
+  {
+   "extra": {
+    "severe": [],
+    "statuses": [
+     401,
+     403
+    ]
+   },
+   "file": "tests/unit/test_superadmin_ai_operations_routes.py",
+   "kind": "RANGE-OK-4XX",
+   "line": 81,
+   "note": "passing on [401, 403]",
+   "snippet": "response.status_code in (401, 403)",
+   "test": "test_an_anonymous_caller_is_refused"
   },
   {
    "extra": {
@@ -17296,5 +17733,5 @@
    "test": "test_a_real_client_crosses_loops_with_the_factory_and_only_with_it"
   }
  ],
- "test_functions": 32072
+ "test_functions": 33121
 }

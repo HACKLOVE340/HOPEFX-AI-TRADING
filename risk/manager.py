@@ -1834,13 +1834,31 @@ class RiskManager:
         account_balance: float,
         pip_value: float = 10.0,
     ) -> tuple:
-        """Validate a modify-order request against current risk limits.
+        """Validate a modify-order request against the ceiling sizing used.
 
-        Delegates to DrawdownTracker.check_modify when available, otherwise
-        performs a simple notional-risk check.
+        Both paths — the tracker's and this class's own — are handed the ONE number
+        `size_order` used, `effective_position_cap_pct()`: the configured limit, tightened by
+        config and widened by a live superadmin grant. This method used to delegate to
+        `DrawdownTracker.check_modify` and let that re-read `RISK_MAX_POSITION_SIZE_PCT`
+        for itself, so a deployment that configured its ceiling through `RiskConfig` (which is
+        how the app wires risk, and which is what `get_limits()` reports back) had a
+        modification measured against 5 % while the config said otherwise — and an override
+        that widened an open order did not widen a modification at all. The tracker branch is
+        the production branch: `__init__` builds a tracker unless that import raises, so
+        testing this method with `_dd_tracker = None` proves the fallback and nothing else.
 
         Returns (allowed: bool, reason: str).
         """
+        cap_pct, _override = self.effective_position_cap_pct()
+        if _override is not None:
+            # Said here as well as in `size_order`, because the operator on call reads whichever
+            # refusal comes back and needs to know a grant was in force when it was produced.
+            logger.warning(
+                "check_modify_order: superadmin risk override in force — ceiling %.2f%% (granted by %s, %.2f h left)",
+                cap_pct * 100,
+                _override.get("granted_by", "unknown"),
+                _override.get("hours_left", -1),
+            )
         if self._dd_tracker is not None:
             return self._dd_tracker.check_modify(
                 current_equity=current_equity,
@@ -1848,14 +1866,11 @@ class RiskManager:
                 lots=lots,
                 account_balance=account_balance,
                 pip_value=pip_value,
+                max_risk_pct=cap_pct,
             )
         # Fallback: simple notional risk check
         risk_usd = new_stop_loss_distance * lots * pip_value
         risk_pct = risk_usd / account_balance if account_balance > 0 else 0.0
-        # The grant applies here too. A control that widens the cap on a new order but not on a
-        # modification is two different answers to one question, and the second one is the one an
-        # operator hits while trying to reduce an exposure during the incident the override is for.
-        cap_pct, _ = self.effective_position_cap_pct()
         if risk_pct > cap_pct:
             return (
                 False,

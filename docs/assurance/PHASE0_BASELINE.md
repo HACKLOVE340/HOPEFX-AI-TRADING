@@ -1,11 +1,11 @@
 # Phase 0 — baseline as measured
 
 - branch: `arena/366e09af-hopefx-ai-trading`
-- HEAD: `5b69979 2026-11-19 tests: let `pytest tests/unit` finish on a box without torch`
-- working tree at generation: 19 changed path(s)
+- HEAD: `e283a47 2026-11-19 fix: wire the risk override through a registered provider, and stop one fixture poisoning the suite`
+- working tree at generation: 15 changed path(s)
 - python: 3.11.2
 - `.venv` present: True (rebuilt per sandbox)
-- generated: 2026-11-19T08:09:05+00:00
+- generated: 2026-11-19T09:06:26+00:00
 
 ## Instructions read
 

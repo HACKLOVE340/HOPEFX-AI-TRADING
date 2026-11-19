@@ -1,6 +1,6 @@
 {
   "generated_by": "scripts/requirements_traceability.py",
-  "head": "5b69979+dirty",
+  "head": "e283a47+dirty",
   "requirements": [
     {
       "assertions_in_citing_files": 14,
@@ -8311,7 +8311,7 @@
       ]
     },
     {
-      "assertions_in_citing_files": 39266,
+      "assertions_in_citing_files": 39276,
       "cited_via": "path",
       "key": "route:GET /",
       "kind": "route",
@@ -9486,7 +9486,7 @@
       "real_boundary": true,
       "source": "api/professional_control_plane.py:97",
       "status": "COVERED",
-      "test_count": 63,
+      "test_count": 64,
       "test_files": [
         "tests/integration/test_api_routing.py",
         "tests/integration/test_authority_ladder_routes.py",
@@ -15092,7 +15092,7 @@
       ]
     },
     {
-      "assertions_in_citing_files": 383,
+      "assertions_in_citing_files": 392,
       "cited_via": "path",
       "key": "route:GET /startup",
       "kind": "route",
@@ -17222,7 +17222,7 @@
       ]
     },
     {
-      "assertions_in_citing_files": 39266,
+      "assertions_in_citing_files": 39276,
       "cited_via": "path",
       "key": "route:POST /",
       "kind": "route",

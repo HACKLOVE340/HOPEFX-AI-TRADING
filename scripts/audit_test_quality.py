@@ -105,7 +105,19 @@ class Finding:
 #: `@pytest.fixture def test_config()` — a fixture whose name starts with `test` — and the first run
 #: of this script reported it as a vacuous test, which is the kind of false positive that makes a
 #: register untrustworthy within a day of being published.
-NON_TEST_DECORATORS = ("fixture", "parametrize", "property", "setter", "getter", "validator", "model_validator")
+#:
+#: `parametrize` was in this list and does not belong there: `@pytest.mark.parametrize` decorates the
+#: tests themselves, so the tuple was not excluding non-tests named like tests, it was excluding real
+#: tests — 1,047 of them, 3.2% of the suite — from every rule and from the `test_functions` denominator
+#: the register publishes ("bodies the auditor read" it says, and it had not read those). It also left
+#: a way to dodge the register that has nothing to do with test quality: add a parameter table to a
+#: vacuous test and it disappears from the count. Removing the entry surfaced 35 findings across 20
+#: files (VACUOUS +12, RANGE-OK-4XX +8, MOCK-ONLY/TAUTOLOGY/RANGE-OK-5XX +4, NO-PRODUCTION +3), which
+#: is why the ratchet ceilings moved that same day with the attribution written next to them: the count
+#: went up because the instrument could see, not because a test got worse.
+#: `tests/integration/test_test_quality_ratchet.py` carries the two-sided control — a parametrised
+#: vacuous test must be flagged, and a `@pytest.fixture` named `test_*` must still not be.
+NON_TEST_DECORATORS = ("fixture", "property", "setter", "getter", "validator", "model_validator")
 
 
 def _is_test(fn: ast.AST) -> bool:
@@ -345,8 +357,24 @@ def check_mock_only(file: str, tree: ast.AST) -> list[Finding]:
 
 
 #: Directory names whose source a test may reach *without importing it*.
-SOURCE_DIRS = ("api", "core", "scripts", "risk", "ml", "agents", "ai", "database", "services",
-               "security", "brokers", "monetization", "execution", "portfolio", "alembic", "frontend")
+SOURCE_DIRS = (
+    "api",
+    "core",
+    "scripts",
+    "risk",
+    "ml",
+    "agents",
+    "ai",
+    "database",
+    "services",
+    "security",
+    "brokers",
+    "monetization",
+    "execution",
+    "portfolio",
+    "alembic",
+    "frontend",
+)
 
 #: Calls that execute a file rather than import it.
 _LAUNCHERS = ("run", "Popen", "check_output", "check_call", "call", "spec_from_file_location", "run_path")
@@ -405,10 +433,37 @@ def _product_roots() -> frozenset[str]:
     React component is audited by whatever covers JavaScript, not by this rule.
     """
     skip = {
-        "tests", "scripts", "docs", "artifacts", "evidence", "assets", "images", "templates",
-        "deployment", "deployments", "docker", "helm", "k8s", "k6", "locust", "nginx", "grafana",
-        "logs", "cache", "credentials", "frontend", "mobile", "mobile-app", "__pycache__",
-        "audit-2026-10", "examples", "tutorials", "reports", "tooling", "nocode", "whitelabel",
+        "tests",
+        "scripts",
+        "docs",
+        "artifacts",
+        "evidence",
+        "assets",
+        "images",
+        "templates",
+        "deployment",
+        "deployments",
+        "docker",
+        "helm",
+        "k8s",
+        "k6",
+        "locust",
+        "nginx",
+        "grafana",
+        "logs",
+        "cache",
+        "credentials",
+        "frontend",
+        "mobile",
+        "mobile-app",
+        "__pycache__",
+        "audit-2026-10",
+        "examples",
+        "tutorials",
+        "reports",
+        "tooling",
+        "nocode",
+        "whitelabel",
     }
     out: set[str] = set()
     for entry in REPO.iterdir():
@@ -451,7 +506,7 @@ def check_no_production(file: str, tree: ast.AST) -> list[Finding]:
             _module_import_line(tree),
             f"{len(tests)} test(s)",
             ", ".join(sorted(roots - {"pytest", "os", "sys", "json", "pathlib", "typing"}))[:120],
-            "the module imports no repository package and launches no source by path, so no production code path \"is exercised",
+            'the module imports no repository package and launches no source by path, so no production code path "is exercised',
             {"roots": sorted(roots)},
         )
     ]
@@ -543,26 +598,14 @@ def scan(paths: list[Path]) -> list[Finding]:
 #: other class here is a *shape* that can be reproduced in a snippet, while NO-PRODUCTION is a
 #: property of the whole file's imports, and faking it would test the fixture rather than the rule.
 _SEEDS = {
-    "VACUOUS": (
-        "def test_route_answers():\n"
-        "    response = client.get('/audit')\n"
-        "    print(response.status_code)\n"
-    ),
+    "VACUOUS": ("def test_route_answers():\n    response = client.get('/audit')\n    print(response.status_code)\n"),
     "RANGE-OK-5XX": (
-        "def test_risk_metrics():\n"
-        "    r = client.get('/risk/metrics')\n"
-        "    assert r.status_code in (200, 503)\n"
+        "def test_risk_metrics():\n    r = client.get('/risk/metrics')\n    assert r.status_code in (200, 503)\n"
     ),
     "RANGE-OK-4XX": (
-        "def test_page_exists():\n"
-        "    r = client.get('/dashboard')\n"
-        "    assert r.status_code in [200, 404]\n"
+        "def test_page_exists():\n    r = client.get('/dashboard')\n    assert r.status_code in [200, 404]\n"
     ),
-    "TAUTOLOGY": (
-        "def test_balance():\n"
-        "    total = wallet.balance\n"
-        "    assert total == total\n"
-    ),
+    "TAUTOLOGY": ("def test_balance():\n    total = wallet.balance\n    assert total == total\n"),
     "MOCK-ONLY": (
         "from unittest.mock import MagicMock\n"
         "\n"
@@ -596,6 +639,36 @@ def run_seeds() -> list[str]:
 # --self-test, so the exemption can be neither silently widened nor silently removed.
 _NEGATIVE_CONTROLS: dict[str, tuple[str, str, bool]] = {
     # name -> (source, kind, should_be_flagged)
+    # `@pytest.mark.parametrize` decorates *tests*, so a parametrised body has to be measured like
+    # any other. The entry used to sit in `NON_TEST_DECORATORS`, where it was not excluding
+    # non-tests: it excluded 1,047 real test functions from every rule in this file — and turned
+    # "add a parameter table" into a way to delete a finding without changing an assertion. These two
+    # controls are the two directions of that mistake: a table must not pardon a vacuous test, and a
+    # fixture that happens to be named `test_config` must still not be treated as one.
+    "parametrised_vacuous_test_is_still_flagged": (
+        """
+import pytest
+
+
+@pytest.mark.parametrize("value", [1, 2])
+def test_a_table_hides_nothing(value):
+    result = call(value)
+""",
+        "VACUOUS",
+        True,
+    ),
+    "a_fixture_named_like_a_test_is_still_not_one": (
+        """
+import pytest
+
+
+@pytest.fixture
+def test_config():
+    return {}
+""",
+        "VACUOUS",
+        False,
+    ),
     "helper_without_assert_still_vacuous": (
         """
 def _no_check(r):
@@ -659,7 +732,9 @@ def run_negative_controls() -> list[str]:
     for name, (src, kind, should_flag) in _NEGATIVE_CONTROLS.items():
         flagged = any(f.kind == kind for f in audit_source("_control.py", src))
         if flagged is not should_flag:
-            wrong.append(f"{name} (expected {'flag' if should_flag else 'clean'}, got {'flag' if flagged else 'clean'})")
+            wrong.append(
+                f"{name} (expected {'flag' if should_flag else 'clean'}, got {'flag' if flagged else 'clean'})"
+            )
     return wrong
 
 
@@ -697,8 +772,10 @@ def main(argv: list[str] | None = None) -> int:
         if missing:
             print(f"DETECTORS BLIND TO THEIR OWN FIXTURE: {missing}", file=sys.stderr)
             return 1
-        print(f"all {len(_SEEDS)} detectors catch their fixture snippet; "
-              f"{len(_NEGATIVE_CONTROLS)} exemption controls hold")
+        print(
+            f"all {len(_SEEDS)} detectors catch their fixture snippet; "
+            f"{len(_NEGATIVE_CONTROLS)} exemption controls hold"
+        )
         return 0
 
     paths = _test_paths(REPO / args.root)
