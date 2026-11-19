@@ -45,6 +45,7 @@ test name are given so a person can do that. See `docs/assurance/WEAK_TEST_REGIS
 from __future__ import annotations
 
 import argparse
+from functools import lru_cache
 import ast
 import json
 import sys
@@ -59,6 +60,13 @@ REPO = Path(__file__).resolve().parents[1]
 FAILURE_STATUSES = {400, 401, 403, 404, 422, 500, 501, 502, 503, 504}
 
 #: Names whose import means the test touches the repository's own code.
+#:
+#: This list is a fast path, not the rule. It used to be the rule, and it had 20 entries in a
+#: repository with ~90 importable top-level packages: `tests/unit/test_market_data_modules.py` imports
+#: `market_data.*` in every test body and was reported as exercising no production code — with
+#: `market_data` printed inside the finding's own snippet as the contradiction. `check_no_production`
+#: therefore unions these names with `_product_roots()`, derived from the tree, so the hole cannot be
+#: re-acquired the next time a package is added.
 PRODUCTION_ROOTS = (
     "api",
     "core",
@@ -130,13 +138,43 @@ def _imports(tree: ast.AST) -> set[str]:
     return roots
 
 
-def _has_assert(body_node: ast.AST) -> bool:
+def _asserting_helpers(tree: ast.AST) -> set[str]:
+    """Module-level functions whose own body asserts or raises — checks can be factored out.
+
+    A test that delegates to a helper in the same file (`_answer(r, 200, "equity")`) *does* assert;
+    it asserts through a function. Counting only `assert` statements lexically inside the test body
+    pushes every suite toward pasting the same four lines 66 times, and it mislabels the readable
+    version as vacuous — which is exactly what happened when `tests/integration/test_api_routing.py`
+    was rewritten around `_answer`/`_refused`.
+
+    Two restrictions keep the exemption from becoming an escape hatch: the callee must be defined in
+    *this module* (an imported `check_ok` from a shared utility is not visible to the AST, so a test
+    that trusts someone else's assertion stays flagged — the reader can go read that helper), and it
+    must contain a real `assert` or `raise` in its own body, one level of indirection resolved.
+    """
+    direct: dict[str, ast.AST] = {}
+    for node in tree.body:
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and _has_assert(node):
+            direct[node.name] = node
+    names = set(direct)
+    for _ in range(2):  # a helper that delegates to another helper
+        for name, node in direct.items():
+            for call in ast.walk(node):
+                f = call.func if isinstance(call, ast.Call) else None
+                if isinstance(f, ast.Name) and f.id in names:
+                    names.add(name)
+    return names
+
+
+def _has_assert(body_node: ast.AST, helpers: set[str] | None = None) -> bool:
     for n in ast.walk(body_node):
         if isinstance(n, ast.Assert):
             return True
         if isinstance(n, ast.Call):
             f = n.func
             name = getattr(f, "attr", None) or getattr(f, "id", "")
+            if helpers and isinstance(f, ast.Name) and name in helpers:
+                return True
             if name in (
                 "fail",
                 "raises",
@@ -179,8 +217,9 @@ def _is_mock_assertion(node: ast.AST) -> bool:
 
 def check_vacuous(file: str, tree: ast.AST) -> list[Finding]:
     out: list[Finding] = []
+    helpers = _asserting_helpers(tree)
     for fn in _tests(tree):
-        if _has_assert(fn):
+        if _has_assert(fn, helpers):
             continue
         out.append(
             Finding(
@@ -356,9 +395,49 @@ def launches_repo_source(tree: ast.AST) -> list[str]:
     return hits
 
 
+@lru_cache(maxsize=1)
+def _product_roots() -> frozenset[str]:
+    """Importable top-level packages of the product, read from the repository itself.
+
+    Everything that is a directory of `.py` files at the repo root, except the places that are not the
+    product: the test suite, the tooling that audits it, and the docs/artifacts they emit. `frontend`
+    and `mobile` are excluded because a Python import cannot reach them, and a test that renders a
+    React component is audited by whatever covers JavaScript, not by this rule.
+    """
+    skip = {
+        "tests", "scripts", "docs", "artifacts", "evidence", "assets", "images", "templates",
+        "deployment", "deployments", "docker", "helm", "k8s", "k6", "locust", "nginx", "grafana",
+        "logs", "cache", "credentials", "frontend", "mobile", "mobile-app", "__pycache__",
+        "audit-2026-10", "examples", "tutorials", "reports", "tooling", "nocode", "whitelabel",
+    }
+    out: set[str] = set()
+    for entry in REPO.iterdir():
+        if not entry.is_dir() or entry.name.startswith(".") or entry.name in skip:
+            continue
+        if any(entry.glob("*.py")) or (entry / "__init__.py").exists():
+            out.add(entry.name)
+    return frozenset(out)
+
+
+def _module_import_line(tree: ast.AST) -> int:
+    """Where the module's first top-level import sits, for a finding that is about module scope.
+
+    The finding used to be parked on `tests[0].lineno`, which made a statement about the *file* look
+    like a statement about a *test* — and the clean-list gate in
+    `tests/integration/test_test_quality_ratchet.py` deliberately ignores module-scope findings ("a
+    module-level finding would fail a file for style"), so the mislabelled line is what made a
+    whole-module note fail one file's entry on that list. Reporting where the imports actually are is
+    both more honest and self-consistent.
+    """
+    for node in tree.body:
+        if isinstance(node, (ast.Import, ast.ImportFrom)):
+            return node.lineno
+    return 1
+
+
 def check_no_production(file: str, tree: ast.AST) -> list[Finding]:
     roots = _imports(tree)
-    if roots & set(PRODUCTION_ROOTS):
+    if roots & (set(PRODUCTION_ROOTS) | set(_product_roots())):
         return []
     tests = list(_tests(tree))
     if not tests:
@@ -369,7 +448,7 @@ def check_no_production(file: str, tree: ast.AST) -> list[Finding]:
         Finding(
             "NO-PRODUCTION",
             file,
-            tests[0].lineno,
+            _module_import_line(tree),
             f"{len(tests)} test(s)",
             ", ".join(sorted(roots - {"pytest", "os", "sys", "json", "pathlib", "typing"}))[:120],
             "the module imports no repository package and launches no source by path, so no production code path \"is exercised",
@@ -512,6 +591,78 @@ def run_seeds() -> list[str]:
     return missing
 
 
+# The `_asserting_helpers` exemption needs a negative control beside it, or the rule decays into
+# "any call to any local function counts as a check". Both directions are pinned here and run under
+# --self-test, so the exemption can be neither silently widened nor silently removed.
+_NEGATIVE_CONTROLS: dict[str, tuple[str, str, bool]] = {
+    # name -> (source, kind, should_be_flagged)
+    "helper_without_assert_still_vacuous": (
+        """
+def _no_check(r):
+    return r
+
+
+def test_uses_a_helper_that_asserts_nothing():
+    r = call()
+    _no_check(r)
+""",
+        "VACUOUS",
+        True,
+    ),
+    "helper_with_assert_counts": (
+        """
+def _answer(r, status):
+    assert r.status_code == status, r.text
+
+
+def test_delegates_its_check():
+    _answer(get("/health"), 200)
+""",
+        "VACUOUS",
+        False,
+    ),
+    # The two sides of the generalised production-import rule. Without the first, the rule forgives a
+    # test module that genuinely touches nothing; without the second, it forgives only the package names
+    # someone remembered to list — which is the bug that reported `test_market_data_modules.py`, a file
+    # importing `market_data.*` in every test body, as exercising no production code.
+    "stdlib_only_module_is_still_reported": (
+        """
+def test_string_helper_is_lowercase():
+    assert "AbC".lower() == "abc"
+""",
+        "NO-PRODUCTION",
+        True,
+    ),
+    "an_unlisted_package_import_is_production": (
+        """
+from market_data.redis_cache import MarketDataCache
+
+
+def test_cache_reads_the_key_it_writes():
+    assert MarketDataCache is not None
+""",
+        "NO-PRODUCTION",
+        False,
+    ),
+}
+
+
+def run_negative_controls() -> list[str]:
+    """Controls the detectors got wrong — exemptions must be narrow in both directions.
+
+    Every exemption added to this auditor (asserting-helper calls, derived product roots) ships with a
+    pair of these: one snippet that must still be flagged, one that must not be. A control suite that
+    only proves "the rule fires" lets an exemption decay into a pardon, which is how the NO-PRODUCTION
+    rule reached 15 % false positives in its first pass.
+    """
+    wrong: list[str] = []
+    for name, (src, kind, should_flag) in _NEGATIVE_CONTROLS.items():
+        flagged = any(f.kind == kind for f in audit_source("_control.py", src))
+        if flagged is not should_flag:
+            wrong.append(f"{name} (expected {'flag' if should_flag else 'clean'}, got {'flag' if flagged else 'clean'})")
+    return wrong
+
+
 SEVERITY = {
     "VACUOUS": 0,
     "RANGE-OK-5XX": 1,
@@ -539,10 +690,15 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.self_test:
         missing = run_seeds()
+        wrong = run_negative_controls()
+        if wrong:
+            print(f"EXEMPTION MISUSED (negative control failed): {wrong}", file=sys.stderr)
+            return 1
         if missing:
             print(f"DETECTORS BLIND TO THEIR OWN FIXTURE: {missing}", file=sys.stderr)
             return 1
-        print(f"all {len(_SEEDS)} detectors catch their fixture snippet")
+        print(f"all {len(_SEEDS)} detectors catch their fixture snippet; "
+              f"{len(_NEGATIVE_CONTROLS)} exemption controls hold")
         return 0
 
     paths = _test_paths(REPO / args.root)

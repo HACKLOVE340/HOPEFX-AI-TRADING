@@ -13,7 +13,7 @@ The default, and the assessment this branch earns. Three reasons, in order of we
    is red on a missing trade-evidence file, and nothing in this branch can manufacture one.
    `--ci-quarantine` was deliberately **not** wired into the sweep to make the gate read green.
 3. **A large part of the test base cannot fail.**
-   890 vacuous assertions and 81 status-range-accepting ones across
+   805 vacuous assertions and 45 status-range-accepting ones across
    1807 audited modules. Route-truthfulness findings still open: 0 —
    every one on the money or safety path was repaired in this programme, and a ratchet now
    keeps that at zero. A green dashboard over the rest of that base is not proof.

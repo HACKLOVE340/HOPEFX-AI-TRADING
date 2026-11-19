@@ -1,11 +1,11 @@
 # Phase 0 — baseline as measured
 
 - branch: `arena/366e09af-hopefx-ai-trading`
-- HEAD: `bec0ee7 2026-11-19 Twenty-eight routes across the platform reported an outcome they had not verified. They refuse now.`
-- working tree at generation: 16 changed path(s)
+- HEAD: `97f491a 2026-11-19 The registers now generate themselves, and the generator caught me inventing evidence.`
+- working tree at generation: 10 changed path(s)
 - python: 3.11.2
 - `.venv` present: True (rebuilt per sandbox)
-- generated: 2026-11-19T01:22:35+00:00
+- generated: 2026-11-19T05:33:46+00:00
 
 ## Instructions read
 

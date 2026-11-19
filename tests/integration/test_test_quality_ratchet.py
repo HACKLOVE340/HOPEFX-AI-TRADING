@@ -5,7 +5,7 @@ truthfulness programme:
 
 1. **A register nobody enforces becomes a description of yesterday.** The counts in
    `artifacts/test_quality_audit.json` are pinned here as *ceilings*: the pile may shrink, never
-   grow. Pinning the current number rather than zero is deliberate — ~1.9k weak assertions cannot be
+   grow. Pinning the current number rather than zero is deliberate — ~1.6k weak assertions cannot be
    fixed in one change, and a red gate that cannot be satisfied gets ignored, which is worse than a
    ceiling that can be lowered.
 2. **New tests written to a green dashboard.** Every test file this programme added is in
@@ -69,24 +69,54 @@ MUST_STAY_CLEAN = [
     "tests/unit/test_a_lost_second_factor_can_be_cleared.py",
     "tests/unit/test_token_revocation_survives_redis.py",
     "tests/unit/test_money_columns_are_exact.py",
+    # The three files the weak-test register put at the front of the queue (66 / 40 / 38 weak findings
+    # respectively), rewritten on 2026-11-19 and audited to zero. `test_api_routing.py` is the load-
+    # bearing one: its 76 tests were all `assert r.status_code in (200, 503, 500)`, which is a pass for
+    # a route that raises, so the file meant to prove the HTTP surface worked could not see it break.
+    # Each is listed here so the next change to it is held to the standard it now meets.
+    "tests/integration/test_api_routing.py",
+    "tests/unit/test_signal_engine_status_report.py",
+    "tests/unit/test_market_data_modules.py",
 ]
 
 #: Ceilings, not targets. Lower them as the register is worked down; never raise one to make a
 #: failure go away. Each is a count of *assertions*, so lowering one means real work happened.
-#: Measured on 2026-11-17 with `scripts/audit_test_quality.py --write artifacts/test_quality_audit.json`
-#: — each ceiling is that measurement, so the first new weak assertion of the class is a failure. NO-PRODUCTION was 432 before
-#: the auditor learned that a test which launches `scripts/foo.py` in a subprocess, or loads it with
-#: `spec_from_file_location`, does execute production code — 67 of those findings were false
-#: positives, all of them in ratchet-style meta-tests. Correcting the rule is what a register is for;
-#: inflating the ceiling would have been the alternative.
+#: Measured on 2026-11-19 with `scripts/audit_test_quality.py --write artifacts/test_quality_audit.json`
+#: — each ceiling is that measurement, so the first new weak assertion of the class is a failure.
+#:
+#: NO-PRODUCTION has been corrected twice rather than re-pinned upward. It was 432 before the auditor
+#: learned that a test which launches `scripts/foo.py` in a subprocess, or loads it with
+#: `spec_from_file_location`, does execute production code — 67 findings, all in ratchet-style
+#: meta-tests. It is 171 now because the *other* half of the rule was wrong: "imports no repository
+#: package" was tested against a hardcoded list of 20 names in a repository with 59 importable top-level
+#: packages, so `tests/unit/test_market_data_modules.py` — which imports `market_data.*` in every test
+#: body — was reported as exercising no production code, with `market_data` printed inside the finding's
+#: own snippet as the contradiction. `scripts/audit_test_quality.py::_product_roots` now derives the set
+#: from the tree, which released 194 false positives. Correcting the rule is what a register is for;
+#: inflating the ceiling would have been the alternative, and deleting the finding from the file would
+#: have been worse.
 CEILINGS = {
-    "VACUOUS": 890,
-    "NO-PRODUCTION": 365,
-    "MOCK-ONLY": 297,
-    "TAUTOLOGY": 94,
-    "RANGE-OK-5XX": 81,
-    "RANGE-OK-4XX": 128,
+    "VACUOUS": 805,
+    "NO-PRODUCTION": 171,
+    "MOCK-ONLY": 276,
+    "TAUTOLOGY": 93,
+    "RANGE-OK-5XX": 45,
+    "RANGE-OK-4XX": 99,
 }
+
+#: What moved each number, so a lowering is attributable and can be challenged:
+#:   VACUOUS 890 → 805, MOCK-ONLY 297 → 276, TAUTOLOGY 94 → 93.
+#:     144 findings were in the three files listed above (66 + 40 + 38), replaced with assertions on
+#:     measured status codes, response bodies and recorder state. The remainder is the auditor's new
+#:     `_asserting_helpers` rule: a test that delegates its checks to a same-module helper containing a
+#:     real `assert` is not vacuous, and 30 findings across the suite were that shape. The rule ships
+#:     with a two-sided control in `run_negative_controls()` — a helper with no assertion still flags its
+#:     caller, and a blanket exemption fails the other control — so widening it is not free.
+#:   RANGE-OK-5XX 81 → 45, RANGE-OK-4XX 128 → 99: the 66 range assertions in `test_api_routing.py`,
+#:     each replaced by an exact status plus the reason a refusal gave.
+#:   NO-PRODUCTION 365 → 171: not test work at all — the rule correction described above.
+#: Total weak findings 1,855 → 1,489, over 32,042 test functions (2 net new tests: the websocket
+#: handshake split, and the measured full-execution path in `test_signal_engine_status_report.py`).
 
 #: A finding on the clean list that a human read, in place, and judged correct as written. Each one
 #: names the class and the reason — the same discipline as `ALREADY_HONEST` in the route sweep, where
