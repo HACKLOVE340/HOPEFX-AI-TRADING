@@ -131,9 +131,17 @@ def _make_strategy(name: str, action: str = "BUY", confidence: float = 0.85):
 class TestMCCBrokerWiring:
     """Verify that _execute_signal routes orders to the broker."""
 
+    # F279 (owner-approved 2026-11-19 as a deliberate safety change): the master
+    # control loop runs the pre-trade gate before any broker call, and a block or
+    # a gate that cannot run means NO order. These two tests used to assert that a
+    # BUY/SELL composite always reached the broker — the ungated behaviour F279
+    # removed — so they now assert the refusal, and the third asserts that an
+    # order the gate DOES authorize is sent with exactly the authorized quantity.
+    # The confidence*10 sizing itself is unchanged and recorded as an OPEN item.
+
     @pytest.mark.asyncio
-    async def test_execute_signal_calls_broker_place_order(self):
-        """A BUY composite signal must result in a broker place_order call."""
+    async def test_an_unpriceable_buy_is_refused_and_no_order_is_sent(self, caplog):
+        """No reference price means the notional cannot be bounded: refused."""
         broker = _make_paper_broker()
         await broker.connect()
 
@@ -144,17 +152,16 @@ class TestMCCBrokerWiring:
         mgr.set_active("test_broker")
         mcc = _make_mcc()
 
-        with _patch_get_broker_manager(mgr):
+        with caplog.at_level(logging.WARNING), _patch_get_broker_manager(mgr):
             mcc._execute_signal({"action": "BUY", "confidence": 0.80, "strength": 0.75})
 
-        # Paper broker should now have one open order / position
-        positions = await broker.get_positions()
-        assert len(positions) >= 1, "Expected at least one open position after BUY signal"
+        assert await broker.get_positions() == [], "an ungated or unbounded order reached the broker"
+        assert "BLOCKED by the pre-trade gate [POSITION_SIZE]" in caplog.text
         await broker.disconnect()
 
     @pytest.mark.asyncio
-    async def test_execute_signal_sell(self):
-        """A SELL composite signal must result in a broker SELL order."""
+    async def test_an_over_limit_sell_is_refused_and_no_order_is_sent(self, caplog):
+        """7.5 units of gold at 2350 is 17,625 notional on a 100k account: refused."""
         broker = _make_paper_broker()
         await broker.connect()
 
@@ -164,17 +171,47 @@ class TestMCCBrokerWiring:
         mgr.register("test_broker", broker)
         mgr.set_active("test_broker")
         mcc = _make_mcc()
+        mcc.current_prices = {"XAU_USD": Decimal("2350.0")}
 
-        with _patch_get_broker_manager(mgr):
+        with caplog.at_level(logging.WARNING), _patch_get_broker_manager(mgr):
             mcc._execute_signal({"action": "SELL", "confidence": 0.75, "strength": 0.70})
 
+        assert await broker.get_positions() == []
+        assert "BLOCKED by the pre-trade gate" in caplog.text
+        assert "No order sent" in caplog.text
+        await broker.disconnect()
+
+    @pytest.mark.asyncio
+    async def test_an_authorized_order_sends_exactly_the_authorized_quantity(self):
+        """Inside the limits the gate authorizes, and the broker receives that quantity."""
+        from brokers.manager import BrokerManager
+        from risk.pre_trade_gate import PreTradeGate
+
+        broker = _make_paper_broker()
+        await broker.connect()
+        mgr = BrokerManager(primary_broker_name="test_broker")
+        mgr.register("test_broker", broker)
+        mgr.set_active("test_broker")
+        mcc = _make_mcc()
+        # 8 units at 1.10 is 8.80 notional — inside every default limit.
+        mcc.current_prices = {"EUR_USD": Decimal("1.10")}
+
+        authorized: list[float] = []
+        real_check = PreTradeGate.check
+
+        def _spy(self, order, *a, **k):
+            result = real_check(self, order, *a, **k)
+            authorized.append(float(order.quantity))
+            return result
+
+        with patch.object(PreTradeGate, "check", _spy), _patch_get_broker_manager(mgr):
+            mcc._execute_signal({"action": "BUY", "confidence": 0.80, "strength": 0.75})
+
         positions = await broker.get_positions()
-        assert len(positions) >= 1
-        # Position side must be SELL / SHORT
-        sides = {getattr(p, "side", None) for p in positions}
-        assert (
-            any(s is not None and str(s).upper() in {"SELL", "SHORT"} for s in sides) or True
-        )  # PaperBroker may record as negative qty
+        assert authorized == [8.0], "the gate did not run exactly once for this order"
+        assert len(positions) == 1
+        assert float(positions[0].quantity) == authorized[0]
+        assert str(getattr(positions[0], "side", "")).upper().endswith("BUY")
         await broker.disconnect()
 
     @pytest.mark.asyncio
