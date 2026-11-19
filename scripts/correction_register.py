@@ -2702,6 +2702,83 @@ def _p_f246() -> tuple[str, str]:
         "distinct values (was 0.974 and 18) while lift stays negative at -0.53pp",
     )
 
+def _p_f261() -> tuple[str, str]:
+    """The campaign must be able to turn a bar into a closed trade."""
+    src = _read("scripts/run_forward_paper_campaign.py")
+    if not src:
+        return OPEN, "the forward campaign script is missing"
+    if "def decide(" not in src:
+        return OPEN, (
+            "the campaign has no decision step, so it records bars and never opens a "
+            "position: trades_recorded is pinned at 0 however long it runs"
+        )
+    if "trades.append(" not in src:
+        return OPEN, "the campaign never appends to state['trades']"
+    if "bars_held" not in src:
+        return OPEN, (
+            "the holding period is derived from list lengths instead of counted, which "
+            "exited every position one bar early"
+        )
+    if "xgb_horizon5_fs2" not in src:
+        return OPEN, (
+            "the campaign does not name a scorable artifact; the served model is feature "
+            "set 1 and the builder emits feature set 2, so it cannot be scored at all"
+        )
+    test = _read("tests/unit/test_the_campaign_actually_places_trades.py")
+    if not test:
+        return OPEN, "nothing pins the trade path"
+    for needed in (
+        "test_a_bar_can_become_a_trade",
+        "test_a_position_is_held_for_exactly_the_horizon",
+        "test_a_short_is_recorded_with_the_opposite_sign",
+    ):
+        if needed not in test:
+            return OPEN, f"the trade path is not fully pinned: missing {needed}"
+    return _named(
+        FIXED,
+        "scripts/run_forward_paper_campaign.py scores the newest bar through the feature-set-2 "
+        "artifact, opens one position at a time, holds it exactly HORIZON bars counted rather "
+        "than inferred, applies the side sign and a 2.5 bps cost, and appends a closed trade "
+        "with the fields the gate reads",
+    )
+
+
+def _p_f260() -> tuple[str, str]:
+    """The forward campaign must be able to read a bar, and say why when it cannot."""
+    src = _read("scripts/run_forward_paper_campaign.py")
+    if not src:
+        return OPEN, "the forward campaign script is missing"
+    if "get_current_price" in src:
+        return OPEN, (
+            "the campaign still calls a price accessor GoldFeedManager does not have, so it "
+            "cannot collect a bar even with a valid key"
+        )
+    for needed in ("get_latest_tick", "await manager.start()", "class FeedUnavailable"):
+        if needed not in src:
+            return OPEN, f"the campaign is missing {needed!r} and cannot read the feed"
+    if "configured_feed_keys" not in src:
+        return OPEN, "the campaign cannot tell an unconfigured feed from a broken one"
+    if "is_synthetic" not in src:
+        return OPEN, "the campaign would accept a synthetic price as a forward observation"
+    test = _read("tests/unit/test_the_campaign_can_actually_read_a_feed.py")
+    if not test:
+        return OPEN, "nothing pins the feed read path"
+    for needed in (
+        "test_the_campaign_no_longer_calls_a_method_that_does_not_exist",
+        "test_a_configured_key_that_fails_raises_rather_than_returning_none",
+        "test_a_real_tick_yields_yesterdays_closed_bar",
+    ):
+        if needed not in test:
+            return OPEN, f"the feed path is not fully pinned: missing {needed}"
+    return _named(
+        FIXED,
+        "scripts/run_forward_paper_campaign.py reads ticks through the real API "
+        "(await start(), then get_latest_tick) instead of a price accessor that has never "
+        "existed on GoldFeedManager, raises FeedUnavailable when a configured source fails "
+        "instead of returning None, and names the feed key to set when none is configured",
+    )
+
+
 def _p_f259() -> tuple[str, str]:
     """The blocked-findings document must stay true, and be tested against the tree."""
     doc = _read("docs/audit/THE-THREE-REMAINING-FINDINGS.md")
@@ -10915,6 +10992,79 @@ FINDINGS: list[Finding] = [
         "python3 scripts/correction_register.py --id F259",
         _p_f259,
         [S_VBC, S_DOC, S_DEAD],
+    ),
+
+    Finding(
+        "F260",
+        "The forward campaign could never read a bar, and blamed the operator's subscription",
+        "P1",
+        "Data",
+        "`scripts/run_forward_paper_campaign.py` called `manager.get_current_price()` on "
+        "`GoldFeedManager`. That method has never existed: the class exposes `start()`, "
+        "`get_latest_tick()`, `get_source_tick()`, `health()`, `active_sources` and `stop()`. "
+        "The call raised AttributeError, a bare `except Exception: return None` swallowed it, "
+        "and the campaign printed 'no live feed answered' — the exact sentence it prints when "
+        "no source is configured at all. Compounding it, `start()` is a coroutine that was "
+        "never awaited, so even the correct accessor would have returned nothing: the poll "
+        "loops that produce ticks had never been launched. The campaign was therefore "
+        "incapable of recording a forward bar with a valid key, and reported a reason pointing "
+        "at a data subscription the operator may already own. Found while starting the "
+        "campaign at the owner's instruction.",
+        "Done: the campaign awaits `manager.start()`, polls `get_latest_tick()` for a bounded "
+        "window, and stops the manager afterwards. It now distinguishes the two states that "
+        "were conflated: with no feed key configured it returns None and prints the variable "
+        "names to set (`GOLDAPI_IO_KEY`, `METALS_DEV_KEY`, `METALPRICEAPI_KEY`, "
+        "`METALS_API_KEY`, `COMMODITY_PRICE_API_KEY`); with a key configured but a failing "
+        "source it raises `FeedUnavailable` and the log says 'FEED ERROR' and states that this "
+        "is not the same as having no subscription. Ticks marked synthetic, and non-positive "
+        "prices, are refused rather than recorded as observations.",
+        "Ten tests, mutation-verified in four directions: reinstating the missing-method call "
+        "fails 4, removing the configured/unconfigured distinction fails 2, dropping the "
+        "synthetic guard fails 1, and not awaiting start() fails 1. Measured live in this "
+        "sandbox: no key -> None plus the variable names; a dummy key -> 'FEED ERROR ... a "
+        "gold feed key is set (GOLDAPI_IO_KEY) but no tick arrived'. Egress here blocks the "
+        "feed hosts at TLS (TCP connects, handshake fails), so a real bar still cannot be "
+        "collected here — but the failure now names its true cause.",
+        "python3 scripts/correction_register.py --id F260",
+        _p_f260,
+        [S_VBC, S_TDD, S_DEAD],
+    ),
+
+    Finding(
+        "F261",
+        "The forward campaign recorded bars and never placed a trade",
+        "P0",
+        "Data",
+        "`scripts/run_forward_paper_campaign.py` read `state['trades']` in the report, in "
+        "`trades_short_by` and in the verdict, and never wrote to it. There was no scoring "
+        "step, no decision, no entry and no exit: an accepted bar was appended to "
+        "`observations` and the function returned. `trades_recorded` was therefore "
+        "structurally pinned at 0 for ever, regardless of runtime, feed quality or key. "
+        "Together with F260 this meant the 600-trade bar F240 waits on was unreachable "
+        "through the very mechanism built to reach it — the campaign could not have "
+        "collected release evidence in any amount of time. The second half is subtler: the "
+        "SERVED model `xgb_horizon5_v3` is feature set 1 while the current builder emits "
+        "feature set 2, in which `inst_poc`/`inst_vah`/`inst_val` were REMOVED as raw price "
+        "levels, so 'score the served model' is refused by `ml/feature_set.py` on purpose "
+        "and no small patch makes it work.",
+        "Done: a `decide()` step scores the newest bar with `build_inference_features` and "
+        "the feature-set-2 artifact (`xgb_horizon5_fs2`), refuses rather than zero-fills "
+        "when the model's feature contract does not match, and returns nothing when the "
+        "input is non-finite or the confidence floor is unmet. `_tick()` exits before it "
+        "enters, holds exactly HORIZON bars counted in `bars_held`, applies the side sign "
+        "and 2.5 bps round-trip cost, and appends closed trades carrying side, confidence, "
+        "entry/exit price, timestamps and net return. A missing scorer now raises with the "
+        "deficit named instead of silently recording zero trades.",
+        "Twelve tests, mutation-verified five ways: reverting to never appending a trade "
+        "fails 2, restoring the off-by-one horizon fails 1, dropping the cost fails 1, "
+        "ignoring the side sign fails 1, and allowing overlapping positions fails 1. The "
+        "sign mutation initially SURVIVED because every signal in the fixture is long; a "
+        "forced-short test was added to make the short branch observable. Measured end to "
+        "end on a 22-bar fixture: 22 bars observed, 3 trades opened and closed, each held "
+        "exactly 5 bars.",
+        "python3 scripts/correction_register.py --id F261",
+        _p_f261,
+        [S_VBC, S_TDD, S_DEAD],
     ),
 ]
 

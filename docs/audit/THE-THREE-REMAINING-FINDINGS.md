@@ -10,7 +10,7 @@ ordinary defects, where it reads as neglect — and none of the three is neglect
 |---|---|---|
 | `CI-GATES-NEVER-RAN` | a machine for jobs to run on, and an account state | **No** |
 | `GATES-UNOBSERVED` (gate D) | ≥600 executed trades | **No** — but it is *correct* |
-| `F240` | 30 days of wall clock + a live gold feed | **No** |
+| `F240` | wall clock + a live gold feed (mechanism now works: F260/F261) | **No** |
 
 None of these is "unfixed". Two are *decided and working as intended*, and one is
 *started and unmet by design*. Collapsing that into a green tick would be the
@@ -112,6 +112,21 @@ this kind of edge. That is F240.
 
 **Measured:** 0 trades, 0.000 days. The requirement is 600 trades **and** 30 days.
 
+**CORRECTED 2026-11-18.** When this document was first written the campaign could not
+collect evidence in *any* amount of time, and that was a defect, not a world state.
+Two P0/P1 findings were hiding behind the "blocked on time" explanation:
+
+- **F260** — `fetch_last_closed_bar` called `manager.get_current_price()`, a method
+  `GoldFeedManager` has never had. A bare `except Exception` reported the resulting
+  `AttributeError` as "no live feed answered", i.e. as *your missing subscription*.
+- **F261** — the campaign appended accepted bars to `observations` and **never wrote
+  to `state["trades"]`**. There was no scoring step, no entry and no exit, so
+  `trades_recorded` was pinned at 0 for ever.
+
+Both are fixed and pinned by 22 tests. The campaign now reads real OHLCV bars and
+turns them into closed trades. So the claim below is now true *and* the mechanism
+to satisfy it works — which it did not before.
+
 **Why no commit can close it.** "Prospective" is not a property of the code, it is
 a property of the *elapsed time*. The runner is built so it cannot manufacture
 evidence — verified by test and by source:
@@ -145,10 +160,18 @@ The blocker in this sandbox was measured, not assumed: egress here reaches only
 GitHub and PyPI, so the five feed providers are unreachable and the campaign
 correctly recorded zero. On a machine with egress and a key it will collect.
 
-**Expectation to set now:** at roughly one signal per day per symbol, 600 trades
-is on the order of 1.5–2 years, not 30 days. The 30-day condition is the shorter
-one. This is the honest cost of the evidence bar, and it is why the alternative
-was always going to be tempting.
+**Expectation to set now, and it is a correction to an earlier figure.** The model
+holds one position at a time for a 5-bar horizon, so a daily campaign produces at
+most one closed trade per 5 bars — roughly 6 a month, not one a day. 600 trades is
+therefore on the order of **8 years of daily bars**, not the 1.5–2 years quoted
+earlier in this document. The 30-day condition is met long before the trade count.
+
+Measured on a 22-bar fixture after the F261 fix: 22 bars observed, 3 trades opened
+and closed, each held exactly 5 bars — consistent with the 1-in-5 bound.
+
+That is a much worse number than this document first implied, and it is the real
+cost of the evidence bar. If it makes the bar look unreachable, that is the honest
+conclusion and it is recorded as `EVIDENCE-BAR-UNREACHABLE-ON-COMMITTED-DATA`.
 
 ---
 

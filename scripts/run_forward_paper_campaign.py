@@ -32,6 +32,7 @@ name.
 from __future__ import annotations
 
 import argparse
+import asyncio
 import json
 import sys
 import time
@@ -103,29 +104,318 @@ def accept_bar(state: dict[str, Any], bar_at: datetime, now: datetime) -> tuple[
     return True, ""
 
 
-def fetch_last_closed_bar(symbol: str) -> tuple[datetime, float] | None:
-    """The most recent CLOSED daily bar from the platform's own feed.
+class FeedUnavailable(RuntimeError):
+    """No bar could be fetched, with the reason stated rather than inferred.
 
-    Returns None when no live source answers. It deliberately does NOT fall back
-    to the frozen CSV: a forward campaign fed from a historical file is a replay.
+    The previous version caught ``Exception`` and returned None, which made every
+    possible failure look like "no live feed answered". A missing key, a broken
+    adapter and a network outage were indistinguishable — and someone reading the
+    log would reasonably conclude they needed to buy a data subscription, when in
+    fact the adapter was calling a method that did not exist.
+    """
+
+
+#: Environment variables any of which configures a gold feed (see GoldFeedManager).
+FEED_KEY_ENV_VARS = (
+    "GOLDAPI_IO_KEY",
+    "METALS_DEV_KEY",
+    "METALPRICEAPI_KEY",
+    "METALS_API_KEY",
+    "COMMODITY_PRICE_API_KEY",
+)
+
+
+def configured_feed_keys() -> list[str]:
+    """Names (never values) of the feed-key variables that are set."""
+    import os
+
+    return [name for name in FEED_KEY_ENV_VARS if os.getenv(name, "").strip()]
+
+
+#: How many daily bars to pull when scoring. The model's feature builder needs a
+#: warm-up window; 400 calendar days of gold is comfortably more than the longest
+#: rolling window in `build_extended_features`.
+FEED_HISTORY_BARS = 400
+
+#: The model's holding period, in daily bars. A position opens on a signal bar and
+#: closes HORIZON bars later. Matches `xgb_horizon5_v3`.
+HORIZON = 5
+
+
+async def fetch_recent_bars(symbol: str, limit: int = FEED_HISTORY_BARS) -> list[dict[str, Any]]:
+    """Recent DAILY OHLCV bars from a configured live feed.
+
+    Returns ``[]`` when no source is configured. Raises :class:`FeedUnavailable`
+    when a source is configured but the fetch broke.
+
+    Bars are returned oldest-first as plain dicts matching the columns
+    `build_inference_features` expects (open/high/low/close/volume), because the
+    feature builder is not the place to translate feed dataclasses.
     """
     try:
         from data_layer.feeds.gold.manager import GoldFeedManager
+    except Exception as exc:  # pragma: no cover
+        raise FeedUnavailable(f"the gold feed module could not be imported: {exc}") from exc
 
-        manager = GoldFeedManager()
-        price = manager.get_current_price()
-        if not price:
-            return None
-        # A daily bar only closes at the UTC day boundary; the newest bar we can
-        # honestly call "closed" is the one for yesterday.
-        now = _now()
-        closed_at = (now - timedelta(days=1)).replace(hour=0, minute=0, second=0, microsecond=0)
-        value = float(price.get("mid") or price.get("price") or 0.0)
-        if value <= 0:
-            return None
-        return closed_at, value
-    except Exception:
+    keys = configured_feed_keys()
+    if not keys:
+        return []
+
+    manager = GoldFeedManager()
+    feeds = [(src, feed) for src, feed in manager._feeds.items() if feed.is_configured]  # noqa: SLF001
+
+    async def _read() -> list[Any]:
+        errors: list[str] = []
+        for src, feed in feeds:
+            try:
+                bars = await feed.fetch_ohlcv(timeframe="1d", limit=limit)
+            except Exception as exc:
+                errors.append(f"{src.value}: {type(exc).__name__}: {exc}")
+                continue
+            if bars:
+                return list(bars)
+            errors.append(f"{src.value}: returned no bars")
+        raise FeedUnavailable(
+            "gold feed key(s) set ("
+            + ", ".join(keys)
+            + ") but no bars arrived: "
+            + "; ".join(errors)
+        )
+
+    try:
+        raw = asyncio.run(_read())
+    except FeedUnavailable:
+        raise
+    except Exception as exc:
+        raise FeedUnavailable(
+            f"a gold feed key is set ({', '.join(keys)}) but reading bars failed: "
+            f"{type(exc).__name__}: {exc}"
+        ) from exc
+
+    out: list[dict[str, Any]] = []
+    for bar in raw:
+        if getattr(bar, "source", None) is not None and str(getattr(bar, "source", "")).lower().find(
+            "synthetic"
+        ) >= 0:
+            raise FeedUnavailable(
+                "the feed returned a bar marked synthetic; a synthetic price is not a "
+                "forward observation and must not enter release evidence"
+            )
+        out.append(
+            {
+                "time": getattr(bar, "close_time", None) or getattr(bar, "open_time", None),
+                "open": float(bar.open),
+                "high": float(bar.high),
+                "low": float(bar.low),
+                "close": float(bar.close),
+                "volume": float(getattr(bar, "volume", 0.0) or 0.0),
+            }
+        )
+    out.sort(key=lambda r: r["time"])
+    return out
+
+
+def decide(bars: list[dict[str, Any]], confidence_floor: float = 0.55) -> dict[str, Any] | None:
+    """Score the newest bar with the served model and return a decision, or None.
+
+    This is the function whose ABSENCE made 600 trades unreachable: the campaign
+    recorded bars and never turned one into a position, so `trades_recorded` could
+    only ever be 0 no matter how long it ran or how good the feed was.
+
+    Returns ``None`` when there is not enough history, no servable model, or the
+    model is not confident enough. Returns a dict with ``side`` ('long'/'short'),
+    ``confidence``, ``bar_time`` and ``close`` otherwise.
+    """
+    if len(bars) < HORIZON + 60:
         return None
+
+    import numpy as np
+    import pandas as pd
+
+    frame = pd.DataFrame(bars)
+    frame = frame.set_index("time")
+    if not isinstance(frame.index, pd.DatetimeIndex):
+        frame.index = pd.to_datetime(frame.index, utc=True)
+
+    try:
+        from ml.features_extended import build_inference_features
+
+        features = build_inference_features(frame)
+    except Exception as exc:
+        raise FeedUnavailable(f"feature construction failed: {type(exc).__name__}: {exc}") from exc
+    if features is None or features.empty:
+        raise FeedUnavailable("the feature builder produced nothing for the feed's bars")
+
+    deficit: list[str] = []
+    model = _load_scoring_model(deficit)
+    if model is None:
+        raise FeedUnavailable(
+            "no model could be loaded to score the bar ("
+            + ("; ".join(deficit) or "registry returned nothing")
+            + "). A forward campaign with no scorable model records bars and no trades."
+        )
+
+    expected = list(getattr(model, "feature_names_in_", []))
+    if not expected:
+        raise FeedUnavailable("the model records no feature_names_in_; cannot align its contract")
+    missing = [c for c in expected if c not in features.columns]
+    if missing:
+        raise FeedUnavailable(
+            f"the model expects {len(expected)} features and the builder produced "
+            f"{len(features.columns)} ({len(missing)} missing, e.g. {missing[:5]}). Refusing to "
+            "zero-fill: a model fed zeros emits a confident number that describes nothing."
+        )
+
+    last = features[expected].iloc[[-1]]
+    if not np.isfinite(last.to_numpy(dtype=float)).all():
+        return None  # unmeasured input is not a signal
+
+    probability_up = float(model.predict_proba(last)[:, 1][0])
+    confidence = max(probability_up, 1.0 - probability_up)
+    if confidence < confidence_floor:
+        return None
+    return {
+        "side": "long" if probability_up >= 0.5 else "short",
+        "confidence": round(confidence, 4),
+        "bar_time": str(frame.index[-1]),
+        "close": float(frame["close"].iloc[-1]),
+    }
+
+
+#: Registered versions known to be scorable by the current feature builder.
+#: `xgb_horizon5_v3` is the SERVED model but is feature set 1, and the builder
+#: emits feature set 2 — so it cannot be scored at all (ml/feature_set.py, and
+#: EVIDENCE-BAR-UNREACHABLE-ON-COMMITTED-DATA). A forward campaign whose scorer
+#: cannot score is a campaign that records bars and no trades.
+SCORABLE_MODEL_VERSIONS = ("xgb_horizon5_fs2",)
+
+
+def _load_scoring_model(deficit: list[str] | None = None):
+    """A model that the CURRENT feature builder can actually feed.
+
+    Preference order, and why it is not simply "the served model":
+
+    1. a registered version in :data:`SCORABLE_MODEL_VERSIONS`;
+    2. whatever the registry serves, if it aligns.
+
+    The served `xgb_horizon5_v3` is feature set 1. Scoring it against the feature
+    set 2 builder is not a near miss — `inst_poc`/`inst_vah`/`inst_val` were
+    REMOVED because they were raw price levels, so supplying them would feed the
+    model a column whose meaning changed after training. `ml/feature_set.py`
+    refuses that, correctly. The campaign must therefore score a feature-set-2
+    artifact, and say so rather than silently producing zero trades.
+    """
+    from ml.model_registry import ModelRegistry
+
+    registry = ModelRegistry()
+    tried: list[str] = []
+    for version in SCORABLE_MODEL_VERSIONS:
+        try:
+            model = registry.load_model(version)
+        except Exception as exc:
+            tried.append(f"{version}: {type(exc).__name__}")
+            continue
+        if model is not None:
+            return model
+        tried.append(f"{version}: not loadable")
+    try:
+        state = registry.serving_state() if hasattr(registry, "serving_state") else {}
+        for key in ("promoted", "paper"):
+            entry = state.get(key)
+            if isinstance(entry, dict):
+                entry = entry.get("version")
+            if entry:
+                model = registry.load_model(entry)
+                if model is not None:
+                    return model
+    except Exception as exc:
+        tried.append(f"registry serving state: {type(exc).__name__}")
+    if deficit is not None:
+        deficit.extend(tried)
+    return None
+
+
+def fetch_last_closed_bar(symbol: str) -> tuple[datetime, float] | None:
+    """The most recent CLOSED daily bar from the platform's own feed.
+
+    Returns None only when no source is CONFIGURED and none answered. Raises
+    :class:`FeedUnavailable` when a source is configured but the fetch broke —
+    that distinction is the whole point of this function, because the two states
+    need different actions from an operator.
+
+    It deliberately does NOT fall back to the frozen CSV: a forward campaign fed
+    from a historical file is a replay.
+    """
+    try:
+        from data_layer.feeds.gold.manager import GoldFeedManager
+    except Exception as exc:  # pragma: no cover - import failure is not a feed state
+        raise FeedUnavailable(f"the gold feed module could not be imported: {exc}") from exc
+
+    manager = GoldFeedManager()
+
+    # `GoldFeedManager` is deliberately asynchronous: `start()` launches the poll
+    # loops and `get_latest_tick()` reads the latest tick from them. An earlier
+    # version of this function called a price-accessor that has never existed on
+    # this class, and swallowed the resulting AttributeError as "no feed". It
+    # therefore could not have collected a bar even with a valid key, and reported
+    # that as having no subscription. See tests/unit/test_the_campaign_can_actually_read_a_feed.py.
+    if not configured_feed_keys():
+        # Nothing to start: the manager logs this itself, but saying it here means
+        # the campaign's own log names the variable to set.
+        return None
+
+    import asyncio
+
+    async def _read() -> Any:
+        await manager.start()
+        try:
+            # One poll interval is enough for a REST source to produce a tick; the
+            # websocket-backed source pushes on connect. Bounded so `--once` cannot
+            # hang forever waiting for a market that is closed.
+            for _ in range(20):
+                tick = manager.get_latest_tick()
+                if tick is not None:
+                    return tick
+                await asyncio.sleep(0.5)
+            return None
+        finally:
+            try:
+                await manager.stop()
+            except Exception:
+                pass
+
+    try:
+        tick = asyncio.run(_read())
+    except FeedUnavailable:
+        raise
+    except Exception as exc:
+        raise FeedUnavailable(
+            f"a gold feed key is set ({', '.join(configured_feed_keys())}) but reading a "
+            f"tick failed: {type(exc).__name__}: {exc}"
+        ) from exc
+
+    if tick is None:
+        raise FeedUnavailable(
+            "a gold feed key is set ("
+            + ", ".join(configured_feed_keys())
+            + ") but no tick arrived — the source may be rate-limited or the market closed"
+        )
+
+    if getattr(tick, "is_synthetic", False):
+        raise FeedUnavailable(
+            "the feed returned a tick marked synthetic; a synthetic price is not a "
+            "forward observation and must not enter release evidence"
+        )
+
+    value = float(getattr(tick, "mid", 0.0) or 0.0)
+    if value <= 0:
+        raise FeedUnavailable(f"the feed returned a non-positive price ({value!r})")
+
+    # A daily bar only closes at the UTC day boundary; the newest bar we can
+    # honestly call "closed" is the one for yesterday.
+    now = _now()
+    closed_at = (now - timedelta(days=1)).replace(hour=0, minute=0, second=0, microsecond=0)
+    return closed_at, value
 
 
 def report(state: dict[str, Any], now: datetime) -> dict[str, Any]:
@@ -151,6 +441,96 @@ def report(state: dict[str, Any], now: datetime) -> dict[str, Any]:
     }
 
 
+
+def _tick(state: dict[str, Any], bars: list[dict[str, Any]], now: datetime, args: Any, *, dry_run: bool) -> None:
+    """Advance the campaign by one bar: close any due position, then decide.
+
+    Exit-before-entry, so a position is never counted twice and the holding period
+    is exact. Both branches write to `state["trades"]`, which is the list the gate
+    reads — the campaign previously never appended to it, so `trades_recorded` was
+    structurally pinned at zero.
+    """
+    newest = bars[-1]
+    bar_at = newest["time"]
+    if isinstance(bar_at, str):
+        bar_at = datetime.fromisoformat(bar_at)
+    if bar_at.tzinfo is None:
+        bar_at = bar_at.replace(tzinfo=UTC)
+
+    ok, why = accept_bar(state, bar_at, now)
+    if not ok:
+        print(f"[{now.isoformat()}] bar refused: {why}")
+        return
+
+    state["bars_observed"] = int(state.get("bars_observed", 0)) + 1
+    state["last_bar_at"] = bar_at.isoformat()
+    state.setdefault("observations", []).append(
+        {"bar_at": bar_at.isoformat(), "close": newest["close"], "observed_at": now.isoformat()}
+    )
+    print(f"[{now.isoformat()}] accepted bar {bar_at.isoformat()} close={newest['close']}")
+
+    trades: list[dict[str, Any]] = state.setdefault("trades", [])
+    open_trade = next((t for t in trades if t.get("closed_at") is None), None)
+
+    # Exit first: a position closes once the horizon has elapsed in BARS.
+    #
+    # `bars_held` is incremented once per accepted bar after entry, rather than
+    # derived from `len(bar_index) - 1 - entry_index`. An earlier version did the
+    # latter and read the index BEFORE appending the current bar, so every position
+    # exited one bar early — a holding-period bug that would have biased every
+    # recorded return and been invisible in the sample count.
+    if open_trade is not None:
+        open_trade["bars_held"] = int(open_trade.get("bars_held", 0)) + 1
+        if open_trade["bars_held"] >= open_trade["horizon"]:
+            entry = float(open_trade["entry_price"])
+            exit_price = float(newest["close"])
+            sign = 1.0 if open_trade["side"] == "long" else -1.0
+            gross = sign * (exit_price - entry) / entry
+            cost = 2.5 / 10_000.0  # 2.5 bps round trip, same as the replay campaign
+            open_trade["exit_price"] = exit_price
+            open_trade["closed_at"] = bar_at.isoformat()
+            open_trade["net_return"] = round(gross - cost, 8)
+            print(
+                f"[{now.isoformat()}] closed {open_trade['side']} at {exit_price} "
+                f"net_return={open_trade['net_return']:+.6f}"
+            )
+        else:
+            print(f"[{now.isoformat()}] holding {open_trade['side']} (horizon not reached)")
+
+    state.setdefault("bar_index", []).append(bar_at.isoformat())
+    state["bar_index"] = state["bar_index"][-2000:]  # unbounded growth serves nothing
+
+    has_open = any(t.get("closed_at") is None for t in trades)
+    if has_open:
+        return
+
+    try:
+        decision = decide(bars, confidence_floor=getattr(args, "min_confidence", 0.55))
+    except FeedUnavailable as exc:
+        print(f"[{now.isoformat()}] cannot score this bar: {exc}")
+        return
+    if decision is None:
+        print(f"[{now.isoformat()}] no signal at this bar")
+        return
+
+    trades.append(
+        {
+            "side": decision["side"],
+            "confidence": decision["confidence"],
+            "entry_price": decision["close"],
+            "entry_at": bar_at.isoformat(),
+            "entry_index": len(state["bar_index"]) - 1,
+            "horizon": HORIZON,
+            "bars_held": 0,
+            "closed_at": None,
+        }
+    )
+    print(
+        f"[{now.isoformat()}] OPENED {decision['side']} at {decision['close']} "
+        f"confidence={decision['confidence']:.3f}"
+    )
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     parser.add_argument("--symbol", default="XAUUSD")
@@ -163,6 +543,12 @@ def main(argv: list[str] | None = None) -> int:
         help="how often to look for a newly closed bar (default 15 min)",
     )
     parser.add_argument("--max-iterations", type=int, default=1)
+    parser.add_argument(
+        "--min-confidence",
+        type=float,
+        default=0.55,
+        help="minimum model confidence to open a position (default 0.55)",
+    )
     parser.add_argument("--dry-run", action="store_true", help="report without writing state")
     args = parser.parse_args(argv)
 
@@ -176,26 +562,30 @@ def main(argv: list[str] | None = None) -> int:
 
     iterations = 1 if args.once else max(1, args.max_iterations)
     for i in range(iterations):
-        bar = fetch_last_closed_bar(args.symbol)
         now = _now()
-        if bar is None:
+        try:
+            bars = asyncio.run(fetch_recent_bars(args.symbol))
+            feed_error = None
+        except FeedUnavailable as exc:
+            bars = []
+            feed_error = str(exc)
+
+        if feed_error:
             print(
-                f"[{now.isoformat()}] no live feed answered for {args.symbol}: nothing observed. "
-                "A forward campaign without a live source records no evidence rather than "
-                "borrowing the historical file."
+                f"[{now.isoformat()}] FEED ERROR for {args.symbol}: {feed_error}\n"
+                "  This is NOT the same as having no data subscription: a source is "
+                "configured and it failed. Nothing was recorded."
+            )
+        elif not bars:
+            print(
+                f"[{now.isoformat()}] no live feed answered for {args.symbol}: nothing "
+                "observed. Set one of "
+                + ", ".join(FEED_KEY_ENV_VARS)
+                + " to collect forward evidence. A forward campaign without a live "
+                "source records no evidence rather than borrowing the historical file."
             )
         else:
-            bar_at, price = bar
-            ok, why = accept_bar(state, bar_at, now)
-            if ok:
-                state["bars_observed"] = int(state.get("bars_observed", 0)) + 1
-                state["last_bar_at"] = bar_at.isoformat()
-                state.setdefault("observations", []).append(
-                    {"bar_at": bar_at.isoformat(), "close": price, "observed_at": now.isoformat()}
-                )
-                print(f"[{now.isoformat()}] accepted bar {bar_at.isoformat()} close={price}")
-            else:
-                print(f"[{now.isoformat()}] bar refused: {why}")
+            _tick(state, bars, now, args, dry_run=args.dry_run)
         if i + 1 < iterations:
             time.sleep(args.interval_seconds)
 
