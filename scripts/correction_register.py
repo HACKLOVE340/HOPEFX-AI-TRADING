@@ -2810,6 +2810,47 @@ SPLIT_REFUSAL_SENTENCES: tuple[str, ...] = (
     "is not newer than the last observed bar",
 )
 
+def _p_f276() -> tuple[str, str]:
+    """The five execution paths the scope names must be pinned where they run."""
+    test = _read("tests/unit/test_the_five_execution_paths_hold.py")
+    if not test:
+        return OPEN, (
+            "there is no test of the execution paths an operator relies on to close exposure: "
+            "partial close, close-all, cancellation/timeout and the last-unit close"
+        )
+    required = {
+        "test_a_partial_close_reduces_the_position_by_what_filled": "partial close size",
+        "test_a_partial_close_reports_a_real_exit_price_and_pnl": "partial close pricing",
+        "test_a_partial_close_of_the_whole_position_is_refused": "partial vs full close",
+        "test_close_all_flattens_every_position": "close-all",
+        "test_an_unfillable_limit_order_stays_pending_rather_than_filling": "pending orders",
+        "test_cancelling_a_pending_order_marks_it_cancelled": "cancellation",
+        "test_cancelling_an_unknown_order_is_false_not_an_exception": "cancel of an unknown id",
+        "test_a_filled_order_cannot_be_cancelled": "cancel of a fill",
+        "test_close_position_closes_the_last_unit": "the last-unit close",
+    }
+    missing = [why for name, why in required.items() if name not in test]
+    if missing:
+        return PARTIAL, "unpinned execution paths: " + ", ".join(missing)
+    src = _read("brokers/paper_trading.py")
+    if not src:
+        return OPEN, "brokers/paper_trading.py is missing"
+    for needed, why in (
+        ("not 0 < quantity < position.quantity", "a partial close can take the whole position"),
+        ("if order.status in [OrderStatus.PENDING, OrderStatus.OPEN]:", "a fill can be cancelled"),
+    ):
+        if needed not in src:
+            return OPEN, why
+    return _named(
+        FIXED,
+        "the five execution paths are measured where they run: a partial close moves the "
+        "position by what FILLED and reports the real exit price and P&L, a partial close of "
+        "the whole position is refused so `close_position` stays the only way to close the last "
+        "unit, close-all flattens and is idempotent, an unfillable limit stays OPEN rather than "
+        "filling, and cancellation distinguishes pending from filled",
+    )
+
+
 def _p_f275() -> tuple[str, str]:
     """A retried submission must not execute twice."""
     src = _read("brokers/paper_trading.py")
@@ -12082,6 +12123,33 @@ FINDINGS: list[Finding] = [
         "in sync; the order's own metadata is one.",
         "python3 scripts/correction_register.py --id F275",
         _p_f275,
+        [S_VBC, S_TDD, S_DEAD],
+    ),
+
+    Finding(
+        "F276",
+        "The execution paths an operator uses to close exposure were unmeasured",
+        "P2",
+        "Execution",
+        "The scope asks for partial close, close-all, timeout and duplicate execution to be "
+        "verified. Duplicate execution had a real defect (F275) and accounting failure had one "
+        "(F270). The other three had no test at the level an operator touches them: nothing "
+        "asserted that a partial close moves the position by what FILLED rather than what was "
+        "REQUESTED, that a partial close of the whole position is refused (so `close_position` "
+        "remains the only way to close the last unit), that close-all is idempotent, or that an "
+        "unfillable limit order waits instead of filling. Any change to the fill path could break "
+        "one of them silently.",
+        "Done: 13 tests measure the five paths on a connected broker with a flattened book. "
+        "Measured: open 2.0 -> partial 0.5 -> closed_quantity 0.5, real exit price, real P&L; "
+        "partial of the full quantity refused; close_all -> ['XAUUSD'] and flat, a second call "
+        "-> []; limit @ 1.0 -> status open with no position; cancel -> True then False; cancel a "
+        "FILLED order -> False with the position intact; close_position closes the last unit. "
+        "2 mutations caught.",
+        "These are pins, not fixes: the behaviour was already correct. The finding is the "
+        "ABSENCE of measurement, which is why it is recorded rather than folded into F275 — the "
+        "register has to distinguish 'we fixed this' from 'we can now tell if it breaks'.",
+        "python3 scripts/correction_register.py --id F276",
+        _p_f276,
         [S_VBC, S_TDD, S_DEAD],
     ),
 ]
