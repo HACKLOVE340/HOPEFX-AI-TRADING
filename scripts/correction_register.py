@@ -2740,6 +2740,48 @@ def _p_f263() -> tuple[str, str]:
     )
 
 
+def _p_f268() -> tuple[str, str]:
+    """The ledger must name its evidence plane, and must not be able to lie about it."""
+    src = _read("scripts/run_forward_paper_campaign.py")
+    if not src:
+        return OPEN, "the forward campaign script is missing"
+    if "EVIDENCE_PLANE_VENUE" not in src or "def resolve_evidence_plane(" not in src:
+        return OPEN, (
+            "the ledger does not record which plane produced its fills, so swapping paper for "
+            "venue fills would silently change what the same schema means"
+        )
+    if '"evidence_plane": plane,' not in src:
+        return OPEN, "the plane is resolved but never written into the document"
+    # NOT an exact message match: the refusal text is split across source lines, so
+    # searching for the sentence fails even when the guard is present. Assert the
+    # CODE, which is what decides behaviour.
+    if "venue_proof = state.get(\"venue_evidence\")" not in src:
+        return OPEN, (
+            "a caller can declare venue_practice fills without any venue proof, so the label "
+            "is settable by the party being judged"
+        )
+    if 'venue_proof.get("account_type") == "practice"' not in src:
+        return OPEN, "a LIVE account could be presented as practice evidence"
+    test = _read("tests/unit/test_the_campaign_cannot_certify_its_own_evidence.py")
+    if not test:
+        return OPEN, "nothing pins the evidence plane"
+    for needed in (
+        "test_the_ledger_records_which_plane_produced_its_fills",
+        "test_the_plane_does_not_change_the_schema",
+        "test_claiming_venue_fills_without_venue_proof_is_refused",
+        "test_venue_proof_requires_practice_not_live",
+    ):
+        if needed not in test:
+            return OPEN, f"the evidence plane is not fully pinned: missing {needed}"
+    return _named(
+        FIXED,
+        "scripts/run_forward_paper_campaign.py records `evidence_plane` (paper_broker or "
+        "venue_practice) and the reason in every exported ledger, keeps the schema identical "
+        "across planes, refuses a claimed venue plane that carries no practice-account proof, "
+        "and refuses a live account presented as practice evidence",
+    )
+
+
 def _p_f267() -> tuple[str, str]:
     """Net return must reconcile with the ROUNDED raw and cost the gate reads."""
     src = _read("scripts/run_forward_paper_campaign.py")
@@ -11482,6 +11524,35 @@ FINDINGS: list[Finding] = [
         "`ml.verify_model.validate_trade_evidence` and asserts the refusal is on n_trades.",
         "python3 scripts/correction_register.py --id F267",
         _p_f267,
+        [S_VBC, S_TDD, S_DEAD],
+    ),
+
+    Finding(
+        "F268",
+        "The ledger did not name its evidence plane, so paper and venue fills would have been one schema with two meanings",
+        "P1",
+        "Data",
+        "Owner decision 2026-11-18 was 'paper now, venue later, same schema'. The schema was "
+        "in fact identical for both, but it did not RECORD which plane produced the fills. "
+        "Swapping the campaign from the internal paper broker to a venue practice account "
+        "would therefore have changed what every previously-exported document meant, with no "
+        "field to tell them apart: a reader — or `ml.verify_model` — would see the same "
+        "`realized_paper_trades` kind and the same rows for evidence of quite different "
+        "strength. The obvious fix, letting the campaign declare its plane, is worse than the "
+        "gap: a label the exporter can set at will is worth nothing, and the party being "
+        "judged would be the one setting it.",
+        "Done: every exported ledger carries `evidence_plane` and `evidence_plane_reason`. The "
+        "schema is unchanged across planes, which a test asserts by comparing key sets. A "
+        "declared `venue_practice` is REFUSED unless practice-account proof is attached "
+        "(`account_type='practice'` plus a non-empty `order_ids`), and a LIVE account is "
+        "refused as practice evidence. An unrecognised plane is refused outright.",
+        "Twenty-one tests in the file, mutation-verified three ways: trusting a declared venue "
+        "plane without proof fails 3, dropping the plane from the document fails 2, and "
+        "accepting a live account as practice proof fails 1. Measured: the default resolves to "
+        "`paper_broker` with the reason stated, a bogus plane is refused, and a proof-carrying "
+        "venue ledger exports with an identical key set to the paper one.",
+        "python3 scripts/correction_register.py --id F268",
+        _p_f268,
         [S_VBC, S_TDD, S_DEAD],
     ),
 ]

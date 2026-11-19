@@ -826,6 +826,54 @@ def _tick(state: dict[str, Any], bars: list[dict[str, Any]], now: datetime, args
 DEFAULT_EVIDENCE_OUT = REPO_ROOT / "ml" / "saved_models" / "trade_evidence.json"
 
 
+
+#: Which plane produced the fills in the ledger. Owner decision 2026-11-18:
+#: "paper now, venue later, same schema" — so this is recorded per ledger and the
+#: schema does not change when the plane does.
+EVIDENCE_PLANE_PAPER = "paper_broker"
+EVIDENCE_PLANE_VENUE = "venue_practice"
+
+#: Gate D's realised kinds. A paper ledger and a venue ledger are BOTH realised,
+#: but they are not the same strength of evidence, so the plane is recorded
+#: separately rather than being inferred from the kind. `ml.verify_model` accepts
+#: both; a reader can tell them apart, which is the point.
+_ACCEPTED_PLANES = (EVIDENCE_PLANE_PAPER, EVIDENCE_PLANE_VENUE)
+
+
+def resolve_evidence_plane(state: dict[str, Any]) -> tuple[str, str]:
+    """Which plane the recorded trades came from, and why it is that one.
+
+    The trades in `state` are paper-broker fills: the campaign decides and the
+    position is opened against the internal broker, with no order leaving the
+    building. Callers may hand in venue fills later; until they do, declaring
+    `venue_practice` must be REFUSED rather than trusted, because the whole value
+    of the label is that it cannot be set by the party being judged.
+
+    Returns ``(plane, reason)``.
+    """
+    declared = state.get("evidence_plane")
+    if declared is None:
+        return EVIDENCE_PLANE_PAPER, "no plane declared; the campaign fills against the paper broker"
+    if declared not in _ACCEPTED_PLANES:
+        raise SystemExit(
+            f"REFUSING to export: evidence_plane {declared!r} is not one of {_ACCEPTED_PLANES}"
+        )
+    if declared == EVIDENCE_PLANE_VENUE:
+        venue_proof = state.get("venue_evidence") or {}
+        if not (venue_proof.get("account_type") == "practice" and venue_proof.get("order_ids")):
+            raise SystemExit(
+                "REFUSING to export: the ledger declares venue_practice fills, but no venue "
+                "proof is attached (need account_type='practice' and a non-empty order_ids "
+                "list). A plane label that the exporter can set at will is worth nothing — "
+                "see docs/VENUE_EVIDENCE.toml and scripts/record_venue_evidence.py."
+            )
+        return EVIDENCE_PLANE_VENUE, f"venue proof: {len(venue_proof['order_ids'])} order id(s)"
+    return (
+        EVIDENCE_PLANE_PAPER,
+        "the campaign fills against the internal paper broker; no order was sent to a venue",
+    )
+
+
 def build_evidence(state: dict[str, Any]) -> dict[str, Any]:
     """The campaign's realised trades in Gate D's schema.
 
@@ -858,6 +906,7 @@ def build_evidence(state: dict[str, Any]) -> dict[str, Any]:
         raise SystemExit("REFUSING to export: no closed trades to export")
 
     digest = digests.pop()
+    plane, plane_reason = resolve_evidence_plane(state)
     symbols = sorted({str(t.get("symbol") or "XAUUSD") for t in closed})
 
     rows_by_symbol: dict[str, list[dict[str, Any]]] = {symbol: [] for symbol in symbols}
@@ -916,6 +965,10 @@ def build_evidence(state: dict[str, Any]) -> dict[str, Any]:
         # REALIZED_EVIDENCE_KINDS, because these ARE forward paper fills, but the
         # verdict is the gate's to give, not this file's.
         "evidence_kind": "realized_paper_trades",
+        # WHICH PLANE produced these fills, recorded so a later swap to venue fills
+        # does not silently change what the same schema means.
+        "evidence_plane": plane,
+        "evidence_plane_reason": plane_reason,
         "model_sha256": digest,
         "model_version": state.get("model_version"),
         "exported_at": _now().isoformat(),

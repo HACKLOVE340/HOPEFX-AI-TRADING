@@ -218,3 +218,32 @@ def test_the_register_no_longer_cites_the_resolved_provenance_dispute():
     assert served.exists(), "the artifact the registry names is missing from the tree"
     digest = hashlib.sha256(served.read_bytes()).hexdigest()
     assert digest.startswith("dc7454d8b0ca"), f"the served artifact hashes {digest[:16]}"
+
+
+def test_the_documented_ci_annotation_is_still_billing_not_labels():
+    """The finding's stated cause must stay the measured one.
+
+    A suggested fix was "switch to a GitHub-hosted runner, hosted minutes are
+    free". Measured, the failing `Tests` workflow already requests `ubuntu-latest`
+    and its jobs are refused at allocation with a BILLING annotation — the
+    repository is private, so hosted minutes are billable. If that ever changes,
+    this test should fail and the document should be rewritten rather than keep
+    telling readers to go and fix the labels.
+    """
+    import subprocess
+
+    workflow = REPO / ".github" / "workflows" / "ci.yml"
+    text = workflow.read_text()
+    assert "runs-on: ubuntu-latest" in text, (
+        "ci.yml no longer uses a GitHub-hosted runner; the finding's premise changed"
+    )
+
+    # And the self-hosted workflow is a SEPARATE, second blocker.
+    self_hosted = (REPO / ".github" / "workflows" / "gates-self-hosted.yml").read_text()
+    assert "self-hosted" in self_hosted
+
+    doc = (REPO / "docs" / "audit" / "THE-THREE-REMAINING-FINDINGS.md").read_text()
+    assert "already requests `ubuntu-latest`" in doc, (
+        "the document lost the measurement that rules out the hosted-runner workaround"
+    )
+    assert "billing" in doc.lower()

@@ -319,3 +319,55 @@ def test_real_trades_reach_the_export_and_the_gate_reads_them(campaign, tmp_path
         f"the gate rejected the ledger for a reason other than sample size: {reason}"
     )
     assert metrics["n_trades"] == len(closed)
+
+
+# ---------------------------------------------------------------------------
+# Owner decision 2026-11-18: "paper now, venue later, same schema"
+#
+# The schema must not change when the plane does, AND the plane must not be a
+# label the exporter can set at will — otherwise a later swap would silently
+# upgrade what the same document means.
+# ---------------------------------------------------------------------------
+
+
+def test_the_ledger_records_which_plane_produced_its_fills(campaign):
+    document = campaign.build_evidence(_state([_trade(1)]))
+    assert document["evidence_plane"] == campaign.EVIDENCE_PLANE_PAPER
+    assert "paper broker" in document["evidence_plane_reason"]
+
+
+def test_the_plane_does_not_change_the_schema(campaign):
+    """A paper ledger and a venue ledger must be readable by the same gate."""
+    paper = campaign.build_evidence(_state([_trade(1)]))
+    venue_state = _state([_trade(1)])
+    venue_state["evidence_plane"] = campaign.EVIDENCE_PLANE_VENUE
+    venue_state["venue_evidence"] = {"account_type": "practice", "order_ids": ["o-1"]}
+    venue = campaign.build_evidence(venue_state)
+
+    assert set(paper) == set(venue), "the schema changed with the plane"
+    assert paper["evidence_kind"] == venue["evidence_kind"] == "realized_paper_trades"
+    assert paper["evidence_plane"] != venue["evidence_plane"]
+
+
+def test_claiming_venue_fills_without_venue_proof_is_refused(campaign):
+    """The label must not be settable by the party being judged."""
+    state = _state([_trade(1)])
+    state["evidence_plane"] = campaign.EVIDENCE_PLANE_VENUE
+    with pytest.raises(SystemExit, match="no venue proof is attached"):
+        campaign.build_evidence(state)
+
+
+def test_an_unknown_plane_is_refused(campaign):
+    state = _state([_trade(1)])
+    state["evidence_plane"] = "imaginary"
+    with pytest.raises(SystemExit, match="is not one of"):
+        campaign.build_evidence(state)
+
+
+def test_venue_proof_requires_practice_not_live(campaign):
+    """A LIVE account's fills are not practice evidence and must not be labelled so."""
+    state = _state([_trade(1)])
+    state["evidence_plane"] = campaign.EVIDENCE_PLANE_VENUE
+    state["venue_evidence"] = {"account_type": "live", "order_ids": ["o-1"]}
+    with pytest.raises(SystemExit, match="no venue proof"):
+        campaign.build_evidence(state)

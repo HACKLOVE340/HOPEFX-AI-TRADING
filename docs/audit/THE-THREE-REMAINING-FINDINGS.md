@@ -31,6 +31,29 @@ GitHub's own annotation on the failing check run, read 2026-11-14:
 > spending limit needs to be increased. Please check the 'Billing & plans'
 > section in your settings."*
 
+**CORRECTED 2026-11-19 — a GitHub-hosted runner is NOT the fix here.** The obvious
+suggestion was "switch the gates from the self-hosted label to `ubuntu-latest` and
+GitHub's free minutes will run them". Measured, and it is wrong:
+
+```
+job labels   : ["ubuntu-latest"]        <- already GitHub-hosted
+runner_name  : (empty)
+steps        : []
+annotation   : "The job was not started because recent account payments have
+                failed or your spending limit needs to be increased. Please check
+                the 'Billing & plans' section in your settings."
+```
+
+The failing `Tests` workflow (run `44479870951`, the `Tests` workflow, not
+`gates-self-hosted.yml`) already requests `ubuntu-latest` and still never starts.
+Its jobs are refused at allocation, before any runner is chosen. The repository is
+**private**, so hosted minutes are billable, and the account is billing-blocked.
+
+That matters because it rules out the one workaround worth trying. It is still
+true that `gates-self-hosted.yml` wants the `hopefx` label and would queue without
+a runner — but that is a second, separate blocker behind the first. Neither is
+reachable from a commit.
+
 **Why no commit can close it.** The repository can only decide *what* should run
 and *where* it may run. It cannot supply the machine or the payment method.
 `docs/runbooks/ci-self-hosted-runner.md` is the pre-written path: it provisions a
@@ -107,6 +130,30 @@ would not help — the gate does not accept any derivation.
 this kind of edge. That is F240.
 
 ---
+
+## 2b. What the campaign CAN now do (2026-11-19)
+
+The mechanism is complete and measured; only elapsed time and a feed key are
+missing. In this cycle the campaign gained, and had pinned by test:
+
+| capability | finding | evidence |
+|---|---|---|
+| reads a real feed, distinguishing "no key" from "key failed" | F260 | 10 tests |
+| turns a bar into a closed trade (it never did) | F261 | 12 tests |
+| survives years: atomic state, `--forever`, SIGTERM | F262 | 14 tests |
+| exports Gate D's schema and cannot self-certify | F263 | 21 tests |
+| single instance, no stale bars, fills cross the spread | F264 | 16 tests |
+| end-to-end execution path through a connected broker | F265 | 17 tests |
+| records its evidence plane, refuses an unproven one | F268 | 21 tests |
+
+Measured end to end: 22 bars → 3 trades, each held exactly 5 bars, exported, and
+consumed by `ml.verify_model.validate_trade_evidence`, which refused them on
+`n_trades=3 < required 600` — a refusal on sample size, not on shape. That is the
+integration working. With 620 synthetic *state* rows the gate reached its Sharpe
+test and refused at 0.6335 while the campaign's own counts were met, and
+`qualifies_release` correctly read **False**.
+
+The campaign cannot say "qualified" any more unless the gate says so first.
 
 ## 3. `F240` — the forward-paper campaign has observed nothing
 
