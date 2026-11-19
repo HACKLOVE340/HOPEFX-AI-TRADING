@@ -117,24 +117,14 @@ def _bar_to_dict(bar: Any) -> dict[str, Any]:
     # timestamp that silently becomes None would put every bar at the same place
     # on the axis — and a chart of nine candles stacked on one x-value looks like a
     # rendering bug rather than a missing field.
-    closing = (
-        getattr(bar, "bar_close_ts", None)
-        or getattr(bar, "close_time", None)
-        or getattr(bar, "end_time", None)
-    )
+    closing = getattr(bar, "bar_close_ts", None) or getattr(bar, "close_time", None) or getattr(bar, "end_time", None)
     if isinstance(closing, int | float):
         closing = datetime.fromtimestamp(float(closing), tz=UTC)
     elif not isinstance(closing, datetime):
         opening = (
-            getattr(bar, "bar_open_ts", None)
-            or getattr(bar, "open_time", None)
-            or getattr(bar, "start_time", None)
+            getattr(bar, "bar_open_ts", None) or getattr(bar, "open_time", None) or getattr(bar, "start_time", None)
         )
-        closing = (
-            datetime.fromtimestamp(float(opening), tz=UTC)
-            if isinstance(opening, int | float)
-            else None
-        )
+        closing = datetime.fromtimestamp(float(opening), tz=UTC) if isinstance(opening, int | float) else None
     return {
         "timestamp": closing.isoformat() if closing else None,
         "open": float(getattr(bar, "open", 0.0) or 0.0),
@@ -181,10 +171,16 @@ class TickBarCollector:
             return True
         if orchestrator is None:
             try:
-                from data_layer.orchestrator import get_market_data_orchestrator
+                # The process-wide instance `core/startup_factories.py` also uses. This
+                # imported `get_market_data_orchestrator`, which the module never
+                # defined, so attach() returned False on every boot.
+                # Through importlib: `data_layer` re-exports the INSTANCE under the
+                # same name as the module, so `from data_layer import orchestrator`
+                # (or `import data_layer.orchestrator as m`) yields the instance.
+                import importlib
 
-                orchestrator = get_market_data_orchestrator()
-            except Exception as exc:  # noqa: BLE001 - no orchestrator is a valid state
+                orchestrator = importlib.import_module("data_layer.orchestrator").orchestrator
+            except Exception as exc:
                 logger.debug("tick bars: no orchestrator to attach to (%s)", exc)
                 return False
         if orchestrator is None:
@@ -200,7 +196,7 @@ class TickBarCollector:
             return False
         try:
             subscribe("ohlcv_tick_bars", self._on_tick)
-        except Exception as exc:  # noqa: BLE001
+        except Exception as exc:
             logger.warning("tick bars: subscribing to ticks failed: %s", exc)
             return False
         self._subscribed = True
@@ -239,15 +235,13 @@ class TickBarCollector:
             else:
                 epoch = None
             volume = getattr(tick, "volume", 0.0) or 0.0
-            await self.builder().on_tick(
-                symbol, float(price), float(volume), timestamp=epoch
-            )
+            await self.builder().on_tick(symbol, float(price), float(volume), timestamp=epoch)
             self._ticks_seen += 1
             now = datetime.now(UTC)
             if self._first_tick_at is None:
                 self._first_tick_at = now
             self._last_tick_at = now
-        except Exception as exc:  # noqa: BLE001 - the fanout must not fail
+        except Exception as exc:
             self._tick_errors += 1
             logger.debug("tick bars: a tick could not be aggregated: %s", exc)
 
@@ -260,10 +254,8 @@ class TickBarCollector:
         if self._builder is None:
             return []
         try:
-            closed = self._builder.get_closed_bars(
-                canonical_tick_symbol(symbol), timeframe, min(n, MAX_BARS_RETAINED)
-            )
-        except Exception as exc:  # noqa: BLE001
+            closed = self._builder.get_closed_bars(canonical_tick_symbol(symbol), timeframe, min(n, MAX_BARS_RETAINED))
+        except Exception as exc:
             logger.warning("tick bars: reading closed bars failed: %s", exc)
             return []
         return [_bar_to_dict(bar) for bar in closed]
@@ -279,14 +271,12 @@ class TickBarCollector:
         is elapsed accumulation, not configuration.
         """
         now = datetime.now(UTC)
-        accumulating_for = (
-            (now - self._first_tick_at).total_seconds() if self._first_tick_at else 0.0
-        )
+        accumulating_for = (now - self._first_tick_at).total_seconds() if self._first_tick_at else 0.0
         stats: dict[str, Any] = {}
         if self._builder is not None:
             try:
                 stats = self._builder.stats()
-            except Exception:  # noqa: BLE001
+            except Exception:
                 stats = {}
         return {
             "attached": self._subscribed,
