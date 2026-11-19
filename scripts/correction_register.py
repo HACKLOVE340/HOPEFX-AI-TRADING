@@ -2810,6 +2810,50 @@ SPLIT_REFUSAL_SENTENCES: tuple[str, ...] = (
     "is not newer than the last observed bar",
 )
 
+def _p_f279() -> tuple[str, str]:
+    """Order routes must consult the gate, and the guard must be behavioural."""
+    mc = _read("core/mcc/master_control.py")
+    ce = _read("core/arbitrage/cross_exchange.py")
+    guard = _read("tests/unit/test_no_order_route_skips_the_gate.py")
+    if not guard:
+        return OPEN, (
+            "nothing checks that an order-placing module consults the pre-trade gate; the "
+            "department bypass (F277) is exactly an omission nobody was looking for"
+        )
+    for needed in (
+        "NON_LIVE_ROUTES",
+        "test_every_order_placing_module_is_gated_or_declared",
+        "test_the_master_control_loop_does_not_place_an_order_the_gate_blocked",
+        "test_the_master_control_loop_refuses_when_the_gate_cannot_run",
+        "test_the_master_control_loop_does_place_an_authorized_order",
+        "test_the_master_control_loop_authorizes_the_quantity_it_actually_sends",
+    ):
+        if needed not in guard:
+            return PARTIAL, f"the order-route guard is missing {needed}"
+    if "PreTradeGate(get_risk_manager())" not in mc:
+        return OPEN, (
+            "the master control loop turns a signal composite into a broker market order with "
+            "no risk check — the highest-traffic order route in the tree"
+        )
+    if "_gate.check(" not in mc:
+        return OPEN, "master_control constructs a gate and never calls it"
+    if "except TradeBlockedError" not in mc or "except Exception" not in mc:
+        return OPEN, "a gate failure in master_control is not distinguished from a refusal"
+    if "_require_authorization(opportunity, \"buy\")" not in ce:
+        return OPEN, "an arbitrage leg places a limit order without authorization"
+    if "_require_authorization(opportunity, \"sell\")" not in ce:
+        return PARTIAL, "the second arbitrage leg is not authorized separately"
+    return _named(
+        FIXED,
+        "`core/mcc/master_control._execute_signal` — which sized orders from a CONFIDENCE "
+        "number (`max(1.0, round(confidence * 10, 2))`) and sent them — now consults the "
+        "pre-trade gate and returns on block or gate failure; `ArbitrageExecutor.execute` "
+        "authorizes each of its two legs separately and refuses if the gate cannot load; a "
+        "structural guard requires every order-placing module to reference the gate or be "
+        "declared non-live with a reason, with behavioural tests underneath it",
+    )
+
+
 def _p_f278() -> tuple[str, str]:
     """Intraday bars must come from somewhere, and that somewhere must be wired."""
     tb = _read("data_layer/tick_bars.py")
@@ -12337,6 +12381,41 @@ FINDINGS: list[Finding] = [
         "subscription decision, not a code change.",
         "python3 scripts/correction_register.py --id F278",
         _p_f278,
+        [S_VBC, S_TDD, S_DEAD],
+    ),
+
+    Finding(
+        "F279",
+        "The master control loop and the arbitrage executor could place orders with no risk check",
+        "P0",
+        "Risk",
+        "F277 fixed the department route; the same defect existed elsewhere. "
+        "`core/mcc/master_control._execute_signal` is reachable from the master control loop — "
+        "the thing that runs the platform — and turned a signal composite directly into a broker "
+        "market order. Its quantity was `max(1.0, round(confidence * 10, 2))`: a number derived "
+        "from CONFIDENCE, never from equity, and it cannot have been checked against an account "
+        "because it does not know one. 6-10 units of gold is a six-figure notional on a small "
+        "account. `core/arbitrage/cross_exchange.ArbitrageExecutor.execute` placed two live limit "
+        "orders with zero gate references in the module. A scan of the order-placing modules "
+        "found these two; the other 20 are broker adapters (transports, where the gate belongs "
+        "above them) or forwarders of already-authorized orders.",
+        "Done: `_execute_signal` runs `PreTradeGate(get_risk_manager()).check(...)` before the "
+        "broker call and returns on a block or on any gate exception; each arbitrage leg is "
+        "authorized separately because the gate's limits are per-order and a hedged pair is not "
+        "one order; `tests/unit/test_no_order_route_skips_the_gate.py` enforces that every "
+        "order-placing module either references the gate or appears in `NON_LIVE_ROUTES` with a "
+        "written reason, with four behavioural tests for the master loop and four for arbitrage.",
+        "The arbitrage executor is UNREACHABLE today — nothing imports "
+        "`core.arbitrage.cross_exchange` — so it is refused rather than rewired: a gate on a path "
+        "I cannot exercise end to end is a fix nobody can verify, and there is no exchange "
+        "credential to exercise it with. The structural guard is a source-level rule, which only "
+        "catches deletions of the string; the behavioural tests underneath it are what catch a "
+        "gate that is referenced but never called, and the first version of this file failed "
+        "exactly that way — deleting the master-loop gate call left it green until four "
+        "behavioural tests were added. Broker adapters are deliberately exempt: putting limits in "
+        "every adapter means N copies that drift.",
+        "python3 scripts/correction_register.py --id F279",
+        _p_f279,
         [S_VBC, S_TDD, S_DEAD],
     ),
 ]

@@ -738,7 +738,10 @@ def _tick(state: dict[str, Any], bars: list[dict[str, Any]], now: datetime, args
     if open_trade is not None:
         open_trade["bars_held"] = int(open_trade.get("bars_held", 0)) + 1
         if open_trade["bars_held"] >= open_trade["horizon"]:
-            entry = float(open_trade["entry_price"])
+            # `entry` (the FILL price) is deliberately not read here: everything below
+            # is measured from `entry_mid`. Assigning it and never using it is how the
+            # gross/cost distinction above gets eroded — the next edit reaches for the
+            # obvious name and silently measures P&L from the fill instead of the mid.
             exit_price = float(newest["close"])
             sign = 1.0 if open_trade["side"] == "long" else -1.0
             entry_mid = float(open_trade["entry_mid"])
