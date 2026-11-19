@@ -1,0 +1,309 @@
+"""A test-quality register that cannot rot: ceilings, a clean list, and no stale artifact.
+
+Three failure modes this file exists to prevent, each of which actually occurred while building the
+truthfulness programme:
+
+1. **A register nobody enforces becomes a description of yesterday.** The counts in
+   `artifacts/test_quality_audit.json` are pinned here as *ceilings*: the pile may shrink, never
+   grow. Pinning the current number rather than zero is deliberate — ~1.9k weak assertions cannot be
+   fixed in one change, and a red gate that cannot be satisfied gets ignored, which is worse than a
+   ceiling that can be lowered.
+2. **New tests written to a green dashboard.** Every test file this programme added is in
+   `MUST_STAY_CLEAN` and may carry **no** weak finding of any class. The list is one-way: a file may
+   be added, and removing one to silence a failure is the exact move this gate exists to catch.
+3. **A refusal test that accepts a refusal.** `RANGE-OK-5XX` is the class most specific to this
+   platform: `assert r.status_code in (200, 503)` is how a test passes when the route is broken, and
+   the repair was to make 503 the *expected* answer with a reason attached. A suite about truthfulness
+   must not itself accept a lie.
+
+It also re-runs the auditor against the current tree and fails if the artifact disagrees, so the
+register cannot be quietly stale while looking authoritative — the failure mode that bit this
+programme twice with the route sweep artifact.
+"""
+
+from __future__ import annotations
+
+import ast
+import importlib.util
+import json
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+
+REPO = Path(__file__).resolve().parents[2]
+SCRIPT = REPO / "scripts" / "audit_test_quality.py"
+ARTIFACT = REPO / "artifacts" / "test_quality_audit.json"
+
+
+def _load(name: str = "hopefx_audit_test_quality"):
+    spec = importlib.util.spec_from_file_location(name, SCRIPT)
+    assert spec and spec.loader
+    mod = importlib.util.module_from_spec(spec)
+    # Must be registered in sys.modules before exec: the @dataclass on Finding resolves the module
+    # out of sys.modules and raises `AttributeError: 'NoneType' has no __dict__` otherwise.
+    sys.modules[name] = mod
+    spec.loader.exec_module(mod)
+    return mod
+
+
+audit = _load()
+
+#: Files this programme wrote or repaired. None may contain a weak assertion.
+MUST_STAY_CLEAN = [
+    "tests/integration/test_read_routes_refuse_instead_of_reporting_none.py",
+    "tests/integration/test_route_truthfulness_ratchet.py",
+    "tests/integration/test_test_quality_ratchet.py",  # this file is held to its own standard
+    "tests/integration/test_p0_weak_routes_and_three_lies.py",
+    "tests/integration/test_declared_route_paths_for_money_and_halt.py",
+    "tests/integration/test_money_records_refuse_unstored_writes.py",
+    "tests/integration/test_sub_account_transfer_durability.py",
+    "tests/integration/test_affiliate_payout_truthfulness.py",
+    "tests/integration/test_p0_read_routes_and_an_upload.py",
+    "tests/integration/test_money_and_access_boundaries.py",
+    "tests/unit/test_nuclear_controls_report_the_venue_not_the_flag.py",
+    "tests/unit/test_second_factor_claim_is_not_a_policy_answer.py",
+    "tests/unit/test_a_refreshed_token_keeps_its_second_factor_claim.py",
+    "tests/unit/test_a_superadmin_control_without_a_store_does_not_claim_success.py",
+    "tests/unit/test_a_lost_second_factor_can_be_cleared.py",
+    "tests/unit/test_token_revocation_survives_redis.py",
+    "tests/unit/test_money_columns_are_exact.py",
+]
+
+#: Ceilings, not targets. Lower them as the register is worked down; never raise one to make a
+#: failure go away. Each is a count of *assertions*, so lowering one means real work happened.
+#: Measured on 2026-11-17 with `scripts/audit_test_quality.py --write artifacts/test_quality_audit.json`
+#: — each ceiling is that measurement, so the first new weak assertion of the class is a failure. NO-PRODUCTION was 432 before
+#: the auditor learned that a test which launches `scripts/foo.py` in a subprocess, or loads it with
+#: `spec_from_file_location`, does execute production code — 67 of those findings were false
+#: positives, all of them in ratchet-style meta-tests. Correcting the rule is what a register is for;
+#: inflating the ceiling would have been the alternative.
+CEILINGS = {
+    "VACUOUS": 890,
+    "NO-PRODUCTION": 365,
+    "MOCK-ONLY": 297,
+    "TAUTOLOGY": 94,
+    "RANGE-OK-5XX": 81,
+    "RANGE-OK-4XX": 128,
+}
+
+#: A finding on the clean list that a human read, in place, and judged correct as written. Each one
+#: names the class and the reason — the same discipline as `ALREADY_HONEST` in the route sweep, where
+#: an exemption without a paragraph attached is just a suppression with better manners. The staleness
+#: test below deletes a waiver whose finding has gone away, so fixing the underlying test cannot
+#: leave a stale allowance behind.
+CLEAN_LIST_WAIVERS = {
+    "tests/integration/test_money_and_access_boundaries.py": {
+        "RANGE-OK-4XX": "the anonymous-refusal cases accept 401 or 403 because which of the two the "
+        "auth layer answers is its policy, not the contract; the contract is that nothing was "
+        "authorised, and the assertions beside these lines check the store afterwards",
+    },
+    "tests/integration/test_declared_route_paths_for_money_and_halt.py": {
+        "RANGE-OK-4XX": "the workspace-gate case is the same shape — an unauthenticated write must be "
+        "refused by the real `_superadmin` dependency, and both 401 and 403 are refusals",
+    },
+    "tests/integration/test_p0_read_routes_and_an_upload.py": {
+        "RANGE-OK-4XX": "the traversal case documents that the *router* normalises the path, so 404 "
+        "and 200 are both possible outcomes of the request itself; the assertion that carries the "
+        "weight is inside `if res.status_code == 200`, which fails if the handler wrote outside its "
+        "own directory",
+    },
+}
+
+
+@pytest.fixture(scope="module")
+def counts() -> dict[str, int]:
+    findings = audit.scan(audit._test_paths(REPO / "tests"))
+    tally: dict[str, int] = {}
+    for f in findings:
+        tally[f.kind] = tally.get(f.kind, 0) + 1
+    return {k: tally.get(k, 0) for k in CEILINGS}
+
+
+def test_the_auditor_catches_each_class_it_claims():
+    """Every rule is proved against a snippet written to trip it.
+
+    An auditor that silently finds nothing is worse than none: the register reads as a clean bill of
+    health. A renamed finding class or a moved AST node blinds a rule, and this is what notices —
+    the same check that exposed the dict-literal blind spot in the route sweep, which had hidden a
+    zero-fill for two passes.
+    """
+    missing = audit.run_seeds()
+    assert not missing, (
+        f"these rules are registered but find nothing on their own fixture: {missing} — the register "
+        "under-reports; fix the detector rather than deleting the seed"
+    )
+
+
+def test_every_ceiling_is_held(counts: dict[str, int]):
+    over = {k: (counts.get(k, 0), cap) for k, cap in CEILINGS.items() if counts.get(k, 0) > cap}
+    assert not over, "weak-assertion ceilings exceeded: " + "; ".join(
+        f"{k}: {have} found, ceiling {cap} — repair the tests, do not raise the number"
+        for k, (have, cap) in over.items()
+    )
+
+
+def test_the_honest_suites_do_not_accept_a_refusal_as_a_success():
+    """Suites on the clean list must never accept a 5XX as a passing status.
+
+    They assert the refusal *and its reason*, which is a different claim from "some status in a
+    range". If one starts carrying `in (200, 503)`, the contract was weakened to make a test green.
+    """
+    findings = audit.scan([REPO / rel for rel in MUST_STAY_CLEAN])
+    guarded = sorted({f.file for f in findings if f.kind == "RANGE-OK-5XX"})
+    assert not guarded, f"{guarded} accept a 5XX status as a pass; assert the refusal instead"
+
+
+@pytest.mark.parametrize("rel", MUST_STAY_CLEAN)
+def test_files_written_by_this_programme_stay_clean(rel: str):
+    path = REPO / rel
+    # Existence is a precondition, reported rather than asserted: `assert path.exists()` is itself
+    # the shape this auditor calls TAUTOLOGY, and a file on this list proving only that it exists is
+    # precisely the vacuous test the register is for.
+    if not path.is_file():
+        pytest.fail(f"{rel} is on the clean list and must exist; the list cannot cite a phantom")
+    tree = ast.parse(path.read_text(encoding="utf-8"))
+    declared = _test_names(tree)
+    assert declared, f"{rel} exists but declares no test functions, so it runs no code"
+    waivers = CLEAN_LIST_WAIVERS.get(rel, {})
+    findings = [f for f in audit.scan([path]) if _owner_of(tree, f.line) and f.kind not in waivers]
+    own = findings
+    assert not own, (
+        f"{rel} regressed — weak assertion(s) in {len(declared)} real test(s): "
+        + "; ".join(f"{f.kind}:{f.line} {f.test} ({f.note})" for f in own[:6])
+    )
+
+
+def test_a_waiver_must_still_be_earning_its_place():
+    """The mirror of the route sweep's staleness rule: an exemption that no longer describes a real
+    finding is deleted, not inherited.
+
+    Without this, a waiver outlives the fix it excused and the clean list quietly stops meaning
+    "clean" — which is how suppression lists grow in every codebase that has ever had one.
+    """
+    for rel, by_kind in CLEAN_LIST_WAIVERS.items():
+        assert rel in MUST_STAY_CLEAN, f"{rel} has a waiver but is not on the clean list"
+        path = REPO / rel
+        tree = ast.parse(path.read_text(encoding="utf-8"))
+        present = {f.kind for f in audit.scan([path]) if _owner_of(tree, f.line)}
+        stale = sorted(k for k in by_kind if k not in present)
+        assert not stale, f"{rel}: waiver(s) {stale} no longer describe a finding — remove them"
+        for kind, reason in by_kind.items():
+            assert len(reason) > 40, f"{rel}/{kind}: a waiver needs a real reason, not a shrug"
+
+
+#: Snippets for the release rule that corrected NO-PRODUCTION, kept as module constants so the
+#: quoting stays readable and a future reader can paste them into a file to check the behaviour.
+_SNIPPET_SUBPROCESS = (
+    '''SCRIPT = ROOT / "scripts" / "tool.py"
+import subprocess
+
+
+def test_cli_refuses_without_a_key():
+    proc = subprocess.run([sys.executable, str(SCRIPT)], capture_output=True)
+    assert proc.returncode == 1
+'''
+)
+
+_SNIPPET_LOADER = (
+    '''import importlib.util
+
+SCRIPT = REPO / "scripts" / "audit_me.py"
+
+
+def test_the_rule_catches_its_fixture():
+    spec = importlib.util.spec_from_file_location("audited", SCRIPT)
+    assert spec and spec.name
+'''
+)
+
+_SNIPPET_STDLIB_ONLY = (
+    '''def test_string_helper_is_lowercase():
+    assert "AbC".lower() == "abc"
+'''
+)
+
+
+def _kinds(src: str) -> set[str]:
+    return {f.kind for f in audit.audit_source("seed.py", src)}
+
+
+def test_the_auditor_releases_a_test_that_launches_source_by_path():
+    """The rule that lowered NO-PRODUCTION from 432 to 365, proved rather than asserted in prose.
+
+    A subprocess CLI run and a `spec_from_file_location` load are the two shapes this repository's
+    meta-tests use to execute the thing they audit. The auditor must not report those as tests that
+    touch no production code — and must still report a file that only exercises the stdlib, so the
+    release rule cannot quietly become a blanket pardon.
+    """
+    assert "NO-PRODUCTION" not in _kinds(_SNIPPET_SUBPROCESS), "a subprocess CLI test was still reported"
+    assert "NO-PRODUCTION" not in _kinds(_SNIPPET_LOADER), "a path-loaded module test was still reported"
+    assert "NO-PRODUCTION" in _kinds(_SNIPPET_STDLIB_ONLY), (
+        "a stdlib-only test stopped being reported: the rule now forgives the case it exists for"
+    )
+
+
+def _test_names(tree: ast.AST) -> set[str]:
+    out: set[str] = set()
+    for node in ast.walk(tree):
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and node.name.startswith("test_"):
+            out.add(node.name)
+    return out
+
+
+def _owner_of(tree: ast.AST, line: int) -> bool:
+    """Is `line` inside a test function, as opposed to at module scope?
+
+    Scoping the gate to findings inside a test body keeps the rule about what the register claims to
+    measure. A module-level finding — an import, a constant — would otherwise fail a file for style,
+    and style failures on a quality gate teach people to ignore the gate.
+    """
+    for node in ast.walk(tree):
+        if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) or not node.name.startswith("test_"):
+            continue
+        if node.lineno <= line <= (node.end_lineno or node.lineno):
+            return True
+    return False
+
+
+def test_the_artifact_is_not_stale():
+    """`docs/assurance/WEAK_TEST_REGISTER.md` cites this artifact; a stale one misleads loudly.
+
+    Regenerating in-process costs a couple of seconds and catches the failure mode of "the code
+    moved, the artifact did not". Skipped rather than failed when the artifact is absent: it is a
+    generated file, and a fresh clone legitimately has none.
+    """
+    if not ARTIFACT.exists():
+        pytest.skip("artifacts/test_quality_audit.json is generated, not committed")
+    recorded = json.loads(ARTIFACT.read_text(encoding="utf-8"))
+    paths = audit._test_paths(REPO / "tests")
+    assert recorded["audited_files"] == len(paths), (
+        f"the register audited {recorded['audited_files']} files, the tree has {len(paths)} — rerun "
+        "`scripts/audit_test_quality.py --write artifacts/test_quality_audit.json`"
+    )
+    live: dict[str, int] = {}
+    for f in audit.scan(paths):
+        live[f.kind] = live.get(f.kind, 0) + 1
+    drift = {k: (recorded["counts"].get(k, 0), v) for k, v in live.items() if recorded["counts"].get(k, 0) != v}
+    assert not drift, (
+        f"the register disagrees with the code ({drift}) — regenerate it in the same commit as the change, "
+        "never in a follow-up that nobody reads"
+    )
+
+
+def test_the_auditor_runs_as_a_command():
+    """The generator must work from the shell, not only in-process: that is how it gets refreshed."""
+    proc = subprocess.run(
+        [sys.executable, str(SCRIPT), "--worst", "1"],
+        cwd=REPO,
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=900,
+    )
+    # Exit 1 is the auditor reporting that weak findings exist, not a crash; both are acceptable
+    # here. An unhandled traceback, or exit 2 from argparse, is not.
+    assert proc.returncode in (0, 1), f"unexpected exit {proc.returncode}: {proc.stderr[-400:]}"
+    assert "Traceback" not in proc.stderr, proc.stderr[-600:]
+    assert "test modules audited" in proc.stdout, proc.stdout[-300:]

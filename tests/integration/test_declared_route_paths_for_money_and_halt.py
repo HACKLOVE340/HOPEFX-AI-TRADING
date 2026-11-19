@@ -26,6 +26,11 @@ What each route is asserted on, and why that is the assertion worth having:
   keeps it measurable instead of editing the copy that promises a credit.
 * `POST /workspace/deposit` — an operator cannot name itself in the body. The identity is
   taken from the token and the test proves the body's `operator_id` is ignored.
+
+A second section covers five routes that the traceability matrix graded ABSENT until this branch
+gave them honest refusals and the refusals got tests. They now read WEAK — cited by handler name,
+not by path — and the difference is exactly what this file exists to close, so their declarations
+are asserted here too.
 """
 
 from __future__ import annotations
@@ -185,9 +190,15 @@ async def test_activation_reports_the_switch_rather_than_the_handler(monkeypatch
 
 
 async def test_the_reason_reaches_the_switch(monkeypatch):
-    _out, ks = await _call_kill_switch(monkeypatch, "activate_kill_switch", reason="venue feed desynced")
+    out, ks = await _call_kill_switch(monkeypatch, "activate_kill_switch", reason="venue feed desynced")
 
     assert ks.calls == [("activate", "venue feed desynced")], "the audit trail for a halt is its reason"
+    # And supplying a reason must not change what the handler *reports*: the payload's state is read
+    # off the switch, so an `activated` that outlives a switch disagreement is the lie this file is
+    # named for. Asserted here rather than trusted to the sibling test because a customisation that
+    # only misbehaves when a reason is present would otherwise pass.
+    assert out["status"] == "activated"
+    assert out["kill_switch"] == ks.status()
 
 
 async def test_a_failed_activation_is_not_reported_as_a_halt(monkeypatch):
@@ -436,3 +447,43 @@ def test_the_workspace_gate_is_a_dependency_and_not_a_comment(monkeypatch):
     # Nothing is overridden on this app, so the real `_superadmin` dependency runs — and the
     # tests above are only meaningful because this one shows the gate exists.
     assert res.status_code in (401, 403), f"the gate let an anonymous write through: {res.status_code}"
+
+
+# ══════════════════ the five the refusals brought into evidence ══════════════════
+#: Declared decorator paths, which is the string `scripts/requirements_traceability.py` indexes a
+#: route by. These five moved ABSENT → WEAK when the refusal tests landed, because
+#: `tests/integration/test_read_routes_refuse_instead_of_reporting_none.py` reaches the handlers
+#: directly (that is how a refusal is asserted without a database or a broker) and names the
+#: function rather than the URL. WEAK is the grader declining to credit that as evidence the HTTP
+#: surface exists, and it is right to: nothing in that file would notice if
+#: `/api/monetization/marketplace/subscriptions` were renamed under the handler.
+NEWLY_CITED_BY_REFUSAL_TESTS = [
+    ("GET", "/marketplace/subscriptions", "api.monetization"),
+    ("DELETE", "/marketplace/subscriptions/{strategy_id}", "api.monetization"),
+    ("POST", "/brokers/{broker_id}/reconnect", "api.superadmin.broker_management"),
+    ("POST", "/brokers/{broker_id}/disconnect", "api.superadmin.broker_management"),
+    ("GET", "/financial/payments", "api.superadmin.financial"),
+]
+
+
+@pytest.mark.parametrize("method,declared,module_name", NEWLY_CITED_BY_REFUSAL_TESTS)
+def test_a_refusing_route_is_mounted_where_its_test_claims(method: str, declared: str, module_name: str):
+    """The handler the refusal test awaits has to be the one this path resolves to.
+
+    Asserted against `router.routes` with the mount prefix applied by the router itself, because a
+    literal `/api/monetization/...` in a test would go stale on a re-prefix while still passing —
+    the failure mode that made the matrix ignore prose citations. The two marketplace routes are
+    the ones to watch: they were moved off a dead `database.simple_store` import onto
+    `api.db_store`, so a rename of either the prefix or the handler would otherwise leave a green
+    refusal test guarding an endpoint no client can reach.
+    """
+    import importlib
+
+    mod = importlib.import_module(module_name)
+    prefix = getattr(mod.router, "prefix", "")
+    served = _routes_for(mod.router)
+
+    assert (method, prefix + declared) in served, (
+        f"{method} {prefix + declared} is not in {module_name}.router — declared {declared!r} is "
+        f"what the traceability matrix and the refusal test cite; served paths are {sorted(served)[:8]}"
+    )

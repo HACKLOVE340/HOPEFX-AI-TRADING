@@ -459,13 +459,33 @@ def summary(reqs: list[Requirement], evidence: dict[str, Evidence]) -> dict[str,
 
 
 def _head_sha(root: Path) -> str:
+    """Short HEAD sha, suffixed `+dirty` when a *source* path is uncommitted.
+
+    The register is read as "what the code at this commit does", and it is regenerated inside a
+    working tree that usually has edits in it — which is how a matrix ends up describing a state no
+    commit contains. Marking that is one line of honesty; ignoring `artifacts/` and `docs/` is what
+    keeps the marker from being permanently on, since the generator writes into both and the tree is
+    therefore dirty by construction after every run.
+    """
     out = subprocess.run(
         ["git", "-C", str(root), "rev-parse", "--short", "HEAD"],
         capture_output=True,
         text=True,
         check=False,
     )
-    return out.stdout.strip() or "unknown"
+    sha = out.stdout.strip() or "unknown"
+    try:
+        status = subprocess.run(
+            ["git", "-C", str(root), "status", "--porcelain", "--", ".", ":!artifacts", ":!docs"],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        if any(line.strip() for line in status.stdout.splitlines()):
+            return f"{sha}+dirty"
+    except OSError:  # no git in the environment: the sha alone is still the honest answer
+        pass
+    return sha
 
 
 def generate(root: Path = REPO) -> dict[str, object]:

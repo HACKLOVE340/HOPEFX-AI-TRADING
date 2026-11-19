@@ -30,6 +30,7 @@ from __future__ import annotations
 
 import ast
 import importlib.util
+import json
 import sys
 from pathlib import Path
 
@@ -212,6 +213,33 @@ async def h(item_id, user=Depends(get_current_user)):
         "LIE-DISCARD",
     ),
 ]
+
+
+def test_the_committed_artifact_is_the_sweep_that_just_ran(sweep):
+    """`docs/assurance/ROUTE_TRUTHFULNESS.md` and the correction register read the artifact, not the
+    code — so a stale one has to fail here, where the sweep is running anyway and costs nothing.
+
+    The weak-test register got the same rule after its artifact was caught describing 27 exemptions
+    while the code held 32. That is the general shape of the bug: the document stays plausible, the
+    generator is not re-run, and the disagreement is only discovered by somebody who already knows
+    the answer. Checking in both directions matters — an artifact with *more* findings than the tree
+    is as wrong as one with fewer, because the first is how a fixed defect keeps being reported.
+    """
+    rel = REPO / "artifacts" / "route_truthfulness_sweep.json"
+    if not rel.exists():
+        pytest.skip("the artifact is written by --write, and a fresh clone legitimately has none")
+    recorded = json.loads(rel.read_text(encoding="utf-8"))
+    findings, exempt, _paths = sweep
+    live_findings = {(f.kind, f.module, f.handler, f.line) for f in findings}
+    stored_findings = {(f.get("kind"), f.get("module"), f.get("handler"), f.get("line")) for f in recorded.get("findings", [])}
+    assert stored_findings == live_findings, (
+        f"the artifact reports {len(stored_findings)} finding(s), the tree yields {len(live_findings)} — "
+        "regenerate with `scripts/audit_route_truthfulness.py --write artifacts/route_truthfulness_sweep.json`"
+    )
+    assert sorted(recorded.get("exempt", [])) == sorted(exempt), (
+        f"the artifact exempts {len(recorded.get('exempt', []))} handler(s), the code exempts {len(exempt)} — "
+        "ALREADY_HONEST moved and the register did not"
+    )
 
 
 def test_the_refusals_have_one_vocabulary():

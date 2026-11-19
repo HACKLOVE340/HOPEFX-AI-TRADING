@@ -33,11 +33,11 @@ os.environ.setdefault("APP_ENV", "test")
 os.environ.setdefault("STARTUP_GATE", "false")
 os.environ.setdefault("SECURITY_JWT_SECRET", "p0-weak-routes-secret-32-chars!!")
 
-import pytest  # noqa: E402
-from fastapi import FastAPI, HTTPException  # noqa: E402
-from fastapi.testclient import TestClient  # noqa: E402
+import pytest
+from fastapi import FastAPI, HTTPException
+from fastapi.testclient import TestClient
 
-from api.auth import TokenPayload, get_current_user  # noqa: E402
+from api.auth import TokenPayload, get_current_user
 
 pytestmark = pytest.mark.integration
 
@@ -462,7 +462,12 @@ async def test_a_broker_that_never_answers_is_reported_as_unknown_outcome(positi
             "p-slow", PartialCloseRequest(quantity=0.5), user=TokenPayload(sub=USER, role="trader")
         )
 
-    assert exc.value.status_code in (502, 504), exc.value.detail
+    # Exactly 504, not "some 5xx". `_timeout_unknown` is the only mapping `TimeoutError` has, while
+    # 502 is the *other* branch — a broker call that failed outright. Accepting either (as this line
+    # used to) would let a refactor fold timeouts into the generic 502 and quietly lose the wording
+    # an operator acts on, and this file's whole subject is that a timed-out write has an unknown
+    # outcome rather than a failed one.
+    assert exc.value.status_code == 504, exc.value.detail
     assert "unknown" in str(exc.value.detail).lower()
 
 
@@ -532,7 +537,7 @@ def test_the_hedge_route_is_declared_where_the_broker_side_fix_lives(monkeypatch
     # this test learned to select before it asserts.
     assert ("POST", expected) in {(m, p) for m, p in paths if p.count("{") == 1 and "position_id" in p}, sorted(paths)[:8]
 
-    src = ast.parse(open(trading.__file__).read())
+    src = ast.parse(Path(trading.__file__).read_text(encoding='utf-8'))
     hedge = next(
         n for n in ast.walk(src) if isinstance(n, ast.AsyncFunctionDef) and n.name == "hedge_position"
     )

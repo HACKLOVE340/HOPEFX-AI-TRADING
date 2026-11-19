@@ -410,3 +410,6 @@ data/real/*_3m.csv
 data/real/*_5m.csv
 data/real/XAUUSD_daily_2026.csv
 data/real/XAUUSD_lbma_daily.csv
+
+# one-off patcher scratch files, never part of the product
+scripts/_tmp_*.py

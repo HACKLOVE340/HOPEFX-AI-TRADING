@@ -5742,7 +5742,373 @@ def _p_config_store_write_results_checked() -> tuple[str, str]:
     )
 
 
+# ───────────────────────── 2026-11-17 route-truthfulness programme ─────────────────────────
+# Every probe below was written after the repair it describes, which is the wrong order and is
+# stated plainly: what makes them worth anything anyway is that none of them reads prose. They
+# re-execute a scanner, re-count an artifact that a test keeps honest, or grep the code.
+
+
+def _p_read_routes_refuse_unverified_outcomes() -> tuple[str, str]:
+    """Does the route sweep's register still show nothing to explain — and did the sweep actually run?
+
+    Reads `artifacts/route_truthfulness_sweep.json` rather than re-executing the auditor. The first
+    version shelled out to `scripts/audit_route_truthfulness.py`, which looked strictly better — a
+    fresh measurement instead of a quoted file — until `test_no_probe_reports_fixed_when_it_scanned_nothing`
+    failed on it. That test starves the register's readers and demands that no probe answer FIXED
+    anyway; a subprocess measures the real tree straight through the patching, so the status it
+    reports cannot be falsified by the harness whose entire job is to notice a scan that stopped
+    scanning. A probe the test suite cannot disprove is not a robust probe.
+
+    So freshness is guaranteed one layer down, where it belongs:
+    `tests/integration/test_route_truthfulness_ratchet.py` re-runs `scan()` in-process on every test
+    run *and* fails when the artifact disagrees with what it found. This probe then reads a file that
+    somebody else has just proved current, and says so.
+    """
+    rel = "artifacts/route_truthfulness_sweep.json"
+    raw = _read(rel)
+    if not raw.strip():
+        return UNVERIFIED, f"{rel} is empty or missing — run `scripts/audit_route_truthfulness.py --write {rel}`"
+    try:
+        data = json.loads(raw)
+    except (json.JSONDecodeError, ValueError) as exc:
+        return UNVERIFIED, f"{rel} is not JSON ({type(exc).__name__}: {exc})"
+    findings, exempt = data.get("findings"), data.get("exempt")
+    if findings is None or exempt is None:
+        return UNVERIFIED, f"{rel} has no findings/exempt keys — the sweep's output format moved"
+    seen = sorted(set(_tracked("api/*.py") + _tracked("api/**/*.py")))
+    if (refusal := _scanned(seen, "api/ modules the sweep should have read")) is not None:
+        return refusal
+    if findings:
+        modules = len({f.get("module", "?") for f in findings})
+        return OPEN, f"{len(findings)} unexplained finding(s) in {modules} module(s), {len(exempt)} exempted"
+    if len(exempt) > len(seen):
+        return UNVERIFIED, f"{len(exempt)} exemptions exceed the {len(seen)} api modules on disk — miscounted"
+    return FIXED, (
+        f"0 findings with {len(exempt)} handlers exempted by name; the ratchet test re-runs the sweep "
+        f"in-process against these {len(seen)} api files and refuses a stale artifact, a new finding or "
+        "an exemption that no longer describes a handler that exists"
+    )
+
+
+def _p_marketplace_purchases_have_no_writer() -> tuple[str, str]:
+    """Does anything persist the purchase record the marketplace page reads?"""
+    files = _tracked("api/*.py") + _tracked("api/**/*.py")
+    if (refusal := _scanned(files, "marketplace purchase persistence")) is not None:
+        return refusal
+    readers = _grep(r"marketplace:purchases", *files)
+    writers = _grep(r"db_set_or_refuse\(\s*f?[\"\']marketplace:purchases", *files)
+    if not readers:
+        return UNVERIFIED, "no reference to `marketplace:purchases` in api/ — the key or the module moved"
+    if writers:
+        return FIXED, f"the purchases key is now written durably ({len(writers)} site(s))"
+    return OPEN, (
+        f"{len(readers)} read(s) of `marketplace:purchases:{{user_id}}` and no durable write: purchases "
+        "live in `monetization/marketplace.py`'s in-process `_purchases` dict, whose SQL table is "
+        "reachable only through `check_access(user_id, strategy_id)` and cannot be enumerated. The "
+        "route refuses instead of inventing an empty state, which is honest and is not a feature"
+    )
+
+
+def _p_risk_override_is_enforced_at_trade_time() -> tuple[str, str]:
+    """Is the superadmin risk override read by anything that decides whether to trade?"""
+    files = _tracked("api/*.py") + _tracked("api/**/*.py") + _tracked("risk/*.py")
+    if (refusal := _scanned(files, "risk-override enforcement")) is not None:
+        return refusal
+    hits = _grep(r"nuclear:risk_override", *files)
+    if not hits:
+        return UNVERIFIED, "no reference to `superadmin:nuclear:risk_override` anywhere — renamed or deleted"
+    # `h.partition(":")[0]`, not `split(": ", 1)[0]`: `_grep` emits `path:line: text`, and the first
+    # cut is the path. The version of this probe that split on ": " left `:193` attached, so the
+    # endswith() test never matched, the status page looked like a trade-path reader, and the probe
+    # reported FIXED for a control that is enforced by nothing.
+    touched = sorted({h.partition(":")[0].strip() for h in hits})
+    readers_outside_status = [f for f in touched if Path(f).name not in {"nuclear_controls.py", "db_store.py"}]
+    if readers_outside_status:
+        return FIXED, f"the override key is read by {readers_outside_status} — i.e. by the trade path"
+    return OPEN, (
+        f"only {touched} mention the key, so `max_risk_override` widens nothing at execution time; the "
+        "status page now says `enforced_live: false` rather than implying otherwise, and the remaining "
+        "work is to read the grant in `risk/manager.py` with an expiry"
+    )
+
+
+def _p_frontend_renders_unavailable_as_zero() -> tuple[str, str]:
+    """Does the page draw a refusal as a zero? A `?? 0` next to a 503 is the bug."""
+    rel = "frontend/src/pages/Affiliate.tsx"
+    if not _exists(rel):
+        return UNVERIFIED, f"{rel} is not in the tree — the page moved or was renamed"
+    text = _read(rel)
+    if not text.strip():  # `_exists` is not a measurement; a starved or unreadable read is UNVERIFIED
+        return UNVERIFIED, f"{rel} read back empty"
+    fallbacks = re.findall(r"[-_a-zA-Z0-9\[\]\.?]*\?\?\s*0\b", text)
+    if not fallbacks:
+        return FIXED, f"{rel} no longer coerces a missing value to 0"
+    return OPEN, (
+        f"{len(fallbacks)} `?? 0` fallback(s) in {rel} (e.g. `{fallbacks[0].strip()}`): a route that "
+        "refuses with 503 renders as a zero, which is the presentation half of the bug this programme "
+        "repaired server-side"
+    )
+
+
+def _p_weak_test_backlog() -> tuple[str, str]:
+    """The weak-assertion backlog, read from the register that the ratchet keeps current.
+
+    This one deliberately reads an artifact rather than recomputing it — `audit_test_quality.py`
+    takes ~25 s over 1,800 modules, which is too slow for a register that runs in every gate. The
+    chain of trust is stated instead of assumed: `test_the_artifact_is_not_stale` regenerates the
+    numbers in-process and fails CI if they disagree with the file, so the artifact is the same
+    measurement, taken recently.
+    """
+    rel = "artifacts/test_quality_audit.json"
+    if not _exists(rel):
+        return UNVERIFIED, f"{rel} missing — run `scripts/audit_test_quality.py --write {rel}`"
+    try:
+        data = json.loads(_read(rel))
+    except (json.JSONDecodeError, OSError) as exc:
+        return UNVERIFIED, f"{rel} unreadable ({type(exc).__name__}: {exc})"
+    counts = data.get("counts", {})
+    serious = sum(counts.get(k, 0) for k in ("VACUOUS", "RANGE-OK-5XX", "TAUTOLOGY", "MOCK-ONLY"))
+    total = data.get("test_functions") or 0
+    if serious == 0:
+        return FIXED, f"no vacuous, refusal-accepting, tautological or mock-only assertions in {total} test functions"
+    if total and serious <= 0.02 * total:
+        return PARTIAL, (
+            f"{serious} weak assertion(s) over {total} test functions in {data.get('audited_files')} modules "
+            f"(VACUOUS {counts.get('VACUOUS', 0)}, RANGE-OK-5XX {counts.get('RANGE-OK-5XX', 0)}), under the "
+            "2% line the ratchet's ceilings encode — shrinking, pinned, and ceiling-only so it cannot regrow"
+        )
+    return OPEN, (
+        f"{serious} weak assertion(s) over {total} test functions (VACUOUS {counts.get('VACUOUS', 0)}, "
+        f"RANGE-OK-5XX {counts.get('RANGE-OK-5XX', 0)}, TAUTOLOGY {counts.get('TAUTOLOGY', 0)}, "
+        f"MOCK-ONLY {counts.get('MOCK-ONLY', 0)}); see docs/assurance/WEAK_TEST_REGISTER.md"
+    )
+
+
+def _p_route_evidence_gradation() -> tuple[str, str]:
+    """How many routes still have no path-level test, counted from the matrix."""
+    rel = "artifacts/requirements_traceability.json"
+    if not _exists(rel):
+        return UNVERIFIED, f"{rel} missing — run `scripts/requirements_traceability.py --generate`"
+    raw = _read(rel)
+    if not raw.strip():
+        return UNVERIFIED, f"{rel} read back empty — run `scripts/requirements_traceability.py --generate`"
+    data = json.loads(raw)
+    route = (data.get("totals", {}).get("by_kind", {}) or {}).get("route", {})
+    if not route:
+        return UNVERIFIED, "the matrix has no `route` totals — its shape moved"
+    weak, absent, covered = route.get("WEAK", 0), route.get("ABSENT", 0), route.get("COVERED", 0)
+    totals = data["totals"]
+    if totals.get("p0_weak") or totals.get("p0_absent"):
+        return OPEN, f"P0 routes still WEAK/ABSENT: {totals.get('p0_weak')} / {totals.get('p0_absent')}"
+    if not weak and not absent:
+        return FIXED, f"all {covered} routes are cited at their declared paths"
+    return PARTIAL, (
+        f"every P0 route is COVERED ({covered} covered, 0 P0 weak, 0 P0 absent); the backlog is "
+        f"{weak} P1 WEAK + {absent} P1 ABSENT of {len(data.get('requirements') or [])} indexed requirements"
+    )
+
+
+def _p_two_factor_secret_at_rest() -> tuple[str, str]:
+    """Does the value that travels to the store look like ciphertext?
+
+    Held for the owner, and deliberately left here rather than fixed: `_get_secret` prefers the store
+    row, so the row's encoding is the security property, and changing it is a migration on an
+    authentication factor. A half-migrated secret store locks every enrolled account out, which is
+    worse than a documented plaintext one.
+
+    Two earlier versions of this probe were both wrong in instructive ways. A regex over the
+    function text searched for "encrypt", hit the docstring's sentence about the in-memory copy, and
+    reported FIXED. Tightened to a *call* shape, it matched `encrypt_totp_secret(secret)` — which the
+    function genuinely does — and still reported FIXED, while the very next line hands the plaintext
+    `secret` to `db_set_or_refuse` and gives only `_secrets_mem` the ciphertext. A probe about an
+    outcome has to follow the argument that travels, and an AST is the only thing in this file that
+    cannot be talked into agreeing.
+    """
+    try:
+        tree = ast.parse(_read("api/two_factor.py"))
+    except (SyntaxError, OSError) as exc:
+        return UNVERIFIED, f"`api/two_factor.py` could not be parsed ({type(exc).__name__}: {exc})"
+    fn = next(
+        (
+            n
+            for n in ast.walk(tree)
+            if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef)) and n.name == "_set_secret"
+        ),
+        None,
+    )
+    if fn is None:
+        return UNVERIFIED, "`_set_secret` is not in the module — renamed, so this probe cannot judge it"
+    plaintext_param = {a.arg for a in fn.args.args if "secret" in a.arg.lower()}
+    wrote_the_key = False
+    for call in ast.walk(fn):
+        if not isinstance(call, ast.Call):
+            continue
+        callee = call.func.id if isinstance(call.func, ast.Name) else getattr(call.func, "attr", "")
+        if callee not in {"db_set_or_refuse", "db_set", "store_set"} or not call.args:
+            continue
+        if "_KEY_SECRET" not in ast.unparse(call.args[0]):
+            continue
+        wrote_the_key = True
+        value = ast.unparse(call.args[1]) if len(call.args) > 1 else ""
+        if value in plaintext_param:
+            return OWNER, (
+                f"`{callee}(..., {value}, ...)` persists the plaintext parameter while only "
+                f"`_secrets_mem` receives `encrypt_totp_secret({value})`, and `_get_secret` prefers the "
+                "store row — the read path decrypts something that was never encrypted, so an operator "
+                "must decide the migration (dual-read with rewrite, or a window) before this can move"
+            )
+        return FIXED, f"the store write carries `{value}`, not the plaintext parameter"
+    if not wrote_the_key:
+        return UNVERIFIED, "no `db_set*` of `_KEY_SECRET` inside `_set_secret` — the enrolment path moved, re-read it"
+    return OPEN, "the secret write could not be classified"
+
+
 FINDINGS: list[Finding] = [
+
+    # ------------------------------------------------- 2026-11-17 route-truthfulness programme
+    Finding(
+        "READ-ROUTES-REPORT-OUTCOMES-THEY-DID-NOT-VERIFY",
+        "Twenty-eight read routes answered with `null`, zeros or an empty list when a dependency failed",
+        "P0",
+        "Money",
+        "Found by writing `scripts/audit_route_truthfulness.py` and letting it read all 134 modules under "
+        "`api/`; the trajectory was 61 → 52 → 46 → 7 → 8 → 0 findings, and the full narrative per repair is "
+        "in the commit history (`bec0ee7`)",
+        "Refuse in the shape `api/error_details.py::unavailable_read` produces — 503 with `control`, "
+        "`measurement_status`, `unavailable_reason` and the sentence \"this is not a claim that it is "
+        "empty\" — and never answer a failure with the value that looks like an unremarkable state. Three "
+        "of the repairs were not reads at all: `activate_hedge` called a method the broker object does not "
+        "have behind a `hasattr` guard and returned `ok: true`; `max_risk_override` reached for a "
+        "`RiskManager._instance` singleton that does not exist; and a `BTC 65000.0` literal was the "
+        "fallback rate for a dead price feed.",
+        "`tests/integration/test_read_routes_refuse_instead_of_reporting_none.py` — 28 tests, one per "
+        "route, each pairing the refusal with a positive control so a permanently-503 route cannot pass. "
+        "Two pre-existing tests had to be rewritten first, because their contract was the bug: "
+        "`test_api.py::test_get_risk_metrics` accepted `[200, 500]` and `test_api_db_flow.py` asserted "
+        "200 for a route that answered five zeros.",
+        "python scripts/audit_route_truthfulness.py && APP_ENV=test .venv/bin/python -m pytest "
+        "tests/integration/test_route_truthfulness_ratchet.py tests/integration/test_read_routes_refuse_instead_of_reporting_none.py",
+        _p_read_routes_refuse_unverified_outcomes,
+        [S_DEAD, S_MONEY, S_TDD],
+    ),
+    Finding(
+        "MARKETPLACE-PURCHASES-ARE-NEVER-RECORDED",
+        "The marketplace page reads a purchase history that nothing writes",
+        "P0",
+        "Money",
+        "Found while repairing `GET /marketplace/subscriptions`: the route was falling back to a dead "
+        "`database.simple_store` import, and moving it onto `api.db_store` revealed that no code path ever "
+        "writes the key the reader expects",
+        "`monetization/marketplace.py` keeps purchases in an in-process `_purchases` dict keyed by purchase "
+        "id, and its SQL table is reachable only through `check_access(user_id, strategy_id)` — which "
+        "answers \"can this user trade this strategy\" and cannot enumerate a user's purchases. Either write "
+        "`marketplace:purchases:{user_id}` (or a real table query) on purchase and cancel, or delete the "
+        "page's claim to show history. The routes now refuse rather than reporting an empty state, which is "
+        "correct and is not the feature.",
+        "a purchase followed by a `GET /marketplace/subscriptions` that shows the item, plus a cancel that "
+        "removes it — the pair the refusal tests deliberately cannot satisfy by returning 503",
+        "python scripts/correction_register.py --id MARKETPLACE-PURCHASES-ARE-NEVER-RECORDED",
+        _p_marketplace_purchases_have_no_writer,
+        [S_MONEY, S_DEAD],
+    ),
+    Finding(
+        "SUPERADMIN-RISK-OVERRIDE-IS-NOT-ENFORCED",
+        "The risk override is a stored string that the trading path never consults",
+        "P0",
+        "Risk",
+        "Found with the same sweep that found `max_risk_override`'s dead singleton; repairing the singleton "
+        "exposed that the key it wrote was read by nobody at trade time",
+        "`superadmin:nuclear:risk_override` is written durably and read by the status page only. The status "
+        "page now reports `enforced_live: false` beside the grant, so an operator is not told the ceiling was "
+        "raised when nothing downstream can see it. Closing this means `risk/manager.py` reading the grant "
+        "with an expiry and an audit line — a permanent override is the shape of the control that gets "
+        "forgotten, so the expiry is part of the fix and not a refinement of it.",
+        "a test that a trade above the normal ceiling is refused with no grant, allowed with a live grant, "
+        "and refused again after it expires",
+        "python scripts/correction_register.py --id SUPERADMIN-RISK-OVERRIDE-IS-NOT-ENFORCED",
+        _p_risk_override_is_enforced_at_trade_time,
+        [S_INV, S_DEAD],
+    ),
+    Finding(
+        "FRONTEND-DRAWS-AN-UNAVAILABLE-VALUE-AS-ZERO",
+        "A page renders `?? 0` where the API now returns 503 with a reason",
+        "P1",
+        "UI",
+        "Found while writing the refusal tests: the server half was fixed, and the client half would have "
+        "quietly thrown the refusal away",
+        "`frontend/src/pages/Affiliate.tsx` falls back to `0` for `pending_commissions`, so an outage reads "
+        "as \"you have earned nothing\". The refusal carries `unavailable_reason` and `measurement_status` "
+        "precisely so a client can render \"not measured\"; the same treatment is due to every `?? 0` beside "
+        "a route in `docs/assurance/ROUTE_TRUTHFULNESS.md`. This is a presentation defect with a financial "
+        "consequence, not a styling preference: the number is what a user reconciles against.",
+        "a component test that renders the page against a 503 and asserts the words \"not available\", not a "
+        "zero — and the sibling test that renders a real `0` and asserts the number",
+        "python scripts/correction_register.py --id FRONTEND-DRAWS-AN-UNAVAILABLE-VALUE-AS-ZERO",
+        _p_frontend_renders_unavailable_as_zero,
+        [S_UI, S_DOC],
+    ),
+    Finding(
+        "TEST-QUALITY-WEAK-ASSERTIONS-BACKLOG",
+        "Assertions that cannot fail, across a suite large enough to look like coverage",
+        "P1",
+        "Testing",
+        "Counted by `scripts/audit_test_quality.py` after the route repairs, when it became clear that a "
+        "green `tests/integration` (802 passed, 9 skipped) was not the same statement as \"the routes are "
+        "tested\"",
+        "890 vacuous test bodies, 81 assertions that accept a 5xx as a pass, 94 tautologies, 297 "
+        "mock-only, over 32,040 test functions in 1,807 modules. Extend rather than delete: `tests/e2e/"
+        "test_dashboard_realtime.py::test_ws_live_sends_heartbeat` is a good smoke test that happens to "
+        "swallow its own exceptions, and the fix is to stop swallowing. The register's credibility has to be "
+        "protected as carefully as its count — the first pass called a `@pytest.fixture def test_config()` a "
+        "vacuous test and put `(200, 404)` page checks in the same bin as `(200, 503)` refusals, and both "
+        "errors were fixed in the rule, not in the output file.",
+        "`tests/integration/test_test_quality_ratchet.py` already exists and holds the ceiling: it fails if "
+        "any class grows, if a file this programme wrote gains a weak assertion, if a waiver stops describing "
+        "a real finding, or if the artifact disagrees with the tree",
+        "python scripts/audit_test_quality.py --self-test && python scripts/audit_test_quality.py --worst 10",
+        _p_weak_test_backlog,
+        [S_TDD, S_VBC],
+    ),
+    Finding(
+        "ROUTE-EVIDENCE-STOPS-AT-P0",
+        "Every P0 route is cited at its declared path; 475 P1 routes are not",
+        "P1",
+        "Testing",
+        "Measured by `scripts/requirements_traceability.py` at each step of this programme, including the "
+        "five routes that moved ABSENT → COVERED when their refusals got declared-path tests",
+        "203 WEAK + 272 ABSENT, all of them P1 — admin conveniences, static pages, read-only feeds. WEAK "
+        "means a test names the handler but never the URL, so the HTTP surface is unproven; the remedy is a "
+        "declared-path assertion in the file that already tests the handler, which is 3 lines per route and "
+        "is how `tests/integration/test_declared_route_paths_for_money_and_halt.py` gained its last five "
+        "cases. Do not re-grade ABSENT as unimportant to move the number: that count is what the release "
+        "decision reads.",
+        "each route's own file grows one parametrised case asserting `(method, prefix + declared) in "
+        "_routes_for(router)`, which fails on a rename and passes only when the path is the one clients use",
+        "python scripts/requirements_traceability.py --check",
+        _p_route_evidence_gradation,
+        [S_TDD, S_VBC],
+    ),
+    Finding(
+        "TWOFA-SECRET-IS-PLAINTEXT-IN-THE-STORE",
+        "The enrolment writes the TOTP secret unencrypted and the read path decrypts it",
+        "OWNER",
+        "Security",
+        "Recorded while hardening `api/two_factor.py`'s setters to be durable-first; the durability was "
+        "fixed under the owner's ruling (\"2FA must be durable or enrolment fails\") and the encoding was "
+        "explicitly left for an owner decision",
+        "`_set_secret` persists the plaintext secret via `db_set_or_refuse` while only `_secrets_mem` is "
+        "encrypted, and `_get_secret` prefers the store row — so the encryption only ever applies to the "
+        "fallback. The code change is small; the migration is not, because a store half-encrypted locks "
+        "every enrolled account out at once. Options for the owner: dual-read (try decrypt, fall back to "
+        "plaintext, rewrite on next successful read) or a maintenance window. Nothing here is a reason to "
+        "leave the read path as it is either — a `UnicodeDecodeError` on the read today surfaces as a 500, "
+        "not as a documented migration need.",
+        "a test that an enrolment written now is still readable after the dual-read change, and that a "
+        "deliberately encrypted row and a legacy plaintext row both authenticate",
+        "python scripts/correction_register.py --id TWOFA-SECRET-IS-PLAINTEXT-IN-THE-STORE",
+        _p_two_factor_secret_at_rest,
+        [S_INV],
+    ),
     # ------------------------------------------------- 2026-11-18 crypto-order cancel
     Finding(
         "CONFIG-STORE-WRITE-RESULT-DISCARDED",

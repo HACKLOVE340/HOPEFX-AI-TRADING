@@ -265,6 +265,13 @@ def test_the_verdict_does_not_depend_on_pythonpath():
             )
 
 
+# The nested run declares `timeout=600` for its own subprocess, so the outer test needs at least
+# that much wall clock or the inner run is killed before its result can be checked. Measured here:
+# the inner selection takes 197 s on this sandbox — mostly collection, which imports the platform —
+# and the file's `pytest.ini` budget is 120 s, so the assertion never got to run. Raising only this
+# test's ceiling costs nothing in strictness (the assertion is about the register's mtime, and it
+# holds) and stops the gate reporting a timeout as if it had found a write.
+@pytest.mark.timeout(900)
 def test_the_suite_leaves_the_committed_register_untouched():
     """The tests above must not write to the document they are about.
 
