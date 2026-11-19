@@ -2702,6 +2702,89 @@ def _p_f246() -> tuple[str, str]:
         "distinct values (was 0.974 and 18) while lift stays negative at -0.53pp",
     )
 
+def _p_f263() -> tuple[str, str]:
+    """The campaign must emit Gate D's schema and never certify itself."""
+    src = _read("scripts/run_forward_paper_campaign.py")
+    if not src:
+        return OPEN, "the forward campaign script is missing"
+    if "def build_evidence(" not in src or "--export-evidence" not in src:
+        return OPEN, "the campaign cannot export its trades in the gate's schema"
+    if "def gate_verdict(" not in src:
+        return OPEN, "the campaign never asks the gate for a verdict"
+    if "gate_passed is True" not in src:
+        return OPEN, (
+            "qualifies_release can be reached without the gate agreeing, so the campaign "
+            "certifies its own evidence"
+        )
+    for needed in ('"raw_return"', '"cost_return"', '"model_sha256": _SCORED_WITH'):
+        if needed not in src:
+            return OPEN, f"the ledger is missing {needed} and the gate cannot consume it"
+    test = _read("tests/unit/test_the_campaign_cannot_certify_its_own_evidence.py")
+    if not test:
+        return OPEN, "nothing pins the evidence integration"
+    for needed in (
+        "test_counts_met_without_gate_agreement_does_not_qualify",
+        "test_the_export_is_accepted_structurally_by_the_gate",
+        "test_a_trade_records_the_digest_at_open_time",
+    ):
+        if needed not in test:
+            return OPEN, f"evidence integration is not fully pinned: missing {needed}"
+    return _named(
+        FIXED,
+        "scripts/run_forward_paper_campaign.py exports closed trades in Gate D's schema "
+        "(id/raw_return/cost_return/net_return reconciling to 1e-9, bound to the digest of the "
+        "artifact that scored them), refuses seven malformed shapes, and computes "
+        "qualifies_release only from campaign counts AND Gate D's independent verdict — "
+        "reported as gate_consulted/gate_passed/gate_reason so 'not consulted' is distinct "
+        "from 'refused'",
+    )
+
+
+def _p_f264() -> tuple[str, str]:
+    """Execution integrity: one writer, no stale bars, fills that cross the spread."""
+    src = _read("scripts/run_forward_paper_campaign.py")
+    if not src:
+        return OPEN, "the forward campaign script is missing"
+    if "class CampaignLock" not in src:
+        return OPEN, (
+            "nothing stops two instances sharing a state file, which interleave writes and "
+            "silently lose observations"
+        )
+    if "MAX_BAR_AGE" not in src or "age > MAX_BAR_AGE" not in src:
+        return OPEN, (
+            "there is no staleness test, so a frozen feed returning the same ancient price "
+            "is counted as a forward observation"
+        )
+    if "def crossed_fill(" not in src:
+        return OPEN, "fills are taken at the mid, which is not a fill a market order gets"
+    if "_DEFAULT_SPREADS" not in src:
+        return OPEN, "the cost is not derived from the broker's own spread table"
+    if "gross = sign * (exit_price - entry_mid) / entry_mid" not in src:
+        return OPEN, (
+            "gross and cost are both measured from the fills, which charges the spread twice"
+        )
+    test = _read("tests/unit/test_the_campaign_execution_integrity_holds.py")
+    if not test:
+        return OPEN, "nothing pins execution integrity"
+    for needed in (
+        "test_a_second_instance_refuses_to_start",
+        "test_a_stale_bar_is_refused",
+        "test_a_long_enters_above_and_exits_below_the_mid",
+        "test_gross_is_the_market_move_and_cost_is_the_crossing",
+    ):
+        if needed not in test:
+            return OPEN, f"execution integrity is not fully pinned: missing {needed}"
+    return _named(
+        FIXED,
+        "scripts/run_forward_paper_campaign.py holds an exclusive flock for its lifetime so a "
+        "second instance refuses with a non-zero exit naming the holder, refuses bars older "
+        "than MAX_BAR_AGE=3 days so a frozen feed cannot manufacture observations, fills "
+        "market orders by crossing the broker's per-symbol half-spread on both legs, and "
+        "keeps gross (mid-to-mid) separate from cost (the crossing) so the spread is not "
+        "charged twice",
+    )
+
+
 def _p_f262() -> tuple[str, str]:
     """A years-long campaign must survive years of operation."""
     src = _read("scripts/run_forward_paper_campaign.py")
@@ -11142,6 +11225,77 @@ FINDINGS: list[Finding] = [
         "while still refusing a previously-seen bar.",
         "python3 scripts/correction_register.py --id F262",
         _p_f262,
+        [S_VBC, S_TDD, S_DEAD],
+    ),
+
+    Finding(
+        "F263",
+        "The campaign could declare itself qualified without the gate ever seeing its evidence",
+        "P0",
+        "Data",
+        "Two defects in one direction: the campaign was the sole judge of its own evidence. "
+        "First, its trades were never in Gate D's schema — `state['trades']` held "
+        "side/entry_price/net_return and nothing else, while `ml.verify_model` requires an "
+        "`id`, `raw_return`/`cost_return`/`net_return` reconciling to 1e-9, and a "
+        "`model_sha256` binding the ledger to an artifact. The campaign could have run to "
+        "completion and handed the gate a document it had to reject on shape, months later. "
+        "Second and worse, `qualifies_release` was computed as "
+        "`len(trades) >= 600 and days >= 30` — a self-assessment by COUNT that consults no "
+        "gate, checks no binding and cross-checks no digest. It would have reported True for "
+        "600 rows of anything at all.",
+        "Done: a `build_evidence`/`export_evidence` pair emits Gate D's schema, binding every "
+        "row to the digest recorded at OPEN time (not at export, which would bind whatever "
+        "artifact happened to be loaded later), and refuses seven malformed shapes — no "
+        "digest, two models, unreconciled rows, duplicate ids, negative cost, no closed "
+        "trades. `qualifies_release` now requires the campaign's own counts AND Gate D's "
+        "independent verdict on the exported ledger, and the report separates "
+        "`gate_consulted`/`gate_passed`/`gate_reason` so 'the gate has not spoken' is not "
+        "presented as 'the gate said no'.",
+        "Sixteen tests, mutation-verified four ways: restoring count-only certification fails "
+        "2, dropping the per-row digest fails 2, emitting only net_return fails 4, and "
+        "treating an unconsulted gate as passable fails 1. Measured end to end: the gate "
+        "consumes a real export and returns `trade evidence n_trades=3 < required 600` — a "
+        "refusal on sample size, not on schema, which is the integration working. With 620 "
+        "synthetic STATE rows the gate reaches its Sharpe test and refuses at 0.6335, while "
+        "`campaign_counts_met` is True and `qualifies_release` is False: the campaign can no "
+        "longer certify itself.",
+        "python3 scripts/correction_register.py --id F263",
+        _p_f263,
+        [S_VBC, S_TDD, S_DEAD],
+    ),
+    Finding(
+        "F264",
+        "Four ways the campaign could accumulate evidence no market produced",
+        "P0",
+        "Data",
+        "No single-instance lock: two services on one state file interleave "
+        "read-modify-write, each overwrites the other's ticks, and the observations vanish "
+        "while both processes see a valid file and neither errors. No staleness test: "
+        "`last_bar_at` rejects the SAME bar twice but not a bar that never advances, so a "
+        "frozen feed — expired key, dead poll loop, cached response — is counted as a "
+        "forward observation the first time it is seen. Fills were assumed at the mid on "
+        "both legs, which is not a fill any market order gets; the broker's own XAUUSD table "
+        "puts the half-spread at $0.30, so a round trip costs the trade something whatever "
+        "the direction. And gross return was measured fill-to-fill while the cost term was "
+        "subtracted on top, charging the spread twice — the dangerous direction, because it "
+        "looks conservative and reconciles cleanly.",
+        "Done: an exclusive non-blocking `flock` held for the process lifetime, refusing the "
+        "second instance with a non-zero exit that names the holding pid. Bars older than "
+        "`MAX_BAR_AGE` (3 days, so a weekend is tolerated) are refused. Market orders cross "
+        "the per-symbol half-spread from the broker's own `_DEFAULT_SPREADS` on entry and "
+        "exit, with the direction chosen by side. `gross` is the mid-to-mid move and `cost` "
+        "is the crossing, so each term means one thing. Recorded honestly: the spread is the "
+        "FLOOR of the cost, and at $4,000 gold it is ~1.5 bps round trip — lower than the "
+        "flat 2.5 bps the campaign used to subtract, so the old figure was conservative on "
+        "cost and wrong on fill price.",
+        "Sixteen tests, mutation-verified five ways: removing the lock fails 1, removing the "
+        "staleness check fails 1, filling at the mid fails 3, double-counting the spread "
+        "fails 1, and replacing the broker table with a fixed fraction fails 3. Measured: "
+        "a real second process exits 1 with 'REFUSING to start ... locked by pid=', the lock "
+        "is released on normal exit and on an exception, and a one-day-old bar is accepted "
+        "while a 30-day-old one is refused.",
+        "python3 scripts/correction_register.py --id F264",
+        _p_f264,
         [S_VBC, S_TDD, S_DEAD],
     ),
 ]
