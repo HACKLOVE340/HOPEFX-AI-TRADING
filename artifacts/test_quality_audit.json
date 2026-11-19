@@ -1,5 +1,5 @@
 {
- "audited_files": 1807,
+ "audited_files": 1809,
  "by_file": {
   "tests/e2e/test_auth_billing_trading.py": 19,
   "tests/e2e/test_dashboard_realtime.py": 23,
@@ -17296,5 +17296,5 @@
    "test": "test_a_real_client_crosses_loops_with_the_factory_and_only_with_it"
   }
  ],
- "test_functions": 32042
+ "test_functions": 32065
 }

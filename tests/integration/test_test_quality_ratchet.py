@@ -5,7 +5,7 @@ truthfulness programme:
 
 1. **A register nobody enforces becomes a description of yesterday.** The counts in
    `artifacts/test_quality_audit.json` are pinned here as *ceilings*: the pile may shrink, never
-   grow. Pinning the current number rather than zero is deliberate — ~1.6k weak assertions cannot be
+   grow. Pinning the current number rather than zero is deliberate — the 1.49k weak assertions left cannot be
    fixed in one change, and a red gate that cannot be satisfied gets ignored, which is worse than a
    ceiling that can be lowered.
 2. **New tests written to a green dashboard.** Every test file this programme added is in
@@ -77,6 +77,14 @@ MUST_STAY_CLEAN = [
     "tests/integration/test_api_routing.py",
     "tests/unit/test_signal_engine_status_report.py",
     "tests/unit/test_market_data_modules.py",
+    # Written alongside the three product defects the register held OPEN (marketplace purchase record,
+    # superadmin risk override, the `?? 0` in the affiliate page). Each is a round trip, not a mock
+    # conversation: the purchase test drives buy → read → cancel through one store double, and the
+    # override test refuses / allows / refuses again across three store states, which is the sequence
+    # the finding was stated as. Both were run against the pre-fix tree first, and the shapes the fix
+    # owns fail there (7 of 10, and 2 of 6 on the frontend) while the controls pass either way.
+    "tests/integration/test_marketplace_purchase_is_recorded.py",
+    "tests/unit/test_superadmin_risk_override_is_enforced.py",
 ]
 
 #: Ceilings, not targets. Lower them as the register is worked down; never raise one to make a
@@ -115,8 +123,15 @@ CEILINGS = {
 #:   RANGE-OK-5XX 81 → 45, RANGE-OK-4XX 128 → 99: the 66 range assertions in `test_api_routing.py`,
 #:     each replaced by an exact status plus the reason a refusal gave.
 #:   NO-PRODUCTION 365 → 171: not test work at all — the rule correction described above.
-#: Total weak findings 1,855 → 1,489, over 32,042 test functions (2 net new tests: the websocket
-#: handshake split, and the measured full-execution path in `test_signal_engine_status_report.py`).
+#: Total weak findings 1,855 → 1,489. In the three rewritten files that is 143 findings removed and 2
+#: net new tests (the websocket handshake split in two, and the measured full-execution path added to
+#: `test_signal_engine_status_report.py`); the other 223 came from the asserting-helper rule, which
+#: forgives a test that delegates to a helper that genuinely asserts.
+#:
+#: The committed artifact measures 32,065 test functions across 1,809 modules. The two files written
+#: against the open product defects add exactly 23 of them (10 + 13) and no finding, which is why no
+#: ceiling moved when they landed: a new file can only lower a ceiling, and if adding tests ever
+#: *raises* one, the new file is the thing to fix — not the ceiling.
 
 #: A finding on the clean list that a human read, in place, and judged correct as written. Each one
 #: names the class and the reason — the same discipline as `ALREADY_HONEST` in the route sweep, where

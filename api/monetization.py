@@ -17,6 +17,7 @@ REST API endpoints for monetization features including:
 import logging
 
 from api.error_details import unavailable_read
+from datetime import UTC, datetime
 from decimal import Decimal
 from typing import Any
 
@@ -880,6 +881,14 @@ async def purchase_strategy(request: StrategyPurchaseRequest, user: TokenPayload
                 status_code=status.HTTP_400_BAD_REQUEST,
                 detail="Unable to add strategy. It may be unavailable or already in your library.",
             )
+        # Before the success body, not after: this is the only record the user's
+        # subscription list will ever have, and the in-process registry alone loses it
+        # on the next restart. A refusal here is safe precisely because nothing was paid.
+        _record_marketplace_purchase(
+            user.sub,
+            _marketplace_purchase_record(free_purchase, strategy=strategy),
+            what="the free strategy addition",
+        )
         logger.info("Free strategy %s added for user %s", request.strategy_id, user.sub)
         return {
             "success": True,
@@ -1019,6 +1028,62 @@ async def get_marketplace_stats(user: TokenPayload = Depends(get_current_user)) 
     Get marketplace statistics.
     """
     return strategy_marketplace.get_marketplace_stats()
+
+
+def _marketplace_purchase_record(purchase: Any, *, strategy: Any) -> dict[str, Any]:
+    """The shape stored under `marketplace:purchases:{user_id}`.
+
+    `strategy_id` is the key both readers need — the page marks a listing "Subscribed"
+    from it and the cancel route filters the list on it — so it is written here rather
+    than left to each call site. `amount` is a *string*: it is a `Decimal` in the
+    registry, and a float here would silently round a price the user reconciles against.
+    `recorded_at` is what makes it a history the page can order instead of a bag.
+    """
+    return {
+        "purchase_id": purchase.purchase_id,
+        "strategy_id": purchase.strategy_id,
+        "strategy_name": getattr(strategy, "name", "") or "",
+        "amount": str(purchase.amount),
+        "status": purchase.status,
+        "license_key": purchase.license_key,
+        "platform_fee": str(purchase.platform_fee),
+        "creator_payout": str(purchase.creator_payout),
+        "recorded_at": datetime.now(UTC).isoformat(),
+    }
+
+
+def _record_marketplace_purchase(user_sub: str, record: dict[str, Any], *, what: str) -> None:
+    """Append one purchase to the list the subscriptions page reads — or refuse.
+
+    The purchases list *is* the user's entitlement record: `StrategyMarketplace._purchases`
+    is per-process, so a restart loses it and a second worker never had it, and
+    `check_access(user_id, strategy_id)` answers only "may this user trade this strategy",
+    which cannot enumerate a history. Writing here is what makes `GET
+    /marketplace/subscriptions` a fact rather than a guess.
+
+    `db_set_or_refuse` rather than `db_set`: a purchase that was not stored has not
+    happened, and a success body over a lost write is the failure mode this repository
+    calls a lie. The free path can afford to 503 because no money has moved; the webhook
+    path can too, because a non-2xx is what makes Stripe retry the event.
+    """
+    from api.db_store import db_get, db_set_or_refuse
+
+    key = f"marketplace:purchases:{user_sub}"
+    existing = db_get(key) or []
+    if not isinstance(existing, list):
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail={
+                "error": "subscription_store_unreadable",
+                "note": (
+                    "The subscription list is not readable, so this purchase could not be "
+                    "recorded against your account. Do not retry — the record needs an operator."
+                ),
+            },
+        )
+    if any(isinstance(p, dict) and p.get("purchase_id") == record["purchase_id"] for p in existing):
+        return  # already recorded: a retried webhook must not duplicate the row
+    db_set_or_refuse(key, [*existing, record], what=what, changed_by=user_sub)
 
 
 @router.get("/marketplace/subscriptions", summary="User's marketplace subscriptions")
@@ -1303,6 +1368,17 @@ async def stripe_webhook(request: Request) -> Any:
         if purchase_id:
             activated = strategy_marketplace.complete_purchase(purchase_id)
             if activated:
+                # The paid half of the same record. Reaching the registry's own purchase
+                # object (rather than trusting webhook metadata for the amount) is what
+                # keeps the stored amount equal to the amount the platform charged.
+                completed = strategy_marketplace.get_purchase(purchase_id)
+                if completed is not None:
+                    listing = strategy_marketplace.get_strategy(completed.strategy_id)
+                    _record_marketplace_purchase(
+                        completed.buyer_id,
+                        _marketplace_purchase_record(completed, strategy=listing),
+                        what="the marketplace purchase",
+                    )
                 logger.info(
                     "Strategy license activated for purchase %s via Stripe webhook",
                     purchase_id,

@@ -64,6 +64,15 @@ logger = logging.getLogger(__name__)
 # environments that only set INITIAL_BALANCE don't start with a 90% drawdown.
 _ACCOUNT_EQUITY = float(os.getenv("RISK_ACCOUNT_EQUITY") or os.getenv("INITIAL_BALANCE") or "100000")
 _MAX_POSITION_PCT = float(os.getenv("RISK_MAX_POSITION_PCT", "0.05"))
+
+# The superadmin emergency risk grant, written by `api/superadmin/nuclear_controls.py` and read
+# here — the reading is the whole of the finding `SUPERADMIN-RISK-OVERRIDE-IS-NOT-ENFORCED`: the
+# key existed, the status page displayed it, and no decision consulted it.
+_RISK_OVERRIDE_KEY = "superadmin:nuclear:risk_override"
+# A grant longer than this is not an emergency control, it is a new default — and a widened risk
+# budget that nobody re-reads is the shape of the control that gets forgotten. A grant asking for
+# more is refused rather than silently truncated, because truncating changes what was agreed.
+_RISK_OVERRIDE_MAX_HOURS = float(os.getenv("RISK_OVERRIDE_MAX_HOURS", "4"))
 _MIN_POSITION_PCT = float(os.getenv("RISK_MIN_POSITION_PCT", "0.001"))
 
 
@@ -968,6 +977,154 @@ class RiskManager:
             count = self._state.open_positions
         logger.info("Position closed for %s — open_positions=%d", symbol, count)
 
+    def risk_override(self) -> dict[str, Any]:
+        """The live superadmin risk grant, resolved from the store at decision time.
+
+        Returned shape is always a dict, so a caller never has to branch on `None` and never
+        mistakes "absent" for "unreadable":
+
+        * ``{"state": "live", "cap_pct": float, "expires_at": str, "granted_by": str}``
+        * ``{"state": "none"}`` — nothing stored;
+        * ``{"state": "expired", "expires_at": ...}`` — stored but past its expiry;
+        * ``{"state": "unusable", "reason": str}`` — stored, and refused: no parseable expiry, an
+          expiry beyond `_RISK_OVERRIDE_MAX_HOURS`, or no positive widening value;
+        * ``{"state": "unreachable", "reason": str}`` — the store itself did not answer.
+
+        The reading is a fresh Redis `get` on every call, deliberately: a cached grant is a
+        permanent grant with extra steps, and the expiry only means anything if it is checked at
+        the moment of the decision. A store failure never widens anything — the ceiling stays where
+        the config put it, which is the fail-closed direction for a *risk budget*.
+
+        Units are stated because they are the easy way to be 100× wrong:
+        `max_position_size_pct` and `fraction`/`max_risk_fraction` are fractions of equity
+        (0.08 = 8%), while `max_risk_pct`/`risk_pct` are percents, divided by 100 here. A key the
+        route does not know is not guessed at.
+        """
+        try:
+            from cache.redis_client import get_sync_redis_client
+
+            rc = get_sync_redis_client()
+        except Exception as exc:  # nosec B110 - the client itself is the failure, and it is reported
+            logger.warning("risk_override: store raised while reading the grant: %s", exc)
+            return {"state": "unreachable", "reason": f"{type(exc).__name__}: {exc}"}
+        if rc is None:
+            # `cache/redis_client.py` answers None when no server is reachable, and the absence of
+            # a store is not evidence that no grant exists. Say which of the two it is.
+            logger.warning("risk_override: no Redis client, so no stored grant can be honoured")
+            return {"state": "unreachable", "reason": "no_redis_client"}
+
+        try:
+            raw = rc.get(_RISK_OVERRIDE_KEY)
+        except Exception as exc:
+            logger.warning("risk_override: grant unreadable: %s", exc)
+            return {"state": "unreachable", "reason": f"{type(exc).__name__}: {exc}"}
+        if raw is None:
+            return {"state": "none"}
+        try:
+            payload = json.loads(raw) if isinstance(raw, (str, bytes, bytearray)) else raw
+        except Exception as exc:
+            logger.warning("risk_override: grant holds unreadable JSON: %s", exc)
+            return {"state": "unusable", "reason": f"json: {type(exc).__name__}"}
+        if not isinstance(payload, dict) or not payload:
+            return {"state": "unusable", "reason": "not_an_object"}
+
+        cap = self._override_cap(payload)
+        if cap is None:
+            logger.warning(
+                "risk_override: refused — no usable widening in %s (keys seen: %s)",
+                _RISK_OVERRIDE_KEY,
+                sorted(payload),
+            )
+            return {"state": "unusable", "reason": "no_cap", "keys": sorted(payload)}
+
+        expires_raw = payload.get("expires_at")
+        if not expires_raw:
+            logger.warning(
+                "risk_override: refused — the grant carries no `expires_at`, and a permanent "
+                "widening of the risk budget is the defect this control exists to avoid"
+            )
+            return {"state": "unusable", "reason": "no_expiry"}
+        try:
+            expires = datetime.fromisoformat(str(expires_raw))
+        except Exception as exc:
+            logger.warning("risk_override: refused — `expires_at` is unparseable (%s): %s", expires_raw, exc)
+            return {"state": "unusable", "reason": "bad_expiry"}
+        if expires.tzinfo is None:
+            # A naive expiry is compared against a naive clock by whoever reads it next, and the
+            # two differ by hours on a server set to anything but UTC. Refuse instead of guessing.
+            logger.warning("risk_override: refused — `expires_at` carries no offset: %s", expires_raw)
+            return {"state": "unusable", "reason": "naive_expiry"}
+
+        now = datetime.now(expires.tzinfo)
+        if expires <= now:
+            logger.warning("risk_override: grant expired at %s — the configured ceiling is back in force", expires_raw)
+            return {"state": "expired", "expires_at": str(expires_raw), "expired_for_hours": round((now - expires).total_seconds() / 3600, 2)}
+        horizon = (expires - now).total_seconds() / 3600
+        if horizon > _RISK_OVERRIDE_MAX_HOURS:
+            logger.warning(
+                "risk_override: refused — the grant runs %.2f h, beyond the %.2f h emergency window",
+                horizon,
+                _RISK_OVERRIDE_MAX_HOURS,
+            )
+            return {"state": "unusable", "reason": "too_long", "hours": round(horizon, 2)}
+
+        return {
+            "state": "live",
+            "cap_pct": cap,
+            "expires_at": str(expires_raw),
+            "granted_by": str(payload.get("set_by") or "unknown"),
+            "hours_left": round(horizon, 2),
+        }
+
+    @staticmethod
+    def _override_cap(payload: dict[str, Any]) -> float | None:
+        """Resolve the grant's widening to a fraction of equity, or refuse it.
+
+        Percent-valued keys are divided here and nowhere else, so a grant that mixes the two
+        (`max_risk_pct: 8` next to `fraction: 0.02`) resolves to the *tighter* value rather than
+        the louder one: `min()` over the keys present. Choosing the smaller of two answers is the
+        only safe tie-break for a limit.
+        """
+        candidates: list[float] = []
+        for key in ("max_position_size_pct", "fraction", "max_risk_fraction"):
+            if key in payload:
+                candidates.append(RiskManager._as_fraction(payload.get(key)))
+        for key in ("max_risk_pct", "risk_pct"):
+            if key in payload:
+                as_pct = RiskManager._as_fraction(payload.get(key))
+                if as_pct is not None:
+                    candidates.append(as_pct / 100.0)
+        usable = [c for c in candidates if c is not None and 0.0 < c <= 1.0]
+        if not usable:
+            return None
+        return min(usable)
+
+    @staticmethod
+    def _as_fraction(value: Any) -> float | None:
+        try:
+            out = float(value)
+        except (TypeError, ValueError):
+            return None
+        if not -float("inf") < out < float("inf"):  # NaN and either infinity cannot be a limit
+            return None
+        return out
+
+    def effective_position_cap_pct(self) -> tuple[float, dict[str, Any] | None]:
+        """The per-position ceiling in force right now, and the grant that changed it.
+
+        Returns ``(cap_pct, override)`, where `override` is None unless a live grant actually
+        widened the number. The config ceiling and the environment ceiling are the floor: the
+        grant may lift above both (that is its purpose — the emergency is precisely the moment
+        the normal cap is too small to unwind a position), and nothing else may.
+        """
+        base = min(_MAX_POSITION_PCT, self._config.max_position_size_pct)
+        state = self.risk_override()
+        if state["state"] != "live":
+            return base, None
+        if state["cap_pct"] <= base:
+            return base, None
+        return float(state["cap_pct"]), state
+
     def size_order(self, signal, equity_override: float | None = None) -> PositionSizingResult:
         """
         Compute position size for a signal.
@@ -1103,7 +1260,30 @@ class RiskManager:
         # applied — a limit accepted, stored, reported back by get_limits(), and
         # never enforced. Config may tighten the ceiling, never loosen it.
         # See docs/HARDENING_BACKLOG.md S1-13.
-        position_cap_pct = min(_MAX_POSITION_PCT, self._config.max_position_size_pct)
+        position_cap_pct, _override = self.effective_position_cap_pct()
+        if _override is not None:
+            # Said three places, because a widened risk budget that is invisible is the failure
+            # this whole control was accused of: the log line for the operator on call, the
+            # threshold event for whoever is listening, and the lineage refusal channel below.
+            logger.warning(
+                "size_order: superadmin risk override in force — position cap widened to %.2f%% "
+                "(granted by %s, expires %s, %.2f h left)",
+                position_cap_pct * 100,
+                _override["granted_by"],
+                _override["expires_at"],
+                _override["hours_left"],
+            )
+            _emit_threshold(
+                {
+                    "event": "risk_override_applied",
+                    "decision": "position_cap_widened",
+                    "cap_pct": position_cap_pct,
+                    "symbol": self._signal_symbol(signal),
+                    "granted_by": _override["granted_by"],
+                    "expires_at": _override["expires_at"],
+                    "measurement_status": "measured",
+                }
+            )
         final_notional = min(final_notional, equity * position_cap_pct)
 
         # Cap loss-at-the-stop, not just exposure. Notional is what is on the
@@ -1626,10 +1806,14 @@ class RiskManager:
         # Fallback: simple notional risk check
         risk_usd = new_stop_loss_distance * lots * pip_value
         risk_pct = risk_usd / account_balance if account_balance > 0 else 0.0
-        if risk_pct > self._config.max_position_size_pct:
+        # The grant applies here too. A control that widens the cap on a new order but not on a
+        # modification is two different answers to one question, and the second one is the one an
+        # operator hits while trying to reduce an exposure during the incident the override is for.
+        cap_pct, _ = self.effective_position_cap_pct()
+        if risk_pct > cap_pct:
             return (
                 False,
-                f"risk {risk_pct * 100:.2f}% exceeds limit {self._config.max_position_size_pct * 100:.1f}%",
+                f"risk {risk_pct * 100:.2f}% exceeds limit {cap_pct * 100:.1f}%",
             )
         return (True, "OK")
 
@@ -2990,8 +3174,16 @@ class RiskManager:
         }
 
     def get_status(self) -> dict[str, Any]:
-        """Return a full status dict including config and current state."""
-        return {
+        """Return a full status dict including config and current state.
+
+        `effective_position_size_pct` is the number the sizing code will use *now*, which differs
+        from `config.max_position_size_pct` whenever a superadmin grant is live. Reporting only the
+        config is how an override becomes invisible to the person who needs to know it is on.
+        """
+        cap_pct, override = self.effective_position_cap_pct()
+        status = {
+            "effective_position_size_pct": cap_pct,
+            "risk_override": override,
             "config": {
                 "max_position_size_pct": self._config.max_position_size_pct,
                 "max_daily_loss_pct": self._config.max_daily_loss_pct,
@@ -3007,6 +3199,7 @@ class RiskManager:
             "halt": self._halt,
             "halt_reason": self._halt_reason,
         }
+        return status
 
 
 # ── Module-level singleton ────────────────────────────────────────────────────

@@ -169,6 +169,30 @@ def _grep(pattern: str, *rels: str, code_only: bool = True) -> list[str]:
     return hits
 
 
+def _call_sites(pattern: str, *rels: str) -> list[str]:
+    r"""Call sites whose first argument starts on the *next* line, which `_grep` cannot see.
+
+    `_grep` matches per line — that is what lets it report `path:line: text`, and what makes it
+    blind to a call the formatter broke after the opening paren. A probe written
+    `db_set_or_refuse\(\s*f?["']key` therefore reports "no durable write" against code that has
+    one; the marketplace finding was held OPEN exactly that way, over a write that exists.
+
+    The repair collapses whitespace *without moving offsets* (each run becomes spaces of the same
+    length), so the pattern can cross the break and the reported line number stays the real one.
+    A false match would need a call with no first argument, which is not valid Python, so nothing
+    is bought with precision.
+    """
+    hits: list[str] = []
+    rx = re.compile(pattern)
+    for rel in rels:
+        body = _code(rel)
+        flat = re.sub(r"\s+", lambda m: " " * len(m.group(0)), body)
+        for m in rx.finditer(flat):
+            line = body[: m.start()].count("\n") + 1
+            hits.append(f"{rel}:{line}: {body.splitlines()[line - 1].strip()[:120]}")
+    return hits
+
+
 def _glob(pattern: str) -> list[str]:
     return sorted(str(p.relative_to(ROOT)) for p in ROOT.glob(pattern))
 
@@ -4616,6 +4640,52 @@ def _p_prop_firm_http_ceiling() -> tuple[str, str]:
     )
 
 
+def _run_witness_test(rel: str) -> tuple[str, str]:
+    """Execute the test file that *is* the evidence, and report what it says.
+
+    A register probe usually reads the tree, because grepping is cheap and cannot be slow. Some
+    claims are not about tokens at all: "the purchase is recorded", "the manifest is merged". A
+    grep for `db_set_or_refuse` answers about presence, and presence in the wrong place — or in
+    the right place with the wrong argument — reads the same as a fix. For those claims the only
+    honest probe runs the test that performs the sequence. The subprocess is the cost of not
+    guessing.
+    """
+    if not _exists(rel):
+        return UNVERIFIED, f"{rel} is gone — the claim has no witness any more"
+    try:
+        done = subprocess.run(  # nosec B603 - fixed interpreter, fixed argv
+            [
+                sys.executable,
+                "-m",
+                "pytest",
+                "-q",
+                "-p",
+                "no:cacheprovider",
+                "--no-cov",
+                "--timeout=120",
+                str(ROOT / rel),
+            ],
+            capture_output=True,
+            text=True,
+            timeout=300,
+            check=False,
+            cwd=ROOT,
+            env={**os.environ, "APP_ENV": "test", "STARTUP_GATE": "false"},
+        )
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        return UNVERIFIED, f"pytest could not run ({type(exc).__name__}: {exc})"
+    out = (done.stdout or "") + (done.stderr or "")
+    tail = out.strip().splitlines()[-1] if out.strip() else ""
+    if done.returncode == 0 and "passed" in out:
+        return FIXED, f"{rel} → {tail}"
+    if done.returncode == 5 or "no tests ran" in out:
+        return UNVERIFIED, "the witness collected nothing — that is not a pass"
+    if done.returncode == 2:
+        return UNVERIFIED, f"pytest could not import the witness: {tail or 'no output'}"
+    failed = out.count(" FAILED ") or out.count("FAILED ")
+    return OPEN, f"{rel} exits {done.returncode} ({failed} failing case(s) reported): {tail or 'no output'}"
+
+
 def _p_resave_manifest_merge() -> tuple[str, str]:
     """Run the script's own test file, because prose cannot prove a merge.
 
@@ -4624,34 +4694,7 @@ def _p_resave_manifest_merge() -> tuple[str, str]:
     source for `checksums = {}` would be a claim about a token, and the register is not
     in the business of token presence. So this probe spends the subprocess.
     """
-    import subprocess
-
-    test = "tests/unit/test_resave_models_preserves_manifest.py"
-    if not _exists(test):
-        return UNVERIFIED, f"{test} is gone — the claim has no witness any more"
-    try:
-        done = subprocess.run(  # nosec B603 - fixed interpreter, fixed argv
-            [sys.executable, "-m", "pytest", "-q", "-p", "no:cacheprovider", str(ROOT / test)],
-            capture_output=True,
-            text=True,
-            timeout=300,
-            check=False,
-        )
-    except (OSError, subprocess.TimeoutExpired) as exc:
-        return UNVERIFIED, f"pytest could not run ({type(exc).__name__}: {exc})"
-    out = (done.stdout or "") + (done.stderr or "")
-    if done.returncode == 0 and "passed" in out:
-        tail = out.strip().splitlines()[-1] if out.strip() else ""
-        return FIXED, f"{test} → {tail}"
-    if done.returncode == 5 or "no tests ran" in out:
-        return UNVERIFIED, "the test file collected nothing — that is not a pass"
-    if done.returncode == 2:
-        return UNVERIFIED, f"pytest could not import the module: {out.strip().splitlines()[-1] if out.strip() else ''}"
-    failed = out.count(" FAILED ") or out.count("FAILED ")
-    return OPEN, (
-        f"{test} exits {done.returncode} ({failed} failing line(s) reported): "
-        f"{out.strip().splitlines()[-1] if out.strip() else 'no output'}"
-    )
+    return _run_witness_test("tests/unit/test_resave_models_preserves_manifest.py")
 
 
 def _p_venue_availability() -> tuple[str, str]:
@@ -5791,44 +5834,70 @@ def _p_read_routes_refuse_unverified_outcomes() -> tuple[str, str]:
 
 
 def _p_marketplace_purchases_have_no_writer() -> tuple[str, str]:
-    """Does anything persist the purchase record the marketplace page reads?"""
+    """Does the purchase the page reads actually get recorded? Proven by the round trip.
+
+    The first version of this probe grepped `api/` for a durable write of
+    `marketplace:purchases:{user_id}`. It was wrong in both directions, and the way it was wrong is
+    worth recording: it reported OPEN over the cancel route's write, because that call is broken
+    after the opening paren and `_grep` matches per line (see `_call_sites`); and once that was
+    repaired it would have reported FIXED on the strength of a *cancellation*, while purchases
+    themselves were still never recorded. The finding is a sequence — buy, then see the item;
+    cancel, then do not — so the probe runs the test that performs it.
+
+    Both payment paths are in the witness: the free path records before it returns, the paid path
+    records at webhook completion and is idempotent under Stripe's retry. The source scan is kept,
+    but only to say *where* the writes are, so the message is evidence and not the verdict.
+    """
     files = _tracked("api/*.py") + _tracked("api/**/*.py")
+    producers = files + _tracked("monetization/*.py")
     if (refusal := _scanned(files, "marketplace purchase persistence")) is not None:
         return refusal
-    readers = _grep(r"marketplace:purchases", *files)
-    writers = _grep(r"db_set_or_refuse\(\s*f?[\"\']marketplace:purchases", *files)
-    if not readers:
+    if not _grep(r"marketplace:purchases", *files):
         return UNVERIFIED, "no reference to `marketplace:purchases` in api/ — the key or the module moved"
-    if writers:
-        return FIXED, f"the purchases key is now written durably ({len(writers)} site(s))"
-    return OPEN, (
-        f"{len(readers)} read(s) of `marketplace:purchases:{{user_id}}` and no durable write: purchases "
-        "live in `monetization/marketplace.py`'s in-process `_purchases` dict, whose SQL table is "
-        "reachable only through `check_access(user_id, strategy_id)` and cannot be enumerated. The "
-        "route refuses instead of inventing an empty state, which is honest and is not a feature"
-    )
+    status_, message = _run_witness_test("tests/integration/test_marketplace_purchase_is_recorded.py")
+    sites = _call_sites(r"""db_set_or_refuse\(\s*f?["']marketplace:purchases""", *producers)
+    where = ", ".join(sorted({f"{w.partition(':')[0]}:{w.partition(':')[2].split(':')[0]}" for w in sites})) or "no literal site"
+    return status_, f"{message}; durable writes of the purchases key at {where}"
 
 
 def _p_risk_override_is_enforced_at_trade_time() -> tuple[str, str]:
-    """Is the superadmin risk override read by anything that decides whether to trade?"""
+    """Is the superadmin grant read by the code that decides whether to trade?
+
+    Two measurements, because the finding has two halves. The witness runs the register's own
+    sequence — refused with no grant, allowed with a live one, refused again after it expires —
+    which is the only way to tell "a file mentions the key" from "a decision consults it". The
+    second check is the expiry, which the register calls part of the fix rather than a refinement:
+    a grant that widens the budget forever, with no date, is the control that gets forgotten, so a
+    tree that reads the key but never refuses a lapsed one has not closed this.
+    """
     files = _tracked("api/*.py") + _tracked("api/**/*.py") + _tracked("risk/*.py")
     if (refusal := _scanned(files, "risk-override enforcement")) is not None:
         return refusal
     hits = _grep(r"nuclear:risk_override", *files)
     if not hits:
         return UNVERIFIED, "no reference to `superadmin:nuclear:risk_override` anywhere — renamed or deleted"
-    # `h.partition(":")[0]`, not `split(": ", 1)[0]`: `_grep` emits `path:line: text`, and the first
-    # cut is the path. The version of this probe that split on ": " left `:193` attached, so the
-    # endswith() test never matched, the status page looked like a trade-path reader, and the probe
-    # reported FIXED for a control that is enforced by nothing.
     touched = sorted({h.partition(":")[0].strip() for h in hits})
-    readers_outside_status = [f for f in touched if Path(f).name not in {"nuclear_controls.py", "db_store.py"}]
-    if readers_outside_status:
-        return FIXED, f"the override key is read by {readers_outside_status} — i.e. by the trade path"
-    return OPEN, (
-        f"only {touched} mention the key, so `max_risk_override` widens nothing at execution time; the "
-        "status page now says `enforced_live: false` rather than implying otherwise, and the remaining "
-        "work is to read the grant in `risk/manager.py` with an expiry"
+    readers = [f for f in touched if Path(f).name not in {"nuclear_controls.py", "db_store.py"}]
+    if not readers:
+        return OPEN, (
+            f"only {touched} mention the key, so `max_risk_override` widens nothing at execution "
+            "time; the status page says `enforced_live: false` rather than implying otherwise, and "
+            "the remaining work is to read the grant where trades are decided"
+        )
+    # The expiry, read as a refusal: the resolver must name the case it rejects.
+    expiry_guard = _grep(r"_RISK_OVERRIDE_MAX_HOURS|no_expiry", *readers)
+    status_, message = _run_witness_test("tests/unit/test_superadmin_risk_override_is_enforced.py")
+    if status_ != FIXED:
+        return status_, f"{message}; reader(s) {readers}"
+    if len(expiry_guard) < 2:
+        return PARTIAL, (
+            f"{message}, and the key is read by {readers}, but the expiry guard is thin "
+            f"({len(expiry_guard)} matching line(s)) — a permanent grant must be refused, not honoured"
+        )
+    return FIXED, (
+        f"{message}; read by {readers} with an expiry window of "
+        f"{len(expiry_guard)} guard line(s), and the status page reports the grant's state rather "
+        "than its mere presence"
     )
 
 
@@ -5840,13 +5909,63 @@ def _p_frontend_renders_unavailable_as_zero() -> tuple[str, str]:
     text = _read(rel)
     if not text.strip():  # `_exists` is not a measurement; a starved or unreadable read is UNVERIFIED
         return UNVERIFIED, f"{rel} read back empty"
-    fallbacks = re.findall(r"[-_a-zA-Z0-9\[\]\.?]*\?\?\s*0\b", text)
+    # Comment lines are skipped, for the same reason `_code()` strips them elsewhere in this file:
+    # the note that records a fixed defect quotes the defect, and a probe that reads its own
+    # changelog as code can never close. Only whole-comment lines are dropped, so code that
+    # *trails* a JSX comment still counts.
+    scannable = "\n".join(
+        ln for ln in text.splitlines() if not ln.strip().startswith(("//", "*", "/*", "{/*"))
+    )
+    fallbacks = re.findall(r"[-_a-zA-Z0-9\[\]\.?]*\?\?\s*0\b", scannable)
     if not fallbacks:
-        return FIXED, f"{rel} no longer coerces a missing value to 0"
+        return FIXED, (
+            f"{rel} no longer coerces a missing value to 0; "
+            "frontend/src/test/affiliate_balance_is_never_a_fabricated_zero.test.tsx pins the four shapes "
+            "(unavailable renders as not available, a real 0 still renders as $0.00, and the withdraw "
+            "guard tells the two apart) — run it with `cd frontend && npx vitest run`, which needs "
+            "`npm ci`: this verdict is a source check precisely because the node tier cannot be assumed "
+            "to have its dependencies installed"
+        )
     return OPEN, (
         f"{len(fallbacks)} `?? 0` fallback(s) in {rel} (e.g. `{fallbacks[0].strip()}`): a route that "
         "refuses with 503 renders as a zero, which is the presentation half of the bug this programme "
         "repaired server-side"
+    )
+
+
+def _p_superadmin_affiliate_table_fabricates_zeros() -> tuple[str, str]:
+    """Does the superadmin affiliate table say "no reading" where it used to say zero?
+
+    Counted from the source, and counted on both sides of the boundary: the server must stop
+    coercing a missing metrics row to 0, and the frontend types must stop asserting those fields are
+    `number`. A fix that lands on only one side is worse than no fix, because `FinancialSection.tsx`
+    calls `toLocaleString()` on the value and throws on null — so this probe reports PARTIAL when the
+    server is repaired and the type still lies, which is the state in which the panel goes blank.
+    """
+    rel = "api/billing.py"
+    if not _exists(rel):
+        return UNVERIFIED, f"{rel} is not in the tree — the affiliate stats route moved or was renamed"
+    text = _read(rel)
+    if not text.strip():
+        return UNVERIFIED, f"{rel} read back empty"
+    fabricated = _grep(r"if metrics else 0", rel)
+    types_rel = "frontend/src/pages/superadmin/types.ts"
+    lie_in_types = bool(_grep(r"commission_pending: number;|referrals: number;", types_rel)) if _exists(types_rel) else False
+    if not fabricated:
+        if lie_in_types:
+            return PARTIAL, (
+                f"{rel} no longer answers a missing metrics row with 0, but {types_rel} still types the "
+                "columns `number` — the renderer's `toLocaleString()` will throw on the null the server now "
+                "sends, which is a blank panel replacing a wrong figure"
+            )
+        return FIXED, (
+            f"{rel} carries no `if metrics else 0` coercion and {types_rel} admits null; the "
+            "measured-zero case must still render 0, pinned by the sibling test named in this entry"
+        )
+    return OPEN, (
+        f"{len(fabricated)} coercion(s) in {rel} answer a missing metrics row with 0 "
+        f"(e.g. `{fabricated[0].partition(': ')[2]}`), and the pending column a superadmin sums from "
+        "these rows is therefore a count of who has a ledger row, not of who is owed money"
     )
 
 
@@ -6046,6 +6165,32 @@ FINDINGS: list[Finding] = [
         "python scripts/correction_register.py --id FRONTEND-DRAWS-AN-UNAVAILABLE-VALUE-AS-ZERO",
         _p_frontend_renders_unavailable_as_zero,
         [S_UI, S_DOC],
+    ),
+    Finding(
+        "SUPERADMIN-AFFILIATE-TABLE-FABRICATES-ZEROS",
+        "The payout-exposure table answers a missing ledger row with $0",
+        "P1",
+        "Money",
+        "Found while repairing the affiliate page's `?? 0` fallback: the same coercion sits one layer "
+        "up, in the aggregate a superadmin reads to judge what the platform owes",
+        "`api/billing.py::get_affiliate_stats` builds each top-affiliate row with "
+        "`x if metrics else 0` for referrals, conversions, commission_earned and commission_pending, so "
+        "an affiliate whose metrics row is missing is indistinguishable from one who earned nothing — and "
+        "the panel's pending column is summed from those rows, which turns "
+        "\"the ledger had no reading\" into \"nobody is owed anything\". The headline "
+        "`commissions_pending` has the same shape from the other side: it is a `sum()` over affiliates "
+        "that happen to carry `paid_commissions`, and an empty sum is printed as 0.0. Fixing it is a "
+        "three-file change on purpose: `frontend/src/pages/superadmin/types.ts` types all four fields "
+        "`number`, and `FinancialSection.tsx` calls `a.referrals.toLocaleString()`, which throws on null — "
+        "so a server-only fix trades a wrong number for a blank panel, which is why this entry names the "
+        "type and the renderer as part of the repair rather than as follow-up.",
+        "a test that an affiliate with no metrics row reports nulls, not zeros, and the sibling test that "
+        "an affiliate with a measured 0 still reports 0 — plus the frontend test that the row renders an "
+        "em dash rather than throwing, since `toLocaleString` on null is the failure this fix would "
+        "otherwise introduce",
+        "python scripts/correction_register.py --id SUPERADMIN-AFFILIATE-TABLE-FABRICATES-ZEROS",
+        _p_superadmin_affiliate_table_fabricates_zeros,
+        [S_MONEY, S_DEAD, S_UI],
     ),
     Finding(
         "TEST-QUALITY-WEAK-ASSERTIONS-BACKLOG",

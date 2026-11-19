@@ -1,11 +1,11 @@
 # Phase 0 — baseline as measured
 
 - branch: `arena/366e09af-hopefx-ai-trading`
-- HEAD: `97f491a 2026-11-19 The registers now generate themselves, and the generator caught me inventing evidence.`
-- working tree at generation: 10 changed path(s)
+- HEAD: `a06e471 2026-11-19 tests: work the weak-test register down to zero in its three worst files`
+- working tree at generation: 15 changed path(s)
 - python: 3.11.2
 - `.venv` present: True (rebuilt per sandbox)
-- generated: 2026-11-19T05:33:46+00:00
+- generated: 2026-11-19T06:43:32+00:00
 
 ## Instructions read
 

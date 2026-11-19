@@ -1,6 +1,6 @@
 {
   "generated_by": "scripts/requirements_traceability.py",
-  "head": "97f491a+dirty",
+  "head": "a06e471+dirty",
   "requirements": [
     {
       "assertions_in_citing_files": 14,
@@ -6100,7 +6100,7 @@
       ]
     },
     {
-      "assertions_in_citing_files": 263,
+      "assertions_in_citing_files": 304,
       "cited_via": "path",
       "key": "invariant:verify_webhook_signature",
       "kind": "invariant",
@@ -6109,8 +6109,9 @@
       "real_boundary": false,
       "source": "invariants/integrations.py:53",
       "status": "COVERED",
-      "test_count": 1,
+      "test_count": 2,
       "test_files": [
+        "tests/integration/test_marketplace_purchase_is_recorded.py",
         "tests/unit/test_invariants_platform.py"
       ]
     },
@@ -6565,7 +6566,7 @@
       "name": "GET /marketplace/creators/{creator_id}/balance",
       "priority": "P0",
       "real_boundary": true,
-      "source": "api/monetization.py:1498",
+      "source": "api/monetization.py:1574",
       "status": "COVERED",
       "test_count": 4,
       "test_files": [
@@ -6992,7 +6993,7 @@
       "real_boundary": true,
       "source": "api/trading.py:3472",
       "status": "COVERED",
-      "test_count": 18,
+      "test_count": 19,
       "test_files": [
         "tests/integration/test_p0_read_routes_and_an_upload.py",
         "tests/integration/test_p0_weak_routes_and_three_lies.py",
@@ -7065,7 +7066,7 @@
       "name": "POST /affiliate/{affiliate_id}/withdraw",
       "priority": "P0",
       "real_boundary": false,
-      "source": "api/monetization.py:1588",
+      "source": "api/monetization.py:1664",
       "status": "COVERED",
       "test_count": 2,
       "test_files": [
@@ -7359,7 +7360,7 @@
       "name": "POST /nuclear/halt",
       "priority": "P0",
       "real_boundary": false,
-      "source": "api/superadmin/nuclear_controls.py:215",
+      "source": "api/superadmin/nuclear_controls.py:237",
       "status": "COVERED",
       "test_count": 2,
       "test_files": [
@@ -7866,11 +7867,12 @@
       "name": "DELETE /marketplace/subscriptions/{strategy_id}",
       "priority": "P1",
       "real_boundary": true,
-      "source": "api/monetization.py:1048",
+      "source": "api/monetization.py:1113",
       "status": "COVERED",
-      "test_count": 2,
+      "test_count": 3,
       "test_files": [
         "tests/integration/test_declared_route_paths_for_money_and_halt.py",
+        "tests/integration/test_marketplace_purchase_is_recorded.py",
         "tests/integration/test_read_routes_refuse_instead_of_reporting_none.py"
       ]
     },
@@ -8308,7 +8310,7 @@
       ]
     },
     {
-      "assertions_in_citing_files": 39141,
+      "assertions_in_citing_files": 39241,
       "cited_via": "path",
       "key": "route:GET /",
       "kind": "route",
@@ -8317,7 +8319,7 @@
       "real_boundary": true,
       "source": "api/admin.py:1088",
       "status": "COVERED",
-      "test_count": 1546,
+      "test_count": 1548,
       "test_files": [
         "tests/e2e/test_auth_billing_trading.py",
         "tests/e2e/test_dashboard_realtime.py",
@@ -8558,7 +8560,7 @@
       "name": "GET /affiliate/leaderboard",
       "priority": "P1",
       "real_boundary": true,
-      "source": "api/monetization.py:595",
+      "source": "api/monetization.py:596",
       "status": "COVERED",
       "test_count": 1,
       "test_files": [
@@ -8573,7 +8575,7 @@
       "name": "GET /affiliate/{affiliate_id}/commissions",
       "priority": "P1",
       "real_boundary": false,
-      "source": "api/monetization.py:1569",
+      "source": "api/monetization.py:1645",
       "status": "ABSENT",
       "test_count": 0,
       "test_files": []
@@ -8586,7 +8588,7 @@
       "name": "GET /affiliate/{affiliate_id}/referrals",
       "priority": "P1",
       "real_boundary": false,
-      "source": "api/monetization.py:606",
+      "source": "api/monetization.py:607",
       "status": "WEAK",
       "test_count": 1,
       "test_files": [
@@ -8601,7 +8603,7 @@
       "name": "GET /affiliate/{user_id}",
       "priority": "P1",
       "real_boundary": false,
-      "source": "api/monetization.py:637",
+      "source": "api/monetization.py:638",
       "status": "WEAK",
       "test_count": 8,
       "test_files": [
@@ -8795,7 +8797,7 @@
       "name": "GET /analytics/dashboard",
       "priority": "P1",
       "real_boundary": true,
-      "source": "api/monetization.py:1107",
+      "source": "api/monetization.py:1172",
       "status": "COVERED",
       "test_count": 1,
       "test_files": [
@@ -8810,7 +8812,7 @@
       "name": "GET /analytics/growth",
       "priority": "P1",
       "real_boundary": true,
-      "source": "api/monetization.py:1146",
+      "source": "api/monetization.py:1211",
       "status": "COVERED",
       "test_count": 2,
       "test_files": [
@@ -8826,7 +8828,7 @@
       "name": "GET /analytics/report",
       "priority": "P1",
       "real_boundary": true,
-      "source": "api/monetization.py:1115",
+      "source": "api/monetization.py:1180",
       "status": "COVERED",
       "test_count": 1,
       "test_files": [
@@ -8841,7 +8843,7 @@
       "name": "GET /analytics/revenue",
       "priority": "P1",
       "real_boundary": true,
-      "source": "api/monetization.py:1135",
+      "source": "api/monetization.py:1200",
       "status": "COVERED",
       "test_count": 1,
       "test_files": [
@@ -9404,7 +9406,7 @@
       "real_boundary": false,
       "source": "api/gateway.py:197",
       "status": "COVERED",
-      "test_count": 798,
+      "test_count": 800,
       "test_files": [
         "tests/e2e/test_auth_billing_trading.py",
         "tests/e2e/test_dashboard_realtime.py",
@@ -11010,7 +11012,7 @@
       "name": "GET /enterprise/stats",
       "priority": "P1",
       "real_boundary": true,
-      "source": "api/monetization.py:1248",
+      "source": "api/monetization.py:1313",
       "status": "COVERED",
       "test_count": 2,
       "test_files": [
@@ -12322,14 +12324,14 @@
       "real_boundary": true,
       "source": "api/pages.py:150",
       "status": "COVERED",
-      "test_count": 10,
+      "test_count": 11,
       "test_files": [
         "tests/integration/test_compliance_risk.py",
         "tests/integration/test_declared_route_paths_for_money_and_halt.py",
+        "tests/integration/test_marketplace_purchase_is_recorded.py",
         "tests/integration/test_p0_weak_routes_and_three_lies.py",
         "tests/unit/test_api.py",
-        "tests/unit/test_core_compat_router.py",
-        "tests/unit/test_marketplace_audit_catches_escapes.py"
+        "tests/unit/test_core_compat_router.py"
       ]
     },
     {
@@ -12340,7 +12342,7 @@
       "name": "GET /marketplace/creators/{creator_id}/payouts",
       "priority": "P1",
       "real_boundary": false,
-      "source": "api/monetization.py:1522",
+      "source": "api/monetization.py:1598",
       "status": "ABSENT",
       "test_count": 0,
       "test_files": []
@@ -12353,7 +12355,7 @@
       "name": "GET /marketplace/creators/{creator_id}/transactions",
       "priority": "P1",
       "real_boundary": false,
-      "source": "api/monetization.py:1514",
+      "source": "api/monetization.py:1590",
       "status": "WEAK",
       "test_count": 1,
       "test_files": [
@@ -12368,7 +12370,7 @@
       "name": "GET /marketplace/featured",
       "priority": "P1",
       "real_boundary": true,
-      "source": "api/monetization.py:1005",
+      "source": "api/monetization.py:1014",
       "status": "COVERED",
       "test_count": 2,
       "test_files": [
@@ -12384,7 +12386,7 @@
       "name": "GET /marketplace/platform/revenue",
       "priority": "P1",
       "real_boundary": true,
-      "source": "api/monetization.py:1560",
+      "source": "api/monetization.py:1636",
       "status": "COVERED",
       "test_count": 1,
       "test_files": [
@@ -12399,7 +12401,7 @@
       "name": "GET /marketplace/stats",
       "priority": "P1",
       "real_boundary": true,
-      "source": "api/monetization.py:1017",
+      "source": "api/monetization.py:1026",
       "status": "COVERED",
       "test_count": 1,
       "test_files": [
@@ -12414,7 +12416,7 @@
       "name": "GET /marketplace/strategies",
       "priority": "P1",
       "real_boundary": true,
-      "source": "api/monetization.py:775",
+      "source": "api/monetization.py:776",
       "status": "COVERED",
       "test_count": 4,
       "test_files": [
@@ -12432,7 +12434,7 @@
       "name": "GET /marketplace/strategies/{strategy_id}",
       "priority": "P1",
       "real_boundary": false,
-      "source": "api/monetization.py:814",
+      "source": "api/monetization.py:815",
       "status": "WEAK",
       "test_count": 8,
       "test_files": [
@@ -12452,7 +12454,7 @@
       "name": "GET /marketplace/strategies/{strategy_id}/reviews",
       "priority": "P1",
       "real_boundary": false,
-      "source": "api/monetization.py:994",
+      "source": "api/monetization.py:1003",
       "status": "ABSENT",
       "test_count": 0,
       "test_files": []
@@ -12465,7 +12467,7 @@
       "name": "GET /marketplace/submissions/creator/{creator_id}",
       "priority": "P1",
       "real_boundary": false,
-      "source": "api/monetization.py:1387",
+      "source": "api/monetization.py:1463",
       "status": "ABSENT",
       "test_count": 0,
       "test_files": []
@@ -12478,7 +12480,7 @@
       "name": "GET /marketplace/submissions/pending",
       "priority": "P1",
       "real_boundary": true,
-      "source": "api/monetization.py:1380",
+      "source": "api/monetization.py:1456",
       "status": "COVERED",
       "test_count": 1,
       "test_files": [
@@ -12493,7 +12495,7 @@
       "name": "GET /marketplace/submissions/{submission_id}",
       "priority": "P1",
       "real_boundary": false,
-      "source": "api/monetization.py:1395",
+      "source": "api/monetization.py:1471",
       "status": "ABSENT",
       "test_count": 0,
       "test_files": []
@@ -12506,11 +12508,12 @@
       "name": "GET /marketplace/subscriptions",
       "priority": "P1",
       "real_boundary": true,
-      "source": "api/monetization.py:1025",
+      "source": "api/monetization.py:1090",
       "status": "COVERED",
-      "test_count": 2,
+      "test_count": 3,
       "test_files": [
         "tests/integration/test_declared_route_paths_for_money_and_halt.py",
+        "tests/integration/test_marketplace_purchase_is_recorded.py",
         "tests/integration/test_read_routes_refuse_instead_of_reporting_none.py"
       ]
     },
@@ -13025,7 +13028,7 @@
       "name": "GET /nuclear/log",
       "priority": "P1",
       "real_boundary": false,
-      "source": "api/superadmin/nuclear_controls.py:703",
+      "source": "api/superadmin/nuclear_controls.py:801",
       "status": "ABSENT",
       "test_count": 0,
       "test_files": []
@@ -13038,12 +13041,13 @@
       "name": "GET /nuclear/status",
       "priority": "P1",
       "real_boundary": false,
-      "source": "api/superadmin/nuclear_controls.py:139",
+      "source": "api/superadmin/nuclear_controls.py:140",
       "status": "WEAK",
-      "test_count": 2,
+      "test_count": 3,
       "test_files": [
         "tests/unit/test_nuclear_controls_report_the_venue_not_the_flag.py",
-        "tests/unit/test_superadmin_nuclear_controls_resolution.py"
+        "tests/unit/test_superadmin_nuclear_controls_resolution.py",
+        "tests/unit/test_superadmin_risk_override_is_enforced.py"
       ]
     },
     {
@@ -13195,7 +13199,7 @@
       "name": "GET /partner/{partner_id}",
       "priority": "P1",
       "real_boundary": false,
-      "source": "api/monetization.py:1198",
+      "source": "api/monetization.py:1263",
       "status": "ABSENT",
       "test_count": 0,
       "test_files": []
@@ -13495,7 +13499,7 @@
       "name": "GET /pricing",
       "priority": "P1",
       "real_boundary": true,
-      "source": "api/monetization.py:310",
+      "source": "api/monetization.py:311",
       "status": "COVERED",
       "test_count": 10,
       "test_files": [
@@ -13515,7 +13519,7 @@
       "name": "GET /pricing/{tier}",
       "priority": "P1",
       "real_boundary": false,
-      "source": "api/monetization.py:332",
+      "source": "api/monetization.py:333",
       "status": "WEAK",
       "test_count": 1,
       "test_files": [
@@ -15153,7 +15157,7 @@
       "real_boundary": true,
       "source": "api/admin.py:293",
       "status": "COVERED",
-      "test_count": 42,
+      "test_count": 43,
       "test_files": [
         "tests/e2e/test_dashboard_realtime.py",
         "tests/integration/test_api.py",
@@ -15368,14 +15372,14 @@
       "real_boundary": true,
       "source": "api/billing.py:256",
       "status": "COVERED",
-      "test_count": 20,
+      "test_count": 21,
       "test_files": [
         "tests/e2e/test_auth_billing_trading.py",
         "tests/integration/test_declared_route_paths_for_money_and_halt.py",
+        "tests/integration/test_marketplace_purchase_is_recorded.py",
         "tests/integration/test_money_records_refuse_unstored_writes.py",
         "tests/unit/test_api.py",
-        "tests/unit/test_auth_coverage_ext.py",
-        "tests/unit/test_auth_docs_match_the_routes.py"
+        "tests/unit/test_auth_coverage_ext.py"
       ]
     },
     {
@@ -15386,7 +15390,7 @@
       "name": "GET /subscription/{user_id}",
       "priority": "P1",
       "real_boundary": false,
-      "source": "api/monetization.py:435",
+      "source": "api/monetization.py:436",
       "status": "WEAK",
       "test_count": 11,
       "test_files": [
@@ -15406,7 +15410,7 @@
       "name": "GET /subscription/{user_id}/limits",
       "priority": "P1",
       "real_boundary": false,
-      "source": "api/monetization.py:425",
+      "source": "api/monetization.py:426",
       "status": "WEAK",
       "test_count": 2,
       "test_files": [
@@ -16252,7 +16256,7 @@
       "name": "GET /validate-code/{code}",
       "priority": "P1",
       "real_boundary": false,
-      "source": "api/monetization.py:553",
+      "source": "api/monetization.py:554",
       "status": "WEAK",
       "test_count": 3,
       "test_files": [
@@ -16770,7 +16774,7 @@
       "name": "PATCH /affiliate/{affiliate_id}/payment-method",
       "priority": "P1",
       "real_boundary": false,
-      "source": "api/monetization.py:1646",
+      "source": "api/monetization.py:1722",
       "status": "COVERED",
       "test_count": 1,
       "test_files": [
@@ -17217,7 +17221,7 @@
       ]
     },
     {
-      "assertions_in_citing_files": 39141,
+      "assertions_in_citing_files": 39241,
       "cited_via": "path",
       "key": "route:POST /",
       "kind": "route",
@@ -17226,7 +17230,7 @@
       "real_boundary": true,
       "source": "api/alerts.py:152",
       "status": "COVERED",
-      "test_count": 1547,
+      "test_count": 1549,
       "test_files": [
         "tests/e2e/test_auth_billing_trading.py",
         "tests/e2e/test_dashboard_realtime.py",
@@ -17306,7 +17310,7 @@
       "name": "POST /activate-code",
       "priority": "P1",
       "real_boundary": false,
-      "source": "api/monetization.py:515",
+      "source": "api/monetization.py:516",
       "status": "WEAK",
       "test_count": 4,
       "test_files": [
@@ -17339,7 +17343,7 @@
       "name": "POST /affiliate/referral",
       "priority": "P1",
       "real_boundary": false,
-      "source": "api/monetization.py:706",
+      "source": "api/monetization.py:707",
       "status": "WEAK",
       "test_count": 8,
       "test_files": [
@@ -17359,7 +17363,7 @@
       "name": "POST /affiliate/signup",
       "priority": "P1",
       "real_boundary": false,
-      "source": "api/monetization.py:571",
+      "source": "api/monetization.py:572",
       "status": "WEAK",
       "test_count": 2,
       "test_files": [
@@ -19365,7 +19369,7 @@
       "name": "POST /license/validate",
       "priority": "P1",
       "real_boundary": true,
-      "source": "api/monetization.py:483",
+      "source": "api/monetization.py:484",
       "status": "COVERED",
       "test_count": 3,
       "test_files": [
@@ -19483,7 +19487,7 @@
       "name": "POST /marketplace/creators/stripe-account",
       "priority": "P1",
       "real_boundary": false,
-      "source": "api/monetization.py:1530",
+      "source": "api/monetization.py:1606",
       "status": "WEAK",
       "test_count": 4,
       "test_files": [
@@ -19501,10 +19505,11 @@
       "name": "POST /marketplace/list",
       "priority": "P1",
       "real_boundary": false,
-      "source": "api/monetization.py:737",
+      "source": "api/monetization.py:738",
       "status": "WEAK",
-      "test_count": 2,
+      "test_count": 3,
       "test_files": [
+        "tests/integration/test_marketplace_purchase_is_recorded.py",
         "tests/unit/test_marketplace.py",
         "tests/unit/test_monetization.py"
       ]
@@ -19517,7 +19522,7 @@
       "name": "POST /marketplace/payouts/process",
       "priority": "P1",
       "real_boundary": true,
-      "source": "api/monetization.py:1546",
+      "source": "api/monetization.py:1622",
       "status": "COVERED",
       "test_count": 1,
       "test_files": [
@@ -19532,10 +19537,11 @@
       "name": "POST /marketplace/purchase",
       "priority": "P1",
       "real_boundary": true,
-      "source": "api/monetization.py:831",
+      "source": "api/monetization.py:832",
       "status": "COVERED",
-      "test_count": 4,
+      "test_count": 5,
       "test_files": [
+        "tests/integration/test_marketplace_purchase_is_recorded.py",
         "tests/unit/test_marketplace.py",
         "tests/unit/test_monetization.py",
         "tests/unit/test_monetization_ownership.py",
@@ -19550,7 +19556,7 @@
       "name": "POST /marketplace/review",
       "priority": "P1",
       "real_boundary": false,
-      "source": "api/monetization.py:950",
+      "source": "api/monetization.py:959",
       "status": "WEAK",
       "test_count": 1,
       "test_files": [
@@ -19565,7 +19571,7 @@
       "name": "POST /marketplace/sales",
       "priority": "P1",
       "real_boundary": false,
-      "source": "api/monetization.py:1468",
+      "source": "api/monetization.py:1544",
       "status": "COVERED",
       "test_count": 5,
       "test_files": [
@@ -19584,7 +19590,7 @@
       "name": "POST /marketplace/strategies/{strategy_id}/reviews",
       "priority": "P1",
       "real_boundary": false,
-      "source": "api/monetization.py:972",
+      "source": "api/monetization.py:981",
       "status": "ABSENT",
       "test_count": 0,
       "test_files": []
@@ -19597,7 +19603,7 @@
       "name": "POST /marketplace/submissions/{submission_id}/approve",
       "priority": "P1",
       "real_boundary": false,
-      "source": "api/monetization.py:1409",
+      "source": "api/monetization.py:1485",
       "status": "ABSENT",
       "test_count": 0,
       "test_files": []
@@ -19610,7 +19616,7 @@
       "name": "POST /marketplace/submissions/{submission_id}/reject",
       "priority": "P1",
       "real_boundary": false,
-      "source": "api/monetization.py:1422",
+      "source": "api/monetization.py:1498",
       "status": "ABSENT",
       "test_count": 0,
       "test_files": []
@@ -19623,7 +19629,7 @@
       "name": "POST /marketplace/submit",
       "priority": "P1",
       "real_boundary": false,
-      "source": "api/monetization.py:1357",
+      "source": "api/monetization.py:1433",
       "status": "WEAK",
       "test_count": 1,
       "test_files": [
@@ -19804,7 +19810,7 @@
       "name": "POST /nuclear/hedge/activate",
       "priority": "P1",
       "real_boundary": false,
-      "source": "api/superadmin/nuclear_controls.py:456",
+      "source": "api/superadmin/nuclear_controls.py:478",
       "status": "WEAK",
       "test_count": 7,
       "test_files": [
@@ -19824,7 +19830,7 @@
       "name": "POST /nuclear/hedge/deactivate",
       "priority": "P1",
       "real_boundary": false,
-      "source": "api/superadmin/nuclear_controls.py:549",
+      "source": "api/superadmin/nuclear_controls.py:571",
       "status": "WEAK",
       "test_count": 7,
       "test_files": [
@@ -19844,7 +19850,7 @@
       "name": "POST /nuclear/resume",
       "priority": "P1",
       "real_boundary": false,
-      "source": "api/superadmin/nuclear_controls.py:325",
+      "source": "api/superadmin/nuclear_controls.py:347",
       "status": "COVERED",
       "test_count": 3,
       "test_files": [
@@ -19861,12 +19867,13 @@
       "name": "POST /nuclear/risk-override",
       "priority": "P1",
       "real_boundary": false,
-      "source": "api/superadmin/nuclear_controls.py:618",
+      "source": "api/superadmin/nuclear_controls.py:640",
       "status": "WEAK",
-      "test_count": 2,
+      "test_count": 3,
       "test_files": [
         "tests/unit/test_a_superadmin_control_without_a_store_does_not_claim_success.py",
-        "tests/unit/test_nuclear_controls_report_the_venue_not_the_flag.py"
+        "tests/unit/test_nuclear_controls_report_the_venue_not_the_flag.py",
+        "tests/unit/test_superadmin_risk_override_is_enforced.py"
       ]
     },
     {
@@ -20024,7 +20031,7 @@
       "name": "POST /partner/signup",
       "priority": "P1",
       "real_boundary": false,
-      "source": "api/monetization.py:1169",
+      "source": "api/monetization.py:1234",
       "status": "WEAK",
       "test_count": 1,
       "test_files": [
@@ -21632,14 +21639,14 @@
       "real_boundary": false,
       "source": "api/billing.py:549",
       "status": "COVERED",
-      "test_count": 6,
+      "test_count": 7,
       "test_files": [
+        "tests/integration/test_marketplace_purchase_is_recorded.py",
         "tests/unit/test_billing_payments_idempotency.py",
         "tests/unit/test_billing_routes_are_registered.py",
         "tests/unit/test_monetization.py",
         "tests/unit/test_monetization_ownership.py",
-        "tests/unit/test_money_rounds_to_cents_never_truncates.py",
-        "tests/unit/test_ui_reported_defects.py"
+        "tests/unit/test_money_rounds_to_cents_never_truncates.py"
       ]
     },
     {
@@ -21702,7 +21709,7 @@
       "name": "POST /subscribe",
       "priority": "P1",
       "real_boundary": true,
-      "source": "api/monetization.py:358",
+      "source": "api/monetization.py:359",
       "status": "COVERED",
       "test_count": 70,
       "test_files": [
@@ -21769,7 +21776,7 @@
       "name": "POST /subscription/{subscription_id}/cancel",
       "priority": "P1",
       "real_boundary": false,
-      "source": "api/monetization.py:452",
+      "source": "api/monetization.py:453",
       "status": "WEAK",
       "test_count": 1,
       "test_files": [
@@ -22137,7 +22144,7 @@
       "real_boundary": true,
       "source": "api/notifications.py:338",
       "status": "COVERED",
-      "test_count": 519,
+      "test_count": 520,
       "test_files": [
         "tests/e2e/test_auth_billing_trading.py",
         "tests/e2e/test_dashboard_realtime.py",
@@ -22601,14 +22608,14 @@
       "real_boundary": true,
       "source": "api/billing.py:449",
       "status": "COVERED",
-      "test_count": 7,
+      "test_count": 8,
       "test_files": [
         "tests/integration/test_compliance_risk.py",
+        "tests/integration/test_marketplace_purchase_is_recorded.py",
         "tests/unit/test_auth_coverage_ext.py",
         "tests/unit/test_auth_docs_match_the_routes.py",
         "tests/unit/test_billing_webhook.py",
-        "tests/unit/test_default_rate_limit_and_ai_quota.py",
-        "tests/unit/test_deposit_credits_the_wallet_ledger.py"
+        "tests/unit/test_default_rate_limit_and_ai_quota.py"
       ]
     },
     {
@@ -22680,7 +22687,7 @@
       "name": "POST /white-label/create",
       "priority": "P1",
       "real_boundary": false,
-      "source": "api/monetization.py:1213",
+      "source": "api/monetization.py:1278",
       "status": "WEAK",
       "test_count": 1,
       "test_files": [
@@ -22867,14 +22874,14 @@
       "real_boundary": false,
       "source": "api/ai_core_jobs.py:58",
       "status": "COVERED",
-      "test_count": 187,
+      "test_count": 188,
       "test_files": [
         "tests/integration/test_api_routing.py",
         "tests/integration/test_crypto_order_cancel.py",
+        "tests/integration/test_marketplace_purchase_is_recorded.py",
         "tests/integration/test_money_records_refuse_unstored_writes.py",
         "tests/integration/test_read_routes_refuse_instead_of_reporting_none.py",
-        "tests/integration/test_route_truthfulness_ratchet.py",
-        "tests/integration/test_runner_control_plane_boundary.py"
+        "tests/integration/test_route_truthfulness_ratchet.py"
       ]
     },
     {
@@ -23067,7 +23074,7 @@
       "real_boundary": false,
       "source": "api/support.py:345",
       "status": "COVERED",
-      "test_count": 529,
+      "test_count": 530,
       "test_files": [
         "tests/integration/test_chat_inference.py",
         "tests/integration/test_migrations_upgrade_head_on_real_postgres.py",

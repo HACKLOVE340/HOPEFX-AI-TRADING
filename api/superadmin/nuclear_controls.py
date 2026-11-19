@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import json
 import logging
+from datetime import timedelta
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException
@@ -196,12 +197,33 @@ async def get_nuclear_status(
     else:
         risk_override = override_flag or {}
 
+    # "Active" here has to mean "and honoured by the trade path right now", not "a payload is
+    # stored under the key" — the gap between those two sentences is the finding this page used to
+    # paper over. So the verdict comes from `risk.manager`'s own resolver, which is the code that
+    # decides, rather than from a second expiry check that could disagree with it.
+    risk_override_state = "unreachable" if override_reason else "none"
+    if risk_override:
+        try:
+            from risk.manager import get_risk_manager
+
+            risk_override_state = get_risk_manager().risk_override()["state"]
+        except Exception as exc:
+            logger.warning("risk_override: the deciding resolver could not be consulted: %s", exc)
+            risk_override_state = "unverifiable"
+            if "risk_override_resolver_unavailable" not in reasons:
+                reasons.append("risk_override_resolver_unavailable")
+
     return {
         "kill_switch_active": kill_switch_active,
         "kill_switch_reason": kill_switch_reason,
         "hedge_active": hedge_active,
         "hedge_params": hedge_params,
-        "risk_override_active": bool(risk_override),
+        # Three fields because two are not enough to be honest: a stored grant that has expired,
+        # and a stored grant that is malformed, both read as `False` with no way to tell them
+        # apart. `state` is the resolver's own word for it.
+        "risk_override_active": risk_override_state == "live",
+        "risk_override_state": risk_override_state,
+        "risk_override_expired": risk_override_state == "expired",
         "risk_override": risk_override,
         # `measured` when the store answered, `unavailable` when it did not — the same two words the
         # alert and whitelabel readers in this package use, so a dashboard reads one vocabulary.
@@ -634,7 +656,64 @@ async def max_risk_override(
     `risk_orchestrator.set_max_risk()`, and the response carries both legs plus the value the
     orchestrator actually holds, read back after the call rather than echoed from the request.
     """
-    override = {**body, "set_by": user.sub, "set_at": _utcnow().isoformat()}
+    # An override without an expiry is a new default that nobody re-reads, so the route will not
+    # store one. The window is `risk.manager`'s own constant rather than a second number that
+    # could drift out of agreement with the code enforcing it.
+    from risk.manager import _RISK_OVERRIDE_MAX_HOURS, RiskManager
+
+    now = _utcnow()
+    requested_hours = body.get("expires_in_hours")
+    if requested_hours is None:
+        hours = _RISK_OVERRIDE_MAX_HOURS  # a body that says nothing still expires
+    else:
+        try:
+            hours = float(requested_hours)
+        except (TypeError, ValueError):
+            return {
+                "ok": False,
+                "error": "risk_override_expiry_unparseable",
+                "detail": f"`expires_in_hours` must be a number of hours, got {requested_hours!r}.",
+            }
+        if hours <= 0:
+            return {
+                "ok": False,
+                "error": "risk_override_expiry_not_in_the_future",
+                "detail": "the grant would already be expired when stored, so it is refused.",
+            }
+    if hours > _RISK_OVERRIDE_MAX_HOURS:
+        # Refused rather than clamped: silently shortening a grant changes what two people agreed
+        # to, and the person who asked for 12 hours must be told they have 4.
+        return {
+            "ok": False,
+            "error": "risk_override_expiry_too_long",
+            "detail": (
+                f"the emergency window is {_RISK_OVERRIDE_MAX_HOURS:g} h; ask for a shorter grant "
+                "or change `RISK_MAX_POSITION_PCT` / the risk config, which is the reviewed path."
+            ),
+            "max_hours": _RISK_OVERRIDE_MAX_HOURS,
+            "requested_hours": hours,
+        }
+    expires_at = now + timedelta(hours=hours)
+    override = {
+        **body,
+        "set_by": user.sub,
+        "set_at": now.isoformat(),
+        "expires_at": expires_at.isoformat(),
+    }
+    # Resolved through the same function the trade path uses, so a grant that would be refused at
+    # sizing time is refused here instead of being stored and displayed as if it worked.
+    trade_cap = RiskManager._override_cap(override)
+    if trade_cap is None:
+        return {
+            "ok": False,
+            "error": "risk_override_has_no_widening",
+            "detail": (
+                "no usable ceiling in the body; the trade path reads `max_position_size_pct` / "
+                "`fraction` / `max_risk_fraction` as fractions of equity and `max_risk_pct` / "
+                "`risk_pct` as percents. Nothing was stored, so nothing changed."
+            ),
+            "keys_seen": sorted(body),
+        }
     rc = sync_store()
     if rc is None:
         return store_unavailable("max_risk_override")
@@ -674,26 +753,45 @@ async def max_risk_override(
         legs["orchestrator"] = "no_set_max_risk"
         warnings.append("The risk orchestrator exposes no `set_max_risk`. The live budget is unchanged.")
 
-    legs["state"] = _write_state(rc, "superadmin:nuclear:risk_override", override, control="max_risk_override", ex=3600)
+    # `ex` follows the grant's own expiry. A Redis TTL shorter than `expires_at` silently turns a
+    # four-hour grant into a one-hour grant, and the two halves of the platform would then disagree
+    # about the risk posture at the moment an operator least expects it.
+    legs["state"] = _write_state(
+        rc,
+        "superadmin:nuclear:risk_override",
+        override,
+        control="max_risk_override",
+        ex=max(60, int((expires_at - _utcnow()).total_seconds())),
+    )
     if legs["state"] != "written":
         warnings.append("The override could not be stored, so it will not survive a restart of this pod.")
     if legs.get("orchestrator") != "applied":
-        # Nothing enforces this key at trade time; say so instead of letting the stored value read
-        # as an applied control. This is the honest half of a wiring gap that deserves an owner
-        # decision (see the correction register entry for this sweep).
+        # The trade path now reads the stored grant (see `risk/manager.py::risk_override`), so this
+        # warning is about the *orchestrator's* budget, not about whether the override does anything.
+        # Keeping the two apart is the point: the original text told operators the override enforced
+        # nothing, which was true then and would be a lie now.
         warnings.append(
-            "No live risk manager received the override. The stored value is a record for the "
-            "status page, not an enforced limit — set it on the orchestrator or restart with it."
+            "The orchestrator's live risk budget was not changed. The stored grant is still read at "
+            "sizing time until its expiry, but anything that consults the orchestrator only "
+            "(pre-trade checks outside `risk/manager.py`) will keep the previous budget."
         )
 
     _append_nuclear_log("RISK_OVERRIDE", {"requested": body, "legs": legs, "max_risk": enforced}, user.sub)
     _log_superadmin_action(user, "nuclear_risk_override", {"requested": body, "legs": legs})
 
     return {
-        "ok": legs.get("orchestrator") == "applied" and legs.get("state") == "written",
+        "ok": legs.get("state") == "written",
         "override": override,
         "max_risk_applied": enforced,
         "enforced_live": legs.get("orchestrator") == "applied",
+        # Two different things, both worth saying: whether the orchestrator moved, and whether the
+        # trade path will honour the grant. `ok` is now the write, because that is the leg this
+        # route is responsible for; a stored-but-unconfirmed orchestrator change is a warning, not
+        # a success or a failure of the store.
+        "read_at_trade_time": legs.get("state") == "written",
+        "trade_path_cap_pct": trade_cap,
+        "expires_at": override["expires_at"],
+        "window_hours": _RISK_OVERRIDE_MAX_HOURS if requested_hours is None else hours,
         "legs": legs,
         "warnings": warnings,
     }
