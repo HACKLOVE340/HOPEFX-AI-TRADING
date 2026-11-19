@@ -31,6 +31,7 @@ run the coroutine on a worker thread when a loop is already running.
 from __future__ import annotations
 
 import asyncio
+import inspect
 import logging
 from concurrent.futures import ThreadPoolExecutor
 from typing import Any, Final
@@ -185,15 +186,30 @@ def _run_async(coro_factory):
     import asyncio
     import threading
 
+    def _execute():
+        """Call the factory, then await its result only if it is awaitable.
+
+        The paper broker's `place_order` is SYNCHRONOUS — it returns an `Order` —
+        while `oanda`/`mt5` answer with a coroutine. `asyncio.run` on a real value
+        raises "a coroutine was expected", so the synchronous path used to fail
+        AFTER the order had already filled. The handler then reported
+        `order_placed: False` about a trade that had been executed, and a caller
+        that trusted the field would retry and place a second one.
+        """
+        value = coro_factory()
+        if inspect.isawaitable(value):
+            return asyncio.run(value)
+        return value
+
     try:
         asyncio.get_running_loop()
     except RuntimeError:
-        return asyncio.run(coro_factory())
+        return _execute()
 
     result: dict = {}
 
     def _runner():
-        result["value"] = asyncio.run(coro_factory())
+        result["value"] = _execute()
 
     thread = threading.Thread(target=_runner, daemon=True)
     thread.start()
@@ -247,6 +263,58 @@ def place_order(*, symbol: str, side: str, quantity: float, order_type: str = "M
     if broker is None:
         return {"available": False, "reason": "no_broker_configured"}
 
+    # RISK AUTHORIZATION IS NOT APPROVAL.
+    #
+    # The docstring used to say this handler is safe because the ToolBus enforces
+    # the LIVE_TRADING gate before it is reached. That is true of the ToolBus and
+    # false of the handler: `ai.departments.markets_execution.place_order` is a
+    # plain function, importable and callable by anything in the process, and the
+    # approval flag on the registry entry is a property of the registry entry.
+    # Measured before this check, on a 10,000-equity paper account:
+    #
+    #     ME.place_order(symbol="XAUUSD", side=BUY, quantity=500.0)
+    #     -> position after: 500.0
+    #     -> notional: 1,012,362.24 on 10,000 equity
+    #
+    # 101x notional, filled, no risk check anywhere. Approval answers "may this
+    # agent act at all"; the pre-trade gate answers "may this order go to market".
+    # An approved agent placing an unapproved SIZE is the bypass, and it is not
+    # hypothetical — it is the shape of every rogue-trader incident on record.
+    #
+    # The gate is imported locally and failure is CLOSED: if the risk module
+    # cannot be loaded, the order is refused. A risk check that disables itself
+    # when it is inconvenient is not a risk check.
+    try:
+        from risk.manager import get_risk_manager
+        from risk.pre_trade_gate import GateOrder, PreTradeGate, TradeBlockedError
+
+        # Same construction the execution engine uses, so this route applies the
+        # SAME limits rather than a parallel set that can drift from them.
+        gate = PreTradeGate(get_risk_manager())
+        gate.check(
+            GateOrder(
+                symbol=str(symbol),
+                side=str(getattr(side, "value", side)).upper(),
+                quantity=float(quantity),
+                price=None,
+                strategy_id="markets_execution",
+                metadata={"source": "ai.departments.markets_execution"},
+            )
+        )
+    except TradeBlockedError as blocked:
+        logger.warning("pre-trade gate blocked a department order: %s", blocked)
+        return {"available": True, "order_placed": False, "reason": f"risk_blocked: {blocked}"}
+    except Exception as exc:  # noqa: BLE001 - fail CLOSED
+        logger.error("pre-trade gate unavailable, refusing the order: %s", exc)
+        return {"available": True, "order_placed": False, "reason": f"risk_unavailable: {exc}"}
+
+    # THE RETURN VALUE MUST MATCH WHAT HAPPENED.
+    #
+    # `_run_async` wraps a call that may or may not be a coroutine; when the
+    # broker answers synchronously it raised "a coroutine was expected", and the
+    # handler reported `order_placed: False` — while the position was already
+    # open. A caller reading that field concludes nothing was traded and retries,
+    # which is how one order becomes two.
     try:
         result = _run_async(
             lambda: broker.place_order(
@@ -256,10 +324,45 @@ def place_order(*, symbol: str, side: str, quantity: float, order_type: str = "M
                 order_type=order_type,
             )
         )
-        return {"available": True, "order_placed": True, "result": result}
-    except Exception as exc:
+    except Exception as exc:  # noqa: BLE001
         logger.error("markets_execution.place_order failed: %s", exc)
         return {"available": True, "order_placed": False, "reason": str(exc)}
+
+    # Confirm against the broker's own book rather than trusting the call's shape.
+    placed = _order_actually_placed(broker, result)
+    if not placed:
+        return {
+            "available": True,
+            "order_placed": False,
+            "reason": "the broker returned no order and holds nothing under this request",
+            "result": repr(result),
+        }
+    return {"available": True, "order_placed": True, "result": placed}
+
+
+def _order_actually_placed(broker: Any, result: Any) -> dict[str, Any] | None:
+    """Read the broker's book, not the call's return type.
+
+    A broker may answer synchronously or with a coroutine, and `_run_async` cannot
+    tell the difference in a way that is safe to trust. What is not ambiguous is
+    whether an order exists.
+    """
+    if isinstance(result, dict):
+        return result
+    order_id = getattr(result, "id", None)
+    if order_id is None:
+        return None
+    orders = getattr(broker, "orders", None)
+    if isinstance(orders, dict) and order_id in orders:
+        stored = orders[order_id]
+        return {
+            "id": order_id,
+            "symbol": getattr(stored, "symbol", None),
+            "side": str(getattr(stored, "side", "")),
+            "quantity": getattr(stored, "quantity", None),
+            "status": str(getattr(stored, "status", "")),
+        }
+    return None
 
 
 def cancel_order(*, order_id: str, **_: Any) -> dict[str, Any]:

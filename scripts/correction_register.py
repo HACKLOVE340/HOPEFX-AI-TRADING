@@ -2810,6 +2810,72 @@ SPLIT_REFUSAL_SENTENCES: tuple[str, ...] = (
     "is not newer than the last observed bar",
 )
 
+def _p_f277() -> tuple[str, str]:
+    """Risk must not be bypassable by another route, and the gate must bind size."""
+    me = _read("ai/departments/markets_execution.py")
+    if not me:
+        return OPEN, "the department execution handler is missing"
+    ix = me.find("def place_order(")
+    if ix < 0:
+        return OPEN, "the department has no place_order handler"
+    body = me[ix : ix + 4000]
+    if "PreTradeGate(" not in body and "gate.check(" not in body:
+        return OPEN, (
+            "the department order route calls the broker without consulting the pre-trade gate, "
+            "so an approved agent can place an unbounded size"
+        )
+    if "except Exception" not in body or "risk_unavailable" not in body:
+        return OPEN, "the route does not fail CLOSED when the risk module cannot be loaded"
+    j = me.find("def _run_async")
+    if j < 0:
+        return PARTIAL, "no async bridge found, so the synchronous-broker path is unchecked"
+    bridge = me[j : j + 2200]
+    if "isawaitable" not in bridge:
+        return OPEN, (
+            "the async bridge calls asyncio.run unconditionally, so a SYNCHRONOUS broker raises "
+            "after the fill and the handler reports order_placed=False about a completed trade"
+        )
+
+    gate = _read("risk/pre_trade_gate.py")
+    if not gate:
+        return OPEN, "risk/pre_trade_gate.py is missing"
+    if "def _reference_price" not in gate:
+        return OPEN, (
+            "the gate has no way to price a market order, so the size checks skip it — and a "
+            "market order is the type that fills immediately"
+        )
+    ps = gate.find("def _check_position_size")
+    rc = gate.find("def _check_risk_per_trade")
+    if ps < 0 or rc < 0:
+        return PARTIAL, "one of the size checks is missing"
+    if "self._reference_price(order.symbol)" not in gate[ps : ps + 4000]:
+        return OPEN, "the position-size check still skips an unpriced market order"
+    if "self._reference_price(order.symbol)" not in gate[rc : rc + 4000]:
+        return OPEN, "the per-trade risk cap still skips an unpriced market order"
+    test = _read("tests/unit/test_risk_cannot_be_bypassed_by_another_route.py")
+    if not test:
+        return PARTIAL, "nothing pins the no-bypass rule"
+    for needed in (
+        "test_an_unpriceable_market_order_is_refused",
+        "test_a_101x_notional_market_order_is_blocked",
+        "test_each_size_check_refuses_an_unpriceable_order_ON_ITS_OWN",
+        "test_the_department_route_refuses_an_order_the_gate_blocks",
+        "test_the_department_route_fails_closed_when_the_gate_is_unavailable",
+        "test_the_department_route_reports_success_for_a_synchronous_broker",
+    ):
+        if needed not in test:
+            return PARTIAL, f"the no-bypass rule is not pinned by {needed}"
+    return _named(
+        FIXED,
+        "risk authorization cannot be bypassed by an alternate route: the department order "
+        "handler consults the SAME PreTradeGate the execution engine uses and fails closed if "
+        "the risk module cannot load; the gate prices a market order from the risk manager's "
+        "mark and REFUSES an unpriceable order instead of skipping the two size checks; and the "
+        "handler reports what the broker's book shows rather than what the call's return type "
+        "happened to be",
+    )
+
+
 def _p_f276() -> tuple[str, str]:
     """The five execution paths the scope names must be pinned where they run."""
     test = _read("tests/unit/test_the_five_execution_paths_hold.py")
@@ -12150,6 +12216,38 @@ FINDINGS: list[Finding] = [
         "register has to distinguish 'we fixed this' from 'we can now tell if it breaks'.",
         "python3 scripts/correction_register.py --id F276",
         _p_f276,
+        [S_VBC, S_TDD, S_DEAD],
+    ),
+
+    Finding(
+        "F277",
+        "Risk authorization was bypassable, and the gate waved through a 101x notional order",
+        "P0",
+        "Risk",
+        "Three defects, measured. (1) `ai.departments.markets_execution.place_order` called the "
+        "broker directly. Its docstring said the ToolBus enforces the LIVE_TRADING gate upstream, "
+        "which is true of the ToolBus and false of the handler: it is a plain function, callable "
+        "by anything in the process. Measured on a 10,000-equity paper account: "
+        "`place_order(quantity=500.0)` -> position 500.0, notional 1,012,362.24, 101x equity, no "
+        "risk check. (2) Adding the gate was not enough, because `_check_position_size` and "
+        "`_check_risk_per_trade` were both guarded by `if price > 0` — and a MARKET order has no "
+        "price. Measured: `PreTradeGate.check(GateOrder('XAUUSD','BUY',500.0))` PASSED all twelve "
+        "checks. (3) `_run_async` called `asyncio.run` unconditionally, so the synchronous paper "
+        "broker's fill raised after execution and the handler reported `order_placed: False` about "
+        "a completed trade — which makes a caller retry.",
+        "Done: the handler runs the same `PreTradeGate(get_risk_manager())` the execution engine "
+        "runs and fails CLOSED on any error. The gate prices a market order through "
+        "`_reference_price` (risk manager mark) and REFUSES when no price is known, in BOTH size "
+        "checks. The async bridge awaits only awaitable results, and the handler reports what the "
+        "broker's order book contains. Measured after: the 101x order is `risk_blocked` with no "
+        "position; a 0.001-unit order fills and reports True. 13 tests, 4 mutations caught.",
+        "The unpriceable case refuses rather than guessing a price, because a fabricated mark "
+        "produces a fabricated size limit — and a limit computed from an invented number is worse "
+        "than none, since it looks measured. Remaining gap, recorded rather than fixed: "
+        "`core/arbitrage/cross_exchange.py` has its own `place_order` path with no gate reference; "
+        "it is not wired into any live entry point today, but it is the same shape as defect (1).",
+        "python3 scripts/correction_register.py --id F277",
+        _p_f277,
         [S_VBC, S_TDD, S_DEAD],
     ),
 ]
