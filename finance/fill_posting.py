@@ -35,7 +35,6 @@ __all__ = [
 logger = logging.getLogger(__name__)
 
 
-
 #: Where unconfirmed fills are written. A fill that the venue executed but the
 #: books could not record leaves a line HERE, outside the transaction that rolled
 #: back — otherwise nothing at all survives, and `find_unresolved_fills` has
@@ -72,7 +71,6 @@ def _record_unconfirmed_fill(
     """
     import json
     import os
-    import tempfile
 
     path = unconfirmed_fill_path()
     record = {
@@ -96,7 +94,7 @@ def _record_unconfirmed_fill(
             handle.flush()
             os.fsync(handle.fileno())
         return True
-    except Exception as exc:  # noqa: BLE001 - the caller must still report unconfirmed
+    except Exception as exc:  # the caller must still report unconfirmed
         logger.error(
             "COULD NOT RECORD an unconfirmed fill for %s: %s. The venue executed this trade and "
             "no durable trace now exists; reconcile against the venue statement.",
@@ -127,8 +125,8 @@ def read_unconfirmed_fills(account_id: str | None = None) -> list[dict[str, Any]
         return []
     resolved: set[tuple[str, str]] = set()
     pending: list[dict[str, Any]] = []
-    for line in path.read_text(encoding="utf-8").splitlines():
-        line = line.strip()
+    for raw_line in path.read_text(encoding="utf-8").splitlines():
+        line = raw_line.strip()
         if not line:
             continue
         try:
@@ -156,8 +154,7 @@ def read_unconfirmed_fills(account_id: str | None = None) -> list[dict[str, Any]
     return out
 
 
-def resolve_unconfirmed_fill(*, order_ref: str, account_id: str, resolved_by: str,
-                             source: str) -> bool:
+def resolve_unconfirmed_fill(*, order_ref: str, account_id: str, resolved_by: str, source: str) -> bool:
     """Record that a previously unconfirmed fill has since been posted.
 
     Appended the same way as the original entry — same file, same fsync — so the
@@ -192,7 +189,7 @@ def resolve_unconfirmed_fill(*, order_ref: str, account_id: str, resolved_by: st
             handle.flush()
             os.fsync(handle.fileno())
         return True
-    except Exception as exc:  # noqa: BLE001 - recovery already succeeded; report the gap
+    except Exception as exc:  # recovery already succeeded; report the gap
         logger.error(
             "fill %s was posted but its unconfirmed-fill trace could NOT be resolved: %s. "
             "The report will keep listing it — which is wrong about the books but right to "
@@ -340,9 +337,7 @@ def record_fill_in_one_transaction(
             # occupies `trade_id` to force an insert failure then looked like a
             # replay, and a fill that genuinely could not be recorded reported
             # `already_posted` — a false claim that the books had it.
-            existing_open = (
-                session.query(Trade).filter(Trade.client_order_id == str(order_ref)).first()
-            )
+            existing_open = session.query(Trade).filter(Trade.client_order_id == str(order_ref)).first()
             if existing_open is not None:
                 session.rollback()
                 return ACCOUNTING_ALREADY_POSTED, None
@@ -375,10 +370,7 @@ def record_fill_in_one_transaction(
             # one.
             fill = (
                 session.query(Trade)
-                .filter(
-                    (Trade.client_order_id == str(order_ref))
-                    | (Trade.trade_id == str(order_ref))
-                )
+                .filter((Trade.client_order_id == str(order_ref)) | (Trade.trade_id == str(order_ref)))
                 .first()
             )
             if fill is None:
