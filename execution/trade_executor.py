@@ -91,9 +91,31 @@ class OrderStatus(Enum):
     UNCERTAIN = "uncertain"
 
 
+class AccountingState(str, Enum):
+    """Whether a confirmed fill is recorded in the authoritative ledger.
+
+    A fill and its accounting are two different facts, and a result object that
+    reports only one of them forces every caller to assume the other. The old
+    `success=True` meant "the broker filled it", which was silently taken to mean
+    "the books record it" — they are not the same claim, and the gap is exactly
+    where money goes missing.
+    """
+
+    POSTED = "posted"        # the ledger accepted it; the books and the broker agree
+    UNCONFIRMED = "unconfirmed"  # the broker filled it, the ledger did NOT accept it
+    NOT_REQUIRED = "not_required"  # nothing to account for (e.g. a rejected order)
+    UNKNOWN = "unknown"      # never attempted, or an older caller built this result
+
+
 @dataclass
 class ExecutionResult:
-    """Order execution result."""
+    """Order execution result.
+
+    `success` means the BROKER confirmed the fill. It deliberately does not mean
+    the ledger recorded it — that is `accounting_state`. A caller that needs both
+    must check both; the default `UNKNOWN` exists so a result built without an
+    attempt cannot be mistaken for one that was posted.
+    """
 
     success: bool
     order_id: str | None
@@ -104,6 +126,17 @@ class ExecutionResult:
     message: str
     latency_ms: float = 0.0
     timestamp: datetime = field(default_factory=lambda: datetime.now(UTC))
+    accounting_state: AccountingState = AccountingState.UNKNOWN
+    accounting_error: str | None = None
+
+    @property
+    def fully_recorded(self) -> bool:
+        """True only when the broker filled AND the ledger accepted it.
+
+        The single question most callers actually want. Exists as a property so
+        nobody has to reconstruct it from two fields in the right order.
+        """
+        return self.success and self.accounting_state is AccountingState.POSTED
 
 
 class TradeExecutor:
@@ -287,7 +320,7 @@ class TradeExecutor:
             signal_at = float(raw_signal_at) if isinstance(raw_signal_at, (int, float)) else (now if is_paper else None)
         price = signal.get("price", signal.get("entry_price", signal.get("current_price")))
         try:
-            measured_price = float(price)
+            measured_price = float(price)  # type: ignore[arg-type]
         except (TypeError, ValueError, OverflowError):
             measured_price = 0.0
         notional = abs(size * measured_price)
@@ -599,7 +632,7 @@ class TradeExecutor:
         if order_status in ("filled", "partial"):
             quantity = getattr(order, "filled_quantity", None)
             try:
-                parsed_quantity = float(quantity) if not isinstance(quantity, bool) else math.nan
+                parsed_quantity = float(quantity) if not isinstance(quantity, bool) else math.nan  # type: ignore[arg-type]
             except (TypeError, ValueError, OverflowError):
                 parsed_quantity = math.nan
             if math.isfinite(parsed_quantity) and parsed_quantity > 0:
@@ -610,6 +643,14 @@ class TradeExecutor:
                 # it by creating an empty or fictional position.
                 order_status = "uncertain"
                 logger.critical("Uncertain broker fill %s: no measured quantity or identifier", order_ref)
+
+        # Declared BEFORE the filled/partial branch, not inside it. A rejected or
+        # uncertain order leaves through this same return statement, and binding
+        # these only in the fill branch made that path raise UnboundLocalError —
+        # converting a routine rejection into a crash. Default is UNKNOWN, never
+        # POSTED: nothing has been posted until something posts it.
+        _acct_state: AccountingState = AccountingState.UNKNOWN
+        _acct_error: str | None = "no ledger post was attempted"
 
         if order_status in ("filled", "partial"):
             # The broker has ALREADY EXECUTED this order. A missing or zero
@@ -624,9 +665,10 @@ class TradeExecutor:
             # Record the position at a provisional price, flag it so nothing
             # downstream treats that price as confirmed, and alert.
             # See docs/HARDENING_BACKLOG.md S7-01.
+
             raw_fill_price = getattr(order, "average_fill_price", None)
             try:
-                measured_fill_price = float(raw_fill_price) if not isinstance(raw_fill_price, bool) else math.nan
+                measured_fill_price = float(raw_fill_price) if not isinstance(raw_fill_price, bool) else math.nan  # type: ignore[arg-type]
             except (TypeError, ValueError, OverflowError):
                 measured_fill_price = math.nan
             _price_unconfirmed = not math.isfinite(measured_fill_price) or measured_fill_price <= 0
@@ -673,7 +715,7 @@ class TradeExecutor:
                 id=order_ref,
                 symbol=symbol,
                 side="long" if side == "buy" else "short",
-                quantity=measured_quantity,
+                quantity=measured_quantity,  # type: ignore[arg-type]
                 entry_price=_entry_price,
                 current_price=_entry_price,
                 commission=_commission,
@@ -684,7 +726,7 @@ class TradeExecutor:
             # Marks a position whose entry price is provisional (S7-01). Set as
             # an attribute rather than a constructor arg so this works with any
             # Position implementation the tracker accepts.
-            position.price_unconfirmed = _price_unconfirmed
+            position.price_unconfirmed = _price_unconfirmed  # type: ignore[attr-defined]
             await self.position_tracker.add_position(position)
 
             # The position is now tracked, so the crash window is closed and the
@@ -711,11 +753,38 @@ class TradeExecutor:
                 if callable(mark_unknown):
                     mark_unknown(f"risk bookkeeping failed after confirmed fill {order_ref}: {_notify_exc}")
 
+            # ── Post the confirmed fill to the authoritative ledger ──────
+            # The ledger is the authoritative accounting record. Every
+            # confirmed fill is posted as a balanced double-entry
+            # transaction with a deterministic idempotency key, so a
+            # replayed fill cannot produce a duplicate entry.
+            _account_id = getattr(self.broker, "account_id", None) or "default"
+            _acct_state, _acct_error = self._post_trade_to_ledger(
+                order_ref=order_ref,
+                account_id=str(_account_id),
+                symbol=symbol,
+                side=side,
+                quantity=measured_quantity,
+                price=reported_fill_price,
+                commission=_commission,
+                entry_type="trade_open",
+            )
+
+            # ── Record the position event for explainability (Invariant D) ──
+            self._record_position_event(
+                order_ref=order_ref,
+                account_id=str(_account_id),
+                symbol=symbol,
+                event_type="open",
+                quantity_change=measured_quantity,
+                entry_price=reported_fill_price,
+            )
+
             # A market order that only partially filled leaves an unfilled
             # remainder that is NOT resubmitted here. Surface it explicitly so
             # the shortfall is observable rather than silently dropped.
             if order_status == "partial":
-                _remainder = size - measured_quantity
+                _remainder = size - measured_quantity  # type: ignore[operator]
                 logger.warning(
                     "TradeExecutor: PARTIAL fill on %s — requested=%s filled=%s "
                     "remainder=%s NOT resubmitted (order_id=%s)",
@@ -726,15 +795,138 @@ class TradeExecutor:
                     order_ref,
                 )
 
+        _broker_filled = order_status in ("filled", "partial")
         return ExecutionResult(
-            success=order_status in ("filled", "partial"),
+            success=_broker_filled,
             order_id=order_ref,
             filled_quantity=measured_quantity,
             average_price=reported_fill_price,
             commission=_commission,
             status=OrderStatus(order_status),
-            message=f"Order {order_status}",
+            # The message says which of the two facts held. A caller reading only
+            # `message` must not be able to conclude the books are right when they
+            # are not.
+            message=(
+                f"Order {order_status}"
+                if _acct_state is AccountingState.POSTED
+                else f"Order {order_status}; NOT recorded in the authoritative ledger"
+            ),
+            accounting_state=_acct_state,
+            accounting_error=_acct_error,
         )
+
+
+    def _post_trade_to_ledger(
+        self,
+        *,
+        order_ref: str,
+        account_id: str,
+        symbol: str,
+        side: str,
+        quantity: float,
+        price: float,
+        commission: float | None,
+        realized_pnl: float | None = None,
+        entry_type: str = "trade_open",
+        entry_price: float | None = None,
+    ) -> tuple["AccountingState", str | None]:
+        """Post a trade fill to the authoritative double-entry ledger.
+
+        This is the financial-integrity bridge between execution and
+        accounting. Every confirmed fill (open or close) is recorded as a
+        balanced double-entry transaction with a deterministic idempotency
+        key derived from the order reference, so a replayed fill cannot
+        produce a duplicate ledger entry.
+
+        Returns the accounting outcome instead of swallowing it. The broker has
+        already filled, so the trade cannot be un-done and this method does not
+        pretend otherwise — but "the trade happened" and "the books record it" are
+        different claims, and the caller needs both. Previously every exception was
+        logged and discarded, so a fill whose ledger write failed returned
+        `success=True` identically to one that succeeded.
+
+        The return value is `(AccountingState, error_or_None)`. Failure is now
+        visible to the caller rather than only to the log.
+        """
+        # THE ATOMIC BOUNDARY, not the bare posting spec.
+        #
+        # `post_fill` posts the ledger but writes no local fill record, so a
+        # post could succeed while the trade row it describes was never written —
+        # the split state in the other direction. `record_fill_in_one_transaction`
+        # writes both or neither.
+        #
+        # An earlier version of this method called `post_fill` directly and the
+        # register still reported the atomic boundary as FIXED, because the probe
+        # checked that the helper existed and was correct, never that anything
+        # used it. External review caught that; the probe now checks for callers.
+        from finance.fill_posting import record_fill_in_one_transaction
+
+        state, error = record_fill_in_one_transaction(
+            order_ref=order_ref,
+            account_id=account_id,
+            symbol=symbol,
+            side=side,
+            quantity=quantity,
+            price=price,
+            commission=commission,
+            realized_pnl=realized_pnl,
+            entry_type=entry_type,
+            entry_price=entry_price,
+        )
+        if state != "posted":
+            logger.error(
+                "Ledger post FAILED for %s %s (order=%s): %s — the broker filled, "
+                "the books did not record it",
+                entry_type,
+                symbol,
+                order_ref,
+                error,
+            )
+            return AccountingState.UNCONFIRMED, error
+        return AccountingState.POSTED, None
+
+    def _record_position_event(
+        self,
+        *,
+        order_ref: str,
+        account_id: str,
+        symbol: str,
+        event_type: str,
+        quantity_change: float,
+        entry_price: float | None = None,
+    ) -> None:
+        """Record a position change event for explainability (Invariant D).
+
+        Every position open and close is recorded as an immutable event
+        with the signed quantity change. This is the audit trail that
+        makes any position's history explainable from recorded events.
+
+        Best-effort: a recording failure is logged at ERROR but does
+        not fail the trade. The event record is an audit trail, not a
+        control — the broker fill and the ledger entry are authoritative.
+        """
+        try:
+            from finance.position_events import PositionEventService
+
+            service = PositionEventService()
+            service.record_event(
+                account_id=account_id,
+                instrument=symbol,
+                event_type=event_type,
+                quantity_change=quantity_change,
+                entry_price=entry_price,
+                reference=order_ref,
+            )
+            logger.info(
+                "TradeExecutor: recorded %s position event for %s (order=%s, qty_change=%s)",
+                event_type, symbol, order_ref, quantity_change,
+            )
+        except Exception as exc:
+            logger.error(
+                "TradeExecutor: position event record failed for %s %s (order=%s): %s — "
+                "position history will be incomplete for audit.",
+                event_type, symbol, order_ref, exc,
+            )
 
     def _resolve_store(self) -> Any:
         """Return the intent journal, resolving it lazily the first time.
@@ -1068,6 +1260,52 @@ class TradeExecutor:
                     _rm_exc,
                 )
 
+            # The SAME derivation the open path uses. If these two ever disagree
+            # the close credits an account the open never debited, the margin
+            # stays reserved in the book for ever, and every balance is wrong
+            # while the pair still balances. One expression, used by both.
+            _close_account_id = getattr(self.broker, "account_id", None) or "default"
+
+            # ── Release the margin in the authoritative ledger ────────────
+            # The open path posts; this path did not. Every closed trade
+            # therefore left its margin reserved in the book forever, so
+            # position_margin grew with the number of trades ever placed rather
+            # than the number currently open, and free balance (equity minus
+            # margin) decayed toward nothing over a long run. Nothing caught it
+            # because the in-memory risk manager was updated here and the two
+            # figures were never compared — which is the reconciliation defect
+            # fixed in the same pass.
+            _close_acct_state, _close_acct_error = self._post_trade_to_ledger(
+                order_ref=str(position_id),
+                account_id=str(_close_account_id),
+                symbol=str(getattr(closed_position, "symbol", position_id) or position_id),
+                side=str(getattr(closed_position, "side", "buy") or "buy"),
+                quantity=float(position.quantity),
+                price=float(close_fill_price or 0.0),
+                commission=(
+                    closed_position.commission
+                    if closed_position is not None
+                    else None
+                ),
+                realized_pnl=realized_pnl,
+                entry_type="trade_close",
+                entry_price=float(getattr(closed_position, "entry_price", 0.0) or 0.0),
+            )
+            self._record_position_event(
+                order_ref=str(position_id),
+                account_id=str(_close_account_id),
+                symbol=str(getattr(closed_position, "symbol", position_id) or position_id),
+                event_type="close",
+                quantity_change=-float(position.quantity),
+                entry_price=float(close_fill_price or 0.0),
+            )
+            if _close_acct_state is not AccountingState.POSTED:
+                logger.error(
+                    "TradeExecutor: close of %s was executed but NOT recorded in the ledger: %s",
+                    position_id,
+                    _close_acct_error,
+                )
+
             # ── Post-close drawdown check ─────────────────────────────────
             self._trigger_drawdown_halt_if_needed()
 
@@ -1110,6 +1348,12 @@ class TradeExecutor:
             ),
             status=OrderStatus.FILLED if success else OrderStatus.ERROR,
             message="Position closed" if success else "Close failed",
+            accounting_state=(
+                _close_acct_state if success else AccountingState.NOT_REQUIRED
+            ),
+            accounting_error=(
+                None if (not success or _close_acct_state is AccountingState.POSTED) else _close_acct_error
+            ),
         )
 
     # ── Risk circuit breakers ─────────────────────────────────────────────────

@@ -280,6 +280,12 @@ PROSE_AWARENESS = {
     "corporate_finance",
     "legal",
     "client_operations",
+    # Redteam's other two declared triggers: adversary intelligence and
+    # remediation tracking have no telemetry anywhere in this repository, so
+    # there is nothing honest to watch. Its two observables — the kill switch
+    # and failing health checks — do have watchers (2026-11-14), which is why
+    # only those two remain in its `awareness` tuple.
+    "redteam",
 }
 
 
@@ -357,10 +363,11 @@ def test_a_startup_factory_exists_and_is_registered():
 # nobody looks at" would otherwise appear.
 
 
-def test_a_queued_observation_lands_in_the_real_proposal_queue():
+def test_a_queued_observation_lands_in_the_real_proposal_queue(safe_platform_store):
     import api.safe_agent_platform as sp
+    from api.state_store import safe_platform_state
 
-    before = len(sp._PROPOSALS)
+    before = len(safe_platform_state.get_proposals())
     sp.queue_observation_proposal(
         {
             "id": "observation-test-1",
@@ -370,11 +377,9 @@ def test_a_queued_observation_lands_in_the_real_proposal_queue():
             "created_by": "awareness:risk_compliance",
         }
     )
-    try:
-        assert len(sp._PROPOSALS) == before + 1
-        assert sp._PROPOSALS[-1]["status"] == "pending"
-    finally:
-        sp._PROPOSALS[:] = sp._PROPOSALS[:before]
+    queue = safe_platform_state.get_proposals()
+    assert len(queue) == before + 1
+    assert queue[-1]["status"] == "pending"
 
 
 def test_an_observation_proposal_never_asks_for_two_approvers():

@@ -40,7 +40,7 @@ export const NAV_DESCRIPTIONS: Record<string, string> = {
   '/marketplace': 'Strategies and indicators published by other traders.',
   '/affiliate': 'Your referrals, conversions and commission.',
   '/teams': 'Shared books and desks you belong to.',
-  '/chat': 'Talk to other traders in real time.',
+  '/chat': 'Unified chat: AI assistant, community, and admin — all in one place.',
   '/copy-trading': 'Mirror another trader, with your own sizing and limits.',
 
   '/profile': 'Your public trader profile and what others can see.',
@@ -69,6 +69,7 @@ export const NAV_DESCRIPTIONS: Record<string, string> = {
   '/whitelabel': 'Tenant branding and per-tenant configuration.',
   '/master-control': 'Superadmin control plane.',
   '/reliability': 'SLOs, error budgets and incident history.',
+  '/red-team': 'Adversarial probes against the model chain and the risk gates, and what each one found.',
   '/system-status': 'Live component status, as customers see it.',
   '/trading-terminal': 'Chart, ticket, order book and the working position in one workspace. Mode, feed age and risk headroom are shown first.',
   '/dashboard': 'Where the session starts: balance, open risk, and what moved while you were away.',

@@ -158,11 +158,22 @@ class Row:
     production_files: int
     any_files: int
     module_reached: bool = False
+    called_in_own_module: bool = False
 
     @property
     def uncalled(self) -> bool:
-        """No file outside tests names this symbol, other than its own definition."""
-        return self.production_files <= 1
+        """No file outside tests names this symbol, other than its own definition.
+
+        A symbol that is called *within its own definition file* is still live:
+        the screen counts FILES, not call sites, so a same-file call leaves
+        ``production_files`` at 1 and the row would otherwise be flagged. The
+        call patterns the text search cannot see — a same-module call, a
+        FastAPI route handler dispatched by its decorator, a class used as a
+        return annotation or constructor in its own module, a TS function called
+        within its own module — are recognised by ``called_in_own_module`` so
+        they do not produce false positives.
+        """
+        return self.production_files <= 1 and not self.called_in_own_module
 
     @property
     def priority(self) -> str:
@@ -218,16 +229,54 @@ def _js_names_in_code(text: str, symbol: str) -> bool:
 @lru_cache(maxsize=8192)
 def _names_symbol_in_code(path: str, symbol: str) -> bool:
     """One file's occurrences, read as code rather than as text."""
+    return _symbol_use_count_in_file(path, symbol) >= 1
+
+
+@lru_cache(maxsize=8192)
+def _symbol_use_count_in_file(path: str, symbol: str) -> int:
+    """How many times `symbol` appears as a code identifier in one file.
+
+    Same token discipline as `_names_symbol_in_code`, but counted rather than
+    boolean, so the screen can tell a symbol that is defined-and-called-within-
+    its-own-module (two or more NAME tokens / outside-comment matches) from one
+    that is defined and never referenced (a single token — the definition). The
+    cross-file text search cannot see a same-module call path, because the
+    caller and the callee are the same file; counting the tokens in the
+    definition file is what makes that path visible.
+    """
     file = Path(path)
     try:
         text = file.read_text(encoding="utf-8", errors="replace")
     except OSError:
-        return False
+        return 0
     if file.suffix == ".py":
-        return _python_names_in_code(text, symbol)
+        return _count_python_name_occurrences(text, symbol)
     if file.suffix in {".ts", ".tsx", ".js", ".jsx"}:
-        return _js_names_in_code(text, symbol)
-    return symbol in text
+        return _count_js_name_occurrences(text, symbol)
+    return text.count(symbol)
+
+
+def _count_python_name_occurrences(text: str, symbol: str) -> int:
+    """Count NAME-token occurrences of `symbol` in Python source."""
+    import io
+    import tokenize
+
+    try:
+        return sum(
+            1
+            for token in tokenize.generate_tokens(io.StringIO(text).readline)
+            if token.type == tokenize.NAME and token.string == symbol
+        )
+    except (tokenize.TokenError, IndentationError, SyntaxError):
+        # Unparseable: fall back to the text count rather than silently
+        # dropping a file that might really name it.
+        return text.count(symbol)
+
+
+def _count_js_name_occurrences(text: str, symbol: str) -> int:
+    """Count outside-comment occurrences of `symbol` in TS/TSX/JS source."""
+    stripped = _JS_COMMENTS.sub(lambda m: m.group(1) or "", text)
+    return len(re.findall(rf"(?<![\w$]){re.escape(symbol)}(?![\w$])", stripped))
 
 
 def _files_naming(symbol: str, *, exclude_tests: bool, repo: Path) -> list[str]:
@@ -416,6 +465,82 @@ def assert_sweep_works(repo: Path | None = None) -> int:
     return len(found)
 
 
+#: Decorator prefixes that hand a function to a router / ASGI app, which then
+#: calls it by the decorated route. A handler wired this way has exactly one
+#: NAME-token occurrence — the `def` — because the router invokes it by the
+#: path in the decorator, never by the function name. This pattern is the live
+#: call path for route handlers and is invisible to a text search.
+_ROUTE_DECORATOR = re.compile(
+    r"@\w+(?:\.\w+)*\.(?:get|post|put|patch|delete|head|options|route)\s*\("
+)
+
+
+def _is_decorated_route_handler(file: str, symbol: str) -> bool:
+    """Is `symbol` defined as a function decorated by a router/app route decorator?
+
+    The router framework calls the handler on a matching request; the call is
+    real even though the function name appears only once as a NAME token (the
+    `def` line). Scans the lines immediately preceding the definition for a
+    `@...router.<method>(...)` / `@...app.<method>(...)` decorator.
+    """
+    try:
+        lines = Path(file).read_text(encoding="utf-8", errors="replace").splitlines()
+    except OSError:
+        return False
+    for i, line in enumerate(lines):
+        # Match the `def`/`async def` line naming the symbol.
+        if not re.search(rf"^\s*(?:async\s+)?def\s+{re.escape(symbol)}\b", line):
+            continue
+        # Walk backward over blank lines and decorator lines.
+        j = i - 1
+        while j >= 0:
+            candidate = lines[j].strip()
+            if not candidate:
+                j -= 1
+                continue
+            if candidate.startswith("@"):
+                if _ROUTE_DECORATOR.search(candidate):
+                    return True
+                j -= 1
+                continue
+            break
+        break
+    return False
+
+
+def _symbol_used_in_own_module(evidence: str, symbol: str, *, repo: Path) -> bool:
+    """Is `symbol` referenced as code (not just defined) inside its own file?
+
+    The screen counts FILES, so a symbol that is defined and called *within the
+    same file* shows `production_files == 1` and is flagged — even though the
+    call is real. The patterns the cross-file text search cannot see are exactly
+    the live ones this repository relies on:
+
+    * a route handler handed to a router by its `@router.post(...)` decorator,
+      which calls the handler by name on a matching request;
+    * a helper called from another function in the same module;
+    * a class constructed at return points inside the function that defines it,
+      or served by a factory in the same module;
+    * a class used as a return-type annotation or constructor argument in its
+      own module.
+
+    Reading the definition file as code (NAME tokens / outside comments) and
+    counting occurrences catches most of these: a definition is one token, and
+    any second token is a real reference to the symbol as code. A route handler
+    wired by a decorator is the exception — its only NAME token is the `def`,
+    because the router invokes it by the decorated path — and that case is
+    caught separately by `_is_decorated_route_handler`.
+    """
+    located = _module_locator(evidence)
+    if located is None:
+        return False
+    kind, module = located
+    file = module.replace(".", "/") + ".py" if kind == "python" else module
+    if _symbol_use_count_in_file(file, symbol) >= 2:
+        return True
+    return file.endswith(".py") and _is_decorated_route_handler(file, symbol)
+
+
 def sweep(repo: Path | None = None) -> list[Row]:
     """Every live or staged capability whose evidence names a symbol, with caller counts."""
     base = repo or REPO
@@ -444,6 +569,7 @@ def sweep(repo: Path | None = None) -> list[Row]:
                 production_files=len(_files_naming(symbol, exclude_tests=True, repo=base)),
                 any_files=len(_files_naming(symbol, exclude_tests=False, repo=base)),
                 module_reached=_module_is_reached(cap.evidence, repo=base),
+                called_in_own_module=_symbol_used_in_own_module(cap.evidence, symbol, repo=base),
             )
         )
     return rows

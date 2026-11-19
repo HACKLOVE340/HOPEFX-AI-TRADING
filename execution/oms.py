@@ -26,12 +26,20 @@ logger = logging.getLogger(__name__)
 
 class OrderStatus(Enum):
     CREATED = auto()
+    VALIDATING = auto()
+    RISK_APPROVED = auto()
+    READY = auto()
     PENDING_NEW = auto()
     NEW = auto()
+    SUBMITTING = auto()
+    SUBMITTED = auto()
+    SUBMISSION_UNKNOWN = auto()
     PARTIALLY_FILLED = auto()
     FILLED = auto()
     PENDING_CANCEL = auto()
+    CANCEL_PENDING = auto()
     CANCELLED = auto()
+    RECONCILIATION_REQUIRED = auto()
     REJECTED = auto()
     EXPIRED = auto()
 
@@ -113,20 +121,78 @@ class OrderLifecycleManager:
     """
 
     VALID_TRANSITIONS = {
-        OrderStatus.CREATED: {OrderStatus.PENDING_NEW, OrderStatus.CANCELLED},
+        OrderStatus.CREATED: {
+            OrderStatus.VALIDATING,
+            OrderStatus.RISK_APPROVED,
+            OrderStatus.READY,
+            OrderStatus.PENDING_NEW,
+            OrderStatus.CANCELLED,
+            OrderStatus.REJECTED,
+        },
+        OrderStatus.VALIDATING: {
+            OrderStatus.RISK_APPROVED,
+            OrderStatus.REJECTED,
+        },
+        OrderStatus.RISK_APPROVED: {
+            OrderStatus.READY,
+            OrderStatus.REJECTED,
+        },
+        OrderStatus.READY: {
+            OrderStatus.SUBMITTING,
+            OrderStatus.PENDING_NEW,
+            OrderStatus.CANCELLED,
+        },
         OrderStatus.PENDING_NEW: {
             OrderStatus.NEW,
+            OrderStatus.SUBMITTED,
+            OrderStatus.SUBMISSION_UNKNOWN,
             OrderStatus.REJECTED,
             OrderStatus.CANCELLED,
+        },
+        OrderStatus.SUBMITTING: {
+            OrderStatus.SUBMITTED,
+            OrderStatus.SUBMISSION_UNKNOWN,
+            OrderStatus.PENDING_NEW,
+            OrderStatus.CANCELLED,
+        },
+        OrderStatus.SUBMITTED: {
+            OrderStatus.NEW,
+            OrderStatus.PARTIALLY_FILLED,
+            OrderStatus.FILLED,
+            OrderStatus.PENDING_CANCEL,
+            OrderStatus.CANCEL_PENDING,
+            OrderStatus.RECONCILIATION_REQUIRED,
+            OrderStatus.EXPIRED,
+        },
+        OrderStatus.SUBMISSION_UNKNOWN: {
+            OrderStatus.SUBMITTED,
+            OrderStatus.RECONCILIATION_REQUIRED,
+            OrderStatus.CANCELLED,
+        },
+        OrderStatus.RECONCILIATION_REQUIRED: {
+            OrderStatus.SUBMITTED,
+            OrderStatus.NEW,
+            OrderStatus.PARTIALLY_FILLED,
+            OrderStatus.FILLED,
+            OrderStatus.CANCELLED,
+            OrderStatus.REJECTED,
         },
         OrderStatus.NEW: {
             OrderStatus.PARTIALLY_FILLED,
             OrderStatus.FILLED,
             OrderStatus.PENDING_CANCEL,
+            OrderStatus.CANCEL_PENDING,
+            OrderStatus.RECONCILIATION_REQUIRED,
             OrderStatus.EXPIRED,
         },
-        OrderStatus.PARTIALLY_FILLED: {OrderStatus.FILLED, OrderStatus.PENDING_CANCEL},
-        OrderStatus.PENDING_CANCEL: {OrderStatus.CANCELLED, OrderStatus.FILLED},
+        OrderStatus.PARTIALLY_FILLED: {
+            OrderStatus.FILLED,
+            OrderStatus.PENDING_CANCEL,
+            OrderStatus.CANCEL_PENDING,
+            OrderStatus.RECONCILIATION_REQUIRED,
+        },
+        OrderStatus.PENDING_CANCEL: {OrderStatus.CANCELLED, OrderStatus.FILLED, OrderStatus.CANCEL_PENDING},
+        OrderStatus.CANCEL_PENDING: {OrderStatus.CANCELLED, OrderStatus.PARTIALLY_FILLED, OrderStatus.FILLED},
         OrderStatus.CANCELLED: set(),
         OrderStatus.FILLED: set(),
         OrderStatus.REJECTED: set(),

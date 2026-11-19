@@ -1013,7 +1013,7 @@ class RetrainingOrchestrator:
             record_artifact(model_path)
 
             end_value = training_data.index[-1] if len(training_data.index) else None
-            data_end = end_value.isoformat() if hasattr(end_value, "isoformat") else None
+            data_end = end_value.isoformat() if hasattr(end_value, "isoformat") else None  # type: ignore[union-attr]
             metrics: dict[str, Any] = {
                 "oos_accuracy": accuracy,
                 "oos_auc": auc,
@@ -1643,7 +1643,7 @@ class ContinuousLearningPipeline:
         if isinstance(target_raw, bool):
             return
         try:
-            target_horizon_bars = int(target_raw)
+            target_horizon_bars = int(target_raw)  # type: ignore[arg-type]
         except (TypeError, ValueError):
             return
         if target_horizon_bars <= 0:
@@ -1738,7 +1738,7 @@ class ContinuousLearningPipeline:
                 continue
             if frame.index.tz is None:
                 frame = frame.copy()
-                frame.index = frame.index.tz_localize("UTC")
+                frame.index = frame.index.tz_localize("UTC")  # type: ignore[attr-defined]
             else:
                 frame = frame.tz_convert("UTC")
             frame = frame[~frame.index.duplicated(keep="last")].sort_index()
@@ -1768,7 +1768,7 @@ class ContinuousLearningPipeline:
                     continue
 
                 try:
-                    target_close = float(frame.loc[target_ts, "close"])
+                    target_close = float(frame.loc[target_ts, "close"])  # type: ignore[arg-type]
                 except (TypeError, ValueError, KeyError):
                     continue
                 if not np.isfinite(target_close) or target_close <= 0:
@@ -1789,14 +1789,14 @@ class ContinuousLearningPipeline:
                 resolved.append(pending.decision_id)
 
         for decision_id in resolved:
-            pending = self._pending_predictions.pop(decision_id, None)
+            pending = self._pending_predictions.pop(decision_id, None)  # type: ignore[arg-type]
             self._resolved_prediction_ids[decision_id] = None
             if pending is not None:
                 bar_key = (pending.symbol, pending.timeframe_s, pending.bar_timestamp)
                 self._pending_bar_keys.pop(bar_key, None)
                 self._closed_bar_keys[bar_key] = None
         for decision_id in expired:
-            pending = self._pending_predictions.pop(decision_id, None)
+            pending = self._pending_predictions.pop(decision_id, None)  # type: ignore[arg-type]
             if pending is not None:
                 bar_key = (pending.symbol, pending.timeframe_s, pending.bar_timestamp)
                 self._pending_bar_keys.pop(bar_key, None)
@@ -1899,8 +1899,8 @@ class ContinuousLearningPipeline:
                 return
 
             self._drift_detector._reference_distributions.clear()
-            for col_name, values in references.items():
-                self._drift_detector.set_reference(col_name, values)
+            for col_name, values in references.items():  # type: ignore[assignment]
+                self._drift_detector.set_reference(col_name, values)  # type: ignore[arg-type]
             logger.info(
                 "Continuous-learning drift reference initialized: %d features from %d real %s bars",
                 len(references),

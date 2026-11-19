@@ -47,31 +47,32 @@ OTHER = "operator-2"
 
 
 @pytest.fixture(autouse=True)
-def _clean_state() -> Any:
-    """The module keeps its queue, proposals and model routes in module-level
-    lists. `_ROUTES` was missing here, so a route recorded by one test was still
-    there in the next one — two roles in a list whose assertion was about one."""
-    sp._TASKS.clear()
-    sp._PROPOSALS.clear()
-    sp._APPROVALS.clear()
-    sp._ROUTES.clear()
+def _clean_state(safe_platform_store) -> Any:
+    """Give every test an empty safe-platform store.
+
+    The queue, proposals, approvals and routes all live in
+    `api.state_store.SafePlatformState` now, so isolation means a fresh store
+    rather than clearing module-level lists that no longer exist.
+    """
     yield
-    sp._TASKS.clear()
-    sp._PROPOSALS.clear()
-    sp._APPROVALS.clear()
-    sp._ROUTES.clear()
 
 
-@pytest.fixture(autouse=True)
-def _working_config_store(monkeypatch: pytest.MonkeyPatch) -> dict[str, Any]:
-    """`_save_state` raises 503 when the store refuses a write, and this
-    environment has no database. The DB-failure path has its own suite
-    (`test_safe_platform_evidence_and_persistence.py`)."""
-    written: dict[str, Any] = {}
-    monkeypatch.setattr(
-        sp.config_store, "set", lambda key, value, changed_by="system": written.setdefault(key, value) or True
+def _mutate_proposal(proposal_id: str, **changes: Any) -> None:
+    """Change a queued proposal through the store the endpoint reads.
+
+    Production keeps proposals in `SafePlatformState`, so a test that edits a
+    local list edits something the endpoint never sees. This goes through the
+    real accessor.
+    """
+    from api.state_store import safe_platform_state
+
+    proposals = safe_platform_state.get_proposals()
+    for proposal in proposals:
+        if proposal["id"] == proposal_id:
+            proposal.update(changes)
+    safe_platform_state.mutate(
+        {safe_platform_state.KEY_PROPOSALS: proposals}, "pytest"
     )
-    return written
 
 
 def _user(sub: str, role: str = "admin") -> Any:
@@ -385,9 +386,9 @@ async def test_canary_validation_requires_a_checkpoint(client: httpx.AsyncClient
 @pytest.mark.asyncio
 async def test_an_expired_window_is_refused_rather_than_approved(client: httpx.AsyncClient) -> None:
     proposal_id = await _proposal(client)
-    for proposal in sp._PROPOSALS:
-        if proposal["id"] == proposal_id:
-            proposal["expires_at"] = (datetime.now(UTC) - timedelta(minutes=1)).isoformat()
+    _mutate_proposal(
+        proposal_id, expires_at=(datetime.now(UTC) - timedelta(minutes=1)).isoformat()
+    )
     response = await client.post(
         "/api/safe-platform/approvals",
         json={"proposal_id": proposal_id, "decision": "approve", "reason": "Too late."},
@@ -499,8 +500,10 @@ def _observation(proposal_id: str = "observation-system_ops-resource_pressure-1"
 
 
 @pytest.fixture
-def queued_observation() -> str:
-    sp._PROPOSALS.append(_observation())
+def queued_observation(safe_platform_store) -> str:
+    from api.state_store import safe_platform_state
+
+    safe_platform_state.add_proposal(_observation(), "pytest")
     return "observation-system_ops-resource_pressure-1"
 
 
@@ -599,9 +602,13 @@ async def test_a_change_with_no_window_cannot_be_validated_or_executed(client: h
     proposal_id = await _proposal(
         client, rollback_plan="Restore the previous watchdog configuration and replay the last hour of feeds."
     )
-    for proposal in sp._PROPOSALS:
+    from api.state_store import safe_platform_state
+
+    proposals = safe_platform_state.get_proposals()
+    for proposal in proposals:
         if proposal["id"] == proposal_id:
             proposal.pop("expires_at", None)
+    safe_platform_state.mutate({safe_platform_state.KEY_PROPOSALS: proposals}, "pytest")
 
     validated = await client.post(
         "/api/safe-platform/proposals/validate", json={"proposal_id": proposal_id, "environment": "sandbox"}
@@ -611,10 +618,11 @@ async def test_a_change_with_no_window_cannot_be_validated_or_executed(client: h
         "Proposal has no approval window recorded, so it cannot be validated or executed."
     )
 
-    for proposal in sp._PROPOSALS:
-        if proposal["id"] == proposal_id:
-            proposal["status"] = "approved_pending_execution"
-            proposal["checkpoints"] = [{"id": "checkpoint-1"}]
+    _mutate_proposal(
+        proposal_id,
+        status="approved_pending_execution",
+        checkpoints=[{"id": "checkpoint-1"}],
+    )
     client.app.dependency_overrides[sp._superadmin_2fa] = lambda: _user(OPERATOR, "superadmin")  # type: ignore[attr-defined]
     executed = await client.post(
         "/api/safe-platform/proposals/execute",

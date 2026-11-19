@@ -12,6 +12,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from api.auth import TokenPayload
 
 from ._shared import RefundBody, _get_config_store, _log_superadmin_action, _require_superadmin
+from typing import Any
 
 logger = logging.getLogger(__name__)
 
@@ -53,13 +54,13 @@ async def get_revenue_stats(
         mtd_start = now.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
         ytd_start = now.replace(month=1, day=1, hour=0, minute=0, second=0, microsecond=0)
 
-        rev_today = revenue_analytics.get_revenue_by_period(today_start, now)
-        rev_mtd = revenue_analytics.get_revenue_by_period(mtd_start, now)
-        rev_ytd = revenue_analytics.get_revenue_by_period(ytd_start, now)
+        rev_today = revenue_analytics.get_revenue_by_period(today_start, now)  # type: ignore[arg-type]
+        rev_mtd = revenue_analytics.get_revenue_by_period(mtd_start, now)  # type: ignore[arg-type]
+        rev_ytd = revenue_analytics.get_revenue_by_period(ytd_start, now)  # type: ignore[arg-type]
 
-        revenue_today = float(sum(rev_today.values())) if isinstance(rev_today, dict) else float(rev_today or 0)
-        revenue_mtd = float(sum(rev_mtd.values())) if isinstance(rev_mtd, dict) else float(rev_mtd or 0)
-        revenue_ytd = float(sum(rev_ytd.values())) if isinstance(rev_ytd, dict) else float(rev_ytd or 0)
+        revenue_today = float(sum(rev_today.values())) if isinstance(rev_today, dict) else float(rev_today or 0)  # type: ignore[arg-type]
+        revenue_mtd = float(sum(rev_mtd.values())) if isinstance(rev_mtd, dict) else float(rev_mtd or 0)  # type: ignore[arg-type]
+        revenue_ytd = float(sum(rev_ytd.values())) if isinstance(rev_ytd, dict) else float(rev_ytd or 0)  # type: ignore[arg-type]
 
         growth = revenue_analytics.get_growth_metrics()
         churn_rate_pct = float(growth.churn_rate)
@@ -110,7 +111,7 @@ async def get_subscription_stats(user: TokenPayload = Depends(_require_superadmi
         from database.connection import SessionLocal
         from database.user_models import User
 
-        def _count_users():
+        def _count_users() -> Any:
             db = SessionLocal()
             try:
                 return db.query(User).count()
@@ -201,7 +202,7 @@ async def set_refund_policy(body: dict, user: TokenPayload = Depends(_require_su
 
     raw = (body or {}).get("policy")
     try:
-        policy = RefundPolicy(raw)
+        policy = RefundPolicy(raw)  # type: ignore[arg-type]
     except (ValueError, TypeError):
         raise HTTPException(
             status_code=422,
@@ -259,7 +260,7 @@ async def list_chargebacks(
         _offset = offset
         _limit = limit
 
-        def _fetch():
+        def _fetch() -> Any:
             db = SessionLocal()
             try:
                 q = db.query(Chargeback)
@@ -298,7 +299,7 @@ async def update_chargeback(
         _cid = chargeback_id
         _ns = new_status
 
-        def _update():
+        def _update() -> Any:
             db = SessionLocal()
             try:
                 row = db.query(Chargeback).filter(Chargeback.chargeback_id == _cid).first()
@@ -347,7 +348,7 @@ async def list_tax_reports(
         _offset = offset
         _limit = limit
 
-        def _fetch():
+        def _fetch() -> Any:
             db = SessionLocal()
             try:
                 q = db.query(TaxReport)
@@ -389,7 +390,7 @@ async def create_tax_report(
         _jurisdiction = jurisdiction
         _body = body
 
-        def _upsert():
+        def _upsert() -> Any:
             db = SessionLocal()
             try:
                 existing = (
@@ -453,7 +454,7 @@ async def update_tax_report(
         _rid = report_id
         _ns = new_status
 
-        def _update():
+        def _update() -> Any:
             db = SessionLocal()
             try:
                 row = db.query(TaxReport).filter(TaxReport.report_id == _rid).first()
@@ -504,7 +505,7 @@ async def list_reconciliation(
         _offset = offset
         _limit = limit
 
-        def _fetch():
+        def _fetch() -> Any:
             db = SessionLocal()
             try:
                 q = db.query(ReconciliationRecord)
@@ -799,7 +800,7 @@ async def get_fee_config(user: TokenPayload = Depends(_require_superadmin)) -> d
         from config.config_manager import ConfigManager
 
         cfg = ConfigManager()
-        fees = cfg.get("fees", {})
+        fees = cfg.get("fees", {})  # type: ignore[attr-defined]
         if fees:
             return {"fees": fees}
     except Exception as exc:

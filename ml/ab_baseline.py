@@ -96,15 +96,57 @@ def _trade_sharpe(returns: np.ndarray, periods_per_year: int = 252) -> float:
     )  # healer: ignore — sd guarded above (if sd < 1e-12: return 0.0)
 
 
-def _directional_pnl(pred: np.ndarray, fwd_ret: np.ndarray) -> np.ndarray:
-    """Long when pred==1, short when pred==0; PnL = position * forward return."""
+#: Round-trip cost charged per trade, in basis points, when a caller asks for a
+#: cost-aware run. Deliberately the same 2.5 bps the ledger behind Gate D
+#: deducts, so the two Sharpe figures are finally the same quantity. Owner
+#: decision OD-05 (2026-11-14).
+DEFAULT_COST_BPS = 2.5
+
+
+def _directional_pnl(
+    pred: np.ndarray, fwd_ret: np.ndarray, cost_bps: float = 0.0
+) -> np.ndarray:
+    """Long when pred==1, short when pred==0; PnL = position * forward return.
+
+    ``cost_bps`` deducts a round-trip cost from EVERY trade — wins and losses
+    alike, since a spread is paid either way. Subtracting it only from winners
+    would flatter the strategy exactly where flattery is most expensive.
+
+    Zero by default: existing callers and the committed report keep their
+    historical numbers, and a gate that silently changed meaning would be worse
+    than one that was costless and said so.
+    """
     position = np.where(np.asarray(pred) == 1, 1.0, -1.0)
-    return position * np.asarray(fwd_ret, dtype=float)
+    gross = position * np.asarray(fwd_ret, dtype=float)
+    if cost_bps:
+        gross = gross - (float(cost_bps) / 10_000.0)
+    return gross
 
 
 # ─────────────────────────────────────────────────────────────────────────────
 # A/B run
 # ─────────────────────────────────────────────────────────────────────────────
+
+
+def _health_block(probabilities: np.ndarray) -> dict[str, Any]:
+    """`ml.prediction_health` for the report, or a stated inability to measure.
+
+    Returns the findings rather than raising: `ab_baseline` is a measurement tool,
+    and "the model could not classify" is a measurement.
+    """
+    try:
+        from ml.prediction_health import check_probabilities
+
+        health = check_probabilities(probabilities)
+        return {
+            "healthy": health.healthy,
+            "up_share": round(health.up_share, 4),
+            "distinct": health.distinct,
+            "findings": health.findings,
+            "summary": health.summary(),
+        }
+    except Exception as exc:
+        return {"healthy": None, "findings": [f"check did not run: {exc}"]}
 
 
 def run_ab(
@@ -113,11 +155,15 @@ def run_ab(
     oos_years: float = 3.0,
     min_move_atr: float = 0.25,
     n_estimators: int = 300,
+    cost_bps: float = 0.0,
 ) -> dict[str, Any]:
-    """Run the baseline-vs-ML A/B on a single OHLCV frame. Returns a report dict."""
+    """Run the baseline-vs-ML A/B on a single OHLCV frame. Returns a report dict.
+
+    ``cost_bps`` charges a round-trip cost per trade (OD-05). Off by default so
+    the committed report stays reproducible; Gate M passes ``DEFAULT_COST_BPS``.
+    """
     import xgboost as xgb
 
-    CalibratedClassifierCV = importlib.import_module("sklearn.calibration").CalibratedClassifierCV
     accuracy_score = importlib.import_module("sklearn.metrics").accuracy_score
     Pipeline = importlib.import_module("sklearn.pipeline").Pipeline
     StandardScaler = importlib.import_module("sklearn.preprocessing").StandardScaler
@@ -166,10 +212,51 @@ def run_ab(
         random_state=42,
         n_jobs=1,
     )
-    model = Pipeline([("scaler", StandardScaler()), ("model", CalibratedClassifierCV(base, method="isotonic", cv=3))])
-    model.fit(X_cv, y_cv)
-    ml_pred = np.asarray(model.predict(X_oos))
-    ml_proba = model.predict_proba(X_oos)[:, 1]
+    # Calibration is fitted OUTSIDE CalibratedClassifierCV, on contiguous folds.
+    #
+    # The previous construction was
+    #   CalibratedClassifierCV(base, method="isotonic", cv=3)
+    # whose default cv=3 is a shuffled KFold over autocorrelated daily bars, and
+    # whose shipped artifact had a fold with an isotonic floor of exactly 0.500 —
+    # structurally unable to predict "down". See
+    # docs/audit/RETRAIN-COLLAPSE-ROOT-CAUSE.md. Fitting the map here means the
+    # fold boundaries are ours (ordered, never crossing), the thresholds are
+    # readable, and a degenerate map can be refused instead of averaged in.
+    #
+    # No hyperparameter below this line changed. The acceptance criteria for this
+    # change were committed before it ran: docs/audit/CALIBRATION-FIX-ACCEPTANCE-CRITERIA.md
+    from ml.temporal_calibration import calibrate_temporally
+
+    def _fit_raw(train_X, train_y):
+        pipe = Pipeline([("scaler", StandardScaler()), ("model", base)])
+        pipe.fit(train_X, train_y)
+        return pipe
+
+    def _oof_probabilities(train_X, train_y, folds: int = 3):
+        """Out-of-fold probabilities in date order, from contiguous splits."""
+        n = len(train_X)
+        edges = np.linspace(0, n, folds + 2, dtype=int)
+        out = np.full(n, np.nan)
+        for i in range(folds):
+            train_slice = slice(0, edges[i + 1])
+            hold_slice = slice(edges[i + 1], edges[i + 2])
+            if hold_slice.start >= hold_slice.stop:
+                continue
+            pipe = _fit_raw(train_X.iloc[train_slice], train_y.iloc[train_slice])
+            out[hold_slice] = pipe.predict_proba(train_X.iloc[hold_slice])[:, 1]
+        return out
+
+    raw_train_proba = _oof_probabilities(X_cv, y_cv)
+    usable = ~np.isnan(raw_train_proba) & np.isfinite(raw_train_proba)
+    if usable.sum() < 60:
+        raise ValueError(f"too few usable out-of-fold probabilities ({int(usable.sum())}) to calibrate")
+
+    model = _fit_raw(X_cv, y_cv)
+    raw_oos = model.predict_proba(X_oos)[:, 1]
+    ml_proba, calibration = calibrate_temporally(
+        raw_train_proba[usable], y_cv.to_numpy()[usable], raw_oos, cv=3
+    )
+    ml_pred = (ml_proba >= 0.5).astype(int)
 
     # 5. Baseline predictions on the same OOS bars.
     base_pred = rule_baseline_signal(df).reindex(X_oos.index).fillna(0).astype(int).to_numpy()
@@ -178,8 +265,8 @@ def run_ab(
     base_acc = float(accuracy_score(y_oos_arr, base_pred))
     ml_acc = float(accuracy_score(y_oos_arr, ml_pred))
 
-    base_pnl = _directional_pnl(base_pred, fwd_oos)
-    ml_pnl = _directional_pnl(ml_pred, fwd_oos)
+    base_pnl = _directional_pnl(base_pred, fwd_oos, cost_bps)
+    ml_pnl = _directional_pnl(ml_pred, fwd_oos, cost_bps)
 
     # ML-as-filter: only take the baseline trade when ML agrees with it.
     agree = ml_pred == base_pred
@@ -211,6 +298,16 @@ def run_ab(
             "trades": n_agree,
             "agreement_rate": round(n_agree / max(len(base_pred), 1), 4),
         },
+        "cost_bps_per_trade": cost_bps,
+        # The fitted object's health, not its score. `ml` above reports accuracy
+        # and Sharpe, both of which are computed correctly from a degenerate
+        # prediction vector — so they cannot detect one. This can.
+        "prediction_health": _health_block(ml_proba),
+        # Which calibration branch ran, and every fold's fitted floor. Without
+        # this a degenerate fold is inferable only from a collapsed output —
+        # which is exactly how it went unnoticed for sixty configurations.
+        "calibration": calibration.as_dict(),
+        "calibration_summary": calibration.summary(),
         "ml_accuracy_lift": round(lift, 4),
         "ml_beats_baseline": bool(ml_acc > base_acc),
         "verdict": _verdict(base_acc, ml_acc, lift),
@@ -261,6 +358,48 @@ def _load_csv(path: str) -> pd.DataFrame:
     return df[["open", "high", "low", "close", "volume"]].dropna()
 
 
+def _refuse_invalid_dataset(csv_path: str) -> None:
+    """Refuse to measure on bars that fail the dataset's own audit.
+
+    Every Gate M verdict up to 2026-11-14 was computed on `data/XAUUSD_40Y.csv`,
+    which fails two of its own blocking checks — 463 bars (7.01%) with
+    impossible OHLC geometry and 31 weekend bars. An impossible bar silently
+    corrupts every ATR, range and breakout feature derived from it, so the
+    accuracy, Sharpe and lift that come out the other side are measurements of
+    a contaminated input rather than of the model.
+
+    `data/frozen/XAUUSD_40Y_frozen.csv` is the cleaned artifact: same source,
+    weekend bars dropped and the high/low envelope widened to contain open and
+    close (open and close are never altered, so the direction target is
+    unchanged). It passes every blocking check.
+
+    This is a PRECONDITION, not a hyperparameter. It does not change how the
+    model is fitted and it does not move a number in either direction; it
+    refuses to produce a number at all from a file that cannot support one. A
+    measurement tool that silently accepts an invalid input is how 7% broken
+    bars end up inside a "measured" Sharpe.
+    """
+    from data_layer.orchestrator import audit_dataset as audit
+
+    result = audit(Path(csv_path))
+    if not result.blocking_failures:
+        return
+    detail = "; ".join(f"{c.name} ({c.detail})" for c in result.blocking_failures)
+    cleaned = Path("data/frozen/XAUUSD_40Y_frozen.csv")
+    hint = (
+        f"\n\nThe cleaned artifact is {cleaned} "
+        f"(sha256 c102c2e1…, {cleaned.exists() and 'present' or 'MISSING'}), which passes every "
+        "blocking check. Re-run against it."
+        if cleaned.exists()
+        else "\n\nNo cleaned artifact is present; freeze one with scripts/freeze_market_dataset.py."
+    )
+    raise SystemExit(
+        f"REFUSED — {csv_path} fails {len(result.blocking_failures)} blocking dataset check(s): "
+        f"{detail}. Measuring a model on this file would report a contaminated input as a "
+        f"model result.{hint}"
+    )
+
+
 def main() -> None:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
     ap = argparse.ArgumentParser(description="A/B: ML model vs rule baseline on OOS")
@@ -280,6 +419,16 @@ def main() -> None:
         ),
     )
     ap.add_argument(
+        "--cost-bps",
+        type=float,
+        default=0.0,
+        help=(
+            "Round-trip cost charged per trade, in basis points (OD-05). 0 keeps "
+            "the historical costless numbers; Gate M passes 2.5, the same figure "
+            "the Gate D ledger deducts, so both Sharpes measure one quantity."
+        ),
+    )
+    ap.add_argument(
         "--smoke", action="store_true", help="synthetic data, fast"
     )  # healer: ignore — argparse help text, not production data
     args = ap.parse_args()
@@ -289,7 +438,11 @@ def main() -> None:
         df = _synthetic_ohlcv()
         n_est = 120
     else:
-        logger.info("Loading %s", args.csv)
+        # Precondition, before a single bar is read. There is no flag to skip
+        # it: a "just give me the number" switch is exactly how the contaminated
+        # figure got quoted for as long as it did.
+        _refuse_invalid_dataset(args.csv)
+        logger.info("Loading %s (dataset audit passed)", args.csv)
         df = _load_csv(args.csv)
         n_est = 300
 
@@ -314,6 +467,7 @@ def main() -> None:
         oos_years=args.oos_years,
         min_move_atr=args.min_move,
         n_estimators=n_est,
+        cost_bps=args.cost_bps,
     )
     # The window the measurement actually saw, so a reader (and the gate) can
     # tell a pinned window from a drifted one without trusting the CSV mtime.

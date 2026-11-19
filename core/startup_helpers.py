@@ -280,7 +280,7 @@ def mount_gateway(fastapi_app: FastAPI) -> None:
 
         # build_gateway_app is untyped; typing the gateway module is its own
         # slice and must not gate the startup path.
-        gw_app = build_gateway_app()  # type: ignore[no-untyped-call]
+        gw_app = build_gateway_app()
         if gw_app is not None:
             fastapi_app.mount("/gateway", gw_app)
             logger.info("APIGateway mounted at /gateway")

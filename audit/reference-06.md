@@ -56,7 +56,7 @@ Relevant tests found:
 - `frontend/src/test/hub_a11y_guard.test.ts`
 - `tests/unit/test_ai_hub_is_superadmin_only.py`
 
-A focused Vitest command was attempted for the principal Hub/presence tests, but execution was blocked because `frontend/node_modules` is absent. No dependency installation was performed per the audit constraints. No browser or live-canary evidence was run. The repository itself records this limitation for visual work: `docs/ai/research/PINNED_REFERENCE_GAP_MAP_2026-10-23.md:99,108,127` says browser rendering, live-region timing, focus restoration, reduced-motion appearance, and visual matching remain unverified in the sandbox.
+A focused Vitest command was attempted for the principal Hub/presence tests, but execution was blocked because frontend dependencies are not installed. No dependency installation was performed per the audit constraints. No browser or live-canary evidence was run. The repository itself records this limitation for visual work: `docs/ai/research/PINNED_REFERENCE_GAP_MAP_2026-10-23.md:99,108,127` says browser rendering, live-region timing, focus restoration, reduced-motion appearance, and visual matching remain unverified in the sandbox.
 
 Therefore the appropriate verification level for this row is **static**, not unit/component/integration/live-canary. Test source presence and assertions are repository evidence, but they are not a passing test result.
 
@@ -83,7 +83,7 @@ Missing work:
 Blockers:
 
 - Exact R-06 local record missing at `docs/ai/research/2026-10-17/deep/06-01.md`.
-- `frontend/node_modules` absent, so focused Vitest execution was blocked without installing dependencies.
+- Frontend dependencies are not installed, so focused Vitest execution was blocked without installing them.
 - No browser runtime evidence is available in this sandbox; visual and accessibility runtime claims remain unverified (`docs/ai/research/PINNED_REFERENCE_GAP_MAP_2026-10-23.md:99,108,127`).
 - Live provider, feed, risk, WebSocket, and authenticated Super Admin service availability was not tested; no live-canary claim is made.
 

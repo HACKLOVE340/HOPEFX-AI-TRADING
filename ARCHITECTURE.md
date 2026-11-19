@@ -192,7 +192,7 @@ Trained via `ml/train_rl_nuclear.py`. Powers `brain/nuclear_supervisor.py`.
 |-----------|--------|-------|
 | XGBoost stacking ensemble | ✅ Trained & deployed | `ml/saved_models/advanced_oos.pkl` — active production model |
 | Nuclear PPO RL agent | ✅ Trained | `ml/rl_models/nuclear_decision_ppo.zip` — powers nuclear supervisor |
-| LSTM / Transformer / TCN / Hybrid | ⚙️ Architecture complete, weights not trained | Full PyTorch implementation in `research/pipeline/models_deep.py`. Train with `DeepPredictor.fit()`, save to `ml/saved_models/lstm_signal.pt`, enable with `LSTM_SIGNAL_ENABLED=true LSTM_SIGNAL_WEIGHT=0.3` |
+| LSTM / Transformer / TCN / Hybrid | ✅ Trained (LSTM) | Full PyTorch implementation in `research/pipeline/models_deep.py`. Train with `python ml/train_lstm_signal.py --csv data/real/XAUUSD_lbma_daily.csv`, which writes `ml/saved_models/lstm_signal.pt` and its drift reference. Enable with `LSTM_SIGNAL_ENABLED=true LSTM_SIGNAL_WEIGHT=0.3`. Measured: 52.2% OOS, p=0.12 — not significant; see `docs/ai/DATA_AND_MODELS.md` |
 | PPO RL agent (live forex trading) | ⚙️ Architecture complete, weights not trained | Full SB3 PPO implementation in `ml/rl_agent.py` with `ForexTradingEnv`. Train with `RLAgentTrainer`. Saves to `ml/saved_models/rl/hopefx_ppo.zip` |
 | TimeGAN synthetic data | ⚙️ Architecture complete, never run | Full WGAN-GP implementation in `research/pipeline/synthetic.py`. Run `RegimeSynthesizer.fit()` on rare-regime bars to generate augmentation data |
 | C++ execution shim | ⚙️ Source complete, not compiled | ZMQ + FIX 4.4, CPU affinity, SO_BUSY_POLL in `execution/cpp_shim/hopefx_shim.cpp`. Build: `apt-get install -y cmake libzmq3-dev && cd execution/cpp_shim && make`. Enable: `CPP_SHIM_ENABLED=true` |

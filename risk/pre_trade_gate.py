@@ -529,6 +529,47 @@ class PreTradeGate:
                 return None
         return None
 
+    def _reference_price(self, symbol: str) -> float | None:
+        """A price to size an order by, or None when none is known.
+
+        A market order has no price of its own, but its notional is not therefore
+        unknown — it is `quantity x mark`. Sizing against the mark is what every
+        broker does. Returning None here is the honest answer when no mark exists,
+        and the callers above turn that into a block.
+
+        Sources are tried most-authoritative first. The risk manager's `prices`
+        mapping is what the position checks already read, so using it keeps this
+        gate consistent with them rather than inventing a second view of the market.
+        """
+        rm = self._rm
+        for attr in ("prices", "market_prices", "_prices"):
+            prices = getattr(rm, attr, None)
+            if isinstance(prices, dict):
+                for key in (symbol, str(symbol).upper(), str(symbol).lower()):
+                    value = prices.get(key)
+                    if isinstance(value, int | float) and value > 0:
+                        return float(value)
+                    if isinstance(value, dict):
+                        mid = value.get("mid") or value.get("price") or value.get("last")
+                        if isinstance(mid, int | float) and mid > 0:
+                            return float(mid)
+        for attr in ("get_current_gold_price", "get_price", "get_current_price", "last_price_for"):
+            fn = getattr(rm, attr, None)
+            if callable(fn):
+                try:
+                    value = fn(symbol)
+                except TypeError:
+                    # Some accessors take no symbol (the gold price is a singleton).
+                    try:
+                        value = fn()
+                    except Exception:  # noqa: BLE001
+                        continue
+                except Exception:  # noqa: BLE001 - a price lookup must not raise here
+                    continue
+                if isinstance(value, int | float) and value > 0:
+                    return float(value)
+        return None
+
     def _check_position_size(self, order: GateOrder) -> None:
         """Block if order quantity exceeds position size limits."""
         rm = self._rm
@@ -546,8 +587,38 @@ class PreTradeGate:
         if balance <= 0:
             return  # cannot check — pass
 
-        # Notional value check
-        price = order.price or 0.0
+        # Notional value check.
+        #
+        # THIS USED TO BE SKIPPED FOR EVERY MARKET ORDER. The check was guarded by
+        # `if price > 0`, and a market order carries `price=None` by definition — so
+        # the order type that fills IMMEDIATELY was the one type with no size limit.
+        # Measured: `PreTradeGate.check(GateOrder(symbol="XAUUSD", side="BUY",
+        # quantity=500.0))` PASSED all twelve checks on a 10,000-equity account, and
+        # the fill went through at 1,012,362 notional — 101x equity.
+        #
+        # When the order has no price we must not skip the check; we must supply the
+        # price. `_reference_price` asks the risk manager for the last known mark and
+        # REFUSES the order if none is available, because "I could not price it" is a
+        # reason to block, not a reason to proceed.
+        price = order.price
+        if price is None or price <= 0:
+            price = self._reference_price(order.symbol)
+            if price is None:
+                logger.warning(
+                    "PRE-TRADE BLOCKED [POSITION_SIZE] no reference price for %s, so the "
+                    "notional of a %s-unit order cannot be computed. An unpriceable order is "
+                    "an unbounded order.",
+                    order.symbol,
+                    order.quantity,
+                )
+                raise TradeBlockedError(
+                    reason_code="POSITION_SIZE",
+                    detail=(
+                        f"cannot price {order.symbol}: no market price is available, so the "
+                        f"notional of {order.quantity} units is unknown and cannot be bounded"
+                    ),
+                    checks_failed=["position_size"],
+                )
         if price > 0:
             notional = order.quantity * price
             max_notional = balance * getattr(config, "max_position_size_pct", 0.02)
@@ -673,7 +744,12 @@ class PreTradeGate:
 
         max_loss_dollars = balance * _MAX_RISK_PCT_PER_TRADE
 
+        # Same defect as `_check_position_size`: this returned early ("no price info —
+        # pass") for every market order, which is the only order type whose size is
+        # not bounded by a limit price the caller chose.
         entry_price = order.price or 0.0
+        if entry_price <= 0:
+            entry_price = self._reference_price(order.symbol) or 0.0
         stop_loss = order.stop_loss
 
         if entry_price > 0 and stop_loss is not None:
@@ -683,7 +759,20 @@ class PreTradeGate:
             # No SL — treat full notional as risk (conservative)
             notional_risk = order.quantity * entry_price
         else:
-            return  # no price info — pass (cannot compute)
+            logger.warning(
+                "PRE-TRADE BLOCKED [RISK_PER_TRADE_CAP] cannot price %s, so the risk of %s "
+                "units is unknown and cannot be capped.",
+                order.symbol,
+                order.quantity,
+            )
+            raise TradeBlockedError(
+                reason_code="RISK_PER_TRADE_CAP",
+                detail=(
+                    f"cannot price {order.symbol}: risk per unit is unknown, so no cap can be "
+                    "applied. An unpriceable trade is an uncapped trade."
+                ),
+                checks_failed=["risk_per_trade_cap"],
+            )
 
         if notional_risk > max_loss_dollars:
             detail = (

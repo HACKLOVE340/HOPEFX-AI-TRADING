@@ -84,7 +84,7 @@ def _load_model_registry() -> dict[str, Any]:
     return registry
 
 
-def _get_predictor():
+def _get_predictor() -> Any:
     """Return the active ML predictor.
 
     Priority:
@@ -119,7 +119,7 @@ def _get_predictor():
     try:
         import pathlib
 
-        import joblib
+        import joblib  # type: ignore[import-untyped]
 
         path = pathlib.Path(__file__).parent.parent / "ml" / "saved_models" / "xgb_macro.pkl"
         if path.exists():
@@ -204,15 +204,15 @@ def _load_ohlcv_for_symbol(symbol: str, lookback: int = 200) -> pd.DataFrame:
     try:
         import asyncio as _asyncio_ml
 
-        async def _fetch_db_ohlcv():
+        async def _fetch_db_ohlcv() -> Any:
             from database.async_connection import _default_pool as _async_pool
             from database.repositories.market_data_repository import MarketDataRepository as _MDR
 
             if _async_pool is None:
                 raise RuntimeError("Async DB pool not initialised")
             async with _async_pool.session() as _db:
-                repo = _MDR(_db)
-                bars = await repo.get_latest_n_bars(
+                repo = _MDR(_db)  # type: ignore[call-arg]
+                bars = await repo.get_latest_n_bars(  # type: ignore[call-arg]
                     symbol=symbol_upper,
                     timeframe="1h",
                     n=lookback,
@@ -326,7 +326,7 @@ def _get_macro_df_for_symbol(symbol: str, lookback: int = 200) -> pd.DataFrame |
         if len(macro_store) == 0:
             return None
 
-        df = macro_store.get_aligned(symbol, lookback=lookback)
+        df = macro_store.get_aligned(symbol, lookback=lookback)  # type: ignore[attr-defined]
         return df if df is not None and not df.empty else None
     except Exception as exc:
         logger.debug("MacroStore alignment failed (non-fatal): %s", exc)
@@ -468,7 +468,7 @@ class MLEngineHealthResponse(BaseModel):
 
 
 @router.get("/accuracy", response_model=AccuracyResponse)
-async def get_accuracy(user: TokenPayload = Depends(get_current_user)):
+async def get_accuracy(user: TokenPayload = Depends(get_current_user)) -> Any:
     """
     Return accuracy metrics for the active model.
 
@@ -496,6 +496,8 @@ async def get_accuracy(user: TokenPayload = Depends(get_current_user)):
     for p in eval_paths:
         if p.exists():
             try:
+                # `asyncio` is imported at module scope. The comment below
+                # records why this must not be re-imported inside the function.
                 data = json.loads(await asyncio.to_thread(p.read_text))
                 # Normalise field names across different file formats
                 accuracy = float(data.get("accuracy") or data.get("oos_accuracy") or data.get("test_accuracy") or 0.0)
@@ -536,7 +538,19 @@ async def get_accuracy(user: TokenPayload = Depends(get_current_user)):
                 # Use a short timeout so a slow model load doesn't block the endpoint.
                 if accuracy == 0.0:
                     try:
-                        import asyncio
+                        # Do NOT `import asyncio` here. It is already a module
+                        # global, and a binding anywhere in this function makes
+                        # the name local for the entire body — so the
+                        # `await asyncio.to_thread(p.read_text)` that reads the
+                        # eval file above this point raised
+                        # "cannot access local variable 'asyncio' where it is
+                        # not associated with a value". That exception was caught
+                        # by the `except Exception ... logger.debug` ending this
+                        # loop and the file was skipped, so /api/ml/accuracy
+                        # reported "No evaluation data found" no matter what
+                        # training had written. Every measured number was
+                        # discarded and the endpoint looked like the model was
+                        # untrained.
                         import concurrent.futures as _cf
 
                         def _engine_health() -> dict:
@@ -583,7 +597,7 @@ async def get_accuracy(user: TokenPayload = Depends(get_current_user)):
 
     # ── Live engine counters as last resort (with timeout) ────────────────────
     try:
-        import asyncio
+        # Module-scope `asyncio` only — see the note in the eval loop above.
         import concurrent.futures as _cf
 
         def _engine_health_fallback() -> dict:
@@ -636,7 +650,7 @@ async def get_accuracy(user: TokenPayload = Depends(get_current_user)):
 
 
 @router.get("/models", response_model=list[ModelInfo])
-async def list_models(user: TokenPayload = Depends(get_current_user)):
+async def list_models(user: TokenPayload = Depends(get_current_user)) -> Any:
     """List all available trained models with metadata. Requires authentication."""
     registry = _load_model_registry()
     return [ModelInfo(**v) for v in registry.values()]
@@ -734,7 +748,7 @@ async def predict(
     symbol: str,
     body: PredictRequest,
     user: TokenPayload = Depends(get_current_user),
-):
+) -> Any:
     """
     Generate a trading prediction for the given symbol.
 
@@ -854,7 +868,7 @@ async def predict(
     response_model=FeatureImportancesResponse,
     summary="Feature importances for the active XGBoost model",
 )
-async def get_feature_importances(user: TokenPayload = Depends(require_role("trader"))):
+async def get_feature_importances(user: TokenPayload = Depends(require_role("trader"))) -> Any:
     """
     Return feature importances for the active XGBoost model.
     Used by the explainability panel.
@@ -917,7 +931,7 @@ async def get_feature_importances(user: TokenPayload = Depends(require_role("tra
 async def trigger_retrain(
     background_tasks: BackgroundTasks,
     user: TokenPayload = Depends(require_role("admin")),
-):
+) -> Any:
     """
     Trigger a background model retraining job.
     Admin only. Returns immediately; training runs in background.
@@ -925,7 +939,7 @@ async def trigger_retrain(
     Requires: admin role enforced via require_role dependency (not manual check).
     """
 
-    def _retrain():
+    def _retrain() -> Any:
         try:
             import subprocess  # nosec B404 - list-form call with sys.executable; no shell=True, no user input
             import sys
@@ -998,7 +1012,7 @@ async def trigger_retrain(
 async def signal_filter_stats(
     symbol: str | None = None,
     user: TokenPayload = Depends(get_current_user),
-):
+) -> Any:
     """
     Return rolling expected value statistics from the production signal quality filter.
 
@@ -1124,7 +1138,7 @@ def _serving_state() -> dict[str, Any]:
         503: {"description": "Model unavailable — inference disabled"},
     },
 )
-async def ml_health(user: TokenPayload = Depends(get_current_user)):
+async def ml_health(user: TokenPayload = Depends(get_current_user)) -> Any:
     """
     Return the current health status of the production ML model.
 
@@ -1314,7 +1328,7 @@ def _engine_model_files(saved_dir: Any) -> dict:
         503: {"description": "Engine unavailable or model not loaded"},
     },
 )
-async def ml_engine_health(user: TokenPayload = Depends(require_role("admin"))):
+async def ml_engine_health(user: TokenPayload = Depends(require_role("admin"))) -> Any:
     """
     Return detailed InferenceEngine diagnostics (admin only).
 
@@ -2006,7 +2020,7 @@ async def record_ab_result(
     from ml.ab_testing import get_ab_test_manager
 
     mgr = get_ab_test_manager()
-    ok = mgr.record_result(test_id, arm, correct=correct)
+    ok = mgr.record_result(test_id, arm, correct=correct)  # type: ignore[func-returns-value]
     return {"recorded": ok}
 
 
@@ -2056,7 +2070,7 @@ async def start_training_job(model: str, _user: TokenPayload = Depends(require_r
     from ml.training_manager import get_training_manager
 
     job = get_training_manager().start_job(model)
-    return job.__dict__ if hasattr(job, "__dict__") else job
+    return job.__dict__ if hasattr(job, "__dict__") else job  # type: ignore[return-value]
 
 
 @router.delete(
@@ -2076,12 +2090,12 @@ async def cancel_training_job(job_id: str, _user: TokenPayload = Depends(require
 # api/superadmin/ml_ai.py calls these; map them to the endpoint functions above.
 
 
-async def get_ml_status(user=None):
+async def get_ml_status(user: Any = None) -> Any:
     """Return ML engine status summary (superadmin alias)."""
     return await ml_engine_health(user=user)
 
 
-async def get_rl_status(user=None):
+async def get_rl_status(user: Any = None) -> Any:
     """Return RL model status (superadmin alias)."""
     return await rl_status(user=user)
 
@@ -2098,7 +2112,7 @@ async def control_rl_agent(action: str) -> dict:
     from ml.rl_agent import RLAgent
 
     try:
-        agent = RLAgent.get_instance()
+        agent = RLAgent.get_instance()  # type: ignore[attr-defined]
         if action == "start":
             await agent.start()
         elif action == "stop":

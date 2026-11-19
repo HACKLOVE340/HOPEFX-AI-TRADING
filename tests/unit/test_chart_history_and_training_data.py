@@ -337,7 +337,19 @@ def test_the_chart_and_the_trainer_now_agree_about_the_file():
 
     root = pathlib.Path(__file__).resolve().parents[2]
     chart = (root / "api/trading.py").read_text()
-    assert "XAUUSD_50Y.csv is intentionally NOT used" in chart, "chart guard removed"
+    assert "XAUUSD_50Y.csv remains excluded" in chart, "chart guard removed"
+    # THE TWO PATHS NOW READ THE SAME FILE. Before 2026-11-14 the chart and the
+    # backtester read the raw 40Y CSV while training read the frozen artifact, so
+    # the chart drew 441 impossible bars and 31 weekend bars the model never saw.
+    assert "frozen" in chart and "XAUUSD_40Y_frozen.csv" in chart, (
+        "the chart no longer prefers the frozen artifact, so it can draw bars the "
+        "model was not trained on"
+    )
+    engine = (root / "backtesting" / "engine_config.py").read_text()
+    assert "XAUUSD_40Y_frozen.csv" in engine, (
+        "the backtester no longer prefers the frozen artifact, so a backtest and a "
+        "training run are measured on different bars"
+    )
 
     trainer = (root / "ml/train_advanced.py").read_text()
     assert "_assert_price_history_is_plausible" in trainer, "trainer guard removed"
@@ -363,15 +375,34 @@ def test_retrain_defaults_to_a_window_the_gate_accepts():
     assert years <= 25, f"default of {years}y reaches back into the corrupt region"
 
 
-def test_the_default_window_is_refused_on_bar_integrity():
-    """Measured through the real loader. The 25-year default window reaches
-    2001-2011, where the 40Y file has 441 structurally impossible bars. Training
-    refuses by default and does not drop them, so this must raise, and the
-    message must name a window that works."""
+def test_the_default_window_is_no_longer_refused_because_the_frozen_file_is_clean():
+    """This used to assert a REFUSAL, and the refusal is gone — for the right reason.
+
+    `fetch_gold_ohlcv` now prefers `data/frozen/XAUUSD_40Y_frozen.csv`, which has
+    zero impossible-OHLC bars where the raw file has 441. A 25-year window over the
+    frozen artifact is a legitimate request, so the loader serves it instead of
+    raising `CorruptTrainingDataError`. Pinning the old refusal would have pinned a
+    defect: it was the raw file that made the window untrainable.
+
+    What must still hold is the guard itself — pointing `cached_csv` at the RAW
+    file still refuses the contaminated window. That is the next test.
+    """
+    from ml.train_advanced import fetch_gold_ohlcv
+
+    df = fetch_gold_ohlcv("GC=F", years=25, use_cached=True)
+    assert len(df) > 4000, f"only {len(df)} bars over a 25-year window"
+    assert str(df.index[0].date()) <= "2002-01-01", f"window starts {df.index[0].date()}"
+
+
+def test_the_raw_file_is_still_refused_for_the_contaminated_window():
+    """The guard did not move with the default. Named explicitly, the raw file is
+    still refused on bar integrity rather than trained on."""
     from ml.train_advanced import CorruptTrainingDataError, fetch_gold_ohlcv
 
     with pytest.raises(CorruptTrainingDataError, match="XAUUSD_40Y.csv"):
-        fetch_gold_ohlcv("GC=F", years=25, use_cached=True)
+        fetch_gold_ohlcv(
+            "GC=F", years=25, use_cached=True, cached_csv="data/XAUUSD_40Y.csv"
+        )
 
 
 def test_the_clean_window_loads_through_the_real_loader():
@@ -392,12 +423,13 @@ def test_a_large_years_request_no_longer_falls_through_to_the_fifty_year_file():
     truncated, but never contaminated."""
     from ml.train_advanced import fetch_gold_ohlcv
 
-    from ml.train_advanced import CorruptTrainingDataError
-
-    with pytest.raises(CorruptTrainingDataError) as excinfo:
-        fetch_gold_ohlcv("GC=F", years=50, use_cached=True)
-    assert "XAUUSD_50Y" not in str(excinfo.value), "fell through to the 50Y file"
-    assert "XAUUSD_40Y.csv" in str(excinfo.value)
+    # A 50-year request exceeds every committed file's history, so the loader
+    # serves everything the frozen artifact has and never reaches 50Y. What this
+    # asserts is the FALL-THROUGH, not a refusal: with the frozen artifact in
+    # front the window is trainable, and 50Y is still never selected.
+    df = fetch_gold_ohlcv("GC=F", years=50, use_cached=True)
+    assert len(df) > 4000, f"only {len(df)} bars — the request fell through"
+    assert str(df.index[0].date()) >= "2000-01-01"
 
 
 def test_an_explicit_fifty_year_request_is_still_refused():
@@ -534,7 +566,10 @@ def test_default_loader_never_selects_the_fifty_year_file():
 
     assert opened, "the loader opened no file at all, so this test observed nothing"
     assert "XAUUSD_50Y.csv" not in opened, f"the default path opened {opened}"
-    assert opened[0] == "XAUUSD_40Y.csv", f"the default path opened {opened}"
+    # The default is the FROZEN artifact, not the raw file. Both are 40Y; only one
+    # passes bar integrity, and a test that accepted either would not notice the
+    # loader drifting back to the unclean one.
+    assert opened[0] == "XAUUSD_40Y_frozen.csv", f"the default path opened {opened}"
     assert len(df) > 0
 
 
@@ -563,3 +598,71 @@ def test_the_retrain_mtf_script_also_runs_the_gate():
 
     with pytest.raises(CorruptTrainingDataError):
         rma.load_58y_data()
+
+
+# ── One dataset, three consumers ────────────────────────────────────────────
+#
+# The freeze fixed training and the paper campaign. The chart and the backtester
+# were never switched over, so for a period this repository had two answers to
+# "what did gold do on 2008-09-18" depending on which button the user pressed.
+# These pin the agreement, because it is the kind of thing that silently regresses
+# when someone edits one loader and not the others.
+
+
+def test_the_chart_backtester_and_trainer_all_read_the_frozen_artifact():
+    """All three consumers prefer the same file, and it is the clean one."""
+    import pathlib
+
+    root = pathlib.Path(__file__).resolve().parents[2]
+    consumers = {
+        "chart": root / "api" / "trading.py",
+        "backtester": root / "backtesting" / "engine_config.py",
+        "trainer": root / "ml" / "train_advanced.py",
+    }
+    # Match the FILENAME, not the way a module happens to spell the path. The
+    # backtester builds `_data / "frozen" / "XAUUSD_40Y_frozen.csv"` while the
+    # trainer builds `ROOT / "data" / "frozen" / ...`; a test keyed on one spelling
+    # fails on the other and reports a defect that is not there.
+    missing = [name for name, path in consumers.items() if "XAUUSD_40Y_frozen.csv" not in path.read_text()]
+    assert not missing, (
+        f"{missing} do not prefer the frozen artifact, so they can serve bars the "
+        "model was never trained on"
+    )
+
+
+def test_the_two_40y_files_actually_differ_so_this_matters():
+    """If the frozen file were a no-op copy, preferring it would be cosmetic.
+
+    Measured on the committed pair: the raw file has impossible-OHLC and weekend
+    bars, the frozen one has none. Asserting the DIFFERENCE keeps this test honest
+    if someone ever regenerates the raw file clean — at which point the preference
+    is harmless rather than load-bearing, and this test will say so.
+    """
+    import pathlib
+
+    import pandas as pd
+
+    root = pathlib.Path(__file__).resolve().parents[2]
+    raw = pd.read_csv(root / "data" / "XAUUSD_40Y.csv", parse_dates=["Date"]).set_index("Date")
+    frozen = pd.read_csv(
+        root / "data" / "frozen" / "XAUUSD_40Y_frozen.csv", parse_dates=["Date"]
+    ).set_index("Date")
+
+    def defects(frame):
+        impossible = (
+            (frame["high"] < frame[["open", "close"]].max(axis=1))
+            | (frame["low"] > frame[["open", "close"]].min(axis=1))
+        ).sum()
+        weekend = (frame.index.day_of_week >= 5).sum()
+        return int(impossible), int(weekend)
+
+    raw_bad, raw_weekend = defects(raw)
+    frozen_bad, frozen_weekend = defects(frozen)
+    assert (raw_bad, raw_weekend) != (frozen_bad, frozen_weekend), (
+        "the raw and frozen files are now equally clean — the preference is no "
+        "longer load-bearing and this test should be revisited, not deleted"
+    )
+    assert (frozen_bad, frozen_weekend) == (0, 0), (
+        f"the frozen artifact has {frozen_bad} impossible bars and {frozen_weekend} "
+        "weekend bars — it is the file every consumer prefers, so it must be clean"
+    )

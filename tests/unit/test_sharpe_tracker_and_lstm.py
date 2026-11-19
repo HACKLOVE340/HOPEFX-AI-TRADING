@@ -354,10 +354,22 @@ class TestLSTMSignalLayerWithMockModel:
 
         layer = LSTMSignalLayer(model_path=model_path, seq_len=5, min_bars=10)
 
-        # Inject mock predictor directly
+        # Inject mock predictor directly.
+        #
+        # The mock models the preprocessing contract, not just the call: since
+        # the scaler became part of the checkpoint, the layer runs
+        # `predictor.transform(...)` before scoring, so a bare MagicMock returns
+        # a MagicMock and the layer correctly abstains. A mock that cannot be
+        # transformed is not a model this layer may score — pinning the mock to
+        # the real contract keeps the test exercising inference rather than
+        # asserting on an abstention it caused itself.
         mock_pred = MagicMock()
         mock_pred.predict.return_value = np.array([proba])
         mock_pred.n_features = 8
+        mock_pred.feature_names = None
+        mock_pred.transform.side_effect = lambda features: np.asarray(
+            features, dtype=np.float32
+        )
         layer._predictor = mock_pred
         layer._loaded = True
         layer._load_attempted = True

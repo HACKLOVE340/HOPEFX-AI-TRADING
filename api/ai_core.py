@@ -1132,6 +1132,12 @@ def _model_health() -> dict[str, Any]:
             "models_measured": int(report.get("models_measured") or 0),
             "models_unmeasured": int(report.get("models_unmeasured") or 0),
             "models_drifted": int(report.get("models_drifted") or 0),
+            # "Measured" above means "has a verdict"; these mean "has a
+            # reference to compare against". A model waiting for its live
+            # window to fill is unmeasured but is NOT missing data, and the
+            # panel is wrong if it says so.
+            "models_with_reference": int(report.get("models_with_reference") or 0),
+            "models_without_reference": int(report.get("models_without_reference") or 0),
             "status_counts": dict(report.get("status_counts") or {}),
             "last_observation_at": report.get("last_observation_at"),
             "last_checked": report.get("last_checked"),
@@ -1178,7 +1184,55 @@ def _model_health() -> dict[str, Any]:
     except Exception as exc:  # reporting must not take the page down
         calibration = {"status": "unmeasured", "reason": f"calibration store unavailable: {type(exc).__name__}"}
 
-    return {"drift": drift, "calibration": calibration}
+    # Two different calibrations, and reporting only one of them is misleading.
+    #
+    # `calibration` above is AGENT calibration: does an AI agent's stated
+    # confidence match what happened? It needs resolved predictions and is
+    # legitimately unmeasured until there are some.
+    #
+    # MODEL calibration is a separate, measured quantity: when the direction
+    # model says 70%, does it happen 70% of the time? ml/train_advanced.py
+    # computes it on the held-out set and writes calibration_report.json.
+    # Showing "calibration: unmeasured" without this one reads as though the
+    # models are uncalibrated too, which is a different claim and a false one.
+    try:
+        from ml.inference_engine import get_inference_engine
+
+        _score = get_inference_engine()._recorded_calibration_score()
+        if _score is None:
+            model_calibration: dict[str, Any] = {
+                "status": "unmeasured",
+                "score": None,
+                "reason": (
+                    "no calibration_report.json was written by training, or the "
+                    "held-out set was single-class; an unmeasured calibration is "
+                    "not a passing one"
+                ),
+            }
+        else:
+            model_calibration = {
+                "status": "measured",
+                "score": round(float(_score), 4),
+                "metric": "1 - ECE on held-out predictions",
+                "source": "ml/saved_models/calibration_report.json",
+                "reason": (
+                    f"expected calibration error is {1.0 - float(_score):.4f} on the "
+                    "held-out window; this describes the probability outputs, not "
+                    "the agent confidence above"
+                ),
+            }
+    except Exception as exc:  # reporting must not take the page down
+        model_calibration = {
+            "status": "unmeasured",
+            "score": None,
+            "reason": f"inference engine unavailable: {type(exc).__name__}",
+        }
+
+    return {
+        "drift": drift,
+        "calibration": calibration,
+        "model_calibration": model_calibration,
+    }
 
 
 @router.get("/defensive-intelligence")
@@ -1349,6 +1403,105 @@ def _job_runner() -> Any:
         return get_runner()
     except Exception:
         return None
+
+
+@router.get("/governed-tasks")
+async def governed_tasks(limit: int = Query(50, ge=1, le=200), user: TokenPayload = Depends(_viewer)) -> dict[str, Any]:
+    """One governed task's evidence: agent, bounds, tools, provenance, outcome.
+
+    This is the surface stage 5 asks for and that the platform did not have.
+    Before it, the agentic loop's runs went to `ai.memory.store` (a trace) and
+    model calls went to the gateway audit trail (a call record), and nothing
+    joined them or exposed either. A chat turn that called no tools produced a
+    fluent answer and left evidence indistinguishable from a turn that looked
+    things up — because there was no evidence surface at all.
+
+    `outcome` is derived from what the run actually returned, not from its own
+    `completed` flag: a run whose tools all came back unavailable is
+    `no_evidence`, which is what an operator needs to know.
+    """
+    from ai.governed_tasks import get_journal
+
+    journal = get_journal()
+    entries = journal.recent(limit)
+    visible = entries if _is_superadmin(user) else [e for e in entries if e.get("operator") == user.sub]
+    return {
+        "tasks": visible,
+        "count": len(visible),
+        "journal": journal.stats(),
+    }
+
+
+@router.get("/governed-tasks/{task_id}")
+async def governed_task(task_id: str, user: TokenPayload = Depends(_viewer)) -> dict[str, Any]:
+    """One task by id, with its provenance summary."""
+    from ai.governed_tasks import get_journal
+
+    entry = get_journal().by_id(task_id)
+    if entry is None:
+        raise HTTPException(status_code=404, detail=f"No governed task {task_id} is retained.")
+    if not _is_superadmin(user) and entry.get("operator") != user.sub:
+        # Another operator's task is not this operator's to read.
+        raise HTTPException(status_code=404, detail=f"No governed task {task_id} is retained.")
+    return {"task": entry}
+
+
+@router.get("/agents")
+async def governed_agents(user: TokenPayload = Depends(_viewer)) -> dict[str, Any]:
+    """The agent inventory: what exists, what is approved, what it may call.
+
+    NIST AI RMF GOVERN 1/2 asks for a live inventory of every agent and the
+    authority delegated to it; MAP 2/3 asks for each agent's tools and blast
+    radius. The registry enforces all of that at execution time and had no read
+    surface, so the only way to answer "which agents may run, and what can they
+    call" was to read the source.
+
+    An empty inventory means every named agent is refused — the fail-closed
+    default — and this returns it as an empty list rather than as an error.
+    """
+    from ai.agent.registry import get_agent_registry
+
+    registry = get_agent_registry()
+    agents: list[dict[str, Any]] = []
+    for spec in registry.list():
+        try:
+            status = registry.status(spec.agent_id).value
+        except Exception:
+            status = "unknown"
+        agents.append(
+            {
+                "agent_id": spec.agent_id,
+                "version": spec.version,
+                "status": status,
+                "purpose": spec.purpose,
+                "owner": spec.owner,
+                "tier": str(getattr(spec.tier, "value", spec.tier)),
+                "model_route": spec.model_route,
+                "allowed_tools": sorted(spec.allowed_tools),
+                "tool_count": len(spec.allowed_tools),
+                "max_budget": spec.max_budget,
+                "timeout_seconds": spec.timeout_seconds,
+                "memory_policy": str(getattr(spec.memory_policy, "value", spec.memory_policy)),
+                "stop_condition": spec.stop_condition,
+            }
+        )
+    audit = [
+        {
+            "at": getattr(entry, "at", None),
+            "actor": getattr(entry, "actor", None),
+            "agent_id": getattr(entry, "agent_id", None),
+            "action": getattr(entry, "action", None),
+            "from": getattr(entry, "frm", None),
+            "to": getattr(entry, "to", None),
+        }
+        for entry in tuple(registry.audit())[-50:]
+    ]
+    return {
+        "agents": agents,
+        "count": len(agents),
+        "approved": sum(1 for a in agents if a["status"] == "approved"),
+        "audit": audit,
+    }
 
 
 __all__ = ["router"]

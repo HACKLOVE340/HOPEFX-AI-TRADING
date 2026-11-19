@@ -209,8 +209,8 @@ def _db_save(user_id: str, data: dict) -> bool:
         value = json.dumps(data)
         existing = session.query(Configuration).filter_by(config_key=key).first()
         if existing:
-            existing.config_value = value
-            existing.changed_by = user_id
+            existing.config_value = value  # type: ignore[assignment]
+            existing.changed_by = user_id  # type: ignore[assignment]
         else:
             record = Configuration(
                 environment="production",
@@ -244,7 +244,7 @@ def _db_load(user_id: str) -> dict | None:
         key = f"{_CONFIG_KEY_PREFIX}:{user_id}"
         record = session.query(Configuration).filter_by(config_key=key).first()
         if record and record.config_value:
-            return json.loads(record.config_value)
+            return json.loads(record.config_value)  # type: ignore[arg-type]
     except Exception as exc:  # pylint: disable=broad-exception-caught
         logger.debug("DB load failed for settings: %s", exc)
     return None
@@ -258,7 +258,7 @@ async def save_notification_settings(
     body: NotificationSettings,
     request: Request,
     user: TokenPayload = Depends(get_current_user),
-):
+) -> Any:
     """Persist notification channel configuration for the authenticated user."""
     data = body.model_dump()
     user_id = user.sub
@@ -276,7 +276,7 @@ async def save_notification_settings(
 async def get_notification_settings(
     request: Request,
     user: TokenPayload = Depends(get_current_user),
-):
+) -> Any:
     """Return the current notification configuration for the authenticated user."""
     user_id = user.sub
 
@@ -295,7 +295,7 @@ async def get_notification_settings(
 async def test_notification(
     body: TestNotificationRequest,
     user: TokenPayload = Depends(get_current_user),
-):
+) -> Any:
     """Send a test message to the specified channel to verify connectivity. Requires auth."""
     channel = body.channel.lower()
     cfg = body.settings

@@ -34,7 +34,7 @@ import {
 import { useQuery } from '@tanstack/react-query';
 import {
   Activity, AlertTriangle, BadgeCheck, Ban, Brain, CheckCircle2, CircleSlash, Clock,
-  Coins, Database, KeyRound, Layers3, Radio, RefreshCw, ScrollText, ShieldCheck, XCircle,
+  Coins, Database, KeyRound, Layers3, Network, Radio, RefreshCw, ScrollText, ShieldCheck, XCircle,
 } from 'lucide-react';
 import { EmptyState, ErrorBanner } from '../components';
 import { PageShell } from '../components/system/PageShell';
@@ -46,6 +46,7 @@ import { useStore, selectUser } from '../store';
 import { isSuperAdmin } from '../lib/subscription';
 import { PanelSkeleton } from '../components/ui/Skeleton';
 import { DefensiveIntelligencePanel, type DefensiveIntelligenceData } from '../components/ai/DefensiveIntelligencePanel';
+import { AiOperatingSystemPanel, type AiOsStatusData, type AiOsMission } from '../components/ai/AiOperatingSystemPanel';
 import { BoundedAgentTrace } from '../components/ai/BoundedAgentTrace';
 import { DefenderContextPanel } from '../components/ai/DefenderContextPanel';
 import { EvidenceExplanationPanel } from '../components/ai/EvidenceExplanationPanel';
@@ -360,10 +361,27 @@ export const AICore: React.FC = () => {
     refetchInterval: REFETCH_MS,
   });
 
+  // The operating system is its own engine, so it is its own query. It does
+  // not refetch on the AI Core interval: a mission is an operator-triggered
+  // event, not a live counter, and polling it would make the page look busy
+  // while nothing was happening.
+  const aiOsStatus = useQuery<AiOsStatusData>({
+    queryKey: ['ai-os', 'status'],
+    queryFn: async () => (await aiCoreApi.aiOsStatus()).data,
+  });
+  const aiOsMissions = useQuery<AiOsMission[]>({
+    queryKey: ['ai-os', 'missions'],
+    queryFn: async () => {
+      const body = (await aiCoreApi.aiOsMissions(20)).data as { missions?: AiOsMission[] };
+      return body.missions ?? [];
+    },
+  });
+
   const refreshAll = () => {
     void summary.refetch(); void presenceSnapshot.refetch(); void chain.refetch(); void budget.refetch();
     void calls.refetch(); void cache.refetch(); void evals.refetch(); void capabilities.refetch();
     void defensiveIntelligence.refetch();
+    void aiOsStatus.refetch(); void aiOsMissions.refetch();
   };
 
   const s = summary.data;
@@ -560,6 +578,22 @@ export const AICore: React.FC = () => {
             isLoading={defensiveIntelligence.isLoading}
             isError={defensiveIntelligence.isError}
             onRetry={() => void defensiveIntelligence.refetch()}
+          />
+        </Section>
+      )}
+
+      {tab === 'Overview' && (
+        <Section
+          title="AI operating system"
+          icon={Network}
+          note="Eight specialist agents, institutional memory, the world model, blue-team coverage and governed capability growth — read-only, and grouped so a section that fails says so without blanking the rest."
+        >
+          <AiOperatingSystemPanel
+            status={aiOsStatus.data}
+            missions={aiOsMissions.data}
+            isLoading={aiOsStatus.isLoading}
+            isError={aiOsStatus.isError}
+            onRetry={() => void aiOsStatus.refetch()}
           />
         </Section>
       )}

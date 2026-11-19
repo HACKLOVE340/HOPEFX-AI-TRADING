@@ -65,6 +65,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 from scipy import stats
+from typing import Any
 
 warnings.filterwarnings("ignore")
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
@@ -122,6 +123,143 @@ def fetch_gold_ohlcv(symbol: str, years: int) -> pd.DataFrame:
         raw.index[-1].date(),
     )
     return raw
+
+
+def load_gold_ohlcv_from_csv(path: str, resample: str = "1D") -> pd.DataFrame:
+    """Load gold OHLCV from a local CSV instead of Yahoo Finance.
+
+    The download path needs egress to Yahoo, which a sandbox (and any
+    air-gapped deployment) does not have. A verified dataset on disk is
+    also a better provenance story than a live fetch: the file has a
+    checksum, a date range and a licence, and the run is reproducible.
+
+    Accepts the two header shapes the public datasets use:
+      ``datetime,open,high,low,close,volume``  (getdata-finance, ISO-8601 UTC)
+      ``date,open,high,low,close,volume``      (Dukascopy daily)
+
+    Sub-daily input is resampled here so a 1-minute file is usable as the
+    daily series this trainer expects. Resampling upward loses nothing —
+    the OHLC aggregate of a day's minutes IS that day's bar.
+
+    The same refuse-by-default integrity gate the Yahoo path uses runs on
+    the result: a CSV that is one flat bar repeated, or carries an
+    implausible spike, is rejected exactly as a bad download would be.
+    """
+    import pandas as pd
+
+    # Broker exports are semicolon-separated often enough that sniffing the
+    # delimiter is worth it: pandas' single-char default would read the whole
+    # line as one column and the failure would surface as "no datetime column",
+    # which points at the wrong thing.
+    with open(path, encoding="utf-8-sig") as handle:
+        head = handle.readline()
+    delimiter = ";" if head.count(";") > head.count(",") else ","
+
+    frame = pd.read_csv(path, sep=delimiter)
+    frame.columns = [str(c).strip().lower() for c in frame.columns]
+
+    time_col = next(
+        (c for c in ("datetime", "date", "time", "timestamp", "datetime_utc")
+         if c in frame.columns),
+        None,
+    )
+    if time_col is None:
+        raise ValueError(
+            f"{path}: no datetime column (looked for datetime/date/time/timestamp); "
+            f"found {list(frame.columns)}"
+        )
+    # Some authoritative series are a single official fix per day rather than
+    # a traded bar: the LBMA gold PM fix is one price, and the whole published
+    # history is close-only. Rejecting it for want of an ``open`` column would
+    # discard the best-licensed long gold series there is.
+    #
+    # A close-only series is accepted and the other three columns are set
+    # equal to the fix. That is honest here and only here: with one observation
+    # per day, open == high == low == close IS what was measured, so the
+    # intrabar range features come out as a flat zero instead of as a number
+    # invented from noise. The `close_only` flag is passed to the integrity
+    # gate so it can tell this representation from a manufactured gap-fill.
+    alias = {"gold_pm_usd": "close", "value": "close", "price": "close"}
+    frame = frame.rename(columns={k: v for k, v in alias.items() if k in frame.columns})
+    if "close" not in frame.columns:
+        raise ValueError(f"{path}: no close (or gold_pm_usd/value/price) column")
+
+    # Measured BEFORE any column is filled in: the flag describes what the
+    # source published, so it must be read off the file as received.
+    close_only = not {"open", "high", "low"}.issubset(frame.columns)
+    if close_only:
+        for col in ("open", "high", "low"):
+            if col not in frame.columns:
+                frame[col] = frame["close"]
+        logger.info(
+            "%s: close-only series; open/high/low set to the daily fix "
+            "(flat bars, not traded ranges)",
+            path,
+        )
+
+    # Two timestamp shapes appear in the public datasets this loader accepts:
+    # ISO-8601 (``2026-03-26T02:28:00+00:00``) and dotted broker export
+    # (``2004.06.11 00:00``). A bare epoch-millisecond column also turns up.
+    raw_time = frame[time_col]
+    if pd.api.types.is_numeric_dtype(raw_time):
+        frame[time_col] = pd.to_datetime(raw_time, unit="ms", utc=True)
+    else:
+        text = raw_time.astype(str).str.strip()
+        if text.str.match(r"^\d{4}\.\d{2}\.\d{2}").any():
+            text = text.str.replace(".", "-", regex=False).str.replace(
+                r"^(\d{4})-(\d{2})-(\d{2})", r"\1-\2-\3", regex=True
+            )
+        frame[time_col] = pd.to_datetime(text, utc=True, format="mixed")
+    frame = frame.set_index(time_col).sort_index()
+    if frame.index.has_duplicates:
+        before = len(frame)
+        frame = frame[~frame.index.duplicated(keep="last")]
+        logger.warning("%s: dropped %d duplicate timestamps", path, before - len(frame))
+
+    if "volume" not in frame.columns:
+        frame["volume"] = 0.0
+
+    frame = frame[["open", "high", "low", "close", "volume"]].astype(float)
+    if (frame["close"] <= 0).any():
+        dropped = int((frame["close"] <= 0).sum())  # noqa: nan-ok — bool-mask count, NaN cannot survive a comparison
+        frame = frame[frame["close"] > 0]
+        logger.warning("%s: dropped %d bars with non-positive close", path, dropped)
+
+    if resample:
+        rule = resample.strip().upper()
+        # Detect intraday from the TYPICAL gap between bars, not the total
+        # span: six months of 1-minute bars spans six months and would pass
+        # a span-based check while still being 179,662 rows the daily
+        # trainer cannot use. The median gap is what distinguishes the two.
+        if len(frame) > 1:
+            median_gap_s = float(
+                pd.Series(frame.index).diff().dt.total_seconds().median()
+            )
+        else:
+            median_gap_s = 86400.0
+        intraday = median_gap_s < 86400 * 0.9
+        if intraday and rule in {"1D", "D"}:
+            frame = frame.resample("1D").agg(
+                {"open": "first", "high": "max", "low": "min",
+                 "close": "last", "volume": "sum"}
+            ).dropna(how="any")
+            logger.info("%s: resampled intraday to daily, %d bars", path, len(frame))
+
+    frame.index = pd.to_datetime(frame.index).tz_localize(None)
+
+    from ml.train_advanced import _assert_price_history_is_plausible
+
+    _assert_price_history_is_plausible(
+        frame, f"csv:{path}", close_only_source=close_only
+    )
+    logger.info(
+        "Loaded %d bars from %s (%s → %s)",
+        len(frame),
+        path,
+        frame.index[0].date(),
+        frame.index[-1].date(),
+    )
+    return frame
 
 
 def fetch_macro(start: datetime, end: datetime) -> pd.DataFrame | None:
@@ -290,7 +428,15 @@ def walk_forward_eval(
 
         model.fit(X_train, y_train)
         preds = model.predict(X_test)
-        _proba = model.predict_proba(X_test)[:, 1] if hasattr(model, "predict_proba") else preds
+        # ``predict_proba`` returns one column when the training fold holds a
+        # single class, so indexing ``[:, 1]`` raises IndexError and the whole
+        # walk-forward dies on a fold that simply had nothing to learn. That
+        # degenerate case is worth seeing in the fold metrics, not worth
+        # crashing over.
+        _proba = preds
+        if hasattr(model, "predict_proba"):
+            _p = model.predict_proba(X_test)
+            _proba = _p[:, 1] if _p.ndim == 2 and _p.shape[1] > 1 else _p[:, 0]
 
         acc = accuracy_score(y_test, preds)
         f1 = f1_score(y_test, preds, zero_division=0)
@@ -506,11 +652,16 @@ def oos_eval(
     # Accuracy SE: sqrt(p*(1-p)/n)
     acc_se = float(np.sqrt(max(float(np.nan_to_num(acc * (1 - acc), nan=0.0)) / max(n, 1), 0.0)))
 
-    # AUC
+    # AUC. `proba` is computed regardless of whether the AUC is meaningful:
+    # these held-out probabilities are the drift reference, and a degenerate
+    # label set makes the AUC undefined without making the distribution
+    # unmeasured.
+    proba = None
     try:
-        proba = model.predict_proba(X_oos)[:, 1]
+        _p = model.predict_proba(X_oos)
+        proba = _p[:, 1] if _p.ndim == 2 and _p.shape[1] > 1 else _p[:, 0]
         auc = float(roc_auc_score(y_oos, proba))
-    except (ValueError, TypeError):
+    except (ValueError, TypeError, IndexError):
         auc = 0.5
     if not np.isfinite(auc):
         # scikit-learn 1.9 does not raise when the held-out labels are all one
@@ -571,7 +722,71 @@ def oos_eval(
         "test": "one-sided binomial (H0: accuracy <= 0.5)",
         "top_features": top10,
         "sharpe_note": ("N=45 trades: Sharpe SE ≈ ±0.54. Use OOS accuracy as the credible performance number."),
+        # The measured held-out distribution, kept so the drift detector has a
+        # reference. Rounded to 6dp: a 504-element list of 17-digit floats is
+        # noise in a report nobody diffs at that precision.
+        "oos_probabilities": (
+            [round(float(v), 6) for v in proba] if proba is not None else []
+        ),
     }
+
+
+def _write_drift_reference_sidecars(report: dict[str, Any]) -> None:
+    """Write ``<model>_meta.json`` with the held-out OOS probabilities.
+
+    The shape is the one ``ml/drift_detector._load_reference`` reads:
+    ``{"oos_probabilities": [...], ...}``. Provenance travels with it so a
+    reference cannot be mistaken for one from a different split.
+    """
+    written: dict[str, int] = {}
+    for model_type in ("xgb", "rf"):
+        oos = report.get(f"oos_{model_type}")
+        if not oos:
+            continue
+        probs = oos.get("oos_probabilities") or []
+        if not probs:
+            logger.warning(
+                "%s: no OOS probabilities in the evaluation result; "
+                "writing no reference rather than an invented one",
+                model_type,
+            )
+            continue
+        meta = {
+            "model": f"{model_type}_macro",
+            "reference_kind": "held_out_oos",
+            "oos_probabilities": probs,
+            "n_reference": len(probs),
+            "oos_period": oos.get("oos_period"),
+            "oos_accuracy": oos.get("accuracy"),
+            "oos_p_value_binomial": oos.get("p_value_binomial"),
+            # Both names: `significant` is what this trainer has always emitted
+            # and `oos_significant` is what train_advanced.py uses. A reader
+            # that knows only one of them should not have to learn which
+            # trainer wrote the file it is holding.
+            "significant": oos.get("significant"),
+            "oos_significant": oos.get("significant"),
+            "trained_at": report.get("trained_at"),
+            "symbol": report.get("symbol"),
+            "source": "ml/train_with_macro.py",
+            "note": (
+                "Held-out out-of-sample probabilities. The drift detector "
+                "compares live predictions against this distribution. It is "
+                "NOT a training-set reference: those agree with the model by "
+                "construction and cannot detect drift."
+            ),
+        }
+        out_path = MODEL_DIR / f"{model_type}_macro_meta.json"
+        with Path(out_path).open("w", encoding="utf-8") as f:
+            json.dump(meta, f, indent=2)
+        written[f"{model_type}_macro"] = len(probs)
+        logger.info(
+            "Wrote drift reference for %s_macro: %d OOS probabilities → %s",
+            model_type,
+            len(probs),
+            out_path,
+        )
+    if not written:
+        logger.warning("No drift reference sidecars were written")
 
 
 def main():
@@ -596,6 +811,13 @@ def main():
         "--symbol",
         default="GC=F",
         help="Yahoo Finance symbol (default: GC=F)",
+    )
+    parser.add_argument(
+        "--csv",
+        default=None,
+        help="Load OHLCV from a local CSV instead of Yahoo Finance. Use this "
+        "when there is no egress, or to train against a pinned dataset whose "
+        "provenance you control. Intraday files are resampled to daily.",
     )
     parser.add_argument(
         "--no-macro",
@@ -628,13 +850,22 @@ def main():
     args = parser.parse_args()
 
     # ── Fetch data ────────────────────────────────────────────────────────────
-    ohlcv = fetch_gold_ohlcv(args.symbol, args.years)
-    end_dt = datetime.now(UTC)
-    start_dt = end_dt - timedelta(days=args.years * 365)
+    if args.csv:
+        ohlcv = load_gold_ohlcv_from_csv(args.csv)
+        end_dt = ohlcv.index[-1].to_pydatetime().replace(tzinfo=UTC)
+        start_dt = ohlcv.index[0].to_pydatetime().replace(tzinfo=UTC)
+    else:
+        ohlcv = fetch_gold_ohlcv(args.symbol, args.years)
+        end_dt = datetime.now(UTC)
+        start_dt = end_dt - timedelta(days=args.years * 365)
 
     macro_df = None
-    if not args.no_macro:
+    # Macro features are fetched from the network; against a local CSV the
+    # run is deliberately macro-free rather than silently half-joined.
+    if not args.no_macro and not args.csv:
         macro_df = fetch_macro(start_dt, end_dt)
+    elif args.csv and not args.no_macro:
+        logger.info("--csv given: macro features skipped (they need network egress)")
 
     # ── Build features ────────────────────────────────────────────────────────
     logger.info("Building feature matrix (macro=%s)...", macro_df is not None)
@@ -711,6 +942,19 @@ def main():
         for model_type in ("xgb", "rf"):
             oos_metrics = oos_eval(X_cv, y_cv, X_oos, y_oos, model_type=model_type)
             report[f"oos_{model_type}"] = oos_metrics
+
+    # ── Measured OOS probability sidecar ──────────────────────────────────────
+    # The drift detector compares live probabilities against a measured
+    # out-of-sample reference and reports `reference_insufficient` without one.
+    # The trainer produced those probabilities all along and threw them away:
+    # `oos_eval` scored them, so only the accuracy survived. Writing them here
+    # is what turns "6 unmeasured" into real verdicts.
+    #
+    # Only the held-out predictions are written. In-sample probabilities would
+    # be a reference that agrees with the model by construction, and the KS
+    # test would then report "stable" for a model that had drifted.
+    if X_oos is not None:
+        _write_drift_reference_sidecars(report)
 
     # ── Save report ───────────────────────────────────────────────────────────
     report_path = MODEL_DIR / "training_report.json"

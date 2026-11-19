@@ -85,6 +85,20 @@ def _hedge(position, placed):
         # A MagicMock is not a PaperTradingBroker, so the live deployment gate
         # runs at submission; it is exercised by its own tests.
         patch.object(trading_mod, "_check_live_deployment_gates", return_value=None),
+        # The hedge route now runs the SAME pre-trade gate stack as POST /orders.
+        # These tests are about the hedge's direction and its answer handling, not
+        # about subscription or authority policy, so those gates are permitted
+        # here; each has its own tests. The safety kernel is deliberately NOT
+        # stubbed — see test_a_hedge_without_an_idempotency_key_is_refused_live.
+        patch.object(trading_mod, "_check_subscription_gate", return_value=None),
+        patch.object(trading_mod, "_check_trading_paused", return_value=None),
+        patch.object(trading_mod, "_check_synthetic_data_source", return_value=None),
+        patch.object(trading_mod, "_check_authority_ladder", return_value=None),
+        patch.object(trading_mod, "_admit_order_safety", AsyncMock(return_value=None)),
+        patch.object(trading_mod, "_validate_order", AsyncMock(return_value=None)),
+        patch.object(trading_mod, "_apply_risk_checks", AsyncMock(return_value=None)),
+        patch.object(trading_mod, "_record_decision", return_value="dec-1"),
+        patch.object(trading_mod, "_log_compliance", return_value=None),
         patch.object(trading_mod, "_notify_paper_gate_and_online_learner", return_value=None),
     ]
     for p in patches:
@@ -161,3 +175,108 @@ class TestTheHedgeReportsOnlyAConfirmedFill:
         resp, _ = _hedge(_position("long"), RuntimeError("connection reset"))
 
         assert resp.status_code == 502, resp.text
+
+
+class TestTheHedgeIsSubjectToTheSameControlsAsAnOrder:
+    """A hedge is a NEW exposure, so it must clear the same gates as an order.
+
+    This route used to call `_route_to_broker()` directly. Everything between the
+    pre-trade gates and the returned fill — the idempotency claim, the safety
+    kernel, order validation, the risk manager, the CVaR gate, the compliance log,
+    the durable order-intent journal and the decision ledger — was simply skipped
+    for hedges. Doubling a book on the opposite side is a trade; "it's only a
+    hedge" was never a reason for it to be trusted.
+    """
+
+    def test_a_hedge_runs_the_safety_kernel(self):
+        import api.trading as trading_mod
+
+        broker = MagicMock()
+        broker.get_positions = AsyncMock(return_value=[_position("long")])
+        broker.place_market_order = AsyncMock(return_value=_fill())
+        safety = AsyncMock(return_value=None)
+        patches = [
+            patch.object(trading_mod, "app_state", SimpleNamespace(broker=broker)),
+            patch.object(
+                trading_mod, "_resolve_account", AsyncMock(return_value=SimpleNamespace(broker=broker, isolated=True))
+            ),
+            patch.object(trading_mod, "_check_kill_switch", return_value=None),
+            patch.object(trading_mod, "_check_subscription_gate", return_value=None),
+            patch.object(trading_mod, "_check_trading_paused", return_value=None),
+            patch.object(trading_mod, "_check_synthetic_data_source", return_value=None),
+            patch.object(trading_mod, "_check_live_deployment_gates", return_value=None),
+            patch.object(trading_mod, "_check_authority_ladder", return_value=None),
+            patch.object(trading_mod, "_admit_order_safety", safety),
+            patch.object(trading_mod, "_validate_order", AsyncMock(return_value=None)),
+            patch.object(trading_mod, "_apply_risk_checks", AsyncMock(return_value=None)),
+            patch.object(trading_mod, "_record_decision", return_value="dec-1"),
+            patch.object(trading_mod, "_log_compliance", return_value=None),
+            patch.object(trading_mod, "_notify_paper_gate_and_online_learner", return_value=None),
+        ]
+        for p in patches:
+            p.start()
+        try:
+            _client().post("/api/trading/positions/pos-1/hedge")
+        finally:
+            for p in reversed(patches):
+                p.stop()
+
+        assert safety.await_count == 1, "the hedge reached the broker without the safety kernel admitting it"
+
+    def test_a_live_hedge_without_an_idempotency_key_is_refused(self):
+        """The kernel requires a key for live orders. Before this fix a hedge had
+        no way to supply one AND never consulted the kernel, so it went through."""
+        import api.trading as trading_mod
+
+        broker = MagicMock()
+        broker.get_positions = AsyncMock(return_value=[_position("long")])
+        broker.place_market_order = AsyncMock(return_value=_fill())
+        patches = [
+            patch.object(trading_mod, "app_state", SimpleNamespace(broker=broker)),
+            patch.object(
+                trading_mod, "_resolve_account", AsyncMock(return_value=SimpleNamespace(broker=broker, isolated=True))
+            ),
+            patch.object(trading_mod, "_check_kill_switch", return_value=None),
+            patch.object(trading_mod, "_check_subscription_gate", return_value=None),
+            patch.object(trading_mod, "_check_trading_paused", return_value=None),
+            patch.object(trading_mod, "_check_synthetic_data_source", return_value=None),
+            patch.object(trading_mod, "_check_live_deployment_gates", return_value=None),
+            patch.object(trading_mod, "_check_authority_ladder", return_value=None),
+        ]
+        for p in patches:
+            p.start()
+        try:
+            resp = _client().post("/api/trading/positions/pos-1/hedge")
+        finally:
+            for p in reversed(patches):
+                p.stop()
+
+        assert resp.status_code == 503, resp.text
+        assert "idempotency" in resp.text.lower()
+        broker.place_market_order.assert_not_awaited()
+
+
+def test_the_hedge_route_has_no_private_path_to_the_broker():
+    """Source guard: the module must not submit a hedge around the lifecycle.
+
+    A future edit could reintroduce the bypass without tripping any behavioural
+    test if the tests happen to stub the lifecycle. Pinning the absence of the
+    direct call is what makes the class-level guarantee hold.
+    """
+    import ast
+    import inspect
+
+    import api.trading as trading_mod
+
+    tree = ast.parse(inspect.getsource(trading_mod).lstrip())
+    hedge = next(
+        node
+        for node in ast.walk(tree)
+        if isinstance(node, ast.AsyncFunctionDef) and node.name == "hedge_position"
+    )
+    direct = [
+        node
+        for node in ast.walk(hedge)
+        if isinstance(node, ast.Call) and getattr(node.func, "id", None) == "_route_to_broker"
+    ]
+    assert not direct, "hedge_position submits to the broker directly, bypassing the order lifecycle"

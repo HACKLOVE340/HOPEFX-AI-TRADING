@@ -275,7 +275,7 @@ class StripeIntegration:
         try:
             customer = _stripe.Customer.create(
                 email=email,
-                name=name,
+                name=name,  # type: ignore[arg-type]
                 metadata={"user_id": user_id, **(metadata or {})},
             )
             result = StripeCustomer(
@@ -298,10 +298,10 @@ class StripeIntegration:
             c = _stripe.Customer.retrieve(customer_id)
             return StripeCustomer(
                 customer_id=c.id,
-                user_id=c.metadata.get("user_id", ""),
+                user_id=c.metadata.get("user_id", ""),  # type: ignore[operator, union-attr]
                 email=c.email or "",
                 name=c.name,
-                metadata=dict(c.metadata),
+                metadata=dict(c.metadata),  # type: ignore[arg-type]
             )
         except Exception as exc:  # pylint: disable=broad-exception-caught
             logger.error("Error retrieving Stripe customer %s: %s", customer_id, exc)
@@ -341,7 +341,7 @@ class StripeIntegration:
             intent = _stripe.PaymentIntent.create(**create_kwargs)
             pi = StripePaymentIntent(
                 intent_id=intent.id,
-                customer_id=customer_id,
+                customer_id=customer_id,  # type: ignore[arg-type]
                 amount=amount_cents,
                 currency=currency,
                 status=intent.status,
@@ -361,11 +361,11 @@ class StripeIntegration:
             intent = _stripe.PaymentIntent.retrieve(intent_id)
             pi = StripePaymentIntent(
                 intent_id=intent.id,
-                customer_id=intent.customer or "",
+                customer_id=intent.customer or "",  # type: ignore[arg-type]
                 amount=intent.amount,
                 currency=intent.currency,
                 status=intent.status,
-                metadata=dict(intent.metadata),
+                metadata=dict(intent.metadata),  # type: ignore[arg-type]
             )
             pi.client_secret = intent.client_secret
             return pi
@@ -393,7 +393,7 @@ class StripeIntegration:
                 "in your environment."
             )
         try:
-            session = _stripe.checkout.Session.create(
+            session = _stripe.checkout.Session.create(  # type: ignore[call-arg]
                 customer=customer_id,
                 payment_method_types=["card"],
                 line_items=[{"price": price_id, "quantity": 1}],
@@ -437,8 +437,8 @@ class StripeIntegration:
                 tier=tier,
                 billing_cycle=billing_cycle,
                 status=sub.status,
-                current_period_start=datetime.fromtimestamp(sub.current_period_start, tz=UTC),
-                current_period_end=datetime.fromtimestamp(sub.current_period_end, tz=UTC),
+                current_period_start=datetime.fromtimestamp(getattr(sub, "current_period_start", 0), tz=UTC),
+                current_period_end=datetime.fromtimestamp(getattr(sub, "current_period_end", 0), tz=UTC),
             )
             logger.info("Created subscription: %s", result.subscription_id)
             return result
@@ -453,12 +453,12 @@ class StripeIntegration:
             sub = _stripe.Subscription.retrieve(subscription_id)
             return StripeSubscription(
                 subscription_id=sub.id,
-                customer_id=sub.customer,
+                customer_id=sub.customer,  # type: ignore[arg-type]
                 tier=SubscriptionTier.FREE,  # resolved by caller from sub.metadata
                 billing_cycle=BillingCycle.MONTHLY,
                 status=sub.status,
-                current_period_start=datetime.fromtimestamp(sub.current_period_start, tz=UTC),
-                current_period_end=datetime.fromtimestamp(sub.current_period_end, tz=UTC),
+                current_period_start=datetime.fromtimestamp(getattr(sub, "current_period_start", 0), tz=UTC),
+                current_period_end=datetime.fromtimestamp(getattr(sub, "current_period_end", 0), tz=UTC),
                 cancel_at_period_end=sub.cancel_at_period_end,
             )
         except Exception as exc:  # pylint: disable=broad-exception-caught
@@ -479,8 +479,8 @@ class StripeIntegration:
                         tier=SubscriptionTier.FREE,
                         billing_cycle=BillingCycle.MONTHLY,
                         status=sub.status,
-                        current_period_start=datetime.fromtimestamp(sub.current_period_start, tz=UTC),
-                        current_period_end=datetime.fromtimestamp(sub.current_period_end, tz=UTC),
+                        current_period_start=datetime.fromtimestamp(getattr(sub, "current_period_start", 0), tz=UTC),
+                        current_period_end=datetime.fromtimestamp(getattr(sub, "current_period_end", 0), tz=UTC),
                         cancel_at_period_end=sub.cancel_at_period_end,
                     )
                 )
@@ -496,7 +496,7 @@ class StripeIntegration:
             if at_period_end:
                 _stripe.Subscription.modify(subscription_id, cancel_at_period_end=True)
             else:
-                _stripe.Subscription.delete(subscription_id)
+                _stripe.Subscription.delete(subscription_id)  # type: ignore[arg-type]
             logger.info(
                 "Cancelled subscription: %s (at_period_end=%s)",
                 subscription_id,

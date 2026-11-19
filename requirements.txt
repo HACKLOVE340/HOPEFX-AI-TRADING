@@ -305,7 +305,20 @@ urllib3>=2.8.0 # 2026-10 OSV advisories fixed in 2.8.0
 oauthlib>=4.0.1 # CVE-2026-49264 and CVE-2026-49265 fixed in 4.0.0; CVE-2026-49272 (device-code grant minted a bearer token for a bogus device_code) fixed in 4.0.1
 onnxruntime>=1.24.1 # not directly required, pinned by Snyk to avoid a vulnerability
 protobuf>=4.25.8 # not directly required, pinned by Snyk to avoid a vulnerability
-soupsieve>=2.8.4 # not directly required, pinned by Snyk to avoid a vulnerability
+# soupsieve carries three advisories on 2.10: CVE-2026-126190 (fixed 4.0.0),
+# CVE-2026-126191 / CVE-2026-126193 (fixed 3.0.2). The previous floor, >=2.8.4,
+# admitted exactly that version: a fresh resolve on this repository's own floor
+# picks 2.10, and requirements.lock pins 4.0.1, so the manifest permitted a
+# vulnerable build while the lock shipped a fixed one.
+#
+# The fixed releases require Python >=3.11.5 (3.0.2 and later), but pyproject
+# declares >=3.11 and CPython 3.11.2 is a version operators do have — a bare
+# `>=4.0.1` makes `pip install -r requirements.txt` fail outright there with
+# "No matching distribution found". So the floor is split by interpreter
+# version: fixed where a fixed release installs, and the old floor where one
+# does not, rather than claiming a security fix that cannot be installed.
+soupsieve>=4.0.1; python_version >= "3.11.5"  # CVE-2026-126190/126191/126193 fixed in 3.0.2 and 4.0.0
+soupsieve>=2.8.4; python_version < "3.11.5"  # fixed releases require >=3.11.5; see tests/unit/test_soupsieve_floor_is_installable.py
 werkzeug>=3.1.9  # CVE-2026-102598: Windows device-name ADS safe_join bypass
 sympy>=1.12 # not directly required, pinned by Snyk to avoid a vulnerability
 zipp>=3.19.1 # not directly required, pinned by Snyk to avoid a vulnerability

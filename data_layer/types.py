@@ -111,6 +111,13 @@ class GoldTick:
     Note: spread is computed as ask - bid when not explicitly provided.
     Because this is a frozen dataclass, spread must be passed explicitly
     or computed before construction. Use GoldTick.make() for auto-spread.
+
+    Synthetic data provenance (P0 — financial integrity):
+        ``is_synthetic``, ``source_type``, ``source_id``, ``environment``
+        and ``data_quality`` carry explicit data-class metadata. Synthetic
+        ticks set ``is_synthetic=True`` and ``source_type="synthetic"``.
+        These fields default to None/live values so existing construction
+        paths that don't pass them behave as before (treated as non-synthetic).
     """
 
     symbol: str  # always "XAU_USD"
@@ -124,6 +131,12 @@ class GoldTick:
     spread: float = 0.0
     lineage_id: str = field(default_factory=lambda: str(uuid.uuid4()))
     raw: dict[str, Any] | None = field(default=None, compare=False)
+    # ── Synthetic data provenance (P0 — financial integrity) ──
+    is_synthetic: bool = False
+    source_type: str | None = None
+    source_id: str | None = None
+    environment: str | None = None
+    data_quality: str | None = None
 
     def __post_init__(self) -> None:
         # Auto-compute spread when not explicitly set (spread == 0 but ask > bid)

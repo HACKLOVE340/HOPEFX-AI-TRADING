@@ -114,6 +114,7 @@ def test_live_candidate_state_and_suggestion_share_durable_decision_lineage(monk
             signal={
                 "source_dataset_id": manifest_id,
                 "model_sha256": signal_model_sha256,
+                "evidence_kind": "realized_trades",
                 "sample_id": sample_id,
                 "source_bar_at": source_bar.isoformat(),
                 "decision_bar_at": decision_bar.isoformat(),

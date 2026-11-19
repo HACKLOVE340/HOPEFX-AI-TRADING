@@ -214,12 +214,56 @@ class ArbitrageDetector:
         return opportunities
 
 
+class ArbitrageRiskError(RuntimeError):
+    """An arbitrage leg was refused because it could not be authorized.
+
+    Distinct from a failed execution: nothing was sent. A caller that treats this
+    like an exchange error would report a trading loss that never happened.
+    """
+
+
 class ArbitrageExecutor:
     """Execute arbitrage with leg risk protection"""
 
     def __init__(self) -> None:
         self.pending_executions: dict[str, dict[str, Any]] = {}
         self.max_slippage_bps = 50
+
+    def _require_authorization(self, opportunity: ArbitrageOpportunity, side: str) -> None:
+        """Run the pre-trade gate for one leg, or refuse.
+
+        Both failure modes must refuse: a gate that BLOCKS, and a gate that cannot
+        be loaded. A risk check which disables itself when the risk module is
+        missing is not a risk check.
+        """
+        try:
+            from risk.manager import get_risk_manager
+            from risk.pre_trade_gate import GateOrder, PreTradeGate, TradeBlockedError
+        except Exception as exc:  # fail CLOSED
+            raise ArbitrageRiskError(
+                f"arbitrage leg '{side}' refused: the risk gate could not be loaded "
+                f"({type(exc).__name__}: {exc}). An ungated leg is not a trade."
+            ) from exc
+
+        price = opportunity.buy_price if side == "buy" else opportunity.sell_price
+        order = GateOrder(
+            symbol=str(opportunity.symbol),
+            side="BUY" if side == "buy" else "SELL",
+            quantity=float(opportunity.size),
+            price=float(price) if price else None,
+            strategy_id="cross_exchange_arbitrage",
+            metadata={"leg": side, "route": "core.arbitrage.cross_exchange"},
+        )
+        try:
+            PreTradeGate(get_risk_manager()).check(order)
+        except TradeBlockedError as blocked:
+            raise ArbitrageRiskError(
+                f"arbitrage leg '{side}' blocked by the pre-trade gate [{blocked.reason_code}]: {blocked.detail}"
+            ) from blocked
+        except Exception as exc:  # fail CLOSED
+            raise ArbitrageRiskError(
+                f"arbitrage leg '{side}' refused: the pre-trade gate raised {type(exc).__name__}: {exc}"
+            ) from exc
 
     async def execute(
         self,
@@ -228,8 +272,30 @@ class ArbitrageExecutor:
     ) -> bool:
         """
         Execute both legs simultaneously with protection.
+
         If one leg fails, immediately hedge the other.
+
+        TWO LEGS ARE TWO ORDERS, AND THIS PATH CHECKED NEITHER.
+
+        `execute()` takes an `ArbitrageOpportunity` and places two live limit
+        orders. Nothing between the caller and the exchange consulted the pre-trade
+        gate, so the opportunity object WAS the authorization — and an
+        `ArbitrageOpportunity` is constructible by anything that can import it.
+        This is the same shape as the department bypass (F277), in a second place.
+
+        It is also UNREACHABLE from any entry point: nothing in the application
+        imports `core.arbitrage.cross_exchange`. That makes it a loaded gun in a
+        drawer rather than a live exploit, which is why this refuses rather than
+        being rewired — adding a gate to a path I cannot exercise end to end would
+        produce a fix nobody can verify.
+
+        Each leg is authorized SEPARATELY, because the gate's limits are per-order
+        and a hedged pair is not one order: the second leg can breach a limit the
+        first did not.
         """
+        self._require_authorization(opportunity, "buy")
+        self._require_authorization(opportunity, "sell")
+
         logger.info(
             "Executing: %s -> %s",
             opportunity.buy_exchange,

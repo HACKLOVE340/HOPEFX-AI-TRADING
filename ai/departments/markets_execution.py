@@ -31,6 +31,7 @@ run the coroutine on a worker thread when a loop is already running.
 from __future__ import annotations
 
 import asyncio
+import inspect
 import logging
 from concurrent.futures import ThreadPoolExecutor
 from typing import Any, Final
@@ -171,7 +172,215 @@ def query_broker_status(*, broker: Any = None, **_: Any) -> dict[str, Any]:
     }
 
 
-__all__ = ["query_broker_status", "sync_positions"]
+__all__ = ["query_broker_status", "sync_positions", "place_order", "cancel_order"]
+
+
+def _run_async(coro_factory):
+    """Run a coroutine from a sync handler without breaking a running loop.
+
+    `ToolBus.invoke` calls handlers synchronously. Broker methods are
+    `async def`. `asyncio.run()` raises inside a running loop, so this
+    dispatches to a worker thread when a loop is already running, and
+    runs directly when there is none.
+    """
+    import asyncio
+    import threading
+
+    def _execute():
+        """Call the factory, then await its result only if it is awaitable.
+
+        The paper broker's `place_order` is SYNCHRONOUS — it returns an `Order` —
+        while `oanda`/`mt5` answer with a coroutine. `asyncio.run` on a real value
+        raises "a coroutine was expected", so the synchronous path used to fail
+        AFTER the order had already filled. The handler then reported
+        `order_placed: False` about a trade that had been executed, and a caller
+        that trusted the field would retry and place a second one.
+        """
+        value = coro_factory()
+        if inspect.isawaitable(value):
+            return asyncio.run(value)
+        return value
+
+    try:
+        asyncio.get_running_loop()
+    except RuntimeError:
+        return _execute()
+
+    result: dict = {}
+
+    def _runner():
+        result["value"] = _execute()
+
+    thread = threading.Thread(target=_runner, daemon=True)
+    thread.start()
+    thread.join(timeout=30)
+    if "value" not in result:
+        raise TimeoutError("broker call exceeded 30s")
+    return result["value"]
+
+
+def _resolve_broker() -> Any:
+    """Resolve the active broker from the execution engine.
+
+    The engine requires ``broker_manager`` and ``risk_manager`` at
+    construction time. Rather than constructing a new engine (which would
+    need those managers wired up), we look for an already-running engine
+    instance — either a module-level singleton or one reachable via the
+    app's state. Returns ``None`` when no broker is available.
+    """
+    try:
+        from execution.engine import ExecutionEngine
+
+        engine = getattr(ExecutionEngine, "_instance", None)
+        if engine is None:
+            # Try the app's execution engine accessor
+            import app as _app_module
+
+            accessor = getattr(_app_module, "get_execution_engine", None)
+            if callable(accessor):
+                engine = accessor()
+            else:
+                logger.debug("markets_execution: no app engine accessor")
+        if engine is not None:
+            broker_mgr = getattr(engine, "_broker", None)
+            if broker_mgr is not None:
+                return getattr(broker_mgr, "current_broker", broker_mgr)
+    except Exception as exc:
+        logger.debug("markets_execution: broker resolution failed (%s)", exc)
+    return None
+
+
+def place_order(*, symbol: str, side: str, quantity: float, order_type: str = "MARKET", **_: Any) -> dict[str, Any]:
+    """Place an order with the broker.
+
+    Routes through the execution engine's broker interface. Requires the
+    LIVE_TRADING approval gate (human approval AND live mode) — both are
+    enforced by the ToolBus before this handler is reached. The handler
+    itself calls the broker asynchronously, dispatching to a worker thread
+    when called from inside a running event loop.
+    """
+    broker = _resolve_broker()
+    if broker is None:
+        return {"available": False, "reason": "no_broker_configured"}
+
+    # RISK AUTHORIZATION IS NOT APPROVAL.
+    #
+    # The docstring used to say this handler is safe because the ToolBus enforces
+    # the LIVE_TRADING gate before it is reached. That is true of the ToolBus and
+    # false of the handler: `ai.departments.markets_execution.place_order` is a
+    # plain function, importable and callable by anything in the process, and the
+    # approval flag on the registry entry is a property of the registry entry.
+    # Measured before this check, on a 10,000-equity paper account:
+    #
+    #     ME.place_order(symbol="XAUUSD", side=BUY, quantity=500.0)
+    #     -> position after: 500.0
+    #     -> notional: 1,012,362.24 on 10,000 equity
+    #
+    # 101x notional, filled, no risk check anywhere. Approval answers "may this
+    # agent act at all"; the pre-trade gate answers "may this order go to market".
+    # An approved agent placing an unapproved SIZE is the bypass, and it is not
+    # hypothetical — it is the shape of every rogue-trader incident on record.
+    #
+    # The gate is imported locally and failure is CLOSED: if the risk module
+    # cannot be loaded, the order is refused. A risk check that disables itself
+    # when it is inconvenient is not a risk check.
+    try:
+        from risk.manager import get_risk_manager
+        from risk.pre_trade_gate import GateOrder, PreTradeGate, TradeBlockedError
+
+        # Same construction the execution engine uses, so this route applies the
+        # SAME limits rather than a parallel set that can drift from them.
+        gate = PreTradeGate(get_risk_manager())
+        gate.check(
+            GateOrder(
+                symbol=str(symbol),
+                side=str(getattr(side, "value", side)).upper(),
+                quantity=float(quantity),
+                price=None,
+                strategy_id="markets_execution",
+                metadata={"source": "ai.departments.markets_execution"},
+            )
+        )
+    except TradeBlockedError as blocked:
+        logger.warning("pre-trade gate blocked a department order: %s", blocked)
+        return {"available": True, "order_placed": False, "reason": f"risk_blocked: {blocked}"}
+    except Exception as exc:  # noqa: BLE001 - fail CLOSED
+        logger.error("pre-trade gate unavailable, refusing the order: %s", exc)
+        return {"available": True, "order_placed": False, "reason": f"risk_unavailable: {exc}"}
+
+    # THE RETURN VALUE MUST MATCH WHAT HAPPENED.
+    #
+    # `_run_async` wraps a call that may or may not be a coroutine; when the
+    # broker answers synchronously it raised "a coroutine was expected", and the
+    # handler reported `order_placed: False` — while the position was already
+    # open. A caller reading that field concludes nothing was traded and retries,
+    # which is how one order becomes two.
+    try:
+        result = _run_async(
+            lambda: broker.place_order(
+                symbol=symbol,
+                side=side,
+                quantity=quantity,
+                order_type=order_type,
+            )
+        )
+    except Exception as exc:  # noqa: BLE001
+        logger.error("markets_execution.place_order failed: %s", exc)
+        return {"available": True, "order_placed": False, "reason": str(exc)}
+
+    # Confirm against the broker's own book rather than trusting the call's shape.
+    placed = _order_actually_placed(broker, result)
+    if not placed:
+        return {
+            "available": True,
+            "order_placed": False,
+            "reason": "the broker returned no order and holds nothing under this request",
+            "result": repr(result),
+        }
+    return {"available": True, "order_placed": True, "result": placed}
+
+
+def _order_actually_placed(broker: Any, result: Any) -> dict[str, Any] | None:
+    """Read the broker's book, not the call's return type.
+
+    A broker may answer synchronously or with a coroutine, and `_run_async` cannot
+    tell the difference in a way that is safe to trust. What is not ambiguous is
+    whether an order exists.
+    """
+    if isinstance(result, dict):
+        return result
+    order_id = getattr(result, "id", None)
+    if order_id is None:
+        return None
+    orders = getattr(broker, "orders", None)
+    if isinstance(orders, dict) and order_id in orders:
+        stored = orders[order_id]
+        return {
+            "id": order_id,
+            "symbol": getattr(stored, "symbol", None),
+            "side": str(getattr(stored, "side", "")),
+            "quantity": getattr(stored, "quantity", None),
+            "status": str(getattr(stored, "status", "")),
+        }
+    return None
+
+
+def cancel_order(*, order_id: str, **_: Any) -> dict[str, Any]:
+    """Cancel a working order.
+
+    Routes through the execution engine's broker interface. Requires the
+    LIVE_TRADING approval gate.
+    """
+    broker = _resolve_broker()
+    if broker is None:
+        return {"available": False, "reason": "no_broker_configured"}
+
+    try:
+        result = _run_async(lambda: broker.cancel_order(order_id))
+        return {"available": True, "order_cancelled": True, "result": result}
+    except Exception as exc:
+        logger.error("markets_execution.cancel_order failed: %s", exc)
+        return {"available": True, "order_cancelled": False, "reason": str(exc)}
 
 
 def shadow_place_order(**kwargs: Any) -> dict[str, Any]:

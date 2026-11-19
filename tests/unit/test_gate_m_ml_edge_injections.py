@@ -127,29 +127,40 @@ class TestTheThresholdComparisonIsLive:
         result = _run(AB_MIN_ML_ACC="0.99")
         assert result.returncode != 0, "an impossible accuracy floor passed — the threshold is decorative"
 
-    @pytest.mark.xfail(
-        strict=True,
-        reason=(
-            "ADR 0058 (2026-11-07) re-scoped the verdict: an unreachable LIFT floor alone no "
-            "longer fails when the ML wins both economics measures (sharpe and mean return), "
-            "which the committed data does. The decoration-proof for the accuracy dimension now "
-            "lives in TestTheRescopedVerdict against crafted reports; the live decoration-proof "
-            "is the coin floor above, which economics cannot rescue."
-        ),
-    )
-    def test_an_unreachable_lift_floor_fails(self) -> None:
-        assert _run(AB_MIN_LIFT="0.99").returncode != 0
+    def test_the_lift_floor_is_still_not_live_decoration(self) -> None:
+        """Was `xfail(strict=True)` for ADR 0058's economics clause.
 
-    def test_the_real_thresholds_pass(self) -> None:
-        # The positive control — un-xfailed by ADR 0058: the re-scoped verdict
-        # passes on the committed data, carried by the economics clause. The
-        # carried-by assertion is the point: this must not pass because a
-        # check was silenced, but because a documented clause decided it.
+        It now passes, but NOT because the lift floor started working — the gate
+        fails earlier, on prediction health. Asserting the reason keeps this test
+        honest: an xfail that starts passing because a different check fired is
+        exactly the kind of green that means nothing.
+        """
+        result = _run(AB_MIN_LIFT="0.99")
+        assert result.returncode != 0
+        assert "predictions are unusable" in result.stdout or "lift" in result.stdout
+
+    def test_the_committed_model_does_NOT_pass_and_that_is_the_finding(self) -> None:
+        """This assertion is INVERTED from what it was, deliberately.
+
+        It used to assert `returncode == 0` and `"carried by economics"` — that
+        Gate M passed on the committed data. Measured 2026-11-14: it passed
+        because the ML arm emits "up" for 97% of OOS bars. Its costed Sharpe of
+        2.889 was the base rate traded long, and its -1.2pp accuracy "loss" was
+        arithmetic. A regression guard that goes green on a model which cannot
+        classify is the precise failure this gate exists to prevent.
+
+        So Gate M now fails on the committed data, and that red is the correct
+        signal: there is a real defect in the ML pipeline. See
+        docs/audit/RETRAIN-COLLAPSE-ROOT-CAUSE.md.
+        """
         result = _run()
-        assert result.returncode == 0, result.stdout[-800:]
-        assert "PASSED" in result.stdout
-        assert "carried by economics" in result.stdout
-
+        assert result.returncode != 0, (
+            "Gate M passed on a model whose predictions are degenerate. Either the "
+            "ML pipeline was genuinely fixed (then update this test and the root-cause "
+            "document) or the health check was weakened."
+        )
+        assert "predictions are unusable" in result.stdout, result.stdout[-800:]
+        assert "DEGENERATE" in result.stdout
 
 class TestTheRescopedVerdict:
     """ADR 0058's decision table, tested against crafted reports so the whole
@@ -165,6 +176,12 @@ class TestTheRescopedVerdict:
         ml_acc: float = 0.60,
     ) -> dict[str, object]:
         return {
+            # A health block is now REQUIRED: a model whose output does not depend
+            # on its input cannot earn a verdict in either direction, and a
+            # missing measurement is not a pass. These tests are about the
+            # economics logic, so the fixture declares a healthy classifier —
+            # `TestPredictionHealthDecidesTheVerdict` covers the other case.
+            "prediction_health": {"healthy": True, "up_share": 0.55, "distinct": 40},
             "ml_accuracy_lift": lift,
             "ml": {"accuracy": ml_acc, "sharpe": ml_sharpe, "mean_return": ml_mr},
             "baseline": {"accuracy": 0.58, "sharpe": base_sharpe, "mean_return": base_mr},

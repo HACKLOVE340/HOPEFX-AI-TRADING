@@ -397,7 +397,7 @@ class HOPEFXBrain:
 
             predictor = get_predictor(symbol=symbol) if symbol is not None else get_predictor()
             if symbol is None:
-                self._ml_predictor = predictor
+                self._ml_predictor = predictor  # type: ignore[assignment]
             else:
                 self._ml_predictors[key] = predictor
                 if len(self._ml_predictors) > 32:

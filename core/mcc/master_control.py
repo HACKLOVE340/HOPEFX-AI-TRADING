@@ -392,6 +392,51 @@ class MasterControlCore:
         # 1 unit as minimum; scale by confidence weight.
         raw_qty = max(1.0, round(confidence * 10, 2))  # 6–10 units for 60–100% confidence
 
+        # THE MASTER CONTROL LOOP IS AN ORDER ROUTE, AND IT WAS UNGATED.
+        #
+        # `_execute_signal` turns a signal composite straight into a broker market
+        # order. It is reachable from the master control loop, which is the thing
+        # that runs the platform, so this is the highest-traffic path in the tree
+        # and it had no risk check at all: `raw_qty = max(1.0, round(confidence *
+        # 10, 2))` sized the order from a CONFIDENCE NUMBER, not from equity, and
+        # sent it.
+        #
+        # The size formula is the part to look at. It cannot have been checked
+        # against any account, because it does not know one — 6-10 units of gold is
+        # a six-figure notional on a small account and pocket change on a large one.
+        # A gate fed this order is what makes the formula safe; without one it is a
+        # number that happens to be a quantity.
+        try:
+            from risk.manager import get_risk_manager
+            from risk.pre_trade_gate import GateOrder, PreTradeGate, TradeBlockedError
+
+            _gate = PreTradeGate(get_risk_manager())
+            _gate.check(
+                GateOrder(
+                    symbol=symbol,
+                    side=order_side.value,
+                    quantity=raw_qty,
+                    price=current_price if current_price > 0 else None,
+                    strategy_id="mcc_master_control",
+                    metadata={"route": "core.mcc.master_control._execute_signal"},
+                )
+            )
+        except TradeBlockedError as blocked:
+            logger.warning(
+                "master control order BLOCKED by the pre-trade gate [%s]: %s. No order sent.",
+                blocked.reason_code,
+                blocked.detail,
+            )
+            return
+        except Exception as exc:  # fail CLOSED
+            logger.error(
+                "master control order REFUSED: the pre-trade gate could not run (%s: %s). "
+                "An ungated order is not a trade.",
+                type(exc).__name__,
+                exc,
+            )
+            return
+
         logger.info(
             "Routing order → broker: symbol=%s side=%s qty=%.2f price~%.5f",
             symbol,

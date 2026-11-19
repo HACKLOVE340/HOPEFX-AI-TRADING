@@ -21,6 +21,8 @@ const MODELS = {
     models_measured: 0,
     models_unmeasured: 2,
     models_drifted: 0,
+    models_with_reference: 0,
+    models_without_reference: 2,
     status_counts: { reference_insufficient: 2 },
     reason: 'every monitored model reports a drift state of its own',
     models: [
@@ -60,6 +62,72 @@ describe('defensive intelligence panel', () => {
     expect(screen.getByText(/no agent has resolved a stated prediction/i)).toBeTruthy();
     // A model with no reference is never painted as a clean bill of health.
     expect(screen.queryByText(/drift: stable/i)).toBeNull();
+    // And the two absences are reported separately.
+    expect(screen.getByText(/0 of 2 have a measured reference distribution/i)).toBeTruthy();
+  });
+
+  it('separates "no reference" from "waiting for a verdict"', () => {
+    // A model with 751 measured samples but an empty live window is
+    // `warming_up`, not unmeasured. Saying "0 of 6 measured" directly above
+    // six non-zero reference counts is the conflation this guards.
+    const withReference = {
+      ...DATA,
+      models: {
+        ...MODELS,
+        drift: {
+          ...MODELS.drift,
+          status: 'warming_up',
+          models_measured: 0,
+          models_unmeasured: 2,
+          models_with_reference: 2,
+          models_without_reference: 0,
+          status_counts: { warming_up: 2 },
+          models: [
+            { model: 'xgb_macro', status: 'warming_up', reference_samples: 756, window_samples: 0, reason: 'live window has 0 of 30 observations' },
+            { model: 'rf_macro', status: 'warming_up', reference_samples: 756, window_samples: 0, reason: 'live window has 0 of 30 observations' },
+          ],
+        },
+      },
+    };
+
+    render(<DefensiveIntelligencePanel data={withReference as never} isLoading={false} isError={false} onRetry={() => undefined} />);
+
+    // No verdict yet...
+    expect(screen.getByText(/0 of 2 monitored models have a drift verdict/i)).toBeTruthy();
+    expect(screen.getByText(/2 awaiting a verdict/i)).toBeTruthy();
+    // ...but the reference data is reported as present, and the panel says so
+    // rather than calling it unmeasured.
+    expect(screen.getByText(/2 of 2 have a measured reference distribution/i)).toBeTruthy();
+    expect(screen.getByText(/none unmeasured/i)).toBeTruthy();
+    // Still not painted healthy: a reference is not a verdict.
+    expect(screen.queryByText(/drift: stable/i)).toBeNull();
+  });
+
+  it('reports model calibration separately from agent calibration', () => {
+    // Agent calibration needs resolved predictions and is legitimately
+    // unmeasured. Model calibration is ECE on the held-out set and IS measured.
+    // Showing only the first made "calibration: unmeasured" read as though the
+    // models were uncalibrated too.
+    const data = {
+      ...DATA,
+      models: {
+        ...MODELS,
+        model_calibration: {
+          status: 'measured',
+          score: 0.9491,
+          metric: '1 - ECE on held-out predictions',
+          reason: 'expected calibration error is 0.0509 on the held-out window',
+        },
+      },
+    };
+
+    render(<DefensiveIntelligencePanel data={data as never} isLoading={false} isError={false} onRetry={() => undefined} />);
+
+    expect(screen.getByText(/Model calibration: measured/i)).toBeTruthy();
+    expect(screen.getByText(/0\.9491/)).toBeTruthy();
+    expect(screen.getByText(/expected calibration error is 0\.0509/i)).toBeTruthy();
+    // The agent-level one is still shown, and still unmeasured, and distinct.
+    expect(screen.getByText(/Agent calibration:/i)).toBeTruthy();
   });
 
   it('omits the model block when the endpoint returns none', () => {

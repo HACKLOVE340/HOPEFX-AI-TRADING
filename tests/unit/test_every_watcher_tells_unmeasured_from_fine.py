@@ -133,3 +133,80 @@ def test_a_watcher_for_an_unknown_department_is_refused():
 
     with pytest.raises(ValueError, match="unknown department"):
         register("no_such_department", "x", lambda: None)
+
+
+class TestDetectionGapWatcherReadsRealHealth:
+    """`_watch_detection_gaps` must read a source that exists.
+
+    It was written importing `get_health_summary` from `api.health`. That
+    function does not exist, and the import sat inside `except Exception: return
+    None` — the module's own "could not run is not a finding" rule, applied to
+    an import that could *never* run. So a watcher whose job is to notice a
+    component failing health checks was itself a failing check nobody could
+    notice: every call returned None and the three-way rule made that look
+    correct. `gate_broken_imports` caught it (2026-11-14).
+
+    These tests exercise the resolution path rather than the import name,
+    because the next wrong name will be a different wrong name.
+    """
+
+    def test_it_reads_api_health_and_returns_none_when_unreadable(self, monkeypatch):
+        import ai.awareness.watchers as w
+
+        # A health module that raises must yield None (not an empty list, which
+        # the caller cannot tell apart from "everything is healthy").
+        monkeypatch.setattr(
+            w, "_failing_health_components", lambda: None
+        )
+        assert w._watch_detection_gaps() is None
+
+    def test_a_measured_failure_becomes_an_observation(self, monkeypatch):
+        import ai.awareness.watchers as w
+
+        monkeypatch.setattr(
+            w, "_failing_health_components", lambda: ["ml_model", "broker"]
+        )
+        observation = w._watch_detection_gaps()
+        assert observation is not None
+        assert observation.trigger == "detection gaps"
+        # Both names survive into the observation so an operator can act.
+        blob = str(observation.detail) + str(observation.summary)
+        assert "ml_model" in blob and "broker" in blob
+
+    def test_the_helper_translates_component_statuses(self, monkeypatch):
+        """down/degraded/unhealthy count; healthy and unknown do not."""
+        import ai.awareness.watchers as w
+
+        class _C:
+            def __init__(self, name, status):
+                self.name = name
+                self.status = status
+
+        async def _fake_checks():
+            return [
+                _C("redis", "healthy"),
+                _C("ml_model", "degraded"),
+                _C("broker", "down"),
+                _C("mystery", "unknown"),
+            ]
+
+        import api.health as health
+
+        monkeypatch.setattr(health, "_run_all_checks", _fake_checks)
+        assert w._failing_health_components() == ["broker", "ml_model"]
+
+    def test_all_healthy_is_none_not_an_empty_list(self, monkeypatch):
+        import ai.awareness.watchers as w
+
+        class _C:
+            def __init__(self, name, status):
+                self.name = name
+                self.status = status
+
+        async def _fake_checks():
+            return [_C("redis", "healthy"), _C("database", "healthy")]
+
+        import api.health as health
+
+        monkeypatch.setattr(health, "_run_all_checks", _fake_checks)
+        assert w._failing_health_components() is None

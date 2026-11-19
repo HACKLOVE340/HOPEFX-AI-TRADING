@@ -18,7 +18,13 @@ name: Gates (self-hosted)
 
 on:
   push:
-    branches: [main, develop, arena/d4139f7a-hopefx-ai-trading]
+    # `arena/**` and `agent/**`, not one branch name. This was pinned to
+    # `arena/d4139f7a-hopefx-ai-trading` — a branch that no longer exists — so the
+    # gate of record was skipped on every branch except main and develop. The
+    # one workflow that proves the gates ran had the narrowest allowlist in the
+    # repository, and a workflow that does not trigger reports nothing at all,
+    # which reads as "no news" rather than "not run".
+    branches: [main, develop, "arena/**", "agent/**"]
   pull_request:
   workflow_dispatch:
 

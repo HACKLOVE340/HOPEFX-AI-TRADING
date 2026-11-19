@@ -45,6 +45,16 @@
 #     accuracy lift >= AB_MIN_LIFT
 #     OR (ml sharpe > baseline sharpe  AND  ml mean_return > baseline mean_return)
 #
+# KNOWN LIMITATION, stated here because the numbers get quoted without it:
+# AB_MIN_LIFT defaults to 0.0, and the economics clause covers the losing case,
+# which makes the accuracy clause vacuous — every run is carried by one clause or
+# the other, and no threshold separates a real accuracy edge from noise. The
+# economics are also COSTLESS: no spread is charged, so beating the baseline on
+# Sharpe here does not mean the strategy makes money. The 2.5 bps ledger behind
+# Gate D says the same model loses. Owner decision OD-05 covers making this
+# cost-aware; until then, read a green here as "nothing regressed", never as
+# "the model has edge".
+#
 # — economics carries the verdict only when it wins on BOTH measures, so a
 # model cannot pass by cherry-picking one flattering metric. The accuracy floor
 # AB_MIN_ML_ACC (must beat a coin) is unchanged and economics never rescues it:
@@ -115,6 +125,20 @@ def _evaluate(report: dict[str, object], min_lift: float, min_ml_acc: float) -> 
     if any(value < 0.0 or value > 1.0 for value in (ml_acc, base_acc)):
         return ["accuracy metrics must be between 0 and 1"], ""
 
+    # A model whose output does not depend on its input cannot earn a verdict,
+    # in either direction. Found 2026-11-14: the ML arm was emitting "up" for 97%
+    # of OOS bars, so its costed Sharpe of 2.889 was the base rate traded long and
+    # its -1.2pp accuracy loss was arithmetic, not a finding. Every check above
+    # read correctly-computed numbers from a degenerate object. This is the one
+    # check that can tell the difference, so it runs first and fails closed.
+    health = report.get("prediction_health") or {}
+    if health.get("healthy") is not True:
+        reason = health.get("summary") or (
+            "prediction health was not measured; a missing measurement must not "
+            "read as a pass"
+        )
+        return [f"the ML's predictions are unusable — {reason}"], ""
+
     carried = ""
     if ml_acc < min_ml_acc:
         # The coin floor is absolute: economics never rescues a coin.
@@ -136,7 +160,15 @@ def _evaluate(report: dict[str, object], min_lift: float, min_ml_acc: float) -> 
 
 
 def main() -> int:
-    csv = os.getenv("AB_CSV", "data/XAUUSD_40Y.csv")
+    # Default to the FROZEN artifact, not the raw source. `data/XAUUSD_40Y.csv`
+    # has 463 bars (7.01%) with impossible OHLC geometry and 31 weekend bars;
+    # every Gate M verdict before 2026-11-14 was computed on it. An impossible
+    # bar corrupts every ATR, range and breakout feature derived from it, so
+    # those numbers measured a contaminated input. `ml/ab_baseline.py` now
+    # refuses such a file outright, so this default is the difference between a
+    # gate that runs and a gate that refuses — both honest, but only one of them
+    # is a measurement. Override with AB_CSV to reproduce an older figure.
+    csv = os.getenv("AB_CSV", "data/frozen/XAUUSD_40Y_frozen.csv")
     horizon = os.getenv("AB_HORIZON", "5")
     oos_years = os.getenv("AB_OOS_YEARS", "3")
     end_date = os.getenv("AB_END_DATE", "").strip()
@@ -170,6 +202,15 @@ def main() -> int:
     except ImportError as exc:
         return _skip(f"ML deps unavailable ({exc})")
 
+    ab_cost_bps = os.getenv("AB_COST_BPS", "2.5")
+    try:
+        if not math.isfinite(float(ab_cost_bps)) or float(ab_cost_bps) < 0:
+            print(f"Gate M FAILED — AB_COST_BPS {ab_cost_bps!r} must be a finite number >= 0")
+            return 1
+    except ValueError:
+        print(f"Gate M FAILED — AB_COST_BPS {ab_cost_bps!r} is not a number")
+        return 1
+
     pin_note = f" (window pinned at {end_date}, ADR 0058)" if end_date else ""
     print(f"Gate M — running A/B: csv={csv} horizon={horizon} oos_years={oos_years}{pin_note}")
     cmd = [
@@ -182,6 +223,8 @@ def main() -> int:
         horizon,
         "--oos-years",
         oos_years,
+        "--cost-bps",
+        ab_cost_bps,
     ]
     if end_date:
         cmd += ["--end-date", end_date]
@@ -215,6 +258,7 @@ def main() -> int:
 
     print(
         f"Gate M — baseline_acc={base_acc:.3f} ml_acc={ml_acc:.3f} lift={lift:+.3f} | "
+        f"cost={ab_cost_bps}bps | "
         f"sharpe {ml_sharpe:.3f} vs {base_sharpe:.3f} | mean_ret {ml_mr:.5f} vs {base_mr:.5f} | "
         f"window_end={window_end} (min_lift={min_lift:+.3f}, min_ml_acc={min_ml_acc:.3f})"
     )
@@ -226,7 +270,17 @@ def main() -> int:
         print("See docs/AB_ML_VS_BASELINE.md and ADR 0058. Investigate features/labels/model before merging.")
         return 1
 
-    print(f"Gate M PASSED — carried by {carried}: the ML beats the rule baseline on the leakage-safe OOS split.")
+    # Name what was actually established. The old wording said "the ML beats the
+    # rule baseline", which was false on the very run it was printed from: the ML
+    # loses accuracy by -1.2pp and wins only on COSTLESS economics. A pass
+    # message that overstates its own evidence is how 3.03 ends up quoted as the
+    # model's Sharpe. See docs/audit/MODEL_METRICS_RECONCILIATION.md.
+    print(
+        f"Gate M PASSED — carried by {carried}, with {ab_cost_bps} bps charged per "
+        "trade. This is a REGRESSION GUARD, not evidence of edge: it trains its own "
+        "model and loads no served artifact, so it says nothing about the artifact "
+        "that serves. Promotion is Gate D's decision, and no model currently passes it."
+    )
     return 0
 
 

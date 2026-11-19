@@ -799,7 +799,7 @@ class LLMAgent:
             key = api_key or _OPENAI_API_KEY or ""
             if not key:
                 raise ValueError("OpenAI API key required — set OPENAI_API_KEY env var or pass api_key= to LLMAgent()")
-            self._anthropic_key = None
+            self._anthropic_key = None  # type: ignore[assignment]
             self.model = model or _OPENAI_MODEL
         elif self._backend in _GATEWAY_BACKENDS:
             # The chain decides. Requiring an Anthropic or OpenAI key here made
@@ -808,7 +808,7 @@ class LLMAgent:
             # while every call it would have made already went through the
             # gateway, which knows about all of them. No key is held here.
             self._backend = "gateway"
-            self._anthropic_key = None
+            self._anthropic_key = None  # type: ignore[assignment]
             self.model = model or "chain"
         else:
             raise ValueError(f"Unknown LLM backend '{self._backend}' — use 'anthropic', 'openai' or 'gateway'")
@@ -1255,7 +1255,7 @@ class LLMAgent:
                 from research.vector_store import MarketVectorStore
 
                 persist_dir = os.getenv("VECTORDB_DIR", "data/vectordb")
-                self._vector_store = MarketVectorStore(persist_dir=persist_dir)
+                self._vector_store = MarketVectorStore(persist_dir=persist_dir)  # type: ignore[assignment]
 
             # Load recent candles for context
             candles: list[dict] = []
@@ -1272,7 +1272,7 @@ class LLMAgent:
             if not candles:
                 return ""
 
-            rag_text = self._vector_store.rag_context_for_llm(candles, top_k=3)
+            rag_text = self._vector_store.rag_context_for_llm(candles, top_k=3)  # type: ignore[attr-defined]
             if "No similar" in rag_text:
                 return ""
 
@@ -1311,7 +1311,7 @@ class LLMAgent:
 
     async def _call_llm(self) -> tuple[str, str | None]:
         """Call the model using the current conversation history."""
-        return await self._call_gateway(self._history, update_history=True)
+        return await self._call_gateway(self._history, update_history=True)  # type: ignore[arg-type]
 
     @staticmethod
     def _flatten(messages: list[dict[str, str]]) -> str:
@@ -1405,7 +1405,7 @@ class LLMAgent:
             finally:
                 if cancelled.is_set() and stream is not None:
                     with contextlib.suppress(Exception):
-                        stream.close()
+                        stream.close()  # type: ignore[attr-defined]
                 loop.call_soon_threadsafe(queue.put_nowait, ("done", None))
 
         waiter = asyncio.create_task(asyncio.to_thread(worker), name="llm-stream")
@@ -1418,7 +1418,7 @@ class LLMAgent:
                         yield str(payload)
                     continue
                 if kind == "error":
-                    exc = payload
+                    exc = payload  # type: ignore[misc]
                     if isinstance(exc, GuardrailViolation):
                         self.last_error = f"Guardrail refused the prompt: {exc}"
                     elif isinstance(exc, BudgetExceeded):

@@ -450,14 +450,41 @@ class TestPositionSizeCheck:
         result = gate.check(order)
         assert "position_size" in result.checks_passed
 
-    def test_market_order_no_price_skips_notional_check(self):
-        from risk.pre_trade_gate import PreTradeGate
+    def test_a_market_order_with_no_price_is_refused_not_skipped(self):
+        """This test used to assert the DEFECT.
+
+        It was named `test_market_order_no_price_skips_notional_check` and
+        asserted that a 100-unit market order with no price PASSED the gate —
+        which is right for an order that could be priced and wrong for one that
+        cannot. A market order has no price of its own by definition, so the
+        notional check skipped for every one of them: the order type that fills
+        immediately was the only type with no size limit. Measured: 500 units on a
+        10,000-equity account passed all twelve checks and filled at 1,012,362
+        notional, 101x equity.
+
+        The rule now is that an unpriceable order is an unbounded one and is
+        refused. A gate that cannot price an order has not checked it.
+        """
+        from risk.pre_trade_gate import PreTradeGate, TradeBlockedError
 
         rm = _make_rm(current_balance=100_000.0)
         gate = PreTradeGate(rm)
-        order = _make_order(quantity=100.0, price=None)  # no price → skip
-        result = gate.check(order)
-        assert result is not None
+        order = _make_order(quantity=100.0, price=None)
+        with pytest.raises(TradeBlockedError, match="cannot price|POSITION_SIZE"):
+            gate.check(order)
+
+    def test_a_market_order_with_a_known_mark_is_sized_against_it(self):
+        """And when a price IS available, the notional check must actually run."""
+        from risk.pre_trade_gate import PreTradeGate, TradeBlockedError
+
+        rm = _make_rm(current_balance=100_000.0)
+        rm.get_current_gold_price = lambda *a, **k: 2020.0
+        gate = PreTradeGate(rm)
+
+        # 100 units x 2020 = 202,000 notional on a 100,000 balance: over the 5% cap.
+        with pytest.raises(TradeBlockedError) as caught:
+            gate.check(_make_order(quantity=100.0, price=None))
+        assert caught.value.reason_code in ("POSITION_SIZE", "RISK_PER_TRADE_CAP")
 
     def test_zero_balance_skips_check(self):
         from risk.pre_trade_gate import PreTradeGate

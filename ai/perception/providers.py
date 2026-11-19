@@ -149,7 +149,7 @@ def mediapipe_legacy_solutions_reason() -> str | None:
     if not _has("mediapipe"):
         return "mediapipe is not installed"
     try:
-        import mediapipe as mp
+        import mediapipe as mp  # type: ignore[import-not-found]
 
         solutions = mp.solutions
         solutions.hands, solutions.face_mesh  # noqa: B018 - attribute probe
@@ -177,7 +177,7 @@ def _clip_box(box: Sequence[float], w: int, h: int) -> tuple[float, float, float
 
 
 def _ort_providers() -> list[str]:
-    import onnxruntime as ort
+    import onnxruntime as ort  # type: ignore[import-not-found]
 
     avail = ort.get_available_providers()
     return [p for p in ("CUDAExecutionProvider", "CPUExecutionProvider") if p in avail]
@@ -199,7 +199,7 @@ class RapidOCRProvider:
         with self._lock:
             if self._engine is None:
                 try:
-                    from rapidocr_onnxruntime import RapidOCR
+                    from rapidocr_onnxruntime import RapidOCR  # type: ignore[import-not-found]
                 except ImportError as exc:
                     raise PerceptionUnavailable(PerceptionTask.OCR, "rapidocr-onnxruntime is not installed") from exc
                 self._engine = RapidOCR()
@@ -456,11 +456,11 @@ class TfidfToxicityProvider:
             if self._model is None:
                 if not _has("sklearn"):
                     raise PerceptionUnavailable(PerceptionTask.TOXICITY, "scikit-learn is not installed")
-                from sklearn.feature_extraction.text import TfidfVectorizer
-                from sklearn.linear_model import LogisticRegression
-                from sklearn.metrics import f1_score, roc_auc_score
-                from sklearn.model_selection import train_test_split
-                from sklearn.pipeline import make_pipeline
+                from sklearn.feature_extraction.text import TfidfVectorizer  # type: ignore[import-untyped]
+                from sklearn.linear_model import LogisticRegression  # type: ignore[import-untyped]
+                from sklearn.metrics import f1_score, roc_auc_score  # type: ignore[import-untyped]
+                from sklearn.model_selection import train_test_split  # type: ignore[import-untyped]
+                from sklearn.pipeline import make_pipeline  # type: ignore[import-untyped]
 
                 texts, cls = self.load_corpus()
                 y = (cls != 2).astype(int)  # toxic = hate or offensive

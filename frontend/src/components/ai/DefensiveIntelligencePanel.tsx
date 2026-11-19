@@ -65,10 +65,26 @@ export interface DefensiveIntelligenceData {
       models_measured: number;
       models_unmeasured: number;
       models_drifted: number;
+      /** Models carrying a measured reference; distinct from having a verdict. */
+      models_with_reference?: number;
+      models_without_reference?: number;
       status_counts: Record<string, number>;
       last_observed_at?: string | null;
       reason: string;
       models: Array<{ model: string; status: string; reference_samples: number; window_samples: number; reason: string }>;
+    };
+    /**
+     * MODEL calibration — ECE on held-out predictions. A different quantity
+     * from `calibration` below, which is AGENT calibration (stated confidence
+     * vs resolved outcome). The panel used to show only the latter, so
+     * "calibration: unmeasured" read as though the models were uncalibrated
+     * too. They are not: ECE is measured at 0.05.
+     */
+    model_calibration?: {
+      status: string;
+      score: number | null;
+      metric?: string;
+      reason: string;
     };
     calibration: {
       status: string;
@@ -138,14 +154,27 @@ export const DefensiveIntelligencePanel: React.FC<Props> = ({ data, isLoading, i
             <span style={{ color: tone(data.models.calibration.status), fontSize: 'var(--fs-micro)' }}>calibration: {data.models.calibration.status}</span>
           </div>
           <div style={{ color: 'var(--text-dim)', fontSize: 'var(--fs-label)' }}>
-            {data.models.drift.models_measured} of {data.models.drift.models_monitored} monitored models have a drift verdict · {data.models.drift.models_unmeasured} unmeasured · {data.models.drift.models_drifted} drifted
+            {data.models.drift.models_measured} of {data.models.drift.models_monitored} monitored models have a drift verdict · {data.models.drift.models_unmeasured} awaiting a verdict · {data.models.drift.models_drifted} drifted
+          </div>
+          <div style={{ color: 'var(--text-dim)', fontSize: 'var(--fs-label)' }}>
+            {data.models.drift.models_with_reference ?? 0} of {data.models.drift.models_monitored} have a measured reference distribution{data.models.drift.models_without_reference ? ` · ${data.models.drift.models_without_reference} without one` : ' — none unmeasured'}
           </div>
           <ul style={{ margin: '8px 0', paddingLeft: 'var(--space-18)', color: 'var(--text-dim)', fontSize: 'var(--fs-label)' }}>
             {data.models.drift.models.slice(0, 6).map((model) => (
               <li key={model.model}><strong>{model.model}</strong> — {model.status}: {model.reason}</li>
             ))}
           </ul>
-          <div style={{ color: 'var(--text-dim)', fontSize: 'var(--fs-label)' }}>Calibration: {data.models.calibration.reason}</div>
+          {data.models.model_calibration ? (
+            <div style={{ color: 'var(--text-dim)', fontSize: 'var(--fs-label)' }}>
+              Model calibration: {data.models.model_calibration.status}
+              {data.models.model_calibration.score != null
+                ? ` — score ${data.models.model_calibration.score.toFixed(4)} (${data.models.model_calibration.metric ?? '1 - ECE'})`
+                : ''}
+              {' · '}
+              {data.models.model_calibration.reason}
+            </div>
+          ) : null}
+          <div style={{ color: 'var(--text-dim)', fontSize: 'var(--fs-label)' }}>Agent calibration: {data.models.calibration.reason}</div>
         </div>
       ) : null}
 

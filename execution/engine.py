@@ -153,6 +153,18 @@ class ExecutionRequest:
     strategy_id: str = "unknown"
     request_id: str = field(default_factory=lambda: str(uuid.uuid4())[:16])
     metadata: dict[str, Any] = field(default_factory=dict)
+    #: The durable risk decision that authorised this order, and its token.
+    #:
+    #: These existed nowhere on the request, so the `finance.risk_enforcement`
+    #: decision could not reach the engine even in principle: there was no field
+    #: to carry it. Empty means "this order names no decision", which is what an
+    #: unwired engine produces and what `_require_durable_authorisation` refuses
+    #: when enforcement is configured. A default is deliberately NOT generated:
+    #: inventing an id here would fabricate the very evidence being checked.
+    decision_id: str = ""
+    approval_token: str = ""
+    #: The account the decision was issued against, when known.
+    account_id: str = ""
 
     def __post_init__(self) -> None:
         if self.side not in ("BUY", "SELL"):
@@ -854,6 +866,110 @@ class ExecutionEngine:
             logger.debug("Spread spike check failed (non-fatal): %s", exc)
         return None
 
+    def _require_durable_authorisation(self, request: ExecutionRequest, t0: float) -> ExecutionReport | None:
+        """Refuse an order that does not carry a valid, matching risk decision.
+
+        Two sources of authorisation exist in this codebase. `risk.pre_trade_gate`
+        answers "may this process trade?" — kill switch, pause, risk-manager
+        availability. `finance.risk_enforcement` answers "was *this order*
+        approved, by whom, and is that approval still good?" and persists a
+        decision with an id, a token and a TTL.
+
+        The engine only ever called the first. That left the durable contract
+        unused: nothing downstream could name the decision behind an order, so
+        nothing could re-verify it before the broker call, and the audit trail
+        stopped at "the gate passed".
+
+        Enforcement is opt-in via ``EXECUTION_REQUIRE_RISK_DECISION`` because
+        turning it on in every environment at once would block existing paper
+        flows that do not yet mint decisions. It is FAIL-CLOSED when set: a
+        missing, expired or mismatched decision blocks the order rather than
+        degrading to the gate-only behaviour. Unset keeps today's behaviour, so
+        this cannot silently change a deployment.
+        """
+        if os.getenv("EXECUTION_REQUIRE_RISK_DECISION", "").strip().lower() not in {"1", "true", "yes"}:
+            return None
+
+        decision_id = str(getattr(request, "decision_id", "") or "").strip()
+        if not decision_id:
+            return self._blocked_report(
+                request,
+                "[RISK_DECISION] no durable risk decision accompanies this order",
+                t0,
+            )
+
+        try:
+            from finance.risk_decision import risk_decision_service
+
+            record = risk_decision_service.get_decision(decision_id)
+        except Exception as exc:
+            # An unreadable store is not an approval.
+            return self._blocked_report(
+                request, f"[RISK_DECISION] decision store unreadable: {exc}", t0
+            )
+
+        if not record:
+            return self._blocked_report(
+                request, f"[RISK_DECISION] unknown decision {decision_id}", t0
+            )
+
+        if str(record.get("decision") or "").lower() != "approved":
+            return self._blocked_report(
+                request,
+                f"[RISK_DECISION] decision {decision_id} is {record.get('decision')!r}, not approved",
+                t0,
+            )
+
+        try:
+            still_valid = risk_decision_service.is_decision_valid(decision_id)
+        except Exception as exc:
+            return self._blocked_report(
+                request, f"[RISK_DECISION] validity unreadable: {exc}", t0
+            )
+        if not still_valid:
+            return self._blocked_report(
+                request, f"[RISK_DECISION] decision {decision_id} has expired or been revoked", t0
+            )
+
+        # Bind the decision to THIS order. A NULL binding is not a match: a
+        # decision recorded before the binding existed cannot confirm this order,
+        # and treating NULL as "approved for anything" is the defect the columns
+        # were added to close.
+        for field_name in ("symbol", "side", "quantity"):
+            decided = record.get(field_name)
+            requested = getattr(request, field_name, None)
+            if decided is None:
+                return self._blocked_report(
+                    request,
+                    f"[RISK_DECISION] decision {decision_id} records no {field_name}; "
+                    "it cannot be bound to this order",
+                    t0,
+                )
+            if field_name == "quantity":
+                if abs(float(decided) - float(requested)) > 1e-9:
+                    return self._blocked_report(
+                        request,
+                        f"[RISK_DECISION] decision {decision_id} approved quantity "
+                        f"{decided}, order is {requested}",
+                        t0,
+                    )
+            elif str(decided).strip().upper() != str(requested).strip().upper():
+                return self._blocked_report(
+                    request,
+                    f"[RISK_DECISION] decision {decision_id} approved {field_name} "
+                    f"{decided!r}, order is {requested!r}",
+                    t0,
+                )
+
+        account = str(getattr(request, "account_id", "") or "").strip()
+        if account and str(record.get("account_id") or "").strip() != account:
+            return self._blocked_report(
+                request,
+                f"[RISK_DECISION] decision {decision_id} was issued for another account",
+                t0,
+            )
+        return None
+
     async def _check_pre_trade_gate(self, request: ExecutionRequest, t0: float) -> ExecutionReport | None:
         """
         Run circuit-breaker check then pre-trade risk gate, self-trade prevention,
@@ -861,6 +977,11 @@ class ExecutionEngine:
 
         Returns a blocked report on failure, None when all checks pass.
         """
+        auth_block = self._require_durable_authorisation(request, t0)
+        if auth_block is not None:
+            await self._inc_blocks()
+            return auth_block
+
         try:
             await self._circuit_breaker.check()
         except RuntimeError as exc:

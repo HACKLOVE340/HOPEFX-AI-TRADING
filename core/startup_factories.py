@@ -274,6 +274,58 @@ async def init_model_registry(s: Any) -> Any | None:
     app_env = os.getenv("APP_ENV", "development").lower()
     is_production = app_env == "production"
 
+    # Wire the drift gate into the risk manager.
+    #
+    # `risk` may not import `ml` (package_register.toml); the dependency runs the
+    # other way. So the source is registered HERE, on the cold-start path that
+    # already imports both, and `RiskManager.validate_trade` reads it at decision
+    # time. Without this registration the manager logs "no drift source is
+    # registered" and trades on an unmeasured drift state — visible, but the
+    # useful behaviour needs the wiring, not the warning.
+    try:
+        from ml.drift_detector import get_drift_detector
+        from ml.model_registry import _canonical_symbol, _entry_symbols, get_registry
+        from risk.manager import register_drift_hooks
+
+        def _serves_symbol(model: str, symbol: str) -> bool:
+            """Whether the registry says *model* trades *symbol*.
+
+            Uses the drift detector's symbol-equivalence rule rather than raw
+            string equality, because one instrument legitimately carries several
+            names here: the registry declares the served gold model as
+            ``GC=F`` (the Yahoo ticker) while the trading layer places orders for
+            ``XAU_USD``. Comparing those as strings says "a different
+            instrument", so a real drift verdict on gold would never have been
+            attributed to a gold order and the gate would have silently never
+            fired for the one model it was built for.
+            """
+            entry = get_registry().entry_for_model(model)
+            if not entry:
+                return False
+            wanted = _canonical_symbol(symbol)
+            if not wanted:
+                return False
+            declared = _entry_symbols(entry)
+            if wanted in declared:
+                return True
+            try:
+                from ml.drift_detector import _symbols_agree
+
+                return _symbols_agree(wanted, declared)
+            except Exception:
+                return False
+
+        register_drift_hooks(
+            detector_source=get_drift_detector, serves_symbol=_serves_symbol
+        )
+        logger.info("Drift gate wired into RiskManager.validate_trade")
+    except Exception as exc:
+        logger.warning(
+            "Drift gate NOT wired (%s): validate_trade will trade on an unmeasured "
+            "drift state and say so",
+            exc,
+        )
+
     try:
         from ml.model_registry import get_registry
 
@@ -2762,6 +2814,92 @@ async def init_outbox_relay(s: Any) -> Any:
     return relay
 
 
+# ── Late-bound startup hooks ──────────────────────────────────────────────────
+# `core` is the composition root and sits above every feature package, but the
+# package register does not allow it to import `finance` (see
+# package_register.toml). That rule is right: a layer that may import anything
+# is not a layer, and the one edge it named was the wiring for the continuous
+# broker/internal reconciliation loop.
+#
+# Rather than exempting that edge, `finance` registers its own startup hook here
+# at import time and core calls whatever is registered. Core names the
+# *capability* ("a financial integrity loop") and never the package, so the
+# dependency points the way the register says it should: finance → core.
+#
+# The hook is registered by `finance/__init__.py`, which core reaches through
+# the broker's and API's imports of finance at normal startup. Calling
+# `register_startup_hook` is idempotent per name.
+_STARTUP_HOOKS: dict[str, Callable[[Any], Any]] = {}
+
+
+def register_startup_hook(name: str, factory: Callable[[Any], Any]) -> None:
+    """Register an ``async def factory(app_state)`` under *name*.
+
+    Idempotent: registering the same name twice keeps the last registration, so
+    a module that is imported through several paths cannot grow a duplicate
+    component.
+    """
+    if not callable(factory):
+        raise TypeError(f"startup hook {name!r} must be callable")
+    _STARTUP_HOOKS[name] = factory
+
+
+def registered_startup_hooks() -> dict[str, Callable[[Any], Any]]:
+    """Return a copy of the registered hooks (name -> factory)."""
+    return dict(_STARTUP_HOOKS)
+
+
+def _startup_hook(name: str) -> Callable[[Any], Any]:
+    """Resolve a late-bound hook, or fail closed if nothing registered it.
+
+    Returns a factory that raises rather than a silent no-op: a missing
+    financial-integrity loop must be visible in the startup table, not inferred
+    from its absence. The component is registered `required=False`, so raising
+    here records a failure and lets the rest of startup proceed — which is the
+    same posture the old direct import had when reconciliation was unavailable.
+    """
+    factory = _STARTUP_HOOKS.get(name)
+    if factory is not None:
+        return factory
+
+    # Raise HERE rather than returning a coroutine that raises when awaited.
+    # A coroutine that fails later would be wrapped in a task by
+    # asyncio.create_task, the component would register successfully, and the
+    # RuntimeError would surface only as "Task exception was never retrieved"
+    # on stderr — which is precisely the silent absence this mechanism exists
+    # to prevent. Raising eagerly puts the failure in the startup table.
+    raise RuntimeError(
+        f"startup hook {name!r} was never registered. The package that owns it "
+        f"(see package_register.toml) must register it at import time."
+    )
+
+
+async def init_financial_integrity_loop(s: Any) -> Any:
+    """Start the late-bound financial integrity loop for this process.
+
+    Today the registered implementation is the broker/internal reconciliation
+    service: each cycle records a broker snapshot and compares it against the
+    risk manager's equity/balance figures using Decimal arithmetic with a
+    tolerance. Discrepancies are logged at ERROR and left unresolved for
+    operator action — the loop never auto-resolves financial discrepancies.
+
+    Core owns the *schedule* (one background task on app_state, the same as
+    every other loop here) and the owner package owns the *behaviour*, so this
+    function contains no finance-specific logic.
+    """
+    import asyncio as _asyncio
+
+    factory = _startup_hook("financial_integrity_loop")
+    stop_event = _asyncio.Event()
+    task = _asyncio.create_task(
+        factory(s, stop_event=stop_event),
+        name="financial_integrity_loop",
+    )
+    s.background_tasks.append(task)
+    logger.info("Financial integrity loop started (owner-registered factory)")
+    return task
+
+
 async def init_event_store(s: Any) -> Any:
     from events.event_store import get_event_store
 
@@ -3446,7 +3584,8 @@ async def init_signal_engine(s: Any) -> Any:
                 details={
                     "Symbols": os.getenv("SIGNAL_ENGINE_SYMBOLS", "XAUUSD"),
                     "Interval": f"{os.getenv('SIGNAL_ENGINE_INTERVAL', '300')}s",
-                    "Model": "advanced_oos.pkl (68% OOS accuracy)",
+                    "Model": "advanced_oos.dc7454d8b0ca.pkl (clean-OOS acc 0.534, "
+                    "below the 0.5578 always-up baseline; Sharpe gate NOT met)",
                 },
             ),
         )
@@ -4165,6 +4304,12 @@ def build_component_registry(app: Any, feature_flags: Any) -> Any:
             deps=["hourly_trainer"],
         )
         .register("outbox_relay", F.init_outbox_relay, required=False, deps=["database"])
+        .register(
+            "financial_reconciliation",
+            F.init_financial_integrity_loop,
+            required=False,
+            deps=["database", "broker"],
+        )
         .register(
             "ml_performance_monitor",
             F.init_performance_monitor,

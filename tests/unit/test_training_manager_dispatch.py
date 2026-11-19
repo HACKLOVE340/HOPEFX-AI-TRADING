@@ -93,20 +93,36 @@ def test_dispatch_no_longer_imports_symbols_that_do_not_exist():
     )
 
 
-def test_lstm_signal_fails_with_an_actionable_message():
-    """It cannot be trained; say so rather than raising ImportError."""
+def test_lstm_signal_dispatches_to_its_real_trainer(monkeypatch):
+    """`lstm_signal` is trainable; dispatch must reach the trainer, not raise.
+
+    This previously asserted the opposite ("it cannot be trained; say so rather
+    than raising ImportError"), because the signal layer is inference-only and
+    the trainer did not exist. `ml/train_lstm_signal.py` now exists and drives
+    the same DeepPredictor the layer loads, so the assertion was describing a
+    state the code had outgrown. It also called the real trainer, which fetched
+    GC=F over the network: the test passed or failed on connectivity and its
+    failure message was about the fetch, not about dispatch.
+
+    The trainer is stubbed, so this asserts routing and nothing else. Whether the
+    trainer produces a usable artifact is measured by the inference-path tests.
+    """
     from ml.training_manager import TrainingManager
+    import ml.train_lstm_signal as trainer_module
+
+    calls = {}
+
+    def _fake_train(csv_path=None, **kwargs):
+        calls["csv_path"] = csv_path
+        return {"model": "lstm_signal", "status": "completed"}
+
+    monkeypatch.setattr(trainer_module, "train", _fake_train)
 
     mgr = TrainingManager.__new__(TrainingManager)
-    with pytest.raises(Exception) as excinfo:
-        mgr._dispatch_training("lstm_signal")
+    result = mgr._dispatch_training("lstm_signal")
 
-    message = str(excinfo.value).lower()
-    assert not isinstance(excinfo.value, ImportError), "still failing on a missing symbol"
-    assert "lstm" in message
-    assert any(word in message for word in ("no training", "not trained", "inference")), (
-        f"message does not tell the operator why: {excinfo.value!r}"
-    )
+    assert calls, "dispatch never reached the lstm_signal trainer"
+    assert result["model"] == "lstm_signal"
 
 
 @pytest.mark.parametrize("model", ["rf_macro", "xgb_macro"])

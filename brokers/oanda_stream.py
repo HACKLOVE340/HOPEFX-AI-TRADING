@@ -45,6 +45,7 @@ import aiohttp
 
 from brokers.base import (
     AccountInfo,
+    BrokerUnavailableError,
     Order,
     OrderSide,
     OrderStatus,
@@ -259,8 +260,7 @@ class OANDAStream:
     async def get_positions(self) -> list[Position]:
         """Fetch all open positions."""
         if self._session is None:
-            logger.error("get_positions called before connect()")
-            return []
+            raise BrokerUnavailableError("OANDAStream.get_positions: session not established")
         try:
             url = f"{self._rest_base}/v3/accounts/{self.account_id}/openPositions"
             async with self._session.get(url, timeout=aiohttp.ClientTimeout(total=_DEFAULT_TIMEOUT)) as r:
@@ -296,7 +296,7 @@ class OANDAStream:
                 return out
         except Exception as exc:
             logger.error("get_positions: %s", exc)
-            return []
+            raise BrokerUnavailableError(f"OANDAStream.get_positions failed: {exc}") from exc
 
     async def close_position(self, symbol: str) -> bool:
         """Close all units of a position."""

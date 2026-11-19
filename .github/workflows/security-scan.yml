@@ -138,8 +138,16 @@ jobs:
           set -o pipefail
           audit_exit=0
           npm audit --json > npm-audit-${{ matrix.workspace }}.json || audit_exit=$?
+          # --lock: `npm audit` reports no installed versions, so without the
+          # lock file the gate cannot tell a published fix from the
+          # major-version DOWNGRADE npm offers when an advisory has no patched
+          # release (picomatch has none at all: GHSA-fc5q-39xc-vjpf lists an
+          # empty first_patched_version). With it, "blocked, fix available"
+          # means an upgrade exists.
           python3 ../scripts/ci/gate_dependency_audit_report.py \
-            npm-audit-${{ matrix.workspace }}.json --kind npm --audit-exit-code "$audit_exit"
+            npm-audit-${{ matrix.workspace }}.json --kind npm \
+            --audit-exit-code "$audit_exit" \
+            --lock package-lock.json
 
       - name: Upload report
         if: always()

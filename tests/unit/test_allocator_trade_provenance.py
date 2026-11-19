@@ -27,6 +27,7 @@ def _evidence(tmp_path):
         json.dumps(
             {
                 "model_sha256": digest,
+                "evidence_kind": "realized_trades",
                 "annualization_factor": 10,
                 "symbols": [{"symbol": "XAUUSD", "trades": trades}],
             }

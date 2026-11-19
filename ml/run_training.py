@@ -153,7 +153,7 @@ def fetch_ohlcv_yfinance(
 ) -> pd.DataFrame:
     """Fallback: download OHLCV data from Yahoo Finance (daily bars)."""
     try:
-        import yfinance as yf
+        import yfinance as yf  # type: ignore[import-untyped]
     except ImportError:
         raise RuntimeError("yfinance not installed — run: pip install yfinance") from None
 
@@ -235,8 +235,8 @@ def run_pipeline(
         "ml_training_module",
         os.path.join(Path(__file__).parent, "training.py"),
     )
-    _mod = _ilu.module_from_spec(_spec)
-    _spec.loader.exec_module(_mod)
+    _mod = _ilu.module_from_spec(_spec)  # type: ignore[arg-type]
+    _spec.loader.exec_module(_mod)  # type: ignore[union-attr]
     train_ml_pipeline = _mod.train_ml_pipeline
 
     loaded = load_data(symbol, csv_path, period, return_source=True)
@@ -269,7 +269,7 @@ def run_pipeline(
         "models": {},
     }
     for name, info in results.items():
-        manifest["models"][name] = {
+        manifest["models"][name] = {  # type: ignore[index]
             "path": info.get("model_path", ""),
             "metrics": {k: v for k, v in (info.get("metrics") or {}).items() if isinstance(v, int | float)},
         }
@@ -321,7 +321,7 @@ def _register_with_model_registry(
                     n_trades=int(metrics["n_trades"]) if metrics.get("n_trades") is not None else None,
                     feature_count=int(metrics.get("feature_count", 0)),
                     notes=f"Registered by ml/run_training.py ({name})",
-                    data_end=metrics.get("data_end") if isinstance(metrics.get("data_end"), str) else None,
+                    data_end=metrics.get("data_end") if isinstance(metrics.get("data_end"), str) else None,  # type: ignore[arg-type]
                     sharpe=float(metrics["sharpe"]) if metrics.get("sharpe") is not None else None,
                     oos_majority_baseline_accuracy=metrics.get("oos_majority_baseline_accuracy"),
                     oos_auc_ci_low=metrics.get("oos_auc_ci_low"),

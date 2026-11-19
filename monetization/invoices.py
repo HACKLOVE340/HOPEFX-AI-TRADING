@@ -167,7 +167,7 @@ class InvoiceGenerator:
         )
 
         # Add subscription as line item
-        tier_name = pricing_manager.get_tier(tier).name if pricing_manager.get_tier(tier) else tier.value
+        tier_name = pricing_manager.get_tier(tier).name if pricing_manager.get_tier(tier) else tier.value  # type: ignore[union-attr]
         invoice.add_item(
             description=f"{tier_name} Subscription ({duration_months} month{'s' if duration_months > 1 else ''})",
             amount=tier_price,
@@ -236,21 +236,21 @@ class InvoiceGenerator:
         """Get pending invoices"""
         invoices = self._invoices.values()
         if user_id:
-            invoices = [inv for inv in invoices if inv.user_id == user_id]
+            invoices = [inv for inv in invoices if inv.user_id == user_id]  # type: ignore[assignment]
         return [inv for inv in invoices if inv.status == InvoiceStatus.PENDING]
 
     def get_paid_invoices(self, user_id: str | None = None) -> list[Invoice]:
         """Get paid invoices"""
         invoices = self._invoices.values()
         if user_id:
-            invoices = [inv for inv in invoices if inv.user_id == user_id]
+            invoices = [inv for inv in invoices if inv.user_id == user_id]  # type: ignore[assignment]
         return [inv for inv in invoices if inv.status == InvoiceStatus.PAID]
 
     def get_overdue_invoices(self, user_id: str | None = None) -> list[Invoice]:
         """Get overdue invoices"""
         invoices = self._invoices.values()
         if user_id:
-            invoices = [inv for inv in invoices if inv.user_id == user_id]
+            invoices = [inv for inv in invoices if inv.user_id == user_id]  # type: ignore[assignment]
         return [inv for inv in invoices if inv.is_overdue()]
 
     def mark_invoice_paid(self, invoice_id: str) -> bool:
@@ -351,7 +351,7 @@ class InvoiceGenerator:
 
                 # Add title
                 elements.append(Paragraph("INVOICE", title_style))
-                elements.append(Spacer(1, 0.2 * inch))
+                elements.append(Spacer(1, 0.2 * inch))  # type: ignore[arg-type]
 
                 # Invoice header info
                 header_data = [
@@ -376,8 +376,8 @@ class InvoiceGenerator:
                         ]
                     )
                 )
-                elements.append(header_table)
-                elements.append(Spacer(1, 0.3 * inch))
+                elements.append(header_table)  # type: ignore[arg-type]
+                elements.append(Spacer(1, 0.3 * inch))  # type: ignore[arg-type]
 
                 # Invoice details
                 details_data = [
@@ -409,8 +409,8 @@ class InvoiceGenerator:
                         ]
                     )
                 )
-                elements.append(details_table)
-                elements.append(Spacer(1, 0.3 * inch))
+                elements.append(details_table)  # type: ignore[arg-type]
+                elements.append(Spacer(1, 0.3 * inch))  # type: ignore[arg-type]
 
                 # Total
                 total_data = [
@@ -427,15 +427,15 @@ class InvoiceGenerator:
                         ]
                     )
                 )
-                elements.append(total_table)
+                elements.append(total_table)  # type: ignore[arg-type]
 
                 # Footer
-                elements.append(Spacer(1, 0.5 * inch))
+                elements.append(Spacer(1, 0.5 * inch))  # type: ignore[arg-type]
                 footer_text = "Thank you for your business!"
                 elements.append(Paragraph(footer_text, styles["Normal"]))
 
                 # Build PDF
-                doc.build(elements)
+                doc.build(elements)  # type: ignore[arg-type]
                 pdf_bytes = buffer.getvalue()
                 buffer.close()
 

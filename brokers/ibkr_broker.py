@@ -35,7 +35,7 @@ import logging
 import os
 from typing import Any, ClassVar
 
-from brokers.base import BrokerConnector, Order, OrderSide, OrderType
+from brokers.base import BrokerConnector, BrokerUnavailableError, Order, OrderSide, OrderType
 
 # Maximum number of TWS reconnection attempts before giving up.
 _MAX_RECONNECT_ATTEMPTS = 3
@@ -129,7 +129,7 @@ class IBKRBroker(BrokerConnector):
 
         try:
             await asyncio.wait_for(
-                self._ib.connectAsync(
+                self._ib.connectAsync(  # type: ignore[union-attr]
                     host=self._host,
                     port=self._port,
                     clientId=self._client_id,
@@ -138,7 +138,7 @@ class IBKRBroker(BrokerConnector):
                 timeout=_CONNECT_TIMEOUT,
             )
             self.connected = True
-            accounts = self._ib.managedAccounts()
+            accounts = self._ib.managedAccounts()  # type: ignore[union-attr]
             self._account = accounts[0] if accounts else None
             logger.info(
                 "IBKRBroker connected | %s | host=%s:%s | clientId=%s | account=%s",
@@ -164,19 +164,19 @@ class IBKRBroker(BrokerConnector):
     async def disconnect(self) -> bool:
         """Disconnect from TWS / IB Gateway."""
         if self.connected and _IB_AVAILABLE and self._ib:
-            self._ib.disconnect()
+            self._ib.disconnect()  # type: ignore[attr-defined]
             self.connected = False
             logger.info("IBKRBroker disconnected (account=%s)", self._account)
         return True
 
     # ── Account ───────────────────────────────────────────────────────────────
 
-    async def get_account_info(self) -> dict | None:
+    async def get_account_info(self) -> dict | None:  # type: ignore[override]
         """Return account summary as a plain dict."""
         if not self._assert_connected("get_account_info"):
             return None
-        summary = self._ib.accountSummary(account=self._account or "")
-        result: ClassVar[dict] = {}
+        summary = self._ib.accountSummary(account=self._account or "")  # type: ignore[union-attr]
+        result: ClassVar[dict] = {}  # type: ignore[misc]
         for item in summary:
             result[item.tag] = item.value
         # Normalise the most common fields.
@@ -192,11 +192,14 @@ class IBKRBroker(BrokerConnector):
             "raw": result,
         }
 
-    async def get_positions(self) -> list[dict]:
+    async def get_positions(self) -> list[dict]:  # type: ignore[override]
         """Return all open positions."""
         if not self._assert_connected("get_positions"):
-            return []
-        positions = self._ib.positions(account=self._account or "")
+            raise BrokerUnavailableError("IBKR get_positions: broker is not connected")
+        try:
+            positions = self._ib.positions(account=self._account or "")  # type: ignore[union-attr]
+        except Exception as exc:
+            raise BrokerUnavailableError(f"IBKR get_positions failed: {exc}") from exc
         return [
             {
                 "account": p.account,
@@ -215,7 +218,7 @@ class IBKRBroker(BrokerConnector):
         """Return all open/pending orders."""
         if not self._assert_connected("get_orders"):
             return []
-        trades = self._ib.openTrades()
+        trades = self._ib.openTrades()  # type: ignore[union-attr]
         return [
             {
                 "order_id": t.order.orderId,
@@ -235,7 +238,7 @@ class IBKRBroker(BrokerConnector):
 
     # ── Order execution ───────────────────────────────────────────────────────
 
-    async def place_order(self, order_params: dict) -> dict:
+    async def place_order(self, order_params: dict) -> dict:  # type: ignore[override]
         """
         Place an order via TWS / IB Gateway.
 
@@ -305,7 +308,7 @@ class IBKRBroker(BrokerConnector):
             ib_order.account = account
 
         try:
-            trade = self._ib.placeOrder(contract, ib_order)
+            trade = self._ib.placeOrder(contract, ib_order)  # type: ignore[union-attr]
             # ib_insync.placeOrder() is synchronous — it submits the order to the
             # local TWS message queue and returns a Trade object immediately.
             # No sleep is needed; the TWS acknowledgement arrives asynchronously
@@ -380,11 +383,11 @@ class IBKRBroker(BrokerConnector):
                 "error_type": "unexpected",
             }
 
-    async def cancel_order(self, order_id: int) -> dict:
+    async def cancel_order(self, order_id: int) -> dict:  # type: ignore[override]
         """Cancel a pending order by order ID."""
         if not self._assert_connected("cancel_order"):
             return {"success": False, "comment": "Not connected"}
-        open_trades = self._ib.openTrades()
+        open_trades = self._ib.openTrades()  # type: ignore[union-attr]
         target = next((t for t in open_trades if t.order.orderId == order_id), None)
         if target is None:
             return {
@@ -392,7 +395,7 @@ class IBKRBroker(BrokerConnector):
                 "comment": f"Order {order_id} not found in open trades",
             }
         try:
-            self._ib.cancelOrder(target.order)
+            self._ib.cancelOrder(target.order)  # type: ignore[union-attr]
             # cancelOrder() is synchronous — no artificial delay needed.
             logger.info("IBKR order cancelled | order_id=%s", order_id)
             return {"success": True, "comment": "OK"}
@@ -408,7 +411,7 @@ class IBKRBroker(BrokerConnector):
                 "error_type": "unexpected",
             }
 
-    async def close_position(
+    async def close_position(  # type: ignore[override]
         self,
         symbol: str,
         sec_type: str = "CASH",
@@ -422,7 +425,7 @@ class IBKRBroker(BrokerConnector):
         if not self._assert_connected("close_position"):
             return {"success": False, "comment": "Not connected"}
 
-        positions = self._ib.positions(account=self._account or "")
+        positions = self._ib.positions(account=self._account or "")  # type: ignore[union-attr]
         target = next((p for p in positions if p.contract.symbol == symbol), None)
         if target is None:
             return {"success": False, "comment": f"No open position for {symbol}"}
@@ -452,7 +455,7 @@ class IBKRBroker(BrokerConnector):
             return None
         contract = _build_contract(symbol, sec_type, exchange, currency)
         try:
-            ticker = self._ib.reqMktData(contract, "", True, False)
+            ticker = self._ib.reqMktData(contract, "", True, False)  # type: ignore[union-attr]
             # Wait up to 2s for the snapshot to populate, checking every 50ms.
             # This is far better than an unconditional sleep(0.5) because we
             # exit as soon as real data arrives, saving up to 450ms per call.
@@ -461,7 +464,7 @@ class IBKRBroker(BrokerConnector):
                 if ticker.bid and ticker.bid > 0 and ticker.ask and ticker.ask > 0:
                     break
                 await asyncio.sleep(0.05)
-            self._ib.cancelMktData(contract)
+            self._ib.cancelMktData(contract)  # type: ignore[union-attr]
             bid = ticker.bid if ticker.bid and ticker.bid > 0 else None
             ask = ticker.ask if ticker.ask and ticker.ask > 0 else None
             return {
@@ -481,7 +484,7 @@ class IBKRBroker(BrokerConnector):
         """Fetch a single open/pending order by IBKR order ID."""
         if not self._assert_connected("get_order"):
             return None
-        open_trades = self._ib.openTrades()
+        open_trades = self._ib.openTrades()  # type: ignore[union-attr]
         target_id = int(order_id) if order_id.isdigit() else None
         for trade in open_trades:
             if trade.order.orderId == target_id:
@@ -528,7 +531,7 @@ class IBKRBroker(BrokerConnector):
         duration = _duration_map.get(bar_size, "30 D")
         contract = _build_contract(symbol, "CASH", "IDEALPRO", "USD")
         try:
-            bars = await self._ib.reqHistoricalDataAsync(
+            bars = await self._ib.reqHistoricalDataAsync(  # type: ignore[union-attr]
                 contract,
                 endDateTime="",
                 durationStr=duration,
@@ -670,6 +673,6 @@ def get_comex_gold_contract(
 def _safe_float(value: object) -> float | None:
     """Convert a value to float, returning None on failure."""
     try:
-        return float(value)
+        return float(value)  # type: ignore[arg-type]
     except (TypeError, ValueError):
         return None

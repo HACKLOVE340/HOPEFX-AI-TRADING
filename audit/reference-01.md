@@ -97,7 +97,7 @@ Repository test evidence exists for the native implementation:
 - Python: `tests/unit/test_ai_hub_is_superadmin_only.py`, `tests/unit/test_ai_core_widget_layout.py`, `tests/unit/test_agent_bus_and_task_graph.py`, and `tests/unit/test_agent_runtime_refusals.py`.
 - `tests/unit/test_ai_hub_is_superadmin_only.py:33-81` asserts 403 for starter/user/trader/admin/anonymous callers and 200 for superadmin on Hub input endpoints; `:84-99` asserts admin/trader refusal on AI Core; `:102-115` protects against a future role ranked above superadmin.
 
-I attempted to run the focused frontend and Python suites without installation or modification. The frontend run was blocked because `frontend/node_modules` is absent; the Python run was blocked because `pytest` is not installed (`command not found`). No test result is therefore claimed. No integration, live-canary, provider, OpenHands server, websocket, or end-to-end evidence was observed.
+I attempted to run the focused frontend and Python suites without installation or modification. The frontend run was blocked because frontend dependencies are not installed; the Python run was blocked because `pytest` is not installed (`command not found`). No test result is therefore claimed. No integration, live-canary, provider, OpenHands server, websocket, or end-to-end evidence was observed.
 
 ## Assessment
 

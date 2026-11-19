@@ -79,6 +79,43 @@ _MIN_POSITION_PCT = float(os.getenv("RISK_MIN_POSITION_PCT", "0.001"))
 _THRESHOLD_LISTENERS: list[Any] = []
 
 
+#: Late-bound hooks for the drift gate, filled by whoever owns the drift source.
+#:
+#: `risk` may not import `ml` (package_register.toml records `risk`'s imports, and
+#: `ml` is not among them — the dependency runs the other way: `ml` may import
+#: `risk`). A risk manager that reached into the drift package would invert that.
+#:
+#: So the source is registered into here instead. This is not a subscription that
+#: can be forgotten: an unregistered hook is READ at decision time and reported by
+#: name, and `core.startup_factories` registers it on every cold start beside the
+#: other ML wiring. If that wiring ever stops running, the log says the drift
+#: state is unmeasured rather than pretending the model is fine.
+_DRIFT_HOOKS: "dict[str, Any]" = {}
+
+
+def register_drift_hooks(
+    *,
+    detector_source: Any = None,
+    serves_symbol: Any = None,
+) -> None:
+    """Register the drift source the risk manager reads at decision time.
+
+    ``detector_source`` returns the drift detector (or None). ``serves_symbol``
+    answers whether a monitored model trades a given instrument, and exists
+    because a drift verdict keyed on `xgb_horizon5_v3` must not be attributed to
+    an unrelated pair.
+    """
+    if detector_source is not None:
+        _DRIFT_HOOKS["detector"] = detector_source
+    if serves_symbol is not None:
+        _DRIFT_HOOKS["serves_symbol"] = serves_symbol
+
+
+def clear_drift_hooks() -> None:
+    """Remove the hooks. For tests and for an explicit teardown."""
+    _DRIFT_HOOKS.clear()
+
+
 def add_threshold_listener(listener: Any) -> None:
     """Register `listener(event: dict)`. Idempotent per callable."""
     if listener not in _THRESHOLD_LISTENERS:
@@ -1403,7 +1440,10 @@ class RiskManager:
         take_profit_price: float | None = None,
         volatility: float = 0.0,
         data_quality: float | None = None,
-        **kwargs,
+        *,
+        price: float | None = None,
+        tick_ts: int | None = None,
+        existing_positions: list[Any] | None = None,
     ) -> PositionSizingResult:
         """
         Convenience wrapper around size_order() for callers that supply
@@ -1416,6 +1456,17 @@ class RiskManager:
         ``data_quality`` is the caller's own measurement of the market data
         behind this decision, if it has one. When omitted, sizing uses the
         orchestrator's tick confidence and refuses if that is unavailable.
+
+        ``price`` is accepted as an alias for ``entry_price`` (legacy
+        callers). ``tick_ts`` carries the age of the market data this
+        signal was derived from, so the pre-trade staleness invariant has
+        something to measure. ``existing_positions`` is accepted so
+        callers can supply portfolio context; it is recorded for
+        portfolio-level exposure checks.
+
+        The signature is explicit — no ``**kwargs`` — so a mis-named
+        argument raises ``TypeError`` instead of vanishing silently.
+        See docs/HARDENING_BACKLOG.md S1-08.
 
         Returns a PositionSizingResult with an additional .approved property
         and .recommended_size alias for downstream consumers.
@@ -1432,7 +1483,7 @@ class RiskManager:
         effective_confidence = float(signal_strength) if confidence == _DEFAULT_CONFIDENCE else float(confidence)
 
         # Accept ``price`` as an alias for ``entry_price`` (legacy callers)
-        effective_entry = float(entry_price) or float(kwargs.pop("price", 0.0))
+        effective_entry = float(entry_price) or float(price or 0.0)
 
         # tick_ts carries the age of the market data this signal was derived
         # from, so the pre-trade staleness invariant has something to measure.
@@ -1444,7 +1495,7 @@ class RiskManager:
             confidence=effective_confidence,
             probability=probability,
             tick_mid=effective_entry,
-            tick_ts=kwargs.pop("tick_ts", None),
+            tick_ts=tick_ts,
             stop_loss_price=stop_loss_price,
             take_profit_price=take_profit_price,
             # Callers that have measured their data quality (backtests,
@@ -2796,6 +2847,208 @@ class RiskManager:
             return f"kill_switch:unreadable:{exc}"
         return None
 
+    #: Drift states that mean "checked, and the model no longer matches".
+    _DRIFT_MEASURED_BAD = frozenset({"drift_detected"})
+
+    #: Drift states that mean "checked, and it matches".
+    _DRIFT_MEASURED_GOOD = frozenset({"stable"})
+
+    @staticmethod
+    def _is_live_routing() -> bool:
+        """Whether this process would route an order to a real-money venue.
+
+        Owner decision OD-04 (2026-11-14): the unmeasured-drift policy differs by
+        destination, so the refusal must know the destination. The test is about
+        *where an order would go*, not about which broker class is wired: a paper
+        account at a live venue is still paper money, and `FEATURE_LIVE_TRADING`
+        being absent for a real-money account is the configuration error
+        `core.live_trading_gate` already blocks earlier. So the only state that
+        permits the relaxed policy is one that positively says "paper".
+
+        Fails CLOSED: anything unreadable is treated as live.
+        """
+        try:
+            import os
+
+            if os.getenv("FEATURE_LIVE_TRADING", "false").strip().lower() == "true":
+                return True
+            broker = os.getenv("BROKER_TYPE", "paper").strip().lower()
+            if broker not in ("paper", ""):
+                return True
+            env_raw = os.getenv("OANDA_ENVIRONMENT", "").strip().lower()
+            if env_raw == "live":
+                return True
+            practice = os.getenv("OANDA_PRACTICE", "").strip().lower()
+            if practice in ("false", "0", "no", "off"):
+                return True
+            if os.getenv("TRADING_MODE", "").strip().lower() == "live":
+                return True
+            return False
+        except Exception:
+            return True
+
+    def _drift_refusal(self, symbol: str) -> str | None:
+        """A reason to refuse because the model behind *symbol* has drifted, or None.
+
+        Drift was measured and reported — `ml/drift_detector` tracks every
+        monitored model and `/superadmin` shows the states — and then nothing
+        consumed it. A model whose live output has measurably stopped matching
+        the distribution it was validated on kept producing signals at full size,
+        which is the case this gate exists for: the numbers were visible and the
+        trading did not change.
+
+        Policy (owner decision OD-04, 2026-11-14), which differs by destination
+        because "we could not check" and "we checked and it is broken" are
+        different facts and only the second is evidence of a problem:
+
+        * ``drift_detected`` -> refuse EVERYWHERE. The reference exists, the live
+          window is large enough to test, and the test says the model no longer
+          matches. Paper losses are how the next mistake gets paid for cheaply;
+          continuing to trade a model you know has broken spends that budget on
+          something you were already told about.
+        * unmeasured — ``warming_up`` / ``reference_insufficient`` /
+          ``not_monitored`` / ``unmeasured``, no source registered, the source
+          raising, the detector missing, the report unreadable, or a state this
+          code does not recognise -> **refuse for LIVE**, **allow for PAPER**
+          with an explicit warning. Live money must not be staked on a model
+          whose behaviour is currently unknown; paper is exactly where an
+          unmeasured model should be accumulating the window that will measure
+          it. The warning is not decoration: it is the only signal that a
+          strategy is running unverified.
+
+        This REPLACES the previous "allow on unknown everywhere" policy for the
+        live path. That policy was defensible while there was no live path; the
+        moment one exists, "unknown" and "verified fine" must not be the same
+        answer at the point of order.
+
+        An unrecognised *status string* is treated as unmeasured rather than as
+        stable. The previous code spelled out four statuses it considered fine
+        and let everything else through by falling off the end of the function —
+        so a detector that grew a fifth state would have had it silently treated
+        as healthy. Enumerating the safe cases and defaulting to refuse-on-live
+        inverts that.
+
+        A **read at decision time**, like the kill switch: no callback to
+        register, so no subscription that can be forgotten.
+        """
+        try:
+            live = self._is_live_routing()
+        except Exception as exc:
+            # Deciding whether an order is live must never be the thing that
+            # crashes the order path. Fail closed: treat it as live.
+            logger.error(
+                "RiskManager: could not determine whether this process routes live (%s); "
+                "treating it as live and refusing on unmeasured drift.",
+                exc,
+            )
+            live = True
+
+        def _unmeasured(detail: str) -> str | None:
+            """Why an unmeasured state does or does not refuse."""
+            if not live:
+                logger.warning(
+                    "RiskManager: %s for %s — PAPER trading continues on an UNMEASURED "
+                    "drift state. This is a missing measurement, not a detected "
+                    "problem, but it is not a clean bill of health either.",
+                    detail,
+                    symbol,
+                )
+                return None
+            logger.error(
+                "RiskManager: %s for %s — refusing the order because this process "
+                "could route to a real-money venue and the model's drift state is "
+                "UNMEASURED (OD-04: paper allowed, live blocked).",
+                detail,
+                symbol,
+            )
+            return f"model_drift_unmeasured:{symbol}"
+
+
+        source = _DRIFT_HOOKS.get("detector")
+        if source is None:
+            return _unmeasured(
+                "no drift source is registered (`core.startup_factories` registers it)"
+            )
+        try:
+            detector = source()
+        except Exception as exc:
+            return _unmeasured(f"the drift source raised ({exc})")
+        if detector is None:
+            return _unmeasured("the drift source produced no detector")
+
+        # Which tracker speaks for this symbol? The drift detector keys models,
+        # not instruments, so any monitored model that trades this symbol is
+        # taken to describe it. When none matches, there is nothing measured
+        # about this symbol and the answer is "no refusal", not "unknown symbol".
+        models: list[str] = []
+
+        def _canonical(value: str) -> str:
+            """Letters and digits only, upper-cased: `XAU_USD` -> `XAUUSD`."""
+            return "".join(c for c in str(value).upper() if c.isascii() and c.isalnum())
+
+        try:
+            report = detector.get_all_drift()
+            for row in report.get("drift_reports") or []:
+                name = str(row.get("model") or "")
+                if not name:
+                    continue
+                if symbol and _canonical(symbol) not in _canonical(name):
+                    # `XAU_USD` vs `xgb_horizon5_v3`: the gold models are named
+                    # after the task, not the pair, so a pure substring test
+                    # would miss every one of them. Fall back to the registry to
+                    # decide whether the model actually serves this symbol.
+                    if not self._model_serves_symbol(name, symbol):
+                        continue
+                models.append(name)
+        except Exception as exc:
+            return _unmeasured(f"the drift states could not be read ({exc})")
+
+        if not models:
+            # No tracker describes this symbol. That is an absent measurement, not
+            # a clean one: nothing about this symbol has been checked.
+            return _unmeasured("no drift report covers this symbol")
+
+        drifted: list[str] = []
+        unmeasured: list[str] = []
+        for name in models:
+            try:
+                row = detector.get_drift_report(name) or {}
+            except Exception as exc:
+                unmeasured.append(f"{name}:unreadable({exc})")
+                continue
+            status = str(row.get("status") or "").strip().lower()
+            if status in self._DRIFT_MEASURED_BAD:
+                drifted.append(name)
+            elif status not in self._DRIFT_MEASURED_GOOD:
+                # warming_up / reference_insufficient / not_monitored /
+                # unmeasured / an unrecognised string. Not evidence of health.
+                unmeasured.append(f"{name}:{status or 'no_status'}")
+
+        # A detected drift is a stronger statement than a missing measurement, so
+        # it wins when both are present: report the thing we actually know.
+        if drifted:
+            return f"model_drift:{','.join(sorted(drifted))}"
+        if unmeasured:
+            return _unmeasured(f"drift unmeasured for {','.join(sorted(unmeasured))}")
+        return None
+
+    @staticmethod
+    def _model_serves_symbol(model: str, symbol: str) -> bool:
+        """Whether the registry says *model* trades *symbol*.
+
+        Used only to attribute a drift verdict to an instrument. An unregistered
+        model (a tracker with no registry entry) is not attributed — it cannot be
+        tied to this order, and guessing would refuse trades for a model that has
+        nothing to do with them.
+        """
+        serves = _DRIFT_HOOKS.get("serves_symbol")
+        if serves is None:
+            return False
+        try:
+            return bool(serves(model, symbol))
+        except Exception:
+            return False
+
     def validate_trade(
         self,
         symbol: str,
@@ -2827,6 +3080,13 @@ class RiskManager:
 
         if self._halt or self._trading_halted:
             return False, f"halted:{self._halt_reason}"
+
+        # A model whose live distribution has measurably drifted stops being a
+        # source of sized orders. Read here, at the one choke point every order
+        # passes through, so no caller can bypass it.
+        drift_reason = self._drift_refusal(symbol)
+        if drift_reason:
+            return False, drift_reason
 
         n_open = len(self._open_positions_list) + self._state.open_positions
         if n_open >= self._config.max_open_positions:

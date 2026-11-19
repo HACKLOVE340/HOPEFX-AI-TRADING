@@ -140,6 +140,14 @@ config/risk_appetite.json
 ml/saved_models/*.pkl
 !ml/saved_models/current.pkl
 !ml/saved_models/advanced_oos.pkl
+# The digest-suffixed artifact is what the registry serves: xgb_horizon5_v3
+# records sha256 dc7454d8… and `paper_serving()` names this exact file. It was
+# never allowlisted, so the file the live server loads did not exist in a fresh
+# clone — the platform served an artifact no checkout contained. Owner decision
+# 2026-11-14: commit it rather than repoint the registry at different bytes
+# (advanced_oos.pkl is a DISTINCT model: 195 features, acc 0.4927/n=751, against
+# this one's 193 features and 0.5734/n=2016).
+!ml/saved_models/advanced_oos.dc7454d8b0ca.pkl
 !ml/saved_models/hybrid_meta.pkl
 !ml/saved_models/rf_macro.pkl
 !ml/saved_models/rf_macro_oos.pkl
@@ -148,9 +156,29 @@ ml/saved_models/*.pkl
 !ml/saved_models/xgb_macro.pkl
 !ml/saved_models/xgb_macro_oos.pkl
 !ml/saved_models/feature_scaler.pkl
+# The artifact the committed paper evidence is BOUND to. `paper_evidence.json`
+# records model_sha256 cb49df1d13ae… and 82 realised trades replayed through it;
+# without these bytes in the tree a fresh checkout cannot reproduce the campaign
+# at all, so the ledger's reproducibility claim was unbacked. Verified before
+# allowlisting: the file's sha256 equals the ledger's model_sha256 exactly.
+!ml/saved_models/xgb_horizon5_fs2.pkl
+!ml/saved_models/xgb_horizon5_fs2_meta.json
 ml/saved_models/*.joblib
 ml/saved_models/*_training_report.json
 ml/saved_models/*_meta.json
+# The sidecar for the served artifact travels with it: the registry's
+# cross-entry audit reads <stem>_meta.json beside the .pkl, so committing the
+# bytes without the measurement would leave the audit unable to see the served
+# model at all.
+!ml/saved_models/advanced_oos.dc7454d8b0ca_meta.json
+# The drift reference for the served model. Without it committed, the detector
+# runs with no measured reference in a fresh deployment and reports every model
+# as unmeasured — which looks like "nothing has drifted" rather than "nothing was
+# ever measured". Owner decision 2026-11-14: ship the reference the service reads.
+# The runtime loader now verifies its model_sha256/feature_count/symbol against
+# the serving artifact before accepting a single number, so shipping it cannot
+# bind a stale reference to the wrong model.
+!ml/saved_models/xgb_horizon5_v3_meta.json
 ml/saved_models/ab_baseline_report.json
 # model_checksums.json is tracked so CI can verify model integrity
 # !ml/saved_models/model_checksums.json
@@ -374,3 +402,33 @@ audit-2026-10/browser/*.jpg
 
 # Perception weights/datasets (ai/perception/weights.py) -- never committed
 /.cache/
+
+# Neural LM generated artifacts
+.neural_lm_corpus.txt
+.neural_lm_model.pt
+.neural_lm_provenance.json
+
+# AI Operating System runtime state (knowledge graph, persisted beliefs).
+# Machine-written and environment-specific: two hosts running the engine
+# would otherwise commit conflicting institutional memory.
+.hopefx/
+
+# ── Real public market data (downloaded, not authored) ───────────────────────
+# The tick archives are 573 MB across 45 weekly files and the intraday CSVs are
+# tens of MB; committing them would put the repository's clone size in the
+# hundreds of megabytes for data anyone can re-download with one command.
+# The loader, the provenance record and the derived daily feature table are
+# committed instead — see data/real/README.md for the exact re-download steps.
+data/real/ticks/
+data/real/*_1m.csv
+data/real/*_3m.csv
+data/real/*_5m.csv
+data/real/XAUUSD_daily_2026.csv
+data/real/XAUUSD_lbma_daily.csv
+
+# Runtime operational state — job records and per-job training artifacts.
+# The job table is operational history, not source: a committed sqlite file would
+# carry one machine's run log into every clone, and the per-job directories hold
+# multi-megabyte model artifacts that must go through the reviewed artifact path,
+# not through git. `*.sqlite3` above covers the database; these cover the rest.
+instance/

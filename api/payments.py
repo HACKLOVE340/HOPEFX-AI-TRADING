@@ -25,7 +25,7 @@ import os
 import uuid
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal
-from typing import NamedTuple
+from typing import NamedTuple, Any
 
 UTC = timezone.utc
 
@@ -44,11 +44,18 @@ try:
     from rate_limiting_configuration import WITHDRAWAL_RATE as _WITHDRAWAL_RATE
 
     _withdraw_rate_limit = _rl_dep(_WITHDRAWAL_RATE)
+    _RATELIMIT_AVAILABLE = True
 except Exception:  # pragma: no cover — rate limiting optional in dev
+    _RATELIMIT_AVAILABLE = False
 
     async def _withdraw_rate_limit(request: Request) -> None:
-        # Rate limiting unavailable (optional dependency not installed) — allow request
-        return None
+        # Fail-closed: if the rate-limiting dependency is unavailable, reject
+        # the withdrawal. An unauthenticated, unlimited withdrawal path is a
+        # security defect, not a graceful degradation.
+        raise HTTPException(
+            status_code=503,
+            detail="Withdrawal rate limiting unavailable — request rejected (fail-closed)",
+        )
 
 
 from pydantic import BaseModel, Field
@@ -119,7 +126,7 @@ class PaymentStatusResponse(BaseModel):
 # ── DB helpers ────────────────────────────────────────────────────────────────
 
 
-def _get_db_session():
+def _get_db_session() -> Any:
     """Return a SQLAlchemy session from app_state or SessionLocal fallback."""
     try:
         from core.app_state import app_state
@@ -240,7 +247,7 @@ def _load_payment(payment_id: str) -> dict | None:
         session.close()
 
 
-def _update_payment(payment_id: str, **kwargs) -> None:
+def _update_payment(payment_id: str, **kwargs: Any) -> None:
     """Update fields on an existing payment record."""
     session = _get_db_session()
     if session is None:
@@ -265,7 +272,7 @@ def _update_payment(payment_id: str, **kwargs) -> None:
 
 
 @router.post("/crypto/address", response_model=AddressResponse)
-async def generate_deposit_address(req: AddressRequest, user: TokenPayload = Depends(get_current_user)):
+async def generate_deposit_address(req: AddressRequest, user: TokenPayload = Depends(get_current_user)) -> Any:
     """
     Generate a unique deposit address for the requested currency.
 
@@ -392,7 +399,7 @@ async def generate_deposit_address(req: AddressRequest, user: TokenPayload = Dep
 
 
 @router.get("/crypto/status/{payment_id}", response_model=PaymentStatusResponse)
-async def get_payment_status(payment_id: str, user: TokenPayload = Depends(get_current_user)):
+async def get_payment_status(payment_id: str, user: TokenPayload = Depends(get_current_user)) -> Any:
     """Poll confirmation status for a pending crypto payment."""
     p = _load_payment(payment_id)
     if p is None:
@@ -424,7 +431,7 @@ async def get_payment_status(payment_id: str, user: TokenPayload = Depends(get_c
 
 
 @router.get("/crypto/rates")
-async def get_rates_endpoint(user: TokenPayload = Depends(get_current_user)):
+async def get_rates_endpoint(user: TokenPayload = Depends(get_current_user)) -> Any:
     """Return live USD rates for supported cryptocurrencies."""
     from payments.crypto.rate_feed import get_rates
 
@@ -456,28 +463,32 @@ def _verify_webhook_hmac(body: bytes, signature: str) -> bool:
     The payment processor signs the raw request body with the shared secret
     (CRYPTO_WEBHOOK_SECRET) and sends the hex digest in X-Webhook-Signature.
 
-    In explicit development, set CRYPTO_WEBHOOK_VERIFY=false to bypass
-    verification. With APP_ENV unset or unrecognised, a missing secret refuses
-    the webhook. In production, startup_validator also requires the secret.
+    Verification is mandatory in production. A missing secret always rejects
+    the webhook in any non-development environment. The CRYPTO_WEBHOOK_VERIFY
+    environment variable may only disable verification when APP_ENV is
+    explicitly set to "development" — it is never honored in production.
     """
-    _is_prod = os.getenv("APP_ENV", "production").lower() != "development"
+    _app_env = os.getenv("APP_ENV", "production").lower()
+    _is_prod = _app_env != "development"
 
     if not _WEBHOOK_SECRET:
         if _is_prod:
-            # startup_validator should have caught this — belt-and-suspenders
+            # Production: secret is mandatory, no bypass possible
             logger.critical(
                 "CRYPTO_WEBHOOK_SECRET not set in production — rejecting webhook. "
                 "Set CRYPTO_WEBHOOK_SECRET to a 32+ char random hex string."
             )
             return False
-        # Dev/staging: allow bypass only when explicitly opted in
+        # Development only: allow bypass only when explicitly opted in
         if os.getenv("CRYPTO_WEBHOOK_VERIFY", "true").lower() != "false":
             logger.error(
                 "CRYPTO_WEBHOOK_SECRET not set and CRYPTO_WEBHOOK_VERIFY!=false — "
                 "rejecting webhook. Set CRYPTO_WEBHOOK_VERIFY=false to bypass in dev."
             )
             return False
-        logger.warning("CRYPTO_WEBHOOK_SECRET not set — HMAC check bypassed (CRYPTO_WEBHOOK_VERIFY=false)")
+        logger.warning(
+            "CRYPTO_WEBHOOK_SECRET not set — HMAC check bypassed (dev only, CRYPTO_WEBHOOK_VERIFY=false)"
+        )
         return True
 
     expected = hmac.new(_WEBHOOK_SECRET.encode(), body, hashlib.sha256).hexdigest()
@@ -488,7 +499,7 @@ def _verify_webhook_hmac(body: bytes, signature: str) -> bool:
 async def payment_webhook(
     request: Request,
     x_webhook_signature: str | None = Header(None, alias="X-Webhook-Signature"),
-):
+) -> Any:
     """
     Receive on-chain confirmation callbacks from a crypto payment processor
     (BitPay, Coinbase Commerce, or custom).
@@ -510,7 +521,11 @@ async def payment_webhook(
     """
     raw_body = await request.body()
 
-    verify = os.getenv("CRYPTO_WEBHOOK_VERIFY", "true").lower() != "false"
+    # Verification is mandatory in production. CRYPTO_WEBHOOK_VERIFY=false
+    # is honored ONLY when APP_ENV is explicitly "development". This prevents
+    # a configuration mistake from silently disabling payment authentication.
+    _app_env = os.getenv("APP_ENV", "production").lower()
+    verify = not (_app_env == "development" and os.getenv("CRYPTO_WEBHOOK_VERIFY", "true").lower() == "false")
     if verify:
         if not x_webhook_signature:
             raise HTTPException(status_code=403, detail="Missing X-Webhook-Signature header")
@@ -662,7 +677,7 @@ class FiatWithdrawRequest(BaseModel):
 async def fiat_deposit(
     req: FiatDepositRequest,
     user: TokenPayload = Depends(get_current_user),
-):
+) -> Any:
     """
     Initiate a fiat (USD) deposit.
 
@@ -706,7 +721,7 @@ async def _fiat_deposit_impl(req: FiatDepositRequest, user: TokenPayload) -> dic
             import stripe
 
             stripe.api_key = os.getenv("STRIPE_SECRET_KEY", "")
-            intent = stripe.PaymentIntent.create(
+            intent = stripe.PaymentIntent.create(  # type: ignore[call-arg]
                 # `to_cents`, not `int(x * 100)`: truncation undercharges — a
                 # 10.999 deposit was collected as 10.99, and 1.005 lost its cent
                 # twice over, once to the float's binary error and once to the
@@ -896,7 +911,7 @@ def _refuse_withdrawal_above_ledger_balance(user: TokenPayload, amount: float) -
         )
 
 
-def _wallet_manager():
+def _wallet_manager() -> Any:
     """The wired wallet ledger, or None. Never raises."""
     from core.app_state import app_state
 
@@ -979,7 +994,7 @@ async def fiat_withdraw(
     req: FiatWithdrawRequest,
     user: TokenPayload = Depends(require_kyc),
     _rl: None = Depends(_withdraw_rate_limit),
-):
+) -> Any:
     """
     Initiate a fiat (USD) withdrawal to bank account or card.
 

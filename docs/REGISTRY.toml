@@ -10,13 +10,13 @@
 adopted = "2026-09-08"
 # The ratchet. These record what was already wrong at adoption so that NEW
 # violations fail while existing debt is paid down. They may only shrink.
-unowned_count = 75
+unowned_count = 0
 known_duplicate_subjects = []
 
 [[document]]
 path = ".claude/skills/README.md"
 tier = "T2"
-subject = "claude-skills-readme"
+subject = "model_metrics_reconciliation"
 owner = "hacklove340"
 state = "draft"
 
@@ -1293,7 +1293,7 @@ state = "draft"
 path = "audit-2026-10/AI-HUB-RECONCILIATION.md"
 tier = "T2"
 subject = "ai-hub-reconciliation"
-owner = ""
+owner = "hacklove340"
 state = "draft"
 
 [[document]]
@@ -1312,14 +1312,14 @@ state = "draft"
 path = "audit-2026-10/FINDINGS.md"
 tier = "T2"
 subject = "findings"
-owner = ""
+owner = "hacklove340"
 state = "draft"
 
 [[document]]
 path = "audit-2026-10/HANDOVER.md"
 tier = "T2"
 subject = "handover"
-owner = ""
+owner = "hacklove340"
 state = "draft"
 
 [[document]]
@@ -1338,28 +1338,28 @@ state = "draft"
 path = "audit-2026-10/IMPLEMENTATION-BACKLOG.md"
 tier = "T2"
 subject = "implementation-backlog"
-owner = ""
+owner = "hacklove340"
 state = "draft"
 
 [[document]]
 path = "audit-2026-10/INSTITUTIONAL-BASELINE.md"
 tier = "T2"
 subject = "institutional-baseline"
-owner = ""
+owner = "hacklove340"
 state = "draft"
 
 [[document]]
 path = "audit-2026-10/REMAINING.md"
 tier = "T2"
 subject = "remaining"
-owner = ""
+owner = "hacklove340"
 state = "draft"
 
 [[document]]
 path = "audit-2026-10/RESEARCH-notebook.md"
 tier = "T2"
 subject = "research-notebook"
-owner = ""
+owner = "hacklove340"
 state = "draft"
 
 [[document]]
@@ -1396,28 +1396,28 @@ state = "draft"
 path = "audit-2026-10/spec/DISPLAY-PLAN.md"
 tier = "T2"
 subject = "display-plan"
-owner = ""
+owner = "hacklove340"
 state = "draft"
 
 [[document]]
 path = "audit-2026-10/spec/INSTITUTIONAL-PAGE-SPEC.md"
 tier = "T2"
 subject = "institutional-page-spec"
-owner = ""
+owner = "hacklove340"
 state = "draft"
 
 [[document]]
 path = "audit-2026-10/spec/PER-PAGE-OPERATION.md"
 tier = "T2"
 subject = "per-page-operation"
-owner = ""
+owner = "hacklove340"
 state = "draft"
 
 [[document]]
 path = "audit-2026-10/spec/SCORECARD.md"
 tier = "T2"
 subject = "scorecard"
-owner = ""
+owner = "hacklove340"
 state = "draft"
 
 [[document]]
@@ -2142,6 +2142,13 @@ owner = "hacklove340"
 state = "draft"
 
 [[document]]
+path = "data/real/README.md"
+tier = "T2"
+subject = "data_real_fixtures"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
 path = "deployment/lowlatency/README.md"
 tier = "T2"
 subject = "deployment-lowlatency-readme"
@@ -2354,6 +2361,13 @@ owner = "hacklove340"
 state = "draft"
 
 [[document]]
+path = "docs/FRONTEND_UNIFICATION.md"
+tier = "T2"
+subject = "frontend_unification"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
 path = "docs/GRAFANA_SETUP.md"
 tier = "T2"
 subject = "grafana_setup"
@@ -2364,6 +2378,13 @@ state = "draft"
 path = "docs/HARDENING_BACKLOG.md"
 tier = "T2"
 subject = "hardening_backlog"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/HOPEFX_MASTER_PROJECT_REGISTER.md"
+tier = "T2"
+subject = "hopefx_master_project_register"
 owner = "hacklove340"
 state = "draft"
 
@@ -2448,11 +2469,26 @@ owner = "hacklove340"
 state = "draft"
 
 [[document]]
+path = "docs/RELEASE_QUALIFICATION_FROM_A_CLEAN_CLONE.md"
+tier = "T1"
+subject = "release_qualification"
+owner = "hacklove340"
+state = "active"
+note = "What was executed against a fresh clone rather than the working tree, and what that cannot prove. Not a CI result: no runner has ever been assigned (F95)."
+
+[[document]]
 path = "docs/ML_RETRAIN_2026-10-12.md"
 tier = "T3"
 owner = "hacklove340"
 state = "archived"
 note = "Point-in-time retraining evidence; the candidate failed promotion gates and was not copied into serving models. Recheck data and runtime before relying on this snapshot."
+
+[[document]]
+path = "docs/ML_SERVING_VERDICT.md"
+tier = "T1"
+subject = "ml_serving_verdict"
+owner = "hacklove340"
+state = "active"
 
 [[document]]
 path = "docs/MOBILE_GUIDE.md"
@@ -2574,22 +2610,6 @@ owner = "hacklove340"
 state = "draft"
 
 [[document]]
-path = "docs/security/OWNER_SELF_APPROVAL.md"
-tier = "T2"
-subject = "owner_self_approval"
-owner = "hacklove340"
-state = "draft"
-note = "Design (ADR 0059): every approver-not-proposer site, which honour owner self-approval and which must not, owner identity, 2FA step-up, marker, weekly review. Nothing implemented."
-
-[[document]]
-path = "docs/security/TERMINAL_DESIGN.md"
-tier = "T2"
-subject = "superadmin_terminal_design"
-owner = "hacklove340"
-state = "draft"
-note = "STRIDE threat model and design for the sandboxed superadmin terminal (ADR 0059). Off by default; nothing implemented."
-
-[[document]]
 path = "docs/SETUP_GUIDE.md"
 tier = "T2"
 subject = "setup"
@@ -2676,6 +2696,29 @@ state = "draft"
 note = "Interim repository-maintainer custodian; subject-specific stewardship remains to be assigned."
 
 [[document]]
+path = "docs/ai/AI_OPERATING_SYSTEM.md"
+tier = "T2"
+subject = "ai_operating_system"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/ai/AI_PRESENCE_ACTUAL.md"
+tier = "T2"
+subject = "ai_presence_actual"
+owner = "hacklove340"
+state = "active"
+note = "What the AI presence actually is, measured from code and Chromium. Shape only; the presence signals route holds the live state."
+
+[[document]]
+path = "docs/ai/AI_UNIFICATION_AUDIT.md"
+tier = "T2"
+subject = "ai_unification_audit"
+owner = "hacklove340"
+state = "active"
+note = "Inventory of the AI components, P0-P3 defects and the WP-1..WP-14 plan that bonds them. Snapshot; scripts and tests hold the current state."
+
+[[document]]
 path = "docs/ai/BACKLOG_GROUPS.md"
 tier = "T1"
 subject = "backlog_groups"
@@ -2699,6 +2742,48 @@ state = "draft"
 [[document]]
 path = "docs/ai/COVERAGE_ANALYSIS_2026-10-25.md"
 tier = "T3"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/ai/DATA_AND_MODELS.md"
+tier = "T2"
+subject = "data_and_models"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/ai/DEPLOYMENT_GUIDE.md"
+tier = "T2"
+subject = "ai_operating_system_deployment"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/ai/DIRECTIVE_CHANGE_REGISTER.md"
+tier = "T2"
+subject = "directive_change_register"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/ai/DIRECTIVE_IMPLEMENTATION_REPORT.md"
+tier = "T2"
+subject = "directive_implementation_report"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/ai/DIRECTIVE_OUTSTANDING_WORK.md"
+tier = "T2"
+subject = "directive_outstanding_work"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/ai/DIRECTIVE_TEST_REPORT.md"
+tier = "T2"
+subject = "directive_test_report"
 owner = "hacklove340"
 state = "draft"
 
@@ -2796,28 +2881,11 @@ owner = "hacklove340"
 state = "active"
 
 [[document]]
-path = "docs/ai/AI_PRESENCE_ACTUAL.md"
+path = "docs/ai/RAG_ARCHITECTURE.md"
 tier = "T2"
-subject = "ai_presence_actual"
+subject = "rag_architecture"
 owner = "hacklove340"
-state = "active"
-note = "What the AI presence actually is, measured from code and Chromium. Shape only; the presence signals route holds the live state."
-
-[[document]]
-path = "docs/ai/AI_UNIFICATION_AUDIT.md"
-tier = "T2"
-subject = "ai_unification_audit"
-owner = "hacklove340"
-state = "active"
-note = "Inventory of the AI components, P0-P3 defects and the WP-1..WP-14 plan that bonds them. Snapshot; scripts and tests hold the current state."
-
-[[document]]
-path = "docs/ai/REFERENCE_UTILIZATION.md"
-tier = "T2"
-subject = "reference_utilization"
-owner = "hacklove340"
-state = "active"
-note = "Which references the AI actually uses, checked against code with file:line, and the ranked unused techniques."
+state = "draft"
 
 [[document]]
 path = "docs/ai/REFERENCE_RESEARCH.md"
@@ -2831,6 +2899,14 @@ path = "docs/ai/REFERENCE_USAGE_2026-11-04.md"
 tier = "T3"
 owner = ""
 state = "draft"
+
+[[document]]
+path = "docs/ai/REFERENCE_UTILIZATION.md"
+tier = "T2"
+subject = "reference_utilization"
+owner = "hacklove340"
+state = "active"
+note = "Which references the AI actually uses, checked against code with file:line, and the ranked unused techniques."
 
 [[document]]
 path = "docs/ai/RL_OOF_EVIDENCE.md"
@@ -2881,10 +2957,752 @@ owner = "hacklove340"
 state = "draft"
 
 [[document]]
+path = "docs/ai/prototypes/presence-world/README.md"
+tier = "T3"
+owner = "hacklove340"
+state = "draft"
+note = "Source snapshot of the single-file AI presence world prototype (mock data, superadmin only, not reviewed); archive excludes models and built pages."
+
+[[document]]
 path = "docs/ai/reference-realisation-2026-11-04.md"
 tier = "T3"
 owner = ""
 state = "draft"
+
+[[document]]
+path = "docs/ai/research/2026-10-17/deep/01-42.md"
+tier = "T3"
+subject = "docs-ai-research-2026-10-17-deep-01-42"
+owner = "hacklove340"
+state = "draft"
+note = "Research note, not verified against code. Lowest tier; not authoritative."
+
+[[document]]
+path = "docs/ai/research/2026-10-17/deep/02-39.md"
+tier = "T3"
+subject = "docs-ai-research-2026-10-17-deep-02-39"
+owner = "hacklove340"
+state = "draft"
+note = "Research note, not verified against code. Lowest tier; not authoritative."
+
+[[document]]
+path = "docs/ai/research/2026-10-17/deep/03-38.md"
+tier = "T3"
+subject = "docs-ai-research-2026-10-17-deep-03-38"
+owner = "hacklove340"
+state = "draft"
+note = "Research note, not verified against code. Lowest tier; not authoritative."
+
+[[document]]
+path = "docs/ai/research/2026-10-17/deep/04-48.md"
+tier = "T3"
+subject = "docs-ai-research-2026-10-17-deep-04-48"
+owner = "hacklove340"
+state = "draft"
+note = "Research note, not verified against code. Lowest tier; not authoritative."
+
+[[document]]
+path = "docs/ai/research/2026-10-17/deep/05-03-open-terminal.md"
+tier = "T3"
+subject = "docs-ai-research-2026-10-17-deep-05-03-open-terminal"
+owner = "hacklove340"
+state = "draft"
+note = "Research note, not verified against code. Lowest tier; not authoritative."
+
+[[document]]
+path = "docs/ai/research/2026-10-17/deep/06-01.md"
+tier = "T3"
+subject = "docs-ai-research-2026-10-17-deep-06-01"
+owner = "hacklove340"
+state = "draft"
+note = "Research note, not verified against code. Lowest tier; not authoritative."
+
+[[document]]
+path = "docs/ai/research/2026-10-17/deep/07-07.md"
+tier = "T3"
+subject = "docs-ai-research-2026-10-17-deep-07-07"
+owner = "hacklove340"
+state = "draft"
+note = "Research note, not verified against code. Lowest tier; not authoritative."
+
+[[document]]
+path = "docs/ai/research/2026-10-17/deep/08-22.md"
+tier = "T3"
+subject = "docs-ai-research-2026-10-17-deep-08-22"
+owner = "hacklove340"
+state = "draft"
+note = "Research note, not verified against code. Lowest tier; not authoritative."
+
+[[document]]
+path = "docs/ai/research/2026-10-17/deep/09-15-livekit-agents.md"
+tier = "T3"
+subject = "docs-ai-research-2026-10-17-deep-09-15-livekit-agents"
+owner = "hacklove340"
+state = "draft"
+note = "Research note, not verified against code. Lowest tier; not authoritative."
+
+[[document]]
+path = "docs/ai/research/2026-10-17/deep/10-52.md"
+tier = "T3"
+subject = "docs-ai-research-2026-10-17-deep-10-52"
+owner = "hacklove340"
+state = "draft"
+note = "Research note, not verified against code. Lowest tier; not authoritative."
+
+[[document]]
+path = "docs/ai/research/2026-10-17/deep/11-31.md"
+tier = "T3"
+subject = "docs-ai-research-2026-10-17-deep-11-31"
+owner = "hacklove340"
+state = "draft"
+note = "Research note, not verified against code. Lowest tier; not authoritative."
+
+[[document]]
+path = "docs/ai/research/2026-10-17/deep/12-66-wcag22.md"
+tier = "T3"
+subject = "docs-ai-research-2026-10-17-deep-12-66-wcag22"
+owner = "hacklove340"
+state = "draft"
+note = "Research note, not verified against code. Lowest tier; not authoritative."
+
+[[document]]
+path = "docs/ai/research/2026-10-17/deep/13-67.md"
+tier = "T3"
+subject = "docs-ai-research-2026-10-17-deep-13-67"
+owner = "hacklove340"
+state = "draft"
+note = "Research note, not verified against code. Lowest tier; not authoritative."
+
+[[document]]
+path = "docs/ai/research/2026-10-17/deep/14-68.md"
+tier = "T3"
+subject = "docs-ai-research-2026-10-17-deep-14-68"
+owner = "hacklove340"
+state = "draft"
+note = "Research note, not verified against code. Lowest tier; not authoritative."
+
+[[document]]
+path = "docs/ai/research/2026-10-17/deep/15-70.md"
+tier = "T3"
+subject = "docs-ai-research-2026-10-17-deep-15-70"
+owner = "hacklove340"
+state = "draft"
+note = "Research note, not verified against code. Lowest tier; not authoritative."
+
+[[document]]
+path = "docs/ai/research/2026-10-17/items/01-apex-ui.md"
+tier = "T3"
+subject = "docs-ai-research-2026-10-17-items-01-apex-ui"
+owner = "hacklove340"
+state = "draft"
+note = "Research note, not verified against code. Lowest tier; not authoritative."
+
+[[document]]
+path = "docs/ai/research/2026-10-17/items/02-rea.md"
+tier = "T3"
+subject = "docs-ai-research-2026-10-17-items-02-rea"
+owner = "hacklove340"
+state = "draft"
+note = "Research note, not verified against code. Lowest tier; not authoritative."
+
+[[document]]
+path = "docs/ai/research/2026-10-17/items/03-open-terminal.md"
+tier = "T3"
+subject = "docs-ai-research-2026-10-17-items-03-open-terminal"
+owner = "hacklove340"
+state = "draft"
+note = "Research note, not verified against code. Lowest tier; not authoritative."
+
+[[document]]
+path = "docs/ai/research/2026-10-17/items/04-nautilus-trader.md"
+tier = "T3"
+subject = "docs-ai-research-2026-10-17-items-04-nautilus-trader"
+owner = "hacklove340"
+state = "draft"
+note = "Research note, not verified against code. Lowest tier; not authoritative."
+
+[[document]]
+path = "docs/ai/research/2026-10-17/items/05-manimgx.md"
+tier = "T3"
+subject = "docs-ai-research-2026-10-17-items-05-manimgx"
+owner = "hacklove340"
+state = "draft"
+note = "Research note, not verified against code. Lowest tier; not authoritative."
+
+[[document]]
+path = "docs/ai/research/2026-10-17/items/06-bops.md"
+tier = "T3"
+subject = "docs-ai-research-2026-10-17-items-06-bops"
+owner = "hacklove340"
+state = "draft"
+note = "Research note, not verified against code. Lowest tier; not authoritative."
+
+[[document]]
+path = "docs/ai/research/2026-10-17/items/07-d-id.md"
+tier = "T3"
+subject = "docs-ai-research-2026-10-17-items-07-d-id"
+owner = "hacklove340"
+state = "draft"
+note = "Research note, not verified against code. Lowest tier; not authoritative."
+
+[[document]]
+path = "docs/ai/research/2026-10-17/items/08-synthesia.md"
+tier = "T3"
+subject = "docs-ai-research-2026-10-17-items-08-synthesia"
+owner = "hacklove340"
+state = "draft"
+note = "Research note, not verified against code. Lowest tier; not authoritative."
+
+[[document]]
+path = "docs/ai/research/2026-10-17/items/09-heygen.md"
+tier = "T3"
+subject = "docs-ai-research-2026-10-17-items-09-heygen"
+owner = "hacklove340"
+state = "draft"
+note = "Research note, not verified against code. Lowest tier; not authoritative."
+
+[[document]]
+path = "docs/ai/research/2026-10-17/items/10-tavus.md"
+tier = "T3"
+subject = "docs-ai-research-2026-10-17-items-10-tavus"
+owner = "hacklove340"
+state = "draft"
+note = "Research note, not verified against code. Lowest tier; not authoritative."
+
+[[document]]
+path = "docs/ai/research/2026-10-17/items/11-nvidia-ace.md"
+tier = "T3"
+subject = "docs-ai-research-2026-10-17-items-11-nvidia-ace"
+owner = "hacklove340"
+state = "draft"
+note = "Research note, not verified against code. Lowest tier; not authoritative."
+
+[[document]]
+path = "docs/ai/research/2026-10-17/items/12-metahuman.md"
+tier = "T3"
+subject = "docs-ai-research-2026-10-17-items-12-metahuman"
+owner = "hacklove340"
+state = "draft"
+note = "Research note, not verified against code. Lowest tier; not authoritative."
+
+[[document]]
+path = "docs/ai/research/2026-10-17/items/13-inworld.md"
+tier = "T3"
+subject = "docs-ai-research-2026-10-17-items-13-inworld"
+owner = "hacklove340"
+state = "draft"
+note = "Research note, not verified against code. Lowest tier; not authoritative."
+
+[[document]]
+path = "docs/ai/research/2026-10-17/items/14-convai.md"
+tier = "T3"
+subject = "docs-ai-research-2026-10-17-items-14-convai"
+owner = "hacklove340"
+state = "draft"
+note = "Research note, not verified against code. Lowest tier; not authoritative."
+
+[[document]]
+path = "docs/ai/research/2026-10-17/items/15-livekit-agents.md"
+tier = "T3"
+subject = "docs-ai-research-2026-10-17-items-15-livekit-agents"
+owner = "hacklove340"
+state = "draft"
+note = "Research note, not verified against code. Lowest tier; not authoritative."
+
+[[document]]
+path = "docs/ai/research/2026-10-17/items/16-openvoice.md"
+tier = "T3"
+subject = "docs-ai-research-2026-10-17-items-16-openvoice"
+owner = "hacklove340"
+state = "draft"
+note = "Research note, not verified against code. Lowest tier; not authoritative."
+
+[[document]]
+path = "docs/ai/research/2026-10-17/items/17-wav2lip.md"
+tier = "T3"
+subject = "docs-ai-research-2026-10-17-items-17-wav2lip"
+owner = "hacklove340"
+state = "draft"
+note = "Research note, not verified against code. Lowest tier; not authoritative."
+
+[[document]]
+path = "docs/ai/research/2026-10-17/items/18-musetalk.md"
+tier = "T3"
+subject = "docs-ai-research-2026-10-17-items-18-musetalk"
+owner = "hacklove340"
+state = "draft"
+note = "Research note, not verified against code. Lowest tier; not authoritative."
+
+[[document]]
+path = "docs/ai/research/2026-10-17/items/19-sadtalker.md"
+tier = "T3"
+subject = "docs-ai-research-2026-10-17-items-19-sadtalker"
+owner = "hacklove340"
+state = "draft"
+note = "Research note, not verified against code. Lowest tier; not authoritative."
+
+[[document]]
+path = "docs/ai/research/2026-10-17/items/20-rhubarb.md"
+tier = "T3"
+subject = "docs-ai-research-2026-10-17-items-20-rhubarb"
+owner = "hacklove340"
+state = "draft"
+note = "Research note, not verified against code. Lowest tier; not authoritative."
+
+[[document]]
+path = "docs/ai/research/2026-10-17/items/21-web-speech.md"
+tier = "T3"
+subject = "docs-ai-research-2026-10-17-items-21-web-speech"
+owner = "hacklove340"
+state = "draft"
+note = "Research note, not verified against code. Lowest tier; not authoritative."
+
+[[document]]
+path = "docs/ai/research/2026-10-17/items/22-openai-realtime.md"
+tier = "T3"
+subject = "docs-ai-research-2026-10-17-items-22-openai-realtime"
+owner = "hacklove340"
+state = "draft"
+note = "Research note, not verified against code. Lowest tier; not authoritative."
+
+[[document]]
+path = "docs/ai/research/2026-10-17/items/23-elevenlabs.md"
+tier = "T3"
+subject = "docs-ai-research-2026-10-17-items-23-elevenlabs"
+owner = "hacklove340"
+state = "draft"
+note = "Research note, not verified against code. Lowest tier; not authoritative."
+
+[[document]]
+path = "docs/ai/research/2026-10-17/items/24-whisper.md"
+tier = "T3"
+subject = "docs-ai-research-2026-10-17-items-24-whisper"
+owner = "hacklove340"
+state = "draft"
+note = "Research note, not verified against code. Lowest tier; not authoritative."
+
+[[document]]
+path = "docs/ai/research/2026-10-17/items/25-piper.md"
+tier = "T3"
+subject = "docs-ai-research-2026-10-17-items-25-piper"
+owner = "hacklove340"
+state = "draft"
+note = "Research note, not verified against code. Lowest tier; not authoritative."
+
+[[document]]
+path = "docs/ai/research/2026-10-17/items/26-coqui-tts.md"
+tier = "T3"
+subject = "docs-ai-research-2026-10-17-items-26-coqui-tts"
+owner = "hacklove340"
+state = "draft"
+note = "Research note, not verified against code. Lowest tier; not authoritative."
+
+[[document]]
+path = "docs/ai/research/2026-10-17/items/27-mediadevices.md"
+tier = "T3"
+subject = "docs-ai-research-2026-10-17-items-27-mediadevices"
+owner = "hacklove340"
+state = "draft"
+note = "Research note, not verified against code. Lowest tier; not authoritative."
+
+[[document]]
+path = "docs/ai/research/2026-10-17/items/28-webaudio.md"
+tier = "T3"
+subject = "docs-ai-research-2026-10-17-items-28-webaudio"
+owner = "hacklove340"
+state = "draft"
+note = "Research note, not verified against code. Lowest tier; not authoritative."
+
+[[document]]
+path = "docs/ai/research/2026-10-17/items/29-audio-worklet.md"
+tier = "T3"
+subject = "docs-ai-research-2026-10-17-items-29-audio-worklet"
+owner = "hacklove340"
+state = "draft"
+note = "Research note, not verified against code. Lowest tier; not authoritative."
+
+[[document]]
+path = "docs/ai/research/2026-10-17/items/30-html-media.md"
+tier = "T3"
+subject = "docs-ai-research-2026-10-17-items-30-html-media"
+owner = "hacklove340"
+state = "draft"
+note = "Research note, not verified against code. Lowest tier; not authoritative."
+
+[[document]]
+path = "docs/ai/research/2026-10-17/items/31-threejs.md"
+tier = "T3"
+subject = "docs-ai-research-2026-10-17-items-31-threejs"
+owner = "hacklove340"
+state = "draft"
+note = "Research note, not verified against code. Lowest tier; not authoritative."
+
+[[document]]
+path = "docs/ai/research/2026-10-17/items/32-react-three-fiber.md"
+tier = "T3"
+subject = "docs-ai-research-2026-10-17-items-32-react-three-fiber"
+owner = "hacklove340"
+state = "draft"
+note = "Research note, not verified against code. Lowest tier; not authoritative."
+
+[[document]]
+path = "docs/ai/research/2026-10-17/items/33-babylonjs.md"
+tier = "T3"
+subject = "docs-ai-research-2026-10-17-items-33-babylonjs"
+owner = "hacklove340"
+state = "draft"
+note = "Research note, not verified against code. Lowest tier; not authoritative."
+
+[[document]]
+path = "docs/ai/research/2026-10-17/items/34-webgpu.md"
+tier = "T3"
+subject = "docs-ai-research-2026-10-17-items-34-webgpu"
+owner = "hacklove340"
+state = "draft"
+note = "Research note, not verified against code. Lowest tier; not authoritative."
+
+[[document]]
+path = "docs/ai/research/2026-10-17/items/35-theatrejs.md"
+tier = "T3"
+subject = "docs-ai-research-2026-10-17-items-35-theatrejs"
+owner = "hacklove340"
+state = "draft"
+note = "Research note, not verified against code. Lowest tier; not authoritative."
+
+[[document]]
+path = "docs/ai/research/2026-10-17/items/36-webxr.md"
+tier = "T3"
+subject = "docs-ai-research-2026-10-17-items-36-webxr"
+owner = "hacklove340"
+state = "draft"
+note = "Research note, not verified against code. Lowest tier; not authoritative."
+
+[[document]]
+path = "docs/ai/research/2026-10-17/items/37-mozilla-hubs.md"
+tier = "T3"
+subject = "docs-ai-research-2026-10-17-items-37-mozilla-hubs"
+owner = "hacklove340"
+state = "draft"
+note = "Research note, not verified against code. Lowest tier; not authoritative."
+
+[[document]]
+path = "docs/ai/research/2026-10-17/items/38-react-flow.md"
+tier = "T3"
+subject = "docs-ai-research-2026-10-17-items-38-react-flow"
+owner = "hacklove340"
+state = "draft"
+note = "Research note, not verified against code. Lowest tier; not authoritative."
+
+[[document]]
+path = "docs/ai/research/2026-10-17/items/39-langgraph.md"
+tier = "T3"
+subject = "docs-ai-research-2026-10-17-items-39-langgraph"
+owner = "hacklove340"
+state = "draft"
+note = "Research note, not verified against code. Lowest tier; not authoritative."
+
+[[document]]
+path = "docs/ai/research/2026-10-17/items/40-autogen.md"
+tier = "T3"
+subject = "docs-ai-research-2026-10-17-items-40-autogen"
+owner = "hacklove340"
+state = "draft"
+note = "Research note, not verified against code. Lowest tier; not authoritative."
+
+[[document]]
+path = "docs/ai/research/2026-10-17/items/41-crewai.md"
+tier = "T3"
+subject = "docs-ai-research-2026-10-17-items-41-crewai"
+owner = "hacklove340"
+state = "draft"
+note = "Research note, not verified against code. Lowest tier; not authoritative."
+
+[[document]]
+path = "docs/ai/research/2026-10-17/items/42-openhands.md"
+tier = "T3"
+subject = "docs-ai-research-2026-10-17-items-42-openhands"
+owner = "hacklove340"
+state = "draft"
+note = "Research note, not verified against code. Lowest tier; not authoritative."
+
+[[document]]
+path = "docs/ai/research/2026-10-17/items/43-browser-use.md"
+tier = "T3"
+subject = "docs-ai-research-2026-10-17-items-43-browser-use"
+owner = "hacklove340"
+state = "draft"
+note = "Research note, not verified against code. Lowest tier; not authoritative."
+
+[[document]]
+path = "docs/ai/research/2026-10-17/items/44-browsergym.md"
+tier = "T3"
+subject = "docs-ai-research-2026-10-17-items-44-browsergym"
+owner = "hacklove340"
+state = "draft"
+note = "Research note, not verified against code. Lowest tier; not authoritative."
+
+[[document]]
+path = "docs/ai/research/2026-10-17/items/45-swe-agent.md"
+tier = "T3"
+subject = "docs-ai-research-2026-10-17-items-45-swe-agent"
+owner = "hacklove340"
+state = "draft"
+note = "Research note, not verified against code. Lowest tier; not authoritative."
+
+[[document]]
+path = "docs/ai/research/2026-10-17/items/46-mcp-spec.md"
+tier = "T3"
+subject = "docs-ai-research-2026-10-17-items-46-mcp-spec"
+owner = "hacklove340"
+state = "draft"
+note = "Research note, not verified against code. Lowest tier; not authoritative."
+
+[[document]]
+path = "docs/ai/research/2026-10-17/items/47-composio.md"
+tier = "T3"
+subject = "docs-ai-research-2026-10-17-items-47-composio"
+owner = "hacklove340"
+state = "draft"
+note = "Research note, not verified against code. Lowest tier; not authoritative."
+
+[[document]]
+path = "docs/ai/research/2026-10-17/items/48-agentops.md"
+tier = "T3"
+subject = "docs-ai-research-2026-10-17-items-48-agentops"
+owner = "hacklove340"
+state = "draft"
+note = "Research note, not verified against code. Lowest tier; not authoritative."
+
+[[document]]
+path = "docs/ai/research/2026-10-17/items/49-otel-genai.md"
+tier = "T3"
+subject = "docs-ai-research-2026-10-17-items-49-otel-genai"
+owner = "hacklove340"
+state = "draft"
+note = "Research note, not verified against code. Lowest tier; not authoritative."
+
+[[document]]
+path = "docs/ai/research/2026-10-17/items/50-d3.md"
+tier = "T3"
+subject = "docs-ai-research-2026-10-17-items-50-d3"
+owner = "hacklove340"
+state = "draft"
+note = "Research note, not verified against code. Lowest tier; not authoritative."
+
+[[document]]
+path = "docs/ai/research/2026-10-17/items/51-observable-plot.md"
+tier = "T3"
+subject = "docs-ai-research-2026-10-17-items-51-observable-plot"
+owner = "hacklove340"
+state = "draft"
+note = "Research note, not verified against code. Lowest tier; not authoritative."
+
+[[document]]
+path = "docs/ai/research/2026-10-17/items/52-echarts.md"
+tier = "T3"
+subject = "docs-ai-research-2026-10-17-items-52-echarts"
+owner = "hacklove340"
+state = "draft"
+note = "Research note, not verified against code. Lowest tier; not authoritative."
+
+[[document]]
+path = "docs/ai/research/2026-10-17/items/53-plotly.md"
+tier = "T3"
+subject = "docs-ai-research-2026-10-17-items-53-plotly"
+owner = "hacklove340"
+state = "draft"
+note = "Research note, not verified against code. Lowest tier; not authoritative."
+
+[[document]]
+path = "docs/ai/research/2026-10-17/items/54-vega-lite.md"
+tier = "T3"
+subject = "docs-ai-research-2026-10-17-items-54-vega-lite"
+owner = "hacklove340"
+state = "draft"
+note = "Research note, not verified against code. Lowest tier; not authoritative."
+
+[[document]]
+path = "docs/ai/research/2026-10-17/items/55-cytoscape.md"
+tier = "T3"
+subject = "docs-ai-research-2026-10-17-items-55-cytoscape"
+owner = "hacklove340"
+state = "draft"
+note = "Research note, not verified against code. Lowest tier; not authoritative."
+
+[[document]]
+path = "docs/ai/research/2026-10-17/items/56-mermaid.md"
+tier = "T3"
+subject = "docs-ai-research-2026-10-17-items-56-mermaid"
+owner = "hacklove340"
+state = "draft"
+note = "Research note, not verified against code. Lowest tier; not authoritative."
+
+[[document]]
+path = "docs/ai/research/2026-10-17/items/57-comfyui.md"
+tier = "T3"
+subject = "docs-ai-research-2026-10-17-items-57-comfyui"
+owner = "hacklove340"
+state = "draft"
+note = "Research note, not verified against code. Lowest tier; not authoritative."
+
+[[document]]
+path = "docs/ai/research/2026-10-17/items/58-invokeai.md"
+tier = "T3"
+subject = "docs-ai-research-2026-10-17-items-58-invokeai"
+owner = "hacklove340"
+state = "draft"
+note = "Research note, not verified against code. Lowest tier; not authoritative."
+
+[[document]]
+path = "docs/ai/research/2026-10-17/items/59-blender.md"
+tier = "T3"
+subject = "docs-ai-research-2026-10-17-items-59-blender"
+owner = "hacklove340"
+state = "draft"
+note = "Research note, not verified against code. Lowest tier; not authoritative."
+
+[[document]]
+path = "docs/ai/research/2026-10-17/items/60-manim.md"
+tier = "T3"
+subject = "docs-ai-research-2026-10-17-items-60-manim"
+owner = "hacklove340"
+state = "draft"
+note = "Research note, not verified against code. Lowest tier; not authoritative."
+
+[[document]]
+path = "docs/ai/research/2026-10-17/items/61-remotion.md"
+tier = "T3"
+subject = "docs-ai-research-2026-10-17-items-61-remotion"
+owner = "hacklove340"
+state = "draft"
+note = "Research note, not verified against code. Lowest tier; not authoritative."
+
+[[document]]
+path = "docs/ai/research/2026-10-17/items/62-ffmpeg.md"
+tier = "T3"
+subject = "docs-ai-research-2026-10-17-items-62-ffmpeg"
+owner = "hacklove340"
+state = "draft"
+note = "Research note, not verified against code. Lowest tier; not authoritative."
+
+[[document]]
+path = "docs/ai/research/2026-10-17/items/63-wavesurfer.md"
+tier = "T3"
+subject = "docs-ai-research-2026-10-17-items-63-wavesurfer"
+owner = "hacklove340"
+state = "draft"
+note = "Research note, not verified against code. Lowest tier; not authoritative."
+
+[[document]]
+path = "docs/ai/research/2026-10-17/items/64-audacity.md"
+tier = "T3"
+subject = "docs-ai-research-2026-10-17-items-64-audacity"
+owner = "hacklove340"
+state = "draft"
+note = "Research note, not verified against code. Lowest tier; not authoritative."
+
+[[document]]
+path = "docs/ai/research/2026-10-17/items/65-excalidraw.md"
+tier = "T3"
+subject = "docs-ai-research-2026-10-17-items-65-excalidraw"
+owner = "hacklove340"
+state = "draft"
+note = "Research note, not verified against code. Lowest tier; not authoritative."
+
+[[document]]
+path = "docs/ai/research/2026-10-17/items/66-wcag22.md"
+tier = "T3"
+subject = "docs-ai-research-2026-10-17-items-66-wcag22"
+owner = "hacklove340"
+state = "draft"
+note = "Research note, not verified against code. Lowest tier; not authoritative."
+
+[[document]]
+path = "docs/ai/research/2026-10-17/items/67-aria-apg.md"
+tier = "T3"
+subject = "docs-ai-research-2026-10-17-items-67-aria-apg"
+owner = "hacklove340"
+state = "draft"
+note = "Research note, not verified against code. Lowest tier; not authoritative."
+
+[[document]]
+path = "docs/ai/research/2026-10-17/items/68-reduced-motion.md"
+tier = "T3"
+subject = "docs-ai-research-2026-10-17-items-68-reduced-motion"
+owner = "hacklove340"
+state = "draft"
+note = "Research note, not verified against code. Lowest tier; not authoritative."
+
+[[document]]
+path = "docs/ai/research/2026-10-17/items/69-khronos-webgl.md"
+tier = "T3"
+subject = "docs-ai-research-2026-10-17-items-69-khronos-webgl"
+owner = "hacklove340"
+state = "draft"
+note = "Research note, not verified against code. Lowest tier; not authoritative."
+
+[[document]]
+path = "docs/ai/research/2026-10-17/items/70-web-vitals.md"
+tier = "T3"
+subject = "docs-ai-research-2026-10-17-items-70-web-vitals"
+owner = "hacklove340"
+state = "draft"
+note = "Research note, not verified against code. Lowest tier; not authoritative."
+
+[[document]]
+path = "docs/ai/research/2026-10-17/items/71-webkit-safari.md"
+tier = "T3"
+subject = "docs-ai-research-2026-10-17-items-71-webkit-safari"
+owner = "hacklove340"
+state = "draft"
+note = "Research note, not verified against code. Lowest tier; not authoritative."
+
+[[document]]
+path = "docs/ai/research/2026-10-17/items/72-voiceover-ipad.md"
+tier = "T3"
+subject = "docs-ai-research-2026-10-17-items-72-voiceover-ipad"
+owner = "hacklove340"
+state = "draft"
+note = "Research note, not verified against code. Lowest tier; not authoritative."
+
+[[document]]
+path = "docs/ai/research/2026-10-17/items/73-apple-hig.md"
+tier = "T3"
+subject = "docs-ai-research-2026-10-17-items-73-apple-hig"
+owner = "hacklove340"
+state = "draft"
+note = "Research note, not verified against code. Lowest tier; not authoritative."
+
+[[document]]
+path = "docs/ai/research/2026-10-17/items/74-rive.md"
+tier = "T3"
+subject = "docs-ai-research-2026-10-17-items-74-rive"
+owner = "hacklove340"
+state = "draft"
+note = "Research note, not verified against code. Lowest tier; not authoritative."
+
+[[document]]
+path = "docs/ai/research/2026-10-17/items/75-lottie.md"
+tier = "T3"
+subject = "docs-ai-research-2026-10-17-items-75-lottie"
+owner = "hacklove340"
+state = "draft"
+note = "Research note, not verified against code. Lowest tier; not authoritative."
+
+[[document]]
+path = "docs/ai/research/2026-10-17/voice-playback-ownership.md"
+tier = "T3"
+subject = "docs-ai-research-2026-10-17-voice-playback-ownership"
+owner = "hacklove340"
+state = "draft"
+note = "Research note, not verified against code. Lowest tier; not authoritative."
+
+[[document]]
+path = "docs/ai/research/2026-11-13/AVATAR_ASSET_AND_TOOLING_EVALUATION.md"
+tier = "T3"
+owner = "hacklove340"
+state = "draft"
+note = "Blender MCP, TRELLIS/TRELLIS.2, Nerfstudio and rigged-character asset sources, verified from READMEs/LICENSEs 2026-11-13; input to ADR 0061."
 
 [[document]]
 path = "docs/ai/research/AI_CORE_BOPS_PARITY_2026-10-23.md"
@@ -3047,6 +3865,13 @@ subject = "capability-adapter-architecture"
 owner = "engineering"
 state = "active"
 note = "CA-01 inventory and binding integration boundary for CA-02 through CA-18."
+
+[[document]]
+path = "docs/architecture/capability-worker-contract.md"
+tier = "T2"
+subject = "docs-architecture-capability-worker-contract"
+owner = "hacklove340"
+state = "draft"
 
 [[document]]
 path = "docs/architecture/frontend-layers.md"
@@ -4025,6 +4850,12 @@ owner = "hacklove340"
 state = "draft"
 
 [[document]]
+path = "docs/audit/ARENA-INTEGRATION-GAP-REGISTER-2026-11-18.md"
+tier = "T3"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
 path = "docs/audit/BALANCE_SOURCE_MEASUREMENT_2026-10-28.md"
 tier = "T3"
 owner = "hacklove340"
@@ -4035,6 +4866,27 @@ path = "docs/audit/BRANCH_CONSOLIDATION_2026-10-30.md"
 tier = "T3"
 owner = ""
 state = "draft"
+
+[[document]]
+path = "docs/audit/BRANCH_INVENTORY_2026-11-12.md"
+tier = "T3"
+subject = "branch_inventory_2026_11_12"
+owner = "hacklove340"
+state = "active"
+
+[[document]]
+path = "docs/audit/BRANCH_SALVAGE_2026-11-12.md"
+tier = "T3"
+subject = "branch_salvage_2026_11_12"
+owner = "hacklove340"
+state = "active"
+
+[[document]]
+path = "docs/audit/BRANCH_SALVAGE_TRIAGE_2026-11-13.md"
+tier = "T3"
+subject = "branch_salvage_triage_2026_11_13"
+owner = "hacklove340"
+state = "active"
 
 [[document]]
 path = "docs/audit/CODE_READING_FINDINGS.md"
@@ -4088,27 +4940,6 @@ owner = ""
 state = "draft"
 
 [[document]]
-path = "docs/audit/BRANCH_INVENTORY_2026-11-12.md"
-tier = "T3"
-subject = "branch_inventory_2026_11_12"
-owner = "hacklove340"
-state = "active"
-
-[[document]]
-path = "docs/audit/BRANCH_SALVAGE_2026-11-12.md"
-tier = "T3"
-subject = "branch_salvage_2026_11_12"
-owner = "hacklove340"
-state = "active"
-
-[[document]]
-path = "docs/audit/BRANCH_SALVAGE_TRIAGE_2026-11-13.md"
-tier = "T3"
-subject = "branch_salvage_triage_2026_11_13"
-owner = "hacklove340"
-state = "active"
-
-[[document]]
 path = "docs/audit/LANDING_PLAN.md"
 tier = "T2"
 subject = "landing_plan"
@@ -4124,6 +4955,19 @@ state = "draft"
 [[document]]
 path = "docs/audit/MERGE_AND_FIX_PLAN_2026-10-09.md"
 tier = "T4"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/audit/ML-RESEARCH-PROGRAMME-2026-11-14.md"
+tier = "T3"
+owner = ""
+state = "draft"
+
+[[document]]
+path = "docs/audit/MODEL_METRICS_RECONCILIATION.md"
+tier = "T2"
+subject = "model_metrics_reconciliation_audit"
 owner = "hacklove340"
 state = "draft"
 
@@ -4155,6 +4999,55 @@ owner = "hacklove340"
 state = "draft"
 
 [[document]]
+path = "docs/audit/RED_TEAM_ADAPTER_COVERAGE_VERIFICATION.md"
+tier = "T2"
+subject = "docs-audit-red-team-adapter-coverage-verification"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/audit/RED_TEAM_FINAL_RECONCILIATION.md"
+tier = "T2"
+subject = "docs-audit-red-team-final-reconciliation"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/audit/RED_TEAM_MASTER_SPEC.md"
+tier = "T2"
+subject = "docs-audit-red-team-master-spec"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/audit/RED_TEAM_OPERATIONAL_DOCUMENTATION.md"
+tier = "T2"
+subject = "docs-audit-red-team-operational-documentation"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/audit/RED_TEAM_TOOL_CATALOG.md"
+tier = "T2"
+subject = "docs-audit-red-team-tool-catalog"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/audit/RED_TEAM_TOOL_SAFE_EQUIVALENTS.md"
+tier = "T2"
+subject = "docs-audit-red-team-tool-safe-equivalents"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/audit/REGIME-THRESHOLD-FUTURE-LEAKAGE.md"
+tier = "T2"
+subject = "regime-threshold-future-leakage"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
 path = "docs/audit/REMAINING_WORK_2026-10-09.md"
 tier = "T4"
 owner = "hacklove340"
@@ -4164,6 +5057,13 @@ state = "draft"
 path = "docs/audit/REMEDIATION_PLAN.md"
 tier = "T2"
 subject = "remediation_plan"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/audit/RETRAIN-COLLAPSE-ROOT-CAUSE.md"
+tier = "T2"
+subject = "retrain-collapse-root-cause"
 owner = "hacklove340"
 state = "draft"
 
@@ -4185,7 +5085,7 @@ state = "active"
 path = "docs/audit/STEP_UP_AUTHORIZATION.md"
 tier = "T2"
 subject = "step_up_authorization"
-owner = ""
+owner = "hacklove340"
 state = "draft"
 
 [[document]]
@@ -4348,6 +5248,41 @@ state = "draft"
 path = "docs/ci_cd_pipeline.md"
 tier = "T2"
 subject = "ci_cd_pipeline"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/completion/FRONTEND_UNIFICATION_MANIFEST.md"
+tier = "T2"
+subject = "frontend_unification_manifest"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/completion/MASTER_ENGINEERING_COMPLETION_REPORT.md"
+tier = "T2"
+subject = "master_engineering_completion_report"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/completion/MISSION001_UNIFIED_SYSTEM_AUDIT.md"
+tier = "T2"
+subject = "docs-completion-mission001-unified-system-audit"
+owner = "hacklove340"
+state = "active"
+
+[[document]]
+path = "docs/completion/PHASE4_COMPLETION_ASSESSMENT_2026-11-14.md"
+tier = "T2"
+subject = "docs-completion-phase4-completion-assessment-2026-11-14"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/completion/RELEASE_GATE_EVIDENCE.md"
+tier = "T2"
+subject = "release_gate_evidence"
 owner = "hacklove340"
 state = "draft"
 
@@ -4538,70 +5473,70 @@ state = "active"
 path = "docs/decisions/0027-a-prediction-carries-a-typed-verified-contract.md"
 tier = "T2"
 subject = "0027-a-prediction-carries-a-typed-verified-contract"
-owner = ""
+owner = "hacklove340"
 state = "draft"
 
 [[document]]
 path = "docs/decisions/0028-the-wallet-ledger-is-authoritative-and-is-seeded-once.md"
 tier = "T2"
 subject = "0028-the-wallet-ledger-is-authoritative-and-is-seeded-once"
-owner = ""
+owner = "hacklove340"
 state = "draft"
 
 [[document]]
 path = "docs/decisions/0029-numeric-spacing-reads-the-density-scale.md"
 tier = "T2"
 subject = "0029-numeric-spacing-reads-the-density-scale"
-owner = ""
+owner = "hacklove340"
 state = "draft"
 
 [[document]]
 path = "docs/decisions/0030-the-type-scale-gains-the-exact-sizes-the-literals-were.md"
 tier = "T2"
 subject = "0030-the-type-scale-gains-the-exact-sizes-the-literals-were"
-owner = ""
+owner = "hacklove340"
 state = "draft"
 
 [[document]]
 path = "docs/decisions/0031-reads-run-free-every-write-send-or-payment-asks.md"
 tier = "T2"
 subject = "0031-reads-run-free-every-write-send-or-payment-asks"
-owner = ""
+owner = "hacklove340"
 state = "draft"
 
 [[document]]
 path = "docs/decisions/0032-the-agent-bus-keeps-a-bounded-per-operator-thread-a-person-can-read.md"
 tier = "T2"
 subject = "0032-the-agent-bus-keeps-a-bounded-per-operator-thread-a-person-can-read"
-owner = ""
+owner = "hacklove340"
 state = "draft"
 
 [[document]]
 path = "docs/decisions/0033-memory-is-per-workspace-and-follows-a-person-across-channels.md"
 tier = "T2"
 subject = "0033-memory-is-per-workspace-and-follows-a-person-across-channels"
-owner = ""
+owner = "hacklove340"
 state = "draft"
 
 [[document]]
 path = "docs/decisions/0034-zero-retention-is-enforced-on-the-legs-never-asserted-about-the-vendor.md"
 tier = "T2"
 subject = "0034-zero-retention-is-enforced-on-the-legs-never-asserted-about-the-vendor"
-owner = ""
+owner = "hacklove340"
 state = "draft"
 
 [[document]]
 path = "docs/decisions/0035-the-schedule-inventory-reports-it-never-schedules.md"
 tier = "T2"
 subject = "0035-the-schedule-inventory-reports-it-never-schedules"
-owner = ""
+owner = "hacklove340"
 state = "draft"
 
 [[document]]
 path = "docs/decisions/0036-the-ledger-seeds-itself-the-first-time-a-balance-is-read.md"
 tier = "T2"
 subject = "0036-the-ledger-seeds-itself-the-first-time-a-balance-is-read"
-owner = ""
+owner = "hacklove340"
 state = "draft"
 
 [[document]]
@@ -4916,7 +5851,7 @@ state = "active"
 path = "docs/decisions/outcomes/0019.md"
 tier = "T2"
 subject = "0019"
-owner = ""
+owner = "hacklove340"
 state = "draft"
 
 [[document]]
@@ -4972,70 +5907,70 @@ state = "active"
 path = "docs/decisions/outcomes/0027.md"
 tier = "T2"
 subject = "0027"
-owner = ""
+owner = "hacklove340"
 state = "draft"
 
 [[document]]
 path = "docs/decisions/outcomes/0028.md"
 tier = "T2"
 subject = "0028"
-owner = ""
+owner = "hacklove340"
 state = "draft"
 
 [[document]]
 path = "docs/decisions/outcomes/0029.md"
 tier = "T2"
 subject = "0029"
-owner = ""
+owner = "hacklove340"
 state = "draft"
 
 [[document]]
 path = "docs/decisions/outcomes/0030.md"
 tier = "T2"
 subject = "0030"
-owner = ""
+owner = "hacklove340"
 state = "draft"
 
 [[document]]
 path = "docs/decisions/outcomes/0031.md"
 tier = "T2"
 subject = "0031"
-owner = ""
+owner = "hacklove340"
 state = "draft"
 
 [[document]]
 path = "docs/decisions/outcomes/0032.md"
 tier = "T2"
 subject = "0032"
-owner = ""
+owner = "hacklove340"
 state = "draft"
 
 [[document]]
 path = "docs/decisions/outcomes/0033.md"
 tier = "T2"
 subject = "0033"
-owner = ""
+owner = "hacklove340"
 state = "draft"
 
 [[document]]
 path = "docs/decisions/outcomes/0034.md"
 tier = "T2"
 subject = "0034"
-owner = ""
+owner = "hacklove340"
 state = "draft"
 
 [[document]]
 path = "docs/decisions/outcomes/0035.md"
 tier = "T2"
 subject = "0035"
-owner = ""
+owner = "hacklove340"
 state = "draft"
 
 [[document]]
 path = "docs/decisions/outcomes/0036.md"
 tier = "T2"
 subject = "0036"
-owner = ""
+owner = "hacklove340"
 state = "draft"
 
 [[document]]
@@ -5330,21 +6265,28 @@ state = "draft"
 path = "docs/runbooks/balance-source-split.md"
 tier = "T2"
 subject = "balance-source-split"
-owner = ""
+owner = "hacklove340"
 state = "draft"
 
 [[document]]
 path = "docs/runbooks/ci-self-hosted-runner.md"
 tier = "T2"
 subject = "ci-self-hosted-runner"
-owner = ""
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/runbooks/cloudflare-pages-deployment.md"
+tier = "T2"
+subject = "cloudflare-pages-deployment"
+owner = "hacklove340"
 state = "draft"
 
 [[document]]
 path = "docs/runbooks/credential-rotation.md"
 tier = "T2"
 subject = "credential-rotation"
-owner = ""
+owner = "hacklove340"
 state = "draft"
 
 [[document]]
@@ -5359,14 +6301,14 @@ note = "SEV1 recovery procedure. Every command executed and verified 2026-09-08,
 path = "docs/runbooks/model-bundle-promotion.md"
 tier = "T2"
 subject = "model-bundle-promotion"
-owner = ""
+owner = "hacklove340"
 state = "draft"
 
 [[document]]
 path = "docs/runbooks/model-retrain-and-register.md"
 tier = "T2"
 subject = "model-retrain-and-register"
-owner = ""
+owner = "hacklove340"
 state = "draft"
 
 [[document]]
@@ -5392,6 +6334,29 @@ subject = "totp-secret-vault-migration"
 owner = "hacklove340"
 state = "active"
 note = "Operator runbook for moving TOTP secrets from CONFIG_ENCRYPTION_KEY to the KeyManager vault. Dry run first; --apply requires --backup."
+
+[[document]]
+path = "docs/security/API_SECURITY_ASSESSMENT.md"
+tier = "T2"
+subject = "api_security_assessment"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/security/OWNER_SELF_APPROVAL.md"
+tier = "T2"
+subject = "owner_self_approval"
+owner = "hacklove340"
+state = "draft"
+note = "Design (ADR 0059): every approver-not-proposer site, which honour owner self-approval and which must not, owner identity, 2FA step-up, marker, weekly review. Nothing implemented."
+
+[[document]]
+path = "docs/security/TERMINAL_DESIGN.md"
+tier = "T2"
+subject = "superadmin_terminal_design"
+owner = "hacklove340"
+state = "draft"
+note = "STRIDE threat model and design for the sandboxed superadmin terminal (ADR 0059). Off by default; nothing implemented."
 
 [[document]]
 path = "docs/superpowers/plans/2026-09-15-repository-remediation.md"
@@ -5440,20 +6405,27 @@ state = "draft"
 path = "frontend/src/hub/AGENTS.md"
 tier = "T2"
 subject = "frontend-hub-agent-guidance"
-owner = ""
+owner = "hacklove340"
 state = "draft"
 
 [[document]]
 path = "frontend/vendor/braces/PATCH.md"
 tier = "T2"
 subject = "patch"
-owner = ""
+owner = "hacklove340"
 state = "draft"
 
 [[document]]
 path = "ml/saved_models/MODEL_IDENTITY.md"
 tier = "T2"
 subject = "ml-saved-models-model-identity"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "ml/saved_models/README_RETIRED_ARTIFACTS.md"
+tier = "T2"
+subject = "readme_retired_artifacts"
 owner = "hacklove340"
 state = "draft"
 
@@ -5498,745 +6470,3 @@ tier = "T2"
 subject = "tooling-agent-sdk-readme"
 owner = "hacklove340"
 state = "draft"
-
-[[document]]
-path = "docs/ai/research/2026-10-17/deep/01-42.md"
-tier = "T3"
-subject = "docs-ai-research-2026-10-17-deep-01-42"
-owner = "hacklove340"
-state = "draft"
-note = "Research note, not verified against code. Lowest tier; not authoritative."
-
-[[document]]
-path = "docs/ai/research/2026-10-17/deep/02-39.md"
-tier = "T3"
-subject = "docs-ai-research-2026-10-17-deep-02-39"
-owner = "hacklove340"
-state = "draft"
-note = "Research note, not verified against code. Lowest tier; not authoritative."
-
-[[document]]
-path = "docs/ai/research/2026-10-17/deep/03-38.md"
-tier = "T3"
-subject = "docs-ai-research-2026-10-17-deep-03-38"
-owner = "hacklove340"
-state = "draft"
-note = "Research note, not verified against code. Lowest tier; not authoritative."
-
-[[document]]
-path = "docs/ai/research/2026-10-17/deep/04-48.md"
-tier = "T3"
-subject = "docs-ai-research-2026-10-17-deep-04-48"
-owner = "hacklove340"
-state = "draft"
-note = "Research note, not verified against code. Lowest tier; not authoritative."
-
-[[document]]
-path = "docs/ai/research/2026-10-17/deep/05-03-open-terminal.md"
-tier = "T3"
-subject = "docs-ai-research-2026-10-17-deep-05-03-open-terminal"
-owner = "hacklove340"
-state = "draft"
-note = "Research note, not verified against code. Lowest tier; not authoritative."
-
-[[document]]
-path = "docs/ai/research/2026-10-17/deep/06-01.md"
-tier = "T3"
-subject = "docs-ai-research-2026-10-17-deep-06-01"
-owner = "hacklove340"
-state = "draft"
-note = "Research note, not verified against code. Lowest tier; not authoritative."
-
-[[document]]
-path = "docs/ai/research/2026-10-17/deep/07-07.md"
-tier = "T3"
-subject = "docs-ai-research-2026-10-17-deep-07-07"
-owner = "hacklove340"
-state = "draft"
-note = "Research note, not verified against code. Lowest tier; not authoritative."
-
-[[document]]
-path = "docs/ai/research/2026-10-17/deep/08-22.md"
-tier = "T3"
-subject = "docs-ai-research-2026-10-17-deep-08-22"
-owner = "hacklove340"
-state = "draft"
-note = "Research note, not verified against code. Lowest tier; not authoritative."
-
-[[document]]
-path = "docs/ai/research/2026-10-17/deep/09-15-livekit-agents.md"
-tier = "T3"
-subject = "docs-ai-research-2026-10-17-deep-09-15-livekit-agents"
-owner = "hacklove340"
-state = "draft"
-note = "Research note, not verified against code. Lowest tier; not authoritative."
-
-[[document]]
-path = "docs/ai/research/2026-10-17/deep/10-52.md"
-tier = "T3"
-subject = "docs-ai-research-2026-10-17-deep-10-52"
-owner = "hacklove340"
-state = "draft"
-note = "Research note, not verified against code. Lowest tier; not authoritative."
-
-[[document]]
-path = "docs/ai/research/2026-10-17/deep/11-31.md"
-tier = "T3"
-subject = "docs-ai-research-2026-10-17-deep-11-31"
-owner = "hacklove340"
-state = "draft"
-note = "Research note, not verified against code. Lowest tier; not authoritative."
-
-[[document]]
-path = "docs/ai/research/2026-10-17/deep/12-66-wcag22.md"
-tier = "T3"
-subject = "docs-ai-research-2026-10-17-deep-12-66-wcag22"
-owner = "hacklove340"
-state = "draft"
-note = "Research note, not verified against code. Lowest tier; not authoritative."
-
-[[document]]
-path = "docs/ai/research/2026-10-17/deep/13-67.md"
-tier = "T3"
-subject = "docs-ai-research-2026-10-17-deep-13-67"
-owner = "hacklove340"
-state = "draft"
-note = "Research note, not verified against code. Lowest tier; not authoritative."
-
-[[document]]
-path = "docs/ai/research/2026-10-17/deep/14-68.md"
-tier = "T3"
-subject = "docs-ai-research-2026-10-17-deep-14-68"
-owner = "hacklove340"
-state = "draft"
-note = "Research note, not verified against code. Lowest tier; not authoritative."
-
-[[document]]
-path = "docs/ai/research/2026-10-17/deep/15-70.md"
-tier = "T3"
-subject = "docs-ai-research-2026-10-17-deep-15-70"
-owner = "hacklove340"
-state = "draft"
-note = "Research note, not verified against code. Lowest tier; not authoritative."
-
-[[document]]
-path = "docs/ai/research/2026-10-17/items/01-apex-ui.md"
-tier = "T3"
-subject = "docs-ai-research-2026-10-17-items-01-apex-ui"
-owner = "hacklove340"
-state = "draft"
-note = "Research note, not verified against code. Lowest tier; not authoritative."
-
-[[document]]
-path = "docs/ai/research/2026-10-17/items/02-rea.md"
-tier = "T3"
-subject = "docs-ai-research-2026-10-17-items-02-rea"
-owner = "hacklove340"
-state = "draft"
-note = "Research note, not verified against code. Lowest tier; not authoritative."
-
-[[document]]
-path = "docs/ai/research/2026-10-17/items/03-open-terminal.md"
-tier = "T3"
-subject = "docs-ai-research-2026-10-17-items-03-open-terminal"
-owner = "hacklove340"
-state = "draft"
-note = "Research note, not verified against code. Lowest tier; not authoritative."
-
-[[document]]
-path = "docs/ai/research/2026-10-17/items/04-nautilus-trader.md"
-tier = "T3"
-subject = "docs-ai-research-2026-10-17-items-04-nautilus-trader"
-owner = "hacklove340"
-state = "draft"
-note = "Research note, not verified against code. Lowest tier; not authoritative."
-
-[[document]]
-path = "docs/ai/research/2026-10-17/items/05-manimgx.md"
-tier = "T3"
-subject = "docs-ai-research-2026-10-17-items-05-manimgx"
-owner = "hacklove340"
-state = "draft"
-note = "Research note, not verified against code. Lowest tier; not authoritative."
-
-[[document]]
-path = "docs/ai/research/2026-10-17/items/06-bops.md"
-tier = "T3"
-subject = "docs-ai-research-2026-10-17-items-06-bops"
-owner = "hacklove340"
-state = "draft"
-note = "Research note, not verified against code. Lowest tier; not authoritative."
-
-[[document]]
-path = "docs/ai/research/2026-10-17/items/07-d-id.md"
-tier = "T3"
-subject = "docs-ai-research-2026-10-17-items-07-d-id"
-owner = "hacklove340"
-state = "draft"
-note = "Research note, not verified against code. Lowest tier; not authoritative."
-
-[[document]]
-path = "docs/ai/research/2026-10-17/items/08-synthesia.md"
-tier = "T3"
-subject = "docs-ai-research-2026-10-17-items-08-synthesia"
-owner = "hacklove340"
-state = "draft"
-note = "Research note, not verified against code. Lowest tier; not authoritative."
-
-[[document]]
-path = "docs/ai/research/2026-10-17/items/09-heygen.md"
-tier = "T3"
-subject = "docs-ai-research-2026-10-17-items-09-heygen"
-owner = "hacklove340"
-state = "draft"
-note = "Research note, not verified against code. Lowest tier; not authoritative."
-
-[[document]]
-path = "docs/ai/research/2026-10-17/items/10-tavus.md"
-tier = "T3"
-subject = "docs-ai-research-2026-10-17-items-10-tavus"
-owner = "hacklove340"
-state = "draft"
-note = "Research note, not verified against code. Lowest tier; not authoritative."
-
-[[document]]
-path = "docs/ai/research/2026-10-17/items/11-nvidia-ace.md"
-tier = "T3"
-subject = "docs-ai-research-2026-10-17-items-11-nvidia-ace"
-owner = "hacklove340"
-state = "draft"
-note = "Research note, not verified against code. Lowest tier; not authoritative."
-
-[[document]]
-path = "docs/ai/research/2026-10-17/items/12-metahuman.md"
-tier = "T3"
-subject = "docs-ai-research-2026-10-17-items-12-metahuman"
-owner = "hacklove340"
-state = "draft"
-note = "Research note, not verified against code. Lowest tier; not authoritative."
-
-[[document]]
-path = "docs/ai/research/2026-10-17/items/13-inworld.md"
-tier = "T3"
-subject = "docs-ai-research-2026-10-17-items-13-inworld"
-owner = "hacklove340"
-state = "draft"
-note = "Research note, not verified against code. Lowest tier; not authoritative."
-
-[[document]]
-path = "docs/ai/research/2026-10-17/items/14-convai.md"
-tier = "T3"
-subject = "docs-ai-research-2026-10-17-items-14-convai"
-owner = "hacklove340"
-state = "draft"
-note = "Research note, not verified against code. Lowest tier; not authoritative."
-
-[[document]]
-path = "docs/ai/research/2026-10-17/items/15-livekit-agents.md"
-tier = "T3"
-subject = "docs-ai-research-2026-10-17-items-15-livekit-agents"
-owner = "hacklove340"
-state = "draft"
-note = "Research note, not verified against code. Lowest tier; not authoritative."
-
-[[document]]
-path = "docs/ai/research/2026-10-17/items/16-openvoice.md"
-tier = "T3"
-subject = "docs-ai-research-2026-10-17-items-16-openvoice"
-owner = "hacklove340"
-state = "draft"
-note = "Research note, not verified against code. Lowest tier; not authoritative."
-
-[[document]]
-path = "docs/ai/research/2026-10-17/items/17-wav2lip.md"
-tier = "T3"
-subject = "docs-ai-research-2026-10-17-items-17-wav2lip"
-owner = "hacklove340"
-state = "draft"
-note = "Research note, not verified against code. Lowest tier; not authoritative."
-
-[[document]]
-path = "docs/ai/research/2026-10-17/items/18-musetalk.md"
-tier = "T3"
-subject = "docs-ai-research-2026-10-17-items-18-musetalk"
-owner = "hacklove340"
-state = "draft"
-note = "Research note, not verified against code. Lowest tier; not authoritative."
-
-[[document]]
-path = "docs/ai/research/2026-10-17/items/19-sadtalker.md"
-tier = "T3"
-subject = "docs-ai-research-2026-10-17-items-19-sadtalker"
-owner = "hacklove340"
-state = "draft"
-note = "Research note, not verified against code. Lowest tier; not authoritative."
-
-[[document]]
-path = "docs/ai/research/2026-10-17/items/20-rhubarb.md"
-tier = "T3"
-subject = "docs-ai-research-2026-10-17-items-20-rhubarb"
-owner = "hacklove340"
-state = "draft"
-note = "Research note, not verified against code. Lowest tier; not authoritative."
-
-[[document]]
-path = "docs/ai/research/2026-10-17/items/21-web-speech.md"
-tier = "T3"
-subject = "docs-ai-research-2026-10-17-items-21-web-speech"
-owner = "hacklove340"
-state = "draft"
-note = "Research note, not verified against code. Lowest tier; not authoritative."
-
-[[document]]
-path = "docs/ai/research/2026-10-17/items/22-openai-realtime.md"
-tier = "T3"
-subject = "docs-ai-research-2026-10-17-items-22-openai-realtime"
-owner = "hacklove340"
-state = "draft"
-note = "Research note, not verified against code. Lowest tier; not authoritative."
-
-[[document]]
-path = "docs/ai/research/2026-10-17/items/23-elevenlabs.md"
-tier = "T3"
-subject = "docs-ai-research-2026-10-17-items-23-elevenlabs"
-owner = "hacklove340"
-state = "draft"
-note = "Research note, not verified against code. Lowest tier; not authoritative."
-
-[[document]]
-path = "docs/ai/research/2026-10-17/items/24-whisper.md"
-tier = "T3"
-subject = "docs-ai-research-2026-10-17-items-24-whisper"
-owner = "hacklove340"
-state = "draft"
-note = "Research note, not verified against code. Lowest tier; not authoritative."
-
-[[document]]
-path = "docs/ai/research/2026-10-17/items/25-piper.md"
-tier = "T3"
-subject = "docs-ai-research-2026-10-17-items-25-piper"
-owner = "hacklove340"
-state = "draft"
-note = "Research note, not verified against code. Lowest tier; not authoritative."
-
-[[document]]
-path = "docs/ai/research/2026-10-17/items/26-coqui-tts.md"
-tier = "T3"
-subject = "docs-ai-research-2026-10-17-items-26-coqui-tts"
-owner = "hacklove340"
-state = "draft"
-note = "Research note, not verified against code. Lowest tier; not authoritative."
-
-[[document]]
-path = "docs/ai/research/2026-10-17/items/27-mediadevices.md"
-tier = "T3"
-subject = "docs-ai-research-2026-10-17-items-27-mediadevices"
-owner = "hacklove340"
-state = "draft"
-note = "Research note, not verified against code. Lowest tier; not authoritative."
-
-[[document]]
-path = "docs/ai/research/2026-10-17/items/28-webaudio.md"
-tier = "T3"
-subject = "docs-ai-research-2026-10-17-items-28-webaudio"
-owner = "hacklove340"
-state = "draft"
-note = "Research note, not verified against code. Lowest tier; not authoritative."
-
-[[document]]
-path = "docs/ai/research/2026-10-17/items/29-audio-worklet.md"
-tier = "T3"
-subject = "docs-ai-research-2026-10-17-items-29-audio-worklet"
-owner = "hacklove340"
-state = "draft"
-note = "Research note, not verified against code. Lowest tier; not authoritative."
-
-[[document]]
-path = "docs/ai/research/2026-10-17/items/30-html-media.md"
-tier = "T3"
-subject = "docs-ai-research-2026-10-17-items-30-html-media"
-owner = "hacklove340"
-state = "draft"
-note = "Research note, not verified against code. Lowest tier; not authoritative."
-
-[[document]]
-path = "docs/ai/research/2026-10-17/items/31-threejs.md"
-tier = "T3"
-subject = "docs-ai-research-2026-10-17-items-31-threejs"
-owner = "hacklove340"
-state = "draft"
-note = "Research note, not verified against code. Lowest tier; not authoritative."
-
-[[document]]
-path = "docs/ai/research/2026-10-17/items/32-react-three-fiber.md"
-tier = "T3"
-subject = "docs-ai-research-2026-10-17-items-32-react-three-fiber"
-owner = "hacklove340"
-state = "draft"
-note = "Research note, not verified against code. Lowest tier; not authoritative."
-
-[[document]]
-path = "docs/ai/research/2026-10-17/items/33-babylonjs.md"
-tier = "T3"
-subject = "docs-ai-research-2026-10-17-items-33-babylonjs"
-owner = "hacklove340"
-state = "draft"
-note = "Research note, not verified against code. Lowest tier; not authoritative."
-
-[[document]]
-path = "docs/ai/research/2026-10-17/items/34-webgpu.md"
-tier = "T3"
-subject = "docs-ai-research-2026-10-17-items-34-webgpu"
-owner = "hacklove340"
-state = "draft"
-note = "Research note, not verified against code. Lowest tier; not authoritative."
-
-[[document]]
-path = "docs/ai/research/2026-10-17/items/35-theatrejs.md"
-tier = "T3"
-subject = "docs-ai-research-2026-10-17-items-35-theatrejs"
-owner = "hacklove340"
-state = "draft"
-note = "Research note, not verified against code. Lowest tier; not authoritative."
-
-[[document]]
-path = "docs/ai/research/2026-10-17/items/36-webxr.md"
-tier = "T3"
-subject = "docs-ai-research-2026-10-17-items-36-webxr"
-owner = "hacklove340"
-state = "draft"
-note = "Research note, not verified against code. Lowest tier; not authoritative."
-
-[[document]]
-path = "docs/ai/research/2026-10-17/items/37-mozilla-hubs.md"
-tier = "T3"
-subject = "docs-ai-research-2026-10-17-items-37-mozilla-hubs"
-owner = "hacklove340"
-state = "draft"
-note = "Research note, not verified against code. Lowest tier; not authoritative."
-
-[[document]]
-path = "docs/ai/research/2026-10-17/items/38-react-flow.md"
-tier = "T3"
-subject = "docs-ai-research-2026-10-17-items-38-react-flow"
-owner = "hacklove340"
-state = "draft"
-note = "Research note, not verified against code. Lowest tier; not authoritative."
-
-[[document]]
-path = "docs/ai/research/2026-10-17/items/39-langgraph.md"
-tier = "T3"
-subject = "docs-ai-research-2026-10-17-items-39-langgraph"
-owner = "hacklove340"
-state = "draft"
-note = "Research note, not verified against code. Lowest tier; not authoritative."
-
-[[document]]
-path = "docs/ai/research/2026-10-17/items/40-autogen.md"
-tier = "T3"
-subject = "docs-ai-research-2026-10-17-items-40-autogen"
-owner = "hacklove340"
-state = "draft"
-note = "Research note, not verified against code. Lowest tier; not authoritative."
-
-[[document]]
-path = "docs/ai/research/2026-10-17/items/41-crewai.md"
-tier = "T3"
-subject = "docs-ai-research-2026-10-17-items-41-crewai"
-owner = "hacklove340"
-state = "draft"
-note = "Research note, not verified against code. Lowest tier; not authoritative."
-
-[[document]]
-path = "docs/ai/research/2026-10-17/items/42-openhands.md"
-tier = "T3"
-subject = "docs-ai-research-2026-10-17-items-42-openhands"
-owner = "hacklove340"
-state = "draft"
-note = "Research note, not verified against code. Lowest tier; not authoritative."
-
-[[document]]
-path = "docs/ai/research/2026-10-17/items/43-browser-use.md"
-tier = "T3"
-subject = "docs-ai-research-2026-10-17-items-43-browser-use"
-owner = "hacklove340"
-state = "draft"
-note = "Research note, not verified against code. Lowest tier; not authoritative."
-
-[[document]]
-path = "docs/ai/research/2026-10-17/items/44-browsergym.md"
-tier = "T3"
-subject = "docs-ai-research-2026-10-17-items-44-browsergym"
-owner = "hacklove340"
-state = "draft"
-note = "Research note, not verified against code. Lowest tier; not authoritative."
-
-[[document]]
-path = "docs/ai/research/2026-10-17/items/45-swe-agent.md"
-tier = "T3"
-subject = "docs-ai-research-2026-10-17-items-45-swe-agent"
-owner = "hacklove340"
-state = "draft"
-note = "Research note, not verified against code. Lowest tier; not authoritative."
-
-[[document]]
-path = "docs/ai/research/2026-10-17/items/46-mcp-spec.md"
-tier = "T3"
-subject = "docs-ai-research-2026-10-17-items-46-mcp-spec"
-owner = "hacklove340"
-state = "draft"
-note = "Research note, not verified against code. Lowest tier; not authoritative."
-
-[[document]]
-path = "docs/ai/research/2026-10-17/items/47-composio.md"
-tier = "T3"
-subject = "docs-ai-research-2026-10-17-items-47-composio"
-owner = "hacklove340"
-state = "draft"
-note = "Research note, not verified against code. Lowest tier; not authoritative."
-
-[[document]]
-path = "docs/ai/research/2026-10-17/items/48-agentops.md"
-tier = "T3"
-subject = "docs-ai-research-2026-10-17-items-48-agentops"
-owner = "hacklove340"
-state = "draft"
-note = "Research note, not verified against code. Lowest tier; not authoritative."
-
-[[document]]
-path = "docs/ai/research/2026-10-17/items/49-otel-genai.md"
-tier = "T3"
-subject = "docs-ai-research-2026-10-17-items-49-otel-genai"
-owner = "hacklove340"
-state = "draft"
-note = "Research note, not verified against code. Lowest tier; not authoritative."
-
-[[document]]
-path = "docs/ai/research/2026-10-17/items/50-d3.md"
-tier = "T3"
-subject = "docs-ai-research-2026-10-17-items-50-d3"
-owner = "hacklove340"
-state = "draft"
-note = "Research note, not verified against code. Lowest tier; not authoritative."
-
-[[document]]
-path = "docs/ai/research/2026-10-17/items/51-observable-plot.md"
-tier = "T3"
-subject = "docs-ai-research-2026-10-17-items-51-observable-plot"
-owner = "hacklove340"
-state = "draft"
-note = "Research note, not verified against code. Lowest tier; not authoritative."
-
-[[document]]
-path = "docs/ai/research/2026-10-17/items/52-echarts.md"
-tier = "T3"
-subject = "docs-ai-research-2026-10-17-items-52-echarts"
-owner = "hacklove340"
-state = "draft"
-note = "Research note, not verified against code. Lowest tier; not authoritative."
-
-[[document]]
-path = "docs/ai/research/2026-10-17/items/53-plotly.md"
-tier = "T3"
-subject = "docs-ai-research-2026-10-17-items-53-plotly"
-owner = "hacklove340"
-state = "draft"
-note = "Research note, not verified against code. Lowest tier; not authoritative."
-
-[[document]]
-path = "docs/ai/research/2026-10-17/items/54-vega-lite.md"
-tier = "T3"
-subject = "docs-ai-research-2026-10-17-items-54-vega-lite"
-owner = "hacklove340"
-state = "draft"
-note = "Research note, not verified against code. Lowest tier; not authoritative."
-
-[[document]]
-path = "docs/ai/research/2026-10-17/items/55-cytoscape.md"
-tier = "T3"
-subject = "docs-ai-research-2026-10-17-items-55-cytoscape"
-owner = "hacklove340"
-state = "draft"
-note = "Research note, not verified against code. Lowest tier; not authoritative."
-
-[[document]]
-path = "docs/ai/research/2026-10-17/items/56-mermaid.md"
-tier = "T3"
-subject = "docs-ai-research-2026-10-17-items-56-mermaid"
-owner = "hacklove340"
-state = "draft"
-note = "Research note, not verified against code. Lowest tier; not authoritative."
-
-[[document]]
-path = "docs/ai/research/2026-10-17/items/57-comfyui.md"
-tier = "T3"
-subject = "docs-ai-research-2026-10-17-items-57-comfyui"
-owner = "hacklove340"
-state = "draft"
-note = "Research note, not verified against code. Lowest tier; not authoritative."
-
-[[document]]
-path = "docs/ai/research/2026-10-17/items/58-invokeai.md"
-tier = "T3"
-subject = "docs-ai-research-2026-10-17-items-58-invokeai"
-owner = "hacklove340"
-state = "draft"
-note = "Research note, not verified against code. Lowest tier; not authoritative."
-
-[[document]]
-path = "docs/ai/research/2026-10-17/items/59-blender.md"
-tier = "T3"
-subject = "docs-ai-research-2026-10-17-items-59-blender"
-owner = "hacklove340"
-state = "draft"
-note = "Research note, not verified against code. Lowest tier; not authoritative."
-
-[[document]]
-path = "docs/ai/research/2026-10-17/items/60-manim.md"
-tier = "T3"
-subject = "docs-ai-research-2026-10-17-items-60-manim"
-owner = "hacklove340"
-state = "draft"
-note = "Research note, not verified against code. Lowest tier; not authoritative."
-
-[[document]]
-path = "docs/ai/research/2026-10-17/items/61-remotion.md"
-tier = "T3"
-subject = "docs-ai-research-2026-10-17-items-61-remotion"
-owner = "hacklove340"
-state = "draft"
-note = "Research note, not verified against code. Lowest tier; not authoritative."
-
-[[document]]
-path = "docs/ai/research/2026-10-17/items/62-ffmpeg.md"
-tier = "T3"
-subject = "docs-ai-research-2026-10-17-items-62-ffmpeg"
-owner = "hacklove340"
-state = "draft"
-note = "Research note, not verified against code. Lowest tier; not authoritative."
-
-[[document]]
-path = "docs/ai/research/2026-10-17/items/63-wavesurfer.md"
-tier = "T3"
-subject = "docs-ai-research-2026-10-17-items-63-wavesurfer"
-owner = "hacklove340"
-state = "draft"
-note = "Research note, not verified against code. Lowest tier; not authoritative."
-
-[[document]]
-path = "docs/ai/research/2026-10-17/items/64-audacity.md"
-tier = "T3"
-subject = "docs-ai-research-2026-10-17-items-64-audacity"
-owner = "hacklove340"
-state = "draft"
-note = "Research note, not verified against code. Lowest tier; not authoritative."
-
-[[document]]
-path = "docs/ai/research/2026-10-17/items/65-excalidraw.md"
-tier = "T3"
-subject = "docs-ai-research-2026-10-17-items-65-excalidraw"
-owner = "hacklove340"
-state = "draft"
-note = "Research note, not verified against code. Lowest tier; not authoritative."
-
-[[document]]
-path = "docs/ai/research/2026-10-17/items/66-wcag22.md"
-tier = "T3"
-subject = "docs-ai-research-2026-10-17-items-66-wcag22"
-owner = "hacklove340"
-state = "draft"
-note = "Research note, not verified against code. Lowest tier; not authoritative."
-
-[[document]]
-path = "docs/ai/research/2026-10-17/items/67-aria-apg.md"
-tier = "T3"
-subject = "docs-ai-research-2026-10-17-items-67-aria-apg"
-owner = "hacklove340"
-state = "draft"
-note = "Research note, not verified against code. Lowest tier; not authoritative."
-
-[[document]]
-path = "docs/ai/research/2026-10-17/items/68-reduced-motion.md"
-tier = "T3"
-subject = "docs-ai-research-2026-10-17-items-68-reduced-motion"
-owner = "hacklove340"
-state = "draft"
-note = "Research note, not verified against code. Lowest tier; not authoritative."
-
-[[document]]
-path = "docs/ai/research/2026-10-17/items/69-khronos-webgl.md"
-tier = "T3"
-subject = "docs-ai-research-2026-10-17-items-69-khronos-webgl"
-owner = "hacklove340"
-state = "draft"
-note = "Research note, not verified against code. Lowest tier; not authoritative."
-
-[[document]]
-path = "docs/ai/research/2026-10-17/items/70-web-vitals.md"
-tier = "T3"
-subject = "docs-ai-research-2026-10-17-items-70-web-vitals"
-owner = "hacklove340"
-state = "draft"
-note = "Research note, not verified against code. Lowest tier; not authoritative."
-
-[[document]]
-path = "docs/ai/research/2026-10-17/items/71-webkit-safari.md"
-tier = "T3"
-subject = "docs-ai-research-2026-10-17-items-71-webkit-safari"
-owner = "hacklove340"
-state = "draft"
-note = "Research note, not verified against code. Lowest tier; not authoritative."
-
-[[document]]
-path = "docs/ai/research/2026-10-17/items/72-voiceover-ipad.md"
-tier = "T3"
-subject = "docs-ai-research-2026-10-17-items-72-voiceover-ipad"
-owner = "hacklove340"
-state = "draft"
-note = "Research note, not verified against code. Lowest tier; not authoritative."
-
-[[document]]
-path = "docs/ai/research/2026-10-17/items/73-apple-hig.md"
-tier = "T3"
-subject = "docs-ai-research-2026-10-17-items-73-apple-hig"
-owner = "hacklove340"
-state = "draft"
-note = "Research note, not verified against code. Lowest tier; not authoritative."
-
-[[document]]
-path = "docs/ai/research/2026-10-17/items/74-rive.md"
-tier = "T3"
-subject = "docs-ai-research-2026-10-17-items-74-rive"
-owner = "hacklove340"
-state = "draft"
-note = "Research note, not verified against code. Lowest tier; not authoritative."
-
-[[document]]
-path = "docs/ai/research/2026-10-17/items/75-lottie.md"
-tier = "T3"
-subject = "docs-ai-research-2026-10-17-items-75-lottie"
-owner = "hacklove340"
-state = "draft"
-note = "Research note, not verified against code. Lowest tier; not authoritative."
-
-[[document]]
-path = "docs/ai/research/2026-10-17/voice-playback-ownership.md"
-tier = "T3"
-subject = "docs-ai-research-2026-10-17-voice-playback-ownership"
-owner = "hacklove340"
-state = "draft"
-note = "Research note, not verified against code. Lowest tier; not authoritative."
-
-[[document]]
-path = "docs/ai/research/2026-11-13/AVATAR_ASSET_AND_TOOLING_EVALUATION.md"
-tier = "T3"
-owner = "hacklove340"
-state = "draft"
-note = "Blender MCP, TRELLIS/TRELLIS.2, Nerfstudio and rigged-character asset sources, verified from READMEs/LICENSEs 2026-11-13; input to ADR 0061."
-
-[[document]]
-path = "docs/ai/prototypes/presence-world/README.md"
-tier = "T3"
-owner = "hacklove340"
-state = "draft"
-note = "Source snapshot of the single-file AI presence world prototype (mock data, superadmin only, not reviewed); archive excludes models and built pages."

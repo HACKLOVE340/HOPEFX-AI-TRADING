@@ -260,6 +260,10 @@ def _bind_trade_receipt(directory: Path, artifact: Path) -> None:
         json.dumps(
             {
                 "model_sha256": digest,
+                # A promotion fixture must look like a record of realised fills:
+                # an unlabelled ledger is refused for want of a kind, and these
+                # tests would then fail for a reason unrelated to rollback.
+                "evidence_kind": "realized_trades",
                 "annualization_factor": 10,
                 "symbols": [{"symbol": "XAUUSD", "trades": trades}],
             }

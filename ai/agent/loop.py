@@ -125,6 +125,9 @@ class LoopRun:
     observations: list[dict[str, Any]] = field(default_factory=list)
     completed: bool = False
     stopped_reason: str = ""
+    #: The approved AgentSpec this run was governed by, when one was named.
+    #: Recorded so the evidence can identify the authority, not infer it.
+    agent_spec: Any = None
 
     def record(self, phase: str, detail: str) -> None:
         self.steps.append(Step(phase=phase, detail=detail))
@@ -223,6 +226,9 @@ def run_loop(
             f"agent {agent_id!r} v{spec.version} approved; bounds: "
             f"{budget.max_tool_calls} tool call(s), {budget.max_seconds}s",
         )
+        # Kept so the evidence journal can name the authority that ran, rather
+        # than deriving it back out of a trace string.
+        run.agent_spec = spec
     context = LoopContext(
         department=department,
         goal=goal,
@@ -356,7 +362,64 @@ def run_loop(
         run.stopped_reason = run.stopped_reason or "step_budget_exhausted"
 
     _remember(run)
+    _journal(run, operator=operator, budget=budget)
     return run
+
+
+def _journal(run: LoopRun, *, operator: str, budget: LoopBudget) -> None:
+    """Record the run as governed-task evidence, with its data provenance.
+
+    `_remember` above writes a trace to department memory; this writes the
+    answerable account to the governed-task journal, which is what the
+    `/api/ai-core/governed-tasks` surface reads. Both are kept because they
+    answer different questions and neither can be reconstructed from the other.
+
+    A journal failure never fails the run: the work already happened, and
+    losing the record of it is an audit problem, not a reason to discard a
+    correct result. It is logged at ERROR so it cannot pass unnoticed.
+    """
+    try:
+        from ai.governed_tasks import Observation, from_loop_run, get_journal
+        from ai.live_provenance import classify
+
+        observations = []
+        for item in run.observations:
+            value = item.get("value")
+            # The provenance block lives inside the tool's `summary` (tools return
+            # `{summary: {...provenance...}, bars: [...]}`), not at the top level.
+            # Reading only the top level silently recorded every observation as
+            # `unknown`, which is the failure this whole module exists to catch.
+            block = None
+            if isinstance(value, dict):
+                block = value.get("provenance") or (value.get("summary") or {}).get("provenance")
+            available = bool(isinstance(value, dict) and value.get("available") is True)
+            observations.append(
+                Observation(
+                    tool=str(item.get("tool") or ""),
+                    available=available,
+                    provenance_class=str((block or {}).get("class") or classify(None)),
+                    counts_as_live_price=bool((block or {}).get("counts_as_live_price")),
+                    source=str((block or {}).get("source") or "unknown"),
+                    detail={"keys": sorted(value)[:12]} if isinstance(value, dict) else {},
+                )
+            )
+
+        spec = getattr(run, "agent_spec", None)
+        task = from_loop_run(
+            run,
+            agent_spec=spec,
+            approved_by=getattr(spec, "owner", None),
+            bounds={
+                "max_steps": budget.max_steps,
+                "max_tool_calls": budget.max_tool_calls,
+                "max_seconds": budget.max_seconds,
+            },
+            observations=observations,
+        )
+        task.operator = operator
+        get_journal().append(task)
+    except Exception as exc:  # noqa: BLE001 - never fail the run for its record
+        logger.error("governed-task journal write failed for %s: %s", run.department, exc)
 
 
 def _remember(run: LoopRun) -> None:

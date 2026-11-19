@@ -19,7 +19,7 @@ from typing import Any
 logger = logging.getLogger(__name__)
 
 try:
-    from ib_insync import (
+    from ib_insync import (  # type: ignore[import-not-found]
         IB,
         Forex,
         Future,
@@ -37,6 +37,7 @@ except ImportError:
 from .base import (
     AccountInfo,
     BrokerConnector,
+    BrokerUnavailableError,
     Order,
     OrderSide,
     OrderStatus,
@@ -94,7 +95,7 @@ class InteractiveBrokersConnector(BrokerConnector):
         self.ib = IB()
         self.connected = False
 
-    def connect(self) -> bool:
+    def connect(self) -> bool:  # type: ignore[override]
         """Connect to IB Gateway or TWS."""
         try:
             self.ib.connect(
@@ -122,7 +123,7 @@ class InteractiveBrokersConnector(BrokerConnector):
 
             return False
 
-    def disconnect(self) -> bool:
+    def disconnect(self) -> bool:  # type: ignore[override]
         """Disconnect from IB."""
         try:
             self.ib.disconnect()
@@ -134,7 +135,7 @@ class InteractiveBrokersConnector(BrokerConnector):
 
             return False
 
-    def place_order(  # pylint: disable=arguments-differ
+    def place_order(  # type: ignore[override]  # pylint: disable=arguments-differ
         self,
         symbol: str,
         side: OrderSide,
@@ -220,7 +221,7 @@ class InteractiveBrokersConnector(BrokerConnector):
 
             return None
 
-    def cancel_order(self, order_id: str) -> bool:
+    def cancel_order(self, order_id: str) -> bool:  # type: ignore[override]
         """Cancel order."""
         if not self.connected:
             return False
@@ -243,7 +244,7 @@ class InteractiveBrokersConnector(BrokerConnector):
 
             return False
 
-    def get_order(self, order_id: str) -> Order | None:
+    def get_order(self, order_id: str) -> Order | None:  # type: ignore[override]
         """Get order by ID."""
         if not self.connected:
             return None
@@ -258,10 +259,10 @@ class InteractiveBrokersConnector(BrokerConnector):
 
             return None
 
-    def get_positions(self, symbol: str | None = None) -> list[Position]:
+    def get_positions(self, symbol: str | None = None) -> list[Position]:  # type: ignore[override]
         """Get open positions."""
         if not self.connected:
-            return []
+            raise BrokerUnavailableError("IB get_positions: broker is not connected")
 
         try:
             positions = self.ib.positions()
@@ -294,10 +295,9 @@ class InteractiveBrokersConnector(BrokerConnector):
 
         except Exception as e:
             logger.error("IB get positions error: %s", e)
+            raise BrokerUnavailableError(f"IB get_positions failed: {e}") from e
 
-            return []
-
-    def close_position(self, symbol: str, quantity: float | None = None) -> bool:
+    def close_position(self, symbol: str, quantity: float | None = None) -> bool:  # type: ignore[override]
         """Close position."""
         if not self.connected:
             return False
@@ -331,7 +331,7 @@ class InteractiveBrokersConnector(BrokerConnector):
 
             return False
 
-    def get_account_info(self) -> AccountInfo | None:
+    def get_account_info(self) -> AccountInfo | None:  # type: ignore[override]
         """Get account information."""
         if not self.connected:
             return None
@@ -370,7 +370,7 @@ class InteractiveBrokersConnector(BrokerConnector):
 
             return None
 
-    def get_market_data(  # pylint: disable=arguments-differ
+    def get_market_data(  # type: ignore[override]  # pylint: disable=arguments-differ
         self,
         symbol: str,
         timeframe: str = "1 hour",

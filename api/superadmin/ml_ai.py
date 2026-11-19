@@ -390,20 +390,118 @@ async def list_ml_models(user: TokenPayload = Depends(_require_superadmin)) -> d
 
 
 @router.post("/ml/retrain/{model_name}")
-async def retrain_model(model_name: str, user: TokenPayload = Depends(_require_superadmin)) -> dict:
-    """Refuse retrain truthfully until a per-model job runner exists (D-1, 2026-10-20).
+async def retrain_model(
+    model_name: str,
+    years: int = 8,
+    oos_years: int = 3,
+    horizon: int = 5,
+    smoke: bool = False,
+    no_macro: bool = False,
+    user: TokenPayload = Depends(_require_superadmin),
+) -> dict:
+    """Queue a real per-model training job and report the job's recorded state.
 
-    The previous implementation called the FastAPI route ``api.ml.trigger_retrain``
-    directly, which raised a TypeError that was swallowed, and then reported
-    ``retrain_queued``. No job was created. Until a real, idempotent job runner
-    is approved, this route must not claim that anything was queued.
+    History matters here. The original implementation called the FastAPI route
+    function ``api.ml.trigger_retrain`` directly, which raised a TypeError that was
+    swallowed, and then answered ``retrain_queued``. Nothing was queued. It was
+    then changed to return 501 with "no per-model training job is wired" — honest,
+    and still not a runner. ``ops/training_job_runner`` is the runner.
+
+    **This route reports what the runner RECORDED, never what was attempted.** The
+    response state is read back from the job row, so a job that failed to start is
+    reported as failed in the same response rather than as queued. The only strings
+    that mean work is happening are the job's own ``queued``/``running`` states,
+    and those come from the row, not from this function's optimism.
+
+    Parameters are TYPED and bounded. The caller names a model and numbers; it
+    never supplies a command line, so an authenticated call cannot become arbitrary
+    execution as the service user. Promotion is not reachable from here: a
+    successful job leaves reviewed artifacts in a per-job directory and nothing
+    else.
     """
-    _log_superadmin_action(user, "retrain_model", model_name)
-    logger.warning("retrain_model %s refused: no per-model job runner is wired", model_name)
-    raise HTTPException(
-        status_code=501,
-        detail="Retrain is not available: no per-model training job is wired. No job was queued.",
+    if not re.fullmatch(r"[A-Za-z0-9_.\-]{1,64}", model_name or ""):
+        raise HTTPException(status_code=422, detail="model_name must be a plain identifier")
+    if not (1 <= int(years) <= 50):
+        raise HTTPException(status_code=422, detail="years must be between 1 and 50")
+    if not (1 <= int(oos_years) <= 20):
+        raise HTTPException(status_code=422, detail="oos_years must be between 1 and 20")
+    if not (1 <= int(horizon) <= 60):
+        raise HTTPException(status_code=422, detail="horizon must be between 1 and 60")
+
+    # Audited BEFORE the job exists. Starting a training run is an action whose
+    # justification is the audit record, so it must not proceed unaudited.
+    from ._shared import require_superadmin_audit
+
+    require_superadmin_audit(
+        user,
+        "retrain_model",
+        {"model": model_name, "years": years, "oos_years": oos_years, "horizon": horizon, "smoke": smoke},
     )
+
+    try:
+        from ops import training_job_runner as runner
+    except Exception as exc:  # the runner is broken; say so rather than pretend
+        logger.error("retrain_model %s: job runner unavailable: %s", model_name, exc)
+        raise HTTPException(
+            status_code=503,
+            detail=f"Retrain unavailable: the training job runner could not be imported ({type(exc).__name__}). No job was queued.",
+        ) from exc
+
+    spec = runner.JobSpec(
+        model_name=model_name,
+        years=int(years),
+        oos_years=int(oos_years),
+        horizon=int(horizon),
+        smoke=bool(smoke),
+        no_macro=bool(no_macro),
+    )
+    try:
+        job, created = runner.create_job(spec, requested_by=str(getattr(user, "sub", "") or ""))
+    except Exception as exc:
+        logger.error("retrain_model %s: could not record a job: %s", model_name, exc)
+        raise HTTPException(
+            status_code=503,
+            detail=f"Retrain unavailable: the job could not be recorded ({type(exc).__name__}). No job was queued.",
+        ) from exc
+
+    if created:
+        runner.start_job_thread(job)
+        logger.info("retrain_model %s: queued %s", model_name, job.job_id)
+
+    # Read the state back rather than describing the intent.
+    recorded = runner.get_job(job.job_id) or job
+    return {
+        "status": recorded.state,
+        "job_id": recorded.job_id,
+        "model_name": recorded.model_name,
+        "created": created,
+        "already_running": not created,
+        "artifact_dir": recorded.artifact_dir,
+        "log_path": recorded.log_path,
+        "detail": recorded.detail,
+        "started_at": recorded.started_at,
+        "finished_at": recorded.finished_at,
+        "note": (
+            "A successful job writes reviewable artifacts; it does NOT promote the "
+            "model. Promotion is a separate, reviewed step."
+        ),
+    }
+
+
+@router.get("/ml/retrain/jobs")
+async def list_retrain_jobs(
+    model_name: str | None = None,
+    limit: int = 25,
+    user: TokenPayload = Depends(_require_superadmin),
+) -> dict:
+    """Every recorded training job, so a caller can see what actually ran."""
+    try:
+        from ops import training_job_runner as runner
+    except Exception as exc:
+        raise HTTPException(status_code=503, detail=f"job runner unavailable: {exc}") from exc
+
+    jobs = runner.list_jobs(model_name=model_name, limit=max(1, min(int(limit), 200)))
+    return {"jobs": [job.to_dict() for job in jobs], "count": len(jobs)}
 
 
 def _reload_registry_active_model() -> bool:

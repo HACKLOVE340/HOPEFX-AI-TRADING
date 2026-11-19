@@ -108,96 +108,82 @@ def test_repair_quorum_requires_at_least_one_superadmin() -> None:
     assert "upgrade" in policy.QUORUM_NEEDS_SUPERADMIN_KINDS
 
 
-def test_two_admins_cannot_approve_a_repair_between_them() -> None:
+def test_two_admins_cannot_approve_a_repair_between_them(safe_platform_store) -> None:
     """The overtake case, end to end."""
     import asyncio
     import types
 
     import api.safe_agent_platform as sp
 
-    sp._PROPOSALS.clear()
-    sp._APPROVALS.clear()
-    # _save_state raises 503 when a write fails (D5) and this environment has no
-    # database; the DB-failure path is covered in
+    # The store fixture supplies a writable, readable store so the proposal can
+    # be created and found again; the DB-failure path is covered in
     # tests/unit/test_safe_platform_evidence_and_persistence.py.
-    original_set = sp.config_store.set
-    sp.config_store.set = lambda *a, **k: True
-    try:
-        admin_a = types.SimpleNamespace(sub="admin-a", role="admin")
-        admin_b = types.SimpleNamespace(sub="admin-b", role="admin")
-        created = asyncio.run(
-            sp.create_proposal(
-                sp.ProposalRequest(
-                    title="a repair",
-                    kind="repair",
-                    scope="core",
-                    reason="testing",
-                    changes={"note": "x"},
-                ),
-                admin_a,
+    admin_a = types.SimpleNamespace(sub="admin-a", role="admin")
+    admin_b = types.SimpleNamespace(sub="admin-b", role="admin")
+    created = asyncio.run(
+        sp.create_proposal(
+            sp.ProposalRequest(
+                title="a repair",
+                kind="repair",
+                scope="core",
+                reason="testing",
+                changes={"note": "x"},
+            ),
+            admin_a,
+        )
+    )
+    pid = created["proposal"]["id"]
+    for approver in (admin_a, admin_b):
+        asyncio.run(
+            sp.decide_approval(
+                sp.ApprovalRequest(proposal_id=pid, decision="approve", reason="reviewed"),
+                approver,
             )
         )
-        pid = created["proposal"]["id"]
-        for approver in (admin_a, admin_b):
-            asyncio.run(
-                sp.decide_approval(
-                    sp.ApprovalRequest(proposal_id=pid, decision="approve", reason="reviewed"),
-                    approver,
-                )
-            )
-        proposal = next(p for p in sp._PROPOSALS if p["id"] == pid)
-        assert proposal["status"] != "approved_pending_execution", (
-            "two admins approved a repair between them with no superadmin"
-        )
-    finally:
-        sp.config_store.set = original_set
-        sp._PROPOSALS.clear()
-        sp._APPROVALS.clear()
+    from api.state_store import safe_platform_state
+
+    proposal = next(p for p in safe_platform_state.get_proposals() if p["id"] == pid)
+    assert proposal["status"] != "approved_pending_execution", (
+        "two admins approved a repair between them with no superadmin"
+    )
 
 
-def test_a_superadmin_in_the_quorum_completes_the_approval() -> None:
+def test_a_superadmin_in_the_quorum_completes_the_approval(safe_platform_store) -> None:
     """The rule must still let a legitimate approval through."""
     import asyncio
     import types
 
     import api.safe_agent_platform as sp
 
-    sp._PROPOSALS.clear()
-    sp._APPROVALS.clear()
-    # _save_state raises 503 when a write fails (D5) and this environment has no
-    # database; the DB-failure path is covered in
+    # The store fixture supplies a writable, readable store so the proposal can
+    # be created and found again; the DB-failure path is covered in
     # tests/unit/test_safe_platform_evidence_and_persistence.py.
-    original_set = sp.config_store.set
-    sp.config_store.set = lambda *a, **k: True
-    try:
-        admin = types.SimpleNamespace(sub="admin-a", role="admin")
-        superadmin = types.SimpleNamespace(sub="super-1", role="superadmin")
-        created = asyncio.run(
-            sp.create_proposal(
-                sp.ProposalRequest(
-                    title="a repair",
-                    kind="repair",
-                    scope="core",
-                    reason="testing",
-                    changes={"note": "x"},
-                ),
-                admin,
+    admin = types.SimpleNamespace(sub="admin-a", role="admin")
+    superadmin = types.SimpleNamespace(sub="super-1", role="superadmin")
+    created = asyncio.run(
+        sp.create_proposal(
+            sp.ProposalRequest(
+                title="a repair",
+                kind="repair",
+                scope="core",
+                reason="testing",
+                changes={"note": "x"},
+            ),
+            admin,
+        )
+    )
+    pid = created["proposal"]["id"]
+    for approver in (admin, superadmin):
+        asyncio.run(
+            sp.decide_approval(
+                sp.ApprovalRequest(proposal_id=pid, decision="approve", reason="reviewed"),
+                approver,
             )
         )
-        pid = created["proposal"]["id"]
-        for approver in (admin, superadmin):
-            asyncio.run(
-                sp.decide_approval(
-                    sp.ApprovalRequest(proposal_id=pid, decision="approve", reason="reviewed"),
-                    approver,
-                )
-            )
-        proposal = next(p for p in sp._PROPOSALS if p["id"] == pid)
-        assert proposal["status"] == "approved_pending_execution"
-    finally:
-        sp.config_store.set = original_set
-        sp._PROPOSALS.clear()
-        sp._APPROVALS.clear()
+    from api.state_store import safe_platform_state
+
+    proposal = next(p for p in safe_platform_state.get_proposals() if p["id"] == pid)
+    assert proposal["status"] == "approved_pending_execution"
 
 
 # ── read and propose tiers stay reachable by admins ───────────────────────────

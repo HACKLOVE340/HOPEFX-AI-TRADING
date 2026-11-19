@@ -691,6 +691,58 @@ services:
           cpus: "0.02"
           memory: 16M
 
+  # ── Langfuse LLM observability (§15) ──────────────────────────────────────
+  # Opt-in. Start with: docker compose --profile langfuse up -d
+  # Self-hosted Langfuse server + worker. Uses the existing postgres and redis.
+  # Get keys from the Langfuse dashboard after first start (default: admin/admin).
+  langfuse-web:
+    profiles: ["langfuse"]
+    image: langfuse/langfuse:latest
+    restart: unless-stopped
+    ports:
+      - "3000:3000"
+    environment:
+      - DATABASE_URL=postgresql://${POSTGRES_USER:-hopefx}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-langfuse}
+      - SALT_KEY=${LANGFUSE_SALT_KEY:-change-me-in-production}
+      - LANGFUSE_SECRET_KEY=${LANGFUSE_SECRET_KEY:-sk-lf-local-dev}
+      - LANGFUSE_PUBLIC_KEY=${LANGFUSE_PUBLIC_KEY:-pk-lf-local-dev}
+      - NEXT_PUBLIC_LANGFUSE_HOST=http://localhost:3000
+      - NEXT_PUBLIC_LANGFUSE_PUBLIC_KEY=${LANGFUSE_PUBLIC_KEY:-pk-lf-local-dev}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    networks:
+      - default
+      - data
+
+  langfuse-worker:
+    profiles: ["langfuse"]
+    image: langfuse/langfuse:latest
+    restart: unless-stopped
+    command: ["node", "dist/worker.js"]
+    environment:
+      - DATABASE_URL=postgresql://${POSTGRES_USER:-hopefx}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-langfuse}
+      - SALT_KEY=${LANGFUSE_SALT_KEY:-change-me-in-production}
+      - LANGFUSE_SECRET_KEY=${LANGFUSE_SECRET_KEY:-sk-lf-local-dev}
+      - LANGFUSE_PUBLIC_KEY=${LANGFUSE_PUBLIC_KEY:-pk-lf-local-dev}
+      - LANGFUSE_S3_FILE_UPLOAD_ENDPOINT=http://langfuse-web/storage/upload
+      - LANGFUSE_S3_FILE_UPLOAD_BUCKET=langfuse-uploads
+      - LANGFUSE_S3_ACCESS_KEY_ID=local
+      - LANGFUSE_S3_SECRET_ACCESS_KEY=local
+      - LANGFUSE_S3_ENDPOINT=http://langfuse-web/storage
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      langfuse-web:
+        condition: service_started
+    networks:
+      - default
+      - data
+
 networks:
   # Everything that existed before attaches here implicitly; naming it makes the
   # choice below explicit rather than a default nobody looked at.

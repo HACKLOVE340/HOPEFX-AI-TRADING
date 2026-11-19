@@ -1,0 +1,24 @@
+{
+  "source": "Touhid-HZ/xauusd-tick-data-2026 (Dukascopy), MIT",
+  "files_used": [
+    "w01.csv.gz",
+    "w10.csv.gz",
+    "w20.csv.gz",
+    "w30.csv.gz",
+    "w40.csv.gz"
+  ],
+  "tick_rows": 8194856,
+  "days": 30,
+  "min_ticks_per_day": 500,
+  "columns": [
+    "tick_count",
+    "ticks_per_min",
+    "spread_bps",
+    "spread_p90_bps",
+    "tick_imbalance",
+    "up_tick_ratio",
+    "microprice_bias",
+    "realised_vol_bps"
+  ],
+  "note": "Measured from quoted ticks, not a proxy from bars. Days below MIN_TICKS_PER_DAY are absent, not filled."
+}
