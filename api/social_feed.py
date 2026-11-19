@@ -1036,7 +1036,10 @@ async def _copy_performance(
 
         profile = _manager.get_profile(trader_id)
         if not profile:
-            return {"trader_id": trader_id, "total_return_pct": 0.0, "win_rate": 0.0, "followers": 0}
+            # Not zeros. A zeroed record is a *statistic* — "this trader returned 0.0% with a
+            # 0.0% win rate" — and the caller is a follower deciding whether to hand money to a
+            # stranger. An unknown trader has no statistics, which is a 404.
+            raise HTTPException(status_code=404, detail=f"Trader {trader_id} has no public record.")
         return {
             "trader_id": trader_id,
             "total_return_pct": getattr(profile, "total_return_pct", 0.0),
@@ -1046,9 +1049,21 @@ async def _copy_performance(
             "followers": getattr(profile, "total_followers", 0),
             "total_trades": getattr(profile, "total_trades", 0),
         }
+    except HTTPException:
+        raise
     except Exception as exc:
-        logger.debug("copy performance lookup failed: %s", exc)
-        return {"trader_id": trader_id, "total_return_pct": 0.0, "win_rate": 0.0, "followers": 0}
+        # Same reason, second path: the lookup failing is not the same fact as the trader
+        # having no trades, and `logger.debug` plus a plausible payload was the only way the
+        # two had been told apart. The `except HTTPException: raise` above has to stay first,
+        # or the 404 becomes part of this refusal.
+        logger.warning("copy performance lookup failed: %s", exc)
+        raise HTTPException(
+            status_code=503,
+            detail=(
+                f"Performance for trader {trader_id} could not be read — this is not a claim "
+                "that the trader returned nothing. Try again shortly."
+            ),
+        ) from exc
 
 
 # ── /ws/social-feed  WebSocket endpoint ──────────────────────────────────────
