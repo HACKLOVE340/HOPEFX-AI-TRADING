@@ -249,6 +249,53 @@ class LedgerService:
         _owns_idem_session = _outer_session is None
         if _owns_idem_session:
             session = self._session()
+
+        # ONE BOOK PER ACCOUNT — ENFORCED HERE, WHERE EVERY POSTING PASSES.
+        #
+        # `finance.account_identity` exists to stop three spellings of one trader
+        # becoming three books, and `fill_posting` calls it. But this method is the
+        # chokepoint: `post_fill` reaches it, `fill_posting` reaches it, and so does
+        # everything else that moves money. A caller that forgot to resolve created a
+        # book nobody else reads.
+        #
+        # Measured before this check, seeding one account (account_id='ACCT-A', pk=1,
+        # user_id='user-77') and posting the same fill under each spelling:
+        #
+        #     distinct ledger books: ['1', 'ACCT-A', 'user-77']
+        #     per-book net:          {'1': 4000, 'ACCT-A': 4000, 'user-77': 4000}
+        #
+        # One 10,000 balance, three books of 4,000. EACH ONE BALANCES. No
+        # reconciliation over any single book can see this, which is precisely why
+        # the guard cannot live in one caller — and why it is a warning here rather
+        # than a raise: refusing the posting would strand a real fill, and strands
+        # are worse than a visible bad book.
+        #
+        # Resolution needs a session bound to the database being written, which is
+        # the one just opened above.
+        try:
+            from finance.account_identity import resolve_account_identity
+
+            identity = resolve_account_identity(session, account_id)
+        except Exception as exc:  # noqa: BLE001 - resolution must never block a posting
+            identity = None
+            logger.warning(
+                "could not resolve account %r for posting: %s. Posting under the supplied "
+                "string; its book may not be the one the rest of the system reads.",
+                account_id,
+                exc,
+            )
+        if identity is not None:
+            if identity.resolved and identity.ledger_account is not None:
+                account_id = identity.ledger_account
+            else:
+                logger.warning(
+                    "posting under NON-CANONICAL account %r: %s. This creates or uses a book "
+                    "that other account spellings cannot see. Seed the Account row, or post "
+                    "under its `account_id`.",
+                    account_id,
+                    identity.reason,
+                )
+
         try:
             from database.models import LedgerTransaction as LedgerTxnModel
 

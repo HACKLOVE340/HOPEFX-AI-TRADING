@@ -2810,6 +2810,101 @@ SPLIT_REFUSAL_SENTENCES: tuple[str, ...] = (
     "is not newer than the last observed bar",
 )
 
+def _p_f275() -> tuple[str, str]:
+    """A retried submission must not execute twice."""
+    src = _read("brokers/paper_trading.py")
+    if not src:
+        return OPEN, "brokers/paper_trading.py is missing"
+    ix = src.find("def place_order")
+    if ix < 0:
+        return OPEN, "the paper broker has no place_order"
+    body = src[ix : ix + 6000]
+    if 'kwargs.get("client_order_id")' not in body:
+        return OPEN, (
+            "place_order ignores client_order_id, so a caller retrying after a timeout — the "
+            "ordinary thing a network layer does — gets a second fill for one intent"
+        )
+    if "_order_for_client_id(" not in body:
+        return OPEN, "client_order_id is read but never looked up, so nothing deduplicates"
+    if "return existing" not in body:
+        return OPEN, "the duplicate path does not return the existing order"
+    # Both persistence paths must carry it, or a restart loses the dedupe key.
+    save_ix = src.find("self._redis_state.save_order(")
+    if save_ix < 0:
+        return PARTIAL, "no save_order call found"
+    if '"metadata"' not in src[save_ix : save_ix + 1400]:
+        return OPEN, "save_order drops the order metadata, so the key is lost on restart"
+    snap_ix = src.find("def _snapshot_payload")
+    if snap_ix < 0:
+        return PARTIAL, "_snapshot_payload not found, so the snapshot path is unchecked"
+    if '"metadata"' not in src[snap_ix : snap_ix + 2600]:
+        return OPEN, (
+            "_snapshot_payload drops the order metadata. `invoke_consistent` suspends "
+            "save_order and publishes the snapshot instead, so this path is the one a "
+            "running deployment actually uses."
+        )
+    test = _read("tests/unit/test_a_retried_order_does_not_fill_twice.py")
+    if not test:
+        return PARTIAL, "nothing pins the no-double-fill rule"
+    for needed in (
+        "test_the_same_client_order_id_does_not_fill_twice",
+        "test_a_different_client_order_id_still_fills",
+        "test_an_order_without_a_client_order_id_still_fills_every_time",
+        "test_the_client_id_survives_the_persistence_round_trip",
+    ):
+        if needed not in test:
+            return PARTIAL, f"the no-double-fill rule is not pinned by {needed}"
+    return _named(
+        FIXED,
+        "`PaperTradingBroker.place_order` honours `client_order_id`: a repeat returns the "
+        "existing order instead of executing a second fill, the id lives in the order's "
+        "`metadata`, and BOTH persistence paths (per-order save and the account snapshot that "
+        "`invoke_consistent` actually uses) carry it so a retry after a restart still "
+        "deduplicates; orders with no id are not treated as duplicates of each other",
+    )
+
+
+def _p_f274() -> tuple[str, str]:
+    """One trader must not be split across several books that each balance."""
+    ledger = _read("finance/ledger.py")
+    if not ledger:
+        return OPEN, "finance/ledger.py is missing"
+    ix = ledger.find("def create_transaction")
+    if ix < 0:
+        return OPEN, "the ledger has no create_transaction, so there is no chokepoint"
+    body = ledger[ix : ix + 12000]
+    if "resolve_account_identity" not in body:
+        return OPEN, (
+            "create_transaction writes the account string it is handed, so any caller that "
+            "forgets to resolve opens a second book for the same trader"
+        )
+    if "account_id = identity.ledger_account" not in body:
+        return OPEN, "the ledger resolves the identity but never posts under the canonical string"
+    if "NON-CANONICAL" not in body:
+        return OPEN, "an unresolvable account posts silently, so its book cannot be found later"
+    if "identity.reason" not in body:
+        return PARTIAL, "the warning does not carry the reason the identity failed"
+    test = _read("tests/unit/test_one_account_is_one_book.py")
+    if not test:
+        return OPEN, "nothing pins the one-account-one-book rule"
+    for needed in (
+        "test_every_spelling_of_one_account_lands_in_one_book",
+        "test_an_ambiguous_user_id_is_not_resolved_to_a_guess",
+        "test_an_unresolved_account_still_posts",
+        "test_a_replay_under_another_spelling_does_not_double_post",
+    ):
+        if needed not in test:
+            return PARTIAL, f"the one-book rule is not pinned by {needed}"
+    return _named(
+        FIXED,
+        "`LedgerService.create_transaction` — the chokepoint every posting passes through — "
+        "resolves the account identity to the canonical `Account.account_id` before writing, so "
+        "the same trader's fills under a pk, a user_id or a broker string land in ONE book; an "
+        "ambiguous user_id is not guessed at, and an unresolvable one still posts under a "
+        "clearly-named warning book rather than being stranded",
+    )
+
+
 def _p_f273() -> tuple[str, str]:
     """A probe that scopes to a function must fail when the function is gone."""
     import re as _re
@@ -11926,6 +12021,68 @@ FINDINGS: list[Finding] = [
         "python3 scripts/correction_register.py --id F273",
         _p_f273,
         [S_VBC, S_DOC, S_DEAD],
+    ),
+
+    Finding(
+        "F274",
+        "One trader was split across three books, and every one of them balanced",
+        "P1",
+        "Finance",
+        "`finance/account_identity.py` exists because three call sites named one account three "
+        "ways, and `fill_posting` calls its resolver. Nothing else had to — and "
+        "`LedgerService.create_transaction`, the chokepoint every posting passes through, wrote "
+        "whatever string it was handed straight into the ledger. Measured on a migrated database "
+        "with one seeded account (account_id='ACCT-A', pk=1, user_id='user-77'), posting the same "
+        "fill under each spelling: distinct ledger books ['1', 'ACCT-A', 'user-77'], per-book net "
+        "{'1': 4000, 'ACCT-A': 4000, 'user-77': 4000}. One 10,000 balance, three books of 4,000. "
+        "EVERY ONE BALANCES, so no reconciliation over any single book can see the split: "
+        "`find_unresolved_fills('ACCT-A')` reports clean while two thirds of the activity sits "
+        "in books it never reads. An error gets fixed; a balanced wrong answer does not.",
+        "Done: `create_transaction` resolves the identity against the session it is about to "
+        "write with, posts under the canonical `Account.account_id`, and logs a NON-CANONICAL "
+        "warning naming the account and the reason when it cannot resolve. Measured after: "
+        "distinct ledger books ['ACCT-A'], per-book net {'ACCT-A': '12000'}. An ambiguous "
+        "user_id (two accounts) still resolves to nothing rather than guessing. 8 tests, 4 "
+        "mutations caught.",
+        "An unresolvable account POSTS rather than raising. That is a deliberate choice: an "
+        "unposted fill is recoverable through reconciliation, whereas refusing here would leave "
+        "a venue having executed something the books never heard about — and the fail-closed "
+        "version of this guard would convert a naming problem into lost money. The warning makes "
+        "the bad book findable, which is the honest failure. Resolution also never blocks the "
+        "posting: an exception in the resolver is caught and logged.",
+        "python3 scripts/correction_register.py --id F274",
+        _p_f274,
+        [S_VBC, S_TDD, S_DEAD],
+    ),
+
+    Finding(
+        "F275",
+        "A retried order executed twice, and nothing anywhere said so",
+        "P1",
+        "Execution",
+        "`client_order_id` reached `PaperTradingBroker.place_order` through `**kwargs`, was never "
+        "read, and was discarded. A caller retrying after a timeout — the ordinary behaviour of a "
+        "network layer, and the reason every real venue accepts a client order id — got a second "
+        "fill for one intent. Measured across four submissions in one process: first FILLED, second "
+        "(same client id) FILLED, third (new id) FILLED, fourth (no id) FILLED, and the position "
+        "simply grew. Nothing raised. For a simulator that exists to decide whether a strategy's "
+        "results are real, this is not a nuisance: a strategy retried by a flaky network reports "
+        "double the position, double the P&L, and a Sharpe computed over a trade count that never "
+        "happened.",
+        "Done: the id is stored in the order's `metadata` and looked up before any fill is "
+        "attempted, so a repeat returns the existing order and logs a warning rather than "
+        "executing. The id round-trips through BOTH persistence paths — `save_order` and "
+        "`_snapshot_payload` — because `invoke_consistent` suspends `save_order` and publishes the "
+        "snapshot instead, and the restore rebuilds every order from it. Orders with no client id "
+        "still fill every time: absence is not a duplicate. 7 tests, 4 mutations caught.",
+        "The id lives on the order rather than in a side index keyed by client id. A side index "
+        "was tried first and failed for the reason this finding exists: `_restore_state_from_redis` "
+        "clears and rebuilds `self.orders`, so an index built at submission time is empty exactly "
+        "when a retry arrives after a crash. Persisting a parallel map is a second thing to keep "
+        "in sync; the order's own metadata is one.",
+        "python3 scripts/correction_register.py --id F275",
+        _p_f275,
+        [S_VBC, S_TDD, S_DEAD],
     ),
 ]
 

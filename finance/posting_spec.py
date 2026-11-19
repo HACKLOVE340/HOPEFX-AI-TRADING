@@ -20,8 +20,11 @@ so callers have one vocabulary for the outcome.
 
 from __future__ import annotations
 
+import logging
 from decimal import Decimal
 from typing import Any
+
+logger = logging.getLogger(__name__)
 
 ACCOUNTING_POSTED = "posted"
 #: The fill was already in the book; nothing was posted and nothing needed to be.
@@ -109,6 +112,43 @@ def post_fill(
             from finance.ledger import LedgerService
 
             service = LedgerService()
+
+        # ONE BOOK PER ACCOUNT, ENFORCED AT THE WRITE.
+        #
+        # `account_identity` was written to stop three spellings of one trader
+        # becoming three books, and `fill_posting` calls it — but this function is
+        # the chokepoint every other posting passes through, and it wrote the string
+        # it was handed straight into the ledger. Measured on a seeded account
+        # (account_id='ACCT-A', pk=1, user_id='user-77'), posting the same fill under
+        # each spelling produced THREE separate books:
+        #
+        #     distinct ledger books: ['1', 'ACCT-A', 'user-77']
+        #     per-book net:          {'1': 4000, 'ACCT-A': 4000, 'user-77': 4000}
+        #
+        # One 10,000 balance, three books of 4,000. Every one of them balances
+        # internally, so no reconciliation on any single book can see the problem —
+        # which is why the guard belongs here and not in a caller.
+        #
+        # Resolution needs a session bound to the same database the posting will use;
+        # without one there is nothing to resolve against and the string is left
+        # alone, which is the old behaviour and is what the existing tests assume.
+        if session is not None:
+            from finance.account_identity import resolve_account_identity
+
+            identity = resolve_account_identity(session, account_id)
+            if identity.resolved and identity.ledger_account is not None:
+                account_id = identity.ledger_account
+            else:
+                # Not resolved: post under what we were given rather than losing the
+                # fill, but say so. Silently inventing an account is the defect; a
+                # clearly-named unresolved book is visible to reconciliation.
+                logger.warning(
+                    "posting fill %s under non-canonical account %r: %s. Its book may not "
+                    "match the one the rest of the system reads.",
+                    order_ref,
+                    account_id,
+                    identity.reason,
+                )
 
         qty = Decimal(str(quantity))
         px = Decimal(str(price)) if price and price > 0 else Decimal("0")

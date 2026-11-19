@@ -637,6 +637,12 @@ class PaperTradingBroker(BrokerConnector):
                     "filled_price": order.average_price,
                     "filled_quantity": order.filled_quantity,
                     "stop_price": order.stop_price,
+                    # The client's idempotency id must round-trip through the SNAPSHOT
+                    # as well as through save_order. `invoke_consistent` suspends
+                    # save_order and publishes the account snapshot instead, and the
+                    # restore rebuilds every order from that snapshot — so a field
+                    # missing here is a field missing after every restart.
+                    "metadata": getattr(order, "metadata", None),
                     "timestamp": order.timestamp.isoformat() if getattr(order, "timestamp", None) else None,  # type: ignore[union-attr]
                 }
             )
@@ -843,6 +849,7 @@ class PaperTradingBroker(BrokerConnector):
                     average_price=raw.get("filled_price"),
                     filled_quantity=float(raw.get("filled_quantity", 0)),
                     timestamp=(datetime.fromisoformat(raw["timestamp"]) if raw.get("timestamp") else datetime.now(UTC)),
+                    metadata=raw.get("metadata"),
                 )
             load_history = getattr(self._redis_state, "load_paper_trades", None)
             if load_history is not None:
@@ -1022,6 +1029,21 @@ class PaperTradingBroker(BrokerConnector):
             self._current_spread = spread
             logger.debug("PaperTrading: default spread updated → %.5f", spread)
 
+    def _order_for_client_id(self, client_order_id: str) -> Order | None:
+        """The live order already submitted under *client_order_id*, if any.
+
+        Scans `self.orders` rather than consulting a side index, because the index
+        does not survive the persistence round trip: `_restore_state_from_redis`
+        clears and rebuilds `self.orders` from Redis, so an index built at
+        submission time is empty after a restart — and the retry that follows a
+        restart is precisely the case this guard exists for.
+        """
+        for order in self.orders.values():
+            meta = getattr(order, "metadata", None)
+            if isinstance(meta, dict) and str(meta.get("client_order_id")) == client_order_id:
+                return order
+        return None
+
     @_consistent_account
     def place_order(
         self,
@@ -1049,6 +1071,37 @@ class PaperTradingBroker(BrokerConnector):
         for value in (price, stop_price, stop_loss, take_profit):
             if value is not None and (not math.isfinite(value) or value <= 0):
                 raise ValueError("Order prices must be finite and positive")
+
+        # A RETRIED SUBMISSION MUST NOT EXECUTE TWICE.
+        #
+        # `client_order_id` arrived here through `**kwargs` and was silently
+        # ignored, so a caller retrying after a timeout — the ordinary thing a
+        # network layer does — got two fills for one intent. Measured before this
+        # guard, posting three orders with the same `client_order_id="same-id"`:
+        #
+        #     first : OrderStatus.FILLED
+        #     second: OrderStatus.FILLED
+        #     third (new id): OrderStatus.FILLED
+        #     positions: [('XAUUSD', 5.4)]
+        #
+        # Three intended orders' worth of position for four submissions, and no
+        # error anywhere. The venue's own idempotency would have caught this; a
+        # simulator has to implement it, because the executor under test is what
+        # decides whether a strategy's results are real.
+        client_order_id = kwargs.get("client_order_id")
+        if client_order_id is not None:
+            client_order_id = str(client_order_id)
+            existing = self._order_for_client_id(client_order_id)
+            if existing is not None:
+                if True:
+                    logger.warning(
+                        "duplicate client_order_id %r: returning the existing order %s (%s) "
+                        "instead of executing a second fill",
+                        client_order_id,
+                        existing.id,
+                        existing.status,
+                    )
+                    return existing
 
         # Generate order ID
         order_id = str(uuid.uuid4())
@@ -1145,6 +1198,13 @@ class PaperTradingBroker(BrokerConnector):
             stop_price=stop_price,
             status=OrderStatus.PENDING,
             timestamp=datetime.now(UTC),
+            # The client's own id lives ON the order rather than in a side map.
+            # A side map is lost whenever orders are rebuilt from persistence, and
+            # the rebuild path clears and repopulates `self.orders` — so a retry
+            # after a restart would have executed a second fill. Carrying the id in
+            # metadata means there is exactly one place to look and it survives the
+            # round trip.
+            metadata={"client_order_id": client_order_id} if client_order_id is not None else None,
         )
 
         # Process order
@@ -1261,6 +1321,11 @@ class PaperTradingBroker(BrokerConnector):
                         "filled_price": order.average_price,
                         "filled_quantity": order.filled_quantity,
                         "stop_price": order.stop_price,
+                        # The client's idempotency id must survive a restart. Without
+                        # it, the order comes back with no record of which client
+                        # intent it answered, and a retry after a reboot executes a
+                        # second fill — the exact case the guard exists for.
+                        "metadata": getattr(order, "metadata", None),
                         "timestamp": (
                             order.timestamp.isoformat()  # type: ignore[union-attr]
                             if hasattr(order.timestamp, "isoformat")
