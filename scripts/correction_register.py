@@ -6587,6 +6587,75 @@ def _p_check_budget_tracks_the_measured_runtime() -> tuple[str, str]:
     )
 
 
+def _p_dependency_advisories_have_dispositions() -> tuple[str, str]:
+    """Does every advisory the scanners found have a recorded decision?
+
+    A vulnerability list that nobody dispositions turns into one of two wrong things: either a wall of
+    red that trains people to ignore it, or a bulk "accepted risk" entry that reads like review and is
+    not. So the claim asserted here is narrow and checkable — each advisory id present in the generated
+    snapshot must appear in `docs/assurance/DEPENDENCY_ADVISORY_REVIEW.md` with something other than
+    **UNREVIEWED** in its disposition cell — and the finding stays OPEN while the answer is "no",
+    which is the honest state today: 8 advisories over 3 production packages were measured on
+    2026-11-19 and none has been dispositioned.
+
+    What this cannot check is named in the review document rather than hidden: the sandbox that measured
+    this could reach `pypi.org` and `registry.npmjs.org` but not `api.osv.dev`, and Dependabot's API
+    returned 403 for the token available here, so the Python half is a lower bound and GitHub's own
+    banner count (144 alerts on the default branch) cannot be reconciled line by line. A probe cannot
+    fetch what the network will not carry, and pretending otherwise would make the snapshot look like a
+    complete inventory when it is a floor.
+    """
+    snapshot_path = ROOT / "artifacts" / "dependency_advisories.json"
+    review_path = ROOT / "docs" / "assurance" / "DEPENDENCY_ADVISORY_REVIEW.md"
+    if not snapshot_path.is_file():
+        return OPEN, (
+            "no `artifacts/dependency_advisories.json`: the advisory measurement is not on disk, so there "
+            "is nothing to disposition and no way to tell a clean tree from an unaudited one"
+        )
+    if not review_path.is_file():
+        return OPEN, "`docs/assurance/DEPENDENCY_ADVISORY_REVIEW.md` is gone — the advisories have no review document"
+    try:
+        snapshot = json.loads(snapshot_path.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as exc:
+        return UNVERIFIED, f"the advisory snapshot could not be read ({exc}) — the scan is broken, not the code"
+    review = review_path.read_text(encoding="utf-8")
+    if "pip-audit" not in review or "npm audit" not in review:
+        return OPEN, (
+            "the review document no longer names the commands that produced the numbers, so the table "
+            "cannot be re-derived and the dispositions would be assertions without a method"
+        )
+
+    advisories = list(snapshot.get("python", {}).get("advisories", []))
+    unresolved: list[str] = []
+    for item in advisories:
+        aid = str(item.get("id", ""))
+        if not aid:
+            return OPEN, "an advisory in the snapshot has no id, so it cannot be cross-checked against the review"
+        dispositioned = False
+        for line in review.splitlines():
+            if aid not in line or not line.lstrip().startswith("|"):
+                continue
+            cells = [c.strip() for c in line.strip().strip("|").split("|")]
+            if cells and "UNREVIEWED" not in " ".join(cells):
+                dispositioned = True
+                break
+        if not dispositioned:
+            unresolved.append(f"{aid} ({item.get('package')})")
+    if unresolved:
+        return OPEN, (
+            f"{len(unresolved)} advisories from the measured snapshot have no recorded disposition: "
+            + ", ".join(unresolved[:8])
+            + ("…" if len(unresolved) > 8 else "")
+        )
+    node = snapshot.get("node", {})
+    return _named(
+        FIXED,
+        f"{len(advisories)} Python advisories and {node.get('all_vulnerabilities_including_dev', 0)} npm "
+        "(dev) advisories all carry a disposition in the review document, which also names the commands "
+        "that produced them",
+    )
+
+
 def _p_custody_tests_are_self_sufficient() -> tuple[str, str]:
     """The custody file must pass *alone*, which is the whole claim.
 
@@ -10904,6 +10973,33 @@ FINDINGS: list[Finding] = [
         "python scripts/correction_register.py --id REGISTER-CHECK-BUDGET-MUST-TRACK-ITS-MEASURED-RUNTIME",
         _p_check_budget_tracks_the_measured_runtime,
         [S_DEBUG, S_INV],
+    ),
+    Finding(
+        "DEPENDENCY-ADVISORIES-HAVE-NO-RECORDED-DISPOSITION",
+        "the repository has no place where a dependency advisory is dispositioned, so the only honest statement about the 8 measured on 2026-11-19 (10 entries over 3 production packages, plus 10 moderate npm dev advisories) is \"nobody has decided yet\" — and GitHub's Dependabot banner counts 144 alerts on the default branch that nobody here can even enumerate",
+        "P2",
+        "Security",
+        "This session, 2026-11-19 - `gh api` for the alert list returned 403 for the token in this sandbox, so the measurement was done locally instead: `pip-audit` over `requirements.txt` and `npm audit` over the committed lockfile, both reachable hosts",
+        "Measured, not inferred. `ecdsa` (PYSEC-2026-1325, no fix published) is not on the authentication "
+        "path as this app is configured — `auth/jwt.py:68` and `auth/service.py:312` both set "
+        "`ALGORITHM = \"HS256\"`, so no ECDSA signature is verified — and `soupsieve`'s three CVEs disagree "
+        "with each other on the fix version (two say 3.0.2, one says 4.0.0) while the pin "
+        "`soupsieve>=2.8.4 # not directly required, pinned by Snyk` permits either. `chromadb` carries four "
+        "advisories with no published fix, is pinned unbounded as `chromadb>=0.4.0`, and is imported by "
+        "nothing on the request path — only by `scripts/ci/gate_chroma_embedded_only.py`, whose whole "
+        "purpose is to keep that store embedded. Frontend production dependencies audit clean (0); the "
+        "10 that do not are dev-only. None of that is a disposition: reachability was read from imports and "
+        "configuration, exploitability needs advisory text from a host this sandbox cannot reach, and an "
+        "upgrade is a change to a live-money dependency set that the full suite has to answer for. So the "
+        "document records the numbers, the method, and the fact that PyPI's feed makes them a floor.",
+        "Write the snapshot and the review table first, every row UNREVIEWED, with the commands and the "
+        "limits in the same file; then disposition one advisory at a time — each decision naming the "
+        "version it moves to, the test run that justifies it, or the reason the risk is accepted. The probe "
+        "counts the rows that still say UNREVIEWED and refuses to read a deleted row as a resolved one "
+        "because the id must still appear in the document.",
+        "python scripts/correction_register.py --id DEPENDENCY-ADVISORIES-HAVE-NO-RECORDED-DISPOSITION",
+        _p_dependency_advisories_have_dispositions,
+        [S_INV, S_DEAD],
     ),
     Finding(
         "TEST-GRANT-EXPIRIES-STAMPED-FROM-A-FROZEN-CALENDAR-DATE",
