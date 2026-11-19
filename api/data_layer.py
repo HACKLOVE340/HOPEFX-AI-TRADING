@@ -539,7 +539,19 @@ async def get_feed_status(user: TokenPayload = Depends(get_current_user)) -> dic
         from core.app_state import app_state
 
         pe = getattr(app_state, "price_engine", None)
-        if pe is not None and hasattr(pe, "get_status"):
+        if pe is None or not hasattr(pe, "get_status"):
+            # The badge is the point of this block: `simulated_feed_active` absent and
+            # `simulated_feed_active: false` render as the same "live" price in the UI, and a
+            # model-generated price presented as live is the market-data gate (G5) failing
+            # quietly. Absence is therefore replaced by an explicit unknown.
+            status["simulated_feed_active"] = None
+            status["price_feed_mode"] = "unknown"
+            status["price_source"] = "unverified"
+            status["market_live"] = None
+            status["provenance_unavailable_reason"] = (
+                "price_engine_unavailable" if pe is None else "price_engine_has_no_get_status"
+            )
+        else:
             eng = pe.get_status()
             simulated = bool(eng.get("simulated_active"))
             status["simulated_feed_active"] = simulated

@@ -73,6 +73,13 @@ class PropFirmStatus(BaseModel):
     paused: bool
     kill_switch_active: bool
     ai_message: str
+    # Added by the route-truthfulness sweep. `ai_message` already carried the caveat in prose, and
+    # prose is not a field a caller can branch on: a dashboard that renders `daily_loss_pct: 0.0`
+    # next to a limit of 0.05 shows a compliant account whether or not anything measured it.
+    # `measured` is the machine-readable version of "the engine was not live", and `limits_source`
+    # says where the limits themselves came from.
+    measured: bool = True
+    limits_source: str = "live_engine"
     # Raw equity
     current_equity: float
     starting_equity: float
@@ -141,6 +148,12 @@ async def prop_firm_status(user: TokenPayload = Depends(require_plan("profession
             ai_msg = "✅ Within all prop firm limits — trading active"
 
         return PropFirmStatus(
+            # Which of the two states this is, in the payload rather than only in the sentence
+            # below: an account that has not been measured and an account that is flat are
+            # different facts, and a prop-firm breach decision must not be taken from the second
+            # one when the first is true.
+            measured=_engine_live,
+            limits_source="live_engine" if _engine_live else "config_defaults",
             daily_loss_pct=daily_dd,
             daily_loss_limit=daily_limit,
             max_drawdown_pct=total_dd,

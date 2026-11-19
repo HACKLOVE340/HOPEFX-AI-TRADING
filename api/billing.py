@@ -24,6 +24,8 @@ Wires together Tasks 25–29 plus payment-method management:
 
 import hashlib
 import logging
+
+from api.error_details import unavailable_read
 import os
 from datetime import datetime, timezone
 from decimal import Decimal
@@ -1489,9 +1491,17 @@ async def list_payment_methods(user: TokenPayload = Depends(get_current_user)) -
         customer_id = client.get_or_create_customer(user.sub, getattr(user, "email", None))
         methods = client.list_payment_methods(customer_id)
         return {"methods": methods}
+    except HTTPException:
+        raise
     except Exception as exc:
-        logger.warning("list_payment_methods: %s", exc)
-        return {"methods": []}
+        # `{"methods": []}` on a Stripe failure is not an empty wallet — it is a page telling the
+        # user they have no cards, to the person deciding whether their next payment will work. The
+        # `except HTTPException: raise` above matters for a specific reason: `get_stripe_client()`
+        # refuses with its own status when payments are not configured, and redrawing that as "no
+        # methods" throws away the difference between "Stripe is switched off" and "you saved
+        # nothing".
+        logger.error("list_payment_methods: Stripe read failed: %s", exc, exc_info=True)
+        raise unavailable_read("the saved payment methods", exc, control="list_payment_methods") from exc
 
 
 class AttachPaymentMethodBody(BaseModel):
@@ -2036,8 +2046,12 @@ async def list_invoices(
         invoices.sort(key=lambda x: x.get("created_at", ""), reverse=True)
         page = invoices[offset : offset + limit]
         return {"invoices": page, "total": len(invoices), "limit": limit, "offset": offset}
-    except Exception:
-        return {"invoices": [], "total": 0, "limit": limit, "offset": offset}
+    except Exception as exc:
+        # A bare `except Exception:` with no log line at all, answering an empty invoice list. A
+        # missing invoice is how someone pays twice, or assumes a bill was never issued and does
+        # not pay at all.
+        logger.error("list_invoices: unreadable: %s", exc, exc_info=True)
+        raise unavailable_read("the invoice list", exc, control="list_invoices") from exc
 
 
 @router.get("/invoices/{invoice_id}", summary="Get invoice detail")
@@ -2059,6 +2073,26 @@ async def get_invoice(invoice_id: str, user: TokenPayload = Depends(get_current_
 # ── Crypto checkout (/api/billing/crypto/*) ───────────────────────────────────
 # Delegates to /api/payments/crypto/* under the hood; exposed here so the
 # frontend cryptoCheckoutApi can use a single /billing prefix.
+
+
+def _crypto_rates_unavailable(exc: BaseException) -> Exception:
+    """The refusal both rate routes share, so the second one cannot drift back to a made-up price.
+
+    Returned rather than raised, in the house style (`api/superadmin/_store.py::store_unreadable`),
+    so the decision sits on the route's own line.
+    """
+    logger.error("crypto rate feed unavailable: %s", exc, exc_info=True)
+    return HTTPException(
+        status_code=503,
+        detail={
+            "error": "rate_feed_unavailable",
+            "note": (
+                "No exchange rate could be read, so no price is being quoted. This is not a zero "
+                "and not a stale estimate — retry, or use card checkout."
+            ),
+            "reason": type(exc).__name__,
+        },
+    )
 
 
 @router.get(
@@ -2087,15 +2121,14 @@ async def crypto_rates(user: TokenPayload = Depends(get_current_user)) -> Any:
                 "timestamp": datetime.now(UTC).isoformat(),
             }
     except Exception as exc:
-        logger.debug("crypto rates fetch error: %s", exc)
-        # Fallback approximate rates
-        return {
-            "BTC": {"rate": 65000.0, "symbol": "BTC"},
-            "ETH": {"rate": 3500.0, "symbol": "ETH"},
-            "USDT": {"rate": 1.0, "symbol": "USDT"},
-            "timestamp": datetime.now(UTC).isoformat(),
-            "source": "fallback",
-        }
+        # A hardcoded BTC price is a number this route makes up. The payload was labelled
+        # `"source": "fallback"`, which a caller may or may not honour — and quoting 65000 for a
+        # coin trading at 118000 is not a degraded display, it is a wrong payment amount on a
+        # checkout page. `api/payments.py::get_rates_endpoint`, which the crypto checkout calls,
+        # already answers **503** when the feed fails; this is the platform's only remaining route
+        # that invents a price, and the blueprint rule "unavailable values never masquerade as
+        # zero" covers a stale value masquerading as a live one.
+        raise _crypto_rates_unavailable(exc) from exc
 
 
 @router.post(

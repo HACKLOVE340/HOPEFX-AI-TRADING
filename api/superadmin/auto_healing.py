@@ -284,15 +284,36 @@ async def rebuild_baseline(
         from security.self_healer import get_healer
 
         result = await get_healer().rebuild_baseline(actor=actor)
-        return result
+        # The healer is the component that enforces the baseline, and it is also the thing that
+        # rate-limits rebuilds. A `via` field costs nothing and tells an operator whether that
+        # guardrail was consulted — `{"ok": true}` from either path reads as the same event, and it
+        # is not the same event.
+        if not isinstance(result, dict):  # a non-dict answer must not be read as a healer failure
+            return {"ok": True, "via": "healer", "result": result}
+        return {**result, "via": "healer"}
     except Exception as exc:
-        logger.warning("auto_healing baseline rebuild: %s", exc)
+        # ERROR, not warning: this is the integrity baseline of the self-healing monitor. Writing
+        # the manifest by hand skips the healer's rate limit, its audit entry and its drift reset,
+        # so the two outcomes have to stay distinguishable in the response.
+        logger.error(
+            "auto_healing baseline rebuild via healer failed (%s); using the direct writer", exc, exc_info=True
+        )
         try:
             from security.self_healer import _build_manifest, _save_manifest
 
             manifest = _build_manifest()
             _save_manifest(manifest)
-            return {"ok": True, "files": len(manifest), "rebuilt_at": _utcnow().isoformat()}
+            return {
+                "ok": True,
+                "files": len(manifest),
+                "rebuilt_at": _utcnow().isoformat(),
+                "via": "direct",
+                "warning": (
+                    "The baseline was written without the healer: its rebuild rate limit, audit "
+                    "entry and drift counters were not consulted. The healer did not rebuild "
+                    f"because: {exc.__class__.__name__}."
+                ),
+            }
         except Exception as exc2:
             logger.error("auto_healing baseline rebuild fallback: %s", exc2)
             return {"ok": False, "error": str(exc2), "rebuilt_at": _utcnow().isoformat()}

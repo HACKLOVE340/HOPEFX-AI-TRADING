@@ -15,6 +15,8 @@ REST API endpoints for monetization features including:
 """
 
 import logging
+
+from api.error_details import unavailable_read
 from decimal import Decimal
 from typing import Any
 
@@ -647,10 +649,19 @@ async def get_affiliate(user_id: str, user: TokenPayload = Depends(get_current_u
     metrics = affiliate_manager.get_affiliate_metrics(affiliate.affiliate_id)
 
     # Monthly breakdown for the chart (last 12 months)
+    #
+    # The `except` used to be silent, so a failed breakdown query and a genuine "no commissions this
+    # year" both render as an empty chart. The page keeps working (this is a breakdown of a total the
+    # payload already carries, not the total itself), so the fix is the label rather than a refusal —
+    # the standing rule that a best-effort slice of a page is not worth a 503, provided the page can
+    # tell its reader which half it lost.
+    monthly_breakdown_error: str | None = None
     try:
         monthly_breakdown = affiliate_manager.get_monthly_breakdown(affiliate.affiliate_id, months=12)
-    except Exception:
+    except Exception as exc:
+        logger.error("affiliate monthly breakdown unreadable for %s: %s", affiliate.affiliate_id, exc, exc_info=True)
         monthly_breakdown = []
+        monthly_breakdown_error = type(exc).__name__
 
     # Build affiliate dict and inject payout_email from payment_details
     aff_dict = affiliate.to_dict()
@@ -658,18 +669,36 @@ async def get_affiliate(user_id: str, user: TokenPayload = Depends(get_current_u
         "payout_email", affiliate.payment_details.get("payout_email") or affiliate.payment_details.get("email")
     )
 
+    # `metrics` is None when the manager has no row for this affiliate — and the caller used to be
+    # handed `0` for every field in it, including `pending_commissions`, which is money the affiliate
+    # is owed. "You are owed nothing" is not the same statement as "the commissions ledger could not
+    # be read", and it is not a statement this route is entitled to make. The numbers are therefore
+    # returned as null with `metrics_available: false` beside them; `monthly_breakdown_error` does
+    # the same for the chart.
     return {
         "has_affiliate_account": True,
         "affiliate": aff_dict,
-        "metrics": {
-            "total_referrals": metrics.total_referrals if metrics else 0,
-            "converted_referrals": metrics.converted_referrals if metrics else 0,
-            "total_revenue": float(metrics.total_revenue) if metrics else 0,
-            "total_commissions": float(metrics.total_commissions) if metrics else 0,
-            "pending_commissions": float(metrics.pending_commissions) if metrics else 0,
-            "conversion_rate": metrics.conversion_rate if metrics else 0,
-            "monthly_breakdown": monthly_breakdown,
-        },
+        "metrics": (
+            None
+            if metrics is None
+            else {
+                "total_referrals": int(metrics.total_referrals or 0),
+                "converted_referrals": int(metrics.converted_referrals or 0),
+                "total_revenue": float(metrics.total_revenue or 0),
+                "total_commissions": float(metrics.total_commissions or 0),
+                "pending_commissions": float(metrics.pending_commissions or 0),
+                "conversion_rate": float(metrics.conversion_rate or 0),
+                "monthly_breakdown": monthly_breakdown,
+            }
+        ),
+        # The two flags a caller has to read before treating any of the above as a number.
+        # `metrics_available: false` means "the commissions ledger has no row for this affiliate",
+        # which is *not* "you are owed 0.00"; the withdrawal button in
+        # `frontend/src/pages/Affiliate.tsx` currently does `metrics?.pending_commissions ?? 0`, so a
+        # null metrics object still renders zero there — that fallback is the frontend's own claim and
+        # is filed as a finding rather than quietly relied on here.
+        "metrics_available": metrics is not None,
+        "monthly_breakdown_error": monthly_breakdown_error,
     }
 
 
@@ -998,13 +1027,17 @@ async def get_marketplace_subscriptions(user: TokenPayload = Depends(get_current
     Return the calling user's active marketplace strategy subscriptions.
     """
     try:
-        from database.simple_store import db_get  # type: ignore[import-not-found]
+        # `from database.simple_store import db_get  # type: ignore[import-not-found]` — there is
+        # no such module. The ImportError was caught by the `except Exception` below and answered as
+        # an empty subscription list, so this route has never once returned a subscription and the
+        # ignore comment is why nobody noticed: the checker had already found the dead import.
+        from api.db_store import db_get
 
         purchases = db_get(f"marketplace:purchases:{user.sub}") or []
         return {"subscriptions": purchases if isinstance(purchases, list) else []}
-    except Exception:
+    except Exception as exc:
         logger.exception("Failed to load marketplace subscriptions for user %s", user.sub)
-        return {"subscriptions": []}
+        raise unavailable_read("the marketplace subscriptions", exc, control="get_marketplace_subscriptions") from exc
 
 
 @router.delete(
@@ -1021,13 +1054,42 @@ async def cancel_marketplace_subscription(
     Removes the purchase record from the user's subscription list.
     """
     try:
-        from database.simple_store import db_get, db_set
+        # Same dead import as the reader above, and a worse outcome: here it surfaced as
+        # `500 "Failed to cancel subscription"`, which sends the user to support about a record that
+        # is fine and a code path that is not. `db_set_or_refuse` is the money-path rule this
+        # repository already applies to every other durable record: a cancellation that was not
+        # stored has not happened, because the subscription keeps renewing.
+        from api.db_store import db_get, db_set_or_refuse
 
         purchases: list = db_get(f"marketplace:purchases:{user.sub}") or []
+        if not isinstance(purchases, list):
+            raise HTTPException(
+                status_code=503,
+                detail={
+                    "error": "subscription_store_unreadable",
+                    "note": "The subscription list is not readable, so nothing was cancelled. Do not retry — the record needs an operator.",
+                },
+            )
         updated = [p for p in purchases if p.get("strategy_id") != strategy_id]
         if len(updated) == len(purchases):
-            raise HTTPException(status_code=404, detail="Subscription not found")
-        db_set(f"marketplace:purchases:{user.sub}", updated)
+            raise HTTPException(
+                status_code=404,
+                detail={
+                    "error": "subscription_not_recorded",
+                    "strategy_id": strategy_id,
+                    "note": (
+                        "There is no subscription record for this strategy under your account, so "
+                        "there was nothing to cancel. If you were billed for it, the purchase was "
+                        "never recorded against your account — that is a platform fault, not yours."
+                    ),
+                },
+            )
+        db_set_or_refuse(
+            f"marketplace:purchases:{user.sub}",
+            updated,
+            what="the marketplace subscription cancellation",
+            changed_by=user.sub,
+        )
         return {"cancelled": True, "strategy_id": strategy_id}
     except HTTPException:
         raise

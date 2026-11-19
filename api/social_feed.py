@@ -1084,10 +1084,15 @@ async def _copy_performance(
             raise HTTPException(status_code=404, detail=f"Trader {trader_id} has no public record.")
         return {
             "trader_id": trader_id,
-            "total_return_pct": getattr(profile, "total_return_pct", 0.0),
-            "win_rate": getattr(profile, "win_rate", 0.0),
-            "sharpe_ratio": getattr(profile, "sharpe_ratio", 0.0),
-            "max_drawdown_pct": getattr(profile, "max_drawdown_pct", 0.0),
+            # `None`, not `0.0`, for a field the profile does not carry. The trader's own record is
+            # the source here, and a profile written before a metric existed reads as "returned
+            # nothing, no drawdown, no Sharpe" — a flat, safe stranger — to the person deciding
+            # whether to let them trade their money. Absent is a different answer from zero, and
+            # the same rule the leaderboard applies to an unmeasured trader (line 480 in this file).
+            "total_return_pct": getattr(profile, "total_return_pct", None),
+            "win_rate": getattr(profile, "win_rate", None),
+            "sharpe_ratio": getattr(profile, "sharpe_ratio", None),
+            "max_drawdown_pct": getattr(profile, "max_drawdown_pct", None),
             "followers": getattr(profile, "total_followers", 0),
             "total_trades": getattr(profile, "total_trades", 0),
         }

@@ -4,6 +4,8 @@
 """SuperAdmin ML/AI sub-router."""
 
 import logging
+
+from api.error_details import unavailable_read
 import math
 import re
 from typing import Any, cast
@@ -548,9 +550,18 @@ async def get_ml_metrics(user: TokenPayload = Depends(_require_superadmin)) -> d
             return result.model_dump()
         if hasattr(result, "dict"):
             return result.dict()
-        return result if isinstance(result, dict) else {}
-    except Exception:
-        return {}
+        if isinstance(result, dict):
+            return result
+        # A response model with neither serialiser is a contract break, not an absence of metrics;
+        # `{}` was the page reading "no measurements" out of a measurement it had in its hand.
+        raise TypeError(f"unexpected accuracy payload: {type(result).__name__}")
+    except HTTPException:
+        raise
+    except Exception as exc:
+        # `except Exception: return {}` also had no log line at all: an ML dashboard blanking was
+        # undiagnosable from the server side as well as the client side.
+        logger.error("get_ml_metrics: accuracy read failed: %s", exc, exc_info=True)
+        raise unavailable_read("the model accuracy metrics", exc, control="get_ml_metrics") from exc
 
 
 @router.get("/ml/rl/status")

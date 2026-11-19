@@ -20,6 +20,8 @@ All endpoints require authentication except webhooks (verified by HMAC signature
 
 import importlib
 import logging
+
+from api.error_details import unavailable_read
 import os
 import re
 from typing import Any
@@ -297,14 +299,16 @@ async def kyc_status_alias(user: TokenPayload = Depends(get_current_user)) -> di
             "rejection_reason": record.get("rejection_reason"),
             "documents": record.get("documents", []),
         }
-    except Exception:
-        return {
-            "status": "not_started",
-            "submitted_at": None,
-            "reviewed_at": None,
-            "rejection_reason": None,
-            "documents": [],
-        }
+    except Exception as exc:
+        # "not_started" is a compliance state with consequences: it gates withdrawals, it prompts a
+        # verified user to re-upload documents they already sent, and it is the first thing a human
+        # reviewer sees. Returning it from a bare `except Exception` made a store outage read as an
+        # unverified customer, which is the worst direction to be wrong in for both sides.
+        #
+        # The key being *absent* is still "not_started" — that is the line above, `db_get(...) or {}`
+        # on a store that answered. Only the failure to answer is refused.
+        logger.error("kyc status unreadable for user=%s: %s", user.sub, exc, exc_info=True)
+        raise unavailable_read("the KYC record", exc, control="kyc_status") from exc
 
 
 #: Any one of these satisfies the government-ID requirement. Mirrors
@@ -372,8 +376,12 @@ async def kyc_documents_alias(user: TokenPayload = Depends(get_current_user)) ->
 
         record = db_get(f"kyc:{user.sub}") or {}
         return {"documents": record.get("documents", []), "total": len(record.get("documents", []))}
-    except Exception:
-        return {"documents": [], "total": 0}
+    except Exception as exc:
+        # The same reasoning as the status route ten lines up, and it compounds with it: a user
+        # whose documents are in the store but unreadable is shown "no documents" next to
+        # "not_started", which is a self-consistent false story about their account.
+        logger.error("kyc documents unreadable for user=%s: %s", user.sub, exc, exc_info=True)
+        raise unavailable_read("the KYC documents", exc, control="kyc_documents") from exc
 
 
 @kyc_alias_router.post("/documents", summary="Upload KYC document")

@@ -20,6 +20,8 @@ import io
 import importlib
 import json as _json
 import logging
+
+from api.error_details import unavailable_read
 import math
 import os
 import time
@@ -267,12 +269,14 @@ def _check_synthetic_data_source(*, symbol: str) -> None:
     live trading is enabled, the order is refused.
     """
     import os
+
     live_trading = os.getenv("LIVE_TRADING_ENABLED", "false").lower() == "true"
     if not live_trading:
         return  # Paper trading mode — synthetic data is expected and safe  # healer: ignore — the guard that blocks synthetic data from live trading
 
     try:
         from data_layer.orchestrator import orchestrator
+
         tick = orchestrator.get_latest_tick(symbol)
         if tick is not None and getattr(tick, "is_synthetic", False):
             raise HTTPException(
@@ -2040,9 +2044,13 @@ async def place_order(
         _run_gate(gates, "subscription_gate", lambda: _check_subscription_gate(user.sub, user.role))
         _run_gate(gates, "kill_switch", _check_kill_switch)  # hard block — must be first
         _run_gate(gates, "trading_paused", _check_trading_paused)  # soft halt set by superadmin /engine/pause
-        _run_gate(gates, "synthetic_data_source", lambda: _check_synthetic_data_source(symbol=order.symbol))  # P0: block synthetic→live
+        _run_gate(
+            gates, "synthetic_data_source", lambda: _check_synthetic_data_source(symbol=order.symbol)
+        )  # P0: block synthetic→live
         _run_gate(gates, "live_deployment_gates", _check_live_deployment_gates)  # Sharpe gate + CI model guard
-        _run_gate(gates, "authority_ladder", lambda: _check_authority_ladder(user, order))  # RESTRICTED + approval token
+        _run_gate(
+            gates, "authority_ladder", lambda: _check_authority_ladder(user, order)
+        )  # RESTRICTED + approval token
     except HTTPException as refuse:
         raise _with_decision_header(refuse, _record_refusal(user.sub, order, gates, idempotency_key)) from None
     # Rate limit enforced via Depends(_order_rate_limit_dep) above.
@@ -4793,8 +4801,12 @@ async def get_trading_signals(
         cached = db_get("signals:active") or []
         return {"signals": cached}
     except Exception as exc:
-        logger.warning("get_trading_signals fallback: %s", exc)
-        return {"signals": []}
+        # `{"signals": []}` is read as "the model sees nothing today". The strategy engine being
+        # unreadable is a different fact, and the caller who acts on it is either sitting out a
+        # move or, worse, trusting that nothing was missed. The refusal is the honest answer; the
+        # empty list stays for a real empty result.
+        logger.error("get_trading_signals: unreadable: %s", exc, exc_info=True)
+        raise unavailable_read("the trading signals", exc, control="get_trading_signals") from exc
 
 
 @router.get("/brain-state")
@@ -5429,10 +5441,15 @@ def _register_risk_performance_routes(r: Any) -> None:
             daily_pnl = sum(getattr(p, "unrealized_pnl", 0.0) or 0.0 for p in positions)
             margin_used = float(getattr(account, "margin_used", 0.0) or 0.0)
             max_dd = 0.0
+            # Bound unconditionally: `history` only exists inside the guard below, and the first
+            # draft of this flag read it from outside and raised NameError for exactly the brokers
+            # whose drawdown is unmeasured — which is the case the flag exists to report.
+            drawdown_measured = False
             if hasattr(broker, "get_equity_history"):
                 history = broker.get_equity_history()
                 if history:
                     max_dd = _compute_max_drawdown([v for _, v in history])
+                    drawdown_measured = True
             open_count = len(positions)
             risk_score = min(100.0, round(max_dd * 100 * 2 + open_count * 5, 1))
             return {
@@ -5441,16 +5458,25 @@ def _register_risk_performance_routes(r: Any) -> None:
                 "open_positions": open_count,
                 "margin_used": round(margin_used, 2),
                 "risk_score": risk_score,
+                # `max_dd` starts at 0.0 and is only replaced when the broker exposes an equity
+                # history, so a broker without `get_equity_history` used to be indistinguishable
+                # from a perfectly flat account — and `risk_score` above is `max_dd * 100 * 2 +
+                # open_count * 5`, i.e. it silently drops its own drawdown term. The flag is the
+                # cheapest thing that makes the derived number readable: the field stays a float so
+                # no consumer's rendering changes.
+                "drawdown_measured": drawdown_measured,
             }
         except Exception as exc:
-            logger.debug("risk-metrics fallback: %s", exc)
-            return {
-                "daily_pnl": 0.0,
-                "max_drawdown": 0.0,
-                "open_positions": 0,
-                "margin_used": 0.0,
-                "risk_score": 0.0,
-            }
+            # Every number in this payload is a limit somebody is being judged against, and all
+            # five were invented as zero by this `except`. A risk page reading "drawdown 0.0, risk
+            # score 0.0" during an outage is an all-clear nobody measured — which is why `GET /risk`
+            # in this same module answers `{"available": false, "reason": ...}` instead (the alias
+            # was repaired, the primary route was not). The zeros are gone; the reason is here.
+            #
+            # `logger.debug` was also below production's level, so the outage left neither an answer
+            # nor a trace. WARNING, because an operator watching a risk dashboard is the audience.
+            logger.warning("get_risk_metrics: unreadable: %s", exc, exc_info=True)
+            raise unavailable_read("the risk metrics", exc, control="get_risk_metrics") from exc
 
     @r.get("/performance/summary")
     async def get_performance_summary(user: TokenPayload = Depends(get_current_user)) -> Any:
