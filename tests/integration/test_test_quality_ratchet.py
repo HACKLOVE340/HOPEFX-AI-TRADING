@@ -140,9 +140,11 @@ CEILINGS = {
 #: `test_signal_engine_status_report.py`); the other 223 came from the asserting-helper rule, which
 #: forgives a test that delegates to a helper that genuinely asserts.
 #:
-#: The committed artifact measures 33,121 test functions across 1,809 modules — 32,074 read by the
+#: The committed artifact measures 33,123 test functions across 1,809 modules — 32,074 read by the
 #: auditor before it stopped treating `@pytest.mark.parametrize` as a reason not to look inside, plus
-#: the 1,047 bodies that exclusion hid. The two files written
+#: the 1,047 bodies that exclusion hid. Two more arrived afterwards from `test_ci_workflow_parity.py`,
+#: and the arithmetic held for the first time in this file's recent history — +2 added, +2 measured,
+#: because parametrised tests are now inside the denominator that counts them. The two files written
 #: against the open product defects add 34 of them (10 + 24 functions, collecting 44 cases because
 #: the override file parametrises its store states and its two `check_modify_order` bodies) and no
 #: finding, which is why no ceiling moved when they landed: a new file can only lower a ceiling, and

@@ -26,6 +26,7 @@ must not move is the two workflows disagreeing about what they measure.
 
 from __future__ import annotations
 
+import re
 from pathlib import Path
 
 import pytest
@@ -107,3 +108,72 @@ def test_the_postgres_service_is_reachable_at_the_url_the_env_points_to():
 
     assert "5432:5432" in job["services"]["postgres"]["ports"]
     assert "localhost:5432" in env["DATABASE_URL"]
+
+
+#: A session branch looks like `arena/366e09af-hopefx-ai-trading`: a tool prefix, a short hex id that
+#: dies with the session, and a slug. Patterns (`arena/**`) survive; literals do not.
+_SESSION_BRANCH = re.compile(r"^(arena|agent|copilot|claude|codex|manus|warp)/[0-9a-f]{6,}[-_]")
+
+
+def _push_branches(filename: str) -> list[str]:
+    """`on.push.branches` of a workflow, read from the YAML rather than grepped.
+
+    Grep was the wrong tool the last time this was measured in this repository: a comment quoting a
+    branch name looked identical to a trigger. Here the comment explaining the fix names the dead
+    branch it removed, and a text search would have reported the offender still present.
+    """
+    doc = yaml.safe_load((_WORKFLOWS / filename).read_text(encoding="utf-8")) or {}
+    # YAML 1.1 resolves a bare `on:` key to True, so both spellings are checked.
+    triggers = doc.get("on") if isinstance(doc.get("on"), dict) else doc.get(True)
+    if not isinstance(triggers, dict):
+        return []
+    push = triggers.get("push")
+    if isinstance(push, dict):
+        return [b for b in (push.get("branches") or []) if isinstance(b, str)]
+    return []
+
+
+def test_no_workflow_hard_codes_a_session_branch():
+    """An allowlist entry naming one session's branch is a trigger with an expiry date.
+
+    `gates-self-hosted.yml` — the workflow its own header calls the gate of record — listed
+    `arena/d4139f7a-hopefx-ai-trading`. That branch stopped carrying commits, so every session after
+    it was un-gated by a file that looks configured, and nothing failed to say so: the job simply never
+    started. A reviewer cannot see this in a diff, because a stale allowlist is not wrong-looking; the
+    only fix that holds is a rule that refuses the shape.
+    """
+    offenders: list[str] = []
+    for path in sorted(_WORKFLOWS.glob("*.yml")):
+        doc = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+        triggers = doc.get("on") if isinstance(doc.get("on"), dict) else doc.get(True)
+        if not isinstance(triggers, dict):
+            continue
+        for kind in ("push", "pull_request"):
+            block = triggers.get(kind)
+            if not isinstance(block, dict):
+                continue
+            for key in ("branches", "branches-ignore", "paths", "paths-ignore"):
+                for value in block.get(key) or []:
+                    if isinstance(value, str) and _SESSION_BRANCH.match(value):
+                        offenders.append(f"{path.name}: on.{kind}.{key}: {value!r}")
+    assert not offenders, (
+        "per-session branch names expire with the session; use a pattern (`arena/**`) or drop the "
+        f"trigger: {offenders}"
+    )
+
+
+def test_the_gate_of_record_fires_where_ci_fires():
+    """`gates-self-hosted.yml` must not be narrower than the workflows that duplicate its checks.
+
+    Asserted as a containment, not an equality: `ci.yml` may carry a trigger this gate does not need,
+    but a commit that CI sees and the gate of record does not is a commit whose gates were never run —
+    which is the failure mode this repository has been paying for since the runner stopped starting.
+    """
+    gates = _push_branches("gates-self-hosted.yml")
+    ci = _push_branches("ci.yml")
+    assert {"main", "develop"} <= set(gates), gates
+    for pattern in ("arena/**", "agent/**"):
+        assert pattern in gates, f"the gate of record is missing {pattern} while ci.yml has it: {gates}"
+        assert pattern in ci, f"ci.yml lost {pattern}; update this test with a reason: {ci}"
+    dead = [b for b in gates if _SESSION_BRANCH.match(b)]
+    assert not dead, f"hard-coded session branch in the gate of record: {dead}"

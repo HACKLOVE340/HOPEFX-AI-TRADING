@@ -6376,6 +6376,60 @@ def _p_parametrised_findings_are_being_repaired() -> tuple[str, str]:
     )
 
 
+def _p_no_workflow_triggers_a_dead_session_branch() -> tuple[str, str]:
+    """Does any workflow still hard-code one session's branch name?
+
+    The scan reads the parsed YAML triggers rather than grepping, because the comment that documents
+    this fix quotes the dead branch it removed — a text search reports the offender as present
+    forever, which is the same false-OPEN that made the frontend probes stop trusting prose.
+    """
+    import re
+
+    session_branch = re.compile(r"^(arena|agent|copilot|claude|codex|manus|warp)/[0-9a-f]{6,}[-_]")
+    import subprocess as _sp
+
+    try:
+        listed = _sp.run(  # nosec B603 - git listing this repository's own workflows
+            ["git", "ls-files", ".github/workflows"],
+            capture_output=True,
+            text=True,
+            timeout=60,
+            check=False,
+            cwd=ROOT,
+        ).stdout.split()
+    except OSError as exc:
+        return UNVERIFIED, f"could not list the workflows: {exc}"
+    if not listed:
+        return UNVERIFIED, "no tracked workflows matched — the scan is broken, not the code"
+
+    offenders: list[str] = []
+    for rel in listed:
+        path = ROOT / rel
+        try:
+            import yaml
+
+            doc = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+        except Exception as exc:  # a workflow that will not parse is its own finding
+            offenders.append(f"{rel}: unparseable ({type(exc).__name__})")
+            continue
+        triggers = doc.get("on") if isinstance(doc.get("on"), dict) else doc.get(True)
+        if not isinstance(triggers, dict):
+            continue
+        for kind, block in triggers.items():
+            if not isinstance(block, dict):
+                continue
+            for key in ("branches", "branches-ignore"):
+                for value in block.get(key) or []:
+                    if isinstance(value, str) and session_branch.match(value):
+                        offenders.append(f"{rel}: on.{kind}.{key}: {value}")
+    if offenders:
+        return OPEN, "branch allowlists naming one session: " + "; ".join(sorted(offenders))
+    status, evidence = _run_witness_test("tests/unit/test_ci_workflow_parity.py")
+    if status != FIXED:
+        return status, evidence
+    return _named(FIXED, f"{len(listed)} workflows scanned, no per-session branch literal; {evidence}")
+
+
 FINDINGS: list[Finding] = [
     # ------------------------------------------------- 2026-11-17 route-truthfulness programme
     Finding(
@@ -10352,6 +10406,29 @@ FINDINGS: list[Finding] = [
         "python scripts/correction_register.py --id PARAMETRIZED-WEAK-TESTS-BECAME-VISIBLE",
         _p_parametrised_findings_are_being_repaired,
         [S_DEBUG, S_TDD],
+    ),
+    Finding(
+        "GATE-OF-RECORD-TRIGGERED-A-BRANCH-THAT-HAD-NO-COMMITS",
+        "`gates-self-hosted.yml` — the workflow its own header calls the gate of record — listed `arena/d4139f7a-hopefx-ai-trading` in `on.push.branches`, so every session branch after it was never gated, while `ci.yml` and `tests.yml` used `arena/**` and did run",
+        "P1",
+        "CI",
+        "This session, 2026-11-19 - Phase 2: `gh api` shows runs created for `CI` and `Tests` at `9d02cf5` and none at all for `Gates (self-hosted)`, while the runners API answers 403 `Resource not accessible by integration` to this token",
+        "An allowlist entry naming one session's branch is a trigger with an expiry date, and the expiry is "
+        "silent: the job does not fail, it is never created. Fixed by using the pattern the sibling workflows "
+        "already use (`arena/**`, `agent/**`) and by deleting the dead literal in `scale-concurrency.yml` rather "
+        "than substituting a pattern — that proof is path-scoped on `pull_request`, and widening its push trigger "
+        "would charge every unrelated session for a concurrency experiment. The rule that keeps it closed is "
+        "`tests/unit/test_ci_workflow_parity.py::test_no_workflow_hard_codes_a_session_branch`, which parses every "
+        "tracked workflow's triggers and refuses the shape; it is falsified by putting a literal back (2 of 8 "
+        "tests fail), which is how both new tests were shown to bite rather than merely pass. What this does NOT "
+        "fix is the runner itself: jobs still never start (`runner_name` empty, one to three seconds, the billing "
+        "signature the runbook records), so the gate now fires at GitHub and still finds no machine.",
+        "Prove the silence before fixing it: list the runs for the pushed SHA and show the gate workflow absent "
+        "while CI is present — a missing check and a passing check look identical in a dashboard. Then assert over "
+        "the parsed YAML that no workflow names a session branch and that the gate of record fires wherever CI does.",
+        ".venv/bin/python -m pytest tests/unit/test_ci_workflow_parity.py -q",
+        _p_no_workflow_triggers_a_dead_session_branch,
+        [S_DEAD, S_VBC],
     ),
 ]
 

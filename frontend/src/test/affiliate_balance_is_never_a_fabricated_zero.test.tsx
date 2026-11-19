@@ -86,7 +86,7 @@ function respondWith(payload: unknown) {
 async function renderAffiliate() {
   useStore.setState({
     token: 'tok',
-    user: { id: 'u1', email: 'a@b.c', username: 'trader' },
+    user: { id: 'u1', email: 'a@b.c', username: 'trader', role: 'trader' },
     isAuthenticated: true,
     prices: {},
     priceHistory: {},

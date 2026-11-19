@@ -149,3 +149,32 @@ which is not the same claim as "CI passed", and is not written as one.
 - **The suite is slower than 90 minutes.** The timeout is deliberate — a partial
   suite that reports success is the failure mode this repository keeps finding.
   Raise the runner's CPU before raising the timeout.
+
+## Local execution of the same steps — 2026-11-19, commit `9d02cf5`
+
+The point of this section is the difference between *run* and *gated*. A runner still does not exist on
+this account, so nothing here is a CI pass; it is the same commands, executed locally, with the results
+written down so the next reader knows what a machine would find. Commands and order are copied from
+`.github/workflows/ci.yml` (`frontend` job: `npm ci` → `npm run typecheck` → `npm run test`).
+
+| Step | Command | Result at `9d02cf5` |
+|---|---|---|
+| Install | `npm ci` (758 packages) | ok — previously measured at 14 s; re-run per session, not cached |
+| Type check | `npm run typecheck` (`tsc --noEmit`) | **1 error, now fixed**: `src/test/affiliate_balance_is_never_a_fabricated_zero.test.tsx` built a `User` literal without the required `role` field. Clean on re-run (exit 0) |
+| Unit tests | `npm run test` (vitest, whole project) | **329 files, 4,971 tests passed** in 616 s |
+| Production build | `npm run build` | ok — `✓ built in 4.56s`, PWA `generateSW`, 261 precached entries; two `INEFFECTIVE_DYNAMIC_IMPORT` notices (`pages/NotFound.tsx`, `hub/handRuntime.ts`) are bundle-shape observations, not failures — the files are both statically and dynamically imported, so the dynamic import buys nothing |
+| Python lint | `ruff check` + `ruff format --check` over the scope `ci.yml` lists, at the pinned `ruff==0.17.0` | **fails**: 210 errors / 122 unformatted files, 161 of the errors in `ai/`. Tracked as `CI-LINT-SCOPE-DECLARES-CLEANLINESS-IT-DOES-NOT-HAVE` |
+| Gates | `python scripts/ci/gate_sweep.py` | 20/21; the only failure is `gate_d_model_accuracy`, red by design (no `trade_evidence.json` ships) |
+
+Two things that section is doing, stated plainly:
+
+**A scoped check is not the CI check.** The typecheck error above was introduced by a commit whose author
+had run `tsc --noEmit -p tsconfig.json` and read the output for *their* file, rather than the exit code of
+the whole project. `npm run typecheck` is one command and one exit code; reading a subset of its output is
+how a broken step reaches `main` in a repository where the machine that would have caught it never starts.
+
+**The trigger, not just the runner, was broken.** Until 2026-11-19 `gates-self-hosted.yml` — the gate of
+record — fired on `main`, `develop` and `arena/d4139f7a-hopefx-ai-trading`, a branch that no longer carries
+commits, so work on any later session branch was never gated at all, and nothing reported that: an
+uncreated job is silent in a way an unrun job is not. It now uses `arena/**` / `agent/**`, and
+`tests/unit/test_ci_workflow_parity.py` fails if a workflow hard-codes a session branch again.

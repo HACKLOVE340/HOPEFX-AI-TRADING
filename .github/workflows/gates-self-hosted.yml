@@ -18,7 +18,13 @@ name: Gates (self-hosted)
 
 on:
   push:
-    branches: [main, develop, arena/d4139f7a-hopefx-ai-trading]
+    # `arena/**`, not a session's branch name. The list used to read
+    # `arena/d4139f7a-hopefx-ai-trading` — a branch that no longer carries anything — which meant the
+    # workflow this file calls "the gate of record" was silent on every subsequent session branch,
+    # including the one that fixed it. An allowlist that enumerates per-session names is a trigger that
+    # expires on its own; `ci.yml` and `tests.yml` already use `arena/**` for exactly this reason, and
+    # tests/unit/test_ci_workflow_parity.py fails if a session branch is hard-coded again.
+    branches: [main, develop, "arena/**", "agent/**"]
   pull_request:
   workflow_dispatch:
 

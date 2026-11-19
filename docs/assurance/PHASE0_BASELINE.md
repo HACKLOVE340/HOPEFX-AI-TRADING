@@ -1,11 +1,11 @@
 # Phase 0 — baseline as measured
 
 - branch: `arena/366e09af-hopefx-ai-trading`
-- HEAD: `e283a47 2026-11-19 fix: wire the risk override through a registered provider, and stop one fixture poisoning the suite`
-- working tree at generation: 15 changed path(s)
+- HEAD: `9d02cf5 2026-11-19 fix: make the modify-path ceiling real, and stop the auditor treating parametrised tests as non-tests`
+- working tree at generation: 10 changed path(s)
 - python: 3.11.2
 - `.venv` present: True (rebuilt per sandbox)
-- generated: 2026-11-19T09:06:26+00:00
+- generated: 2026-11-19T09:31:51+00:00
 
 ## Instructions read
 
