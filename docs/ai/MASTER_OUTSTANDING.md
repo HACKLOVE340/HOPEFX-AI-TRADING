@@ -9956,3 +9956,18 @@ The reconciliation is a source/document baseline only. No local tests, browser/d
 
 
 **REF-16 implementation proposal prepared:** `docs/ai/REF16_AGENT_REGISTRY_UNIFICATION_PROPOSAL.md` defines the target AgentSpec/ToolBus binding, migration sequence, threat model, required negative/integration/runtime tests and rollback. It is PROPOSED only. Because it changes a security-sensitive agent authorization boundary, no code implementation is authorized until the owner explicitly approves it. This does not authorize live trading or financial tool access.
+
+## 2026-11-19 — consolidation: two items recorded OPEN, not fixed
+
+- **MCC-CONFIDENCE-SIZING-REFUSED-UNDER-280K (P1, OPEN).** The owner approved F279 as a deliberate
+  safety change: the master control loop runs the pre-trade gate before any broker call. The tests in
+  `tests/integration/test_mcc_signal_pipeline.py` now assert the refusal and the authorized quantity.
+  What remains is the size the loop asks for: `max(1, confidence*10)` units is refused with default
+  limits for gold on any account under roughly 280k, so the loop effectively never trades gold.
+  Replacing it with real risk sizing is a separate test-first task. The gate is not to be loosened.
+  `python scripts/correction_register.py --id MCC-CONFIDENCE-SIZING-REFUSED-UNDER-280K`
+- **ENHANCED-PREDICTOR-LOG-RETURNS-ARE-NDARRAYS (P1, OPEN).** Three sites in `enhanced_ml_predictor.py`
+  have the ndarray defect fixed elsewhere in 68027b676 and cb40ede15. The fix is parked as
+  `docs/audit/evidence/enhanced_ml_predictor_ndarray_fix_2026-11-19.md`, because the coverage hook
+  holds the module at 44% and it needs real tests past 80% first. Post-merge task.
+  `python scripts/correction_register.py --id ENHANCED-PREDICTOR-LOG-RETURNS-ARE-NDARRAYS`

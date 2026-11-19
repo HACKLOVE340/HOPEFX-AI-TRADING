@@ -7093,6 +7093,31 @@ def _p_ml_verdict_published() -> tuple[str, str]:
     )
 
 
+def _p_mcc_confidence_sizing() -> tuple[str, str]:
+    """The master loop still sizes from a confidence number (gated since F279)."""
+    src = _read("core/mcc/master_control.py")
+    if not src:
+        return UNVERIFIED, "core/mcc/master_control.py is not readable"
+    if "raw_qty = max(1.0, round(confidence * 10" in src:
+        return OPEN, (
+            "core/mcc/master_control.py::_execute_signal still sizes max(1, confidence*10) units; the "
+            "pre-trade gate refuses that for gold below roughly 280k of equity, so the master loop "
+            "effectively never trades gold with default limits"
+        )
+    return FIXED, "the confidence*10 quantity is gone from the master loop"
+
+
+def _p_enhanced_predictor_log_returns() -> tuple[str, str]:
+    """enhanced_ml_predictor.py still turns log returns into an ndarray before .rolling."""
+    src = _read("enhanced_ml_predictor.py")
+    if not src:
+        return UNVERIFIED, "enhanced_ml_predictor.py is not readable"
+    sites = src.count("np.nan_to_num(np.log(")
+    if sites:
+        return OPEN, f"{sites} site(s) still wrap np.log(...) in np.nan_to_num, which returns an ndarray"
+    return FIXED, "no np.nan_to_num(np.log(...)) remains in enhanced_ml_predictor.py"
+
+
 FINDINGS: list[Finding] = [
     Finding(
         "SERVED-ARTIFACT-UNSHIPPED",
@@ -12356,6 +12381,47 @@ FINDINGS: list[Finding] = [
         "python3 scripts/correction_register.py --id F279",
         _p_f279,
         [S_VBC, S_TDD, S_DEAD],
+    ),
+    Finding(
+        "MCC-CONFIDENCE-SIZING-REFUSED-UNDER-280K",
+        "The master control loop sizes orders from confidence, so the gate refuses nearly every gold order",
+        "P1",
+        "Execution",
+        "Consolidation 2026-11-19 — measured while explaining the two F279 test failures; owner approved F279 as a safety change and asked for this to be recorded OPEN",
+        "F279 put `PreTradeGate(get_risk_manager()).check()` in front of the broker call in "
+        "`core/mcc/master_control.py::_execute_signal`, which is right and stays. The size it checks is "
+        "still `max(1.0, round(confidence * 10, 2))` units, which knows no account. Measured with the "
+        "default limits on a 100k paper account: an unpriced order is refused `[POSITION_SIZE]`; at "
+        "XAU 2350, 7.5 units (17,625 notional) is refused against the 5% cap, and even the 1-unit floor "
+        "is refused by the 1% per-trade risk cap without a stop. Gold therefore needs roughly 280k of "
+        "equity before the loop can trade at all at typical confidence. Replace the formula with risk "
+        "sizing from equity, stop distance and the per-trade cap, as a separate test-first task. Do not "
+        "loosen the gate to make the loop trade.",
+        "tests/integration/test_mcc_signal_pipeline.py — keep the three F279 tests (refused when "
+        "unpriceable, refused when over the limit, an authorized order sends exactly the authorized "
+        "quantity) and add one asserting that a sized gold order on a 100k account is authorized.",
+        "python scripts/correction_register.py --id MCC-CONFIDENCE-SIZING-REFUSED-UNDER-280K",
+        _p_mcc_confidence_sizing,
+        [S_TDD, S_VBC],
+    ),
+    Finding(
+        "ENHANCED-PREDICTOR-LOG-RETURNS-ARE-NDARRAYS",
+        "enhanced_ml_predictor.py turns log returns into an ndarray and then calls .rolling on them",
+        "P1",
+        "ML",
+        "Consolidation 2026-11-19 — same mypy-sweep defect (97108ffcf) fixed in 68027b676 and cb40ede15",
+        "Three sites replaced `np.log(a / b).fillna(0.0)` with `np.nan_to_num(np.log(a / b), nan=0.0)`, "
+        "which returns an ndarray, so the following `.rolling(...)` raises AttributeError, hidden from "
+        "mypy by `type: ignore[attr-defined]`. The fix is prepared as "
+        "`docs/audit/evidence/enhanced_ml_predictor_ndarray_fix_2026-11-19.md` "
+        "(`pd.Series(np.log(a / b), index=a.index).fillna(0.0)`). It is parked, not applied: the "
+        "per-module coverage hook holds this 2,075-line module at 44%, so landing even a three-line fix "
+        "first needs real tests taking it past 80%. Post-merge task.",
+        "A test that runs the Parkinson / Garman-Klass volatility path of enhanced_ml_predictor.py on a "
+        "small OHLC frame and asserts a finite Series — it raises AttributeError today.",
+        "python scripts/correction_register.py --id ENHANCED-PREDICTOR-LOG-RETURNS-ARE-NDARRAYS",
+        _p_enhanced_predictor_log_returns,
+        [S_TDD, S_VBC],
     ),
 ]
 
