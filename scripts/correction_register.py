@@ -54,6 +54,7 @@ from __future__ import annotations
 import argparse
 import ast
 import contextlib
+import functools
 import hashlib
 import io
 import json
@@ -4642,6 +4643,7 @@ def _p_prop_firm_http_ceiling() -> tuple[str, str]:
     )
 
 
+@functools.cache  # one process, one answer per (files) — see the note below
 def _run_witness_test(*rels: str) -> tuple[str, str]:
     """Execute the test file that *is* the evidence, and report what it says.
 
@@ -4654,6 +4656,12 @@ def _run_witness_test(*rels: str) -> tuple[str, str]:
     the right place with the wrong argument — reads the same as a fix. For those claims the only
     honest probe runs the test that performs the sequence. The subprocess is the cost of not
     guessing.
+
+    Cached per process, because fifteen findings ask for twelve files and three of them ask for the same
+    one: `--check` is dominated by pytest startup, and an identical request within one run cannot have a
+    different answer unless the tree changed underneath it — which it does not, since `--write` and
+    `--check` each read one snapshot. This is a cost fix, not a strictness fix: the first request still
+    executes the tests, and every caller still sees that run's exit code.
     """
     for rel in rels:
         if not _exists(rel):
@@ -6283,11 +6291,434 @@ def _p_modify_risk_check_reaches_a_production_path() -> tuple[str, str]:
     if not scanned:
         return UNVERIFIED, "no tracked sources matched the order-flow packages — the scan is broken, not the code"
     if callers:
-        return _named(FIXED, f"called from {', '.join(sorted(set(callers)))}")
+        # The call site is necessary and not sufficient: the route has to *refuse* on it, which is a
+        # behaviour, and the only honest probe of a behaviour is the test that performs it. Without
+        # this second half, a `check_modify_order(...)` whose result is discarded would read as fixed.
+        witness = _run_witness_test("tests/integration/test_modify_order_risk_gate.py")
+        if witness[0] != FIXED:
+            return witness
+        return _named(
+            FIXED,
+            f"called from {', '.join(sorted(set(callers)))} and {witness[1]}",
+        )
     return OPEN, (
         f"no call to `check_modify_order` anywhere in {scanned} files under api/, execution/, brokers/, "
         "core/ or invariants/ — the ceiling it enforces is unreachable from every path that trades; "
         "`api/trading.py::modify_order_for_user` checks the kill switch and the broker ack and no risk limit"
+    )
+
+
+def _p_modify_unknown_outcome_latches_exposure() -> tuple[str, str]:
+    """Does every "the broker did not answer" path on the modify route also warn the risk managers?
+
+    The route's own words have always been right: 504 "the outcome is unknown and may or may not have
+    taken effect", 502 "do not assume it took effect". Those sentences discharge the duty to the
+    *caller* and none of the duty to the *platform*. `execution/async_engine.py::modify_order` is
+    cancel-and-replace under a new uuid, so silence can leave either the old ticket or a new one live;
+    if nothing latches, the next submit or modify is measured against an exposure nobody has read.
+
+    Structural on purpose, because the shape is what rots: each `except` clause of
+    `modify_order_for_user` must either reach a `_latch_exposure_unknown` call or raise only a 409,
+    which is the venue *answering* "no" — a refusal the following order has no reason to inherit. The
+    behaviour itself (which faults latch, which deliberately do not, and that the gate then reads what
+    was set) belongs to the witness test, not to this scan.
+    """
+    import ast
+
+    rel = "api/trading.py"
+    if not _exists(rel):
+        return UNVERIFIED, f"{rel} is gone — there is no modify path to read"
+    try:
+        tree = ast.parse((ROOT / rel).read_text(encoding="utf-8"))
+    except (OSError, SyntaxError) as exc:
+        return UNVERIFIED, f"{rel} could not be parsed ({exc}) — the scan is broken, not the code"
+
+    def _defs(name: str, *, async_ok: bool) -> list[object]:
+        kinds: tuple[type, ...] = (ast.FunctionDef, ast.AsyncFunctionDef) if async_ok else (ast.FunctionDef,)
+        return [n for n in ast.walk(tree) if isinstance(n, kinds) and n.name == name]
+
+    route_names = (
+        "modify_order_for_user",
+        "modify_position",
+        "partial_close_position",
+        "cancel_order_for_user",
+    )
+    routes = [node for name in route_names for node in _defs(name, async_ok=True)]
+    missing = sorted(set(route_names) - {r.name for r in routes})
+    if missing:
+        return UNVERIFIED, (
+            "api/trading.py has no " + ", ".join(missing) + " — this probe's target moved, and the "
+            "claim it was checking went with it"
+        )
+    helpers = _defs("_latch_exposure_unknown", async_ok=False)
+    if not helpers:
+        return OPEN, (
+            "no `_latch_exposure_unknown` in api/trading.py: a modify whose outcome the broker never "
+            "confirmed is reported to the caller and left unlabelled in the risk state"
+        )
+    helper = helpers[0]
+    # `mark_position_state_unknown` is reached through the house idiom — `getattr(manager, name, None)`
+    # then a callable check — so the name appears as a string constant, not an attribute access. Both
+    # forms count; a name merely mentioned in a comment does not, because it would not be an argument
+    # of a `getattr` call.
+    def _reaches_latch(node: ast.AST) -> bool:
+        for sub in ast.walk(node):
+            if isinstance(sub, ast.Attribute) and sub.attr == "mark_position_state_unknown":
+                return True
+            if (
+                isinstance(sub, ast.Call)
+                and getattr(sub.func, "id", "") == "getattr"
+                and len(sub.args) >= 2
+                and isinstance(sub.args[1], ast.Constant)
+                and sub.args[1].value == "mark_position_state_unknown"
+            ):
+                return True
+        return False
+
+    if not _reaches_latch(helper):
+        return OPEN, "`_latch_exposure_unknown` exists but never calls `mark_position_state_unknown` — decoration"
+
+    # The rule, per route: a handler that can end in "we do not know" must also tell the risk state,
+    # and a route that reports an unknown outcome at all must have a latch in it somewhere — that
+    # second half is what catches `cancel_order_for_user`, whose unreadable-ack branch sits in the
+    # body rather than in a handler. A raise of a 4xx constant is exempt: it is the venue answering
+    # "no", after which the exposure is where it was.
+    latch_names = {"_latch_exposure_unknown", "_latch_on_venue_fault", "_latch_on_unreadable_ack"}
+
+    def _unknown_outcome(node: ast.AST) -> bool:
+        for raise_node in (n for n in ast.walk(node) if isinstance(n, ast.Raise)):
+            if raise_node.exc is None:
+                return True  # a bare re-raise reports whatever the venue threw
+            call = raise_node.exc
+            if isinstance(call, ast.Call):
+                called = getattr(call.func, "attr", "") or getattr(call.func, "id", "")
+                if called == "_timeout_unknown":
+                    return True
+                if called == "HTTPException":
+                    kw = next((k.value for k in call.keywords if k.arg == "status_code"), None)
+                    code = kw.value if isinstance(kw, ast.Constant) else None
+                    if code is None and call.args and isinstance(call.args[0], ast.Constant):
+                        code = call.args[0].value
+                    if not isinstance(code, int):
+                        return True  # a 5xx assembled some other way is not a refusal either
+                    if code >= 500:
+                        return True
+        return False
+
+    offenders: list[str] = []
+    for fn in routes:
+        for handler in (n for n in ast.walk(fn) if isinstance(n, ast.ExceptHandler)):
+            if any(isinstance(c, ast.Call) and getattr(c.func, "id", "") in latch_names for c in ast.walk(handler)):
+                continue
+            if _unknown_outcome(handler):
+                offenders.append(f"{fn.name} line {handler.lineno}")
+        if _unknown_outcome(fn) and not any(
+            isinstance(c, ast.Call) and getattr(c.func, "id", "") in latch_names for c in ast.walk(fn)
+        ):
+            offenders.append(f"{fn.name} body")
+    if offenders:
+        return OPEN, (
+            "money-path routes that answer with an outcome the caller cannot trust, leaving the "
+            "exposure unlatched: " + ", ".join(sorted(set(offenders)))
+        )
+
+    witness = _run_witness_test("tests/integration/test_modify_order_fault_injection.py")
+    if witness[0] != FIXED:
+        return witness
+    return _named(
+        FIXED,
+        "every unknown-outcome handler in `modify_order_for_user` latches, `_latch_exposure_unknown` "
+        f"reaches `mark_position_state_unknown`, and {witness[1]}",
+    )
+
+
+def _p_position_route_shares_the_modify_gate() -> tuple[str, str]:
+    """Does `PATCH /positions/{id}` consult the ceiling that `PATCH /orders/{id}` applies?
+
+    Both routes move a stop on somebody's real exposure, and for now only one of them asked whether
+    the move was allowed. That is the shape this repository keeps meeting: a guard added to the route
+    someone was looking at, with the route beside it left untouched — the ceiling could be loosened
+    through the door next to the one it was installed in.
+
+    The scan is by syntax tree: a comment or docstring promising the check cannot close it, and the
+    `trailing_distance` test matters because the venue's field is `trailing_stop` while the gate reads
+    `trailing_distance` — mapping the key is the difference between gating a trailing distance and
+    silently not gating it.
+    """
+    import ast
+
+    rel = "api/trading.py"
+    if not _exists(rel):
+        return UNVERIFIED, f"{rel} is gone — there is no position route to read"
+    try:
+        tree = ast.parse((ROOT / rel).read_text(encoding="utf-8"))
+    except (OSError, SyntaxError) as exc:
+        return UNVERIFIED, f"{rel} could not be parsed ({exc}) — the scan is broken, not the code"
+
+    routes = [
+        n
+        for n in ast.walk(tree)
+        if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef)) and n.name == "modify_position"
+    ]
+    if not routes:
+        return UNVERIFIED, "api/trading.py has no modify_position — this probe's target moved"
+    route = routes[0]
+    src = ast.get_source_segment((ROOT / rel).read_text(encoding="utf-8"), route) or ""
+
+    calls_gate = any(
+        isinstance(c, ast.Call) and getattr(c.func, "id", "") == "_run_modify_risk_check" for c in ast.walk(route)
+    )
+    if not calls_gate:
+        return OPEN, (
+            f"`modify_position` (line {route.lineno}) never calls `_run_modify_risk_check`: a stop "
+            "widened on an open position is checked against the kill switch and nothing else, while the "
+            "identical move on a pending order is refused at the same ceiling"
+        )
+    if "trailing_distance" not in src:
+        return OPEN, (
+            "`modify_position` calls the gate but never maps `trailing_stop` to the gate's "
+            "`trailing_distance` key, so a trailing distance is forwarded for measurement as a value "
+            "the gate never reads"
+        )
+
+    witness = _run_witness_test("tests/integration/test_modify_order_risk_gate.py")
+    if witness[0] != FIXED:
+        return witness
+    return _named(
+        FIXED,
+        "`modify_position` reaches `_run_modify_risk_check` with both risk-bearing fields mapped, and "
+        f"{witness[1]}",
+    )
+
+
+def _p_check_budget_tracks_the_measured_runtime() -> tuple[str, str]:
+    """Is the register gate's own timeout still larger than the check it runs?
+
+    This probe exists because of an incident, not an idea. `tests/unit/test_correction_register_gate.py`
+    ran `--check` with `timeout=120` while `pytest.ini` gave every test 120 s, and `--check` has grown
+    past that: fifteen findings now run twelve pytest witnesses. Two tests went red on a tree where
+    `--check` exited 0 three times in a row, and the log said `subprocess.TimeoutExpired` — a slow gate
+    reporting itself as a wrong register, which is the worst possible confusion in a repo whose whole
+    thesis is that a status code must mean what it says.
+
+    So the pairing is what is verified: the file must carry a measured number, and the budget must be at
+    least 3x it. What CANNOT be verified from inside is the measurement itself — a probe that times
+    `--check` would be timing the run it is part of, recursively — which is why the constant is a literal
+    in the test file with its measurement date, sandbox and finding count written beside it, and why this
+    finding stays interesting: if `--check` doubles again, the gate goes red on a timeout and the number
+    has to be re-measured, not re-guessed.
+    """
+    import ast
+
+    rel = "tests/unit/test_correction_register_gate.py"
+    if not _exists(rel):
+        return UNVERIFIED, f"{rel} is gone — nothing is enforcing the pairing"
+    try:
+        tree = ast.parse((ROOT / rel).read_text(encoding="utf-8"))
+    except (OSError, SyntaxError) as exc:
+        return UNVERIFIED, f"{rel} could not be parsed ({exc}) — the scan is broken, not the code"
+
+    def _const_int(node: ast.AST, known: dict[str, int]) -> int | None:
+        """Recover an int from a literal, a name already resolved, or arithmetic on those.
+
+        The gate file writes its budget as `4 * CHECK_SECONDS_MEASURED`, so a plain `literal_eval` read
+        would call the pairing missing and the probe would report a defect that is not there. Two passes
+        below resolve the measurement first, then anything derived from it.
+        """
+        if isinstance(node, ast.Constant) and isinstance(node.value, int) and not isinstance(node.value, bool):
+            return node.value
+        if isinstance(node, ast.Name):
+            return known.get(node.id)
+        if isinstance(node, ast.BinOp):
+            left, right = _const_int(node.left, known), _const_int(node.right, known)
+            if left is None or right is None:
+                return None
+            if isinstance(node.op, ast.Mult):
+                return left * right
+            if isinstance(node.op, ast.Add):
+                return left + right
+            if isinstance(node.op, ast.Sub):
+                return left - right
+            if isinstance(node.op, ast.FloorDiv) and right:
+                return left // right
+        return None
+
+    wanted = {"CHECK_SECONDS_MEASURED", "CHECK_SUBPROCESS_TIMEOUT"}
+    numeric: dict[str, int] = {}
+    for _pass in range(2):
+        for node in ast.walk(tree):
+            if not isinstance(node, ast.Assign) or len(node.targets) != 1:
+                continue
+            target = node.targets[0]
+            if isinstance(target, ast.Name) and target.id in wanted and target.id not in numeric:
+                value = _const_int(node.value, numeric)
+                if value is not None:
+                    numeric[target.id] = value
+    measured = numeric.get("CHECK_SECONDS_MEASURED")
+    budget = numeric.get("CHECK_SUBPROCESS_TIMEOUT")
+    assigned = {
+        node.targets[0].id
+        for node in ast.walk(tree)
+        if isinstance(node, ast.Assign)
+        and len(node.targets) == 1
+        and isinstance(node.targets[0], ast.Name)
+        and node.targets[0].id in wanted
+    }
+    if assigned - set(numeric):
+        return UNVERIFIED, (
+            f"{rel} defines {', '.join(sorted(assigned - set(numeric)))} but this probe cannot read it "
+            "statically — the pairing may be fine and the scanner too narrow, so neither verdict is honest"
+        )
+    if measured is None or budget is None:
+        return OPEN, (
+            f"{rel} carries no static `CHECK_SECONDS_MEASURED`/`CHECK_SUBPROCESS_TIMEOUT` pair — the "
+            "budget is back to a bare literal and `--check` outran it once already on exactly that shape"
+        )
+    if measured <= 0 or budget < 3 * measured:
+        return OPEN, (
+            f"the gate's subprocess budget ({budget} s) is less than 3x the measured `--check` runtime "
+            f"({measured} s): a loaded machine turns this into a TimeoutExpired that reads as a register fault"
+        )
+    return _named(
+        FIXED,
+        f"{rel} budgets {budget} s against a measured {measured} s for `--check`, and states the "
+        "measurement's date, sandbox and finding count beside the number so the next person re-measures "
+        "rather than guesses",
+    )
+
+
+def _p_custody_tests_are_self_sufficient() -> tuple[str, str]:
+    """The custody file must pass *alone*, which is the whole claim.
+
+    Not `_run_witness_test` inlined into the findings list: that helper is a function, and calling it
+    while building the list hands `Finding.probe` a tuple, so `measure()` reports
+    `probe raised TypeError` — an UNVERIFIED that looks like a broken probe and is really a missing
+    lambda. Named here so the register's own rule (a probe is a thunk, evaluated when the register is
+    measured) has one fewer way to be quietly defeated.
+    """
+    return _run_witness_test("tests/unit/test_advanced_orders_report_custody.py")
+
+
+def _p_paper_ledger_round_trips_into_the_gate() -> tuple[str, str]:
+    return _run_witness_test("tests/unit/test_paper_evidence_ledger.py")
+
+
+def _p_modify_gate_reads_the_latch_that_was_latched() -> tuple[str, str]:
+    """The reconciler latches the platform manager; an isolated account trades on a personal one.
+
+    Found in the first minute of wiring the gate and fixed in the same change: consulting only the
+    swapped-in `_personal_risk_manager` asks an object the reconciler has never spoken to, whose
+    "position state unknown" flag is permanently clean. That is a guard which cannot fire — a
+    fail-open in the shape of a safety check — and it is the failure mode this repository keeps
+    meeting: right rule, wrong instance. The probe reads the source for both targets and then runs
+    the witness whose two cases are the two directions of "consult both".
+    """
+    src = _code("api/trading.py")
+    body = src.split("async def _run_modify_risk_check", 1)[-1].split("\nasync def ", 1)[0]
+    if "probe_targets" not in body or "platform_manager" not in body:
+        return OPEN, "the modify gate consults one manager's latch again; the platform's is unread"
+    if "position_state_unknown" not in body:
+        return OPEN, "the modify gate no longer reads the reconciler's latch at all"
+    return _run_witness_test("tests/integration/test_modify_order_risk_gate.py")
+
+
+def _p_frozen_fixture_clocks_are_not_authorising_anything() -> tuple[str, str]:
+    """A grant stamped from a hard-coded date is a time bomb, and this suite has one per file.
+
+    `tests/unit/test_device_capability_states.py` built its enrolments from `NOW = 2026-10-13`, and
+    `devices.registry.scope_verdict` compares a grant's expiry against the real clock. So the moment
+    2026-11-12 passed, two discovery tests went red on an untouched file — a defect that will recur in
+    any test that mints an expiry, which is why the probe runs the file (22 tests, including the new
+    guard that fails if the instant is re-frozen) rather than grepping for a date literal.
+    """
+    return _run_witness_test("tests/unit/test_device_capability_states.py")
+
+
+def _p_refusal_contracts_are_asserted_end_to_end() -> tuple[str, str]:
+    """When a route starts refusing, the e2e test that asserted the old answer must be rewritten, not deleted.
+
+    `bec0ee7` made `/api/billing/payment-methods` refuse instead of returning `{"methods": []}`, which
+    is the correct behaviour and left a red e2e test nobody saw for a month, because no runner executes
+    the suite. The failure mode generalises: a refusal change that passes unit tests but breaks an e2e
+    assertion is a *contract* change, and the honest reconciliation is to assert the new contract in
+    both directions — refusal when unmeasured, and the real list when measured. If someone "fixes" this
+    by deleting the positive case, the endpoint could pass by always refusing.
+    """
+    return _run_witness_test("tests/e2e/test_auth_billing_trading.py")
+
+
+def _p_modify_pip_value_defaults_agree() -> tuple[str, str]:
+    """`RiskManager.check_modify_order` defaults `pip_value` to 10.0; the tracker it delegates to defaults to 1.0.
+
+    Two bodies, two units, one parameter name. `RiskManager` always passes the ceiling explicitly now
+    and the route always passes the pip value, so nothing in the app is exposed today — but a
+    standalone caller (a script, a future route, a test written in good faith) gets ten times the
+    measured risk depending on whether a `DrawdownTracker` was constructed, which is the same class of
+    bug as the two environment names for one ceiling. Unifying the default changes what an existing
+    caller sees, so it is recorded rather than waved through.
+    """
+    import ast
+
+    mgr = ast.parse(_code("risk/manager.py"))
+    tracker = ast.parse(_code("risk/drawdown_tracker.py"))
+
+    def default_of(tree, fname):
+        for node in ast.walk(tree):
+            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and node.name == fname:
+                # Not strict=True on purpose: a signature carries fewer defaults than arguments, so
+                # the two sequences differ in length by design and pairing the tails is the question.
+                for arg, default in zip(reversed(node.args.args), reversed(node.args.defaults), strict=False):
+                    if arg.arg == "pip_value" and isinstance(default, ast.Constant):
+                        return float(default.value)
+        return None
+
+    a = default_of(mgr, "check_modify_order")
+    b = default_of(tracker, "check_modify")
+    if a is None or b is None:
+        return UNVERIFIED, f"could not read both defaults (manager={a!r}, tracker={b!r})"
+    if a == b:
+        return _named(FIXED, f"both default to pip_value={a}")
+    return OPEN, (
+        f"manager defaults pip_value={a} while the tracker it delegates to defaults to {b}: a caller "
+        "that omits the argument is measured 10x differently depending on whether a DrawdownTracker "
+        "exists. `api/trading.py` passes 1.0 explicitly, so the app is unaffected today"
+    )
+
+
+def _p_research_history_seam_is_measured_not_merged() -> tuple[str, str]:
+    """Fresh public bars exist, and the trainers' file was deliberately left alone.
+
+    The backfill this finding has been waiting on is reachable — a GitHub-hosted collector appends
+    Oanda daily candles to 2026-11-17, and `scripts/import_price_history.py` would have accepted the
+    13 bars after the cached end. What stopped it is a measurement, not a policy: the two feeds'
+    closes for the same labelled day disagree by 0.16% on average (0.62% worst) once the one-day
+    stamping offset is corrected for, which is the same order of magnitude as the net expectancy under
+    investigation — so splicing would put a step into every return across the seam. The probe requires
+    the fresh series, its provenance, the measured numbers inside that provenance, and the trainers'
+    file to still end where it ended. When somebody re-derives the whole 40-year history from one
+    source, this flips.
+    """
+    research = ROOT / "data" / "research" / "XAUUSD_D1_oanda_84701973ca.csv"
+    provenance = Path(str(research) + ".provenance.json")
+    if not research.is_file() or not provenance.is_file():
+        return OPEN, (
+            "no research-grade fresh history on disk; the cached file still ends where DATA-STALE-HISTORY "
+            "found it and no independent source has been fetched"
+        )
+    record = json.loads(provenance.read_text(encoding="utf-8"))
+    seam = record.get("seam_analysis", {})
+    need = {"mean_abs_relative_diff_pct", "decision", "would_be_merged_bars", "last_cached_bar"}
+    missing = sorted(need - set(seam))
+    if missing:
+        return OPEN, f"the research dataset's provenance does not record its seam measurement ({missing} absent)"
+    if seam.get("decision", "").upper().startswith("NOT MERGED") is False:
+        return OPEN, "the seam analysis no longer says the merge was refused; re-check what was written"
+    rows = research.read_text(encoding="utf-8").strip().splitlines()
+    return _named(
+        PARTIAL,
+        f"{len(rows) - 1} bars through {rows[-1].split(',')[0]} sit in data/research/ with sha256 and "
+        f"commit binding; mean |Δ| vs the cached file is {seam['mean_abs_relative_diff_pct']}% so the "
+        "merge was refused — the trainers' file still ends " + str(seam.get("last_cached_bar")),
     )
 
 
@@ -10360,6 +10791,258 @@ FINDINGS: list[Finding] = [
         "python scripts/correction_register.py --id RISK-MODIFY-ORDER-CHECK-HAS-NO-PRODUCTION-CALLER",
         _p_modify_risk_check_reaches_a_production_path,
         [S_DEAD, S_INV],
+    ),
+    Finding(
+        "MODIFY-GATE-CONSULTED-A-LATCH-THE-RECONCILER-NEVER-TOUCHES",
+        "the first version of the modify risk gate read position-state certainty from the account's `_personal_risk_manager`, an instance `core/position_reconciler.py` never latches, so the refusal that was supposed to fire during a broker reconnect could not fire at all",
+        "P1",
+        "Risk",
+        "This session, 2026-11-19 - found while writing the gate's own tests: `_risk_authority_for` swaps in a lazily built per-broker manager for isolated accounts, and the swap is invisible to a probe that only asks whether the latch is read",
+        "Right rule, wrong instance — the third time this repository has shipped a guard bound to an "
+        "object nobody writes. The gate now consults both the account's manager and the platform's "
+        "(`app_state.risk_manager`), and either one answering \"unknown\" stops the modify, because the "
+        "two are written by different code for different reasons: the reconciler latches what it was "
+        "constructed with, and the personal manager is created on first order by the API. Reading only "
+        "the one the ceiling comes from would have made the guard unfireable in production and green in "
+        "every test. Both directions are asserted: platform-latched refuses with the personal manager "
+        "clean, and personal-latched refuses with the platform clean.\n\n"
+        "The gate itself replaced `RISK-MODIFY-ORDER-CHECK-HAS-NO-PRODUCTION-CALLER`'s proposed fix "
+        "(wire `register_position()` into the fill path). That would have made the situation worse in a "
+        "way worth recording: an in-memory append-fed registry is per-process, evaporates on restart and "
+        "diverges between workers, so a check built on it refuses real exposures and permits invented "
+        "ones. The route measures the post-modify shape against the broker's own `get_positions()` — the "
+        "same authority the reconciler installs — plus `can_open_position` for a resize and "
+        "`check_modify_order` for a moved stop, and refuses with 503/409 where the exposure cannot be "
+        "identified or priced.",
+        "Write the two latch directions and the four refusals first, through the route function with a "
+        "real RiskManager and real `brokers.base.Position` rows, and assert the venue was never spoken to "
+        "on every refusal — a guard that runs after the broker call is a rollback request, not a guard.",
+        "python scripts/correction_register.py --id MODIFY-GATE-CONSULTED-A-LATCH-THE-RECONCILER-NEVER-TOUCHES",
+        _p_modify_gate_reads_the_latch_that_was_latched,
+        [S_DEBUG, S_INV],
+    ),
+    Finding(
+        "VENUE-UNKNOWN-OUTCOME-REPORTED-TO-CALLER-BUT-NOT-LATCHED",
+        "all four routes that hand a ticket to the venue (`modify_order_for_user`, `modify_position`, `partial_close_position`, `cancel_order_for_user`) answered 504/502 \"the outcome is unknown, do not assume it took effect\" when the venue timed out, faulted, or handed back something unreadable — and told the platform nothing, so the *next* order on that account was sized against an exposure nobody had measured",
+        "P1",
+        "Risk",
+        "This session, 2026-11-19 - found while writing the Phase-3 fault-injection tests against the gate, not before: reading the real handler bodies showed the caller-facing half already existed, which is exactly how a missing platform-facing half stays invisible",
+        "A broker silence is not a refusal. `execution/async_engine.py::modify_order` is cancel-and-"
+        "replace under a fresh uuid, so a timeout can leave the old ticket live or a new one live, and a "
+        "502 can follow a change the venue applied before faulting on the way back. The repository already "
+        "has the right primitive for \"I cannot confirm the position state\": "
+        "`mark_position_state_unknown`, latched by `core/position_reconciler.py` when it cannot read the "
+        "broker's positions and by `execution/trade_executor.py` when post-fill bookkeeping fails, and "
+        "read back by both risk gates before they permit anything. The modify path reported the unknown "
+        "and skipped the latch — a 504 that leaves the books looking reconciled.\n\n"
+        "Both managers are marked, because `_run_modify_risk_check` consults the platform's manager and "
+        "the account's own disjunctively; marking one of two would leave half the deployments reading a "
+        "clean latch. The four routes share two helpers (`_latch_on_venue_fault`, "
+        "`_latch_on_unreadable_ack`) rather than each restating the rule, because a rule written four "
+        "times is four chances to drift. And it does *not* latch on an answered no: an explicit `rejected` ack (409) and a "
+        "venue 4xx say nothing moved, and treating them as unknown exposure would turn one venue's "
+        "validation error into a platform-wide refusal — over-refusal is still a bug, and the test file "
+        "asserts both directions so the distinction cannot rot in either way. A risk manager that exposes "
+        "no latch is logged at ERROR naming the order rather than skipped: the response the caller gets "
+        "must not change, but an unprotected deployment should be audible.",
+        "Inject the faults and ask the platform, not the response: a venue that hangs past the ceiling, a "
+        "raised TimeoutError, a ConnectionResetError, and an ack that is neither confirmed nor refused "
+        "must each leave the latch set on both managers, and the *following* modify must be refused 503 "
+        "before the venue is spoken to again, quoting the reason the fault wrote. An explicit refusal and "
+        "a venue 4xx must leave the latch clean and the next in-limits modify reaching the venue. The "
+        "three sibling routes are pinned by the same probe rule (every unknown-outcome handler reaches a "
+        "latch) and by their own refusal/ack tests, which is the cheaper half of the claim: the shared "
+        "helper is what makes one test file cover four call sites.",
+        "python scripts/correction_register.py --id VENUE-UNKNOWN-OUTCOME-REPORTED-TO-CALLER-BUT-NOT-LATCHED",
+        _p_modify_unknown_outcome_latches_exposure,
+        [S_TDD, S_INV],
+    ),
+    Finding(
+        "POSITION-ROUTE-COULD-WIDEN-A-STOP-PAST-THE-ORDER-ROUTES-CEILING",
+        "`PATCH /api/trading/positions/{id}` moved `stop_loss`/`take_profit`/`trailing_stop` on an open position after checking only the kill switch, so the per-position ceiling wired into `PATCH /orders/{id}` could be bypassed one route away from where it was installed",
+        "P1",
+        "Risk",
+        "This session, 2026-11-19 - found by asking the question the register should have asked earlier: an AST scan of which routes call anything risk-shaped printed `_check_kill_switch` for the position route and `_check_kill_switch` + `_run_modify_risk_check` for the order route, and the difference was the whole finding",
+        "A stop moved on an open position changes realised risk immediately, which is the same "
+        "decision — and the same ceiling — as moving one on a pending order. Wiring the existing "
+        "`_run_modify_risk_check` rather than writing a second check is the point: the account "
+        "authority, the disjunctive latch probe, the exposure lookup and the `pip_value` convention now "
+        "have one implementation, so the two routes cannot drift into disagreeing about what 3 % of an "
+        "account means. Two refusals to be exact about scope: `take_profit` is not forwarded and the "
+        "partial-close route is not gated at all, because capping profit earlier or reducing a position "
+        "cannot raise exposure, and a guard that refuses a risk *reduction* is over-refusal wearing a "
+        "safety badge. `trailing_stop` is mapped to the gate's `trailing_distance` key rather than "
+        "renamed, because a key the gate does not read is a check that silently does nothing.",
+        "Drive the route function itself with the same fixture numbers as the order cases — 150 points "
+        "on 2 units against 10_000 is 3 % against a 2 % ceiling — and assert the venue's "
+        "`modify_position` was never called on the refusal, that a 1 % move still goes through with the "
+        "venue's answer as the response, and that a venue with no `modify_position` still answers 501 "
+        "*before* the risk question is asked.",
+        "python scripts/correction_register.py --id POSITION-ROUTE-COULD-WIDEN-A-STOP-PAST-THE-ORDER-ROUTES-CEILING",
+        _p_position_route_shares_the_modify_gate,
+        [S_TDD, S_VBC],
+    ),
+    Finding(
+        "REGISTER-CHECK-BUDGET-MUST-TRACK-ITS-MEASURED-RUNTIME",
+        "`tests/unit/test_correction_register_gate.py` ran `--check` with `timeout=120` and `pytest.ini` gave each test 120 s, while `--check` measures 157 s — so the gate of record reported two red tests on a tree whose register regenerated clean three times in a row, the failure being `subprocess.TimeoutExpired` rather than any disagreement",
+        "P2",
+        "CI",
+        "This session, 2026-11-19 - chased from five `FF` lines I had first blamed on CPU contention and on a stale document; both were wrong for two of them, and the third reading was the right one",
+        "Two things were wrong and only one is fixed. The immediate one: the budget was smaller than "
+        "the work, so a slow gate lied about the register. The file now derives both its subprocess "
+        "timeout and each test's own marker from one measured constant written with its date, sandbox and "
+        "finding count. The unfixed one: `--check` costs what its probes cost, and fifteen of them shell "
+        "out to pytest. Memoizing duplicate witnesses in `scripts/correction_register.py` cut the run "
+        "from 173 s to 157 s — the witnesses are 12 distinct files' worth of interpreter start-up, not "
+        "test bodies — and nothing bounds the next probe that does the same. A gate whose cost grows with "
+        "every finding eventually spends more time being timed than being read, and the honest shape of "
+        "that fix is a fast structural pass plus a separate, explicitly-scheduled behavioural pass, not "
+        "a bigger number. Recorded rather than quietly absorbed.",
+        "Parse the gate file for the `CHECK_SECONDS_MEASURED` / `CHECK_SUBPROCESS_TIMEOUT` pair and "
+        "refuse if the budget is under 3x the measurement or the measurement is gone: the regression to "
+        "guard against is a bare literal returning while nobody re-measures.",
+        "python scripts/correction_register.py --id REGISTER-CHECK-BUDGET-MUST-TRACK-ITS-MEASURED-RUNTIME",
+        _p_check_budget_tracks_the_measured_runtime,
+        [S_DEBUG, S_INV],
+    ),
+    Finding(
+        "TEST-GRANT-EXPIRIES-STAMPED-FROM-A-FROZEN-CALENDAR-DATE",
+        "`tests/unit/test_device_capability_states.py` minted authorisation grants from `NOW = 2026-10-13` while `scope_verdict` compares expiry against the real clock, so two discovery tests have been red since 2026-11-12 on a file nobody edited",
+        "P2",
+        "Testing",
+        "This session, 2026-11-19 - surfaced by running the real-datastore tier for the first time; reproduced identically at the audit baseline `7d45264`, so it predates every recent change",
+        "The product was right and the fixture was wrong, which is the outcome to check for before "
+        "\"fix the test\": an authority still honoured after its expiry is the bug, and a grant built 37 "
+        "days ago legitimately lapsed. `_enrol` now stamps `granted_at`/`expires_at` from the clock the "
+        "decision actually consults, while the module's frozen `NOW` stays for connector-retirement "
+        "windows that take an injected `now=` — the two clocks are not interchangeable and the function "
+        "says so. A companion guard asserts the fixture's grant is still live *for the judging clock*, "
+        "because without it a contributor who tidies the line back to `enrolled_at=NOW` sees 21 passes "
+        "today and two unexplained failures next month. Falsified by re-freezing it: 3 failed, 19 "
+        "passed; restored: 22 passed.",
+        "A test that mints an expiry must be checked against the clock that will judge it. Write the "
+        "guard first (`test_a_fixture_grant_is_live_for_the_clock_that_judges_it`), then move the "
+        "enrolment instant, and confirm the guard is what fails when the change is reverted.",
+        "python scripts/correction_register.py --id TEST-GRANT-EXPIRIES-STAMPED-FROM-A-FROZEN-CALENDAR-DATE",
+        _p_frozen_fixture_clocks_are_not_authorising_anything,
+        [S_TDD, S_DEBUG],
+    ),
+    Finding(
+        "E2E-TESTS-ASSERT-CONTRACTS-THAT-REFUSAL-CHANGES-REPLACED",
+        "`bec0ee7` changed 28 routes to refuse instead of reporting an unverified answer, and `tests/e2e/test_auth_billing_trading.py` still asserted the pre-change 200 — a red test that stayed unseen for a month because no runner executes the suite",
+        "P2",
+        "Testing",
+        "This session, 2026-11-19 - the run that started this one: the e2e file failed with 503 where it expected 200, and a worktree at `7d45264` showed it passing, so the change was ours and the breakage was ours",
+        "Two ways to make that green, and only one is honest. Relaxing the assertion to accept 503 "
+        "would certify a contract nobody wrote down and would let the endpoint rot into always-refusing; "
+        "deleting the test would delete the only end-to-end view of the route. The file now asserts the "
+        "refusal *as the contract* — 503 with `availability: unavailable`, `measurement_status: "
+        "unmeasured`, the control name, and explicitly no `methods` key leaked — and adds the positive "
+        "case through the same real HTTP stack by stubbing `monetization.stripe_live.get_stripe_client`, "
+        "asserting the methods arrive when Stripe answers and that `{\"methods\": []}` remains reachable "
+        "when the answer really is empty. The route's docstring, which still promised \"returns an empty "
+        "list when Stripe is not configured\" — the exact sentence the change invalidated — was "
+        "corrected too, because that is the sentence that would tempt someone to undo the refusal.",
+        "For every route a refusal change touches, list the tests that assert its old status and make "
+        "each one name the new contract in both directions before the change is considered complete.",
+        "python scripts/correction_register.py --id E2E-TESTS-ASSERT-CONTRACTS-THAT-REFUSAL-CHANGES-REPLACED",
+        _p_refusal_contracts_are_asserted_end_to_end,
+        [S_VBC, S_TDD],
+    ),
+    Finding(
+        "CHECK-MODIFY-ORDER-PIP-VALUE-DEFAULTS-DIFFER-BETWEEN-BODIES",
+        "`RiskManager.check_modify_order` defaults `pip_value` to 10.0 and delegates to `DrawdownTracker.check_modify`, which defaults it to 1.0 — so a caller that omits the argument is measured ten times differently depending on whether a tracker was constructed",
+        "P2",
+        "Risk",
+        "This session, 2026-11-19 - found writing the route's call and having to choose a number: the manager's default is a forex pip value, the tracker's is the normalised `price distance × units`",
+        "Not fixed, because unifying a default changes what a standalone caller sees, which is the same "
+        "deployment-visible decision as the two environment names for one ceiling recorded against "
+        "`RISK-MODIFY-CHECK-MEASURED-AGAINST-AN-ENV-CEILING-THE-MANAGER-NEVER-SET`. Nothing in the app "
+        "is exposed today: `api/trading.py` passes `pip_value=1.0` explicitly, and "
+        "`test_the_pip_convention_is_stated_rather_than_inherited_from_whichever_body_answers` pins the "
+        "resulting percentage in the refusal so dropping the argument is a changed number rather than a "
+        "silent one. The residual risk is a future caller — a script or a second route — that trusts "
+        "whichever default is nearest, and gets an answer that depends on an unrelated object.",
+        "Decide one convention. Either make both defaults the normalised 1.0 and audit every caller for "
+        "a real pip value, or delete the defaults entirely so the question must be answered at every "
+        "call site. The second is the honest one for a money path and is the one to take to the owner.",
+        "python scripts/correction_register.py --id CHECK-MODIFY-ORDER-PIP-VALUE-DEFAULTS-DIFFER-BETWEEN-BODIES",
+        _p_modify_pip_value_defaults_agree,
+        [S_INV, S_VBC],
+    ),
+    Finding(
+        "TESTS-DEPENDING-ON-AMBIENT-APP-STATE-PASS-ONLY-IN-ORDER",
+        "`tests/unit/test_advanced_orders_report_custody.py` asserted a 409 custody refusal and got 503 when run alone, because the route's `enforce_pre_trade_gates()` reads `app_state.risk_manager` and no test in that file installed one — it had been passing on another file's leftover global state",
+        "P2",
+        "Testing",
+        "This session, 2026-11-19 - the first failure the full unit tier produced once `-x` stopped it early; identical at `e22b3c0`, so it predates this session's changes",
+        "The ordering the test happened to exercise is the ordering the product wants — a route must "
+        "refuse to place an order it cannot measure risk on, and it must say that *before* answering "
+        "anything about custody — so the fix is not to reorder the route. `_install` now declares the "
+        "precondition (a `RiskManager` on `app_state`), saves it, and restores it, so the file neither "
+        "leans on a neighbour nor leaves the stand-in behind for one. The property that was being assumed "
+        "silently is now a test: with the risk manager deleted, the response is 503 naming the missing "
+        "manager and contains no custody answer. That case used to be the accidental one; it is now "
+        "asserted, and the accidental dependency is gone in both directions.",
+        "Run any file that touches `app_state` alone before trusting its green, and assert the "
+        "gate-before-handler ordering explicitly rather than inheriting it from whatever ran first.",
+        "python scripts/correction_register.py --id TESTS-DEPENDING-ON-AMBIENT-APP-STATE-PASS-ONLY-IN-ORDER",
+        _p_custody_tests_are_self_sufficient,
+        [S_DEBUG, S_TDD],
+    ),
+    Finding(
+        "PAPER-RUN-HAD-NO-EVIDENCE-WRITER-AND-NO-SEAM-RECORD",
+        "the promotion gate's evidence reader existed (`ml/verify_model.validate_trade_evidence`, 600 trades, per-trade cost reconciliation, fixed annualisation) with nothing in the repository to produce that document, so a 30-day paper run would have recorded nothing provable and `gate_d_model_accuracy` could only ever be red",
+        "P1",
+        "Data",
+        "This session, 2026-11-19 - owner's instruction to build the qualification instrumentation without starting the clock",
+        "`scripts/paper_evidence_ledger.py` appends one JSONL row per trade, bound to a `git_sha` and a "
+        "`model_sha256`, and refuses to invent what it was not told: a row whose venue never answered is "
+        "recorded with `reconciled: false` and *excluded* from the evidence with the exclusion counted; "
+        "`net != raw - cost` fails at append time rather than at promotion time six weeks later; rows "
+        "from another artifact or another commit are refused because that is how a study flatters itself "
+        "without anybody meaning it to; and under the gate's 600 trades the builder cannot be asked to "
+        "write `trade_evidence.json` at all — with `--allow-insufficient` it writes "
+        "`trade_evidence.insufficient.json`, a name the gate cannot read, and says so on stderr. A "
+        "zero-dispersion ledger is refused rather than reported as a perfect Sharpe. The daily rollup "
+        "carries expectancy with a deterministic bootstrap CI, profit factor, Sortino, drawdown-to-date "
+        "and the day's hole count, so `qualification()` can compute the directive's 30-day/200-trade "
+        "wording instead of asserting it. No file is written into `ml/saved_models` and the gate stays "
+        "red: 20 tests cover this, including the round-trip through the repository's own reader, which is "
+        "the only part that proves the writer is wired to the thing that consumes it.",
+        "Write the reader-accepts test first — a ledger whose output only its own module trusts is a "
+        "second opinion, not evidence — and the refusal tests before any aggregation code.",
+        "python scripts/correction_register.py --id PAPER-RUN-HAD-NO-EVIDENCE-WRITER-AND-NO-SEAM-RECORD",
+        _p_paper_ledger_round_trips_into_the_gate,
+        [S_TDD, S_VBC],
+    ),
+    Finding(
+        "FRESH-PUBLIC-BARS-REFUSED-AT-THE-SEAM-BY-MEASUREMENT",
+        "a reachable public source could backfill the price history to 2026-11-17, and it was fetched, verified — and deliberately not merged, because the two feeds disagree about the same daily close by more than the edge being hunted",
+        "P2",
+        "Data",
+        "This session, 2026-11-19 - owner chose \"import as research-grade\"; `scripts/import_price_history.py --apply` was offered and declined on the evidence below",
+        "`data/research/XAUUSD_D1_oanda_84701973ca.csv` holds 5,685 bars (2006-04-25 → 2026-11-18) from "
+        "`user1-2-3-4/oanda-data-collector@84701973ca`, with the raw file's sha256 and the commit "
+        "recorded in a `.provenance.json` beside it — the origin verified, which is precisely what "
+        "`DATA-STALE-HISTORY` said the 2026-11-04 import lacked (that one names `/tmp/export.csv` and no "
+        "vendor). Merging was refused for two measured reasons. First the convention: the source stamps a "
+        "daily bar at its open (21:00/22:00Z) and the cached file labels by close session, so appending "
+        "as-is splices a one-day shift — quantified by aligning both series at every offset "
+        "(mean |Δ| 1.0984% at D, 0.1630% at D−1, 1.2223% at D−2 over the last 60 overlapping days). "
+        "Second, and decisive: even at the correct offset the closes differ by 0.16% on average and 0.62% "
+        "at worst, which is the same order as the net expectancy the platform is trying to measure, and "
+        "it would enter every return that crosses the seam. The importer would have accepted the 13 "
+        "relabelled bars (run in dry-run to establish that, rather than asserted); acceptance is not "
+        "the same as correctness, and `DATA-STALE-HISTORY` therefore stays open on purpose. Closing it "
+        "means re-deriving the whole history from one source — one venue, one convention, no seam — or "
+        "restricting this file to prospective evaluation where every return is computed inside it.",
+        "Measure the join before accepting a backfill: compare the sources at every candidate offset "
+        "over a window, and refuse the splice when the disagreement is the size of the signal. The "
+        "numbers must live in the provenance file, not only in a commit message.",
+        "python scripts/correction_register.py --id FRESH-PUBLIC-BARS-REFUSED-AT-THE-SEAM-BY-MEASUREMENT",
+        _p_research_history_seam_is_measured_not_merged,
+        [S_VBC, S_INV],
     ),
     Finding(
         "AUDITOR-TREATED-EVERY-PARAMETRIZED-TEST-AS-A-NON-TEST",

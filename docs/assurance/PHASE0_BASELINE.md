@@ -1,11 +1,11 @@
 # Phase 0 — baseline as measured
 
 - branch: `arena/366e09af-hopefx-ai-trading`
-- HEAD: `9d02cf5 2026-11-19 fix: make the modify-path ceiling real, and stop the auditor treating parametrised tests as non-tests`
-- working tree at generation: 10 changed path(s)
+- HEAD: `e22b3c0 2026-11-19 fix: the gate of record was firing on a branch with no commits, and CI's own typecheck step had one error`
+- working tree at generation: 31 changed path(s)
 - python: 3.11.2
 - `.venv` present: True (rebuilt per sandbox)
-- generated: 2026-11-19T09:31:51+00:00
+- generated: 2026-11-19T13:03:16+00:00
 
 ## Instructions read
 

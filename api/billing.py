@@ -1481,8 +1481,15 @@ async def list_payment_methods(user: TokenPayload = Depends(get_current_user)) -
     Return the authenticated user's saved Stripe payment methods.
 
     Resolves the Stripe customer ID from the subscription manager, then
-    calls the Stripe API to list attached cards.  Returns an empty list
-    when Stripe is not configured or the user has no saved methods.
+    calls the Stripe API to list attached cards.
+
+    An empty list means one thing only: Stripe answered, and the user has no saved methods. A
+    Stripe that did not answer -- not configured, unreachable, or raising -- is a 503 refusal with
+    ``availability: "unavailable"``, not ``{"methods": []}``. That split is what
+    ``tests/integration/test_read_routes_refuse_instead_of_reporting_none.py`` witnesses at the
+    function level and what ``tests/e2e/test_auth_billing_trading.py::TestBillingFlow`` now asserts
+    through the real HTTP stack; this sentence used to promise the empty list for both cases, which
+    is how a later reader would have "restored" the fabrication this route was changed to refuse.
     """
     try:
         from monetization.stripe_live import get_stripe_client

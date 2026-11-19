@@ -36,6 +36,7 @@ os.environ.setdefault("SECURITY_JWT_SECRET", "test-secret-key-32chars-minimum!!"
 os.environ.setdefault("DATABASE_URL", "sqlite:///./test_leak_fixes.db")
 
 from api.auth import TokenPayload, get_current_user, require_role
+from tests.unit._risk_harness import measurable_venue
 
 # Sentinel string that must never appear in any HTTP response body
 _INTERNAL_MSG = "internal-secret-db-error-xyz-do-not-expose"
@@ -67,6 +68,7 @@ class TestTradingBrokerErrorsNotLeaked:
         mock_broker.modify_position = MagicMock(side_effect=RuntimeError(_INTERNAL_MSG))
         mock_state = MagicMock()
         mock_state.broker = mock_broker
+        mock_state.risk_manager = measurable_venue(mock_broker, "pos-001")
 
         with (
             patch.object(trading_mod, "app_state", mock_state),
@@ -132,6 +134,11 @@ class TestTradingBrokerErrorsNotLeaked:
         mock_broker.modify_order = MagicMock(side_effect=RuntimeError(_INTERNAL_MSG))
         mock_state = MagicMock()
         mock_state.broker = mock_broker
+        # The modify route now consults the risk gate before the venue, and a bare mock venue answers
+        # that gate with "unmeasurable" — so the injected RuntimeError would never be reached and this
+        # test would assert about a 503 instead of about the leak it names. The gate is given a venue
+        # it can measure; every assertion below is unchanged.
+        mock_state.risk_manager = measurable_venue(mock_broker, "ord-001")
 
         with (
             patch.object(trading_mod, "app_state", mock_state),

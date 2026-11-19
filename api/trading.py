@@ -1297,6 +1297,53 @@ def _order_reference_price(symbol: str) -> float:
     return 0.0
 
 
+async def _risk_authority_for(resolution: Any, gates: list[dict[str, Any]]) -> Any:
+    """The one ``RiskManager`` whose ceiling and latch decide this account's order questions.
+
+    Extracted from ``_run_standard_risk_check`` — verbatim, including the refusal strings — so the
+    submit gate and the modify gate cannot answer with two different authorities. Before this, the
+    isolated-account swap to a per-broker manager and the halt check existed only inside the submit
+    path, so a modify that consulted ``app_state.risk_manager`` would have consulted the *platform*
+    manager while the position it edits was sized by the user's own. On a shared deployment that is
+    the difference between measuring a trade against the account that will pay for it and measuring
+    it against somebody else's ceiling.
+
+    Records the halt decision in ``gates`` exactly as the submit path did, and raises the same 503
+    (unavailable) / 403 (halted) the caller used to see.
+    """
+    if app_state is None:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Risk manager unavailable — order rejected for safety",
+        )
+    risk_manager = getattr(app_state, "risk_manager", None)
+    if risk_manager is None:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Risk manager unavailable — order rejected for safety",
+        )
+    from copy import deepcopy
+
+    from risk.manager import RiskManager
+
+    if resolution.isolated and isinstance(risk_manager, RiskManager):
+        if risk_manager._halt:
+            gate_reason = f"Risk check failed: {risk_manager._halt_reason}"
+            gates.append({"gate": "risk_manager_halt", "decision": "refuse", "reason": gate_reason})
+            raise HTTPException(status_code=403, detail=gate_reason)
+        broker = resolution.broker
+        personal_risk = getattr(broker, "_personal_risk_manager", None)
+        if personal_risk is None:
+            personal_risk = RiskManager(
+                config=deepcopy(risk_manager._config), initial_balance=broker.initial_balance
+            )
+            broker._personal_risk_manager = personal_risk
+        personal_risk._config = deepcopy(risk_manager._config)
+        risk_manager = personal_risk
+    gates.append({"gate": "risk_manager_halt", "decision": "permit", "reason": "the risk manager is not halted"})
+    return risk_manager
+
+
 async def _run_standard_risk_check(
     order: "OrderRequest", user_id: str, gates: list[dict[str, Any]] | None = None
 ) -> None:
@@ -1316,35 +1363,9 @@ async def _run_standard_risk_check(
         account_info = await _user_broker_call(user_id, "get_account_info")
         positions = await _user_broker_call(user_id, "get_positions")
         resolution = await _resolve_account(user_id)
-        if app_state is None:
-            raise HTTPException(
-                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-                detail="Risk manager unavailable — order rejected for safety",
-            )
-        risk_manager = getattr(app_state, "risk_manager", None)
-        if risk_manager is None:
-            raise HTTPException(
-                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-                detail="Risk manager unavailable — order rejected for safety",
-            )
-        from copy import deepcopy
-        from risk.manager import RiskManager
-
-        if resolution.isolated and isinstance(risk_manager, RiskManager):
-            if risk_manager._halt:
-                gate_reason = f"Risk check failed: {risk_manager._halt_reason}"
-                gates.append({"gate": "risk_manager_halt", "decision": "refuse", "reason": gate_reason})
-                raise HTTPException(status_code=403, detail=gate_reason)
-            broker = resolution.broker
-            personal_risk = getattr(broker, "_personal_risk_manager", None)
-            if personal_risk is None:
-                personal_risk = RiskManager(
-                    config=deepcopy(risk_manager._config), initial_balance=broker.initial_balance
-                )
-                broker._personal_risk_manager = personal_risk
-            personal_risk._config = deepcopy(risk_manager._config)
-            risk_manager = personal_risk
-        gates.append({"gate": "risk_manager_halt", "decision": "permit", "reason": "the risk manager is not halted"})
+        # The halt check and the isolated-account swap live in `_risk_authority_for`, shared with
+        # the modify gate, so the two cannot consult different managers for one account.
+        risk_manager = await _risk_authority_for(resolution, gates)
         positions_dicts = [
             {
                 "symbol": p.symbol,
@@ -3101,6 +3122,24 @@ async def modify_position(
             detail="Connected broker does not support position modification.",
         )
 
+    # A stop moved on an *open* position is the same risk decision as a stop moved on an order, and
+    # this route was one stop short of the gate: it checked the kill switch and the broker's answer and
+    # nothing in between, so `PATCH /positions/{id}` could widen a stop past the per-position ceiling
+    # that `PATCH /orders/{id}` refuses. The venue's own field is `trailing_stop` (a distance in price
+    # units) and the gate's is `trailing_distance`, so the key is mapped rather than renamed.
+    #
+    # `take_profit` is not forwarded, and the partial-close route is not gated at all: both can only
+    # reduce what is at risk, and a guard that refuses a risk *reduction* is over-refusal wearing a
+    # safety badge.
+    position_changes = {
+        key: value
+        for key, value in (("stop_loss", req.stop_loss), ("trailing_distance", req.trailing_stop))
+        if value is not None
+    }
+    position_gates: list[dict[str, Any]] = []
+    if position_changes:
+        await _run_modify_risk_check(user.sub, position_id, position_changes, position_gates, broker)
+
     try:
         result = await asyncio.wait_for(
             _call_on(
@@ -3113,26 +3152,34 @@ async def modify_position(
             ),
             timeout=10.0,
         )
-    except TimeoutError:
+    except TimeoutError as exc:
+        # A stop moved by the venue and never acknowledged is worse than a refused stop: the position
+        # now has a protective level nobody measured. Same rule as the order-modify route.
+        _latch_on_venue_fault(resolution, position_id, exc, "position modification")
         raise _timeout_unknown("position modification") from None
     except KeyError as exc:
         raise HTTPException(status_code=404, detail="Position not found in your account.") from exc
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     except Exception as exc:
+        _latch_on_venue_fault(resolution, position_id, exc, "position modification")
         logger.exception("modify_position failed: %s", exc)
         raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail="Broker operation failed.") from exc
 
     from brokers.cancel_outcome import MODIFY_CONFIRMED, MODIFY_REFUSED
 
-    _require_broker_ack(
-        result,
-        action="position modification",
-        confirmed=MODIFY_CONFIRMED,
-        refused=MODIFY_REFUSED,
-        user_sub=user.sub,
-        ref=position_id,
-    )
+    try:
+        _require_broker_ack(
+            result,
+            action="position modification",
+            confirmed=MODIFY_CONFIRMED,
+            refused=MODIFY_REFUSED,
+            user_sub=user.sub,
+            ref=position_id,
+        )
+    except HTTPException as ack_exc:
+        _latch_on_unreadable_ack(resolution, position_id, ack_exc, "position modification")
+        raise
 
     logger.info(
         "Position modified: user=%s position_id=%s sl=%s tp=%s trail=%s",
@@ -3179,26 +3226,34 @@ async def partial_close_position(
             _call_on(broker, "partial_close_position", position_id, req.quantity),
             timeout=10.0,
         )
-    except TimeoutError:
+    except TimeoutError as exc:
+        # A partial close that may or may not have landed changes the *size* of the exposure, which
+        # is the input every later ceiling check uses.
+        _latch_on_venue_fault(resolution, position_id, exc, "partial close")
         raise _timeout_unknown("partial close") from None
     except KeyError as exc:
         raise HTTPException(status_code=404, detail="Position not found in your account.") from exc
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
     except Exception as exc:
+        _latch_on_venue_fault(resolution, position_id, exc, "partial close")
         logger.exception("partial_close_position failed: %s", exc)
         raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail="Broker operation failed.") from exc
 
     from brokers.cancel_outcome import CLOSE_CONFIRMED, CLOSE_REFUSED
 
-    _require_broker_ack(
-        result,
-        action="partial close",
-        confirmed=CLOSE_CONFIRMED,
-        refused=CLOSE_REFUSED,
-        user_sub=user.sub,
-        ref=position_id,
-    )
+    try:
+        _require_broker_ack(
+            result,
+            action="partial close",
+            confirmed=CLOSE_CONFIRMED,
+            refused=CLOSE_REFUSED,
+            user_sub=user.sub,
+            ref=position_id,
+        )
+    except HTTPException as ack_exc:
+        _latch_on_unreadable_ack(resolution, position_id, ack_exc, "partial close")
+        raise
 
     logger.info(
         "Partial close: user=%s position_id=%s quantity=%s",
@@ -3356,7 +3411,11 @@ async def cancel_order_for_user(order_id: str, user_sub: str) -> dict[str, Any]:
             ),
             timeout=10.0,
         )
-    except TimeoutError:
+    except TimeoutError as exc:
+        # The 504 text tells the caller the order "may still be working". If it is working, it can
+        # fill, and the position behind it is exactly the thing the gates need to know about — so the
+        # platform is told in the same breath the caller is.
+        _latch_on_venue_fault(resolution, order_id, exc, "cancellation")
         logger.warning("cancel_order timed out: user=%s order_id=%s (outcome unknown)", user_sub, order_id)
         raise HTTPException(
             status_code=status.HTTP_504_GATEWAY_TIMEOUT,
@@ -3366,6 +3425,7 @@ async def cancel_order_for_user(order_id: str, user_sub: str) -> dict[str, Any]:
             ),
         ) from None
     except Exception as exc:
+        _latch_on_venue_fault(resolution, order_id, exc, "cancellation")
         logger.exception("cancel_order failed: %s", exc)
         raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail="Broker operation failed.") from exc
 
@@ -3383,6 +3443,11 @@ async def cancel_order_for_user(order_id: str, user_sub: str) -> dict[str, Any]:
             ),
         )
     logger.warning("Unrecognised cancel result: user=%s order_id=%s type=%s", user_sub, order_id, type(result).__name__)
+    # Not a refusal, which the branch above returns 409 for: this is an answer that cannot be read,
+    # and a cancel that landed on a partially filled order changes exposure.
+    _latch_exposure_unknown(
+        resolution, order_id, f"the broker's cancellation answer was not readable: {type(result).__name__}"
+    )
     raise HTTPException(
         status_code=status.HTTP_502_BAD_GATEWAY,
         detail=(
@@ -3406,6 +3471,395 @@ async def cancel_order(
     refused; 502/504 when the outcome is unknown.
     """
     return await cancel_order_for_user(order_id, user.sub)
+
+
+def _latch_exposure_unknown(resolution: Any, ref: str, why: str) -> None:
+    """Say to the risk managers: what this account is exposed to is no longer known.
+
+    ``execution/trade_executor.py`` and ``core/position_reconciler.py`` already treat "I could not
+    confirm the position state" as a reason to call ``mark_position_state_unknown``, after which the
+    gates refuse until a reconciliation disagrees with the venue. A venue call whose answer never
+    arrived is the same epistemic situation wearing a different error string — which is why the order
+    modify, the position modify, the partial close and the cancel all come through here:
+    ``execution/async_engine.py::modify_order`` is cancel-and-replace under a new uuid, so a timeout
+    can leave either the old ticket or a new one live, and a 502 can follow a change the venue did
+    apply before faulting on the way back.
+
+    Answering 504/502 tells the *caller* not to assume. It does nothing for the *platform*: without
+    this latch the next submit or modify is sized against an exposure nobody has measured, and the
+    route that refuses on "position state unknown" would be reading a latch that its own failure
+    path never sets. Both managers are marked because ``_run_modify_risk_check`` consults the platform
+    manager and the account's own disjunctively — marking only one would be marking the wrong one for
+    half the deployments.
+
+    Best-effort by construction: it runs inside an exception path, and a failure to latch must not
+    displace the 504/502 the caller is owed.
+    """
+    managers: list[Any] = []
+    if app_state is not None:
+        managers.append(getattr(app_state, "risk_manager", None))
+    managers.append(getattr(getattr(resolution, "broker", None), "_personal_risk_manager", None))
+    seen: set[int] = set()
+    for manager in managers:
+        if manager is None or id(manager) in seen:
+            continue
+        seen.add(id(manager))
+        latch = getattr(manager, "mark_position_state_unknown", None)
+        if not callable(latch):
+            logger.error(
+                "latch_exposure_unknown: %s left an unconfirmed outcome (%s) and the risk manager "
+                "exposes no position-state latch — subsequent orders are NOT being refused on this account.",
+                ref,
+                why,
+            )
+            continue
+        try:
+            latch(f"{ref} outcome unconfirmed: {why}")
+        except Exception as latch_exc:
+            logger.error(
+                "latch_exposure_unknown: could not latch position state for %s after %s: %s",
+                ref,
+                why,
+                latch_exc,
+            )
+
+
+def _latch_on_venue_fault(resolution: Any, ref: str, exc: BaseException, action: str) -> None:
+    """Latch a venue call that produced no answer — and only one that produced no answer.
+
+    The two shapes that mean "nothing moved" are deliberately excluded. A ``HTTPException`` with a 4xx
+    is the venue *answering* "no" (a rejected ticket, a bad tick size), after which the exposure is
+    where it was; a 404 from a `KeyError` or a 422 from a `ValueError` is the same kind of reply.
+    Latching on those would refuse the account's next unrelated order because one request was
+    malformed — over-refusal is a bug, and it is the kind a green suite hides, so it is asserted
+    against in `tests/integration/test_modify_order_fault_injection.py` rather than only meant.
+
+    A ``TimeoutError`` here is either the route's own 10 s ceiling or a client that raised it, and in
+    both cases the venue may have applied the change.
+    """
+    if isinstance(exc, HTTPException):
+        code = int(getattr(exc, "status_code", 500) or 500)
+        if 400 <= code < 500:
+            return
+    if isinstance(exc, TimeoutError):
+        why = f"the broker did not answer the {action} request within 10s"
+    else:
+        why = f"the broker's {action} call raised {type(exc).__name__} after receiving the ticket"
+    _latch_exposure_unknown(resolution, ref, why)
+
+
+def _latch_on_unreadable_ack(resolution: Any, ref: str, ack_exc: HTTPException, action: str) -> None:
+    """Latch an ack that was neither a confirmation nor a refusal.
+
+    `_require_broker_ack` raises 409 for an explicit refusal — an answer, so nothing moves and nothing
+    latches — and 502 for anything unreadable (`{}`, `None`, `{"status": "ok_maybe"}`). The second one
+    arrives *after* the venue held the ticket, which is the definition of an unmeasured exposure.
+    """
+    if int(getattr(ack_exc, "status_code", 0) or 0) == status.HTTP_409_CONFLICT:
+        return
+    _latch_exposure_unknown(resolution, ref, f"the broker's {action} answer was not a confirmation: {ack_exc.detail}")
+
+
+async def _run_modify_risk_check(
+    user_sub: str, order_id: str, changes: dict[str, Any], gates: list[dict[str, Any]], broker: Any
+) -> None:
+    """Measure the POST-MODIFY shape against the same limits that sized it on the way in.
+
+    Moving a stop, resizing, or trailing an exposure are all risk decisions, and until now the route
+    checked the kill switch, the account isolation, broker support, and the broker's answer — and
+    nothing in between, so `quantity` could be multiplied or a stop dragged to zero risk with no
+    ceiling consulted (`RISK-MODIFY-ORDER-CHECK-HAS-NO-PRODUCTION-CALLER`). `check_modify_order`
+    existed, was tested, and had no caller: a method that nothing calls is decoration.
+
+    Three refusals, each with its own reason, all of them refusing rather than guessing:
+
+    * **exposure state unknown** — the reconciler's latch (`position_state_unknown`) says broker
+      positions have not been authoritatively reconciled, so there is no trustworthy entry price or
+      size to measure against;
+    * **notional** — a quantity increase goes through `can_open_position`, the identical
+      per-position cap the submit path applies, so a modify cannot smuggle in a size the open gate
+      would have refused;
+    * **stop distance** — a widened or newly-set stop goes through `check_modify_order`, which
+      carries the config-tightened, grant-widened ceiling.
+
+    Deliberately *not* consulted: an in-memory position registry fed by a fill callback. Such a list
+    is per-process, evaporates on restart, and diverges between workers, so on a multiworker
+    deployment it would refuse real exposures or permit invented ones. The broker's own
+    `get_positions()` is the same authority `core/position_reconciler.py` installs, and a modify
+    that cannot find its exposure there is refused (503) rather than waved through as unmeasurable.
+    """
+    import math
+
+    resolution = await _resolve_account(user_sub)
+    risk_manager = await _risk_authority_for(resolution, gates)
+
+    # The ceiling comes from the account's own manager; the *certainty* about positions does not.
+    # `core/position_reconciler.py` and `execution/trade_executor.py` latch
+    # `mark_position_state_unknown` on the manager they were constructed with -- the platform's --
+    # while `_risk_authority_for` swaps in a lazily built per-broker manager for isolated accounts.
+    # Asking only the swapped-in instance would therefore ask an object the reconciler has never
+    # spoken to, whose latch is permanently clean, and the refusal this gate exists to make during a
+    # reconnect would never arrive on exactly the accounts that trade through it. Both are consulted;
+    # either one's "unknown" is enough to stop.
+    probe_targets = [risk_manager]
+    platform_manager = getattr(app_state, "risk_manager", None) if app_state is not None else None
+    if platform_manager is not None and platform_manager is not risk_manager:
+        probe_targets.append(platform_manager)
+
+    state_probe = getattr(probe_targets[0], "position_state_unknown", None)
+    if callable(state_probe):
+        unknown = False
+        why = ""
+        for target in probe_targets:
+            probe = getattr(target, "position_state_unknown", None)
+            if not callable(probe):
+                continue
+            answer = probe()
+            if isinstance(answer, bool):
+                target_unknown, target_reason = answer, ""
+            elif isinstance(answer, tuple) and len(answer) in (1, 2) and isinstance(answer[0], bool):
+                target_unknown = answer[0]
+                target_reason = answer[1] if len(answer) > 1 else ""
+            else:
+                # "I cannot read the answer" is not "the exposure is reconciled". Unpacking a shape this
+                # gate does not recognise would raise TypeError and reach the caller as a 500 — refusing
+                # for the right reason by accident, and naming no object. So it is a refusal with a
+                # sentence attached, the same way every other uncertainty here is handled.
+                target_unknown = True
+                target_reason = f"the risk manager answered {type(answer).__name__}, not (bool, str)"
+            if target_unknown:
+                unknown, why = True, target_reason or ""
+                break
+        if unknown:
+            reason = f"Modify refused: position state is unknown ({why or 'not reconciled'})"
+            gates.append({"gate": "modify_position_state", "decision": "refuse", "reason": reason})
+            raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=reason)
+        gates.append(
+            {
+                "gate": "modify_position_state",
+                "decision": "permit",
+                "reason": "broker positions are reconciled, so the exposure can be measured",
+            }
+        )
+    else:  # pragma: no cover - a manager without the latch is not this app's RiskManager
+        gates.append(
+            {
+                "gate": "modify_position_state",
+                "decision": "refuse",
+                "reason": "Modify refused: the risk manager in force exposes no position-state latch",
+            }
+        )
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Modify refused: risk manager cannot report position-state certainty",
+        )
+
+    positions: list[Any] = []
+    if hasattr(broker, "get_positions"):
+        positions = list(await _call_on(broker, "get_positions") or [])
+
+    # Which exposure is this order? Match by position id first; fall back to a *unambiguous* symbol
+    # match because brokers differ in whether they stamp position id with the order id at all. Two
+    # candidates for one symbol is a coin flip, so it is a refusal, not a pick.
+    record = None
+    if hasattr(broker, "get_order"):
+        try:
+            record = await _call_on(broker, "get_order", order_id)
+        except HTTPException:
+            record = None
+    symbol = str(getattr(record, "symbol", "") or "")
+
+    position = next((p for p in positions if str(getattr(p, "id", "") or "") == str(order_id)), None)
+    if position is None:
+        # Many venues key positions by symbol and stamp no order id at all, so the fallback is the
+        # common path rather than the exotic one. It is allowed exactly once: a symbol taken from the
+        # order record, or a single position on the account. Anything looser is a guess about which
+        # exposure a stop belongs to, and a guess here moves somebody's real risk.
+        by_symbol = [p for p in positions if symbol and str(getattr(p, "symbol", "") or "") == symbol]
+        candidates = by_symbol if symbol else list(positions)
+        if len(candidates) == 1:
+            position = candidates[0]
+        elif len(candidates) > 1:
+            where = f" on {symbol}" if symbol else ""
+            reason = (
+                f"Modify refused: {len(candidates)} open positions{where} and order {order_id} "
+                "identifies none of them — moving a stop here would be guessing which exposure it protects"
+            )
+            gates.append({"gate": "modify_position_lookup", "decision": "refuse", "reason": reason})
+            raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=reason)
+    if position is not None:
+        symbol = symbol or str(getattr(position, "symbol", "") or "")
+
+    # The size gate answers one question only: is *this modify* changing the size, and if so does the
+    # new size still fit? Inferring a quantity from the position and re-checking it would refuse a
+    # stop-only change for want of a reference price — a 503 about arithmetic on a request that did
+    # not touch size. The open path already measured this notional; the modify path measures the
+    # delta, which is the only new risk a modify can introduce besides a moved stop.
+    requested_qty = changes.get("quantity")
+    new_qty: float | None = None
+    if requested_qty is not None:
+        try:
+            new_qty = float(requested_qty)
+        except (TypeError, ValueError):
+            new_qty = None
+        if new_qty is None or not math.isfinite(new_qty) or new_qty <= 0:
+            reason = f"Modify refused: quantity {requested_qty!r} is not a positive finite number"
+            gates.append({"gate": "modify_size_gate", "decision": "refuse", "reason": reason})
+            raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=reason)
+        ref_price = changes.get("price")
+        if ref_price is None:
+            ref_price = getattr(record, "price", None)
+        try:
+            ref_price = float(ref_price) if ref_price is not None else _order_reference_price(symbol)
+        except (TypeError, ValueError):
+            ref_price = 0.0
+        if not (math.isfinite(ref_price) and ref_price > 0) and symbol and hasattr(broker, "get_market_price"):
+            try:
+                ref_price = float(await _call_on(broker, "get_market_price", symbol))
+            except Exception:
+                ref_price = 0.0
+        if not (math.isfinite(ref_price) and ref_price > 0):
+            reason = "Modify refused: no reference price, so the resized notional cannot be verified"
+            gates.append({"gate": "modify_size_gate", "decision": "refuse", "reason": reason})
+            raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=reason)
+        notional = abs(new_qty) * ref_price
+        ok, size_reason = risk_manager.can_open_position(notional)
+        if not ok:
+            reason = f"Risk check failed: {size_reason}"
+            gates.append(
+                {
+                    "gate": "modify_size_gate",
+                    "decision": "refuse",
+                    "reason": f"post-modify notional {notional:.2f} — {reason}",
+                }
+            )
+            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=reason) from None
+        gates.append(
+            {
+                "gate": "modify_size_gate",
+                "decision": "permit",
+                "reason": f"post-modify notional {notional:.2f} is within the per-position limit",
+            }
+        )
+
+    # Stop-distance gate: what a widened stop actually costs, at the size the order will have.
+    new_stop = changes.get("stop_loss")
+    trailing = changes.get("trailing_distance")
+    current_stop = getattr(position, "stop_loss", None) if position is not None else None
+    stop_to_measure = new_stop
+    if stop_to_measure is None and (trailing is not None or new_qty is not None):
+        stop_to_measure = current_stop
+
+    if stop_to_measure is not None or trailing is not None:
+        distance: float | None = None
+        if trailing is not None:
+            # A trailing distance is already stated in price units, measured from the mark -- it is
+            # the one input here that needs no entry price, and the one a venue can apply wrongly
+            # without anyone noticing, so it is measured even when nothing else moved.
+            distance = abs(float(trailing))
+        else:
+            # Entry, in order of authority: the exposure the reconciler agrees exists, then the
+            # order's own limit price, then the venue's mark. Falling through all three is a refusal
+            # (below), never a pass -- but stopping at "no position" would refuse the ordinary case
+            # of setting a first stop on a resting order, which has no position to reference yet.
+            entry: float | None = None
+            for candidate in (
+                getattr(position, "entry_price", None) if position is not None else None,
+                getattr(record, "price", None),
+                _order_reference_price(symbol) if symbol else None,
+            ):
+                try:
+                    value = float(candidate) if candidate is not None else None
+                except (TypeError, ValueError):
+                    value = None
+                if value is not None and math.isfinite(value) and value > 0:
+                    entry = value
+                    break
+            if entry is None and symbol and hasattr(broker, "get_market_price"):
+                # Last authority before refusing: the venue's own mark. Asked of the broker rather
+                # than assumed because a price engine that is down is not a reason to wave a stop
+                # through, and a broker that is up can answer this directly.
+                try:
+                    mark = float(await _call_on(broker, "get_market_price", symbol))
+                    if math.isfinite(mark) and mark > 0:
+                        entry = mark
+                except (TypeError, ValueError, HTTPException):
+                    entry = None
+            anchor = new_stop if new_stop is not None else stop_to_measure
+            if entry is not None and anchor is not None:
+                try:
+                    distance = abs(entry - float(anchor))
+                except (TypeError, ValueError):
+                    distance = None
+        if distance is None or not math.isfinite(distance):
+            reason = (
+                "Modify refused: no entry price for this exposure, so the new stop's risk cannot be "
+                "measured against the position-size limit"
+            )
+            gates.append({"gate": "modify_stop_risk_gate", "decision": "refuse", "reason": reason})
+            raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=reason)
+
+        account_info = await _call_on(broker, "get_account_info")
+
+        def _acct(key: str) -> float | None:
+            try:
+                raw = account_info.get(key) if hasattr(account_info, "get") else getattr(account_info, key, None)
+                val = float(raw)
+            except (TypeError, ValueError, AttributeError):
+                return None
+            return val if math.isfinite(val) else None
+
+        equity = _acct("equity")
+        balance = _acct("balance")
+        if equity is None:
+            equity = balance
+        if balance is None:
+            balance = equity
+        lots = new_qty if new_qty is not None else float(getattr(position, "quantity", 0.0) or 0.0)
+        if equity is None or balance is None or balance <= 0 or lots <= 0:
+            reason = (
+                f"Modify refused: account state unreadable (equity={equity}, balance={balance}, "
+                f"quantity={lots}) — the modified stop's risk cannot be measured"
+            )
+            gates.append({"gate": "modify_stop_risk_gate", "decision": "refuse", "reason": reason})
+            raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=reason)
+
+        allowed, why = risk_manager.check_modify_order(
+            current_equity=equity,
+            new_stop_loss_distance=distance,
+            lots=lots,
+            account_balance=balance,
+            # 1.0, stated rather than defaulted: the tracker's normalised convention is
+            # "price distance × units = account currency", while `check_modify_order`'s own default
+            # is 10.0 (a forex pip value). Two bodies, two defaults — passing it here is what keeps
+            # the answer the same whichever branch the tracker's presence selects.
+            pip_value=1.0,
+        )
+        if not allowed:
+            reason = f"Risk check failed: {why}"
+            gates.append(
+                {
+                    "gate": "modify_stop_risk_gate",
+                    "decision": "refuse",
+                    "reason": f"stop distance {distance:.5f} at {lots:g} units — {reason}",
+                }
+            )
+            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=reason) from None
+        gates.append(
+            {
+                "gate": "modify_stop_risk_gate",
+                "decision": "permit",
+                "reason": f"stop distance {distance:.5f} at {lots:g} units stays within the per-position limit",
+            }
+        )
+    else:
+        gates.append(
+            {
+                "gate": "modify_stop_risk_gate",
+                "decision": "permit",
+                "reason": "no stop is being moved and no size is changing, so there is no new risk to measure",
+            }
+        )
 
 
 async def modify_order_for_user(order_id: str, user_sub: str, changes: dict[str, Any]) -> dict[str, Any]:
@@ -3437,6 +3891,13 @@ async def modify_order_for_user(order_id: str, user_sub: str, changes: dict[str,
         )
 
     kwargs = {k: v for k, v in changes.items() if v is not None}
+    # The risk decision runs against the shape the broker is about to receive, before it receives
+    # it. Placement matters: after the 501/403/503 account guards (no point measuring an order this
+    # deployment cannot place) and before `modify_fn` (once the broker has the ticket, a refusal is
+    # a rollback request, not a guard).
+    risk_gates: list[dict[str, Any]] = []
+    if kwargs:
+        await _run_modify_risk_check(user_sub, order_id, kwargs, risk_gates, broker)
     try:
         result = await asyncio.wait_for(
             (
@@ -3446,23 +3907,33 @@ async def modify_order_for_user(order_id: str, user_sub: str, changes: dict[str,
             ),
             timeout=10.0,
         )
-    except TimeoutError:
+    except TimeoutError as exc:
+        _latch_on_venue_fault(resolution, order_id, exc, "order modification")
         logger.warning("modify_order timed out: user=%s order_id=%s (outcome unknown)", user_sub, order_id)
         raise _timeout_unknown("order modification") from None
     except Exception as exc:
+        # Whether this fault is silence or an answer is decided in one place for all four
+        # venue-mutating routes, so they cannot drift into disagreeing about it.
+        _latch_on_venue_fault(resolution, order_id, exc, "order modification")
         logger.exception("modify_order failed: %s", exc)
         raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail="Broker operation failed.") from exc
 
-    _require_broker_ack(
-        result,
-        action="order modification",
-        confirmed=MODIFY_CONFIRMED,
-        refused=MODIFY_REFUSED,
-        user_sub=user_sub,
-        ref=order_id,
-    )
+    try:
+        _require_broker_ack(
+            result,
+            action="order modification",
+            confirmed=MODIFY_CONFIRMED,
+            refused=MODIFY_REFUSED,
+            user_sub=user_sub,
+            ref=order_id,
+        )
+    except HTTPException as ack_exc:
+        # 409 = the venue answered "no" (nothing moved, nothing to latch); 502 = it handed back
+        # something unreadable after holding the ticket, which is an unmeasured exposure.
+        _latch_on_unreadable_ack(resolution, order_id, ack_exc, "order modification")
+        raise
     logger.info("Order modified: user=%s order_id=%s changes=%s", user_sub, order_id, kwargs)
-    return {"status": "ok", "order_id": order_id}
+    return {"status": "ok", "order_id": order_id, "risk_gates": risk_gates}
 
 
 @router.patch(

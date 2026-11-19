@@ -37,6 +37,20 @@ ROOT = Path(__file__).resolve().parents[2]
 SCRIPT = ROOT / "scripts" / "correction_register.py"
 REGISTER = ROOT / "docs" / "audit" / "CORRECTION_REGISTER.md"
 
+# One measured number driving both budgets, because the failure mode here is a timeout being read as a
+# verdict about the register. Measured 2026-11-19, 159 findings, this sandbox: a full `--check` takes
+# 157 s (173 s before the register memoized its witness runs), and most of that is pytest startup
+# inside the probes — so a loaded CI box stretches it further. `pytest.ini`'s global per-test budget is
+# 120 s, which is SHORTER than one honest `--check`, and that is how this file reported two red tests on
+# a tree where `--check` exited 0 three times in a row. The subprocess gets 4x the measurement and each
+# test's own marker gets that plus a minute, so the subprocess limit is what binds and its expiry is
+# what gets reported. Raising the number buys nothing if `--check` keeps growing; the pairing is what
+# `REGISTER-CHECK-BUDGET-MUST-TRACK-ITS-MEASURED-RUNTIME` holds, and only that — the growth itself is
+# recorded there as unbounded, because a probe cannot time the run it is part of.
+CHECK_SECONDS_MEASURED = 157
+CHECK_SUBPROCESS_TIMEOUT = 4 * CHECK_SECONDS_MEASURED
+CHECK_TEST_TIMEOUT = CHECK_SUBPROCESS_TIMEOUT + 60
+
 
 def _check(register: Path | None = None) -> subprocess.CompletedProcess[str]:
     """Run the gate, optionally against a register held somewhere else."""
@@ -48,7 +62,7 @@ def _check(register: Path | None = None) -> subprocess.CompletedProcess[str]:
         cwd=ROOT,
         capture_output=True,
         text=True,
-        timeout=120,
+        timeout=CHECK_SUBPROCESS_TIMEOUT,
         check=False,
         env=env,
     )
@@ -72,6 +86,7 @@ def register_copy(tmp_path: Path) -> tuple[Path, str]:
     return copy, original
 
 
+@pytest.mark.timeout(CHECK_TEST_TIMEOUT)
 def test_the_gate_passes_on_the_committed_register():
     """The positive control.
 
@@ -83,6 +98,7 @@ def test_the_gate_passes_on_the_committed_register():
     assert "document agrees" in r.stdout
 
 
+@pytest.mark.timeout(CHECK_TEST_TIMEOUT)
 def test_a_wrong_headline_count_is_refused(register_copy):
     """The drift that made fifteen separate fix lists untrustworthy.
 
@@ -100,6 +116,7 @@ def test_a_wrong_headline_count_is_refused(register_copy):
     assert "STALE" in r.stdout
 
 
+@pytest.mark.timeout(CHECK_TEST_TIMEOUT)
 def test_a_changed_status_count_is_refused(register_copy):
     """Not just the total — the OPEN/FIXED split is the part people read.
 
@@ -116,6 +133,7 @@ def test_a_changed_status_count_is_refused(register_copy):
     assert "STALE" in r.stdout
 
 
+@pytest.mark.timeout(CHECK_TEST_TIMEOUT)
 def test_a_dropped_finding_is_refused(register_copy):
     """Deleting an entry must not be a way to make the register agree.
 
@@ -133,6 +151,7 @@ def test_a_dropped_finding_is_refused(register_copy):
     assert "absent from the register" in r.stdout
 
 
+@pytest.mark.timeout(CHECK_TEST_TIMEOUT)
 def test_a_missing_register_is_refused(register_copy):
     """Fail closed. Deleting the document must not read as 'nothing outstanding'."""
     copy, _ = register_copy
@@ -182,6 +201,7 @@ def test_selftest_proves_the_gate_can_fail_without_touching_the_committed_regist
     )
 
 
+@pytest.mark.timeout(2 * CHECK_SUBPROCESS_TIMEOUT + 60)
 def test_the_verdict_does_not_depend_on_pythonpath():
     """The same tree must measure the same way however the script is invoked.
 
