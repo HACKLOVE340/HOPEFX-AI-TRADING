@@ -1449,9 +1449,33 @@ owner = "hacklove340"
 state = "draft"
 
 [[document]]
+path = "audit/REFERENCE_233_CAPABILITY_CANDIDATES_2026-11-17.md"
+tier = "T3"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "audit/REFERENCE_320_CAPABILITY_CANDIDATES_2026-11-17.md"
+tier = "T3"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "audit/REFERENCE_CAPABILITY_MATRIX_2026-11-17.md"
+tier = "T3"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
 path = "audit/REFERENCE_EVIDENCE_MATRIX.md"
 tier = "T2"
 subject = "reference_evidence_matrix"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "audit/REFERENCE_WIRING_EVIDENCE_2026-11-17.md"
+tier = "T3"
 owner = "hacklove340"
 state = "draft"
 
@@ -2469,14 +2493,6 @@ owner = "hacklove340"
 state = "draft"
 
 [[document]]
-path = "docs/RELEASE_QUALIFICATION_FROM_A_CLEAN_CLONE.md"
-tier = "T1"
-subject = "release_qualification"
-owner = "hacklove340"
-state = "active"
-note = "What was executed against a fresh clone rather than the working tree, and what that cannot prove. Not a CI result: no runner has ever been assigned (F95)."
-
-[[document]]
 path = "docs/ML_RETRAIN_2026-10-12.md"
 tier = "T3"
 owner = "hacklove340"
@@ -2560,6 +2576,14 @@ subject = "quote_provider_remediation"
 owner = "hacklove340"
 state = "active"
 note = "Current quote-source safety and remediation evidence; provider-key availability and market-live status still require runtime revalidation."
+
+[[document]]
+path = "docs/RELEASE_QUALIFICATION_FROM_A_CLEAN_CLONE.md"
+tier = "T1"
+subject = "release_qualification"
+owner = "hacklove340"
+state = "active"
+note = "What was executed against a fresh clone rather than the working tree, and what that cannot prove. Not a CI result: no runner has ever been assigned (F95)."
 
 [[document]]
 path = "docs/RISK_MANAGEMENT.md"
@@ -2884,6 +2908,19 @@ state = "active"
 path = "docs/ai/RAG_ARCHITECTURE.md"
 tier = "T2"
 subject = "rag_architecture"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/ai/REF16_AGENT_REGISTRY_UNIFICATION_PROPOSAL.md"
+tier = "T2"
+subject = "ref16_agent_registry_unification_proposal"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/ai/REFERENCE_CAPABILITY_RECONCILIATION_2026-11-17.md"
+tier = "T3"
 owner = "hacklove340"
 state = "draft"
 
@@ -4889,6 +4926,13 @@ owner = "hacklove340"
 state = "active"
 
 [[document]]
+path = "docs/audit/CALIBRATION-FIX-ACCEPTANCE-CRITERIA.md"
+tier = "T2"
+subject = "calibration-fix-acceptance-criteria"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
 path = "docs/audit/CODE_READING_FINDINGS.md"
 tier = "T2"
 subject = "code_reading_findings"
@@ -5085,6 +5129,13 @@ state = "active"
 path = "docs/audit/STEP_UP_AUTHORIZATION.md"
 tier = "T2"
 subject = "step_up_authorization"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/audit/THE-THREE-REMAINING-FINDINGS.md"
+tier = "T2"
+subject = "three-remaining-findings"
 owner = "hacklove340"
 state = "draft"
 
@@ -6296,6 +6347,13 @@ subject = "database-restore"
 owner = "hacklove340"
 state = "active"
 note = "SEV1 recovery procedure. Every command executed and verified 2026-09-08, not transcribed."
+
+[[document]]
+path = "docs/runbooks/forward-paper-campaign.md"
+tier = "T2"
+subject = "forward-paper-campaign"
+owner = "hacklove340"
+state = "draft"
 
 [[document]]
 path = "docs/runbooks/model-bundle-promotion.md"
