@@ -682,6 +682,12 @@ def _tick(state: dict[str, Any], bars: list[dict[str, Any]], now: datetime, args
     reads — the campaign previously never appended to it, so `trades_recorded` was
     structurally pinned at zero.
     """
+    # The symbol is needed for the trade id, the spread lookup and the row. Read it
+    # once and default it, rather than reaching into `args` repeatedly: `_tick` is
+    # called from tests with a minimal args object, and an AttributeError deep in
+    # the trade path would look like a broken campaign rather than a missing field.
+    symbol = str(getattr(args, "symbol", None) or "XAUUSD")
+
     newest = bars[-1]
     bar_at = newest["time"]
     if isinstance(bar_at, str):
@@ -740,9 +746,20 @@ def _tick(state: dict[str, Any], bars: list[dict[str, Any]], now: datetime, args
             # The gate RECOMPUTES net from raw minus cost and refuses a ledger
             # where they do not reconcile. Keeping all three, rather than only
             # the net, is what makes the arithmetic independently checkable.
-            open_trade["raw_return"] = round(gross, 10)
-            open_trade["cost_return"] = round(cost, 10)
-            open_trade["net_return"] = round(gross - cost, 10)
+            # Round raw and cost FIRST, then derive net from the ROUNDED values.
+            #
+            # `round(gross - cost, 10)` is not equal to
+            # `round(gross, 10) - round(cost, 10)` in general: each round moves the
+            # value by up to 5e-11 and the gate reconciles to 1e-10. Computing net
+            # from the unrounded operands therefore produced ledgers the gate
+            # refused with "net return does not reconcile with raw return minus
+            # cost" — a real bug, found by an end-to-end test rather than by
+            # inspection, on evidence that had already been recorded.
+            raw_rounded = round(gross, 10)
+            cost_rounded = round(cost, 10)
+            open_trade["raw_return"] = raw_rounded
+            open_trade["cost_return"] = cost_rounded
+            open_trade["net_return"] = round(raw_rounded - cost_rounded, 10)
             print(
                 f"[{now.isoformat()}] closed {open_trade['side']} at {exit_price} "
                 f"net_return={open_trade['net_return']:+.6f}"
@@ -771,8 +788,8 @@ def _tick(state: dict[str, Any], bars: list[dict[str, Any]], now: datetime, args
             # `id` is required by the gate: it de-duplicates rows and refuses a
             # ledger with two trades sharing one. Derived from the entry bar so a
             # restart cannot mint a second id for the same position.
-            "id": f"fwd-{args.symbol}-{bar_at.date().isoformat()}",
-            "symbol": args.symbol,
+            "id": f"fwd-{symbol}-{bar_at.date().isoformat()}",
+            "symbol": symbol,
             "side": decision["side"],
             "confidence": decision["confidence"],
             # entry_mid is the market price the decision was made at; entry_price is
@@ -780,7 +797,7 @@ def _tick(state: dict[str, Any], bars: list[dict[str, Any]], now: datetime, args
             "entry_mid": decision["close"],
             "entry_price": crossed_fill(
                 decision["close"],
-                _half_spread(str(args.symbol), decision["close"]),
+                _half_spread(symbol, decision["close"]),
                 decision["side"],
                 entering=True,
             ),
@@ -855,7 +872,8 @@ def build_evidence(state: dict[str, Any]) -> dict[str, Any]:
         raw = float(trade["raw_return"])
         cost = float(trade["cost_return"])
         net = float(trade["net_return"])
-        if abs(raw - cost - net) > 1e-9:
+        # Compare AFTER rounding, because the gate compares what it reads.
+        if abs(round(raw, 10) - round(cost, 10) - round(net, 10)) > 1e-10:
             raise SystemExit(
                 f"REFUSING to export: trade {row_id} does not reconcile — "
                 f"{raw} - {cost} != {net}"
@@ -874,7 +892,10 @@ def build_evidence(state: dict[str, Any]) -> dict[str, Any]:
                 "exit_price": trade.get("exit_price"),
                 "raw_return": round(raw, 10),
                 "cost_return": round(cost, 10),
-                "net_return": round(net, 10),
+                # Derived from the rounded pair, for the same reason as above. The
+                # export is the last chance to catch this; a ledger that fails to
+                # reconcile is refused by the gate but only AFTER the wait.
+                "net_return": round(round(raw, 10) - round(cost, 10), 10),
             }
         )
 

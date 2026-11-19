@@ -148,11 +148,20 @@ def test_net_return_applies_the_side_and_the_cost(campaign, frame, state):
     assert closed, "no trade closed, so returns cannot be checked"
 
     for trade in closed:
+        # The cost model changed with F264: cost is the CROSSED SPREAD, not a flat
+        # 2.5 bps, and gross is the mid-to-mid move rather than fill-to-fill. Both
+        # terms are asserted against `fill_cost`, which reads the broker's table.
+        cost, _ = campaign.fill_cost("XAUUSD", trade["entry_mid"], trade["exit_mid"])
+        assert trade["cost_return"] == pytest.approx(cost, abs=1e-9), (
+            "the recorded cost is not the crossed spread the broker's table implies"
+        )
         sign = 1.0 if trade["side"] == "long" else -1.0
-        gross = sign * (trade["exit_price"] - trade["entry_price"]) / trade["entry_price"]
-        assert trade["net_return"] == pytest.approx(gross - 2.5 / 10_000.0, abs=1e-7), (
-            "a recorded return does not match its own entry/exit/side — the number the "
-            "gate will read is not the number the trade made"
+        gross = sign * (trade["exit_mid"] - trade["entry_mid"]) / trade["entry_mid"]
+        assert trade["net_return"] == pytest.approx(
+            round(round(gross, 10) - round(cost, 10), 10), abs=1e-9
+        ), (
+            "a recorded return does not match its own mids/side — the number the gate "
+            "will read is not the number the trade made"
         )
 
     # The side must be USED, and asserted independently of the cost. Computing
@@ -161,11 +170,10 @@ def test_net_return_applies_the_side_and_the_cost(campaign, frame, state):
     # mutation that forced `sign = 1.0` passed this test until the assertions below
     # were added.
     for trade in closed:
-        raw = (trade["exit_price"] - trade["entry_price"]) / trade["entry_price"]
+        raw = (trade["exit_mid"] - trade["entry_mid"]) / trade["entry_mid"]
+        cost, _ = campaign.fill_cost("XAUUSD", trade["entry_mid"], trade["exit_mid"])
         expected_sign = 1.0 if trade["side"] == "long" else -1.0
-        assert trade["net_return"] - (-2.5 / 10_000.0) == pytest.approx(
-            expected_sign * raw, abs=1e-7
-        ), (
+        assert trade["net_return"] + cost == pytest.approx(expected_sign * raw, abs=1e-9), (
             f"a {trade['side']} recorded a return of the wrong sign: the raw move was "
             f"{raw:+.6f} and the recorded net return implies {trade['net_return']:+.6f}"
         )
@@ -252,9 +260,12 @@ def test_a_short_is_recorded_with_the_opposite_sign(campaign, frame, state, monk
     assert closed, "the forced short never closed"
 
     for trade in closed:
-        raw = (trade["exit_price"] - trade["entry_price"]) / trade["entry_price"]
-        # A short EARNS the negative of the price move, minus cost.
-        assert trade["net_return"] == pytest.approx(-raw - 2.5 / 10_000.0, abs=1e-7), (
+        raw = (trade["exit_mid"] - trade["entry_mid"]) / trade["entry_mid"]
+        cost, _ = campaign.fill_cost("XAUUSD", trade["entry_mid"], trade["exit_mid"])
+        # A short EARNS the negative of the mid-to-mid move, less the crossed spread.
+        assert trade["net_return"] == pytest.approx(
+            round(round(-raw, 10) - round(cost, 10), 10), abs=1e-9
+        ), (
             f"a short recorded {trade['net_return']:+.8f} where the inverse of the raw move "
             f"({raw:+.8f}) less cost was required — the side sign is not being applied"
         )

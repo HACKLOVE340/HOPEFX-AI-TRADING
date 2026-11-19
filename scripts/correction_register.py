@@ -2740,6 +2740,101 @@ def _p_f263() -> tuple[str, str]:
     )
 
 
+def _p_f267() -> tuple[str, str]:
+    """Net return must reconcile with the ROUNDED raw and cost the gate reads."""
+    src = _read("scripts/run_forward_paper_campaign.py")
+    if not src:
+        return OPEN, "the forward campaign script is missing"
+    if 'open_trade["net_return"] = round(gross - cost, 10)' in src:
+        return OPEN, (
+            "net is computed from UNROUNDED operands while raw and cost are rounded, so the "
+            "gate's 1e-10 reconciliation fails on ledgers that were otherwise correct"
+        )
+    if 'open_trade["net_return"] = round(raw_rounded - cost_rounded, 10)' not in src:
+        return OPEN, "net is not derived from the rounded raw/cost pair"
+    if 'round(raw, 10) - round(cost, 10) - round(net, 10)' not in src:
+        return OPEN, "the export reconciles unrounded values, so it cannot catch this"
+    test = _read("tests/unit/test_the_campaign_cannot_certify_its_own_evidence.py")
+    if "test_real_trades_reach_the_export_and_the_gate_reads_them" not in test:
+        return OPEN, "nothing drives real trades through the export into the gate"
+    return _named(
+        FIXED,
+        "the campaign derives net_return from the ROUNDED raw/cost pair in both the trade "
+        "record and the export, and the export's own reconciliation compares rounded values, "
+        "so the gate's 1e-10 check passes on evidence that is otherwise correct",
+    )
+
+
+def _p_f266() -> tuple[str, str]:
+    """A qualification record must name its commit AND say if the tree was dirty."""
+    src = _read("scripts/ci/gate_sweep.py")
+    if not src:
+        return OPEN, "the gate sweep is missing"
+    if "def _git_state(" not in src:
+        return OPEN, (
+            "the sweep records no dirty flag, so a run measured on a MODIFIED tree is "
+            "indistinguishable from one measured on the commit it names"
+        )
+    if "dirty_paths" not in src:
+        return OPEN, "the sweep does not record WHICH paths were modified"
+    try:
+        import json as _json
+
+        record = _json.loads(_read("artifacts/gate_sweep_latest.json"))
+    except Exception:
+        return OPEN, "the sweep artifact is missing or unreadable"
+    if "dirty" not in record:
+        return OPEN, (
+            "the committed artifact predates dirty tracking, so its sweep cannot be "
+            "attributed to a clean tree — re-run it on a clean HEAD"
+        )
+    if not record.get("git_head"):
+        return OPEN, "the artifact names no commit"
+    if record.get("dirty"):
+        return PARTIAL, (
+            f"the artifact was produced on a DIRTY tree ({len(record.get('dirty_paths') or [])} "
+            "modified paths), so it does not qualify the commit it names"
+        )
+    return _named(
+        FIXED,
+        "scripts/ci/gate_sweep.py records the commit, a dirty flag and the modified paths in "
+        "artifacts/gate_sweep_latest.json, and the committed artifact was produced on a clean "
+        "tree at the commit it names",
+    )
+
+
+def _p_f265() -> tuple[str, str]:
+    """The complete execution path, driven end to end against a simulated broker."""
+    path = "tests/integration/test_the_execution_path_end_to_end.py"
+    test = _read(path)
+    if not test:
+        return OPEN, "nothing drives the execution path end to end"
+    required = {
+        "test_two_partial_closes_leave_no_residue_and_then_close_cleanly": "partials summing to flat",
+        "test_equal_partial_closes_do_not_collapse_into_one": "equal closes both posting",
+        "test_each_partial_close_posts_its_own_incremental_pnl": "incremental P&L",
+        "test_a_partial_close_cannot_be_the_full_quantity": "the strict partial contract",
+        "test_close_all_closes_every_symbol_and_is_idempotent": "close-all",
+        "test_a_broker_timeout_does_not_book_a_fill": "a timeout not booking a fill",
+        "test_the_book_reconciles_after_a_restart": "restart reconciliation",
+        "test_open_positions_survive_a_restart_with_their_entry": "entry surviving a restart",
+    }
+    for name, what in required.items():
+        if name not in test:
+            return OPEN, f"the execution path has no test for {what} ({name})"
+    if "await b.connect()" not in test:
+        return OPEN, "the brokers under test are never connected, so every order would raise"
+    return _named(
+        FIXED,
+        path
+        + " drives a CONNECTED paper broker from entry through partial closes, a full close, "
+        "close-all, a hedge, a broker timeout and a restart, and asserts the seams: partials "
+        "sum to flat, each close books its own incremental P&L, equal closes keep distinct "
+        "fill refs, the strict `0 < qty < position.quantity` partial contract is documented, "
+        "a timeout books nothing, and entry prices survive a restart",
+    )
+
+
 def _p_f264() -> tuple[str, str]:
     """Execution integrity: one writer, no stale bars, fills that cross the spread."""
     src = _read("scripts/run_forward_paper_campaign.py")
@@ -11296,6 +11391,97 @@ FINDINGS: list[Finding] = [
         "while a 30-day-old one is refused.",
         "python3 scripts/correction_register.py --id F264",
         _p_f264,
+        [S_VBC, S_TDD, S_DEAD],
+    ),
+
+    Finding(
+        "F265",
+        "Nothing drove the execution path end to end, so the seams between the unit tests were untested",
+        "P0",
+        "Execution",
+        "The OMS had 105 unit tests and every one of them exercised a single arrow. No test "
+        "opened a position and carried it through multiple partial closes to flat and then "
+        "reconciled the result, so the seams between the arrows — where money is recorded "
+        "wrongly without anything raising — were uncovered: whether partial closes SUM to the "
+        "opened quantity, whether each close books its own INCREMENTAL P&L rather than the "
+        "cumulative position P&L (which double-counts every earlier close), whether two "
+        "identically-sized closes both survive deduplication, whether close-all is idempotent, "
+        "and whether a broker timeout or an accounting failure leaves the book untouched and "
+        "visible.",
+        "Done: `tests/integration/test_the_execution_path_end_to_end.py` drives a genuinely "
+        "CONNECTED `PaperTradingBroker` through entry, multiple partial closes, full close, "
+        "close-all across three symbols, a hedge, a broker timeout, an accounting-step "
+        "inspection, and a restart. It also pins a contract trap that no existing test "
+        "recorded: `partial_close_position` requires `0 < qty < position.quantity` STRICTLY, "
+        "so a 1.0 position cannot be closed by passing 1.0 — a caller that assumes it can "
+        "leaves a position open while the call appears to succeed.",
+        "Seventeen tests. Mutation-verified at the correct lines: dropping `fill_ref` fails 1, "
+        "letting close-all skip a symbol fails 1, reporting CUMULATIVE position P&L fails 1, "
+        "and relaxing the partial guard to `quantity > 0` fails 1. Two mutations initially "
+        "PASSED and both were instructive: one was a no-op because the value is reassigned "
+        "from the real fill immediately below, and one hit `place_order` instead of "
+        "`partial_close_position` because the same guard text appears in both — a reminder "
+        "that a mutation is only evidence once you have checked which line it changed. The "
+        "P&L assertion was rebuilt as an increment against the book after an absolute-total "
+        "version read 15,197 against an expected 22 because of Redis state from a prior run.",
+        "python3 scripts/correction_register.py --id F265",
+        _p_f265,
+        [S_VBC, S_TDD, S_DEAD],
+    ),
+
+    Finding(
+        "F266",
+        "A gate sweep run on a modified tree was indistinguishable from one on the commit it named",
+        "P1",
+        "Process",
+        "`scripts/ci/gate_sweep.py` recorded `git_head`, so the artifact named a commit — but "
+        "nothing recorded whether the tree it was MEASURED on matched that commit. The gate "
+        "digest covered the gate sources, so editing a gate invalidated the artifact, but "
+        "editing the APPLICATION CODE a gate measures did not. A sweep against a modified tree "
+        "therefore wrote an artifact identical in shape to a clean one, and "
+        "'17/18 passed at <sha>' could have been produced by code that was never committed. A "
+        "clean-clone re-run would then disagree for reasons nobody could reconstruct "
+        "afterwards. Asked for a current-HEAD release qualification, this was the reason it "
+        "could not be established: the artifacts in the tree carry no commit and no dirty "
+        "flag at all.",
+        "Done: `_git_state()` records the commit, a `dirty` boolean and the modified paths "
+        "(capped at 50 so a large change set cannot bloat the artifact), and the sweep writes "
+        "them into `artifacts/gate_sweep_latest.json`. The F266 probe reads the committed "
+        "artifact and returns PARTIAL while it was produced on a dirty tree, so the register "
+        "cannot report a clean qualification it does not have.",
+        "Measured: `_git_state()` returns the real HEAD plus `dirty: True` with the three "
+        "modified paths after an edit. The probe reports PARTIAL against the current artifact "
+        "because the sweep that produced it ran on this working tree. It reaches FIXED only "
+        "when a sweep has actually run on a clean checkout of the commit it names — which is "
+        "the point, and is not something a probe can fake.",
+        "python3 scripts/correction_register.py --id F266",
+        _p_f266,
+        [S_VBC, S_DOC, S_DEAD],
+    ),
+
+    Finding(
+        "F267",
+        "Rounding raw and cost independently broke the gate's reconciliation on correct ledgers",
+        "P0",
+        "Data",
+        "The campaign wrote `net_return = round(gross - cost, 10)` while rounding `raw_return` "
+        "and `cost_return` separately. Rounding is not additive: `round(a-b, 10)` differs from "
+        "`round(a,10) - round(b,10)` by up to 1e-10, and `ml.verify_model` reconciles to "
+        "exactly 1e-10. The result is a ledger whose arithmetic was CORRECT before rounding and "
+        "which the gate refuses with 'net return does not reconcile with raw return minus "
+        "cost'. On a campaign measured in years that refusal arrives after the wait, and it "
+        "accuses the evidence rather than the rounding.",
+        "Done: raw and cost are rounded first and net is derived from the rounded pair, in the "
+        "trade record and again in the export; the export's own reconciliation check was also "
+        "changed to compare rounded values, because comparing unrounded ones there let the bug "
+        "through the one place built to catch it.",
+        "Found by an end-to-end test, not by inspection: the fixture trades exported and the "
+        "gate returned 'net return does not reconcile' where the test expected a refusal on "
+        "sample size. Mutation-verified by restoring the unrounded subtraction, which reopens "
+        "the finding. The end-to-end test now drives real trades through the export into "
+        "`ml.verify_model.validate_trade_evidence` and asserts the refusal is on n_trades.",
+        "python3 scripts/correction_register.py --id F267",
+        _p_f267,
         [S_VBC, S_TDD, S_DEAD],
     ),
 ]
