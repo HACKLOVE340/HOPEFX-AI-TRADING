@@ -161,6 +161,11 @@ def test_a_missing_register_is_refused(register_copy):
     assert "MISSING" in r.stdout
 
 
+# `--selftest` runs `--check` internally, so this test is subject to the same measurement as the
+# five above — and its own subprocess budget (300 s) was set before `--check` cost what it does. It
+# was the one `_check`-shaped test left unmarked in the first pass at this fix, and it failed on
+# exactly the timeout it was supposed to be immune to.
+@pytest.mark.timeout(2 * CHECK_SUBPROCESS_TIMEOUT + 60)
 def test_selftest_proves_the_gate_can_fail_without_touching_the_committed_register():
     """`--selftest` must not vandalise the document to demonstrate the gate.
 
@@ -188,7 +193,7 @@ def test_selftest_proves_the_gate_can_fail_without_touching_the_committed_regist
         cwd=ROOT,
         capture_output=True,
         text=True,
-        timeout=300,
+        timeout=2 * CHECK_SUBPROCESS_TIMEOUT,
         check=False,
     )
 
