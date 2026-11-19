@@ -32,6 +32,7 @@ from unittest.mock import MagicMock, patch
 # LedgerService Tests (UNI-002)
 # ═══════════════════════════════════════════════════════════════════════════
 
+
 class TestLedgerService(unittest.TestCase):
     """Verify double-entry ledger posting and idempotency."""
 
@@ -44,9 +45,7 @@ class TestLedgerService(unittest.TestCase):
     def _patch_session(self) -> None:
         self._mock_session = MagicMock()
         self._mock_session.query.return_value.filter.return_value.first.return_value = None
-        self._patcher = patch.object(
-            self.service, "_session", return_value=self._mock_session
-        )
+        self._patcher = patch.object(self.service, "_session", return_value=self._mock_session)
         self._patcher.start()
         self.addCleanup(self._patcher.stop)
 
@@ -55,8 +54,18 @@ class TestLedgerService(unittest.TestCase):
         result = self.service.create_transaction(
             account_id="acc-1",
             entries=[
-                {"entry_type": "debit", "amount": Decimal("100.00"), "account": "cash"},
-                {"entry_type": "credit", "amount": Decimal("100.00"), "account": "margin"},
+                {
+                    "entry_type": "debit",
+                    "amount": Decimal("100.00"),
+                    "account": "cash",
+                    "ledger_account": "trading_capital",
+                },
+                {
+                    "entry_type": "credit",
+                    "amount": Decimal("100.00"),
+                    "account": "margin",
+                    "ledger_account": "position_margin",
+                },
             ],
             reference="trade-001",
             idempotency_key="key-001",
@@ -72,8 +81,18 @@ class TestLedgerService(unittest.TestCase):
             self.service.create_transaction(
                 account_id="acc-1",
                 entries=[
-                    {"entry_type": "debit", "amount": Decimal("100.00"), "account": "cash"},
-                    {"entry_type": "credit", "amount": Decimal("50.00"), "account": "margin"},
+                    {
+                        "entry_type": "debit",
+                        "amount": Decimal("100.00"),
+                        "account": "cash",
+                        "ledger_account": "trading_capital",
+                    },
+                    {
+                        "entry_type": "credit",
+                        "amount": Decimal("50.00"),
+                        "account": "margin",
+                        "ledger_account": "position_margin",
+                    },
                 ],
                 reference="trade-001",
                 idempotency_key="key-002",
@@ -85,8 +104,18 @@ class TestLedgerService(unittest.TestCase):
         self.service.create_transaction(
             account_id="acc-1",
             entries=[
-                {"entry_type": "debit", "amount": Decimal("100.00"), "account": "cash"},
-                {"entry_type": "credit", "amount": Decimal("100.00"), "account": "margin"},
+                {
+                    "entry_type": "debit",
+                    "amount": Decimal("100.00"),
+                    "account": "cash",
+                    "ledger_account": "trading_capital",
+                },
+                {
+                    "entry_type": "credit",
+                    "amount": Decimal("100.00"),
+                    "account": "margin",
+                    "ledger_account": "position_margin",
+                },
             ],
             reference="trade-001",
             idempotency_key="key-003",
@@ -98,8 +127,18 @@ class TestLedgerService(unittest.TestCase):
         result = self.service.create_transaction(
             account_id="acc-1",
             entries=[
-                {"entry_type": "debit", "amount": Decimal("100.00"), "account": "cash"},
-                {"entry_type": "credit", "amount": Decimal("100.00"), "account": "margin"},
+                {
+                    "entry_type": "debit",
+                    "amount": Decimal("100.00"),
+                    "account": "cash",
+                    "ledger_account": "trading_capital",
+                },
+                {
+                    "entry_type": "credit",
+                    "amount": Decimal("100.00"),
+                    "account": "margin",
+                    "ledger_account": "position_margin",
+                },
             ],
             reference="trade-001",
             idempotency_key="key-003",
@@ -107,10 +146,23 @@ class TestLedgerService(unittest.TestCase):
         self.assertTrue(result["idempotent_replay"])
 
     def test_get_account_balance(self) -> None:
-        """Balance is net credits minus debits."""
-        self._mock_session.query.return_value.filter.return_value.all.return_value = []
-        balance = self.service.get_account_balance("acc-1", "USD")
-        self.assertEqual(balance, Decimal("0"))
+        """An empty ledger reads 0, and a posted sum is returned as summed.
+
+        Rewritten 2026-11-19 for 965fe6367. The old version mocked
+        `query().filter().all()`, a chain the balance query never used, and it
+        passed only because the old query raised and `except` returned 0 (the
+        commit records that the old query never executed). The balance is now
+        one SQL aggregate read with `.first()`, debits positive. This test
+        drives that chain: an empty sum (NULL) must read as 0, and a real sum
+        must come back unchanged rather than being replaced by 0. The sign
+        convention and real-database behaviour are pinned in
+        tests/unit/test_ledger_balance_is_meaningful.py.
+        """
+        chain = self._mock_session.query.return_value.join.return_value.filter.return_value
+        chain.first.return_value = (None,)
+        self.assertEqual(self.service.get_account_balance("acc-1", "USD"), Decimal("0"))
+        chain.first.return_value = (Decimal("42.50"),)
+        self.assertEqual(self.service.get_account_balance("acc-1", "USD"), Decimal("42.50"))
 
     def test_currency_mismatch_blocks_balance(self) -> None:
         """A transaction that balances globally but not per-currency is rejected.
@@ -124,10 +176,20 @@ class TestLedgerService(unittest.TestCase):
             self.service.create_transaction(
                 account_id="acc-1",
                 entries=[
-                    {"entry_type": "debit", "amount": Decimal("100.00"),
-                     "currency": "USD", "account": "cash"},
-                    {"entry_type": "credit", "amount": Decimal("100.00"),
-                     "currency": "EUR", "account": "margin"},
+                    {
+                        "entry_type": "debit",
+                        "amount": Decimal("100.00"),
+                        "currency": "USD",
+                        "account": "cash",
+                        "ledger_account": "trading_capital",
+                    },
+                    {
+                        "entry_type": "credit",
+                        "amount": Decimal("100.00"),
+                        "currency": "EUR",
+                        "account": "margin",
+                        "ledger_account": "position_margin",
+                    },
                 ],
                 reference="trade-fx-mismatch",
                 idempotency_key="key-fx-001",
@@ -139,14 +201,34 @@ class TestLedgerService(unittest.TestCase):
         result = self.service.create_transaction(
             account_id="acc-1",
             entries=[
-                {"entry_type": "debit", "amount": Decimal("100.00"),
-                 "currency": "USD", "account": "cash"},
-                {"entry_type": "credit", "amount": Decimal("100.00"),
-                 "currency": "USD", "account": "margin"},
-                {"entry_type": "debit", "amount": Decimal("200.00"),
-                 "currency": "EUR", "account": "cash"},
-                {"entry_type": "credit", "amount": Decimal("200.00"),
-                 "currency": "EUR", "account": "margin"},
+                {
+                    "entry_type": "debit",
+                    "amount": Decimal("100.00"),
+                    "currency": "USD",
+                    "account": "cash",
+                    "ledger_account": "trading_capital",
+                },
+                {
+                    "entry_type": "credit",
+                    "amount": Decimal("100.00"),
+                    "currency": "USD",
+                    "account": "margin",
+                    "ledger_account": "position_margin",
+                },
+                {
+                    "entry_type": "debit",
+                    "amount": Decimal("200.00"),
+                    "currency": "EUR",
+                    "account": "cash",
+                    "ledger_account": "trading_capital",
+                },
+                {
+                    "entry_type": "credit",
+                    "amount": Decimal("200.00"),
+                    "currency": "EUR",
+                    "account": "margin",
+                    "ledger_account": "position_margin",
+                },
             ],
             reference="trade-multi-ccy",
             idempotency_key="key-fx-002",
@@ -162,8 +244,18 @@ class TestLedgerService(unittest.TestCase):
             self.service.create_transaction(
                 account_id="acc-1",
                 entries=[
-                    {"entry_type": "debit", "amount": Decimal("100.00"), "account": "cash"},
-                    {"entry_type": "credit", "amount": Decimal("100.00"), "account": "margin"},
+                    {
+                        "entry_type": "debit",
+                        "amount": Decimal("100.00"),
+                        "account": "cash",
+                        "ledger_account": "trading_capital",
+                    },
+                    {
+                        "entry_type": "credit",
+                        "amount": Decimal("100.00"),
+                        "account": "margin",
+                        "ledger_account": "position_margin",
+                    },
                 ],
                 reference="trade-no-key",
                 # no idempotency_key — must be rejected
@@ -178,8 +270,18 @@ class TestLedgerService(unittest.TestCase):
             self.service.create_transaction(
                 account_id="acc-1",
                 entries=[
-                    {"entry_type": "debit", "amount": Decimal("100.00"), "account": "cash"},
-                    {"entry_type": "credit", "amount": Decimal("100.00"), "account": "margin"},
+                    {
+                        "entry_type": "debit",
+                        "amount": Decimal("100.00"),
+                        "account": "cash",
+                        "ledger_account": "trading_capital",
+                    },
+                    {
+                        "entry_type": "credit",
+                        "amount": Decimal("100.00"),
+                        "account": "margin",
+                        "ledger_account": "position_margin",
+                    },
                 ],
                 reference="trade-empty-key",
                 idempotency_key="",
@@ -191,6 +293,7 @@ class TestLedgerService(unittest.TestCase):
 # ReconciliationService Tests (UNI-004)
 # ═══════════════════════════════════════════════════════════════════════════
 
+
 class TestReconciliationService(unittest.TestCase):
     """Verify broker snapshot recording and reconciliation."""
 
@@ -199,9 +302,7 @@ class TestReconciliationService(unittest.TestCase):
 
         self.service = ReconciliationService()
         self._mock_session = MagicMock()
-        self._patcher = patch.object(
-            self.service, "_session", return_value=self._mock_session
-        )
+        self._patcher = patch.object(self.service, "_session", return_value=self._mock_session)
         self._patcher.start()
         self.addCleanup(self._patcher.stop)
 
@@ -265,6 +366,7 @@ class TestReconciliationService(unittest.TestCase):
 # RiskDecisionService Tests (UNI-011)
 # ═══════════════════════════════════════════════════════════════════════════
 
+
 class TestRiskDecisionService(unittest.TestCase):
     """Verify risk decision recording, TTL, and validity."""
 
@@ -273,9 +375,7 @@ class TestRiskDecisionService(unittest.TestCase):
 
         self.service = RiskDecisionService()
         self._mock_session = MagicMock()
-        self._patcher = patch.object(
-            self.service, "_session", return_value=self._mock_session
-        )
+        self._patcher = patch.object(self.service, "_session", return_value=self._mock_session)
         self._patcher.start()
         self.addCleanup(self._patcher.stop)
 
@@ -326,6 +426,7 @@ class TestRiskDecisionService(unittest.TestCase):
 # PositionEventService Tests (UNI-010)
 # ═══════════════════════════════════════════════════════════════════════════
 
+
 class TestPositionEventService(unittest.TestCase):
     """Verify position event recording and consistency verification."""
 
@@ -334,9 +435,7 @@ class TestPositionEventService(unittest.TestCase):
 
         self.service = PositionEventService()
         self._mock_session = MagicMock()
-        self._patcher = patch.object(
-            self.service, "_session", return_value=self._mock_session
-        )
+        self._patcher = patch.object(self.service, "_session", return_value=self._mock_session)
         self._patcher.start()
         self.addCleanup(self._patcher.stop)
 
@@ -368,8 +467,6 @@ class TestPositionEventService(unittest.TestCase):
     def test_verify_position_consistency(self) -> None:
         """Position consistency check compares event sum vs expected."""
         from decimal import Decimal
-        from datetime import UTC, datetime
-        from database.models import PositionEvent
 
         mock_event1 = MagicMock()
         mock_event1.quantity_change = Decimal("1.0")
@@ -378,7 +475,8 @@ class TestPositionEventService(unittest.TestCase):
 
         # verify_position_consistency now queries directly (no limit)
         self._mock_session.query.return_value.filter.return_value.order_by.return_value.all.return_value = [
-            mock_event1, mock_event2
+            mock_event1,
+            mock_event2,
         ]
         result = self.service.verify_position_consistency(
             account_id="acc-1",
@@ -399,7 +497,8 @@ class TestPositionEventService(unittest.TestCase):
         mock_event2.quantity_change = Decimal("1.0")
 
         self._mock_session.query.return_value.filter.return_value.order_by.return_value.all.return_value = [
-            mock_event1, mock_event2
+            mock_event1,
+            mock_event2,
         ]
         result = self.service.verify_position_consistency(
             account_id="acc-1",
@@ -440,6 +539,7 @@ class TestPositionEventService(unittest.TestCase):
 # LifecycleManager Tests (UNI-006/007/008)
 # ═══════════════════════════════════════════════════════════════════════════
 
+
 class TestLifecycleManager(unittest.TestCase):
     """Verify strategy, model, and agent lifecycle state machines."""
 
@@ -448,9 +548,7 @@ class TestLifecycleManager(unittest.TestCase):
 
         self.lm = LifecycleManager()
         self._mock_session = MagicMock()
-        self._patcher = patch.object(
-            self.lm, "_session", return_value=self._mock_session
-        )
+        self._patcher = patch.object(self.lm, "_session", return_value=self._mock_session)
         self._patcher.start()
         self.addCleanup(self._patcher.stop)
 
@@ -468,9 +566,7 @@ class TestLifecycleManager(unittest.TestCase):
         # First transition: no persisted record, so current is the initial state
         self._mock_session.query.return_value.filter.return_value.first.return_value = None
 
-        record = self.lm.transition(
-            "strategy", "strat-1", StrategyStatus.RESEARCH, StrategyStatus.BACKTESTED
-        )
+        record = self.lm.transition("strategy", "strat-1", StrategyStatus.RESEARCH, StrategyStatus.BACKTESTED)
         self.assertEqual(record.current_status, StrategyStatus.BACKTESTED)
         self.assertEqual(len(record.transitions), 1)
 
@@ -481,9 +577,7 @@ class TestLifecycleManager(unittest.TestCase):
         self._mock_session.query.return_value.filter.return_value.first.return_value = None
 
         with self.assertRaises(LifecycleError):
-            self.lm.transition(
-                "strategy", "strat-1", StrategyStatus.RESEARCH, StrategyStatus.APPROVED
-            )
+            self.lm.transition("strategy", "strat-1", StrategyStatus.RESEARCH, StrategyStatus.APPROVED)
 
     def test_model_lifecycle(self) -> None:
         """A full model lifecycle path works."""
@@ -504,6 +598,7 @@ class TestLifecycleManager(unittest.TestCase):
         r3 = self.lm.transition("model", "m-1", ModelStatus.APPROVED, ModelStatus.DEPLOYED)
 
         self.assertEqual(r1.current_status, ModelStatus.EVALUATED)
+        self.assertEqual(r2.current_status, ModelStatus.APPROVED)
         self.assertEqual(r3.current_status, ModelStatus.DEPLOYED)
 
     def test_agent_lifecycle(self) -> None:
@@ -543,9 +638,7 @@ class TestLifecycleManager(unittest.TestCase):
 
         self._mock_session.query.return_value.filter.return_value.first.return_value = None
 
-        record = self.lm.transition(
-            "strategy", "strat-1", "research", "backtested"
-        )
+        record = self.lm.transition("strategy", "strat-1", "research", "backtested")
         self.assertEqual(record.current_status, StrategyStatus.BACKTESTED)
 
     def test_stale_current_state_rejected(self) -> None:
@@ -562,9 +655,7 @@ class TestLifecycleManager(unittest.TestCase):
         self._mock_session.query.return_value.filter.return_value.first.return_value = persisted
 
         with self.assertRaises(LifecycleError) as ctx:
-            self.lm.transition(
-                "strategy", "strat-1", StrategyStatus.RESEARCH, StrategyStatus.BACKTESTED
-            )
+            self.lm.transition("strategy", "strat-1", StrategyStatus.RESEARCH, StrategyStatus.BACKTESTED)
         self.assertIn("mismatch", str(ctx.exception).lower())
 
     def test_get_current_status_returns_persisted(self) -> None:
@@ -605,6 +696,7 @@ class TestLifecycleManager(unittest.TestCase):
 # OutboxPublisher Tests (UNI-005)
 # ═══════════════════════════════════════════════════════════════════════════
 
+
 class TestOutboxPublisher(unittest.TestCase):
     """Verify transactional outbox event recording and publishing."""
 
@@ -613,9 +705,7 @@ class TestOutboxPublisher(unittest.TestCase):
 
         self.publisher = OutboxPublisher()
         self._mock_session = MagicMock()
-        self._patcher = patch.object(
-            self.publisher, "_session", return_value=self._mock_session
-        )
+        self._patcher = patch.object(self.publisher, "_session", return_value=self._mock_session)
         self._patcher.start()
         self.addCleanup(self._patcher.stop)
 
@@ -635,15 +725,19 @@ class TestOutboxPublisher(unittest.TestCase):
         mock_record = MagicMock()
         mock_record.status = "pending"
         mock_record.event_id = "evt-1"
-        mock_record.payload_json = json.dumps({
-            "event_id": "evt-1",
-            "event_type": "order_submitted",
-            "aggregate_id": "order-1",
-            "payload": {},
-        })
+        mock_record.payload_json = json.dumps(
+            {
+                "event_id": "evt-1",
+                "event_type": "order_submitted",
+                "aggregate_id": "order-1",
+                "payload": {},
+            }
+        )
         mock_record.attempt_count = 0
 
-        self._mock_session.query.return_value.filter.return_value.order_by.return_value.limit.return_value.with_for_update.return_value.all.return_value = [mock_record]
+        self._mock_session.query.return_value.filter.return_value.order_by.return_value.limit.return_value.with_for_update.return_value.all.return_value = [
+            mock_record
+        ]
         self.publisher._event_publisher = lambda envelope: None
 
         result = self.publisher.publish_pending()
@@ -655,15 +749,19 @@ class TestOutboxPublisher(unittest.TestCase):
         mock_record = MagicMock()
         mock_record.status = "pending"
         mock_record.event_id = "evt-2"
-        mock_record.payload_json = json.dumps({
-            "event_id": "evt-2",
-            "event_type": "order_submitted",
-            "aggregate_id": "order-1",
-            "payload": {},
-        })
+        mock_record.payload_json = json.dumps(
+            {
+                "event_id": "evt-2",
+                "event_type": "order_submitted",
+                "aggregate_id": "order-1",
+                "payload": {},
+            }
+        )
         mock_record.attempt_count = 4
 
-        self._mock_session.query.return_value.filter.return_value.order_by.return_value.limit.return_value.with_for_update.return_value.all.return_value = [mock_record]
+        self._mock_session.query.return_value.filter.return_value.order_by.return_value.limit.return_value.with_for_update.return_value.all.return_value = [
+            mock_record
+        ]
         self.publisher._event_publisher = lambda envelope: (_ for _ in ()).throw(RuntimeError("bus down"))
 
         result = self.publisher.publish_pending()
@@ -675,17 +773,21 @@ class TestOutboxPublisher(unittest.TestCase):
         mock_record = MagicMock()
         mock_record.status = "pending"
         mock_record.event_id = "evt-3"
-        mock_record.payload_json = json.dumps({
-            "event_id": "evt-3",
-            "event_type": "order_submitted",
-            "aggregate_id": "order-1",
-            "payload": {},
-        })
+        mock_record.payload_json = json.dumps(
+            {
+                "event_id": "evt-3",
+                "event_type": "order_submitted",
+                "aggregate_id": "order-1",
+                "payload": {},
+            }
+        )
         mock_record.attempt_count = 0
         mock_record.claimed_by = None
         mock_record.claimed_at = None
 
-        self._mock_session.query.return_value.filter.return_value.order_by.return_value.limit.return_value.with_for_update.return_value.all.return_value = [mock_record]
+        self._mock_session.query.return_value.filter.return_value.order_by.return_value.limit.return_value.with_for_update.return_value.all.return_value = [
+            mock_record
+        ]
         self.publisher._event_publisher = lambda envelope: None
 
         result = self.publisher.publish_pending()
@@ -700,17 +802,21 @@ class TestOutboxPublisher(unittest.TestCase):
         mock_record = MagicMock()
         mock_record.status = "pending"
         mock_record.event_id = "evt-4"
-        mock_record.payload_json = json.dumps({
-            "event_id": "evt-4",
-            "event_type": "order_submitted",
-            "aggregate_id": "order-1",
-            "payload": {},
-        })
+        mock_record.payload_json = json.dumps(
+            {
+                "event_id": "evt-4",
+                "event_type": "order_submitted",
+                "aggregate_id": "order-1",
+                "payload": {},
+            }
+        )
         mock_record.attempt_count = 0
         mock_record.claimed_by = None
         mock_record.claimed_at = None
 
-        self._mock_session.query.return_value.filter.return_value.order_by.return_value.limit.return_value.with_for_update.return_value.all.return_value = [mock_record]
+        self._mock_session.query.return_value.filter.return_value.order_by.return_value.limit.return_value.with_for_update.return_value.all.return_value = [
+            mock_record
+        ]
         self.publisher._event_publisher = lambda envelope: (_ for _ in ()).throw(RuntimeError("bus down"))
 
         result = self.publisher.publish_pending()
@@ -760,6 +866,7 @@ class TestOutboxPublisher(unittest.TestCase):
 # RiskEnforcementService Tests (UNI-009)
 # ═══════════════════════════════════════════════════════════════════════════
 
+
 class TestRiskEnforcementService(unittest.TestCase):
     """Verify unified risk enforcement across execution routes."""
 
@@ -774,9 +881,7 @@ class TestRiskEnforcementService(unittest.TestCase):
         self._mock_decision = MagicMock()
         self._mock_decision.record_decision.return_value = {"decision_id": "decision-1"}
         self._mock_decision.is_decision_valid.return_value = True
-        self._patcher = patch(
-            "finance.risk_decision.risk_decision_service", self._mock_decision
-        )
+        self._patcher = patch("finance.risk_decision.risk_decision_service", self._mock_decision)
         self._patcher.start()
         self.addCleanup(self._patcher.stop)
 
@@ -871,6 +976,7 @@ class TestRiskEnforcementService(unittest.TestCase):
 # ═══════════════════════════════════════════════════════════════════════════
 # OMS OrderStatus State Machine Tests (UNI-003)
 # ═══════════════════════════════════════════════════════════════════════════
+
 
 class TestOMSOrderStatus(unittest.TestCase):
     """Verify the extended OMS order state machine."""
