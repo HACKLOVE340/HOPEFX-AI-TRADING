@@ -5033,6 +5033,31 @@ def _yf_ticker_map() -> dict[str, str]:
     return mapping
 
 
+#: Timeframes that can only come from live ticks. The bundled exports hold H1 and
+#: coarser, and the configured gold provider serves daily and coarser, so anything
+#: finer has no other possible source.
+_INTRADAY_ONLY = frozenset({"1m", "3m", "5m", "15m", "30m"})
+
+
+def _live_tick_bars(symbol: str, timeframe: str, limit: int) -> list[dict[str, Any]]:
+    """Bars aggregated from live ticks, or [] when there are none yet.
+
+    Extracted from the endpoint so it can be tested directly. The first version of
+    this was three inline statements, and a test that asserted the source mentioned
+    the collector still passed after the call was replaced with `[]` — a check on
+    text, not on behaviour.
+    """
+    if timeframe not in _INTRADAY_ONLY:
+        return []
+    try:
+        from data_layer import get_tick_bar_collector
+
+        return get_tick_bar_collector().bars(symbol, timeframe, limit) or []
+    except Exception as exc:  # noqa: BLE001 - the export is a valid fallback
+        logger.debug("tick-bar read failed for %s %s: %s", symbol, timeframe, exc)
+        return []
+
+
 @router.get(
     "/ohlcv/{symbol:path}",
     response_model=list[OHLCVBar],
@@ -5090,6 +5115,20 @@ async def get_ohlcv(
             logger.warning("Price engine OHLCV timed out for %s — falling back to yfinance", symbol)
         except Exception as exc:
             logger.debug("Price engine OHLCV failed for %s: %s — falling back to yfinance", symbol, exc)
+
+    # ── Intraday bars aggregated from LIVE TICKS ──────────────────────────────
+    # This is the only source that can MOVE. The bundled exports are frozen and
+    # gold is deliberately absent from yfinance, so without this the chart is a
+    # photograph of an export and a 60-second refetch returns the same last bar —
+    # which is exactly the "candles don't move" report. Placed before the bundled
+    # history because fresh tick bars beat a week-old export for the same symbol.
+    #
+    # Only for intraday timeframes: the exports serve 1h and coarser with years of
+    # history, and tick bars start empty at process start. Serving a two-minute-old
+    # "1d" bar in preference to twenty years of dailies would be the wrong trade.
+    tick_bars = _live_tick_bars(symbol, timeframe, limit)
+    if tick_bars:
+        return tick_bars
 
     # ── Bundled history (every symbol, local, years deep) ─────────────────────
     # Before yfinance: these files are in the tree, need no network, and carry

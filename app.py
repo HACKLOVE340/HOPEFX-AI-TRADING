@@ -946,6 +946,22 @@ async def startup_event():
         await _start_data_layer_orchestrator(app_state)
         _tasks_done.append("data_layer_orchestrator")
 
+        # Aggregate live ticks into minute bars. Without this the chart has no
+        # moving data at all: the bundled exports are frozen, gold is excluded
+        # from yfinance, and the bar builder — which works — had no subscriber.
+        # Attached here rather than inside the chart endpoint so bars accumulate
+        # from boot, and a chart opened later has something to show.
+        try:
+            from data_layer import get_tick_bar_collector
+
+            _attached = get_tick_bar_collector().attach()
+            _tasks_done.append(
+                "tick_bars" if _attached else "tick_bars (no feed to aggregate)"
+            )
+        except Exception as exc:  # noqa: BLE001 - the chart must not stop the app booting
+            logger.warning("tick-bar aggregation could not be started: %s", exc)
+            _tasks_done.append("tick_bars (failed)")
+
         _init_kyc_gateway(app_state)
         _tasks_done.append("kyc_gateway")
 

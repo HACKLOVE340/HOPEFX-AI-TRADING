@@ -2810,6 +2810,63 @@ SPLIT_REFUSAL_SENTENCES: tuple[str, ...] = (
     "is not newer than the last observed bar",
 )
 
+def _p_f278() -> tuple[str, str]:
+    """Intraday bars must come from somewhere, and that somewhere must be wired."""
+    tb = _read("data_layer/tick_bars.py")
+    if not tb:
+        return OPEN, (
+            "nothing aggregates ticks into bars. `data_layer.aggregator.OHLCVBuilder` supports "
+            "1m..1d and, measured, no module in the application imports it — so the chart can "
+            "only ever show the frozen H1+ export and minute timeframes can only 503"
+        )
+    for needed, why in (
+        ("def canonical_tick_symbol", "symbol spellings would split one instrument into many bars"),
+        ("await self.builder().on_tick(", "ticks are never fed to the builder"),
+        ("def bars(self", "aggregated bars cannot be read"),
+        ("def status(self", "the chart cannot distinguish 'no source' from 'not yet'"),
+    ):
+        if needed not in tb:
+            return OPEN, why
+    if 'getattr(bar, "bar_close_ts"' not in tb:
+        return OPEN, (
+            "the bar timestamp is read from a field name `BarState` does not have, so every bar "
+            "would carry the same (absent) time"
+        )
+    tr = _read("api/trading.py")
+    if not tr:
+        return OPEN, "api/trading.py is missing"
+    if "def _live_tick_bars" not in tr:
+        return OPEN, "the OHLCV endpoint never reads aggregated tick bars"
+    if "_INTRADAY_ONLY" not in tr:
+        return OPEN, (
+            "tick bars are not scoped to intraday timeframes, so a minutes-old '1d' bar could "
+            "displace twenty years of bundled dailies"
+        )
+    app = _read("app.py")
+    if not app or "get_tick_bar_collector" not in app:
+        return OPEN, "nothing attaches the collector at startup, so no tick ever reaches it"
+    test = _read("tests/unit/test_minute_candles_exist_and_move.py")
+    if not test:
+        return PARTIAL, "nothing pins the minute-bar path"
+    for needed in (
+        "test_ticks_produce_a_closed_minute_bar",
+        "test_the_bar_has_the_correct_ohlcv",
+        "test_no_ticks_means_no_bars_rather_than_invented_ones",
+        "test_the_ohlcv_endpoint_reads_tick_bars_for_intraday",
+        "test_the_endpoint_does_not_use_tick_bars_for_coarse_timeframes",
+    ):
+        if needed not in test:
+            return PARTIAL, f"the minute-bar path is not pinned by {needed}"
+    return _named(
+        FIXED,
+        "live ticks are aggregated into 1m/3m/5m/15m/30m/1h/4h/1d bars by the existing "
+        "`OHLCVBuilder` — which was complete and imported by nothing — attached at startup and "
+        "read by `/api/trading/ohlcv` ahead of the frozen export for intraday timeframes only; "
+        "`/api/data-layer/tick-bars` reports how long accumulation has been running so an empty "
+        "pane can say 'not yet' rather than looking broken",
+    )
+
+
 def _p_f277() -> tuple[str, str]:
     """Risk must not be bypassable by another route, and the gate must bind size."""
     me = _read("ai/departments/markets_execution.py")
@@ -12248,6 +12305,38 @@ FINDINGS: list[Finding] = [
         "it is not wired into any live entry point today, but it is the same shape as defect (1).",
         "python3 scripts/correction_register.py --id F277",
         _p_f277,
+        [S_VBC, S_TDD, S_DEAD],
+    ),
+
+    Finding(
+        "F278",
+        "There were no minute candles, and the candles on screen could not move",
+        "P1",
+        "Market data",
+        "Three distinct causes. (1) NO INTRADAY SOURCE: the 48 approved exports are H1 and "
+        "coarser; GoldAPI serves 1d/1w/1M only and its own module says 'There is no intraday "
+        "history endpoint on any GoldAPI tier'; `data/XAU_USD_M.csv` looks like minutes and is "
+        "MONTHLY (212 rows from 2006). (2) THE CHART COULD NOT MOVE: `/api/trading/ohlcv` "
+        "resolves price engine -> bundled CSVs -> yfinance, gold is absent from `_yf_ticker_map` "
+        "by design (no spot gold on Yahoo; GC=F is futures with a real basis), and the CSVs are "
+        "frozen files — so a 60-second refetch returned the same last bar. (3) THE BUILDER WAS "
+        "ORPHANED: `data_layer.aggregator.OHLCVBuilder` aggregates ticks into 1s..1d with VWAP "
+        "and was imported by no module outside its own `__init__`; verified working directly "
+        "(five ticks plus one past the boundary -> `1m O=2000 H=2004 L=2000 C=2004 V=5`).",
+        "Done: `data_layer/tick_bars.py` subscribes to the orchestrator's tick fanout, feeds the "
+        "existing builder, canonicalises symbol spellings, and serves closed bars. Attached at "
+        "startup so bars accumulate from boot. `/api/trading/ohlcv` reads tick bars for "
+        "1m/3m/5m/15m/30m only, ahead of the frozen export. `/api/data-layer/tick-bars` reports "
+        "`accumulating_for_seconds` so the UI can say 'not yet'. 16 tests, 6 mutations caught.",
+        "It does NOT create minute history. Bars accumulate from process start; there is nothing "
+        "to backfill from, and the module says so rather than synthesising candles to fill the "
+        "pane. A fabricated candle is a fabricated price observation. Coarse timeframes keep "
+        "using the bundled export: a two-minute-old '1d' bar must not displace twenty years of "
+        "dailies, and the endpoint is gated to intraday only for that reason. Getting real "
+        "intraday HISTORY still requires an intraday provider (Dukascopy or OANDA) — that is a "
+        "subscription decision, not a code change.",
+        "python3 scripts/correction_register.py --id F278",
+        _p_f278,
         [S_VBC, S_TDD, S_DEAD],
     ),
 ]
