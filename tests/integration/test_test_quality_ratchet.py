@@ -128,10 +128,21 @@ CEILINGS = {
 #: `test_signal_engine_status_report.py`); the other 223 came from the asserting-helper rule, which
 #: forgives a test that delegates to a helper that genuinely asserts.
 #:
-#: The committed artifact measures 32,065 test functions across 1,809 modules. The two files written
-#: against the open product defects add exactly 23 of them (10 + 13) and no finding, which is why no
-#: ceiling moved when they landed: a new file can only lower a ceiling, and if adding tests ever
-#: *raises* one, the new file is the thing to fix — not the ceiling.
+#: The committed artifact measures 32,072 test functions across 1,809 modules. The two files written
+#: against the open product defects add 30 of them (10 + 20 functions, collecting 37 cases because
+#: the override file parametrises its store states) and no finding, which is why no ceiling moved
+#: when they landed: a new file can only lower a ceiling, and if adding tests ever *raises* one, the
+#: new file is the thing to fix — not the ceiling. The override file's later functions are the ones
+#: that matter to this ratchet's honesty: the pair pinning `check_modify_order` to the same ceiling
+#: `size_order` uses is a behaviour change in its own right (a deployment configuring 10 % was
+#: limited to 5 % on open and to 10 % on modify), and the four asserting the provider seam exist
+#: because `risk -> cache` is not an allowed import edge — so the enforcement is wired at the two
+#: process owners and asserted by syntax tree, not by a grep that a comment would satisfy.
+#:
+#: Count this number as a total of examined bodies, and note it moves whenever anyone writes a test:
+#: it was 32,042, then 32,065, then 32,066 inside one working day. The gate below compares the
+#: artifact against `CEILINGS`, never against this sentence — a comment cannot fail a build, which is
+#: why the ceiling table exists beside it.
 
 #: A finding on the clean list that a human read, in place, and judged correct as written. Each one
 #: names the class and the reason — the same discipline as `ALREADY_HONEST` in the route sweep, where

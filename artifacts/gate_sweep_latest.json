@@ -1,6 +1,6 @@
 {
-  "generated_at": "2026-11-19T05:33:37.442718+00:00",
-  "git_head": "97f491ac7a096a24715daeb7c23c2821519b27e5",
+  "generated_at": "2026-11-19T08:09:05.255725+00:00",
+  "git_head": "5b699790df85c29b3a1c1bdf98eab28a16c65665",
   "gates_digest": "6ceabadc32e1b7dca8fadf92e18040cc70ddf3873d1dbcf31428776a6b9bc83d",
   "total": 23,
   "passed": 20,
@@ -28,7 +28,7 @@
       "gate": "gate_background_task_handles",
       "status": "passed",
       "exit_code": 0,
-      "output_tail": "[gate-background-task-handles] scanned 3505 files \u00b7 279 task-scheduling calls \u00b7 0 discarded\n[gate-background-task-handles] PASS \u2014 every asyncio task created is referenced"
+      "output_tail": "[gate-background-task-handles] scanned 3507 files \u00b7 279 task-scheduling calls \u00b7 0 discarded\n[gate-background-task-handles] PASS \u2014 every asyncio task created is referenced"
     },
     {
       "gate": "gate_broken_imports",
@@ -58,7 +58,7 @@
       "gate": "gate_chroma_embedded_only",
       "status": "passed",
       "exit_code": 0,
-      "output_tail": "gate_chroma_embedded_only: PASS \u2014 embedded client only (3599 files scanned)"
+      "output_tail": "gate_chroma_embedded_only: PASS \u2014 embedded client only (3601 files scanned)"
     },
     {
       "gate": "gate_d_model_accuracy",
@@ -94,7 +94,7 @@
       "gate": "gate_frontend_initial_payload",
       "status": "passed",
       "exit_code": 0,
-      "output_tail": "[gate-frontend-initial-payload] payload UNMEASURED \u2014 no build at /home/user/HOPEFX-AI-TRADING/static (shape check still ran)\n[gate-frontend-initial-payload] PASS \u2014 no route-named chunk groups; payload not measurable here"
+      "output_tail": "[gate-frontend-initial-payload] eager payload measured: 0 files \u00b7 0 kB raw \u00b7 0 kB gzipped\n[gate-frontend-initial-payload] PASS \u2014 no route-named chunk groups; payload within budget"
     },
     {
       "gate": "gate_g_import_discipline",
@@ -136,7 +136,7 @@
       "gate": "gate_m_ml_edge",
       "status": "passed",
       "exit_code": 0,
-      "output_tail": "_ml_acc=0.520)\nGate M PASSED \u2014 carried by economics: the ML beats the rule baseline on the leakage-safe OOS split.\nib_insync not installed. Install with: pip install ib_insync==0.9.86\nPyTorch is not installed. The following ML components will be disabled: LSTM signal layer, RL/PPO agent (RLAgent), EWC online learner. Install with: pip install torch>=2.1.1  These components will fall back to stubs \u2014 predictions may be degraded.\n2026-11-19 05:30:44,209 INFO Loading /home/user/HOPEFX-AI-TRADING/data/XAUUSD_40Y.csv\n2026-11-19 05:31:07,457 INFO Advanced features: 5813 bars \u00d7 100 features (filtered from 6602, horizon=5)\n2026-11-19 05:31:10,836 INFO \n================================================================\n2026-11-19 05:31:10,836 INFO A/B \u2014 ML vs RULE BASELINE  (OOS bars: 756, horizon: 5)\n2026-11-19 05:31:10,836 INFO ================================================================\n2026-11-19 05:31:10,836 INFO   baseline   acc=0.595  sharpe=2.86  (n=756)\n2026-11-19 05:31:10,836 INFO   ml         acc=0.583  sharpe=3.03  (n=756)\n2026-11-19 05:31:10,836 INFO   ml_filter  acc=0.617  sharpe=3.89  (n=577, agree=76%)\n2026-11-19 05:31:10,836 INFO   ML lift    -1.2pp\n2026-11-19 05:31:10,836 INFO   VERDICT: ML UNDERPERFORMS the rule baseline (-1.2pp) \u2014 investigate before trusting Phase 2.\n2026-11-19 05:31:10,836 INFO ================================================================\n2026-11-19 05:31:10,836 INFO Report \u2192 /home/user/HOPEFX-AI-TRADING/ml/saved_models/ab_baseline_report.json"
+      "output_tail": "_ml_acc=0.520)\nGate M PASSED \u2014 carried by economics: the ML beats the rule baseline on the leakage-safe OOS split.\nib_insync not installed. Install with: pip install ib_insync==0.9.86\nPyTorch is not installed. The following ML components will be disabled: LSTM signal layer, RL/PPO agent (RLAgent), EWC online learner. Install with: pip install torch>=2.1.1  These components will fall back to stubs \u2014 predictions may be degraded.\n2026-11-19 08:06:06,198 INFO Loading /home/user/HOPEFX-AI-TRADING/data/XAUUSD_40Y.csv\n2026-11-19 08:06:30,219 INFO Advanced features: 5813 bars \u00d7 100 features (filtered from 6602, horizon=5)\n2026-11-19 08:06:34,652 INFO \n================================================================\n2026-11-19 08:06:34,652 INFO A/B \u2014 ML vs RULE BASELINE  (OOS bars: 756, horizon: 5)\n2026-11-19 08:06:34,652 INFO ================================================================\n2026-11-19 08:06:34,652 INFO   baseline   acc=0.595  sharpe=2.86  (n=756)\n2026-11-19 08:06:34,652 INFO   ml         acc=0.583  sharpe=3.03  (n=756)\n2026-11-19 08:06:34,652 INFO   ml_filter  acc=0.617  sharpe=3.89  (n=577, agree=76%)\n2026-11-19 08:06:34,652 INFO   ML lift    -1.2pp\n2026-11-19 08:06:34,652 INFO   VERDICT: ML UNDERPERFORMS the rule baseline (-1.2pp) \u2014 investigate before trusting Phase 2.\n2026-11-19 08:06:34,652 INFO ================================================================\n2026-11-19 08:06:34,652 INFO Report \u2192 /home/user/HOPEFX-AI-TRADING/ml/saved_models/ab_baseline_report.json"
     },
     {
       "gate": "gate_package_ownership",
@@ -148,7 +148,7 @@
       "gate": "gate_requirements_traceability",
       "status": "passed",
       "exit_code": 0,
-      "output_tail": "[gate-requirements-traceability] PASS \u2014 traceability: 1482 requirements \u00b7 P0 absent 0 \u00b7 P0 weak 0 \u00b7 mock-only 421 \u00b7 matrix current at HEAD 97f491a+dirty"
+      "output_tail": "[gate-requirements-traceability] PASS \u2014 traceability: 1482 requirements \u00b7 P0 absent 0 \u00b7 P0 weak 0 \u00b7 mock-only 421 \u00b7 matrix current at HEAD 5b69979+dirty"
     }
   ]
 }

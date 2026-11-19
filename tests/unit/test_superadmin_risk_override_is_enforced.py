@@ -40,6 +40,7 @@ import json
 import logging
 import os
 from datetime import UTC, datetime, timedelta
+from pathlib import Path
 
 os.environ.setdefault("APP_ENV", "test")
 os.environ.setdefault("STARTUP_GATE", "false")
@@ -81,7 +82,20 @@ class _Store:
         return True
 
 
-def _grant(monkeypatch, store: _Store) -> None:
+def _grant(monkeypatch, store: _Store | None) -> None:
+    """Wire the store the way production does: through the registered provider.
+
+    `risk/manager.py` cannot import `cache/` — `package_register.toml` records the layering and
+    `scripts/ci/gate_package_ownership.py` fails the tree on an unregistered edge — so the seam is a
+    module-level provider and this is the same call `core/startup_factories.py::init_risk_manager`
+    makes. Patching the module global (rather than the `cache` module) keeps the test honest about
+    that: it exercises the seam, not a bypass of it. `None` leaves the provider unregistered, which
+    is a state with its own assertions below because it is the state where the control is inert.
+    """
+    monkeypatch.setattr(manager_mod, "_risk_override_provider", (lambda: store) if store is not None else None)
+    # One store, two readers: `risk/manager.py` goes through the provider and
+    # `api/superadmin/nuclear_controls.py` reads the flag directly. Both must see the same value or
+    # the status page would be reporting on a different deployment than the one that trades.
     monkeypatch.setattr("cache.redis_client.get_sync_redis_client", lambda: store)
 
 
@@ -108,12 +122,13 @@ def _levels(caplog, level: int) -> list[str]:
 
 
 # ══════════════════════════════ the reader ═══════════════════════════════════════════════════
-def test_absence_and_unreachability_are_different_answers(monkeypatch, caplog):
-    """`{}` and "the store did not answer" must not collapse into one state.
+def test_absence_unreachability_and_no_wiring_are_three_different_answers(monkeypatch, caplog):
+    """`none`, `unreachable` and `unwired` must not collapse into one state.
 
-    Both leave the ceiling alone, which is why a single boolean was good enough to write
+    All three leave the ceiling alone, which is why a single boolean was good enough to write
     originally — and why the status page could not tell an operator whether they were looking at
-    "no grant" or "grant I cannot see". The second one is an incident.
+    "no grant", "grant I cannot see", or "this pod never wired the thing at all". The last is the
+    one a deployment can only discover by reading logs unless it is given its own name.
     """
     caplog.set_level(logging.WARNING)
     mgr = _manager()
@@ -126,7 +141,115 @@ def test_absence_and_unreachability_are_different_answers(monkeypatch, caplog):
     state = mgr.risk_override()
     assert state["state"] == "unreachable"
     assert "ConnectionError" in state["reason"]
-    assert any("no stored grant can be honoured" in m or "grant unreadable" in m for m in _levels(caplog, logging.WARNING)), caplog.text
+    assert any(
+        "grant unreadable" in m or "the store raised" in m or "no stored grant can be honoured" in m
+        for m in _levels(caplog, logging.WARNING)
+    ), caplog.text
+
+    caplog.clear()
+    _grant(monkeypatch, None)
+    state = mgr.risk_override()
+    assert state == {"state": "unwired", "reason": "no_provider_registered"}, state
+    assert mgr.effective_position_cap_pct() == (CEILING_PCT, None)
+    assert any("no override provider is registered" in m for m in _levels(caplog, logging.WARNING)), caplog.text
+
+
+def test_a_grant_stored_on_an_unwired_process_widens_nothing(monkeypatch, caplog):
+    """The fail-closed direction, asserted with a *valid* grant present.
+
+    The store has a live, well-formed 8 % grant and the process never registered the provider, so
+    the grant is real and unread. Nothing may widen here — an override that silently did nothing
+    would be indistinguishable from this, which is the point of the warning.
+    """
+    caplog.set_level(logging.WARNING)
+    mgr = _manager()
+    live = _store_with({"max_position_size_pct": WIDE_PCT, "expires_at": _expiry(hours=2)})
+    monkeypatch.setattr(manager_mod, "_risk_override_provider", None)
+    assert live.values  # the grant is stored; only the reader is unwired
+
+    assert mgr.risk_override()["state"] == "unwired"
+    assert mgr.effective_position_cap_pct() == (CEILING_PCT, None)
+    assert _levels(caplog, logging.WARNING), "an inert control must be said, not merely be safe"
+
+
+def test_the_provider_registry_round_trips(monkeypatch):
+    """`set_risk_override_provider` is the only way in, and it can be taken back out.
+
+    Small on purpose: the registration is the whole of the production seam, so a test pins that
+    registering makes `risk_override_provider_registered()` true and that unregistering restores the
+    inert state, rather than leaving the pair to be inferred from the startup path.
+    """
+    monkeypatch.setattr(manager_mod, "_risk_override_provider", None)
+    assert manager_mod.risk_override_provider_registered() is False
+    try:
+        manager_mod.set_risk_override_provider(lambda: _store_with({}))
+        assert manager_mod.risk_override_provider_registered() is True
+    finally:
+        manager_mod.set_risk_override_provider(None)
+    assert manager_mod.risk_override_provider_registered() is False
+
+
+def test_the_production_wiring_registers_the_provider():
+    """`init_risk_manager` must register the seam, or the override is decoration again.
+
+    The API's risk manager is built in one place; if the registration is not in that function, an
+    operator's grant widens nothing while the status page still displays it — which is the finding
+    this file exists to keep closed.
+    """
+    wired = _methods_wiring("core/startup_factories.py")
+    assert "init_risk_manager" in wired, (
+        "core/startup_factories.py registers the provider in "
+        f"{sorted(wired) or 'nothing'}; it must be `init_risk_manager`, where the RiskManager is built"
+    )
+
+
+def _methods_wiring(rel: str) -> set[str]:
+    """The names of the functions in `rel` that call `set_risk_override_provider`.
+
+    Walked from the syntax tree rather than grepped, following
+    `tests/unit/test_authorized_scan_is_mounted_in_production.py`: the claim is that the call is in
+    the method that builds the risk manager, and a substring match would also be satisfied by a
+    comment or a docstring — the same false-FIXED trap that made the register's own probes stop
+    trusting prose.
+    """
+    import ast
+
+    tree = ast.parse((Path(__file__).resolve().parents[2] / rel).read_text(encoding="utf-8"))
+    wired: set[str] = set()
+    for node in ast.walk(tree):
+        if not isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef):
+            continue
+        if any(
+            isinstance(c, ast.Call) and isinstance(c.func, ast.Name) and c.func.id == "set_risk_override_provider"
+            for c in ast.walk(node)
+        ):
+            wired.add(node.name)
+    return wired
+
+
+def test_every_entry_point_that_builds_a_risk_manager_registers_the_seam():
+    """Two processes own a risk manager, so both must wire it — and the third must not.
+
+    `execution/execution.py` runs the live engine in its own process; if only the API registered the
+    provider, the override would widen sizing on one path and answer `unwired` on the other, which is
+    the "one question, two answers" shape this programme keeps finding. Backtesting and the paper
+    runner are deliberately absent: a grant issued during an incident is a statement about live
+    venue risk, and letting it widen a simulated sizing path would make a replay look like the
+    deployment. Asserted as the *absence* of the call in those modules so the exception is a decision
+    on the record rather than an omission nobody checked.
+    """
+    assert "start" in _methods_wiring("execution/execution.py"), (
+        "execution/execution.py::start builds the engine's RiskManager and must register the provider "
+        "there; the API and the engine are different processes, and a control wired in only one of them "
+        "answers one question twice"
+    )
+
+    for rel in ("backtesting/enhanced_engine.py", "execution/paper_runner.py"):
+        src = (Path(__file__).resolve().parents[2] / rel).read_text(encoding="utf-8")
+        assert "set_risk_override_provider" not in src, (
+            f"{rel} now wires the override provider: a simulated path must not honour a live "
+            "risk grant, so this needs a reason before it needs a test"
+        )
 
 
 def test_a_live_grant_is_resolved_to_a_fraction_of_equity(monkeypatch):
@@ -301,6 +424,41 @@ def test_a_failing_listener_does_not_change_the_risk_decision(monkeypatch, caplo
     finally:
         manager_mod.remove_threshold_listener(_boom)
     assert any("listener raised" in m for m in _levels(caplog, logging.ERROR)), caplog.text
+
+
+def _risk_at(mgr: RiskManager, lots: float):
+    return mgr.check_modify_order(
+        current_equity=100_000.0,
+        new_stop_loss_distance=100.0,
+        lots=lots,
+        account_balance=100_000.0,
+        pip_value=10.0,
+    )
+
+
+def test_the_modify_limit_honours_the_tighter_of_env_and_config(monkeypatch):
+    """`check_modify_order` uses the same ceiling `size_order` does.
+
+    It used to compare against `config.max_position_size_pct` alone, which is the mirror image of
+    the bug HARDENING S1-13 fixed in the sizing path: a deployment configuring 10 % was limited to
+    5 % when opening a position and to 10 % when modifying one, so the tighter number was enforced
+    only where it was inconvenient. The ceiling is asserted at 0.05 here rather than inherited from
+    the box's `RISK_MAX_POSITION_PCT`, because a test that passes by accident on a default is a
+    record of the environment, not of the code.
+    """
+    monkeypatch.setattr(manager_mod, "_MAX_POSITION_PCT", 0.05)
+    mgr = RiskManager(config=RiskConfig(max_position_size_pct=0.10))
+    mgr._dd_tracker = None
+    _grant(monkeypatch, _Store({}))
+
+    allowed, reason = _risk_at(mgr, 7.0)  # 7,000 USD of risk at the stop = 7 % of the account
+    assert allowed is False, reason
+    assert "exceeds limit 5.0%" in reason, reason
+    assert _risk_at(mgr, 4.0)[0] is True, "4 % is inside both ceilings"
+
+    # And a live grant lifts it, because that is what the grant is for.
+    _grant(monkeypatch, _store_with({"max_position_size_pct": 0.12, "expires_at": _expiry(hours=2)}))
+    assert _risk_at(mgr, 7.0)[0] is True, "a 12 % grant must widen the modify path too, not just sizing"
 
 
 def test_get_status_reports_the_ceiling_actually_in_force(monkeypatch):

@@ -2442,6 +2442,8 @@ def _p_served_artifact_ships() -> tuple[str, str]:
     if not _tracked(sidecar):
         return OPEN, f"{Path(sidecar).name} exists locally but is NOT tracked by git"
     return FIXED, f"{rel} and its sidecar are tracked and present"
+
+
 def _gate_reasons(record: dict, failed: list[str], root: Path) -> list[str]:
     """The failing gates' own last words, trimmed to something a headline can carry.
 
@@ -4640,8 +4642,11 @@ def _p_prop_firm_http_ceiling() -> tuple[str, str]:
     )
 
 
-def _run_witness_test(rel: str) -> tuple[str, str]:
+def _run_witness_test(*rels: str) -> tuple[str, str]:
     """Execute the test file that *is* the evidence, and report what it says.
+
+    Several paths are passed in the order given, because for some findings the ordering is the claim:
+    a fixture that leaks state into the next file is clean when each file runs alone.
 
     A register probe usually reads the tree, because grepping is cheap and cannot be slow. Some
     claims are not about tokens at all: "the purchase is recorded", "the manifest is merged". A
@@ -4650,8 +4655,10 @@ def _run_witness_test(rel: str) -> tuple[str, str]:
     honest probe runs the test that performs the sequence. The subprocess is the cost of not
     guessing.
     """
-    if not _exists(rel):
-        return UNVERIFIED, f"{rel} is gone — the claim has no witness any more"
+    for rel in rels:
+        if not _exists(rel):
+            return UNVERIFIED, f"{rel} is gone — the claim has no witness any more"
+    rel = rels[0]
     try:
         done = subprocess.run(  # nosec B603 - fixed interpreter, fixed argv
             [
@@ -4663,11 +4670,11 @@ def _run_witness_test(rel: str) -> tuple[str, str]:
                 "no:cacheprovider",
                 "--no-cov",
                 "--timeout=120",
-                str(ROOT / rel),
+                *(str(ROOT / r) for r in rels),
             ],
             capture_output=True,
             text=True,
-            timeout=300,
+            timeout=90 * max(1, len(rels)) + 210,
             check=False,
             cwd=ROOT,
             env={**os.environ, "APP_ENV": "test", "STARTUP_GATE": "false"},
@@ -5746,7 +5753,6 @@ def _p_session_revoke_route_is_declared_once() -> tuple[str, str]:
     return FIXED, "the route is declared once, and the file that documents it is the file that serves it"
 
 
-
 #: A `db_set(...)` written as its own statement is a discarded result: the store
 #: returns False rather than raising, so the caller has chosen not to look. Keys
 #: under `_MONEY_OR_SECURITY_KEY` describe a balance, an order, or an auth control,
@@ -5856,7 +5862,10 @@ def _p_marketplace_purchases_have_no_writer() -> tuple[str, str]:
         return UNVERIFIED, "no reference to `marketplace:purchases` in api/ — the key or the module moved"
     status_, message = _run_witness_test("tests/integration/test_marketplace_purchase_is_recorded.py")
     sites = _call_sites(r"""db_set_or_refuse\(\s*f?["']marketplace:purchases""", *producers)
-    where = ", ".join(sorted({f"{w.partition(':')[0]}:{w.partition(':')[2].split(':')[0]}" for w in sites})) or "no literal site"
+    where = (
+        ", ".join(sorted({f"{w.partition(':')[0]}:{w.partition(':')[2].split(':')[0]}" for w in sites}))
+        or "no literal site"
+    )
     return status_, f"{message}; durable writes of the purchases key at {where}"
 
 
@@ -5913,9 +5922,7 @@ def _p_frontend_renders_unavailable_as_zero() -> tuple[str, str]:
     # the note that records a fixed defect quotes the defect, and a probe that reads its own
     # changelog as code can never close. Only whole-comment lines are dropped, so code that
     # *trails* a JSX comment still counts.
-    scannable = "\n".join(
-        ln for ln in text.splitlines() if not ln.strip().startswith(("//", "*", "/*", "{/*"))
-    )
+    scannable = "\n".join(ln for ln in text.splitlines() if not ln.strip().startswith(("//", "*", "/*", "{/*")))
     fallbacks = re.findall(r"[-_a-zA-Z0-9\[\]\.?]*\?\?\s*0\b", scannable)
     if not fallbacks:
         return FIXED, (
@@ -5950,7 +5957,9 @@ def _p_superadmin_affiliate_table_fabricates_zeros() -> tuple[str, str]:
         return UNVERIFIED, f"{rel} read back empty"
     fabricated = _grep(r"if metrics else 0", rel)
     types_rel = "frontend/src/pages/superadmin/types.ts"
-    lie_in_types = bool(_grep(r"commission_pending: number;|referrals: number;", types_rel)) if _exists(types_rel) else False
+    lie_in_types = (
+        bool(_grep(r"commission_pending: number;|referrals: number;", types_rel)) if _exists(types_rel) else False
+    )
     if not fabricated:
         if lie_in_types:
             return PARTIAL, (
@@ -6082,8 +6091,144 @@ def _p_two_factor_secret_at_rest() -> tuple[str, str]:
     return OPEN, "the secret write could not be classified"
 
 
-FINDINGS: list[Finding] = [
+def _p_test_fixture_restores_the_db_singleton() -> tuple[str, str]:
+    """`tests/unit/test_superadmin.py` must not leave a stubbed `_db_manager` behind.
 
+    The class of defect: a fixture that re-points a process global and never restores it is invisible
+    to a per-tier or per-file run and breaks whichever file the scheduler places after it. The probe
+    therefore asserts the *ordering* — the two files run together in the order that used to fail — and
+    reads the source to confirm the restore is on a teardown path, not merely present somewhere.
+    """
+    src = _code("tests/unit/test_superadmin.py")
+    isolated = "def _isolated_db" in src
+    yields = "yield" in src
+    restores = "for module, attr, previous in reversed(saved)" in src
+    stub_has_circuit = "_circuit_open = False" in src
+    if not (isolated and yields and restores and stub_has_circuit):
+        return OPEN, (
+            f"isolated context manager={isolated}, yields={yields}, restores on teardown={restores}, "
+            f"stub carries the circuit attributes={stub_has_circuit}"
+        )
+    status, evidence = _run_witness_test(
+        "tests/unit/test_superadmin.py",
+        "tests/integration/test_money_and_access_boundaries.py",
+    )
+    if status != FIXED:
+        return status, f"the two files in one process: {evidence}"
+    return _named(FIXED, f"both files in one process pass ({evidence}) with the DB singleton restored")
+
+
+def _p_admin_audit_log_page_and_log_are_distinguished() -> tuple[str, str]:
+    """The route must count the log and page the rows; the tests must assert exactly that.
+
+    This finding is about the *test*, which was written asserting `total == len(events)` and held only
+    while the process held nothing. A one-page test cannot tell a correct pagination contract from a
+    bug, so the pair (`limit=1` leaves `total` alone; an impossible filter answers zero) is what pins it.
+    """
+    tests = _code("tests/integration/test_api_routing.py")
+    route = _code("api/admin.py")
+    asserts = {
+        "a page-size probe": "audit-log?limit=1" in tests,
+        "the count must not shrink with the page": 'one["total"] == whole' in tests,
+        "the page must fit its limit": "len(events) <= limit" in tests,
+        "a filter must reach the query": "no.such_event_type" in tests,
+        "the conflation must be gone": 'body["total"] == len(body["events"])' not in tests,
+        "the route counts before it slices": "total_rows = q.count()" in route,
+    }
+    bad = [k for k, v in asserts.items() if not v]
+    if bad:
+        return OPEN, "missing: " + ", ".join(bad)
+    return _named(FIXED, "the route's own contract is asserted, not a one-page accident: " + ", ".join(asserts))
+
+
+def _p_ci_lint_scope_is_actually_clean() -> tuple[str, str]:
+    """Does the `ruff check` / `ruff format --check` the CI lint job declares actually pass?
+
+    The scope is read out of `.github/workflows/ci.yml` instead of being repeated here, because the
+    finding is exactly the gap between what that file claims ("Every directory listed here is clean at
+    this commit") and what the tree says. A probe carrying its own list would go quiet the moment a
+    directory was added to the workflow — which is how the claim went stale in the first place: the
+    scope grew (F-74 added `ai/`, `devices/`, `database/`, `scripts/` and others) and the cleanliness
+    was asserted about the *old* list, while Actions has been unable to run, so nothing checked it.
+
+    Two counts, one verdict: an error count from `ruff check` and an unformatted-file count from
+    `ruff format --check`. Both must be zero. If ruff itself cannot be invoked the answer is
+    UNVERIFIED, never 0 — the register's own rule 2.
+    """
+    workflow = _read(".github/workflows/ci.yml")
+    if not workflow:
+        return UNVERIFIED, ".github/workflows/ci.yml could not be read"
+
+    def _scope(command: str) -> list[str] | None:
+        """The path arguments of a `ruff <command> \\` line, continuation lines folded in."""
+        lines = workflow.splitlines()
+        try:
+            start = next(i for i, ln in enumerate(lines) if ln.strip().startswith(f"ruff {command}"))
+        except StopIteration:
+            return None
+        collected: list[str] = []
+        i = start
+        while i < len(lines):
+            raw = lines[i].strip()
+            collected.append(raw[:-1] if raw.endswith("\\") else raw)
+            if not raw.endswith("\\"):
+                break
+            i += 1
+        paths = [t for t in " ".join(collected).split() if "/" in t or t.endswith(".py")]
+        return [t for t in paths if _exists(t)] or None
+
+    check_paths = _scope("check")
+    format_paths = _scope("format")
+    if not check_paths or not format_paths:
+        return UNVERIFIED, "the ruff steps could not be parsed out of ci.yml — the probe is broken, not the code"
+
+    def _run(argv: list[str]) -> tuple[int, str]:
+        try:
+            done = subprocess.run(  # nosec B603 - fixed interpreter, argv built from the workflow's own list
+                [sys.executable, "-m", "ruff", *argv, "--config", "ruff.toml"],
+                capture_output=True,
+                text=True,
+                timeout=600,
+                check=False,
+                cwd=ROOT,
+            )
+        except (OSError, subprocess.TimeoutExpired) as exc:
+            return -1, f"{type(exc).__name__}: {exc}"
+        return done.returncode, (done.stdout or "") + (done.stderr or "")
+
+    code, out = _run(["check", "--output-format=concise", *check_paths])
+    if code == -1 or "No module named ruff" in out:
+        return UNVERIFIED, f"ruff could not be invoked ({out.strip()[:120] or 'no output'})"
+    errors = len([ln for ln in out.splitlines() if re.match(r"^[^:]+:\d+:\d+: [A-Z]+\d+", ln)])
+    code2, out2 = _run(["format", "--check", *format_paths])
+    m = re.search(r"(\d+) files? would be reformatted", out2)
+    unformatted = int(m.group(1)) if m else (0 if code2 == 0 else None)
+    if unformatted is None:
+        return UNVERIFIED, f"`ruff format --check` said something unparseable: {out2.strip()[-160:]}"
+    if errors or unformatted:
+        top = ", ".join(
+            f"{code_name} {count}"
+            for code_name, count in sorted(
+                __import__("collections", fromlist=["Counter"])
+                .Counter(
+                    match.group(1)
+                    for match in (re.match(r"^[^:]+:\d+:\d+: ([A-Z]+\d+)", ln) for ln in out.splitlines())
+                    if match
+                )
+                .items(),
+                key=lambda kv: (-kv[1], kv[0]),
+            )[:6]
+        )
+        version = _run(["--version"])[1].strip().splitlines()
+        return OPEN, (
+            f"{errors} ruff check error(s) and {unformatted} unformatted file(s) across the "
+            f"{len(check_paths)} paths ci.yml declares clean (measured with {version[-1] if version else 'an unpinned ruff'}); "
+            f"heaviest rules: {top}"
+        )
+    return _named(FIXED, f"0 errors and 0 unformatted files across {len(check_paths)} declared paths")
+
+
+FINDINGS: list[Finding] = [
     # ------------------------------------------------- 2026-11-17 route-truthfulness programme
     Finding(
         "READ-ROUTES-REPORT-OUTCOMES-THEY-DID-NOT-VERIFY",
@@ -6094,8 +6239,8 @@ FINDINGS: list[Finding] = [
         "`api/`; the trajectory was 61 → 52 → 46 → 7 → 8 → 0 findings, and the full narrative per repair is "
         "in the commit history (`bec0ee7`)",
         "Refuse in the shape `api/error_details.py::unavailable_read` produces — 503 with `control`, "
-        "`measurement_status`, `unavailable_reason` and the sentence \"this is not a claim that it is "
-        "empty\" — and never answer a failure with the value that looks like an unremarkable state. Three "
+        '`measurement_status`, `unavailable_reason` and the sentence "this is not a claim that it is '
+        'empty" — and never answer a failure with the value that looks like an unremarkable state. Three '
         "of the repairs were not reads at all: `activate_hedge` called a method the broker object does not "
         "have behind a `hasattr` guard and returned `ok: true`; `max_risk_override` reached for a "
         "`RiskManager._instance` singleton that does not exist; and a `BTC 65000.0` literal was the "
@@ -6120,7 +6265,7 @@ FINDINGS: list[Finding] = [
         "writes the key the reader expects",
         "`monetization/marketplace.py` keeps purchases in an in-process `_purchases` dict keyed by purchase "
         "id, and its SQL table is reachable only through `check_access(user_id, strategy_id)` — which "
-        "answers \"can this user trade this strategy\" and cannot enumerate a user's purchases. Either write "
+        'answers "can this user trade this strategy" and cannot enumerate a user\'s purchases. Either write '
         "`marketplace:purchases:{user_id}` (or a real table query) on purchase and cancel, or delete the "
         "page's claim to show history. The routes now refuse rather than reporting an empty state, which is "
         "correct and is not the feature.",
@@ -6137,11 +6282,20 @@ FINDINGS: list[Finding] = [
         "Risk",
         "Found with the same sweep that found `max_risk_override`'s dead singleton; repairing the singleton "
         "exposed that the key it wrote was read by nobody at trade time",
-        "`superadmin:nuclear:risk_override` is written durably and read by the status page only. The status "
-        "page now reports `enforced_live: false` beside the grant, so an operator is not told the ceiling was "
-        "raised when nothing downstream can see it. Closing this means `risk/manager.py` reading the grant "
-        "with an expiry and an audit line — a permanent override is the shape of the control that gets "
-        "forgotten, so the expiry is part of the fix and not a refinement of it.",
+        "`superadmin:nuclear:risk_override` was written durably and read by the status page only; the interim "
+        "honest answer (`enforced_live: false` beside the grant) is replaced by enforcement. `risk/manager.py` "
+        "reads the grant and applies it to the *effective* ceiling — the grant may only ever widen, so a typo "
+        "cannot silently lower a configured limit — with a 3600-second expiry "
+        "(`SUPERADMIN_RISK_OVERRIDE_TTL_SECONDS`) so a permanent override is not the default shape, and the "
+        'refusal cases come back as states (`unusable`, `unreachable`) rather than collapsing into "no grant". '
+        "`size_order` and `check_modify_order` consume one shared `_effective_ceiling()`: a grant that widened "
+        "sizing while a modification was still measured against the base limit would let an operator raise a "
+        "position above the ceiling the control was supposed to lift, which is the mirror of HARDENING S1-13. "
+        "The store is reached through a registered provider (`risk.set_risk_override_provider`) and not by "
+        "`import cache.redis_client`, because `package_register.toml` does not allow `risk -> cache` and adding "
+        "an edge is a reviewed decision, not a side effect of a fix; `core/startup_factories.py` and "
+        "`execution/execution.py` register it, backtesting and the paper runner deliberately do not, and a "
+        'process left unwired answers `unwired` and logs instead of reading as "no grant exists".',
         "a test that a trade above the normal ceiling is refused with no grant, allowed with a live grant, "
         "and refused again after it expires",
         "python scripts/correction_register.py --id SUPERADMIN-RISK-OVERRIDE-IS-NOT-ENFORCED",
@@ -6156,11 +6310,11 @@ FINDINGS: list[Finding] = [
         "Found while writing the refusal tests: the server half was fixed, and the client half would have "
         "quietly thrown the refusal away",
         "`frontend/src/pages/Affiliate.tsx` falls back to `0` for `pending_commissions`, so an outage reads "
-        "as \"you have earned nothing\". The refusal carries `unavailable_reason` and `measurement_status` "
-        "precisely so a client can render \"not measured\"; the same treatment is due to every `?? 0` beside "
+        'as "you have earned nothing". The refusal carries `unavailable_reason` and `measurement_status` '
+        'precisely so a client can render "not measured"; the same treatment is due to every `?? 0` beside '
         "a route in `docs/assurance/ROUTE_TRUTHFULNESS.md`. This is a presentation defect with a financial "
         "consequence, not a styling preference: the number is what a user reconciles against.",
-        "a component test that renders the page against a 503 and asserts the words \"not available\", not a "
+        'a component test that renders the page against a 503 and asserts the words "not available", not a '
         "zero — and the sibling test that renders a real `0` and asserts the number",
         "python scripts/correction_register.py --id FRONTEND-DRAWS-AN-UNAVAILABLE-VALUE-AS-ZERO",
         _p_frontend_renders_unavailable_as_zero,
@@ -6177,7 +6331,7 @@ FINDINGS: list[Finding] = [
         "`x if metrics else 0` for referrals, conversions, commission_earned and commission_pending, so "
         "an affiliate whose metrics row is missing is indistinguishable from one who earned nothing — and "
         "the panel's pending column is summed from those rows, which turns "
-        "\"the ledger had no reading\" into \"nobody is owed anything\". The headline "
+        '"the ledger had no reading" into "nobody is owed anything". The headline '
         "`commissions_pending` has the same shape from the other side: it is a `sum()` over affiliates "
         "that happen to carry `paid_commissions`, and an empty sum is printed as 0.0. Fixing it is a "
         "three-file change on purpose: `frontend/src/pages/superadmin/types.ts` types all four fields "
@@ -6198,8 +6352,8 @@ FINDINGS: list[Finding] = [
         "P1",
         "Testing",
         "Counted by `scripts/audit_test_quality.py` after the route repairs, when it became clear that a "
-        "green `tests/integration` (802 passed, 9 skipped) was not the same statement as \"the routes are "
-        "tested\"",
+        'green `tests/integration` (802 passed, 9 skipped) was not the same statement as "the routes are '
+        'tested"',
         "890 vacuous test bodies, 81 assertions that accept a 5xx as a pass, 94 tautologies, 297 "
         "mock-only, over 32,040 test functions in 1,807 modules. Extend rather than delete: `tests/e2e/"
         "test_dashboard_realtime.py::test_ws_live_sends_heartbeat` is a good smoke test that happens to "
@@ -6239,7 +6393,7 @@ FINDINGS: list[Finding] = [
         "OWNER",
         "Security",
         "Recorded while hardening `api/two_factor.py`'s setters to be durable-first; the durability was "
-        "fixed under the owner's ruling (\"2FA must be durable or enrolment fails\") and the encoding was "
+        'fixed under the owner\'s ruling ("2FA must be durable or enrolment fails") and the encoding was '
         "explicitly left for an owner decision",
         "`_set_secret` persists the plaintext secret via `db_set_or_refuse` while only `_secrets_mem` is "
         "encrypted, and `_get_secret` prefers the store row — so the encryption only ever applies to the "
@@ -6300,7 +6454,8 @@ FINDINGS: list[Finding] = [
         "the debit back if the credit refuses, and `api/journal.py`'s screenshot-pointer write "
         "was left best-effort with the reason stated at the call site, which is the other half "
         "of the rule. No test in this family passes on a route that always refuses: every "
-        "refusal assertion is paired with the store being asked and with the success path. ""fire-and-forget, say so at the call site instead of leaving the reader to infer it "
+        "refusal assertion is paired with the store being asked and with the success path. "
+        "fire-and-forget, say so at the call site instead of leaving the reader to infer it "
         "from the absence of an `if`. **What this probe cannot see, by construction:** sites "
         "that reach the store through a wrapper which itself discards the result — "
         "`api/accounts.py::_store_set` is `db_set(key, value)` with a `-> None` signature, "
@@ -6318,7 +6473,7 @@ FINDINGS: list[Finding] = [
         "cannot be satisfied by never calling `db_set`. "
         "`tests/integration/test_money_records_refuse_unstored_writes.py` (16 tests) holds "
         "that pair for the five HTTP-reachable routes and pins `copy_trader`'s wiring from "
-        "the syntax tree, because its `require_plan(\"professional\")` dependency would "
+        'the syntax tree, because its `require_plan("professional")` dependency would '
         "otherwise be the thing under test. Measured control, one mutant: making the helper "
         "swallow the `False` turns exactly the 7 refusal tests red and leaves the 8 "
         "success/read-back tests green, so the suite is not passing because the route "
@@ -9870,6 +10025,87 @@ FINDINGS: list[Finding] = [
         "python -m pytest tests/integration/test_money_and_access_boundaries.py tests/unit/test_auth_session_endpoints_fail_closed.py -q",
         _p_session_revoke_route_is_declared_once,
         [S_DEAD, S_VBC],
+    ),
+    Finding(
+        "TEST-FIXTURE-REPOINTS-THE-DB-SINGLETON-AND-NEVER-RESTORES-IT",
+        "tests/unit/test_superadmin.py replaces database.connection._db_manager with a stub built by `__new__` and leaves it installed, so every file the scheduler runs after it inherits a manager with no `_circuit_open`",
+        "P1",
+        "Testing",
+        "This session, 2026-11-19 - `tests/unit` + `tests/integration` in one process reported 8 errors in `test_money_and_access_boundaries.py` (`AttributeError: 'DatabaseManager' object has no attribute '_circuit_open'`); each of the two files passes alone, and reverting this session's product changes did not make the errors go away",
+        "The isolation was correct, the restoration missing. The module needed a clean schema and a "
+        "`_db_manager` bound to its own in-memory engine, because a previous file can point the singleton at "
+        "`test_leak_fixes.db`; it built the stand-in with `DatabaseManager.__new__(DatabaseManager)`, which "
+        "skips `__init__`, so the object lacked the attributes the real constructor sets — and "
+        "`DatabaseManager.session()` reads `_circuit_open` on every call, so the failure surfaced in whichever "
+        "file happened to be scheduled next, as a database error in tests that never touch this module. Both "
+        "halves are fixed: the fixture is now a context manager that saves and restores every global it "
+        "re-points (`_db_manager`, `engine`, `api.superadmin.users.SessionLocal`) on teardown, and the "
+        "stand-in declares the circuit attributes explicitly, because an object passed off as a "
+        "`DatabaseManager` has to answer the messages `DatabaseManager` sends itself.",
+        "Write the ordering test before the fix: run `tests/unit/test_superadmin.py` and "
+        "`tests/integration/test_money_and_access_boundaries.py` in one pytest process, in that order, and "
+        "require zero errors — the assertion a per-file run cannot make.",
+        ".venv/bin/python -m pytest tests/unit/test_superadmin.py tests/integration/test_money_and_access_boundaries.py -q",
+        _p_test_fixture_restores_the_db_singleton,
+        [S_DEBUG, S_VBC],
+    ),
+    Finding(
+        "ADMIN-AUDIT-LOG-TEST-CONFLATED-THE-PAGE-WITH-THE-LOG",
+        "the route-truthfulness test written for GET /api/admin/audit-log asserted `total == len(events)`, an invariant true only while the process holds no other audit rows, and it failed as soon as the suite ran in file order",
+        "P2",
+        "Testing",
+        "This session, 2026-11-19 - the assertion failed with `total=83 events=50` after 69 rows from other modules had been recorded; the endpoint was right (it counts the whole log and pages 50 at a time) and the test was wrong",
+        "A one-page test cannot distinguish a correct pagination contract from a bug. The assertion that "
+        "reads as rigorous — the count must equal the number of rows you were given — is true of a "
+        "single-page log and false of every real one, so it both failed against a working route and would "
+        "have passed a route that reported the page length as the total. Replaced with the pair of claims "
+        "that actually pin the behaviour: `len(events) <= limit` and `total >= len(events)`; a `limit=1` "
+        "request must leave `total` alone; and `?event_type=<impossible>` must return zero rows *and* zero "
+        "total, since a parameter accepted and dropped answers 200 with the unfiltered page. Falsified by "
+        "two controls written into `api/admin.py`: a page-shaped `total` failed the count test, a dropped "
+        "filter failed the filter test, and the other two assertions held in both runs.",
+        "Re-read the assertion against a populated database, not a fresh one — run the routing file after a "
+        "file that writes audit rows and require it to pass; then assert the same invariant the route promises.",
+        ".venv/bin/python -m pytest tests/unit/test_superadmin.py tests/integration/test_api_routing.py -q",
+        _p_admin_audit_log_page_and_log_are_distinguished,
+        [S_DEBUG, S_VBC],
+    ),
+    Finding(
+        "CI-LINT-SCOPE-DECLARES-CLEANLINESS-IT-DOES-NOT-HAVE",
+        "the lint job in `.github/workflows/ci.yml` asserts that every directory it feeds to `ruff check` and `ruff format --check` is clean at this commit; the workflow's own two commands, run verbatim over the workflow's own path list with the version it pins (`ruff==0.17.0`), report 210 errors and 122 unformatted files (214 / 122 under ruff 0.17.5 — the probe names the version it measured, because that 4-error spread is a version artifact and not progress)",
+        "P1",
+        "CI",
+        "This session, 2026-11-19 - found while checking whether this round's own edits would pass the format step: installing the version CI pins (`ruff==0.17.0`) and running the workflow's two commands verbatim over the workflow's own directory list",
+        "The comment beside the step is dated and was true of the list as it stood then: F-74 widened "
+        "the scope to `ai/`, `devices/`, `database/`, `scripts/` and others, and the sentence about "
+        "cleanliness was carried forward over the wider list. Because Actions cannot run on this "
+        "account, the step has never contradicted it out loud. The debt is not uniform: `ai/` holds "
+        "161 of the 210 errors, and the rule families are `PLR2004` (77, magic-value comparisons), "
+        "`F401` (28), `S110` (16, try/except/pass), `F841` (8) and `B905` (6, `zip` without "
+        "`strict=`). The last family is the one to read as a candidate defect rather than lint noise: "
+        "in a repository that reconciles two lists into a ledger, a silently truncated `zip` is a "
+        "missing row. Deliberately NOT repaired by a `--fix` sweep in the commit that found it — 51 "
+        "fixable and 40 unsafe fixes across 1,160 files is the churn that lets a real change hide — so "
+        "the sweep belongs in its own reviewed pass, directory by directory, with those six `B905` "
+        "sites inspected by hand first. After this round formatted the three `scripts/` files it "
+        "touched, 8 files in `scripts/` remain (`audit_test_quality.py`, `capability_callers.py`, "
+        "`ci/assurance_report.py`, `ci/gate_background_task_handles.py`, `ci/gate_frontend_initial_payload.py`, "
+        "`ci/gate_requirements_traceability.py`, `requirements_traceability.py`, `statistical_evidence_report.py`), "
+        "plus `risk/enforcement.py`, 12 in `api/` and 64 in `ai/`. Reproduce with the two commands in "
+        "the workflow step, run with the pinned version: `.venv/bin/python -m ruff check --config "
+        "ruff.toml <paths>` and the same with `format --check`.",
+        "Pin the measurement, not the claim: read the path list out of `ci.yml`, run the same two "
+        "commands with the pinned version, and require zero of each — so the finding closes when the "
+        "sweep is done, and the scope cannot grow again without the number moving. The repository "
+        "already holds the witness — `tests/unit/test_the_lint_scope_covers_the_operative_packages.py`"
+        "::test_the_lint_gate_passes_as_ci_runs_it — which reads the path list out of `ci.yml` and runs "
+        "it; it was red on `ruff check` before this finding was written, and it has been extended today "
+        "to run `ruff format --check` too, because the step is two commands and the second was "
+        "unobserved. It quotes the ruff version it measured, since 0.17.0 and 0.17.5 disagree by four "
+        "errors and a test that cannot say which compiler judged it is not a measurement.",
+        ".venv/bin/python scripts/correction_register.py --id CI-LINT-SCOPE-DECLARES-CLEANLINESS-IT-DOES-NOT-HAVE",
+        _p_ci_lint_scope_is_actually_clean,
+        [S_VBC, S_DEAD],
     ),
 ]
 

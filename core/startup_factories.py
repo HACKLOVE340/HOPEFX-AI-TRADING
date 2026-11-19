@@ -1954,6 +1954,26 @@ async def init_risk_manager(s: Any) -> Any:
     except Exception as _orch_exc:
         logger.debug("init_risk_manager: orchestrator unavailable: %s", _orch_exc)
 
+    # The superadmin risk grant lives in Redis, and `risk/` is not allowed to import `cache/`
+    # (`package_register.toml`; the ownership gate fails an unregistered edge). So the store is
+    # handed to the risk layer here, where both are legal, rather than reached for from inside a
+    # decision. Without this line the override is inert and *says so* — `risk_override()` answers
+    # `unwired` — but inert is not the same as working, and the grant is meant to be usable during
+    # an incident, when nobody is reading logs about wiring.
+    try:
+        from risk.manager import set_risk_override_provider
+
+        def _risk_override_store() -> Any:
+            from cache.redis_client import get_sync_redis_client
+
+            return get_sync_redis_client()
+
+        set_risk_override_provider(_risk_override_store)
+    # A missing seam must not stop the risk manager from starting. The consequence is reported by
+    # the reader itself, which answers `unwired` and leaves the configured ceiling in force.
+    except Exception as _ov_exc:
+        logger.warning("init_risk_manager: risk-override provider not registered: %s", _ov_exc)
+
     rm = RiskManager(config=rc, orchestrator=orchestrator)
     # Also update the module-level singleton so callers that import
     # risk_manager directly get the same wired instance.

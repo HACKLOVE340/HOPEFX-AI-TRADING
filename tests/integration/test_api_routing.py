@@ -446,16 +446,55 @@ class TestAdminEndpoints:
     def test_admin_audit_log_requires_admin(self, client):
         _refused(client.get("/api/admin/audit-log", headers=_trader_headers()), 403, says="'admin' required")
 
-    def test_admin_audit_log_with_admin_token(self, client):
+    def test_admin_audit_log_pages_and_says_what_the_whole_log_holds(self, client):
+        """The count is the log; the list is the page. Conflating them is the bug.
+
+        An earlier version of this test asserted `total == len(events)`, which held only because
+        nothing else had written an audit row in that process — it failed the moment the suite was run
+        in file order (69 events from other modules, `total=83 events=50`). A paginated endpoint
+        that reported the *page* length as the total is the thing to forbid: an audit view reading
+        "50 events" when the log holds 83 is a filtered view presented as a complete one, which is
+        the same class of lie as the empty columns this route used to render.
+        """
         body = _answer(client.get("/api/admin/audit-log", headers=_admin_headers()), 200, "events", "total", "page", "limit")
-        assert isinstance(body["events"], list) and body["total"] == len(body["events"]), (
-            "an audit page whose total disagrees with its events is how a filtered view reads as a "
-            f"complete one: total={body['total']} events={len(body['events'])}"
+        events, total, limit = body["events"], body["total"], body["limit"]
+        assert isinstance(events, list), body
+        assert body["page"] == 1 and limit > 0, body
+        assert len(events) <= limit, f"a page longer than its own limit cannot be paged: {len(events)} > {limit}"
+        assert total >= len(events), f"the count cannot be smaller than the page it describes: {total} < {len(events)}"
+        if total > len(events):
+            pages = -(-total // limit)  # ceil: what a client needs to fetch the rest
+            assert pages >= 2, f"total={total} over limit={limit} claims more rows but no second page"
+        # And every row is the shape the table was adopted to provide — the deployed page used to
+        # print rows of `—`/`UNKNOWN` beside a correct total.
+        for ev in events[:5]:
+            assert {"id", "timestamp", "user_id", "event_type"} <= set(ev), sorted(ev)
+            assert ev["timestamp"], ev
+
+    def test_admin_audit_log_total_is_the_log_not_the_page(self, client):
+        """`limit=1` must shrink the page and leave the count alone.
+
+        The pair is the whole pagination contract in two requests; a route that recomputed `total`
+        from the sliced rows would pass the test above whenever the log was empty.
+        """
+        whole = _answer(client.get("/api/admin/audit-log", headers=_admin_headers()), 200, "total")["total"]
+        one = _answer(client.get("/api/admin/audit-log?limit=1", headers=_admin_headers()), 200, "events", "total")
+        assert len(one["events"]) <= 1, one
+        assert one["total"] == whole, f"the count moved with the page size: {one['total']} vs {whole}"
+
+    def test_admin_audit_log_filters_reach_the_query(self, client):
+        """A filter that is ignored answers 200 with unfiltered rows.
+
+        `event_type` is asserted both ways: an impossible type must be empty *and* zero, because a
+        route that accepted the parameter and dropped it would return the full page and 200.
+        """
+        body = _answer(
+            client.get("/api/admin/audit-log?event_type=no.such_event_type", headers=_admin_headers()),
+            200,
+            "events",
+            "total",
         )
-        # Read in the same request order the durable ledger keeps, so a missing page here is
-        # "nothing recorded in this process" — not "no audit history exists". The durable log has its
-        # own refusal contract in tests/integration/test_read_routes_refuse_instead_of_reporting_none.py.
-        assert body["page"] == 1 and body["limit"] > 0, body
+        assert body["events"] == [] and body["total"] == 0, body
 
     def test_admin_feature_flags_requires_admin(self, client):
         _refused(client.get("/api/admin/feature-flags", headers=_trader_headers()), 403, says="'admin' required")

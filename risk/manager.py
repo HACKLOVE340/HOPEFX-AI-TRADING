@@ -68,6 +68,37 @@ _MAX_POSITION_PCT = float(os.getenv("RISK_MAX_POSITION_PCT", "0.05"))
 # The superadmin emergency risk grant, written by `api/superadmin/nuclear_controls.py` and read
 # here — the reading is the whole of the finding `SUPERADMIN-RISK-OVERRIDE-IS-NOT-ENFORCED`: the
 # key existed, the status page displayed it, and no decision consulted it.
+
+# `risk/` may not import `cache/`: `package_register.toml` records the layering and
+# `scripts/ci/gate_package_ownership.py` fails the tree on an unregistered edge, because adding a
+# dependency should be a reviewed architectural decision rather than a quiet expansion of the graph.
+# So the store arrives from the composition root (`core/startup_factories.py::init_risk_manager`,
+# which is allowed to know both), in the same shape this module already uses for
+# `add_threshold_listener`: a module-level registry, set once at startup.
+_risk_override_provider: Any | None = None
+
+
+def set_risk_override_provider(provider: Any | None) -> None:
+    """Register the zero-arg callable that returns the sync store holding the grant.
+
+    Passing None unregisters, which is what tests do; there is no attempt to make this thread-safe
+    or once-only because the startup path is the only writer and it runs before traffic.
+    """
+    # A deliberate process-wide seam, shaped like the threshold listeners above; this tree's ruff
+    # config does not enable the global-statement rule, so no exemption is claimed either.
+    global _risk_override_provider
+    _risk_override_provider = provider
+
+
+def risk_override_provider_registered() -> bool:
+    """Whether the trade path can currently see the store at all.
+
+    Exposed because "the override is not enforcing anything" has to be answerable from outside the
+    class: the status page and the register's probe both need to tell `unwired` from `no grant`.
+    """
+    return _risk_override_provider is not None
+
+
 _RISK_OVERRIDE_KEY = "superadmin:nuclear:risk_override"
 # A grant longer than this is not an emergency control, it is a new default — and a widened risk
 # budget that nobody re-reads is the shape of the control that gets forgotten. A grant asking for
@@ -988,7 +1019,9 @@ class RiskManager:
         * ``{"state": "expired", "expires_at": ...}`` — stored but past its expiry;
         * ``{"state": "unusable", "reason": str}`` — stored, and refused: no parseable expiry, an
           expiry beyond `_RISK_OVERRIDE_MAX_HOURS`, or no positive widening value;
-        * ``{"state": "unreachable", "reason": str}`` — the store itself did not answer.
+        * ``{"state": "unreachable", "reason": str}`` — the store itself did not answer;
+        * ``{"state": "unwired", "reason": "no_provider_registered"}`` — the process never registered
+          a store, which is the shape of "the control is silently off" and so gets its own state.
 
         The reading is a fresh Redis `get` on every call, deliberately: a cached grant is a
         permanent grant with extra steps, and the expiry only means anything if it is checked at
@@ -1000,16 +1033,25 @@ class RiskManager:
         (0.08 = 8%), while `max_risk_pct`/`risk_pct` are percents, divided by 100 here. A key the
         route does not know is not guessed at.
         """
+        provider = _risk_override_provider
+        if provider is None:
+            # Nothing was wired, so nothing is widened. Fail-closed is the safe direction for a risk
+            # budget, but it is also a control quietly disabled, which is the defect this finding was —
+            # so it is logged, reported as its own state, and asserted by a test that the production
+            # composition root registers the provider.
+            logger.warning(
+                "risk_override: no override provider is registered (see `risk.manager.set_risk_override_provider`), "
+                "so a stored grant cannot be honoured and the configured ceiling stands"
+            )
+            return {"state": "unwired", "reason": "no_provider_registered"}
         try:
-            from cache.redis_client import get_sync_redis_client
-
-            rc = get_sync_redis_client()
-        except Exception as exc:  # nosec B110 - the client itself is the failure, and it is reported
-            logger.warning("risk_override: store raised while reading the grant: %s", exc)
+            rc = provider()
+        except Exception as exc:
+            logger.warning("risk_override: the store raised while reading the grant: %s", exc)
             return {"state": "unreachable", "reason": f"{type(exc).__name__}: {exc}"}
         if rc is None:
-            # `cache/redis_client.py` answers None when no server is reachable, and the absence of
-            # a store is not evidence that no grant exists. Say which of the two it is.
+            # The provider answered, and what it said is "no server". That is not evidence that no
+            # grant exists, so it is a different state from `unwired` and a different one from `none`.
             logger.warning("risk_override: no Redis client, so no stored grant can be honoured")
             return {"state": "unreachable", "reason": "no_redis_client"}
 
@@ -1058,7 +1100,11 @@ class RiskManager:
         now = datetime.now(expires.tzinfo)
         if expires <= now:
             logger.warning("risk_override: grant expired at %s — the configured ceiling is back in force", expires_raw)
-            return {"state": "expired", "expires_at": str(expires_raw), "expired_for_hours": round((now - expires).total_seconds() / 3600, 2)}
+            return {
+                "state": "expired",
+                "expires_at": str(expires_raw),
+                "expired_for_hours": round((now - expires).total_seconds() / 3600, 2),
+            }
         horizon = (expires - now).total_seconds() / 3600
         if horizon > _RISK_OVERRIDE_MAX_HOURS:
             logger.warning(

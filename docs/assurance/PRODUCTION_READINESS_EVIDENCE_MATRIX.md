@@ -50,7 +50,7 @@ unmeasured gate may not be passed is enforced by writing BLOCKED and naming the 
 | `gate_package_ownership` | passed | 0 |
 | `gate_requirements_traceability` | passed | 0 |
 
-Recorded summary: `{"failed": ["gate_d_model_accuracy"], "needs_args": ["gate_candidate_model", "gate_dependency_audit_report"], "passed": 20, "total": 23}` at `97f491ac7a096a24715daeb7c23c2821519b27e5` (generated 2026-11-19T05:33:37.442718+00:00).
+Recorded summary: `{"failed": ["gate_d_model_accuracy"], "needs_args": ["gate_candidate_model", "gate_dependency_audit_report"], "passed": 20, "total": 23}` at `5b699790df85c29b3a1c1bdf98eab28a16c65665` (generated 2026-11-19T08:09:05.255725+00:00).
 
 Read the sweep as **N of the runnable gates**, never as a count of all gates: some need
 arguments and are reported as such by `scripts/ci/gate_sweep.py`.

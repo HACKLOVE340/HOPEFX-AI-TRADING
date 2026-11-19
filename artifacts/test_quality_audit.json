@@ -7465,7 +7465,7 @@
    "extra": {},
    "file": "tests/unit/test_superadmin.py",
    "kind": "VACUOUS",
-   "line": 342,
+   "line": 367,
    "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
    "snippet": "def test_save_platform_config_noop_when_no_store(self):",
    "test": "test_save_platform_config_noop_when_no_store"
@@ -7474,7 +7474,7 @@
    "extra": {},
    "file": "tests/unit/test_superadmin.py",
    "kind": "VACUOUS",
-   "line": 360,
+   "line": 385,
    "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
    "snippet": "def test_log_superadmin_action_does_not_raise(self):",
    "test": "test_log_superadmin_action_does_not_raise"
@@ -8530,7 +8530,7 @@
    },
    "file": "tests/unit/test_superadmin.py",
    "kind": "RANGE-OK-5XX",
-   "line": 1286,
+   "line": 1311,
    "note": "passing on [400, 404, 501, 503] \u2014 the route refusing to serve is counted as a success",
    "snippet": "resp.status_code in (400, 404, 409, 501, 503)",
    "test": "test_retrain_accepts_a_known_model"
@@ -8549,7 +8549,7 @@
    },
    "file": "tests/unit/test_superadmin.py",
    "kind": "RANGE-OK-5XX",
-   "line": 1291,
+   "line": 1316,
    "note": "passing on [400, 404, 422, 503] \u2014 the route refusing to serve is counted as a success",
    "snippet": "resp.status_code in (400, 404, 422, 503)",
    "test": "test_rl_control_rejects_an_unknown_action"
@@ -8568,7 +8568,7 @@
    },
    "file": "tests/unit/test_superadmin.py",
    "kind": "RANGE-OK-5XX",
-   "line": 1347,
+   "line": 1372,
    "note": "passing on [400, 404, 422, 503] \u2014 the route refusing to serve is counted as a success",
    "snippet": "resp.status_code in (400, 404, 422, 503)",
    "test": "test_running_an_unknown_job_is_refused"
@@ -8587,7 +8587,7 @@
    },
    "file": "tests/unit/test_superadmin.py",
    "kind": "RANGE-OK-5XX",
-   "line": 1351,
+   "line": 1376,
    "note": "passing on [400, 404, 422, 503] \u2014 the route refusing to serve is counted as a success",
    "snippet": "resp.status_code in (400, 404, 422, 503)",
    "test": "test_deleting_an_unknown_api_key_is_refused"
@@ -8609,7 +8609,7 @@
    },
    "file": "tests/unit/test_superadmin.py",
    "kind": "RANGE-OK-5XX",
-   "line": 1369,
+   "line": 1394,
    "note": "passing on [400, 403, 500, 503] \u2014 the route refusing to serve is counted as a success",
    "snippet": "resp.status_code in (200, 202, 400, 403, 500, 503)",
    "test": "test_backup_trigger_reports_what_it_did"
@@ -12345,7 +12345,7 @@
    },
    "file": "tests/unit/test_superadmin.py",
    "kind": "MOCK-ONLY",
-   "line": 503,
+   "line": 528,
    "note": "all 1 assertion(s) are about a double; nothing checks a value the production code produced",
    "snippet": "mock_store.set.assert_called()",
    "test": "test_patch_platform_config_saves_to_store"
@@ -16774,7 +16774,7 @@
    },
    "file": "tests/unit/test_superadmin.py",
    "kind": "RANGE-OK-4XX",
-   "line": 398,
+   "line": 423,
    "note": "passing on [401, 403, 422]",
    "snippet": "resp.status_code in (401, 403, 422)",
    "test": "test_get_overview_unauthenticated_returns_403"
@@ -16789,7 +16789,7 @@
    },
    "file": "tests/unit/test_superadmin.py",
    "kind": "RANGE-OK-4XX",
-   "line": 881,
+   "line": 906,
    "note": "passing on [404]",
    "snippet": "resp.status_code in (200, 404)",
    "test": "test_get_user_not_found"
@@ -16804,7 +16804,7 @@
    },
    "file": "tests/unit/test_superadmin.py",
    "kind": "RANGE-OK-4XX",
-   "line": 885,
+   "line": 910,
    "note": "passing on [404]",
    "snippet": "resp.status_code in (200, 404)",
    "test": "test_delete_user_not_found"
@@ -16819,7 +16819,7 @@
    },
    "file": "tests/unit/test_superadmin.py",
    "kind": "RANGE-OK-4XX",
-   "line": 893,
+   "line": 918,
    "note": "passing on [404]",
    "snippet": "resp.status_code in (200, 404)",
    "test": "test_set_user_role"
@@ -16834,7 +16834,7 @@
    },
    "file": "tests/unit/test_superadmin.py",
    "kind": "RANGE-OK-4XX",
-   "line": 901,
+   "line": 926,
    "note": "passing on [404]",
    "snippet": "resp.status_code in (200, 404)",
    "test": "test_ban_user"
@@ -16849,7 +16849,7 @@
    },
    "file": "tests/unit/test_superadmin.py",
    "kind": "RANGE-OK-4XX",
-   "line": 906,
+   "line": 931,
    "note": "passing on [404]",
    "snippet": "resp.status_code in (200, 404)",
    "test": "test_unban_user"
@@ -16864,7 +16864,7 @@
    },
    "file": "tests/unit/test_superadmin.py",
    "kind": "RANGE-OK-4XX",
-   "line": 1297,
+   "line": 1322,
    "note": "passing on [401, 403]",
    "snippet": "resp.status_code in (401, 403)",
    "test": "test_deploy_still_requires_two_factor"
@@ -16879,7 +16879,7 @@
    },
    "file": "tests/unit/test_superadmin.py",
    "kind": "RANGE-OK-4XX",
-   "line": 1302,
+   "line": 1327,
    "note": "passing on [401, 403]",
    "snippet": "resp.status_code in (401, 403)",
    "test": "test_rollback_still_requires_two_factor"
@@ -17296,5 +17296,5 @@
    "test": "test_a_real_client_crosses_loops_with_the_factory_and_only_with_it"
   }
  ],
- "test_functions": 32065
+ "test_functions": 32072
 }
