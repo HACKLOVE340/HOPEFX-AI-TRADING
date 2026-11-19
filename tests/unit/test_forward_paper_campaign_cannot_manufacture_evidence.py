@@ -84,7 +84,10 @@ def test_a_bar_predating_the_campaign_is_refused(campaign):
     state = {"started_at": NOW.isoformat()}
     ok, why = campaign.accept_bar(state, NOW - timedelta(days=400), NOW)
     assert not ok
-    assert "predates" in why
+    # Assert the REASON, not the word. The message was reworded to say how old the
+    # bar is and what the limit is, which is strictly more useful than "predates";
+    # a test on the old word fails against better code.
+    assert "days old" in why and "limit" in why, why
 
 
 def test_a_genuinely_new_bar_is_accepted(campaign):
@@ -118,7 +121,10 @@ def test_no_live_feed_means_no_observation_rather_than_a_csv_fallback(campaign):
     # to the frozen CSV, and a raw source search matches that prose — the same
     # trap this register has recorded twice already. A probe that reads the
     # rationale instead of the code reports the opposite of the truth.
-    full = inspect.getsource(campaign.fetch_last_closed_bar)
+    # The tick path (`fetch_last_closed_bar`) was deleted by F269; the live read is
+    # `fetch_recent_bars`. The requirement is unchanged — this function must not
+    # reach for the frozen file — so the check follows the function.
+    full = inspect.getsource(campaign.fetch_recent_bars)
     node = ast.parse(full).body[0]
     # `get_docstring` DEDENTS, so a plain replace misses the indented source.
     # Blank the docstring's declaration lines by span instead.
@@ -133,4 +139,4 @@ def test_no_live_feed_means_no_observation_rather_than_a_csv_fallback(campaign):
     assert "frozen" not in src.lower(), "the forward feed falls back to the frozen CSV"
     assert "XAUUSD_40Y" not in src, "the forward feed reads a historical file"
     # And it must be able to report the absence honestly.
-    assert "return None" in src
+    assert "return []" in src or "return None" in src

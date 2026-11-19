@@ -511,6 +511,46 @@ class ReconciliationService:
             signals["pending_order_intent"] = f"NOT MEASURED: scan failed ({type(exc).__name__})"
             logger.warning("pending-intent scan failed: %s", exc)
 
+        # Signal 4: a fill the venue executed whose ledger posting FAILED.
+        #
+        # `record_fill_in_one_transaction` rolls the local row back when the ledger
+        # cannot post — correct, because a row saying "booked" beside a ledger that
+        # does not contain it is worse than no row. But the rollback leaves nothing
+        # for the three signals above to find, so the fill was invisible to this
+        # scan: measured before this signal existed, an `unconfirmed` posting left
+        # zero unresolved entries. The trace file written outside that transaction is
+        # the only durable evidence the event happened.
+        #
+        # `finance` may read this because the writer is `finance.fill_posting`, a
+        # same-package import; the package register forbids `finance -> execution`,
+        # which is why the intent journal above is injected instead.
+        try:
+            from finance.fill_posting import read_unconfirmed_fills
+
+            traces = read_unconfirmed_fills(account_id)
+            signals["unconfirmed_fill_posting"] = "measured"
+            for trace in traces:
+                found.append(
+                    {
+                        "signal": "unconfirmed_fill_posting",
+                        "order_ref": trace.get("order_ref"),
+                        "symbol": trace.get("symbol"),
+                        "side": trace.get("side"),
+                        "quantity": trace.get("quantity"),
+                        "entry_price": trace.get("price"),
+                        "account_id": trace.get("account_id"),
+                        "note": (
+                            "the venue filled this order and the ledger posting failed "
+                            f"({trace.get('reason')}); the books do not contain it"
+                        ),
+                    }
+                )
+        except Exception as exc:
+            signals["unconfirmed_fill_posting"] = (
+                f"NOT MEASURED: could not read the unconfirmed-fill trace ({type(exc).__name__})"
+            )
+            logger.warning("unconfirmed-fill scan failed: %s", exc)
+
         return {
             "account_id": account_id,
             "unresolved": found,
@@ -588,6 +628,23 @@ class ReconciliationService:
                 source,
                 recovered_by,
             )
+            # The posting cleared the debt, so the durable trace must say so. Without
+            # this the report could only ever grow: a fill recovered today would still
+            # be listed as unresolved tomorrow, and an unreconcilable list is one
+            # operators learn to ignore.
+            try:
+                from finance.fill_posting import resolve_unconfirmed_fill
+
+                resolved = resolve_unconfirmed_fill(
+                    order_ref=str(order_ref),
+                    account_id=str(account_id),
+                    resolved_by=recovered_by,
+                    source=source,
+                )
+            except Exception as exc:  # noqa: BLE001 - the posting already succeeded
+                resolved = False
+                logger.error("could not resolve the unconfirmed-fill trace: %s", exc)
+            result["trace_resolved"] = resolved
         elif state == "already_posted":
             # Not an error and NOT a recovery. The fill was already in the book,
             # so this run changed nothing; saying "recovered" would claim work it

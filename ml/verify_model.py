@@ -102,6 +102,15 @@ def _sidecar_for(artifact: Path | None) -> Path:
 #: evidence that proves nothing about execution, which is the one thing it is for.
 REALIZED_EVIDENCE_KINDS = frozenset({"realized_trades", "realized_paper_trades"})
 
+#: Which plane produced a ledger's fills. `paper_broker` fills are the platform's
+#: own simulated broker; `venue_practice` fills came from a real venue's practice
+#: account. Both are realised paper evidence, and they are NOT the same strength.
+EVIDENCE_PLANES = frozenset({"paper_broker", "venue_practice"})
+
+#: A ledger claiming venue fills must carry this proof. Enforced HERE, at the gate,
+#: and not only in the exporter that writes the label.
+VENUE_PROOF_ACCOUNT_TYPE = "practice"
+
 
 def validate_trade_evidence(
     path: Path,
@@ -163,6 +172,79 @@ def validate_trade_evidence(
                 "anything was executed.",
                 empty,
             )
+
+    # EVIDENCE-PLANE VALIDATION AT THE GATE BOUNDARY.
+    #
+    # The campaign validates its own plane before exporting, which stops the
+    # campaign from lying. It stops nobody else. `trade_evidence.json` is a file on
+    # disk that a human can edit, and a ledger whose rows were produced by the
+    # internal paper broker could have its label changed to `venue_practice` — an
+    # upgrade from "our simulator says so" to "a venue confirmed it" — and the gate
+    # would have accepted it, because it did not know the field existed.
+    #
+    # Validation that only runs in the producer is not validation of the artifact.
+    #
+    # This lives INSIDE the `require_realized` branch on purpose. The plane answers
+    # "whose fills were these?", which is only a question worth asking when the
+    # answer is being used to qualify a model. An audit (`require_realized=False`)
+    # explicitly claims nothing about provenance — it asks whether the arithmetic
+    # reconciles — and demanding a plane there would refuse to audit a
+    # reconstruction for not being something it never said it was. A test caught
+    # this: `test_but_its_integrity_can_still_be_checked` is the only way to correct
+    # a registry number honestly, and the plane check had closed it.
+    if require_realized:
+        # EVIDENCE-PLANE VALIDATION AT THE GATE BOUNDARY.
+        #
+        # The campaign validates its own plane before exporting, which stops the
+        # campaign from lying. It stops nobody else. `trade_evidence.json` is a file on
+        # disk that a human can edit, and a ledger whose rows were produced by the
+        # internal paper broker could have its label changed to `venue_practice` — an
+        # upgrade from "our simulator says so" to "a venue confirmed it" — and the gate
+        # would have accepted it, because it did not know the field existed.
+        #
+        # Validation that only runs in the producer is not validation of the artifact.
+        plane = data.get("evidence_plane")
+        if plane is None:
+            return (
+                False,
+                "trade evidence declares no evidence_plane, so it cannot be shown to record "
+                f"fills from a known source (expected one of {sorted(EVIDENCE_PLANES)})",
+                empty,
+            )
+        if str(plane) not in EVIDENCE_PLANES:
+            return (
+                False,
+                f"trade evidence declares evidence_plane {plane!r}, which is not one of "
+                f"{sorted(EVIDENCE_PLANES)}",
+                empty,
+            )
+        if str(plane) == "venue_practice":
+            proof = data.get("venue_evidence")
+            if not isinstance(proof, dict):
+                return (
+                    False,
+                    "trade evidence claims venue_practice fills but carries no venue_evidence "
+                    "block. A plane label that can be set by editing the file is not evidence "
+                    "of anything.",
+                    empty,
+                )
+            if proof.get("account_type") != VENUE_PROOF_ACCOUNT_TYPE:
+                return (
+                    False,
+                    "trade evidence claims venue_practice fills but its venue_evidence "
+                    f"account_type is {proof.get('account_type')!r}, not "
+                    f"{VENUE_PROOF_ACCOUNT_TYPE!r}. A live account's fills are not practice "
+                    "evidence.",
+                    empty,
+                )
+            order_ids = proof.get("order_ids")
+            if not isinstance(order_ids, list) or not order_ids:
+                return (
+                    False,
+                    "trade evidence claims venue_practice fills but venue_evidence carries no "
+                    "order_ids, so no fill can be traced to a venue order",
+                    empty,
+                )
 
     symbols = data.get("symbols")
     if not isinstance(symbols, list) or not symbols:

@@ -22,9 +22,185 @@ import logging
 from datetime import UTC, datetime
 from typing import Any
 
-__all__ = ["record_fill_in_one_transaction", "resolve_trade_account_pk"]
+from pathlib import Path
+
+__all__ = [
+    "record_fill_in_one_transaction",
+    "resolve_trade_account_pk",
+    "read_unconfirmed_fills",
+    "resolve_unconfirmed_fill",
+    "unconfirmed_fill_path",
+]
 
 logger = logging.getLogger(__name__)
+
+
+
+#: Where unconfirmed fills are written. A fill that the venue executed but the
+#: books could not record leaves a line HERE, outside the transaction that rolled
+#: back — otherwise nothing at all survives, and `find_unresolved_fills` has
+#: nothing to find.
+#:
+#: This file is the one durable trace of a real event the database refused. It is
+#: written with the same atomic discipline as campaign state: temp file, fsync,
+#: rename. If even this write fails, the caller's `unconfirmed` return is the only
+#: signal left, and the log line says so.
+def unconfirmed_fill_path() -> Path:
+    import os
+
+    override = os.getenv("HOPEFX_UNCONFIRMED_FILLS_PATH")
+    if override:
+        return Path(override)
+    return Path(os.getenv("HOPEFX_STATE_DIR", "var/state")) / "unconfirmed_fills.jsonl"
+
+
+def _record_unconfirmed_fill(
+    *,
+    order_ref: str,
+    account_id: str,
+    symbol: str,
+    side: str,
+    quantity: float,
+    price: float,
+    reason: str,
+) -> bool:
+    """Append one JSON line describing a fill the books could not record.
+
+    Returns whether the trace was written. False means the only remaining signal
+    is the value the caller returns, so it says so in the log rather than leaving
+    an operator to assume a trace exists.
+    """
+    import json
+    import os
+    import tempfile
+
+    path = unconfirmed_fill_path()
+    record = {
+        "order_ref": order_ref,
+        "account_id": account_id,
+        "symbol": symbol,
+        "side": side,
+        "quantity": quantity,
+        "price": price,
+        "reason": reason,
+        "recorded_at": datetime.now(UTC).isoformat(),
+        "signal": "unconfirmed_fill_posting",
+    }
+    line = json.dumps(record, sort_keys=True) + "\n"
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        # Rewrite-then-rename would lose concurrent appends, so this appends in
+        # place and fsyncs. A torn final line is tolerated by the reader below.
+        with open(path, "a", encoding="utf-8") as handle:
+            handle.write(line)
+            handle.flush()
+            os.fsync(handle.fileno())
+        return True
+    except Exception as exc:  # noqa: BLE001 - the caller must still report unconfirmed
+        logger.error(
+            "COULD NOT RECORD an unconfirmed fill for %s: %s. The venue executed this trade and "
+            "no durable trace now exists; reconcile against the venue statement.",
+            order_ref,
+            exc,
+        )
+        return False
+
+
+def read_unconfirmed_fills(account_id: str | None = None) -> list[dict[str, Any]]:
+    """Unconfirmed fills recorded by :func:`_record_unconfirmed_fill`, minus resolved ones.
+
+    A malformed line is SKIPPED and reported, never treated as absent: a trace file
+    that cannot be parsed is evidence of a problem, not evidence of no problem.
+
+    THE TRACE IS A LEDGER, NOT A LOG. A fill that was later posted by
+    :meth:`ReconciliationService.recover_fill` gets a `resolve_unconfirmed_fill`
+    line, and that order drops out of this list. Before that existed, the trace was
+    append-only: a recovered fill stayed "unresolved" forever, so the report could
+    only grow and an operator could never close an item. A discrepancy list that
+    cannot shrink is not a reconciliation, and the honest response to it is to stop
+    reading it — which is the failure this whole finding is about.
+    """
+    import json
+
+    path = unconfirmed_fill_path()
+    if not path.exists():
+        return []
+    resolved: set[tuple[str, str]] = set()
+    pending: list[dict[str, Any]] = []
+    for line in path.read_text(encoding="utf-8").splitlines():
+        line = line.strip()
+        if not line:
+            continue
+        try:
+            record = json.loads(line)
+        except ValueError:
+            logger.warning("unconfirmed-fill trace has an unparseable line: %r", line[:120])
+            continue
+        # Anything that is not an explicit resolution is a pending entry. Reading it
+        # the other way — "only lines tagged as postings count" — would make an
+        # untagged line (an older trace, a hand-written one) silently invisible, and
+        # a trace reader that drops lines it does not recognise is the failure this
+        # finding exists to prevent.
+        if record.get("signal") == "unconfirmed_fill_resolved":
+            resolved.add((str(record.get("account_id")), str(record.get("order_ref"))))
+        else:
+            pending.append(record)
+    out: list[dict[str, Any]] = []
+    for record in pending:
+        key = (str(record.get("account_id")), str(record.get("order_ref")))
+        if key in resolved:
+            continue
+        if account_id is not None and str(record.get("account_id")) != str(account_id):
+            continue
+        out.append(record)
+    return out
+
+
+def resolve_unconfirmed_fill(*, order_ref: str, account_id: str, resolved_by: str,
+                             source: str) -> bool:
+    """Record that a previously unconfirmed fill has since been posted.
+
+    Appended the same way as the original entry — same file, same fsync — so the
+    trace never loses history: the failure and its resolution are both on the
+    record, in order. Returns whether the line was written.
+
+    Attribution is required for the same reason `recover_fill` requires it: a
+    discrepancy that vanishes with no signature is indistinguishable from one that
+    was deleted.
+    """
+    import json
+    import os
+
+    if not resolved_by or not source:
+        raise ValueError(
+            "resolving an unconfirmed fill requires `resolved_by` and `source`: a "
+            "discrepancy that clears itself unattributed cannot be audited"
+        )
+    path = unconfirmed_fill_path()
+    record = {
+        "order_ref": order_ref,
+        "account_id": account_id,
+        "resolved_by": resolved_by,
+        "source": source,
+        "resolved_at": datetime.now(UTC).isoformat(),
+        "signal": "unconfirmed_fill_resolved",
+    }
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        with open(path, "a", encoding="utf-8") as handle:
+            handle.write(json.dumps(record, sort_keys=True) + "\n")
+            handle.flush()
+            os.fsync(handle.fileno())
+        return True
+    except Exception as exc:  # noqa: BLE001 - recovery already succeeded; report the gap
+        logger.error(
+            "fill %s was posted but its unconfirmed-fill trace could NOT be resolved: %s. "
+            "The report will keep listing it — which is wrong about the books but right to "
+            "be loud about it.",
+            order_ref,
+            exc,
+        )
+        return False
 
 
 def resolve_trade_account_pk(session: Any, account_id: str) -> int | None:
@@ -311,6 +487,31 @@ def record_fill_in_one_transaction(
         return ACCOUNTING_POSTED, None
     except Exception as exc:
         session.rollback()
+        # THE VENUE HAS ALREADY FILLED. The rollback correctly refuses to leave a
+        # half-written record — but it also leaves NOTHING, and
+        # `find_unresolved_fills` only inspects the database and the intent journal.
+        # A fill whose posting failed was therefore invisible to the very scan built
+        # to find it: measured before this was added, an `unconfirmed` posting left
+        # zero unresolved entries and the scan reported "complete: False" with the
+        # order found nowhere.
+        #
+        # So the failure writes a durable trace OUTSIDE the transaction that rolled
+        # back. That is the only way the event survives the rollback it must perform.
+        traced = _record_unconfirmed_fill(
+            order_ref=order_ref,
+            account_id=str(account_id),
+            symbol=symbol,
+            side=side,
+            quantity=quantity,
+            price=price,
+            reason=f"{type(exc).__name__}: {exc}",
+        )
+        if not traced:
+            logger.critical(
+                "Unconfirmed fill for %s has NO durable trace: the ledger failed AND the trace "
+                "could not be written. Reconcile this order against the venue statement by hand.",
+                order_ref,
+            )
         return ACCOUNTING_UNCONFIRMED, f"{type(exc).__name__}: {exc}"
     finally:
         session.close()

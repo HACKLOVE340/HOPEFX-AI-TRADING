@@ -240,3 +240,93 @@ If you want a different evidence bar — fewer trades, or accepting reconstructe
 evidence — that is a legitimate owner call, but it should be made explicitly and
 recorded as a decision, the way OD-06 was, rather than arrived at by editing a
 number until a gate goes green.
+
+---
+
+## Appendix: how a probe lies, and the three ways it happened here
+
+The correction register's probes decide whether a finding is fixed by reading the
+target source. That makes them measurements, and measurements fail in specific
+ways. Three distinct failures cost real time in this work:
+
+**1. A probe whose own text forbids the action it demands.**
+`_p_csv_audit` returned OPEN while the raw dataset failed its audit — but the same
+entry documented that the raw file *must not be repaired in place*, so the freeze
+stays reproducible. The probe demanded the one action its rationale forbade. It
+was re-pointed at the file that actually trains.
+
+**2. A probe that can only be satisfied by a harmful change.**
+The F61 probe matched `AsyncOANDAConnector = OANDABroker` and reported PARTIAL
+whenever the alias existed. The only way to reach FIXED was to delete the alias —
+which `core/startup_factories.py` imports by name, so "fixing" the finding would
+break startup.
+
+**3. A probe that looks for a message the source *splits across string literals*.**
+Python wraps long messages over adjacent literals, so a sentence like
+`"no venue proof is attached"` never appears as one substring in the file that
+raises it, even when the guard is present. Three probes were wrong this way in one
+session — F268, F269, and an earlier one — each reporting OPEN against a module
+that already refused the thing.
+
+The rule that follows: **assert the condition that decides behaviour, not the
+wording of the message it raises.** An `if` expression is a fact. A sentence is a
+copy of a fact that drifts.
+
+F271 is the register checking itself for pattern 3. It scans its own probe bodies
+for the known split sentences — and keeps the list at module level specifically
+because a probe that listed them would match its own list, which happened first.
+
+---
+
+## Appendix: how a probe lies, and the three ways it happened here
+
+The correction register's probes decide whether a finding is fixed by reading the
+target source. That makes them measurements, and measurements fail in specific
+ways. Three distinct failures cost real time in this work:
+
+**1. A probe whose own text forbids the action it demands.**
+`_p_csv_audit` returned OPEN while the raw dataset failed its audit — but the same
+entry documented that the raw file must not be repaired in place, so the freeze
+stays reproducible. The probe demanded the one action its rationale forbade. It
+was re-pointed at the file that actually trains.
+
+**2. A probe that can only be satisfied by a harmful change.**
+The F61 probe matched `AsyncOANDAConnector = OANDABroker` and reported PARTIAL
+whenever the alias existed. The only way to reach FIXED was to delete the alias —
+which `core/startup_factories.py` imports by name, so "fixing" the finding would
+break startup.
+
+**3. A probe that looks for a message the source splits across literals.**
+Python wraps long messages over adjacent string literals, so a sentence like
+`"no venue proof is attached"` never appears as one substring in the file that
+raises it, even when the guard is present. Three probes were wrong this way in one
+session — F268, F269, and an earlier one — each reporting OPEN against a module
+that already refused the thing.
+
+The rule that follows: **assert the condition that decides behaviour, not the
+wording of the message it raises.** An `if` expression is a fact. A sentence is a
+copy of a fact that drifts.
+
+F271 is the register checking itself for pattern 3. It scans its own probe bodies
+for the known split sentences, and keeps that list at module level specifically
+because a probe listing them would match its own list — which happened on the
+first attempt.
+
+**4. A probe that passes by absence.**
+`_function_source` returns an empty string when the named function is not in the
+file — the correct contract, because a probe should report what it could not read.
+But `_p_f260` scoped to `fetch_last_closed_bar` and then asserted that two banned
+tokens were absent from the result. After F269 deleted that dead function, the
+result was empty; an empty string contains neither token; the guard reported clean.
+It would have gone on reporting clean forever, and the rule it guards — the forward
+campaign must never read the frozen CSV — would have had no check at all.
+
+The rule that follows: **a scoped search must distinguish "nothing banned found"
+from "nothing searched".** These are different facts, and only one of them is good
+news. Every probe in this register that scopes to a named function now returns OPEN
+when the source comes back empty.
+
+Note that pattern 4 is what pattern 3 becomes once the code moves. A probe that
+pins a message breaks when the message is reworded; a probe that pins a function
+breaks when the function is deleted. Both fail loudly *if* their own subject still
+exists, and both pass silently when it does not.

@@ -204,6 +204,30 @@ FEED_HISTORY_BARS = 400
 HORIZON = 5
 
 
+
+def _run_coroutine(coro_factory):
+    """Run *coro_factory()* — a zero-argument CALLABLE returning a coroutine — to completion, inside or outside a running loop.
+
+    `asyncio.run()` raises "cannot be called from a running event loop", so any
+    caller that is already async — a test, a future async entry point, an API
+    handler — could not call `fetch_recent_bars` at all, and the failure surfaced
+    as `FeedUnavailable` wrapping a RuntimeError. That is the same conflation this
+    module was fixed to stop making: a programming error presented as a feed
+    problem. When a loop is already running the coroutine is executed on a fresh
+    loop in a worker thread, which is safe because the fetch holds no loop-bound
+    state.
+    """
+    try:
+        asyncio.get_running_loop()
+    except RuntimeError:
+        return asyncio.run(coro_factory())
+
+    import concurrent.futures
+
+    with concurrent.futures.ThreadPoolExecutor(max_workers=1) as pool:
+        return pool.submit(lambda: asyncio.run(coro_factory())).result()
+
+
 async def fetch_recent_bars(symbol: str, limit: int = FEED_HISTORY_BARS) -> list[dict[str, Any]]:
     """Recent DAILY OHLCV bars from a configured live feed.
 
@@ -245,7 +269,7 @@ async def fetch_recent_bars(symbol: str, limit: int = FEED_HISTORY_BARS) -> list
         )
 
     try:
-        raw = asyncio.run(_read())
+        raw = _run_coroutine(_read)
     except FeedUnavailable:
         raise
     except Exception as exc:
@@ -256,24 +280,101 @@ async def fetch_recent_bars(symbol: str, limit: int = FEED_HISTORY_BARS) -> list
 
     out: list[dict[str, Any]] = []
     for bar in raw:
-        if getattr(bar, "source", None) is not None and str(getattr(bar, "source", "")).lower().find(
-            "synthetic"
-        ) >= 0:
+        # A SYNTHETIC BAR IS NOT AN OBSERVATION. `GoldFeedManager` can be backed by a
+        # provider that fills gaps with modelled prices, and `is_synthetic` /
+        # `source='synthetic'` is the feed saying so. Recording one would put a
+        # modelled price into release evidence, which is the substitution this whole
+        # campaign exists to refuse.
+        #
+        # This guard was lost when the dead `fetch_last_closed_bar` — which carried
+        # the only copy — was deleted (F269). That deletion was checked for the
+        # functions it removed and not for the CHECKS it removed; the F260 probe
+        # caught it, which is exactly what the tripwires are for.
+        if getattr(bar, "is_synthetic", False):
             raise FeedUnavailable(
-                "the feed returned a bar marked synthetic; a synthetic price is not a "
+                "the feed returned a bar marked is_synthetic=True; a modelled price is not a "
                 "forward observation and must not enter release evidence"
             )
-        out.append(
-            {
-                "time": getattr(bar, "close_time", None) or getattr(bar, "open_time", None),
-                "open": float(bar.open),
-                "high": float(bar.high),
-                "low": float(bar.low),
-                "close": float(bar.close),
-                "volume": float(getattr(bar, "volume", 0.0) or 0.0),
-            }
-        )
+        source = getattr(bar, "source", None)
+        if source is not None and "synthetic" in str(source).lower():
+            raise FeedUnavailable(
+                f"the feed returned a bar whose source is {source!r}; a synthetic price is not "
+                "a forward observation and must not enter release evidence"
+            )
+        row = {
+            "time": getattr(bar, "close_time", None) or getattr(bar, "open_time", None),
+            "open": float(bar.open),
+            "high": float(bar.high),
+            "low": float(bar.low),
+            "close": float(bar.close),
+            "volume": float(getattr(bar, "volume", 0.0) or 0.0),
+        }
+        # A NON-POSITIVE PRICE IS A MISSING PRICE, NOT A CHEAP ONE. Providers return
+        # 0.0 or a negative sentinel on a failed or rate-limited request. Carried
+        # through, it becomes a return of -100% or a sign-flipped P&L, and the
+        # campaign would report a catastrophic month that never happened. Like the
+        # synthetic guard, the only copy of this check lived in the deleted
+        # `fetch_last_closed_bar`; this is it, on the path that runs.
+        for field in ("open", "high", "low", "close"):
+            if not (row[field] > 0):
+                raise FeedUnavailable(
+                    f"the feed returned a {field} price of {row[field]!r} for the bar at "
+                    f"{row['time']!r}; a non-positive price is a failed fetch, not a market "
+                    "observation"
+                )
+        out.append(row)
     out.sort(key=lambda r: r["time"])
+
+    # A BAR MUST BE CLOSED AND ALIGNED BEFORE IT CAN BE AN OBSERVATION.
+    #
+    # `fetch_last_closed_bar` used to label the newest TICK `now - 1 day` at
+    # midnight, discarding the tick's own timestamp. A 14:00 tick became "yesterday
+    # 00:00" — a timestamp for a bar that never existed, at a price that was not
+    # that bar's close. That function was dead code, which is why F260's fix did not
+    # surface it, and dead code that fabricates is still a trap for the next reader.
+    # It is deleted. These checks put the same guard on the path that actually runs.
+    now = _now()
+    seen: set[datetime] = set()
+    for row in out:
+        stamp = row["time"]
+        if not isinstance(stamp, datetime):
+            raise FeedUnavailable(
+                f"a feed bar carries no datetime timestamp ({stamp!r}); a bar without its own "
+                "time cannot be a forward observation"
+            )
+        if stamp.tzinfo is None:
+            raise FeedUnavailable(
+                f"a feed bar timestamp has no timezone ({stamp.isoformat()}); a naive bar time "
+                "cannot be compared to the campaign clock"
+            )
+        if stamp > now:
+            raise FeedUnavailable(
+                f"the newest feed bar is stamped {stamp.isoformat()}, which is in the FUTURE "
+                f"(now {now.isoformat()}); an unclosed bar is not an observation"
+            )
+        if stamp in seen:
+            raise FeedUnavailable(
+                f"the feed returned two bars stamped {stamp.isoformat()}; a duplicated bar "
+                "would be counted as two observations"
+            )
+        seen.add(stamp)
+
+    if not out:
+        raise FeedUnavailable("the feed returned no usable bars")
+    newest = out[-1]
+    # DAILY BARS ONLY. The campaign's horizon and the gate's reconciliation are both
+    # in days; an hourly bar fed into a 5-bar horizon would measure five hours.
+    if newest["time"].time() != datetime.min.time():
+        raise FeedUnavailable(
+            f"the newest bar is stamped {newest['time'].isoformat()}, which is not aligned to a "
+            "UTC day boundary. The campaign's horizon is in DAILY bars; an intraday bar would "
+            "make 'hold 5 bars' mean something else."
+        )
+    if newest["time"].date() >= now.date():
+        raise FeedUnavailable(
+            f"the newest bar is stamped {newest['time'].isoformat()} and today is "
+            f"{now.date().isoformat()}; today's daily bar has not closed yet"
+        )
     return out
 
 
@@ -447,89 +548,6 @@ def _model_digest(model: Any) -> str | None:
         return digest.hexdigest()
     except Exception:
         return None
-
-
-def fetch_last_closed_bar(symbol: str) -> tuple[datetime, float] | None:
-    """The most recent CLOSED daily bar from the platform's own feed.
-
-    Returns None only when no source is CONFIGURED and none answered. Raises
-    :class:`FeedUnavailable` when a source is configured but the fetch broke —
-    that distinction is the whole point of this function, because the two states
-    need different actions from an operator.
-
-    It deliberately does NOT fall back to the frozen CSV: a forward campaign fed
-    from a historical file is a replay.
-    """
-    try:
-        from data_layer.feeds.gold.manager import GoldFeedManager
-    except Exception as exc:  # pragma: no cover - import failure is not a feed state
-        raise FeedUnavailable(f"the gold feed module could not be imported: {exc}") from exc
-
-    manager = GoldFeedManager()
-
-    # `GoldFeedManager` is deliberately asynchronous: `start()` launches the poll
-    # loops and `get_latest_tick()` reads the latest tick from them. An earlier
-    # version of this function called a price-accessor that has never existed on
-    # this class, and swallowed the resulting AttributeError as "no feed". It
-    # therefore could not have collected a bar even with a valid key, and reported
-    # that as having no subscription. See tests/unit/test_the_campaign_can_actually_read_a_feed.py.
-    if not configured_feed_keys():
-        # Nothing to start: the manager logs this itself, but saying it here means
-        # the campaign's own log names the variable to set.
-        return None
-
-    import asyncio
-
-    async def _read() -> Any:
-        await manager.start()
-        try:
-            # One poll interval is enough for a REST source to produce a tick; the
-            # websocket-backed source pushes on connect. Bounded so `--once` cannot
-            # hang forever waiting for a market that is closed.
-            for _ in range(20):
-                tick = manager.get_latest_tick()
-                if tick is not None:
-                    return tick
-                await asyncio.sleep(0.5)
-            return None
-        finally:
-            try:
-                await manager.stop()
-            except Exception:
-                pass
-
-    try:
-        tick = asyncio.run(_read())
-    except FeedUnavailable:
-        raise
-    except Exception as exc:
-        raise FeedUnavailable(
-            f"a gold feed key is set ({', '.join(configured_feed_keys())}) but reading a "
-            f"tick failed: {type(exc).__name__}: {exc}"
-        ) from exc
-
-    if tick is None:
-        raise FeedUnavailable(
-            "a gold feed key is set ("
-            + ", ".join(configured_feed_keys())
-            + ") but no tick arrived — the source may be rate-limited or the market closed"
-        )
-
-    if getattr(tick, "is_synthetic", False):
-        raise FeedUnavailable(
-            "the feed returned a tick marked synthetic; a synthetic price is not a "
-            "forward observation and must not enter release evidence"
-        )
-
-    value = float(getattr(tick, "mid", 0.0) or 0.0)
-    if value <= 0:
-        raise FeedUnavailable(f"the feed returned a non-positive price ({value!r})")
-
-    # A daily bar only closes at the UTC day boundary; the newest bar we can
-    # honestly call "closed" is the one for yesterday.
-    now = _now()
-    closed_at = (now - timedelta(days=1)).replace(hour=0, minute=0, second=0, microsecond=0)
-    return closed_at, value
 
 
 def gate_verdict(state: dict[str, Any]) -> tuple[bool | None, str]:

@@ -371,3 +371,93 @@ def test_venue_proof_requires_practice_not_live(campaign):
     state["venue_evidence"] = {"account_type": "live", "order_ids": ["o-1"]}
     with pytest.raises(SystemExit, match="no venue proof"):
         campaign.build_evidence(state)
+
+
+# ---------------------------------------------------------------------------
+# The plane must be validated AT THE GATE, not only by the producer
+#
+# The campaign validating its own label stops the campaign from lying. It stops
+# nobody else: `trade_evidence.json` is a file a human can edit, and a paper
+# ledger relabelled `venue_practice` would be an upgrade from "our simulator says
+# so" to "a venue confirmed it". Validation that only runs in the producer is not
+# validation of the artifact.
+# ---------------------------------------------------------------------------
+
+
+def _realized_document(campaign, **overrides):
+    document = campaign.build_evidence(_state([_trade(1)]))
+    document["evidence_kind"] = "realized_paper_trades"
+    document.update(overrides)
+    return document
+
+
+@pytest.mark.parametrize(
+    ("label", "mutate", "expected"),
+    [
+        ("no plane", lambda d: d.pop("evidence_plane", None), "declares no evidence_plane"),
+        ("bogus plane", lambda d: d.update(evidence_plane="imaginary"), "is not one of"),
+        ("venue, no proof", lambda d: d.update(evidence_plane="venue_practice"), "no venue_evidence"),
+        (
+            "venue, live account",
+            lambda d: d.update(
+                evidence_plane="venue_practice",
+                venue_evidence={"account_type": "live", "order_ids": ["o-1"]},
+            ),
+            "not 'practice'",
+        ),
+        (
+            "venue, no order ids",
+            lambda d: d.update(
+                evidence_plane="venue_practice",
+                venue_evidence={"account_type": "practice", "order_ids": []},
+            ),
+            "no order_ids",
+        ),
+    ],
+)
+def test_the_gate_refuses_a_ledger_that_lies_about_its_plane(
+    campaign, tmp_path, label, mutate, expected
+):
+    from ml.verify_model import validate_trade_evidence
+
+    document = _realized_document(campaign)
+    mutate(document)
+    path = tmp_path / "trade_evidence.json"
+    path.write_text(json.dumps(document))
+
+    passed, reason, _ = validate_trade_evidence(
+        path, DIGEST, require_realized=True, expected_horizon=5
+    )
+    assert passed is False, f"the gate accepted a ledger with {label}"
+    assert expected in reason, f"the gate refused for the wrong reason: {reason}"
+
+
+def test_the_gate_accepts_an_honest_paper_plane(campaign, tmp_path):
+    """The guard must not make honest paper evidence unusable."""
+    from ml.verify_model import validate_trade_evidence
+
+    document = _realized_document(campaign, evidence_plane="paper_broker")
+    path = tmp_path / "trade_evidence.json"
+    path.write_text(json.dumps(document))
+
+    passed, reason, metrics = validate_trade_evidence(
+        path, DIGEST, require_realized=True, expected_horizon=5
+    )
+    assert metrics.get("n_trades") == 1, f"the gate never got past the plane check: {reason}"
+
+
+def test_the_gate_accepts_a_proven_venue_plane(campaign, tmp_path):
+    from ml.verify_model import validate_trade_evidence
+
+    document = _realized_document(
+        campaign,
+        evidence_plane="venue_practice",
+        venue_evidence={"account_type": "practice", "order_ids": ["o-1"]},
+    )
+    path = tmp_path / "trade_evidence.json"
+    path.write_text(json.dumps(document))
+
+    passed, reason, metrics = validate_trade_evidence(
+        path, DIGEST, require_realized=True, expected_horizon=5
+    )
+    assert metrics.get("n_trades") == 1, f"the gate never got past the plane check: {reason}"

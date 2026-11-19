@@ -139,12 +139,40 @@ def test_a_genuine_realized_ledger_is_still_accepted(tmp_path, reconstruction):
 
     ledger = _shifted(reconstruction, _shift_that_clears_the_gate(reconstruction))
     ledger["evidence_kind"] = "realized_paper_trades"
+    # F268: a kind label is not enough any more. The gate also asks whose fills
+    # these were, and refuses a ledger that will not say. This test is about the
+    # KIND check admitting a genuinely realised ledger, so it supplies the plane
+    # a real one would carry — the paper broker's, which is the honest one for a
+    # ledger that claims paper executions.
+    ledger["evidence_plane"] = "paper_broker"
     path = tmp_path / "realized.json"
     path.write_text(json.dumps(ledger))
 
     passed, reason, metrics = validate_trade_evidence(path, ledger["model_sha256"])
     assert passed is True, reason
     assert metrics["sharpe"] >= 1.0
+
+
+def test_a_relabelled_ledger_with_no_plane_is_refused(tmp_path, reconstruction):
+    """The upgrade this finding blocks: kind says realised, provenance says nothing.
+
+    Before F268 the gate read only `evidence_kind`. A reconstruction relabelled
+    `realized_paper_trades` and shifted clear of the thresholds was ACCEPTED — the
+    previous test did exactly that and asserted `passed is True`. Now the same
+    ledger without an `evidence_plane` is refused, so the label alone cannot
+    promote evidence.
+    """
+    from ml.verify_model import validate_trade_evidence
+
+    ledger = _shifted(reconstruction, _shift_that_clears_the_gate(reconstruction))
+    ledger["evidence_kind"] = "realized_paper_trades"
+    ledger.pop("evidence_plane", None)
+    path = tmp_path / "no-plane.json"
+    path.write_text(json.dumps(ledger))
+
+    passed, reason, _ = validate_trade_evidence(path, ledger["model_sha256"])
+    assert passed is False
+    assert "evidence_plane" in reason
 
 
 def test_the_permitted_kinds_are_an_explicit_allowlist():

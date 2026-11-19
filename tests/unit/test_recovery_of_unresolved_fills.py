@@ -34,7 +34,7 @@ REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)
 
 
 @pytest.fixture()
-def service(tmp_path):
+def service(tmp_path, monkeypatch):
     from finance.reconciliation import ReconciliationService
 
     url = f"sqlite:///{tmp_path / 'recovery.db'}"
@@ -58,6 +58,13 @@ def service(tmp_path):
     # same one, or the test "fails" for the wrong reason (the open was written
     # somewhere the close cannot see).
     from finance import fill_posting
+
+    # The unconfirmed-fill trace is a real file on disk. Left at its default it is
+    # SHARED between tests and between runs: one test's failed posting stayed
+    # visible to every later test in the session, which is how
+    # `test_a_complete_scan_says_so` started failing for a reason that had nothing
+    # to do with the code under test. Point it into the test's own directory.
+    monkeypatch.setenv("HOPEFX_UNCONFIRMED_FILLS_PATH", str(tmp_path / "unconfirmed.jsonl"))
 
     sf = sessionmaker(bind=engine)
     original = fill_posting._default_session_factory
