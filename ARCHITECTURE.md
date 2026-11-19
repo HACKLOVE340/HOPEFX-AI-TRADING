@@ -190,7 +190,7 @@ Trained via `ml/train_rl_nuclear.py`. Powers `brain/nuclear_supervisor.py`.
 
 | Component | Status | Notes |
 |-----------|--------|-------|
-| XGBoost stacking ensemble | ✅ Trained & deployed | `ml/saved_models/advanced_oos.pkl` — active production model |
+| XGBoost stacking ensemble | ✅ Trained & deployed | `ml/saved_models/advanced_oos.dc7454d8b0ca.pkl` — active production model |
 | Nuclear PPO RL agent | ✅ Trained | `ml/rl_models/nuclear_decision_ppo.zip` — powers nuclear supervisor |
 | LSTM / Transformer / TCN / Hybrid | ✅ Trained (LSTM) | Full PyTorch implementation in `research/pipeline/models_deep.py`. Train with `python ml/train_lstm_signal.py --csv data/real/XAUUSD_lbma_daily.csv`, which writes `ml/saved_models/lstm_signal.pt` and its drift reference. Enable with `LSTM_SIGNAL_ENABLED=true LSTM_SIGNAL_WEIGHT=0.3`. Measured: 52.2% OOS, p=0.12 — not significant; see `docs/ai/DATA_AND_MODELS.md` |
 | PPO RL agent (live forex trading) | ⚙️ Architecture complete, weights not trained | Full SB3 PPO implementation in `ml/rl_agent.py` with `ForexTradingEnv`. Train with `RLAgentTrainer`. Saves to `ml/saved_models/rl/hopefx_ppo.zip` |

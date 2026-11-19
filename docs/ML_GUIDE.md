@@ -7,7 +7,7 @@
 
 ## Production Model
 
-The production model is `ml/saved_models/advanced_oos.pkl` — a calibrated XGBoost
+The production model is `ml/saved_models/advanced_oos.dc7454d8b0ca.pkl` — a calibrated XGBoost
 ensemble trained on 50 years of XAUUSD (GC=F) daily bars with **horizon=5** alignment
 (training target = 5-bar forward direction, matching the execution engine's 5-bar hold period).
 
@@ -258,7 +258,7 @@ python ml/train_advanced.py --years 50 --oos-years 3
 ```
 
 Output files:
-- `ml/saved_models/advanced_oos.pkl` — production model
+- `ml/saved_models/advanced_oos.dc7454d8b0ca.pkl` — production model
 - `ml/saved_models/advanced_oos_meta.json` — OOS metadata sidecar
 - `ml/saved_models/feature_scaler.pkl` — feature scaler
 

@@ -18,8 +18,8 @@ and the small derived feature tables that training actually consumes.
 | `XAUUSD_1m.csv` | [getdata-finance/xauusd-1m-ohlcv-metals-historical-data](https://github.com/getdata-finance/xauusd-1m-ohlcv-metals-historical-data) | MIT | 2026-03-26 → 2026-09-25 | 179,662 |
 | `XAUUSD_3m.csv` | same repo | MIT | same | 60,001 |
 | `XAUUSD_5m.csv` | same repo | MIT | same | 35,954 |
-| `XAUUSD_daily_2026.csv` | [Touhid-HZ/xauusd-tick-data-2026](https://github.com/Touhid-HZ/xauusd-tick-data-2026) → `data/daily/` | MIT | 2026 (267 days) | 267 |
-| `ticks/*.csv.gz` | [Touhid-HZ/xauusd-tick-data-2026](https://github.com/Touhid-HZ/xauusd-tick-data-2026) → `data/tick/` | MIT | 5 sample weeks, 2026 | 8,194,856 ticks |
+| `XAUUSD_daily_2026.csv` | [Touhid-HZ/xauusd-tick-data-2026](https://github.com/Touhid-HZ/xauusd-tick-data-2026) → upstream data/daily/ | MIT | 2026 (267 days) | 267 |
+| `ticks/*.csv.gz` | [Touhid-HZ/xauusd-tick-data-2026](https://github.com/Touhid-HZ/xauusd-tick-data-2026) → upstream data/tick/ | MIT | 5 sample weeks, 2026 | 8,194,856 ticks |
 
 ### Why LBMA is the training reference
 
@@ -90,7 +90,7 @@ and both were live defects before they were fixed:
 
 `xauusd_tick_features.csv` — 30 daily rows built from 8,194,856 ticks by
 `ml/tick_features.py`. These are **measured** microstructure quantities, not
-the OHLC proxies in `ml/advanced_features.add_microstructure_features`:
+the OHLC proxies in `ml/advanced_features.py::add_microstructure_features`:
 
 | Column | Meaning | Median |
 |---|---|---|

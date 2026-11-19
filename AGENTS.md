@@ -227,7 +227,7 @@ Test markers: `unit`, `integration`, `e2e`, `slow`, `requires_redis`, `asyncio`
 
 | Model | File | Status |
 |-------|------|--------|
-| XGBoost stacking artifact | `ml/saved_models/advanced_oos.pkl` | Quarantined; not promoted for serving |
+| XGBoost stacking artifact | `ml/saved_models/advanced_oos.dc7454d8b0ca.pkl` | Quarantined; not promoted for serving |
 | Nuclear PPO RL agent | `ml/rl_models/nuclear_decision_ppo.zip` | Powers nuclear supervisor |
 | LSTM/Transformer/TCN | `research/pipeline/models_deep.py` | Architecture complete, not trained |
 | PPO RL (live forex) | `ml/rl_agent.py` | Architecture complete, not trained |
@@ -530,7 +530,7 @@ serving model directory. It does **not** register or promote candidates; the
 existing trade-evidence and P&L reconciliation gates remain mandatory.
 
 For the standalone `ml/train_advanced.py` flow:
-- New model is saved to `ml/saved_models/advanced_oos.pkl`
+- New model is saved to `ml/saved_models/advanced_oos.dc7454d8b0ca.pkl`
 - Metadata is written to `ml/saved_models/advanced_oos_meta.json`
 - **Update `ARCHITECTURE.md`** — ML Model Facts table — with the new OOS
   accuracy, AUC, Sharpe, N, and training date from the meta file.
