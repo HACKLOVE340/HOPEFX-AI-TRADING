@@ -7118,6 +7118,20 @@ def _p_enhanced_predictor_log_returns() -> tuple[str, str]:
     return FIXED, "no np.nan_to_num(np.log(...)) remains in enhanced_ml_predictor.py"
 
 
+def _p_priceless_fill_policy() -> tuple[str, str]:
+    """Owner policy 2026-11-20 for a confirmed fill with no price."""
+    src = _read("execution/trade_executor.py")
+    if not src:
+        return UNVERIFIED, "execution/trade_executor.py is not readable"
+    if "_entry_price = self._provisional_fill_price(" in src:
+        return OPEN, (
+            "a priceless confirmed fill is still opened at a provisional reference/mark price; the "
+            "policy requires an explicit unknown price, a reconciliation alert, and a per-symbol "
+            "order block until reconciled"
+        )
+    return FIXED, "the provisional entry price is gone from the executor"
+
+
 FINDINGS: list[Finding] = [
     Finding(
         "SERVED-ARTIFACT-UNSHIPPED",
@@ -12421,6 +12435,29 @@ FINDINGS: list[Finding] = [
         "small OHLC frame and asserts a finite Series — it raises AttributeError today.",
         "python scripts/correction_register.py --id ENHANCED-PREDICTOR-LOG-RETURNS-ARE-NDARRAYS",
         _p_enhanced_predictor_log_returns,
+        [S_TDD, S_VBC],
+    ),
+    Finding(
+        "PRICELESS-CONFIRMED-FILL-POLICY-INCOMPLETE",
+        "A broker-confirmed fill with no price is tracked, but at an invented provisional price",
+        "P1",
+        "Execution",
+        "Consolidation 2026-11-20 — owner policy on priceless confirmed fills; 6e674171d did the never-abandon half",
+        "Owner policy: a broker-confirmed fill is NEVER abandoned, and when no price is available the "
+        "position is recorded with an explicit unknown-price flag (never an invented price and never the "
+        "order's reference price), a reconciliation alert is raised through the existing alert path, and "
+        "NEW orders on that symbol are refused (fail-closed, with a clear reason) until a reconcile "
+        "operation confirms the price. 6e674171d made the fill survive a failing accounting write and "
+        "refuses to post a priceless fill to the ledger. Still open: `execution/trade_executor.py` opens "
+        "the tracked position at `_provisional_fill_price(...)` (reference or mark) flagged "
+        "`price_unconfirmed`, raises no alert, does not block the symbol, and there is no reconcile "
+        "operation. `execution/position_tracker.py` must accept an unknown entry price without computing "
+        "P&L from it.",
+        "tests/unit/test_crash_recovery.py: a priceless fill yields a tracked position whose entry price is "
+        "unknown (not the 3300 reference), an alert is emitted, and a second order on the same symbol is "
+        "refused until reconcile succeeds; mutation-check each.",
+        "python scripts/correction_register.py --id PRICELESS-CONFIRMED-FILL-POLICY-INCOMPLETE",
+        _p_priceless_fill_policy,
         [S_TDD, S_VBC],
     ),
 ]
