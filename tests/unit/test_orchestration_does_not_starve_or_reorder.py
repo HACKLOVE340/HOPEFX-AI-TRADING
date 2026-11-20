@@ -519,6 +519,34 @@ def test_a_write_action_is_never_allocated_to_an_autonomous_step(monkeypatch):
 
 
 def test_an_action_that_does_not_exist_is_refused_before_its_risk_is_considered():
+    """An unknown action is refused as unknown, before any risk tier is read.
+
+    This used `place_order` as its example of a non-existent action. Since
+    `markets_execution.place_order` gained a handler it does exist, so the
+    example stopped being one: it is now refused for its LIVE_TRADING tier
+    (pinned by the next test). The property is unchanged; the example is a name
+    that genuinely is not in the registry, checked here so it cannot drift.
+    """
+    from ai.agent import orchestrator
+    from ai.agent.orchestrator import Step
+    from ai.departments import implemented_actions
+
+    missing = "transfer_client_funds"
+    assert all(a.name != f"markets_execution.{missing}" for a in implemented_actions())
+
+    plan = orchestrator.decompose(
+        "act",
+        [Step(task_id="trade", department="markets_execution", action=missing)],
+    )
+    assert plan.assignments == ()
+    reason = dict(plan.unassignable)["trade"]
+    assert "not an implemented action" in reason
+    assert not any(tier in reason for tier in ("LIVE_TRADING", "PAPER_TRADING", "IRREVERSIBLE")), (
+        f"an unknown action was judged on a risk tier it does not have: {reason}"
+    )
+
+
+def test_an_implemented_live_trading_action_is_still_never_assigned():
     from ai.agent import orchestrator
     from ai.agent.orchestrator import Step
 
@@ -527,7 +555,8 @@ def test_an_action_that_does_not_exist_is_refused_before_its_risk_is_considered(
         [Step(task_id="trade", department="markets_execution", action="place_order")],
     )
     assert plan.assignments == ()
-    assert "not an implemented action" in dict(plan.unassignable)["trade"]
+    reason = dict(plan.unassignable)["trade"]
+    assert "LIVE_TRADING" in reason and "read-only" in reason.lower(), reason
 
 
 def test_tracking_publishes_a_lifecycle_message_per_task():
