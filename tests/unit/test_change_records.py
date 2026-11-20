@@ -193,6 +193,38 @@ class TestValidation:
         assert self._record(paths=("docs/x.md",)).risk_tier == "presentation"
 
 
+_GIT_LOCATION_VARS = (
+    "GIT_INDEX_FILE",
+    "GIT_DIR",
+    "GIT_WORK_TREE",
+    "GIT_COMMON_DIR",
+    "GIT_OBJECT_DIRECTORY",
+    "GIT_ALTERNATE_OBJECT_DIRECTORIES",
+    "GIT_PREFIX",
+)
+
+
+def _isolated_git_env() -> dict[str, str]:
+    import os
+
+    return {k: v for k, v in os.environ.items() if k not in _GIT_LOCATION_VARS}
+
+
+def test_a_hook_index_cannot_be_written_by_the_throwaway_repo(tmp_path, monkeypatch):
+    """Regression: an inherited GIT_INDEX_FILE must not receive the fixture's `git add`."""
+    import subprocess
+
+    sentinel = tmp_path / "outer-index"
+    monkeypatch.setenv("GIT_INDEX_FILE", str(sentinel))
+    repo = tmp_path / "inner"
+    repo.mkdir()
+    (repo / "f.txt").write_text("x\n")
+    for args in (("init", "-b", "main"), ("add", "-A")):
+        subprocess.run(["git", *args], cwd=repo, check=True, capture_output=True, env=_isolated_git_env())
+    assert not sentinel.exists(), "the throwaway repo wrote into the inherited index"
+    assert (repo / ".git" / "index").exists()
+
+
 class TestBuiltFromGit:
     """Against a repository this test builds, not against the checkout.
 
@@ -214,10 +246,19 @@ class TestBuiltFromGit:
             check=True,
             capture_output=True,
             text=True,
+            env=_isolated_git_env(),
         )
 
     @pytest.fixture()
     def repo(self, tmp_path, monkeypatch):
+        # Under a pre-commit hook git exports GIT_INDEX_FILE (and may export
+        # GIT_DIR) for the repository being committed. Inherited here, `git add`
+        # in this throwaway repo wrote ITS files into the REAL repository's
+        # index: measured 2026-11-20, a commit's index went to 6,948 staged
+        # deletions. Every git call in this class, including the module under
+        # test's own, must see only the repository it built.
+        for name in _GIT_LOCATION_VARS:
+            monkeypatch.delenv(name, raising=False)
         repo = tmp_path / "repo"
         repo.mkdir()
         self._git(repo, "init", "-b", "main")
