@@ -182,7 +182,11 @@ class TestRiskApprovalTokenNotForged:
         try:
             ex = TradeExecutor(broker=broker, risk_manager=risk, position_tracker=MagicMock())
             result = await ex.execute_signal(
-                {"symbol": "XAU_USD", "action": "buy", "size": 1.0}  # no risk_approval_token
+                # Priced and small (0.1 oz at 2350 = 235 notional), so the position-size
+                # and per-trade risk checks pass and the refusal is the missing token.
+                # Since F279/F27x an unpriced order is refused earlier, by POSITION_SIZE,
+                # which left this test asserting a check it no longer reached.
+                {"symbol": "XAU_USD", "action": "buy", "size": 0.1, "price": 2350.0}  # no risk_approval_token
             )
 
             assert result.success is False
