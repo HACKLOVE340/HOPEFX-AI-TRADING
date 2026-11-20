@@ -235,6 +235,29 @@ class TradeExecutor:
                 latency_ms=0,
             )
 
+        # A confirmed fill on this symbol has no known price (owner policy
+        # 2026-11-20). Until it is reconciled against the broker's statement the
+        # book's exposure and P&L on the symbol are unmeasured, so a NEW order is
+        # refused, fail-closed, naming the fill. A close is allowed: it reduces
+        # exposure and needs no entry price to execute.
+        if action in ("buy", "sell"):
+            unreconciled = self._unreconciled_fill_ids(symbol)
+            if unreconciled:
+                return ExecutionResult(
+                    success=False,
+                    order_id=None,
+                    filled_quantity=0,
+                    average_price=0,
+                    commission=0,
+                    status=OrderStatus.REJECTED,
+                    message=(
+                        f"[UNRECONCILED_FILL] {symbol} has a broker-confirmed fill with no known price "
+                        f"({', '.join(unreconciled)}); new orders on {symbol} are refused until it is "
+                        "reconciled with reconcile_unknown_fill"
+                    ),
+                    latency_ms=0,
+                )
+
         try:
             requested_size = float(signal["size"])
         except (TypeError, ValueError) as exc:
@@ -673,19 +696,29 @@ class TradeExecutor:
                 measured_fill_price = math.nan
             _price_unconfirmed = not math.isfinite(measured_fill_price) or measured_fill_price <= 0
             reported_fill_price = None if _price_unconfirmed else measured_fill_price
-            _entry_price = measured_fill_price if not _price_unconfirmed else 0.0
+            # Owner policy 2026-11-20: no price is ever invented for a fill —
+            # not the order's reference price, not a mark. The position is
+            # tracked with an UNKNOWN price, an alert goes out, and the symbol
+            # is blocked for new orders until `reconcile_unknown_fill`.
             if _price_unconfirmed:
-                _entry_price = self._provisional_fill_price(signal, symbol)
-                logger.critical(
-                    "TradeExecutor: order %s status=%s but average_fill_price=%s — "
-                    "position OPENED at provisional price %.5f and flagged "
-                    "price_unconfirmed. Reconcile against the broker before "
-                    "trusting P&L for this position.",
-                    order_ref,
-                    order_status,
-                    raw_fill_price,
-                    _entry_price,
+                alert_text = (
+                    f"UNRECONCILED FILL: broker confirmed order {order_ref} on {symbol} "
+                    f"(status={order_status}) with no usable fill price ({raw_fill_price!r}). "
+                    f"The position is tracked with an unknown price and new orders on {symbol} "
+                    "are refused until it is reconciled against the broker statement."
                 )
+                logger.critical("TradeExecutor: %s", alert_text)
+                try:
+                    from notifications import send_alert
+
+                    await send_alert(
+                        "critical",
+                        alert_text,
+                        immediate=True,
+                        data={"order_ref": str(order_ref), "symbol": symbol, "signal": "unreconciled_fill"},
+                    )
+                except Exception as _alert_exc:  # the alert must not cost the position
+                    logger.error("TradeExecutor: reconciliation alert for %s failed: %s", order_ref, _alert_exc)
 
             try:
                 raw_commission = getattr(order, "commission", None)
@@ -711,22 +744,30 @@ class TradeExecutor:
 
             from execution.position_tracker import Position
 
-            position = Position(
-                id=order_ref,
-                symbol=symbol,
-                side="long" if side == "buy" else "short",
-                quantity=measured_quantity,  # type: ignore[arg-type]
-                entry_price=_entry_price,
-                current_price=_entry_price,
-                commission=_commission,
-                commission_unconfirmed=_commission_unconfirmed,
-                stop_loss=signal.get("stop_loss"),
-                take_profit=signal.get("take_profit"),
-            )
-            # Marks a position whose entry price is provisional (S7-01). Set as
-            # an attribute rather than a constructor arg so this works with any
-            # Position implementation the tracker accepts.
-            position.price_unconfirmed = _price_unconfirmed  # type: ignore[attr-defined]
+            if _price_unconfirmed:
+                position = Position.with_unknown_price(
+                    id=order_ref,
+                    symbol=symbol,
+                    side="long" if side == "buy" else "short",
+                    quantity=measured_quantity,  # type: ignore[arg-type]
+                    commission=_commission,
+                    commission_unconfirmed=_commission_unconfirmed,
+                    stop_loss=signal.get("stop_loss"),
+                    take_profit=signal.get("take_profit"),
+                )
+            else:
+                position = Position(
+                    id=order_ref,
+                    symbol=symbol,
+                    side="long" if side == "buy" else "short",
+                    quantity=measured_quantity,  # type: ignore[arg-type]
+                    entry_price=measured_fill_price,
+                    current_price=measured_fill_price,
+                    commission=_commission,
+                    commission_unconfirmed=_commission_unconfirmed,
+                    stop_loss=signal.get("stop_loss"),
+                    take_profit=signal.get("take_profit"),
+                )
             await self.position_tracker.add_position(position)
 
             # The position is now tracked, so the crash window is closed and the
@@ -1102,27 +1143,77 @@ class TradeExecutor:
                 return float(mark)
         return None
 
-    def _provisional_fill_price(self, signal: dict[str, Any], symbol: str) -> float:
-        """Best available price for a fill the broker confirmed without one.
-
-        Preference order: the signal's intended entry, then the last mark the
-        position tracker holds, then 0.0. The result is only ever used on a
-        position flagged ``price_unconfirmed`` (S7-01), so it must be treated
-        as a placeholder pending reconciliation — never as a real fill.
-        """
-        for key in ("entry_price", "price", "current_price"):
-            raw = signal.get(key)
-            if isinstance(raw, (int, float)) and not isinstance(raw, bool) and math.isfinite(raw) and raw > 0:
-                return float(raw)
+    def _unreconciled_fill_ids(self, symbol: str) -> list[str]:
+        """Ids of tracked fills on `symbol` whose price is unknown (owner policy 2026-11-20)."""
+        reader = getattr(self.position_tracker, "unreconciled_fills", None)
+        if not callable(reader):
+            return []
         try:
-            getter = getattr(self.position_tracker, "get_last_price", None)
-            if callable(getter):
-                last = getter(symbol)
-                if isinstance(last, (int, float)) and not isinstance(last, bool) and math.isfinite(last) and last > 0:
-                    return float(last)
-        except Exception as exc:
-            logger.debug("provisional fill price lookup failed for %s: %s", symbol, exc)
-        return 0.0
+            found = reader()
+        except Exception as exc:  # cannot tell -> refuse rather than assume reconciled
+            logger.error("TradeExecutor: unreconciled-fill read failed (%s); refusing new orders on %s", exc, symbol)
+            return [f"unreadable: {type(exc).__name__}"]
+        if not isinstance(found, dict):
+            return []
+        return [str(i) for i in found.get(symbol, [])]
+
+    async def reconcile_unknown_fill(
+        self,
+        position_id: str,
+        *,
+        confirmed_price: float,
+        actor: str,
+        source: str,
+    ) -> dict[str, Any]:
+        """Attach the broker-confirmed price to an unknown-price fill and post it.
+
+        The manual reconcile operation for owner policy 2026-11-20. `actor` is who
+        confirmed the price and `source` the broker document it came from (a
+        statement or fill id); both are required and both go into the audit log
+        line. Posting goes through the same single-transaction writer as a live
+        fill, so a reconciled fill is booked exactly once. Clearing the price
+        lifts the symbol's new-order block.
+        """
+        if not str(actor or "").strip():
+            raise ValueError("reconcile requires the actor who confirmed the price")
+        if not str(source or "").strip():
+            raise ValueError("reconcile requires the broker source of the price")
+        position = self.position_tracker.get_position(position_id)
+        if position is None or not getattr(position, "price_unknown", False):
+            raise ValueError(f"{position_id} is not a tracked fill with an unknown price")
+        position.attach_confirmed_price(confirmed_price)  # validates finite and positive
+        price = float(position.entry_price)
+        side = "buy" if position.side == "long" else "sell"
+        account_id = getattr(self.broker, "account_id", None) or "default"
+        state, error = self._post_trade_to_ledger(
+            order_ref=position_id,
+            account_id=str(account_id),
+            symbol=position.symbol,
+            side=side,
+            quantity=float(position.quantity),
+            price=price,
+            commission=position.commission,
+            entry_type="trade_open",
+        )
+        logger.warning(
+            "AUDIT RECONCILED unknown-price fill %s on %s at %.5f by %s from %s (accounting=%s%s)",
+            position_id,
+            position.symbol,
+            price,
+            actor,
+            source,
+            getattr(state, "value", state),
+            f": {error}" if error else "",
+        )
+        return {
+            "position_id": position_id,
+            "symbol": position.symbol,
+            "confirmed_price": price,
+            "actor": actor,
+            "source": source,
+            "accounting_state": str(getattr(state, "value", state)),
+            "accounting_error": error,
+        }
 
     async def _execute_close(self, signal: dict[str, Any]) -> ExecutionResult:
         """

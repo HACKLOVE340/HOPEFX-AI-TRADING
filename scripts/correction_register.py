@@ -7121,15 +7121,82 @@ def _p_enhanced_predictor_log_returns() -> tuple[str, str]:
 def _p_priceless_fill_policy() -> tuple[str, str]:
     """Owner policy 2026-11-20 for a confirmed fill with no price."""
     src = _read("execution/trade_executor.py")
-    if not src:
-        return UNVERIFIED, "execution/trade_executor.py is not readable"
-    if "_entry_price = self._provisional_fill_price(" in src:
-        return OPEN, (
-            "a priceless confirmed fill is still opened at a provisional reference/mark price; the "
-            "policy requires an explicit unknown price, a reconciliation alert, and a per-symbol "
-            "order block until reconciled"
+    tracker = _read("execution/position_tracker.py")
+    if not src or not tracker:
+        return UNVERIFIED, "execution/trade_executor.py or execution/position_tracker.py is not readable"
+    missing = [
+        label
+        for label, ok in (
+            ("no invented price", "_provisional_fill_price(" not in src),
+            ("unknown-price position", "def with_unknown_price" in tracker and "price_unknown: bool" in tracker),
+            ("per-symbol block", "[UNRECONCILED_FILL]" in src),
+            ("reconciliation alert", "UNRECONCILED FILL:" in src and "send_alert" in src),
+            ("reconcile operation", "async def reconcile_unknown_fill" in src),
         )
-    return FIXED, "the provisional entry price is gone from the executor"
+        if not ok
+    ]
+    if missing:
+        return OPEN, "missing: " + ", ".join(missing)
+    return FIXED, (
+        "a priceless fill is tracked with an unknown price, alerted, blocks new orders on its symbol, "
+        "and is cleared by reconcile_unknown_fill"
+    )
+
+
+def _p_reconcile_route() -> tuple[str, str]:
+    """Is there an authenticated HTTP route for reconcile_unknown_fill?"""
+    import glob
+
+    for path in glob.glob(str(ROOT / "api" / "**" / "*.py"), recursive=True):
+        try:
+            if "reconcile_unknown_fill" in Path(path).read_text(encoding="utf-8"):
+                return FIXED, f"{Path(path).relative_to(ROOT)} exposes reconcile_unknown_fill"
+        except OSError:
+            continue
+    return OPEN, "no api/ route calls reconcile_unknown_fill; the reconcile is a service call only"
+
+
+def _p_lint_debt() -> tuple[str, str]:
+    """Measure the repository's ruff check / ruff format debt."""
+    import shutil
+
+    ruff = shutil.which("ruff")
+    cmd = [ruff] if ruff else [sys.executable, "-m", "ruff"]
+    try:
+        check = subprocess.run(
+            [*cmd, "check", "--statistics", "--output-format", "concise", "."],
+            cwd=str(ROOT),
+            capture_output=True,
+            text=True,
+            timeout=90,
+            check=False,
+        )
+        fmt = subprocess.run(
+            [*cmd, "format", "--check", "."], cwd=str(ROOT), capture_output=True, text=True, timeout=90, check=False
+        )
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        return UNVERIFIED, f"ruff could not be run: {type(exc).__name__}"
+    if "No module named ruff" in (check.stderr or ""):
+        return UNVERIFIED, "ruff is not installed in this environment"
+    errors = 0
+    for line in (check.stdout or "").splitlines():
+        head = line.split()[:1]
+        if head and head[0].isdigit():
+            errors += int(head[0])
+    unformatted = sum(1 for line in (fmt.stdout or "").splitlines() if line.startswith("unformatted:"))
+    if errors == 0 and unformatted == 0:
+        return FIXED, "ruff check and ruff format --check are clean"
+    return OPEN, f"{errors} ruff error(s) and {unformatted} file(s) ruff format would change"
+
+
+def _p_display_empty_book() -> tuple[str, str]:
+    """brain/brain.py and the portfolio summary after a failed broker read."""
+    brain = _read("brain/brain.py")
+    if not brain:
+        return UNVERIFIED, "brain/brain.py is not readable"
+    if 'logger.warning("Error getting positions: %s", e)\n' in brain or "self.state.active_positions = {}" in brain:
+        return OPEN, "brain/brain.py sets active_positions = {} after a failed broker read"
+    return FIXED, "a failed broker read no longer reads as an empty book in brain/brain.py"
 
 
 FINDINGS: list[Finding] = [
@@ -12448,16 +12515,66 @@ FINDINGS: list[Finding] = [
         "order's reference price), a reconciliation alert is raised through the existing alert path, and "
         "NEW orders on that symbol are refused (fail-closed, with a clear reason) until a reconcile "
         "operation confirms the price. 6e674171d made the fill survive a failing accounting write and "
-        "refuses to post a priceless fill to the ledger. Still open: `execution/trade_executor.py` opens "
-        "the tracked position at `_provisional_fill_price(...)` (reference or mark) flagged "
-        "`price_unconfirmed`, raises no alert, does not block the symbol, and there is no reconcile "
-        "operation. `execution/position_tracker.py` must accept an unknown entry price without computing "
-        "P&L from it.",
+        'refuses to post a priceless fill to the ledger. Done 2026-11-20: `Position.with_unknown_price` (entry_price None, price_unknown True; "a number with price_unknown" and "None without the flag" both raise), no P&L is computed from it (unrealized, realized, total and the portfolio totals read None and list the position), `_provisional_fill_price` is deleted, `notifications.send_alert` raises a critical UNRECONCILED FILL alert, new buy/sell orders on the symbol return `[UNRECONCILED_FILL]` naming the fill, and `TradeExecutor.reconcile_unknown_fill` attaches the broker price with an actor and source, posts it and clears the block. The HTTP route for that reconcile is tracked as RECONCILE-UNKNOWN-FILL-HAS-NO-ROUTE.',
         "tests/unit/test_crash_recovery.py: a priceless fill yields a tracked position whose entry price is "
         "unknown (not the 3300 reference), an alert is emitted, and a second order on the same symbol is "
         "refused until reconcile succeeds; mutation-check each.",
         "python scripts/correction_register.py --id PRICELESS-CONFIRMED-FILL-POLICY-INCOMPLETE",
         _p_priceless_fill_policy,
+        [S_TDD, S_VBC],
+    ),
+    Finding(
+        "RECONCILE-UNKNOWN-FILL-HAS-NO-ROUTE",
+        "The reconcile for an unknown-price fill exists as a service call, not as a gated route",
+        "P1",
+        "Execution",
+        "Consolidation 2026-11-20 — priceless-fill policy; owner allowed recording the route as OPEN",
+        "`execution/trade_executor.py::TradeExecutor.reconcile_unknown_fill(position_id, confirmed_price=, "
+        "actor=, source=)` attaches the broker-confirmed price, posts the fill through the single-"
+        "transaction writer, clears the symbol block and writes an AUDIT RECONCILED log line. There is no "
+        "superadmin/2FA-gated HTTP route for it. MANUAL PROCEDURE until there is: an operator with shell "
+        "access to the running engine takes the fill price from the broker statement and calls "
+        "`await executor.reconcile_unknown_fill(order_ref, confirmed_price=<price>, actor=<name>, "
+        "source=<statement or fill id>)`, then checks `position_tracker.unreconciled_fills()` is empty for "
+        "the symbol. Add a route under `require_superadmin_2fa` that calls the same method.",
+        "A route test: no 2FA is refused; a superadmin with 2FA reconciles and the audit line names them.",
+        "python scripts/correction_register.py --id RECONCILE-UNKNOWN-FILL-HAS-NO-ROUTE",
+        _p_reconcile_route,
+        [S_TDD, S_VBC],
+    ),
+    Finding(
+        "LINT-AND-FORMAT-DEBT-FROM-THE-ARENA-LINE",
+        "ruff check and ruff format are not clean on the consolidated tree",
+        "P2",
+        "CI",
+        "Consolidation 2026-11-19 — measured: 2381710ec clean; baccd4c0 489 errors / 291 files; 366e09af 425 errors",
+        "The arena branches were never run through ruff. Owner decision 2026-11-20: format and lint AFTER "
+        "the merge, in batches by module, riskiest first (money/ledger/payments, risk/execution/brokers, "
+        "auth/security, then the rest), through the per-module coverage hook with no waiver, writing real "
+        "tests where a module is under 80%. Measured on this tree before the merge: 450 errors in 128 "
+        "files and 279 files to reformat; by top-level package tests 132, ai 70, ml 25, api 18, scripts "
+        "15, finance 8, root 5, risk 3, data_layer 3, database 2, core 2, brokers 2, and one file each in "
+        "research, ops, news, monitoring, execution, events, docs, config. The probe re-measures it.",
+        "None; ruff is the test. Each batch commit passes the ruff, ruff-format and coverage hooks.",
+        "python scripts/correction_register.py --id LINT-AND-FORMAT-DEBT-FROM-THE-ARENA-LINE",
+        _p_lint_debt,
+        [S_VBC],
+    ),
+    Finding(
+        "FAILED-BROKER-READ-DISPLAYED-AS-EMPTY-BOOK",
+        "brain/brain.py and the portfolio summary show an empty book after a failed broker read",
+        "P2",
+        "Execution",
+        "Consolidation 2026-11-20 — caller audit for the MT5/IBKR raise-instead-of-empty change",
+        "Display only today: no order path reads these. `brain/brain.py::_update_state` sets "
+        "`state.active_positions = {}` when `get_positions()` raises or times out, and "
+        "`api/portfolio.py::portfolio_summary` leaves `open_positions` at 0. Both report 'flat' for "
+        "'unknown', the same silent-empty class the OMS repair removed. Mark the state unmeasured instead "
+        "and make every reader say so.",
+        "A brain test: a raising broker leaves active_positions marked unknown, not {}; a portfolio test: "
+        "open_positions is reported unmeasured when the broker read fails.",
+        "python scripts/correction_register.py --id FAILED-BROKER-READ-DISPLAYED-AS-EMPTY-BOOK",
+        _p_display_empty_book,
         [S_TDD, S_VBC],
     ),
 ]
