@@ -1093,15 +1093,14 @@ class PaperTradingBroker(BrokerConnector):
             client_order_id = str(client_order_id)
             existing = self._order_for_client_id(client_order_id)
             if existing is not None:
-                if True:
-                    logger.warning(
-                        "duplicate client_order_id %r: returning the existing order %s (%s) "
-                        "instead of executing a second fill",
-                        client_order_id,
-                        existing.id,
-                        existing.status,
-                    )
-                    return existing
+                logger.warning(
+                    "duplicate client_order_id %r: returning the existing order %s (%s) "
+                    "instead of executing a second fill",
+                    client_order_id,
+                    existing.id,
+                    existing.status,
+                )
+                return existing
 
         # Generate order ID
         order_id = str(uuid.uuid4())

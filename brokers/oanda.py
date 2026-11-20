@@ -672,9 +672,7 @@ class OANDABroker:
         except BrokerUnavailableError:
             raise
         except Exception as exc:  # pylint: disable=broad-exception-caught
-            raise BrokerUnavailableError(
-                f"OANDA get_open_positions failed: {exc}"
-            ) from exc
+            raise BrokerUnavailableError(f"OANDA get_open_positions failed: {exc}") from exc
 
     async def get_positions(self) -> list[Position]:
         """Open positions in the shared :class:`brokers.base.Position` contract.
@@ -1169,9 +1167,7 @@ class OANDAConnector(_BrokerConnector):
         except BrokerUnavailableError:
             raise
         except Exception as exc:  # pylint: disable=broad-exception-caught
-            raise BrokerUnavailableError(
-                f"OANDAConnector.get_positions failed: {exc}"
-            ) from exc
+            raise BrokerUnavailableError(f"OANDAConnector.get_positions failed: {exc}") from exc
 
     def close_position(self, symbol: str) -> bool:  # type: ignore[override]
         """Close all units of a position by instrument name."""

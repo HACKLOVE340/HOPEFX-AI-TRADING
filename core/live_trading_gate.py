@@ -157,7 +157,6 @@ def validate_trading_mode_config() -> tuple[bool, list[str]]:
     return (len(blocking) == 0), (blocking + advisory)
 
 
-
 def _as_gate_flag(value: Any, *, field: str, source: str) -> tuple[bool | None, str]:
     """Read a `gate_passed`-style flag, refusing anything that is not a bool.
 
@@ -328,15 +327,9 @@ class LiveTradingGate:
                         "statistical claim, whatever its value."
                     )
                 if not (0.0 <= acc <= 1.0):
-                    return False, (
-                        f"OOS accuracy {acc} is outside [0, 1], so it is not an accuracy "
-                        f"(in {path.name})."
-                    )
+                    return False, (f"OOS accuracy {acc} is outside [0, 1], so it is not an accuracy (in {path.name}).")
                 if not (0.0 <= pval <= 1.0):
-                    return False, (
-                        f"OOS p-value {pval} is outside [0, 1], so it is not a p-value "
-                        f"(in {path.name})."
-                    )
+                    return False, (f"OOS p-value {pval} is outside [0, 1], so it is not a p-value (in {path.name}).")
 
                 if acc < _OOS_MIN_ACC:
                     return False, (
@@ -627,12 +620,9 @@ class LiveTradingGate:
             source = " (cached)" if from_cache else ""
 
             if not decision.approved:
-                failures = "; ".join(
-                    f"{g.gate}: {g.message}" for g in decision.critical_failures
-                )
+                failures = "; ".join(f"{g.gate}: {g.message}" for g in decision.critical_failures)
                 return False, (
-                    f"Red Team release gate BLOCKED — {decision.failed_gates} "
-                    f"gate(s) failed. {failures}{source}"
+                    f"Red Team release gate BLOCKED — {decision.failed_gates} gate(s) failed. {failures}{source}"
                 )
             return True, (
                 f"Red Team release gate passed — {decision.passed_gates}/"

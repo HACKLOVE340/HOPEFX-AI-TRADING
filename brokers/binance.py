@@ -173,7 +173,7 @@ class BinanceConnector(BrokerConnector):
 
             return False
 
-    def place_order(  # type: ignore[override]  # pylint: disable=arguments-differ  
+    def place_order(  # type: ignore[override]  # pylint: disable=arguments-differ
         self,
         symbol: str,
         side: OrderSide,
