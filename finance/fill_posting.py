@@ -19,6 +19,7 @@ and is deliberately dependency-free, so both routes still share one definition.
 from __future__ import annotations
 
 import logging
+import math
 from datetime import UTC, datetime
 from typing import Any
 
@@ -53,6 +54,14 @@ def unconfirmed_fill_path() -> Path:
     return Path(os.getenv("HOPEFX_STATE_DIR", "var/state")) / "unconfirmed_fills.jsonl"
 
 
+def _is_finite_number(value: Any) -> bool:
+    try:
+        number = float(value)
+    except (TypeError, ValueError):
+        return False
+    return math.isfinite(number)
+
+
 def _record_unconfirmed_fill(
     *,
     order_ref: str,
@@ -84,7 +93,8 @@ def _record_unconfirmed_fill(
         "recorded_at": datetime.now(UTC).isoformat(),
         "signal": "unconfirmed_fill_posting",
     }
-    line = json.dumps(record, sort_keys=True) + "\n"
+    # default=str: a connector object as an id must not cost the trace itself.
+    line = json.dumps(record, sort_keys=True, default=str) + "\n"
     try:
         path.parent.mkdir(parents=True, exist_ok=True)
         # Rewrite-then-rename would lose concurrent appends, so this appends in
@@ -290,11 +300,29 @@ def record_fill_in_one_transaction(
         post_fill,
     )
 
-    if session_factory is None:
-        session_factory = _default_session_factory()
-
     if not order_ref:
         return ACCOUNTING_UNCONFIRMED, "no order reference; a fill cannot be recorded without one"
+
+    # A confirmed fill with NO usable price cannot be posted: the ledger needs a
+    # notional, and inventing one (from the order's reference price or a mark)
+    # would book a figure nobody executed. It used to reach `float(price)` below
+    # and raise. Leave the trace reconciliation reads, and report UNCONFIRMED.
+    # The caller keeps the position tracked; this is not an abandonment.
+    if price is None or not _is_finite_number(price):
+        reason = f"no confirmed fill price ({price!r}); the fill cannot be posted until it is reconciled"
+        _record_unconfirmed_fill(
+            order_ref=order_ref,
+            account_id=str(account_id),
+            symbol=symbol,
+            side=side,
+            quantity=quantity,
+            price=None,
+            reason=reason,
+        )
+        return ACCOUNTING_UNCONFIRMED, reason
+
+    if session_factory is None:
+        session_factory = _default_session_factory()
 
     session = session_factory()
     try:
