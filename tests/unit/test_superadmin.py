@@ -149,6 +149,27 @@ def _ensure_db_tables() -> None:
             pass
 
 
+@pytest.fixture(autouse=True)
+def _training_runner_is_isolated(tmp_path, monkeypatch):
+    """No test in this module may start a real training process or write into the tree.
+
+    `/ml/retrain/{model}` is now backed by `ops/training_job_runner.py`, which
+    records a job in `instance/training_jobs.sqlite3` and spawns
+    `scripts/retrain_horizon5.py` in a thread. Unisolated, one POST trained a real
+    model into the checkout's `instance/` directory, and the leftover `running`
+    row then answered every later POST as `already_running`. So the runner's
+    database and artifact root point at this test's tmp_path, and the thread start
+    is recorded instead of performed. Returns the list of started job ids.
+    """
+    from ops import training_job_runner
+
+    started: list[str] = []
+    monkeypatch.setattr(training_job_runner, "DEFAULT_DB", tmp_path / "training_jobs.sqlite3")
+    monkeypatch.setattr(training_job_runner, "DEFAULT_ARTIFACT_ROOT", tmp_path / "training_jobs")
+    monkeypatch.setattr(training_job_runner, "start_job_thread", lambda job, **_kw: started.append(job.job_id))
+    return started
+
+
 @pytest.fixture(scope="module")
 def sa_client():
     _ensure_db_tables()
@@ -994,16 +1015,34 @@ class TestMLEndpoints:
         resp = sa_client.get("/api/superadmin/ml/metrics")
         assert resp.status_code == 200
 
-    def test_retrain_never_claims_a_queued_job_without_one(self, sa_client):
+    def test_retrain_never_claims_a_queued_job_without_one(self, sa_client, _training_runner_is_isolated):
         # Reason for change (2026-10-20, D-1): the route used to swallow the
         # TypeError raised by calling the FastAPI route api.ml.trigger_retrain
         # directly, then return status "retrain_queued". No job was created.
-        # The route must now refuse truthfully and never report a queued job.
+        # It then answered 501 until ops/training_job_runner.py existed. The
+        # property is unchanged: the route reports only a job that was RECORDED,
+        # reads its state back from the record, and starts it exactly once.
+        from ops import training_job_runner
+
+        started = _training_runner_is_isolated
         with patch("api.admin.log_activity"):
             resp = sa_client.post("/api/superadmin/ml/retrain/xgboost")
-        assert resp.status_code == 501, resp.text[:300]
+        assert resp.status_code == 200, resp.text[:300]
         assert "retrain_queued" not in resp.text
-        assert resp.json().get("detail")
+        body = resp.json()
+        recorded = training_job_runner.get_job(body["job_id"])
+        assert recorded is not None, "the route reported a job that is not in the job table"
+        assert body["status"] == recorded.state == "queued"
+        assert body["created"] is True and body["already_running"] is False
+        assert started == [body["job_id"]], "a created job must be started exactly once"
+        assert "NOT promote" in body["note"]
+
+        with patch("api.admin.log_activity"):
+            again = sa_client.post("/api/superadmin/ml/retrain/xgboost")
+        assert again.status_code == 200, again.text[:300]
+        assert again.json()["job_id"] == body["job_id"]
+        assert again.json()["created"] is False and again.json()["already_running"] is True
+        assert started == [body["job_id"]], "an identical request started a second training"
 
     def test_rollback_model_403_without_2fa(self, sa_client):
         # rollback() bypasses quality gates to force-promote a previous model
@@ -1280,11 +1319,19 @@ class TestMlAiSurfaceResponds:
         assert "Traceback" not in body
         assert "/home/" not in body, "a filesystem path in an error body is an information leak"
 
-    def test_retrain_accepts_a_known_model(self, sa_client):
+    def test_retrain_accepts_a_known_model(self, sa_client, _training_runner_is_isolated):
         resp = sa_client.post("/api/superadmin/ml/retrain/xgboost")
-        # 501: retrain is not wired to a per-model job (D-1); no job is queued.
-        assert resp.status_code in (400, 404, 409, 501, 503), resp.text[:300]
+        # A known model is accepted as a RECORDED job (ops/training_job_runner.py),
+        # never as an unbacked "retrain_queued" claim.
+        assert resp.status_code == 200, resp.text[:300]
         assert "retrain_queued" not in resp.text
+        assert resp.json()["status"] in ("queued", "running")
+        assert _training_runner_is_isolated == [resp.json()["job_id"]]
+
+    def test_retrain_refuses_a_name_that_is_not_an_identifier(self, sa_client, _training_runner_is_isolated):
+        resp = sa_client.post("/api/superadmin/ml/retrain/bad%20name%3B")
+        assert resp.status_code == 422, resp.text[:300]
+        assert _training_runner_is_isolated == [], "a refused request started a job"
 
     def test_rl_control_rejects_an_unknown_action(self, sa_client):
         resp = sa_client.post("/api/superadmin/ml/rl/control", json={"action": "definitely-not-an-action"})
