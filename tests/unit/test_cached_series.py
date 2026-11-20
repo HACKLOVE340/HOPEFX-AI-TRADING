@@ -51,6 +51,50 @@ def series():
     return load_cached_daily("XAUUSD")
 
 
+@pytest.fixture(scope="module")
+def raw_series():
+    """The raw 40Y file, named explicitly.
+
+    The default loader now prefers `data/frozen/XAUUSD_40Y_frozen.csv` (the cleaned,
+    digested copy every benchmark was measured against). The integrity and import
+    tests below are about the RAW file -- the one with 441 impossible bars and an
+    import log -- so they name it rather than relying on which file the default
+    happens to pick. Pointing them at the default would have made "0 malformed"
+    read as "the check stopped working" when it actually means "the frozen file
+    is clean", which is the opposite of what the assertion is for.
+    """
+    from ml.cached_series import load_cached_daily
+
+    return load_cached_daily("XAUUSD", filename="XAUUSD_40Y.csv")
+
+
+class TestTheDefaultIsTheFrozenArtifact:
+    """`load_cached_daily("XAUUSD")` serves the frozen, digested dataset first.
+
+    A retrain that silently fell back to the raw file would produce a model that
+    nobody could compare to the recorded benchmarks, so the default is pinned to
+    the exact bytes its manifest records.
+    """
+
+    def test_the_default_source_is_the_frozen_file(self, series) -> None:
+        assert series.source == ROOT / "data" / "frozen" / "XAUUSD_40Y_frozen.csv"
+
+    def test_the_frozen_bytes_match_their_manifest(self, series) -> None:
+        import hashlib
+        import json
+
+        manifest = json.loads(
+            (ROOT / "data" / "frozen" / "XAUUSD_40Y_frozen.manifest.json").read_text(encoding="utf-8")
+        )
+        assert hashlib.sha256(series.source.read_bytes()).hexdigest() == manifest["sha256"]
+        assert len(series.frame) == manifest["rows_frozen"]
+
+    def test_the_frozen_file_carries_no_impossible_bars(self, series) -> None:
+        assert series.integrity.bars == len(series.frame)
+        assert series.integrity.malformed == 0
+        assert series.integrity.non_finite == 0
+
+
 class TestItLoadsTheCommittedSeries:
     def test_returns_daily_ohlcv_bars(self, series) -> None:
         assert isinstance(series.frame, pd.DataFrame)
@@ -86,16 +130,16 @@ class TestItMeasuresIntegrityRatherThanAssumingIt:
     what to do with a 25-year series that is 6.9% malformed stays with the owner.
     """
 
-    def test_integrity_is_reported(self, series) -> None:
-        rep = series.integrity
-        assert rep.bars == len(series.frame)
+    def test_integrity_is_reported(self, raw_series) -> None:
+        rep = raw_series.integrity
+        assert rep.bars == len(raw_series.frame)
         assert rep.malformed > 0, (
             "XAUUSD_40Y.csv has known-bad OHLC bars; a report of zero means the "
             "check stopped working, not that the data got better"
         )
 
-    def test_the_report_breaks_the_violations_down(self, series) -> None:
-        rep = series.integrity
+    def test_the_report_breaks_the_violations_down(self, raw_series) -> None:
+        rep = raw_series.integrity
         assert rep.high_below_low >= 1
         assert rep.high_below_body >= 1
         assert rep.low_above_body >= 1
@@ -108,8 +152,8 @@ class TestItMeasuresIntegrityRatherThanAssumingIt:
 
         assert load_cached_daily("XAUUSD", filename="XAUUSD_5Y.csv").integrity.malformed == 0
 
-    def test_describe_names_the_problem_when_there_is_one(self, series) -> None:
-        assert "malformed" in series.describe().lower()
+    def test_describe_names_the_problem_when_there_is_one(self, raw_series) -> None:
+        assert "malformed" in raw_series.describe().lower()
 
     def test_describe_stays_quiet_when_the_data_is_clean(self) -> None:
         from ml.cached_series import load_cached_daily
@@ -155,13 +199,14 @@ class TestItCarriesItsProvenance:
         assert old.age_days > 30
         assert old.is_stale is True
 
-    def test_the_refreshed_series_still_reports_its_own_age(self, series) -> None:
+    def test_the_refreshed_series_still_reports_its_own_age(self, raw_series) -> None:
         """Fresh history is not the same as current history.
 
         The 40Y file now ends 2026-10-30, which is still older than the default
         three-day budget, so `is_stale` stays True — and it says *why* it is as
         new as it is, from the import record rather than from its mtime.
         """
+        series = raw_series
         assert series.age_days < 30, "the import on 2026-11-05 should have brought this file inside a month"
         assert series.is_stale is True, "six days old is stale under a three-day budget"
         described = series.describe()
