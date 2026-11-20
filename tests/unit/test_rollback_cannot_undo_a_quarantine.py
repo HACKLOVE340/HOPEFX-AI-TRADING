@@ -25,7 +25,13 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[2]
 REGISTRY = ROOT / "ml" / "saved_models" / "registry.json"
-ARTIFACT = ROOT / "ml" / "saved_models" / "advanced_oos.pkl"
+# The quarantined bytes are the ones the registry names for the active row
+# (sha dc7454d8...), read from the registry rather than assumed by filename.
+# This used to hard-code `advanced_oos.pkl`, which was a DIFFERENT artifact
+# (sha 900b33a9...) and was retired in OD-07; see
+# ml/saved_models/README_RETIRED_ARTIFACTS.md.
+_QUARANTINED = json.loads(REGISTRY.read_text(encoding="utf-8"))["versions"]["xgb_horizon5_v3"]
+ARTIFACT = ROOT / _QUARANTINED["file"]
 
 
 def _candidate(name: str, info: dict, active: str | None = None) -> bool:
@@ -145,4 +151,11 @@ def test_the_registry_file_is_untouched_by_the_refusal():
 
 @pytest.fixture(scope="module", autouse=True)
 def _artifact_present():
+    import hashlib
+
     assert ARTIFACT.exists(), "the quarantined artifact this file reasons about is missing"
+    assert hashlib.sha256(ARTIFACT.read_bytes()).hexdigest() == _QUARANTINED["sha256"], (
+        "the file the registry names is not the bytes it records; this file would be "
+        "reasoning about a different artifact than the one that is quarantined"
+    )
+    assert _QUARANTINED["oos_leakage_contaminated"] is True

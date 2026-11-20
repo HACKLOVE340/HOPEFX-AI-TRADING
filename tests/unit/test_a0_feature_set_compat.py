@@ -67,8 +67,13 @@ ROOT = Path(__file__).resolve().parents[2]
 # = 2`, so it is compliant and is correctly allowed.
 PAPER_SERVING_ARTIFACT = ROOT / "ml" / "saved_models" / "advanced_oos.dc7454d8b0ca.pkl"
 
-# The measured artifact the `advanced_oos_meta.json` sidecar describes.
-ACTIVE_ARTIFACT = ROOT / "ml" / "saved_models" / "advanced_oos.pkl"
+# A committed feature-set-2 artifact. This was `advanced_oos.pkl`, the measured
+# artifact `advanced_oos_meta.json` described; OD-07 retired both
+# (ml/saved_models/README_RETIRED_ARTIFACTS.md). The content-addressed candidate
+# below is the same kind of file -- a real trained artifact that declares feature
+# set 2 -- and its name carries its own digest prefix, which the test checks, so
+# it cannot silently become a different file.
+ACTIVE_ARTIFACT = ROOT / "ml" / "saved_models" / "candidates" / "advanced_oos.73c9958fc098.pkl"
 
 
 class _FakeModel:
@@ -121,16 +126,26 @@ def test_the_model_that_actually_serves_is_refused(tmp_path):
 
 
 def test_the_measured_artifact_is_compliant_and_allowed(tmp_path):
-    """And the file the sidecar describes must not be refused.
+    """And a real trained artifact that declares feature set 2 must not be refused.
 
-    `advanced_oos.pkl` declares feature set 2 and consumes none of the removed
-    features. Pinning this keeps the two artifacts distinct: they are not
-    interchangeable, which is the parity gap at the centre of P0-2.
+    The guard must refuse the serving artifact (above) WITHOUT refusing every
+    real model: a committed artifact that declares feature set 2 and consumes
+    none of the removed features is allowed. This pinned `advanced_oos.pkl`
+    until OD-07 retired it; it now pins a content-addressed committed candidate
+    whose digest prefix is checked against its filename.
     """
+    import hashlib
     import importlib
 
     joblib = importlib.import_module("joblib")
     from ml.feature_set import MODEL_ATTR, assert_feature_set_compatible
+
+    assert not (ROOT / "ml" / "saved_models" / "advanced_oos.pkl").exists(), (
+        "the retired artifact is back; re-decide which file this test should pin"
+    )
+    digest = hashlib.sha256(ACTIVE_ARTIFACT.read_bytes()).hexdigest()
+    assert ACTIVE_ARTIFACT.name == f"advanced_oos.{digest[:12]}.pkl", "the candidate's bytes no longer match its name"
+    assert not digest.startswith("dc7454d8"), "the pinned artifact is the serving one, which must be refused"
 
     copy = tmp_path / "advanced_oos_measured_copy.pkl"
     shutil.copyfile(ACTIVE_ARTIFACT, copy)

@@ -23,6 +23,7 @@ Two rules from the owner are load-bearing here:
 from __future__ import annotations
 
 import asyncio
+from pathlib import Path
 
 import numpy as np
 import pandas as pd
@@ -93,9 +94,7 @@ async def test_scored_feature_vector_lands_in_the_learning_drift_store(monkeypat
     assert emitted is True, "the inference path emitted no prediction observation"
     assert len(published) == 1
     _channel, message = published[0]
-    assert message["features"] == {"f_a": 1.0, "f_b": 2.0}, (
-        f"unexpected feature payload: {message['features']!r}"
-    )
+    assert message["features"] == {"f_a": 1.0, "f_b": 2.0}, f"unexpected feature payload: {message['features']!r}"
 
     learner = ContinuousLearningPipeline()
     await learner._on_prediction(message)
@@ -176,31 +175,46 @@ async def test_the_served_model_has_a_reference_keyed_to_its_own_bytes():
     assert all(0.0 <= float(p) <= 1.0 for p in probs), "reference contains non-probabilities"
 
 
-async def test_the_serving_reference_is_not_the_other_models_reference():
-    """And it is distinct from `advanced_oos_meta.json`, not a copy of it.
+async def test_no_resolvable_reference_describes_bytes_other_than_the_served_ones():
+    """The P0-2 parity gap is closed, and closed by DELETION, not by measurement.
 
-    Recorded because the whole reason this reference had to be measured is that
-    the two artifacts are different models. If they ever converge, this test
-    turning green is the signal that the parity gap closed.
+    This was `test_the_serving_reference_is_not_the_other_models_reference`: it
+    recorded that `advanced_oos_meta.json` described a different artifact
+    (`advanced_oos.pkl`, 195 features) from the one that serves
+    (`advanced_oos.dc7454d8b0ca.pkl`, 193 features), and said that the gap
+    closing would turn it red. It did turn red: OD-07 retired `advanced_oos.pkl`
+    and its sidecar (README_RETIRED_ARTIFACTS.md). So the property now pinned is
+    the one that matters for drift: every reference the detector can resolve for
+    a name the platform serves under binds the SERVED bytes, and the retired
+    reference cannot be resolved at all.
     """
+    import hashlib
     import json
 
     from ml.drift_detector import get_drift_detector
+    from ml.live_inference import get_advanced_predictor
 
     detector = get_drift_detector()
     detector._ensure_initialised()
-    serving = detector._reference_meta_path("xgb_horizon5_v3")
-    other = detector._reference_meta_path("advanced_oos")
-    assert serving is not None
-    assert other is not None
-    assert serving != other, "the serving reference and advanced_oos' reference are one file"
+    served = get_advanced_predictor("XAU_USD").model_path
+    assert served is not None
+    served_digest = hashlib.sha256(served.read_bytes()).hexdigest()
 
-    serving_meta = json.loads(serving.read_text(encoding="utf-8"))
-    other_meta = json.loads(other.read_text(encoding="utf-8"))
-    assert serving_meta.get("model_file") != other_meta.get("model_file"), (
-        "both sidecars name the same artifact — re-check the parity gap before "
-        "trusting either reference"
+    assert detector._reference_meta_path("advanced_oos") is None, (
+        "a reference for the retired advanced_oos artifact resolves again; it describes bytes "
+        "that do not serve, and attaching it would compare live predictions to another model"
     )
+
+    for name in ("xgb_horizon5_v3", "advanced_oos_v1", "advanced_oos_v2"):
+        path = detector._reference_meta_path(name)
+        if path is None:
+            continue
+        meta = json.loads(path.read_text(encoding="utf-8"))
+        assert meta.get("model_sha256") == served_digest, (
+            f"{name!r} resolves {path.name}, which binds {meta.get('model_sha256')!r}, not the served "
+            f"bytes {served_digest!r}"
+        )
+    assert detector._reference_meta_path("xgb_horizon5_v3") is not None, "the serving reference vanished"
 
 
 async def test_an_insufficient_reference_is_reported_as_unknown_not_stable():
@@ -214,8 +228,7 @@ async def test_an_insufficient_reference_is_reported_as_unknown_not_stable():
     report = tracker.get_report()
 
     assert report["status"] != "stable", (
-        "a tracker with no reference distribution reported 'stable'; "
-        "an absent reference is an unknown, not a pass"
+        "a tracker with no reference distribution reported 'stable'; an absent reference is an unknown, not a pass"
     )
     assert report["status"] == "reference_insufficient"
     assert report["n_reference"] == 0
@@ -235,55 +248,33 @@ async def test_an_unfilled_window_is_warming_up_not_stable():
     assert report["status"] != "stable"
 
 
-def test_serving_artifact_is_not_the_artifact_its_reference_describes():
-    """P0-2 parity: the model that serves is not the model the sidecar measured.
+def test_the_retired_measured_artifact_is_gone_and_its_tombstone_names_both_digests():
+    """P0-2 parity, after OD-07: there is no second artifact for a reference to describe.
 
-    `advanced_oos_meta.json` carries 751 OOS probabilities and names
-    `advanced_oos.pkl` (195 features). The predictor serves
-    `advanced_oos.dc7454d8b0ca.pkl` (193 features). Different file, different
-    sha256, different input width: two different models.
-
-    This is why the reference cannot be attached to the serving version, and it
-    is a parity defect in its own right — any evaluation report that describes
-    `advanced_oos` does not describe what is live. The test records the gap so
-    that closing it (by serving the measured artifact, or by measuring the
-    served one) is a deliberate act that turns this test red.
+    This was `test_serving_artifact_is_not_the_artifact_its_reference_describes`,
+    which loaded `advanced_oos.pkl` and asserted its input width (195) differed
+    from the served artifact's (193). Its own docstring said closing the gap would
+    turn it red, and OD-07 closed it by removing `advanced_oos.pkl` and
+    `advanced_oos_meta.json`. Pinned now: both files are absent from the model
+    directory, the served artifact is the registry's active file, and the
+    tombstone records both digests so the retired bytes stay recoverable and
+    distinguishable from the served ones.
     """
-    import joblib
+    import json
 
     from ml.live_inference import get_advanced_predictor
     from ml.model_paths import model_dir
 
-    predictor = get_advanced_predictor("XAU_USD")
-    served_path = predictor.model_path
-    assert served_path is not None
+    root = model_dir()
+    assert not (root / "advanced_oos.pkl").exists(), "the retired artifact is back beside the served one"
+    assert not (root / "advanced_oos_meta.json").exists(), "the retired sidecar is back"
 
-    sidecar_artifact = model_dir() / "advanced_oos.pkl"
-    assert sidecar_artifact.exists(), "the measured artifact referenced by the sidecar is missing"
+    registry = json.loads((root / "registry.json").read_text(encoding="utf-8"))
+    active = registry["versions"][registry["active_version"]]
+    served = get_advanced_predictor("XAU_USD").model_path
+    assert served is not None
+    assert served.name == Path(active["file"]).name, (served, active["file"])
 
-    served = joblib.load(served_path)
-    measured = joblib.load(sidecar_artifact)
-
-    def _width(model) -> int:
-        for candidate in (model, getattr(model, "model", None), getattr(model, "estimator", None)):
-            width = getattr(candidate, "n_features_in_", None)
-            if width:
-                return int(width)
-        raise AssertionError("could not determine the model's input width")
-
-    served_width, measured_width = _width(served), _width(measured)
-
-    if str(served_path) == str(sidecar_artifact):
-        # Parity restored: the serving artifact *is* the measured one.
-        return
-
-    assert served_width != measured_width, (
-        f"serving artifact now matches the measured artifact's width "
-        f"({served_width} features). The reference may be attachable — verify it "
-        "was measured against this exact file (sha256), then update the drift "
-        "reference mapping and this test."
-    )
-    assert {served_width, measured_width} == {193, 195}, (
-        f"parity gap changed shape: served={served_width}, measured={measured_width}. "
-        "Re-measure before trusting either reference."
-    )
+    tombstone = (root / "README_RETIRED_ARTIFACTS.md").read_text(encoding="utf-8")
+    assert "900b33a9" in tombstone and "dc7454d8" in tombstone
+    assert active["sha256"].startswith("dc7454d8")
