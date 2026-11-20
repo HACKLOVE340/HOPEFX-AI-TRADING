@@ -90,6 +90,8 @@ class ModelTree:
                     # gate now refuses an unlabelled ledger, and this class exists
                     # to test the PASS path.
                     "evidence_kind": "realized_trades",
+                    # ...from a known plane; an unlabelled plane is refused as well.
+                    "evidence_plane": "paper_broker",
                     "annualization_factor": 10,
                     "symbols": [{"symbol": "XAUUSD", "trades": trades}],
                 }

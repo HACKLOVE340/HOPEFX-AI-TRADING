@@ -264,6 +264,8 @@ def _bind_trade_receipt(directory: Path, artifact: Path) -> None:
                 # an unlabelled ledger is refused for want of a kind, and these
                 # tests would then fail for a reason unrelated to rollback.
                 "evidence_kind": "realized_trades",
+                # ...and from a known plane: an unlabelled plane is refused too.
+                "evidence_plane": "paper_broker",
                 "annualization_factor": 10,
                 "symbols": [{"symbol": "XAUUSD", "trades": trades}],
             }

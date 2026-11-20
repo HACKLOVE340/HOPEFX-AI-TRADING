@@ -134,6 +134,8 @@ def mirror(tmp_path: Path) -> Path:
                 # refused for want of a kind, which would make these tests pass
                 # for a reason unrelated to what they assert.
                 "evidence_kind": "realized_trades",
+                # ...from a known plane; an unlabelled plane is refused as well.
+                "evidence_plane": "paper_broker",
                 "annualization_factor": 10,
                 "symbols": [
                     {

@@ -178,7 +178,17 @@ def test_gate_d_refuses_a_wrong_digest(tmp_path: Path):
 
 
 def _ledger(field: str, digest: str) -> dict:
-    return {"symbols": [], field: digest, "note": "schema shape only"}
+    # Labelled as realised paper fills from the platform's own broker, so the gate
+    # reaches its symbols check. Without the labels it refuses earlier -- for a
+    # missing evidence_kind or evidence_plane -- and this test would pass or fail
+    # for a reason unrelated to which digest field the ledger used.
+    return {
+        "symbols": [],
+        field: digest,
+        "evidence_kind": "realized_paper_trades",
+        "evidence_plane": "paper_broker",
+        "note": "schema shape only",
+    }
 
 
 @pytest.mark.parametrize("field", [CANON, ALIAS])
