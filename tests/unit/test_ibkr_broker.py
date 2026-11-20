@@ -78,6 +78,7 @@ def _make_mock_ib():
 
 import contextlib
 from contextlib import contextmanager
+from brokers.base import BrokerUnavailableError
 
 _MISSING = object()  # sentinel
 
@@ -244,12 +245,13 @@ class TestIBKRConnectorPositions:
             positions = connector.get_positions()
         assert positions == []
 
-    def test_get_positions_not_connected_returns_empty(self):
+    def test_get_positions_not_connected_raises(self):
         with patch.object(_ibkr_mod, "IB_AVAILABLE", True):
             cfg = IBKRConfig(host="127.0.0.1", port=7497, client_id=1)
             connector = IBKRConnector(config=cfg)
             connector.connected = False
-            assert connector.get_positions() == []
+            with pytest.raises(BrokerUnavailableError):
+                connector.get_positions()
 
 
 # ---------------------------------------------------------------------------

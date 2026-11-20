@@ -26,6 +26,7 @@ from pathlib import Path
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
+from brokers.base import BrokerUnavailableError
 
 # ── PART 1: mt5_broker.py ─────────────────────────────────────────────────────
 
@@ -169,8 +170,8 @@ class TestMT5BrokerAccount:
     def test_get_positions_not_connected(self, mt5_broker):
         broker, mod, mt5 = mt5_broker
         broker.connected = False
-        result = asyncio.run(broker.get_positions())
-        assert result == []
+        with pytest.raises(BrokerUnavailableError):
+            asyncio.run(broker.get_positions())
 
     def test_get_positions_success(self, mt5_broker):
         broker, mod, mt5 = mt5_broker
@@ -664,8 +665,8 @@ class TestOandaBrokerAccount:
     @pytest.mark.asyncio
     async def test_get_positions_not_connected(self):
         broker = _make_oanda_broker()
-        result = await broker.get_positions()
-        assert result == []
+        with pytest.raises(BrokerUnavailableError):
+            await broker.get_positions()
 
     @pytest.mark.asyncio
     async def test_get_positions_success(self):
@@ -692,8 +693,8 @@ class TestOandaBrokerAccount:
         broker = self._connected_broker()
         resp = _mock_response(500, {})
         broker._session.get.return_value = resp
-        result = await broker.get_positions()
-        assert result == []
+        with pytest.raises(BrokerUnavailableError):
+            await broker.get_positions()
 
     @pytest.mark.asyncio
     async def test_get_orders_not_connected(self):
@@ -2124,8 +2125,8 @@ class TestMT5ConnectorOther:
 
     def test_get_positions_not_connected(self, mt5_connector):
         conn, mod, mt5 = mt5_connector
-        result = conn.get_positions()
-        assert result == []
+        with pytest.raises(BrokerUnavailableError):
+            conn.get_positions()
 
     def test_get_positions_success(self, mt5_connector):
         conn, mod, mt5 = mt5_connector
@@ -2160,8 +2161,8 @@ class TestMT5ConnectorOther:
         conn, mod, mt5 = mt5_connector
         conn.connected = True
         mt5.positions_get.side_effect = Exception("crash")
-        result = conn.get_positions()
-        assert result == []
+        with pytest.raises(BrokerUnavailableError):
+            conn.get_positions()
 
     def test_close_position_not_connected(self, mt5_connector):
         conn, mod, mt5 = mt5_connector
