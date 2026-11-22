@@ -47,7 +47,7 @@ python ml/train_advanced.py --years 50 --oos-years 3
 ```
 
 Produces:
-- `ml/saved_models/advanced_oos.pkl` — production model
+- advanced_oos.pkl — the trainer's output name (no longer a committed file); the committed artifact the registry serves is `ml/saved_models/advanced_oos.dc7454d8b0ca.pkl` (quarantined, paper-only), and an earlier `advanced_oos.pkl` was retired 2026-11-14
 - `ml/saved_models/advanced_oos_meta.json` — OOS metadata sidecar (readable without unpickling)
 - `ml/saved_models/feature_scaler.pkl` — feature scaler
 
@@ -136,4 +136,4 @@ Expected response when `advanced_oos.pkl` is loaded:
 }
 ```
 
-If `model_id` shows `xgb_macro` or `fallback`, the production model failed to load — check `ml/saved_models/advanced_oos.pkl` exists and is not corrupted.
+If `model_id` shows `xgb_macro` or `fallback`, the production model failed to load — check that the registry's artifact `ml/saved_models/advanced_oos.dc7454d8b0ca.pkl` exists and verifies (`python -m ml.verify_model`).

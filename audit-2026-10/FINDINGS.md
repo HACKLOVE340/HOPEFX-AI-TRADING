@@ -2357,7 +2357,7 @@ Row [2] was the defect, and it describes a refusal, not a mismatch. What was act
 | record | field | value |
 |---|---|---|
 | `ml/saved_models/advanced_oos_meta.json` | `artifact_sha256` | `dc7454d8b0cae44e34d2d6b2f2882021e24a01062500cf30792447b546c87ed4` |
-| recomputed from `ml/saved_models/advanced_oos.pkl` | — | `dc7454d8…` (identical) |
+| recomputed from the artifact (then named advanced_oos.pkl under ml/saved_models; retired and renamed `advanced_oos.dc7454d8b0ca.pkl` since this record was written) | — | `dc7454d8…` (identical) |
 | `ml/saved_models/registry.json` → `versions.xgb_horizon5_v3.sha256` | `sha256` | `dc7454d8…` (identical) |
 | `ml/saved_models/current.pkl` | symlink | resolves to `advanced_oos.pkl` |
 

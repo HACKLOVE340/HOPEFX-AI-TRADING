@@ -4889,6 +4889,13 @@ owner = "hacklove340"
 state = "active"
 
 [[document]]
+path = "docs/audit/CALIBRATION-FIX-ACCEPTANCE-CRITERIA.md"
+tier = "T3"
+owner = "hacklove340"
+state = "draft"
+note = "Dated record (2026-11-14): acceptance bar fixed before the calibration run; not a current measurement."
+
+[[document]]
 path = "docs/audit/CODE_READING_FINDINGS.md"
 tier = "T2"
 subject = "code_reading_findings"
@@ -5087,6 +5094,13 @@ tier = "T2"
 subject = "step_up_authorization"
 owner = "hacklove340"
 state = "draft"
+
+[[document]]
+path = "docs/audit/THE-THREE-REMAINING-FINDINGS.md"
+tier = "T3"
+owner = "hacklove340"
+state = "draft"
+note = "Dated record (2026-11-18): what each of the three open findings needs; figures are a snapshot."
 
 [[document]]
 path = "docs/audit/TODO.md"
@@ -6296,6 +6310,13 @@ subject = "database-restore"
 owner = "hacklove340"
 state = "active"
 note = "SEV1 recovery procedure. Every command executed and verified 2026-09-08, not transcribed."
+
+[[document]]
+path = "docs/runbooks/forward-paper-campaign.md"
+tier = "T2"
+subject = "forward-paper-campaign"
+owner = "hacklove340"
+state = "draft"
 
 [[document]]
 path = "docs/runbooks/model-bundle-promotion.md"
