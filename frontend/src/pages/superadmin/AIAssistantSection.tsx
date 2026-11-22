@@ -20,19 +20,7 @@
 
 import React, { useState, useRef, useCallback, useEffect } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import {
-  Sparkles, Brain, Bot, Send, Square, Copy, RefreshCw,
-  Cpu, Coins, Layers3, ScrollText, Radio, Database,
-  ShieldCheck, Activity, ChevronRight, Zap, Clock,
-  CheckCircle2, AlertTriangle, XCircle, Info,
-  Server, KeyRound, FileText, Users as UsersIcon,
-  Layers, Gauge, TrendingUp, BarChart3, CircleDot,
-  Eye, Calendar, Link2, History, Shield, ListChecks,
-  Lock, Unlock, RotateCw, Play, Ban, ArrowRight,
-  MessagesSquare, Brain as BrainIcon, Radar, Crosshair,
-  GitBranch, Package, Terminal, HeartPulse, Bell, ClipboardCheck, Image,
-  Workflow, ListTree, PanelTop, Sparkle, Boxes, Network,
-} from 'lucide-react';
+import { Activity, AlertTriangle, ArrowRight, Ban, BarChart3, Bell, Bot, Boxes, Brain, Brain as BrainIcon, Calendar, Check, CheckCircle2, ChevronRight, CircleDot, ClipboardCheck, Clock, Coins, Copy, Cpu, Crosshair, Database, Eye, FileText, Gauge, GitBranch, HeartPulse, History, Image, Info, KeyRound, Layers, Layers3, Link2, ListChecks, ListTree, Lock, MessagesSquare, Network, Package, PanelTop, Play, Radar, Radio, RefreshCw, RotateCw, ScrollText, Send, Server, Shield, ShieldCheck, Sparkle, Sparkles, Square, Terminal, TrendingUp, Unlock, Users as UsersIcon, Workflow, XCircle, Zap } from 'lucide-react';
 import {
   aiAssistantApi, aiCoreApi, superadminApi, safePlatformApi,
   memoryApi, aiNoticeApi, presenceSignalApi, brainIntelligenceApi, nucleusApi,
@@ -620,7 +608,7 @@ function ChatBubble({ message }: { message: ChatMessage }) {
         border: isUser ? 'none' : `1px solid ${isUser ? 'transparent' : 'var(--border-strong)'}`,
         borderTopRightRadius: isUser ? 4 : 14,
         borderTopLeftRadius: isUser ? 14 : 4,
-        color: isUser ? '#fff' : 'var(--text-strong)',
+        color: isUser ? 'var(--on-danger)' : 'var(--text-strong)',
         fontSize: 'var(--fs-body)', lineHeight: 1.5,
         whiteSpace: 'pre-wrap', overflowWrap: 'anywhere',
       }}>
@@ -712,8 +700,8 @@ function ModelChainPanel({ onRefresh }: { onRefresh: () => void }) {
                   <span style={{ fontWeight: 700, color: 'var(--text-strong)', textTransform: 'capitalize' }}>{role.role}</span>
                 </div>
                 <div style={{ display: 'flex', gap: 'var(--space-8)', fontSize: 'var(--fs-label)' }}>
-                  {role.primary_reachable && <span style={{ color: 'var(--gain)' }}>Primary ✓</span>}
-                  {role.fallback_available && <span style={{ color: 'var(--info)' }}>Fallback ✓</span>}
+                  {role.primary_reachable && <span style={{ color: 'var(--gain)' }}>Primary <Check size="1em" role="img" aria-label="reachable" /></span>}
+                  {role.fallback_available && <span style={{ color: 'var(--info)' }}>Fallback <Check size="1em" role="img" aria-label="available" /></span>}
                 </div>
               </div>
               <div style={{ display: 'flex', gap: 'var(--space-8)', flexWrap: 'wrap' }}>
@@ -1477,7 +1465,7 @@ function DepartmentsPanel() {
                   )}
                   {isDrawable && (
                     <div style={{ marginTop: 'var(--space-8)', fontSize: 'var(--fs-2xs)', color: 'var(--gain)' }}>
-                      ✓ Drawable (all actions handled)
+                      <Check size="1em" aria-hidden /> Drawable (all actions handled)
                     </div>
                   )}
                 </div>
@@ -3402,7 +3390,7 @@ function VisionPanel() {
               style={{
                 padding: '8px 18px', borderRadius: 8, border: 'none',
                 background: analyzing || !imageData ? 'var(--raised)' : 'var(--ai-model)',
-                color: analyzing || !imageData ? 'var(--text-muted)' : '#fff',
+                color: analyzing || !imageData ? 'var(--text-muted)' : 'var(--on-ai-model)',
                 fontWeight: 700, cursor: analyzing || !imageData ? 'not-allowed' : 'pointer',
                 fontSize: 'var(--fs-label)',
               }}
@@ -3571,7 +3559,7 @@ function AgentModePanel() {
                 style={{
                   padding: '8px 18px', borderRadius: 8, border: 'none',
                   background: running || !prompt.trim() ? 'var(--raised)' : 'var(--ai-model)',
-                  color: running || !prompt.trim() ? 'var(--text-muted)' : '#fff',
+                  color: running || !prompt.trim() ? 'var(--text-muted)' : 'var(--on-ai-model)',
                   fontWeight: 700, cursor: running || !prompt.trim() ? 'not-allowed' : 'pointer',
                   fontSize: 'var(--fs-label)',
                 }}
@@ -3980,7 +3968,7 @@ function NucleusPanel() {
                 style={{
                   padding: '8px 18px', borderRadius: 8, border: 'none',
                   background: running || !request.trim() ? 'var(--raised)' : 'var(--ai-model)',
-                  color: running || !request.trim() ? 'var(--text-muted)' : '#fff',
+                  color: running || !request.trim() ? 'var(--text-muted)' : 'var(--on-ai-model)',
                   fontWeight: 700, cursor: running || !request.trim() ? 'not-allowed' : 'pointer',
                   fontSize: 'var(--fs-label)',
                 }}
@@ -4227,7 +4215,7 @@ function WorkspacePanel() {
                 style={{
                   padding: '6px 14px', borderRadius: 6, border: 'none',
                   background: !depositAgent || !depositTask || !depositFinding ? 'var(--raised)' : 'var(--ai-model)',
-                  color: !depositAgent || !depositTask || !depositFinding ? 'var(--text-muted)' : '#fff',
+                  color: !depositAgent || !depositTask || !depositFinding ? 'var(--text-muted)' : 'var(--on-ai-model)',
                   fontWeight: 700, cursor: !depositAgent || !depositTask || !depositFinding ? 'not-allowed' : 'pointer',
                   fontSize: 'var(--fs-label)',
                 }}
@@ -4270,7 +4258,7 @@ function WorkspacePanel() {
                     <p style={{ fontSize: 'var(--fs-label)', color: 'var(--text-muted)', margin: 0, lineHeight: 1.4 }}>{e.finding}</p>
                     {e.disagreements && e.disagreements.length > 0 && (
                       <p style={{ fontSize: 'var(--fs-2xs)', color: 'var(--loss)', marginTop: '4px' }}>
-                        ⚠ {e.disagreements.join('; ')}
+                        <AlertTriangle size="1em" aria-hidden /> {e.disagreements.join('; ')}
                       </p>
                     )}
                   </div>
@@ -4332,7 +4320,7 @@ function VerificationPanel() {
               style={{
                 padding: '8px 18px', borderRadius: 8, border: 'none',
                 background: running ? 'var(--raised)' : 'var(--gain)',
-                color: running ? 'var(--text-muted)' : '#fff',
+                color: running ? 'var(--text-muted)' : 'var(--on-gain)',
                 fontWeight: 700, cursor: running ? 'not-allowed' : 'pointer',
                 fontSize: 'var(--fs-label)',
               }}
@@ -4565,7 +4553,7 @@ function AuthorityPanel() {
                 style={{
                   padding: '8px 16px', borderRadius: 8, border: 'none',
                   background: !approvalAction ? 'var(--raised)' : 'var(--warn)',
-                  color: !approvalAction ? 'var(--text-muted)' : '#fff',
+                  color: !approvalAction ? 'var(--text-muted)' : 'var(--on-warn)',
                   fontWeight: 700, cursor: !approvalAction ? 'not-allowed' : 'pointer',
                   fontSize: 'var(--fs-label)',
                 }}
@@ -4692,7 +4680,7 @@ function InstancesPanel() {
                 style={{
                   padding: '8px 16px', borderRadius: 8, border: 'none',
                   background: !roleId ? 'var(--raised)' : 'var(--accent)',
-                  color: !roleId ? 'var(--text-muted)' : '#fff',
+                  color: !roleId ? 'var(--text-muted)' : 'var(--on-accent)',
                   fontWeight: 700, cursor: !roleId ? 'not-allowed' : 'pointer',
                   fontSize: 'var(--fs-label)',
                 }}
@@ -4862,7 +4850,7 @@ function OrchestrationPanel() {
                 style={{
                   padding: '8px 16px', borderRadius: 8, border: 'none',
                   background: !taskId ? 'var(--raised)' : 'var(--link)',
-                  color: !taskId ? 'var(--text-muted)' : '#fff',
+                  color: !taskId ? 'var(--text-muted)' : 'var(--on-accent)',
                   fontWeight: 700, cursor: !taskId ? 'not-allowed' : 'pointer',
                   fontSize: 'var(--fs-label)',
                 }}
