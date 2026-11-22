@@ -9,6 +9,8 @@ import asyncio
 
 import pytest
 
+from execution.order_gate import AlwaysAllowGate
+
 pytestmark = pytest.mark.unit
 
 
@@ -71,7 +73,7 @@ async def test_ambiguous_fix_outcome_never_submits_rest_and_latches_replacements
     monkeypatch.setattr(fix_router_module, "_PAPER_MODE", False)
     _make_fix_report_timeout_fast(monkeypatch)
 
-    router = FIXRouter()
+    router = FIXRouter(gate=AlwaysAllowGate())
     adapter = FIXAdapter()
     adapter._session_id = "test-session"
     router._adapter = adapter
@@ -130,7 +132,7 @@ async def test_known_fix_session_absence_keeps_safe_rest_fallback(monkeypatch):
     monkeypatch.setattr(fix_adapter_module, "_FIX_BACKEND", "quickfix")
     monkeypatch.setattr(fix_router_module, "_PAPER_MODE", False)
 
-    router = FIXRouter()
+    router = FIXRouter(gate=AlwaysAllowGate())
     router._adapter = FIXAdapter()  # No FIX session: the sender must not reach the wire.
     router._fix_available = True
     rest_calls = []
@@ -162,7 +164,7 @@ async def test_explicit_zero_fill_rejection_keeps_rest_fallback(monkeypatch):
     monkeypatch.setattr(fix_adapter_module, "_FIX_BACKEND", "quickfix")
     monkeypatch.setattr(fix_router_module, "_PAPER_MODE", False)
 
-    router = FIXRouter()
+    router = FIXRouter(gate=AlwaysAllowGate())
     adapter = FIXAdapter()
     adapter._session_id = "test-session"
     router._adapter = adapter
@@ -216,7 +218,7 @@ async def test_rejection_with_nonzero_or_invalid_cumulative_fill_latches_without
     monkeypatch.setattr(fix_adapter_module, "_FIX_BACKEND", "quickfix")
     monkeypatch.setattr(fix_router_module, "_PAPER_MODE", False)
 
-    router = FIXRouter()
+    router = FIXRouter(gate=AlwaysAllowGate())
     adapter = FIXAdapter()
     adapter._session_id = "test-session"
     router._adapter = adapter
@@ -268,7 +270,7 @@ async def test_failed_unknown_outcome_alert_does_not_enable_fallback(monkeypatch
     from execution.fix_router import FIXRouter
 
     monkeypatch.setattr(fix_router_module, "_PAPER_MODE", False)
-    router = FIXRouter()
+    router = FIXRouter(gate=AlwaysAllowGate())
     adapter = FIXAdapter()
     router._adapter = adapter
     router._fix_available = True
@@ -462,7 +464,7 @@ async def test_live_start_uses_fix_policy_and_finishes_listener_task(monkeypatch
     from execution.fix_router import FIXRouter
 
     monkeypatch.setattr(fix_router_module, "_PAPER_MODE", False)
-    router = FIXRouter()
+    router = FIXRouter(gate=AlwaysAllowGate())
     monkeypatch.setattr(router, "_init_fix", lambda: True)
 
     async def _done_listener():
@@ -536,7 +538,7 @@ async def test_fallback_failure_publishes_breach_and_increments_rejects(monkeypa
     from execution.fix_router import FIXRouter
 
     monkeypatch.setattr(fix_router_module, "_PAPER_MODE", False)
-    router = FIXRouter()
+    router = FIXRouter(gate=AlwaysAllowGate())
     router._fix_available = False
     published = []
 

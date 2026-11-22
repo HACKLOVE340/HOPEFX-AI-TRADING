@@ -18,6 +18,8 @@ from types import SimpleNamespace
 
 import pytest
 
+from execution.order_gate import AlwaysAllowGate
+
 pytestmark = pytest.mark.unit
 
 
@@ -29,7 +31,7 @@ def _router(monkeypatch):
 
     monkeypatch.setattr(fix_adapter_module, "_FIX_BACKEND", "quickfix")
     monkeypatch.setattr(fix_router_module, "_PAPER_MODE", False)
-    router = FIXRouter()
+    router = FIXRouter(gate=AlwaysAllowGate())
     router._adapter = FIXAdapter()
     router._adapter._session_id = "test-session"
     router._fix_available = True

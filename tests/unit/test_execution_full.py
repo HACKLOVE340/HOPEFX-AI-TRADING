@@ -18,6 +18,8 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
+from execution.order_gate import AlwaysAllowGate
+
 UTC = timezone.utc
 
 
@@ -214,7 +216,7 @@ class TestFIXRouter:
     def test_init_state(self):
         from execution.fix_router import FIXRouter
 
-        router = FIXRouter()
+        router = FIXRouter(gate=AlwaysAllowGate())
         assert router._running is False
         assert router._halted is False
         assert router._order_count == 0
@@ -223,7 +225,7 @@ class TestFIXRouter:
     async def test_stop_sets_running_false(self):
         from execution.fix_router import FIXRouter
 
-        router = FIXRouter()
+        router = FIXRouter(gate=AlwaysAllowGate())
         router._running = True
         await router.stop()
         assert router._running is False
@@ -232,7 +234,7 @@ class TestFIXRouter:
     async def test_stop_with_adapter_error_no_crash(self):
         from execution.fix_router import FIXRouter
 
-        router = FIXRouter()
+        router = FIXRouter(gate=AlwaysAllowGate())
         router._running = True
         mock_adapter = MagicMock()
         mock_adapter.stop.side_effect = RuntimeError("adapter error")
@@ -243,7 +245,7 @@ class TestFIXRouter:
     def test_init_fix_returns_bool(self):
         from execution.fix_router import FIXRouter
 
-        router = FIXRouter()
+        router = FIXRouter(gate=AlwaysAllowGate())
         result = router._init_fix()
         assert isinstance(result, bool)
 
@@ -251,7 +253,7 @@ class TestFIXRouter:
     async def test_route_halted_skips_order(self):
         from execution.fix_router import FIXRouter
 
-        router = FIXRouter()
+        router = FIXRouter(gate=AlwaysAllowGate())
         router._halted = True
         await router._route({"symbol": "XAUUSD", "direction": "BUY", "units": 1000})
 
@@ -259,7 +261,7 @@ class TestFIXRouter:
     async def test_route_uses_fallback_when_fix_unavailable(self):
         from execution.fix_router import FIXRouter
 
-        router = FIXRouter()
+        router = FIXRouter(gate=AlwaysAllowGate())
         router._fix_available = False
         router._halted = False
         fill_response = {
@@ -286,7 +288,7 @@ class TestFIXRouter:
     def test_counters_initial_zero(self):
         from execution.fix_router import FIXRouter
 
-        router = FIXRouter()
+        router = FIXRouter(gate=AlwaysAllowGate())
         assert router._fill_count == 0
         assert router._reject_count == 0
 

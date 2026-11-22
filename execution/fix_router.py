@@ -184,6 +184,27 @@ class PaperQuoteRefused(Exception):
         self.reason = reason
 
 
+class MissingOrderGateError(RuntimeError):
+    """A FIXRouter was constructed with no pre-trade gate.
+
+    Raised rather than defaulting to an allow-all gate (owner decision OD-14).
+    """
+
+
+#: Breach reasons that latch the router closed. A real kill-switch activation
+#: is matched by its ``type`` instead (see ``_breach_listener``), because its
+#: ``reason`` is whatever text the operator supplied.
+_HALTING_BREACH_REASONS = frozenset(
+    {
+        "kill_switch_active",
+        "kill_event",
+        "kill_switch",
+        "paper_route_failure",
+        "fix_order_outcome_unknown",
+    }
+)
+
+
 class FIXRouter:
     """
     Subscribes to hopefx:order, routes each order_request through FIX,
@@ -191,21 +212,33 @@ class FIXRouter:
 
     Usage
     -----
-    router = FIXRouter()
+    router = FIXRouter(gate=RiskManagerGate(RiskManager()))
     await router.start()   # runs until cancelled or kill received
     """
 
     def __init__(self, gate: OrderGate | None = None) -> None:
-        # Pre-trade gate. None means no risk layer at all, which AlwaysAllowGate
-        # announces on every order rather than passing silently — a quiet default
-        # here would recreate F142 inside its own fix.
-        from execution.order_gate import AlwaysAllowGate
-
-        self._gate: OrderGate = gate if gate is not None else AlwaysAllowGate()
+        # Pre-trade gate. F142 added this parameter but defaulted None to
+        # AlwaysAllowGate, which warned on every order and still allowed it.
+        # That default is what core/main_loop.py -- the deployed `trading`
+        # service -- actually ran with: every bus order_request routed at the
+        # publisher's own size with no risk manager. A router with no gate now
+        # refuses to be built (OD-14, 2026-11-22). A caller that really wants
+        # allow-all (tests, deliberate development use) must pass
+        # AlwaysAllowGate() by name.
+        if gate is None:
+            raise MissingOrderGateError(
+                "FIXRouter requires a pre-trade gate: construct it as "
+                "FIXRouter(gate=RiskManagerGate(RiskManager())) "
+                "(execution.order_gate / risk.manager). Pass AlwaysAllowGate() "
+                "explicitly only in tests or deliberate development use."
+            )
+        self._gate: OrderGate = gate
         #: Orders refused by the pre-trade risk gate. Distinct from
         #: ``_reject_count``, which counts rejections that came back from a
         #: broker — these never reached one.
         self._gate_refused_count: int = 0
+        #: Orders refused because the kill switch was active or unreadable.
+        self._kill_switch_refused_count: int = 0
         self._adapter: FIXAdapter | None = None
         self._fallback = _OandaFallback()
         self._paper_broker: Any | None = None
@@ -361,15 +394,48 @@ class FIXRouter:
             if not self._running:
                 break
             reason = msg.get("reason", "")
-            if reason in (
-                "kill_switch_active",
-                "kill_event",
-                "kill_switch",
-                "paper_route_failure",
-                "fix_order_outcome_unknown",
-            ):
+            # kill_switch.KillSwitch._publish_event sends
+            # {"type": "kill_switch", "reason": <operator text>}; matching on
+            # reason alone missed every ordinary activation.
+            if msg.get("type") == "kill_switch" or reason in _HALTING_BREACH_REASONS:
                 self._halted = True
-                logger.critical("FIXRouter: HALTED by breach event — reason=%s", reason)
+                logger.critical(
+                    "FIXRouter: HALTED by breach event — type=%s reason=%s",
+                    msg.get("type"),
+                    reason,
+                )
+
+    # ── kill switch ───────────────────────────────────────────────────────────
+
+    @staticmethod
+    def _kill_switch_refusal() -> str | None:
+        """Return why the kill switch forbids routing, or None if it allows it.
+
+        Reads the canonical process-wide switch (``kill_switch.get_kill_switch``).
+        Fails closed: a switch that cannot be imported, is missing, raises, or
+        answers anything but a bool refuses the order.
+        """
+        try:
+            from kill_switch import get_kill_switch
+
+            switch = get_kill_switch()
+            if switch is None:
+                logger.error("FIXRouter: kill switch unavailable — REFUSING order (fail closed).")
+                return "kill_switch_unavailable"
+            active = switch.is_active()
+        except Exception as exc:
+            logger.error(
+                "FIXRouter: kill switch state unreadable (error_type=%s) — REFUSING order (fail closed).",
+                type(exc).__name__,
+            )
+            return "kill_switch_unreadable"
+        if not isinstance(active, bool):
+            logger.error(
+                "FIXRouter: kill switch returned a non-bool state (%s) — REFUSING order (fail closed).",
+                type(active).__name__,
+            )
+            return "kill_switch_unreadable"
+        return "kill_switch_active" if active else None
 
     # ── routing logic ─────────────────────────────────────────────────────────
 
@@ -487,6 +553,18 @@ class FIXRouter:
         """
         if self._halted:
             logger.warning("FIXRouter: order rejected — router is halted.")
+            return
+
+        # The latch above only knows what reached this process's breach
+        # listener. Read the switch itself before every order.
+        ks_refusal = self._kill_switch_refusal()
+        if ks_refusal is not None:
+            self._kill_switch_refused_count += 1
+            logger.critical(
+                "FIXRouter: order REFUSED — %s (%s)",
+                ks_refusal,
+                order_request.get("symbol"),
+            )
             return
 
         # The halt above is a kill switch, not a risk assessment. Everything
@@ -816,6 +894,7 @@ class FIXRouter:
             "fill_count": self._fill_count,
             "reject_count": self._reject_count,
             "gate_refused_count": self._gate_refused_count,
+            "kill_switch_refused_count": self._kill_switch_refused_count,
             "halted": self._halted,
             "fix_available": self._fix_available,
             "paper_mode": _PAPER_MODE,

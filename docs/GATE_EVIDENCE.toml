@@ -649,6 +649,20 @@ evidence = "tests/unit/test_fix_router_partial_fill_and_breaker.py::test_a_rejec
 injected = "On a copied tree via scripts/mutation_probe.py, against the fix_router test set plus the new file: partial-fill rejection retried as zero-fill (1 failed, 2 passed in the new file, caught); open FIX breaker ignored (1 failed, 2 passed in the new file, caught). Before the new file both mutants survived the 479-test set. Module line-plus-branch coverage is 91.5%; floor raised 89 -> 91 in docs/COVERAGE_TIER1.json."
 
 [[gate]]
+id = "fix_router_requires_a_gate_and_main_loop_injects_one"
+kind = "runtime_guard"
+runs = "execution/fix_router.py:FIXRouter.__init__ (MissingOrderGateError); core/main_loop.py:MainLoop._build_router (python -m core.main_loop, the trading service)"
+evidence = "tests/unit/test_main_loop_router_is_gated.py; tests/unit/test_fix_router_has_a_risk_gate.py::test_a_router_built_with_no_gate_is_refused; tests/unit/test_core_main_loop.py::test_main_loop_hands_its_router_a_risk_manager_gate; tests/unit/test_no_order_route_skips_the_gate.py::test_every_production_fix_router_is_built_with_a_real_gate"
+injected = "Ran against the pre-fix execution/fix_router.py and core/main_loop.py (HEAD d79605183), i.e. FIXRouter() silently defaulting to AlwaysAllowGate and MainLoop building FIXRouter() with no gate: the no-gate refusal, the MainLoop wiring, the RiskManager-construction fail-closed case and the refused-order-reaches-no-route cases (paper and FIX/REST) all failed (MainLoop's gate was AlwaysAllowGate; RiskManager raising did not stop MainLoop). Verified 2026-11-22 on Python 3.12."
+
+[[gate]]
+id = "fix_router_obeys_the_kill_switch"
+kind = "runtime_guard"
+runs = "execution/fix_router.py:FIXRouter._breach_listener (type == kill_switch); FIXRouter._kill_switch_refusal via kill_switch.get_kill_switch, called from FIXRouter._route before the gate"
+evidence = "tests/unit/test_main_loop_router_is_gated.py"
+injected = "Ran against the pre-fix execution/fix_router.py: the message KillSwitch._publish_event actually emits ({type: kill_switch, reason: manual activation}, captured from a real publish_breach call) did not halt the router; with the canonical switch active, and with get_kill_switch raising, returning None or a non-bool, orders were still sent (paper, and FIX in non-paper mode). Positive controls: an unrelated breach does not halt, an inactive switch routes. Verified 2026-11-22 on Python 3.12. Limit: in the trading process kill_switch.start() is never called, so is_active() sees only state restored at import plus in-process activations; other pods reach this router through the breach message."
+
+[[gate]]
 id = "gate_a_factory_auth_resolution"
 kind = "runtime_guard"
 runs = "scripts/ci/gate_a_auth_coverage.py:_verified_auth_aliases"

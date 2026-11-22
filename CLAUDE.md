@@ -1066,3 +1066,55 @@ test failed on the pre-fix tree, then passed). None needed an owner decision.
   (owner decision); the client-side `consented: true` is still there, now commented
   as the operator's explicit send rather than a grant, and its replacement waits on
   the consent design above. `npx vitest run src/test/vision_scanner_error_statuses.test.tsx`.
+
+
+## The trading service's order router has a risk gate and obeys the kill switch — 2026-11-22
+
+`python -m core.main_loop` is the `trading` service in docker-compose.yml,
+`deployments/docker-compose.hostinger.yml` and the helm chart. `MainLoop.__init__`
+built `FIXRouter()` with no gate, and `FIXRouter` turned `gate=None` into
+`AlwaysAllowGate` (warns, then allows), so every `order_request` on
+`hopefx:order` was routed at the publisher's own `units` with no RiskManager —
+F142, fixed for `PaperRunner`, still open on the deployed entrypoint. The
+router's breach listener matched only on `reason`, but a real activation
+publishes `{"type": "kill_switch", "reason": "<operator text>"}`
+(`kill_switch.py::_publish_event`), so an ordinary activation did not halt it;
+it never read the switch's state at all.
+
+* `FIXRouter(gate=None)` now raises `execution.fix_router.MissingOrderGateError`
+  (owner decision OD-14). Allow-all exists only as an explicit `AlwaysAllowGate()`;
+  every test that built a bare `FIXRouter()` now passes one by name.
+* `MainLoop._build_router` injects `RiskManagerGate(RiskManager())`, as
+  `PaperRunner._build_router` does, with no fallback: if `RiskManager()` raises,
+  MainLoop does not start.
+* The breach listener also halts on `type == "kill_switch"`, whatever the reason.
+* `FIXRouter._route` reads `kill_switch.get_kill_switch().is_active()` after the
+  halt latch and before the gate, and refuses when the switch is active, missing,
+  raises or answers a non-bool (`metrics()["kill_switch_refused_count"]`). It
+  refuses per order and does not latch.
+
+**Measured consequence:** with no data orchestrator wired onto that RiskManager,
+`assess()` refuses every Gatekeeper-shaped order with `data_quality:unmeasured`,
+so the trading service now routes **no** orders by default. That is the gate
+failing closed; do not loosen it to get orders flowing.
+
+Evidence: `tests/unit/test_main_loop_router_is_gated.py` (13 of 15 failed on the
+pre-fix tree; the 2 that passed are positive controls), plus new cases in
+`test_fix_router_has_a_risk_gate.py` (its old test asserted the allow-all default
+and now asserts the refusal), `test_core_main_loop.py` and
+`test_no_order_route_skips_the_gate.py` (its `fix_router.py` exemption said
+"venue routing for an already-authorized order", which was false for MainLoop).
+Two rows in `docs/GATE_EVIDENCE.toml`.
+
+**Not done:** the order channel is unauthenticated, so anyone holding the Redis
+password can publish an `order_request`. Gatekeeper is not a chokepoint, and at
+default config it blocks all signals (data-quality input is 0.0 with no
+orchestrator; from the static trace, not re-measured here). `paper_runner` publishes `order_request`s onto the shared bus,
+where other routers can consume them. The helm chart does not set
+`PAPER_TRADING`. `run.py`'s `except ImportError` falls back to MainLoop. In the
+trading process nothing calls `kill_switch.start()`, so `is_active()` sees only
+the state restored at import plus activations in this process; other pods reach
+the router only through the breach message. `MainLoop._breach_watcher` still
+matches on `reason` alone, so a kill-switch activation does not shut the service
+down (the router halts instead). This finding is not yet in
+`docs/audit/CORRECTION_REGISTER.md`. No broker, Redis or venue run.

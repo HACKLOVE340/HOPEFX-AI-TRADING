@@ -50,7 +50,12 @@ NON_LIVE_ROUTES: dict[str, str] = {
     "execution/oms.py": "order state machine; engine.py gates before it is reached",
     "execution/execution.py": "order construction helpers called from the gated engine",
     "execution/broker_call.py": "the transport seam: submits an already-authorized order",
-    "execution/fix_router.py": "venue routing for an already-authorized order",
+    # Was "venue routing for an already-authorized order", which was false for
+    # core/main_loop.py: it built FIXRouter() with no gate, so bus orders were
+    # authorized by nobody. The router now refuses construction without a gate
+    # and reads the kill switch before every order; both of its production
+    # constructors inject RiskManagerGate (see the test at the end of this file).
+    "execution/fix_router.py": "venue routing; refuses construction without an injected OrderGate",
     "execution/advanced_orders.py": "bracket/OCO children of an authorized parent",
     "brokers/smart_router.py": "reached only through the manager",
     "ai/agent/agents.py": "agent loop, routes through the department handler",
@@ -360,6 +365,29 @@ def test_the_master_control_loop_does_place_an_authorized_order(monkeypatch):
 
     assert len(broker.orders) == 1, "an authorized signal did not reach the broker"
     assert broker.orders[0]["symbol"] == "XAU_USD"
+
+
+def test_every_production_fix_router_is_built_with_a_real_gate():
+    """The exemption above holds only while every constructor injects a gate."""
+    from unittest.mock import MagicMock, patch
+
+    import core.main_loop as ml_mod
+    from execution.order_gate import AlwaysAllowGate, RiskManagerGate
+    from execution.paper_runner import PaperRunner
+
+    inert = MagicMock()
+    with patch.multiple(
+        ml_mod,
+        MarketIngest=MagicMock(return_value=inert),
+        NewsCalendarFeed=MagicMock(return_value=inert),
+        StrategyEngine=MagicMock(return_value=inert),
+        Gatekeeper=MagicMock(return_value=inert),
+        FaultGuard=MagicMock(return_value=inert),
+    ):
+        main_loop_router = ml_mod.MainLoop()._router
+    for router in (main_loop_router, PaperRunner()._build_router()):
+        assert isinstance(router._gate, RiskManagerGate)
+        assert not isinstance(router._gate, AlwaysAllowGate)
 
 
 def test_the_master_control_loop_authorizes_the_quantity_it_actually_sends(monkeypatch):

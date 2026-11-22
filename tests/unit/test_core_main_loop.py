@@ -227,6 +227,26 @@ def test_request_shutdown_sets_event():
         assert loop._shutdown_event.is_set()
 
 
+def test_main_loop_hands_its_router_a_risk_manager_gate():
+    """The mocked FIXRouter must be built with a real gate, never with none.
+
+    MainLoop used to call ``FIXRouter()`` and inherit AlwaysAllowGate. See
+    tests/unit/test_main_loop_router_is_gated.py for the router behaviour.
+    """
+    from execution.order_gate import RiskManagerGate
+    from risk.manager import RiskManager
+
+    with _patch_all_subsystems():
+        import core.main_loop as ml_mod
+
+        ml_mod.MainLoop()
+        ml_mod.FIXRouter.assert_called_once()
+        gate = ml_mod.FIXRouter.call_args.kwargs.get("gate")
+
+    assert isinstance(gate, RiskManagerGate)
+    assert isinstance(gate._rm, RiskManager)
+
+
 # ── MainLoop._stop_all ────────────────────────────────────────────────────────
 
 
