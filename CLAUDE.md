@@ -1068,7 +1068,7 @@ test failed on the pre-fix tree, then passed). None needed an owner decision.
   the consent design above. `npx vitest run src/test/vision_scanner_error_statuses.test.tsx`.
 
 
-## The trading service's order router has a risk gate and obeys the kill switch — 2026-11-22
+## The trading service's order router refuses without a gate and obeys the kill switch — at default config it routes nothing — 2026-11-22
 
 `python -m core.main_loop` is the `trading` service in docker-compose.yml,
 `deployments/docker-compose.hostinger.yml` and the helm chart. `MainLoop.__init__`
@@ -1092,13 +1092,18 @@ it never read the switch's state at all.
   halt latch and before the gate, and refuses when the switch is active, missing,
   raises or answers a non-bool (`metrics()["kill_switch_refused_count"]`). It
   refuses per order and does not latch.
+* Follow-up after independent review: `_route` re-reads the halt latch and the
+  kill switch (`_stopped_mid_route`) after the awaited gate check and again
+  before the OANDA REST fallback. A breach that lands during the FIX attempt
+  (`FIXOrderNotSent`, zero-fill `FIXOrderRejected`) no longer lets REST send.
 
 **Measured consequence:** with no data orchestrator wired onto that RiskManager,
 `assess()` refuses every Gatekeeper-shaped order with `data_quality:unmeasured`,
 so the trading service now routes **no** orders by default. That is the gate
-failing closed; do not loosen it to get orders flowing.
+failing closed; do not loosen it to get orders flowing. It is pinned through the
+real `assess()` by `test_the_default_trading_service_refuses_a_gatekeeper_order`.
 
-Evidence: `tests/unit/test_main_loop_router_is_gated.py` (13 of 15 failed on the
+Evidence: `tests/unit/test_main_loop_router_is_gated.py` (of its first 15 tests, 13 failed on the
 pre-fix tree; the 2 that passed are positive controls), plus new cases in
 `test_fix_router_has_a_risk_gate.py` (its old test asserted the allow-all default
 and now asserts the refusal), `test_core_main_loop.py` and
@@ -1118,3 +1123,26 @@ the router only through the breach message. `MainLoop._breach_watcher` still
 matches on `reason` alone, so a kill-switch activation does not shut the service
 down (the router halts instead). This finding is not yet in
 `docs/audit/CORRECTION_REGISTER.md`. No broker, Redis or venue run.
+
+Also not done, found by review and confirmed by reading the code; none of
+these was changed:
+
+* `RiskManager.assess` and `size_order` read the order with `getattr`
+  (`risk/manager.py` `_signal_symbol` / `_signal_direction`, and the first
+  lines of `size_order`). A dict has no such attributes, so a dict order is
+  assessed as `XAU_USD`, `long`, confidence 0.0, whatever its keys say. If data
+  quality were measured, this order would be refused as `zero_size` (a
+  scratch-copy mutation showed exactly that). The router's gate approves or
+  refuses without having read the order.
+* The router's `_on_fill` only publishes the fill on `hopefx:order`; nothing
+  feeds it back to the gate's private RiskManager. Open-position, exposure and
+  drawdown limits would not bind once orders start passing.
+* `risk/gatekeeper.py::_breach_listener` still matches the kill switch on
+  `reason` alone (`reason in ("kill_switch", "kill_event")`), the defect fixed
+  here in the router.
+* `kill_switch.start()` is not called in the trading process. A cross-pod
+  activation reaches this router only through the live breach message, and a
+  trading pod that restarts after an activation routes again unless the
+  persisted kill-switch state is shared with it.
+* Under `APP_ENV=production`, `RiskManager()` installs SIGTERM/SIGINT handlers;
+  `MainLoop.run`'s later `loop.add_signal_handler` replaces them.

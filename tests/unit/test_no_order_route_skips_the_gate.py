@@ -390,6 +390,91 @@ def test_every_production_fix_router_is_built_with_a_real_gate():
         assert not isinstance(router._gate, AlwaysAllowGate)
 
 
+_CENSUS_SKIP_PARTS = frozenset(
+    {"tests", ".git", ".claude", "__pycache__", "node_modules", ".venv", "venv", ".local_ci", "frontend"}
+)
+
+
+def _fix_router_constructions(root: Path) -> tuple[list[tuple[str, int, list[str]]], list[str]]:
+    """Every ``FIXRouter(...)`` call in non-test source, found by AST.
+
+    AST, not grep: docstrings and comments mention ``FIXRouter()`` as prose, and
+    a text match would either flag them or (to avoid that) miss real calls.
+    Returns ``(calls, unparseable)``; each call is ``(path, line, problems)``.
+    """
+    import ast
+
+    calls: list[tuple[str, int, list[str]]] = []
+    unparseable: list[str] = []
+    for py in root.rglob("*.py"):
+        rel = py.relative_to(root)
+        if _CENSUS_SKIP_PARTS.intersection(rel.parts):
+            continue
+        try:
+            text = py.read_text(encoding="utf-8", errors="replace")
+        except OSError:
+            continue
+        if "FIXRouter" not in text:
+            continue
+        try:
+            tree = ast.parse(text)
+        except SyntaxError:
+            unparseable.append(rel.as_posix())
+            continue
+        for node in ast.walk(tree):
+            if not isinstance(node, ast.Call):
+                continue
+            fn = node.func
+            name = fn.id if isinstance(fn, ast.Name) else fn.attr if isinstance(fn, ast.Attribute) else None
+            if name != "FIXRouter":
+                continue
+            problems: list[str] = []
+            gate_kw = [k for k in node.keywords if k.arg == "gate"]
+            if not gate_kw:
+                problems.append("no gate= argument")
+            for sub in ast.walk(node):
+                if (isinstance(sub, ast.Name) and sub.id == "AlwaysAllowGate") or (
+                    isinstance(sub, ast.Attribute) and sub.attr == "AlwaysAllowGate"
+                ):
+                    problems.append("passes AlwaysAllowGate")
+                    break
+            calls.append((rel.as_posix(), node.lineno, problems))
+    return calls, unparseable
+
+
+def test_every_fix_router_in_source_is_built_with_a_gate():
+    """Census, not a list: a new FIXRouter() anywhere outside tests is caught."""
+    calls, unparseable = _fix_router_constructions(REPO)
+
+    assert unparseable == [], f"could not parse, so could not census: {unparseable}"
+    found = {path for path, _line, _p in calls}
+    # Harness is live: the two known production constructors must be seen.
+    assert {"core/main_loop.py", "execution/paper_runner.py"} <= found, found
+    offenders = [f"{p}:{line}: {', '.join(probs)}" for p, line, probs in calls if probs]
+    assert offenders == [], f"FIXRouter built without a real gate: {offenders}"
+
+
+def test_the_constructor_census_catches_an_offending_call(tmp_path):
+    """The census must be able to fail. tmp_path is a fresh root, so the scanner
+    is not skipping it the way a path under tests/ would be skipped."""
+    pkg = tmp_path / "svc"
+    pkg.mkdir()
+    (pkg / "bare.py").write_text("from execution.fix_router import FIXRouter\nr = FIXRouter()\n")
+    (pkg / "allow.py").write_text(
+        "from execution.order_gate import AlwaysAllowGate\n"
+        "import execution.fix_router as fr\n"
+        "r = fr.FIXRouter(gate=AlwaysAllowGate())\n"
+    )
+    (pkg / "prose.py").write_text('"""Example: router = FIXRouter()"""\n# FIXRouter()\n')
+
+    calls, _ = _fix_router_constructions(tmp_path)
+    by_file = {p: probs for p, _l, probs in calls}
+
+    assert by_file["svc/bare.py"] == ["no gate= argument"]
+    assert by_file["svc/allow.py"] == ["passes AlwaysAllowGate"]
+    assert "svc/prose.py" not in by_file, "a docstring or comment was counted as a call"
+
+
 def test_the_master_control_loop_authorizes_the_quantity_it_actually_sends(monkeypatch):
     """The gate must see the same size the broker does.
 

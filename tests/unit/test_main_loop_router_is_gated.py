@@ -279,30 +279,40 @@ async def test_an_active_kill_switch_refuses_an_order_the_gate_allows(monkeypatc
     assert router.metrics()["kill_switch_refused_count"] == 1
 
 
+class _RaisingSwitch:
+    def is_active(self):
+        raise RuntimeError("state store unreadable")
+
+
+#: (case id, what get_kill_switch() returns, the refusal reason that must decide).
+#: Each case is built so that exactly ONE branch of _kill_switch_refusal can
+#: refuse it — review found the first version passed with the `is None` branch
+#: or the isinstance check deleted, because a truthy "no" was refused as
+#: active and a None switch was refused through the AttributeError handler.
+_UNREADABLE_SWITCHES = [
+    ("raises", _RaisingSwitch(), "kill_switch_unreadable"),
+    ("switch_is_none", None, "kill_switch_unavailable"),
+    # Falsy non-bools: without the isinstance check these read as "inactive".
+    ("state_is_zero", SimpleNamespace(is_active=lambda: 0), "kill_switch_unreadable"),
+    ("state_is_none", SimpleNamespace(is_active=lambda: None), "kill_switch_unreadable"),
+    ("state_is_empty_str", SimpleNamespace(is_active=lambda: ""), "kill_switch_unreadable"),
+]
+
+
 @pytest.mark.asyncio
 @pytest.mark.parametrize(
-    "switch",
-    [
-        "raises",
-        "none",
-        "non_bool",
-    ],
+    "switch,reason",
+    [(s, r) for _id, s, r in _UNREADABLE_SWITCHES],
+    ids=[i for i, _s, _r in _UNREADABLE_SWITCHES],
 )
-async def test_an_unreadable_kill_switch_refuses_the_order(monkeypatch, switch):
+async def test_an_unreadable_kill_switch_refuses_the_order(monkeypatch, switch, reason):
     import kill_switch as ks_mod
     from execution.fix_router import FIXRouter
 
-    if switch == "raises":
+    monkeypatch.setattr(ks_mod, "get_kill_switch", lambda: switch)
 
-        class _Broken:
-            def is_active(self):
-                raise RuntimeError("state store unreadable")
-
-        monkeypatch.setattr(ks_mod, "get_kill_switch", lambda: _Broken())
-    elif switch == "none":
-        monkeypatch.setattr(ks_mod, "get_kill_switch", lambda: None)
-    else:
-        monkeypatch.setattr(ks_mod, "get_kill_switch", lambda: SimpleNamespace(is_active=lambda: "no"))
+    # The branch that decides, named — not merely "something refused".
+    assert FIXRouter._kill_switch_refusal() == reason
 
     router = FIXRouter(gate=_AllowGate())
     monkeypatch.setattr("execution.fix_router._PAPER_MODE", True)
@@ -329,3 +339,164 @@ async def test_an_inactive_kill_switch_lets_an_allowed_order_route(monkeypatch):
     assert sent == ["paper"]
     assert gate.calls, "the gate was not consulted"
     assert router.metrics()["kill_switch_refused_count"] == 0
+
+
+# ── the headline consequence, through the REAL RiskManager.assess ─────────────
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("paper_mode", [True, False], ids=["paper", "fix_then_rest"])
+async def test_the_default_trading_service_refuses_a_gatekeeper_order(monkeypatch, paper_mode):
+    """At default config the wired gate refuses everything: pin it.
+
+    Built through MainLoop, with nothing patched on the RiskManager. The order
+    has exactly the keys risk/gatekeeper.py::_on_bus_signal publishes — no
+    ``units``. With no data orchestrator on the RiskManager, data quality is
+    unmeasured, and assess() must refuse. If a later change makes this order
+    pass, that change has to say why here.
+
+    Side effects neutralised: APP_ENV=test (set explicitly, not only by
+    conftest) makes RiskManager skip installing SIGTERM/SIGINT handlers, and is
+    asserted below; its halt-state file defaults to None, so nothing is read
+    or written on disk.
+    """
+    import signal
+
+    monkeypatch.setenv("APP_ENV", "test")
+    before = {s: signal.getsignal(s) for s in (signal.SIGTERM, signal.SIGINT)}
+
+    loop = _main_loop_with_inert_subsystems()
+    router = loop._router
+    assert type(router._gate._rm).assess.__module__ == "risk.manager", "assess() is not the real one"
+    assert {s: signal.getsignal(s) for s in before} == before, "RiskManager() installed signal handlers"
+
+    monkeypatch.setattr("execution.fix_router._PAPER_MODE", paper_mode)
+    sent = _arm_every_route(router, monkeypatch)
+
+    seen: list = []
+    real_check = router._gate.check
+
+    async def _spy(order_request):
+        decision = await real_check(order_request)
+        seen.append(decision)
+        return decision
+
+    monkeypatch.setattr(router._gate, "check", _spy)
+
+    gatekeeper_order = {
+        "type": "order_request",
+        "symbol": "XAU/USD",
+        "direction": "BUY",
+        "confidence": 0.9,
+        "mid": 2400.0,
+        "timestamp": "2026-11-22T00:00:00+00:00",
+        "signal_ref": 1,
+    }
+    await router._route(gatekeeper_order)
+
+    assert sent == [], f"a default-config order was sent on {sent}"
+    assert router._gate_refused_count == 1
+    assert len(seen) == 1 and not seen[0].allowed
+    assert "data_quality" in seen[0].reason and "unmeasured" in seen[0].reason, seen[0].reason
+
+
+# ── a stop that arrives DURING routing still stops the next send ──────────────
+
+
+def _ready_fix_router(monkeypatch, fix_error):
+    """Non-paper router whose FIX attempt runs `during` and then raises `fix_error`."""
+    from execution.fix_router import FIXRouter
+
+    router = FIXRouter(gate=_AllowGate())
+    monkeypatch.setattr("execution.fix_router._PAPER_MODE", False)
+    sent = _arm_every_route(router, monkeypatch)
+    return router, sent
+
+
+def _fix_attempt_that(monkeypatch, router, sent, during, fix_error):
+    async def _fix(*a, **k):
+        sent.append("fix")
+        during()  # the breach / activation lands while FIX is being awaited
+        raise fix_error
+
+    monkeypatch.setattr(router, "_send_fix", _fix)
+
+
+def _fix_errors():
+    from execution.fix_adapter import FIXOrderNotSent, FIXOrderRejected
+
+    return [
+        FIXOrderNotSent("cl-1", "no session"),
+        FIXOrderRejected("cl-1", "rejected outright", cum_qty=0.0),
+    ]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("err_idx", [0, 1], ids=["not_sent", "zero_fill_rejected"])
+async def test_a_halt_during_the_fix_attempt_blocks_the_rest_fallback(monkeypatch, err_idx):
+    router, sent = _ready_fix_router(monkeypatch, None)
+
+    def _halt():
+        router._halted = True
+
+    _fix_attempt_that(monkeypatch, router, sent, _halt, _fix_errors()[err_idx])
+
+    await router._route(dict(_ORDER))
+
+    assert sent == ["fix"], f"the router halted mid-route but still sent on {sent}"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("err_idx", [0, 1], ids=["not_sent", "zero_fill_rejected"])
+async def test_a_kill_switch_activated_during_the_fix_attempt_blocks_the_rest_fallback(monkeypatch, err_idx):
+    from kill_switch import kill_switch
+
+    router, sent = _ready_fix_router(monkeypatch, None)
+
+    def _activate():
+        kill_switch._active = True
+        kill_switch._reason = "manual activation"
+
+    _fix_attempt_that(monkeypatch, router, sent, _activate, _fix_errors()[err_idx])
+
+    await router._route(dict(_ORDER))
+
+    assert sent == ["fix"], f"the kill switch went active mid-route but the router still sent on {sent}"
+    assert router.metrics()["kill_switch_refused_count"] == 1
+
+
+@pytest.mark.asyncio
+async def test_the_rest_fallback_still_runs_when_nothing_stopped(monkeypatch):
+    """Positive control: the re-check must not disable the zero-fill fallback."""
+    router, sent = _ready_fix_router(monkeypatch, None)
+    _fix_attempt_that(monkeypatch, router, sent, lambda: None, _fix_errors()[0])
+
+    await router._route(dict(_ORDER))
+
+    assert sent == ["fix", "rest"]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("paper_mode", [True, False], ids=["paper", "fix"])
+@pytest.mark.parametrize("stop", ["halt", "kill_switch"])
+async def test_a_stop_during_the_gate_check_blocks_the_first_send(monkeypatch, paper_mode, stop):
+    """The gate is awaited too; a breach can land while it runs."""
+    from execution.fix_router import FIXRouter
+    from execution.order_gate import GateDecision
+    from kill_switch import kill_switch
+
+    class _StoppingGate:
+        async def check(self, order_request):
+            if stop == "halt":
+                router._halted = True
+            else:
+                kill_switch._active = True
+            return GateDecision(True, "ok", quantity=1.0)
+
+    router = FIXRouter(gate=_StoppingGate())
+    monkeypatch.setattr("execution.fix_router._PAPER_MODE", paper_mode)
+    sent = _arm_every_route(router, monkeypatch)
+
+    await router._route(dict(_ORDER))
+
+    assert sent == [], f"a stop raised during the gate check did not stop the send on {sent}"

@@ -437,6 +437,33 @@ class FIXRouter:
             return "kill_switch_unreadable"
         return "kill_switch_active" if active else None
 
+    def _stopped_mid_route(self, stage: str) -> bool:
+        """Re-read the halt latch and the kill switch just before a send.
+
+        Every ``await`` in ``_route`` is a point where the breach listener can
+        run and latch the router, or another task can activate the switch. The
+        check at the top of ``_route`` does not see either, so each send that
+        follows an await re-asks here. True means: do not send.
+        """
+        if self._halted:
+            logger.critical(
+                "FIXRouter: order #%d NOT sent (%s) — router halted while routing.",
+                self._order_count,
+                stage,
+            )
+            return True
+        refusal = self._kill_switch_refusal()
+        if refusal is not None:
+            self._kill_switch_refused_count += 1
+            logger.critical(
+                "FIXRouter: order #%d NOT sent (%s) — %s.",
+                self._order_count,
+                stage,
+                refusal,
+            )
+            return True
+        return False
+
     # ── routing logic ─────────────────────────────────────────────────────────
 
     async def _refuse_paper_order(self, symbol: str, direction: str, error_type: str) -> None:
@@ -599,6 +626,11 @@ class FIXRouter:
             units,
         )
 
+        # The gate check above was awaited: a breach or activation may have
+        # landed while it ran.
+        if self._stopped_mid_route("after the pre-trade gate"):
+            return
+
         # ── Paper trading path (highest priority when PAPER_TRADING=true) ──────
         if _PAPER_MODE:
             if self._paper_broker is None:
@@ -659,6 +691,12 @@ class FIXRouter:
                 logger.warning("FIXRouter: FIX circuit-breaker OPEN — using OANDA REST fallback.")
 
         # ── OANDA REST fallback ───────────────────────────────────────────────
+        # Reached after a FIX attempt that was proven not sent or rejected with
+        # zero fills — and that attempt was awaited, so a stop may have arrived
+        # during it. Sending on REST after a halt would be a second venue
+        # ignoring the kill switch.
+        if self._stopped_mid_route("before the OANDA REST fallback"):
+            return
         try:
             fill = await self._fallback.send(symbol, direction, units)
             await self._on_fill(fill)
