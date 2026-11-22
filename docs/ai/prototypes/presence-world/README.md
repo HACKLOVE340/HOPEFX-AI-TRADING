@@ -16,6 +16,8 @@ ADR 0059, ADR 0060, ADR 0061 (proposed), directives 14 to 23 in `docs/ai/OWNER_D
   `build_roster.py` (tools archive), test drivers (`*.cjs`), run logs, `physics/` (secondary-motion module),
   `roster/` (262 external plugin agents, all labelled MOCK with no HOPEFX tool access, and
   3,395 deduped skills as per-department chunks).
+- `source/proto/assert_helper.cjs` + `assert_helper.selftest.cjs` (see Corrections 2026-11-22). The notes archive's
+  `WIRING_CONTRACT.md` was corrected the same day.
 - `presence-world-tools-py-2026-11-13.tar.gz`: the Python build and tooling scripts (`build.py`,
   `build_roster.py`, ...). Archived because the repository lint (ruff) covers loose `.py` files and
   these prototype scripts are not written to the repo's standard.
@@ -39,6 +41,56 @@ ADR 0059, ADR 0060, ADR 0061 (proposed), directives 14 to 23 in `docs/ai/OWNER_D
     tar xzf presence-world-tools-py-2026-11-13.tar.gz
     tar xzf presence-world-notes-2026-11-13.tar.gz
     # place the private assets under proto/assets/, then: python proto/build.py
+
+## Corrections 2026-11-22
+
+Owner-approved corrections after an independent review. Documentation-area files only; no production code changed.
+
+What changed:
+
+1. **Risk-limit proposal removed (directive 15: the presence never reaches financial actions).** In `source/proto/proto.script.js`
+   (and `proto.script.M29b.js`, kept byte-identical, `cmp` clean) the `act()` scenario no longer proposes lowering per-trade
+   risk. It now proposes pinning the Route panel, a MOCK layout-only action with the same shape (propose, approver card,
+   approve / reject / expire, receipt). `refuse()` no longer offers to "draft a tighter limit"; a risk-limit request is a plain
+   refusal that says a person changes limits on the Risk page. The audit-ledger mock row "propose tighter limit" became "pin the
+   route panel" in the script and in the chunk sources `m6_rooms.js`, `m11_interior.js`, `m21_data.js`.
+   Other places in the script that touch financial words, left as they are because they are refusals or read-only displays:
+   refusal rows ("raise leverage", "place live order", "cancel an order", "approve a withdrawal", "raise a risk limit": all
+   refused), the read-only Risk headroom sheet and the what-if simulation rows (formula, labelled SIMULATED), and mock proposals
+   that are not financial ("rotate a test credential", "invoice review note", "note slippage finding", "model bundle (review)"
+   access row, which is denied). The non-financial ones are still mock proposals an operator can accept in a room console; if
+   the owner wants credential or model-access proposals gone as well, that is a further edit.
+2. **Wiring contract corrected.** `proto/WIRING_CONTRACT.md` inside `presence-world-notes-2026-11-13.tar.gz` now
+   records: G2 corrected (`GET /api/ai-core/agents` exists, superadmin only); the real response shape of
+   `GET /api/ai/presence/signals` (`status` measured/absent, `value`, `source`, `at`, `age_ms`, `durable`, `reason`), a
+   field-by-field mapping to the panel reading (absent maps to Unavailable, never zero), an HTTP-outcome to panel-state table,
+   each route with file:line and the auth dependency as read, and the list of panels with no real source today. The archive was
+   rebuilt with the same internal paths and member order; extracting the old and new archives and diffing the trees shows that
+   `proto/WIRING_CONTRACT.md` is the only file that differs. (A loose, reviewable copy plus a `docs/REGISTRY.toml` entry was the
+   first choice, but the registry edit was refused by the environment's Semgrep Guardian pre-edit hook, which wanted a login
+   this session cannot perform.) Nothing was run; all statements come from reading code at commit 6a7695977.
+3. **Test drivers can now fail.** New `source/proto/assert_helper.cjs` (`check(name, condition, detail)`, `finish()` which exits 1 if
+   any check failed or zero checks ran) and `assert_helper.selftest.cjs` (run with `node`; shows exit 0 / 1 / 1). The drivers behind
+   the latest milestones (`tm29b`, `tm29`, `tm28`, `tm27`, `tm24`, `probe_boot`, `probe_nojs`) have explicit checks whose expected
+   values come from `PROGRESS.md` and the recorded `m*_results.txt`. The other 54 `.cjs` files carry a marked
+   `TODO: no assertions yet` and exit 1 ("zero checks ran") when they end; no expectation was invented for them.
+   The converted checks were replayed (without a browser) against the recorded result JSON: all pass on the recorded runs and a
+   page error injected into the data makes them fail.
+
+**Driver results recorded before this change were hand-labelled** (the old drivers contained no assertion, throw or exit code), and
+the drivers have **NOT been re-run against a built page** after the conversion. Older notes in the notes archive
+(`m8`, `m17`, `m30` results, `act_m10_result.txt`) still quote the old risk-limit card text; they are historical run records and
+were left unedited.
+
+What was NOT done:
+
+- The page still cannot be rebuilt or run from this snapshot: `proto.src.html` and the private assets are absent. The edited
+  script was only syntax-checked (`node --check`), not executed in a browser.
+- The camera tiles in the incident view remain and conflict with directive 23 pending an owner decision.
+- The mock residents' simulated activity remains, pending an owner decision.
+- 36 `proto.script.*.js` copies remain besides the current one (`M29b` is the current script; the others are older
+  snapshots, not deleted because that was not requested). They still contain the old risk-limit scenario text.
+- Drivers were not re-run (see above).
 
 ## Limits (honest)
 

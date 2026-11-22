@@ -1,3 +1,7 @@
+const A=require('./assert_helper.cjs'); process.on('beforeExit', () => A.finish());
+// TODO: no assertions yet. The logged observations below must become A.check(...) calls with expected values taken from
+// PROGRESS.md / the matching m*_results.txt. Until then this driver exits 1 ("zero checks ran") when it ends, on purpose,
+// so it cannot be read as a pass. Added 2026-11-22; no expectation was invented.
 // M23b free look 360: world + rooms at yaw 0/90/180/270, wrap, touch drag, reduced snap, fps. usage: node t360.cjs [tag]
 const { chromium } = require('playwright'); const fs=require('fs'); const tag=process.argv[2]||'a'; const out=(o)=>{fs.appendFileSync('m23b_results.txt',JSON.stringify(o)+'\n'); console.log(JSON.stringify(o).slice(0,400));};
 (async()=>{ const b=await chromium.launch({args:['--use-angle=swiftshader','--use-gl=angle','--enable-unsafe-swiftshader','--ignore-gpu-blocklist']});

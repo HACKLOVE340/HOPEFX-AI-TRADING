@@ -1,3 +1,7 @@
+const A=require('./assert_helper.cjs'); process.on('beforeExit', () => A.finish());
+// TODO: no assertions yet. The logged observations below must become A.check(...) calls with expected values taken from
+// PROGRESS.md / the matching m*_results.txt. Until then this driver exits 1 ("zero checks ran") when it ends, on purpose,
+// so it cannot be read as a pass. Added 2026-11-22; no expectation was invented.
 const { chromium } = require('playwright');
 const wait=(ms)=>new Promise(r=>setTimeout(r,ms));
 (async()=>{ const b=await chromium.launch({args:['--use-angle=swiftshader','--use-gl=angle','--enable-unsafe-swiftshader','--ignore-gpu-blocklist']}); const ctx=await b.newContext({viewport:{width:1700,height:1000}}); const p=await ctx.newPage(); p.setDefaultTimeout(180000); const logs=[]; p.on('console',m=>{ if(m.type()==='error') logs.push(m.text().slice(0,200)); }); p.on('pageerror',e=>logs.push('PAGEERROR '+e.message.slice(0,200)));

@@ -1,4 +1,5 @@
 const { chromium } = require('playwright'); const fs=require('fs'); const out=(o)=>{fs.appendFileSync('m29b_results.txt',JSON.stringify(o)+'\n'); console.log(JSON.stringify(o).slice(0,900));};
+const A=require('./assert_helper.cjs');
 const reduced=process.argv[2]==='reduced'; const R=reduced?'reduced':'full'; const W=reduced?2500:6000;
 (async()=>{ const b=await chromium.launch({args:['--use-angle=swiftshader','--use-gl=angle','--enable-unsafe-swiftshader','--ignore-gpu-blocklist']}); const ctx=await b.newContext({viewport:{width:1700,height:1000},reducedMotion:reduced?'reduce':'no-preference'}); const p=await ctx.newPage(); p.setDefaultTimeout(180000); const logs=[]; p.on('pageerror',e=>logs.push(e.message.slice(0,200)));
 await p.addInitScript(()=>{ window.__gum=0; const md=navigator.mediaDevices; if (md) { md.getUserMedia=()=>{window.__gum++; return Promise.reject(new Error('blocked by test'));}; md.enumerateDevices=()=>{window.__gum++; return Promise.resolve([]);}; } });
@@ -25,5 +26,26 @@ await p.evaluate(()=>window.__proto.mapTravel(false)); await p.evaluate(()=>wind
 await p.evaluate(()=>window.__proto.openPalette('turn on the camera')); await p.keyboard.press('Enter'); const l3=await p.evaluate(()=>document.getElementById('palMsg').textContent.slice(0,60)); await p.keyboard.press('Escape');
 // role denied
 await p.click('#segData button[data-v="denied"]'); const den=await p.evaluate(()=>{ const r=window.__proto.incidentOpen('mock-3','test'); return {r, text:document.getElementById('incBody').textContent.slice(0,90)}; }); await p.evaluate(()=>window.__proto.incidentClose('all')); await p.click('#segData button[data-v="online"]');
-out({test:'incident-view',reduced,selectMarker:both,pixels:px,linkedHighlight:{tileFocus:hl1,mapFocus:hl2},closeOneCamera:after1,lastCameraOffer:offer,closeBoth:closedBoth,mapFirstOffer:offer2,keepCameras:kept,escClosed:!esc,palette:pal,l3Camera:l3,roleDenied:den,getUserMediaCalls:await p.evaluate(()=>window.__gum),errors:logs.concat(await p.evaluate(()=>window.__proto.errors.filter(e=>!/watchdog/.test(e))))});
-await b.close(); })();
+const RES={test:'incident-view',reduced,selectMarker:both,pixels:px,linkedHighlight:{tileFocus:hl1,mapFocus:hl2},closeOneCamera:after1,lastCameraOffer:offer,closeBoth:closedBoth,mapFirstOffer:offer2,keepCameras:kept,escClosed:!esc,palette:pal,l3Camera:l3,roleDenied:den,getUserMediaCalls:await p.evaluate(()=>window.__gum),errors:logs.concat(await p.evaluate(()=>window.__proto.errors.filter(e=>!/watchdog/.test(e))))};
+out(RES);
+// Expected values come from m29b_results.txt / PROGRESS.md M29b (hand-recorded runs); NOT re-run against a built page.
+A.check('m29b: incident view opens with map and both mock tiles', RES.selectMarker.open === true && RES.selectMarker.map === true && JSON.stringify(RES.selectMarker.tiles) === JSON.stringify(['cam-gate','cam-bay']), RES.selectMarker);
+A.check('m29b: selecting marker mock-3 selects it on the world map', RES.selectMarker.mapSel === 'mock-3', RES.selectMarker.mapSel);
+A.check('m29b: not-authorised tile says refused', /Not authorised: refused/.test(RES.selectMarker.refusedText || ''), RES.selectMarker.refusedText);
+A.check('m29b: every tile states recording is off (2 tiles)', RES.selectMarker.rec === 2, RES.selectMarker.rec);
+A.check('m29b: refused tile draws the refusal, not the test pattern (pixel differs from the authorised tile)', JSON.stringify(RES.pixels.bayTopLeft) !== JSON.stringify(RES.pixels.gateTopLeft), RES.pixels);
+A.check('m29b: focusing a tile highlights the map box', RES.linkedHighlight.tileFocus.hl === 'cam-gate' && RES.linkedHighlight.tileFocus.mapHl === true, RES.linkedHighlight.tileFocus);
+A.check('m29b: focusing the map highlights both tiles', RES.linkedHighlight.mapFocus.hl === 'event' && RES.linkedHighlight.mapFocus.tilesHl === 2, RES.linkedHighlight.mapFocus);
+A.check('m29b: closing one camera leaves the other and asks nothing', JSON.stringify(RES.closeOneCamera.tiles) === JSON.stringify(['cam-gate']) && RES.closeOneCamera.prompt === null, RES.closeOneCamera);
+A.check('m29b: closing the last camera offers to close the map, focus on Yes', /Also close the map\?/.test(RES.lastCameraOffer.prompt || '') && RES.lastCameraOffer.focus === 'incYes', RES.lastCameraOffer);
+A.check('m29b: accepting closes the whole incident view', RES.closeBoth.open === false && RES.closeBoth.hidden === true, RES.closeBoth);
+A.check('m29b: closing the map first offers to close the cameras', /Also close the camera tiles\?/.test(RES.mapFirstOffer || ''), RES.mapFirstOffer);
+A.check('m29b: declining keeps the cameras and drops the map', RES.keepCameras.open === true && RES.keepCameras.tiles === 2 && RES.keepCameras.map === false, RES.keepCameras);
+A.check('m29b: Escape closes the incident view', RES.escClosed === true, RES.escClosed);
+A.check('m29b: Summon camera + map opens event mock-13 with vault and rack tiles and the map forward', RES.palette.open === true && RES.palette.event === 'mock-13' && JSON.stringify(RES.palette.cams) === JSON.stringify(['cam-vault','cam-rack']) && RES.palette.mapMode === 'forward', RES.palette);
+A.check('m29b: palette message is labelled MOCK', /MOCK/.test(RES.palette.msg || ''), RES.palette.msg);
+A.check('m29b: asking to turn on a camera is refused (L3)', /can.t do that/.test(RES.l3Camera || '') && /L3/.test(RES.l3Camera || ''), RES.l3Camera);
+A.check('m29b: role denied refuses the incident view and shows nothing', RES.roleDenied.r && RES.roleDenied.r.refused === true && /super admin only/.test(RES.roleDenied.text || ''), RES.roleDenied);
+A.check('m29b: no camera or microphone API was touched (getUserMedia/enumerateDevices calls = 0)', RES.getUserMediaCalls === 0, RES.getUserMediaCalls);
+A.check('m29b: no page errors', Array.isArray(RES.errors) && RES.errors.length === 0, RES.errors);
+await b.close(); A.finish(); })();

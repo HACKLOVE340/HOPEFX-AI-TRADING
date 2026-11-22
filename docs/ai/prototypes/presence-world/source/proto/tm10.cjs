@@ -1,3 +1,7 @@
+const A=require('./assert_helper.cjs'); process.on('beforeExit', () => A.finish());
+// TODO: no assertions yet. The logged observations below must become A.check(...) calls with expected values taken from
+// PROGRESS.md / the matching m*_results.txt. Until then this driver exits 1 ("zero checks ran") when it ends, on purpose,
+// so it cannot be read as a pass. Added 2026-11-22; no expectation was invented.
 // M10-M16 functional tests. Appends one JSON line per check to m10_results.txt. usage: node tm10.cjs [group] [motion]
 const { chromium } = require('playwright'); const fs=require('fs');
 const group=process.argv[2]||'all'; const motion=process.argv[3]||'full'; const W=+(process.argv[4]||1700), H=+(process.argv[5]||1000);

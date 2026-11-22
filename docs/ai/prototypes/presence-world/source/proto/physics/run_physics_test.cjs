@@ -1,3 +1,7 @@
+const A=require('../assert_helper.cjs'); process.on('beforeExit', () => A.finish());
+// TODO: no assertions yet. The logged observations below must become A.check(...) calls with expected values taken from
+// PROGRESS.md / the matching m*_results.txt. Until then this driver exits 1 ("zero checks ran") when it ends, on purpose,
+// so it cannot be read as a pass. Added 2026-11-22; no expectation was invented.
 const { chromium } = require('playwright'); const fs = require('fs');
 const dir = __dirname + '/'; const R = dir + 'results.json'; const res = fs.existsSync(R) ? JSON.parse(fs.readFileSync(R)) : {};
 const save = () => fs.writeFileSync(R, JSON.stringify(res, null, 1));

@@ -1,4 +1,5 @@
 const { chromium } = require('playwright');
+const A=require('./assert_helper.cjs');
 const args=['--use-angle=swiftshader','--use-gl=angle','--enable-unsafe-swiftshader','--ignore-gpu-blocklist'];
 (async()=>{
   const b=await chromium.launch({args}); const ctx=await b.newContext({viewport:{width:1500,height:900}}); const p=await ctx.newPage();
@@ -10,4 +11,12 @@ const args=['--use-angle=swiftshader','--use-gl=angle','--enable-unsafe-swiftsha
     const s=await p.evaluate(()=>{ const f=document.querySelector('#frame'); const poster=document.querySelector('#poster, #ref, #bootPoster'); const pr=window.__proto; return {t:Math.round(performance.now()), frame:!!f, frames:pr?pr.frames:null, webgl:pr?pr.webglOk:null, bodyText:(document.body.innerText||'').slice(0,60).replace(/\n/g,' '), posterVisible: poster? getComputedStyle(poster).opacity+'/'+getComputedStyle(poster).display:null}; }).catch(e=>({err:String(e).slice(0,80)}));
     samples.push({at:ms,...s}); if(ms===1000) await p.locator('#frame').screenshot({path:'probe_1s.png'}).catch(()=>{}); if(ms===25000) await p.locator('#frame').screenshot({path:'probe_25s.png'}).catch(()=>{}); }
   console.log(JSON.stringify(samples,null,1)); console.log(logs.slice(0,8).join('\n')||'no console errors'); await b.close();
+  // Expectations are structural, from PROGRESS.md (poster-first boot, no console errors). The unthrottled timings recorded
+  // there (first paint 376 ms, first frame 1071 ms, live 11.1 s) are NOT asserted: this probe runs at 6x CPU throttle.
+  A.check('boot probe: every sample could be read from the page', samples.every(x=>!x.err), samples.filter(x=>x.err));
+  A.check('boot probe: seven samples were taken', samples.length === 7, samples.length);
+  A.check('boot probe: something is visible by the 2.5 s sample (page text, a poster element or #frame)', samples.slice(0,3).some(x=>(x.bodyText||'').trim().length>0 || x.posterVisible!==null || x.frame===true), samples.slice(0,3));
+  A.check('boot probe: the page has a #frame element by 25 s', samples[samples.length-1].frame === true, samples[samples.length-1]);
+  A.check('boot probe: no console errors or page errors', logs.length === 0, logs.slice(0,8));
+  A.finish();
 })();

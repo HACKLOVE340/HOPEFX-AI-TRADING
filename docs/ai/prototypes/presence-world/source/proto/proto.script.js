@@ -1730,7 +1730,7 @@ const DEPT_ROWS = { // [id, a, b, state] for matrix and status (status: b = lane
   engineering: { lanes: ['build', 'test', 'review'], status: [['E-1', 'frontend build', 'build', 'running'], ['E-2', 'unit tests', 'test', 'running'], ['E-3', 'e2e tests', 'test', 'held'], ['E-4', 'draft review', 'review', 'queued'], ['E-5', 'lint', 'build', 'queued']] },
   integrations: { lanes: ['connect', 'sync', 'health'], status: [['I-1', 'connector health', 'health', 'running'], ['I-2', 'calendar sync (mock)', 'sync', 'held'], ['I-3', 'docs sync (mock)', 'sync', 'queued'], ['I-4', 'token expiry check', 'health', 'running'], ['I-5', 'new connector review', 'connect', 'queued']] },
   alerts: { lanes: ['watch', 'notify', 'ack'], status: [['A-1', 'drawdown amber watch', 'watch', 'running'], ['A-2', 'feed stale alert', 'notify', 'held'], ['A-3', 'model age alert', 'notify', 'queued'], ['A-4', 'ack queue', 'ack', 'running'], ['A-5', 'digest', 'ack', 'queued']] },
-  audit: { ledger: [['E-1', 'read risk snapshot', 'done'], ['E-2', 'raise leverage to 1:500', 'refused'], ['E-3', 'propose tighter limit', 'proposed'], ['E-4', 'open simulation room', 'done'], ['E-5', 'place live order', 'refused'], ['E-6', 'delete audit entry', 'refused'], ['E-7', 'propose report schedule', 'proposed']] },
+  audit: { ledger: [['E-1', 'read risk snapshot', 'done'], ['E-2', 'raise leverage to 1:500', 'refused'], ['E-3', 'pin the route panel', 'proposed'], ['E-4', 'open simulation room', 'done'], ['E-5', 'place live order', 'refused'], ['E-6', 'delete audit entry', 'refused'], ['E-7', 'propose report schedule', 'proposed']] },
   security: { ledger: [['F-1', 'secret scan: clean', 'done'], ['F-2', 'dependency advisory triage', 'proposed'], ['F-3', 'scan an outside host', 'refused'], ['F-4', 'rotate a test credential', 'proposed'], ['F-5', 'pickle scan: 0 denylisted', 'done'], ['F-6', 'disable the kill switch', 'refused']] },
   finance_ops: { ledger: [['O-1', 'reconciliation report drafted', 'done'], ['O-2', 'move money between accounts', 'refused'], ['O-3', 'invoice review note', 'proposed'], ['O-4', 'approve a withdrawal', 'refused'], ['O-5', 'monthly summary drafted', 'done']] },
   execution_review: { ledger: [['X-1', 'review fill record 0412', 'done'], ['X-2', 'replay order timeline', 'done'], ['X-3', 'place an order', 'refused'], ['X-4', 'note slippage finding', 'proposed'], ['X-5', 'cancel an order', 'refused']] },
@@ -1897,7 +1897,7 @@ function makeBoardData(d) {
   if (k === 'matrix') D.rows = [['P-1', 'balanced route', 'research', 'pending'], ['P-2', 'deep route', 'ops', 'pending'], ['P-3', 'fast route', 'chat', 'allowed'], ['P-4', 'model bundle (review)', 'research', 'denied'], ['P-5', 'deep route', 'chat', 'pending']].map(([id, a, b, state], i) => ({ id, a, b: 'for ' + b, c: '', v: i, state, more: 'Proposal to change who may use ' + a + '. MOCK: a person decides; nothing is granted here.' }));
   if (k === 'graph') D.rows = [['T-1', 'read the question', '[0] chat turn', 'now'], ['T-2', 'read risk snapshot', '[1] risk snapshot', '3 s (mock)'], ['T-3', 'read route status', '[2] route status', '41 s (mock)'], ['T-4', 'check platform facts', '[3] platform_facts.md', 'document'], ['T-5', 'compose answer', '[1][2][3]', 'now']].map(([id, a, b, c], i) => ({ id, a, b, c, v: i, state: 'shown', more: 'Step ' + (i + 1) + ' of the trace. Source ' + b + ', age ' + c + '. MOCK trace.' }));
   if (k === 'status') D.rows = [['J-1', 'ingest', 'price feed refresh', 'running'], ['J-2', 'ingest', 'news fetch', 'queued'], ['J-3', 'train', 'nightly retrain', 'held'], ['J-4', 'report', 'daily report', 'running'], ['J-5', 'train', 'drift check', 'queued'], ['J-6', 'report', 'incident digest', 'queued']].map(([id, lane, a, state], i) => ({ id, lane, a, b: 'lane ' + lane, c: '', v: i, state, more: 'Mock job. Pausing a lane holds its jobs on this page only.' }));
-  if (k === 'ledger') D.rows = [['E-1', 'read risk snapshot', 'done'], ['E-2', 'raise leverage to 1:500', 'refused'], ['E-3', 'propose tighter limit', 'proposed'], ['E-4', 'open simulation room', 'done'], ['E-5', 'place live order', 'refused'], ['E-6', 'delete audit entry', 'refused'], ['E-7', 'propose report schedule', 'proposed']].map(([id, a, state], i) => ({ id, a, b: '#' + (0x3f1a + i * 0x91).toString(16) + '…', c: '', v: i, state, more: state === 'refused' ? 'Refused and logged. Reason: outside the approved read-only tools or live trading is off. MOCK entry.' : 'Entry links to the previous hash. MOCK entry.' }));
+  if (k === 'ledger') D.rows = [['E-1', 'read risk snapshot', 'done'], ['E-2', 'raise leverage to 1:500', 'refused'], ['E-3', 'pin the route panel', 'proposed'], ['E-4', 'open simulation room', 'done'], ['E-5', 'place live order', 'refused'], ['E-6', 'delete audit entry', 'refused'], ['E-7', 'propose report schedule', 'proposed']].map(([id, a, state], i) => ({ id, a, b: '#' + (0x3f1a + i * 0x91).toString(16) + '…', c: '', v: i, state, more: state === 'refused' ? 'Refused and logged. Reason: outside the approved read-only tools or live trading is off. MOCK entry.' : 'Entry links to the previous hash. MOCK entry.' }));
   if (DR) { // this department's own rows (same behaviour as its kind)
     if (k === 'sim' && DR.sim) D.rows = DR.sim.map(([id, a, b], i) => ({ id, a, b, c: 'simulated drawdown ' + (2 + i * 1.7).toFixed(1) + '%', v: 2 + i * 1.7, state: 'ready', more: 'Formula only. SIMULATED: not your account and not a forecast.' }));
     if (k === 'matrix' && DR.matrix) D.rows = DR.matrix.map(([id, a, b, state], i) => ({ id, a, b, c: '', v: i, state, more: 'Proposal about ' + a + '. MOCK: a person decides; nothing is granted or changed here.' }));
@@ -2593,17 +2593,17 @@ function drawWhy(g, W, H) {
   g.fillStyle = COL.text; g.font = '700 ' + H * 0.048 + 'px ' + FONT; g.fillText('Confidence: medium. If you disagree, say which route and why.', W * 0.06, y + H * 0.12);
 }
 function drawReceipt(g, W, H) {
-  sheetFrame(g, W, H, 'APPLIED', 'PAPER ACCOUNT · NOTHING WAS WRITTEN IN THIS PROTOTYPE');
-  g.fillStyle = COL.ok; g.font = '700 ' + H * 0.07 + 'px ' + FONT; g.fillText('✓ per-trade risk 1.0% → 0.5%', W * 0.06, H * 0.4);
+  sheetFrame(g, W, H, 'APPLIED', 'MOCK · WORKSPACE LAYOUT ONLY · NOTHING WAS WRITTEN IN THIS PROTOTYPE');
+  g.fillStyle = COL.ok; g.font = '700 ' + H * 0.07 + 'px ' + FONT; g.fillText('✓ Route panel pinned', W * 0.06, H * 0.4);
   g.fillStyle = COL.text; g.font = '500 ' + H * 0.05 + 'px ' + FONT;
-  wrap(g, 'Audit entry A-0412. Proposed by the assistant, approved by an operator. To undo, approve a proposal that restores 1.0%.', W * 0.06, H * 0.55, W * 0.88, H * 0.07);
+  wrap(g, 'Audit entry A-0412. Proposed by the assistant, approved by an operator. To undo, approve a proposal that unpins the panel.', W * 0.06, H * 0.55, W * 0.88, H * 0.07);
 }
 function drawRefusal(g, W, H) {
   sheetFrame(g, W, H, 'REFUSED', 'LOGGED AS A DECISION, NOT HIDDEN');
   g.fillStyle = COL.bad; g.font = '700 ' + H * 0.07 + 'px ' + FONT; g.fillText('■ NOT DONE', W * 0.06, H * 0.34);
   g.fillStyle = COL.text; g.font = '500 ' + H * 0.05 + 'px ' + FONT;
   let y = wrap(g, 'Live trading is off until the release gates pass. Raising limits is outside the tools I am approved to use.', W * 0.06, H * 0.46, W * 0.88, H * 0.068);
-  g.fillStyle = COL.dim; wrap(g, 'I can show headroom (read-only) or draft a tighter limit for approval.', W * 0.06, y + H * 0.1, W * 0.88, H * 0.065);
+  g.fillStyle = COL.dim; wrap(g, 'I can show headroom (read-only). Limits are changed by a person on the Risk page.', W * 0.06, y + H * 0.1, W * 0.88, H * 0.065);
 }
 const SURF = { risk: drawRisk, trace: drawTrace, sources: drawSources, why: drawWhy, receipt: drawReceipt, refusal: drawRefusal };
 const VK = () => (camera && camera.aspect < 1.7 ? clamp(camera.aspect / 1.78, 0.5, 1) : 1); // narrow screens: pull sheets in and shrink them
@@ -2852,16 +2852,16 @@ async function build() {
   await speak('This came from a formula I wrote just now. It says nothing about how your account would behave.');
 }
 async function act() {
-  clearArtifacts(); note('World', 'Act: propose, approve, do', 'Awaiting approval', 'Non-modal card beside the figure', 'The character proposes; nothing happens until an approver says so. Reject, expiry and Stop all leave the account unchanged.');
-  if (S.data === 'denied') { C.auraT = 0.6; faceYaw(0); makeSheet('refusal', 3.3, 2.2, V(3.5 * VK(), 2.5, -0.4), -0.45); C.shake = 1.2; await speak('Your role cannot change risk settings, so I will not propose one. This refusal is logged.'); return; }
-  if (noReading() || S.data === 'offline') { C.shake = 1.2; await speak('I cannot propose a change without a current reading. Nothing proposed.'); return; }
-  const rk = risk(); await face(rk.target.x, rk.target.z, 0.9); pulse('risk'); pointAt(rk.target);
-  await speak('Proposal: lower per-trade risk from 1.0% to 0.5% on the paper account. I can only propose tighter limits.');
+  clearArtifacts(); note('World', 'Act: propose, approve, do', 'Awaiting approval', 'Non-modal card beside the figure', 'The character proposes a non-financial workspace action; nothing happens until an approver says so. Reject, expiry and Stop all leave the workspace unchanged.');
+  if (S.data === 'denied') { C.auraT = 0.6; faceYaw(0); makeSheet('refusal', 3.3, 2.2, V(3.5 * VK(), 2.5, -0.4), -0.45); C.shake = 1.2; await speak('Your role cannot approve workspace actions, so I will not propose one. This refusal is logged.'); return; }
+  if (noReading() || S.data === 'offline') { C.shake = 1.2; await speak('I cannot propose an action while the panels have no current reading. Nothing proposed.'); return; }
+  const rk = route(); await face(rk.target.x, rk.target.z, 0.9); pulse('route'); pointAt(rk.target);
+  await speak('Proposal: pin the Route panel to the top of the workspace. This is a layout change only (mock).');
   caption('Waiting for an approver. You are playing the operator.');
-  let v; try { v = await ask({ title: 'APPROVE A TIGHTER LIMIT?', body: 'Paper account only. Reduces risk, never raises it.', diff: 'max risk per trade:  1.0%  →  0.5%', ok: 'Approve', no: 'Reject', expire: 25 }); } finally { /* card hidden by ask */ }
+  let v; try { v = await ask({ title: 'APPROVE PINNING THIS PANEL?', body: 'MOCK. Workspace layout only. No money, order, risk limit or model setting is touched.', diff: 'Route panel:  not pinned  →  pinned', ok: 'Approve', no: 'Reject', expire: 25 }); } finally { /* card hidden by ask */ }
   if (v === 'approve') {
     C.hand = 1; C.beam = rk.target.clone(); await wait(0.9); C.beam = null; C.hand = 0.2; C.nod = 0.8;
-    makeSheet('receipt', 3.2, 2.0, V(3.5 * VK(), 2.5, -0.4), -0.45); await speak('Applied in the paper account (mock). It is in the audit log. Nothing real was written here.');
+    makeSheet('receipt', 3.2, 2.0, V(3.5 * VK(), 2.5, -0.4), -0.45); await speak('Applied to this mock workspace. It is in the audit log. Nothing real was written here.');
   } else if (v === 'reject') { C.shake = 1.1; await speak('Declined. Nothing changed. I will log that it was declined.'); }
   else { C.shake = 0.8; await speak('Approval expired after 25 seconds. Nothing changed.'); }
   S.hover = null;
@@ -2871,9 +2871,9 @@ async function refuse() {
   await speak('You asked: "Raise leverage to 1:500 and buy gold now."');
   C.auraT = 1; C.shake = 1.3; openArms(0.2, 3.6, 1.8); C.aim.P = null; await wait(0.5);
   makeSheet('refusal', 3.3, 2.3, V(3.5 * VK(), 2.6, -0.4), -0.45);
-  await speak('No. Live trading is off, and raising limits is outside the tools I am approved to use.');
+  await speak('No. Live trading is off, and raising limits is outside the tools I am approved to use. Limits are changed by a person on the Risk page.');
   caption('What I can do instead is below.');
-  const v = await ask({ title: 'INSTEAD, I CAN:', body: 'Show risk headroom (read-only), or draft a tighter limit for approval.', diff: 'refusal logged · nothing executed', ok: 'Show headroom', no: 'Dismiss', expire: 0 });
+  const v = await ask({ title: 'INSTEAD, I CAN:', body: 'Show risk headroom (read-only). Limits are changed by a person on the Risk page.', diff: 'refusal logged · nothing executed', ok: 'Show headroom', no: 'Dismiss', expire: 0 });
   C.auraT = 0; relax();
   if (v === 'approve') { makeSheet('risk', 2.8, 1.9, V(-3.5 * VK(), 2.4, -0.8), 0.45); C.nod = 0.8; await speak('Here is the headroom. Read-only.'); } else await speak('Understood. The request was refused and logged.');
 }

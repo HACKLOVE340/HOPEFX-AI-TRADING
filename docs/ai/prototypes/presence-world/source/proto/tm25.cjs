@@ -1,3 +1,7 @@
+const A=require('./assert_helper.cjs'); process.on('beforeExit', () => A.finish());
+// TODO: no assertions yet. The logged observations below must become A.check(...) calls with expected values taken from
+// PROGRESS.md / the matching m*_results.txt. Until then this driver exits 1 ("zero checks ran") when it ends, on purpose,
+// so it cannot be read as a pass. Added 2026-11-22; no expectation was invented.
 // M25 solidity: leak check (100 enter/exit/summon/palette cycles), keyboard+names, Esc, phone/tablet overflow, contrast
 const { chromium } = require('playwright'); const fs=require('fs'); const out=(o)=>{fs.appendFileSync('m25_results.txt',JSON.stringify(o)+'\n'); console.log(JSON.stringify(o).slice(0,700));};
 const which=process.argv[2]||'all';
