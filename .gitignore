@@ -432,3 +432,6 @@ data/real/XAUUSD_lbma_daily.csv
 # multi-megabyte model artifacts that must go through the reviewed artifact path,
 # not through git. `*.sqlite3` above covers the database; these cover the rest.
 instance/
+
+# Runtime state written by risk/orchestrator.py (and by tests); never commit it.
+risk_orchestrator_state.json

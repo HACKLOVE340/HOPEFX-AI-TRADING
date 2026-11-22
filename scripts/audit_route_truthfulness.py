@@ -115,8 +115,6 @@ def _payload_words(node: ast.AST) -> str:
 
 
 def _handlers(tree: ast.AST):
-    for cls in [tree, *getattr(tree, "body", [])]:
-        pass
     for node in ast.walk(tree):
         if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and _is_route(node):
             yield node
@@ -182,19 +180,22 @@ def check_guard(module: str, fn: ast.AST) -> list[Finding]:
         if has_else and not body_has_raise:
             continue
         # Only interesting when the handler answers a success shape afterwards.
-        if '"success"' in src or "'success'" in src or '"ok"' in src or "True" in src:
-            if not body_has_raise and not has_else:
-                out.append(
-                    Finding(
-                        "LIE-GUARD",
-                        module,
-                        fn.name,
-                        node.lineno,
-                        _decorated_path(fn),
-                        test[:160],
-                        "the action is skipped when the collaborator is missing, and the route still reports success",
-                    )
+        if (
+            ('"success"' in src or "'success'" in src or '"ok"' in src or "True" in src)
+            and not body_has_raise
+            and not has_else
+        ):
+            out.append(
+                Finding(
+                    "LIE-GUARD",
+                    module,
+                    fn.name,
+                    node.lineno,
+                    _decorated_path(fn),
+                    test[:160],
+                    "the action is skipped when the collaborator is missing, and the route still reports success",
                 )
+            )
     return out
 
 
@@ -211,16 +212,39 @@ def check_zero_fill(module: str, fn: ast.AST) -> list[Finding]:
         for sub in ast.walk(node.value):
             if isinstance(sub, ast.keyword) and sub.arg:
                 keys.append(sub.arg.lower())
-            elif isinstance(sub, ast.Constant):
-                if isinstance(sub.value, (int, float)) and not isinstance(sub.value, bool):
-                    nums.append(float(sub.value))
-        numeric_keys = [k for k in keys if any(w in k for w in ("return", "pnl", "profit", "rate", "balance", "total", "equity", "win", "drawdown", "yield", "amount"))]
+            elif (
+                isinstance(sub, ast.Constant)
+                and isinstance(sub.value, (int, float))
+                and not isinstance(sub.value, bool)
+            ):
+                nums.append(float(sub.value))
+        numeric_keys = [
+            k
+            for k in keys
+            if any(
+                w in k
+                for w in (
+                    "return",
+                    "pnl",
+                    "profit",
+                    "rate",
+                    "balance",
+                    "total",
+                    "equity",
+                    "win",
+                    "drawdown",
+                    "yield",
+                    "amount",
+                )
+            )
+        ]
         if numeric_keys and any(n == 0.0 for n in nums):
             # Only when the handler has a "not found"/falsy guard on the same object.
             guards = [
                 ast.unparse(n.test)
                 for n in ast.walk(fn)
-                if isinstance(n, ast.If) and (ast.unparse(n.test).startswith("not ") or "== None" in ast.unparse(n.test))
+                if isinstance(n, ast.If)
+                and (ast.unparse(n.test).startswith("not ") or "== None" in ast.unparse(n.test))
             ]
             if guards:
                 out.append(
@@ -302,7 +326,10 @@ def main(argv: list[str] | None = None) -> int:
         by_kind: dict[str, int] = {}
         for f in findings:
             by_kind[f.kind] = by_kind.get(f.kind, 0) + 1
-        print(f"{len(findings)} findings across {len(paths)} modules: " + ", ".join(f"{k}={v}" for k, v in sorted(by_kind.items())))
+        print(
+            f"{len(findings)} findings across {len(paths)} modules: "
+            + ", ".join(f"{k}={v}" for k, v in sorted(by_kind.items()))
+        )
         for f in findings:
             print(f"\n{f.kind}  {f.module}::{f.handler}  :{f.line}  {f.path}\n    {f.snippet}\n    → {f.note}")
     return 1 if findings else 0

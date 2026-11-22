@@ -37,6 +37,7 @@ repository already has to the copy that missed it.
 from __future__ import annotations
 
 import asyncio
+import pathlib
 import json
 from types import SimpleNamespace
 
@@ -199,7 +200,7 @@ def test_the_hedge_control_calls_the_method_the_orchestrator_actually_exposes(st
     assert hasattr(real.risk_orchestrator, "activate_hedge_mode"), "the orchestrator's API changed"
     assert not hasattr(real.risk_orchestrator, "activate_hedge"), "the drifted name is back; the guard is now redundant"
 
-    src = ast.parse(open(nuclear_controls.__file__).read())
+    src = ast.parse(pathlib.Path(nuclear_controls.__file__).read_text())
     fn = next(n for n in ast.walk(src) if isinstance(n, ast.AsyncFunctionDef) and n.name == "activate_hedge")
     body = ast.unparse(fn)
     assert "activate_hedge_mode" in body, "the control is calling something else again"
