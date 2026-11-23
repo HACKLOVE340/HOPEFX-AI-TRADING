@@ -108,42 +108,55 @@ const LockBadge: React.FC<{ requiredPlan: string }> = ({ requiredPlan }) => {
 };
 
 // ── Trading mode badge ────────────────────────────────────────────────────────
-const TradingModeBadge: React.FC<{ collapsed: boolean }> = ({ collapsed }) => {
-  const [mode, setMode] = useState<'paper' | 'live' | null>(null);
+// Volume 01, V1-12 (owner, 2026-11-23): an unreadable mode is UNKNOWN, never
+// silence, and LIVE is the alarm (loss colour) while PAPER is calm.
+type TradingMode = 'paper' | 'live' | 'unknown';
+
+const MODE_LOOK: Record<TradingMode, { label: string; color: string; detail: string }> = {
+  live:    { label: 'LIVE',    color: 'var(--loss)',     detail: ' — real orders will be placed' },
+  paper:   { label: 'PAPER',   color: 'var(--text-dim)', detail: ' — no real orders' },
+  unknown: { label: 'UNKNOWN', color: 'var(--warn)',     detail: ' — the mode could not be read' },
+};
+
+export const TradingModeBadge: React.FC<{ collapsed: boolean }> = ({ collapsed }) => {
+  const [mode, setMode] = useState<TradingMode>('unknown');
 
   useEffect(() => {
     let cancelled = false;
     const fetch_mode = async () => {
+      let next: TradingMode = 'unknown';
       try {
         const res = await fetch('/api/health/live');
-        if (!res.ok) return;
-        const data = await res.json();
-        if (!cancelled) setMode(data.trading_mode === 'live' ? 'live' : 'paper');
+        if (res.ok) {
+          const data = await res.json();
+          if (data?.trading_mode === 'live') next = 'live';
+          else if (data?.trading_mode === 'paper') next = 'paper';
+        }
       } catch {
-        // health endpoint unavailable — don't show badge
+        next = 'unknown';
       }
+      if (!cancelled) setMode(next);
     };
     fetch_mode();
     const interval = setInterval(fetch_mode, 60_000);
     return () => { cancelled = true; clearInterval(interval); };
   }, []);
 
-  if (mode === null) return null;
-
+  const { label, color, detail } = MODE_LOOK[mode];
   const isLive = mode === 'live';
-  const label = isLive ? 'LIVE' : 'PAPER';
-  const bg    = isLive ? 'color-mix(in srgb, var(--gain) 12%, var(--surface))'  : 'color-mix(in srgb, var(--warn) 12%, var(--surface))';
-  const color = isLive ? 'var(--gain)'                : 'var(--warn)';
-  const border = isLive ? 'rgb(var(--gain-rgb) / 0.35)' : 'rgb(var(--warn-rgb) / 0.35)';
+  const title = `Trading mode: ${label}${detail}`;
 
   if (collapsed) {
     return (
       <span
-        title={`Trading mode: ${label}`}
+        role="status"
+        aria-label={title}
+        title={title}
+        data-mode={mode}
         style={{
           width: 8, height: 8, borderRadius: '50%', display: 'block',
           background: color, margin: '0 auto',
-          boxShadow: `0 0 6px ${color}`,
+          boxShadow: isLive ? `0 0 6px ${color}` : 'none',
         }}
       />
     );
@@ -151,15 +164,19 @@ const TradingModeBadge: React.FC<{ collapsed: boolean }> = ({ collapsed }) => {
 
   return (
     <span
-      title={`Trading mode: ${label}${isLive ? ' — real orders will be placed' : ' — no real orders'}`}
+      role="status"
+      aria-label={title}
+      title={title}
+      data-mode={mode}
       style={{
         fontSize: 'var(--fs-micro)', fontWeight: 800, padding: '2px 7px', borderRadius: 4,
-        background: bg, color, border: `1px solid ${border}`,
+        background: `color-mix(in srgb, ${color} 12%, var(--surface))`, color,
+        border: `1px solid color-mix(in srgb, ${color} 35%, transparent)`,
         textTransform: 'uppercase', letterSpacing: '0.08em',
         display: 'inline-flex', alignItems: 'center', gap: 'var(--space-4)',
       }}
     >
-      <span style={{
+      <span aria-hidden style={{
         width: 5, height: 5, borderRadius: '50%', background: color,
         boxShadow: isLive ? `0 0 4px ${color}` : 'none',
         flexShrink: 0,
