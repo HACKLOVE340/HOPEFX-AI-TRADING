@@ -79,15 +79,43 @@ def test_shadow_is_a_separate_action_from_the_real_one():
 
     names = {a.name for a in all_actions()}
     assert "markets_execution.shadow_place_order" in names
-    assert "markets_execution.place_order" in names, "the real action must still exist and stay unimplemented"
+    assert "markets_execution.place_order" in names, "the real action must still exist beside the shadow one"
 
 
-def test_the_real_write_actions_are_still_unimplemented():
-    """Shadow mode must not have quietly filled them in."""
-    from ai.departments import action_by_name
+@pytest.mark.parametrize("name", ["markets_execution.place_order", "markets_execution.cancel_order"])
+def test_the_real_write_actions_have_handlers_behind_both_live_refusals(name):
+    """The handlers exist (97108ffcf; kept by owner decision), and stay behind two refusals.
 
-    for name in ("markets_execution.place_order", "markets_execution.cancel_order"):
-        assert action_by_name(name).handler is None, f"{name} gained a handler"
+    This test used to assert `handler is None`. The handlers were added later and
+    the owner kept them, so what has to hold now is the gating: LIVE_TRADING tier,
+    approval required, and an APPROVED call refused when the bus is not in live
+    mode. None of this is evidence of live readiness: nothing in production
+    issues the approval these need.
+    """
+    from ai.departments import action_by_name, build_tool_bus
+    from ai.tools.bus import ToolDenied
+    from core.ai_tool_permissions import ApprovalInvocationContext, ToolRisk
+
+    action = action_by_name(name)
+    assert action.handler is not None, f"{name} lost its handler"
+    assert action.risk is ToolRisk.LIVE_TRADING, name
+    assert action.requires_approval is True, name
+
+    bus = build_tool_bus(live_mode=False)
+    parameters: dict = {}
+    approval = bus._registry.issue_approval(name, parameters=parameters, requester="tester", scope="account:paper")
+    binding = ApprovalInvocationContext.from_parameters(
+        requester="tester", scope="account:paper", parameters=parameters
+    )
+    with pytest.raises(ToolDenied) as excinfo:
+        bus.invoke(
+            name,
+            operator="tester",
+            allowed_actions={name},
+            approved=approval,
+            approval_context=binding,
+        )
+    assert excinfo.value.reason_codes == ("live_tool_requires_live_mode",)
 
 
 def test_shadow_actions_are_read_only():
