@@ -90,7 +90,7 @@ _THRESHOLD_LISTENERS: list[Any] = []
 #: name, and `core.startup_factories` registers it on every cold start beside the
 #: other ML wiring. If that wiring ever stops running, the log says the drift
 #: state is unmeasured rather than pretending the model is fine.
-_DRIFT_HOOKS: "dict[str, Any]" = {}
+_DRIFT_HOOKS: dict[str, Any] = {}
 
 
 def register_drift_hooks(
@@ -909,6 +909,26 @@ class RiskManager:
             return mid_price - sl_dist, mid_price + tp_dist
         return mid_price + sl_dist, mid_price - tp_dist
 
+    def _default_stop_for(self, direction: Any, entry: float) -> tuple[float | None, str]:
+        """``(stop, "")`` from the configured default distance, or ``(None, reason)``.
+
+        Same source as the master control loop's protective stop:
+        ``calculate_stop_loss`` reading ``RiskConfig.default_stop_loss_pct``.
+        """
+        from core.side import UnknownSideError, normalise_side
+
+        try:
+            side = normalise_side(direction)
+        except UnknownSideError:
+            return None, f"direction {direction!r} is not a BUY or a SELL"
+        pct = self._config.default_stop_loss_pct
+        if isinstance(pct, bool) or not isinstance(pct, int | float) or not math.isfinite(pct) or not 0 < pct < 100:
+            return None, f"default_stop_loss_pct {pct!r} is not a usable percentage"
+        stop = self.calculate_stop_loss(entry, side)
+        if not math.isfinite(stop) or stop <= 0 or (side == "BUY") != (stop < entry):
+            return None, f"default stop {stop!r} is not on the protective side of {entry!r}"
+        return stop, ""
+
     @staticmethod
     def _numeric_or_none(v: Any) -> float | None:
         """Return *v* as a float only if it is genuinely a finite int/float.
@@ -1151,6 +1171,15 @@ class RiskManager:
         # See docs/HARDENING_BACKLOG.md S1-14.
         _entry = float(getattr(signal, "tick_mid", 0.0) or 0.0)
         _sl = self._numeric_or_none(getattr(signal, "stop_loss_price", None))
+        _caller_sl = _sl
+        if _sl is None and math.isfinite(_entry) and _entry > 0:
+            # ONE stop distance (owner decision): without a caller stop the stop is
+            # the one the master loop attaches, calculate_stop_loss ->
+            # RiskConfig.default_stop_loss_pct. An unusable setting or an unknown
+            # direction refuses; there is no second source to fall back to.
+            _sl, _stop_problem = self._default_stop_for(direction, _entry)
+            if _sl is None:
+                return self._zero_sizing(symbol, direction, lineage_id, f"stop:{_stop_problem}")
         if _sl is not None and _entry > 0:
             stop_distance = abs(_entry - _sl)
             if stop_distance > 0:
@@ -1200,10 +1229,20 @@ class RiskManager:
             return self._zero_sizing(symbol, direction, lineage_id, "quantity:non_finite")
 
         # ── Stop / TP ──────────────────────────────────────────────────────
-        spread = getattr(signal, "tick_spread", 1.0)
-        atr_proxy = max(spread * 10, mid_price * 0.005)
-        stop_loss_usd, take_profit_usd = self._compute_stop_take(direction, mid_price, atr_proxy)
-        risk_usd = quantity * atr_proxy
+        # The stop reported is the stop the size was computed against: the
+        # caller's, else the configured default (calculate_stop_loss). This used
+        # to be an ATR proxy, max(spread * 10, mid * 0.005) -- about 0.5% at
+        # 3,300 -- while the master loop attached 2%, so size and stop disagreed.
+        stop_loss_usd = _sl
+        stop_distance = abs(mid_price - stop_loss_usd)
+        caller_tp = self._numeric_or_none(getattr(signal, "take_profit_price", None))
+        if _caller_sl is not None and caller_tp is not None:
+            take_profit_usd = caller_tp
+        else:
+            # Target at the default payoff Kelly assumes, measured from this stop.
+            tp_dist = stop_distance * _DEFAULT_REWARD_RISK
+            take_profit_usd = mid_price + tp_dist if stop_loss_usd < mid_price else mid_price - tp_dist
+        risk_usd = quantity * stop_distance
 
         sized = PositionSizingResult(
             symbol=symbol,
@@ -2881,9 +2920,7 @@ class RiskManager:
             practice = os.getenv("OANDA_PRACTICE", "").strip().lower()
             if practice in ("false", "0", "no", "off"):
                 return True
-            if os.getenv("TRADING_MODE", "").strip().lower() == "live":
-                return True
-            return False
+            return os.getenv("TRADING_MODE", "").strip().lower() == "live"
         except Exception:
             return True
 
@@ -2963,12 +3000,9 @@ class RiskManager:
             )
             return f"model_drift_unmeasured:{symbol}"
 
-
         source = _DRIFT_HOOKS.get("detector")
         if source is None:
-            return _unmeasured(
-                "no drift source is registered (`core.startup_factories` registers it)"
-            )
+            return _unmeasured("no drift source is registered (`core.startup_factories` registers it)")
         try:
             detector = source()
         except Exception as exc:
@@ -2992,13 +3026,16 @@ class RiskManager:
                 name = str(row.get("model") or "")
                 if not name:
                     continue
-                if symbol and _canonical(symbol) not in _canonical(name):
-                    # `XAU_USD` vs `xgb_horizon5_v3`: the gold models are named
-                    # after the task, not the pair, so a pure substring test
-                    # would miss every one of them. Fall back to the registry to
-                    # decide whether the model actually serves this symbol.
-                    if not self._model_serves_symbol(name, symbol):
-                        continue
+                # `XAU_USD` vs `xgb_horizon5_v3`: the gold models are named
+                # after the task, not the pair, so a pure substring test
+                # would miss every one of them. Fall back to the registry to
+                # decide whether the model actually serves this symbol.
+                if (
+                    symbol
+                    and _canonical(symbol) not in _canonical(name)
+                    and not self._model_serves_symbol(name, symbol)
+                ):
+                    continue
                 models.append(name)
         except Exception as exc:
             return _unmeasured(f"the drift states could not be read ({exc})")
