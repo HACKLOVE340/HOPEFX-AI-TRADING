@@ -67,7 +67,14 @@ import pytest
 # Paths
 # ---------------------------------------------------------------------------
 REPO_ROOT = Path(__file__).resolve().parents[2]
-OOS_META_PATH = REPO_ROOT / "ml" / "saved_models" / "advanced_oos_meta.json"
+# The sidecar that describes the registered artifact. `advanced_oos_meta.json` was
+# removed by owner decision OD-07 (30d097c28, tombstone
+# ml/saved_models/README_RETIRED_ARTIFACTS.md); the sidecar that remains is bound
+# to the artifact the registry names by sha256 and by `registry_version`. Its
+# `evaluation_status` is "measured_but_contaminated": this file asserts that the
+# documents quote a figure consistent with the recorded one, not that the figure
+# is skill. The assertions below are unchanged.
+OOS_META_PATH = REPO_ROOT / "ml" / "saved_models" / "advanced_oos.dc7454d8b0ca_meta.json"
 README_PATH = REPO_ROOT / "README.md"
 SIGNALS_PY_PATH = REPO_ROOT / "api" / "signals.py"
 MODEL_PERF_DOC_PATH = REPO_ROOT / "docs" / "model_performance.md"

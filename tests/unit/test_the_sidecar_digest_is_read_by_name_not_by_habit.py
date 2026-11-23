@@ -186,7 +186,10 @@ def test_the_ledger_binds_the_artifact_under_either_name(tmp_path: Path, field: 
     path = tmp_path / "trade_evidence.json"
     path.write_text(json.dumps(_ledger(field, SHA_A)), encoding="utf-8")
 
-    ok, reason, _metrics = validate_trade_evidence(path, SHA_A)
+    # `require_realized=False`: since f5e860ebc the gate refuses an unlabelled ledger BEFORE it
+    # looks at symbols. Binding is checked first either way; this test is about the digest
+    # field, not about whether the ledger records executed trades.
+    ok, reason, _metrics = validate_trade_evidence(path, SHA_A, require_realized=False)
 
     # No symbols ⇒ the ledger is empty and cannot pass the gate — but it is refused
     # for *that* reason, not for an unrecognised digest field.

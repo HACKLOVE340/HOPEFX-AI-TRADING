@@ -30,11 +30,10 @@ REPO = Path(__file__).resolve().parents[2]
 
 # ── 1. the frozen dataset is preferred ────────────────────────────────────────
 
+
 def test_the_frozen_dataset_exists_and_training_can_see_it():
     frozen = REPO / "data" / "frozen" / "XAUUSD_40Y_frozen.csv"
-    assert frozen.exists(), (
-        "the frozen dataset is missing; training will silently fall back to the raw CSV"
-    )
+    assert frozen.exists(), "the frozen dataset is missing; training will silently fall back to the raw CSV"
     assert (REPO / "data" / "frozen" / "XAUUSD_40Y_frozen.manifest.json").exists()
 
 
@@ -50,12 +49,8 @@ def test_training_prefers_the_frozen_file_over_the_raw_csv():
     from ml import train_advanced
 
     src = inspect.getsource(train_advanced.fetch_gold_ohlcv)
-    assert "data\" / \"frozen\" / \"XAUUSD_40Y_frozen.csv\"" in src, (
-        "the loader no longer prefers the frozen dataset"
-    )
-    assert "frozen dataset absent" in src, (
-        "the raw-CSV fallback no longer warns; it would be silent"
-    )
+    assert 'data" / "frozen" / "XAUUSD_40Y_frozen.csv"' in src, "the loader no longer prefers the frozen dataset"
+    assert "frozen dataset absent" in src, "the raw-CSV fallback no longer warns; it would be silent"
 
 
 def test_an_explicit_cached_csv_still_wins():
@@ -70,6 +65,7 @@ def test_an_explicit_cached_csv_still_wins():
 
 
 # ── 2. a degenerate model is refused ──────────────────────────────────────────
+
 
 def _degenerate_payload():
     return [0.93] * 50 + [0.07] * 50  # two classes, but 93/7 split
@@ -154,6 +150,7 @@ def test_a_degenerate_model_does_not_get_reported_as_skilful():
 # the extractor that makes it work had a defect that produced a FALSE NEGATIVE
 # and reported a swallowed ledger failure as FIXED.
 
+
 def test_the_function_extractor_reads_a_multiline_signature_body():
     """The bug: parameter lines sit at the def's own indent.
 
@@ -186,16 +183,24 @@ def test_the_function_extractor_reads_a_multiline_signature_body():
     assert "next_function" not in fn, "the extractor ran past the end of the function"
 
 
-def test_the_ledger_probes_report_the_committed_defects():
-    """Pinned to the real files: if either is repaired, this fails and says so."""
+def test_the_ledger_probes_report_the_repairs():
+    """Pinned to the real files: both ledger defects this test recorded are repaired.
+
+    It used to assert OPEN for both and said "if either is repaired, this fails and says
+    so". Both were repaired: the chart of accounts (965fe6367) and a visible ledger failure
+    (92b7b12fa). The probes read source text, so the first repair is also checked on the
+    signature, which a text probe cannot fake.
+    """
+    import inspect
+
+    from finance.ledger import LedgerService
     from scripts.correction_register import _p_ledger_best_effort, _p_ledger_shape
 
     shape_status, shape_detail = _p_ledger_shape()
-    assert shape_status == "OPEN", shape_detail
-    assert "net" in shape_detail.lower()
+    assert shape_status == "FIXED", shape_detail
+    assert "ledger_account" in inspect.signature(LedgerService.get_account_balance).parameters
 
     effort_status, effort_detail = _p_ledger_best_effort()
-    assert effort_status == "OPEN", (
-        "the ledger post is no longer best-effort — if that was fixed deliberately, "
-        f"update this test. Probe said: {effort_detail}"
+    assert effort_status == "FIXED", (
+        f"the ledger post is best-effort again — a failed write is swallowed. Probe said: {effort_detail}"
     )

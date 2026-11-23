@@ -62,8 +62,10 @@ def test_every_row_reconciles(ledger):
     assert rows, "the ledger has no rows"
     for row in rows:
         assert math.isclose(
-            row["raw_return"] - row["cost_return"], row["net_return"],
-            rel_tol=1e-9, abs_tol=1e-12,
+            row["raw_return"] - row["cost_return"],
+            row["net_return"],
+            rel_tol=1e-9,
+            abs_tol=1e-12,
         ), row["id"]
 
 
@@ -87,7 +89,11 @@ def test_the_reported_sharpe_matches_the_gate_recomputation(ledger):
     """The summary must be the number the gate derives, not a parallel claim."""
     from ml.verify_model import validate_trade_evidence
 
-    _passed, reason, metrics = validate_trade_evidence(EVIDENCE, ledger["model_sha256"])
+    # This ledger is a labelled reconstruction, and since f5e860ebc the gate refuses to
+    # QUALIFY a model on one (see test_reconstructed_evidence_cannot_satisfy_the_realized_gate).
+    # What is checked here is INTEGRITY: the recomputed figures equal the summary, which is
+    # exactly what `require_realized=False` exists for.
+    _passed, reason, metrics = validate_trade_evidence(EVIDENCE, ledger["model_sha256"], require_realized=False)
     assert metrics["n_trades"] == ledger["summary"]["n_trades"]
     assert metrics["sharpe"] == pytest.approx(ledger["summary"]["sharpe"], abs=0.005)
     assert metrics["sharpe_se"] == pytest.approx(ledger["summary"]["sharpe_se"], abs=0.005)
@@ -120,9 +126,13 @@ def test_a_tampered_ledger_is_refused(tmp_path, ledger):
         row["net_return"] += 0.01
     path = tmp_path / "forged.json"
     path.write_text(json.dumps(inflated))
-    passed, reason, _ = validate_trade_evidence(path, ledger["model_sha256"])
+    # Integrity audit (require_realized=False): with the default the forged file is refused
+    # earlier, for being a reconstruction, and the word 'reconciles' in THAT message let this
+    # assertion pass without the reconciliation check ever running.
+    passed, reason, _ = validate_trade_evidence(path, ledger["model_sha256"], require_realized=False)
     assert passed is False
     assert "reconcile" in reason
+    assert "not a record of realised trades" not in reason, "refused for the wrong reason"
 
 
 def test_a_ledger_for_another_artifact_is_refused(ledger):
