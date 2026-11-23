@@ -372,3 +372,41 @@ def test_a_stale_price_refusal_is_reported_not_placed(wire, gate_passes, latches
     assert result.get("order_placed") is False, result
     assert result.get("outcome") == "refused", result
     assert latches == []
+
+
+# ── item 4: cancel honours the kill switch like DELETE /orders/{id} ─────────
+
+
+def test_cancel_is_refused_while_the_kill_switch_is_active(wire, monkeypatch):
+    import kill_switch
+
+    broker = _Broker(cancel=True)
+    wire(broker)
+    monkeypatch.setattr(kill_switch.kill_switch, "is_active", lambda: True)
+    result = ME.cancel_order(order_id="o-1")
+    assert result.get("order_cancelled") is False, result
+    assert "kill switch" in result["reason"].lower(), result
+    assert broker.cancel_calls == [], "the broker was asked to cancel while the kill switch was active"
+
+
+def test_cancel_is_refused_when_the_kill_switch_cannot_be_read(wire, monkeypatch):
+    import kill_switch
+
+    def _broken():
+        raise RuntimeError("state file unreadable")
+
+    broker = _Broker(cancel=True)
+    wire(broker)
+    monkeypatch.setattr(kill_switch.kill_switch, "is_active", _broken)
+    result = ME.cancel_order(order_id="o-1")
+    assert result.get("order_cancelled") is False, result
+    assert broker.cancel_calls == []
+
+
+def test_cancel_is_refused_when_there_is_no_kill_switch(wire, monkeypatch):
+    broker = _Broker(cancel=True)
+    wire(broker)
+    monkeypatch.setattr(ME, "_kill_switch", lambda: None, raising=False)
+    result = ME.cancel_order(order_id="o-1")
+    assert result.get("order_cancelled") is False, result
+    assert broker.cancel_calls == []
