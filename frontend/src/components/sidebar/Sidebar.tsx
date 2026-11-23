@@ -512,15 +512,18 @@ const Sidebar: React.FC<SidebarProps> = ({ collapsed, onToggle, onNavigate }) =>
   // Resolve pinned paths back to nav items the user is actually allowed to see.
   const favoriteItems = useMemo(() => {
     if (!favorites.length) return [];
+    // Hubs carry a pin button too, so pins resolve against them as well as
+    // the items (Volume 01, V1-08: a pinned hub was stored and never shown).
+    const pinnable = [...NAV_ITEMS, ...sidebarItems.filter((h) => !NAV_ITEMS.some((i) => i.path === h.path))];
     return favorites
-      .map((p) => NAV_ITEMS.find((i) => i.path === p))
+      .map((p) => pinnable.find((i) => i.path === p))
       .filter((i): i is NavItem => {
         if (!i) return false;
         if (i.superAdminOnly) return superAdmin;
         if (i.adminOnly)      return admin;
         return true;
       });
-  }, [favorites, admin, superAdmin]);
+  }, [favorites, admin, superAdmin, sidebarItems]);
 
   // Recently-visited items: exclude the current page and anything already
   // pinned (to avoid duplication with Favorites), cap at 4.
