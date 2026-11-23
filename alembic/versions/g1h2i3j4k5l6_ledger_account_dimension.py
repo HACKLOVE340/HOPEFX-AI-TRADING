@@ -68,7 +68,7 @@ from alembic import op
 # UPGRADE path, which is what matters for correctness, has no bare excepts.
 
 revision = "lz7a1b2c3d4e"
-down_revision = "a1c4e7f209b3"
+down_revision = "a1c4e7f209b3"  # pragma: allowlist secret - an alembic revision id
 branch_labels = None
 depends_on = None
 
@@ -131,10 +131,20 @@ def upgrade() -> None:
             op.add_column(txn_table, sa.Column("reversed_by", sa.String(36), nullable=True))
             op.create_index("ix_ledger_transactions_reversed_by", txn_table, ["reversed_by"])
 
+    # A database built by `Base.metadata.create_all()` already carries the index
+    # (and possibly the CHECK) from the model; creating either again fails with
+    # "already exists". Create only what is missing, so this revision upgrades a
+    # create_all database as its siblings do.
     values = ", ".join(f"'{a}'" for a in _ACCOUNTS)
-    with op.batch_alter_table(_TABLE) as batch:
-        batch.create_check_constraint(_CONSTRAINT, f"{_COLUMN} IN ({values})")
-        batch.create_index(f"ix_{_TABLE}_{_COLUMN}", [_COLUMN])
+    index_name = f"ix_{_TABLE}_{_COLUMN}"
+    have_index = index_name in {ix["name"] for ix in insp.get_indexes(_TABLE)}
+    have_check = _CONSTRAINT in {ck.get("name") for ck in insp.get_check_constraints(_TABLE)}
+    if not (have_index and have_check):
+        with op.batch_alter_table(_TABLE) as batch:
+            if not have_check:
+                batch.create_check_constraint(_CONSTRAINT, f"{_COLUMN} IN ({values})")
+            if not have_index:
+                batch.create_index(index_name, [_COLUMN])
 
     # From here on, new rows must name their account explicitly. The default is
     # dropped so a caller cannot inherit 'suspense' by forgetting.
