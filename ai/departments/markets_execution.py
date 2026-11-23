@@ -477,8 +477,46 @@ def place_order(*, symbol: str, side: str, quantity: float, order_type: str = "M
     return _read_place_answer(result)
 
 
+def _kill_switch() -> Any | None:
+    """The process kill switch singleton, or None when it cannot be loaded."""
+    try:
+        from kill_switch import kill_switch as switch
+
+        return switch
+    except Exception as exc:
+        logger.error("markets_execution: kill switch unavailable (%s)", exc)
+        return None
+
+
+def _kill_switch_refusal() -> str | None:
+    """The reason to refuse, or None. Mirrors `api/trading.py::_check_kill_switch`.
+
+    That function refuses when the switch is active AND when it cannot be read
+    (missing singleton or `is_active()` raising), and `cancel_order_for_user`
+    calls it first, before it even looks for a broker. So a cancel is refused
+    while the switch is active, although a cancel usually reduces risk: that is
+    the route's deliberate choice and this handler matches it rather than being
+    easier to use than the route.
+    """
+    switch = _kill_switch()
+    try:
+        if switch is None:
+            raise RuntimeError("kill switch unavailable")
+        active = switch.is_active()
+    except Exception as exc:
+        logger.error("markets_execution: kill switch check unavailable, refusing: %s", exc)
+        return f"kill switch check unavailable: {exc}"
+    if active:
+        return f"kill switch active: {getattr(switch, 'reason', None) or 'no reason recorded'}"
+    return None
+
+
 def cancel_order(*, order_id: str, **_: Any) -> dict[str, Any]:
     """Cancel a working order, reporting only what the broker confirmed.
+
+    Refused first, before any broker lookup, when the kill switch is active or
+    cannot be read: the same check, in the same place, as
+    `api/trading.py::cancel_order_for_user`.
 
     The answer is read with `brokers.cancel_outcome.interpret_cancel_result`, the
     rule `api/trading.py::cancel_order_for_user` uses: `order_cancelled: True`
@@ -487,6 +525,10 @@ def cancel_order(*, order_id: str, **_: Any) -> dict[str, Any]:
     unknown status, a timeout or a failure after the request was sent).
     """
     from execution.broker_answers import cancel_ack_outcome
+
+    refusal = _kill_switch_refusal()
+    if refusal is not None:
+        return {"available": True, "outcome": "refused", "order_cancelled": False, "reason": refusal}
 
     broker = _resolve_broker()
     if broker is None:
