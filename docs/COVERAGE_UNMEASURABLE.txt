@@ -422,7 +422,6 @@ payments/compliance.py
 payments/payment_gateway.py
 payments/security.py
 payments/transaction_manager.py
-payments/wallet.py
 portfolio/__init__.py
 portfolio/pms.py
 portfolio/rebalancer.py

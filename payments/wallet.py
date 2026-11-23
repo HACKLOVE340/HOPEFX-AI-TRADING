@@ -180,7 +180,7 @@ class WalletManager:
         """Wire in DB session factory after construction."""
         self._session_factory = session_factory
 
-    def _persist_transaction(self, user_id: str, txn: dict) -> bool:
+    def _persist_transaction(self, user_id: str, txn: dict, *, balance_before: Decimal | None = None) -> bool:
         """
         Write a transaction record to the DB.
 
@@ -189,13 +189,54 @@ class WalletManager:
         is not a failure. Returns False only when a configured backend rejected
         the write; the caller must then undo the balance change rather than
         report a credit the ledger has no record of.
+
+        COMPARE-AND-SET (FIN-09). The movement was computed from THIS process's
+        cached balance, and `self._lock` serialises only this process: two API
+        workers could each approve a debit against the same 100.00. So, in the
+        same database transaction as the insert, the newest `balance_after` for
+        (user, wallet type) must equal *balance_before* — the balance this
+        movement started from — or the write is refused (False) and the caller
+        rolls its cache back. On PostgreSQL the read-check-insert is serialised
+        per (user, wallet type) with a transaction-scoped advisory lock; on SQLite
+        the database serialises writers itself.
         """
         if not self._session_factory:
             return True
         try:
+            from sqlalchemy import text
+
             from database.models import WalletTransaction
 
             with self._session_factory() as session:
+                if balance_before is not None:
+                    wallet_type = txn.get("wallet_type")
+                    if session.get_bind().dialect.name == "postgresql":
+                        session.execute(
+                            text("SELECT pg_advisory_xact_lock(hashtext(:k))"),
+                            {"k": f"wallet:{user_id}:{wallet_type}"},
+                        )
+                    latest = (
+                        session.query(WalletTransaction.balance_after)
+                        .filter_by(user_id=user_id, notes=wallet_type)
+                        .order_by(WalletTransaction.id.desc())
+                        .first()
+                    )
+                    durable = Decimal(str(latest[0])) if latest is not None else Decimal("0")
+                    if durable != Decimal(str(balance_before)):
+                        session.rollback()
+                        logger.error(
+                            "Wallet movement REFUSED: the ledger balance moved underneath this process "
+                            "(user=%s wallet=%s ledger=%s this process=%s). Another worker wrote first; "
+                            "the cached balance is stale.",
+                            user_id,
+                            wallet_type,
+                            durable,
+                            balance_before,
+                        )
+                        # Drop this process's stale copy: the next movement restores
+                        # the wallet from the ledger instead of being refused for ever.
+                        self._wallets.pop(f"WAL-{user_id}", None)
+                        return False
                 session.add(
                     WalletTransaction(
                         transaction_id=txn["transaction_id"],
@@ -523,10 +564,10 @@ class WalletManager:
             history = self._transaction_history.setdefault(user_id, [])
             history.append(transaction)
 
-            if not self._persist_transaction(user_id, transaction):
+            if not self._persist_transaction(user_id, transaction, balance_before=before):
                 history.pop()
                 _rollback()
-                return False, "Ledger write failed; movement refused", None
+                return False, "Ledger write failed or the ledger balance changed; movement refused", None
 
         verb = "Credited" if sign > 0 else "Debited"
         logger.info("%s %s %s %s wallet for user %s", verb, amount, "to" if sign > 0 else "from", wallet_type, user_id)
