@@ -105,8 +105,7 @@ def test_real_ohlc_labels_are_unchanged() -> None:
     assert len(common) > 100
     agreement = float((y_class.loc[common] == expected.loc[common]).mean())
     assert agreement > 0.99, (
-        "labels for a real-OHLC series no longer match entry-at-next-open "
-        f"(agreement {agreement:.3f})"
+        f"labels for a real-OHLC series no longer match entry-at-next-open (agreement {agreement:.3f})"
     )
 
 
@@ -121,9 +120,7 @@ def test_close_only_entry_straddles_the_bar() -> None:
     expected = expected.dropna()
     common = y_reg.index.intersection(expected.index)
     assert len(common) > 100
-    np.testing.assert_allclose(
-        y_reg.loc[common].to_numpy(), expected.loc[common].to_numpy(), rtol=1e-9
-    )
+    np.testing.assert_allclose(y_reg.loc[common].to_numpy(), expected.loc[common].to_numpy(), rtol=1e-9)
 
 
 class TestLstmFeatureWidthMatchesServing:
@@ -152,7 +149,18 @@ class TestLstmFeatureWidthMatchesServing:
             drop_unlabelled=False,
             min_move_atr=0.0,
         )
+        # Since cfc235bdc the serving path applies the checkpoint's own scaler
+        # (`DeepPredictor.transform`) and abstains without one, so the probe needs
+        # a predictor carrying a scaler fitted on the training matrix -- the same
+        # thing `train_lstm_signal.py` persists. Width is what is measured here.
+        from types import SimpleNamespace
+
+        from sklearn.preprocessing import StandardScaler
+
         probe = LSTMSignalLayer()
+        probe._predictor = SimpleNamespace(
+            transform=StandardScaler().fit(np.where(np.isfinite(X.values), X.values, 0.0)).transform
+        )
         seq = probe._build_sequence(frame)
 
         assert seq is not None, "serving layer could not build a sequence"
@@ -168,7 +176,7 @@ class TestLstmFeatureWidthMatchesServing:
         A model that loads and then fails every prediction is indistinguishable
         from no model at all, except that `is_available()` claims otherwise.
         """
-        torch = pytest.importorskip("torch")
+        pytest.importorskip("torch")
         from ml.advanced_features import build_advanced_features
         from ml.lstm_signal_layer import LSTMSignalLayer
         from research.pipeline.models_deep import DeepPredictor
@@ -193,6 +201,12 @@ class TestLstmFeatureWidthMatchesServing:
             max_epochs=1,
             batch_size=32,
         )
+        # A format-2 checkpoint carries the scaler it was trained under
+        # (cfc235bdc); without one the layer correctly refuses to load it. Fit it
+        # on the training matrix exactly as `train_lstm_signal.py` does.
+        from sklearn.preprocessing import StandardScaler
+
+        predictor.scaler = StandardScaler().fit(np.where(np.isfinite(X.values), X.values, 0.0))
         model_path = tmp_path / "probe.pt"
         predictor.save(model_path)
 
