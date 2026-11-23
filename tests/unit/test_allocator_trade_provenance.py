@@ -28,6 +28,9 @@ def _evidence(tmp_path):
             {
                 "model_sha256": digest,
                 "evidence_kind": "realized_trades",
+                # F268 (8df9957b1): a realised ledger must also say whose fills
+                # these were; `paper_broker` is the honest plane for a fixture.
+                "evidence_plane": "paper_broker",
                 "annualization_factor": 10,
                 "symbols": [{"symbol": "XAUUSD", "trades": trades}],
             }
