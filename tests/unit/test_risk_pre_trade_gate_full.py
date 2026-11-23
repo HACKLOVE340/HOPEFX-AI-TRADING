@@ -341,13 +341,15 @@ class TestDailyLossCheck:
         result = gate.check(_make_order())
         assert result is not None
 
-    def test_zero_starting_equity_skips_check(self):
-        from risk.pre_trade_gate import PreTradeGate
+    def test_zero_starting_equity_refuses(self):
+        # A 5,000 loss against an unmeasured day-open equity used to pass.
+        from risk.pre_trade_gate import PreTradeGate, TradeBlockedError
 
         rm = _make_rm(daily_pnl=-5000.0, daily_starting_equity=0.0)
         gate = PreTradeGate(rm)
-        result = gate.check(_make_order())
-        assert result is not None
+        with pytest.raises(TradeBlockedError) as exc_info:
+            gate.check(_make_order())
+        assert exc_info.value.reason_code == "DAILY_LOSS_UNMEASURED"
 
 
 # ---------------------------------------------------------------------------
@@ -486,13 +488,15 @@ class TestPositionSizeCheck:
             gate.check(_make_order(quantity=100.0, price=None))
         assert caught.value.reason_code in ("POSITION_SIZE", "RISK_PER_TRADE_CAP")
 
-    def test_zero_balance_skips_check(self):
-        from risk.pre_trade_gate import PreTradeGate
+    def test_zero_balance_refuses(self):
+        # A zero balance used to switch the size check off.
+        from risk.pre_trade_gate import PreTradeGate, TradeBlockedError
 
         rm = _make_rm(current_balance=0.0, initial_balance=0.0)
         gate = PreTradeGate(rm)
-        result = gate.check(_make_order())
-        assert result is not None
+        with pytest.raises(TradeBlockedError) as exc_info:
+            gate.check(_make_order())
+        assert exc_info.value.reason_code == "BALANCE_UNMEASURED"
 
 
 # ---------------------------------------------------------------------------
@@ -638,12 +642,22 @@ class TestRiskManagerError:
     def test_unexpected_exception_raises_risk_manager_error(self):
         from risk.pre_trade_gate import PreTradeGate, RiskManagerError
 
+        from risk.pre_trade_gate import TradeBlockedError
+
         rm = _make_rm()
-        # Make kill switch raise an unexpected exception
-        rm._kill_switch.is_active.side_effect = RuntimeError("unexpected!")
+        # A check that raises is a RiskManagerError (and a block).
+        rm.validate_trade.side_effect = RuntimeError("unexpected!")
         gate = PreTradeGate(rm)
         with pytest.raises(RiskManagerError):
             gate.check(_make_order())
+
+        # A kill switch that raises used to be the vehicle for this test; it is
+        # now its own named refusal, which is still a block.
+        rm = _make_rm()
+        rm._kill_switch.is_active.side_effect = RuntimeError("unexpected!")
+        with pytest.raises(TradeBlockedError) as exc_info:
+            PreTradeGate(rm).check(_make_order())
+        assert exc_info.value.reason_code == "KILL_SWITCH_UNREADABLE"
 
     def test_risk_manager_error_blocks_trade(self):
         """RiskManagerError must propagate — no silent pass."""

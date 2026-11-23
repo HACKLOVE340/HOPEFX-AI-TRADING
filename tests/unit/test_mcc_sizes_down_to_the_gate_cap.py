@@ -301,12 +301,12 @@ class TestMaxQuantityEdges:
         assert limit.binding_check == "position_size"
         assert limit.quantity == pytest.approx(100_000.0 * 0.05 / PRICE)
 
-    def test_no_balance_means_no_size_check_applies(self):
+    def test_no_balance_means_no_size_to_offer(self):
+        # This returned ``math.inf`` (unlimited) until an unmeasured balance
+        # stopped meaning "no size check applies"; check() now refuses it.
         from risk.pre_trade_gate import PreTradeGate
 
-        limit = PreTradeGate(_StubRM(balance=0.0)).max_quantity(self._order(price=PRICE))
-        assert limit.quantity == math.inf
-        assert limit.binding_check is None
+        assert PreTradeGate(_StubRM(balance=0.0)).max_quantity(self._order(price=PRICE)) is None
 
     def test_no_config_leaves_only_the_risk_cap(self):
         from risk.pre_trade_gate import PreTradeGate

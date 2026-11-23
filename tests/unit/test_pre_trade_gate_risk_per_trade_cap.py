@@ -76,10 +76,13 @@ def test_a_small_stop_distance_keeps_a_large_position_under_the_cap():
     gate._check_risk_per_trade(_order(quantity=10.0, price=2000.0, stop_loss=1995.0))
 
 
-def test_no_usable_equity_passes_the_check_as_documented():
-    # The check says "cannot check — pass" when no balance is readable.
+def test_no_usable_equity_refuses_the_check():
+    # This passed ("cannot check — pass") until an unreadable balance stopped
+    # meaning that the 1% cap does not apply.
     rm = MagicMock()
     rm.current_equity = None
     rm.current_balance = None
     rm.initial_balance = None
-    PreTradeGate(rm)._check_risk_per_trade(_order(quantity=100.0, price=2000.0, stop_loss=None))
+    with pytest.raises(TradeBlockedError) as exc_info:
+        PreTradeGate(rm)._check_risk_per_trade(_order(quantity=100.0, price=2000.0, stop_loss=None))
+    assert exc_info.value.reason_code == "BALANCE_UNMEASURED"
