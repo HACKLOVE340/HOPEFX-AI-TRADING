@@ -120,8 +120,10 @@ def _compute_daily_regime(daily: pd.DataFrame) -> pd.DataFrame:
 
     # Volatility regime
     _c_safe = c.replace(0, np.nan).dropna()
-    log_ret = np.nan_to_num(np.log(_c_safe / _c_safe.shift(1)), nan=0.0)
-    rv20 = log_ret.rolling(20).std() * np.sqrt(252)  # type: ignore[attr-defined]
+    # pandas `.fillna`, not `np.nan_to_num`: the latter returns an ndarray with no
+    # `.rolling` (97108ffcf made that swap and every call raised).
+    log_ret = np.log(_c_safe / _c_safe.shift(1)).fillna(0.0)
+    rv20 = log_ret.rolling(20).std() * np.sqrt(252)
     d["d_realvol_20"] = rv20
     d["d_high_vol"] = (rv20 > rv20.rolling(252, min_periods=60).quantile(0.75)).astype(int)
 
@@ -173,8 +175,8 @@ def _compute_hourly_regime(hourly: pd.DataFrame) -> pd.DataFrame:
     d["h_trend_20"] = np.where(c > sma20h, 1, -1)
 
     _c_h_safe = c.replace(0, np.nan).dropna()
-    log_ret = np.nan_to_num(np.log(_c_h_safe / _c_h_safe.shift(1)), nan=0.0)
-    d["h_realvol_20"] = log_ret.rolling(20).std() * np.sqrt(252 * 6.5)  # type: ignore[attr-defined]  # ~6.5 trading hours/day
+    log_ret = np.log(_c_h_safe / _c_h_safe.shift(1)).fillna(0.0)
+    d["h_realvol_20"] = log_ret.rolling(20).std() * np.sqrt(252 * 6.5)  # ~6.5 trading hours/day
 
     delta = c.diff()
     gain = delta.clip(lower=0).ewm(com=13, adjust=False).mean()
