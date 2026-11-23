@@ -80,8 +80,11 @@ def broken_ledger(monkeypatch):
     if hasattr(fp, "post_fill"):
         monkeypatch.setattr(fp, "post_fill", boom)
     yield
+    # `real` was never defined here (F821), so this teardown raised NameError
+    # whenever `finance.fill_posting` re-exports `post_fill`. The saved original
+    # is `_REAL_POST_FILL`; monkeypatch also undoes both setattrs afterwards.
     if hasattr(fp, "post_fill"):
-        fp.post_fill = real
+        fp.post_fill = _REAL_POST_FILL
 
 
 def _post(session_factory, order_ref="ord-1", **overrides):
@@ -156,13 +159,10 @@ def test_the_scan_reports_a_failed_posting_as_unresolved(session_factory, trace,
 
     _post(session_factory, order_ref="ord-FAILED")
 
-    report = ReconciliationService(session_factory=session_factory).find_unresolved_fills(
-        account_id="acct-1"
-    )
+    report = ReconciliationService(session_factory=session_factory).find_unresolved_fills(account_id="acct-1")
     refs = {entry.get("order_ref") for entry in report["unresolved"]}
     assert "ord-FAILED" in refs, (
-        "a fill the venue executed and the books never recorded is not in the unresolved list. "
-        f"Found: {sorted(refs)}"
+        f"a fill the venue executed and the books never recorded is not in the unresolved list. Found: {sorted(refs)}"
     )
     entry = next(e for e in report["unresolved"] if e["order_ref"] == "ord-FAILED")
     assert entry["signal"] == "unconfirmed_fill_posting"
@@ -172,9 +172,7 @@ def test_the_scan_reports_a_failed_posting_as_unresolved(session_factory, trace,
 def test_the_scan_signal_is_reported_as_measured(session_factory, trace):
     from finance.reconciliation import ReconciliationService
 
-    report = ReconciliationService(session_factory=session_factory).find_unresolved_fills(
-        account_id="acct-1"
-    )
+    report = ReconciliationService(session_factory=session_factory).find_unresolved_fills(account_id="acct-1")
     assert report["signals"]["unconfirmed_fill_posting"] == "measured", (
         "the unconfirmed-fill signal did not run, so 'no unresolved fills' does not mean clean"
     )
@@ -184,9 +182,7 @@ def test_a_different_account_does_not_see_the_trace(session_factory, trace, brok
     from finance.reconciliation import ReconciliationService
 
     _post(session_factory, order_ref="ord-A", account_id="acct-1")
-    report = ReconciliationService(session_factory=session_factory).find_unresolved_fills(
-        account_id="acct-2"
-    )
+    report = ReconciliationService(session_factory=session_factory).find_unresolved_fills(account_id="acct-2")
     assert not any(e.get("order_ref") == "ord-A" for e in report["unresolved"])
 
 
@@ -250,9 +246,7 @@ def test_resolving_one_fill_leaves_the_others_unresolved(session_factory, trace,
 
     for ref in ("ord-A", "ord-B"):
         _post(session_factory, order_ref=ref)
-    resolve_unconfirmed_fill(
-        order_ref="ord-A", account_id="acct-1", resolved_by="op@x.test", source="stmt"
-    )
+    resolve_unconfirmed_fill(order_ref="ord-A", account_id="acct-1", resolved_by="op@x.test", source="stmt")
     remaining = [r["order_ref"] for r in read_unconfirmed_fills("acct-1")]
     assert remaining == ["ord-B"], remaining
 
@@ -263,9 +257,7 @@ def test_resolution_is_scoped_to_its_account(session_factory, trace, broken_ledg
 
     for account in ("acct-1", "acct-2"):
         _post(session_factory, order_ref="ord-SAME", account_id=account)
-    resolve_unconfirmed_fill(
-        order_ref="ord-SAME", account_id="acct-1", resolved_by="op@x.test", source="stmt"
-    )
+    resolve_unconfirmed_fill(order_ref="ord-SAME", account_id="acct-1", resolved_by="op@x.test", source="stmt")
     assert read_unconfirmed_fills("acct-1") == []
     assert len(read_unconfirmed_fills("acct-2")) == 1
 
@@ -275,13 +267,9 @@ def test_an_unattributed_resolution_is_refused(trace):
     from finance.fill_posting import resolve_unconfirmed_fill
 
     with pytest.raises(ValueError, match="resolved_by"):
-        resolve_unconfirmed_fill(
-            order_ref="ord-X", account_id="acct-1", resolved_by="", source="stmt"
-        )
+        resolve_unconfirmed_fill(order_ref="ord-X", account_id="acct-1", resolved_by="", source="stmt")
     with pytest.raises(ValueError, match="source"):
-        resolve_unconfirmed_fill(
-            order_ref="ord-X", account_id="acct-1", resolved_by="op@x.test", source=""
-        )
+        resolve_unconfirmed_fill(order_ref="ord-X", account_id="acct-1", resolved_by="op@x.test", source="")
 
 
 def test_the_trace_keeps_the_failure_after_it_is_resolved(trace):
@@ -298,9 +286,7 @@ def test_the_trace_keeps_the_failure_after_it_is_resolved(trace):
         price=2000.0,
         reason="RuntimeError: ledger down",
     )
-    resolve_unconfirmed_fill(
-        order_ref="ord-HIST", account_id="acct-1", resolved_by="op@x.test", source="stmt"
-    )
+    resolve_unconfirmed_fill(order_ref="ord-HIST", account_id="acct-1", resolved_by="op@x.test", source="stmt")
     text = unconfirmed_fill_path().read_text(encoding="utf-8")
     assert "unconfirmed_fill_posting" in text
     assert "unconfirmed_fill_resolved" in text
@@ -330,9 +316,7 @@ def test_recovering_a_fill_clears_its_trace(session_factory, trace, broken_ledge
 
     import finance.fill_posting as fp
 
-    monkeypatch.setattr(
-        fp, "record_fill_in_one_transaction", lambda **kw: ("posted", None)
-    )
+    monkeypatch.setattr(fp, "record_fill_in_one_transaction", lambda **kw: ("posted", None))
     svc = ReconciliationService(session_factory=session_factory, intent_reader=lambda: [])
     result = svc.recover_fill(
         order_ref="ord-LOOP",
@@ -361,9 +345,7 @@ def test_a_failed_recovery_leaves_the_trace_open(session_factory, trace, broken_
 
     import finance.fill_posting as fp
 
-    monkeypatch.setattr(
-        fp, "record_fill_in_one_transaction", lambda **kw: ("unconfirmed", "ledger still down")
-    )
+    monkeypatch.setattr(fp, "record_fill_in_one_transaction", lambda **kw: ("unconfirmed", "ledger still down"))
     svc = ReconciliationService(session_factory=session_factory, intent_reader=lambda: [])
     result = svc.recover_fill(
         order_ref="ord-STILLOPEN",
