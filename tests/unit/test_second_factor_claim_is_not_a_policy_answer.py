@@ -10,8 +10,9 @@ from a never-configured one.
 The claim is now strictly "a factor was proved at this login". "This account has no factor to
 prove" became a second claim, `second_factor_required`, and the two places that legitimately
 needed the softer question ask it by name: `api/auth.py::factor_policy_satisfied` for the
-trader-level authority ladder, and an explicit, non-default, development-only hatch for
-superadmin.
+trader-level authority ladder. Superadmin has no softer question at all: the development-only
+hatch 4d4a8c651 added was removed by owner decision on 2026-11-23, so no environment lets a
+token without a proved factor through `require_superadmin_2fa`.
 """
 
 from __future__ import annotations
@@ -53,24 +54,62 @@ def test_a_token_without_the_new_claim_is_read_as_factor_required():
 
 
 @pytest.mark.parametrize(
-    ("app_env", "flag", "required", "expected"),
+    ("app_env", "flag", "required"),
     [
-        ("production", "true", False, False),  # the flag alone is not enough
-        ("development", "false", False, False),  # the env alone is not enough
-        ("development", "true", False, True),  # both, and only for a factor-less account
-        ("development", "true", True, False),  # enrolled-and-skipped is refused regardless
+        ("production", "true", False),
+        ("development", "false", False),
+        # The case 4d4a8c651 let through, and the one this test exists for: development,
+        # the old flag set, and an account with no factor enrolled. Refused since the
+        # owner's decision of 2026-11-23 removed the hatch.
+        ("development", "true", False),
+        ("development", "true", True),
     ],
-    ids=["prod-refuses", "flag-off-refuses", "dev-both-allows", "enrolled-refuses"],
+    ids=["prod-refuses", "flag-off-refuses", "dev-and-old-flag-refuses", "enrolled-refuses"],
 )
-def test_the_superadmin_hatch_needs_both_conditions_and_a_factor_less_account(
-    monkeypatch, app_env, flag, required, expected
-):
-    from api.superadmin._shared import _superadmin_without_2fa_allowed
+def test_no_environment_lets_a_superadmin_without_a_proved_factor_through(monkeypatch, app_env, flag, required):
+    """Asked of `require_superadmin_2fa` itself, not of a helper, so a new bypass anywhere in it fails."""
+    from fastapi import HTTPException
+
+    from api.superadmin._shared import require_superadmin_2fa
 
     monkeypatch.setenv("APP_ENV", app_env)
     monkeypatch.setenv("AUTH_ALLOW_SUPERADMIN_WITHOUT_2FA", flag)
 
-    assert _superadmin_without_2fa_allowed(_payload(second_factor_required=required)) is expected
+    with pytest.raises(HTTPException) as refused:
+        require_superadmin_2fa(_payload(second_factor_required=required))
+    assert refused.value.status_code == 403
+
+
+def test_a_proved_factor_still_passes_the_superadmin_gate(monkeypatch):
+    """The other direction, so the refusals above cannot be explained by a gate that refuses everyone."""
+    from api.superadmin._shared import require_superadmin_2fa
+
+    monkeypatch.setenv("APP_ENV", "development")
+    user = _payload(two_factor_verified=True, second_factor_required=True)
+    assert require_superadmin_2fa(user) is user
+
+
+def test_no_source_reads_the_removed_superadmin_hatch_variable():
+    """A reader that comes back, anywhere outside tests, is the hatch coming back."""
+    import pathlib
+    import re
+
+    root = pathlib.Path(__file__).resolve().parents[2]
+    reader = re.compile(
+        r"""(getenv|environ(\.get)?|_env_\w*|env_flag\w*)\s*[\(\[]\s*["']AUTH_ALLOW_SUPERADMIN_WITHOUT_2FA"""
+    )
+    readers = []
+    for path in root.rglob("*.py"):
+        rel = path.relative_to(root).as_posix()
+        if rel.startswith(("tests/", ".git/", ".claude/", "node_modules/", "frontend/", ".local_ci/")):
+            continue
+        try:
+            text = path.read_text(encoding="utf-8", errors="ignore")
+        except OSError:
+            continue
+        if reader.search(text):
+            readers.append(rel)
+    assert readers == [], f"AUTH_ALLOW_SUPERADMIN_WITHOUT_2FA is read again by: {readers}"
 
 
 def test_a_no_factor_login_issues_a_token_saying_so_without_claiming_more():
