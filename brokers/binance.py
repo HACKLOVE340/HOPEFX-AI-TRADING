@@ -173,7 +173,7 @@ class BinanceConnector(BrokerConnector):
 
             return False
 
-    def place_order(  # type: ignore[override]  # pylint: disable=arguments-differ  
+    def place_order(  # type: ignore[override]  # pylint: disable=arguments-differ
         self,
         symbol: str,
         side: OrderSide,
@@ -698,9 +698,26 @@ class BinanceConnector(BrokerConnector):
         return mapping.get(binance_status, OrderStatus.PENDING)
 
     def _format_quantity(self, symbol: str, quantity: float) -> str:
-        """Format quantity according to symbol's LOT_SIZE filter"""
-        # Simplified - in production, should fetch exchange info for precise formatting
-        return f"{quantity:.8f}".rstrip("0").rstrip(".")
+        """Format quantity to eight decimal places, rounded TOWARD ZERO.
+
+        Not the symbol's LOT_SIZE ``stepSize`` — that needs exchange info this
+        adapter does not fetch, so a size off the step is still rejected by the
+        venue. What this guarantees is that formatting never sends MORE than
+        asked: ``f"{q:.8f}"`` rounded half-even, so 0.999999999 went out as 1.
+        A quantity that is zero at this precision, or not finite, is refused.
+        """
+        from decimal import ROUND_DOWN, Decimal, InvalidOperation
+
+        try:
+            requested = Decimal(str(quantity))
+        except InvalidOperation as exc:
+            raise ValueError(f"Quantity {quantity!r} is not a number") from exc
+        if not requested.is_finite() or requested <= 0:
+            raise ValueError(f"Quantity {quantity!r} must be a finite positive number")
+        truncated = requested.quantize(Decimal("0.00000001"), rounding=ROUND_DOWN)
+        if truncated <= 0:
+            raise ValueError(f"Quantity {quantity!r} is zero at eight decimal places; refusing to send it")
+        return f"{truncated:f}".rstrip("0").rstrip(".")
 
 
 # Alias for consistent naming across the codebase

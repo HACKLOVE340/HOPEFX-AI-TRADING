@@ -154,8 +154,8 @@ async def test_an_enum_whose_str_is_OrderSide_SELL_is_a_sell():
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize(("qty", "units"), [(3.0, "3"), (2.6, "3"), (0.9, "1")])
-async def test_fractional_quantities_round_to_units(qty, units):
+@pytest.mark.parametrize(("qty", "units"), [(3.0, "3"), (2.6, "2"), (1.9, "1")])
+async def test_fractional_quantities_round_down_to_units(qty, units):
     c = _connector()
     session, _ = _capture_session(_fill(int(units)))
     c.session = session
