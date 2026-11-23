@@ -31,6 +31,7 @@ Usage:
 from __future__ import annotations
 
 import logging
+import math
 import os
 import traceback
 from dataclasses import dataclass, field
@@ -186,6 +187,24 @@ class GateResult:
     timestamp: datetime = field(default_factory=lambda: datetime.now(UTC))
     cvar: float | None = None
     drawdown_pct: float | None = None
+
+
+@dataclass(frozen=True)
+class QuantityLimit:
+    """The largest quantity the gate's size-bounding checks allow for an order.
+
+    Read-only: computing it changes nothing and authorizes nothing. A caller that
+    sizes down to ``quantity`` must still pass the reduced order through
+    ``PreTradeGate.check()``, which also runs every check this does not model.
+
+    ``quantity`` is ``math.inf`` when no size-bounding check applies (for example
+    when the risk manager reports no balance); ``binding_check`` names the check
+    whose limit is the smallest, or is None in that case.
+    """
+
+    quantity: float
+    binding_check: str | None
+    price: float
 
 
 # ---------------------------------------------------------------------------
@@ -562,20 +581,27 @@ class PreTradeGate:
                     # Some accessors take no symbol (the gold price is a singleton).
                     try:
                         value = fn()
-                    except Exception:  # noqa: BLE001
+                    except Exception as exc:
+                        logger.debug("reference price via %s() failed for %s: %s", attr, symbol, exc)
                         continue
-                except Exception:  # noqa: BLE001 - a price lookup must not raise here
+                except Exception as exc:  # a price lookup must not raise here
+                    logger.debug("reference price via %s(%s) failed: %s", attr, symbol, exc)
                     continue
                 if isinstance(value, int | float) and value > 0:
                     return float(value)
         return None
 
-    def _check_position_size(self, order: GateOrder) -> None:
-        """Block if order quantity exceeds position size limits."""
+    def _position_size_cap(self) -> tuple[float, float, float] | None:
+        """``(max_notional, max_position_size_pct, balance)`` for the position-size check.
+
+        None when the check does not apply (no config, or no positive balance).
+        One source for both ``_check_position_size`` and ``max_quantity``, so the
+        limit a caller sizes down to is the limit the check enforces.
+        """
         rm = self._rm
         config = getattr(rm, "config", None)
         if config is None:
-            return
+            return None
 
         def _rf(attr: str) -> float:
             val = getattr(rm, attr, None)
@@ -585,7 +611,68 @@ class PreTradeGate:
 
         balance = _rf("current_balance") or _rf("initial_balance")
         if balance <= 0:
+            return None
+        pct = getattr(config, "max_position_size_pct", 0.02)
+        return balance * pct, pct, balance
+
+    def _risk_per_trade_budget(self) -> tuple[float, float] | None:
+        """``(max_loss_dollars, equity)`` for the risk-per-trade check, or None when it does not apply."""
+        rm = self._rm
+
+        def _real_float(attr: str) -> float:
+            """Return float only if the attribute is a real numeric value."""
+            val = getattr(rm, attr, None)
+            if val is None:
+                return 0.0
+            if isinstance(val, int | float):
+                return float(val)
+            return 0.0
+
+        balance = _real_float("current_equity") or _real_float("current_balance") or _real_float("initial_balance")
+        if not balance or balance <= 0:
+            return None
+        return balance * _MAX_RISK_PCT_PER_TRADE, balance
+
+    def max_quantity(self, order: GateOrder) -> QuantityLimit | None:
+        """The largest quantity of *order* the size-bounding checks would allow.
+
+        Covers ``position_size`` (notional cap) and ``risk_per_trade_cap`` (loss
+        cap; full notional when there is no stop loss), using the same limits
+        those checks read. It does not loosen, change or replace either check,
+        and it is not an approval: the sized-down order must still pass
+        ``check()``, which also runs the checks not modelled here.
+
+        Returns None when the order cannot be priced — the checks refuse such an
+        order, so there is no size to offer.
+        """
+        price = order.price
+        if price is None or price <= 0:
+            price = self._reference_price(order.symbol)
+            if price is None:
+                return None
+
+        limits: list[tuple[float, str]] = []
+        position_cap = self._position_size_cap()
+        if position_cap is not None:
+            limits.append((position_cap[0] / price, "position_size"))
+
+        budget = self._risk_per_trade_budget()
+        if budget is not None:
+            risk_per_unit = abs(price - order.stop_loss) if order.stop_loss is not None else price
+            if risk_per_unit > 0:
+                limits.append((budget[0] / risk_per_unit, "risk_per_trade_cap"))
+
+        if not limits:
+            return QuantityLimit(quantity=math.inf, binding_check=None, price=float(price))
+        quantity, binding = min(limits, key=lambda item: item[0])
+        return QuantityLimit(quantity=float(quantity), binding_check=binding, price=float(price))
+
+    def _check_position_size(self, order: GateOrder) -> None:
+        """Block if order quantity exceeds position size limits."""
+        cap = self._position_size_cap()
+        if cap is None:
             return  # cannot check — pass
+        max_notional, max_pct, balance = cap
 
         # Notional value check.
         #
@@ -621,11 +708,9 @@ class PreTradeGate:
                 )
         if price > 0:
             notional = order.quantity * price
-            max_notional = balance * getattr(config, "max_position_size_pct", 0.02)
             if notional > max_notional:
                 detail = (
-                    f"Notional {notional:.2f} > max allowed {max_notional:.2f} "
-                    f"({getattr(config, 'max_position_size_pct', 0.02):.2%} of balance {balance:.2f})"
+                    f"Notional {notional:.2f} > max allowed {max_notional:.2f} ({max_pct:.2%} of balance {balance:.2f})"
                 )
                 logger.warning("PRE-TRADE BLOCKED [POSITION_SIZE] %s", detail)
                 raise TradeBlockedError(
@@ -726,23 +811,10 @@ class PreTradeGate:
         This is a hard gate — the trade is blocked, not resized.  The caller
         (TradeExecutor) is responsible for sizing down before reaching the gate.
         """
-        rm = self._rm
-
-        def _real_float(attr: str) -> float:
-            """Return float only if the attribute is a real numeric value."""
-            val = getattr(rm, attr, None)
-            if val is None:
-                return 0.0
-            if isinstance(val, int | float):
-                return float(val)
-            return 0.0
-
-        balance = _real_float("current_equity") or _real_float("current_balance") or _real_float("initial_balance")
-
-        if not balance or balance <= 0:
+        budget = self._risk_per_trade_budget()
+        if budget is None:
             return  # cannot check — pass (balance unavailable)
-
-        max_loss_dollars = balance * _MAX_RISK_PCT_PER_TRADE
+        max_loss_dollars, balance = budget
 
         # Same defect as `_check_position_size`: this returned early ("no price info —
         # pass") for every market order, which is the only order type whose size is

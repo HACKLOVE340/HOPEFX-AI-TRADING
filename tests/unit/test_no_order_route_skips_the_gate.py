@@ -289,6 +289,17 @@ def _mcc_with_broker(monkeypatch):
     broker = _FakeBroker()
     monkeypatch.setattr(factories, "get_broker_manager", lambda *a, **k: broker, raising=False)
 
+    # The loop now sizes DOWN to the gate's own cap (PreTradeGate.max_quantity)
+    # before calling check(), and refuses below one unit. On the default 100k
+    # singleton the 1% risk-per-trade cap permits ~0.4 units at 2,400, so the loop
+    # would refuse before these tests reach the check() they stub. A fresh real
+    # RiskManager with an account large enough that the cap does not bind keeps
+    # these tests about what they assert: whether check() decides.
+    import risk.manager as rm_module
+
+    funded = rm_module.RiskManager(initial_balance=10_000_000.0)
+    monkeypatch.setattr(rm_module, "get_risk_manager", lambda: funded)
+
     cls = next(obj for obj in vars(mcc_module).values() if isinstance(obj, type) and hasattr(obj, "_execute_signal"))
     instance = cls.__new__(cls)
     instance.current_prices = {"XAU_USD": Decimal("2400.00")}
