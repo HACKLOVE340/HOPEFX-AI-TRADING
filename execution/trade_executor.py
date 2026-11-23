@@ -101,10 +101,10 @@ class AccountingState(str, Enum):
     where money goes missing.
     """
 
-    POSTED = "posted"        # the ledger accepted it; the books and the broker agree
+    POSTED = "posted"  # the ledger accepted it; the books and the broker agree
     UNCONFIRMED = "unconfirmed"  # the broker filled it, the ledger did NOT accept it
     NOT_REQUIRED = "not_required"  # nothing to account for (e.g. a rejected order)
-    UNKNOWN = "unknown"      # never attempted, or an older caller built this result
+    UNKNOWN = "unknown"  # never attempted, or an older caller built this result
 
 
 @dataclass
@@ -815,7 +815,6 @@ class TradeExecutor:
             accounting_error=_acct_error,
         )
 
-
     def _post_trade_to_ledger(
         self,
         *,
@@ -829,6 +828,7 @@ class TradeExecutor:
         realized_pnl: float | None = None,
         entry_type: str = "trade_open",
         entry_price: float | None = None,
+        entry_commission: float | None = None,
     ) -> tuple["AccountingState", str | None]:
         """Post a trade fill to the authoritative double-entry ledger.
 
@@ -872,11 +872,11 @@ class TradeExecutor:
             realized_pnl=realized_pnl,
             entry_type=entry_type,
             entry_price=entry_price,
+            entry_commission=entry_commission,
         )
         if state != "posted":
             logger.error(
-                "Ledger post FAILED for %s %s (order=%s): %s — the broker filled, "
-                "the books did not record it",
+                "Ledger post FAILED for %s %s (order=%s): %s — the broker filled, the books did not record it",
                 entry_type,
                 symbol,
                 order_ref,
@@ -919,13 +919,19 @@ class TradeExecutor:
             )
             logger.info(
                 "TradeExecutor: recorded %s position event for %s (order=%s, qty_change=%s)",
-                event_type, symbol, order_ref, quantity_change,
+                event_type,
+                symbol,
+                order_ref,
+                quantity_change,
             )
         except Exception as exc:
             logger.error(
                 "TradeExecutor: position event record failed for %s %s (order=%s): %s — "
                 "position history will be incomplete for audit.",
-                event_type, symbol, order_ref, exc,
+                event_type,
+                symbol,
+                order_ref,
+                exc,
             )
 
     def _resolve_store(self) -> Any:
@@ -1163,6 +1169,12 @@ class TradeExecutor:
         self._closing_positions.add(position_id)
         closed_position = None
         close_commission: float | None = None
+        # The position's entry fee as it stands BEFORE the close adds the exit fee
+        # to it. The open posted it; a position opened before entry fees were
+        # posted at open has none in the book, and the close posts this once.
+        _entry_fee_before: float | None = (
+            None if getattr(position, "commission_unconfirmed", False) else getattr(position, "commission", None)
+        )
         # Default to the last cached mark; replaced with the broker's actual
         # executed close fill below when the broker reports one.
         close_fill_price = position.current_price
@@ -1282,11 +1294,11 @@ class TradeExecutor:
                 side=str(getattr(closed_position, "side", "buy") or "buy"),
                 quantity=float(position.quantity),
                 price=float(close_fill_price or 0.0),
-                commission=(
-                    closed_position.commission
-                    if closed_position is not None
-                    else None
-                ),
+                # The EXIT fee only. `closed_position.commission` is entry + exit,
+                # and the entry fee is posted at open: passing the total booked it
+                # twice. None (not measured) posts no fee line.
+                commission=close_commission,
+                entry_commission=_entry_fee_before,
                 realized_pnl=realized_pnl,
                 entry_type="trade_close",
                 entry_price=float(getattr(closed_position, "entry_price", 0.0) or 0.0),
@@ -1348,9 +1360,7 @@ class TradeExecutor:
             ),
             status=OrderStatus.FILLED if success else OrderStatus.ERROR,
             message="Position closed" if success else "Close failed",
-            accounting_state=(
-                _close_acct_state if success else AccountingState.NOT_REQUIRED
-            ),
+            accounting_state=(_close_acct_state if success else AccountingState.NOT_REQUIRED),
             accounting_error=(
                 None if (not success or _close_acct_state is AccountingState.POSTED) else _close_acct_error
             ),

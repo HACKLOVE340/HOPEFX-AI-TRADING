@@ -417,6 +417,7 @@ class PaperTradingBroker(BrokerConnector):
         # the reference passed to close_position (symbol and/or position id).
         # Consumed via get_last_close_fill_price() so callers book realised P&L
         # at the executed price rather than a stale mark.
+        self._last_close_records: dict[str, dict] = {}
         self._last_close_fills: dict[str, float] = {}
 
         # ── Redis namespace ───────────────────────────────────────────────────
@@ -1093,15 +1094,14 @@ class PaperTradingBroker(BrokerConnector):
             client_order_id = str(client_order_id)
             existing = self._order_for_client_id(client_order_id)
             if existing is not None:
-                if True:
-                    logger.warning(
-                        "duplicate client_order_id %r: returning the existing order %s (%s) "
-                        "instead of executing a second fill",
-                        client_order_id,
-                        existing.id,
-                        existing.status,
-                    )
-                    return existing
+                logger.warning(
+                    "duplicate client_order_id %r: returning the existing order %s (%s) "
+                    "instead of executing a second fill",
+                    client_order_id,
+                    existing.id,
+                    existing.status,
+                )
+                return existing
 
         # Generate order ID
         order_id = str(uuid.uuid4())
@@ -1264,6 +1264,10 @@ class PaperTradingBroker(BrokerConnector):
 
             # Deduct opening commission
             commission = self._deduct_commission(quantity)
+            # The fill reports the fee it was charged, so the open can post it as
+            # its own ledger line. Without this the REST route read `commission`
+            # from an object that had none and posted no fee at all.
+            order.commission = commission
 
             # Update position at the slippage-adjusted fill price
             self._update_position(
@@ -1432,6 +1436,7 @@ class PaperTradingBroker(BrokerConnector):
         side = OrderSide.SELL if position.side == OrderSide.BUY else OrderSide.BUY
         entry_price = position.entry_price
         realized_before = float(getattr(position, "realized_pnl", 0.0) or 0.0)
+        entry_fee_before = float(getattr(position, "entry_commission", 0.0) or 0.0)
         closed_before = len(self._closed_trades)
         self.place_order(position.symbol, side, OrderType.MARKET, quantity)
 
@@ -1450,8 +1455,11 @@ class PaperTradingBroker(BrokerConnector):
         realized_pnl: float | None = None
         new_records = self._closed_trades[closed_before:]
         fill_ref: str | None = None
+        fees: dict = {"gross_pnl": None, "entry_fee": None, "exit_fee": None, "position_entry_fee": None}
         if new_records:
             last = new_records[-1]
+            summary = self._close_summary(last, entry_fee_before)
+            fees = {name: summary[name] for name in fees}
             exit_price = float(getattr(last, "exit_price", 0.0) or 0.0) or None
             filled = float(getattr(last, "exit_quantity", filled) or filled)
             realized_pnl = float(getattr(last, "realized_pnl", 0.0) or 0.0)
@@ -1481,6 +1489,9 @@ class PaperTradingBroker(BrokerConnector):
             "entry_price": entry_price,
             "side": str(position.side),
             "fill_ref": fill_ref,
+            # Gross P&L and each fee separately: `realized_pnl` above is NET of both
+            # fees, and the books post gross plus one line per fee.
+            **fees,
         }
 
     @_consistent_account
@@ -1685,15 +1696,60 @@ class PaperTradingBroker(BrokerConnector):
 
         position = self.positions[symbol]
         side = OrderSide.SELL if position.side == OrderSide.BUY else OrderSide.BUY
+        entry_fee_before = float(getattr(position, "entry_commission", 0.0) or 0.0)
+        closed_before = len(self._closed_trades)
         order = self.place_order(symbol, side, OrderType.MARKET, position.quantity)
         self._last_close_fills[symbol_or_id] = order.average_price
         self._last_close_fills[symbol] = order.average_price
+        new_records = self._closed_trades[closed_before:]
+        if new_records:
+            summary = self._close_summary(new_records[-1], entry_fee_before)
+            self._last_close_records[symbol_or_id] = summary
+            self._last_close_records[symbol] = summary
         return True
 
     def get_last_close_fill_price(self, position_ref: str) -> float | None:
         """Return the slippage-adjusted fill price of the most recent close for
         *position_ref* (symbol or position id), or None if not recorded."""
         return self._last_close_fills.get(position_ref)
+
+    def get_last_close_record(self, position_ref: str) -> dict | None:
+        """The most recent full close of *position_ref* (symbol or id), or None.
+
+        `close_position` returns a bare bool — the `is False` -> 404 contract and
+        the acknowledgement reader depend on it — so the measured figures of the
+        close are read here: gross P&L, the entry fee share and the exit fee as
+        separate values, the closed quantity, the exit price and the fill id.
+        """
+        record = self._last_close_records.get(position_ref)
+        return dict(record) if record is not None else None
+
+    def get_last_close_commission(self, position_ref: str) -> float | None:
+        """The EXIT fee of the most recent close of *position_ref*, or None.
+
+        Exit only, never entry + exit: the entry fee is posted when the position
+        opens, so a close that reported the total would post it a second time.
+        """
+        record = self._last_close_records.get(position_ref)
+        return None if record is None else record["exit_fee"]
+
+    @staticmethod
+    def _close_summary(record: Any, position_entry_fee: float) -> dict:
+        """The measured figures of one close record, fees kept apart from P&L."""
+        return {
+            "closed_quantity": float(record.exit_quantity),
+            "exit_price": float(record.exit_price),
+            "gross_pnl": record.gross_pnl,
+            "entry_fee": record.entry_commission,
+            "exit_fee": record.exit_commission,
+            # The whole position's outstanding entry fee before this close. A
+            # position opened before entry fees were posted at open has no fee
+            # line yet; the close posts this, once, if none exists.
+            "position_entry_fee": position_entry_fee,
+            # Net of both fees, exactly as this broker always reported it.
+            "realized_pnl": record.realized_pnl,
+            "fill_ref": str(getattr(record, "trade_id", "") or "") or None,
+        }
 
     def _persist_trade(
         self,
@@ -1702,8 +1758,17 @@ class PaperTradingBroker(BrokerConnector):
         realized_pnl: float,
         commission: float = 0.0,
         exit_mid: float | None = None,
+        *,
+        gross_pnl: float | None = None,
+        entry_fee: float | None = None,
+        exit_fee: float | None = None,
     ) -> None:
         """Stage closed history; defer SQL until a shared account commit succeeds.
+
+        `realized_pnl` is NET of both fees and `commission` is their total, as they
+        always were (persistence and the model-outcome feed read them). *gross_pnl*,
+        *entry_fee* and *exit_fee* are the same close kept apart, which is what the
+        books post: gross P&L, and each fee as its own line.
 
         *exit_mid* and the position's own `entry_mid` are recorded alongside the
         fill prices because the broker's trading costs live in the PRICES, not in
@@ -1729,6 +1794,9 @@ class PaperTradingBroker(BrokerConnector):
             realized_pnl=realized_pnl,
             total_pnl=realized_pnl,
             commission=commission,
+            gross_pnl=gross_pnl,
+            entry_commission=entry_fee,
+            exit_commission=exit_fee,
             entry_mid=getattr(position, "entry_mid", None),
             exit_mid=exit_mid,
             status="closed",
@@ -2183,6 +2251,9 @@ class PaperTradingBroker(BrokerConnector):
                 gross - entry_fee - exit_fee,
                 commission=entry_fee + exit_fee,
                 exit_mid=reference_mid,
+                gross_pnl=gross,
+                entry_fee=entry_fee,
+                exit_fee=exit_fee,
             )
             if quantity < position.quantity:
                 position.model_realized_pnl = aggregate_net_pnl

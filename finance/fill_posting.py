@@ -285,6 +285,8 @@ def record_fill_in_one_transaction(
     entry_type: str = "trade_open",
     entry_price: float | None = None,
     fill_ref: str | None = None,
+    entry_commission: float | None = None,
+    pnl_basis: str = "gross",
     session_factory: Any = None,
 ) -> tuple[str, str | None]:
     """Record a local fill row AND its ledger postings in ONE transaction.
@@ -312,7 +314,14 @@ def record_fill_in_one_transaction(
     reference and its UNIQUE constraint means a retried post cannot create a
     second row — inside one transaction, a duplicate is a constraint violation
     that rolls the whole thing back, which is the behaviour we want.
+
+    FEES: *commission* is the entry fee on an open and the EXIT fee on a close;
+    *entry_commission* on a close is the position's outstanding entry fee, posted
+    only if the open never posted one; *realized_pnl* is gross unless *pnl_basis*
+    is ``"net"``. See `finance.posting_spec.post_fill`. A fee of None is unknown:
+    nothing is posted for it and the trade row's `commission` is left NULL.
     """
+    from sqlalchemy import null
     from sqlalchemy.orm import sessionmaker
 
     from finance.ledger import LedgerService
@@ -412,7 +421,11 @@ def record_fill_in_one_transaction(
                 size=float(quantity),
                 status=TradeStatus.OPEN,
                 is_open=True,
-                commission=float(commission or 0.0),
+                # An unknown fee is NULL, never 0.0: `float(commission or 0.0)`
+                # recorded "not measured" as "free", and nothing could tell them apart.
+                # `null()`, not None: the column has default=0.0, and the ORM treats a
+                # None on INSERT as "use the default" — measured, it stored 0.0.
+                commission=null() if commission is None else float(commission),
             )
             session.add(fill)
         else:
@@ -455,7 +468,10 @@ def record_fill_in_one_transaction(
             # ran twice. So the values are computed here, and written only when
             # post_fill says something was actually posted.
             now = datetime.now(UTC)
-            _prior_commission = float(getattr(fill, "commission", 0.0) or 0.0)
+            # None stays None: a position whose entry fee was never measured has an
+            # unknown total cost, and adding the exit fee to it would make it look known.
+            _prior_commission = getattr(fill, "commission", None)
+            _prior_realized = float(getattr(fill, "realized_pnl", 0.0) or 0.0)
 
             # PARTIAL closes preserve the remainder. A close for the full size
             # ends the position; anything less leaves it open with the reduced
@@ -495,6 +511,8 @@ def record_fill_in_one_transaction(
             entry_type=entry_type,
             entry_price=entry_price,
             fill_ref=fill_ref,
+            entry_commission=entry_commission,
+            pnl_basis=pnl_basis,
             service=LedgerService(session_factory=sessionmaker(bind=session.get_bind())),
             # THE SAME SESSION, not a factory that opens a second one. A factory
             # here would post the ledger on a connection this transaction cannot
@@ -541,12 +559,22 @@ def record_fill_in_one_transaction(
             fill.exit_price = float(price)
             fill.exit_time = now
             fill.exit_quantity = staged_exit_quantity
-            fill.realized_pnl = float(realized_pnl or 0.0)
-            fill.total_pnl = float(realized_pnl or 0.0) - float(commission or 0.0)
-            if commission is not None:
-                # Fees on the closing leg are an addition to the position's cost,
-                # not a replacement of what the open already paid.
-                fill.commission = _prior_commission + float(commission)
+            # ACCUMULATED across partial closes, like `exit_quantity`. Assigning
+            # it left the row holding only the LAST partial's P&L.
+            fill.realized_pnl = _prior_realized + float(realized_pnl or 0.0)
+            # The exit fee is an addition to what the open paid. Unknown on either
+            # side leaves the total unknown.
+            if commission is None or _prior_commission is None:
+                fill.commission = None
+            else:
+                fill.commission = float(_prior_commission) + float(commission)
+            if pnl_basis == "net":
+                # Already net of fees: subtracting them again would count them twice.
+                fill.total_pnl = fill.realized_pnl
+            elif fill.commission is None:
+                fill.total_pnl = None
+            else:
+                fill.total_pnl = fill.realized_pnl - fill.commission
             fill.size = staged_size
             fill.status = staged_status
             fill.is_open = staged_is_open

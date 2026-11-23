@@ -144,10 +144,19 @@ class TestTradeExecutorLedgerOpen(_IsolatedLedgerDatabase):
                 entry_type="trade_open",
             )
 
-            mock_ledger.create_transaction.assert_called_once()
-            call_args = mock_ledger.create_transaction.call_args
+            # Two transactions since the owner's 2026-11-23 fee decision: the margin
+            # reservation, then the ENTRY FEE as its own line under its one key. Before
+            # it, the 5.0 commission handed to the open was never posted at all.
+            self.assertEqual(mock_ledger.create_transaction.call_count, 2)
+            call_args, fee_call = mock_ledger.create_transaction.call_args_list
             self.assertEqual(call_args.kwargs["account_id"], "acc-test-1")
             self.assertEqual(call_args.kwargs["reference"], "ord-1")
+            self.assertEqual(fee_call.kwargs["idempotency_key"], "entry_fee:ord-1")
+            self.assertEqual(fee_call.kwargs["account_id"], "acc-test-1")
+            fee_lines = {(e["entry_type"], e["ledger_account"]): e["amount"] for e in fee_call.kwargs["entries"]}
+            self.assertEqual(
+                fee_lines, {("debit", "commission"): Decimal("5.0"), ("credit", "trading_capital"): Decimal("5.0")}
+            )
             # The quantity is part of the key since 10ee6833f: a partial fill and its
             # remainder share one order reference and must not deduplicate.
             self.assertEqual(call_args.kwargs["idempotency_key"], "trade_open:ord-1:1.5")

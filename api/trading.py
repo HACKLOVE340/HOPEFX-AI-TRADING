@@ -267,12 +267,14 @@ def _check_synthetic_data_source(*, symbol: str) -> None:
     live trading is enabled, the order is refused.
     """
     import os
+
     live_trading = os.getenv("LIVE_TRADING_ENABLED", "false").lower() == "true"
     if not live_trading:
         return  # Paper trading mode — synthetic data is expected and safe  # healer: ignore — the guard that blocks synthetic data from live trading
 
     try:
         from data_layer.orchestrator import orchestrator
+
         tick = orchestrator.get_latest_tick(symbol)
         if tick is not None and getattr(tick, "is_synthetic", False):
             raise HTTPException(
@@ -2098,9 +2100,13 @@ async def place_order(
         _run_gate(gates, "subscription_gate", lambda: _check_subscription_gate(user.sub, user.role))
         _run_gate(gates, "kill_switch", _check_kill_switch)  # hard block — must be first
         _run_gate(gates, "trading_paused", _check_trading_paused)  # soft halt set by superadmin /engine/pause
-        _run_gate(gates, "synthetic_data_source", lambda: _check_synthetic_data_source(symbol=order.symbol))  # P0: block synthetic→live
+        _run_gate(
+            gates, "synthetic_data_source", lambda: _check_synthetic_data_source(symbol=order.symbol)
+        )  # P0: block synthetic→live
         _run_gate(gates, "live_deployment_gates", _check_live_deployment_gates)  # Sharpe gate + CI model guard
-        _run_gate(gates, "authority_ladder", lambda: _check_authority_ladder(user, order))  # RESTRICTED + approval token
+        _run_gate(
+            gates, "authority_ladder", lambda: _check_authority_ladder(user, order)
+        )  # RESTRICTED + approval token
     except HTTPException as refuse:
         raise _with_decision_header(refuse, _record_refusal(user.sub, order, gates, idempotency_key)) from None
     # Rate limit enforced via Depends(_order_rate_limit_dep) above.
@@ -2326,7 +2332,6 @@ async def _run_order_lifecycle(
     if idempotency_key:
         _idem.complete(user.sub, idempotency_key, body, jsonable_encoder(placed))
     return placed
-
 
 
 async def _collect_orders(user: TokenPayload, status_filter: str | None = None) -> list[dict]:
@@ -2886,7 +2891,6 @@ async def get_positions(
     return result
 
 
-
 async def _find_open_position(user_id: str, position_id: str) -> Any | None:
     """The broker's own record for *position_id*, or None.
 
@@ -2924,8 +2928,17 @@ async def _post_rest_close_to_ledger(
     symbol: Any,
     side: Any,
     fill_ref: str | None = None,
+    exit_fee: Any = None,
+    position_entry_fee: Any = None,
+    pnl_basis: str = "gross",
 ) -> tuple[str, str | None]:
     """Record a CONFIRMED close through REST in the book and in the trade row.
+
+    FEES (owner decision 2026-11-23): *realized_pnl* is GROSS and *exit_fee* is
+    posted as its own line; *position_entry_fee* is the position's outstanding
+    entry fee, posted once only if its open never posted one. A fee of None is
+    unknown and posts nothing. Where the venue reports only a P&L net of fees,
+    the caller passes ``pnl_basis="net"`` and the ledger lines say so.
 
     Why this exists
     ---------------
@@ -2945,6 +2958,7 @@ async def _post_rest_close_to_ledger(
     broker-confirmed close with accounting_state != "posted" means the venue is
     flat and the books are not.
     """
+
     def _positive(value: Any) -> float | None:
         if value is None or isinstance(value, (bool, str, bytes)):
             return None
@@ -2962,6 +2976,12 @@ async def _post_rest_close_to_ledger(
         except (TypeError, ValueError, OverflowError):
             return None
         return number if math.isfinite(number) else None
+
+    def _fee(value: Any) -> float | None:
+        # A fee is measured or unknown. Unknown stays None so nothing is posted
+        # for it; it is never turned into 0.0.
+        number = _finite(value)
+        return number if number is not None and number >= 0 else None
 
     qty = _positive(closed_quantity)
     exit_px = _positive(exit_price)
@@ -3002,7 +3022,39 @@ async def _post_rest_close_to_ledger(
         entry_type="trade_close",
         entry_price=entry_px,
         fill_ref=fill_ref,
+        commission=_fee(exit_fee),
+        entry_commission=_fee(position_entry_fee),
+        pnl_basis=pnl_basis,
     )
+
+
+async def _last_close_record(user_id: str, position_ref: Any) -> dict | None:
+    """The broker's measured record of the close it just confirmed, or None.
+
+    A full close answers with a bare acknowledgement, so the figures the books
+    need — gross P&L, the exit fee, the outstanding entry fee, the exit price and
+    the fill id — are read from the broker that measured them. A broker without
+    the accessor gives None, and the caller falls back to what it has.
+    """
+    if not position_ref:
+        return None
+    try:
+        broker = (await _resolve_account(user_id)).broker
+    except Exception:  # absence of the record is handled by the caller
+        return None
+    getter = getattr(broker, "get_last_close_record", None)
+    if not callable(getter):
+        return None
+    try:
+        from execution.broker_call import call_broker
+
+        record = await call_broker(getter, str(position_ref))
+    except Exception as exc:
+        logger.warning("close record for %s could not be read: %s", position_ref, exc)
+        return None
+    if not isinstance(record, dict) or record.get("gross_pnl") is None:
+        return None
+    return record
 
 
 @router.delete(
@@ -3134,17 +3186,42 @@ async def close_position(
     # The pre-close record, read above. Re-reading here would return None by
     # construction, which is exactly the defect this call site used to have.
     _pos = _pos_before_close
-    accounting_state, accounting_error = await _post_rest_close_to_ledger(
-        user.sub,
-        position_id=position_id,
-        closed_quantity=getattr(_pos, "quantity", None) or (success.get("filled_quantity") if isinstance(success, dict) else None),
-        realized_pnl=_realized,
-        exit_price=(success.get("exit_price") if isinstance(success, dict) else getattr(success, "exit_price", None))
-        or getattr(_pos, "current_price", None),
-        entry_price=getattr(_pos, "entry_price", None) or getattr(_pos, "open_price", None),
-        symbol=getattr(_pos, "symbol", None),
-        side=getattr(_pos, "side", None),
-    )
+    # The broker's own record of this close, where it keeps one (the paper
+    # broker answers a bare True): GROSS P&L and each fee apart. Without it the
+    # route has only the venue's single P&L figure, which is posted marked NET —
+    # nothing here can split it into gross and fees.
+    _rec = await _last_close_record(user.sub, position_id)
+    if _rec is not None:
+        accounting_state, accounting_error = await _post_rest_close_to_ledger(
+            user.sub,
+            position_id=position_id,
+            closed_quantity=_rec.get("closed_quantity"),
+            realized_pnl=_rec.get("gross_pnl"),
+            exit_price=_rec.get("exit_price"),
+            entry_price=getattr(_pos, "entry_price", None) or getattr(_pos, "open_price", None),
+            symbol=getattr(_pos, "symbol", None),
+            side=getattr(_pos, "side", None),
+            fill_ref=_rec.get("fill_ref"),
+            exit_fee=_rec.get("exit_fee"),
+            position_entry_fee=_rec.get("position_entry_fee"),
+        )
+    else:
+        accounting_state, accounting_error = await _post_rest_close_to_ledger(
+            user.sub,
+            position_id=position_id,
+            closed_quantity=getattr(_pos, "quantity", None)
+            or (success.get("filled_quantity") if isinstance(success, dict) else None),
+            realized_pnl=_realized,
+            exit_price=(
+                success.get("exit_price") if isinstance(success, dict) else getattr(success, "exit_price", None)
+            )
+            or getattr(_pos, "current_price", None),
+            entry_price=getattr(_pos, "entry_price", None) or getattr(_pos, "open_price", None),
+            symbol=getattr(_pos, "symbol", None),
+            side=getattr(_pos, "side", None),
+            exit_fee=(success.get("exit_fee") if isinstance(success, dict) else None),
+            pnl_basis="net",
+        )
     if accounting_state != "posted":
         logger.error(
             "REST close NOT recorded in the authoritative ledger for user=%s position=%s: %s",
@@ -3225,16 +3302,35 @@ async def close_all_positions(
             _pid = str(getattr(_p, "id", "") or "")
             if not _pid:
                 continue
-            _st, _err = await _post_rest_close_to_ledger(
-                user.sub,
-                position_id=_pid,
-                closed_quantity=getattr(_p, "quantity", None),
-                realized_pnl=getattr(_p, "realized_pnl", None),
-                exit_price=getattr(_p, "current_price", None) or getattr(_p, "exit_price", None),
-                entry_price=getattr(_p, "entry_price", None),
-                symbol=getattr(_p, "symbol", None),
-                side=getattr(_p, "side", None),
-            )
+            # close_all_positions closes by symbol, so the broker's record of each
+            # close is keyed by symbol: gross P&L, exit fee and outstanding entry
+            # fee, measured. Without one, the pre-close snapshot is all there is.
+            _rec = await _last_close_record(user.sub, getattr(_p, "symbol", None))
+            if _rec is not None:
+                _st, _err = await _post_rest_close_to_ledger(
+                    user.sub,
+                    position_id=_pid,
+                    closed_quantity=_rec.get("closed_quantity"),
+                    realized_pnl=_rec.get("gross_pnl"),
+                    exit_price=_rec.get("exit_price"),
+                    entry_price=getattr(_p, "entry_price", None),
+                    symbol=getattr(_p, "symbol", None),
+                    side=getattr(_p, "side", None),
+                    fill_ref=_rec.get("fill_ref"),
+                    exit_fee=_rec.get("exit_fee"),
+                    position_entry_fee=_rec.get("position_entry_fee"),
+                )
+            else:
+                _st, _err = await _post_rest_close_to_ledger(
+                    user.sub,
+                    position_id=_pid,
+                    closed_quantity=getattr(_p, "quantity", None),
+                    realized_pnl=getattr(_p, "realized_pnl", None),
+                    exit_price=getattr(_p, "current_price", None) or getattr(_p, "exit_price", None),
+                    entry_price=getattr(_p, "entry_price", None),
+                    symbol=getattr(_p, "symbol", None),
+                    side=getattr(_p, "side", None),
+                )
             _acct_states[_pid] = _st
             if _st != "posted":
                 logger.error(
@@ -3568,18 +3664,27 @@ async def partial_close_position(
         if isinstance(result, dict)
         else getattr(result, "closed_quantity", None)
     )
-    _measured_exit = (
-        result.get("exit_price") if isinstance(result, dict) else getattr(result, "exit_price", None)
-    )
-    _measured_pnl = (
-        result.get("realized_pnl") if isinstance(result, dict) else getattr(result, "realized_pnl", None)
-    )
+    _measured_exit = result.get("exit_price") if isinstance(result, dict) else getattr(result, "exit_price", None)
+    _measured_pnl = result.get("realized_pnl") if isinstance(result, dict) else getattr(result, "realized_pnl", None)
+
+    def _field(name: str) -> Any:
+        return result.get(name) if isinstance(result, dict) else getattr(result, name, None)
+
+    # GROSS P&L and each fee, where the broker reports them apart (the paper
+    # broker does). Its `realized_pnl` is NET of both fees; posting it with no fee
+    # line hid the fees inside the P&L. A broker that reports only that one
+    # figure is posted marked NET.
+    _gross = _field("gross_pnl")
+    _basis = "gross" if _gross is not None else "net"
     _pst, _perr = await _post_rest_close_to_ledger(
         user.sub,
         position_id=position_id,
         closed_quantity=_measured_qty,
-        realized_pnl=_measured_pnl,
+        realized_pnl=_gross if _gross is not None else _measured_pnl,
         exit_price=_measured_exit,
+        exit_fee=_field("exit_fee"),
+        position_entry_fee=_field("position_entry_fee"),
+        pnl_basis=_basis,
         entry_price=getattr(_pre_target, "entry_price", None),
         symbol=getattr(_pre_target, "symbol", None),
         side=getattr(_pre_target, "side", None),
@@ -3587,9 +3692,7 @@ async def partial_close_position(
         # quantity, so the ledger used to deduplicate the second against the
         # first and drop its release. The broker's own per-fill id is what makes
         # them distinct.
-        fill_ref=(
-            result.get("fill_ref") if isinstance(result, dict) else getattr(result, "fill_ref", None)
-        ),
+        fill_ref=(result.get("fill_ref") if isinstance(result, dict) else getattr(result, "fill_ref", None)),
     )
     if _pst != "posted":
         logger.error(
@@ -5058,7 +5161,7 @@ def _live_tick_bars(symbol: str, timeframe: str, limit: int) -> list[dict[str, A
         from data_layer import get_tick_bar_collector
 
         return get_tick_bar_collector().bars(symbol, timeframe, limit) or []
-    except Exception as exc:  # noqa: BLE001 - the export is a valid fallback
+    except Exception as exc:  # the export is a valid fallback
         logger.debug("tick-bar read failed for %s %s: %s", symbol, timeframe, exc)
         return []
 

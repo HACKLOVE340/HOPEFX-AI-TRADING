@@ -151,6 +151,70 @@ def _existing_ledger_key(service: Any, session: Any, account_id: str, keys: list
             s.close()
 
 
+#: How a close's `realized_pnl` was measured. GROSS is the owner's rule (fees are
+#: their own lines). NET is accepted only where the source reports nothing else —
+#: a venue that returns a single P&L figure — and every line it writes says so.
+PNL_BASIS_GROSS = "gross"
+PNL_BASIS_NET = "net"
+
+
+def entry_fee_idempotency_key(order_ref: str) -> str:
+    """The one key an order's ENTRY fee is posted under, at open or (transition) at close.
+
+    One key per order reference, so the fee can be posted at most once whichever
+    path posts it: the open, or the first close of a position opened before entry
+    fees were posted at open. The unique (account_id, idempotency_key) constraint
+    makes that a database fact, not a convention.
+    """
+    return f"entry_fee:{order_ref}"
+
+
+def _fee_entries(amount: Decimal, symbol: str, label: str) -> list[dict[str, Any]]:
+    """A fee: debited to `commission`, credited from capital."""
+    return [
+        {
+            "entry_type": "debit",
+            "amount": amount,
+            "currency": "USD",
+            "ledger_account": "commission",
+            "memo": f"{label}: {symbol}",
+        },
+        {
+            "entry_type": "credit",
+            "amount": amount,
+            "currency": "USD",
+            "ledger_account": "trading_capital",
+            "memo": f"{label} paid: {symbol}",
+        },
+    ]
+
+
+def _post_entry_fee(
+    *, service: Any, session: Any, account_id: str, order_ref: str, symbol: str, fee: Decimal, at: str
+) -> bool:
+    """Post an order's entry fee under its one key. Returns whether it was new."""
+    result = service.create_transaction(
+        account_id=account_id,
+        entries=_fee_entries(fee, symbol, "Entry fee"),
+        reference=order_ref,
+        idempotency_key=entry_fee_idempotency_key(order_ref),
+        description=f"Entry fee ({at}): {symbol} {order_ref}",
+        created_by="execution",
+        session=session,
+    )
+    return not (isinstance(result, dict) and result.get("idempotent_replay"))
+
+
+def _measured_fee(value: Any) -> Decimal | None:
+    """A fee as an exact Decimal, or None when it was not measured. Never 0 for unknown."""
+    if value is None:
+        return None
+    fee = Decimal(str(value))
+    if not fee.is_finite() or fee < 0:
+        raise ValueError(f"a fee must be a finite, non-negative amount, got {value!r}")
+    return fee
+
+
 def post_fill(
     *,
     order_ref: str,
@@ -164,10 +228,22 @@ def post_fill(
     entry_type: str = "trade_open",
     entry_price: float | None = None,
     fill_ref: str | None = None,
+    entry_commission: float | None = None,
+    pnl_basis: str = PNL_BASIS_GROSS,
     service: Any = None,
     session: Any = None,
 ) -> tuple[str, str | None]:
     """Post one fill to the authoritative ledger. Returns (state, error|None).
+
+    FEES (owner decision 2026-11-23). `realized_pnl` is GROSS, and each fee is its
+    own ledger line: on an OPEN, *commission* is the entry fee, posted under
+    :func:`entry_fee_idempotency_key`; on a CLOSE, *commission* is the EXIT fee
+    only. *entry_commission* on a close is the position's outstanding entry fee:
+    it is posted under the same entry-fee key, so it lands only when the open
+    never posted one (positions opened before this change) and never twice. A fee
+    of None is UNKNOWN: nothing is posted for it and a warning says so — an
+    unknown fee is never booked as 0.00. *pnl_basis* ``"net"`` marks a close whose
+    source reported only P&L net of fees.
 
     Every line names the PART of the book it moves. Without that dimension the
     pair still balances — both rows carry the same `account_id` — and a balance
@@ -199,6 +275,17 @@ def post_fill(
     whole transaction — loudly, which is the outcome to want.
     """
     try:
+        if pnl_basis not in (PNL_BASIS_GROSS, PNL_BASIS_NET):
+            return ACCOUNTING_UNCONFIRMED, f"unrecognised P&L basis {pnl_basis!r}; a close is not posted on a guess"
+        fee = _measured_fee(commission)
+        position_entry_fee = _measured_fee(entry_commission)
+        if fee is None:
+            logger.warning(
+                "%s %s: its fee is UNKNOWN, so no fee line is posted; the books understate cost "
+                "until the fee is measured and posted",
+                entry_type,
+                order_ref,
+            )
         if service is None:
             from finance.ledger import LedgerService
 
@@ -310,6 +397,7 @@ def post_fill(
                     "memo": f"Position margin released: {symbol}",
                 },
             ]
+            basis_note = " (NET of fees, as reported by the venue)" if pnl_basis == PNL_BASIS_NET else ""
             if realized_pnl is not None:
                 pnl_dec = Decimal(str(realized_pnl))
                 if pnl_dec > 0:
@@ -319,7 +407,7 @@ def post_fill(
                             "amount": pnl_dec,
                             "currency": "USD",
                             "ledger_account": "trading_capital",
-                            "memo": f"Realized P&L: {symbol}",
+                            "memo": f"Realized P&L: {symbol}{basis_note}",
                         }
                     )
                     entries.append(
@@ -328,7 +416,7 @@ def post_fill(
                             "amount": pnl_dec,
                             "currency": "USD",
                             "ledger_account": "realized_pnl",
-                            "memo": f"P&L credit: {symbol}",
+                            "memo": f"P&L credit: {symbol}{basis_note}",
                         }
                     )
                 elif pnl_dec < 0:
@@ -338,7 +426,7 @@ def post_fill(
                             "amount": abs(pnl_dec),
                             "currency": "USD",
                             "ledger_account": "realized_pnl",
-                            "memo": f"Realized P&L loss: {symbol}",
+                            "memo": f"Realized P&L loss: {symbol}{basis_note}",
                         }
                     )
                     entries.append(
@@ -347,29 +435,13 @@ def post_fill(
                             "amount": abs(pnl_dec),
                             "currency": "USD",
                             "ledger_account": "trading_capital",
-                            "memo": f"P&L debit: {symbol}",
+                            "memo": f"P&L debit: {symbol}{basis_note}",
                         }
                     )
-            if commission is not None and Decimal(str(commission)) > 0:
-                comm_dec = Decimal(str(commission))
-                entries.append(
-                    {
-                        "entry_type": "debit",
-                        "amount": comm_dec,
-                        "currency": "USD",
-                        "ledger_account": "commission",
-                        "memo": f"Commission: {symbol}",
-                    }
-                )
-                entries.append(
-                    {
-                        "entry_type": "credit",
-                        "amount": comm_dec,
-                        "currency": "USD",
-                        "ledger_account": "trading_capital",
-                        "memo": f"Commission paid: {symbol}",
-                    }
-                )
+            # The EXIT fee, its own line in the close. The entry fee is not here:
+            # it was posted at open (or is posted once below, for an older position).
+            if fee is not None and fee > 0:
+                entries.extend(_fee_entries(fee, symbol, "Exit fee"))
             # Same reasoning, and the same measured failure, on the close side.
             prefix = "trade_close"
             desc = f"Trade close: {symbol} x{quantity} @ {price}"
@@ -399,6 +471,34 @@ def post_fill(
         # omission for every replay.
         if isinstance(result, dict) and result.get("idempotent_replay"):
             return ACCOUNTING_ALREADY_POSTED, None
+
+        # The ENTRY fee, its own transaction under the order's one entry-fee key.
+        # At open it is this fill's fee. At close it is posted only if the open
+        # never posted one: the ledger's own key probe (same session, canonical
+        # account) finds an existing line and the call is a no-op.
+        if entry_type == "trade_open":
+            if fee is not None and fee > 0:
+                _post_entry_fee(
+                    service=service,
+                    session=session,
+                    account_id=account_id,
+                    order_ref=order_ref,
+                    symbol=symbol,
+                    fee=fee,
+                    at="open",
+                )
+        elif position_entry_fee is not None and position_entry_fee > 0:
+            posted_now = _post_entry_fee(
+                service=service,
+                session=session,
+                account_id=account_id,
+                order_ref=order_ref,
+                symbol=symbol,
+                fee=position_entry_fee,
+                at="posted at close: the open never posted one",
+            )
+            if posted_now:
+                logger.info("entry fee for %s posted at close: its open never posted one", order_ref)
         return ACCOUNTING_POSTED, None
     except Exception as exc:
         # Deliberately broad: a financial post can fail in the ledger, in the DB,

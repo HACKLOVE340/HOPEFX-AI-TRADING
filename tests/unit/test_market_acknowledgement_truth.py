@@ -79,6 +79,8 @@ async def test_pending_without_an_identifier_is_uncertain(effects):
 @pytest.mark.parametrize("dict_result", [False, True])
 async def test_partial_fill_reports_only_executed_quantity(effects, dict_result):
     messages, gate, metric, before = effects
+
+    partial_before = ORDERS_TOTAL.labels(symbol="XAUUSD", side="buy", status="partial")._value.get()
     acknowledgement = (
         {"order_id": "partial-1", "status": "partial", "filled_quantity": 0.5, "fill_price": 2000}
         if dict_result
@@ -100,7 +102,12 @@ async def test_partial_fill_reports_only_executed_quantity(effects, dict_result)
     assert messages[0][2]["data"]["quantity"] == 0.5
     assert messages[0][2]["data"]["price"] == 2000
     assert gate.fill_count == 1
-    assert metric._value.get() == before + 1
+    # A partial fill is counted under status="partial" since 97108ffcf (metrics
+    # distinguish partial from full fills); it must NOT count as "filled".
+    assert metric._value.get() == before
+
+    partial = ORDERS_TOTAL.labels(symbol="XAUUSD", side="buy", status="partial")
+    assert partial._value.get() == partial_before + 1
 
 
 @pytest.mark.asyncio
