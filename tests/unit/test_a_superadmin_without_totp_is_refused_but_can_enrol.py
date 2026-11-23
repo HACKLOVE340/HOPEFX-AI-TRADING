@@ -21,9 +21,10 @@ HTTP, through the real routes, with the same token a browser would send:
    token is still refused, and so is a token refreshed from that session.
 5. A fresh login that proves the code is accepted, and keeps the claim on refresh.
 
-The development-only hatch (``APP_ENV=development`` plus
-``AUTH_ALLOW_SUPERADMIN_WITHOUT_2FA=true``, from 4d4a8c651) is deliberately
-switched off here so the result does not depend on the shell's environment.
+The development-only hatch 4d4a8c651 added (``APP_ENV=development`` plus
+``AUTH_ALLOW_SUPERADMIN_WITHOUT_2FA=true``) was removed by owner decision on
+2026-11-23. ``test_the_removed_development_hatch_no_longer_opens_the_gate``
+sets both and expects the same refusal.
 """
 
 from __future__ import annotations
@@ -229,3 +230,22 @@ def test_an_enrolled_account_that_skipped_the_code_is_told_to_sign_in_again(svc,
     detail = response.json()["detail"]
     assert "valid TOTP code" in detail, detail
     assert "/api/auth/2fa/setup" not in detail, detail
+
+
+@pytest.mark.parametrize("route", [NUCLEAR_ROUTE, PROBE_ROUTE])
+def test_the_removed_development_hatch_no_longer_opens_the_gate(svc, client, monkeypatch, route):
+    """Owner decision 2026-11-23: no environment or flag substitutes for an enrolled factor.
+
+    On the code 4d4a8c651 left, these two settings let a password-only superadmin with no
+    factor enrolled through `require_superadmin_2fa` (with a WARNING). Same login, same
+    routes, same refusal as without them.
+    """
+    monkeypatch.setenv("APP_ENV", "development")
+    monkeypatch.setenv("AUTH_ALLOW_SUPERADMIN_WITHOUT_2FA", "true")
+    tokens = _login(svc)
+    assert _claim(tokens["access_token"]) is False
+
+    response = client.get(route, headers=_bearer(tokens["access_token"]))
+
+    assert response.status_code == 403, response.text
+    assert "/api/auth/2fa/setup" in response.json()["detail"]
