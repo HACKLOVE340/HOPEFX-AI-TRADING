@@ -1,20 +1,20 @@
 # HOPEFX-AI-TRADING
 # Copyright (c) 2025-2026
 # Licensed under GNU Affero General Public License v3.0 (AGPL-3.0)
-"""Markets & Execution — the read half. Spec §4 Cluster A.
+"""Markets & Execution. Spec §4 Cluster A.
 
-`place_order` and `cancel_order` are declared in the department table and have
-**no handler here**, deliberately:
+**`place_order` and `cancel_order` have handlers here.** They were added by
+97108ffcf, given the pre-trade gate by 626b2d093 (F277), and kept by owner
+decision on 2026-11-23. They are `LIVE_TRADING` with `approval=True`, so the
+tool bus refuses them without a registry-issued `ApprovalRef` AND without live
+mode. **Nothing in production issues that approval today**, and the engine lookup
+finds no running engine in the API process, so the path is unreachable outside
+tests. Their existence is not evidence of live readiness: the OANDA adapter has
+never been run against the venue, and the handlers skip the order route's
+ledger, idempotency and per-user account (see `place_order`).
 
-* This session found three live paths where the AI reached money with no gate —
-  a `hasattr` for a method nobody wrote, a kill switch wired in one direction
-  only, and a budget with no rate limit. Adding a fourth AI-to-broker path in
-  the same codebase, the same day, is the wrong lesson to draw from that.
-* The OANDA adapter has never been run against the venue (audit item 7, owner
-  -blocked). An order handler would be the thing that finds out.
-* The spec lists the action; it does not say an agent may fire it unsupervised.
-  The two refusals already in front of it — human approval AND live mode —
-  exist because the answer is "not yet".
+Because the handlers are importable plain functions, they must not depend on
+the bus for their safety and must not report more than the broker told them.
 
 **`sync_positions` reports divergence and corrects nothing.** "Sync" reads
 naturally as "make them match", and making them match means opening or closing
@@ -33,6 +33,7 @@ from __future__ import annotations
 import asyncio
 import inspect
 import logging
+import threading
 from concurrent.futures import ThreadPoolExecutor
 from typing import Any, Final
 
@@ -172,19 +173,59 @@ def query_broker_status(*, broker: Any = None, **_: Any) -> dict[str, Any]:
     }
 
 
-__all__ = ["query_broker_status", "sync_positions", "place_order", "cancel_order"]
+__all__ = [
+    "BROKER_CALL_TIMEOUT_S",
+    "PLACE_CONFIRMED",
+    "PLACE_REFUSED",
+    "BrokerOutcomeUnknown",
+    "cancel_order",
+    "place_order",
+    "query_broker_status",
+    "sync_positions",
+]
+
+#: How long a handler waits for the broker. Past it the outcome is UNKNOWN, not
+#: "not placed": a Python thread cannot be cancelled, so the call keeps running
+#: and may still reach the venue after the handler has answered.
+BROKER_CALL_TIMEOUT_S: float = 30.0
+
+#: A broker's answer to `place_order`, read with `brokers.cancel_outcome.interpret_broker_ack`.
+#: The words mirror `api/trading.py::_record_fill`: a working order
+#: (pending/open/accepted/new/submitted) was accepted by the venue, so it is placed;
+#: rejected/error/cancelled is a refusal. Anything else is unknown. These belong in
+#: `brokers/cancel_outcome.py` beside CLOSE_*/MODIFY_*; they are here because that
+#: module is outside this change.
+PLACE_CONFIRMED: Final = frozenset(
+    {"filled", "partial", "partially_filled", "partial_fill", "pending", "open", "accepted", "new", "submitted"}
+)
+PLACE_REFUSED: Final = frozenset({"rejected", "error", "failed", "cancelled", "canceled"})
+
+#: Same meaning as `api/trading.py::OrderOutcomeUnknown`.
+_DO_NOT_RETRY: Final = (
+    "The outcome is UNKNOWN: do not retry this order, with these or any other arguments, "
+    "until its state has been checked with the broker."
+)
 
 
-def _run_async(coro_factory):
-    """Run a coroutine from a sync handler without breaking a running loop.
+class BrokerOutcomeUnknown(Exception):
+    """The broker was asked, and what it did is not known."""
 
-    `ToolBus.invoke` calls handlers synchronously. Broker methods are
-    `async def`. `asyncio.run()` raises inside a running loop, so this
-    dispatches to a worker thread when a loop is already running, and
-    runs directly when there is none.
+
+def _run_async(coro_factory, *, timeout: float | None = None):
+    """Run a broker call from a sync handler, bounded, loop or no loop.
+
+    `ToolBus.invoke` calls handlers synchronously. Broker methods may be
+    `async def`, and `asyncio.run()` raises inside a running loop, so the call
+    runs on a worker thread with its own loop.
+
+    It runs on a worker thread in BOTH cases. The no-loop path used to call the
+    broker inline with no bound at all, and the loop path joined for 30 s and
+    then said "exceeded 30s" even when the worker had raised immediately, which
+    turned a broker error into a fake timeout. Now: a worker still running at
+    the deadline raises `BrokerOutcomeUnknown`; a worker that raised re-raises
+    its own exception here.
     """
-    import asyncio
-    import threading
+    limit = BROKER_CALL_TIMEOUT_S if timeout is None else timeout
 
     def _execute():
         """Call the factory, then await its result only if it is awaitable.
@@ -201,22 +242,121 @@ def _run_async(coro_factory):
             return asyncio.run(value)
         return value
 
-    try:
-        asyncio.get_running_loop()
-    except RuntimeError:
-        return _execute()
-
-    result: dict = {}
+    outcome: dict[str, Any] = {}
 
     def _runner():
-        result["value"] = _execute()
+        try:
+            outcome["value"] = _execute()
+        except BaseException as exc:  # handed back to the caller below
+            outcome["error"] = exc
 
-    thread = threading.Thread(target=_runner, daemon=True)
+    thread = threading.Thread(target=_runner, daemon=True, name="markets-execution-broker-call")
     thread.start()
-    thread.join(timeout=30)
-    if "value" not in result:
-        raise TimeoutError("broker call exceeded 30s")
-    return result["value"]
+    thread.join(timeout=limit)
+    if thread.is_alive():
+        raise BrokerOutcomeUnknown(
+            f"the broker did not answer within {limit:g}s and the call is still running, so it may yet reach the venue"
+        )
+    if "error" in outcome:
+        raise outcome["error"]
+    return outcome.get("value")
+
+
+def _latch_exposure_unknown(why: str) -> None:
+    """Tell the risk manager this process's exposure is no longer known.
+
+    Adopted from `_latch_exposure_unknown` in 4ff88e214 (origin/arena/366e09af,
+    `api/trading.py`): an answer that never arrived is a position nobody has
+    measured, so the next order must not be sized against the old book.
+    `PreTradeGate._check_position_state` reads this latch, so the next
+    department order is refused until a broker reconciliation clears it. Only
+    UNKNOWN outcomes latch; an explicit refusal means nothing moved.
+    """
+    try:
+        from risk.manager import get_risk_manager
+
+        get_risk_manager().mark_position_state_unknown(f"ai.departments.markets_execution: {why}")
+    except Exception as exc:
+        logger.critical("markets_execution: could not latch position state unknown (%s): %s", why, exc)
+
+
+def _unknown(reason: str, **extra: Any) -> dict[str, Any]:
+    """An outcome nobody can state. No `order_placed`/`order_cancelled` key: it is not False."""
+    _latch_exposure_unknown(reason)
+    return {
+        "available": True,
+        "outcome": "unknown",
+        "retry_safe": False,
+        "reason": f"{reason}. {_DO_NOT_RETRY}",
+        **extra,
+    }
+
+
+def _refused(reason: str, **extra: Any) -> dict[str, Any]:
+    """Proven not placed: refused before the broker was asked, or refused by it."""
+    return {"available": True, "outcome": "refused", "order_placed": False, "reason": reason, **extra}
+
+
+def _is_designed_refusal(exc: BaseException) -> bool:
+    """A broker exception that proves nothing was submitted.
+
+    Only the paper broker's `StalePriceError`, which `api/trading.py::_route_to_broker`
+    also treats as a refusal: it declines to fill before any order exists.
+    Every other exception from the broker call is UNKNOWN there and here.
+    """
+    from execution.broker_answers import is_designed_order_refusal
+
+    return is_designed_order_refusal(exc)
+
+
+def _answer_view(result: Any) -> tuple[Any, Any, Any]:
+    """(what `interpret_broker_ack` reads, the order id, what to report back).
+
+    `interpret_broker_ack` reads bools and dicts. A broker `Order` object is
+    read through its status ENUM VALUE: `str(OrderStatus.REJECTED)` is
+    "OrderStatus.REJECTED", which no status word matches.
+    """
+    if result is None or isinstance(result, bool):
+        return result, None, repr(result)
+    if isinstance(result, dict):
+        return result, result.get("id") or result.get("order_id"), dict(result)
+    status = getattr(result, "status", None)
+    status = getattr(status, "value", status)
+    raw: dict[str, Any] = {}
+    success = getattr(result, "success", None)
+    if isinstance(success, bool):
+        raw["success"] = success
+    if isinstance(status, str):
+        raw["status"] = status
+    order_id = getattr(result, "id", None) or getattr(result, "order_id", None)
+    side = getattr(result, "side", None)
+    view = {
+        "id": order_id,
+        "symbol": getattr(result, "symbol", None),
+        "side": str(getattr(side, "value", side) or ""),
+        "quantity": getattr(result, "quantity", None),
+        "status": status,
+    }
+    return raw, order_id, view
+
+
+def _read_place_answer(result: Any) -> dict[str, Any]:
+    """Placed only on a confirmation that names an order; a refusal is a refusal."""
+    # `ai` may not import `brokers` (package_register.toml), so the single reader
+    # `brokers.cancel_outcome.interpret_broker_ack` is reached through `execution`.
+    from execution.broker_answers import ack_outcome
+
+    raw, order_id, view = _answer_view(result)
+    outcome = ack_outcome(raw, PLACE_CONFIRMED, PLACE_REFUSED)
+    if outcome == "confirmed":
+        if order_id is None:
+            # `_record_fill` calls a fill without an id "uncertain": there is no
+            # order to look up, so nobody can check what happened.
+            return _unknown("the broker confirmed but named no order id, so the order cannot be looked up", result=view)
+        return {"available": True, "outcome": "placed", "order_placed": True, "result": view}
+    if outcome == "refused":
+        return _refused("the broker refused the order", result=view)
+    return _unknown(f"the broker's answer ({type(result).__name__}) does not say whether an order exists", result=view)
 
 
 def _resolve_broker() -> Any:
@@ -303,18 +443,18 @@ def place_order(*, symbol: str, side: str, quantity: float, order_type: str = "M
         )
     except TradeBlockedError as blocked:
         logger.warning("pre-trade gate blocked a department order: %s", blocked)
-        return {"available": True, "order_placed": False, "reason": f"risk_blocked: {blocked}"}
-    except Exception as exc:  # noqa: BLE001 - fail CLOSED
+        return _refused(f"risk_blocked: {blocked}")
+    except Exception as exc:
         logger.error("pre-trade gate unavailable, refusing the order: %s", exc)
-        return {"available": True, "order_placed": False, "reason": f"risk_unavailable: {exc}"}
+        return _refused(f"risk_unavailable: {exc}")
 
     # THE RETURN VALUE MUST MATCH WHAT HAPPENED.
     #
-    # `_run_async` wraps a call that may or may not be a coroutine; when the
-    # broker answers synchronously it raised "a coroutine was expected", and the
-    # handler reported `order_placed: False` — while the position was already
-    # open. A caller reading that field concludes nothing was traded and retries,
-    # which is how one order becomes two.
+    # Once the broker has been asked, only its answer can say "not placed". A
+    # timeout, a reset or any other failure from here on is UNKNOWN — the meaning
+    # of `api/trading.py::OrderOutcomeUnknown` — because the venue may have
+    # accepted the order before the failure. Reporting `order_placed: False`
+    # there tells a caller to retry, which is how one order becomes two.
     try:
         result = _run_async(
             lambda: broker.place_order(
@@ -324,63 +464,62 @@ def place_order(*, symbol: str, side: str, quantity: float, order_type: str = "M
                 order_type=order_type,
             )
         )
-    except Exception as exc:  # noqa: BLE001
-        logger.error("markets_execution.place_order failed: %s", exc)
-        return {"available": True, "order_placed": False, "reason": str(exc)}
+    except BrokerOutcomeUnknown as exc:
+        logger.error("markets_execution.place_order: outcome unknown (%s)", exc)
+        return _unknown(str(exc))
+    except Exception as exc:
+        if _is_designed_refusal(exc):
+            logger.warning("markets_execution.place_order refused by the broker before submission: %s", exc)
+            return _refused(f"broker_refused_before_submission: {exc}")
+        logger.error("markets_execution.place_order: broker call failed, outcome unknown: %s", exc)
+        return _unknown(f"the broker call failed after the order was sent ({type(exc).__name__}: {exc})")
 
-    # Confirm against the broker's own book rather than trusting the call's shape.
-    placed = _order_actually_placed(broker, result)
-    if not placed:
-        return {
-            "available": True,
-            "order_placed": False,
-            "reason": "the broker returned no order and holds nothing under this request",
-            "result": repr(result),
-        }
-    return {"available": True, "order_placed": True, "result": placed}
-
-
-def _order_actually_placed(broker: Any, result: Any) -> dict[str, Any] | None:
-    """Read the broker's book, not the call's return type.
-
-    A broker may answer synchronously or with a coroutine, and `_run_async` cannot
-    tell the difference in a way that is safe to trust. What is not ambiguous is
-    whether an order exists.
-    """
-    if isinstance(result, dict):
-        return result
-    order_id = getattr(result, "id", None)
-    if order_id is None:
-        return None
-    orders = getattr(broker, "orders", None)
-    if isinstance(orders, dict) and order_id in orders:
-        stored = orders[order_id]
-        return {
-            "id": order_id,
-            "symbol": getattr(stored, "symbol", None),
-            "side": str(getattr(stored, "side", "")),
-            "quantity": getattr(stored, "quantity", None),
-            "status": str(getattr(stored, "status", "")),
-        }
-    return None
+    return _read_place_answer(result)
 
 
 def cancel_order(*, order_id: str, **_: Any) -> dict[str, Any]:
-    """Cancel a working order.
+    """Cancel a working order, reporting only what the broker confirmed.
 
-    Routes through the execution engine's broker interface. Requires the
-    LIVE_TRADING approval gate.
+    The answer is read with `brokers.cancel_outcome.interpret_cancel_result`, the
+    rule `api/trading.py::cancel_order_for_user` uses: `order_cancelled: True`
+    only on an explicit confirmation, `False` on an explicit refusal, and no
+    `order_cancelled` key at all when the outcome is unknown (`None`, `{}`, an
+    unknown status, a timeout or a failure after the request was sent).
     """
+    from execution.broker_answers import cancel_ack_outcome
+
     broker = _resolve_broker()
     if broker is None:
         return {"available": False, "reason": "no_broker_configured"}
 
     try:
         result = _run_async(lambda: broker.cancel_order(order_id))
-        return {"available": True, "order_cancelled": True, "result": result}
     except Exception as exc:
-        logger.error("markets_execution.cancel_order failed: %s", exc)
-        return {"available": True, "order_cancelled": False, "reason": str(exc)}
+        logger.error("markets_execution.cancel_order: outcome unknown (%s)", exc)
+        return _unknown(
+            f"the cancel request failed after it was sent ({type(exc).__name__}: {exc}); the order may "
+            "still be working: check its status"
+        )
+
+    outcome = cancel_ack_outcome(result)
+    if outcome == "confirmed":
+        return {"available": True, "outcome": "cancelled", "order_cancelled": True, "result": result}
+    if outcome == "refused":
+        return {
+            "available": True,
+            "outcome": "not_cancelled",
+            "order_cancelled": False,
+            "reason": (
+                "the broker did not confirm the cancellation; the order may still be working or may "
+                "already have filled. Check its status before retrying."
+            ),
+            "result": repr(result),
+        }
+    return _unknown(
+        f"the broker's cancel answer ({type(result).__name__}) does not say whether the order is gone; "
+        "check its status",
+        result=repr(result),
+    )
 
 
 def shadow_place_order(**kwargs: Any) -> dict[str, Any]:
