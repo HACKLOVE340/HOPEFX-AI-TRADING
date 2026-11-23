@@ -33,8 +33,6 @@ class ReconciliationError(Exception):
     """Raised when a reconciliation operation fails."""
 
 
-
-
 class _JournalUnmeasured(Exception):
     """Internal: one signal of the unresolved-fill scan could not be measured.
 
@@ -43,6 +41,8 @@ class _JournalUnmeasured(Exception):
     journal branch can bail out of its own block without a bare `raise`, which
     would abort a scan whose other half succeeded.
     """
+
+
 def ledger_account_figures(
     account_id: str,
     *,
@@ -293,11 +293,7 @@ class ReconciliationService:
         try:
             from database.models import BrokerSnapshot, Reconciliation
 
-            snapshot = (
-                session.query(BrokerSnapshot)
-                .filter(BrokerSnapshot.snapshot_id == snapshot_id)
-                .first()
-            )
+            snapshot = session.query(BrokerSnapshot).filter(BrokerSnapshot.snapshot_id == snapshot_id).first()
             if not snapshot:
                 raise ReconciliationError(f"Broker snapshot not found: {snapshot_id}")
 
@@ -435,11 +431,7 @@ class ReconciliationService:
         try:
             # Signal 3: a local open position the broker no longer holds. This is
             # the shape of a close we failed to record.
-            open_trades = (
-                session.query(Trade)
-                .filter(Trade.is_open.is_(True))
-                .all()
-            )
+            open_trades = session.query(Trade).filter(Trade.is_open.is_(True)).all()
             signals["local_open_trade"] = "measured"
             for trade in open_trades:
                 found.append(
@@ -479,8 +471,7 @@ class ReconciliationService:
             load = self._intent_reader
             if load is None:
                 signals["pending_order_intent"] = (
-                    "NOT MEASURED: no order-intent reader was supplied, so journalled intents "
-                    "were not checked"
+                    "NOT MEASURED: no order-intent reader was supplied, so journalled intents were not checked"
                 )
                 raise _JournalUnmeasured(signals["pending_order_intent"])
             signals["pending_order_intent"] = "measured"
@@ -539,6 +530,9 @@ class ReconciliationService:
                         "quantity": trace.get("quantity"),
                         "entry_price": trace.get("price"),
                         "account_id": trace.get("account_id"),
+                        # The handle `resolve_unconfirmed_fill(trace_id=...)` takes,
+                        # and the only one a fill with no order reference has.
+                        "trace_id": trace.get("trace_id"),
                         "note": (
                             "the venue filled this order and the ledger posting failed "
                             f"({trace.get('reason')}); the books do not contain it"
@@ -641,7 +635,7 @@ class ReconciliationService:
                     resolved_by=recovered_by,
                     source=source,
                 )
-            except Exception as exc:  # noqa: BLE001 - the posting already succeeded
+            except Exception as exc:
                 resolved = False
                 logger.error("could not resolve the unconfirmed-fill trace: %s", exc)
             result["trace_resolved"] = resolved
@@ -677,18 +671,12 @@ class ReconciliationService:
         try:
             from database.models import Reconciliation
 
-            record = (
-                session.query(Reconciliation)
-                .filter(Reconciliation.reconciliation_id == reconciliation_id)
-                .first()
-            )
+            record = session.query(Reconciliation).filter(Reconciliation.reconciliation_id == reconciliation_id).first()
             if not record:
                 raise ReconciliationError(f"Reconciliation not found: {reconciliation_id}")
 
             if record.status not in ("discrepancy", "escalated"):
-                raise ReconciliationError(
-                    f"Cannot resolve reconciliation in status {record.status!r}"
-                )
+                raise ReconciliationError(f"Cannot resolve reconciliation in status {record.status!r}")
 
             record.status = "resolved"
             record.resolution_note = resolution_note
@@ -716,11 +704,7 @@ class ReconciliationService:
         try:
             from database.models import Reconciliation
 
-            record = (
-                session.query(Reconciliation)
-                .filter(Reconciliation.reconciliation_id == reconciliation_id)
-                .first()
-            )
+            record = session.query(Reconciliation).filter(Reconciliation.reconciliation_id == reconciliation_id).first()
             if not record:
                 return None
             return {
@@ -794,8 +778,8 @@ async def run_forever(
 
             if broker is None or risk_manager is None:
                 logger.debug(
-                    "Reconciliation: broker or risk_manager unavailable — "
-                    "skipping cycle, will retry in %ss", interval_seconds,
+                    "Reconciliation: broker or risk_manager unavailable — skipping cycle, will retry in %ss",
+                    interval_seconds,
                 )
                 if stop_event is not None:
                     await _asyncio.wait_for(stop_event.wait(), timeout=interval_seconds)
@@ -860,6 +844,14 @@ async def run_forever(
                     "Reconciliation: broker reported no account identity — an unattributable "
                     "comparison is not a check. Skipping this cycle."
                 )
+                # WAIT before the next cycle, like every other skip. A bare
+                # `continue` here re-read the broker at once, for ever: a tight
+                # loop that, with a synchronous broker, never yielded again, so
+                # even the stop event could not end it.
+                if stop_event is not None:
+                    await _asyncio.wait_for(stop_event.wait(), timeout=interval_seconds)
+                    return
+                await _asyncio.sleep(interval_seconds)
                 continue
 
             # 2. Read internal figures FROM THE DURABLE LEDGER.
@@ -973,8 +965,7 @@ async def run_forever(
                     )
                 else:
                     logger.info(
-                        "Reconciliation: clean for account=%s broker=%s "
-                        "(reconciliation_id=%s)",
+                        "Reconciliation: clean for account=%s broker=%s (reconciliation_id=%s)",
                         account_id,
                         broker.__class__.__name__,
                         result.get("reconciliation_id"),
