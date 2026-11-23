@@ -92,7 +92,9 @@ class _Broker:
     async def close_position(self, position_id: str):
         self.close_calls.append(position_id)
         self._positions = [p for p in self._positions if p.id != position_id]
-        return {"realized_pnl": 12.5}
+        # The close route reads the answer through interpret_broker_ack: only an
+        # explicit confirmation is one (a bare P&L dict is an unknown answer).
+        return {"success": True, "realized_pnl": 12.5}
 
 
 class _Resolution:
