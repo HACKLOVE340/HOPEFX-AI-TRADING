@@ -241,6 +241,20 @@ def test_the_verdict_does_not_depend_on_pythonpath():
     # UNVERIFIED for an honest reason. Read from source rather than imported,
     # so this stays a question about the tree and not about sys.path — which is
     # the very thing under test.
+    # The witness reads the degradation REASON, not the UNVERIFIED count. The
+    # first draft asserted `UNVERIFIED 0`, which conflated two different things:
+    # "the probes went blind because `ml.inference_engine` could not be imported"
+    # and "a probe measured honestly and the answer is UNVERIFIED". The second is
+    # a legitimate state of this tree — MODEL-PROVENANCE-DISAGREES and
+    # MODEL-166-DAYS-OLD both measure UNVERIFIED because the registry's selected
+    # entry does not describe the shipped artifact, which is an owner finding, not
+    # a blindness. A control that fails whenever an owner finding is honestly
+    # unmeasurable cannot distinguish the defect it watches from the work it is
+    # supposed to report, so it fails red on a correct tree (verified at `7d45264`
+    # and at `50a1c3c` with the register otherwise agreeing with itself).
+    # `_ml_runtime()` names its own failure mode in the reason string it prints,
+    # so the negative case is checkable directly, and it is checked in BOTH runs:
+    # if either environment went blind, the verdict agreed for the wrong reason.
     _ie = ROOT / "ml" / "inference_engine.py"
     if _ie.exists() and "_model_training_time" in _ie.read_text(encoding="utf-8"):
         # Witness adopted from origin/arena/366e09af-hopefx-ai-trading a7df9228e: read the

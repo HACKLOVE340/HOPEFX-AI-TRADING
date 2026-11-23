@@ -1277,6 +1277,18 @@ These are not blocked on engineering. They are blocked on someone deciding.
 
 ### A0. The model the platform ships exceeds its 30-day freshness limit, and the gate blocks it *(new, 2026-09-14; evidence refreshed 2026-10-11)*
 
+> **Owner decision 2026-11-17 (OD-002) — a new feature set, and the age finding
+> stays open.** The owner chose features carrying information the current set
+> lacks (funding, positioning, venue flow) over raising `MODEL_MAX_AGE_DAYS` or
+> re-running the same search. Recorded with its evidence in
+> `docs/HOPEFX_MASTER_PROJECT_REGISTER.md` §11.1–11.2. Two measured facts shape
+> what "retrain now" means: the served artifact's sha-bound `trained_at` exceeds
+> the 30-day limit while the newer committed `advanced_oos.pkl` has no registry
+> row at all, so the freshness probes measure UNVERIFIED rather than an age; and a
+> provider fetch is not reachable from this sandbox, so the new features cannot be
+> built on bundled data. `_data_recency_check` refusing a stale `data_end` is the
+> guard this entry asked for, and it still fires.
+
 > **Owner answers 2026-10-24 — partly answered, still blocked.**
 > * **Provider:** "Any key should be able to do that with proper route and guidance." No provider is named, so none is chosen here. The live config enables Twelve Data (commit `237e5c7`), and its key variable is `TWELVE_DATA_API_KEY`. Open: a named provider, plus the route and guidance the owner mentioned.
 > * **Credential location:** the host `.env` on the VPS. `.env` is git-ignored (`.gitignore`), so the key is never committed.
@@ -1780,6 +1792,19 @@ models: weights alone are the finished product, not the recipe. Pointed inward,
 at a repository that **commits** its models and trades on them, it asks whether
 our own artifacts are open-weight to us or open-source to us — and the first
 thing that question exposes is not reproducibility, it is identity.
+
+**Owner decision 2026-11-17 (OD-001) — asked, answered, not executed.** The
+question was built on the correction register's claim that the registry's
+`xgb_horizon5_v3` names bytes a clone cannot ship. That claim is false at
+`50a1c3c`: `advanced_oos.dc7454d8b0ca.pkl` is tracked and hashes to exactly the
+recorded digest, and `python -m ml.verify_model` fails only on the absent
+`trade_evidence.json`. The identity gap runs the other way — the artifact this
+report cannot name is the shipped `advanced_oos.pkl` (`900b33a9…`), which carries
+no registry row and scores below its own majority baseline, so it is not a
+promotable answer either. Nothing was promoted; the decision is re-put to the
+owner against corrected evidence in `docs/HOPEFX_MASTER_PROJECT_REGISTER.md`
+§11.1, and the stale prose in `scripts/correction_register.py` was fixed in the
+same session.
 
 Measured — `python scripts/model_provenance_report.py`, `APP_ENV=production`:
 
