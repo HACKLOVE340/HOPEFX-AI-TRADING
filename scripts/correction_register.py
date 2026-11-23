@@ -2300,8 +2300,6 @@ def _p_f144() -> tuple[str, str]:
     )
 
 
-
-
 def _function_source(text: str, name: str) -> str:
     """The source of one top-level function, found by AST rather than by regex.
 
@@ -2387,7 +2385,7 @@ def _p_f236() -> tuple[str, str]:
     recover = _function_source(rec, "recover_fill")
     if "recovered_by" not in recover or "source" not in recover:
         return OPEN, "recovery does not require an operator and a source"
-    if 'if not recovered_by or not source:' not in recover:
+    if "if not recovered_by or not source:" not in recover:
         return OPEN, "recovery is callable with no attribution, so a replay cannot be audited"
     if "ACCOUNTING_ALREADY_POSTED" not in recover and "already_posted" not in recover:
         return OPEN, "recovery cannot report a no-op, so a replay would claim work it did not do"
@@ -2399,7 +2397,10 @@ def _p_f236() -> tuple[str, str]:
     # written to catch, and it did NOT catch it on the first attempt. Assert the
     # derivation instead: every signal must be consulted.
     if 'all(v == "measured" for v in signals.values())' not in scan:
-        return OPEN, "`complete` is not derived from the per-signal outcomes, so it can assert a measurement that never ran"
+        return (
+            OPEN,
+            "`complete` is not derived from the per-signal outcomes, so it can assert a measurement that never ran",
+        )
     if "NOT MEASURED" not in scan:
         return OPEN, "an unavailable signal is not marked as unmeasured"
     # The replay must not touch the row.
@@ -2427,7 +2428,7 @@ def _p_f237() -> tuple[str, str]:
         return OPEN, "data_layer/feeds/gold/manager.py could not be read"
     if 'os.getenv("MIN_FEED_QUORUM", "1")' in mgr:
         return OPEN, "the quorum still defaults to 1 unconditionally, so live capital gets one source"
-    if 'FEATURE_LIVE_TRADING' not in mgr:
+    if "FEATURE_LIVE_TRADING" not in mgr:
         return OPEN, "the quorum default does not consult live intent"
     if '"2" if _live_intent else "1"' not in mgr:
         return OPEN, "the default is not derived from live intent"
@@ -2592,9 +2593,7 @@ def _p_f243() -> tuple[str, str]:
             "carries CVE-2026-126190/126191/126193"
         )
     permissive_modern = [
-        line
-        for line in soupsieve
-        if 'python_version >= "3.11.5"' in line and not re.search(r">=\s*4\.0", line)
+        line for line in soupsieve if 'python_version >= "3.11.5"' in line and not re.search(r">=\s*4\.0", line)
     ]
     if permissive_modern:
         return OPEN, "the interpreter range that can install the fix is still floored below it"
@@ -2609,6 +2608,7 @@ def _p_f243() -> tuple[str, str]:
         "Python >=3.11.5 floors soupsieve at 4.0.1, the lock pins 4.0.1, and the sub-3.11.5 "
         "branch that cannot install a fix is marked as the compromise it is",
     )
+
 
 def _p_f244() -> tuple[str, str]:
     """A remediation must be forward, or it is not a remediation.
@@ -2649,6 +2649,7 @@ def _p_f244() -> tuple[str, str]:
         "blocking",
     )
 
+
 def _p_f245() -> tuple[str, str]:
     """No metric may be computed from bars that fail the dataset's own audit."""
     ab = _read("ml/ab_baseline.py")
@@ -2676,6 +2677,7 @@ def _p_f245() -> tuple[str, str]:
         "artifact, and re-running on it gives lift -0.0079 with the ML arm STILL degenerate",
     )
 
+
 def _p_f246() -> tuple[str, str]:
     """Calibration must not be able to turn a classifier into a constant."""
     mod = _read("ml/temporal_calibration.py")
@@ -2685,7 +2687,7 @@ def _p_f246() -> tuple[str, str]:
         ("DEGENERATE_FLOOR", "there is no floor threshold to refuse on"),
         ("_contiguous_folds", "folds are not contiguous; ordered bars can leak backwards"),
         ("calibrated_distinct < MIN_DISTINCT", "there is no distinctness guard"),
-        ("report.branch = \"raw\"", "the guard has no fallback branch to take"),
+        ('report.branch = "raw"', "the guard has no fallback branch to take"),
     ):
         if marker not in mod:
             return OPEN, why
@@ -2711,6 +2713,7 @@ def _p_f246() -> tuple[str, str]:
         "distinct values (was 0.974 and 18) while lift stays negative at -0.53pp",
     )
 
+
 def _p_f263() -> tuple[str, str]:
     """The campaign must emit Gate D's schema and never certify itself."""
     src = _read("scripts/run_forward_paper_campaign.py")
@@ -2722,8 +2725,7 @@ def _p_f263() -> tuple[str, str]:
         return OPEN, "the campaign never asks the gate for a verdict"
     if "gate_passed is True" not in src:
         return OPEN, (
-            "qualifies_release can be reached without the gate agreeing, so the campaign "
-            "certifies its own evidence"
+            "qualifies_release can be reached without the gate agreeing, so the campaign certifies its own evidence"
         )
     for needed in ('"raw_return"', '"cost_return"', '"model_sha256": _SCORED_WITH'):
         if needed not in src:
@@ -2768,15 +2770,14 @@ def _p_f269() -> tuple[str, str]:
         ("if stamp > now:", "a future bar"),
         ("if stamp.tzinfo is None:", "a timezone-naive bar"),
         ("if stamp in seen:", "a duplicated bar"),
-        ("if newest[\"time\"].time() != datetime.min.time():", "an intraday bar"),
-        ("if newest[\"time\"].date() >= now.date():", "today's still-open bar"),
+        ('if newest["time"].time() != datetime.min.time():', "an intraday bar"),
+        ('if newest["time"].date() >= now.date():', "today's still-open bar"),
     ):
         if condition not in src:
             return OPEN, f"the feed read does not refuse {what}"
     if "def _run_coroutine(" not in src:
         return OPEN, (
-            "fetch_recent_bars cannot be called from a running event loop, and the failure "
-            "surfaces as a feed error"
+            "fetch_recent_bars cannot be called from a running event loop, and the failure surfaces as a feed error"
         )
     test = _read("tests/unit/test_a_bar_carries_its_own_timestamp.py")
     if not test:
@@ -2798,7 +2799,6 @@ def _p_f269() -> tuple[str, str]:
     )
 
 
-
 #: Refusal messages that Python's source wraps across adjacent string literals, so
 #: they never appear as one substring in the file that raises them. A probe
 #: searching for one of these reports OPEN against code that already refuses the
@@ -2809,6 +2809,7 @@ SPLIT_REFUSAL_SENTENCES: tuple[str, ...] = (
     "no venue proof is attached",
     "is not newer than the last observed bar",
 )
+
 
 def _p_f279() -> tuple[str, str]:
     """Order routes must consult the gate, and the guard must be behavioural."""
@@ -2839,9 +2840,9 @@ def _p_f279() -> tuple[str, str]:
         return OPEN, "master_control constructs a gate and never calls it"
     if "except TradeBlockedError" not in mc or "except Exception" not in mc:
         return OPEN, "a gate failure in master_control is not distinguished from a refusal"
-    if "_require_authorization(opportunity, \"buy\")" not in ce:
+    if '_require_authorization(opportunity, "buy")' not in ce:
         return OPEN, "an arbitrage leg places a limit order without authorization"
-    if "_require_authorization(opportunity, \"sell\")" not in ce:
+    if '_require_authorization(opportunity, "sell")' not in ce:
         return PARTIAL, "the second arbitrage leg is not authorized separately"
     return _named(
         FIXED,
@@ -3153,7 +3154,7 @@ def _p_f273() -> tuple[str, str]:
     return _named(
         FIXED,
         "every probe that scopes its search to a named function checks that the function was "
-        "found; `_function_source` returns \"\" for a missing name, and an empty source "
+        'found; `_function_source` returns "" for a missing name, and an empty source '
         "contains no banned token, so an unchecked caller passed the guard BY ABSENCE — "
         "which is how F260 reported FIXED-ready while reading a function F269 had deleted",
     )
@@ -3196,26 +3197,19 @@ def _p_f271() -> tuple[str, str]:
     # Find probes that search the target SOURCE for a long sentence. A message
     # wrapped across Python string literals never matches as one substring.
     offenders: list[str] = []
-    probe_bodies = _re.findall(r"def _p_[a-z0-9_]+\\(\\)[^\\n]*:\\n((?:(?: {4,}.*)?\\n)*)", src)
-    for body in probe_bodies:
-        for literal in _re.findall(r'in \\w+', body) if False else []:
-            pass
     # Direct check: the specific sentences that are split in the campaign source
     # must not be asserted as one string anywhere in this file.
     # Only look at PROBE bodies, not at this file's own prose. The first version
     # scanned the whole register and flagged its own explanations of the hazard —
     # a self-detecting probe that cannot distinguish a guard from a comment about
     # the guard, which is the split-literal trap's cousin.
-    probe_sources = "\n".join(
-        body for body in _re.findall(r"def _p_[a-z0-9_]+\(\)[^\n]*:\n((?:(?: {4,}.*)?\n)*)", src)
-    )
+    probe_sources = "\n".join(body for body in _re.findall(r"def _p_[a-z0-9_]+\(\)[^\n]*:\n((?:(?: {4,}.*)?\n)*)", src))
     for sentence in SPLIT_REFUSAL_SENTENCES:
         if sentence in probe_sources:
             offenders.append(sentence)
     if offenders:
         return OPEN, (
-            "the register asserts source sentences that Python splits across literals: "
-            + ", ".join(offenders)
+            "the register asserts source sentences that Python splits across literals: " + ", ".join(offenders)
         )
     test = _read("docs/audit/THE-THREE-REMAINING-FINDINGS.md")
     # The document says "splits across string literals"; searching for "split
@@ -3283,7 +3277,7 @@ def _p_f268() -> tuple[str, str]:
     # NOT an exact message match: the refusal text is split across source lines, so
     # searching for the sentence fails even when the guard is present. Assert the
     # CODE, which is what decides behaviour.
-    if "venue_proof = state.get(\"venue_evidence\")" not in src:
+    if 'venue_proof = state.get("venue_evidence")' not in src:
         return OPEN, (
             "a caller can declare venue_practice fills without any venue proof, so the label "
             "is settable by the party being judged"
@@ -3322,7 +3316,7 @@ def _p_f267() -> tuple[str, str]:
         )
     if 'open_trade["net_return"] = round(raw_rounded - cost_rounded, 10)' not in src:
         return OPEN, "net is not derived from the rounded raw/cost pair"
-    if 'round(raw, 10) - round(cost, 10) - round(net, 10)' not in src:
+    if "round(raw, 10) - round(cost, 10) - round(net, 10)" not in src:
         return OPEN, "the export reconciles unrounded values, so it cannot catch this"
     test = _read("tests/unit/test_the_campaign_cannot_certify_its_own_evidence.py")
     if "test_real_trades_reach_the_export_and_the_gate_reads_them" not in test:
@@ -3396,8 +3390,7 @@ def _p_f265() -> tuple[str, str]:
         return OPEN, "the brokers under test are never connected, so every order would raise"
     return _named(
         FIXED,
-        path
-        + " drives a CONNECTED paper broker from entry through partial closes, a full close, "
+        path + " drives a CONNECTED paper broker from entry through partial closes, a full close, "
         "close-all, a hedge, a broker timeout and a restart, and asserts the seams: partials "
         "sum to flat, each close books its own incremental P&L, equal closes keep distinct "
         "fill refs, the strict `0 < qty < position.quantity` partial contract is documented, "
@@ -3412,8 +3405,7 @@ def _p_f264() -> tuple[str, str]:
         return OPEN, "the forward campaign script is missing"
     if "class CampaignLock" not in src:
         return OPEN, (
-            "nothing stops two instances sharing a state file, which interleave writes and "
-            "silently lose observations"
+            "nothing stops two instances sharing a state file, which interleave writes and silently lose observations"
         )
     if "MAX_BAR_AGE" not in src or "age > MAX_BAR_AGE" not in src:
         return OPEN, (
@@ -3425,9 +3417,7 @@ def _p_f264() -> tuple[str, str]:
     if "_DEFAULT_SPREADS" not in src:
         return OPEN, "the cost is not derived from the broker's own spread table"
     if "gross = sign * (exit_price - entry_mid) / entry_mid" not in src:
-        return OPEN, (
-            "gross and cost are both measured from the fills, which charges the spread twice"
-        )
+        return OPEN, ("gross and cost are both measured from the fills, which charges the spread twice")
     test = _read("tests/unit/test_the_campaign_execution_integrity_holds.py")
     if not test:
         return OPEN, "nothing pins execution integrity"
@@ -3802,7 +3792,7 @@ def _p_f251() -> tuple[str, str]:
     if not src:
         return OPEN, "the gate wiring test file could not be read"
     code = _blank_comments(src)
-    if "with patch(\"ml.inference_engine._saved\", return_value=tmp_path / \"absent.json\")" not in code:
+    if 'with patch("ml.inference_engine._saved", return_value=tmp_path / "absent.json")' not in code:
         return OPEN, "the unmeasured test still reads the ambient calibration_report.json"
     if 'monkeypatch.setattr(ie, "_saved", lambda _name: absent)' not in code:
         return OPEN, "the reported-not-blocking test still reads the ambient calibration_report.json"
@@ -3920,6 +3910,7 @@ def _p_f247() -> tuple[str, str]:
         "complete flag",
     )
 
+
 def _p_f242() -> tuple[str, str]:
     """The lock must not advertise an install it cannot perform on a supported Python.
 
@@ -3973,7 +3964,7 @@ def _p_f241() -> tuple[str, str]:
     fn = _function_source(body, "run_forever")
     if not fn:
         return OPEN, "run_forever not found"
-    if 'next((v for v in _equity_candidates if v is not None), None)' not in fn:
+    if "next((v for v in _equity_candidates if v is not None), None)" not in fn:
         return OPEN, (
             "the equity fallback does not terminate at None; a risk manager exposing no figure "
             "becomes 0.0, which reconciles as a clean MATCH against a near-zero broker balance"
@@ -3988,6 +3979,7 @@ def _p_f241() -> tuple[str, str]:
         "the fallback terminates at None, an unmeasurable risk manager is reported, and the cycle "
         "is skipped rather than compared against zero",
     )
+
 
 def _p_f230() -> tuple[str, str]:
     """close_position must capture the position BEFORE the broker closes it.
@@ -4120,6 +4112,7 @@ def _p_f235() -> tuple[str, str]:
         return OPEN, "the writer does not post the canonical account string; an alias would open a second book"
     return _named(FIXED, "one resolver; the writer canonicalises once and posts the canonical string")
 
+
 def _p_f99() -> tuple[str, str]:
     """The placeholder-secret test must cover the variables it exempted."""
     body = _read("tests/unit/test_placeholder_secrets_are_rejected.py")
@@ -4239,8 +4232,7 @@ def _p_served_artifact_ships() -> tuple[str, str]:
     tracked = _tracked(rel)
     if not tracked:
         return OPEN, (
-            f"the active artifact {rel} exists locally but is NOT tracked by git, "
-            f"so a fresh clone serves nothing"
+            f"the active artifact {rel} exists locally but is NOT tracked by git, so a fresh clone serves nothing"
         )
 
     sidecar = str(Path(rel).with_name(f"{Path(rel).stem}_meta.json"))
@@ -4276,18 +4268,13 @@ def _p_gates_are_green_locally() -> tuple[str, str]:
     root = Path(__file__).resolve().parents[1]
     artifact = root / "artifacts" / "gate_sweep_latest.json"
     if not artifact.exists():
-        return UNVERIFIED, (
-            "no gate sweep has been recorded — run scripts/ci/gate_sweep.py"
-        )
+        return UNVERIFIED, ("no gate sweep has been recorded — run scripts/ci/gate_sweep.py")
     try:
         record = json.loads(artifact.read_text())
     except (OSError, json.JSONDecodeError) as exc:
         return UNVERIFIED, f"gate sweep artifact is unreadable: {exc}"
 
-    scripts = sorted(
-        s for s in (root / "scripts" / "ci").glob("gate_*.py")
-        if s.name != "gate_sweep.py"
-    )
+    scripts = sorted(s for s in (root / "scripts" / "ci").glob("gate_*.py") if s.name != "gate_sweep.py")
     digest = hashlib.sha256()
     for script in scripts:
         digest.update(script.name.encode())
@@ -4295,8 +4282,7 @@ def _p_gates_are_green_locally() -> tuple[str, str]:
 
     if record.get("gates_digest") != digest.hexdigest():
         return UNVERIFIED, (
-            "the gate sweep is STALE — a gate script changed since it ran. "
-            "Re-run: python scripts/ci/gate_sweep.py"
+            "the gate sweep is STALE — a gate script changed since it ran. Re-run: python scripts/ci/gate_sweep.py"
         )
 
     # Deliberately NOT compared against HEAD. The artifact is committed, so
@@ -4399,9 +4385,9 @@ def _p_migration_schema_matches() -> tuple[str, str]:
                 capture_output=True,
                 text=True,
                 cwd=str(ROOT),
-                env={"PATH": "/usr/local/bin:/usr/bin:/bin", "DATABASE_URL": url,
-                     "SQLALCHEMY_DATABASE_URL": url},
+                env={"PATH": "/usr/local/bin:/usr/bin:/bin", "DATABASE_URL": url, "SQLALCHEMY_DATABASE_URL": url},
                 timeout=180,
+                check=False,
             )
         except Exception as exc:
             return UNVERIFIED, f"cannot run migrations: {type(exc).__name__}: {exc}"
@@ -4505,7 +4491,6 @@ def _p_fill_and_ledger_are_atomic() -> tuple[str, str]:
     return FIXED, f"fill record and ledger postings share one transaction, called by {', '.join(callers)}"
 
 
-
 def _p_rest_fills_post() -> tuple[str, str]:
     """Does the REST fill path write to the ledger, through the shared bridge?"""
     api = _read_source("api/trading.py")
@@ -4557,8 +4542,10 @@ def _p_rest_fills_post() -> tuple[str, str]:
             unposted.append(name[1:])
     if unposted:
         return OPEN, f"REST close route(s) record no accounting: {', '.join(unposted)}"
-    return FIXED, "REST open and all three close routes post through the atomic writer; executor close posts at entry notional"
-
+    return (
+        FIXED,
+        "REST open and all three close routes post through the atomic writer; executor close posts at entry notional",
+    )
 
 
 def _p_reconciliation_reads_ledger() -> tuple[str, str]:
@@ -4573,10 +4560,9 @@ def _p_reconciliation_reads_ledger() -> tuple[str, str]:
         return OPEN, "run_forever does not call ledger_account_figures"
     if loop.index("ledger_account_figures(") > loop.index('getattr(risk_manager, "current_balance"'):
         return OPEN, "the memory fallback is reached before the ledger"
-    if 'internal_figures_source' not in loop:
+    if "internal_figures_source" not in loop:
         return OPEN, "the result does not record which source produced it"
     return FIXED, "run_forever derives its figures from posted ledger entries, labels the fallback"
-
 
 
 def _p_probes_detect_unwiring() -> tuple[str, str]:
@@ -4598,10 +4584,14 @@ def _p_probes_detect_unwiring() -> tuple[str, str]:
     return FIXED, "the wiring probes require call expressions and strip non-code text"
 
 
-
 def _p_no_rejected_evidence_artifact() -> tuple[str, str]:
     """Is a trade-evidence file committed that the current recorder would reject?"""
-    path = ROOT / "ml" / "saved_models" / "paper_evidence.json"
+    saved = ROOT / "ml" / "saved_models"
+    if not saved.is_dir():
+        # An ABSENT directory is not an absence of the artifact: nothing was scanned.
+        # `not path.exists()` alone read a moved or missing tree as "nothing committed".
+        return UNVERIFIED, f"{saved} is not a directory — the scan could not run, so nothing was measured"
+    path = saved / "paper_evidence.json"
     if not path.exists():
         return FIXED, "no trade-evidence artifact is committed for a reader to mistake as evidence"
     try:
@@ -4617,7 +4607,6 @@ def _p_no_rejected_evidence_artifact() -> tuple[str, str]:
     if "model_sha256" not in data:
         return OPEN, "committed trade evidence does not bind a model digest"
     return FIXED, "the committed evidence satisfies the recorder's contract"
-
 
 
 def _p_no_servable_model() -> tuple[str, str]:
@@ -4814,8 +4803,10 @@ def _p_csv_audit() -> tuple[str, str]:
                     "geometry and calendar defects in real observed prices, not fabricated "
                     "ones."
                 )
-        except Exception:  # a corroboration read must never break the audit probe
-            pass
+        except Exception as exc:  # a corroboration read must never break the audit probe
+            import logging
+
+            logging.getLogger(__name__).debug("external corroboration skipped: %s", exc)
 
     return FIXED, (
         f"the file training and the campaign read passes every blocking check: "
@@ -4883,9 +4874,11 @@ def _p_github_actions_runs() -> tuple[str, str]:
 
     try:
         done = subprocess.run(
-            ["gh", "run", "list", "--limit", "40",
-             "--json", "conclusion,event,workflowName,headBranch,databaseId"],
-            capture_output=True, text=True, timeout=120,
+            ["gh", "run", "list", "--limit", "40", "--json", "conclusion,event,workflowName,headBranch,databaseId"],
+            capture_output=True,
+            text=True,
+            timeout=120,
+            check=False,
         )
     except (OSError, subprocess.TimeoutExpired):
         return UNVERIFIED, "gh CLI unavailable — cannot observe run history"
@@ -4901,9 +4894,11 @@ def _p_github_actions_runs() -> tuple[str, str]:
 
     for run in runs[:3]:
         detail = subprocess.run(
-            ["gh", "api",
-             f"repos/{{owner}}/{{repo}}/actions/runs/{run['databaseId']}/jobs"],
-            capture_output=True, text=True, timeout=120,
+            ["gh", "api", f"repos/{{owner}}/{{repo}}/actions/runs/{run['databaseId']}/jobs"],
+            capture_output=True,
+            text=True,
+            timeout=120,
+            check=False,
         )
         if detail.returncode != 0:
             continue
@@ -4925,9 +4920,7 @@ def _p_github_actions_runs() -> tuple[str, str]:
                 f"docs/runbooks/ci-self-hosted-runner.md (labels "
                 f"self-hosted,linux,x64,hopefx)."
             )
-        return FIXED, (
-            f"run {run['databaseId']} assigned a runner and executed {steps} step(s)"
-        )
+        return FIXED, (f"run {run['databaseId']} assigned a runner and executed {steps} step(s)")
 
     return UNVERIFIED, "could not read job detail for any recent run"
 
@@ -6131,8 +6124,7 @@ def _serving_sidecar(ie: object, artifact: Path) -> tuple[Path | None, str]:
             return candidate, ""
     tried = ", ".join(sorted({c.name for c in candidates}))
     return None, (
-        f"no sidecar beside the active artifact binds it by digest "
-        f"(sha256 {artifact_sha[:12]}…); tried {tried}"
+        f"no sidecar beside the active artifact binds it by digest (sha256 {artifact_sha[:12]}…); tried {tried}"
     )
 
 
@@ -6945,7 +6937,8 @@ def _p_retrain_queues_a_real_job() -> tuple[str, str]:
         return UNVERIFIED, "api/superadmin/ml_ai.py does not parse"
     retrain = next(
         (
-            n for n in _ast.walk(tree)
+            n
+            for n in _ast.walk(tree)
             if isinstance(n, (_ast.FunctionDef, _ast.AsyncFunctionDef)) and n.name == "retrain_model"
         ),
         None,
@@ -6958,10 +6951,7 @@ def _p_retrain_queues_a_real_job() -> tuple[str, str]:
     if "training_job_runner" not in code or "create_job" not in code:
         return OPEN, "the retrain route does not create a job through the runner"
     if "retrain_queued" in code:
-        return OPEN, (
-            "the route RETURNS a queue state of its own instead of reporting the "
-            "job's recorded state"
-        )
+        return OPEN, ("the route RETURNS a queue state of its own instead of reporting the job's recorded state")
     if "get_job" not in code and "recorded.state" not in code:
         return OPEN, "the route answers without reading the job's recorded state back"
 
@@ -6978,7 +6968,8 @@ def _p_retrain_queues_a_real_job() -> tuple[str, str]:
         return UNVERIFIED, "ops/training_job_runner.py does not parse"
     run_job = next(
         (
-            n for n in _ast.walk(runner_tree)
+            n
+            for n in _ast.walk(runner_tree)
             if isinstance(n, (_ast.FunctionDef, _ast.AsyncFunctionDef)) and n.name == "run_job"
         ),
         None,
@@ -7085,10 +7076,7 @@ def _p_ml_verdict_published() -> tuple[str, str]:
         # comparison table had lost it.
         marker = f"**{abs(lift) * 100:.1f} pp**"
         if marker not in verdict and f"{abs(lift) * 100:.1f} pp" not in verdict:
-            problems.append(
-                f"the verdict's comparison table does not carry the measured lift "
-                f"{abs(lift) * 100:.1f} pp"
-            )
+            problems.append(f"the verdict's comparison table does not carry the measured lift {abs(lift) * 100:.1f} pp")
     if ab.get("ml_beats_baseline") is not False:
         problems.append(
             "the Gate M report no longer says ml_beats_baseline is False — the verdict "
@@ -7168,9 +7156,7 @@ FINDINGS: list[Finding] = [
         "Hold the allowlist: any new evidence kind must be added deliberately, and a ledger with no "
         "kind must keep being refused.",
         "python -m pytest tests/unit/test_reconstructed_evidence_cannot_satisfy_the_realized_gate.py",
-        lambda: _p_tests_exist(
-            ("tests/unit/test_reconstructed_evidence_cannot_satisfy_the_realized_gate.py",)
-        ),
+        lambda: _p_tests_exist(("tests/unit/test_reconstructed_evidence_cannot_satisfy_the_realized_gate.py",)),
         [S_VBC],
     ),
     Finding(
@@ -7352,7 +7338,7 @@ FINDINGS: list[Finding] = [
         "path, a health-probe filename or a trainer-output path under `${{ runner.temp }}`, none "
         "of them a claim about which artifact serves.\n\n"
         "One detail left uncorrected on purpose: BOTH sidecars record "
-        "`\"model_file\": \"advanced_oos.pkl\"`, so the surviving artifact's sidecar names a "
+        '`"model_file": "advanced_oos.pkl"`, so the surviving artifact\'s sidecar names a '
         "filename that no longer exists. That field was written by the trainer and is bound into "
         "the provenance story; rewriting a sidecar to match a later reorganisation is how "
         "provenance becomes fiction. The registry's `file` field is authoritative.",
@@ -7439,7 +7425,7 @@ FINDINGS: list[Finding] = [
         "on a weekend**. `data/XAUUSD_50Y.csv` fails the OHLC check too (308 bars, 2.03%).\n\n"
         "This mattered because an impossible bar silently corrupts every ATR, range and breakout "
         "feature built from it, and 7% of the training history was affected. It was a better "
-        "candidate for \"why nothing beat the baseline\" than the synthetic-flat-bar story was, "
+        'candidate for "why nothing beat the baseline" than the synthetic-flat-bar story was, '
         "because the flat bars are concentrated in the 50Y file the gate already rejects while "
         "the impossible bars are in the 40Y file the gate prefers.\n\n"
         "Not fixed here: repairing OHLC geometry changes the training set, and the experiments "
@@ -7482,7 +7468,7 @@ FINDINGS: list[Finding] = [
         "Eight walk-forward folds gave selective accuracy 0.398 / 0.473 / 0.473 / 0.505 / "
         "0.548 / 0.613 / 0.613 / 0.723 — mean 0.543 ± 0.103. The mean is not the finding; the "
         "SPREAD is. The hypothesis tested here was that the good folds share a market character "
-        "the others lack, which would convert \"no edge\" into \"edge in an identifiable state\". "
+        'the others lack, which would convert "no edge" into "edge in an identifiable state". '
         "All three candidate regimes were labelled from information strictly prior to the bar "
         "labelled (rolling statistics shifted so the label at t never sees bar t; proven by a "
         "test that perturbs bar t and asserts the label does not move).\n\n"
@@ -7496,7 +7482,7 @@ FINDINGS: list[Finding] = [
         "An earlier revision of the regime features carried a redundant one-bar offset on trend "
         "efficiency and produced a trend gap of 0.131 that cleared the effect-size bar. Removing "
         "the offset — which changed no leakage property at all, both versions were prior-only — "
-        "moved fold 7 into the high group and the gap fell to 0.084. **The \"effect\" was an "
+        'moved fold 7 into the high group and the gap fell to 0.084. **The "effect" was an '
         "artefact of a one-bar window shift.** A permutation test would have reported p = 0.14 "
         "and refused it even before that, which is why the test is part of the script and not an "
         "afterthought.\n\n"
@@ -7529,8 +7515,8 @@ FINDINGS: list[Finding] = [
         "Re-run at 20 folds (99% power, minimum detectable gap 0.08), every regime gap collapsed: "
         "volatility 0.058 -> **0.012** (p = 0.91), trend 0.084 -> **0.008** (p = 0.90), "
         "compression 0.092 (p = 0.20). The apparent effects at 8 folds were the noise floor "
-        "being read as signal. The answer moves from \"we could not tell\" to \"there is nothing "
-        "there to tell\", which is the stronger and more useful negative.\n\n"
+        'being read as signal. The answer moves from "we could not tell" to "there is nothing '
+        'there to tell", which is the stronger and more useful negative.\n\n'
         "The script now computes and prints its own power: `power_by_true_gap`, "
         "`minimum_detectable_gap_at_80pct`, and whether the design is `underpowered`. It also "
         "labels the figure an upper bound, because the simulation assumes independent folds while "
@@ -7587,7 +7573,7 @@ FINDINGS: list[Finding] = [
         "The re-run changes the published conclusion, in the opposite direction from what the "
         "leak would normally do. Under leaked thresholds volatility showed a 0.012 gap at "
         "p = 0.91; under causal thresholds it shows **0.150 at p = 0.0573** — the leak UNDERSTATED "
-        "the effect twelvefold. The \"there is nothing there to tell\" conclusion I published was "
+        'the effect twelvefold. The "there is nothing there to tell" conclusion I published was '
         "an artefact of the leak. It is still not significant (0.0573 fails even nominal 0.05; the "
         "Bonferroni bar is 0.0167), so the honest state is a live candidate the data cannot "
         "establish — materially different from a powered negative.\n\n"
@@ -7623,12 +7609,12 @@ FINDINGS: list[Finding] = [
         "`--cached-csv` still wins; and if the frozen file is missing the fallback to raw WARNS "
         "rather than happening silently.\n\n"
         "**2. Prediction health only warned.** A run whose model emitted a single class logged "
-        "\"DEGENERATE\" and then printed accuracy, AUC and a binomial p-value for it — so the one "
+        '"DEGENERATE" and then printed accuracy, AUC and a binomial p-value for it — so the one '
         "object that could not classify produced the most confident-looking output in the sweep. "
-        "That is the mechanism behind sixty configurations being rejected as \"no edge in the "
-        "data\". A degenerate result now sets `promotion_eligible = False` with a stated blocker "
-        "and the metric block is skipped. The run is still recorded rather than raised: \"this "
-        "configuration cannot classify\" is a finding worth keeping, and aborting `main()` over it "
+        'That is the mechanism behind sixty configurations being rejected as "no edge in the '
+        'data". A degenerate result now sets `promotion_eligible = False` with a stated blocker '
+        'and the metric block is skipped. The run is still recorded rather than raised: "this '
+        'configuration cannot classify" is a finding worth keeping, and aborting `main()` over it '
         "would lose the rest of the CLI run.\n\n"
         "Both fixes are mutation-checked: reverting the frozen preference or re-enabling "
         "promotion eligibility each fails a test.",
@@ -7839,7 +7825,7 @@ FINDINGS: list[Finding] = [
         "FIXED",
         "FINANCE",
         "2026-11-14 — whole-platform review; verified at finance/reconciliation.py run_forever",
-        "`run_forever` read `internal_balance = getattr(risk_manager, \"current_balance\", 0.0)` "
+        '`run_forever` read `internal_balance = getattr(risk_manager, "current_balance", 0.0)` '
         "and compared the broker's reported balance against it.\n\n"
         "Process memory is not a record of anything. It is re-derived at startup, resets on "
         "restart, and — decisively — is untouched by every failure reconciliation is supposed to "
@@ -7877,11 +7863,10 @@ FINDINGS: list[Finding] = [
         "Every model artifact predates the current feature set, so nothing in the repository can be scored",
         "OPEN",
         "ML",
-        "2026-11-14 — found while building the paper-evidence campaign; the blocker is real, not a "
-        "campaign bug",
+        "2026-11-14 — found while building the paper-evidence campaign; the blocker is real, not a campaign bug",
         "Building a paper campaign surfaced this: the model cannot be fed.\n\n"
         "`scripts/run_paper_evidence_campaign.py` first used `build_advanced_features` and got "
-        "\"The feature names should match those that were passed during fit\": the served model was "
+        '"The feature names should match those that were passed during fit": the served model was '
         "fitted on **193** features and that builder produces **100**. Switching to the training "
         "builder (`build_inference_features` -> `build_extended_features_with_data_layer`) produced "
         "**230**, of which the model's 193 are all present except `inst_poc`, `inst_vah`, `inst_val`.\n\n"
@@ -7918,7 +7903,7 @@ FINDINGS: list[Finding] = [
         "and a real Gate D evaluation. Running that longer window is the next step; no further code "
         "change is needed to unblock it.\n\n"
         "Two defects were found and fixed in the campaign itself on the way: `place_order` was being "
-        "passed the strings \"buy\"/\"market\" rather than OrderSide/OrderType enums, which does not "
+        'passed the strings "buy"/"market" rather than OrderSide/OrderType enums, which does not '
         "raise — the strings land in **kwargs, the position never opens, and the run reports zero "
         "trades with no error anywhere; and `PaperTradingBroker.connect()` restores 155 closed trades "
         "from persisted Redis history, which the campaign would have claimed as its own evidence. "
@@ -7933,14 +7918,14 @@ FINDINGS: list[Finding] = [
         "FIXED",
         "FINANCE",
         "2026-11-14 — verified at `execution/trade_executor.py:775`",
-        "`_post_trade_to_ledger` catches every exception, logs \"trade is executed but not recorded "
-        "in the authoritative ledger\", and returns normally. The caller then returns "
+        '`_post_trade_to_ledger` catches every exception, logs "trade is executed but not recorded '
+        'in the authoritative ledger", and returns normally. The caller then returns '
         "`ExecutionResult(success=...)`. So a fill whose accounting write failed is indistinguishable "
         "from one that succeeded.\n\n"
         "The docstring defends this — the broker has already filled, so the trade is real and a "
         "ledger gap is a reconciliation issue rather than a reason to disown the fill. That "
         "reasoning is sound and is why this is an OWNER finding rather than a bug: the trade "
-        "genuinely cannot be un-filled. But \"the trade happened\" and \"the books record it\" are "
+        'genuinely cannot be un-filled. But "the trade happened" and "the books record it" are '
         "different claims, and the result object currently conflates them. A reconciliation service "
         "cannot fix a gap it was never told about.\n\n"
         "FIXED under owner decision. `ExecutionResult` now carries `accounting_state` "
@@ -10903,7 +10888,7 @@ FINDINGS: list[Finding] = [
         "OMS / accounting",
         "External review 2026-11-18 (P0 OMS), confirmed in source before fixing. "
         "`close_position` called `_find_open_position()` next to the ledger call, which "
-        "is AFTER `_user_broker_call(..., \"close_position\", ...)`. The broker no longer "
+        'is AFTER `_user_broker_call(..., "close_position", ...)`. The broker no longer '
         "holds the position at that point, so the lookup returned None and the close was "
         "offered to `_post_rest_close_to_ledger` with symbol, entry price and side all "
         "missing — and it refuses a close it cannot attribute. The effect was that EVERY "
@@ -11014,9 +10999,9 @@ FINDINGS: list[Finding] = [
         "P0",
         "OMS / accounting",
         "External review 2026-11-18 (P0 OMS). The REST route passed the user id, the "
-        "executor passed `broker.account_id` or the literal \"default\", reconciliation "
+        'executor passed `broker.account_id` or the literal "default", reconciliation '
         "passed whatever the broker reported. The ledger keys `account_id` as a STRING so "
-        "all three \"worked\", each opening its own book; `trades.account_id` is an INTEGER "
+        'all three "worked", each opening its own book; `trades.account_id` is an INTEGER '
         "FK so the same three strings resolved to a row, a different row and nothing. A "
         "balance for one spelling omitted everything written under another — the way a "
         "book looks balanced while half its activity is elsewhere.",
@@ -11025,7 +11010,7 @@ FINDINGS: list[Finding] = [
         "`same_book()` answers whether two identities name one account. An AMBIGUOUS "
         "identity (one user, several accounts) is refused rather than resolved to whichever "
         "row the planner returns, and an unknown identity never defaults to the legacy "
-        "\"default\" bucket.",
+        '"default" bucket.',
         "Tests that every alias resolves to the same ledger string, that an ambiguous "
         "identity is refused, that an unknown identity is unresolved rather than bucketed, "
         "and an end-to-end post under an alias whose trade row points at the canonical "
@@ -11034,7 +11019,6 @@ FINDINGS: list[Finding] = [
         _p_f235,
         [S_TDD],
     ),
-
     Finding(
         "F236",
         "An unconfirmed fill had no recovery path, and a replay silently double-counted it",
@@ -11049,8 +11033,8 @@ FINDINGS: list[Finding] = [
         "dozen other causes. `finance.reconciliation` only compared equity and balance.",
         "Done: `find_unresolved_fills` scans for the two observable shapes (a local open "
         "trade with no recorded close; a write-ahead intent with no terminal state) and "
-        "returns a REPORT whose `complete` flag separates \"nothing found\" from \"nothing "
-        "looked for\". `recover_fill` replays a broker-reported fill through the same "
+        'returns a REPORT whose `complete` flag separates "nothing found" from "nothing '
+        'looked for". `recover_fill` replays a broker-reported fill through the same '
         "idempotent writer, requires a named operator and a stated source, and reports "
         "`already_posted` on a replay instead of claiming work it did not do.",
         "A test that runs the same recovery twice and asserts the row's `exit_quantity` and "
@@ -11062,7 +11046,6 @@ FINDINGS: list[Finding] = [
         _p_f236,
         [S_INV, S_MONEY],
     ),
-
     Finding(
         "F237",
         "The feed quorum defaulted to one source even for live capital",
@@ -11070,8 +11053,8 @@ FINDINGS: list[Finding] = [
         "Market data",
         "Master register §11 (still open) and the external review's P1 execution/market-data "
         "item. `data_layer/feeds/gold/manager.py` required `MIN_FEED_QUORUM` independent live "
-        "sources before publishing a consensus price, documented that \"operators handling "
-        "live capital should raise this to >= 2\", and defaulted it to 1. The safe "
+        'sources before publishing a consensus price, documented that "operators handling '
+        'live capital should raise this to >= 2", and defaulted it to 1. The safe '
         "configuration was a manual step nobody was required to take; the dangerous one was "
         "what you got by doing nothing, so a single compromised or malfunctioning feed could "
         "drive live execution unchecked. A malformed value (`MIN_FEED_QUORUM=two`) also "
@@ -11089,7 +11072,6 @@ FINDINGS: list[Finding] = [
         _p_f237,
         [S_TDD],
     ),
-
     Finding(
         "F238",
         "A registry digest matched no artifact, making that version permanently unpromotable",
@@ -11098,8 +11080,8 @@ FINDINGS: list[Finding] = [
         "Found while checking whether a FRESH CLONE can serve what the registry names "
         "(release qualification). `stacking_ensemble_v1` declared sha256 dc33b5a14a32… while "
         "the committed `ml/saved_models/stacking_ensemble.pkl` hashes 4e57e5b9e416… . The "
-        "digest is not decoration: `ModelRegistry.promote()` refuses with \"model artifact "
-        "checksum has changed\" when the file does not match, so the version could never be "
+        'digest is not decoration: `ModelRegistry.promote()` refuses with "model artifact '
+        'checksum has changed" when the file does not match, so the version could never be '
         "promoted again — and nothing noticed, because the refusal reads as a tamper warning "
         "rather than as a bookkeeping error. Every other version in the registry matched.",
         "Done: the digest is re-recorded from the committed bytes, with a note saying the "
@@ -11117,7 +11099,6 @@ FINDINGS: list[Finding] = [
         _p_f238,
         [S_TDD, S_INV],
     ),
-
     Finding(
         "F239",
         "The inference engine's abstention path is the only path a real caller reaches",
@@ -11141,7 +11122,6 @@ FINDINGS: list[Finding] = [
         _p_f239,
         [S_TDD],
     ),
-
     Finding(
         "F240",
         "No prospective forward-paper campaign existed; every figure came from replay",
@@ -11167,7 +11147,6 @@ FINDINGS: list[Finding] = [
         _p_f240,
         [S_TDD, S_VBC],
     ),
-
     Finding(
         "F241",
         "Reconciliation defaulted a missing equity figure to 0.0 and compared against it",
@@ -11189,7 +11168,6 @@ FINDINGS: list[Finding] = [
         _p_f241,
         [S_INV, S_MONEY],
     ),
-
     Finding(
         "F242",
         "The lock file promised `pip install -r requirements.lock` on a Python it cannot install on",
@@ -11225,20 +11203,19 @@ FINDINGS: list[Finding] = [
         _p_f242,
         [S_VBC, S_FIX],
     ),
-
     Finding(
         "F243",
         "A security floor permitted the vulnerable version it was added to exclude",
         "P1",
         "Build and supply chain",
         "Same audit that produced F242. `requirements.txt` floored soupsieve at `>=2.8.4` with "
-        "the comment \"pinned by Snyk to avoid a vulnerability\", and `requirements.lock` pins "
+        'the comment "pinned by Snyk to avoid a vulnerability", and `requirements.lock` pins '
         "`soupsieve==4.0.1`, which audits clean. The manifest beneath the lock did not agree: a "
         "floor is a MINIMUM, and a fresh resolve of `>=2.8.4` takes the newest version it "
         "allows, which is 2.10. Measured: `pip install 'soupsieve>=2.8.4'` yields 2.10, and "
         "pip-audit reports three advisories on it — CVE-2026-126190 (fixed 4.0.0), "
         "CVE-2026-126191 and CVE-2026-126193 (fixed 3.0.2). So the documented development "
-        "install — `pip install -r requirements.txt`, the \"flexible\" path the lock header "
+        'install — `pip install -r requirements.txt`, the "flexible" path the lock header '
         "recommends — shipped the vulnerable build while the pinned path shipped a fixed one.",
         "Done, with the constraint recorded rather than smoothed over: soupsieve 3.0.2 and "
         "later require Python >=3.11.5, and pyproject.toml declares >=3.11. Raising the floor "
@@ -11257,7 +11234,6 @@ FINDINGS: list[Finding] = [
         _p_f243,
         [S_VBC, S_FIX],
     ),
-
     Finding(
         "F244",
         "The npm audit gate blocked builds for fixes that were actually downgrades",
@@ -11266,7 +11242,7 @@ FINDINGS: list[Finding] = [
         "Triage of the 144 Dependabot alerts GitHub reports on the default branch. The local "
         "audit measured 26 advisories in frontend, 13 in dashboard and 73 in mobile-app (112, "
         "none critical), and `gate_dependency_audit_report.py` reported 19, 11 and 61 of them "
-        "as BLOCKED — \"published fix available\". They were not. `npm audit` sets "
+        'as BLOCKED — "published fix available". They were not. `npm audit` sets '
         "`fixAvailable` for any resolve that clears the advisory, including one that clears it "
         "by moving a package BACKWARDS: for `vite` 8.3.5 its answer is `vite` 6.2.7, and for "
         "`vitest` 4.1.12 it is 3.1.4. Worse, the root advisory `picomatch` "
@@ -11292,7 +11268,6 @@ FINDINGS: list[Finding] = [
         _p_f244,
         [S_VBC, S_FIX],
     ),
-
     Finding(
         "F245",
         "Every Gate M verdict was computed on a file that fails its own dataset audit",
@@ -11325,7 +11300,6 @@ FINDINGS: list[Finding] = [
         _p_f245,
         [S_VBC, S_TDD],
     ),
-
     Finding(
         "F246",
         "The calibration step turned a classifier into a constant, and nothing measured it",
@@ -11363,7 +11337,6 @@ FINDINGS: list[Finding] = [
         _p_f246,
         [S_TDD, S_VBC],
     ),
-
     Finding(
         "F247",
         "The gate before real capital accepted an empty sample and a zero-day paper run",
@@ -11407,7 +11380,6 @@ FINDINGS: list[Finding] = [
         _p_f247,
         [S_MONEY, S_INV, S_VBC],
     ),
-
     Finding(
         "F248",
         "Shutting down the secrets vault left every cached credential in memory",
@@ -11417,7 +11389,7 @@ FINDINGS: list[Finding] = [
         "where the platform's credentials come from. Its `close()` docstring says 'Shut down "
         "the secrets manager'; measured 2026-11-14, it did not. After `close()` returned, a "
         "manager that had read one secret still held its **plaintext in `_cache`**: 'cached "
-        "AFTER close: 1 -> [\'super-secret-value\']'. `get()` returned None afterwards, which is "
+        "AFTER close: 1 -> ['super-secret-value']'. `get()` returned None afterwards, which is "
         "what made the residue invisible rather than absent — the manager behaved as though "
         "shut down while the credential stayed resident for the lifetime of the object, and in "
         "a service that rebuilds the manager on config reload that is the lifetime of the "
@@ -11437,7 +11409,6 @@ FINDINGS: list[Finding] = [
         _p_f248,
         [S_DEAD, S_INV, S_VBC],
     ),
-
     Finding(
         "F249",
         "A typo in OANDA_PRACTICE selected the real-money venue",
@@ -11473,7 +11444,6 @@ FINDINGS: list[Finding] = [
         _p_f249,
         [S_MONEY, S_INV, S_DEAD],
     ),
-
     Finding(
         "F250",
         "A failed integrity scan reported a clean system and skipped the window it missed",
@@ -11504,7 +11474,6 @@ FINDINGS: list[Finding] = [
         _p_f250,
         [S_DEAD, S_INV, S_VBC],
     ),
-
     Finding(
         "F251",
         "Two gate tests passed only while a file was missing from the repo",
@@ -11513,7 +11482,7 @@ FINDINGS: list[Finding] = [
         "Found while verifying the defect sweep did not regress the ML gates. "
         "`tests/unit/test_model_quality_gate_is_wired.py` had two tests asserting that an ABSENT "
         "calibration report yields `calibration_score is None` and `unmeasured == "
-        "(\'calibration\',)`. Neither test patched `_saved`; both called the engine directly and "
+        "('calibration',)`. Neither test patched `_saved`; both called the engine directly and "
         "read whatever `ml/saved_models/calibration_report.json` happened to contain at the "
         "moment they ran. They therefore passed only while that file did not exist, and turned "
         "into false failures the moment a real report was committed with calibration_score "
@@ -11532,10 +11501,9 @@ FINDINGS: list[Finding] = [
         _p_f251,
         [S_TDD, S_VBC, S_DEAD],
     ),
-
     Finding(
         "F252",
-        "A string verdict of \"false\" opened the live-trading gate",
+        'A string verdict of "false" opened the live-trading gate',
         "P0",
         "Financial integrity",
         "Second pass over `core/live_trading_gate.py`, exercising the checks the first pass did "
@@ -11565,10 +11533,9 @@ FINDINGS: list[Finding] = [
         _p_f252,
         [S_MONEY, S_INV, S_DEAD],
     ),
-
     Finding(
         "F253",
-        "Every Sharpe gate path read gate_passed=\"false\" as an approval",
+        'Every Sharpe gate path read gate_passed="false" as an approval',
         "P0",
         "Financial integrity",
         "Third pass over `core/live_trading_gate.py`, on the fallback paths the earlier passes "
@@ -11593,7 +11560,6 @@ FINDINGS: list[Finding] = [
         _p_f253,
         [S_MONEY, S_INV, S_DEAD],
     ),
-
     Finding(
         "F254",
         "A gate test mirror copied a hand-listed set of files and went stale",
@@ -11610,13 +11576,11 @@ FINDINGS: list[Finding] = [
         "package itself, so the mirror stays a few hundred bytes while tracking what the "
         "scripts under test actually import. `ml/__init__.py` is still written empty, because "
         "the real one pulls in the whole ML stack the gate does not need.",
-        "Mutation-verified: removing the derived copy block fails 18 of the file's 22 tests. "
-        "The full file passes.",
+        "Mutation-verified: removing the derived copy block fails 18 of the file's 22 tests. The full file passes.",
         "python3 scripts/correction_register.py --id F254",
         _p_f254,
         [S_TDD, S_VBC, S_DEAD],
     ),
-
     Finding(
         "F255",
         "Reconciliation accepted a NaN amount and then silently wrote no record",
@@ -11651,7 +11615,6 @@ FINDINGS: list[Finding] = [
         _p_f255,
         [S_MONEY, S_INV, S_DEAD],
     ),
-
     Finding(
         "F256",
         "2FA raised a 500 on a broken secret, and the token fallback accepted any string",
@@ -11689,7 +11652,6 @@ FINDINGS: list[Finding] = [
         _p_f256,
         [S_DEAD, S_INV, S_VBC],
     ),
-
     Finding(
         "F257",
         "The dataset freezer would launder a mostly-synthetic file into a clean-looking artifact",
@@ -11721,7 +11683,6 @@ FINDINGS: list[Finding] = [
         _p_f257,
         [S_MONEY, S_INV, S_DEAD],
     ),
-
     Finding(
         "F258",
         "Three findings were open on prose; nothing could tell when they had cleared",
@@ -11754,7 +11715,6 @@ FINDINGS: list[Finding] = [
         _p_f258,
         [S_VBC, S_TDD, S_DEAD],
     ),
-
     Finding(
         "F259",
         "The three remaining findings were a list, not an account of what blocks them",
@@ -11791,7 +11751,6 @@ FINDINGS: list[Finding] = [
         _p_f259,
         [S_VBC, S_DOC, S_DEAD],
     ),
-
     Finding(
         "F260",
         "The forward campaign could never read a bar, and blamed the operator's subscription",
@@ -11827,7 +11786,6 @@ FINDINGS: list[Finding] = [
         _p_f260,
         [S_VBC, S_TDD, S_DEAD],
     ),
-
     Finding(
         "F261",
         "The forward campaign recorded bars and never placed a trade",
@@ -11864,7 +11822,6 @@ FINDINGS: list[Finding] = [
         _p_f261,
         [S_VBC, S_TDD, S_DEAD],
     ),
-
     Finding(
         "F262",
         "The campaign saved state once, at the end — which for a 600-trade target is years",
@@ -11897,7 +11854,6 @@ FINDINGS: list[Finding] = [
         _p_f262,
         [S_VBC, S_TDD, S_DEAD],
     ),
-
     Finding(
         "F263",
         "The campaign could declare itself qualified without the gate ever seeing its evidence",
@@ -11968,7 +11924,6 @@ FINDINGS: list[Finding] = [
         _p_f264,
         [S_VBC, S_TDD, S_DEAD],
     ),
-
     Finding(
         "F265",
         "Nothing drove the execution path end to end, so the seams between the unit tests were untested",
@@ -12003,7 +11958,6 @@ FINDINGS: list[Finding] = [
         _p_f265,
         [S_VBC, S_TDD, S_DEAD],
     ),
-
     Finding(
         "F266",
         "A gate sweep run on a modified tree was indistinguishable from one on the commit it named",
@@ -12033,7 +11987,6 @@ FINDINGS: list[Finding] = [
         _p_f266,
         [S_VBC, S_DOC, S_DEAD],
     ),
-
     Finding(
         "F267",
         "Rounding raw and cost independently broke the gate's reconciliation on correct ledgers",
@@ -12059,7 +12012,6 @@ FINDINGS: list[Finding] = [
         _p_f267,
         [S_VBC, S_TDD, S_DEAD],
     ),
-
     Finding(
         "F268",
         "The ledger did not name its evidence plane, so paper and venue fills would have been one schema with two meanings",
@@ -12088,7 +12040,6 @@ FINDINGS: list[Finding] = [
         _p_f268,
         [S_VBC, S_TDD, S_DEAD],
     ),
-
     Finding(
         "F269",
         "The campaign stamped a tick with a timestamp for a bar that never existed",
@@ -12148,7 +12099,6 @@ FINDINGS: list[Finding] = [
         _p_f270,
         [S_VBC, S_TDD, S_DEAD],
     ),
-
     Finding(
         "F271",
         "Three probes asserted refusal messages that the source splits across literals",
@@ -12177,7 +12127,6 @@ FINDINGS: list[Finding] = [
         _p_f271,
         [S_VBC, S_DOC, S_DEAD],
     ),
-
     Finding(
         "F272",
         "An unconfirmed fill could never be closed: the discrepancy list could only grow",
@@ -12205,7 +12154,6 @@ FINDINGS: list[Finding] = [
         _p_f272,
         [S_VBC, S_TDD, S_DEAD],
     ),
-
     Finding(
         "F273",
         "A probe scoped to a deleted function passed by absence",
@@ -12230,7 +12178,6 @@ FINDINGS: list[Finding] = [
         _p_f273,
         [S_VBC, S_DOC, S_DEAD],
     ),
-
     Finding(
         "F274",
         "One trader was split across three books, and every one of them balanced",
@@ -12262,7 +12209,6 @@ FINDINGS: list[Finding] = [
         _p_f274,
         [S_VBC, S_TDD, S_DEAD],
     ),
-
     Finding(
         "F275",
         "A retried order executed twice, and nothing anywhere said so",
@@ -12292,7 +12238,6 @@ FINDINGS: list[Finding] = [
         _p_f275,
         [S_VBC, S_TDD, S_DEAD],
     ),
-
     Finding(
         "F276",
         "The execution paths an operator uses to close exposure were unmeasured",
@@ -12319,7 +12264,6 @@ FINDINGS: list[Finding] = [
         _p_f276,
         [S_VBC, S_TDD, S_DEAD],
     ),
-
     Finding(
         "F277",
         "Risk authorization was bypassable, and the gate waved through a 101x notional order",
@@ -12351,7 +12295,6 @@ FINDINGS: list[Finding] = [
         _p_f277,
         [S_VBC, S_TDD, S_DEAD],
     ),
-
     Finding(
         "F278",
         "There were no minute candles, and the candles on screen could not move",
@@ -12383,7 +12326,6 @@ FINDINGS: list[Finding] = [
         _p_f278,
         [S_VBC, S_TDD, S_DEAD],
     ),
-
     Finding(
         "F279",
         "The master control loop and the arbitrage executor could place orders with no risk check",
