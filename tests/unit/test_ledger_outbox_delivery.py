@@ -37,9 +37,7 @@ class TestLedgerOutboxIntegration(unittest.TestCase):
 
         self.service = LedgerService()
         self._mock_session = MagicMock()
-        self._patcher = patch.object(
-            self.service, "_session", return_value=self._mock_session
-        )
+        self._patcher = patch.object(self.service, "_session", return_value=self._mock_session)
         self._patcher.start()
         self.addCleanup(self._patcher.stop)
 
@@ -51,10 +49,18 @@ class TestLedgerOutboxIntegration(unittest.TestCase):
             result = self.service.create_transaction(
                 account_id="acc-1",
                 entries=[
-                    {"entry_type": "debit", "amount": Decimal("100.00"),
-                     "currency": "USD", "account": "cash"},
-                    {"entry_type": "credit", "amount": Decimal("100.00"),
-                     "currency": "USD", "account": "margin"},
+                    {
+                        "entry_type": "debit",
+                        "amount": Decimal("100.00"),
+                        "currency": "USD",
+                        "ledger_account": "trading_capital",
+                    },
+                    {
+                        "entry_type": "credit",
+                        "amount": Decimal("100.00"),
+                        "currency": "USD",
+                        "ledger_account": "position_margin",
+                    },
                 ],
                 reference="trade-outbox-1",
                 idempotency_key="key-outbox-1",
@@ -84,10 +90,18 @@ class TestLedgerOutboxIntegration(unittest.TestCase):
         original = self.service.create_transaction(
             account_id="acc-1",
             entries=[
-                {"entry_type": "debit", "amount": Decimal("100.00"),
-                 "currency": "USD", "account": "cash"},
-                {"entry_type": "credit", "amount": Decimal("100.00"),
-                 "currency": "USD", "account": "margin"},
+                {
+                    "entry_type": "debit",
+                    "amount": Decimal("100.00"),
+                    "currency": "USD",
+                    "ledger_account": "trading_capital",
+                },
+                {
+                    "entry_type": "credit",
+                    "amount": Decimal("100.00"),
+                    "currency": "USD",
+                    "ledger_account": "position_margin",
+                },
             ],
             reference="trade-original",
             idempotency_key="key-original",
@@ -108,11 +122,13 @@ class TestLedgerOutboxIntegration(unittest.TestCase):
         mock_debit.entry_type = "debit"
         mock_debit.amount = Decimal("100.00")
         mock_debit.currency = "USD"
+        mock_debit.ledger_account = "trading_capital"
 
         mock_credit = MagicMock()
         mock_credit.entry_type = "credit"
         mock_credit.amount = Decimal("100.00")
         mock_credit.currency = "USD"
+        mock_credit.ledger_account = "position_margin"
 
         first_call = [0]
 
@@ -143,10 +159,18 @@ class TestLedgerOutboxIntegration(unittest.TestCase):
         original = self.service.create_transaction(
             account_id="acc-1",
             entries=[
-                {"entry_type": "debit", "amount": Decimal("200.00"),
-                 "currency": "USD", "account": "cash"},
-                {"entry_type": "credit", "amount": Decimal("200.00"),
-                 "currency": "USD", "account": "margin"},
+                {
+                    "entry_type": "debit",
+                    "amount": Decimal("200.00"),
+                    "currency": "USD",
+                    "ledger_account": "trading_capital",
+                },
+                {
+                    "entry_type": "credit",
+                    "amount": Decimal("200.00"),
+                    "currency": "USD",
+                    "ledger_account": "position_margin",
+                },
             ],
             reference="trade-rev",
             idempotency_key="key-rev",
@@ -163,14 +187,17 @@ class TestLedgerOutboxIntegration(unittest.TestCase):
         mock_debit.entry_type = "debit"
         mock_debit.amount = Decimal("200.00")
         mock_debit.currency = "USD"
+        mock_debit.ledger_account = "trading_capital"
 
         mock_credit = MagicMock()
         mock_credit.entry_type = "credit"
         mock_credit.amount = Decimal("200.00")
         mock_credit.currency = "USD"
+        mock_credit.ledger_account = "position_margin"
 
         # First call returns the txn, second returns entries
         call_count = [0]
+
         def mock_first(*args, **kwargs):
             call_count[0] += 1
             return mock_txn
@@ -229,9 +256,7 @@ class TestOutboxDelivery(unittest.TestCase):
 
         self.publisher = OutboxPublisher()
         self._mock_session = MagicMock()
-        self._patcher = patch.object(
-            self.publisher, "_session", return_value=self._mock_session
-        )
+        self._patcher = patch.object(self.publisher, "_session", return_value=self._mock_session)
         self._patcher.start()
         self.addCleanup(self._patcher.stop)
 
@@ -241,12 +266,14 @@ class TestOutboxDelivery(unittest.TestCase):
         record.event_id = event_id
         record.event_type = "ledger_transaction_posted"
         record.aggregate_id = "txn-1"
-        record.payload_json = json.dumps({
-            "event_id": event_id,
-            "event_type": "ledger_transaction_posted",
-            "aggregate_id": "txn-1",
-            "payload": {"transaction_id": "txn-1"},
-        })
+        record.payload_json = json.dumps(
+            {
+                "event_id": event_id,
+                "event_type": "ledger_transaction_posted",
+                "aggregate_id": "txn-1",
+                "payload": {"transaction_id": "txn-1"},
+            }
+        )
         record.attempt_count = attempt_count
         record.claimed_by = None
         record.claimed_at = None
@@ -256,7 +283,9 @@ class TestOutboxDelivery(unittest.TestCase):
     def test_publish_pending_delivers_events(self) -> None:
         """Pending events are delivered and marked published."""
         record = self._make_pending_record("evt-deliver")
-        self._mock_session.query.return_value.filter.return_value.order_by.return_value.limit.return_value.with_for_update.return_value.all.return_value = [record]
+        self._mock_session.query.return_value.filter.return_value.order_by.return_value.limit.return_value.with_for_update.return_value.all.return_value = [
+            record
+        ]
         self.publisher._event_publisher = lambda envelope: None
 
         result = self.publisher.publish_pending()
@@ -268,7 +297,9 @@ class TestOutboxDelivery(unittest.TestCase):
     def test_publish_pending_marks_claim_before_delivery(self) -> None:
         """Each record is claimed by a worker before delivery."""
         record = self._make_pending_record("evt-claim")
-        self._mock_session.query.return_value.filter.return_value.order_by.return_value.limit.return_value.with_for_update.return_value.all.return_value = [record]
+        self._mock_session.query.return_value.filter.return_value.order_by.return_value.limit.return_value.with_for_update.return_value.all.return_value = [
+            record
+        ]
         self.publisher._event_publisher = lambda envelope: None
 
         result = self.publisher.publish_pending()
@@ -281,7 +312,9 @@ class TestOutboxDelivery(unittest.TestCase):
     def test_publish_failed_event_stays_claimed(self) -> None:
         """A failed delivery keeps the claim for TTL-based reclaim."""
         record = self._make_pending_record("evt-fail", attempt_count=0)
-        self._mock_session.query.return_value.filter.return_value.order_by.return_value.limit.return_value.with_for_update.return_value.all.return_value = [record]
+        self._mock_session.query.return_value.filter.return_value.order_by.return_value.limit.return_value.with_for_update.return_value.all.return_value = [
+            record
+        ]
         self.publisher._event_publisher = lambda envelope: (_ for _ in ()).throw(RuntimeError("bus down"))
 
         result = self.publisher.publish_pending()
@@ -294,7 +327,9 @@ class TestOutboxDelivery(unittest.TestCase):
     def test_publish_dead_letter_after_max_retries(self) -> None:
         """Events that fail 5 times go to dead letter."""
         record = self._make_pending_record("evt-dlq", attempt_count=4)
-        self._mock_session.query.return_value.filter.return_value.order_by.return_value.limit.return_value.with_for_update.return_value.all.return_value = [record]
+        self._mock_session.query.return_value.filter.return_value.order_by.return_value.limit.return_value.with_for_update.return_value.all.return_value = [
+            record
+        ]
         self.publisher._event_publisher = lambda envelope: (_ for _ in ()).throw(RuntimeError("bus down"))
 
         result = self.publisher.publish_pending()
@@ -364,10 +399,18 @@ class TestLedgerOutboxEndToEnd(unittest.TestCase):
         result = ledger.create_transaction(
             account_id="acc-e2e",
             entries=[
-                {"entry_type": "debit", "amount": Decimal("500.00"),
-                 "currency": "USD", "account": "cash"},
-                {"entry_type": "credit", "amount": Decimal("500.00"),
-                 "currency": "USD", "account": "margin"},
+                {
+                    "entry_type": "debit",
+                    "amount": Decimal("500.00"),
+                    "currency": "USD",
+                    "ledger_account": "trading_capital",
+                },
+                {
+                    "entry_type": "credit",
+                    "amount": Decimal("500.00"),
+                    "currency": "USD",
+                    "ledger_account": "position_margin",
+                },
             ],
             reference="e2e-trade",
             idempotency_key="e2e-key",
