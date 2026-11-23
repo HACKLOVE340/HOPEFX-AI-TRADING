@@ -33,7 +33,9 @@ from __future__ import annotations
 import asyncio
 import inspect
 import logging
+import math
 import threading
+import time
 from concurrent.futures import ThreadPoolExecutor
 from typing import Any, Final
 
@@ -359,21 +361,21 @@ def _read_place_answer(result: Any) -> dict[str, Any]:
     return _unknown(f"the broker's answer ({type(result).__name__}) does not say whether an order exists", result=view)
 
 
-def _resolve_broker() -> Any:
-    """Resolve the active broker from the execution engine.
+def _resolve_engine() -> Any:
+    """The already-running execution engine, or None.
 
-    The engine requires ``broker_manager`` and ``risk_manager`` at
-    construction time. Rather than constructing a new engine (which would
-    need those managers wired up), we look for an already-running engine
-    instance — either a module-level singleton or one reachable via the
-    app's state. Returns ``None`` when no broker is available.
+    Looks for `ExecutionEngine._instance` and then `app.get_execution_engine`.
+    Neither exists in this repository today (verified 2026-11-23), so in the API
+    process this returns None and both order handlers answer
+    `no_broker_configured`. The broker, the price and the positions an order is
+    checked against are all read from this ONE object, so they cannot describe
+    three different engines.
     """
     try:
         from execution.engine import ExecutionEngine
 
         engine = getattr(ExecutionEngine, "_instance", None)
         if engine is None:
-            # Try the app's execution engine accessor
             import app as _app_module
 
             accessor = getattr(_app_module, "get_execution_engine", None)
@@ -381,27 +383,109 @@ def _resolve_broker() -> Any:
                 engine = accessor()
             else:
                 logger.debug("markets_execution: no app engine accessor")
-        if engine is not None:
-            broker_mgr = getattr(engine, "_broker", None)
-            if broker_mgr is not None:
-                return getattr(broker_mgr, "current_broker", broker_mgr)
+        return engine
     except Exception as exc:
-        logger.debug("markets_execution: broker resolution failed (%s)", exc)
+        logger.debug("markets_execution: engine resolution failed (%s)", exc)
     return None
 
 
-def place_order(*, symbol: str, side: str, quantity: float, order_type: str = "MARKET", **_: Any) -> dict[str, Any]:
-    """Place an order with the broker.
+def _broker_of(engine: Any) -> Any:
+    """The broker behind *engine*, or None."""
+    if engine is None:
+        return None
+    broker_mgr = getattr(engine, "_broker", None)
+    if broker_mgr is None:
+        return None
+    return getattr(broker_mgr, "current_broker", broker_mgr)
 
-    Routes through the execution engine's broker interface. Requires the
-    LIVE_TRADING approval gate (human approval AND live mode) — both are
-    enforced by the ToolBus before this handler is reached. The handler
-    itself calls the broker asynchronously, dispatching to a worker thread
-    when called from inside a running event loop.
+
+def _resolve_broker() -> Any:
+    """The active broker of the running execution engine, or None."""
+    return _broker_of(_resolve_engine())
+
+
+def _fresh_reference_price(engine: Any, symbol: str) -> tuple[float | None, str]:
+    """(price, "") from the engine's last validated tick, or (None, why not).
+
+    The pre-trade gate sizes a market order by a reference price, and its own
+    `_reference_price` has no freshness test at all. This handler therefore
+    supplies the price, and refuses unless it is proven fresh by the SAME guard
+    the engine applies to every tick it accepts — `risk.lookahead_guard.live_guard`
+    (`max_staleness_seconds`, `max_future_seconds`) — re-applied at order time,
+    because a tick that was fresh when it arrived ages. A tick with no timestamp
+    is refused here: `live_guard.validate_tick` lets one through, and an age that
+    cannot be measured is not a fresh one.
+
+    Other thresholds exist and are deliberately not used: `RISK_MAX_TICK_STALENESS_S`
+    (5 s, risk-manager signal sizing) and `PAPER_PRICE_STALE_SECONDS` (120 s, the
+    paper broker's own fill check).
     """
-    broker = _resolve_broker()
+    getter = getattr(engine, "get_last_tick", None)
+    if not callable(getter):
+        return None, "the engine has no tick source"
+    try:
+        tick = getter(symbol)
+    except Exception as exc:
+        return None, f"the tick read failed ({exc})"
+    if tick is None:
+        return None, f"no validated tick for {symbol}"
+
+    from risk.lookahead_guard import _extract_price, _extract_tick_ts, live_guard
+
+    stamp = _extract_tick_ts(tick)
+    if stamp is None:
+        return None, "the tick carries no timestamp, so its age is unknown"
+    age = time.time() - stamp
+    if age > live_guard.max_staleness_seconds:
+        return None, f"stale tick: {age:.1f}s old (max {live_guard.max_staleness_seconds:g}s)"
+    if -age > live_guard.max_future_seconds:
+        return None, f"tick timestamp is {-age:.1f}s in the future"
+    try:
+        live_guard.validate_tick(tick, symbol=str(symbol))
+    except Exception as exc:
+        return None, f"tick rejected by LiveTradingGuard ({exc})"
+    price = _extract_price(tick)
+    if price is None or not math.isfinite(price) or price <= 0:
+        return None, "the tick has no usable price"
+    return float(price), ""
+
+
+def place_order(*, symbol: str, side: str, quantity: float, order_type: str = "MARKET", **_: Any) -> dict[str, Any]:
+    """Place an order with the broker of the running execution engine.
+
+    Reached through the ToolBus only with a registry-issued approval AND live
+    mode, which nothing in production issues today. The handler is still a plain
+    importable function, so it checks for itself, in this order, and refuses on
+    the first failure: a broker exists; a reference price proven fresh by the
+    engine's tick guard; the engine's position source; `PreTradeGate` (kill
+    switch, halt, size, exposure, per-trade cap). Then it calls the broker,
+    bounded by `BROKER_CALL_TIMEOUT_S`, and reports only what the broker said.
+
+    `outcome` is "placed", "refused" or "unknown". An unknown outcome carries no
+    `order_placed` key, `retry_safe: False`, and tells the caller not to retry.
+
+    What it does NOT do that `POST /api/trading/orders` does: it trades the
+    process-wide engine broker rather than the caller's own account, and skips
+    the subscription, trading-pause, synthetic-data, live-deployment and
+    authority-ladder gates, the safety kernel, the Idempotency-Key, the decision
+    ledger, the compliance record, the order-intent journal and the fill
+    bookkeeping (`_record_fill`: position manager, notifications, learner
+    feedback). It is not evidence of live readiness.
+    """
+    engine = _resolve_engine()
+    broker = _broker_of(engine)
     if broker is None:
         return {"available": False, "reason": "no_broker_configured"}
+
+    price, price_problem = _fresh_reference_price(engine, str(symbol))
+    if price is None:
+        return _refused(f"reference_price_unavailable: {price_problem}")
+    position_source = getattr(engine, "_position_manager", None)
+    if position_source is None:
+        # The engine passes its position manager to the gate; without one the
+        # gate falls back to the risk manager's list, which production does not
+        # populate, and the exposure check would read an empty book.
+        return _refused("positions_unavailable: the engine has no position manager, so exposure cannot be checked")
 
     # RISK AUTHORIZATION IS NOT APPROVAL.
     #
@@ -428,17 +512,20 @@ def place_order(*, symbol: str, side: str, quantity: float, order_type: str = "M
         from risk.manager import get_risk_manager
         from risk.pre_trade_gate import GateOrder, PreTradeGate, TradeBlockedError
 
-        # Same construction the execution engine uses, so this route applies the
-        # SAME limits rather than a parallel set that can drift from them.
-        gate = PreTradeGate(get_risk_manager())
+        # The engine builds `PreTradeGate(self._risk, position_source=self._position_manager)`.
+        # This passes the same position source. The risk manager is the process
+        # singleton `get_risk_manager()`, which is not necessarily the engine's
+        # own `_risk`. The price is the fresh tick above, so the number proven
+        # fresh is the number the size limits are computed from.
+        gate = PreTradeGate(get_risk_manager(), position_source=position_source)
         gate.check(
             GateOrder(
                 symbol=str(symbol),
                 side=str(getattr(side, "value", side)).upper(),
                 quantity=float(quantity),
-                price=None,
+                price=price,
                 strategy_id="markets_execution",
-                metadata={"source": "ai.departments.markets_execution"},
+                metadata={"source": "ai.departments.markets_execution", "reference_price": price},
             )
         )
     except TradeBlockedError as blocked:
