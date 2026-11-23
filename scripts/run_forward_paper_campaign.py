@@ -33,6 +33,7 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import contextlib
 import json
 import statistics
 import sys
@@ -102,10 +103,8 @@ def save_state(path: Path, state: dict[str, Any]) -> None:
             os.fsync(handle.fileno())
         os.replace(tmp_name, path)
     except BaseException:
-        try:
+        with contextlib.suppress(OSError):
             os.unlink(tmp_name)
-        except OSError:
-            pass
         raise
     # Also fsync the directory, so the rename itself survives a power loss.
     try:
@@ -204,7 +203,6 @@ FEED_HISTORY_BARS = 400
 HORIZON = 5
 
 
-
 def _run_coroutine(coro_factory):
     """Run *coro_factory()* — a zero-argument CALLABLE returning a coroutine — to completion, inside or outside a running loop.
 
@@ -248,7 +246,7 @@ async def fetch_recent_bars(symbol: str, limit: int = FEED_HISTORY_BARS) -> list
         return []
 
     manager = GoldFeedManager()
-    feeds = [(src, feed) for src, feed in manager._feeds.items() if feed.is_configured]  # noqa: SLF001
+    feeds = [(src, feed) for src, feed in manager._feeds.items() if feed.is_configured]
 
     async def _read() -> list[Any]:
         errors: list[str] = []
@@ -262,10 +260,7 @@ async def fetch_recent_bars(symbol: str, limit: int = FEED_HISTORY_BARS) -> list
                 return list(bars)
             errors.append(f"{src.value}: returned no bars")
         raise FeedUnavailable(
-            "gold feed key(s) set ("
-            + ", ".join(keys)
-            + ") but no bars arrived: "
-            + "; ".join(errors)
+            "gold feed key(s) set (" + ", ".join(keys) + ") but no bars arrived: " + "; ".join(errors)
         )
 
     try:
@@ -274,8 +269,7 @@ async def fetch_recent_bars(symbol: str, limit: int = FEED_HISTORY_BARS) -> list
         raise
     except Exception as exc:
         raise FeedUnavailable(
-            f"a gold feed key is set ({', '.join(keys)}) but reading bars failed: "
-            f"{type(exc).__name__}: {exc}"
+            f"a gold feed key is set ({', '.join(keys)}) but reading bars failed: {type(exc).__name__}: {exc}"
         ) from exc
 
     out: list[dict[str, Any]] = []
@@ -566,9 +560,7 @@ def gate_verdict(state: dict[str, Any]) -> tuple[bool | None, str]:
     """
     path = state.get("_evidence_out")
     if not path:
-        return None, (
-            "no evidence has been exported for a gate to judge; run with --export-evidence"
-        )
+        return None, ("no evidence has been exported for a gate to judge; run with --export-evidence")
     try:
         from ml.verify_model import validate_trade_evidence
     except Exception as exc:
@@ -626,8 +618,6 @@ def report(state: dict[str, Any], now: datetime) -> dict[str, Any]:
             "not certify its own evidence."
         ),
     }
-
-
 
 
 #: The paper broker's own retail spread table (brokers/paper_trading.py).
@@ -692,6 +682,7 @@ def crossed_fill(mid: float, half_spread: float, side: str, *, entering: bool) -
     pay_above = (long_side and entering) or (not long_side and not entering)
     return mid + half_spread if pay_above else mid - half_spread
 
+
 def _tick(state: dict[str, Any], bars: list[dict[str, Any]], now: datetime, args: Any, *, dry_run: bool) -> None:
     """Advance the campaign by one bar: close any due position, then decide.
 
@@ -745,9 +736,7 @@ def _tick(state: dict[str, Any], bars: list[dict[str, Any]], now: datetime, args
             exit_price = float(newest["close"])
             sign = 1.0 if open_trade["side"] == "long" else -1.0
             entry_mid = float(open_trade["entry_mid"])
-            cost, _entry_half = fill_cost(
-                str(open_trade.get("symbol") or "XAUUSD"), entry_mid, exit_price
-            )
+            cost, _entry_half = fill_cost(str(open_trade.get("symbol") or "XAUUSD"), entry_mid, exit_price)
             # GROSS IS THE MARKET MOVE (mid to mid); COST IS THE CROSSING.
             #
             # These must not both be measured from the fill prices: gross computed
@@ -834,18 +823,14 @@ def _tick(state: dict[str, Any], bars: list[dict[str, Any]], now: datetime, args
         }
     )
     print(
-        f"[{now.isoformat()}] OPENED {decision['side']} at {decision['close']} "
-        f"confidence={decision['confidence']:.3f}"
+        f"[{now.isoformat()}] OPENED {decision['side']} at {decision['close']} confidence={decision['confidence']:.3f}"
     )
-
-
 
 
 #: Where the exported ledger goes. Gate D reads `trade_evidence.json` next to the
 #: model sidecar, so the default is that exact path — an export that lands
 #: somewhere the gate does not read is a way of appearing to satisfy it.
 DEFAULT_EVIDENCE_OUT = REPO_ROOT / "ml" / "saved_models" / "trade_evidence.json"
-
 
 
 #: Which plane produced the fills in the ledger. Owner decision 2026-11-18:
@@ -876,9 +861,7 @@ def resolve_evidence_plane(state: dict[str, Any]) -> tuple[str, str]:
     if declared is None:
         return EVIDENCE_PLANE_PAPER, "no plane declared; the campaign fills against the paper broker"
     if declared not in _ACCEPTED_PLANES:
-        raise SystemExit(
-            f"REFUSING to export: evidence_plane {declared!r} is not one of {_ACCEPTED_PLANES}"
-        )
+        raise SystemExit(f"REFUSING to export: evidence_plane {declared!r} is not one of {_ACCEPTED_PLANES}")
     if declared == EVIDENCE_PLANE_VENUE:
         venue_proof = state.get("venue_evidence") or {}
         if not (venue_proof.get("account_type") == "practice" and venue_proof.get("order_ids")):
@@ -944,10 +927,7 @@ def build_evidence(state: dict[str, Any]) -> dict[str, Any]:
         net = float(trade["net_return"])
         # Compare AFTER rounding, because the gate compares what it reads.
         if abs(round(raw, 10) - round(cost, 10) - round(net, 10)) > 1e-10:
-            raise SystemExit(
-                f"REFUSING to export: trade {row_id} does not reconcile — "
-                f"{raw} - {cost} != {net}"
-            )
+            raise SystemExit(f"REFUSING to export: trade {row_id} does not reconcile — {raw} - {cost} != {net}")
         if cost < 0:
             raise SystemExit(f"REFUSING to export: trade {row_id} has negative cost {cost}")
 
@@ -998,9 +978,7 @@ def build_evidence(state: dict[str, Any]) -> dict[str, Any]:
         "campaign_days_observed": round(_campaign_days(state), 3),
         "annualization_factor": ANNUALISATION_FACTOR,
         "horizon": HORIZON,
-        "symbols": [
-            {"symbol": symbol, "trades": rows_by_symbol[symbol]} for symbol in symbols
-        ],
+        "symbols": [{"symbol": symbol, "trades": rows_by_symbol[symbol]} for symbol in symbols],
         "summary": {
             "n_trades": len(returns),
             "mean_net_return": round(mean, 10) if returns else None,
@@ -1072,7 +1050,6 @@ def export_evidence(state: dict[str, Any], out: Path) -> int:
     return 0
 
 
-
 #: A campaign may have exactly one writer. Two service instances sharing a state
 #: file interleave read-modify-write and each overwrites the other's ticks, so the
 #: observations silently disappear and both processes report a shorter campaign
@@ -1089,7 +1066,7 @@ class CampaignLock:
         self.path = state_path.with_suffix(state_path.suffix + ".lock")
         self._handle = None
 
-    def __enter__(self) -> "CampaignLock":
+    def __enter__(self) -> CampaignLock:
         import fcntl
 
         self.path.parent.mkdir(parents=True, exist_ok=True)
@@ -1105,7 +1082,7 @@ class CampaignLock:
                 f"REFUSING to start: {self.path} is locked by {holder}.\n"
                 "A second campaign against the same state file would interleave writes and "
                 "silently lose observations. Stop the other instance first."
-            )
+            ) from None
         import os
 
         self._handle.seek(0)
@@ -1125,22 +1102,22 @@ class CampaignLock:
             self._handle.close()
             self._handle = None
 
+
 def _install_stop_handlers() -> dict[str, bool]:
     """Turn SIGINT/SIGTERM into a flag so the loop can save before exiting."""
     import signal
 
     flag = {"requested": False}
 
-    def _request(signum, frame):  # noqa: ANN001, ARG001
+    def _request(signum, frame):
         flag["requested"] = True
 
     for name in ("SIGINT", "SIGTERM"):
         sig = getattr(signal, name, None)
         if sig is not None:
-            try:
+            # not the main thread; the loop still checks the flag
+            with contextlib.suppress(ValueError, OSError):
                 signal.signal(sig, _request)
-            except (ValueError, OSError):
-                pass  # not the main thread; the loop still checks the flag
     return flag
 
 
@@ -1170,14 +1147,12 @@ def main(argv: list[str] | None = None) -> int:
         nargs="?",
         const=str(DEFAULT_EVIDENCE_OUT),
         default=None,
-        help="export closed trades to Gate D's schema, then validate them with the gate "
-        "(optionally to a path)",
+        help="export closed trades to Gate D's schema, then validate them with the gate (optionally to a path)",
     )
     parser.add_argument(
         "--forever",
         action="store_true",
-        help="run until stopped (the mode a release campaign uses); state is saved after "
-        "every tick",
+        help="run until stopped (the mode a release campaign uses); state is saved after every tick",
     )
     parser.add_argument(
         "--min-confidence",
@@ -1267,8 +1242,10 @@ def _run(args: Any, path: Path) -> int:
             try:
                 state["_evidence_out"] = str(export_path)
                 state["_evidence_digest"] = json.loads(export_path.read_text())["model_sha256"]
-            except Exception:
-                pass
+            except Exception as exc:
+                # The evidence file was written; only the digest echo into the summary is
+                # lost. Say so instead of dropping it silently.
+                print(f"note: could not read the evidence digest back from {export_path}: {exc}", file=sys.stderr)
 
     summary = report(state, _now())
     print()
@@ -1282,11 +1259,7 @@ def _run(args: Any, path: Path) -> int:
     print(
         f"\nVERDICT: {summary['trades_recorded']}/{REQUIRED_TRADES} trades over "
         f"{summary['wall_clock_days_observed']:.3f} days. "
-        + (
-            "This campaign has not produced release evidence."
-            if not summary["qualifies_release"]
-            else "Both bars met."
-        )
+        + ("This campaign has not produced release evidence." if not summary["qualifies_release"] else "Both bars met.")
     )
     return 0
 
