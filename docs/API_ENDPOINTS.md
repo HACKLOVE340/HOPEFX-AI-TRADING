@@ -77,6 +77,7 @@ They are excluded from the OpenAPI schema for the same reason.
 | `GET` | `/api/admin/monitoring` | JWT | Monitoring page. Requires: role >= 'admin'. | Admin |
 | `GET` | `/api/admin/overview` | JWT | Admin overview KPIs | Admin |
 | `POST` | `/api/admin/pause` | JWT | Pause all automated trading | Admin |
+| `GET` | `/api/admin/redteam/observability` | JWT | Red Team operational observability | Admin |
 | `POST` | `/api/admin/resume` | JWT | Resume automated trading | Admin |
 | `POST` | `/api/admin/risk-settings` | JWT | Update live risk management parameters | Admin |
 | `GET` | `/api/admin/settings` | JWT | Read current risk settings from the shared config store. | Admin |
@@ -106,6 +107,7 @@ They are excluded from the OpenAPI schema for the same reason.
 | `GET` | `/api/advanced/correlation` | JWT | Return a rolling Pearson correlation matrix for the default symbol set. | Advanced Trading |
 | `GET` | `/api/advanced/cot-sentiment` | JWT | Return CFTC Commitment of Traders data for gold (COMEX). | Advanced Trading |
 | `GET` | `/api/ai-core/agent-thread` | JWT | The last `limit` agent-bus messages in this operator's scope. | AI Core agent thread |
+| `GET` | `/api/ai-core/agents` | JWT | The agent inventory: what exists, what is approved, what it may call. | AI Core |
 | `GET` | `/api/ai-core/budget` | JWT | Spend against the ceilings. Scope depends on the caller's role. | AI Core |
 | `GET` | `/api/ai-core/cache` | JWT | The response cache, or an honest zero when no deployment installed one. | AI Core |
 | `GET` | `/api/ai-core/calls` | JWT | Recent model calls, newest first. Prompts are digests, never text. | AI Core |
@@ -119,6 +121,8 @@ They are excluded from the OpenAPI schema for the same reason.
 | `GET` | `/api/ai-core/departments` | JWT | The Cluster A department directory, and what is actually wired. | AI Core |
 | `GET` | `/api/ai-core/evals` | JWT | The latest eval report and what the promotion gate would do with it. | AI Core |
 | `POST` | `/api/ai-core/explanation` | JWT | Generate a bounded explanation through the normal gateway chain. | AI Core governed actions |
+| `GET` | `/api/ai-core/governed-tasks` | JWT | One governed task's evidence: agent, bounds, tools, provenance, outcome. | AI Core |
+| `GET` | `/api/ai-core/governed-tasks/{task_id}` | JWT | One task by id, with its provenance summary. | AI Core |
 | `POST` | `/api/ai-core/jobs` | JWT |  | AI Core jobs |
 | `GET` | `/api/ai-core/jobs/catalog` | JWT |  | AI Core jobs |
 | `GET` | `/api/ai-core/jobs/{job_id}` | JWT |  | AI Core jobs |
@@ -160,6 +164,16 @@ They are excluded from the OpenAPI schema for the same reason.
 | `GET` | `/api/ai-notifications/watches` | JWT | This operator's watches. There is no listing that spans operators. | AI Notifications |
 | `POST` | `/api/ai-notifications/watches` | JWT | Add a threshold watch, owned by the caller. | AI Notifications |
 | `POST` | `/api/ai-notifications/{key}/acknowledge` | JWT | Stop a notification escalating. Acknowledging is a statement that it was seen. | AI Notifications |
+| `GET` | `/api/ai-os/agents` | JWT | The eight specialist agents and the department backing each. | AI Operating System |
+| `GET` | `/api/ai-os/blue-team` | JWT | Defensive posture: coverage, gaps, and remediation state. | AI Operating System |
+| `GET` | `/api/ai-os/capabilities` | JWT | Capability inventory, gaps, and proposals awaiting approval. | AI Operating System |
+| `GET` | `/api/ai-os/fine-tuning` | JWT | Model specialisation jobs and their gate results. | AI Operating System |
+| `GET` | `/api/ai-os/knowledge` | JWT | Institutional memory: what the system has recorded and how much it trusts it. | AI Operating System |
+| `GET` | `/api/ai-os/learning` | JWT | Experience learning: outcomes, lessons and playbooks. | AI Operating System |
+| `GET` | `/api/ai-os/missions` | JWT | Recent missions, what they found, and what they required approval for. | AI Operating System |
+| `GET` | `/api/ai-os/missions/{mission:path}/collaboration` | JWT | The collaboration log for one mission: who asked whom for what. | AI Operating System |
+| `GET` | `/api/ai-os/status` | JWT | Overall state of the operating system, panel by panel. | AI Operating System |
+| `GET` | `/api/ai-os/world-model` | JWT | What the system currently believes, with confidence and freshness. | AI Operating System |
 | `GET` | `/api/ai/presence/signals` | JWT |  | ai, presence |
 | `GET` | `/api/alerts/` | JWT | List all alerts, optionally filtered by symbol or status. Requires: authenticated user. | Alerts |
 | `POST` | `/api/alerts/` | JWT | Create a price alert. Requires: authenticated user. | Alerts |
@@ -348,6 +362,7 @@ They are excluded from the OpenAPI schema for the same reason.
 | `GET` | `/api/data-layer/quality` | JWT | Data quality report — via orchestrator. | Data Layer |
 | `GET` | `/api/data-layer/sentiment` | JWT | Current news sentiment signal for gold — via orchestrator. | Data Layer |
 | `GET` | `/api/data-layer/tick` | JWT | Latest validated consensus tick. | Data Layer |
+| `GET` | `/api/data-layer/tick-bars` | JWT | Whether intraday bars are being aggregated, and for how long. | Data Layer |
 | `GET` | `/api/devices/actions` | JWT | What has been proposed and sent from this deployment, newest first. | Devices |
 | `GET` | `/api/devices/actions/{action_id}` | JWT |  | Devices |
 | `GET` | `/api/devices/inventory` | JWT | Every adapter this deployment knows, with how much is *proven* about it. | Devices |
@@ -607,6 +622,26 @@ They are excluded from the OpenAPI schema for the same reason.
 | `POST` | `/api/nuclear/set_risk` | JWT | Override the global max-risk fraction |  |
 | `GET` | `/api/nuclear/snapshot` | None | Real-time NuclearChartState snapshot (HTTP polling fallback) |  |
 | `GET` | `/api/nuclear/status` | JWT | Nuclear supervisor + risk orchestrator status |  |
+| `GET` | `/api/nucleus/agents` | JWT | Select agents for a request by matching division keywords. | AI Nucleus |
+| `GET` | `/api/nucleus/authority` | JWT | Return the full authority ladder with the authenticated user's | AI Nucleus |
+| `POST` | `/api/nucleus/authority/approval` | JWT | Issue a human approval token for a restricted action. | AI Nucleus |
+| `POST` | `/api/nucleus/authority/execute` | JWT | Execute an action through the AuthorityGate, consuming an approval token. | AI Nucleus |
+| `GET` | `/api/nucleus/classify` | JWT | Classify a request's complexity level (simple/complex/deep). | AI Nucleus |
+| `POST` | `/api/nucleus/execute` | JWT | Plan and execute a request end-to-end through the nucleus. | AI Nucleus |
+| `GET` | `/api/nucleus/instances` | JWT | List agent instances, optionally filtered by role. | AI Nucleus |
+| `POST` | `/api/nucleus/instances/scale-down` | JWT | Terminate instances of a role. | AI Nucleus |
+| `POST` | `/api/nucleus/instances/spawn` | JWT | Spawn a new agent instance from a role. | AI Nucleus |
+| `POST` | `/api/nucleus/instances/{instance_id}/complete` | JWT | Complete an agent instance. | AI Nucleus |
+| `POST` | `/api/nucleus/instances/{instance_id}/start` | JWT | Start an agent instance. | AI Nucleus |
+| `GET` | `/api/nucleus/orchestration` | JWT | Return orchestration event history. | AI Nucleus |
+| `POST` | `/api/nucleus/orchestration/pipeline` | JWT | Emit a full task pipeline through the event dispatcher. | AI Nucleus |
+| `GET` | `/api/nucleus/orchestration/stats` | JWT | Return orchestration dispatcher statistics. | AI Nucleus |
+| `POST` | `/api/nucleus/plan` | JWT | Create an execution plan for a request (without executing). | AI Nucleus |
+| `GET` | `/api/nucleus/verification` | JWT | Run a verification pass over workspace entries for the | AI Nucleus |
+| `GET` | `/api/nucleus/workspace` | JWT | Read entries from the shared intelligence workspace. | AI Nucleus |
+| `POST` | `/api/nucleus/workspace/deposit` | JWT | Deposit a finding into the workspace. | AI Nucleus |
+| `GET` | `/api/nucleus/workspace/stats` | JWT | Return workspace statistics scoped to the authenticated operator. | AI Nucleus |
+| `POST` | `/api/nucleus/workspace/verify/{entry_id}` | JWT | Mark a workspace entry as independently verified. | AI Nucleus |
 | `GET` | `/api/observability/alerts` | JWT | Retrieve active observability alerts (latency spikes, error bursts, etc.). | Observability |
 | `GET` | `/api/observability/latency-histogram` | JWT | Get latency distribution histogram for request processing. | Observability |
 | `GET` | `/api/observability/metrics` | JWT | Retrieve system metrics for the specified period. | Observability |
@@ -701,6 +736,16 @@ They are excluded from the OpenAPI schema for the same reason.
 | `GET` | `/api/profiles/{trader_id}/strategies` | None | Return public strategies for a trader. | Profiles |
 | `GET` | `/api/public/prices` | None | Public (no-auth) snapshot of the landing-page ticker prices. | WebSocket Public |
 | `GET` | `/api/public/signals` | None | Public (no-auth) teaser of the latest signals for the landing page. | WebSocket Public |
+| `GET` | `/api/red-team/acceptance-gates` | JWT | Acceptance gate verification report (§19). | Red Team |
+| `GET` | `/api/red-team/adapters` | JWT | List all registered Red Team capability adapters with health status. | Red Team |
+| `GET` | `/api/red-team/challenge` | JWT | Challenge verdicts from the IndependentChallengeEngine (§6.6). | Red Team |
+| `GET` | `/api/red-team/data-model` | JWT | Export all durable data model records (§15). | Red Team |
+| `GET` | `/api/red-team/findings` | JWT | Open findings from security memory. | Red Team |
+| `GET` | `/api/red-team/frameworks` | JWT | Framework mapping report (§16). | Red Team |
+| `GET` | `/api/red-team/metrics` | JWT | Security observability metrics report (§14). | Red Team |
+| `GET` | `/api/red-team/posture` | JWT | Security posture summary — derived from metrics and self-assessment. | Red Team |
+| `GET` | `/api/red-team/scenarios` | JWT | Scenario library listing (§12). | Red Team |
+| `GET` | `/api/red-team/self-assessment` | JWT | Self-assessment report (§6.7). | Red Team |
 | `GET` | `/api/replay/sessions` | JWT | List all active replay sessions. | Replay |
 | `POST` | `/api/replay/sessions` | JWT | Create a new replay session. | Replay |
 | `GET` | `/api/replay/sessions/{session_id}` | JWT | Return full session state including bars and trades. | Replay |
@@ -994,7 +1039,8 @@ They are excluded from the OpenAPI schema for the same reason.
 | `GET` | `/api/superadmin/ml/explainability` | JWT | SHAP / feature importance for a deployed model. |  |
 | `GET` | `/api/superadmin/ml/metrics` | JWT |  |  |
 | `GET` | `/api/superadmin/ml/models` | JWT | Return all registered model versions mapped to the MLModel interface. |  |
-| `POST` | `/api/superadmin/ml/retrain/{model_name}` | JWT | Refuse retrain truthfully until a per-model job runner exists (D-1, 2026-10-20). |  |
+| `GET` | `/api/superadmin/ml/retrain/jobs` | JWT | Every recorded training job, so a caller can see what actually ran. |  |
+| `POST` | `/api/superadmin/ml/retrain/{model_name}` | JWT | Queue a real per-model training job and report the job's recorded state. |  |
 | `POST` | `/api/superadmin/ml/rl/control` | JWT |  |  |
 | `GET` | `/api/superadmin/ml/rl/status` | JWT |  |  |
 | `POST` | `/api/superadmin/ml/rollback/{model_name}` | JWT |  |  |
@@ -1271,6 +1317,11 @@ They are excluded from the OpenAPI schema for the same reason.
 | `GET` | `/api/watchlist/prices` | JWT | Return live prices for all symbols in the authenticated user's watchlist. | Watchlist |
 | `POST` | `/api/watchlist/{symbol}` | JWT | Add a symbol to the authenticated user's watchlist. | Watchlist |
 | `DELETE` | `/api/watchlist/{symbol}` | JWT | Remove a symbol from the authenticated user's watchlist. | Watchlist |
+| `GET` | `/api/web-vitals/health` | None | Report whether the Web Vitals collection pipeline is operational. | Web Vitals |
+| `GET` | `/api/web-vitals/latest` | JWT | Return the most recent Web Vital measurements (for health checks). | Web Vitals |
+| `GET` | `/api/web-vitals/metrics` | JWT | Aggregate recent Web Vital measurements for the dashboard. | Web Vitals |
+| `POST` | `/api/web-vitals/report` | None | Receive a single Web Vital measurement from the browser. | Web Vitals |
+| `POST` | `/api/web-vitals/report-batch` | None | Receive multiple Web Vital measurements in one request. | Web Vitals |
 | `POST` | `/api/webhooks/tradingview` | None | Receive TradingView alert and ingest as trading signal | Webhooks |
 | `GET` | `/api/whitelabel/features` | JWT | Return all available feature flags. | Whitelabel |
 | `GET` | `/api/whitelabel/tenants` | JWT |  | Whitelabel |
