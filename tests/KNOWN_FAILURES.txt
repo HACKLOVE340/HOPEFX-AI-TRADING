@@ -1,0 +1,14 @@
+# Tests that fail on the committed tip, measured, not guessed (owner decision 2026-11-23).
+#
+# scripts/pre_commit_coverage.py excuses a failing test ONLY if its node id is here.
+# It still refuses: a failing test not on this list, a listed test that now passes
+# (delete its line in that commit), and coverage under the floor.
+#
+# This file may only SHRINK. scripts/known_failures_guard.py (commit-msg stage) refuses
+# any commit that adds a node id unless the message carries the owner-only trailer
+#   Known-Failures-Growth-Approved-By-Owner: <who, when>
+# Agents never write that trailer.
+#
+# Format, one per line:
+#   <pytest node id>  # <date> [py311]? [py312]? <reason>
+# An interpreter tag limits the entry to that interpreter; no tag means both.

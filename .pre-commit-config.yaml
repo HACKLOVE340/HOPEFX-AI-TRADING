@@ -175,6 +175,19 @@ repos:
         # Coverage gate is slower than other hooks — run last
         stages: [pre-commit]
 
+      - id: known-failures-shrink-only
+        name: tests/KNOWN_FAILURES.txt may only shrink
+        # commit-msg, not pre-commit: the owner-only approval trailer
+        # (Known-Failures-Growth-Approved-By-Owner:) lives in the message. The
+        # coverage gate excuses a failing test only if it is on that list, so a
+        # list that could grow freely would be a way to switch the gate off.
+        # Owner decision 2026-11-23; agents must never write the trailer.
+        language: system
+        entry: python scripts/known_failures_guard.py
+        stages: [commit-msg]
+        pass_filenames: true
+        always_run: true
+
       - id: change-record
         name: Change record states its expected effect (Group 2 Ch 6)
         # commit-msg, not pre-commit: the trailer being checked lives in the
