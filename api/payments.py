@@ -486,9 +486,7 @@ def _verify_webhook_hmac(body: bytes, signature: str) -> bool:
                 "rejecting webhook. Set CRYPTO_WEBHOOK_VERIFY=false to bypass in dev."
             )
             return False
-        logger.warning(
-            "CRYPTO_WEBHOOK_SECRET not set — HMAC check bypassed (dev only, CRYPTO_WEBHOOK_VERIFY=false)"
-        )
+        logger.warning("CRYPTO_WEBHOOK_SECRET not set — HMAC check bypassed (dev only, CRYPTO_WEBHOOK_VERIFY=false)")
         return True
 
     expected = hmac.new(_WEBHOOK_SECRET.encode(), body, hashlib.sha256).hexdigest()
@@ -984,6 +982,26 @@ def _debit_wallet_for_withdrawal(user: TokenPayload, amount: float, reference: s
         raise HTTPException(status_code=status, detail=f"Withdrawal refused: {message}")
 
 
+#: Roles that may initiate a withdrawal. Owner rule (D-04/D-06): withdrawals are
+#: admin/superadmin initiated only. Matched exactly: no case folding, no prefix.
+_WITHDRAWAL_OPERATOR_ROLES = frozenset({"admin", "superadmin"})
+
+
+def _refuse_non_operator(user: Any) -> None:
+    role = getattr(user, "role", None)
+    if role not in _WITHDRAWAL_OPERATOR_ROLES:
+        logger.warning(
+            "Withdrawal refused: caller %s has role %r, not admin/superadmin", getattr(user, "sub", "?"), role
+        )
+        raise HTTPException(status_code=403, detail="Withdrawals are initiated by an administrator only")
+
+
+def _require_withdrawal_operator(user: TokenPayload = Depends(require_kyc)) -> TokenPayload:
+    """Route dependency: KYC as before, and the caller must be admin or superadmin."""
+    _refuse_non_operator(user)
+    return user
+
+
 @router.post(
     "/withdraw",
     response_model=None,
@@ -992,11 +1010,15 @@ def _debit_wallet_for_withdrawal(user: TokenPayload, amount: float, reference: s
 )
 async def fiat_withdraw(
     req: FiatWithdrawRequest,
-    user: TokenPayload = Depends(require_kyc),
+    user: TokenPayload = Depends(_require_withdrawal_operator),
     _rl: None = Depends(_withdraw_rate_limit),
 ) -> Any:
     """
     Initiate a fiat (USD) withdrawal to bank account or card.
+
+    ADMIN/SUPERADMIN ONLY (owner rule D-04/D-06). An ordinary KYC-verified user
+    is refused 403 before screening, the balance check or any debit; the check
+    is repeated in the body so a direct call cannot skip the route dependency.
 
     Minimum withdrawal, KYC verification and AML screening are enforced
     server-side. Screening covers the single-transaction cap, the daily
@@ -1012,6 +1034,7 @@ async def fiat_withdraw(
     Neither mode queues a payout. FIAT_PROVIDER is not configured, and the
     displayed balance still differs from the ledger (BALANCE-SOURCE-SPLIT).
     """
+    _refuse_non_operator(user)
     min_withdrawal = float(os.getenv("FIAT_MIN_WITHDRAWAL_USD", "10.0"))
     if req.amount < min_withdrawal:
         raise HTTPException(

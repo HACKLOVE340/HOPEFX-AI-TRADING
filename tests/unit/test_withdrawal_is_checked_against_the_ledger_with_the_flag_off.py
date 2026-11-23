@@ -28,7 +28,8 @@ async def _withdraw(amount: float, sub: str = "user-flagoff-1"):
     from api.auth import TokenPayload
     from api.payments import fiat_withdraw
 
-    return await fiat_withdraw(_request(amount), user=TokenPayload(sub=sub), _rl=None)
+    # Withdrawals are admin/superadmin initiated only (owner rule D-04/D-06).
+    return await fiat_withdraw(_request(amount), user=TokenPayload(sub=sub, role="admin"), _rl=None)
 
 
 @pytest.fixture
