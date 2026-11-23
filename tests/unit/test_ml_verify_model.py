@@ -90,6 +90,11 @@ class ModelTree:
                     # gate now refuses an unlabelled ledger, and this class exists
                     # to test the PASS path.
                     "evidence_kind": "realized_trades",
+                    # F268 (8df9957b1): the gate also asks WHOSE fills these
+                    # were and refuses a ledger with no plane. `paper_broker`
+                    # is the honest plane for a fixture; `venue_practice`
+                    # would need venue proof this PASS-path tree does not test.
+                    "evidence_plane": "paper_broker",
                     "annualization_factor": 10,
                     "symbols": [{"symbol": "XAUUSD", "trades": trades}],
                 }
