@@ -58,10 +58,31 @@ def _canonical(value: Any) -> bytes:
     return json.dumps(value, sort_keys=True, separators=(",", ":"), ensure_ascii=True).encode("utf-8")
 
 
+#: Variables that point git at a particular repository. `GIT_DIR` wins over `-C`, so a process started from a
+#: git hook would otherwise record the metadata of the repository that is committing instead of `repo`.
+#: A deliberate subset of `scripts/git_env.py` (a production module does not import `scripts`);
+#: `tests/unit/test_git_hook_environment_is_scrubbed.py` fails if this set names a variable that
+#: `git rev-parse --local-env-vars` does not.
+_REPO_LOCATING_ENV = (
+    "GIT_DIR",
+    "GIT_WORK_TREE",
+    "GIT_INDEX_FILE",
+    "GIT_COMMON_DIR",
+    "GIT_OBJECT_DIRECTORY",
+    "GIT_ALTERNATE_OBJECT_DIRECTORIES",
+    "GIT_PREFIX",
+)
+
+
+def _git_env() -> dict[str, str]:
+    return {k: v for k, v in os.environ.items() if k not in _REPO_LOCATING_ENV}
+
+
 def _run_git(repo: Path, *args: str) -> str:
     try:
         result = subprocess.run(
             ["git", "-C", str(repo), *args],
+            env=_git_env(),
             check=True,
             capture_output=True,
             text=True,
@@ -99,6 +120,7 @@ def _tracked(path: Path, repo: Path) -> bool:
     try:
         subprocess.run(
             ["git", "-C", str(repo), "ls-files", "--error-unmatch", "--", relative],
+            env=_git_env(),
             check=True,
             capture_output=True,
             text=True,

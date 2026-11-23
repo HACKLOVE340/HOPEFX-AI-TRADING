@@ -28,6 +28,7 @@ import pytest
 
 pytestmark = pytest.mark.unit
 
+from scripts.git_env import scrubbed_env
 from scripts.repo_scan import REPO_ROOT, iter_tracked_files
 
 
@@ -35,13 +36,13 @@ def _init_repo(tmp_path: pathlib.Path) -> pathlib.Path:
     """A minimal real git repo with one tracked file, for a synthetic worktree fixture."""
     repo = tmp_path / "repo"
     repo.mkdir()
-    subprocess.run(["git", "init", "-q"], cwd=repo, check=True)
-    subprocess.run(["git", "config", "user.email", "test@example.com"], cwd=repo, check=True)
-    subprocess.run(["git", "config", "user.name", "Test"], cwd=repo, check=True)
+    subprocess.run(["git", "init", "-q"], cwd=repo, check=True, env=scrubbed_env())
+    subprocess.run(["git", "config", "user.email", "test@example.com"], cwd=repo, check=True, env=scrubbed_env())
+    subprocess.run(["git", "config", "user.name", "Test"], cwd=repo, check=True, env=scrubbed_env())
     (repo / "ai" / "gateway").mkdir(parents=True)
     (repo / "ai" / "gateway" / "adapters.py").write_text("REAL_ADAPTER = True\n", encoding="utf-8")
-    subprocess.run(["git", "add", "-A"], cwd=repo, check=True)
-    subprocess.run(["git", "commit", "-q", "-m", "init"], cwd=repo, check=True)
+    subprocess.run(["git", "add", "-A"], cwd=repo, check=True, env=scrubbed_env())
+    subprocess.run(["git", "commit", "-q", "-m", "init"], cwd=repo, check=True, env=scrubbed_env())
     return repo
 
 

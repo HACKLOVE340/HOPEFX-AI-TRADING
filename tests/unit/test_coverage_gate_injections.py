@@ -82,6 +82,9 @@ def project(tmp_path: Path) -> Path:
     (root / "tests" / "unit").mkdir(parents=True)
     (root / "mymod").mkdir()
     shutil.copy2(GATE, root / "scripts" / GATE.name)
+    # The gate imports its sibling `git_env.py` (it scrubs git's hook environment before starting pytest),
+    # so a copy of the gate alone no longer starts.
+    shutil.copy2(REPO / "scripts" / "git_env.py", root / "scripts" / "git_env.py")
     shutil.copy2(REPO / ".coveragerc", root / ".coveragerc")
     (root / "mymod" / "__init__.py").write_text("", encoding="utf-8")
     (root / "mymod" / "thing.py").write_text(_MODULE_WITH_FOUR_FUNCTIONS, encoding="utf-8")

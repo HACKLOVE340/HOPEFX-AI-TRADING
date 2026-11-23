@@ -54,6 +54,11 @@ from dataclasses import dataclass
 from fnmatch import fnmatch
 from pathlib import Path
 
+try:
+    from scripts.git_env import scrubbed_env
+except ImportError:  # run as `python scripts/<name>.py`: sys.path[0] is scripts/, not the repo root
+    from git_env import scrubbed_env  # type: ignore[no-redef]
+
 _THRESHOLD = int(os.getenv("COVERAGE_THRESHOLD", "80"))
 _SKIP = os.getenv("SKIP_COVERAGE_GATE", "0").strip() == "1"
 _MODULE_TIMEOUT_SECONDS = int(os.getenv("COVERAGE_MODULE_TIMEOUT_SECONDS", "60"))
@@ -435,8 +440,11 @@ def _run_coverage(module_path: Path, test_paths: list[Path]) -> tuple[float | No
     # sequentially. Isolation lives here rather than in
     # `.pre-commit-config.yaml` because the hook is not the only caller.
     with tempfile.TemporaryDirectory(prefix="hopefx-cov-") as scratch:
+        # pytest is started from a git hook, which exported GIT_DIR / GIT_INDEX_FILE; a test that runs
+        # git in a temp directory would otherwise act on the repository being committed. conftest
+        # scrubs too, but `--noconftest` runs do not load it, so the protection lives here as well.
         env = {
-            **os.environ,
+            **scrubbed_env(),
             "CI_FAST": "1",
             "COVERAGE_FILE": str(Path(scratch) / ".coverage"),
         }

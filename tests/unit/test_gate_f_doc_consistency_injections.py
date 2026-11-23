@@ -65,6 +65,8 @@ def mirror(tmp_path: Path) -> Path:
     # real copy, or the subprocess dies on ModuleNotFoundError before it scans
     # anything.
     shutil.copy2(REPO / "scripts" / "repo_scan.py", root / "scripts" / "repo_scan.py")
+    # scripts.repo_scan imports its sibling git_env (git hook environment scrub), so the mirror needs it too.
+    shutil.copy2(REPO / "scripts" / "git_env.py", root / "scripts" / "git_env.py")
 
     (root / "mypkg").mkdir()
     (root / "mypkg" / "__init__.py").write_text("", encoding="utf-8")

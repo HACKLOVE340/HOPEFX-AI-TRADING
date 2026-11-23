@@ -538,7 +538,9 @@ class TestAnUnmeasurableFigureIsReportedNotSkipped:
 
         from scripts.doc_metrics import _branch_distance
 
-        subprocess.run(["git", "init", "-q"], cwd=tmp_path, check=True)
+        from scripts.git_env import scrubbed_env
+
+        subprocess.run(["git", "init", "-q"], cwd=tmp_path, check=True, env=scrubbed_env())
         assert _branch_distance(tmp_path) == {}, (
             "a checkout with no origin/main must yield no figure at all — not a zero"
         )

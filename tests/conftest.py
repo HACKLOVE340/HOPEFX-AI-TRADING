@@ -13,6 +13,15 @@ import logging
 import os
 import tempfile
 
+# git exports GIT_DIR / GIT_INDEX_FILE (and friends) to a hook, and `scripts/pre_commit_coverage.py`
+# starts pytest from one. GIT_DIR wins over `cwd`, so a test that runs `git init` / `git add -A` /
+# `git commit` in a temp directory would act on the REAL repository (a worktree index was emptied this
+# way). Scrub them now, before any test module or fixture is imported, so subprocesses inherit a clean
+# environment too. The list comes from `git rev-parse --local-env-vars`; see scripts/git_env.py.
+from scripts.git_env import scrub_os_environ as _scrub_git_environ
+
+_scrub_git_environ()
+
 # Set test environment before any app module is imported.
 # APP_ENV=test makes startup_validator skip production-only checks
 # (DB_HOST, REDIS_URL, CONFIG_ENCRYPTION_KEY, etc.) so the app can
@@ -64,6 +73,13 @@ from strategies.manager import StrategyManager
 # automatically when asyncio_mode = "auto" is set in pytest.ini.
 # Defining a custom event_loop fixture here caused DeprecationWarnings and
 # could interfere with loop teardown between async tests.
+
+
+@pytest.fixture(scope="session", autouse=True)
+def _git_environment_is_scrubbed():
+    """Re-scrub for the session: a plugin or an earlier import may have set a locator again."""
+    _scrub_git_environ()
+    yield
 
 
 _CANONICAL_JWT_SECRET = os.environ.get(
