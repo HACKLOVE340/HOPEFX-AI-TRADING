@@ -78,7 +78,7 @@ def _detector(monkeypatch, status: str, model: str = "XAU_USD_xgb"):
 )
 def test_paper_trading_continues_on_an_unmeasured_state(manager, monkeypatch, status):
     _detector(monkeypatch, status)
-    allowed, reason = manager.validate_trade("XAUUSD", 1.0, "buy")
+    allowed, reason = manager.validate_trade("XAUUSD", 1.0, "buy", price=1950.0)
     assert allowed is True, f"paper was blocked on {status!r}: {reason}"
 
 
@@ -86,7 +86,7 @@ def test_paper_trading_continues_when_no_source_is_registered(manager, monkeypat
     import risk.manager as rm
 
     monkeypatch.setattr(rm, "_DRIFT_HOOKS", {})
-    allowed, reason = manager.validate_trade("XAUUSD", 1.0, "buy")
+    allowed, reason = manager.validate_trade("XAUUSD", 1.0, "buy", price=1950.0)
     assert allowed is True, reason
 
 
@@ -97,7 +97,7 @@ def test_paper_trading_continues_when_the_detector_raises(manager, monkeypatch):
         raise RuntimeError("detector unavailable")
 
     monkeypatch.setattr(rm, "_DRIFT_HOOKS", {"detector": _boom})
-    allowed, reason = manager.validate_trade("XAUUSD", 1.0, "buy")
+    allowed, reason = manager.validate_trade("XAUUSD", 1.0, "buy", price=1950.0)
     assert allowed is True, reason
 
 
@@ -107,7 +107,7 @@ def test_paper_trading_continues_when_no_report_covers_the_symbol(manager, monke
     import risk.manager as rm
 
     monkeypatch.setattr(rm, "_DRIFT_HOOKS", {"detector": lambda: detector})
-    allowed, reason = manager.validate_trade("XAUUSD", 1.0, "buy")
+    allowed, reason = manager.validate_trade("XAUUSD", 1.0, "buy", price=1950.0)
     assert allowed is True, reason
 
 
@@ -123,7 +123,7 @@ def test_paper_trading_continues_when_no_report_covers_the_symbol(manager, monke
 def test_live_refuses_on_an_unmeasured_state(manager, monkeypatch, status):
     _live(monkeypatch)
     _detector(monkeypatch, status)
-    allowed, reason = manager.validate_trade("XAUUSD", 1.0, "buy")
+    allowed, reason = manager.validate_trade("XAUUSD", 1.0, "buy", price=1950.0)
     assert allowed is False, f"live traded on {status!r}"
     assert reason.startswith("model_drift_unmeasured:"), reason
 
@@ -133,7 +133,7 @@ def test_live_refuses_when_no_source_is_registered(manager, monkeypatch):
 
     _live(monkeypatch)
     monkeypatch.setattr(rm, "_DRIFT_HOOKS", {})
-    allowed, reason = manager.validate_trade("XAUUSD", 1.0, "buy")
+    allowed, reason = manager.validate_trade("XAUUSD", 1.0, "buy", price=1950.0)
     assert allowed is False
     assert reason.startswith("model_drift_unmeasured:"), reason
 
@@ -147,7 +147,7 @@ def test_live_refuses_when_the_detector_raises(manager, monkeypatch):
         raise RuntimeError("detector unavailable")
 
     monkeypatch.setattr(rm, "_DRIFT_HOOKS", {"detector": _boom})
-    allowed, reason = manager.validate_trade("XAUUSD", 1.0, "buy")
+    allowed, reason = manager.validate_trade("XAUUSD", 1.0, "buy", price=1950.0)
     assert allowed is False
     assert "model_drift_unmeasured:" in reason
 
@@ -157,7 +157,7 @@ def test_live_refuses_when_the_detector_is_none(manager, monkeypatch):
 
     _live(monkeypatch)
     monkeypatch.setattr(rm, "_DRIFT_HOOKS", {"detector": lambda: None})
-    allowed, _reason = manager.validate_trade("XAUUSD", 1.0, "buy")
+    allowed, _reason = manager.validate_trade("XAUUSD", 1.0, "buy", price=1950.0)
     assert allowed is False
 
 
@@ -168,7 +168,7 @@ def test_live_refuses_when_the_report_cannot_be_read(manager, monkeypatch):
 
     _live(monkeypatch)
     monkeypatch.setattr(rm, "_DRIFT_HOOKS", {"detector": lambda: detector})
-    allowed, _reason = manager.validate_trade("XAUUSD", 1.0, "buy")
+    allowed, _reason = manager.validate_trade("XAUUSD", 1.0, "buy", price=1950.0)
     assert allowed is False
 
 
@@ -179,7 +179,7 @@ def test_live_refuses_when_the_report_cannot_be_read(manager, monkeypatch):
 
 def test_detected_drift_blocks_paper_too(manager, monkeypatch):
     _detector(monkeypatch, "drift_detected")
-    allowed, reason = manager.validate_trade("XAUUSD", 1.0, "buy")
+    allowed, reason = manager.validate_trade("XAUUSD", 1.0, "buy", price=1950.0)
     assert allowed is False
     assert reason.startswith("model_drift:"), reason
 
@@ -187,7 +187,7 @@ def test_detected_drift_blocks_paper_too(manager, monkeypatch):
 def test_detected_drift_blocks_live(manager, monkeypatch):
     _live(monkeypatch)
     _detector(monkeypatch, "drift_detected")
-    allowed, reason = manager.validate_trade("XAUUSD", 1.0, "buy")
+    allowed, reason = manager.validate_trade("XAUUSD", 1.0, "buy", price=1950.0)
     assert allowed is False
     assert reason.startswith("model_drift:"), reason
 
@@ -213,7 +213,7 @@ def test_a_detected_model_is_reported_ahead_of_an_unmeasured_one(manager, monkey
 
     _live(monkeypatch)
     monkeypatch.setattr(rm, "_DRIFT_HOOKS", {"detector": lambda: detector})
-    allowed, reason = manager.validate_trade("XAUUSD", 1.0, "buy")
+    allowed, reason = manager.validate_trade("XAUUSD", 1.0, "buy", price=1950.0)
     assert allowed is False
     assert reason.startswith("model_drift:"), f"reported the absence, not the fact: {reason}"
     assert "XAU_USD_broken" in reason
@@ -223,7 +223,7 @@ def test_a_stable_model_still_trades_live(manager, monkeypatch):
     """The policy must not refuse a model that is measured and healthy."""
     _live(monkeypatch)
     _detector(monkeypatch, "stable")
-    allowed, reason = manager.validate_trade("XAUUSD", 1.0, "buy")
+    allowed, reason = manager.validate_trade("XAUUSD", 1.0, "buy", price=1950.0)
     assert allowed is True, reason
 
 
@@ -246,7 +246,7 @@ def test_each_live_marker_is_enough_on_its_own(manager, monkeypatch, env):
     for key, value in env.items():
         monkeypatch.setenv(key, value)
     _detector(monkeypatch, "warming_up")
-    allowed, _reason = manager.validate_trade("XAUUSD", 1.0, "buy")
+    allowed, _reason = manager.validate_trade("XAUUSD", 1.0, "buy", price=1950.0)
     assert allowed is False, f"{env} did not mark the process as live-routing"
 
 
@@ -256,8 +256,7 @@ def test_an_unreadable_environment_is_treated_as_live(manager, monkeypatch):
         "risk.manager.RiskManager._is_live_routing",
         staticmethod(lambda: (_ for _ in ()).throw(RuntimeError("boom"))),
     )
-    import risk.manager as rm
 
     _detector(monkeypatch, "warming_up")
-    allowed, _reason = manager.validate_trade("XAUUSD", 1.0, "buy")
+    allowed, _reason = manager.validate_trade("XAUUSD", 1.0, "buy", price=1950.0)
     assert allowed is False

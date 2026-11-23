@@ -61,7 +61,7 @@ def _patch_detector(monkeypatch, detector):
 def test_a_drifted_model_refuses_the_trade(risk_manager, monkeypatch):
     _patch_detector(monkeypatch, _detector_with_status("drift_detected"))
 
-    allowed, reason = risk_manager.validate_trade("XAU_USD", quantity=1.0)
+    allowed, reason = risk_manager.validate_trade("XAU_USD", quantity=1.0, price=1950.0)
 
     assert allowed is False, "a drifted model still produced an approved trade"
     assert reason.startswith("model_drift:"), reason
@@ -72,7 +72,7 @@ def test_a_stable_model_does_not_refuse(risk_manager, monkeypatch):
     """The gate must not become a permanent halt; a working model still trades."""
     _patch_detector(monkeypatch, _detector_with_status("stable"))
 
-    allowed, reason = risk_manager.validate_trade("XAU_USD", quantity=1.0)
+    allowed, reason = risk_manager.validate_trade("XAU_USD", quantity=1.0, price=1950.0)
 
     assert allowed is True, reason
     assert reason == "approved"
@@ -88,7 +88,7 @@ def test_an_unmeasured_state_is_not_a_refusal(risk_manager, monkeypatch, status)
     """
     _patch_detector(monkeypatch, _detector_with_status(status))
 
-    allowed, _reason = risk_manager.validate_trade("XAU_USD", quantity=1.0)
+    allowed, _reason = risk_manager.validate_trade("XAU_USD", quantity=1.0, price=1950.0)
 
     assert allowed is True
 
@@ -107,7 +107,7 @@ def test_an_unreadable_detector_does_not_halt_trading(risk_manager, monkeypatch)
 
     monkeypatch.setattr(dd, "get_drift_detector", explode)
 
-    allowed, reason = risk_manager.validate_trade("XAU_USD", quantity=1.0)
+    allowed, reason = risk_manager.validate_trade("XAU_USD", quantity=1.0, price=1950.0)
 
     assert allowed is True, reason
 
@@ -122,7 +122,7 @@ def test_drift_is_read_after_the_safety_interlocks(risk_manager, monkeypatch):
     risk_manager._halt = True
     risk_manager._halt_reason = "operator"
 
-    allowed, reason = risk_manager.validate_trade("XAU_USD", quantity=1.0)
+    allowed, reason = risk_manager.validate_trade("XAU_USD", quantity=1.0, price=1950.0)
 
     assert allowed is False
     assert reason.startswith("halted:"), reason
@@ -146,7 +146,7 @@ def test_the_refusal_names_every_drifted_model(risk_manager, monkeypatch):
     }
     _patch_detector(monkeypatch, detector)
 
-    allowed, reason = risk_manager.validate_trade("XAU_USD", quantity=1.0)
+    allowed, reason = risk_manager.validate_trade("XAU_USD", quantity=1.0, price=1950.0)
 
     assert allowed is False
     assert "XAU_USD_xgb" in reason and "XAU_USD_rf" in reason
@@ -171,8 +171,7 @@ def test_cold_start_registers_the_drift_source(monkeypatch):
     asyncio.run(init_model_registry(None))
 
     assert "detector" in rm._DRIFT_HOOKS, (
-        "cold start did not register a drift source: validate_trade would trade "
-        "with an unmeasured drift state"
+        "cold start did not register a drift source: validate_trade would trade with an unmeasured drift state"
     )
     assert "serves_symbol" in rm._DRIFT_HOOKS
 

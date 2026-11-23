@@ -135,22 +135,23 @@ class TestRiskManagerExtended:
     # --- validate_trade ---
 
     def test_validate_trade_valid(self, risk_mgr):
-        is_valid, _ = risk_mgr.validate_trade("XAUUSD", 100.0, "BUY")
+        # 50,000 equity x 2% = 1,000 dollars; 0.5 units at 1,950 = 975 notional.
+        is_valid, _ = risk_mgr.validate_trade("XAUUSD", 0.5, "BUY", price=1950.0)
         assert is_valid is True
 
     def test_validate_trade_max_positions(self, risk_mgr):
         for i in range(5):
             risk_mgr.open_positions.append({"id": str(i)})
-        is_valid, _ = risk_mgr.validate_trade("XAUUSD", 100.0, "BUY")
+        is_valid, _ = risk_mgr.validate_trade("XAUUSD", 1.0, "BUY", price=1950.0)
         assert is_valid is False
 
     def test_validate_trade_size_too_large(self, risk_mgr):
-        is_valid, _ = risk_mgr.validate_trade("XAUUSD", 99999999.0, "BUY")
+        is_valid, _ = risk_mgr.validate_trade("XAUUSD", 99999999.0, "BUY", price=1950.0)
         assert is_valid is False
 
     def test_validate_trade_daily_loss(self, risk_mgr):
         risk_mgr.daily_pnl = -3000.0
-        is_valid, _ = risk_mgr.validate_trade("XAUUSD", 100.0, "BUY")
+        is_valid, _ = risk_mgr.validate_trade("XAUUSD", 1.0, "BUY", price=1950.0)
         assert is_valid is False
 
     # --- check_risk_limits ---

@@ -3094,11 +3094,19 @@ class RiskManager:
         *,
         size: float | None = None,
         side: str | None = None,
+        price: float | None = None,
     ) -> tuple[bool, str]:
         """Return (allowed, reason) for a proposed trade.
 
         Accepts both ``quantity``/``direction`` and ``size``/``side`` kwargs
         for backwards compatibility.
+
+        ``price`` (keyword-only) is the entry or reference price the caller
+        already holds. The size limit is a DOLLAR limit, so it is compared with
+        the notional ``quantity * price``; it used to be compared with the unit
+        count, which let 8 units of XAU_USD (~26,400 notional) through a 5,000
+        limit. Without a finite positive price the trade is refused: an
+        unpriceable order is an unbounded one.
 
         Checks halt state, open-position count (including _open_positions_list),
         size limit, and daily loss limit.
@@ -3129,10 +3137,18 @@ class RiskManager:
         if n_open >= self._config.max_open_positions:
             return False, f"max_positions:{self._config.max_open_positions}"
 
+        if isinstance(qty, bool) or not isinstance(qty, int | float) or not math.isfinite(qty):
+            return False, f"quantity_not_finite:{qty!r}"
+        if isinstance(price, bool) or not isinstance(price, int | float) or not math.isfinite(price) or price <= 0:
+            return False, f"no_price:{price!r} (the size limit is in dollars; an unpriced order cannot be bounded)"
+
         equity = self._state.account_equity
+        if not math.isfinite(equity):
+            return False, "equity_not_finite"
         max_size = equity * self._config.max_position_size_pct
-        if qty > max_size:
-            return False, f"size_too_large:{qty:.2f}>{max_size:.2f}"
+        notional = qty * price
+        if notional > max_size:
+            return False, f"size_too_large:notional {notional:.2f}>{max_size:.2f}"
 
         daily_loss_pct = abs(self._state.daily_pnl) / equity if equity > 0 else 0.0
         if self._state.daily_pnl < 0 and daily_loss_pct > self._config.max_daily_loss_pct:

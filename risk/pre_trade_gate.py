@@ -909,10 +909,18 @@ class PreTradeGate:
         if not hasattr(rm, "validate_trade"):
             return
 
+        # validate_trade's size limit is in dollars, so it needs the price the
+        # notional is computed from: the order's own, else the same reference
+        # mark check 6 uses. None reaches validate_trade only when no mark exists,
+        # and validate_trade refuses that.
+        price = order.price
+        if price is None or price <= 0:
+            price = self._reference_price(order.symbol)
         ok, reason = rm.validate_trade(
             symbol=order.symbol,
             size=order.quantity,
             side=order.side,
+            price=price,
         )
         if not ok:
             logger.warning("PRE-TRADE BLOCKED [VALIDATE_TRADE] %s", reason)

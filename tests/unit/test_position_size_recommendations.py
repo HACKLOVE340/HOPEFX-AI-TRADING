@@ -1114,35 +1114,35 @@ class TestCheckCircuitBreakers:
 class TestValidateTrade:
     def test_approved_normal(self):
         rm = _make_rm(initial_balance=100_000.0)
-        ok, reason = rm.validate_trade("XAU_USD", quantity=100.0)
+        ok, reason = rm.validate_trade("XAU_USD", quantity=1.0, price=1950.0)
         assert ok is True
 
     def test_blocked_when_halted(self):
         rm = _make_rm(initial_balance=100_000.0)
         rm._halt = True
         rm._halt_reason = "test"
-        ok, reason = rm.validate_trade("XAU_USD", quantity=100.0)
+        ok, reason = rm.validate_trade("XAU_USD", quantity=1.0, price=1950.0)
         assert ok is False
 
     def test_blocked_max_positions(self):
         rm = _make_rm(initial_balance=100_000.0)
         rm._state.open_positions = 10
-        ok, reason = rm.validate_trade("XAU_USD", quantity=100.0)
+        ok, reason = rm.validate_trade("XAU_USD", quantity=1.0, price=1950.0)
         assert ok is False
 
     def test_blocked_size_too_large(self):
         rm = _make_rm(initial_balance=100_000.0)
-        ok, reason = rm.validate_trade("XAU_USD", quantity=999_999_999.0)
+        ok, reason = rm.validate_trade("XAU_USD", quantity=999_999_999.0, price=1950.0)
         assert ok is False
 
     def test_blocked_zero_quantity(self):
         rm = _make_rm(initial_balance=100_000.0)
-        ok, reason = rm.validate_trade("XAU_USD", quantity=0.0)
+        ok, reason = rm.validate_trade("XAU_USD", quantity=0.0, price=1950.0)
         assert ok is False
 
     def test_accepts_size_kwarg(self):
         rm = _make_rm(initial_balance=100_000.0)
-        ok, reason = rm.validate_trade("XAU_USD", size=100.0)
+        ok, reason = rm.validate_trade("XAU_USD", size=1.0, price=1950.0)
         assert ok is True
 
 

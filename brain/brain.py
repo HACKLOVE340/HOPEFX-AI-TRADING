@@ -951,7 +951,7 @@ class HOPEFXBrain:
         except Exception as exc:
             logger.debug("Signal service publish failed (non-fatal): %s", exc)
 
-    def _risk_permits(self, symbol: str, size: float, action: str) -> tuple[bool, str]:
+    def _risk_permits(self, symbol: str, size: float, action: str, price: float | None = None) -> tuple[bool, str]:
         """Whether the risk manager permits this order. Fail closed.
 
         Three refusals, and each one used to be an approval:
@@ -980,6 +980,7 @@ class HOPEFXBrain:
                 symbol=symbol,
                 quantity=float(size),
                 direction=action,
+                price=price,
             )
         except Exception as exc:
             return False, f"risk_check_failed: {exc}"
@@ -989,6 +990,34 @@ class HOPEFXBrain:
 
         allowed, reason = verdict
         return bool(allowed), str(reason or ("" if allowed else "refused"))
+
+    def _signal_price(self, signal: dict, symbol: str) -> float | None:
+        """The price the risk check bounds the notional with, or None.
+
+        The signal's own entry/price first, else the price engine's last tick for
+        *symbol*. None makes validate_trade refuse: its size limit is in dollars.
+        """
+        for key in ("entry_price", "price"):
+            value = signal.get(key)
+            if isinstance(value, int | float) and not isinstance(value, bool) and math.isfinite(value) and value > 0:
+                return float(value)
+        engine = self.price_engine
+        getter = getattr(engine, "get_last_price", None) if engine is not None else None
+        if callable(getter):
+            try:
+                tick = getter(symbol)
+            except Exception:  # a price lookup must not raise into the order path
+                return None
+            for attr in ("mid", "price", "last"):
+                value = getattr(tick, attr, None)
+                if (
+                    isinstance(value, int | float)
+                    and not isinstance(value, bool)
+                    and math.isfinite(value)
+                    and value > 0
+                ):
+                    return float(value)
+        return None
 
     async def _execute_signal(self, signal: dict):
         """Execute a trading signal - SAFE VERSION"""
@@ -1019,7 +1048,9 @@ class HOPEFXBrain:
                         logger.error("No broker is available; refusing %s signal for %s", action, symbol)
                         return
 
-                    permitted, reason = self._risk_permits(symbol, float(size), action)
+                    permitted, reason = self._risk_permits(
+                        symbol, float(size), action, self._signal_price(signal, symbol)
+                    )
                     if not permitted:
                         logger.error(
                             "Brain: risk gate refused %s %s %s — %s. No order placed.",
