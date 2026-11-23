@@ -71,6 +71,7 @@ def _record_unconfirmed_fill(
     """
     import json
     import os
+    import uuid
 
     path = unconfirmed_fill_path()
     record = {
@@ -82,6 +83,10 @@ def _record_unconfirmed_fill(
         "price": price,
         "reason": reason,
         "recorded_at": datetime.now(UTC).isoformat(),
+        # The trace's own identity. A fill with no order reference has nothing
+        # else that tells two of them apart, and resolving one must not clear
+        # the other; see `resolve_unconfirmed_fill(trace_id=...)`.
+        "trace_id": uuid.uuid4().hex,
         "signal": "unconfirmed_fill_posting",
     }
     try:
@@ -130,6 +135,7 @@ def read_unconfirmed_fills(account_id: str | None = None) -> list[dict[str, Any]
     if not path.exists():
         return []
     resolved: set[tuple[str, str]] = set()
+    resolved_ids: set[str] = set()
     pending: list[dict[str, Any]] = []
     for raw_line in path.read_text(encoding="utf-8").splitlines():
         line = raw_line.strip()
@@ -146,13 +152,21 @@ def read_unconfirmed_fills(account_id: str | None = None) -> list[dict[str, Any]
         # a trace reader that drops lines it does not recognise is the failure this
         # finding exists to prevent.
         if record.get("signal") == "unconfirmed_fill_resolved":
-            resolved.add((str(record.get("account_id")), str(record.get("order_ref"))))
+            if record.get("trace_id"):
+                resolved_ids.add(str(record["trace_id"]))
+            elif record.get("order_ref"):
+                resolved.add((str(record.get("account_id")), str(record.get("order_ref"))))
         else:
             pending.append(record)
     out: list[dict[str, Any]] = []
     for record in pending:
+        if record.get("trace_id") and str(record["trace_id"]) in resolved_ids:
+            continue
+        # A fill with no order reference is resolved only by its trace id: every
+        # such trace shares the empty reference, so resolving by it would clear
+        # all of them at once.
         key = (str(record.get("account_id")), str(record.get("order_ref")))
-        if key in resolved:
+        if record.get("order_ref") and key in resolved:
             continue
         if account_id is not None and str(record.get("account_id")) != str(account_id):
             continue
@@ -160,7 +174,14 @@ def read_unconfirmed_fills(account_id: str | None = None) -> list[dict[str, Any]
     return out
 
 
-def resolve_unconfirmed_fill(*, order_ref: str, account_id: str, resolved_by: str, source: str) -> bool:
+def resolve_unconfirmed_fill(
+    *,
+    order_ref: str,
+    account_id: str,
+    resolved_by: str,
+    source: str,
+    trace_id: str | None = None,
+) -> bool:
     """Record that a previously unconfirmed fill has since been posted.
 
     Appended the same way as the original entry — same file, same fsync — so the
@@ -170,6 +191,10 @@ def resolve_unconfirmed_fill(*, order_ref: str, account_id: str, resolved_by: st
     Attribution is required for the same reason `recover_fill` requires it: a
     discrepancy that vanishes with no signature is indistinguishable from one that
     was deleted.
+
+    *trace_id* resolves exactly one trace. It is the only way to resolve a fill
+    that was traced with no order reference; with it, *order_ref* is recorded but
+    not used to match.
     """
     import json
     import os
@@ -188,6 +213,8 @@ def resolve_unconfirmed_fill(*, order_ref: str, account_id: str, resolved_by: st
         "resolved_at": datetime.now(UTC).isoformat(),
         "signal": "unconfirmed_fill_resolved",
     }
+    if trace_id:
+        record["trace_id"] = str(trace_id)
     try:
         path.parent.mkdir(parents=True, exist_ok=True)
         with open(path, "a", encoding="utf-8") as handle:
@@ -292,12 +319,22 @@ def record_fill_in_one_transaction(
     from finance.posting_spec import (
         ACCOUNTING_ALREADY_POSTED,
         ACCOUNTING_POSTED,
-        ACCOUNTING_UNCONFIRMED,
         post_fill,
     )
 
+    # Every `unconfirmed` below is returned after the venue filled, so every one
+    # writes a trace: the trace file is what reconciliation reads, and a refusal
+    # with no trace is a fill nothing will ever look for.
     if not order_ref:
-        return ACCOUNTING_UNCONFIRMED, "no order reference; a fill cannot be recorded without one"
+        return _trace_unconfirmed(
+            "no order reference; a fill cannot be recorded without one",
+            order_ref="",
+            account_id=account_id,
+            symbol=symbol,
+            side=side,
+            quantity=quantity,
+            price=price,
+        )
 
     # Opening the session is part of the failure surface. It used to run before
     # the `try` below, so a database that could not hand out a session raised
@@ -398,10 +435,15 @@ def record_fill_in_one_transaction(
                 # not an accounting entry. Refuse rather than invent an opening
                 # record from the exit price.
                 session.rollback()
-                return (
-                    ACCOUNTING_UNCONFIRMED,
+                return _trace_unconfirmed(
                     f"no open trade record for {order_ref!r}; a close cannot be recorded "
                     "against a position that was never opened",
+                    order_ref=order_ref,
+                    account_id=account_id,
+                    symbol=symbol,
+                    side=side,
+                    quantity=quantity,
+                    price=price,
                 )
 
             # STAGE the row change; do not apply it yet.
@@ -475,8 +517,22 @@ def record_fill_in_one_transaction(
             # The fill record is rolled back WITH the failed post. A local record
             # that claims a fill we could not account for is the split state this
             # function exists to prevent.
+            #
+            # `post_fill` catches every exception itself and returns
+            # `unconfirmed`, so a ledger failure and the zero-notional refusal
+            # both arrive HERE, not in the `except` below. This return used to
+            # write no trace, so the most ordinary failure of all was invisible
+            # to `find_unresolved_fills`.
             session.rollback()
-            return ACCOUNTING_UNCONFIRMED, error
+            return _trace_unconfirmed(
+                error or "the ledger did not post this fill",
+                order_ref=order_ref,
+                account_id=account_id,
+                symbol=symbol,
+                side=side,
+                quantity=quantity,
+                price=price,
+            )
 
         if entry_type != "trade_open":
             # NOW write the row change: the post is confirmed to be new, so this
@@ -530,8 +586,6 @@ def _unconfirmed_after_failure(
     It runs after the venue filled, so it must not raise: an exception here would
     replace the fill result that the caller still has to receive.
     """
-    from finance.posting_spec import ACCOUNTING_UNCONFIRMED
-
     # THE VENUE HAS ALREADY FILLED. The rollback correctly refuses to leave a
     # half-written record — but it also leaves NOTHING, and
     # `find_unresolved_fills` only inspects the database and the intent journal.
@@ -542,7 +596,30 @@ def _unconfirmed_after_failure(
     #
     # So the failure writes a durable trace OUTSIDE the transaction that rolled
     # back. That is the only way the event survives the rollback it must perform.
-    reason = f"{type(exc).__name__}: {exc}"
+    return _trace_unconfirmed(
+        f"{type(exc).__name__}: {exc}",
+        order_ref=order_ref,
+        account_id=account_id,
+        symbol=symbol,
+        side=side,
+        quantity=quantity,
+        price=price,
+    )
+
+
+def _trace_unconfirmed(
+    reason: str,
+    *,
+    order_ref: str,
+    account_id: str,
+    symbol: str,
+    side: str,
+    quantity: Any,
+    price: Any,
+) -> tuple[str, str]:
+    """Write the unconfirmed-fill trace and return ``(unconfirmed, reason)``. Never raises."""
+    from finance.posting_spec import ACCOUNTING_UNCONFIRMED
+
     traced = _record_unconfirmed_fill(
         order_ref=order_ref,
         account_id=str(account_id),
