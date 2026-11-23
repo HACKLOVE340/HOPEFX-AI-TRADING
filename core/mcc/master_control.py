@@ -19,7 +19,7 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 
 UTC = timezone.utc
-from decimal import Decimal
+from decimal import ROUND_DOWN, Decimal
 from pathlib import Path
 from typing import Any, TypedDict
 
@@ -28,6 +28,15 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(Path(__file__).parent)))
 from strategies.base_enhanced import EnhancedStrategy, StrategyAdapter, StrategySignal
 
 logger = logging.getLogger(__name__)
+
+# The master loop's own sizing grid, not a risk limit. The loop has always sized in
+# hundredths (`round(confidence * 10, 2)`) with a one-unit floor (`max(1.0, ...)`);
+# one unit is also the smallest order OANDA accepts (`brokers/oanda.py::_units`).
+# No instrument specification in this repository states a minimum, so these name
+# what the loop already did. A size reduced to the gate's cap is rounded DOWN to the
+# step and refused below the minimum, never rounded up past the cap.
+_MCC_QUANTITY_STEP = Decimal("0.01")
+_MCC_MIN_QUANTITY = 1.0
 
 
 class CompositeSignal(TypedDict):
@@ -330,7 +339,7 @@ class MasterControlCore:
             "strength": avg_strength,
         }
 
-    def _execute_signal(self, composite: CompositeSignal) -> None:
+    def _execute_signal(self, composite: CompositeSignal) -> dict[str, Any] | None:
         """Route composite signal to the broker layer for execution.
 
         The method attempts to obtain the *singleton* ``BrokerManager`` that is
@@ -390,7 +399,23 @@ class MasterControlCore:
 
         # Position size: base quantity driven by allocation & confidence.
         # 1 unit as minimum; scale by confidence weight.
-        raw_qty = max(1.0, round(confidence * 10, 2))  # 6–10 units for 60–100% confidence
+        raw_qty = max(_MCC_MIN_QUANTITY, round(confidence * 10, 2))  # 6–10 units for 60–100% confidence
+
+        # What happened to this signal, returned and kept on the instance so a
+        # reduction or refusal is a recorded fact, not only a log line.
+        decision: dict[str, Any] = {
+            "action": action,
+            "symbol": symbol,
+            "requested_quantity": raw_qty,
+            "quantity": raw_qty,
+            "permitted_quantity": None,
+            "binding_check": None,
+            "size_reduced": False,
+            "outcome": "pending",
+            "reason": "",
+            "order_id": None,
+        }
+        self.last_execution_decision = decision
 
         # THE MASTER CONTROL LOOP IS AN ORDER ROUTE, AND IT WAS UNGATED.
         #
@@ -406,42 +431,96 @@ class MasterControlCore:
         # a six-figure notional on a small account and pocket change on a large one.
         # A gate fed this order is what makes the formula safe; without one it is a
         # number that happens to be a quantity.
+        #
+        # SIZE DOWN TO THE CAP; THE CAP DOES NOT MOVE (owner decision). Once the
+        # gate was in the path, a confidence-sized order (8 units = 26,400 notional
+        # at 3,300) exceeded its size limits and every order was refused. The loop
+        # now asks the gate for the largest quantity its own size checks allow
+        # (`PreTradeGate.max_quantity`, which reads the same limits the checks
+        # enforce — no second copy of a cap lives here), rounds DOWN to the sizing
+        # step, records the reduction, and still runs the full gate on the reduced
+        # order. Below the minimum quantity the order is refused, never rounded up.
         try:
             from risk.manager import get_risk_manager
             from risk.pre_trade_gate import GateOrder, PreTradeGate, TradeBlockedError
 
             _gate = PreTradeGate(get_risk_manager())
-            _gate.check(
-                GateOrder(
+
+            def _gate_order(quantity: float) -> GateOrder:
+                return GateOrder(
                     symbol=symbol,
                     side=order_side.value,
-                    quantity=raw_qty,
+                    quantity=quantity,
                     price=current_price if current_price > 0 else None,
                     strategy_id="mcc_master_control",
                     metadata={"route": "core.mcc.master_control._execute_signal"},
                 )
-            )
+
+            quantity = raw_qty
+            # None = the order cannot be priced; check() below refuses it, so there
+            # is nothing to size against and no guess is made.
+            limit = _gate.max_quantity(_gate_order(raw_qty))
+            if limit is not None and raw_qty > limit.quantity:
+                quantity = float(Decimal(str(limit.quantity)).quantize(_MCC_QUANTITY_STEP, rounding=ROUND_DOWN))
+                decision.update(
+                    size_reduced=True,
+                    permitted_quantity=limit.quantity,
+                    binding_check=limit.binding_check,
+                    quantity=quantity,
+                )
+                if quantity < _MCC_MIN_QUANTITY:
+                    decision.update(
+                        quantity=0.0,
+                        outcome="refused_below_minimum",
+                        reason=(
+                            f"the gate's {limit.binding_check} limit permits {limit.quantity:.4f} units, "
+                            f"below the minimum of {_MCC_MIN_QUANTITY} — not rounded up"
+                        ),
+                    )
+                    logger.warning(
+                        "master control order REFUSED: requested %.2f %s, the gate's %s limit permits %.4f, "
+                        "below the minimum %.2f. No order sent.",
+                        raw_qty,
+                        symbol,
+                        limit.binding_check,
+                        limit.quantity,
+                        _MCC_MIN_QUANTITY,
+                    )
+                    return decision
+                logger.warning(
+                    "master control order REDUCED to the gate's cap: %s %s requested %.2f, sending %.2f "
+                    "(%s limit %.4f). The cap is unchanged.",
+                    order_side.value,
+                    symbol,
+                    raw_qty,
+                    quantity,
+                    limit.binding_check,
+                    limit.quantity,
+                )
+            _gate.check(_gate_order(quantity))
         except TradeBlockedError as blocked:
+            decision.update(outcome="blocked", reason=f"[{blocked.reason_code}] {blocked.detail}")
             logger.warning(
                 "master control order BLOCKED by the pre-trade gate [%s]: %s. No order sent.",
                 blocked.reason_code,
                 blocked.detail,
             )
-            return
+            return decision
         except Exception as exc:  # fail CLOSED
+            decision.update(outcome="gate_error", reason=f"{type(exc).__name__}: {exc}")
             logger.error(
                 "master control order REFUSED: the pre-trade gate could not run (%s: %s). "
                 "An ungated order is not a trade.",
                 type(exc).__name__,
                 exc,
             )
-            return
+            return decision
 
         logger.info(
             "Routing order → broker: symbol=%s side=%s qty=%.2f price~%.5f",
             symbol,
             order_side.value,
-            raw_qty,
+            quantity,
             current_price,
         )
 
@@ -450,22 +529,25 @@ class MasterControlCore:
                 symbol=symbol,
                 side=order_side,
                 order_type=OrderType.MARKET,
-                quantity=raw_qty,
+                quantity=quantity,
             )
+            decision.update(outcome="submitted", order_id=getattr(order, "order_id", None))
             logger.info(
                 "Order submitted: id=%s symbol=%s side=%s qty=%.2f",
                 getattr(order, "order_id", "?"),
                 symbol,
                 order_side.value,
-                raw_qty,
+                quantity,
             )
         except Exception as exc:  # pylint: disable=broad-exception-caught
+            decision.update(outcome="broker_error", reason=f"{type(exc).__name__}: {exc}")
             logger.error(
                 "Broker order placement failed for %s %s: %s",
                 order_side.value,
                 symbol,
                 exc,
             )
+        return decision
 
     def on_price_update(
         self,
