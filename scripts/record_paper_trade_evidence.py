@@ -332,9 +332,7 @@ def build_ledger(
     all_rows = [r for s in symbols for r in s["trades"]]
     basis_counts = Counter(r.get("cost_basis") for r in all_rows)
     cost_basis = basis_counts.most_common(1)[0][0] if basis_counts else "unmeasured"
-    measured_cost_bps = (
-        10_000.0 * sum(r.get("cost_return", 0.0) for r in all_rows) / n if n else 0.0
-    )
+    measured_cost_bps = 10_000.0 * sum(r.get("cost_return", 0.0) for r in all_rows) / n if n else 0.0
     mean = sum(all_net) / n if n else 0.0
     var = sum((x - mean) ** 2 for x in all_net) / (n - 1) if n > 1 else 0.0
     std = math.sqrt(max(var, 0.0))
@@ -347,12 +345,17 @@ def build_ledger(
     # decided promotion from its own number while the file recorded the other.
     # Imported, not re-typed: a second copy is how they drifted apart.
     sharpe_se = sharpe_standard_error(sharpe, n)
-    long_share = (
-        sum(1 for s in symbols for r in s["trades"] if r["direction"] == "long") / n if n else 0.0
-    )
+    long_share = sum(1 for s in symbols for r in s["trades"] if r["direction"] == "long") / n if n else 0.0
 
     return {
         "evidence_kind": EVIDENCE_KIND,
+        # F268 (8df9957b1): the gate refuses a realised ledger that does not say
+        # whose fills it records. Every row here comes from the paper broker's own
+        # closed trades (see `return_source`), so the plane is `paper_broker` --
+        # the same label `run_forward_paper_campaign.py` writes for the same source.
+        # Without it, every ledger this script wrote was refused by Gate D.
+        "evidence_plane": "paper_broker",
+        "evidence_plane_reason": "rows are PaperTradingBroker closed trades; no venue filled them",
         "model_sha256": digest,
         "model_file": model_file,
         "venue": venue,
