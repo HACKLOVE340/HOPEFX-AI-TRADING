@@ -156,6 +156,43 @@ class RuntimeTests(unittest.IsolatedAsyncioTestCase):
 
 
 class RouteScopeTests(unittest.IsolatedAsyncioTestCase):
+    def setUp(self):
+        # Tasks live in api.state_store.SafePlatformState (97108ffcf). Only the
+        # config store underneath is replaced, so the ownership filter exercised
+        # is the production `SafePlatformState.get_task(created_by=...)`.
+        from api.state_store import SafePlatformState, config_store
+
+        self.stored: dict = {}
+
+        def _get(key, default=None):
+            return self.stored.get(key, default)
+
+        def _set(key, value, changed_by="system"):
+            self.stored[key] = value
+            return True
+
+        def _delete(key):
+            self.stored.pop(key, None)
+            return True
+
+        for name, fake in (
+            ("get", _get),
+            ("set", _set),
+            ("delete", _delete),
+            ("get_with_status", lambda key: (_get(key), True)),
+        ):
+            patcher = patch.object(config_store, name, fake)
+            patcher.start()
+            self.addCleanup(patcher.stop)
+        self.state = SafePlatformState()
+        self.stored[SafePlatformState.KEY_TASKS] = [
+            {"id": "foreign", "created_by": "bob", "prompt": "private"},
+            {"id": "legacy", "prompt": "owner unknown"},
+        ]
+
+    def tasks(self):
+        return self.stored[self.state.KEY_TASKS]
+
     def routes(self):
         source = ast.parse(API_SOURCE.read_text())
         names = {
@@ -181,10 +218,7 @@ class RouteScopeTests(unittest.IsolatedAsyncioTestCase):
                 self.status_code = status_code
 
         namespace = {
-            "_TASKS": [
-                {"id": "foreign", "created_by": "bob", "prompt": "private"},
-                {"id": "legacy", "prompt": "owner unknown"},
-            ],
+            "safe_platform_state": self.state,
             "copy": copy,
             "HTTPException": Refused,
             "_enforce_rate_limit": AsyncMock(),
@@ -211,13 +245,19 @@ class RouteScopeTests(unittest.IsolatedAsyncioTestCase):
                     with self.assertRaises(refused) as failure:
                         await fn(argument, user)
                     self.assertEqual(failure.exception.status_code, 404)
-        self.assertEqual(namespace["_TASKS"][0]["prompt"], "private")
+        self.assertEqual(
+            self.tasks(),
+            [
+                {"id": "foreign", "created_by": "bob", "prompt": "private"},
+                {"id": "legacy", "prompt": "owner unknown"},
+            ],
+        )
         namespace["_consume_research_budget"].assert_not_awaited()
 
     async def test_task_list_hides_foreign_and_legacy_prompts(self):
         namespace, _ = self.routes()
-        namespace["_TASKS"].append({"id": "mine", "created_by": "alice"})
+        self.tasks().append({"id": "mine", "created_by": "alice"})
         result = await namespace["list_supervisor_tasks"](SimpleNamespace(sub="alice"))
         self.assertEqual(result["items"], [{"id": "mine", "created_by": "alice"}])
         result["items"][0]["id"] = "changed"
-        self.assertEqual(namespace["_TASKS"][-1]["id"], "mine")
+        self.assertEqual(self.tasks()[-1]["id"], "mine")
