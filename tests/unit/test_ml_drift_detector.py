@@ -383,14 +383,11 @@ class TestServiceInitialisation:
         """
         service._ensure_initialised()
 
-        assert set(_MONITORED_MODELS) <= set(service._trackers), (
-            "a hardcoded roster model has no tracker"
-        )
+        assert set(_MONITORED_MODELS) <= set(service._trackers), "a hardcoded roster model has no tracker"
         serving = _registry_serving_version()
         if serving:
             assert serving in service._trackers, (
-                f"the registry serves {serving!r} but it is not monitored; its drift "
-                "can never be reported"
+                f"the registry serves {serving!r} but it is not monitored; its drift can never be reported"
             )
 
     def test_initialisation_happens_once(self, service):
@@ -421,7 +418,7 @@ class TestServiceInitialisation:
 
         assert float(svc._trackers["advanced_oos"]._reference.mean()) == pytest.approx(0.31)
 
-    def test_a_validation_distribution_is_the_second_choice(self, tmp_path):
+    def test_a_validation_distribution_is_the_second_choice(self, tmp_path, monkeypatch):
         saved = tmp_path / "models"
         saved.mkdir(parents=True)
         # `val_probabilities` is the second choice behind `oos_probabilities`, but
@@ -429,14 +426,21 @@ class TestServiceInitialisation:
         # registry entry, so the sidecar binds through the artifact its trainer
         # wrote beside it (`model_file`) and the digest of those bytes.
         import hashlib
-        from pathlib import Path as _Path
 
-        payload = {"val_probabilities": [0.62] * 150}
-        artifact = _Path(__file__).resolve().parents[2] / "ml" / "saved_models" / "lstm_signal.pt"
-        if artifact.exists():
-            payload["model_file"] = "ml/saved_models/lstm_signal.pt"
-            payload["model_sha256"] = hashlib.sha256(artifact.read_bytes()).hexdigest()
-            payload["feature_count"] = 100
+        # Hermetic. The real artifact, ml/saved_models/lstm_signal.pt, is gitignored, so on a
+        # clean checkout this test built an unbindable reference and the detector (correctly)
+        # refused it. The artifact is written beside the sidecar instead, and the detector's
+        # repository root is pointed at tmp_path so a bare `model_file` resolves beside the
+        # sidecar and still counts as "inside the repository".
+        artifact = saved / "lstm_signal.pt"
+        artifact.write_bytes(b"synthetic lstm artifact bytes")
+        monkeypatch.setattr("ml.drift_detector._ROOT", tmp_path)
+        payload = {
+            "val_probabilities": [0.62] * 150,
+            "model_file": "lstm_signal.pt",
+            "model_sha256": hashlib.sha256(artifact.read_bytes()).hexdigest(),
+            "feature_count": 100,
+        }
         (saved / "lstm_signal_meta.json").write_text(json.dumps(payload))
 
         svc = DriftDetectorService(saved_model_dir=saved)
@@ -655,10 +659,7 @@ class TestReferenceIsNotAVerdict:
     forbids: an absent verdict reported as absent data.
     """
 
-    def test_warming_up_model_is_counted_as_having_a_reference(
-        self, tmp_path, monkeypatch
-    ):
-        import json
+    def test_warming_up_model_is_counted_as_having_a_reference(self, tmp_path, monkeypatch):
 
         import ml.drift_detector as dd
 
@@ -690,7 +691,6 @@ class TestReferenceIsNotAVerdict:
         assert report["overall_status"] == "reference_insufficient"
 
     def test_a_verdict_is_counted_only_once_the_test_runs(self, tmp_path):
-        import json
 
         import ml.drift_detector as dd
 
@@ -745,7 +745,6 @@ class TestPerSymbolModelDiscovery:
         Splitting on the first underscore instead of the last would look for
         `BTC/xgb_meta.json` and quietly lose the symbol.
         """
-        import json
 
         import ml.drift_detector as dd
 
@@ -761,12 +760,9 @@ class TestPerSymbolModelDiscovery:
         assert row["n_reference"] == 180
         # ... while the six gold models, correctly, have no reference in this
         # isolated directory. Their absence is reported, not hidden.
-        assert row["model"] not in {
-            r["model"] for r in report["drift_reports"] if r["n_reference"] == 0
-        }
+        assert row["model"] not in {r["model"] for r in report["drift_reports"] if r["n_reference"] == 0}
 
     def test_a_per_symbol_model_gets_a_real_verdict_when_its_window_fills(self, tmp_path):
-        import json
 
         import ml.drift_detector as dd
 

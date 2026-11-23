@@ -43,7 +43,9 @@ def _consent(tenant, n=7):
 
 
 def test_catalogue_is_the_platform_page_catalogue():
-    assert len(CAT) == 62
+    # 63: ai/assistant/platform_pages.json is generated from navConfig and gained a page after
+    # this test pinned 62. The count is a snapshot; a page vanishing still fails here.
+    assert len(CAT) == 63
     assert "/journal" in CAT and all(k.startswith("/") for k in CAT)
     fields = {f.name for f in dataclasses.fields(next(iter(CAT.values())))}
     assert fields == {"item_id", "label", "group", "access", "description"}

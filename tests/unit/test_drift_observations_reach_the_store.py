@@ -93,9 +93,7 @@ async def test_scored_feature_vector_lands_in_the_learning_drift_store(monkeypat
     assert emitted is True, "the inference path emitted no prediction observation"
     assert len(published) == 1
     _channel, message = published[0]
-    assert message["features"] == {"f_a": 1.0, "f_b": 2.0}, (
-        f"unexpected feature payload: {message['features']!r}"
-    )
+    assert message["features"] == {"f_a": 1.0, "f_b": 2.0}, f"unexpected feature payload: {message['features']!r}"
 
     learner = ContinuousLearningPipeline()
     await learner._on_prediction(message)
@@ -177,30 +175,51 @@ async def test_the_served_model_has_a_reference_keyed_to_its_own_bytes():
 
 
 async def test_the_serving_reference_is_not_the_other_models_reference():
-    """And it is distinct from `advanced_oos_meta.json`, not a copy of it.
+    """And no other model reads it: one reference file, one model.
 
-    Recorded because the whole reason this reference had to be measured is that
-    the two artifacts are different models. If they ever converge, this test
-    turning green is the signal that the parity gap closed.
+    This used to compare the serving reference with `advanced_oos`'s, the
+    sidecar of a second artifact (`advanced_oos.pkl`, 195 features) that owner
+    decision OD-07 (30d097c28) removed. That reference no longer exists, so
+    the comparison cannot be made as written: `advanced_oos` now resolves to NO
+    reference, i.e. its drift is unmeasured. Two things are held instead.
+
+    1. No other monitored model (or alias) resolves to the serving model's
+       sidecar. The failure this guards is the one the test was written for: a
+       reference attached to a model it does not describe.
+    2. `advanced_oos` has no reference. That is a consequence of OD-07, recorded
+       here so that restoring one is a deliberate act that turns this red
+       (`_REFERENCE_META_ALIASES` still points `advanced_oos_v1/v2` at the
+       removed `advanced_oos_meta.json`, and `advanced_oos` is still listed in
+       `_MONITORED_MODELS`).
     """
     import json
 
-    from ml.drift_detector import get_drift_detector
+    from ml.drift_detector import _MONITORED_MODELS, _REFERENCE_META_ALIASES, get_drift_detector
 
     detector = get_drift_detector()
     detector._ensure_initialised()
     serving = detector._reference_meta_path("xgb_horizon5_v3")
-    other = detector._reference_meta_path("advanced_oos")
     assert serving is not None
-    assert other is not None
-    assert serving != other, "the serving reference and advanced_oos' reference are one file"
 
-    serving_meta = json.loads(serving.read_text(encoding="utf-8"))
-    other_meta = json.loads(other.read_text(encoding="utf-8"))
-    assert serving_meta.get("model_file") != other_meta.get("model_file"), (
-        "both sidecars name the same artifact — re-check the parity gap before "
-        "trusting either reference"
+    others = {
+        name: detector._reference_meta_path(name)
+        for name in {*_MONITORED_MODELS, *_REFERENCE_META_ALIASES, "USD_JPY_xgb"}
+        if name != "xgb_horizon5_v3"
+    }
+    sharing = sorted(name for name, path in others.items() if path == serving)
+    assert sharing == [], f"these models resolve to the serving model's reference: {sharing}"
+
+    assert others["advanced_oos"] is None, (
+        "advanced_oos now resolves a reference; verify it was measured for its own bytes, then update this test"
     )
+    assert others["advanced_oos_v1"] is None and others["advanced_oos_v2"] is None
+
+    # A different tracked model's sidecar names a different artifact.
+    jpy = others["USD_JPY_xgb"]
+    assert jpy is not None
+    serving_meta = json.loads(serving.read_text(encoding="utf-8"))
+    jpy_meta = json.loads(jpy.read_text(encoding="utf-8"))
+    assert serving_meta.get("model_file") != jpy_meta.get("model_file")
 
 
 async def test_an_insufficient_reference_is_reported_as_unknown_not_stable():
@@ -214,8 +233,7 @@ async def test_an_insufficient_reference_is_reported_as_unknown_not_stable():
     report = tracker.get_report()
 
     assert report["status"] != "stable", (
-        "a tracker with no reference distribution reported 'stable'; "
-        "an absent reference is an unknown, not a pass"
+        "a tracker with no reference distribution reported 'stable'; an absent reference is an unknown, not a pass"
     )
     assert report["status"] == "reference_insufficient"
     assert report["n_reference"] == 0
@@ -235,20 +253,23 @@ async def test_an_unfilled_window_is_warming_up_not_stable():
     assert report["status"] != "stable"
 
 
-def test_serving_artifact_is_not_the_artifact_its_reference_describes():
-    """P0-2 parity: the model that serves is not the model the sidecar measured.
+def test_serving_artifact_is_the_artifact_its_sidecar_describes():
+    """P0-2 parity is closed: the model that serves is the model its sidecar measured.
 
-    `advanced_oos_meta.json` carries 751 OOS probabilities and names
-    `advanced_oos.pkl` (195 features). The predictor serves
-    `advanced_oos.dc7454d8b0ca.pkl` (193 features). Different file, different
-    sha256, different input width: two different models.
+    This test used to record the OPPOSITE. `advanced_oos_meta.json` described
+    `advanced_oos.pkl` (195 features) while the predictor served
+    `advanced_oos.dc7454d8b0ca.pkl` (193 features), and the test pinned that gap
+    so that closing it would be a deliberate act that turned it red. Owner
+    decision OD-07 (30d097c28) closed it by removing the second artifact, so the
+    test now holds the closed state: the sidecar that remains binds the served
+    bytes by sha256 and states the served model's input width.
 
-    This is why the reference cannot be attached to the serving version, and it
-    is a parity defect in its own right — any evaluation report that describes
-    `advanced_oos` does not describe what is live. The test records the gap so
-    that closing it (by serving the measured artifact, or by measuring the
-    served one) is a deliberate act that turns this test red.
+    Nothing here claims the model has skill; the sidecar's own
+    `evaluation_status` is "measured_but_contaminated".
     """
+    import hashlib
+    import json
+
     import joblib
 
     from ml.live_inference import get_advanced_predictor
@@ -258,11 +279,18 @@ def test_serving_artifact_is_not_the_artifact_its_reference_describes():
     served_path = predictor.model_path
     assert served_path is not None
 
-    sidecar_artifact = model_dir() / "advanced_oos.pkl"
-    assert sidecar_artifact.exists(), "the measured artifact referenced by the sidecar is missing"
+    sidecar = model_dir() / "advanced_oos.dc7454d8b0ca_meta.json"
+    assert sidecar.exists(), "the sidecar describing the served artifact is missing"
+    meta = json.loads(sidecar.read_text(encoding="utf-8"))
 
-    served = joblib.load(served_path)
-    measured = joblib.load(sidecar_artifact)
+    served_digest = hashlib.sha256(served_path.read_bytes()).hexdigest()
+    assert meta.get("artifact_sha256") == served_digest, (
+        "the sidecar does not describe the bytes that serve: "
+        f"recorded {meta.get('artifact_sha256')!r}, serving {served_digest!r}"
+    )
+    assert meta.get("model_sha256") == served_digest
+
+    served = joblib.load(served_path)  # nosec B301 - tracked, registry-bound artifact; test only
 
     def _width(model) -> int:
         for candidate in (model, getattr(model, "model", None), getattr(model, "estimator", None)):
@@ -271,19 +299,7 @@ def test_serving_artifact_is_not_the_artifact_its_reference_describes():
                 return int(width)
         raise AssertionError("could not determine the model's input width")
 
-    served_width, measured_width = _width(served), _width(measured)
-
-    if str(served_path) == str(sidecar_artifact):
-        # Parity restored: the serving artifact *is* the measured one.
-        return
-
-    assert served_width != measured_width, (
-        f"serving artifact now matches the measured artifact's width "
-        f"({served_width} features). The reference may be attachable — verify it "
-        "was measured against this exact file (sha256), then update the drift "
-        "reference mapping and this test."
-    )
-    assert {served_width, measured_width} == {193, 195}, (
-        f"parity gap changed shape: served={served_width}, measured={measured_width}. "
-        "Re-measure before trusting either reference."
+    assert _width(served) == int(meta["feature_count"]) == 193, (
+        f"served width {_width(served)} vs sidecar feature_count {meta.get('feature_count')!r}: "
+        "re-measure before trusting the sidecar's reference"
     )

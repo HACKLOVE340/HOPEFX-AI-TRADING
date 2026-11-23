@@ -12,18 +12,12 @@ Covers:
   - Failure handling
   - Backend health reporting
 """
-import json
-import os
+
 import sys
 import threading
 import time
-import tempfile
-from io import BytesIO
 from pathlib import Path
-from unittest.mock import patch, MagicMock
-from http.server import HTTPServer
 
-import pytest
 
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(PROJECT_ROOT))
@@ -31,7 +25,6 @@ sys.path.insert(0, str(PROJECT_ROOT))
 # Import after path setup
 import ollama_server
 from ollama_server import (
-    OllamaHandler,
     ConversationSession,
     get_session,
     sanitize_input,
@@ -40,17 +33,21 @@ from ollama_server import (
     RateLimiter,
     MAX_REQUEST_SIZE,
     MAX_MESSAGE_LENGTH,
-    MAX_HISTORY_TURNS,
 )
 
 
 # ── Request validation ────────────────────────────────────────────────────
 
+
 class TestRequestValidation:
     """Test invalid and oversized request handling."""
 
     def test_max_request_size(self):
-        assert MAX_REQUEST_SIZE == 16 * 1024
+        # 1 MiB since f20d1557b: 16 KB rejected ordinary chat turns (platform reference +
+        # tool schemas + history), and the resulting 400 halted the chain. The ceiling still
+        # exists to bound memory; test_ollama_body_size_ceiling.py pins that an oversized
+        # declared Content-Length is refused.
+        assert MAX_REQUEST_SIZE == 1024 * 1024
 
     def test_max_message_length(self):
         assert MAX_MESSAGE_LENGTH == 4000
@@ -102,6 +99,7 @@ class TestRequestValidation:
 
 # ── Rate limiting ──────────────────────────────────────────────────────────
 
+
 class TestRateLimiting:
     """Test rate limiting behavior."""
 
@@ -133,6 +131,7 @@ class TestRateLimiting:
 
 
 # ── Conversation context ───────────────────────────────────────────────────
+
 
 class TestConversationContext:
     """Test multi-turn conversation context."""
@@ -185,6 +184,7 @@ class TestConversationContext:
 
 
 # ── Deterministic generation ───────────────────────────────────────────────
+
 
 class TestDeterministicGeneration:
     """Test the deterministic generation engine."""
@@ -243,6 +243,7 @@ class TestDeterministicGeneration:
 
 # ── Platform intelligence ─────────────────────────────────────────────────
 
+
 class TestPlatformIntelligence:
     """Test platform context gathering."""
 
@@ -260,6 +261,7 @@ class TestPlatformIntelligence:
 
 
 # ── Health endpoint ───────────────────────────────────────────────────────
+
 
 class TestHealthEndpoint:
     """Test the health endpoint reports accurate backend info."""
@@ -281,6 +283,7 @@ class TestHealthEndpoint:
 
 # ── Concurrent requests ───────────────────────────────────────────────────
 
+
 class TestConcurrentRequests:
     """Test concurrent request handling."""
 
@@ -297,8 +300,13 @@ class TestConcurrentRequests:
                 errors.append(e)
 
         threads = []
-        prompts = ["What is a stop-loss?", "What is RSI?", "Tell me about gold",
-                   "How does leverage work?", "What is my account balance?"]
+        prompts = [
+            "What is a stop-loss?",
+            "What is RSI?",
+            "Tell me about gold",
+            "How does leverage work?",
+            "What is my account balance?",
+        ]
         for p in prompts:
             t = threading.Thread(target=worker, args=(p,))
             threads.append(t)
@@ -309,12 +317,13 @@ class TestConcurrentRequests:
 
         assert len(errors) == 0
         assert len(results) == len(prompts)
-        for prompt, result in results:
+        for _prompt, result in results:
             assert isinstance(result, str)
             assert len(result) > 20
 
 
 # ── Failure handling ──────────────────────────────────────────────────────
+
 
 class TestFailureHandling:
     """Test graceful failure handling."""
