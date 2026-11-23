@@ -45,6 +45,7 @@ import os
 import time
 import uuid
 from dataclasses import dataclass
+from decimal import ROUND_DOWN, Decimal, InvalidOperation
 from datetime import datetime, timezone
 
 UTC = timezone.utc
@@ -146,34 +147,50 @@ def _resolve_env(value: Any) -> str:
     return value
 
 
+#: The adapter's unit precision: whole units. OANDA v20 takes ``units`` as a
+#: signed integer string and this adapter has always sent whole units. This is
+#: the adapter's convention, not a precision read from the venue — no instrument
+#: specification (``tradeUnitsPrecision``) is fetched anywhere in this module.
+_UNIT_STEP = Decimal("1")
+
+
 def _units(direction: str, quantity: float) -> int:
     """Return signed integer units for the OANDA v20 API.
 
     OANDA requires units as a signed integer string: positive = buy,
-    negative = sell.  Fractional quantities are rounded to the nearest
-    integer.
+    negative = sell. A fractional quantity is rounded TOWARD ZERO to whole
+    units — never up. This used to round to the nearest unit, so a size
+    reduced to fit the pre-trade gate's cap (1.51) was sent as 2 units, past
+    the cap the gate approved. The arithmetic is ``Decimal`` from
+    ``str(quantity)``, so a float a hair under an integer is not nudged over it.
 
-    Raises ValueError when rounding would produce 0 units (e.g. quantity=0.3),
-    which OANDA rejects with UNITS_INVALID.  Callers must validate that
-    quantity >= 1 before calling this function, or catch ValueError and
-    reject the order upstream.
+    Raises ValueError when the quantity is not a finite number, or when
+    truncation produces 0 units (e.g. 0.4): a minimum is never sent in place of
+    a size that does not fit. Callers catch ValueError and reject upstream.
     """
-    qty = abs(quantity)
-    rounded = round(qty)
-    if rounded == 0:
+    if isinstance(quantity, bool) or not isinstance(quantity, int | float | Decimal):
+        raise ValueError(f"Quantity {quantity!r} is not a number; refusing to size an OANDA order from it")
+    try:
+        requested = abs(Decimal(str(quantity)))
+    except InvalidOperation as exc:
+        raise ValueError(f"Quantity {quantity!r} is not a number") from exc
+    if not requested.is_finite():
+        raise ValueError(f"Quantity {quantity!r} is not finite; refusing to send it")
+    whole = int(requested.quantize(_UNIT_STEP, rounding=ROUND_DOWN))
+    if whole == 0:
         raise ValueError(
-            f"Quantity {quantity} rounds to 0 units — OANDA requires at least 1 unit. "
-            "Minimum order size is 1 unit of the base currency."
+            f"Quantity {quantity} rounds to 0 units (rounded toward zero, never up) — OANDA requires at "
+            "least 1 unit. The order is refused rather than sent at a minimum it was not sized for."
         )
-    if abs(rounded - qty) > 0.01:
+    if Decimal(whole) != requested:
         logger.warning(
-            "Quantity rounded from %.4f to %d units (%.4f lost) for %s order",
-            qty,
-            rounded,
-            abs(qty - rounded),
+            "Quantity rounded DOWN from %s to %d units (%s not sent) for %s order",
+            requested,
+            whole,
+            requested - Decimal(whole),
             direction,
         )
-    return rounded if direction.lower() in ("long", "buy") else -rounded
+    return whole if direction.lower() in ("long", "buy") else -whole
 
 
 def _normalise_side_value(side: Any, buy_sides: frozenset[str], sell_sides: frozenset[str]) -> str:
@@ -405,6 +422,10 @@ class OANDABroker:
         self._total_orders += 1
         result = await self._post_order_with_retry(payload, client_ref)
         result["latency_ms"] = round((time.monotonic() - t0) * 1000, 2)
+        # The size actually posted (signed), which can be below the size asked for:
+        # `_units` truncates toward zero. A fill's own `quantity` comes from the
+        # venue's transaction; this is what was sent.
+        result["units_sent"] = units
 
         if result.get("status") == "filled":
             self._total_fills += 1
@@ -672,9 +693,7 @@ class OANDABroker:
         except BrokerUnavailableError:
             raise
         except Exception as exc:  # pylint: disable=broad-exception-caught
-            raise BrokerUnavailableError(
-                f"OANDA get_open_positions failed: {exc}"
-            ) from exc
+            raise BrokerUnavailableError(f"OANDA get_open_positions failed: {exc}") from exc
 
     async def get_positions(self) -> list[Position]:
         """Open positions in the shared :class:`brokers.base.Position` contract.
@@ -950,15 +969,16 @@ class OANDAConnector(_BrokerConnector):
         if not self.connected or not self.session:
             return None
         try:
-            # Use _units() for consistent rounding, zero-guard, and sign logic.
-            # OANDAConnector.place_order() previously used int(quantity) which
-            # truncates (not rounds) and silently sends 0 units for fractional
-            # quantities like 0.9, causing OANDA to reject with UNITS_INVALID.
+            # Use _units() for one conversion rule: truncate toward zero (never
+            # up past the size the gate approved), refuse a size that truncates to
+            # zero, sign from the side. The fallback quantities below are the
+            # units SENT, not the float requested.
             raw_units = _units(side.value if hasattr(side, "value") else str(side), quantity)
         except ValueError as exc:
             logger.error("OANDAConnector.place_order: %s", exc)
             return None
         units = str(raw_units)
+        units_sent = float(abs(raw_units))
         body: dict[str, Any] = {"order": {"units": units, "instrument": symbol, "timeInForce": "FOK"}}
         if order_type == _OrderType.MARKET:
             body["order"]["type"] = "MARKET"
@@ -984,7 +1004,7 @@ class OANDAConnector(_BrokerConnector):
                     symbol=symbol,
                     side=side,
                     type=order_type,
-                    quantity=abs(float(txn.get("units", quantity))),
+                    quantity=abs(float(txn.get("units", units_sent))),
                     price=float(txn.get("price", price or 0)),
                     status=_OrderStatus.FILLED,
                     average_price=float(txn.get("price", price or 0)),
@@ -997,7 +1017,7 @@ class OANDAConnector(_BrokerConnector):
                     symbol=symbol,
                     side=side,
                     type=order_type,
-                    quantity=abs(float(txn.get("units", quantity))),
+                    quantity=abs(float(txn.get("units", units_sent))),
                     price=float(txn.get("price", price or 0)),
                     status=_OrderStatus.OPEN,
                     timestamp=datetime.now(UTC),
@@ -1169,9 +1189,7 @@ class OANDAConnector(_BrokerConnector):
         except BrokerUnavailableError:
             raise
         except Exception as exc:  # pylint: disable=broad-exception-caught
-            raise BrokerUnavailableError(
-                f"OANDAConnector.get_positions failed: {exc}"
-            ) from exc
+            raise BrokerUnavailableError(f"OANDAConnector.get_positions failed: {exc}") from exc
 
     def close_position(self, symbol: str) -> bool:  # type: ignore[override]
         """Close all units of a position by instrument name."""
