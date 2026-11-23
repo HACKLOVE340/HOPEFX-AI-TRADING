@@ -92,9 +92,7 @@ def test_an_unpriceable_market_order_is_refused():
     rm.get_current_gold_price = lambda *a, **k: None
 
     with pytest.raises(TradeBlockedError):
-        PreTradeGate(rm).check(
-            GateOrder(symbol="XAUUSD", side="BUY", quantity=500.0, strategy_id="t")
-        )
+        PreTradeGate(rm).check(GateOrder(symbol="XAUUSD", side="BUY", quantity=500.0, strategy_id="t"))
 
 
 def test_a_101x_notional_market_order_is_blocked():
@@ -104,9 +102,7 @@ def test_a_101x_notional_market_order_is_blocked():
     rm = _gate_rm(balance=10_000.0, mark=2020.0)
 
     with pytest.raises(TradeBlockedError) as caught:
-        PreTradeGate(rm).check(
-            GateOrder(symbol="XAUUSD", side="BUY", quantity=500.0, strategy_id="t")
-        )
+        PreTradeGate(rm).check(GateOrder(symbol="XAUUSD", side="BUY", quantity=500.0, strategy_id="t"))
     assert caught.value.reason_code in ("POSITION_SIZE", "RISK_PER_TRADE_CAP")
 
 
@@ -117,9 +113,7 @@ def test_a_size_within_the_limits_still_passes():
     rm = _gate_rm(balance=100_000.0, mark=2020.0)
 
     # 0.004 x 2020 = 8.08 notional, far below the 5% cap and the per-trade risk cap.
-    result = PreTradeGate(rm).check(
-        GateOrder(symbol="XAUUSD", side="BUY", quantity=0.004, strategy_id="t")
-    )
+    result = PreTradeGate(rm).check(GateOrder(symbol="XAUUSD", side="BUY", quantity=0.004, strategy_id="t"))
     assert result is not None
     assert "position_size" in result.checks_passed
     assert "risk_per_trade_cap" in result.checks_passed
@@ -140,9 +134,7 @@ def test_the_per_trade_risk_cap_fires_independently_of_the_position_size_cap():
     # 0.5 x 2020 = 1,010 notional: 1.01% of equity. Over the 1% per-trade cap,
     # under the 5% position-size cap. Only the per-trade check can catch this.
     with pytest.raises(TradeBlockedError) as caught:
-        PreTradeGate(rm).check(
-            GateOrder(symbol="XAUUSD", side="BUY", quantity=0.5, strategy_id="t")
-        )
+        PreTradeGate(rm).check(GateOrder(symbol="XAUUSD", side="BUY", quantity=0.5, strategy_id="t"))
     assert caught.value.reason_code == "RISK_PER_TRADE_CAP", (
         f"expected the per-trade cap, got {caught.value.reason_code}: the two caps are not "
         "independent, so one of them can be deleted without any test noticing"
@@ -154,9 +146,7 @@ def test_the_size_limit_runs_for_a_priced_market_order():
     from risk.pre_trade_gate import GateOrder, PreTradeGate
 
     rm = _gate_rm(balance=100_000.0, mark=2020.0)
-    result = PreTradeGate(rm).check(
-        GateOrder(symbol="XAUUSD", side="BUY", quantity=0.001, strategy_id="t")
-    )
+    result = PreTradeGate(rm).check(GateOrder(symbol="XAUUSD", side="BUY", quantity=0.001, strategy_id="t"))
     assert "position_size" in result.checks_passed
 
 
@@ -177,11 +167,11 @@ def test_each_size_check_refuses_an_unpriceable_order_ON_ITS_OWN():
     order = GateOrder(symbol="XAUUSD", side="BUY", quantity=500.0, strategy_id="t")
 
     with pytest.raises(TradeBlockedError) as size:
-        gate._check_position_size(order)  # noqa: SLF001
+        gate._check_position_size(order)
     assert size.value.reason_code == "POSITION_SIZE"
 
     with pytest.raises(TradeBlockedError) as cap:
-        gate._check_risk_per_trade(order)  # noqa: SLF001
+        gate._check_risk_per_trade(order)
     assert cap.value.reason_code == "RISK_PER_TRADE_CAP"
 
 
@@ -190,7 +180,7 @@ def test_the_gate_reads_a_reference_price_for_a_market_order():
     from risk.pre_trade_gate import PreTradeGate
 
     rm = _gate_rm(mark=2020.0)
-    assert PreTradeGate(rm)._reference_price("XAUUSD") == 2020.0  # noqa: SLF001
+    assert PreTradeGate(rm)._reference_price("XAUUSD") == 2020.0
 
 
 def test_the_reference_price_is_none_when_nothing_is_known():
@@ -199,7 +189,7 @@ def test_the_reference_price_is_none_when_nothing_is_known():
 
     rm = _gate_rm()
     rm.get_current_gold_price = lambda *a, **k: None
-    assert PreTradeGate(rm)._reference_price("XAUUSD") is None  # noqa: SLF001
+    assert PreTradeGate(rm)._reference_price("XAUUSD") is None
 
 
 # ---------------------------------------------------------------------------
@@ -219,7 +209,7 @@ def paper_broker(monkeypatch):
     try:
         asyncio.run(b.close_all_positions())
         asyncio.run(b.disconnect())
-    except Exception:  # noqa: BLE001
+    except Exception:
         pass
 
 
@@ -238,9 +228,7 @@ def test_the_department_route_refuses_an_order_the_gate_blocks(paper_broker, mon
 
     assert result["order_placed"] is False
     assert "risk_blocked" in result["reason"], result
-    assert b.positions.get("XAUUSD") is None, (
-        "an order the risk gate blocked still opened a position"
-    )
+    assert b.positions.get("XAUUSD") is None, "an order the risk gate blocked still opened a position"
 
 
 def test_the_department_route_places_an_order_the_gate_allows(paper_broker, monkeypatch):
@@ -329,6 +317,15 @@ def test_the_department_route_does_not_claim_success_without_an_order(paper_brok
     from risk.manager import get_risk_manager
 
     get_risk_manager().get_current_gold_price = lambda *a, **k: 2020.0
+    # An unknown outcome latches position-state-unknown on the process risk
+    # manager (by design); record it instead so later tests are not refused.
+    latched: list = []
+    monkeypatch.setattr(get_risk_manager(), "mark_position_state_unknown", latched.append)
 
     result = ME.place_order(symbol="XAUUSD", side="BUY", quantity=0.001)
-    assert result["order_placed"] is False
+    # `None` from the broker proves nothing either way (owner direction,
+    # 2026-11-23): it is UNKNOWN, never "placed" and never "not placed".
+    assert result.get("order_placed") is not True
+    assert "order_placed" not in result, result
+    assert result["outcome"] == "unknown"
+    assert latched, "an unknown outcome did not latch position state unknown"
