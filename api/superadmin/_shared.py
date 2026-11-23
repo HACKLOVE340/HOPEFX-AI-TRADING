@@ -44,14 +44,24 @@ def require_superadmin_2fa(
     if not getattr(user, "two_factor_verified", False):
         if _superadmin_without_2fa_allowed(user):
             return user
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail=(
-                "Superadmin nuclear operations require 2FA verification. Enable 2FA on this "
-                "account and log in again with a valid TOTP code."
-            ),
-        )
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=_second_factor_refusal(user))
     return user
+
+
+def _second_factor_refusal(user: TokenPayload) -> str:
+    """Say what to do next, which differs for "never enrolled" and "enrolled, not proved".
+
+    Owner decision 2026-11-23, "No TOTP, no claim": an account with no TOTP enrolled can
+    sign in and reach the enrolment routes, but never receives the claim. Enrolling does
+    not promote the session it was done from, so the instruction includes signing in again.
+    """
+    if not bool(getattr(user, "second_factor_required", True)):
+        return (
+            "Superadmin nuclear operations require 2FA verification, and this account has no "
+            "second factor enrolled. Enrol TOTP (POST /api/auth/2fa/setup, then "
+            "POST /api/auth/2fa/confirm with a code), then sign in again with a valid TOTP code."
+        )
+    return "Superadmin nuclear operations require 2FA verification. Sign in again with a valid TOTP code."
 
 
 def _superadmin_without_2fa_allowed(user: TokenPayload) -> bool:
