@@ -205,6 +205,13 @@ function writePlacement(placement: Placement): void {
 
 const AISupportWidget: React.FC = () => {
   const [open, setOpen] = useState(false);
+  const launcherRef = useRef<HTMLButtonElement | null>(null);
+  // Closing the panel from inside it returns focus to the launcher, so a
+  // keyboard user is not dropped at the top of the page (plan 1.3, row 9).
+  const closePanel = useCallback(() => {
+    setOpen(false);
+    requestAnimationFrame(() => launcherRef.current?.focus());
+  }, []);
   const [placement, setPlacement] = useState<Placement>(DEFAULT_PLACEMENT);
   const [dragging, setDragging] = useState(false);
   /** The minimum bottom the other lanes demand — 0 when none of them do. */
@@ -380,6 +387,7 @@ const AISupportWidget: React.FC = () => {
     <>
       <button
         type="button"
+        ref={launcherRef}
         className="support-launcher"
         data-open={open}
         data-dragging={dragging}
@@ -401,14 +409,15 @@ const AISupportWidget: React.FC = () => {
       </button>
 
       {open && (
-        <div className="support-panel" style={{ bottom: panelBottom }} role="dialog" aria-label="AI Support">
+        <div className="support-panel" style={{ bottom: panelBottom }} role="dialog" aria-label="AI Support"
+          onKeyDown={(event) => { if (event.key === 'Escape') { event.stopPropagation(); closePanel(); } }}>
           <div className="support-panel-head">
             <Headphones size={18} strokeWidth={1.75} aria-hidden="true" />
             <div style={{ flex: 1 }}>
               <div className="support-panel-title">AI Support</div>
               <div className="support-panel-sub">Typically replies instantly</div>
             </div>
-            <button type="button" className="support-panel-close" onClick={() => setOpen(false)} aria-label="Close">
+            <button type="button" className="support-panel-close" onClick={closePanel} aria-label="Close">
               <X size={16} strokeWidth={2} aria-hidden="true" />
             </button>
           </div>

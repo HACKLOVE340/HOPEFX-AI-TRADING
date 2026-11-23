@@ -5,7 +5,7 @@
  * bubble colours are the --chat-* tokens (owner decision 2026-11-23: the
  * user's own bubble is neutral).
  */
-import React, { useEffect, useRef } from 'react';
+import React, { useCallback, useEffect, useRef } from 'react';
 import { Bot, ThumbsDown, ThumbsUp, User } from 'lucide-react';
 
 import ChatToolResults from '../../ai/ChatToolResults';
@@ -38,6 +38,9 @@ const ChatMessageList: React.FC<ChatMessageListProps> = ({
   sending = false, intro, suggestions, onSuggestion, compact,
 }) => {
   const bottomRef = useRef<HTMLDivElement | null>(null);
+  // The thumbs disappear once feedback is recorded; keyboard focus would fall
+  // to the page, so it moves to the line that replaced them (plan 1.3, row 2).
+  const focusOnArrival = useCallback((el: HTMLElement | null) => { el?.focus(); }, []);
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [turns, sending]);
@@ -140,7 +143,7 @@ const ChatMessageList: React.FC<ChatMessageListProps> = ({
               {!own && t.experienceEventId && !t.failed && (
                 <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-6)', marginTop: 'var(--sp-2)', color: 'var(--text-faint)', fontSize: 'var(--fs-micro)' }}>
                   {t.feedback ? (
-                    <span role="status">Feedback recorded: {t.feedback === 'helpful' ? 'helpful' : 'needs correction'}</span>
+                    <span role="status" tabIndex={-1} ref={focusOnArrival}>Feedback recorded: {t.feedback === 'helpful' ? 'helpful' : 'needs correction'}</span>
                   ) : (
                     <>
                       <span>Was this answer useful?</span>
