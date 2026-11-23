@@ -30,19 +30,21 @@ It adds the missing *unified* layer: a single ``UnifiedGateway`` that
 Configuration is explicit via environment variables; the gateway never guesses
 and never reports a wrong model.
 """
+
 from __future__ import annotations
 
 import logging
 import os
 import time
 import uuid
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from typing import Any, Iterator
 
 logger = logging.getLogger(__name__)
 
 
 # ── Data classes ────────────────────────────────────────────────────────────
+
 
 @dataclass
 class ModelProvenance:
@@ -51,10 +53,11 @@ class ModelProvenance:
     Captures enough to answer "which model answered, where did it come from,
     and is it the one we intended?" without ever exposing credentials.
     """
-    backend: str            # "gguf" | "lstm" | "deterministic" | "ollama" | "anthropic" | …
-    model_id: str           # The model identifier as reported by the backend
+
+    backend: str  # "gguf" | "lstm" | "deterministic" | "ollama" | "anthropic" | …
+    model_id: str  # The model identifier as reported by the backend
     version: str = "unknown"
-    source: str = "unknown" # Local file, vendor API, or deterministic engine
+    source: str = "unknown"  # Local file, vendor API, or deterministic engine
     loaded_at: float | None = None
     eval_status: str = "unevaluated"  # unevaluated | passed | failed | retired
 
@@ -76,9 +79,10 @@ class UnifiedResponse:
     Carries the *actual* serving backend and provenance, so the system can
     never silently report a different model than the one that answered.
     """
+
     text: str
-    backend: str           # Which backend actually served
-    model_id: str          # Which model actually served
+    backend: str  # Which backend actually served
+    model_id: str  # Which model actually served
     version: str
     latency_ms: float
     request_id: str
@@ -124,6 +128,7 @@ def _gateway_priority() -> tuple[str, ...]:
 
 # ── Unified Gateway ─────────────────────────────────────────────────────────
 
+
 class UnifiedGateway:
     """Single façade over all model providers.
 
@@ -135,7 +140,7 @@ class UnifiedGateway:
     def __init__(self) -> None:
         self._priority: tuple[str, ...] = _gateway_priority()
         self._inference_engine: Any = None  # InferenceEngine, lazily loaded
-        self._gateway_client: Any = None    # GatewayClient, lazily loaded
+        self._gateway_client: Any = None  # GatewayClient, lazily loaded
         self._provenance_cache: dict[str, ModelProvenance] = {}
         self._retired: frozenset[str] = frozenset()
 
@@ -146,6 +151,7 @@ class UnifiedGateway:
         if self._inference_engine is None:
             try:
                 from ai.assistant.inference import get_inference_engine
+
                 self._inference_engine = get_inference_engine()
             except Exception as exc:
                 logger.debug("InferenceEngine unavailable: %s", exc)
@@ -156,6 +162,7 @@ class UnifiedGateway:
         if self._gateway_client is None:
             try:
                 from ai.gateway.client import GatewayClient
+
                 self._gateway_client = GatewayClient()
             except Exception as exc:
                 logger.debug("GatewayClient unavailable: %s", exc)
@@ -163,8 +170,9 @@ class UnifiedGateway:
 
     # ── Provenance & lifecycle ────────────────────────────────────────────
 
-    def _get_provenance(self, backend: str, model_id: str, version: str = "unknown",
-                        source: str = "unknown") -> ModelProvenance:
+    def _get_provenance(
+        self, backend: str, model_id: str, version: str = "unknown", source: str = "unknown"
+    ) -> ModelProvenance:
         key = f"{backend}:{model_id}"
         if key not in self._provenance_cache:
             self._provenance_cache[key] = ModelProvenance(
@@ -211,16 +219,19 @@ class UnifiedGateway:
         engine = self.inference_engine
         if engine is not None:
             try:
-                status = engine.status()
+                # `status` is a property on InferenceEngine, not a method.
+                status = engine.status
                 for bh in status.backends:
                     if bh.available:
-                        health.append({
-                            "backend": bh.name,
-                            "model_id": status.model_name or bh.name,
-                            "version": bh.version or "unknown",
-                            "source": "local",
-                            "available": True,
-                        })
+                        health.append(
+                            {
+                                "backend": bh.name,
+                                "model_id": status.model_name or bh.name,
+                                "version": bh.version or "unknown",
+                                "source": "local",
+                                "available": True,
+                            }
+                        )
             except Exception as exc:
                 logger.debug("InferenceEngine status failed: %s", exc)
 
@@ -230,13 +241,15 @@ class UnifiedGateway:
             try:
                 providers = gw.available_providers()
                 for provider in providers:
-                    health.append({
-                        "backend": provider,
-                        "model_id": provider,  # Resolved at call time
-                        "version": "api",
-                        "source": "external",
-                        "available": True,
-                    })
+                    health.append(
+                        {
+                            "backend": provider,
+                            "model_id": provider,  # Resolved at call time
+                            "version": "api",
+                            "source": "external",
+                            "available": True,
+                        }
+                    )
             except Exception as exc:
                 logger.debug("GatewayClient providers failed: %s", exc)
 
@@ -254,8 +267,7 @@ class UnifiedGateway:
 
     # ── Generation ─────────────────────────────────────────────────────────
 
-    def generate(self, prompt: str, max_tokens: int = 600,
-                 temperature: float = 0.8) -> UnifiedResponse:
+    def generate(self, prompt: str, max_tokens: int = 600, temperature: float = 0.8) -> UnifiedResponse:
         """Generate a response via the highest-priority available backend.
 
         Returns a ``UnifiedResponse`` with full provenance. If no backend is
@@ -278,7 +290,8 @@ class UnifiedGateway:
                             continue
                         latency = (time.time() - start) * 1000
                         prov = self._get_provenance(
-                            backend, model_id,
+                            backend,
+                            model_id,
                             version=result.get("version", "unknown"),
                             source="local",
                         )
@@ -293,17 +306,14 @@ class UnifiedGateway:
                             fallback_used=fallback_used,
                         )
                 elif backend == "ollama":
-                    result = self._generate_external(
-                        "ollama", prompt, max_tokens, temperature)
+                    result = self._generate_external("ollama", prompt, max_tokens, temperature)
                     if result is not None:
                         model_id = result["model_id"]
                         if self.is_retired("ollama", model_id):
                             fallback_used = True
                             continue
                         latency = (time.time() - start) * 1000
-                        prov = self._get_provenance(
-                            "ollama", model_id,
-                            version="api", source="external")
+                        prov = self._get_provenance("ollama", model_id, version="api", source="external")
                         return UnifiedResponse(
                             text=result["text"],
                             backend="ollama",
@@ -315,17 +325,14 @@ class UnifiedGateway:
                             fallback_used=fallback_used,
                         )
                 else:
-                    result = self._generate_external(
-                        backend, prompt, max_tokens, temperature)
+                    result = self._generate_external(backend, prompt, max_tokens, temperature)
                     if result is not None:
                         model_id = result["model_id"]
                         if self.is_retired(backend, model_id):
                             fallback_used = True
                             continue
                         latency = (time.time() - start) * 1000
-                        prov = self._get_provenance(
-                            backend, model_id,
-                            version="api", source="external")
+                        prov = self._get_provenance(backend, model_id, version="api", source="external")
                         return UnifiedResponse(
                             text=result["text"],
                             backend=backend,
@@ -346,8 +353,7 @@ class UnifiedGateway:
             "All backends are either unavailable, retired, or failed."
         )
 
-    def stream(self, prompt: str, max_tokens: int = 600,
-               temperature: float = 0.8) -> Iterator[str]:
+    def stream(self, prompt: str, max_tokens: int = 600, temperature: float = 0.8) -> Iterator[str]:
         """Stream a response, yielding text chunks incrementally.
 
         Dispatches to the highest-priority backend that supports streaming.
@@ -370,8 +376,7 @@ class UnifiedGateway:
             else:
                 # External providers: delegate to gateway stream if available
                 try:
-                    chunks = list(self._stream_external(
-                        backend, prompt, max_tokens, temperature))
+                    chunks = list(self._stream_external(backend, prompt, max_tokens, temperature))
                     if chunks:
                         yield from chunks
                         return
@@ -379,14 +384,11 @@ class UnifiedGateway:
                     logger.warning("Backend %s streaming failed: %s — trying next", backend, exc)
                     continue
 
-        raise RuntimeError(
-            f"No available model backend for streaming in {self._priority}."
-        )
+        raise RuntimeError(f"No available model backend for streaming in {self._priority}.")
 
     # ── Backend dispatch helpers ────────────────────────────────────────────
 
-    def _generate_local(self, backend: str, prompt: str,
-                        max_tokens: int, temperature: float) -> dict | None:
+    def _generate_local(self, backend: str, prompt: str, max_tokens: int, temperature: float) -> dict | None:
         engine = self.inference_engine
         if engine is None:
             return None
@@ -404,8 +406,7 @@ class UnifiedGateway:
             "version": "local",
         }
 
-    def _stream_local(self, backend: str, prompt: str,
-                      max_tokens: int, temperature: float) -> Iterator[str]:
+    def _stream_local(self, backend: str, prompt: str, max_tokens: int, temperature: float) -> Iterator[str]:
         # Local streaming uses the ollama_server stream_response for
         # deterministic/gguf/lstm backends.  For the unified gateway we
         # fall back to chunking the generated response, since the local
@@ -417,20 +418,26 @@ class UnifiedGateway:
         # Chunk into sentence-sized pieces for genuine incremental delivery
         chunk_size = 80
         for i in range(0, len(text), chunk_size):
-            yield text[i:i + chunk_size]
+            yield text[i : i + chunk_size]
 
-    def _generate_external(self, provider: str, prompt: str,
-                           max_tokens: int, temperature: float) -> dict | None:
+    def _generate_external(self, provider: str, prompt: str, max_tokens: int, temperature: float) -> dict | None:
         gw = self.gateway_client
         if gw is None:
             return None
         try:
             from ai.gateway.client import ModelRequest, ModelResponse
+
+            # Low impact, stated rather than defaulted: this returns text to a
+            # caller and acts on nothing, so an unavailable durable audit sink
+            # must not refuse it. `False` is also ModelRequest's default, so the
+            # behaviour is unchanged; the inventory test requires the choice to
+            # be written down at every call site.
             request = ModelRequest(
                 model=provider,
                 prompt=prompt,
                 max_tokens=max_tokens,
                 temperature=temperature,
+                require_durable_audit=False,
             )
             response: ModelResponse = gw.call_sync(request, operator="unified_gateway")
             return {
@@ -442,15 +449,16 @@ class UnifiedGateway:
             logger.debug("External provider %s call failed: %s", provider, exc)
             return None
 
-    def _stream_external(self, provider: str, prompt: str,
-                         max_tokens: int, temperature: float) -> Iterator[str]:
+    def _stream_external(self, provider: str, prompt: str, max_tokens: int, temperature: float) -> Iterator[str]:
         gw = self.gateway_client
         if gw is None:
             return
         try:
             yield from gw.stream_sync(
-                model=provider, prompt=prompt,
-                max_tokens=max_tokens, temperature=temperature,
+                model=provider,
+                prompt=prompt,
+                max_tokens=max_tokens,
+                temperature=temperature,
                 operator="unified_gateway",
             )
         except Exception as exc:
@@ -480,15 +488,20 @@ def _warmup() -> None:
         try:
             if backend in ("gguf", "lstm", "deterministic"):
                 engine = gw.inference_engine
-                if engine is not None and engine.active_backend() == backend:
-                    status = engine.status()
+                # `active_backend` and `status` are properties on InferenceEngine;
+                # calling them raised TypeError, which was swallowed, so no local
+                # provenance was ever recorded.
+                if engine is not None and engine.active_backend == backend:
+                    status = engine.status
                     gw._get_provenance(
-                        backend, status.model_name or backend,
-                        version=status.version, source="local",
+                        backend,
+                        status.model_name or backend,
+                        version=status.version,
+                        source="local",
                     )
             elif backend == "ollama":
                 gw._get_provenance("ollama", "ollama", version="api", source="local")
             else:
                 gw._get_provenance(backend, backend, version="api", source="external")
-        except Exception:
-            pass
+        except Exception as exc:  # provenance is best effort; say so rather than pass
+            logger.debug("unified gateway: provenance for %s not recorded (%s)", backend, exc)
