@@ -28,7 +28,7 @@ import { Tag } from '../components/system/Data';
 import { hubByPath, itemsInHub, NAV_GROUPS } from '../components/sidebar/navConfig';
 import { NAV_DESCRIPTIONS } from '../components/sidebar/navDescriptions';
 import { useStore, selectUser } from '../store';
-import { hasFeatureAccess, isAdmin, normalisePlan } from '../lib/subscription';
+import { hasFeatureAccess, isAdmin, isSuperAdmin, normalisePlan } from '../lib/subscription';
 import { hubChatContext } from '../hub/chatContext';
 
 /**
@@ -54,7 +54,16 @@ const Hub: React.FC = () => {
   const user = useStore(selectUser);
   const hub = hubByPath(pathname);
 
-  const items = useMemo(() => (hub ? itemsInHub(hub.id) : []), [hub]);
+  // Cards follow the role, as the sidebar's rows do (Volume 01, V1-04): an
+  // admin was shown superadmin-only cards that each opened into a guard.
+  const items = useMemo(() => {
+    if (!hub) return [];
+    const role = user?.role ?? 'user';
+    const admin = isAdmin(role);
+    const superAdmin = isSuperAdmin(role);
+    return itemsInHub(hub.id).filter((item) =>
+      (!item.superAdminOnly || superAdmin) && (!item.adminOnly || admin));
+  }, [hub, user]);
   const assistantContext = useMemo(() => hub && hubChatContext({
     known: true,
     path: pathname,
