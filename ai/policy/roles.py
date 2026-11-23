@@ -151,6 +151,14 @@ CAPABILITIES: Final[dict[str, Capability]] = {
     # Aggregated, read-only defensive intelligence evidence for the AI Core.
     "ai_core_defensive_intelligence": _VIEW,
     "ai_core_presence": _VIEW,
+    # P1-7 (api/ai_core.py): the governed-task evidence journal and the agent
+    # inventory. Reporting only -- both read what already ran or what is
+    # registered, and neither can start, approve or cancel anything. A
+    # non-superadmin sees only their own tasks inside the handler; the row is
+    # the floor, not the ceiling.
+    "governed_tasks": _VIEW,
+    "governed_task": _VIEW,
+    "governed_agents": _VIEW,
     "generate_explanation": _PROPOSE,
     "list_review_tasks": _VIEW,
     "create_review_task": _PROPOSE,
