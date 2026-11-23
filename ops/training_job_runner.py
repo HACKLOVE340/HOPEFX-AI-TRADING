@@ -76,9 +76,7 @@ DEFAULT_DB = Path(os.getenv("HOPEFX_JOB_DB", str(REPO_ROOT / "instance" / "train
 
 #: Where a job's artifacts go. One directory per job, so two jobs can never write
 #: the same file even if they are somehow started concurrently.
-DEFAULT_ARTIFACT_ROOT = Path(
-    os.getenv("HOPEFX_JOB_ARTIFACTS", str(REPO_ROOT / "instance" / "training_jobs"))
-)
+DEFAULT_ARTIFACT_ROOT = Path(os.getenv("HOPEFX_JOB_ARTIFACTS", str(REPO_ROOT / "instance" / "training_jobs")))
 
 #: The only script this runner will execute. A caller supplies a MODEL NAME and
 #: options; it never supplies an argv. That is the difference between "an operator
@@ -229,9 +227,7 @@ def get_job(job_id: str, *, db_path: Path | None = None) -> Job | None:
     return _row_to_job(row) if row else None
 
 
-def list_jobs(
-    *, model_name: str | None = None, limit: int = 50, db_path: Path | None = None
-) -> list[Job]:
+def list_jobs(*, model_name: str | None = None, limit: int = 50, db_path: Path | None = None) -> list[Job]:
     conn = _connect(db_path)
     try:
         if model_name:
@@ -370,7 +366,11 @@ def run_job(job: Job, *, db_path: Path | None = None, timeout: int | None = None
     a success is exactly the failure this module was written to remove.
     """
     limit = int(timeout if timeout is not None else DEFAULT_TIMEOUT_SECONDS)
-    _set_state(job.job_id, "running", db_path=db_path, started_at=_utcnow())
+    # `running` is NOT written here. It is a claim that a process exists, so it is
+    # recorded only after `Popen` returns (below). Until 2026-11-23 it was written
+    # first, and a job whose interpreter could not be spawned was briefly recorded
+    # as running; the retrain route reads the row back straight after starting the
+    # thread, so it could answer "running" for a process that never existed.
 
     Path(job.log_path).parent.mkdir(parents=True, exist_ok=True)
     env = dict(os.environ)
@@ -387,6 +387,15 @@ def run_job(job: Job, *, db_path: Path | None = None, timeout: int | None = None
                 env=env,
                 start_new_session=True,
             )
+            try:
+                _set_state(job.job_id, "running", db_path=db_path, started_at=_utcnow())
+            except Exception:
+                # The row cannot be made to say the process exists, so the process
+                # must not exist: kill it, then let the failure below record why.
+                with contextlib.suppress(ProcessLookupError):
+                    os.killpg(os.getpgid(process.pid), signal.SIGKILL)
+                process.wait(timeout=30)
+                raise
             # Record the pid so a restart can tell "still training" from
             # "abandoned" instead of guessing. Written after spawn, before wait.
             with contextlib.suppress(OSError):
@@ -492,9 +501,7 @@ def reconcile_orphans(*, db_path: Path | None = None) -> list[str]:
     ensure_schema(db_path)
     conn = _connect(db_path)
     try:
-        rows = conn.execute(
-            "SELECT * FROM training_jobs WHERE state IN ('queued', 'running')"
-        ).fetchall()
+        rows = conn.execute("SELECT * FROM training_jobs WHERE state IN ('queued', 'running')").fetchall()
     finally:
         conn.close()
 
