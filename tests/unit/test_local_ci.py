@@ -15,12 +15,15 @@ sys.path.insert(0, str(REPO))
 from scripts import ai_capability_crosswalk as crosswalk
 from scripts import ai_domain_capabilities as domains
 from scripts import local_ci
+from scripts.git_env import scrubbed_env
 
 TEST_FILE = "tests/unit/test_thing.py"
 
 
 def _git(repo: Path, *args: str) -> str:
-    return subprocess.run(["git", *args], cwd=repo, check=True, capture_output=True, text=True).stdout.strip()
+    return subprocess.run(
+        ["git", *args], cwd=repo, check=True, capture_output=True, text=True, env=scrubbed_env()
+    ).stdout.strip()
 
 
 @pytest.fixture

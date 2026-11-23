@@ -129,6 +129,8 @@ class TestTheGateStillBites:
         # mirror needs a real copy, not just the gate, or the subprocess dies
         # on ModuleNotFoundError before it can scan anything.
         (mirror / "scripts" / "repo_scan.py").write_text((REPO / "scripts" / "repo_scan.py").read_text())
+        # scripts.repo_scan imports its sibling git_env (git hook environment scrub), so the mirror needs it too.
+        (mirror / "scripts" / "git_env.py").write_text((REPO / "scripts" / "git_env.py").read_text())
 
         result = subprocess.run(
             [sys.executable, str(mirror / "scripts" / "ci" / "gate_e_dead_files.py")],

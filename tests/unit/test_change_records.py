@@ -42,6 +42,8 @@ from __future__ import annotations
 
 import pytest
 
+from scripts.git_env import scrubbed_env
+
 pytestmark = pytest.mark.unit
 
 from deployment import change_records as cr
@@ -214,6 +216,7 @@ class TestBuiltFromGit:
             check=True,
             capture_output=True,
             text=True,
+            env=scrubbed_env(),
         )
 
     @pytest.fixture()

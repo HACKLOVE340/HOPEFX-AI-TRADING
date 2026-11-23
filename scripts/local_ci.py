@@ -54,6 +54,11 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from pathlib import Path
 
+try:
+    from scripts.git_env import scrubbed_env
+except ImportError:  # run as `python scripts/<name>.py`: sys.path[0] is scripts/, not the repo root
+    from git_env import scrubbed_env  # type: ignore[no-redef]
+
 REPO = Path(__file__).resolve().parent.parent
 EVIDENCE_DIR = Path("docs") / "audit" / "evidence" / "local-ci"
 INDEX_NAME = "INDEX.jsonl"
@@ -125,7 +130,7 @@ class EvidenceBroken(RuntimeError):
 
 def _git(repo: Path, *args: str) -> str:
     out = subprocess.run(  # nosec B603 B607 - fixed git argv
-        ["git", *args], cwd=repo, capture_output=True, text=True, check=False
+        ["git", *args], cwd=repo, capture_output=True, text=True, check=False, env=scrubbed_env()
     )
     if out.returncode != 0:
         raise EvidenceBroken(f"git {' '.join(args)} failed: {out.stderr.strip()}")
@@ -140,6 +145,7 @@ def dirty_paths(repo: Path) -> list[str]:
         capture_output=True,
         text=True,
         check=False,
+        env=scrubbed_env(),
     )
     if out.returncode != 0:
         raise EvidenceBroken(f"git status failed: {out.stderr.strip()}")
@@ -148,7 +154,11 @@ def dirty_paths(repo: Path) -> list[str]:
 
 def is_ancestor(repo: Path, commit: str, head: str = "HEAD") -> bool:
     out = subprocess.run(  # nosec B603 B607
-        ["git", "merge-base", "--is-ancestor", commit, head], cwd=repo, capture_output=True, check=False
+        ["git", "merge-base", "--is-ancestor", commit, head],
+        cwd=repo,
+        capture_output=True,
+        check=False,
+        env=scrubbed_env(),
     )
     if out.returncode in (0, 1):
         return out.returncode == 0
@@ -544,7 +554,7 @@ def plan_jobs(profile: str, interps: list[Interp], repo: Path, frontend: bool, p
 
 def execute(jobs: list[Job], interps: list[Interp], repo: Path, run_dir: Path, timeout: int) -> None:
     by_version = {i.version: i for i in interps}
-    env = {**os.environ, **CI_ENV}
+    env = {**scrubbed_env(), **CI_ENV}
     node_modules = (repo / "frontend" / "node_modules").is_dir()
     for job in jobs:
         it = by_version.get(job.python or "")

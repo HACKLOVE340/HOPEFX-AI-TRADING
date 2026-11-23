@@ -26,6 +26,11 @@ import pathlib
 import subprocess
 import sys
 
+try:
+    from scripts.git_env import scrubbed_env
+except ImportError:  # run as `python scripts/<name>.py`: sys.path[0] is scripts/, not the repo root
+    from git_env import scrubbed_env  # type: ignore[no-redef]
+
 ROOT = pathlib.Path("/home/user/HOPEFX-AI-TRADING")
 
 MUTATIONS = [
@@ -317,6 +322,7 @@ def main() -> int:
             proc = subprocess.run(
                 [str(ROOT / ".venv/bin/python"), "-m", "pytest", test, "-x", "-q", "-p", "no:cacheprovider"],
                 cwd=ROOT,
+                env=scrubbed_env(),
                 check=False,
                 capture_output=True,
                 text=True,

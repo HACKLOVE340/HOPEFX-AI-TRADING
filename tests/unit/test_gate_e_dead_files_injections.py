@@ -64,6 +64,8 @@ def mirror() -> Iterator[Path]:
     # dependencies faithful so an import failure cannot masquerade as a
     # successful negative injection.
     shutil.copy2(REPO_SCAN, root / "scripts" / REPO_SCAN.name)
+    # scripts.repo_scan imports its sibling git_env (git hook environment scrub), so the mirror needs it too.
+    shutil.copy2(REPO / "scripts" / "git_env.py", root / "scripts" / "git_env.py")
     (root / "execution" / "__init__.py").write_text("", encoding="utf-8")
     (root / "execution" / "live.py").write_text("def f() -> int:\n    return 1\n", encoding="utf-8")
     # The importer lives outside every guarded package and every excluded
