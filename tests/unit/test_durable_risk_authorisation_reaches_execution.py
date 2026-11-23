@@ -29,9 +29,34 @@ broker and belongs to the end-to-end stage.
 from __future__ import annotations
 
 import inspect
-from datetime import UTC, datetime, timedelta
 
 import pytest
+
+
+@pytest.fixture
+def decision_service(tmp_path):
+    """A RiskDecisionService on its own database holding the real table.
+
+    The bare ``RiskDecisionService()`` reads through ``database.connection.SessionLocal``,
+    a process-wide lazy engine that, with ``DATABASE_URL`` unset, opens
+    ``<checkout>/hopefx.db``. Whether ``risk_decisions`` exists there depends on
+    whether some earlier test (in this process or an earlier run) built the
+    schema on that file, so these tests passed or failed by ordering. Each test
+    now gets a fresh file with the real ``RiskDecision`` table, through the
+    service's own ``session_factory`` seam.
+    """
+    from sqlalchemy import create_engine
+    from sqlalchemy.orm import sessionmaker
+
+    from database.models import RiskDecision
+    from finance.risk_decision import RiskDecisionService
+
+    engine = create_engine(f"sqlite:///{tmp_path / 'risk_decisions.db'}")
+    RiskDecision.__table__.create(engine)
+    try:
+        yield RiskDecisionService(session_factory=sessionmaker(bind=engine))
+    finally:
+        engine.dispose()
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -111,11 +136,9 @@ def test_a_decision_records_what_it_approved():
     )
 
 
-def test_verification_returns_false_for_an_unknown_decision():
+def test_verification_returns_false_for_an_unknown_decision(decision_service):
     """Fail-closed on the query too: an unknown id is not a valid one."""
-    from finance.risk_decision import RiskDecisionService
-
-    service = RiskDecisionService()
+    service = decision_service
     # An id that was never issued must never verify.
     assert service.is_decision_valid("00000000-0000-0000-0000-000000000000") is False
 
@@ -152,8 +175,11 @@ def test_a_missing_decision_blocks_when_enforcement_is_on(monkeypatch):
     assert "RISK_DECISION" in (report.message or "")
 
 
-def test_an_unknown_decision_blocks(monkeypatch):
+def test_an_unknown_decision_blocks(monkeypatch, decision_service):
     monkeypatch.setenv("EXECUTION_REQUIRE_RISK_DECISION", "1")
+    import finance.risk_decision as rd
+
+    monkeypatch.setattr(rd, "risk_decision_service", decision_service)
     report = _blocked_result(_engine(), _request(decision_id="never-issued"))
 
     assert report is not None and "unknown decision" in (report.message or "")
