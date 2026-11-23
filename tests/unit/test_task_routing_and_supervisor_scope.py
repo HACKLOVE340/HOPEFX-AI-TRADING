@@ -22,24 +22,30 @@ def test_auto_role_stays_on_reasoning_for_consequential_or_unknown_tasks():
         select_generation_role("unknown", "Rewrite this paragraph")
 
 
-@pytest.mark.asyncio
-async def test_supervisor_task_list_is_scoped_to_the_creator(monkeypatch):
-    import api.safe_agent_platform as platform
+# Tasks live in api.state_store.SafePlatformState (97108ffcf), not in a
+# module-level `_TASKS` list. `safe_platform_store` (tests/unit/conftest.py)
+# replaces only the config store underneath it, so the ownership filter under
+# test is the production one in `SafePlatformState.get_task(created_by=...)`.
 
-    monkeypatch.setattr(
-        platform,
-        "_TASKS",
-        [
-            {"id": "alice-task", "created_by": "alice", "prompt": "private A"},
-            {"id": "bob-task", "created_by": "bob", "prompt": "private B"},
-            {"id": "legacy-task", "prompt": "owner unknown"},
-        ],
-    )
+
+@pytest.mark.asyncio
+async def test_supervisor_task_list_is_scoped_to_the_creator(safe_platform_store):
+    import api.safe_agent_platform as platform
+    from api.state_store import SafePlatformState
+
+    stored = [
+        {"id": "alice-task", "created_by": "alice", "prompt": "private A"},
+        {"id": "bob-task", "created_by": "bob", "prompt": "private B"},
+        {"id": "legacy-task", "prompt": "owner unknown"},
+    ]
+    safe_platform_store[SafePlatformState.KEY_TASKS] = stored
     alice = await platform.list_supervisor_tasks(user=SimpleNamespace(sub="alice"))
     bob = await platform.list_supervisor_tasks(user=SimpleNamespace(sub="bob"))
     assert [task["id"] for task in alice["items"]] == ["alice-task"]
     assert [task["id"] for task in bob["items"]] == ["bob-task"]
-    assert alice["items"] is not platform._TASKS
+    # Returned items are copies: editing the response cannot edit the store.
+    alice["items"][0]["prompt"] = "changed"
+    assert stored[0]["prompt"] == "private A"
 
 
 @pytest.mark.asyncio
@@ -54,15 +60,16 @@ async def test_supervisor_task_list_is_scoped_to_the_creator(monkeypatch):
         "execute_supervisor_task",
     ],
 )
-async def test_supervisor_mutations_refuse_foreign_tasks(monkeypatch, route):
+async def test_supervisor_mutations_refuse_foreign_tasks(monkeypatch, safe_platform_store, route):
     from unittest.mock import AsyncMock
 
     from fastapi import HTTPException
 
     import api.safe_agent_platform as platform
+    from api.state_store import SafePlatformState
 
     task = {"id": "private", "created_by": "bob", "status": "awaiting_plan"}
-    monkeypatch.setattr(platform, "_TASKS", [task])
+    safe_platform_store[SafePlatformState.KEY_TASKS] = [task]
     budget = AsyncMock()
     monkeypatch.setattr(platform, "_enforce_rate_limit", AsyncMock())
     monkeypatch.setattr(platform, "_consume_research_budget", budget)
@@ -74,5 +81,7 @@ async def test_supervisor_mutations_refuse_foreign_tasks(monkeypatch, route):
     with pytest.raises(HTTPException) as failure:
         await getattr(platform, route)(argument, user=SimpleNamespace(sub="alice"))
     assert failure.value.status_code == 404
-    assert task["status"] == "awaiting_plan"
+    assert safe_platform_store[SafePlatformState.KEY_TASKS] == [
+        {"id": "private", "created_by": "bob", "status": "awaiting_plan"}
+    ]
     budget.assert_not_awaited()
