@@ -772,3 +772,79 @@ def _refuse_to_rewrite_committed_models():
     finally:
         joblib.dump = _orig_dump
         _pathlib.Path.open = _orig_open
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# A test must never write the repository's unconfirmed-fill trace
+# ─────────────────────────────────────────────────────────────────────────────
+#
+# `finance.fill_posting.unconfirmed_fill_path()` defaults to the cwd-relative
+# `var/state/unconfirmed_fills.jsonl`: the repository's own file when pytest runs
+# from the root. That file is the one durable record of a fill the venue executed
+# and the books could not record, and reconciliation (`read_unconfirmed_fills`,
+# `ReconciliationService.find_unresolved_fills`) reads every line of it as a REAL
+# unrecorded fill. Several suites reach the writer's failure path; each one that
+# did not redirect the path appended a line there, so running the tests planted
+# fills an operator would then chase against a venue statement.
+#
+# So every test gets its own trace file, set through the environment so that a
+# subprocess the test starts inherits it too. The guard below compares the
+# repository's file before and after each test, rather than wrapping the writer:
+# the writer swallows every exception from its own write (it must, because it
+# runs after the venue filled), so an error raised at the write would be logged
+# and lost, and the test would pass.
+
+
+def _hopefx_real_unconfirmed_trace_paths() -> list:
+    """The trace files a test must not change: the repository's, and the cwd default."""
+    import pathlib
+
+    relative = pathlib.Path("var") / "state" / "unconfirmed_fills.jsonl"
+    repo = pathlib.Path(__file__).resolve().parent.parent
+    return sorted({(repo / relative).resolve(), (pathlib.Path.cwd() / relative).resolve()})
+
+
+def _hopefx_trace_fingerprints(paths) -> dict:
+    out = {}
+    for path in paths:
+        try:
+            st = os.stat(path)
+        except FileNotFoundError:
+            out[str(path)] = None
+            continue
+        out[str(path)] = (st.st_size, st.st_mtime_ns)
+    return out
+
+
+def _hopefx_check_unconfirmed_trace_unchanged(before: dict) -> None:
+    after = _hopefx_trace_fingerprints(before)
+    changed = [path for path, fingerprint in before.items() if after[path] != fingerprint]
+    if changed:
+        pytest.fail(
+            "this test changed the real unconfirmed-fill trace "
+            + ", ".join(changed)
+            + ".\nReconciliation reads every line of that file as a fill the venue executed "
+            "and the books did not record, so a test line there is a planted discrepancy.\n"
+            "Leave HOPEFX_UNCONFIRMED_FILLS_PATH as tests/conftest.py set it, or point it at "
+            "tmp_path; do not delete it or point HOPEFX_STATE_DIR at the repository.",
+            pytrace=False,
+        )
+
+
+@pytest.fixture(scope="session")
+def _hopefx_unconfirmed_trace_dir(tmp_path_factory):
+    return tmp_path_factory.mktemp("unconfirmed_fills")
+
+
+@pytest.fixture(autouse=True)
+def _redirect_the_unconfirmed_fill_trace(monkeypatch, _hopefx_unconfirmed_trace_dir):
+    """One trace file per test, outside the repository; fail a test that writes the real one."""
+    import uuid
+
+    before = _hopefx_trace_fingerprints(_hopefx_real_unconfirmed_trace_paths())
+    monkeypatch.setenv(
+        "HOPEFX_UNCONFIRMED_FILLS_PATH",
+        str(_hopefx_unconfirmed_trace_dir / f"{uuid.uuid4().hex}.jsonl"),
+    )
+    yield
+    _hopefx_check_unconfirmed_trace_unchanged(before)
