@@ -278,24 +278,108 @@ class SendMessageBody(BaseModel):
             raise HTTPException(status_code=422, detail="Message content must not be empty")
 
 
+# ── Room access ───────────────────────────────────────────────────────────────
+#
+# A room is OPEN only if its type is one of these. Anything else — "private",
+# a case variant, an unknown word, a missing field — belongs to its creator.
+# Fail closed: `CreateRoomBody.type` is free text, so an allowlist of the
+# private spellings would miss the next one. "community" and "support" are the
+# shared types the frontend labels (`UnifiedChatPage.tsx`).
+#
+# There is no membership list, join or invite in this module. Until one exists,
+# a private room's members are its creator alone; admins and superadmins may
+# reach it to moderate, and every such access is logged. Everyone else gets the
+# same 404 as a room that does not exist, so a refusal does not confirm one.
+_OPEN_ROOM_TYPES = frozenset({"public", "community", "support"})
+_MODERATOR_ROLES = frozenset({"admin", "superadmin"})
+_ROOM_NOT_FOUND = "Room not found"
+
+
+def _room_is_open(room: dict) -> bool:
+    return str(room.get("type") or "").strip().lower() in _OPEN_ROOM_TYPES
+
+
+def _room_access(sub: str | None, role: str | None, room: dict) -> str | None:
+    """How the caller may reach *room*: "open", "member", "moderator", or None."""
+    if _room_is_open(room):
+        return "open"
+    if sub and room.get("created_by") == sub:
+        return "member"
+    if role in _MODERATOR_ROLES:
+        return "moderator"
+    return None
+
+
+def _record_moderator_access(sub: str, role: str | None, room_id: str, action: str) -> None:
+    """Log, and best-effort audit, a moderator reaching a room they do not belong to.
+
+    Never raises: a failed audit write must not turn a moderator's read into a 500.
+    """
+    logger.warning(
+        "community chat: moderator access to private room %s by %s (role=%s, action=%s)",
+        room_id,
+        sub,
+        role,
+        action,
+    )
+    try:
+        from api.superadmin._shared import _log_superadmin_action
+
+        _log_superadmin_action(sub, "community_chat.private_room_access", {"room_id": room_id, "action": action})
+    except Exception as exc:  # the log line above is the record of last resort
+        logger.error("community chat: moderator-access audit write failed for room %s: %s", room_id, exc)
+
+
+def _resolve_room(sub: str | None, role: str | None, room_id: str, action: str) -> dict | None:
+    _seed_default_rooms()
+    room = _get_rooms().get(room_id)
+    if room is None:
+        return None
+    access = _room_access(sub, role, room)
+    if access is None:
+        return None
+    if access == "moderator":
+        _record_moderator_access(str(sub), role, room_id, action)
+    return room
+
+
+def _room_for(user: TokenPayload, room_id: str, action: str) -> dict:
+    """The room, if *user* may reach it; otherwise the 404 a missing room gives."""
+    room = _resolve_room(user.sub, getattr(user, "role", None), room_id, action)
+    if room is None:
+        raise HTTPException(status_code=404, detail=_ROOM_NOT_FOUND)
+    return room
+
+
+def _ws_room_for(sub: str | None, role: str | None, room_id: str) -> dict | None:
+    """The WebSocket form of `_room_for`: None instead of raising."""
+    return _resolve_room(sub, role, room_id, "subscribe")
+
+
+def _message_in_room(room_id: str, msg_id: str) -> dict:
+    """The message, if it is in *room_id*; reactions are keyed on the id alone."""
+    target = next((m for m in _get_messages(room_id, 1000) if m.get("id") == msg_id), None)
+    if target is None:
+        raise HTTPException(status_code=404, detail="Message not found")
+    return target
+
+
 # ── Routes ────────────────────────────────────────────────────────────────────
 
 
 @router.get("/rooms")
 async def list_rooms(user: TokenPayload = Depends(get_current_user)) -> dict:
     _seed_default_rooms()
-    rooms = list(_get_rooms().values())
+    # A moderator is not shown other people's private rooms: listing is not
+    # moderation, and the sidebar would poll them. They reach one by id, logged.
+    rooms = [r for r in _get_rooms().values() if _room_access(user.sub, None, r) is not None]
     rooms.sort(key=lambda r: (not r.get("pinned", False), r.get("name", "")))
     return {"rooms": rooms, "total": len(rooms)}
 
 
 @router.get("/rooms/{room_id}")
 async def get_room(room_id: str, user: TokenPayload = Depends(get_current_user)) -> dict:
-    _seed_default_rooms()
-    rooms = _get_rooms()
-    if room_id not in rooms:
-        raise HTTPException(status_code=404, detail="Room not found")
-    return rooms[room_id]
+    return _room_for(user, room_id, "get_room")
 
 
 @router.post("/rooms")
@@ -321,6 +405,7 @@ async def get_messages(
     limit: int = Query(50, ge=1, le=200),
     user: TokenPayload = Depends(get_current_user),
 ) -> dict:
+    _room_for(user, room_id, "read_messages")
     msgs = _get_messages(room_id, limit)
     return {"messages": msgs, "room_id": room_id, "total": len(msgs)}
 
@@ -332,10 +417,7 @@ async def send_message(
     user: TokenPayload = Depends(get_current_user),
 ) -> dict:
     body.validate_non_empty()
-    _seed_default_rooms()
-    rooms = _get_rooms()
-    if room_id not in rooms:
-        raise HTTPException(status_code=404, detail="Room not found")
+    room = _room_for(user, room_id, "send_message")
     msg = {
         "id": str(uuid.uuid4()),
         "room_id": room_id,
@@ -350,7 +432,6 @@ async def send_message(
         "edited": False,
     }
     _save_message(room_id, msg)
-    room = rooms[room_id]
     room["last_message_at"] = msg["created_at"]
     _save_room(room)
     # Push to WebSocket subscribers in this room (non-blocking)
@@ -369,6 +450,7 @@ async def delete_message(
     msg_id: str,
     user: TokenPayload = Depends(get_current_user),
 ) -> dict:
+    _room_for(user, room_id, "delete_message")
     msgs = _get_messages(room_id, 1000)
 
     # Only the author may delete their message; admins may moderate. This
@@ -405,9 +487,11 @@ async def add_reaction(
     user: TokenPayload = Depends(get_current_user),
 ) -> dict:
     """Add an emoji reaction to a message. Idempotent — adding the same emoji twice is a no-op."""
+    _room_for(user, room_id, "add_reaction")
     emoji = (body.get("emoji") or "").strip()
     if not emoji:
         raise HTTPException(status_code=422, detail="emoji is required")
+    _message_in_room(room_id, msg_id)
     reactions = _get_reactions(msg_id)
     users = reactions.get(emoji, [])
     if user.sub not in users:
@@ -424,6 +508,8 @@ async def remove_reaction(
     user: TokenPayload = Depends(get_current_user),
 ) -> dict:
     """Remove the current user's emoji reaction from a message."""
+    _room_for(user, room_id, "remove_reaction")
+    _message_in_room(room_id, msg_id)
     reactions = _get_reactions(msg_id)
     users = [u for u in reactions.get(emoji, []) if u != user.sub]
     _save_reaction(msg_id, emoji, users)
@@ -439,6 +525,7 @@ async def mark_room_read(
     user: TokenPayload = Depends(get_current_user),
 ) -> dict:
     """Mark all messages in a room as read for the current user."""
+    _room_for(user, room_id, "mark_read")
     _mark_room_read(room_id, user.sub)
     return {"room_id": room_id, "read": True}
 
@@ -520,6 +607,7 @@ async def chat_ws(room_id: str, websocket: WebSocket) -> None:
     token_param = ws_auth_token(websocket) or ""
     _ws_chat_auth_required: bool = os.getenv("WS_AUTH_REQUIRED", "true").lower() == "true"
 
+    _chat_role: str | None = None
     if _ws_chat_auth_required:
         _chat_user_id: str | None = None
         if token_param:
@@ -529,8 +617,10 @@ async def chat_ws(room_id: str, websocket: WebSocket) -> None:
                 # _decode_token returns a TokenPayload (Pydantic model), not a dict.
                 _payload = _decode_token(token_param)
                 _chat_user_id = str(getattr(_payload, "sub", "") or "") or None
+                _chat_role = getattr(_payload, "role", None)
             except Exception:
                 _chat_user_id = None
+                _chat_role = None
 
         if _chat_user_id is None:
             # Must accept before closing — FastAPI requires accept() before close().
@@ -546,7 +636,22 @@ async def chat_ws(room_id: str, websocket: WebSocket) -> None:
                 pass
             return
     else:
-        _chat_user_id = "anonymous"
+        # No identity: an anonymous socket may reach open rooms only (role None,
+        # and no room is created_by "anonymous" through the authenticated API).
+        _chat_user_id = None
+
+    # Authorise BEFORE registering: a socket in _CHAT_CONNECTIONS receives every
+    # frame broadcast to the room. Refused and missing rooms look the same.
+    if _ws_room_for(_chat_user_id, _chat_role, room_id) is None:
+        try:
+            await websocket.accept(subprotocol=ws_accept_subprotocol(websocket))
+            await websocket.send_text(
+                json.dumps({"type": "error", "code": "ROOM_NOT_FOUND", "message": _ROOM_NOT_FOUND})
+            )
+            await websocket.close(code=4404)
+        except Exception:  # noqa: S110  # nosec B110 — client disconnected before we replied
+            pass
+        return
 
     try:
         # The negotiated subprotocol must be echoed or the browser closes the
