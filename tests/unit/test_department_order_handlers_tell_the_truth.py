@@ -410,3 +410,90 @@ def test_cancel_is_refused_when_there_is_no_kill_switch(wire, monkeypatch):
     result = ME.cancel_order(order_id="o-1")
     assert result.get("order_cancelled") is False, result
     assert broker.cancel_calls == []
+
+
+# ── item 3: risk inputs — a fresh price and the engine's position source ────
+
+
+@pytest.fixture()
+def real_gate():
+    """The real PreTradeGate on the process risk manager, configured to pass a tiny order."""
+    from risk.manager import get_risk_manager
+
+    rm = get_risk_manager()
+    rm.current_balance = 100_000.0
+    rm.get_current_gold_price = lambda *a, **k: 2020.0
+    return rm
+
+
+def test_an_order_with_no_fresh_tick_is_refused_before_the_broker(wire, real_gate):
+    broker = _Broker(place={"status": "filled", "id": "o-3", "filled_quantity": 0.001})
+    wire(broker, no_tick=True)
+    result = ME.place_order(**ORDER)
+    assert result.get("order_placed") is False, result
+    assert "reference_price" in result["reason"], result
+    assert broker.place_calls == []
+
+
+def test_an_order_priced_by_a_stale_tick_is_refused(wire, real_gate):
+    from risk.lookahead_guard import live_guard
+
+    broker = _Broker(place={"status": "filled", "id": "o-4", "filled_quantity": 0.001})
+    wire(broker, tick=_tick(age_s=live_guard.max_staleness_seconds + 60))
+    result = ME.place_order(**ORDER)
+    assert result.get("order_placed") is False, result
+    assert "stale" in result["reason"].lower(), result
+    assert broker.place_calls == []
+
+
+def test_an_order_priced_by_a_tick_with_no_timestamp_is_refused(wire, real_gate):
+    """`live_guard.validate_tick` passes a tick with no timestamp; this must not."""
+    broker = _Broker(place={"status": "filled", "id": "o-5", "filled_quantity": 0.001})
+    wire(broker, tick=_tick(timestamp=False))
+    result = ME.place_order(**ORDER)
+    assert result.get("order_placed") is False, result
+    assert broker.place_calls == []
+
+
+def test_an_order_is_refused_when_positions_cannot_be_read(wire, real_gate, monkeypatch):
+    broker = _Broker(place={"status": "filled", "id": "o-6", "filled_quantity": 0.001})
+    engine = wire(broker)
+    engine._position_manager = None
+    result = ME.place_order(**ORDER)
+    assert result.get("order_placed") is False, result
+    assert "position" in result["reason"].lower(), result
+    assert broker.place_calls == []
+
+
+def test_the_gate_sizes_by_the_fresh_price_and_reads_the_engines_positions(wire, real_gate, monkeypatch):
+    import risk.pre_trade_gate as gate_module
+
+    seen: list = []
+    real_check = gate_module.PreTradeGate.check
+
+    def _spy(self, order):
+        seen.append(SimpleNamespace(order=order, position_source=self._position_source))
+        return real_check(self, order)
+
+    monkeypatch.setattr(gate_module.PreTradeGate, "check", _spy)
+    positions = _Positions()
+    broker = _Broker(place={"status": "filled", "id": "o-7", "filled_quantity": 0.001})
+    wire(broker, tick=_tick(price=2031.5), positions=positions)
+
+    result = ME.place_order(**ORDER)
+
+    assert result.get("order_placed") is True, result
+    assert len(seen) == 1
+    assert seen[0].position_source is positions, "the gate did not read the engine's position source"
+    assert seen[0].order.price == pytest.approx(2031.5), "the gate did not size by the fresh tick"
+    assert positions.reads >= 1, "the currency-exposure check never read the positions"
+
+
+def test_a_fresh_price_does_not_loosen_the_size_limit(wire, real_gate):
+    """500 units at 2020 on 100k is 10x equity: refused with a fresh price too."""
+    broker = _Broker(place={"status": "filled", "id": "o-8", "filled_quantity": 500.0})
+    wire(broker)
+    result = ME.place_order(symbol="XAUUSD", side="BUY", quantity=500.0)
+    assert result.get("order_placed") is False, result
+    assert "risk_blocked" in result["reason"], result
+    assert broker.place_calls == []

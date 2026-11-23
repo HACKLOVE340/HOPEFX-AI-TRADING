@@ -213,12 +213,32 @@ def paper_broker(monkeypatch):
         pass
 
 
+def _install_engine(monkeypatch, me, broker, price=2020.0):
+    """Route the handler to *broker* through an engine with a fresh tick and a position source.
+
+    Since 2026-11-23 the handler reads the broker, the reference price and the
+    positions from ONE engine object, and refuses without a fresh tick or a
+    position source. Before that it read only `_resolve_broker`.
+    """
+    import time
+    from types import SimpleNamespace
+
+    tick = SimpleNamespace(bid=price, ask=price, mid=price, timestamp=time.time())
+    engine = SimpleNamespace(
+        _broker=broker,
+        _position_manager=SimpleNamespace(get_all_positions=lambda: {}),
+        get_last_tick=lambda _symbol: tick,
+    )
+    monkeypatch.setattr(me, "_resolve_engine", lambda: engine)
+    monkeypatch.setattr(me, "_resolve_broker", lambda: broker)
+
+
 def test_the_department_route_refuses_an_order_the_gate_blocks(paper_broker, monkeypatch):
     """The bypass, closed. This is the regression test for the measured 101x fill."""
     b, pt = paper_broker
     import ai.departments.markets_execution as ME
 
-    monkeypatch.setattr(ME, "_resolve_broker", lambda: b)
+    _install_engine(monkeypatch, ME, b)
 
     from risk.manager import get_risk_manager
 
@@ -236,7 +256,7 @@ def test_the_department_route_places_an_order_the_gate_allows(paper_broker, monk
     b, pt = paper_broker
     import ai.departments.markets_execution as ME
 
-    monkeypatch.setattr(ME, "_resolve_broker", lambda: b)
+    _install_engine(monkeypatch, ME, b)
 
     from risk.manager import get_risk_manager
 
@@ -258,7 +278,7 @@ def test_the_department_route_fails_closed_when_the_gate_is_unavailable(paper_br
     b, pt = paper_broker
     import ai.departments.markets_execution as ME
 
-    monkeypatch.setattr(ME, "_resolve_broker", lambda: b)
+    _install_engine(monkeypatch, ME, b)
 
     import risk.pre_trade_gate as gate_module
 
@@ -288,7 +308,7 @@ def test_the_department_route_reports_success_for_a_synchronous_broker(paper_bro
     b, pt = paper_broker
     import ai.departments.markets_execution as ME
 
-    monkeypatch.setattr(ME, "_resolve_broker", lambda: b)
+    _install_engine(monkeypatch, ME, b)
 
     from risk.manager import get_risk_manager
 
@@ -307,13 +327,13 @@ def test_the_department_route_does_not_claim_success_without_an_order(paper_brok
     b, _pt = paper_broker
     import ai.departments.markets_execution as ME
 
-    monkeypatch.setattr(ME, "_resolve_broker", lambda: b)
+    _install_engine(monkeypatch, ME, b)
 
     class _Null:
         def place_order(self, **_kw):
             return None
 
-    monkeypatch.setattr(ME, "_resolve_broker", lambda: _Null())
+    _install_engine(monkeypatch, ME, _Null())
     from risk.manager import get_risk_manager
 
     get_risk_manager().get_current_gold_price = lambda *a, **k: 2020.0
