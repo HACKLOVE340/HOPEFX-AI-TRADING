@@ -35,7 +35,6 @@ __all__ = [
 logger = logging.getLogger(__name__)
 
 
-
 #: Where unconfirmed fills are written. A fill that the venue executed but the
 #: books could not record leaves a line HERE, outside the transaction that rolled
 #: back — otherwise nothing at all survives, and `find_unresolved_fills` has
@@ -72,7 +71,6 @@ def _record_unconfirmed_fill(
     """
     import json
     import os
-    import tempfile
 
     path = unconfirmed_fill_path()
     record = {
@@ -86,8 +84,14 @@ def _record_unconfirmed_fill(
         "recorded_at": datetime.now(UTC).isoformat(),
         "signal": "unconfirmed_fill_posting",
     }
-    line = json.dumps(record, sort_keys=True) + "\n"
     try:
+        # Built INSIDE the try. Outside it, one field json cannot encode raised
+        # TypeError from the failure handler of `record_fill_in_one_transaction`,
+        # after the venue had filled: no trace, no `unconfirmed` return, and the
+        # executor lost the fill result. `Decimal` is such a field. `default=str`
+        # keeps a Decimal exact ("3300.25"), the form an operator reposts from;
+        # anything else json cannot encode is recorded by its text, not dropped.
+        line = json.dumps(record, sort_keys=True, default=str) + "\n"
         path.parent.mkdir(parents=True, exist_ok=True)
         # Rewrite-then-rename would lose concurrent appends, so this appends in
         # place and fsyncs. A torn final line is tolerated by the reader below.
@@ -96,7 +100,7 @@ def _record_unconfirmed_fill(
             handle.flush()
             os.fsync(handle.fileno())
         return True
-    except Exception as exc:  # noqa: BLE001 - the caller must still report unconfirmed
+    except Exception as exc:
         logger.error(
             "COULD NOT RECORD an unconfirmed fill for %s: %s. The venue executed this trade and "
             "no durable trace now exists; reconcile against the venue statement.",
@@ -127,8 +131,8 @@ def read_unconfirmed_fills(account_id: str | None = None) -> list[dict[str, Any]
         return []
     resolved: set[tuple[str, str]] = set()
     pending: list[dict[str, Any]] = []
-    for line in path.read_text(encoding="utf-8").splitlines():
-        line = line.strip()
+    for raw_line in path.read_text(encoding="utf-8").splitlines():
+        line = raw_line.strip()
         if not line:
             continue
         try:
@@ -156,8 +160,7 @@ def read_unconfirmed_fills(account_id: str | None = None) -> list[dict[str, Any]
     return out
 
 
-def resolve_unconfirmed_fill(*, order_ref: str, account_id: str, resolved_by: str,
-                             source: str) -> bool:
+def resolve_unconfirmed_fill(*, order_ref: str, account_id: str, resolved_by: str, source: str) -> bool:
     """Record that a previously unconfirmed fill has since been posted.
 
     Appended the same way as the original entry — same file, same fsync — so the
@@ -192,7 +195,7 @@ def resolve_unconfirmed_fill(*, order_ref: str, account_id: str, resolved_by: st
             handle.flush()
             os.fsync(handle.fileno())
         return True
-    except Exception as exc:  # noqa: BLE001 - recovery already succeeded; report the gap
+    except Exception as exc:
         logger.error(
             "fill %s was posted but its unconfirmed-fill trace could NOT be resolved: %s. "
             "The report will keep listing it — which is wrong about the books but right to "
@@ -293,13 +296,27 @@ def record_fill_in_one_transaction(
         post_fill,
     )
 
-    if session_factory is None:
-        session_factory = _default_session_factory()
-
     if not order_ref:
         return ACCOUNTING_UNCONFIRMED, "no order reference; a fill cannot be recorded without one"
 
-    session = session_factory()
+    # Opening the session is part of the failure surface. It used to run before
+    # the `try` below, so a database that could not hand out a session raised
+    # straight out of this function after the venue had filled: no trace and no
+    # `unconfirmed` return. It now takes the same path as any other failure.
+    try:
+        if session_factory is None:
+            session_factory = _default_session_factory()
+        session = session_factory()
+    except Exception as exc:
+        return _unconfirmed_after_failure(
+            exc,
+            order_ref=order_ref,
+            account_id=account_id,
+            symbol=symbol,
+            side=side,
+            quantity=quantity,
+            price=price,
+        )
     try:
         from database.models import Trade, TradeStatus
         from finance.account_identity import resolve_account_identity
@@ -340,9 +357,7 @@ def record_fill_in_one_transaction(
             # occupies `trade_id` to force an insert failure then looked like a
             # replay, and a fill that genuinely could not be recorded reported
             # `already_posted` — a false claim that the books had it.
-            existing_open = (
-                session.query(Trade).filter(Trade.client_order_id == str(order_ref)).first()
-            )
+            existing_open = session.query(Trade).filter(Trade.client_order_id == str(order_ref)).first()
             if existing_open is not None:
                 session.rollback()
                 return ACCOUNTING_ALREADY_POSTED, None
@@ -375,10 +390,7 @@ def record_fill_in_one_transaction(
             # one.
             fill = (
                 session.query(Trade)
-                .filter(
-                    (Trade.client_order_id == str(order_ref))
-                    | (Trade.trade_id == str(order_ref))
-                )
+                .filter((Trade.client_order_id == str(order_ref)) | (Trade.trade_id == str(order_ref)))
                 .first()
             )
             if fill is None:
@@ -486,32 +498,64 @@ def record_fill_in_one_transaction(
         session.commit()
         return ACCOUNTING_POSTED, None
     except Exception as exc:
-        session.rollback()
-        # THE VENUE HAS ALREADY FILLED. The rollback correctly refuses to leave a
-        # half-written record — but it also leaves NOTHING, and
-        # `find_unresolved_fills` only inspects the database and the intent journal.
-        # A fill whose posting failed was therefore invisible to the very scan built
-        # to find it: measured before this was added, an `unconfirmed` posting left
-        # zero unresolved entries and the scan reported "complete: False" with the
-        # order found nowhere.
-        #
-        # So the failure writes a durable trace OUTSIDE the transaction that rolled
-        # back. That is the only way the event survives the rollback it must perform.
-        traced = _record_unconfirmed_fill(
+        try:
+            session.rollback()
+        except Exception as rollback_exc:
+            logger.error("rollback after a failed fill post for %s failed: %s", order_ref, rollback_exc)
+        return _unconfirmed_after_failure(
+            exc,
             order_ref=order_ref,
-            account_id=str(account_id),
+            account_id=account_id,
             symbol=symbol,
             side=side,
             quantity=quantity,
             price=price,
-            reason=f"{type(exc).__name__}: {exc}",
         )
-        if not traced:
-            logger.critical(
-                "Unconfirmed fill for %s has NO durable trace: the ledger failed AND the trace "
-                "could not be written. Reconcile this order against the venue statement by hand.",
-                order_ref,
-            )
-        return ACCOUNTING_UNCONFIRMED, f"{type(exc).__name__}: {exc}"
     finally:
         session.close()
+
+
+def _unconfirmed_after_failure(
+    exc: BaseException,
+    *,
+    order_ref: str,
+    account_id: str,
+    symbol: str,
+    side: str,
+    quantity: Any,
+    price: Any,
+) -> tuple[str, str]:
+    """Trace a fill the books could not record, and return ``(unconfirmed, reason)``.
+
+    It runs after the venue filled, so it must not raise: an exception here would
+    replace the fill result that the caller still has to receive.
+    """
+    from finance.posting_spec import ACCOUNTING_UNCONFIRMED
+
+    # THE VENUE HAS ALREADY FILLED. The rollback correctly refuses to leave a
+    # half-written record — but it also leaves NOTHING, and
+    # `find_unresolved_fills` only inspects the database and the intent journal.
+    # A fill whose posting failed was therefore invisible to the very scan built
+    # to find it: measured before this was added, an `unconfirmed` posting left
+    # zero unresolved entries and the scan reported "complete: False" with the
+    # order found nowhere.
+    #
+    # So the failure writes a durable trace OUTSIDE the transaction that rolled
+    # back. That is the only way the event survives the rollback it must perform.
+    reason = f"{type(exc).__name__}: {exc}"
+    traced = _record_unconfirmed_fill(
+        order_ref=order_ref,
+        account_id=str(account_id),
+        symbol=symbol,
+        side=side,
+        quantity=quantity,
+        price=price,
+        reason=reason,
+    )
+    if not traced:
+        logger.critical(
+            "Unconfirmed fill for %s has NO durable trace: the ledger failed AND the trace "
+            "could not be written. Reconcile this order against the venue statement by hand.",
+            order_ref,
+        )
+    return ACCOUNTING_UNCONFIRMED, reason

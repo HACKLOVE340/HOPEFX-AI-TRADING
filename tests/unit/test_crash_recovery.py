@@ -28,6 +28,17 @@ from unittest.mock import AsyncMock, MagicMock
 import pytest
 
 
+@pytest.fixture(autouse=True)
+def _isolated_unconfirmed_fill_trace(tmp_path, monkeypatch):
+    """These executors post to a ledger that is not there, so every fill is traced.
+
+    The trace is the durable record of a fill the books refused, written to
+    ``var/state`` by default. Without this, each run appended lines to the
+    repository's own trace file, which reconciliation reads as real fills.
+    """
+    monkeypatch.setenv("HOPEFX_UNCONFIRMED_FILLS_PATH", str(tmp_path / "unconfirmed_fills.jsonl"))
+
+
 def _filled_order(fill_price, order_id="ord-1", qty=1.0, status="filled"):
     order = MagicMock()
     order.id = order_id
