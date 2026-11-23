@@ -243,11 +243,16 @@ def test_the_verdict_does_not_depend_on_pythonpath():
     # the very thing under test.
     _ie = ROOT / "ml" / "inference_engine.py"
     if _ie.exists() and "_model_training_time" in _ie.read_text(encoding="utf-8"):
-        assert "UNVERIFIED 0" in bare.stdout, (
-            "the model probes must measure rather than degrade — `ml/` is on "
-            "this tree, so UNVERIFIED means the import is failing again, in "
-            "both environments this time"
-        )
+        # Witness adopted from origin/arena/366e09af-hopefx-ai-trading a7df9228e: read the
+        # degradation REASON, not the UNVERIFIED count. A count of 0 conflated "the probes
+        # went blind (ml could not be imported)" with "a probe measured honestly and the
+        # answer is UNVERIFIED" — e.g. a gitignored model sidecar absent from this checkout.
+        for label, proc in (("without PYTHONPATH", bare), ("with PYTHONPATH", rooted)):
+            assert "the ML runtime could not be imported" not in proc.stdout, (
+                f"the model probes degraded in the {label} run — `ml/` is on this "
+                "tree, so the import is failing again and the two verdicts agree "
+                "only because both went blind"
+            )
 
 
 def test_the_suite_leaves_the_committed_register_untouched():
@@ -549,6 +554,11 @@ def _starved(cr):
     import pathlib
 
     cr._model_path = lambda name: pathlib.Path("/nonexistent/starved-model-dir") / name
+    # Probes added later read through `_read_source` and `ROOT / ...` directly, so the
+    # five readers above never reached them: 18 probes measured the REAL tree while this
+    # harness claimed it was starved. Starve those paths too.
+    cr._read_source = lambda rel: None
+    cr.ROOT = pathlib.Path("/nonexistent/starved-root")
     return cr
 
 
@@ -583,6 +593,20 @@ def test_no_probe_reports_fixed_when_it_scanned_nothing(monkeypatch):
     )
 
 
+def test_an_absent_directory_is_not_an_absent_artifact(tmp_path):
+    """`_p_no_rejected_evidence_artifact` wants the file ABSENT; absence needs a scan.
+
+    Positive control first: a real `ml/saved_models` with no evidence file is FIXED.
+    Then the injection: no such directory means nothing was scanned, so UNVERIFIED.
+    """
+    cr = _register_module()
+    (tmp_path / "ml" / "saved_models").mkdir(parents=True)
+    cr.ROOT = tmp_path
+    assert cr._p_no_rejected_evidence_artifact()[0] == cr.FIXED
+    cr.ROOT = tmp_path / "moved"
+    assert cr._p_no_rejected_evidence_artifact()[0] == cr.UNVERIFIED
+
+
 def test_the_starvation_harness_actually_starves():
     """The positive control.
 
@@ -594,6 +618,8 @@ def test_the_starvation_harness_actually_starves():
     assert cr._tracked("**/*.py") == []
     assert cr._code("scripts/correction_register.py") == ""
     assert cr._grep("anything", "some/file.py") == []
+    assert cr._read_source("api/trading.py") is None
+    assert not cr.ROOT.exists()
 
 
 def test_section_four_lists_exactly_the_owner_findings():
