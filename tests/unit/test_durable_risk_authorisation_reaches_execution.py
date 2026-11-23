@@ -282,3 +282,179 @@ def test_a_matching_decision_passes(monkeypatch):
     monkeypatch.setattr(rd, "risk_decision_service", _Store(), raising=False)
 
     assert _blocked_result(_engine(), _request(decision_id="d-1", account_id="acct-1")) is None
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# The store itself: "could not read" is never "unknown", and never "approved"
+# ─────────────────────────────────────────────────────────────────────────────
+
+
+@pytest.fixture
+def tableless_service(tmp_path):
+    """A service whose database exists but has no ``risk_decisions`` table.
+
+    This is the state the bare ``RiskDecisionService()`` met in a test process
+    whose default database had never been migrated, and the state a deployment
+    meets if its schema is behind.
+    """
+    from sqlalchemy import create_engine
+    from sqlalchemy.orm import sessionmaker
+
+    from finance.risk_decision import RiskDecisionService
+
+    engine = create_engine(f"sqlite:///{tmp_path / 'empty.db'}")
+    try:
+        yield RiskDecisionService(session_factory=sessionmaker(bind=engine))
+    finally:
+        engine.dispose()
+
+
+@pytest.mark.parametrize("method", ["is_decision_valid", "get_decision"])
+def test_a_missing_table_is_reported_unreadable_not_unknown(tableless_service, method):
+    """A raw ``OperationalError`` leaked out of the service; callers had to guess
+    what it meant. It is now one typed refusal, and it is not a ``False``/``None``
+    that would read as "this decision was never issued"."""
+    from finance.risk_decision import RiskDecisionError, RiskDecisionStoreUnreadable
+
+    with pytest.raises(RiskDecisionStoreUnreadable) as caught:
+        getattr(tableless_service, method)("00000000-0000-0000-0000-000000000000")
+
+    assert isinstance(caught.value, RiskDecisionError)
+    assert "risk_decisions" in str(caught.value)
+
+
+def test_a_store_that_cannot_be_opened_is_unreadable():
+    from finance.risk_decision import RiskDecisionService, RiskDecisionStoreUnreadable
+
+    def _no_database():
+        raise RuntimeError("DATABASE_URL is SQLite but WEB_CONCURRENCY=4")
+
+    service = RiskDecisionService(session_factory=_no_database)
+    with pytest.raises(RiskDecisionStoreUnreadable):
+        service.is_decision_valid("d-1")
+
+
+def test_the_engine_says_unreadable_not_unknown_when_the_table_is_missing(monkeypatch, tableless_service):
+    """Through the real service: the refusal names the outage, not an unknown id."""
+    monkeypatch.setenv("EXECUTION_REQUIRE_RISK_DECISION", "1")
+    import finance.risk_decision as rd
+
+    monkeypatch.setattr(rd, "risk_decision_service", tableless_service)
+
+    report = _blocked_result(_engine(), _request(decision_id="d-1", account_id="acct-1"))
+
+    assert report is not None, "an unreadable decision store let the order through"
+    assert "unreadable" in (report.message or "")
+    assert "unknown decision" not in (report.message or "")
+
+
+def test_validity_that_cannot_be_read_blocks(monkeypatch):
+    """The record was read but its validity could not be: still a refusal."""
+    monkeypatch.setenv("EXECUTION_REQUIRE_RISK_DECISION", "1")
+    from finance.risk_decision import RiskDecisionStoreUnreadable
+
+    class _Store:
+        def get_decision(self, decision_id):
+            return {
+                "decision_id": decision_id,
+                "decision": "approved",
+                "account_id": "acct-1",
+                "symbol": "XAU_USD",
+                "side": "BUY",
+                "quantity": 1.0,
+            }
+
+        def is_decision_valid(self, decision_id):
+            raise RiskDecisionStoreUnreadable("connection lost between reads")
+
+    import finance.risk_decision as rd
+
+    monkeypatch.setattr(rd, "risk_decision_service", _Store(), raising=False)
+
+    report = _blocked_result(_engine(), _request(decision_id="d-1", account_id="acct-1"))
+
+    assert report is not None, "an unreadable validity check authorised the order"
+    assert "validity unreadable" in (report.message or "")
+
+
+def _record(service, **over):
+    fields = dict(
+        account_id="acct-1",
+        decision="approved",
+        policy_version="test-policy",
+        decision_ttl_minutes=5,
+        symbol="XAU_USD",
+        side="BUY",
+        quantity=1.0,
+    )
+    fields.update(over)
+    return service.record_decision(**fields)["decision_id"]
+
+
+def test_a_decision_recorded_by_the_real_service_authorises_its_own_order(monkeypatch, decision_service):
+    """Round trip through the real store, with a TTL.
+
+    The positive test above passes a stub that hands back symbol, side and
+    quantity. The real ``get_decision`` did not return them, so the engine's
+    binding check refused every genuine decision ("records no symbol"), and on
+    SQLite the expiry came back naive and its comparison with an aware ``now``
+    raised. Enforcement could therefore never authorise a real order.
+    """
+    monkeypatch.setenv("EXECUTION_REQUIRE_RISK_DECISION", "1")
+    import finance.risk_decision as rd
+
+    monkeypatch.setattr(rd, "risk_decision_service", decision_service)
+    decision_id = _record(decision_service)
+
+    report = _blocked_result(_engine(), _request(decision_id=decision_id, account_id="acct-1"))
+
+    assert report is None, report.message
+
+
+@pytest.mark.parametrize(
+    "order,label",
+    [
+        (dict(symbol="EUR_USD", side="BUY", quantity=1.0), "other symbol"),
+        (dict(symbol="XAU_USD", side="SELL", quantity=1.0), "other side"),
+        (dict(symbol="XAU_USD", side="BUY", quantity=10.0), "other size"),
+    ],
+    ids=lambda v: v if isinstance(v, str) else "",
+)
+def test_a_real_decision_does_not_authorise_a_different_order(monkeypatch, decision_service, order, label):
+    monkeypatch.setenv("EXECUTION_REQUIRE_RISK_DECISION", "1")
+    import finance.risk_decision as rd
+
+    monkeypatch.setattr(rd, "risk_decision_service", decision_service)
+    decision_id = _record(decision_service)
+
+    report = _blocked_result(_engine(), _request(decision_id=decision_id, account_id="acct-1", **order))
+
+    assert report is not None, f"a real decision authorised an order for {label}"
+    assert "approved" in (report.message or "")
+
+
+def test_a_real_expired_decision_blocks(monkeypatch, decision_service):
+    monkeypatch.setenv("EXECUTION_REQUIRE_RISK_DECISION", "1")
+    from datetime import UTC, datetime, timedelta
+
+    from sqlalchemy import update
+
+    import finance.risk_decision as rd
+    from database.models import RiskDecision
+
+    monkeypatch.setattr(rd, "risk_decision_service", decision_service)
+    decision_id = _record(decision_service)
+    session = decision_service._session()
+    try:
+        session.execute(
+            update(RiskDecision)
+            .where(RiskDecision.decision_id == decision_id)
+            .values(decision_expires_at=datetime.now(UTC) - timedelta(minutes=1))
+        )
+        session.commit()
+    finally:
+        session.close()
+
+    report = _blocked_result(_engine(), _request(decision_id=decision_id, account_id="acct-1"))
+
+    assert report is not None and "expired" in (report.message or "")
