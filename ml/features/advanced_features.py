@@ -90,7 +90,7 @@ class AdvancedFeatureEngineer:
         df["returns"] = df["close"].pct_change(fill_method=None)
         # Guard against zero/negative close prices before log
         close_safe = df["close"].clip(lower=1e-10)
-        df["log_returns"] = np.nan_to_num(np.log(close_safe / close_safe.shift(1)), nan=0.0)
+        df["log_returns"] = np.log(close_safe / close_safe.shift(1)).fillna(0.0)
 
         # Price position in range
         df["high_low_ratio"] = (df["close"] - df["low"]) / (df["high"] - df["low"] + 1e-10)
@@ -128,15 +128,18 @@ class AdvancedFeatureEngineer:
         # Parkinson volatility — guard against zero/negative high-low
         high_safe = df["high"].clip(lower=1e-10)
         low_safe = df["low"].clip(lower=1e-10)
-        hl_ratio = np.nan_to_num(np.log(high_safe / low_safe), nan=0.0)
-        parkinson_raw = np.sqrt((hl_ratio**2).rolling(20, min_periods=2).mean() / (4 * np.log(2)))  # type: ignore[attr-defined]
+        # pandas `.fillna`, not `np.nan_to_num`: the latter returns an ndarray,
+        # which has no `.rolling` (97108ffcf made exactly that swap and every call
+        # raised AttributeError).
+        hl_ratio = np.log(high_safe / low_safe).fillna(0.0)
+        parkinson_raw = np.sqrt((hl_ratio**2).rolling(20, min_periods=2).mean() / (4 * np.log(2)))
         df["parkinson_vol"] = parkinson_raw.fillna(0.0)
 
         # Garman-Klass volatility
-        hl = np.nan_to_num(np.log(high_safe / low_safe), nan=0.0)
+        hl = np.log(high_safe / low_safe).fillna(0.0)
         open_safe = df["open"].clip(lower=1e-10)
         close_safe = df["close"].clip(lower=1e-10)
-        co = np.nan_to_num(np.log(close_safe / open_safe), nan=0.0)
+        co = np.log(close_safe / open_safe).fillna(0.0)
         gk_raw = 0.5 * hl**2 - (2 * np.log(2) - 1) * co**2
         df["garman_klass_vol"] = np.sqrt(gk_raw.clip(lower=0.0))
 
@@ -758,7 +761,7 @@ class AdvancedFeatureEngineer:
         # Returns
         out["returns"] = out["close"].pct_change(fill_method=None)
         close_safe = out["close"].clip(lower=1e-10)
-        out["log_returns"] = np.nan_to_num(np.log(close_safe / close_safe.shift(1)), nan=0.0)
+        out["log_returns"] = np.log(close_safe / close_safe.shift(1)).fillna(0.0)
 
         # Price position
         rng = out["high"] - out["low"]
