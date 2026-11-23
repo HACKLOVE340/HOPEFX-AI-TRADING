@@ -518,13 +518,33 @@ def test_a_write_action_is_never_allocated_to_an_autonomous_step(monkeypatch):
     assert "read-only" in dict(plan.unassignable)["trade"].lower()
 
 
-def test_an_action_that_does_not_exist_is_refused_before_its_risk_is_considered():
+def test_the_real_order_action_is_refused_because_it_is_not_read_only():
+    """`place_order` has a handler (97108ffcf), so it is refused for its RISK now.
+
+    This test used to expect "not an implemented action" for `place_order`, which
+    was true before the handler existed. The orchestrator must still never
+    allocate it: it plans, and acting needs a separate approved step.
+    """
     from ai.agent import orchestrator
     from ai.agent.orchestrator import Step
 
     plan = orchestrator.decompose(
         "act",
         [Step(task_id="trade", department="markets_execution", action="place_order")],
+    )
+    assert plan.assignments == ()
+    reason = dict(plan.unassignable)["trade"]
+    assert "not read-only" in reason, reason
+    assert "LIVE_TRADING" in reason, reason
+
+
+def test_an_action_that_does_not_exist_is_refused_before_its_risk_is_considered():
+    from ai.agent import orchestrator
+    from ai.agent.orchestrator import Step
+
+    plan = orchestrator.decompose(
+        "act",
+        [Step(task_id="trade", department="markets_execution", action="no_such_action")],
     )
     assert plan.assignments == ()
     assert "not an implemented action" in dict(plan.unassignable)["trade"]

@@ -32,9 +32,12 @@ department. The first is narrower on purpose: the department's automatic
 turns. A model naming ``markets_execution.place_order`` is refused before
 anything reaches the bus.
 
-**No mutating tools exist yet.** An order or a settings change from chat needs
-a separate, explicitly confirmed step; ``run_loop`` refuses non-READ_ONLY
-actions structurally, so adding one here would not make it callable.
+**Chat has no mutating tools.** ``markets_execution.place_order`` and
+``cancel_order`` do have department handlers, at LIVE_TRADING behind a
+registry-issued approval nothing in production issues, but they are not in
+:data:`CHAT_TOOLS` and ``run_loop`` refuses non-READ_ONLY actions structurally,
+so chat cannot reach them. An order or a settings change from chat would need a
+separate, explicitly confirmed step.
 """
 
 from __future__ import annotations

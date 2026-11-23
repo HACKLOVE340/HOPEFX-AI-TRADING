@@ -316,10 +316,21 @@ class TestTheSeamAndTheBudgetAreRealWiring:
         assert "available" in result
 
     def test_an_action_with_no_handler_raises_rather_than_returning_a_blank(self):
+        """An injected handler-less action, not `place_order`.
+
+        This used `markets_execution.place_order` as the example, which stopped
+        being true when 97108ffcf gave it a handler (kept by owner decision); the
+        call then reached the order handler and failed on missing arguments.
+        """
         from support.facts import _call_action
 
-        with pytest.raises(LookupError):
-            _call_action("markets_execution", "place_order")
+        class _Declared:
+            name = "system_ops.declared_only"
+            handler = None
+
+        departments = {"system_ops": type("D", (), {"actions": (_Declared,)})}
+        with patch("ai.departments.DEPARTMENTS", departments), pytest.raises(LookupError):
+            _call_action("system_ops", "declared_only")
 
     def test_an_operator_argument_is_supplied_and_nothing_else_is(self):
         """`operator` is this caller's real identity. Every other argument
