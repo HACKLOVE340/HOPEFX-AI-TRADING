@@ -32,6 +32,9 @@ export interface ChatStreamOptions {
   hubContext?: HubChatContext;
   /** Called when a send or clear finishes, e.g. to return focus to the input. */
   onSettled?: () => void;
+  /** Load the assistant's own notices (default true). The presence speaks
+   *  turns and shows no notice list, so it turns this off. */
+  notices?: boolean;
 }
 
 export interface ChatStream {
@@ -78,7 +81,7 @@ function servedByOf(data: ChatReply): string | undefined {
 }
 
 export function useChatStream(opts: ChatStreamOptions): ChatStream {
-  const { profile, conversationId, generationId, hubContext, onSettled } = opts;
+  const { profile, conversationId, generationId, hubContext, onSettled, notices: wantNotices = true } = opts;
   if (profile !== 'user') {
     throw new Error(`The ${profile} assistant is not available yet.`);
   }
@@ -120,11 +123,12 @@ export function useChatStream(opts: ChatStreamOptions): ChatStream {
     } catch { /* notices are an addition; the chat stands without them */ }
   }, []);
   useEffect(() => {
+    if (!wantNotices) return undefined;
     void loadNotices();
     const onLive = () => { void loadNotices(); };
     window.addEventListener(AI_NOTICE_EVENT, onLive);
     return () => window.removeEventListener(AI_NOTICE_EVENT, onLive);
-  }, [loadNotices]);
+  }, [loadNotices, wantNotices]);
   const dismissNotice = useCallback(async (id: string) => {
     setNotices(prev => prev.filter(n => n.id !== id));
     try { await aiAssistantApi.noticesSeen([id]); } catch { /* shown again next visit — acceptable */ }
@@ -234,7 +238,9 @@ export function useChatStream(opts: ChatStreamOptions): ChatStream {
             }
           },
           controller.signal,
-          hubContext,
+          // Only pass the context when there is one, so a caller without it
+          // calls the stream exactly as before (the presence pins that call).
+          ...(hubContext === undefined ? [] : [hubContext]),
         );
       } else {
         // The non-streaming path gets its own controller, registered in the same
@@ -276,16 +282,17 @@ export function useChatStream(opts: ChatStreamOptions): ChatStream {
         return;
       }
       const failure = describeFailure(err);
+      const failureStatus = (err as { response?: { status?: number } })?.response?.status;
       setTurns(prev => {
         const index = prev.findIndex(t => t.id === assistantId);
         if (index < 0) {
           return [...prev, {
-            id: assistantId, role: 'assistant', content: failure, ts: Date.now(), failed: true, streaming: false,
+            id: assistantId, role: 'assistant', content: failure, ts: Date.now(), failed: true, streaming: false, failureStatus,
           }];
         }
         const copy = [...prev];
         const failedTurn = copy[index];
-        if (failedTurn) copy[index] = { ...failedTurn, failed: true, streaming: false, notice: failure };
+        if (failedTurn) copy[index] = { ...failedTurn, failed: true, streaming: false, notice: failure, failureStatus };
         return copy;
       });
     } finally {

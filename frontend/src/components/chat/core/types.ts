@@ -26,6 +26,8 @@ export interface ChatTurn {
   offline?: boolean;
   /** True when this turn reports a failure rather than an answer. */
   failed?: boolean;
+  /** HTTP status of a refused request, when there was one. */
+  failureStatus?: number;
   /** Read-only lookups the assistant made for this answer, rendered under it. */
   tools?: ChatToolOutcome[];
   /** True while token chunks are still arriving. */
