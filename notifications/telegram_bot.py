@@ -370,6 +370,8 @@ class TelegramBot:
         os.environ["SIGNAL_ENGINE_AUTO_TRADE"] = "false"
         broker = getattr(self.app_state, "broker", None)
         closed = 0
+        failed: list[str] = []
+        read_error: Exception | None = None
         if broker:
             try:
                 positions = (
@@ -377,19 +379,33 @@ class TelegramBot:
                     if asyncio.iscoroutinefunction(broker.get_positions)
                     else broker.get_positions()
                 )
-                for pos in positions:
-                    try:
-                        if asyncio.iscoroutinefunction(broker.close_position):
-                            await broker.close_position(pos.symbol)
-                        else:
-                            broker.close_position(pos.symbol)
-                        closed += 1
-                    except Exception as _exc:
-                        logger.debug("Suppressed exception: %s", _exc)
-            except Exception as _exc:
-                logger.debug("Suppressed exception: %s", _exc)
+            except Exception as exc:
+                # An unreadable book is not a flat one: "Closed 0" here told the
+                # operator nothing was open while the exposure was unknown.
+                read_error = exc
+                positions = []
+                logger.error("Telegram /stop: positions could not be read, nothing closed: %s", exc)
+            for pos in positions:
+                symbol = getattr(pos, "symbol", "?")
+                try:
+                    if asyncio.iscoroutinefunction(broker.close_position):
+                        await broker.close_position(symbol)
+                    else:
+                        broker.close_position(symbol)
+                    closed += 1
+                except Exception as exc:
+                    failed.append(str(symbol))
+                    logger.error("Telegram /stop: close of %s failed: %s", symbol, exc)
+        if read_error is not None:
+            outcome = (
+                f"Open positions could not be read, so NOTHING was closed ({read_error}). Check the broker directly."
+            )
+        else:
+            outcome = f"Closed {closed} position(s)."
+            if failed:
+                outcome += f" {len(failed)} close(s) failed: {', '.join(failed)}."
         await update.message.reply_text(
-            f"🛑 *Emergency stop*\nAuto-trade paused. Closed {closed} position(s).",
+            f"🛑 *Emergency stop*\nAuto-trade paused. {outcome}",
             parse_mode="Markdown",
         )
 
