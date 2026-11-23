@@ -21,7 +21,7 @@ so callers have one vocabulary for the outcome.
 from __future__ import annotations
 
 import logging
-from decimal import Decimal
+from decimal import ROUND_HALF_EVEN, Decimal
 from typing import Any
 
 logger = logging.getLogger(__name__)
@@ -37,8 +37,23 @@ ACCOUNTING_UNCONFIRMED = "unconfirmed"
 __all__ = [
     "ACCOUNTING_POSTED",
     "ACCOUNTING_UNCONFIRMED",
+    "FILL_QUANTITY_KEY_DECIMALS",
+    "fill_idempotency_key",
+    "legacy_fill_idempotency_keys",
     "post_fill",
 ]
+
+#: Decimal places a fill quantity is quantized to when it forms part of a ledger
+#: idempotency key. Defined ONCE, here.
+#:
+#: Why a constant and not the instrument's lot step: the lot table
+#: (`min_lot`) lives in `api/trading.py`, and `finance` may not import `api`
+#: (`package_register.toml`). Its finest step is 0.01, so eight places is six
+#: orders of magnitude finer than any tradable increment — a real difference in
+#: size always survives — and far coarser than float noise (~1e-16 at these
+#: magnitudes), which is what the key must NOT see. Rounding is ROUND_HALF_EVEN.
+FILL_QUANTITY_KEY_DECIMALS = 8
+_QTY_QUANTUM = Decimal(1).scaleb(-FILL_QUANTITY_KEY_DECIMALS)
 
 
 def _ref_tag(fill_ref: str | None) -> str:
@@ -52,14 +67,88 @@ def _ref_tag(fill_ref: str | None) -> str:
 
 
 def _qty_tag(quantity: float) -> str:
-    """A stable, comparable rendering of a fill quantity for key composition.
+    """The LEGACY rendering of a fill quantity, as stored keys were written.
 
-    `str(float)` is not stable enough to be an identity (0.1 + 0.2 renders as
-    0.30000000000000004), and a rounding that loses a real difference would
-    reintroduce the collision this exists to prevent. Eight decimal places is far
-    below any tradable lot increment and far above float noise.
+    It is NOT quantized. Its docstring used to say it rounded to eight places;
+    it never did: `0.1 + 0.2` renders as `0.30000000000000004`, so a retry whose
+    quantity went through float arithmetic keyed differently from the original
+    and posted twice. Kept only so `legacy_fill_idempotency_keys` can find rows
+    written under it — owner decision: stored keys are never rewritten. New keys
+    use :func:`_quantized_qty_tag`.
     """
     return f"{Decimal(str(quantity)).normalize():f}"
+
+
+def _quantized_qty_tag(quantity: Any) -> str:
+    """A fill quantity quantized to `FILL_QUANTITY_KEY_DECIMALS`, trailing zeros removed.
+
+    `1.5` renders `1.5` (as the legacy tag did), `0.1 + 0.2` renders `0.3`, and
+    `1.00000001` stays `1.00000001`. Normalising after the quantize keeps the
+    common case byte-identical to the legacy key.
+    """
+    value = Decimal(str(quantity)).quantize(_QTY_QUANTUM, rounding=ROUND_HALF_EVEN).normalize()
+    return f"{value:f}"
+
+
+def fill_idempotency_key(prefix: str, order_ref: str, quantity: Any, fill_ref: str | None) -> str:
+    """The idempotency key a NEW fill posting is written under.
+
+    The venue's own fill / execution id is the identity when the caller has one:
+    it distinguishes two equal partial fills, and it cannot drift with the
+    quantity's float representation. Without one, the quantized quantity is used.
+    """
+    if fill_ref:
+        return f"{prefix}:{order_ref}:fill:{fill_ref}"
+    return f"{prefix}:{order_ref}:{_quantized_qty_tag(quantity)}"
+
+
+def legacy_fill_idempotency_keys(prefix: str, order_ref: str, quantity: Any, fill_ref: str | None) -> list[str]:
+    """Every key the pre-2026-11-23 code could have written for this same fill.
+
+    The legacy form was `{prefix}:{ref}:{unquantized qty}{:fill_ref}`. Both the
+    raw and the quantized quantity are tried, because the original post and this
+    replay may have computed the quantity differently. A match means the fill is
+    already in the book.
+    """
+    keys = []
+    for tag in (_qty_tag(quantity), _quantized_qty_tag(quantity)):
+        key = f"{prefix}:{order_ref}:{tag}{_ref_tag(fill_ref)}"
+        if key not in keys and key != fill_idempotency_key(prefix, order_ref, quantity, fill_ref):
+            keys.append(key)
+    return keys
+
+
+def _existing_ledger_key(service: Any, session: Any, account_id: str, keys: list[str]) -> str | None:
+    """The first of *keys* already stored for *account_id*, or None.
+
+    Uses the caller's session when there is one, so a row flushed earlier in the
+    same transaction is seen — the same rule the ledger's own idempotency probe
+    follows. The account is canonicalised the way `create_transaction` does it,
+    so the probe looks in the book the insert would write to.
+
+    A failed lookup RAISES: treating "could not look" as "not there" would post a
+    fill that may already be in the book, which is the duplicate this exists to
+    prevent. The caller reports the fill `unconfirmed` instead.
+    """
+    if not keys:
+        return None
+    from database.models import LedgerTransaction
+    from finance.account_identity import resolve_account_identity
+
+    own = session is None
+    s = service._session() if own else session
+    try:
+        identity = resolve_account_identity(s, account_id)
+        book = identity.ledger_account if identity.resolved and identity.ledger_account else account_id
+        row = (
+            s.query(LedgerTransaction.idempotency_key)
+            .filter(LedgerTransaction.account_id == book, LedgerTransaction.idempotency_key.in_(keys))
+            .first()
+        )
+        return row[0] if row else None
+    finally:
+        if own:
+            s.close()
 
 
 def post_fill(
@@ -89,8 +178,10 @@ def post_fill(
     `realized_pnl` is credit-normal, so a profit is a credit and a loss is a
     debit. Commission is a cost: debited to `commission`, credited from capital.
 
-    The idempotency key is derived from (entry_type, order_ref, quantity, fill_ref),
-    so replaying a fill whose response was lost cannot double-post it.
+    The idempotency key is :func:`fill_idempotency_key`: the venue fill id when
+    given, else the quantity quantized to `FILL_QUANTITY_KEY_DECIMALS`; the legacy
+    key form is probed first, so replaying a fill whose response was lost cannot
+    double-post it, whichever form it was first written under.
 
     `fill_ref` exists because (order_ref, quantity) is NOT an identity for a
     close. Two equal-sized partial closes on one position produce the same
@@ -199,7 +290,7 @@ def post_fill(
             # understates the position. Measured: open 2 @ 1500, close 0.5, then
             # close the remaining 1.5 — the final margin stayed at 2,250 instead
             # of releasing to 0, because the second close reused the first's key.
-            idem = f"trade_open:{order_ref}:{_qty_tag(quantity)}{_ref_tag(fill_ref)}"
+            prefix = "trade_open"
             desc = f"Trade open: {side} {symbol} x{quantity} @ {price}"
         else:
             entries = [
@@ -280,8 +371,17 @@ def post_fill(
                     }
                 )
             # Same reasoning, and the same measured failure, on the close side.
-            idem = f"trade_close:{order_ref}:{_qty_tag(quantity)}{_ref_tag(fill_ref)}"
+            prefix = "trade_close"
             desc = f"Trade close: {symbol} x{quantity} @ {price}"
+
+        idem = fill_idempotency_key(prefix, order_ref, quantity, fill_ref)
+        # LEGACY PROBE (owner decision 2026-11-23): a fill posted before the key
+        # was corrected is stored under the old form. Finding it means this is a
+        # replay; the stored key is left exactly as it is.
+        if _existing_ledger_key(
+            service, session, account_id, legacy_fill_idempotency_keys(prefix, order_ref, quantity, fill_ref)
+        ):
+            return ACCOUNTING_ALREADY_POSTED, None
 
         result = service.create_transaction(
             account_id=account_id,
