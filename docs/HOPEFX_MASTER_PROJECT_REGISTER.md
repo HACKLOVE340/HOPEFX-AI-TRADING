@@ -239,7 +239,7 @@ question turned out to be wrong.
 | OD-001 | Which side is authoritative for the active model | A — tracked artifact authoritative | **No.** Measurement contradicted the premise the question was built on; see 11.1 |
 | OD-002 | How to close `MODEL-166-DAYS-OLD` | A — new feature set (funding, positioning, venue flow) | **Scoped, not started.** The data the new features need is not reachable from this sandbox; see 11.2 |
 | OD-003 | CI runner provisioning | A — self-hosted runner per `docs/runbooks/ci-self-hosted-runner.md` | **Blocked here.** Preflight fails on this machine's minimums and the token cannot register a runner; see 11.3 |
-| OD-004 | OANDA venue evidence | A — place one minimum-size practice order and record it | **Blocked here.** No venue credentials, and no venue egress; see 11.4 |
+| OD-004 | OANDA venue evidence | A — place one minimum-size practice order and record it | **Blocked on credentials only.** Re-checked 2026-11-17: the adapter code this was waiting on already exists; no `OANDA_*` token and no venue egress here. See 11.4 |
 
 ### 11.1 OD-001 — the premise was wrong, so nothing was promoted
 
@@ -322,12 +322,26 @@ named adapter, confirms the booked side against the requested side, and appends
 a `[[venue]]` entry to `docs/VENUE_EVIDENCE.toml`; it refuses an account whose
 practice-ness cannot be established from the connector or the environment. There
 is no `OANDA_*` variable in this environment and no egress to the practice host,
-so the order cannot be placed from here. `AsyncOANDAConnector` remains a bare
-alias of `OANDABroker` with no `place_market_order`, pinned by
-`tests/unit/test_broker_type_oanda_is_not_silently_broken.py`, so the alias needs
-that method before the tool has anything to call. Owner-only input: a practice
-account token, and a decision on writing `place_market_order` against recorded
-fixtures before any venue call is attempted.
+so the order cannot be placed from here. Owner-only input: a practice account
+token, nothing else — the code is not the blocker.
+
+**Corrected 2026-11-17, on the owner's instruction to re-check.** This section
+first said `AsyncOANDAConnector` was "a bare alias of `OANDABroker` with no
+`place_market_order`". That is false on this tree: `brokers/oanda.py:433`
+implements `place_market_order` over `place_order` — it normalises the side
+through the shared `_normalise_side_value` table and *raises* on an ambiguous one
+rather than defaulting to SELL, rejects a non-positive quantity, forwards only
+the brackets actually requested, and the pinning test
+`tests/unit/test_broker_type_oanda_is_not_silently_broken.py` is green against
+it. The claim was carried in from an earlier session's summary rather than
+re-measured, and it nearly produced an unnecessary piece of work: writing a
+method that already exists. What the finding does still lack is the thing no
+local run can supply — one order booked by the venue, with its side confirmed
+against the side requested. `F61/F107` measures PARTIAL for exactly that reason
+and says so: "NOT venue-verified: every test runs against a stubbed
+`place_order` … Record a practice order in `docs/VENUE_EVIDENCE.toml` to close
+it — the probe reads that file, so this can reach FIXED without anyone editing
+the probe."
 
 ---
 
@@ -350,6 +364,39 @@ re-measured green, and two register findings were closed by code, not prose:
 The two OPEN findings, `CI-GATES-NEVER-RAN` and `GATES-UNOBSERVED`, are owner
 items (runner provisioning) and a by-design red (Gate D) respectively. Live
 trading remains **NO-GO** under `docs/production/release-gates.md`.
+
+### 12.1 Re-verification on owner request, 2026-11-17 (second pass)
+
+The owner asked whether the open items had been cleared by the fixes since.
+Each was re-measured against the live tree, not against this document:
+
+| Item | Re-measured | Moved? |
+|---|---|---|
+| `A8` | `scripts/correction_register.py --id A8` → FIXED; `model_checksums.json` carries no `lstm_signal.pt` row | No — still closed |
+| `DENSITY-CANNOT-REACH` | `frontend_size_ratchet.py --check` → 0 unreachable sizes | No — still closed |
+| Gate evidence | 44 gates · 44 proven · 0 unproven | No — still green |
+| Doc metrics | 13 living documents · 50 stated figures · 0 drifted | No — still green |
+| Register self-agreement | 110 findings · OPEN 2 · PARTIAL 1 · OWNER 1 · UNVERIFIED 2 · FIXED 104 · document agrees | No |
+| `GATES-UNOBSERVED` | `ml/saved_models/trade_evidence.json` is still absent, so `gate_d_model_accuracy` still fails on its one substantive check | **No — unchanged, still red by design** |
+| `MODEL-PROVENANCE-DISAGREES` | Still UNVERIFIED: "the selected registry entry does not match this artifact's sha256 `900b33a9ccd0…`"; `advanced_oos.pkl` has no registry row and remains below its majority baseline (0.4927 vs 0.5499), so nothing became promotable | **No — still needs OD-001** |
+| `MODEL-166-DAYS-OLD` | Still UNVERIFIED for the same reason; the served artifact's sha-bound `trained_at` is 2026-06-26 | **No — still needs OD-002** |
+| `F61/F107` | Still PARTIAL ("NOT venue-verified"); **but the claim that the adapter was missing is false and has been corrected in both places it appeared** — §11.4 here, and the finding's own `fix` text in `scripts/correction_register.py`, which read "is still a bare alias with no `place_market_order`". `brokers/oanda.py:433` implements it (shared `_normalise_side_value` table, raises on an ambiguous side, rejects a non-positive quantity, forwards only requested brackets) and `tests/unit/test_broker_type_oanda_is_not_silently_broken.py` measures **6 passed** | Partially — the code blocker did not exist; only credentials do |
+| `CI-GATES-NEVER-RAN` | Two fresh runs on `a7df922` (44045625319 CI, 44045625259 Tests): every job `steps: 0`, empty `runner_name`, and the check-run annotation names the cause verbatim — `The job was not started because recent account payments have failed or your spending limit needs to be increased` | No — still open, but the cause is now GitHub's own words, not an inference |
+| `OD-003` machine | `scripts/ci/runner_preflight.py`: OK platform/python/git/node/npm/venv/training-data; FAIL cpu 2 vCPU (min 4), ram 3.8 GB (min 8), disk 18.5 GB free (min 40). `gh api .../actions/runners` → 403 `Resource not accessible by integration`, so this session cannot register a runner or mint a token | No — blocked outside the repository |
+
+Two things this pass says plainly about "the permit". First, there is no pull
+request for this branch (`gh pr list --head arena/366e09af-hopefx-ai-trading`
+returns an empty list), so nothing is queued to land — and the local clone here
+is history-truncated (its root is the base commit `7d45264`), so any
+ahead/behind comparison against `main` computed in this sandbox describes the
+clone, not the project, and is deliberately not recorded as a finding. Second,
+the reason no gate is independently verified is an account-level Actions
+billing/spend state, which no commit in this repository can change. The
+sandbox's own `.venv` was also absent at the start of this pass and was rebuilt
+from wheel-only installs before any number above was measured, per the standing
+rule that a bare-interpreter result is an environment artifact and not
+evidence.
+
 
 ---
 
