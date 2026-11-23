@@ -1320,8 +1320,8 @@ They are excluded from the OpenAPI schema for the same reason.
 | `GET` | `/api/web-vitals/health` | None | Report whether the Web Vitals collection pipeline is operational. | Web Vitals |
 | `GET` | `/api/web-vitals/latest` | JWT | Return the most recent Web Vital measurements (for health checks). | Web Vitals |
 | `GET` | `/api/web-vitals/metrics` | JWT | Aggregate recent Web Vital measurements for the dashboard. | Web Vitals |
-| `POST` | `/api/web-vitals/report` | None | Receive a single Web Vital measurement from the browser. | Web Vitals |
-| `POST` | `/api/web-vitals/report-batch` | None | Receive multiple Web Vital measurements in one request. | Web Vitals |
+| `POST` | `/api/web-vitals/report` | JWT | Receive a single Web Vital measurement from a signed-in browser. | Web Vitals |
+| `POST` | `/api/web-vitals/report-batch` | JWT | Receive multiple Web Vital measurements from a signed-in browser. | Web Vitals |
 | `POST` | `/api/webhooks/tradingview` | None | Receive TradingView alert and ingest as trading signal | Webhooks |
 | `GET` | `/api/whitelabel/features` | JWT | Return all available feature flags. | Whitelabel |
 | `GET` | `/api/whitelabel/tenants` | JWT |  | Whitelabel |

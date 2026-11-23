@@ -34,6 +34,87 @@ def _get_router():
     return router
 
 
+def _sign_in(app, role: str = "starter"):
+    """Authenticate every request to ``app`` as a user of ``role``.
+
+    Reporting requires a signed-in user (owner decision 2026-11-23, "Require
+    login"), so the tests that exercise validation and storage sign in as the
+    lowest real role. The refusal itself is pinned by the two
+    ``..._refuses_an_anonymous_caller`` tests below, which do not sign in.
+    """
+    from api.auth import TokenPayload, get_current_user
+
+    app.dependency_overrides[get_current_user] = lambda: TokenPayload(sub="test-user", role=role)
+
+
+def _anonymous_client():
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+
+    from api.web_vitals import router
+
+    app = FastAPI()
+    app.include_router(router)
+    return TestClient(app)
+
+
+def test_report_refuses_an_anonymous_caller():
+    """POST /report without a token is 401 and stores nothing."""
+    from api.web_vitals import _buffer, _buffer_lock
+
+    with _buffer_lock:
+        _buffer.clear()
+
+    response = _anonymous_client().post(
+        "/api/web-vitals/report",
+        json={"metric": "LCP", "value": 1200.5, "rating": "good"},
+    )
+
+    assert response.status_code == 401, response.text
+    with _buffer_lock:
+        assert len(_buffer) == 0
+
+
+def test_report_batch_refuses_an_anonymous_caller():
+    """POST /report-batch without a token is 401 and stores nothing."""
+    from api.web_vitals import _buffer, _buffer_lock
+
+    with _buffer_lock:
+        _buffer.clear()
+
+    response = _anonymous_client().post(
+        "/api/web-vitals/report-batch",
+        json={"reports": [{"metric": "LCP", "value": 1000, "rating": "good"}]},
+    )
+
+    assert response.status_code == 401, response.text
+    with _buffer_lock:
+        assert len(_buffer) == 0
+
+
+def test_the_lowest_real_role_may_report():
+    """A ``starter`` account (the free tier) is enough: this is telemetry, not a privilege."""
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+
+    from api.web_vitals import _buffer, _buffer_lock, router
+
+    with _buffer_lock:
+        _buffer.clear()
+
+    app = FastAPI()
+    app.include_router(router)
+    _sign_in(app, role="starter")
+    response = TestClient(app).post(
+        "/api/web-vitals/report",
+        json={"metric": "TTFB", "value": 80, "rating": "good"},
+    )
+
+    assert response.status_code == 200, response.text
+    with _buffer_lock:
+        assert len(_buffer) == 1
+
+
 def test_report_accepts_valid_metric():
     """A valid metric report is accepted and stored."""
     from api.web_vitals import _buffer, _buffer_lock
@@ -48,6 +129,7 @@ def test_report_accepts_valid_metric():
 
     app = FastAPI()
     app.include_router(router)
+    _sign_in(app)
     client = TestClient(app)
 
     response = client.post(
@@ -87,6 +169,7 @@ def test_report_accepts_cls_metric():
 
     app = FastAPI()
     app.include_router(router)
+    _sign_in(app)
     client = TestClient(app)
 
     response = client.post(
@@ -106,6 +189,7 @@ def test_report_rejects_invalid_metric_name():
 
     app = FastAPI()
     app.include_router(router)
+    _sign_in(app)
     client = TestClient(app)
 
     response = client.post(
@@ -125,6 +209,7 @@ def test_report_rejects_implausible_value():
 
     app = FastAPI()
     app.include_router(router)
+    _sign_in(app)
     client = TestClient(app)
 
     response = client.post(
@@ -144,6 +229,7 @@ def test_report_rejects_negative_value():
 
     app = FastAPI()
     app.include_router(router)
+    _sign_in(app)
     client = TestClient(app)
 
     response = client.post(
@@ -167,6 +253,7 @@ def test_report_stores_none_as_none():
 
     app = FastAPI()
     app.include_router(router)
+    _sign_in(app)
     client = TestClient(app)
 
     response = client.post(
@@ -195,6 +282,7 @@ def test_metrics_aggregation_excludes_none():
 
     app = FastAPI()
     app.include_router(router)
+    _sign_in(app)
     client = TestClient(app)
 
     # Report some valid and some None values
@@ -211,8 +299,8 @@ def test_metrics_aggregation_excludes_none():
     app.dependency_overrides[__import__("api.auth", fromlist=["get_current_user"]).get_current_user] = (
         _override_get_current_user
     )
-    app.dependency_overrides[__import__("api.auth", fromlist=["require_role"]).require_role] = (
-        lambda *args, **kwargs: _override_get_current_user()
+    app.dependency_overrides[__import__("api.auth", fromlist=["require_role"]).require_role] = lambda *args, **kwargs: (
+        _override_get_current_user()
     )
 
     response = client.get("/api/web-vitals/metrics")
@@ -242,6 +330,7 @@ def test_metrics_reports_unavailable_for_no_data():
 
     app = FastAPI()
     app.include_router(router)
+    _sign_in(app)
     client = TestClient(app)
 
     def _override_user():
@@ -273,6 +362,7 @@ def test_batch_report():
 
     app = FastAPI()
     app.include_router(router)
+    _sign_in(app)
     client = TestClient(app)
 
     response = client.post(
@@ -294,7 +384,12 @@ def test_batch_report():
 
 
 def test_health_endpoint():
-    """The health endpoint reports operational status."""
+    """The health endpoint reports operational status, to an anonymous caller.
+
+    It stays open on purpose: it returns only the buffer's size and capacity,
+    the same class as ``/ws/live/stats``. Not signed in here so that a gate
+    added to it later is noticed rather than masked by the fixture.
+    """
     from fastapi.testclient import TestClient
     from api.web_vitals import router
     from fastapi import FastAPI

@@ -6,8 +6,9 @@
  * collected from the earliest possible point.
  *
  * The collector uses the `web-vitals` library to observe LCP, INP, CLS,
- * TTFB and FCP, and reports each measurement to the backend via a
- * fire-and-forget beacon. Reporting failures never affect the application.
+ * TTFB and FCP, and reports each measurement to the backend, signed in as
+ * the current user (nothing is sent while signed out). Reporting failures
+ * never affect the application.
  */
 
 import React, { useEffect } from 'react';
