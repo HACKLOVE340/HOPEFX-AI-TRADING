@@ -123,7 +123,10 @@ WHITELIST: frozenset[str] = frozenset(
         "/api/auth/refresh",  # token refresh (uses refresh token, not access)
         "/api/auth/logout",  # stateless logout — token may already be expired
         "/api/auth/verify-email",  # email verification link
-        "/api/auth/2fa/setup",  # 2FA setup — some flows allow pre-auth setup
+        # "/api/auth/2fa/setup" was here until 2026-11-23 ("some flows allow
+        # pre-auth setup"). No flow does: the route depends on get_current_user,
+        # because TOTP enrolment must belong to a signed-in account. Listing it
+        # here meant removing that login would have passed this gate.
         "/api/auth/forgot-password",  # user has no token (forgot it)
         "/api/auth/reset-password",  # uses emailed reset token, not JWT
         "/api/auth/resend-verification",  # user may not be logged in yet
@@ -139,9 +142,11 @@ WHITELIST: frozenset[str] = frozenset(
         "/api/health/live",
         "/api/health/ready",
         "/api/health/startup",
-        # ── Kill switch (uses its own HOPEFX_KILL_SWITCH_TOKEN header) ───────
-        "/api/kill-switch/activate",  # uses HOPEFX_KILL_SWITCH_TOKEN header
-        "/api/kill-switch/deactivate",  # uses HOPEFX_KILL_SWITCH_TOKEN header
+        # The kill-switch activate/deactivate routes were here until 2026-11-23,
+        # described as "uses HOPEFX_KILL_SWITCH_TOKEN header". Both depend on
+        # kill_switch.create_kill_switch_router.<locals>._require_admin (a bearer
+        # token with role >= admin); deactivate ALSO checks the token. They are
+        # authenticated routes, so the gate now checks them.
         # ── Webhook receivers (use HMAC/ECDSA signature verification) ────────
         "/api/webhooks/tradingview",
         "/api/v1/webhooks/tradingview",
@@ -175,7 +180,7 @@ WHITELIST: frozenset[str] = frozenset(
         "/api/v1/auth/forgot-password",
         "/api/v1/auth/reset-password",
         "/api/v1/auth/resend-verification",
-        "/api/v1/auth/2fa/setup",
+        # "/api/v1/auth/2fa/setup" removed 2026-11-23 with its /api twin above.
         # ── GraphQL (Strawberry) — in-band JWT auth via resolver context ──────
         # Strawberry GraphQL cannot use FastAPI Depends() at the route level.
         # Auth is enforced in-band: every resolver that returns user-scoped or
@@ -656,6 +661,41 @@ def test_whitelist_entries_are_registered(app) -> None:
         pytest.fail(
             f"\n{len(stale)} WHITELIST path(s) are not registered in the app.\n"
             "Remove them from WHITELIST or re-register the route:\n" + "\n".join(f"  {p}" for p in sorted(stale))
+        )
+
+
+def test_whitelisted_routes_really_have_no_auth_dependency(app) -> None:
+    """WHITELIST means "public by design". A listed route that requires a login is mislabelled.
+
+    The whitelist exempts a path from `test_all_mutating_routes_require_auth`
+    permanently. If the route actually carries an auth dependency, the exemption
+    hides nothing today, but it means removing that dependency tomorrow would
+    pass the gate: the route would become anonymous and this file would not
+    notice. `/api/auth/2fa/setup` sat here ("some flows allow pre-auth setup")
+    while depending on `get_current_user`, so the login that guards TOTP
+    enrolment was unprotected by the gate. Measured, not read: this walks each
+    whitelisted mutating route's own dependency tree with `_is_auth_dep`.
+    """
+    MUTATING_METHODS = {"POST", "PUT", "PATCH", "DELETE"}
+    mislabelled: list[str] = []
+    seen_public = 0
+
+    for route in iter_api_routes(app.routes):
+        if route.path not in WHITELIST:
+            continue
+        methods = route.methods or set()
+        if not (methods & MUTATING_METHODS):
+            continue
+        seen_public += 1
+        if any(_is_auth_dep(d) for d in _collect_auth_deps(route)):
+            mislabelled.append(f"  {' | '.join(sorted(methods & MUTATING_METHODS)):30s}  {route.path}")
+
+    assert seen_public, "no whitelisted mutating route was found, so this check measured nothing"
+    if mislabelled:
+        pytest.fail(
+            f"\n{len(mislabelled)} WHITELIST route(s) require authentication, so they are not "
+            "public.\nRemove them from WHITELIST so the gate notices if that auth is removed:\n\n"
+            + "\n".join(mislabelled)
         )
 
 
