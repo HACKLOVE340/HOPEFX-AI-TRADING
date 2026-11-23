@@ -1449,11 +1449,39 @@ owner = "hacklove340"
 state = "draft"
 
 [[document]]
+path = "audit/REFERENCE_233_CAPABILITY_CANDIDATES_2026-11-17.md"
+tier = "T3"
+owner = "hacklove340"
+state = "draft"
+note = "Dated record (2026-11-17): provisional 91-reference to 233-capability crosswalk; not owner-approved, not runtime proof."
+
+[[document]]
+path = "audit/REFERENCE_320_CAPABILITY_CANDIDATES_2026-11-17.md"
+tier = "T3"
+owner = "hacklove340"
+state = "draft"
+note = "Dated record (2026-11-17): provisional reference to 320-capability candidate map; not owner-approved, not runtime proof."
+
+[[document]]
+path = "audit/REFERENCE_CAPABILITY_MATRIX_2026-11-17.md"
+tier = "T3"
+owner = "hacklove340"
+state = "draft"
+note = "Dated record (2026-11-17): 91-reference to capability-family matrix; exact mapping still open."
+
+[[document]]
 path = "audit/REFERENCE_EVIDENCE_MATRIX.md"
 tier = "T2"
 subject = "reference_evidence_matrix"
 owner = "hacklove340"
 state = "draft"
+
+[[document]]
+path = "audit/REFERENCE_WIRING_EVIDENCE_2026-11-17.md"
+tier = "T3"
+owner = "hacklove340"
+state = "draft"
+note = "Dated record (2026-11-17): static source cross-reference of candidate capability wiring; not runtime verification."
 
 [[document]]
 path = "audit/reference-01.md"
@@ -2886,6 +2914,21 @@ tier = "T2"
 subject = "rag_architecture"
 owner = "hacklove340"
 state = "draft"
+
+[[document]]
+path = "docs/ai/REF16_AGENT_REGISTRY_UNIFICATION_PROPOSAL.md"
+tier = "T2"
+subject = "ref16_agent_registry_unification"
+owner = "hacklove340"
+state = "draft"
+note = "PROPOSED, owner approval required before any code change: unify the supervisor AgentRegistry with ai/agent/registry.py."
+
+[[document]]
+path = "docs/ai/REFERENCE_CAPABILITY_RECONCILIATION_2026-11-17.md"
+tier = "T3"
+owner = "hacklove340"
+state = "draft"
+note = "Dated record (2026-11-17): working baseline of the reference-to-capability reconciliation; runtime verification outstanding."
 
 [[document]]
 path = "docs/ai/REFERENCE_RESEARCH.md"
