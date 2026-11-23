@@ -747,8 +747,11 @@ class TestPlaceOrderBuildsTheRightOrder:
 
 
 class TestGetPositions:
-    def test_an_unconnected_connector_returns_nothing_rather_than_raising(self, ibkr: Any) -> None:
-        assert ibkr.IBKRConnector().get_positions() == []
+    def test_an_unconnected_connector_raises_rather_than_reporting_a_flat_account(self, ibkr: Any) -> None:
+        # [] is the answer for "the account holds nothing"; a connector that
+        # never reached TWS does not know that (97108ffcf).
+        with pytest.raises(ibkr.BrokerUnavailableError, match="not connected"):
+            ibkr.IBKRConnector().get_positions()
 
     def test_a_long_position_is_priced_from_cost_basis_and_market(self, ibkr: Any) -> None:
         connector = _connected(ibkr)
@@ -799,10 +802,11 @@ class TestGetPositions:
         assert position.current_price == 1900.0
         assert position.unrealized_pnl == 0.0
 
-    def test_a_failing_positions_call_returns_empty_rather_than_partial(self, ibkr: Any) -> None:
+    def test_a_failing_positions_call_raises_rather_than_returning_empty_or_partial(self, ibkr: Any) -> None:
         connector = _connected(ibkr)
         connector._ib.positions_error = RuntimeError("TWS disconnected mid-query")
-        assert connector.get_positions() == []
+        with pytest.raises(ibkr.BrokerUnavailableError, match="TWS disconnected mid-query"):
+            connector.get_positions()
 
 
 class TestClosePosition:
