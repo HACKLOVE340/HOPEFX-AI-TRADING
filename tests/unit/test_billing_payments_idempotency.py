@@ -14,6 +14,7 @@ Regression tests for idempotency / double-charge fixes in:
 from __future__ import annotations
 
 import hashlib
+import hmac
 import json
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
@@ -265,6 +266,16 @@ class TestFlutterwaveVerifyIdempotency:
 
 
 class TestCryptoWebhookIdempotency:
+    # These ran with verification switched off through CRYPTO_WEBHOOK_VERIFY=false.
+    # 97108ffcf made that switch honoured ONLY when APP_ENV is explicitly
+    # "development", so a test that relied on it now receives the 403 production
+    # gives an unsigned webhook. They now send a correctly signed body instead, so
+    # idempotency is exercised through the real verification path.
+    _SECRET = "test-only-crypto-webhook-secret-0123456789abcdef"  # pragma: allowlist secret
+
+    def _sign(self, body: bytes) -> str:
+        return hmac.new(self._SECRET.encode(), body, hashlib.sha256).hexdigest()
+
     def _make_payment(self, status: str = "confirming") -> dict:
         return {
             "payment_id": "PAY_test123",
@@ -309,9 +320,9 @@ class TestCryptoWebhookIdempotency:
         with (
             patch("api.payments._load_payment", _load),
             patch("api.payments._update_payment", _update),
-            patch("api.payments.os.getenv", side_effect=lambda k, d="": "false" if k == "CRYPTO_WEBHOOK_VERIFY" else d),
+            patch("api.payments._WEBHOOK_SECRET", self._SECRET),
         ):
-            result = await payment_webhook(request, x_webhook_signature=None)
+            result = await payment_webhook(request, x_webhook_signature=self._sign(payload))
 
         assert result["idempotent"] is True
         assert update_calls[0] == 0, "_update_payment must not be called for duplicate complete webhook"
@@ -345,9 +356,9 @@ class TestCryptoWebhookIdempotency:
         with (
             patch("api.payments._load_payment", _load),
             patch("api.payments._update_payment", _update),
-            patch("api.payments.os.getenv", side_effect=lambda k, d="": "false" if k == "CRYPTO_WEBHOOK_VERIFY" else d),
+            patch("api.payments._WEBHOOK_SECRET", self._SECRET),
         ):
-            result = await payment_webhook(request, x_webhook_signature=None)
+            result = await payment_webhook(request, x_webhook_signature=self._sign(payload))
 
         assert result.get("idempotent") is not True
         assert update_calls[0] == 1
