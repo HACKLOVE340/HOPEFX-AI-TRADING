@@ -1047,11 +1047,11 @@ They are excluded from the OpenAPI schema for the same reason.
 | `GET` | `/api/superadmin/ml/status` | JWT | Return ML engine status in the shape the frontend MLStatus interface expects. |  |
 | `GET` | `/api/superadmin/ml/training-jobs` | JWT | Active and recent ML training jobs. |  |
 | `POST` | `/api/superadmin/nuclear/halt` | JWT |  |  |
-| `POST` | `/api/superadmin/nuclear/hedge/activate` | JWT |  |  |
-| `POST` | `/api/superadmin/nuclear/hedge/deactivate` | JWT |  |  |
+| `POST` | `/api/superadmin/nuclear/hedge/activate` | JWT | Place the emergency hedge, and report whether the venue took it. |  |
+| `POST` | `/api/superadmin/nuclear/hedge/deactivate` | JWT | Close the hedge, and only clear the flag once the venue let the positions go. |  |
 | `GET` | `/api/superadmin/nuclear/log` | JWT |  |  |
 | `POST` | `/api/superadmin/nuclear/resume` | JWT |  |  |
-| `POST` | `/api/superadmin/nuclear/risk-override` | JWT |  |  |
+| `POST` | `/api/superadmin/nuclear/risk-override` | JWT | Set the global max-risk budget, and say who received it. |  |
 | `GET` | `/api/superadmin/nuclear/status` | JWT |  |  |
 | `GET` | `/api/superadmin/overview` | JWT | Platform-wide health snapshot — all KPI fields populated from real data. |  |
 | `POST` | `/api/superadmin/platform/broadcast` | JWT |  |  |
