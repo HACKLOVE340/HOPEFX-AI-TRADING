@@ -57,9 +57,7 @@ def test_exit_zero_with_no_artifacts_is_a_failure_not_a_success(runner):
     result = module.run_job(job, db_path=db, timeout=60)
 
     assert result.exit_code == 0, "the child really did exit 0"
-    assert result.state == "failed", (
-        f"exit 0 with no artifacts was recorded as {result.state!r}"
-    )
+    assert result.state == "failed", f"exit 0 with no artifacts was recorded as {result.state!r}"
     assert "absent" in (result.detail or "").lower()
     assert result.finished_at is not None
 
@@ -130,6 +128,60 @@ def test_a_job_that_cannot_start_is_failed_not_queued(runner):
 
     assert result.state == "failed"
     assert "could not start" in (result.detail or "").lower()
+
+
+def test_a_job_whose_process_never_spawned_was_never_recorded_running(runner, monkeypatch):
+    """`running` is a claim that a process exists. It must not precede the spawn.
+
+    `run_job` used to write `running` (and `started_at`) BEFORE `Popen`. A job whose
+    interpreter could not be started therefore spent a window recorded as running,
+    and the retrain route, which reads the row back right after starting the
+    thread, could answer `"status": "running"` for a process that never existed.
+    """
+    module, db, _ = runner
+    job = _job(runner, "never_spawned")
+    job.argv = ["/nonexistent/interpreter", "-c", "pass"]
+
+    recorded: list[str] = []
+    real_set_state = module._set_state
+
+    def _spy(job_id, state, **kwargs):
+        recorded.append(state)
+        return real_set_state(job_id, state, **kwargs)
+
+    monkeypatch.setattr(module, "_set_state", _spy)
+    result = module.run_job(job, db_path=db, timeout=30)
+
+    assert result.state == "failed"
+    assert recorded == ["failed"], f"states written for an unspawned job: {recorded}"
+    assert result.started_at is None, "a job that never started has no start time"
+
+
+def test_a_spawned_job_is_recorded_running_while_its_process_lives(runner):
+    """The other direction: once the process exists, the row says so, with a start time."""
+    module, db, _ = runner
+    job = _job(runner, "spawned")
+    probe = textwrap.dedent(
+        f"""
+        import sqlite3, time
+        state = None
+        deadline = time.monotonic() + 20
+        while time.monotonic() < deadline:
+            row = sqlite3.connect({str(db)!r}).execute(
+                "SELECT state, started_at FROM training_jobs WHERE job_id = ?", ({job.job_id!r},)
+            ).fetchone()
+            state = row[0]
+            if state != "queued":
+                break
+            time.sleep(0.05)
+        print("OBSERVED", state, bool(row[1]))
+        """
+    )
+    job.argv = [sys.executable, "-c", probe]
+    module.run_job(job, db_path=db, timeout=60)
+
+    log = Path(job.log_path).read_text()
+    assert "OBSERVED running True" in log, log
 
 
 # ── idempotency ─────────────────────────────────────────────────────────────
@@ -207,9 +259,7 @@ def test_job_spec_rejects_nothing_that_reaches_a_shell():
 def test_a_job_left_running_with_no_process_is_marked_abandoned(runner):
     """Otherwise a restart wedges retraining for that model for ever."""
     module, db, _ = runner
-    job, _ = module.create_job(
-        module.JobSpec("orphan", years=1), db_path=db, artifact_root=_runner_artifacts(runner)
-    )
+    job, _ = module.create_job(module.JobSpec("orphan", years=1), db_path=db, artifact_root=_runner_artifacts(runner))
     module._set_state(job.job_id, "running", db_path=db, started_at=module._utcnow())
 
     abandoned = module.reconcile_orphans(db_path=db)
@@ -250,8 +300,7 @@ def test_the_retrain_route_queues_a_real_job_or_refuses(monkeypatch, runner):
 
     source = textwrap.dedent(inspect.getsource(ml_ai.retrain_model))
     assert "training_job_runner" in source, (
-        "the retrain route does not reference the job runner, so it can only be "
-        "refusing or pretending"
+        "the retrain route does not reference the job runner, so it can only be refusing or pretending"
     )
     assert "create_job" in source, "the route does not create a job"
 
@@ -267,8 +316,7 @@ def test_the_retrain_route_queues_a_real_job_or_refuses(monkeypatch, runner):
     body_without_doc = function.body[1:] if ast.get_docstring(function) else function.body
     code = "\n".join(ast.unparse(node) for node in body_without_doc)
     assert "retrain_queued" not in code, (
-        "the route still RETURNS a queue state of its own instead of reporting the "
-        "job's recorded state"
+        "the route still RETURNS a queue state of its own instead of reporting the job's recorded state"
     )
     assert "recorded.state" in code or "get_job" in code, (
         "the route does not read the job's recorded state back before answering"
