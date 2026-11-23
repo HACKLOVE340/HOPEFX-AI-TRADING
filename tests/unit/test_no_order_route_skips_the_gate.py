@@ -270,6 +270,10 @@ class _FakeBroker:
     def __init__(self) -> None:
         self.orders: list[dict] = []
 
+    def carries_protective_stop(self) -> bool:
+        # The loop refuses a broker path that cannot carry its stop loss.
+        return True
+
     def place_order(self, **kwargs):
         self.orders.append(kwargs)
 

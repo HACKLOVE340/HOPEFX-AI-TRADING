@@ -9,7 +9,9 @@ Master Control Core - connects your existing HOPEFX components
 with advanced features. Non-breaking integration.
 """
 
+import inspect
 import logging
+import math
 import os
 import sys
 import threading
@@ -37,6 +39,48 @@ logger = logging.getLogger(__name__)
 # step and refused below the minimum, never rounded up past the cap.
 _MCC_QUANTITY_STEP = Decimal("0.01")
 _MCC_MIN_QUANTITY = 1.0
+
+# Where the loop's protective stop comes from (owner decision: every order the loop
+# submits carries a stop loss). The loop does not invent a distance: it asks the risk
+# manager's own stop calculator, which places the stop `RiskConfig.default_stop_loss_pct`
+# percent from the entry on the protective side. Named here so the decision record
+# says which source produced the stop.
+_MCC_STOP_SOURCE = "risk_manager.calculate_stop_loss(default_stop_loss_pct)"
+
+
+def _protective_stop(risk_manager: Any, side: str, entry: float) -> tuple[float | None, str]:
+    """``(stop, "")`` for a usable protective stop, or ``(None, reason)``.
+
+    A stop is usable only when it is a finite positive number strictly on the
+    protective side of a finite positive entry: below it for a BUY, above it for a
+    SELL. The gate measures risk as ``|entry - stop|``, so a stop on the wrong side
+    would pass the gate's arithmetic while protecting nothing; that is refused here.
+    """
+    from core.side import UnknownSideError, normalise_side
+
+    if isinstance(entry, bool) or not isinstance(entry, int | float) or not math.isfinite(entry) or entry <= 0:
+        return None, f"no finite positive reference price ({entry!r}) to place a stop against"
+    try:
+        canonical = normalise_side(side)
+    except UnknownSideError as exc:
+        return None, f"side {side!r} is not a BUY or a SELL ({exc})"
+    calculate = getattr(risk_manager, "calculate_stop_loss", None)
+    if not callable(calculate):
+        return None, "the risk manager has no stop calculator (calculate_stop_loss)"
+    try:
+        raw = calculate(float(entry), canonical)
+    except Exception as exc:  # pylint: disable=broad-exception-caught
+        return None, f"the stop calculator raised {type(exc).__name__}: {exc}"
+    if isinstance(raw, bool) or not isinstance(raw, int | float):
+        return None, f"the stop calculator returned {raw!r}, not a number"
+    stop = float(raw)
+    if not math.isfinite(stop) or stop <= 0:
+        return None, f"the stop calculator returned {stop!r}, not a finite positive price"
+    if canonical == "BUY" and not stop < entry:
+        return None, f"stop {stop} is not below the BUY entry {entry}; it would protect nothing"
+    if canonical == "SELL" and not stop > entry:
+        return None, f"stop {stop} is not above the SELL entry {entry}; it would protect nothing"
+    return stop, ""
 
 
 class CompositeSignal(TypedDict):
@@ -414,8 +458,46 @@ class MasterControlCore:
             "outcome": "pending",
             "reason": "",
             "order_id": None,
+            # The protective stop (owner decision): the price, which source produced
+            # it, whether it was put on the broker call, and whether the broker's
+            # returned order says the bracket was applied. "Sent" and "confirmed"
+            # are separate facts and are recorded separately.
+            "stop_loss": None,
+            "stop_source": None,
+            "stop_sent": False,
+            "stop_confirmed_by_broker": None,
+            "broker_quantity": None,
         }
         self.last_execution_decision = decision
+
+        # A STOP THAT DOES NOT REACH THE VENUE IS NOT A STOP. `BrokerManager.place_order`
+        # forwards keyword arguments to the adapter; an adapter whose `place_order`
+        # does not name `stop_loss` swallows it in `**kwargs`, and an async adapter is
+        # never run from this synchronous loop. Either would send (or claim to send) an
+        # unprotected order while this record said protected, so the order is refused
+        # before the gate or the broker sees it. `is True`, not truthiness: only an
+        # explicit yes counts.
+        carries = getattr(broker_mgr, "carries_protective_stop", None)
+        try:
+            carries_stop = callable(carries) and carries() is True
+        except Exception as exc:  # pylint: disable=broad-exception-caught
+            logger.error("MCC: could not ask the broker manager whether it carries a stop: %s", exc)
+            carries_stop = False
+        if not carries_stop:
+            decision.update(
+                quantity=0.0,
+                outcome="refused_stop_not_carried",
+                reason=(
+                    "the active broker path cannot carry a stop loss (its place_order does not name "
+                    "stop_loss, or it is async); every master-loop order must be protected, so none was sent"
+                ),
+            )
+            logger.warning(
+                "master control order REFUSED: the broker path cannot carry a stop loss. No order sent (%s %s).",
+                action,
+                symbol,
+            )
+            return decision
 
         # THE MASTER CONTROL LOOP IS AN ORDER ROUTE, AND IT WAS UNGATED.
         #
@@ -444,7 +526,23 @@ class MasterControlCore:
             from risk.manager import get_risk_manager
             from risk.pre_trade_gate import GateOrder, PreTradeGate, TradeBlockedError
 
-            _gate = PreTradeGate(get_risk_manager())
+            _risk_manager = get_risk_manager()
+            _gate = PreTradeGate(_risk_manager)
+
+            # EVERY ORDER CARRIES A STOP (owner decision). The gate sizes and checks
+            # the order WITH the stop it will be sent with, so risk per unit is
+            # |entry - stop|, not the full notional. No stop, no order.
+            stop_loss, stop_problem = _protective_stop(_risk_manager, order_side.value, current_price)
+            if stop_loss is None:
+                decision.update(quantity=0.0, outcome="refused_no_valid_stop", reason=stop_problem)
+                logger.warning(
+                    "master control order REFUSED: no valid protective stop (%s). No order sent (%s %s).",
+                    stop_problem,
+                    action,
+                    symbol,
+                )
+                return decision
+            decision.update(stop_loss=stop_loss, stop_source=_MCC_STOP_SOURCE)
 
             def _gate_order(quantity: float) -> GateOrder:
                 return GateOrder(
@@ -452,6 +550,7 @@ class MasterControlCore:
                     side=order_side.value,
                     quantity=quantity,
                     price=current_price if current_price > 0 else None,
+                    stop_loss=stop_loss,
                     strategy_id="mcc_master_control",
                     metadata={"route": "core.mcc.master_control._execute_signal"},
                 )
@@ -517,27 +616,64 @@ class MasterControlCore:
             return decision
 
         logger.info(
-            "Routing order → broker: symbol=%s side=%s qty=%.2f price~%.5f",
+            "Routing order → broker: symbol=%s side=%s qty=%.2f price~%.5f stop_loss=%.5f",
             symbol,
             order_side.value,
             quantity,
             current_price,
+            stop_loss,
         )
 
         try:
+            # `stop_loss`, never `stop_price`: stop_price is a stop-ENTRY trigger.
             order = broker_mgr.place_order(
                 symbol=symbol,
                 side=order_side,
                 order_type=OrderType.MARKET,
                 quantity=quantity,
+                stop_loss=stop_loss,
             )
-            decision.update(outcome="submitted", order_id=getattr(order, "order_id", None))
+            decision.update(stop_sent=True)
+            if inspect.isawaitable(order):
+                # A coroutine nothing awaits never runs: nothing was sent. Close it
+                # so it is not reported as never-awaited, and say so.
+                if inspect.iscoroutine(order):
+                    order.close()
+                    outcome, why = "not_submitted", "the broker call is async and cannot run from the sync loop"
+                else:
+                    outcome, why = "not_confirmed", "the broker returned an awaitable this loop cannot read"
+                decision.update(stop_sent=False, outcome=outcome, reason=why)
+                logger.error("master control order NOT SUBMITTED: %s (%s %s).", why, order_side.value, symbol)
+                return decision
+            if order is None:
+                decision.update(
+                    outcome="not_confirmed",
+                    reason="the broker returned no order, so whether anything was placed is unknown",
+                )
+                logger.error(
+                    "master control order NOT CONFIRMED: the broker returned no order (%s %s %.2f).",
+                    order_side.value,
+                    symbol,
+                    quantity,
+                )
+                return decision
+            order_id = getattr(order, "order_id", None) or getattr(order, "id", None)
+            broker_quantity = getattr(order, "quantity", None)
+            if isinstance(broker_quantity, bool) or not isinstance(broker_quantity, int | float):
+                broker_quantity = None
+            decision.update(
+                outcome="submitted",
+                order_id=order_id,
+                broker_quantity=broker_quantity,
+                stop_confirmed_by_broker=getattr(order, "brackets_applied", None) is True,
+            )
             logger.info(
-                "Order submitted: id=%s symbol=%s side=%s qty=%.2f",
-                getattr(order, "order_id", "?"),
+                "Order submitted: id=%s symbol=%s side=%s qty=%.2f stop_loss=%.5f",
+                order_id or "?",
                 symbol,
                 order_side.value,
                 quantity,
+                stop_loss,
             )
         except Exception as exc:  # pylint: disable=broad-exception-caught
             decision.update(outcome="broker_error", reason=f"{type(exc).__name__}: {exc}")

@@ -38,20 +38,35 @@ os.environ.setdefault("APP_ENV", "test")
 PRICE = 3300.0
 
 
-def _expected_cap_quantity(rm, price: float) -> float:
-    """Largest size the gate's two size checks allow, by arithmetic.
+def _limits(rm, price: float) -> dict[str, float]:
+    """The gate's two size limits for a loop order, by arithmetic.
+
+    Every master-loop order now carries a protective stop (owner decision) placed
+    ``default_stop_loss_pct`` percent from the entry, so the risk per unit is the
+    stop distance, not the full price:
 
     position_size: quantity * price <= balance * max_position_size_pct
-    risk_per_trade_cap (no stop loss, so full notional is the risk):
-        quantity * price <= equity * MAX_RISK_PCT_PER_TRADE
+    risk_per_trade_cap: quantity * |entry - stop| <= equity * MAX_RISK_PCT_PER_TRADE
     """
     from risk import pre_trade_gate
 
     balance = float(rm.current_balance)
-    by_position = balance * rm.config.max_position_size_pct / price
-    by_risk = balance * pre_trade_gate._MAX_RISK_PCT_PER_TRADE / price
-    raw = min(by_position, by_risk)
+    stop_distance = price * rm.config.default_stop_loss_pct / 100.0
+    return {
+        "position_size": balance * rm.config.max_position_size_pct / price,
+        "risk_per_trade_cap": balance * pre_trade_gate._MAX_RISK_PCT_PER_TRADE / stop_distance,
+    }
+
+
+def _expected_cap_quantity(rm, price: float) -> float:
+    """Largest size the gate's two size checks allow, rounded down to the loop's step."""
+    raw = min(_limits(rm, price).values())
     return float(Decimal(str(raw)).quantize(Decimal("0.01"), rounding=ROUND_DOWN))
+
+
+def _expected_binding(rm, price: float) -> str:
+    limits = _limits(rm, price)
+    return min(limits, key=limits.__getitem__)
 
 
 def _mcc(price: float | None = PRICE):
@@ -82,6 +97,9 @@ def _run(mcc, rm, composite, broker_mgr):
 @pytest.fixture
 def broker_mgr():
     mgr = MagicMock()
+    # The loop refuses a broker path that cannot carry its stop loss; this fake
+    # manager states that it can, explicitly (a MagicMock's default is not True).
+    mgr.carries_protective_stop = MagicMock(return_value=True)
     mgr.place_order = MagicMock(return_value=MagicMock(order_id="ord-1"))
     return mgr
 
@@ -89,7 +107,7 @@ def broker_mgr():
 @pytest.mark.unit
 class TestTheMasterLoopSizesDownToTheCap:
     def test_an_oversized_signal_is_sent_at_exactly_the_capped_size(self, broker_mgr, caplog):
-        rm = _fresh_rm(1_000_000.0)
+        rm = _fresh_rm(100_000.0)
         expected = _expected_cap_quantity(rm, PRICE)
         requested = 8.0  # confidence 0.80 -> 8 units -> 26,400 notional
         assert requested > expected >= 1.0, "the fixture must exercise a reduction above the minimum"
@@ -107,7 +125,7 @@ class TestTheMasterLoopSizesDownToTheCap:
         assert record["requested_quantity"] == pytest.approx(requested)
         assert record["quantity"] == pytest.approx(expected)
         assert record["outcome"] == "submitted"
-        assert record["binding_check"] == "risk_per_trade_cap"
+        assert record["binding_check"] == _expected_binding(rm, PRICE)
         assert any("reduced" in r.message.lower() and r.levelno >= logging.WARNING for r in caplog.records), (
             "a reduction must be visible at WARNING"
         )
@@ -115,7 +133,7 @@ class TestTheMasterLoopSizesDownToTheCap:
     def test_the_reduced_order_is_still_checked_by_the_gate(self, broker_mgr):
         from risk.pre_trade_gate import PreTradeGate
 
-        rm = _fresh_rm(1_000_000.0)
+        rm = _fresh_rm(100_000.0)
         seen: list[float] = []
         real_check = PreTradeGate.check
 
@@ -134,7 +152,7 @@ class TestTheMasterLoopSizesDownToTheCap:
     def test_a_reduction_the_gate_still_refuses_sends_nothing(self, broker_mgr):
         from risk.pre_trade_gate import PreTradeGate, TradeBlockedError
 
-        rm = _fresh_rm(1_000_000.0)
+        rm = _fresh_rm(100_000.0)
 
         def _refuse(self, order):
             raise TradeBlockedError(reason_code="VALIDATE_TRADE", detail="refused", checks_failed=["validate_trade"])
@@ -147,8 +165,8 @@ class TestTheMasterLoopSizesDownToTheCap:
         assert record["size_reduced"] is True
 
     def test_below_the_minimum_the_order_is_refused_not_rounded_up(self, broker_mgr):
-        # Default account: 100,000. The risk cap allows ~0.30 units, below 1 unit.
-        rm = _fresh_rm(100_000.0)
+        # 20,000: even with the stop, the 5% position cap allows ~0.30 units, below 1 unit.
+        rm = _fresh_rm(20_000.0)
         assert _expected_cap_quantity(rm, PRICE) < 1.0
 
         record = _run(_mcc(), rm, {"action": "BUY", "confidence": 0.80, "strength": 0.7}, broker_mgr)
@@ -161,7 +179,9 @@ class TestTheMasterLoopSizesDownToTheCap:
         rm = _fresh_rm(1_000_000.0)
         record = _run(_mcc(price=None), rm, {"action": "BUY", "confidence": 0.80, "strength": 0.7}, broker_mgr)
         broker_mgr.place_order.assert_not_called()
-        assert record["outcome"] == "blocked"
+        # No mark means no stop can be placed either; the loop refuses before the
+        # gate (which would also refuse it as unpriceable).
+        assert record["outcome"] == "refused_no_valid_stop"
 
     def test_an_order_within_the_cap_is_not_reduced(self, broker_mgr):
         rm = _fresh_rm(100_000_000.0)  # cap far above 8 units
@@ -194,8 +214,11 @@ class TestTheCapDoesNotMove:
         assert after == before
 
         # And the cap still bites: one step above the permitted size is refused.
+        stop = PRICE * (1.0 - rm.config.default_stop_loss_pct / 100.0)
         with pytest.raises(TradeBlockedError):
-            PreTradeGate(rm).check(GateOrder(symbol="XAU_USD", side="BUY", quantity=expected + 0.01, price=PRICE))
+            PreTradeGate(rm).check(
+                GateOrder(symbol="XAU_USD", side="BUY", quantity=expected + 0.01, price=PRICE, stop_loss=stop)
+            )
 
     def test_the_gate_reports_the_same_limit_its_checks_enforce(self):
         from risk import pre_trade_gate
