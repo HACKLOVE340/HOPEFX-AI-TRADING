@@ -119,17 +119,11 @@ KNOWN_PUBLIC: frozenset[str] = frozenset(
         # ── Public pricing calculator ── shown on the marketing/pricing page
         # to unauthenticated visitors; returns no personal data
         "estimate_cost",
-        # ── Browser telemetry beacons ── Owner decision 2026-11-14.
-        # Web Vitals are reported by the page itself. They must keep working
-        # after a JWT expires, because a session ageing out is one of the things
-        # they exist to measure — requiring a token would lose exactly the
-        # reports that matter. Both routes write to a bounded in-process deque
-        # (maxlen 10_000) after validating the metric name and the value range,
-        # and neither can read anything back: an unauthenticated caller can
-        # pollute telemetry, not trade, not read user data. Exempted here with
-        # that reason rather than by loosening the gate.
-        "report_web_vital",
-        "report_web_vitals_batch",
+        # The two Web Vitals report routes ("report_web_vital",
+        # "report_web_vitals_batch") were exempted here by owner decision
+        # 2026-11-14 as unauthenticated beacons. Owner decision 2026-11-23,
+        # "Require login", reversed that: both now require a signed-in user, and
+        # the exemption is gone so this gate catches a regression.
         # ── Explicitly internal / demo stubs ──
         "paper_trading_gate_record_fill",  # internal fill recorder, no user context
     }

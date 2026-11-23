@@ -27,9 +27,12 @@ Design rules:
   must never be represented as a healthy zero value.
 - Reports are stored in memory with a bounded ring buffer (not the ledger —
   Web Vitals are operational telemetry, not financial records).
-- No authentication required for reporting (beacon-style — the frontend
-  must not fail to report because a token expired). Aggregation endpoints
-  require authentication.
+- Reporting requires a signed-in user of any real role (``starter`` and
+  up). Owner decision 2026-11-23, "Require login", superseding the
+  2026-11-14 exemption that left the two report routes open as beacons.
+  The frontend sends nothing while signed out. Aggregation endpoints also
+  require authentication. ``/health`` stays open: it returns only the
+  buffer's size and capacity.
 """
 
 from __future__ import annotations
@@ -43,7 +46,7 @@ from typing import Any
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, Field
 
-from api.auth import TokenPayload, get_current_user, require_role
+from api.auth import TokenPayload, require_role
 
 logger = logging.getLogger(__name__)
 
@@ -65,25 +68,13 @@ class WebVitalReport(BaseModel):
     """A single Web Vital measurement reported by the browser."""
 
     metric: str = Field(..., description="Metric name: LCP, INP, CLS, TTFB, FCP")
-    value: float | None = Field(
-        None, description="Measured value in ms (or CLS as unitless). None = missing."
-    )
-    rating: str | None = Field(
-        None, description="Good/needs-improvement/poor (from web-vitals library)"
-    )
+    value: float | None = Field(None, description="Measured value in ms (or CLS as unitless). None = missing.")
+    rating: str | None = Field(None, description="Good/needs-improvement/poor (from web-vitals library)")
     id: str | None = Field(None, description="web-vitals metric instance id")
-    routing: str | None = Field(
-        None, description="Route path where the measurement was taken"
-    )
-    device: str | None = Field(
-        None, description="Device class: mobile/tablet/desktop"
-    )
-    connection: str | None = Field(
-        None, description="Effective connection type if available"
-    )
-    reported_at: float | None = Field(
-        None, description="Client timestamp (epoch seconds)"
-    )
+    routing: str | None = Field(None, description="Route path where the measurement was taken")
+    device: str | None = Field(None, description="Device class: mobile/tablet/desktop")
+    connection: str | None = Field(None, description="Effective connection type if available")
+    reported_at: float | None = Field(None, description="Client timestamp (epoch seconds)")
 
 
 class WebVitalReportBatch(BaseModel):
@@ -107,21 +98,25 @@ def _validate_metric(metric: str, value: float | None) -> None:
                     status_code=400,
                     detail=f"Invalid CLS value: {value}. Must be between 0 and {_MAX_CLS}.",
                 )
-        else:
-            if value < 0 or value > _MAX_METRIC_MS:
-                raise HTTPException(
-                    status_code=400,
-                    detail=f"Invalid {metric} value: {value}. Must be between 0 and {_MAX_METRIC_MS}ms.",
-                )
+        elif value < 0 or value > _MAX_METRIC_MS:
+            raise HTTPException(
+                status_code=400,
+                detail=f"Invalid {metric} value: {value}. Must be between 0 and {_MAX_METRIC_MS}ms.",
+            )
+
+
+# The lowest real role. Reporting is telemetry, not a privilege, so any
+# signed-in account may report; an anonymous caller may not (owner decision
+# 2026-11-23, "Require login").
+_REPORTER = require_role("starter")
 
 
 @router.post("/report")
-async def report_web_vital(report: WebVitalReport) -> dict[str, Any]:
-    """Receive a single Web Vital measurement from the browser.
-
-    No authentication required — this is a beacon-style endpoint. The
-    frontend must be able to report even when the JWT token has expired,
-    because Web Vitals are operational telemetry, not user-specific actions.
+async def report_web_vital(
+    report: WebVitalReport,
+    _user: TokenPayload = Depends(_REPORTER),
+) -> dict[str, Any]:
+    """Receive a single Web Vital measurement from a signed-in browser.
 
     Missing values (value=None) are stored as None, never as zero.
     """
@@ -144,15 +139,22 @@ async def report_web_vital(report: WebVitalReport) -> dict[str, Any]:
 
     logger.debug(
         "WebVitals: received %s=%s (rating=%s, route=%s, device=%s)",
-        report.metric, report.value, report.rating, report.routing, report.device,
+        report.metric,
+        report.value,
+        report.rating,
+        report.routing,
+        report.device,
     )
 
     return {"ok": True, "metric": report.metric, "value": report.value}
 
 
 @router.post("/report-batch")
-async def report_web_vitals_batch(batch: WebVitalReportBatch) -> dict[str, Any]:
-    """Receive multiple Web Vital measurements in one request."""
+async def report_web_vitals_batch(
+    batch: WebVitalReportBatch,
+    _user: TokenPayload = Depends(_REPORTER),
+) -> dict[str, Any]:
+    """Receive multiple Web Vital measurements from a signed-in browser."""
     accepted = 0
     rejected = 0
     for report in batch.reports:
@@ -196,14 +198,8 @@ async def get_web_vitals_metrics(
     result: dict[str, Any] = {}
 
     for metric in metrics:
-        values = [
-            r["value"] for r in records
-            if r["metric"] == metric and r["value"] is not None
-        ]
-        ratings = [
-            r["rating"] for r in records
-            if r["metric"] == metric and r["rating"] is not None
-        ]
+        values = [r["value"] for r in records if r["metric"] == metric and r["value"] is not None]
+        ratings = [r["rating"] for r in records if r["metric"] == metric and r["rating"] is not None]
 
         if not values:
             # No measurements — report as unavailable, not as healthy zeros

@@ -11,8 +11,18 @@
  * - FCP  (First Contentful Paint)
  *
  * Each measurement is reported to the backend via POST /api/web-vitals/report.
- * The report is fire-and-forget (beacon-style) — it must not block or fail
- * the application if the network is unavailable.
+ * The report is fire-and-forget — it must not block or fail the application
+ * if the network is unavailable.
+ *
+ * Reporting requires a signed-in user (owner decision 2026-11-23, "Require
+ * login"). The access token is sent as a Bearer header, which also satisfies
+ * the CSRF check, so `navigator.sendBeacon` (which cannot set headers) is not
+ * used. With no token — a signed-out visitor, or the moment after a hard
+ * reload before the silent refresh has run — a measurement waits in a small
+ * bounded queue and is sent once a token appears; nothing is sent while
+ * signed out, so public pages never produce a 401. The raw `fetch` is
+ * deliberate: the shared axios instance's 401 interceptor refreshes and can
+ * log the user out, and telemetry must never do either.
  *
  * Design rules:
  * - Missing measurements are reported as null, never as zero.
@@ -23,6 +33,7 @@
 
 import { useEffect, useRef } from 'react';
 import type { Metric as VitalsMetric } from 'web-vitals';
+import { useStore } from '../store';
 
 // ---------------------------------------------------------------------------
 // Device detection
@@ -71,8 +82,14 @@ function getConnectionType(): string | null {
 // Reporting
 // ---------------------------------------------------------------------------
 
-async function reportMetric(metric: VitalsMetric): Promise<void> {
-  const payload = {
+const REPORT_URL = '/api/web-vitals/report';
+
+/** Measurements waiting for a token. Bounded: five vitals, a few updates each. */
+const MAX_PENDING = 20;
+let pending: Array<Record<string, unknown>> = [];
+
+function buildPayload(metric: VitalsMetric): Record<string, unknown> {
+  return {
     metric: metric.name,
     value: metric.value,
     rating: metric.rating,
@@ -82,29 +99,51 @@ async function reportMetric(metric: VitalsMetric): Promise<void> {
     connection: getConnectionType(),
     reported_at: Math.round(performance.now() / 1000) + performance.timeOrigin / 1000,
   };
+}
 
+async function send(payload: Record<string, unknown>, token: string): Promise<void> {
   try {
-    // Use sendBeacon when available for fire-and-forget delivery
-    // that survives page unload. Fall back to fetch with keepalive.
-    const url = '/api/web-vitals/report';
-    const body = JSON.stringify(payload);
-
-    if (typeof navigator !== 'undefined' && typeof navigator.sendBeacon === 'function') {
-      const blob = new Blob([body], { type: 'application/json' });
-      navigator.sendBeacon(url, blob);
-      return;
-    }
-
-    await fetch(url, {
+    await fetch(REPORT_URL, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body,
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${token}`,
+        // Same fallback header the axios instance sends, for proxies that
+        // strip Authorization.
+        'X-Access-Token': token,
+      },
+      body: JSON.stringify(payload),
+      credentials: 'same-origin',
       keepalive: true,
     });
   } catch {
     // Reporting failures must never affect the application.
     // Web Vitals are telemetry, not critical functionality.
   }
+}
+
+/** Send everything queued while there was no token. */
+function flushPending(token: string): void {
+  if (pending.length === 0) return;
+  const queued = pending;
+  pending = [];
+  for (const payload of queued) {
+    void send(payload, token);
+  }
+}
+
+async function reportMetric(metric: VitalsMetric): Promise<void> {
+  const payload = buildPayload(metric);
+  const token = useStore.getState().token;
+  if (!token) {
+    // Signed out, or not yet refreshed after a reload: hold it, never send
+    // it anonymously (the endpoint refuses that with 401).
+    if (pending.length >= MAX_PENDING) pending.shift();
+    pending.push(payload);
+    return;
+  }
+  flushPending(token);
+  await send(payload, token);
 }
 
 // ---------------------------------------------------------------------------
@@ -120,6 +159,11 @@ function startCollector(): void {
   if (typeof window.matchMedia !== 'function' && !window.performance) return;
 
   collectorStarted = true;
+
+  // Send what was measured before a token existed, as soon as one does.
+  useStore.subscribe((state) => {
+    if (state.token) flushPending(state.token);
+  });
 
   // Lazy-load web-vitals to avoid bundling overhead for users who
   // never view the performance dashboard.
@@ -168,3 +212,8 @@ export function useWebVitals(): UseWebVitalsResult {
 
 // Export for direct use outside React
 export { startCollector, reportMetric, detectDeviceClass, getCurrentRoute };
+
+/** Test-only: how many measurements are waiting for a token. */
+export function _pendingCountForTests(): number {
+  return pending.length;
+}
