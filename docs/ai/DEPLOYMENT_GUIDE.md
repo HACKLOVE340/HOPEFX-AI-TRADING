@@ -37,8 +37,11 @@ python3 -c "import secrets; print('REDIS_PASSWORD=' + secrets.token_urlsafe(24))
 ### 3.2 Create .env
 
 ```bash
-# Copy the example and fill in real values
-cp .env.example .env
+# Generate it -- do not copy .env.example: its placeholders are refused by the
+# startup validator in every mode (DEPLOYMENT.md). On a server:
+python scripts/bootstrap_env.py      # or: deployments/gen_env.sh
+# For a local development checkout:
+python scripts/bootstrap_dev.py
 ```
 
 Key required settings:
