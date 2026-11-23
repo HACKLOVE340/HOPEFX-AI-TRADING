@@ -772,3 +772,142 @@ def _refuse_to_rewrite_committed_models():
     finally:
         joblib.dump = _orig_dump
         _pathlib.Path.open = _orig_open
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Opt-in: refuse ANY write into runtime state a test has no business creating
+# ─────────────────────────────────────────────────────────────────────────────
+#
+# The guard above protects the manifest files. It does not stop a test from
+# starting a real training job: until 2026-11-23, `tests/unit/test_superadmin.py`
+# POSTed `/api/superadmin/ml/retrain/xgboost` with the real
+# `ops/training_job_runner` behind it (commit d1b9458ab wired the route), so a
+# run created `instance/training_jobs.sqlite3`, a job directory under
+# `instance/training_jobs/` and a background thread running
+# `scripts/retrain_horizon5.py`. The two tests failed on the status code, but
+# the job had already been started by then.
+#
+# Same mechanism as `_refuse_to_rewrite_committed_models`, widened from the
+# manifest files to two path PREFIXES, and wider in what it wraps, because the
+# job runner writes through calls the manifest guard does not see:
+# `sqlite3.connect`, `Path.mkdir` (via `os.mkdir`) and the `open` builtin. A
+# refused write raises AND is recorded and failed again at teardown: the retrain
+# route catches `Exception` from the runner and answers 503, and the job thread
+# logs and swallows, so an exception alone would be absorbed exactly where it
+# matters.
+#
+# Opt in by requesting the fixture (or `pytest.mark.usefixtures`). It is not
+# autouse: `test_ml_online_learner.py` legitimately writes a new file into
+# `ml/saved_models/` and removes it.
+#
+# SCOPE: it does not wrap `np.save`, `shutil`, `torch.save` or a child process's
+# own writes. A process started by a test is outside it, which is why the
+# retrain tests also fake `start_job_thread` rather than rely on this alone.
+
+_HOPEFX_REPO_ROOT = __import__("pathlib").Path(__file__).resolve().parent.parent
+
+#: String prefixes, so `instance/training_jobs` also covers the sibling
+#: `instance/training_jobs.sqlite3` (and its `-wal`/`-shm` files) that the
+#: runner keeps beside the artifact directory.
+HOPEFX_RUNTIME_STATE_PREFIXES = (
+    str(_HOPEFX_REPO_ROOT / "instance" / "training_jobs"),
+    str(_HOPEFX_REPO_ROOT / "ml" / "saved_models"),
+)
+
+
+def _hopefx_runtime_state_target(target) -> str | None:
+    """The resolved path if `target` is under a guarded prefix, else None."""
+    import pathlib as _pathlib
+
+    if target is None or isinstance(target, int):
+        return None
+    try:
+        raw = os.fspath(target)
+    except TypeError:
+        return None
+    if isinstance(raw, bytes):
+        raw = raw.decode(errors="replace")
+    if not raw or raw == ":memory:" or raw.startswith("file:"):
+        return None
+    try:
+        resolved = str(_pathlib.Path(raw).resolve())
+    except Exception:
+        return None
+    for prefix in HOPEFX_RUNTIME_STATE_PREFIXES:
+        if resolved.startswith(prefix):
+            return resolved
+    return None
+
+
+@pytest.fixture
+def refuse_runtime_state_writes():
+    """Fail the test if it writes under `instance/training_jobs*` or `ml/saved_models/`."""
+    import builtins
+    import pathlib as _pathlib
+    import sqlite3
+
+    violations: list[str] = []
+
+    def _refuse(target, how: str) -> None:
+        resolved = _hopefx_runtime_state_target(target)
+        if resolved is None:
+            return
+        violations.append(f"{how}: {resolved}")
+        raise AssertionError(
+            f"a test tried to write runtime state ({how} {resolved}). Point the writer at "
+            "tmp_path, or fake it: a test must not create a training job or write into "
+            "ml/saved_models/."
+        )
+
+    def _writes(mode) -> bool:
+        return isinstance(mode, str) and any(flag in mode for flag in ("w", "a", "x", "+"))
+
+    joblib = importlib.import_module("joblib")
+    orig = {
+        "open": builtins.open,
+        "path_open": _pathlib.Path.open,
+        "mkdir": os.mkdir,
+        "connect": sqlite3.connect,
+        "dump": joblib.dump,
+    }
+
+    def _open(file, mode="r", *args, **kwargs):
+        if _writes(mode):
+            _refuse(file, "open")
+        return orig["open"](file, mode, *args, **kwargs)
+
+    def _path_open(self, mode="r", *args, **kwargs):
+        if _writes(mode):
+            _refuse(self, "Path.open")
+        return orig["path_open"](self, mode, *args, **kwargs)
+
+    def _mkdir(path, *args, **kwargs):
+        # `mkdir(exist_ok=True)` on a directory that is already there creates
+        # nothing (os.mkdir raises FileExistsError, which Path.mkdir absorbs), so
+        # only a directory that would be NEW is a write.
+        if not os.path.isdir(path):
+            _refuse(path, "mkdir")
+        return orig["mkdir"](path, *args, **kwargs)
+
+    def _connect(database, *args, **kwargs):
+        _refuse(database, "sqlite3.connect")
+        return orig["connect"](database, *args, **kwargs)
+
+    def _dump(value, filename, *args, **kwargs):
+        _refuse(filename, "joblib.dump")
+        return orig["dump"](value, filename, *args, **kwargs)
+
+    builtins.open = _open
+    _pathlib.Path.open = _path_open
+    os.mkdir = _mkdir
+    sqlite3.connect = _connect
+    joblib.dump = _dump
+    try:
+        yield violations
+    finally:
+        builtins.open = orig["open"]
+        _pathlib.Path.open = orig["path_open"]
+        os.mkdir = orig["mkdir"]
+        sqlite3.connect = orig["connect"]
+        joblib.dump = orig["dump"]
+    assert not violations, "writes into runtime state were attempted: " + "; ".join(violations)
