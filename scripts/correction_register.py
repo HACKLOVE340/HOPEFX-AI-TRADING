@@ -2831,7 +2831,9 @@ def _p_f279() -> tuple[str, str]:
     ):
         if needed not in guard:
             return PARTIAL, f"the order-route guard is missing {needed}"
-    if "PreTradeGate(get_risk_manager())" not in mc:
+    # The gate may be built from a variable holding `get_risk_manager()` (fdec33c1e sizes
+    # down through the same gate before checking), so require both names, not one literal.
+    if "PreTradeGate(" not in mc or "get_risk_manager()" not in mc:
         return OPEN, (
             "the master control loop turns a signal composite into a broker market order with "
             "no risk check — the highest-traffic order route in the tree"
@@ -2920,7 +2922,10 @@ def _p_f277() -> tuple[str, str]:
     ix = me.find("def place_order(")
     if ix < 0:
         return OPEN, "the department has no place_order handler"
-    body = me[ix : ix + 4000]
+    # The whole function, not a fixed window: the handler grew (stale-price and position
+    # checks precede the gate), and a window that stops short reads a present guard as absent.
+    nxt = me.find("\ndef ", ix + 1)
+    body = me[ix : nxt if nxt > 0 else len(me)]
     if "PreTradeGate(" not in body and "gate.check(" not in body:
         return OPEN, (
             "the department order route calls the broker without consulting the pre-trade gate, "
