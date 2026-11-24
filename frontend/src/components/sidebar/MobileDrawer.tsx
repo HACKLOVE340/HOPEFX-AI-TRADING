@@ -36,9 +36,9 @@ const MobileDrawer: React.FC<MobileDrawerProps> = ({ onClose, children }) => {
       }
       if (event.key !== 'Tab') return;
       const items = focusables();
-      if (!items.length) return;
-      const first = items[0]!;
-      const last = items[items.length - 1]!;
+      const first = items[0];
+      const last = items[items.length - 1];
+      if (!first || !last) return;
       const active = document.activeElement;
       if (event.shiftKey && (active === first || !panel?.contains(active))) {
         event.preventDefault();

@@ -317,7 +317,7 @@ export const PresencePanel: React.FC<PresencePanelProps> = ({
   // chat core (useChatStream, plan Task 1.5) and keeps its own history.
   // Local plane commands never spend a model call; an ordinary question does.
   // Stop/unmount cancels the request, and a stopped answer is never spoken.
-  const chat = useChatStream({ profile: 'user', conversationId: 'presence', notices: false });
+  const chat = useChatStream({ profile: 'user', conversationId: 'presence', withNotices: false });
   const spokenAnswers = useRef(new Set<string>());
 
   const onStop = useCallback(() => {

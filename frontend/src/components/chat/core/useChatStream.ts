@@ -34,7 +34,7 @@ export interface ChatStreamOptions {
   onSettled?: () => void;
   /** Load the assistant's own notices (default true). The presence speaks
    *  turns and shows no notice list, so it turns this off. */
-  notices?: boolean;
+  withNotices?: boolean;
 }
 
 export interface ChatStream {
@@ -81,7 +81,7 @@ function servedByOf(data: ChatReply): string | undefined {
 }
 
 export function useChatStream(opts: ChatStreamOptions): ChatStream {
-  const { profile, conversationId, generationId, hubContext, onSettled, notices: wantNotices = true } = opts;
+  const { profile, conversationId, generationId, hubContext, onSettled, withNotices: wantNotices = true } = opts;
   if (profile !== 'user') {
     throw new Error(`The ${profile} assistant is not available yet.`);
   }
