@@ -73,11 +73,17 @@ def test_the_account_ends_exactly_where_it_did_before_this_change():
 
 
 # Measured on 07765cce3 (before this change) with exactly `_script` above.
-# `equity` trails `balance` by the close-all's gross: the broker resets equity to
-# balance when it charges a fee, before the gross is credited. That is existing
-# behaviour, pinned here so this change is seen not to move it.
+# `equity` no longer trails `balance`: that was a separate defect
+# (Lane 2 item 10, "paper equity trails balance after a close"), where
+# `_update_position` credited a close's gross P&L to `balance` AFTER
+# `_deduct_commission` had already reset the `self.equity` ATTRIBUTE to
+# `balance` at the point the fee was charged, before the gross was credited.
+# Fixed in `_update_position`, which now re-syncs `equity` to `balance` once
+# the gross credit lands -- see tests/unit/test_paper_equity_never_trails_balance.py.
+# `equity` now equals `balance` exactly at the end of this script, since no
+# position is left open.
 EXPECTED_BALANCE = 86095.0
-EXPECTED_EQUITY = 85995.0
+EXPECTED_EQUITY = 86095.0
 EXPECTED_NET_PNLS = [-2.0, 9.0, -4.0, -8.0, -13900.0]
 
 

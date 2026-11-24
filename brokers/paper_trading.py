@@ -2244,6 +2244,20 @@ class PaperTradingBroker(BrokerConnector):
             aggregate_net_pnl = prior_pnl + gross - entry_fee - exit_fee
             closed.model_outcome_pnl = aggregate_net_pnl if closed_qty == position.quantity else None
             self.balance += gross
+            # `_deduct_commission` already set `self.equity = self.balance` when
+            # the exit fee was charged, BEFORE this gross P&L was credited --
+            # leaving the `self.equity` ATTRIBUTE short of `self.balance` by
+            # exactly the gross just realised, for one step, until another fill
+            # or `_deduct_commission` call touches it again. `get_account_info`
+            # / `_snapshot_equity` are unaffected -- they recompute equity fresh
+            # from `self.balance` plus live positions' unrealised P&L on every
+            # call and never read this attribute -- but a caller that reads
+            # `broker.equity` directly right after this close (e.g.
+            # `scripts/xauusd_bot.py`) saw the stale, too-low figure. `equity`
+            # mirrors `balance` in this broker (not a true mark-to-market of
+            # other open positions' unrealised P&L -- that convention is
+            # unchanged); keep the mirror correct here too.
+            self.equity = self.balance
             self._save_balance_to_redis()
             self._persist_trade(
                 closed,
