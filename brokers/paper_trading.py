@@ -2251,12 +2251,12 @@ class PaperTradingBroker(BrokerConnector):
             # or `_deduct_commission` call touches it again. `get_account_info`
             # / `_snapshot_equity` are unaffected -- they recompute equity fresh
             # from `self.balance` plus live positions' unrealised P&L on every
-            # call and never read this attribute -- but a caller that reads
-            # `broker.equity` directly right after this close (e.g.
-            # `scripts/xauusd_bot.py`) saw the stale, too-low figure. `equity`
-            # mirrors `balance` in this broker (not a true mark-to-market of
-            # other open positions' unrealised P&L -- that convention is
-            # unchanged); keep the mirror correct here too.
+            # call and never read this attribute. No caller in this repository
+            # reads `broker.equity` directly instead (checked); this keeps the
+            # attribute correct for anything that does, present or future.
+            # `equity` mirrors `balance` in this broker (not a true
+            # mark-to-market of other open positions' unrealised P&L -- that
+            # convention is unchanged); keep the mirror correct here too.
             self.equity = self.balance
             self._save_balance_to_redis()
             self._persist_trade(

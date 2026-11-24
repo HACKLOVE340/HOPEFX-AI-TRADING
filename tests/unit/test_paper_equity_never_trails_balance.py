@@ -10,8 +10,9 @@ credited). Every close therefore left the `self.equity` ATTRIBUTE short of
 `self.balance` by exactly the gross P&L just realised, until another fill
 touched it. `get_account_info` / `_snapshot_equity` recompute equity fresh
 from balance plus live positions every call and never read this attribute,
-so they were unaffected; a caller reading `broker.equity` directly right
-after a close (e.g. `scripts/xauusd_bot.py`) saw the stale, too-low figure.
+so they were unaffected; no caller in this repository was found reading
+`broker.equity` directly instead (repo-wide grep), but this fix keeps the
+attribute correct for any caller that does, present or future.
 
 Convention preserved, not changed: this broker tracks `equity` as a cached
 mirror of `balance` (see `_deduct_commission`, which already sets
