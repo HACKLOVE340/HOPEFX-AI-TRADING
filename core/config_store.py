@@ -306,6 +306,67 @@ class ConfigStore:
 
         return self._db_delete(key)
 
+    def _db_take(self, key: str) -> tuple[bool, Any]:
+        """Read a row and delete it; the DELETE's row count decides who got it.
+
+        ``(handled, value)``: ``handled`` is False only when no database answered.
+        Two callers can both read the row, but only one DELETE removes it — the
+        other's affects 0 rows (PostgreSQL blocks it on the row lock, then finds
+        nothing; SQLite serialises writers) — and that caller is told the key was
+        absent. So the winner is chosen by the database, not by this process.
+        """
+        session = self._db_session()
+        if session is None:
+            return False, None
+        try:
+            from database.models import ConfigStore as ConfigStoreModel
+
+            record = session.query(ConfigStoreModel).filter(ConfigStoreModel.key == key).first()
+            if record is None:
+                session.commit()
+                return True, None
+            value = json.loads(record.value_json)
+            removed = (
+                session.query(ConfigStoreModel).filter(ConfigStoreModel.key == key).delete(synchronize_session=False)
+            )
+            session.commit()
+            return True, (value if removed == 1 else None)
+        except Exception as exc:
+            session.rollback()
+            logger.error("ConfigStore.getdel(%s): database read-and-delete failed: %s", key, exc)
+            return False, None
+        finally:
+            session.close()
+
+    def getdel(self, key: str) -> tuple[bool, Any]:
+        """Take a key: return its value and remove it, so no later caller can.
+
+        Returns ``(True, value)`` — ``value`` None when the key was absent or
+        another caller took it first — when the database (the source of truth;
+        ``set`` writes it first and fails without it) decided the outcome. The
+        cached Redis copy is deleted afterwards, best effort.
+
+        Returns ``(False, None)`` when no database answered. Nothing is removed
+        then, and the caller must not treat a plain ``get`` as a take.
+
+        The deciding statement is a DELETE checked by its row count, which every
+        dialect supports. Measured here on SQLite only; the PostgreSQL row-lock
+        behaviour it relies on is standard READ COMMITTED semantics but is not
+        exercised by this repository's unit tests.
+        """
+        handled, value = self._db_take(key)
+        if not handled:
+            return False, None
+        r = self._redis()
+        if r is not None:
+            try:
+                r.delete(self._redis_key(key))
+                if value is not None:
+                    r.publish(_REDIS_PUBSUB_CHANNEL, json.dumps({"key": key, "deleted": True}))
+            except Exception as exc:
+                logger.warning("ConfigStore.getdel: Redis cache not cleared for key=%s: %s", key, exc)
+        return True, value
+
 
 # Module-level singleton
 config_store = ConfigStore()
