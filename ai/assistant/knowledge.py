@@ -271,6 +271,39 @@ def reset_caches() -> None:
     curated_facts.cache_clear()
     page_catalogue.cache_clear()
     _doc_sections.cache_clear()
+    from ai.assistant.corpus_sources import reset_gate
+
+    reset_gate()
+
+
+# ── the can_retrieve gate (ai.assistant.corpus_sources) ──────────────────────
+
+
+def _admitted() -> frozenset[str]:
+    from ai.assistant.corpus_sources import admitted_now
+
+    return admitted_now()
+
+
+def gated_facts() -> tuple[Section, ...]:
+    """The curated facts whose source currently passes ``can_retrieve``."""
+    from ai.assistant.corpus_sources import source_id_for
+
+    ok = _admitted()
+    return tuple(s for s in curated_facts() if source_id_for("fact", s) in ok)
+
+
+def _gated_doc_sections() -> tuple[Section, ...]:
+    from ai.assistant.corpus_sources import source_id_for
+
+    ok = _admitted()
+    return tuple(s for s in _doc_sections() if source_id_for("doc", s) in ok)
+
+
+def _pages_admitted() -> bool:
+    from ai.assistant.corpus_sources import PAGES_SOURCE_ID
+
+    return PAGES_SOURCE_ID in _admitted()
 
 
 # ── retrieval ────────────────────────────────────────────────────────────────
@@ -395,20 +428,21 @@ def platform_brief(question: str = "", *, max_chars: int = MAX_BRIEF_CHARS) -> s
     Degrades to fit `max_chars` by shedding excerpts, then page descriptions,
     then facts least relevant to the question — the rules always survive.
     """
-    facts = list(curated_facts())
+    facts = list(gated_facts())
     relevant_facts = rank(question, facts, limit=len(facts)) if question else []
     # Most relevant first, then the rest in file order, so trimming drops the
     # least relevant facts.
     ordered_facts = relevant_facts + [f for f in facts if f not in relevant_facts]
-    excerpts = rank(question, _doc_sections(), limit=_DOC_EXCERPTS) if question else []
+    excerpts = rank(question, _gated_doc_sections(), limit=_DOC_EXCERPTS) if question else []
+    with_pages = _pages_admitted()
     routing = routing_facts()
 
     def assemble(n_facts: int, with_descriptions: bool, n_excerpts: int) -> str:
         parts = [
             "# HOPEFX platform reference",
             RULES,
-            "## Platform facts\n" + "\n\n".join(s.text() for s in ordered_facts[:n_facts]),
-            _render_pages(with_descriptions=with_descriptions),
+            "## Platform facts\n" + "\n\n".join(s.text() for s in ordered_facts[:n_facts]) if n_facts else "",
+            _render_pages(with_descriptions=with_descriptions) if with_pages else "",
         ]
         if routing:
             parts.append(routing)
@@ -441,6 +475,8 @@ def pages_matching(question: str, *, limit: int = 4) -> list[dict]:
     Used by the keyless assistant, which has no model and so cannot read the
     brief — it can still point at real pages instead of invented ones.
     """
+    if not _pages_admitted():
+        return []
     pages = page_catalogue().get("pages", [])
     as_sections = [Section("pages", p["label"], f"{p['path']} {p.get('description', '')}") for p in pages]
     ranked = rank(question, as_sections, limit=limit)
@@ -450,7 +486,7 @@ def pages_matching(question: str, *, limit: int = 4) -> list[dict]:
 
 def facts_matching(question: str, *, limit: int = 1) -> list[Section]:
     """The curated facts most relevant to `question`."""
-    return rank(question, curated_facts(), limit=limit)
+    return rank(question, gated_facts(), limit=limit)
 
 
 __all__ = [
@@ -460,6 +496,7 @@ __all__ = [
     "Section",
     "curated_facts",
     "facts_matching",
+    "gated_facts",
     "page_catalogue",
     "pages_matching",
     "platform_brief",
