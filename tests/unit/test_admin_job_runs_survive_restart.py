@@ -330,13 +330,21 @@ def test_an_unaudited_start_leaves_no_running_record(jobs, monkeypatch):
 
 # --- the separate safety mechanisms are untouched -----------------------------
 
-_JOBS_SHA256 = "049b18e3d121d1f4fda92fe135a42a0e6fc56b81e6e2e581426c72c9e498e0dc"  # pragma: allowlist secret - source hash, not a secret
+_JOBS_SHA256 = "4ed6fea50300013d9ecbf38d11f82ab0ca39a71f64d874a2b23dcb3ee7fd65fa"  # pragma: allowlist secret - source hash, not a secret
 _BUILD_ARGV_SHA256 = "b8e7be2c32b9da84a2c4005a4f98fe1fb0c3501ac1e5c43fee0c70289bc7b56c"  # pragma: allowlist secret - source hash, not a secret
-_CHILD_ENV_SHA256 = "0502a1d329d6a9e2b7d6c033cb97ac8fb3ca9df3130b4df9428c83f726e8550a"  # pragma: allowlist secret - source hash, not a secret
+_CHILD_ENV_SHA256 = "c209304d4c2e80f7d01f33246fb40246428e9294b460163bd1076007566922a4"  # pragma: allowlist secret - source hash, not a secret
 
 
 def test_the_argv_table_env_scrub_and_2fa_dependency_are_unchanged():
-    """Hashes taken at fcc6b5d10, before this change. Any edit to these must be deliberate."""
+    """Hashes taken at fcc6b5d10, before this change. Any edit to these must be deliberate.
+
+    ``_CHILD_ENV_SHA256`` and ``_JOBS_SHA256`` were deliberately re-taken after
+    commit 1a608d59a ("api/admin_jobs.py's learning_resolve job keeps
+    LEARNING_CAPTURE_DB"), which gave ``child_env`` an optional ``job`` argument
+    and ``Job`` an ``extra_env_passthrough`` field; the canonical jobs JSON now
+    includes that field, so the new surface is pinned, not hashed away.
+    ``_BUILD_ARGV_SHA256`` is unchanged.
+    """
     from api import admin_jobs
     from api.superadmin._shared import require_superadmin_2fa
 
@@ -347,6 +355,7 @@ def test_the_argv_table_env_scrub_and_2fa_dependency_are_unchanged():
                 "script": j.script,
                 "timeout_s": j.timeout_s,
                 "option_argv": {n: {v: list(f) for v, f in vals.items()} for n, vals in j.option_argv.items()},
+                "extra_env_passthrough": list(j.extra_env_passthrough),
             }
             for k, j in admin_jobs.JOBS.items()
         },
@@ -356,6 +365,9 @@ def test_the_argv_table_env_scrub_and_2fa_dependency_are_unchanged():
     assert hashlib.sha256(inspect.getsource(admin_jobs.build_argv).encode()).hexdigest() == _BUILD_ARGV_SHA256
     assert hashlib.sha256(inspect.getsource(admin_jobs.child_env).encode()).hexdigest() == _CHILD_ENV_SHA256
     assert admin_jobs._BASE_ENV_ALLOWLIST == ("PATH", "LANG", "LC_ALL", "TZ", "HOME")
+    # Exactly one job may pass an extra env var through the scrub, and only this one.
+    passthrough = {k: j.extra_env_passthrough for k, j in admin_jobs.JOBS.items() if j.extra_env_passthrough}
+    assert passthrough == {"learning_resolve": ("LEARNING_CAPTURE_DB",)}
     routes = [r for r in admin_jobs.router.routes]
     assert len(routes) == 4
     for route in routes:
