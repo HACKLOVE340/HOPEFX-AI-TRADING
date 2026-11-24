@@ -136,6 +136,9 @@ class ExecutionStatus(Enum):
     REJECTED = "rejected"
     BLOCKED = "blocked"  # blocked by pre-trade gate or kill switch
     ERROR = "error"
+    # The order may have reached the venue: an exception after the send, or a
+    # fill report without fill details. Never a refusal; reconcile before retry.
+    UNKNOWN = "unknown"
 
 
 @dataclass
@@ -804,6 +807,18 @@ class ExecutionEngine:
             await self._inc_blocks()
             return self._blocked_report(request, f"[KILL_SWITCH] {reason}", t0)
 
+        # A previous order's outcome is unknown (F0-04J): a position may exist that
+        # nothing has recorded. No new order until an operator has reconciled it.
+        unknown = getattr(self, "_submission_unknown", None)
+        if unknown is not None:
+            await self._inc_blocks()
+            return self._blocked_report(
+                request,
+                f"[SUBMISSION_UNKNOWN] order {unknown['request_id']} ({unknown['symbol']}) has an unknown "
+                f"outcome: {unknown['reason']}. Reconcile with the broker, then clear_submission_unknown().",
+                t0,
+            )
+
         if not self._running:
             await self._inc_blocks()
             return self._blocked_report(request, "[ENGINE_STOPPED]", t0)
@@ -904,14 +919,10 @@ class ExecutionEngine:
             record = risk_decision_service.get_decision(decision_id)
         except Exception as exc:
             # An unreadable store is not an approval.
-            return self._blocked_report(
-                request, f"[RISK_DECISION] decision store unreadable: {exc}", t0
-            )
+            return self._blocked_report(request, f"[RISK_DECISION] decision store unreadable: {exc}", t0)
 
         if not record:
-            return self._blocked_report(
-                request, f"[RISK_DECISION] unknown decision {decision_id}", t0
-            )
+            return self._blocked_report(request, f"[RISK_DECISION] unknown decision {decision_id}", t0)
 
         if str(record.get("decision") or "").lower() != "approved":
             return self._blocked_report(
@@ -923,9 +934,7 @@ class ExecutionEngine:
         try:
             still_valid = risk_decision_service.is_decision_valid(decision_id)
         except Exception as exc:
-            return self._blocked_report(
-                request, f"[RISK_DECISION] validity unreadable: {exc}", t0
-            )
+            return self._blocked_report(request, f"[RISK_DECISION] validity unreadable: {exc}", t0)
         if not still_valid:
             return self._blocked_report(
                 request, f"[RISK_DECISION] decision {decision_id} has expired or been revoked", t0
@@ -941,23 +950,20 @@ class ExecutionEngine:
             if decided is None:
                 return self._blocked_report(
                     request,
-                    f"[RISK_DECISION] decision {decision_id} records no {field_name}; "
-                    "it cannot be bound to this order",
+                    f"[RISK_DECISION] decision {decision_id} records no {field_name}; it cannot be bound to this order",
                     t0,
                 )
             if field_name == "quantity":
                 if abs(float(decided) - float(requested)) > 1e-9:
                     return self._blocked_report(
                         request,
-                        f"[RISK_DECISION] decision {decision_id} approved quantity "
-                        f"{decided}, order is {requested}",
+                        f"[RISK_DECISION] decision {decision_id} approved quantity {decided}, order is {requested}",
                         t0,
                     )
             elif str(decided).strip().upper() != str(requested).strip().upper():
                 return self._blocked_report(
                     request,
-                    f"[RISK_DECISION] decision {decision_id} approved {field_name} "
-                    f"{decided!r}, order is {requested!r}",
+                    f"[RISK_DECISION] decision {decision_id} approved {field_name} {decided!r}, order is {requested!r}",
                     t0,
                 )
 
@@ -1312,6 +1318,43 @@ class ExecutionEngine:
         except (ImportError, RuntimeError, AttributeError) as exc:
             logger.debug("TCA record_signal failed: %s", exc)
 
+    @property
+    def submission_unknown(self) -> dict[str, Any] | None:
+        """The order whose outcome is unknown, or None. While set, execute() refuses."""
+        latched = getattr(self, "_submission_unknown", None)
+        return dict(latched) if latched is not None else None
+
+    def _latch_submission_unknown(self, request: ExecutionRequest, reason: str) -> None:
+        self._submission_unknown = {
+            "request_id": request.request_id,
+            "symbol": request.symbol,
+            "reason": reason,
+            "at": time.time(),
+        }
+        logger.critical(
+            "ExecutionEngine: outcome of %s (%s) is UNKNOWN (%s); new orders refused until reconciled",
+            request.request_id,
+            request.symbol,
+            reason,
+        )
+
+    def clear_submission_unknown(self, request_id: str, *, operator: str, reason: str) -> bool:
+        """Release the latch after the order was reconciled with the broker.
+
+        Requires the latched request id (so a stale clear cannot release a newer
+        unknown) and a named operator and reason. Returns True when released.
+        """
+        latched = getattr(self, "_submission_unknown", None)
+        if latched is None or request_id != latched["request_id"]:
+            return False
+        if not str(operator or "").strip() or not str(reason or "").strip():
+            return False
+        logger.warning(
+            "ExecutionEngine: submission-unknown latch for %s cleared by %s: %s", request_id, operator, reason
+        )
+        self._submission_unknown = None
+        return True
+
     async def _submit_and_process(self, request: ExecutionRequest, t0: float) -> ExecutionReport:
         """
         Submit to broker and run all post-fill processing.
@@ -1333,11 +1376,15 @@ class ExecutionEngine:
             self._capture_sentry(exc)
             await self._circuit_breaker.record_failure()
             await self._inc_errors()
+            # The exception may have come after the venue accepted the order, so
+            # this is not a refusal (F0-04J). Latch until reconciled.
+            self._latch_submission_unknown(request, f"broker call raised {type(exc).__name__}")
             return ExecutionReport(
                 request_id=request.request_id,
-                status=ExecutionStatus.ERROR,
+                status=ExecutionStatus.UNKNOWN,
                 latency_ms=(time.monotonic() - t0) * 1000.0,
-                message="[BROKER_ERROR] Order submission failed — check server logs",
+                message="[SUBMISSION_UNKNOWN] The broker call failed after it may have been sent; "
+                "reconcile before retry",
             )
 
         if report.status == ExecutionStatus.SUBMITTED:
@@ -1360,8 +1407,9 @@ class ExecutionEngine:
                     report.status.value,
                     report.request_id,
                 )
-                report.status = ExecutionStatus.ERROR
+                report.status = ExecutionStatus.UNKNOWN
                 report.message = "[FILL_UNCONFIRMED] Reconcile broker order before retry"
+                self._latch_submission_unknown(request, f"{report.status.value} without fill details")
                 await self._circuit_breaker.record_failure()
                 await self._inc_errors()
         else:
