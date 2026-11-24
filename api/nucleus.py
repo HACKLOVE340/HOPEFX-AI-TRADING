@@ -265,31 +265,33 @@ def _store_one_distributed(token_str: str, record: dict) -> bool:
 
 
 def _take_token_record(key: str) -> Any:
-    """Read a token's record and remove it so no other caller can, if the store can.
+    """Take a token's record so no other caller can, or refuse.
 
-    Uses ``ConfigStore.getdel`` when it answers. A store that cannot take a key
-    atomically is consumed with ``get()`` then ``delete()`` under the process lock:
-    safe within this process, not across workers, and logged as such.
+    Uses ``ConfigStore.getdel``: the config database deletes the row and only the
+    caller whose DELETE removed it gets the record. When the store cannot take
+    atomically (no ``getdel``, no database answering, or an error), this returns
+    None and logs at ERROR. The token is then not spent and stays valid for a retry.
+    It does not fall back to ``get()`` + ``delete()``: ``get`` reads the Redis cache
+    first, and with the database down ``delete`` removes only the cache copy, so
+    the row would survive and the same token could authorise a second execution
+    once the database returned.
     """
     getdel = getattr(_config_store, "getdel", None)
-    if callable(getdel):
-        try:
-            handled, value = getdel(key)
-        except Exception as exc:
-            logger.warning("approval store: getdel failed: %s", exc)
-            handled, value = False, None
-        if handled is True:
-            return value
-    logger.warning(
-        "approval store: no atomic take available; consuming %s with get()+delete(), "
-        "which is single-use within this process only",
-        key[-8:],
-    )
-    with _approval_store_lock:
-        record = _config_store.get(key, default=None)
-        if record is not None and hasattr(_config_store, "delete"):
-            _config_store.delete(key)
-        return record
+    if not callable(getdel):
+        logger.error("approval store: the store cannot take a token atomically; refusing %s", key[-8:])
+        return None
+    try:
+        handled, value = getdel(key)
+    except Exception as exc:
+        logger.error("approval store: getdel failed for %s; refusing: %s", key[-8:], exc)
+        return None
+    if handled is not True:
+        logger.error(
+            "approval store: no database answered the take for %s; refusing (the token is not spent)",
+            key[-8:],
+        )
+        return None
+    return value
 
 
 def _consume_approval(token_str: str, user: TokenPayload) -> dict | None:
@@ -298,7 +300,8 @@ def _consume_approval(token_str: str, user: TokenPayload) -> dict | None:
     With the distributed ConfigStore the token is taken with ``getdel``
     (`_take_token_record`): the config database deletes the row and only the
     caller whose DELETE removed it gets the record, so two workers presenting the
-    same token cannot both succeed. This used to read with ``get()`` and remove
+    same token cannot both succeed. If the database cannot decide, the token is
+    refused, not spent. This used to read with ``get()`` and remove
     with ``delete()`` while claiming the same guarantee; a second worker between
     the two read the token as well.
 

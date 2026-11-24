@@ -19,7 +19,6 @@ Tests cover:
 
 from __future__ import annotations
 
-import json
 import unittest
 from datetime import UTC, datetime, timedelta
 from unittest.mock import MagicMock, patch
@@ -38,6 +37,11 @@ class TestDistributedApprovalStore(unittest.TestCase):
         self.mock_store.get = MagicMock()
         self.mock_store.set = MagicMock()
         self.mock_store.delete = MagicMock()
+        # `_consume_approval` takes a token with `getdel` (atomic, decided by the
+        # config database). A bare MagicMock's `getdel` cannot even be unpacked, and
+        # until 2026-11-24 that silently routed these tests through a non-atomic
+        # get()+delete() fallback that no longer exists. Default: nothing to take.
+        self.mock_store.getdel = MagicMock(return_value=(True, None))
         self.mock_store.acquire_lock = MagicMock(return_value=True)
         self.mock_store.release_lock = MagicMock()
 
@@ -103,32 +107,38 @@ class TestDistributedApprovalStore(unittest.TestCase):
     def test_save_approval_store_uses_distributed_lock(self) -> None:
         """_save_approval_store acquires the distributed lock."""
         self.mod._save_approval_store({"token-1": self._make_token("token-1")})
-        self.mock_store.acquire_lock.assert_called_once_with(
-            self.mod._APPROVAL_STORE_LOCK_KEY, ttl=30
-        )
-        self.mock_store.release_lock.assert_called_once_with(
-            self.mod._APPROVAL_STORE_LOCK_KEY
-        )
+        self.mock_store.acquire_lock.assert_called_once_with(self.mod._APPROVAL_STORE_LOCK_KEY, ttl=30)
+        self.mock_store.release_lock.assert_called_once_with(self.mod._APPROVAL_STORE_LOCK_KEY)
 
     def test_consume_approval_atomic_get_and_delete(self) -> None:
-        """_consume_approval uses atomic get-and-delete via ConfigStore."""
+        """_consume_approval takes the token with one atomic getdel, not get()+delete()."""
         token = self._make_token("token-consume", operator="op-1")
         user = MagicMock()
         user.sub = "op-1"
 
-        self.mock_store.get.side_effect = lambda key, default=None: (
-            token if key == f"{self.mod._APPROVAL_TOKEN_PREFIX}token-consume"
-            else (["token-consume"] if key == self.mod._APPROVAL_STORE_INDEX_KEY else default)
+        key = f"{self.mod._APPROVAL_TOKEN_PREFIX}token-consume"
+        self.mock_store.getdel.side_effect = lambda k: (True, token if k == key else None)
+        self.mock_store.get.side_effect = lambda k, default=None: (
+            ["token-consume"] if k == self.mod._APPROVAL_STORE_INDEX_KEY else default
         )
 
         result = self.mod._consume_approval("token-consume", user)
 
         self.assertIsNotNone(result)
         self.assertEqual(result["action"], "execute_trade")
-        # Token key should be deleted
-        self.mock_store.delete.assert_called_once_with(
-            f"{self.mod._APPROVAL_TOKEN_PREFIX}token-consume"
-        )
+        self.mock_store.getdel.assert_called_once_with(key)
+        # The token is never read with a plain get, nor removed with a separate delete.
+        self.assertNotIn(key, [c.args[0] for c in self.mock_store.get.call_args_list])
+        self.mock_store.delete.assert_not_called()
+
+    def test_consume_approval_refuses_when_the_store_cannot_take(self) -> None:
+        """A store that answers "no database" is refused, never read with get()."""
+        self.mock_store.getdel.return_value = (False, None)
+        self.mock_store.get.return_value = self._make_token("t", operator="op-1")
+        user = MagicMock()
+        user.sub = "op-1"
+        self.assertIsNone(self.mod._consume_approval("t", user))
+        self.mock_store.delete.assert_not_called()
 
     def test_consume_approval_returns_none_when_not_found(self) -> None:
         """_consume_approval returns None when token doesn't exist."""
@@ -145,9 +155,9 @@ class TestDistributedApprovalStore(unittest.TestCase):
         user = MagicMock()
         user.sub = "op-1"
 
-        self.mock_store.get.side_effect = lambda key, default=None: (
-            token if key == f"{self.mod._APPROVAL_TOKEN_PREFIX}token-wrong"
-            else default
+        self.mock_store.getdel.side_effect = lambda key: (
+            True,
+            token if key == f"{self.mod._APPROVAL_TOKEN_PREFIX}token-wrong" else None,
         )
 
         result = self.mod._consume_approval("token-wrong", user)
@@ -163,18 +173,16 @@ class TestDistributedApprovalStore(unittest.TestCase):
         user = MagicMock()
         user.sub = "op-1"
 
-        # First worker: token exists, gets it, deletes it
+        # One shared store: the first take removes the key, the second finds nothing.
+        held = {f"{self.mod._APPROVAL_TOKEN_PREFIX}token-race": token}
+        self.mock_store.getdel.side_effect = lambda key: (True, held.pop(key, None))
         self.mock_store.get.side_effect = lambda key, default=None: (
-            token if key == f"{self.mod._APPROVAL_TOKEN_PREFIX}token-race"
-            else (["token-race"] if key == self.mod._APPROVAL_STORE_INDEX_KEY else default)
+            ["token-race"] if key == self.mod._APPROVAL_STORE_INDEX_KEY else default
         )
 
         result1 = self.mod._consume_approval("token-race", user)
         self.assertIsNotNone(result1)
 
-        # Second worker: token key has been deleted, finds None
-        self.mock_store.get.side_effect = None
-        self.mock_store.get.return_value = None
         result2 = self.mod._consume_approval("token-race", user)
         self.assertIsNone(result2)
 
@@ -201,15 +209,14 @@ class TestCredentialPersistence(unittest.TestCase):
         self.mock_store.get = MagicMock()
         self.mock_store.set = MagicMock()
 
-        self._patcher = patch(
-            "ai.agent.credentials.config_store", self.mock_store
-        )
+        self._patcher = patch("ai.agent.credentials.config_store", self.mock_store)
         self._patcher.start()
         self.addCleanup(self._patcher.stop)
 
     def _make_authority(self):
         """Create a CredentialAuthority with a mock registry."""
         from ai.agent.credentials import CredentialAuthority
+
         mock_registry = MagicMock()
         return CredentialAuthority(
             registry=mock_registry,
@@ -219,8 +226,7 @@ class TestCredentialPersistence(unittest.TestCase):
     def test_revoked_set_loaded_from_configstore(self) -> None:
         """The revoked set is loaded from ConfigStore on startup."""
         self.mock_store.get.side_effect = lambda key, default=None: (
-            ["cred-1", "cred-2"] if key == "agent_credentials:revoked"
-            else default
+            ["cred-1", "cred-2"] if key == "agent_credentials:revoked" else default
         )
 
         ca = self._make_authority()
@@ -236,8 +242,7 @@ class TestCredentialPersistence(unittest.TestCase):
             "timestamp": datetime.now(UTC).isoformat(),
         }
         self.mock_store.get.side_effect = lambda key, default=None: (
-            [audit_entry] if key == "agent_credentials:audit"
-            else default
+            [audit_entry] if key == "agent_credentials:audit" else default
         )
 
         ca = self._make_authority()
@@ -246,7 +251,7 @@ class TestCredentialPersistence(unittest.TestCase):
     def test_signing_keys_persisted(self) -> None:
         """Signing keys are persisted to ConfigStore."""
         self.mock_store.get.return_value = None
-        ca = self._make_authority()
+        self._make_authority()
 
         # Signing keys should have been persisted
         set_calls = [call.args for call in self.mock_store.set.call_args_list]
@@ -261,6 +266,7 @@ class TestCredentialPersistence(unittest.TestCase):
         ca._revoked.add("cred-to-revoke")
         # Persist the revoked set as done in the revoke method
         from ai.agent.credentials import config_store as cs
+
         cs.set("agent_credentials:revoked", sorted(ca._revoked))
 
         set_calls = [call.args for call in self.mock_store.set.call_args_list]
@@ -274,6 +280,7 @@ class TestCredentialPersistence(unittest.TestCase):
 
         # Append an audit entry (trigger persistence)
         from ai.agent.credentials import CredentialAuditEntry
+
         entry = CredentialAuditEntry(
             at=0.0,
             action="issued",
@@ -286,10 +293,8 @@ class TestCredentialPersistence(unittest.TestCase):
         # Persist audit
         from ai.agent.credentials import config_store as cs
         import dataclasses
-        serializable = [
-            {k: v for k, v in dataclasses.asdict(e).items()}
-            for e in ca._audit
-        ]
+
+        serializable = [{k: v for k, v in dataclasses.asdict(e).items()} for e in ca._audit]
         cs.set("agent_credentials:audit", serializable)
 
         set_calls = [call.args for call in self.mock_store.set.call_args_list]

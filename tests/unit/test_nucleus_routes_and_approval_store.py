@@ -175,7 +175,7 @@ def test_orchestration_pipeline_and_history(client):
 
 class FakeStore:
     """A ConfigStore stand-in. `set` answers False the way `ConfigStore.set` does when
-    the database write fails (it does not raise)."""
+    the database write fails (it does not raise); `getdel` takes a key atomically."""
 
     def __init__(self, set_ok=True):
         self.data: dict = {}
@@ -194,6 +194,9 @@ class FakeStore:
     def delete(self, key):
         self.data.pop(key, None)
         return True
+
+    def getdel(self, key):
+        return True, self.data.pop(key, None)
 
 
 @pytest.fixture
@@ -425,9 +428,14 @@ def test_two_workers_presenting_one_token_cannot_both_spend_it(taking_store):
     assert len(winners) == 1, f"one approval authorised {len(winners)} executions"
 
 
-def test_a_store_without_an_atomic_take_still_retires_the_token(taking_store):
+def test_a_store_that_cannot_take_atomically_refuses_and_keeps_the_token(taking_store):
+    """No atomic take means no consumption: the token is refused, not spent, and is
+    redeemable once the store can take it again."""
     taking_store.atomic = False
     nucleus._store_approval(ROOT, _Tok("t3"))
+    assert nucleus._consume_approval("t3", ROOT) is None
+    assert f"{nucleus._APPROVAL_TOKEN_PREFIX}t3" in taking_store.data
+    taking_store.atomic = True
     assert nucleus._consume_approval("t3", ROOT) is not None
     assert nucleus._consume_approval("t3", ROOT) is None
 
@@ -467,3 +475,52 @@ def test_issue_and_spend_through_the_real_config_store_on_sqlite(tmp_path, monke
         assert "token" not in refused.json()
     finally:
         action_dispatcher.unregister("nucleus-real-store")
+
+
+def test_a_database_outage_at_consumption_refuses_rather_than_spending_from_the_cache(tmp_path, monkeypatch):
+    """With the config database unreachable, `getdel` answers "no database", and the
+    old fallback read the token from the Redis cache with `get()` and deleted only the
+    cache copy (the database half of `delete()` failed). The row survived, so once the
+    database came back the same token authorised a second execution. A store that
+    cannot take atomically now refuses: the token is not spent, and stays valid for a
+    retry once the database answers."""
+    from sqlalchemy import create_engine
+    from sqlalchemy.orm import sessionmaker
+
+    from core.config_store import ConfigStore
+    from database.models import ConfigStore as Model
+
+    class FakeRedis:
+        def __init__(self):
+            self.data: dict = {}
+
+        def get(self, k):
+            return self.data.get(k)
+
+        def set(self, k, v):
+            self.data[k] = v
+
+        def delete(self, k):
+            self.data.pop(k, None)
+
+        def publish(self, *_a):
+            pass
+
+    engine = create_engine(f"sqlite:///{tmp_path / 'cfg.db'}", future=True)
+    Model.__table__.create(engine)
+    factory = sessionmaker(bind=engine, future=True)
+    redis = FakeRedis()
+    real = ConfigStore()
+    real._redis = lambda: redis
+    real._db_session = lambda: factory()
+    monkeypatch.setattr(nucleus, "_config_store", real)
+    monkeypatch.setattr(nucleus, "_DISTRIBUTED_STORE", True)
+
+    assert nucleus._store_approval(ROOT, _Tok("outage")) is True
+    real._db_session = lambda: None  # the config database becomes unreachable
+    during = nucleus._consume_approval("outage", ROOT)
+    real._db_session = lambda: factory()  # ...and comes back
+    after = nucleus._consume_approval("outage", ROOT)
+    spent = [r for r in (during, after) if r is not None]
+    assert len(spent) == 1, f"one approval authorised {len(spent)} executions across a database outage"
+    assert during is None, "a token must not be spent from the cache while the database cannot decide"
