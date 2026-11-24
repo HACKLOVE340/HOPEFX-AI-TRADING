@@ -138,15 +138,30 @@ def test_order_authorization_requires_token_and_decision(monkeypatch):
         decision_id = ""
 
     assert enf.enforce_order_authorization(_O()).allowed is False
+    # The token must be one sizing issued for this order (RISK-AUD-04).
+    from risk import approval_tokens
+
+    approval_tokens.issue("rat-1", "XAUUSD", "BUY", 1.0)
     ok = _O()
     ok.risk_approval_token = "rat-1"
     ok.decision_id = "dec-1"
+    ok.symbol, ok.side, ok.quantity = "XAUUSD", "BUY", 1.0
     assert enf.enforce_order_authorization(ok).allowed is True
 
 
 def test_order_authorization_reads_metadata_and_dict(monkeypatch):
     monkeypatch.setenv("HOPEFX_INVARIANT_MODE", "enforce")
-    as_dict = {"risk_approval_token": "rat-9", "decision_id": "dec-9"}
+    # The token must be one sizing issued for this order (RISK-AUD-04).
+    from risk import approval_tokens
+
+    approval_tokens.issue("rat-9", "XAUUSD", "SELL", 2.0)
+    as_dict = {
+        "risk_approval_token": "rat-9",
+        "decision_id": "dec-9",
+        "symbol": "XAUUSD",
+        "side": "SELL",
+        "quantity": 2.0,
+    }
     assert enf.enforce_order_authorization(as_dict).allowed is True
     assert enf.enforce_order_authorization({"risk_approval_token": "rat-9"}).allowed is False  # no decision
 

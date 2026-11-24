@@ -49,6 +49,10 @@ async def test_enforce_mode_blocks_order_without_token(monkeypatch):
 @pytest.mark.asyncio
 async def test_enforce_mode_allows_authorized_order(monkeypatch):
     monkeypatch.setenv("HOPEFX_INVARIANT_MODE", "enforce")
+    # The token must be one sizing issued for this order (RISK-AUD-04).
+    from risk import approval_tokens
+
+    approval_tokens.issue("rat-abc123", "XAUUSD", "BUY", 1.0)
     oms = _oms()
     o = _new_order(oms, risk_approval_token="rat-abc123", decision_id="dec-1")
     assert oms.submit_order(o.id) is True

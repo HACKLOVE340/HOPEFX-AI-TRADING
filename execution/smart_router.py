@@ -552,7 +552,8 @@ class SmartRouter:
         try:
             from invariants.enforcement import enforce_order_authorization
 
-            _auth = enforce_order_authorization(order_request)
+            # The broker send: the approval token is used up here (RISK-AUD-04).
+            _auth = enforce_order_authorization(order_request, consume=True)
             if not _auth.allowed:
                 logger.critical("Router BLOCKED order %s: %s", order_request.get("order_id"), _auth.reason)
                 return {"status": "rejected", "reason": f"unauthorized:{_auth.reason}", "broker": "none"}

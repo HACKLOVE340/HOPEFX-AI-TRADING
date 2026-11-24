@@ -1991,7 +1991,7 @@ class HopeFXEngine:
                 try:
                     from invariants import enforcement as _enforcement
 
-                    _auth = _enforcement.enforce_order_authorization(sr_request)
+                    _auth = _enforcement.enforce_order_authorization(sr_request, consume=True)
                 except Exception as _auth_exc:  # an unavailable control is not permission
                     logger.error(
                         "Direct order for %s refused: authorization check raised %s",

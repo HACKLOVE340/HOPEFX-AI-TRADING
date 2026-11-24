@@ -1264,6 +1264,18 @@ class RiskManager:
             risk_approval_token=f"rat-{lineage_id}",
         )
 
+        # Register what this token approves (RISK-AUD-04): symbol, side, quantity
+        # and issue time, checked by every enforce_order_authorization call.
+        from risk import approval_tokens
+
+        if not approval_tokens.issue(sized.risk_approval_token, symbol, direction, sized.quantity):
+            logger.error(
+                "size_order: could not bind approval token for %s %s qty=%s; the order will be refused in enforce mode",
+                direction,
+                symbol,
+                sized.quantity,
+            )
+
         self._sizing_history.append(
             {
                 "order_id": order_id,

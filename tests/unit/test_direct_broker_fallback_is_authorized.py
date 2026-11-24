@@ -82,7 +82,14 @@ NO_VENUE = {"status": "rejected", "reason": "no_brokers_available", "broker": "n
 
 @pytest.fixture
 def enforce(monkeypatch):
+    """Enforce mode, with the token sizing would have registered (RISK-AUD-04)."""
+    from risk import approval_tokens
+
     monkeypatch.setenv("HOPEFX_INVARIANT_MODE", "enforce")
+    approval_tokens.reset_for_testing()
+    approval_tokens.issue("rat-1", "XAUUSD", "long", 1.0)
+    yield
+    approval_tokens.reset_for_testing()
 
 
 def test_an_unauthorized_order_does_not_go_direct_in_enforce_mode(enforce):

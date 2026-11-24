@@ -46,6 +46,10 @@ async def test_oms_control_exception_preserves_created_order(monkeypatch, mode, 
 
     monkeypatch.setenv("HOPEFX_INVARIANT_MODE", mode)
     monkeypatch.setattr(kill_switch, "KillSwitch", lambda: Mock(is_active=lambda: False))
+    # The token must be one sizing issued for this order (RISK-AUD-04).
+    from risk import approval_tokens
+
+    approval_tokens.issue("rat-1", "XAUUSD", "BUY", 1.0)
     check = Mock(side_effect=error("injected control outage"))
     monkeypatch.setattr(enforcement, control, check)
     oms = OrderLifecycleManager()
