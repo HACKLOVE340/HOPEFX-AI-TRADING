@@ -85,6 +85,8 @@ import os as _os
 from typing import Any
 
 from ml.oos_skill import base_rate_baselines
+from math import isfinite as math_isfinite
+from collections.abc import Mapping
 
 # When HOPEFX_CI=1 (set by tests/conftest.py) use minimal model params so
 # every test that trains a model finishes well within the 20 s timeout.
@@ -145,7 +147,7 @@ def _assert_ohlc_integrity_for_training(df, source) -> None:
         ) from exc
 
 
-def _normalise_close_only_source(df, csv_path) -> tuple["pd.DataFrame", bool]:
+def _normalise_close_only_source(df, csv_path) -> tuple[pd.DataFrame, bool]:
     """Return ``(frame, close_only)`` with a usable OHLC shape.
 
     The LBMA gold PM fix is one official price per day: the published history
@@ -166,8 +168,7 @@ def _normalise_close_only_source(df, csv_path) -> tuple["pd.DataFrame", bool]:
                 break
     if "close" not in df.columns:
         raise ValueError(
-            f"{csv_path}: no close column (looked for close/gold_pm_usd/value/price); "
-            f"found {list(df.columns)}"
+            f"{csv_path}: no close column (looked for close/gold_pm_usd/value/price); found {list(df.columns)}"
         )
 
     close_only = not {"open", "high", "low"}.issubset(df.columns)
@@ -191,9 +192,7 @@ def _normalise_close_only_source(df, csv_path) -> tuple["pd.DataFrame", bool]:
     return df, close_only
 
 
-def _assert_price_history_is_plausible(
-    df, csv_path, *, close_only_source: bool = False
-) -> None:
+def _assert_price_history_is_plausible(df, csv_path, *, close_only_source: bool = False) -> None:
     """Refuse to train on a price series containing impossible moves or
     manufactured bars.
 
@@ -304,8 +303,7 @@ def _assert_price_history_is_plausible(
             # skip the refusal. The spike check above already tested the
             # close series for impossible moves.
             logger.info(
-                "Price history sanity: %s — close-only source, flat-bar gate "
-                "not applicable (%s)",
+                "Price history sanity: %s — close-only source, flat-bar gate not applicable (%s)",
                 csv_path,
                 detail,
             )
@@ -423,9 +421,7 @@ def fetch_gold_ohlcv(
                         df.index[0].date(),
                         df.index[-1].date(),
                     )
-                    _assert_price_history_is_plausible(
-                        df, csv_path, close_only_source=close_only_source
-                    )
+                    _assert_price_history_is_plausible(df, csv_path, close_only_source=close_only_source)
                     return df
                 logger.warning("Cached CSV empty after date filter — trying next source")
 
@@ -1732,6 +1728,74 @@ def split_oos_by_date(
     }
 
 
+def _git_commit() -> str:
+    """Best-effort current revision; a constant fallback never breaks a run."""
+    import subprocess
+
+    try:
+        return subprocess.run(  # nosec B603 B607 - fixed argv, no shell
+            ["git", "rev-parse", "HEAD"], cwd=ROOT, capture_output=True, text=True, check=True, timeout=10
+        ).stdout.strip()
+    except Exception:
+        return "0000000"
+
+
+def record_training_run(
+    *,
+    report: Mapping[str, Any],
+    X: pd.DataFrame,
+    y: pd.Series,
+    args: Any,
+    report_path: Path,
+    store: Any | None = None,
+    git_commit: str | None = None,
+) -> str | None:
+    """Append-only record of this retrain in ``ml.experiment_tracker``.
+
+    Never registers, promotes or activates anything, and never consults
+    ``promotion_eligible`` -- it only gives ``ml.validation.trials``'s
+    deflated Sharpe ratio an honest count of how many configurations were
+    actually searched. Failures here are logged and swallowed: a tracker
+    outage must never fail the training run it is reporting on.
+    """
+    try:
+        from ml.experiment_tracker import DatasetRef, ExperimentStore
+
+        tracker = store if store is not None else ExperimentStore()
+        dataset_digest = hashlib.sha256(
+            pd.util.hash_pandas_object(X, index=True).values.tobytes()
+            + pd.util.hash_pandas_object(pd.Series(y), index=True).values.tobytes()
+        ).hexdigest()
+        run_id = tracker.start_run(
+            author="train_advanced",
+            git_commit=git_commit or _git_commit(),
+            entrypoint="ml.train_advanced:main",
+            datasets=[DatasetRef(f"{getattr(args, 'symbol', 'unknown')}_advanced_training", dataset_digest)],
+            feature_set_id=str(getattr(X, "attrs", {}).get("feature_set_version") or "advanced_features:v1"),
+            hyperparameters={
+                "years": getattr(args, "years", None),
+                "oos_years": getattr(args, "oos_years", None),
+                "horizon": getattr(args, "horizon", None),
+                "stacking": bool(getattr(args, "stacking", False)),
+                "symbol": getattr(args, "symbol", None),
+            },
+            seed=0,
+        )
+        metrics: dict[str, float] = {}
+        final_acc = report.get("final", {}).get("accuracy")
+        if isinstance(final_acc, (int, float)) and math_isfinite(final_acc):
+            metrics["final_accuracy"] = float(final_acc)
+        oos_acc = report.get("oos", {}).get("accuracy")
+        if isinstance(oos_acc, (int, float)) and math_isfinite(oos_acc):
+            metrics["oos_accuracy"] = float(oos_acc)
+        artifacts = [report_path] if Path(report_path).is_file() else []
+        tracker.finish_run(run_id, metrics=metrics, artifact_paths=artifacts)
+        return run_id
+    except Exception as exc:  # recording must never break a training run
+        logger.warning("experiment-tracker recording skipped: %s", exc)
+        return None
+
+
 def main(argv: list[str] | None = None):
     parser = argparse.ArgumentParser(
         description="Train advanced XAUUSD stacking ensemble",
@@ -2028,6 +2092,7 @@ def main(argv: list[str] | None = None):
     with Path(report_path).open("w", encoding="utf-8") as f:
         json.dump(report, f, indent=2)
     logger.info("Report saved → %s", report_path)
+    record_training_run(report=report, X=X, y=y, args=args, report_path=report_path)
 
     # ── Summary ───────────────────────────────────────────────────────────────
     logger.info("\n" + "=" * 65)
@@ -2131,9 +2196,7 @@ def main(argv: list[str] | None = None):
             )
             oos_metrics["degenerate"] = True
             oos_metrics["promotion_eligible"] = False
-            oos_metrics["promotion_blockers"] = [
-                f"degenerate prediction distribution: {_health.summary()}"
-            ]
+            oos_metrics["promotion_blockers"] = [f"degenerate prediction distribution: {_health.summary()}"]
             # Deliberately NOT raising and NOT returning early: this block lives in
             # `main()`, so a bare `return` would abort the rest of the CLI run —
             # including the summaries and the exit status — over one bad
