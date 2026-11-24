@@ -44,7 +44,7 @@ from ai.learning.outcomes import (
     resolve_all,
 )
 from ml.experiment_tracker import DEFAULT_STORE_PATH, ExperimentStore
-from ml.loop.datasets import DatasetError, build_direction_dataset
+from ml.loop.datasets import DatasetError, build_direction_dataset, build_rl_dataset
 from ml.loop.interfaces import discover_trainers
 from ml.loop.promotion import PromotionDesk, evaluate_challenger
 
@@ -129,12 +129,24 @@ def run_cycle(args: argparse.Namespace) -> dict:
     workdir = Path(args.workdir)
     workdir.mkdir(parents=True, exist_ok=True)
     desk = PromotionDesk(tracker=ExperimentStore(args.tracker), decision_log=Path(args.decision_log))
+    # Per-consumer dataset builders this cycle knows how to schedule. Each one
+    # still only PROPOSES through PromotionDesk.propose below; it never
+    # approves or promotes.
+    dataset_builders = {
+        "ml_direction": lambda: build_direction_dataset(
+            ledger.labelled(args.tenant), tenant_id=args.tenant, component=args.component
+        ),
+        "rl_policy": lambda: build_rl_dataset(
+            ledger.labelled(args.tenant), tenant_id=args.tenant, component=args.component
+        ),
+    }
     for trainer in trainers:
-        if trainer.consumer != "ml_direction":
+        build_dataset = dataset_builders.get(trainer.consumer)
+        if build_dataset is None:
             summary["notes"].append(f"{trainer.name}: consumer {trainer.consumer} not scheduled by this cycle yet")
             continue
         try:
-            ds = build_direction_dataset(ledger.labelled(args.tenant), tenant_id=args.tenant, component=args.component)
+            ds = build_dataset()
         except DatasetError as exc:
             summary["notes"].append(f"{trainer.name}: dataset refused: {exc}")
             continue
