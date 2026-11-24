@@ -56,6 +56,8 @@ __all__ = [
     "broker_label",
     "is_simulated_broker",
     "plan",
+    "plan_simulated_seed_reversals",
+    "reverse_simulated_seeds",
     "readiness",
 ]
 
@@ -405,3 +407,88 @@ def readiness(wallet_manager: Any, user_ids: Sequence[str]) -> dict[str, Any]:
         "ready": not unmatured,
         "unmatured_users": unmatured,
     }
+
+
+# ── Reversing opening balances that were seeded from simulated money ──────────
+#
+# Before 2a3c8cdf4 a balance READ seeded the wallet from whichever broker
+# answered, a paper broker included, so dev stacks hold `opening_balance` rows of
+# simulated money (reference `reconciliation:broker:PaperTradingBroker`). Rows are
+# never deleted: each one is answered by a REVERSAL debit that cites it
+# (`reference = "reversal:<transaction_id>"`), so the history keeps both the
+# mistake and its correction. `scripts/reverse_simulated_wallet_seeds.py` runs
+# this; it is dry-run by default.
+
+REVERSAL_TYPE = "reversal"
+
+
+def _reversal_reference(transaction_id: str) -> str:
+    return f"reversal:{transaction_id}"
+
+
+def plan_simulated_seed_reversals(session_factory: Any) -> list[dict[str, Any]]:
+    """Every opening-balance row seeded from a simulated broker, and whether it is already reversed.
+
+    Read-only. A row qualifies when its type is `opening_balance` and its reference
+    names a simulated broker class (`reconciliation:broker:<Class>`).
+    """
+    from database.models import WalletTransaction
+
+    with session_factory() as session:
+        rows = (
+            session.query(WalletTransaction)
+            .filter(WalletTransaction.transaction_type == OPENING_BALANCE_TYPE)
+            .order_by(WalletTransaction.id)
+            .all()
+        )
+        candidates = []
+        for row in rows:
+            reference = row.reference or ""
+            attribution = reference.split(":", 2)[2] if reference.startswith("reconciliation:broker:") else ""
+            if not attribution or not _names_a_simulated_broker(attribution):
+                continue
+            reversed_already = (
+                session.query(WalletTransaction.id)
+                .filter(
+                    WalletTransaction.user_id == row.user_id,
+                    WalletTransaction.reference == _reversal_reference(row.transaction_id),
+                )
+                .first()
+                is not None
+            )
+            candidates.append(
+                {
+                    "transaction_id": row.transaction_id,
+                    "user_id": row.user_id,
+                    "amount": str(Decimal(str(row.amount)).quantize(Decimal("0.01"))),
+                    "wallet_type": row.notes,
+                    "reference": reference,
+                    "already_reversed": reversed_already,
+                }
+            )
+        return candidates
+
+
+def reverse_simulated_seeds(wallet_manager: Any, candidates: Sequence[dict[str, Any]]) -> dict[str, Any]:
+    """Write one reversal debit per unreversed candidate. Never deletes a row.
+
+    A reversal the wallet refuses (most often: part of the simulated money has
+    already been spent or withdrawn, so the balance is below the seed) is reported
+    for a human, never forced through or partially applied.
+    """
+    reversed_rows: list[dict[str, Any]] = []
+    refused: list[dict[str, Any]] = []
+    skipped: list[dict[str, Any]] = []
+    for row in candidates:
+        if row.get("already_reversed"):
+            skipped.append({**row, "reason": "already reversed"})
+            continue
+        ok, message, _txn = wallet_manager.debit_wallet(
+            row["user_id"],
+            Decimal(row["amount"]),
+            wallet_type=row.get("wallet_type") or "subscription",
+            transaction_type=REVERSAL_TYPE,
+            reference=_reversal_reference(row["transaction_id"]),
+        )
+        (reversed_rows if ok else refused).append({**row, "message": message})
+    return {"reversed": reversed_rows, "refused": refused, "skipped": skipped}

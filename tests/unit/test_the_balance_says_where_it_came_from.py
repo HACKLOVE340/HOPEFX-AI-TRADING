@@ -194,15 +194,15 @@ def test_a_mature_ledger_is_the_balance_and_the_only_source_consulted(sync_db_en
     assert result.get("needs_reconciliation") is False
 
 
-def test_an_immature_ledger_adopts_the_broker_figure_on_the_first_read(monkeypatch):
+def test_an_immature_ledger_shows_the_broker_figure_and_writes_nothing(monkeypatch):
     """A ledger with no rows cannot speak for an account, and 0.00 would misinform.
 
-    It used to fall back to the broker figure and label the account
-    `needs_reconciliation`, leaving an operator to seed it later. Owner decision
-    2026-11-04 removed that queue: the read seeds the ledger from the figure the
-    broker just gave, attributed to the broker's class, and the number shown is
-    then the ledger's — the same one a withdrawal is refused against. The
-    figure itself is unchanged; only where it is stored and who vouches for it.
+    Owner decision 2026-11-04 had the read seed the ledger from the broker. Owner
+    decision 2026-11-24 REPLACES it: a GET only reads (the page-audit crawler saw
+    this read write opening_balance rows). The broker figure is shown, labelled
+    `needs_reconciliation` / `wallet_status`, and seeding is the explicit, audited
+    admin action `POST /api/billing/wallet/seed`
+    (test_a_balance_read_never_writes_the_ledger.py).
     """
     from core.app_state import app_state
     from payments.wallet import WalletManager
@@ -220,15 +220,16 @@ def test_an_immature_ledger_adopts_the_broker_figure_on_the_first_read(monkeypat
         billing, "_get_subscription_manager", lambda: (_ for _ in ()).throw(RuntimeError("x")), raising=False
     )
 
+    manager = app_state.wallet_manager
     result = _balance()
 
     assert result["balance"] == 500.0, "an unseeded ledger overrode the only figure there is"
-    assert result["source"] == "wallet_ledger", "the read seeds the ledger and then reads it"
-    assert result["ledger_authoritative"] is True
-    assert result["needs_reconciliation"] is False
-    assert result["reconciled_now"] is not None
-    assert result["reconciled_now"]["written"] == 1
-    assert result["reconciled_now"]["would_write"][0]["reference"].startswith("reconciliation:broker")
+    assert result["source"] == "broker", "a read shows the broker figure; it does not seed the ledger"
+    assert result["ledger_authoritative"] is False
+    assert result["needs_reconciliation"] is True
+    assert result["wallet_status"] == "not_created"
+    assert result["reconciled_now"] is None
+    assert not manager.has_ledger_history("user-123") and not manager.has_ledger_history(_user().sub)
 
 
 # ── money rounding ───────────────────────────────────────────────────────────
