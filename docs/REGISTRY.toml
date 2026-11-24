@@ -6534,3 +6534,10 @@ tier = "T2"
 subject = "tooling-agent-sdk-readme"
 owner = "hacklove340"
 state = "draft"
+
+[[document]]
+path = "docs/audit/evidence/data-depth-2026-11-24.md"
+tier = "T4"
+owner = "hacklove340"
+state = "draft"
+note = "Per-symbol history depth for the 15 allowed symbols; seven symbols UNMEASURED because egress to the approved sources was blocked."
