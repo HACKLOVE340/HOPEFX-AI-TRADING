@@ -31,6 +31,7 @@ from __future__ import annotations
 import logging
 import inspect
 import threading
+import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
@@ -355,6 +356,7 @@ class ToolBus:
         # handler so a sink outage cannot become an unaudited action.
         success_reasons = ("permission_granted", "approval_consumed") if approval_consumed else ("permission_granted",)
         self._record(tool, operator, True, success_reasons)
+        span_start_ns = time.time_ns()
         try:
             if registered.wants_operator:
                 value = registered.handler(**context, operator=operator)
@@ -365,8 +367,25 @@ class ToolBus:
             # Without a terminal outcome the trail reads as if the action ran.
             # The exception is re-raised unchanged to the caller.
             self._record_handler_failure(tool, operator, exc)
+            self._emit_execute_tool_span(tool, success=False, start_ns=span_start_ns)
             raise
+        self._emit_execute_tool_span(tool, success=True, start_ns=span_start_ns)
         return ToolResult(tool=tool, allowed=True, value=value, reason_codes=("permission_granted",))
+
+    def _emit_execute_tool_span(self, tool: str, *, success: bool, start_ns: int) -> None:
+        """Best-effort `execute_tool` GenAI-semconv-shaped span (observability
+        only; see `ai.gateway.genai_semconv`). Purely additive: it never
+        changes what is allowed, refused, or recorded in the existing
+        permission/approval/handler-failure audit trail above, and a failure
+        here must never fail the tool call it is observing.
+        """
+        try:
+            from ai.gateway.genai_semconv import emit_tool_execution_span
+
+            duration_ms = max(time.time_ns() - start_ns, 0) / 1_000_000
+            emit_tool_execution_span(tool=tool, success=success, duration_ms=duration_ms)
+        except Exception:
+            logger.debug("ai.tools: execute_tool span emission failed for %s", tool, exc_info=True)
 
     def _record(self, tool: str, operator: str, allowed: bool, reason_codes: tuple[str, ...]) -> None:
         """Every invocation is recorded, refusals included.

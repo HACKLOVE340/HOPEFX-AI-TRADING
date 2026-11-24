@@ -205,6 +205,7 @@ def run_loop(
     budget = budget or LoopBudget()
     permitted = permitted_actions(department)
     run = LoopRun(department=department, goal=goal)
+    _span_start_monotonic = time.monotonic()
     if agent_id is not None:
         from ai.agent.registry import AgentRegistryError, get_agent_registry
 
@@ -363,7 +364,33 @@ def run_loop(
 
     _remember(run)
     _journal(run, operator=operator, budget=budget)
+    _emit_invoke_agent_span(run, agent_id=agent_id, start_monotonic=_span_start_monotonic)
     return run
+
+
+def _emit_invoke_agent_span(run: LoopRun, *, agent_id: str | None, start_monotonic: float) -> None:
+    """Best-effort `invoke_agent` GenAI-semconv-shaped span (observability
+    only; see `ai.gateway.genai_semconv`). Purely additive: it must never
+    fail or slow the run it is observing, and records only identifying
+    metadata -- never the goal, a tool argument or an observation.
+
+    Duration is measured with `time.monotonic()`, matching every other
+    duration in this module (the deadline, `remaining_seconds`), rather than
+    the wall clock `genai_semconv` itself uses for the span's start/end
+    timestamps -- those two clocks are independent on purpose.
+    """
+    try:
+        from ai.gateway.genai_semconv import emit_agent_invocation_span
+
+        duration_ms = max(time.monotonic() - start_monotonic, 0.0) * 1_000
+        emit_agent_invocation_span(
+            agent_id=agent_id or run.department,
+            department=run.department,
+            success=run.completed,
+            duration_ms=duration_ms,
+        )
+    except Exception:
+        logger.debug("ai.agent: invoke_agent span emission failed for %s", run.department, exc_info=True)
 
 
 def _journal(run: LoopRun, *, operator: str, budget: LoopBudget) -> None:
@@ -418,7 +445,7 @@ def _journal(run: LoopRun, *, operator: str, budget: LoopBudget) -> None:
         )
         task.operator = operator
         get_journal().append(task)
-    except Exception as exc:  # noqa: BLE001 - never fail the run for its record
+    except Exception as exc:
         logger.error("governed-task journal write failed for %s: %s", run.department, exc)
 
 

@@ -119,4 +119,80 @@ def emit_call_span(record: Mapping[str, Any]) -> dict[str, Any] | None:
         return None
 
 
-__all__ = ["CLIENT_KIND", "PROVIDER_NAMES", "attributes_for_call", "emit_call_span", "set_tracer_for_testing"]
+def emit_agent_invocation_span(
+    *, agent_id: str, department: str, success: bool, duration_ms: float
+) -> dict[str, Any] | None:
+    """Emit one best-effort span for an `ai.agent.loop.run_loop` run.
+
+    Named and shaped after the GenAI semantic convention's `invoke_agent`
+    operation (same reference as the module docstring) -- this is a span
+    following that naming shape, not a claim of formal conformance with the
+    convention.
+
+    Only identifying metadata is recorded: agent id, department, duration and
+    success/failure. Never the goal, a tool argument, an observation or any
+    other call content (product decision R-64). Never raises: no tracer, no
+    opentelemetry package, or a failing exporter must never fail the agent run
+    this is observing.
+    """
+    try:
+        tracer = _tracer()
+        if tracer is None:
+            return None
+        end = time.time_ns()
+        start = end - int(max(float(duration_ms), 0.0) * 1_000_000)
+        attrs: dict[str, Any] = {
+            "gen_ai.operation.name": "invoke_agent",
+            "hopefx.agent.id": str(agent_id),
+            "hopefx.agent.department": str(department),
+            "hopefx.agent.success": bool(success),
+        }
+        span = tracer.start_span(f"invoke_agent {agent_id}", kind=CLIENT_KIND, start_time=start, attributes=attrs)
+        span.end(end_time=end)
+        return attrs
+    except Exception:
+        logger.debug("ai.agent: GenAI invoke_agent span emission failed", exc_info=True)
+        return None
+
+
+def emit_tool_execution_span(*, tool: str, success: bool, duration_ms: float) -> dict[str, Any] | None:
+    """Emit one best-effort span for a `ai.tools.bus.ToolBus.invoke` dispatch.
+
+    Named and shaped after the GenAI semantic convention's `execute_tool`
+    operation (same reference as the module docstring); naming shape only, not
+    a claim of formal conformance.
+
+    Only the tool name, duration and success/failure are recorded -- never a
+    tool argument or its result (product decision R-64). This is purely
+    additive observability: it runs alongside, and never in place of, the
+    existing permission/approval audit trail (`ToolBus._record*`), and a
+    failure here must never fail the tool call it is observing.
+    """
+    try:
+        tracer = _tracer()
+        if tracer is None:
+            return None
+        end = time.time_ns()
+        start = end - int(max(float(duration_ms), 0.0) * 1_000_000)
+        attrs: dict[str, Any] = {
+            "gen_ai.operation.name": "execute_tool",
+            "gen_ai.tool.name": str(tool),
+            "hopefx.tool.success": bool(success),
+        }
+        span = tracer.start_span(f"execute_tool {tool}", kind=CLIENT_KIND, start_time=start, attributes=attrs)
+        span.end(end_time=end)
+        return attrs
+    except Exception:
+        logger.debug("ai.tools: GenAI execute_tool span emission failed", exc_info=True)
+        return None
+
+
+__all__ = [
+    "CLIENT_KIND",
+    "PROVIDER_NAMES",
+    "attributes_for_call",
+    "emit_agent_invocation_span",
+    "emit_call_span",
+    "emit_tool_execution_span",
+    "set_tracer_for_testing",
+]
