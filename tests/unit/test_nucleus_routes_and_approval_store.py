@@ -1,0 +1,303 @@
+"""`api/nucleus.py`: every route is superadmin-only, scoped to the caller, and validates
+its body; the approval store reports a write it could not make and retires a token so it
+authorises one execution, for the operator it was issued to.
+"""
+
+from __future__ import annotations
+
+import pytest
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
+
+from api import nucleus
+from api.auth import TokenPayload
+
+
+@pytest.fixture
+def client():
+    app = FastAPI()
+    app.include_router(nucleus.router)
+    app.dependency_overrides[nucleus._superadmin] = lambda: TokenPayload(sub="root", role="superadmin")
+    return TestClient(app)
+
+
+def _p(path: str) -> str:
+    prefix = nucleus.router.prefix or ""
+    return f"{prefix}{path}"
+
+
+def test_the_routes_refuse_an_anonymous_caller():
+    app = FastAPI()
+    app.include_router(nucleus.router)
+    r = TestClient(app).get(_p("/classify"), params={"request": "hello"})
+    assert r.status_code in (401, 403)
+
+
+def test_classify_and_agents_answer_for_a_request(client):
+    r = client.get(_p("/classify"), params={"request": "what is the gold price"})
+    assert r.status_code == 200
+    assert r.json()["complexity"] in ("simple", "complex", "deep")
+    r = client.get(_p("/agents"), params={"request": "analyse risk and execution"})
+    assert r.status_code == 200
+    assert r.json()["count"] == len(r.json()["agents"])
+
+
+@pytest.mark.parametrize(
+    ("path", "body"),
+    [
+        ("/plan", {}),
+        ("/execute", {}),
+        ("/workspace/deposit", {"agent_id": "a"}),
+        ("/authority/approval", {}),
+        ("/instances/spawn", {}),
+        ("/instances/scale-down", {}),
+        ("/orchestration/pipeline", {}),
+    ],
+)
+def test_a_missing_required_field_is_a_400(client, path, body):
+    assert client.post(_p(path), json=body).status_code == 400
+
+
+def test_plan_returns_a_plan_without_executing(client):
+    r = client.post(_p("/plan"), json={"request": "summarise the day"})
+    assert r.status_code == 200
+    assert isinstance(r.json(), dict)
+
+
+def test_workspace_deposit_is_bound_to_the_caller_and_scoped_in_stats(client):
+    r = client.post(
+        _p("/workspace/deposit"),
+        json={"agent_id": "a1", "task_id": "t1", "finding": "gold up", "operator_id": "mallory", "division": "res"},
+    )
+    assert r.status_code == 200
+    # `WorkspaceEntry.to_dict()` carries provenance under "evidence"; the operator is
+    # the token's subject there, never the body's "mallory".
+    assert r.json()["evidence"]["operator_id"] == "root", "operator comes from the token, never the body"
+    stats = client.get(_p("/workspace/stats")).json()
+    assert stats["operator_id"] == "root"
+    assert stats["total_entries"] >= 1
+    listed = client.get(_p("/workspace"), params={"task_id": "t1"}).json()
+    assert listed["count"] >= 1
+
+
+def test_verifying_an_unknown_entry_is_a_404(client):
+    assert client.post(_p("/workspace/verify/no-such-entry"), json={}).status_code == 404
+
+
+def test_verification_runs_the_evidence_verifier_over_the_callers_entries(client):
+    """`GET /verification` answered 500 on every call: it called `EvidenceVerifier.verify`,
+    a method that class has never had (it has `verify_all`)."""
+    client.post(
+        _p("/workspace/deposit"),
+        json={"agent_id": "a1", "task_id": "tv", "finding": "gold up on the session", "division": "res"},
+    )
+    r = client.get(_p("/verification"), params={"task_id": "tv"})
+    assert r.status_code == 200, r.text
+    body = r.json()
+    assert body["total_checked"] >= 1
+    assert body["overall_status"] in ("passed", "warning", "unresolved", "failed")
+
+
+def _deposit(client, finding: str, confidence: float, task_id: str) -> str:
+    r = client.post(
+        _p("/workspace/deposit"),
+        json={"agent_id": "a1", "task_id": task_id, "finding": finding, "confidence": confidence},
+    )
+    assert r.status_code == 200, r.text
+    return r.json()["entry_id"]
+
+
+def test_marking_an_entry_verified_runs_the_verifier_and_can_succeed(client):
+    """`POST /workspace/verify/{id}` with an existing entry answered 500: it called
+    `EvidenceVerifier.check_entry`, which does not exist (the method is `verify_entry`).
+    Only the 404 path ever ran, so no entry could be marked verified at all."""
+    entry_id = _deposit(
+        client,
+        "Gold rose 1.2% to 2400 per data/cache/xauusd.csv, confirmed by two sources over the session",
+        0.6,
+        "tm1",
+    )
+    r = client.post(_p(f"/workspace/verify/{entry_id}"), json={})
+    assert r.status_code == 200, r.text
+    assert r.json() == {"entry_id": entry_id, "verified": True, "checker_status": "warning"}
+
+
+def test_an_entry_the_verifier_cannot_resolve_is_refused_not_marked(client):
+    """No independent reviewer is configured, so a bare claim is UNRESOLVED and must be
+    refused with the verifier's reasons, never marked verified."""
+    entry_id = _deposit(client, "gold up", 0.5, "tm2")
+    r = client.post(_p(f"/workspace/verify/{entry_id}"), json={})
+    assert r.status_code == 422, r.text
+    assert "unresolved" in r.json()["detail"]
+    assert "independent reviewer" in r.json()["detail"]
+    listed = client.get(_p("/workspace"), params={"task_id": "tm2"}).json()
+    assert all(not e["verified"] for e in listed["entries"])
+
+
+def test_unmarking_skips_the_verifier(client):
+    entry_id = _deposit(client, "gold up", 0.5, "tm3")
+    r = client.post(_p(f"/workspace/verify/{entry_id}"), json={"verified": False})
+    assert r.status_code == 200, r.text
+    assert r.json()["checker_status"] == "skipped"
+
+
+def test_authority_ladder_answers(client):
+    ladder = client.get(_p("/authority")).json()
+    assert ladder["operator_id"] == "root"
+    assert ladder["require_2fa"] is True
+
+
+def test_an_unknown_authority_level_is_refused(client):
+    r = client.post(_p("/authority/approval"), json={"action": "x", "level": "godmode"})
+    assert r.status_code == 400
+
+
+def test_instances_lifecycle_and_limits(client):
+    assert client.post(_p("/instances/spawn"), json={"role_id": "r", "count": 51}).status_code == 400
+    one = client.post(_p("/instances/spawn"), json={"role_id": "r"})
+    assert one.status_code == 200
+    many = client.post(_p("/instances/spawn"), json={"role_id": "r", "count": 2})
+    assert many.status_code == 200 and many.json()["count"] == 2
+    assert client.get(_p("/instances")).status_code == 200
+    assert client.post(_p("/instances/nope/start")).status_code == 404
+    assert client.post(_p("/instances/nope/complete"), json={}).status_code == 404
+    down = client.post(_p("/instances/scale-down"), json={"role_id": "r"})
+    assert down.status_code == 200
+
+
+def test_orchestration_pipeline_and_history(client):
+    r = client.post(_p("/orchestration/pipeline"), json={"task_id": "t9", "division": "res"})
+    assert r.status_code == 200
+    assert r.json()["stage_count"] == len(r.json()["events"])
+    assert client.get(_p("/orchestration"), params={"task_id": "t9"}).status_code == 200
+    assert client.get(_p("/orchestration/stats")).status_code == 200
+
+
+class FakeStore:
+    """A ConfigStore stand-in. `set` answers False the way `ConfigStore.set` does when
+    the database write fails (it does not raise)."""
+
+    def __init__(self, set_ok=True):
+        self.data: dict = {}
+        self.set_ok = set_ok
+
+    def get(self, key, default=None):
+        value = self.data.get(key, default)
+        return list(value) if isinstance(value, list) else value
+
+    def set(self, key, value):
+        if not self.set_ok:
+            return False
+        self.data[key] = list(value) if isinstance(value, list) else value
+        return True
+
+    def delete(self, key):
+        self.data.pop(key, None)
+        return True
+
+
+@pytest.fixture
+def store(monkeypatch):
+    fake = FakeStore()
+    monkeypatch.setattr(nucleus, "_config_store", fake)
+    monkeypatch.setattr(nucleus, "_DISTRIBUTED_STORE", True)
+    return fake
+
+
+# ── /authority/execute: the boundary that spends a token ─────────────────────
+
+
+@pytest.fixture
+def client_2fa():
+    app = FastAPI()
+    app.include_router(nucleus.router)
+    app.dependency_overrides[nucleus._superadmin] = lambda: TokenPayload(
+        sub="root", role="superadmin", two_factor_verified=True
+    )
+    return TestClient(app)
+
+
+def _issue(store, token: str, *, action="rebalance", level="execute_approved", expires_in=300.0, op="root"):
+    import time
+
+    now = time.time()
+    store.data[f"{nucleus._APPROVAL_TOKEN_PREFIX}{token}"] = {
+        "action": action,
+        "granted_level": level,
+        "operator_id": op,
+        "created_at": now,
+        "expires_at": now + expires_in,
+    }
+    store.data[nucleus._APPROVAL_STORE_INDEX_KEY] = [*store.data.get(nucleus._APPROVAL_STORE_INDEX_KEY, []), token]
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        {"approval_token": "t"},
+        {"action": "rebalance"},
+        {"action": "rebalance", "approval_token": "t", "level": "godmode"},
+    ],
+)
+def test_execute_refuses_a_malformed_request(client, store, body):
+    assert client.post(_p("/authority/execute"), json=body).status_code == 400
+
+
+def test_execute_refuses_an_unknown_token(client, store):
+    r = client.post(_p("/authority/execute"), json={"action": "rebalance", "approval_token": "nope"})
+    assert r.status_code == 403
+
+
+@pytest.mark.parametrize(
+    ("issued", "fragment"),
+    [
+        ({"action": "other"}, "action mismatch"),
+        ({"level": "restricted"}, "level mismatch"),
+        ({"expires_in": -1.0}, "expired"),
+    ],
+)
+def test_execute_refuses_a_token_that_does_not_match_and_spends_it(client, store, issued, fragment):
+    _issue(store, "tk", **issued)
+    body = {"action": "rebalance", "approval_token": "tk", "level": "execute_approved"}
+    r = client.post(_p("/authority/execute"), json=body)
+    assert r.status_code == 403
+    assert fragment in r.json()["detail"]
+    # Single use: a refused presentation still retired the token.
+    assert client.post(_p("/authority/execute"), json=body).status_code == 403
+    assert f"{nucleus._APPROVAL_TOKEN_PREFIX}tk" not in store.data
+
+
+def test_execute_without_2fa_is_refused_by_the_gate(client, store):
+    _issue(store, "tk2")
+    r = client.post(_p("/authority/execute"), json={"action": "rebalance", "approval_token": "tk2"})
+    assert r.status_code == 403
+
+
+def test_execute_with_no_registered_handler_is_refused_not_reported_done(client_2fa, store):
+    _issue(store, "tk3", action="nucleus-test-unregistered")
+    r = client_2fa.post(_p("/authority/execute"), json={"action": "nucleus-test-unregistered", "approval_token": "tk3"})
+    assert r.status_code == 500
+    assert "No handler registered" in r.json()["detail"]
+
+
+def test_execute_dispatches_through_the_registered_handler_once(client_2fa, store):
+    from api.action_dispatcher import action_dispatcher
+
+    calls: list[dict] = []
+
+    def handler(args, *, operator_id, context):
+        calls.append({"args": args, "operator_id": operator_id})
+        return {"ok": True}
+
+    action_dispatcher.register("nucleus-test-action", handler)
+    try:
+        _issue(store, "tk4", action="nucleus-test-action")
+        body = {"action": "nucleus-test-action", "approval_token": "tk4", "action_args": {"n": 1}}
+        r = client_2fa.post(_p("/authority/execute"), json=body)
+        assert r.status_code == 200, r.text
+        assert r.json()["dispatched"] is True
+        assert len(calls) == 1
+        assert client_2fa.post(_p("/authority/execute"), json=body).status_code == 403, "a token is single-use"
+        assert len(calls) == 1
+    finally:
+        action_dispatcher.unregister("nucleus-test-action")

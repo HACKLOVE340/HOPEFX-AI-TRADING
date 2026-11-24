@@ -18,6 +18,7 @@ endpoints require the appropriate authority level.
 
 from __future__ import annotations
 
+import contextlib
 import logging
 from typing import Any
 
@@ -26,7 +27,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from ai.authority.ladder import AuthorityGate, AuthorityLevel, ApprovalToken, issue_approval
 from ai.instances.scaler import InstanceScaler
 from ai.nucleus.planner import CentralNucleus, classify_complexity, select_agents
-from ai.orchestration.dispatcher import EventDispatcher, EventType
+from ai.orchestration.dispatcher import EventDispatcher
 from ai.verification.checker import VerificationChecker
 from ai.verification.evidence import EvidenceVerifier
 from ai.workspace.store import WorkspaceStore
@@ -51,6 +52,7 @@ _verifier = EvidenceVerifier(workspace=_workspace)
 # that cannot be started until approval is verified.
 try:
     from ai.agent.registry import get_agent_registry
+
     _scaler = InstanceScaler(registry=get_agent_registry())
 except Exception:
     _scaler = InstanceScaler()
@@ -64,14 +66,15 @@ _nucleus = CentralNucleus(workspace=_workspace)
 # nucleus instances.
 try:
     from ai.orchestration.handlers import register_pipeline_handlers
+
     register_pipeline_handlers(
         _dispatcher,
         workspace=_workspace,
         verifier=_verifier,
         nucleus=_nucleus,
     )
-except Exception:
-    pass
+except Exception as _exc:
+    logger.warning("nucleus: orchestration pipeline handlers not registered: %s", _exc)
 
 # Durable approval token store: persisted to the ConfigStore (Redis
 # primary, DB fallback) so tokens survive application restarts and are
@@ -89,7 +92,7 @@ import tempfile as _tempfile
 import threading as _threading
 
 _APPROVAL_STORE_LOCK_KEY = "nucleus:approval_store:lock"
-_APPROVAL_TOKEN_PREFIX = "nucleus:approval:token:"
+_APPROVAL_TOKEN_PREFIX = "nucleus:approval:token:"  # noqa: S105 — a key prefix, not a secret
 _APPROVAL_STORE_INDEX_KEY = "nucleus:approval_store:index"
 _APPROVAL_STORE_MAX = 100
 
@@ -123,14 +126,16 @@ def _load_approval_store() -> dict[str, dict]:
                     if record_raw is not None:
                         store[token_str] = record_raw
                 return store
-        except Exception:
-            pass
+        except Exception as exc:
+            logger.warning("approval store: distributed read failed, using the file store: %s", exc)
     # Fallback: JSON file (single-process)
     try:
-        with open(_os.path.join(
-            _os.path.dirname(_os.path.dirname(_os.path.abspath(__file__))),
-            ".approval_store.json",
-        ), 'r') as f:
+        with open(
+            _os.path.join(
+                _os.path.dirname(_os.path.dirname(_os.path.abspath(__file__))),
+                ".approval_store.json",
+            )
+        ) as f:
             return _json.load(f)
     except (FileNotFoundError, _json.JSONDecodeError):
         return {}
@@ -149,7 +154,7 @@ def _save_approval_store(store: dict[str, dict]) -> None:
         try:
             # Acquire distributed lock for store-wide operations
             lock_acquired = False
-            if hasattr(_config_store, 'acquire_lock'):
+            if hasattr(_config_store, "acquire_lock"):
                 lock_acquired = _config_store.acquire_lock(_APPROVAL_STORE_LOCK_KEY, ttl=30)
             try:
                 token_ids = list(store.keys())
@@ -159,26 +164,27 @@ def _save_approval_store(store: dict[str, dict]) -> None:
                 # Write the index
                 _config_store.set(_APPROVAL_STORE_INDEX_KEY, token_ids)
             finally:
-                if lock_acquired and hasattr(_config_store, 'release_lock'):
+                if lock_acquired and hasattr(_config_store, "release_lock"):
                     _config_store.release_lock(_APPROVAL_STORE_LOCK_KEY)
             return
-        except Exception:
-            pass
+        except Exception as exc:
+            logger.warning("approval store: distributed write failed, using the file store: %s", exc)
     # Fallback: JSON file with atomic rename
     dir_name = _os.path.dirname(_os.path.abspath(__file__))
-    fd, tmp_path = _tempfile.mkstemp(dir=dir_name, suffix='.tmp')
+    fd, tmp_path = _tempfile.mkstemp(dir=dir_name, suffix=".tmp")
     try:
-        with _os.fdopen(fd, 'w') as f:
+        with _os.fdopen(fd, "w") as f:
             _json.dump(store, f)
-        _os.replace(tmp_path, _os.path.join(
-            _os.path.dirname(_os.path.dirname(_os.path.abspath(__file__))),
-            ".approval_store.json",
-        ))
+        _os.replace(
+            tmp_path,
+            _os.path.join(
+                _os.path.dirname(_os.path.dirname(_os.path.abspath(__file__))),
+                ".approval_store.json",
+            ),
+        )
     except Exception:
-        try:
+        with contextlib.suppress(OSError):
             _os.unlink(tmp_path)
-        except OSError:
-            pass
         raise
 
 
@@ -222,7 +228,7 @@ def _consume_approval(token_str: str, user: TokenPayload) -> dict | None:
             record = _config_store.get(key, default=None)
             if record is not None:
                 # Atomically delete the token key
-                if hasattr(_config_store, 'delete'):
+                if hasattr(_config_store, "delete"):
                     _config_store.delete(key)
                 # Remove from index
                 index_raw = _config_store.get(_APPROVAL_STORE_INDEX_KEY, default=[])
@@ -234,9 +240,9 @@ def _consume_approval(token_str: str, user: TokenPayload) -> dict | None:
             if record.get("operator_id") != user.sub:
                 return None
             return record
-        except Exception:
+        except Exception as exc:
             # Fall through to file-based path on ConfigStore error
-            pass
+            logger.warning("approval store: distributed consume failed, using the file store: %s", exc)
 
     # ── Fallback: JSON file with local lock ──────────────────────────────
     with _approval_store_lock:
@@ -250,6 +256,7 @@ def _consume_approval(token_str: str, user: TokenPayload) -> dict | None:
         if record.get("operator_id") != user.sub:
             return None
         return record
+
 
 # Authority gate: per-request context, never process-wide.
 # The superadmin's operator_id is bound at request time, not from
@@ -453,10 +460,15 @@ async def workspace_mark_verified(
 ) -> dict[str, Any]:
     """Mark a workspace entry as independently verified.
 
-    Requires the independent VerificationChecker to have passed the
-    entry. An entry cannot be marked verified unless the checker
-    returned PASSED or WARNING for it. This prevents an API caller
-    from marking an entry verified without the checker's review.
+    Requires the EvidenceVerifier (the heuristic VerificationChecker plus
+    source resolution, calculation checks and default-required independent
+    review) to have passed the entry. An entry cannot be marked verified
+    unless the verifier's final status is PASSED or WARNING. This prevents
+    an API caller from marking an entry verified without that review.
+
+    Until 2026-11-24 this called ``_verifier.check_entry``, a method
+    ``EvidenceVerifier`` does not have, so every request for an existing
+    entry answered 500 and no entry could ever be marked verified.
     """
     verified = bool(body.get("verified", True))
     entries = _workspace.read(operator_id=user.sub, limit=200)
@@ -466,17 +478,24 @@ async def workspace_mark_verified(
 
     if verified:
         # Run the checker on this entry before marking verified
-        result = _verifier.check_entry(entry)
-        if result.status.value not in ("passed", "warning"):
+        result = _verifier.verify_entry(entry)
+        if result.final_status.value not in ("passed", "warning"):
             raise HTTPException(
                 status_code=422,
-                detail=f"Cannot mark verified: checker returned {result.status.value}. Issues: {', '.join(result.issues)}",
+                detail=(
+                    f"Cannot mark verified: checker returned {result.final_status.value}. "
+                    f"Issues: {', '.join(result.final_issues)}"
+                ),
             )
 
     success = _workspace.mark_verified(entry_id, verified)
     if not success:
         raise HTTPException(status_code=404, detail="Entry not found")
-    return {"entry_id": entry_id, "verified": verified, "checker_status": result.status.value if verified else "skipped"}
+    return {
+        "entry_id": entry_id,
+        "verified": verified,
+        "checker_status": result.final_status.value if verified else "skipped",
+    }
 
 
 # ── Verification ─────────────────────────────────────────────────────────────
@@ -488,10 +507,13 @@ async def verification_check(
     user: TokenPayload = Depends(_superadmin),
 ) -> dict[str, Any]:
     """Run a verification pass over workspace entries for the
-    authenticated operator's workspace."""
+    authenticated operator's workspace.
+
+    ``EvidenceVerifier.verify_all`` returns the report as a dict. This used to call
+    ``_verifier.verify``, which does not exist, so the route answered 500 every time.
+    """
     entries = _workspace.read(task_id=task_id, operator_id=user.sub, limit=100)
-    record = _verifier.verify(entries=entries)
-    return record.to_dict()
+    return _verifier.verify_all(entries=entries)
 
 
 # ── Authority Ladder ─────────────────────────────────────────────────────────
@@ -530,7 +552,7 @@ async def authority_issue_approval(
     try:
         level_enum = AuthorityLevel(level)
     except ValueError:
-        raise HTTPException(status_code=400, detail=f"Unknown level: {level}")
+        raise HTTPException(status_code=400, detail=f"Unknown level: {level}") from None
     # operator_id is ALWAYS the authenticated user
     token = issue_approval(action, level_enum, user.sub)
     # Store in the durable store so the token survives across requests
@@ -716,7 +738,7 @@ async def authority_execute(
     try:
         level_enum = AuthorityLevel(level)
     except ValueError:
-        raise HTTPException(status_code=400, detail=f"Unknown level: {level}")
+        raise HTTPException(status_code=400, detail=f"Unknown level: {level}") from None
 
     # Atomically consume the token from the durable store
     record = _consume_approval(approval_token, user)
@@ -729,20 +751,17 @@ async def authority_execute(
     # Validate the consumed token record
     if record.get("action") != action:
         raise HTTPException(
-            status_code=403,
-            detail=f"Token action mismatch: token is for '{record.get('action')}', not '{action}'"
+            status_code=403, detail=f"Token action mismatch: token is for '{record.get('action')}', not '{action}'"
         )
     if record.get("granted_level") != str(level_enum):
         raise HTTPException(
             status_code=403,
-            detail=f"Token level mismatch: token grants '{record.get('granted_level')}', not '{level_enum}'"
+            detail=f"Token level mismatch: token grants '{record.get('granted_level')}', not '{level_enum}'",
         )
     import time as _time
+
     if _time.time() > record.get("expires_at", 0):
-        raise HTTPException(
-            status_code=403,
-            detail="Approval token has expired"
-        )
+        raise HTTPException(status_code=403, detail="Approval token has expired")
 
     # Enforce through the AuthorityGate (rebuilt from the record)
     gate = _get_authority_gate(user)
@@ -765,7 +784,7 @@ async def authority_execute(
             _2fa_verified=_2fa_verified,
         )
     except Exception as exc:
-        raise HTTPException(status_code=403, detail=str(exc))
+        raise HTTPException(status_code=403, detail=str(exc)) from exc
 
     # ── Actually dispatch the action through the registered handler ──────
     # Authorization without dispatch is not execution. The action must
@@ -782,7 +801,7 @@ async def authority_execute(
             correlation_id=approval_token,
         )
     except ActionDispatchError as exc:
-        raise HTTPException(status_code=500, detail=str(exc))
+        raise HTTPException(status_code=500, detail=str(exc)) from exc
 
     return {
         "action": action,
@@ -793,8 +812,5 @@ async def authority_execute(
         "dispatch_id": dispatch_result["dispatch_id"],
         "dispatch_status": dispatch_result["status"],
         "result": dispatch_result["result"],
-        "message": (
-            f"Action '{action}' authorized and dispatched at {level_enum} "
-            f"level for operator {user.sub}"
-        ),
+        "message": (f"Action '{action}' authorized and dispatched at {level_enum} level for operator {user.sub}"),
     }
