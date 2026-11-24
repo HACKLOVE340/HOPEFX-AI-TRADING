@@ -1,12 +1,12 @@
 {
   "tool": "audit-2026-10/write_route_reachability.py",
-  "frontend_files_scanned": 750,
-  "write_routes_total": 562,
+  "frontend_files_scanned": 782,
+  "write_routes_total": 563,
   "called_from_the_frontend": 377,
   "mentioned_but_never_called": 13,
   "headless_by_rule": 4,
-  "unreferenced_anywhere": 168,
-  "no_call_site": 181,
+  "unreferenced_anywhere": 169,
+  "no_call_site": 182,
   "denominator": "write routes of the assembled app (POST/PUT/PATCH/DELETE, deduplicated by method+path). 'called' means the path appears in front-end source with a call token (`.post(`/`.put(`/`.patch(`/`.delete(`/`fetch(`/`method: 'POST'`) that is still open at the path, or a `method: 'POST'` token within 300 characters; 'mentioned' means the path appears only as text (a comment or doc string), which is not evidence that a screen reaches it; 'headless_by_rule' means the route matched the named HEADLESS_BY_RULE list and is listed with its reason; the remainder is 'unreferenced_anywhere'. A call site is *not* proof the screen renders or the operator can use it \u2014 it is proof something in the front end calls it.",
   "called": [
     {
@@ -36,19 +36,19 @@
     {
       "method": "DELETE",
       "path": "/api/v1/auth/sessions",
-      "handler": "auth/router.py:1122",
+      "handler": "auth/router.py:1142",
       "call_site": "frontend/src/pages/settings/DangerSection.tsx:191"
     },
     {
       "method": "DELETE",
       "path": "/api/v1/auth/sessions/{session_id}",
-      "handler": "auth/router.py:1084",
+      "handler": "auth/router.py:1104",
       "call_site": "frontend/src/pages/settings/SecuritySection.tsx:97"
     },
     {
       "method": "DELETE",
       "path": "/api/v1/billing/payment-methods/{payment_method_id}",
-      "handler": "api/billing.py:1529",
+      "handler": "api/billing.py:1610",
       "call_site": "frontend/src/hooks/useApi.ts:1817"
     },
     {
@@ -66,13 +66,13 @@
     {
       "method": "DELETE",
       "path": "/api/v1/chat/rooms/{room_id}/messages/{msg_id}",
-      "handler": "api/community_chat.py:366",
+      "handler": "api/community_chat.py:447",
       "call_site": "frontend/src/hooks/useApi.ts:1877"
     },
     {
       "method": "DELETE",
       "path": "/api/v1/chat/rooms/{room_id}/messages/{msg_id}/reactions/{emoji}",
-      "handler": "api/community_chat.py:419",
+      "handler": "api/community_chat.py:503",
       "call_site": "frontend/src/hooks/useApi.ts:1881"
     },
     {
@@ -228,19 +228,19 @@
     {
       "method": "DELETE",
       "path": "/api/v1/trading/orders/{order_id}",
-      "handler": "api/trading.py:3375",
+      "handler": "api/trading.py:4307",
       "call_site": "frontend/src/pages/Orders.tsx:104"
     },
     {
       "method": "DELETE",
       "path": "/api/v1/trading/positions",
-      "handler": "api/trading.py:2897",
+      "handler": "api/trading.py:3602",
       "call_site": "frontend/src/hooks/useApi.ts:527"
     },
     {
       "method": "DELETE",
       "path": "/api/v1/trading/positions/{position_id}",
-      "handler": "api/trading.py:2783",
+      "handler": "api/trading.py:3414",
       "call_site": "frontend/src/features/chart-bot/services/chart-api.ts:422"
     },
     {
@@ -336,7 +336,7 @@
     {
       "method": "PATCH",
       "path": "/api/v1/superadmin/engine/config",
-      "handler": "api/superadmin/platform.py:785",
+      "handler": "api/superadmin/platform.py:802",
       "call_site": "frontend/src/hooks/useApi.ts:1024"
     },
     {
@@ -432,13 +432,13 @@
     {
       "method": "PATCH",
       "path": "/api/v1/trading/orders/{order_id}",
-      "handler": "api/trading.py:3448",
+      "handler": "api/trading.py:4380",
       "call_site": "frontend/src/pages/Orders.tsx:104"
     },
     {
       "method": "PATCH",
       "path": "/api/v1/trading/positions/{position_id}",
-      "handler": "api/trading.py:3056",
+      "handler": "api/trading.py:3890",
       "call_site": "frontend/src/features/chart-bot/services/chart-api.ts:422"
     },
     {
@@ -516,13 +516,13 @@
     {
       "method": "POST",
       "path": "/api/v1/admin/jobs/runs/{run_id}/cancel",
-      "handler": "api/admin_jobs.py:403",
+      "handler": "api/admin_jobs.py:706",
       "call_site": "frontend/src/hooks/useApi.ts:2339"
     },
     {
       "method": "POST",
       "path": "/api/v1/admin/jobs/{job_id}/start",
-      "handler": "api/admin_jobs.py:356",
+      "handler": "api/admin_jobs.py:626",
       "call_site": "frontend/src/hooks/useApi.ts:2337"
     },
     {
@@ -553,7 +553,7 @@
       "method": "POST",
       "path": "/api/v1/admin/settings/system",
       "handler": "api/admin.py:1875",
-      "call_site": "frontend/src/pages/AdminPanel.tsx:175"
+      "call_site": "frontend/src/pages/AdminPanel.tsx:179"
     },
     {
       "method": "POST",
@@ -666,7 +666,7 @@
     {
       "method": "POST",
       "path": "/api/v1/auth/activate-free-tier",
-      "handler": "auth/router.py:1374",
+      "handler": "auth/router.py:1394",
       "call_site": "frontend/src/hooks/useApi.ts:487"
     },
     {
@@ -678,37 +678,37 @@
     {
       "method": "POST",
       "path": "/api/v1/auth/forgot-password",
-      "handler": "auth/router.py:1129",
+      "handler": "auth/router.py:1149",
       "call_site": "frontend/src/hooks/useApi.ts:490"
     },
     {
       "method": "POST",
       "path": "/api/v1/auth/login",
-      "handler": "auth/router.py:746",
+      "handler": "auth/router.py:766",
       "call_site": "frontend/src/hooks/useApi.ts:448"
     },
     {
       "method": "POST",
       "path": "/api/v1/auth/logout",
-      "handler": "auth/router.py:997",
+      "handler": "auth/router.py:1017",
       "call_site": "frontend/src/hooks/useApi.ts:463"
     },
     {
       "method": "POST",
       "path": "/api/v1/auth/refresh",
-      "handler": "auth/router.py:879",
+      "handler": "auth/router.py:899",
       "call_site": "frontend/src/hooks/useApi.ts:245"
     },
     {
       "method": "POST",
       "path": "/api/v1/auth/register",
-      "handler": "auth/router.py:624",
+      "handler": "auth/router.py:644",
       "call_site": "frontend/src/hooks/useApi.ts:483"
     },
     {
       "method": "POST",
       "path": "/api/v1/auth/reset-password",
-      "handler": "auth/router.py:1163",
+      "handler": "auth/router.py:1183",
       "call_site": "frontend/src/hooks/useApi.ts:493"
     },
     {
@@ -738,37 +738,37 @@
     {
       "method": "POST",
       "path": "/api/v1/billing/crypto/order",
-      "handler": "api/billing.py:2101",
+      "handler": "api/billing.py:2182",
       "call_site": "frontend/src/hooks/useApi.ts:2191"
     },
     {
       "method": "POST",
       "path": "/api/v1/billing/crypto/order/{order_id}/cancel",
-      "handler": "api/billing.py:2262",
+      "handler": "api/billing.py:2343",
       "call_site": "frontend/src/hooks/useApi.ts:2193"
     },
     {
       "method": "POST",
       "path": "/api/v1/billing/elite/custom-dev/request",
-      "handler": "api/billing.py:1879",
+      "handler": "api/billing.py:1960",
       "call_site": "frontend/src/hooks/useApi.ts:1603"
     },
     {
       "method": "POST",
       "path": "/api/v1/billing/elite/support/ticket",
-      "handler": "api/billing.py:1726",
+      "handler": "api/billing.py:1807",
       "call_site": "frontend/src/hooks/useApi.ts:1595"
     },
     {
       "method": "POST",
       "path": "/api/v1/billing/payment-methods",
-      "handler": "api/billing.py:1501",
+      "handler": "api/billing.py:1582",
       "call_site": "frontend/src/hooks/useApi.ts:1815"
     },
     {
       "method": "POST",
       "path": "/api/v1/billing/payment-methods/{payment_method_id}/default",
-      "handler": "api/billing.py:2009",
+      "handler": "api/billing.py:2090",
       "call_site": "frontend/src/hooks/useApi.ts:1819"
     },
     {
@@ -780,19 +780,19 @@
     {
       "method": "POST",
       "path": "/api/v1/billing/subscription/cancel",
-      "handler": "api/billing.py:1956",
+      "handler": "api/billing.py:2037",
       "call_site": "frontend/src/hooks/useApi.ts:1810"
     },
     {
       "method": "POST",
       "path": "/api/v1/billing/subscription/change",
-      "handler": "api/billing.py:1984",
+      "handler": "api/billing.py:2065",
       "call_site": "frontend/src/hooks/useApi.ts:1812"
     },
     {
       "method": "POST",
       "path": "/api/v1/billing/subscription/resume",
-      "handler": "api/billing.py:1970",
+      "handler": "api/billing.py:2051",
       "call_site": "frontend/src/hooks/useApi.ts:1811"
     },
     {
@@ -864,7 +864,7 @@
     {
       "method": "POST",
       "path": "/api/v1/chat/dm/{target_user_id}",
-      "handler": "api/community_chat.py:456",
+      "handler": "api/community_chat.py:543",
       "call_site": "frontend/src/hooks/useApi.ts:1886"
     },
     {
@@ -882,25 +882,25 @@
     {
       "method": "POST",
       "path": "/api/v1/chat/rooms",
-      "handler": "api/community_chat.py:301",
+      "handler": "api/community_chat.py:385",
       "call_site": "frontend/src/hooks/useApi.ts:1871"
     },
     {
       "method": "POST",
       "path": "/api/v1/chat/rooms/{room_id}/messages",
-      "handler": "api/community_chat.py:328",
+      "handler": "api/community_chat.py:413",
       "call_site": "frontend/src/hooks/useApi.ts:1875"
     },
     {
       "method": "POST",
       "path": "/api/v1/chat/rooms/{room_id}/messages/{msg_id}/reactions",
-      "handler": "api/community_chat.py:400",
+      "handler": "api/community_chat.py:482",
       "call_site": "frontend/src/hooks/useApi.ts:1879"
     },
     {
       "method": "POST",
       "path": "/api/v1/chat/rooms/{room_id}/read",
-      "handler": "api/community_chat.py:436",
+      "handler": "api/community_chat.py:522",
       "call_site": "frontend/src/hooks/useApi.ts:1882"
     },
     {
@@ -1182,61 +1182,61 @@
     {
       "method": "POST",
       "path": "/api/v1/nucleus/authority/approval",
-      "handler": "api/nucleus.py:515",
+      "handler": "api/nucleus.py:628",
       "call_site": "frontend/src/hooks/useApi.ts:2926"
     },
     {
       "method": "POST",
       "path": "/api/v1/nucleus/execute",
-      "handler": "api/nucleus.py:343",
+      "handler": "api/nucleus.py:441",
       "call_site": "frontend/src/hooks/useApi.ts:2906"
     },
     {
       "method": "POST",
       "path": "/api/v1/nucleus/instances/scale-down",
-      "handler": "api/nucleus.py:619",
+      "handler": "api/nucleus.py:741",
       "call_site": "frontend/src/hooks/useApi.ts:2938"
     },
     {
       "method": "POST",
       "path": "/api/v1/nucleus/instances/spawn",
-      "handler": "api/nucleus.py:564",
+      "handler": "api/nucleus.py:686",
       "call_site": "frontend/src/hooks/useApi.ts:2932"
     },
     {
       "method": "POST",
       "path": "/api/v1/nucleus/instances/{instance_id}/complete",
-      "handler": "api/nucleus.py:604",
+      "handler": "api/nucleus.py:726",
       "call_site": "frontend/src/hooks/useApi.ts:2936"
     },
     {
       "method": "POST",
       "path": "/api/v1/nucleus/instances/{instance_id}/start",
-      "handler": "api/nucleus.py:592",
+      "handler": "api/nucleus.py:714",
       "call_site": "frontend/src/hooks/useApi.ts:2934"
     },
     {
       "method": "POST",
       "path": "/api/v1/nucleus/orchestration/pipeline",
-      "handler": "api/nucleus.py:651",
+      "handler": "api/nucleus.py:773",
       "call_site": "frontend/src/hooks/useApi.ts:2944"
     },
     {
       "method": "POST",
       "path": "/api/v1/nucleus/plan",
-      "handler": "api/nucleus.py:330",
+      "handler": "api/nucleus.py:428",
       "call_site": "frontend/src/hooks/useApi.ts:2904"
     },
     {
       "method": "POST",
       "path": "/api/v1/nucleus/workspace/deposit",
-      "handler": "api/nucleus.py:421",
+      "handler": "api/nucleus.py:519",
       "call_site": "frontend/src/hooks/useApi.ts:2914"
     },
     {
       "method": "POST",
       "path": "/api/v1/nucleus/workspace/verify/{entry_id}",
-      "handler": "api/nucleus.py:448",
+      "handler": "api/nucleus.py:546",
       "call_site": "frontend/src/hooks/useApi.ts:2916"
     },
     {
@@ -1260,13 +1260,13 @@
     {
       "method": "POST",
       "path": "/api/v1/payments/deposit",
-      "handler": "api/payments.py:671",
+      "handler": "api/payments.py:687",
       "call_site": "frontend/src/hooks/useApi.ts:1820"
     },
     {
       "method": "POST",
       "path": "/api/v1/payments/withdraw",
-      "handler": "api/payments.py:987",
+      "handler": "api/payments.py:1035",
       "call_site": "frontend/src/hooks/useApi.ts:1821"
     },
     {
@@ -1555,7 +1555,7 @@
       "method": "POST",
       "path": "/api/v1/security/lockdown/clear",
       "handler": "api/security_dashboard.py:346",
-      "call_site": "frontend/src/pages/SecurityDashboard.tsx:102"
+      "call_site": "frontend/src/pages/SecurityDashboard.tsx:104"
     },
     {
       "method": "POST",
@@ -1734,19 +1734,19 @@
     {
       "method": "POST",
       "path": "/api/v1/superadmin/engine/kill-switch",
-      "handler": "api/superadmin/platform.py:801",
+      "handler": "api/superadmin/platform.py:818",
       "call_site": "frontend/src/hooks/useApi.ts:559"
     },
     {
       "method": "POST",
       "path": "/api/v1/superadmin/engine/pause",
-      "handler": "api/superadmin/platform.py:896",
+      "handler": "api/superadmin/platform.py:924",
       "call_site": "frontend/src/hooks/useApi.ts:557"
     },
     {
       "method": "POST",
       "path": "/api/v1/superadmin/engine/resume",
-      "handler": "api/superadmin/platform.py:912",
+      "handler": "api/superadmin/platform.py:940",
       "call_site": "frontend/src/hooks/useApi.ts:558"
     },
     {
@@ -1812,7 +1812,7 @@
     {
       "method": "POST",
       "path": "/api/v1/superadmin/ml/deploy",
-      "handler": "api/superadmin/ml_ai.py:444",
+      "handler": "api/superadmin/ml_ai.py:542",
       "call_site": "frontend/src/hooks/useApi.ts:1015"
     },
     {
@@ -1824,43 +1824,43 @@
     {
       "method": "POST",
       "path": "/api/v1/superadmin/ml/rl/control",
-      "handler": "api/superadmin/ml_ai.py:573",
+      "handler": "api/superadmin/ml_ai.py:671",
       "call_site": "frontend/src/hooks/useApi.ts:1019"
     },
     {
       "method": "POST",
       "path": "/api/v1/superadmin/ml/rollback/{model_name}",
-      "handler": "api/superadmin/ml_ai.py:494",
+      "handler": "api/superadmin/ml_ai.py:592",
       "call_site": "frontend/src/hooks/useApi.ts:1016"
     },
     {
       "method": "POST",
       "path": "/api/v1/superadmin/nuclear/halt",
-      "handler": "api/superadmin/nuclear_controls.py:192",
+      "handler": "api/superadmin/nuclear_controls.py:221",
       "call_site": "frontend/src/hooks/useApi.ts:1152"
     },
     {
       "method": "POST",
       "path": "/api/v1/superadmin/nuclear/hedge/activate",
-      "handler": "api/superadmin/nuclear_controls.py:379",
+      "handler": "api/superadmin/nuclear_controls.py:462",
       "call_site": "frontend/src/hooks/useApi.ts:1154"
     },
     {
       "method": "POST",
       "path": "/api/v1/superadmin/nuclear/hedge/deactivate",
-      "handler": "api/superadmin/nuclear_controls.py:413",
+      "handler": "api/superadmin/nuclear_controls.py:555",
       "call_site": "frontend/src/hooks/useApi.ts:1155"
     },
     {
       "method": "POST",
       "path": "/api/v1/superadmin/nuclear/resume",
-      "handler": "api/superadmin/nuclear_controls.py:302",
+      "handler": "api/superadmin/nuclear_controls.py:331",
       "call_site": "frontend/src/hooks/useApi.ts:1153"
     },
     {
       "method": "POST",
       "path": "/api/v1/superadmin/nuclear/risk-override",
-      "handler": "api/superadmin/nuclear_controls.py:439",
+      "handler": "api/superadmin/nuclear_controls.py:624",
       "call_site": "frontend/src/hooks/useApi.ts:1156"
     },
     {
@@ -1878,7 +1878,7 @@
     {
       "method": "POST",
       "path": "/api/v1/superadmin/platform/test-smtp",
-      "handler": "api/superadmin/platform.py:947",
+      "handler": "api/superadmin/platform.py:975",
       "call_site": "frontend/src/hooks/useApi.ts:1005"
     },
     {
@@ -2010,7 +2010,7 @@
     {
       "method": "POST",
       "path": "/api/v1/superadmin/trading/interventions/{intervention_id}/execute",
-      "handler": "api/superadmin/trading_interventions.py:459",
+      "handler": "api/superadmin/trading_interventions.py:536",
       "call_site": "frontend/src/pages/StepUpAuthorization.tsx:527"
     },
     {
@@ -2136,43 +2136,43 @@
     {
       "method": "POST",
       "path": "/api/v1/trading/ai-analysis",
-      "handler": "api/trading.py:5684",
+      "handler": "api/trading.py:6664",
       "call_site": "frontend/src/features/chart-bot/services/chart-api.ts:379"
     },
     {
       "method": "POST",
       "path": "/api/v1/trading/emergency-stop",
-      "handler": "api/trading.py:4902",
+      "handler": "api/trading.py:5882",
       "call_site": "frontend/src/hooks/useApi.ts:539"
     },
     {
       "method": "POST",
       "path": "/api/v1/trading/orders",
-      "handler": "api/trading.py:1975",
+      "handler": "api/trading.py:2219",
       "call_site": "frontend/src/features/chart-bot/services/chart-api.ts:407"
     },
     {
       "method": "POST",
       "path": "/api/v1/trading/paper/start",
-      "handler": "api/trading.py:4850",
+      "handler": "api/trading.py:5830",
       "call_site": "frontend/src/hooks/useApi.ts:564"
     },
     {
       "method": "POST",
       "path": "/api/v1/trading/paper/stop",
-      "handler": "api/trading.py:4880",
+      "handler": "api/trading.py:5860",
       "call_site": "frontend/src/hooks/useApi.ts:565"
     },
     {
       "method": "POST",
       "path": "/api/v1/trading/position-size",
-      "handler": "api/trading.py:5366",
+      "handler": "api/trading.py:6346",
       "call_site": "frontend/src/hooks/useApi.ts:1471"
     },
     {
       "method": "POST",
       "path": "/api/v1/trading/positions/{position_id}/partial-close",
-      "handler": "api/trading.py:3128",
+      "handler": "api/trading.py:3962",
       "call_site": "frontend/src/hooks/useApi.ts:524"
     },
     {
@@ -2262,7 +2262,7 @@
     {
       "method": "PUT",
       "path": "/api/v1/superadmin/platform/config/full",
-      "handler": "api/superadmin/platform.py:927",
+      "handler": "api/superadmin/platform.py:955",
       "call_site": "frontend/src/hooks/useApi.ts:1003"
     },
     {
@@ -2294,7 +2294,7 @@
     {
       "method": "POST",
       "path": "/api/v1/auth/resend-verification",
-      "handler": "auth/router.py:708",
+      "handler": "auth/router.py:728",
       "mention": "frontend/src/hooks/useApi.ts:156"
     },
     {
@@ -2336,19 +2336,19 @@
     {
       "method": "POST",
       "path": "/api/v1/superadmin/trading/interventions",
-      "handler": "api/superadmin/trading_interventions.py:319",
+      "handler": "api/superadmin/trading_interventions.py:396",
       "mention": "frontend/src/pages/StepUpAuthorization.tsx:399"
     },
     {
       "method": "POST",
       "path": "/api/v1/trading/order",
-      "handler": "api/trading.py:1975",
+      "handler": "api/trading.py:2219",
       "mention": "frontend/src/test/security_fixes_api_contract.test.ts:8"
     },
     {
       "method": "POST",
       "path": "/api/v1/web-vitals/report",
-      "handler": "api/web_vitals.py:118",
+      "handler": "api/web_vitals.py:114",
       "mention": "frontend/src/hub/useWebVitals.ts:13"
     }
   ],
@@ -2363,7 +2363,7 @@
     {
       "method": "POST",
       "path": "/api/v1/auth/logout-all",
-      "handler": "auth/router.py:1024",
+      "handler": "auth/router.py:1044",
       "mention": null,
       "rule": "credential entry point \u2014 called by the client's auth layer, not a screen action"
     },
@@ -2476,7 +2476,7 @@
     {
       "method": "DELETE",
       "path": "/api/v1/trading/strategies/{strategy_id}",
-      "handler": "api/trading.py:5336",
+      "handler": "api/trading.py:6316",
       "mention": null
     },
     {
@@ -2542,19 +2542,19 @@
     {
       "method": "POST",
       "path": "/api/v1/admin/feature-flags/{flag_name}/disable",
-      "handler": "api/platform.py:624",
+      "handler": "api/platform.py:652",
       "mention": null
     },
     {
       "method": "POST",
       "path": "/api/v1/admin/feature-flags/{flag_name}/enable",
-      "handler": "api/platform.py:610",
+      "handler": "api/platform.py:638",
       "mention": null
     },
     {
       "method": "POST",
       "path": "/api/v1/admin/feature-flags/{flag_name}/override",
-      "handler": "api/platform.py:643",
+      "handler": "api/platform.py:671",
       "mention": null
     },
     {
@@ -2584,7 +2584,7 @@
     {
       "method": "POST",
       "path": "/api/v1/admin/users/{user_id}/impersonate",
-      "handler": "api/platform.py:475",
+      "handler": "api/platform.py:503",
       "mention": null
     },
     {
@@ -2614,19 +2614,19 @@
     {
       "method": "POST",
       "path": "/api/v1/auth/2fa/confirm",
-      "handler": "auth/router.py:1203",
+      "handler": "auth/router.py:1223",
       "mention": null
     },
     {
       "method": "POST",
       "path": "/api/v1/auth/2fa/disable",
-      "handler": "auth/router.py:1215",
+      "handler": "auth/router.py:1235",
       "mention": null
     },
     {
       "method": "POST",
       "path": "/api/v1/auth/2fa/setup",
-      "handler": "auth/router.py:1190",
+      "handler": "auth/router.py:1210",
       "mention": null
     },
     {
@@ -2669,6 +2669,12 @@
       "method": "POST",
       "path": "/api/v1/billing/stripe/payment-intent",
       "handler": "api/billing.py:546",
+      "mention": null
+    },
+    {
+      "method": "POST",
+      "path": "/api/v1/billing/wallet/seed",
+      "handler": "api/billing.py:1189",
       "mention": null
     },
     {
@@ -3028,7 +3034,7 @@
     {
       "method": "POST",
       "path": "/api/v1/nucleus/authority/execute",
-      "handler": "api/nucleus.py:685",
+      "handler": "api/nucleus.py:807",
       "mention": null
     },
     {
@@ -3052,7 +3058,7 @@
     {
       "method": "POST",
       "path": "/api/v1/payments/webhook",
-      "handler": "api/payments.py:498",
+      "handler": "api/payments.py:496",
       "mention": null
     },
     {
@@ -3190,7 +3196,7 @@
     {
       "method": "POST",
       "path": "/api/v1/status/paper-trading/gate/fill",
-      "handler": "api/status.py:930",
+      "handler": "api/status.py:986",
       "mention": null
     },
     {
@@ -3310,7 +3316,7 @@
     {
       "method": "POST",
       "path": "/api/v1/superadmin/trading/interventions/{intervention_id}/approve",
-      "handler": "api/superadmin/trading_interventions.py:376",
+      "handler": "api/superadmin/trading_interventions.py:453",
       "mention": null
     },
     {
@@ -3340,25 +3346,25 @@
     {
       "method": "POST",
       "path": "/api/v1/trading/positions/{position_id}/hedge",
-      "handler": "api/trading.py:3194",
+      "handler": "api/trading.py:4094",
       "mention": null
     },
     {
       "method": "POST",
       "path": "/api/v1/trading/strategies",
-      "handler": "api/trading.py:5298",
+      "handler": "api/trading.py:6278",
       "mention": null
     },
     {
       "method": "POST",
       "path": "/api/v1/trading/strategies/{strategy_id}/start",
-      "handler": "api/trading.py:5344",
+      "handler": "api/trading.py:6324",
       "mention": null
     },
     {
       "method": "POST",
       "path": "/api/v1/trading/strategies/{strategy_id}/stop",
-      "handler": "api/trading.py:5352",
+      "handler": "api/trading.py:6332",
       "mention": null
     },
     {
@@ -3370,7 +3376,7 @@
     {
       "method": "POST",
       "path": "/api/v1/web-vitals/report-batch",
-      "handler": "api/web_vitals.py:153",
+      "handler": "api/web_vitals.py:152",
       "mention": null
     },
     {
