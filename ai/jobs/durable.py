@@ -33,7 +33,10 @@ Model
 * Every transition and attempt is appended to ``task_history``.
 
 Storage is stdlib ``sqlite3`` in a file the caller chooses — no ORM table and so
-no Alembic migration. It is not wired into trading, admin jobs or the API.
+no Alembic migration. It is not wired into trading. `api/admin_jobs.py` uses the
+STORE (not the runner) as a durable record of admin job runs: an interrupted
+run there is marked failed and never resumed, so the runner's resume path is
+deliberately not used for it.
 """
 
 from __future__ import annotations
@@ -43,7 +46,7 @@ import sqlite3
 import threading
 import time
 import uuid
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import Any, Final
@@ -220,6 +223,22 @@ class DurableTaskStore:
         if row is None:
             raise KeyError(task_id)
         return dict(row)
+
+    def tasks_in_states(self, states: Iterable[str]) -> list[dict[str, Any]]:
+        """Read-only: every task currently in one of *states*, oldest first."""
+        wanted = tuple(states)
+        unknown = [s for s in wanted if s not in STATES]
+        if unknown:
+            raise TaskRefused(f"unknown state(s) {unknown!r}")
+        if not wanted:
+            return []
+        marks = ",".join("?" for _ in wanted)
+        with self._conn() as c:
+            rows = c.execute(
+                f"SELECT * FROM durable_tasks WHERE state IN ({marks}) ORDER BY created_at, task_id",  # nosec B608 - placeholders only
+                wanted,
+            ).fetchall()
+        return [dict(r) for r in rows]
 
     def transition(self, task_id: str, new: str, *, reason: str = "", step: str = "") -> None:
         if new not in STATES:

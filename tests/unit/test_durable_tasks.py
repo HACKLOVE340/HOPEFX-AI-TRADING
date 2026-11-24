@@ -175,3 +175,16 @@ def test_dependency_order_and_cycle_refused(tmp_path):
     assert order == ["a", "b", "c"]
     with pytest.raises(TaskRefused):
         r.submit(TaskSpec("x", [StepSpec("p", lambda x: 1, ("q",)), StepSpec("q", lambda x: 1, ("p",))], "ops"))
+
+
+def test_tasks_in_states_lists_only_the_requested_states(tmp_path):
+    store = _store(tmp_path)
+    store.create_task("a", TaskSpec("ja", [], "ops"))
+    store.create_task("b", TaskSpec("jb", [], "ops"))
+    store.transition("b", "running")
+    store.transition("b", FAILED, reason="x")
+    assert [t["task_id"] for t in store.tasks_in_states(("pending",))] == ["a"]
+    assert [t["task_id"] for t in store.tasks_in_states((FAILED, "pending"))] == ["a", "b"]
+    assert store.tasks_in_states(()) == []
+    with pytest.raises(TaskRefused):
+        store.tasks_in_states(("bogus",))

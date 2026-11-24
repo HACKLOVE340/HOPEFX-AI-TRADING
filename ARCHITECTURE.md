@@ -72,7 +72,8 @@ inference-speed or live-venue certification. See the 2026-10-06 audit evidence.
 `ai/jobs/durable.py` adds resumable multi-step tasks (SQLite checkpoints, per-step
 idempotency keys, retry classification, budget escalation) beside the runner, and
 `ai/skills_learning/` turns verified experience into approval-gated candidate skills.
-Neither has a production caller.
+Neither the durable runner nor `ai/skills_learning/` has a production caller;
+`api/admin_jobs.py` uses the durable STORE alone as its run record.
 
 ## Key Entry Points
 
@@ -120,7 +121,7 @@ Neither has a production caller.
 | `execution/smart_router.py` | Microstructure-aware broker routing with OFI alignment and circuit breakers |
 | `monitoring/trade_logger.py` → `api/superadmin/trading_oversight.py` | Persisted shared-engine CSV fills, read only by the audited operator route and shown by `EngineFillHistory.tsx`. Personal history retains per-user ownership. |
 | `api/server.py` | FastAPI router aggregator — mounts all sub-routers |
-| `api/admin_jobs.py` | Superadmin heavy jobs (`/api/admin/jobs`): a FIXED set — retrain (`ml/train_with_macro.py`), multi-symbol backtest (`backtesting/multi_symbol_backtest.py`), reports (`scripts/backlog_report.py`, `model_provenance_report.py`, `drift_guard_report.py`, `schema_migration_check.py`), Monte Carlo (`scripts/reconcile_backtest.py --mc-runs 200|1000`), documentation figures (`scripts/doc_metrics.py --check|--sync`). Constant argv, enumerated options only, scrubbed env, own process group killed on timeout/cancel, `require_superadmin_2fa` on every route, start/finish in the superadmin audit chain. Not a terminal: no free-form code or arguments |
+| `api/admin_jobs.py` | Superadmin heavy jobs (`/api/admin/jobs`): a FIXED set — retrain (`ml/train_with_macro.py`), multi-symbol backtest (`backtesting/multi_symbol_backtest.py`), reports (`scripts/backlog_report.py`, `model_provenance_report.py`, `drift_guard_report.py`, `schema_migration_check.py`), Monte Carlo (`scripts/reconcile_backtest.py --mc-runs 200|1000`), documentation figures (`scripts/doc_metrics.py --check|--sync`). Constant argv, enumerated options only, scrubbed env, own process group killed on timeout/cancel, `require_superadmin_2fa` on every route, start/finish in the superadmin audit chain. Each run is also recorded in a `DurableTaskStore` file (`HOPEFX_ADMIN_JOBS_STORE`); a run whose owning process died is marked failed/`interrupted` and never resumed. Not a terminal: no free-form code or arguments |
 | `docs/audit/plans/2026-10-10-ai-risk-and-runner-remediation.md` | Current AI safety remediation plan: no-backdoor boundary, inference/order-control fixes, provider-neutral VPS profile, internal runner-network design, and verification gates. Planning only; it does not authorize production deployment or model activation |
 | `api/admin_jobs.py` → `draft_improvement` | AI-drafted code proposals (ADR 0022): the one job with free text (`prompt`). One gateway call (`reasoning` role, file paths only as context), reply written to gitignored `drafts/<run_id>.md` and returned. No subprocess, no apply, no git, no auto-merge — a human does everything after the draft |
 | `docs/security/TERMINAL_DESIGN.md` · `docs/security/OWNER_SELF_APPROVAL.md` | Owner decision 2026-11-12 (ADR 0059): designs for a sandboxed superadmin terminal (isolated runner container, never the app host, off by default) and owner-only self-approval with 2FA step-up. **Not implemented**; the admin jobs above remain the only superadmin execution path today |

@@ -2989,7 +2989,16 @@ Open for the owner:
   decision, not a default.
 * **`reports` → `drift_guard`** exits 1 today: the stale-model gate (§A0)
   refuses inference. That is the gate working; the job reports it as `failed`.
-* Run state is in-process memory — a restart forgets runs and kills children.
+* ~~Run state is in-process memory — a restart forgets runs and kills children.~~
+  **2026-11-24:** each run is also recorded in a `DurableTaskStore` file
+  (`HOPEFX_ADMIN_JOBS_STORE`). A run whose owning API process died (its owner
+  `flock` is free) is marked FAILED and reported `interrupted` — never resumed or
+  re-run; a fresh explicit start is required. Evidence:
+  `tests/unit/test_admin_job_runs_survive_restart.py` (includes a real process
+  SIGKILLed mid-run). Still open: the child runs in its own session and can
+  outlive a dead API (its process group's existence is recorded, never killed);
+  the output tail is not persisted; one-run-per-job is still per worker, not
+  across workers; `deployments/runtime_verify.py` does not check the new path.
 
 **Added 2026-10-02:** `monte_carlo` (`scripts/reconcile_backtest.py --mc-runs
 200|1000`, ~55s at 200, rewrites the tracked `data/monte_carlo_results.json` and

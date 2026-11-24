@@ -34,14 +34,25 @@ this env withholds by design), a provenance "rebuild"
 (``model_provenance_report.py --adopt`` re-baselines a ratchet — loosening a
 gate, not rebuilding checksums) and a feed resync (no one-shot CLI exists).
 
-Run state is in-process memory: a restart forgets finished runs, and kills the
-children with the process. That is a deliberate limit, not persistence.
+Run state: the live view (``_RUNS`` / ``_ACTIVE``, output tail, the ``Popen``)
+is process memory. Each run is ALSO recorded in a ``DurableTaskStore`` file
+(``HOPEFX_ADMIN_JOBS_STORE``, default ``data/admin_jobs.sqlite3``) — the STORE
+only, never ``ai.jobs.durable``'s runner, whose job is to resume. A run whose
+owning API process died (detected by taking that process's owner ``flock``,
+which the kernel releases on death) is marked FAILED with reason
+``interrupted: ...`` and reported as status ``interrupted``. FAILED is terminal:
+an interrupted run is never resumed or re-executed; doing the work again needs a
+fresh, explicit, separately audited start. A start whose record cannot be
+written is refused (503), like an unaudited start. The child runs in its own
+session and may outlive a dead API; reconcile records whether its process group
+still exists and never kills it (pid reuse).
 """
 
 from __future__ import annotations
 
 import collections
 import contextlib
+import json
 import logging
 import os
 import signal
@@ -56,8 +67,14 @@ from pathlib import Path
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, ConfigDict
 
+from ai.jobs.durable import CANCELLED, FAILED, PENDING, RUNNING, SUCCEEDED, DurableTaskStore, TaskRefused, TaskSpec
 from api.auth import TokenPayload
 from api.superadmin._shared import _log_superadmin_action, require_superadmin_2fa
+
+try:  # POSIX only; without it no run is ever declared orphaned (death unprovable)
+    import fcntl as _fcntl
+except ImportError:  # pragma: no cover - Windows
+    _fcntl = None  # type: ignore[assignment]
 
 logger = logging.getLogger(__name__)
 
@@ -223,6 +240,227 @@ _ACTIVE: dict[str, str] = {}  # job_id -> run_id
 _STATE_LOCK = threading.Lock()
 
 
+# --- durable run record ---
+#
+# Additive: every in-memory transition above also writes the durable store. The
+# store is a RECORD, not an executor: nothing here ever starts, resumes or
+# re-runs a job. See the module docstring and
+# tests/unit/test_admin_job_runs_survive_restart.py.
+
+STORE_ENV = "HOPEFX_ADMIN_JOBS_STORE"
+_DEFAULT_STORE = "data/admin_jobs.sqlite3"
+#: Tests point this at tmp_path; production reads STORE_ENV.
+_store_path_override: str | None = None
+_DURABLE_LOCK = threading.Lock()
+_durable_store: DurableTaskStore | None = None
+_durable_path: Path | None = None
+_owner_handle = None  # this process's owner lock, held (flock) for its lifetime
+_owner_path: str | None = None
+_ADMIN_STATUSES = ("succeeded", "failed", "timeout", "cancelled", "interrupted")
+INTERRUPTED_REASON = (
+    "interrupted: the API process that owned this run ended before it finished; "
+    "it was not resumed and will not be — start a new run explicitly"
+)
+
+
+def _resolve_store_path() -> Path:
+    raw = _store_path_override or os.getenv(STORE_ENV) or _DEFAULT_STORE
+    path = Path(raw)
+    return path if path.is_absolute() else REPO_ROOT / path
+
+
+def _release_durable() -> None:
+    """Drop the store and this process's owner lock (tests; never on a live path)."""
+    global _durable_store, _durable_path, _owner_handle, _owner_path
+    with _DURABLE_LOCK:
+        if _owner_handle is not None:
+            with contextlib.suppress(OSError):
+                _owner_handle.close()
+        _durable_store = _durable_path = _owner_handle = _owner_path = None
+
+
+def _durable() -> DurableTaskStore:
+    """The run store, opened lazily; raises if it cannot be opened."""
+    global _durable_store, _durable_path
+    path = _resolve_store_path()
+    if _durable_store is not None and _durable_path == path:
+        return _durable_store
+    _release_durable()
+    with _DURABLE_LOCK:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        _durable_store, _durable_path = DurableTaskStore(str(path)), path
+        return _durable_store
+
+
+def _owner_lock() -> str:
+    """Path of this process's owner lock, taken on first use and held until exit.
+
+    A row names its owner's lock file. The kernel releases a ``flock`` when the
+    holder dies, so "the lock can be taken" proves the owner is gone — unlike a
+    pid, which a restarted container often reuses. ``Popen`` closes inherited
+    descriptors, so a child never holds it.
+    """
+    global _owner_handle, _owner_path
+    store_path = _resolve_store_path()
+    with _DURABLE_LOCK:
+        if _owner_path is not None and Path(_owner_path).parent.parent == store_path.parent:
+            return _owner_path
+        owners = store_path.parent / "admin_job_owners"
+        owners.mkdir(parents=True, exist_ok=True)
+        path = owners / f"{uuid.uuid4().hex}.lock"
+        handle = path.open("a+b")
+        if _fcntl is not None:
+            _fcntl.flock(handle.fileno(), _fcntl.LOCK_EX | _fcntl.LOCK_NB)
+        if _owner_handle is not None:
+            with contextlib.suppress(OSError):
+                _owner_handle.close()
+        _owner_handle, _owner_path = handle, str(path)
+        return _owner_path
+
+
+def _owner_is_dead(lock_path: str | None) -> bool:
+    if _fcntl is None or not lock_path:
+        return False  # cannot prove it: never declare an orphan on a guess
+    try:
+        handle = open(lock_path, "rb")  # noqa: SIM115 - closed below
+    except FileNotFoundError:
+        return True  # only reconcile removes a lock file, after proving death
+    except OSError:
+        return False
+    try:
+        _fcntl.flock(handle.fileno(), _fcntl.LOCK_EX | _fcntl.LOCK_NB)
+    except OSError:
+        return False  # held: the owner is alive
+    else:
+        _fcntl.flock(handle.fileno(), _fcntl.LOCK_UN)
+        return True
+    finally:
+        handle.close()
+
+
+def _record_start(run: _Run, detail: dict) -> None:
+    """Create the PENDING record. Raises: the caller refuses the start."""
+    params = {"job_id": run.job_id, "owner_lock": _owner_lock(), **detail}
+    _durable().create_task(run.run_id, TaskSpec(name=run.job_id, steps=[], owner=run.actor, params=params))
+
+
+def _record(fn_name: str, run_id: str, *args, **kwargs) -> None:
+    """A best-effort durable write after the start. Never blocks the live path."""
+    try:
+        getattr(_durable(), fn_name)(run_id, *args, **kwargs)
+    except Exception as exc:
+        logger.error("admin job run %s: durable %s failed: %s", run_id, fn_name, exc)
+
+
+def _record_finish(run: _Run) -> None:
+    state = {"succeeded": SUCCEEDED, "cancelled": CANCELLED}.get(run.status, FAILED)
+    reason = run.status if run.exit_code is None else f"{run.status}: exit_code={run.exit_code}"
+    _record("transition", run.run_id, state, reason=reason)
+
+
+def _group_exists(pgid: int) -> bool:
+    try:
+        os.killpg(pgid, 0)  # signal 0: existence check only, nothing is sent
+    except ProcessLookupError:
+        return False
+    except PermissionError:
+        return True
+    return True
+
+
+def _spawned_pgid(store: DurableTaskStore, run_id: str) -> int | None:
+    for entry in reversed(store.history(run_id)):
+        if entry["event"] == "spawned" and entry["detail"].startswith("pgid="):
+            with contextlib.suppress(ValueError):
+                return int(entry["detail"][5:])
+    return None
+
+
+def _reconcile_orphans() -> list[str]:
+    """Mark runs whose owning process is provably dead as interrupted.
+
+    Returns the run ids it marked. Never starts, resumes or re-runs anything: an
+    interrupted run ends in FAILED (or CANCELLED if it never left PENDING), and
+    neither has a transition back to running.
+    """
+    try:
+        store = _durable()
+        mine = _owner_lock()
+        rows = store.tasks_in_states((PENDING, RUNNING))
+    except Exception as exc:
+        logger.error("admin job orphan check could not read the run store: %s", exc)
+        return []
+    marked: list[str] = []
+    for row in rows:
+        try:
+            lock_path = json.loads(row["params"]).get("owner_lock")
+        except (TypeError, ValueError):
+            continue
+        if lock_path == mine or not _owner_is_dead(lock_path):
+            continue
+        run_id = row["task_id"]
+        if row["state"] == PENDING:
+            new, reason = CANCELLED, "interrupted: the owning process ended before the run was started; never spawned"
+        else:
+            new, reason = FAILED, INTERRUPTED_REASON
+            pgid = _spawned_pgid(store, run_id)
+            if pgid is None:
+                reason += " (no child was recorded as spawned)"
+            elif _group_exists(pgid):
+                reason += f" (process group {pgid} still exists — it may be this job's child; check before rerunning)"
+            else:
+                reason += f" (process group {pgid} is gone)"
+        try:
+            store.transition(run_id, new, reason=reason)
+        except (TaskRefused, KeyError):
+            continue  # another worker reconciled it first
+        except Exception as exc:
+            logger.error("admin job run %s: could not record the interruption: %s", run_id, exc)
+            continue
+        marked.append(run_id)
+        logger.error("admin job run %s (%s) was interrupted: %s", run_id, row["name"], reason)
+        try:
+            _audit(row["owner"], "admin_job.interrupted", {"job_id": row["name"], "run_id": run_id, "reason": reason})
+        except Exception as exc:
+            logger.error("admin job run %s: interruption audit raised: %s", run_id, exc)
+    for run_id in marked:
+        with contextlib.suppress(Exception):
+            lock_path = json.loads(store.task(run_id)["params"]).get("owner_lock")
+            if lock_path and lock_path != mine and _owner_is_dead(lock_path):
+                with contextlib.suppress(FileNotFoundError):
+                    os.unlink(lock_path)
+    return marked
+
+
+def _recorded_run(run_id: str) -> dict | None:
+    """A run this process does not hold in memory, as the store records it."""
+    try:
+        row = _durable().task(run_id)
+    except Exception:
+        return None
+    reason = row["reason"] or ""
+    head = reason.split(":", 1)[0]
+    if row["state"] in (PENDING, RUNNING):
+        status = row["state"]
+    elif head in _ADMIN_STATUSES:
+        status = head
+    else:
+        status = row["state"]
+    terminal = row["state"] not in (PENDING, RUNNING)
+    return {
+        "run_id": run_id,
+        "job_id": row["name"],
+        "status": status,
+        "started_at": row["created_at"],
+        "finished_at": row["updated_at"] if terminal else None,
+        "exit_code": None,
+        "output_tail": "",
+        "draft_path": None,
+        "reason": reason,
+        "recorded": True,
+    }
+
+
 def _audit(user: TokenPayload | str, action: str, detail: dict) -> bool:
     """Write the audit row and report whether it was committed.
 
@@ -264,6 +502,7 @@ def _real_spawn(argv: list[str], env: dict[str, str], timeout_s: int, run: _Run,
         start_new_session=True,
     )
     run.proc = proc
+    _record("log", run.run_id, "spawned", detail=f"pgid={proc.pid}")
     tail: collections.deque[str] = collections.deque()
     size = [0]
 
@@ -313,6 +552,7 @@ def _on_finish(run: _Run) -> None:
     with _STATE_LOCK:
         if _ACTIVE.get(run.job_id) == run.run_id:
             _ACTIVE.pop(run.job_id, None)
+    _record_finish(run)
     _audit(
         run.actor,
         "admin_job.finish",
@@ -340,6 +580,7 @@ def _get_run(run_id: str) -> _Run:
 
 @router.get("")
 def list_jobs(user: TokenPayload = Depends(require_superadmin_2fa)) -> list[dict]:
+    _reconcile_orphans()
     return [
         {
             "id": j.id,
@@ -369,35 +610,68 @@ def start_job(job_id: str, body: StartBody | None = None, user: TokenPayload = D
     if prompt is not None:
         raise HTTPException(status_code=422, detail="'prompt' is only accepted by draft_improvement")
     argv = build_argv(job, body.options if body else None)
+    _reconcile_orphans()
     with _STATE_LOCK:
         if job_id in _ACTIVE:
             raise HTTPException(status_code=409, detail="Job already running")
         run = _Run(run_id=uuid.uuid4().hex, job_id=job_id, actor=user.sub)
         _RUNS[run.run_id] = run
         _ACTIVE[job_id] = run.run_id
+    _record_start_or_refuse(run, {"argv": argv[1:]})
     if not _audit_start(user, run=run, detail={"job_id": job_id, "run_id": run.run_id, "argv": argv[1:]}):
         # Refuse rather than spawn: a job whose start nobody can prove is a job
         # the audit chain cannot describe. The run is removed, not left running.
         with _STATE_LOCK:
             _ACTIVE.pop(job_id, None)
             _RUNS.pop(run.run_id, None)
+        _record("transition", run.run_id, CANCELLED, reason="not started: the start could not be audited")
         raise HTTPException(
             status_code=503,
             detail="the start of this job could not be audited; it was not started",
         )
+    _record("transition", run.run_id, RUNNING, reason="started")
     try:
         _spawn(argv, child_env(), job.timeout_s, run)
     except Exception as exc:
         with _STATE_LOCK:
             _ACTIVE.pop(job_id, None)
         run.status, run.finished_at, run.output_tail = "failed", datetime.now(timezone.utc), f"spawn failed: {exc}"
+        _record("transition", run.run_id, FAILED, reason="failed: spawn failed")
         _audit(user, "admin_job.finish", {"job_id": job_id, "run_id": run.run_id, "status": "failed"})
     return {"run_id": run.run_id}
 
 
+def _record_start_or_refuse(run: _Run, detail: dict) -> None:
+    """Write the run's PENDING record before anything else, or refuse the start.
+
+    Same rule as the audit row: a run whose start cannot be recorded would be
+    invisible after a restart, which is the defect this record exists to stop.
+    """
+    try:
+        _record_start(run, detail)
+    except Exception as exc:
+        logger.error("admin job %s: run record could not be written: %s", run.job_id, exc)
+        with _STATE_LOCK:
+            if _ACTIVE.get(run.job_id) == run.run_id:
+                _ACTIVE.pop(run.job_id, None)
+            _RUNS.pop(run.run_id, None)
+        raise HTTPException(
+            status_code=503,
+            detail="the start of this job could not be recorded; it was not started",
+        ) from exc
+
+
 @router.get("/runs/{run_id}")
 def get_run(run_id: str, user: TokenPayload = Depends(require_superadmin_2fa)) -> dict:
-    return _get_run(run_id).as_dict()
+    run = _RUNS.get(run_id)
+    if run is not None:
+        return run.as_dict()
+    # Not in this process's memory: from before a restart, or another worker's.
+    _reconcile_orphans()
+    recorded = _recorded_run(run_id)
+    if recorded is None:
+        raise HTTPException(status_code=404, detail="Unknown run")
+    return recorded
 
 
 @router.post("/runs/{run_id}/cancel")
@@ -509,6 +783,7 @@ def _start_draft(prompt: str, user: TokenPayload) -> dict:
         run = _Run(run_id=uuid.uuid4().hex, job_id=DRAFT_JOB_ID, actor=user.sub)
         _RUNS[run.run_id] = run
         _ACTIVE[DRAFT_JOB_ID] = run.run_id
+    _record_start_or_refuse(run, {"prompt_chars": len(prompt)})
     if not _audit_start(
         user, run=run, detail={"job_id": DRAFT_JOB_ID, "run_id": run.run_id, "prompt_chars": len(prompt)}
     ):
@@ -517,10 +792,12 @@ def _start_draft(prompt: str, user: TokenPayload) -> dict:
         with _STATE_LOCK:
             _ACTIVE.pop(DRAFT_JOB_ID, None)
             _RUNS.pop(run.run_id, None)
+        _record("transition", run.run_id, CANCELLED, reason="not started: the start could not be audited")
         raise HTTPException(
             status_code=503,
             detail="the start of this job could not be audited; it was not started",
         )
+    _record("transition", run.run_id, RUNNING, reason="started")
     if _draft_async:
         threading.Thread(target=_run_draft, args=(run, prompt), daemon=True, name=f"admin-draft-{run.run_id}").start()
     else:

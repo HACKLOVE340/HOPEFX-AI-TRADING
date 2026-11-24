@@ -37,9 +37,12 @@ def _client(role: str = "superadmin", two_fa: bool = True) -> TestClient:
 
 
 @pytest.fixture(autouse=True)
-def _fake_spawn(monkeypatch):
+def _fake_spawn(monkeypatch, tmp_path):
     """Never start a real training run from a unit test."""
     from api import admin_jobs
+
+    # Run records go to a per-test file, never the repository's data/ directory.
+    monkeypatch.setattr(admin_jobs, "_store_path_override", str(tmp_path / "admin_jobs.sqlite3"))
 
     calls: list[dict] = []
 
@@ -57,6 +60,7 @@ def _fake_spawn(monkeypatch):
     yield calls
     admin_jobs._RUNS.clear()
     admin_jobs._ACTIVE.clear()
+    admin_jobs._release_durable()
 
 
 @pytest.mark.parametrize(("role", "two_fa"), [("trader", True), ("admin", True), ("superadmin", False)])

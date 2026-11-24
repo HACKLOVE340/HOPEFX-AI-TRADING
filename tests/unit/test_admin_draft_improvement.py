@@ -49,6 +49,8 @@ def env(monkeypatch, tmp_path):
 
     monkeypatch.setattr(admin_jobs, "_draft_ask", ask)
     monkeypatch.setattr(admin_jobs, "DRAFTS_DIR", tmp_path / "drafts")
+    # Run records go to a per-test file, never the repository's data/ directory.
+    monkeypatch.setattr(admin_jobs, "_store_path_override", str(tmp_path / "admin_jobs.sqlite3"))
     monkeypatch.setattr(admin_jobs, "_draft_async", False)
     # `_audit` now reports whether the row was committed, and a job does not
     # start unaudited — so the stand-in has to say "acknowledged". The refusal
@@ -63,6 +65,7 @@ def env(monkeypatch, tmp_path):
     yield {"prompts": prompts, "executed": executed, "dir": tmp_path / "drafts"}
     admin_jobs._RUNS.clear()
     admin_jobs._ACTIVE.clear()
+    admin_jobs._release_durable()
 
 
 @pytest.mark.parametrize(("role", "two_fa"), [("trader", True), ("admin", True), ("superadmin", False)])

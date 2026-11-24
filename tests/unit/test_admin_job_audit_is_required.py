@@ -40,12 +40,15 @@ def _client(monkeypatch, *, audit) -> tuple[TestClient, list[dict]]:
 
 
 @pytest.fixture(autouse=True)
-def _clean():
+def _clean(monkeypatch, tmp_path):
+    # Run records go to a per-test file, never the repository's data/ directory.
+    monkeypatch.setattr(admin_jobs, "_store_path_override", str(tmp_path / "admin_jobs.sqlite3"))
     admin_jobs._RUNS.clear()
     admin_jobs._ACTIVE.clear()
     yield
     admin_jobs._RUNS.clear()
     admin_jobs._ACTIVE.clear()
+    admin_jobs._release_durable()
 
 
 def test_an_unaudited_start_refuses_to_spawn(monkeypatch):
