@@ -946,6 +946,16 @@ def _ledger_view(user_id: str) -> tuple[float | None, bool, bool]:
     return cents, True, mature
 
 
+def _is_simulated_broker(broker: object) -> bool:
+    """Whether the broker that answered trades simulated money. Fails closed (True)."""
+    try:
+        from payments.wallet_reconciliation import is_simulated_broker
+
+        return is_simulated_broker(broker)
+    except Exception:  # pragma: no cover - when unsure, do not seed
+        return True
+
+
 def _broker_label(broker: object) -> str:
     """The broker's class name, so the balance can say which venue answered."""
     try:
@@ -1017,6 +1027,7 @@ async def get_balance(user: TokenPayload = Depends(require_plan("starter"))) -> 
     pending: float | None = None
     source: str | None = None
     broker_class = ""
+    broker_simulated = False
     failures: list[str] = []
 
     # ── The wallet ledger is authoritative (owner decision, 2026-11-04) ───────
@@ -1079,6 +1090,7 @@ async def get_balance(user: TokenPayload = Depends(require_plan("starter"))) -> 
                 frozen = _account_field(account, "margin_used")
                 source = "broker"
                 broker_class = _broker_label(broker)
+                broker_simulated = _is_simulated_broker(broker)
         else:
             failures.append("broker: not configured")
     except Exception as exc:
@@ -1107,7 +1119,11 @@ async def get_balance(user: TokenPayload = Depends(require_plan("starter"))) -> 
     # for the account already returned above, so this path is reached at most once
     # per account.
     reconciled: dict | None = None
-    if source == "broker" and balance is not None and not ledger_mature:
+    # Never from a paper/simulated broker: its balance is not money, and seeded
+    # into the wallet ledger it becomes the balance a withdrawal is checked against.
+    if source == "broker" and broker_simulated:
+        logger.info("Balance: not seeding the wallet ledger for user=%s from a simulated broker", user.sub)
+    if source == "broker" and balance is not None and not ledger_mature and not broker_simulated:
         from decimal import Decimal as _Decimal
 
         from payments.wallet_reconciliation import LegacyBalance, auto_reconcile

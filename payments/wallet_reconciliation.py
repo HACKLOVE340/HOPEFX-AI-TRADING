@@ -54,6 +54,7 @@ __all__ = [
     "apply",
     "auto_reconcile",
     "broker_label",
+    "is_simulated_broker",
     "plan",
     "readiness",
 ]
@@ -101,6 +102,10 @@ class LegacyBalance:
     #: Recorded on the ledger row so "where did this balance come from" has an
     #: answer after the process that read it is gone.
     attribution: str = ""
+    #: True when the figure came from a paper/simulated broker. Simulated money is
+    #: never seeded into the real wallet ledger: once there it is the balance a
+    #: withdrawal is checked against.
+    simulated: bool = False
 
     @property
     def established(self) -> bool:
@@ -200,6 +205,18 @@ def plan(
                 )
             )
             continue
+        if candidate.simulated or _names_a_simulated_broker(candidate.attribution):
+            seeds.append(
+                OpeningSeed(
+                    user_id=user_id,
+                    amount=candidate.amount,
+                    source=candidate.source,
+                    skip_reason="simulated broker balance is not money; never seeded",
+                    detail=candidate.detail,
+                    attribution=candidate.attribution,
+                )
+            )
+            continue
         if not candidate.established or candidate.amount is None:
             seeds.append(
                 OpeningSeed(
@@ -284,6 +301,32 @@ def apply(wallet_manager: Any, seeds: Sequence[OpeningSeed]) -> ReconciliationRe
         else:
             report.failed.append((seed, message))
     return report
+
+
+_SIMULATED_NAME_MARKERS = ("paper", "simulat", "mock", "fake", "demo", "sandbox")
+
+
+def _names_a_simulated_broker(attribution: str) -> bool:
+    """True when a broker class name says it is not a real venue (PaperTradingBroker, ...)."""
+    name = (attribution or "").lower()
+    return any(marker in name for marker in _SIMULATED_NAME_MARKERS)
+
+
+def is_simulated_broker(broker: Any) -> bool:
+    """True when *broker* trades simulated money: its balance must never seed a real wallet.
+
+    Recognised by an explicit ``is_paper`` / ``simulated`` / ``paper`` attribute,
+    or by the name of its class or any base class (``PaperTradingBroker`` and its
+    subclasses). Read by name because `payments` may not import `brokers`
+    (package register).
+    """
+    if broker is None:
+        return False
+    for attr in ("is_paper", "simulated", "paper"):
+        value = getattr(broker, attr, None)
+        if isinstance(value, bool) and value:
+            return True
+    return any(_names_a_simulated_broker(cls.__name__) for cls in type(broker).__mro__)
 
 
 def broker_label(broker: Any) -> str:
