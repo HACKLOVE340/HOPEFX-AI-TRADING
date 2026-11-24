@@ -277,7 +277,8 @@ const NavItemRow: React.FC<NavItemRowProps> = ({
       borderLeft:  active ? '3px solid var(--link)' : '3px solid transparent',
       justifyContent: collapsed ? 'center' : 'flex-start',
       position: 'relative',
-      cursor: locked ? 'not-allowed' : 'pointer',
+      // A locked row still navigates (to /upgrade), so it is not a refused action.
+      cursor: 'pointer',
     }}
   >
     {/* Lucide component, not a glyph: inherits `currentColor` so the icon

@@ -59,7 +59,7 @@ const SubscriptionGate: React.FC<Props> = ({ featureKey, children }) => {
       }}>
         <div style={{
           width: 56, height: 56, borderRadius: '50%',
-          background: `${neededColor}18`, border: `2px solid ${neededColor}40`,
+          background: `color-mix(in srgb, ${neededColor} 9%, transparent)`, border: `2px solid color-mix(in srgb, ${neededColor} 25%, transparent)`,
           display: 'flex', alignItems: 'center', justifyContent: 'center',
           margin: '0 auto 20px', fontSize: 'var(--fs-head)',
         }}>
@@ -77,7 +77,7 @@ const SubscriptionGate: React.FC<Props> = ({ featureKey, children }) => {
 
         <div style={{ display: 'flex', gap: 'var(--space-12)', justifyContent: 'center' }}>
           <button
-            onClick={() => navigate('/pricing')}
+            onClick={() => navigate('/upgrade')}
             style={{
               background: neededColor, border: 'none', borderRadius: 8,
               color: 'var(--text)', cursor: 'pointer', fontSize: 'var(--fs-body)', fontWeight: 600,

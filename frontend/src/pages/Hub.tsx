@@ -38,9 +38,11 @@ import { hubChatContext } from '../hub/chatContext';
  * have not bought cannot tell you what buying would give you, and the
  * sidebar's own lock badges have always taken the opposite view.
  */
-function toCards(items: ReturnType<typeof itemsInHub>): SubPage[] {
+function toCards(items: ReturnType<typeof itemsInHub>, locked = false): SubPage[] {
+  // A locked card goes to the one upgrade page (Volume 01, V1-06), not into
+  // the page only to land on its gate wall.
   return items.map((item) => ({
-    to: item.path,
+    to: locked ? '/upgrade' : item.path,
     title: item.label,
     description: NAV_DESCRIPTIONS[item.path] ?? 'Open this page.',
     icon: item.icon,
@@ -135,10 +137,10 @@ const Hub: React.FC = () => {
             {/* Shown, not hidden. A product that hides what you have not
                 bought cannot tell you what buying would give you — and the
                 sidebar's lock badges have always taken this view. */}
-            <SubPageGrid items={toCards(locked)} label={`${groupLabel} pages on a higher plan`} />
+            <SubPageGrid items={toCards(locked, true)} label={`${groupLabel} pages on a higher plan`} />
 
       <div style={{ display: 'flex', gap: 'var(--space-14)', flexWrap: 'wrap', marginTop: 'var(--space-14)' }}>
-        <Link to="/pricing" style={{ fontSize: 'var(--fs-label)', color: 'var(--link)', textDecoration: 'none', fontWeight: 700 }}>
+        <Link to="/upgrade" style={{ fontSize: 'var(--fs-label)', color: 'var(--link)', textDecoration: 'none', fontWeight: 700 }}>
           What the locked cards unlock — plans →
         </Link>
         <Link to="/docs" style={{ fontSize: 'var(--fs-label)', color: 'var(--text-muted)', textDecoration: 'none' }}>
