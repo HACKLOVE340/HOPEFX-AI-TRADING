@@ -113,6 +113,29 @@ CHECKS = (
     ("verify-skill-claims", ["scripts/verify_skill_claims.py"]),
 )
 
+# Real pickletools scan (ai.supply_chain.scan_directory) over the two trees that
+# hold every committed model artifact (CLAUDE.md: "ml/saved_models/", "ml/rl_models/").
+# Never unpickles; UNMEASURED if ai.supply_chain cannot even be imported, FAILED if
+# a denylisted callable is found, PASSED otherwise -- see execute()'s special case below.
+SUPPLY_CHAIN_SCAN_CODE = (
+    "import sys\n"
+    "try:\n"
+    "    from ai.supply_chain import scan_directory\n"
+    "except Exception as e:\n"
+    "    print('UNMEASURED: could not import ai.supply_chain:', e)\n"
+    "    sys.exit(2)\n"
+    "rows = []\n"
+    "for root in ('ml/saved_models', 'ml/rl_models'):\n"
+    "    rows += scan_directory(root)\n"
+    "dangerous = sum(len(r.dangerous) for r in rows)\n"
+    "partial = sum(1 for r in rows if not r.clean)\n"
+    "print(f'files={len(rows)} dangerous={dangerous} partly_scannable={partial}')\n"
+    "for r in rows:\n"
+    "    for f in r.dangerous:\n"
+    "        print(f'DANGEROUS {r.path}: {f.module}.{f.name}')\n"
+    "sys.exit(1 if dangerous else 0)\n"
+)
+
 NOT_REPRODUCED = (
     "postgres/redis services (HOPEFX_REQUIRE_POSTGRES unset: postgres migration test may skip)",
     "coverage floors (--cov-fail-under=70 and per-package gates)",
@@ -527,8 +550,10 @@ def plan_jobs(profile: str, interps: list[Interp], repo: Path, frontend: bool, p
         jobs.append(
             Job("model-verify", primary.version, [py, "scripts/ci/gate_d_model_accuracy.py", "--ci-quarantine"])
         )
+        jobs.append(Job("supply-chain-scan", primary.version, [py, "-c", SUPPLY_CHAIN_SCAN_CODE]))
     else:
         jobs.append(Job("register-checks", None, []))
+        jobs.append(Job("supply-chain-scan", None, []))
     if profile == "full":
         for it in interps:
             argv = [
@@ -561,6 +586,9 @@ def execute(jobs: list[Job], interps: list[Interp], repo: Path, run_dir: Path, t
         if job.name == "register-checks":
             job.reason = "no interpreter with test dependencies; register checks not run"
             continue
+        if job.name == "supply-chain-scan" and not job.argv:
+            job.reason = "no interpreter with test dependencies; supply-chain scan not run"
+            continue
         if it is not None and (it.path is None or (job.name != "compile" and not it.has_deps)):
             job.reason = it.reason
             continue
@@ -586,6 +614,13 @@ def execute(jobs: list[Job], interps: list[Interp], repo: Path, run_dir: Path, t
             classify_pytest(job, junit)
             shutil.rmtree(basetemp, ignore_errors=True)
             job.extra["junit_path"] = str(junit.relative_to(repo))
+        elif job.name == "supply-chain-scan":
+            run_job(job, repo, run_dir, env, timeout)
+            # exit 2 means the scanner itself could not even be imported/run --
+            # that is "could not run", never a pass (CLAUDE.md, LOCAL_CI section).
+            if job.exit_code == 2:
+                job.status = UNMEASURED
+                job.reason = job.reason or (job.log_tail.strip().splitlines() or [""])[-1]
         else:
             run_job(job, repo, run_dir, env, timeout)
         print(f"[local-ci]   -> {job.status} ({job.duration_s:.0f}s)", flush=True)
