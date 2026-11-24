@@ -40,7 +40,7 @@ _CHECKSUM = "SELECT md5(string_agg(symbol || qty::text, ',' ORDER BY id)) FROM t
 
 def _server_url() -> str | None:
     """A libpq URL for a reachable server, or None."""
-    raw = os.getenv("HOPEFX_TEST_PG_URL") or os.getenv("DATABASE_URL") or ""
+    raw = os.getenv("TEST_POSTGRES_URL") or os.getenv("HOPEFX_TEST_PG_URL") or os.getenv("DATABASE_URL") or ""
     if not raw:
         return None
     parsed = urlparse(raw)
@@ -76,7 +76,9 @@ def _psql(url: str, database: str, sql: str, *, stdin: bytes | None = None) -> s
 def server() -> str:
     url = _server_url()
     if url is None:
-        pytest.skip("no PostgreSQL URL in HOPEFX_TEST_PG_URL or DATABASE_URL — restore is UNPROVEN here")
+        pytest.skip(
+            "no PostgreSQL URL in TEST_POSTGRES_URL, HOPEFX_TEST_PG_URL or DATABASE_URL — restore is UNPROVEN here"
+        )
     parsed = urlparse(url)
     admin = parsed.path.lstrip("/") or "postgres"
     try:
