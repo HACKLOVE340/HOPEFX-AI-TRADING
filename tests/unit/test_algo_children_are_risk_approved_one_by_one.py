@@ -101,6 +101,7 @@ def _clean_tokens_and_switch():
 
 def _wired(after_fill=None):
     from execution.algo_orders import AlgoOrderManager
+    from execution.position_tracker import PositionTracker
     from execution.smart_router import AlgoExecutionContext, SmartRouter
     from risk.manager import RiskConfig, RiskManager
 
@@ -108,7 +109,7 @@ def _wired(after_fill=None):
     rm = RiskManager(config=RiskConfig(), orchestrator=orch, initial_balance=1_000_000)
     router = SmartRouter(
         algo_manager=AlgoOrderManager(),
-        algo_context=AlgoExecutionContext(risk_manager=rm, data_orchestrator=orch),
+        algo_context=AlgoExecutionContext(risk_manager=rm, data_orchestrator=orch, fill_sink=PositionTracker()),
     )
     venue = _Venue(after_fill)
     router.add_broker("primary", venue)

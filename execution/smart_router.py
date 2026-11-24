@@ -181,11 +181,14 @@ class AlgoExecutionContext:
     path a normal order takes, and is read for the kill switch and halt.
     ``data_orchestrator`` prices every child from a fresh
     ``get_latest_tick(symbol)``. Without this context the router refuses large
-    orders and every child (owner decision, step 0).
+    orders and every child (owner decision, step 0). ``fill_sink`` is a
+    ``PositionTracker`` (``add_position`` / ``update_position``) that books ONE
+    aggregated position per parent order.
     """
 
     risk_manager: Any
     data_orchestrator: Any = None
+    fill_sink: Any = None
 
 
 @dataclass
@@ -206,7 +209,11 @@ class _AlgoParent:
     take_profit: float | None = None
     algo_id: str | None = None
     filled_quantity: float = 0.0
+    filled_notional: float = 0.0
     children_sent: int = 0
+    position_id: str | None = None
+    # Set when a confirmed fill could not be booked; every later child is refused.
+    booking_failed: str | None = None
 
 
 class _ChildSizingSignal:
@@ -556,6 +563,8 @@ class SmartRouter:
         These refuse in EVERY invariant mode: they are this path's own rules, not
         invariant-facade checks that only ``enforce`` turns into a refusal.
         """
+        if parent.booking_failed is not None:
+            return f"booking_failed:{parent.booking_failed}"
         try:
             child_side = normalise_side(side)
         except UnknownSideError:
@@ -694,8 +703,74 @@ class SmartRouter:
         # second record_fill that used to follow here double-counted them.
         result = await self._execute_with_fallback(order_request, ranked, decision)
         if result.get("status") == "filled":
-            parent.filled_quantity += float(result.get("quantity") or 0.0)
+            await self._book_child_fill(parent, result)
         return result
+
+    async def _book_child_fill(self, parent: _AlgoParent, fill: dict[str, Any]) -> None:
+        """Book a confirmed child fill into the parent's ONE aggregated position.
+
+        The first fill opens the position: the parent's stop and target are
+        applied, and ``notify_position_opened`` is called once. Later fills
+        update the same position through ``PositionTracker.update_position``,
+        and ``entry_price`` becomes the volume-weighted average of all fills.
+
+        Never raises. A failure here comes after a confirmed fill, so the fill
+        is still returned to the algo (it really executed; it is not an unknown
+        outcome). The failure is logged at CRITICAL, and the latch refuses every
+        later child of this parent.
+        """
+        try:
+            quantity = _positive_finite(fill.get("quantity"))
+            price = _positive_finite(fill.get("fill_price"))
+            if quantity is None or price is None:
+                raise ValueError(f"fill without a bookable size/price: {fill!r}")
+            parent.filled_quantity += quantity
+            parent.filled_notional += quantity * price
+            vwap = parent.filled_notional / parent.filled_quantity
+
+            sink = self._algo_context.fill_sink if self._algo_context else None
+            if sink is None:
+                raise RuntimeError("no fill sink wired")
+            if parent.position_id is None:
+                from execution.position_tracker import Position
+
+                parent.position_id = f"algo-{uuid.uuid4()}"
+                # Exposure is real from this fill on: tell risk first and once.
+                self._algo_context.risk_manager.notify_position_opened(parent.symbol)
+                opened = await sink.add_position(
+                    Position(
+                        id=parent.position_id,
+                        symbol=parent.symbol,
+                        side=parent.direction,
+                        quantity=parent.filled_quantity,
+                        entry_price=vwap,
+                        current_price=price,
+                        stop_loss=parent.stop_loss,
+                        take_profit=parent.take_profit,
+                    )
+                )
+                if opened is False:
+                    raise RuntimeError(f"tracker refused to open {parent.position_id}")
+            else:
+                updated = await sink.update_position(
+                    parent.position_id,
+                    quantity=parent.filled_quantity,
+                    entry_price=vwap,
+                    current_price=price,
+                )
+                if updated is False:
+                    raise RuntimeError(f"tracker has no position {parent.position_id}")
+        except Exception as exc:
+            parent.booking_failed = f"{type(exc).__name__}"
+            logger.critical(
+                "Router: algo child FILLED but BOOKING FAILED (parent=%s, position=%s, filled %.4f/%.4f): %s — "
+                "later children refused; reconcile the position with the broker",
+                parent.key,
+                parent.position_id,
+                parent.filled_quantity,
+                parent.total_quantity,
+                exc,
+            )
 
     # ── Pre-routing gates ─────────────────────────────────────────────────────
 
