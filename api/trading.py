@@ -833,9 +833,13 @@ def _journal_write_order_intent(user_id: str, intent: dict[str, Any]) -> None:
         if save is None:
             return
         if _inspect.iscoroutinefunction(save):
-            import asyncio as _asyncio
+            from core.task_handles import spawn
 
-            _asyncio.ensure_future(save(intent))
+            # `spawn`, not `ensure_future`: the loop holds only a weak reference to a
+            # task, so an unreferenced write could be collected before it finished,
+            # and a failed one logged nothing here. This record is the only evidence
+            # the order existed if the process dies before the position is tracked.
+            spawn(save(intent), name=f"journal_intent_{intent.get('client_order_id')}")
         else:
             save(intent)
     except Exception as exc:
