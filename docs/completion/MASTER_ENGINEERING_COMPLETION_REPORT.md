@@ -54,7 +54,7 @@ All 8 acceptance items completed and verified in the prior session
 | Distributed locking | `cache/redis_manager.py::DistributedLock` | ✅ SET NX PX, Lua atomic release/renew, owner token |
 | AI spend ceiling | `budget.py::reserve()` call-site verification | ✅ Enforced before model calls, not after |
 | Kill switch | `kill_switch.py` code inspection | ✅ File flag, Redis latch, K8s watch, broker CoD verification |
-| Approval consumption | `api/nucleus.py::_consume_approval` | ✅ Distributed lock + atomic get-and-delete |
+| Approval consumption | `api/nucleus.py::_consume_approval` | ✅ (corrected 2026-11-24) Was *not* atomic when this report was written: `get()` then `delete()`, and the distributed lock never ran (`ConfigStore` has no `acquire_lock`). Now taken with `ConfigStore.getdel` (DELETE row count decides; SQLite-measured) — `tests/unit/test_nucleus_routes_and_approval_store.py` |
 | Outbox delivery ack | `core/outbox.py` / `finance/outbox.py` | ✅ `published_at` set after Redis publish, idempotency skip |
 | Risk decision ledger | `api/trading.py` call sites | ✅ `_record_decision`, `link_order`, `decision_for_order` wired |
 | Pre-trade gates | All order path inspection | ✅ `enforce_pre_trade_gates()` in gateway, advanced_orders, trading, graphql, interventions |
@@ -189,7 +189,7 @@ capability, not broken integration.
 | Reversals atomic and concurrency-safe | ✅ PASS | `reverse_transaction()` with atomic guard |
 | DB failures never represented as zero balances | ✅ PASS | Fail-closed; `SafePlatformState` deferred seeding |
 | Events never marked published without delivery ack | ✅ PASS | `published_at` set after Redis publish |
-| Distributed approvals atomically consumed | ✅ PASS | Distributed lock + atomic get-and-delete |
+| Distributed approvals atomically consumed | ✅ PASS (corrected 2026-11-24) | Was FAIL at the time: get-then-delete, lock branch dead. Since 2026-11-24: `ConfigStore.getdel`; PostgreSQL path unexercised |
 | Kill switches verify actual execution | ✅ PASS | Broker Cancel-on-Disconnect verification at startup |
 | Broker/internal reconciliation runs | ✅ PASS | `ReconciliationService` wired into startup + schedule |
 | Durable audit evidence for critical financial actions | ✅ PASS | Position events, risk decisions, ledger entries, outbox events |
