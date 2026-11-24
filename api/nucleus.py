@@ -81,11 +81,12 @@ except Exception as _exc:
 # consistent across workers and containers. Each token is stored as a
 # serializable record; gates are rebuilt from the record on retrieval.
 #
-# Distributed consumption uses an atomic get-and-delete against the
-# ConfigStore. Redis operations are atomic per-key, so two workers
-# consuming the same token cannot both succeed: the first delete wins,
-# the second finds nothing. A distributed lock key provides additional
-# serialization for the store-wide operations (eviction, snapshot).
+# Distributed consumption takes the token with `ConfigStore.getdel`, which
+# lets the config database decide: the row is deleted and the DELETE's row
+# count picks the one caller that gets it. Until 2026-11-24 this was `get()`
+# then `delete()`, described here as "the first delete wins", and a second
+# worker arriving between the two read the token too. (`ConfigStore` has no
+# `acquire_lock`, so the lock branch in `_save_approval_store` does not run.)
 import json as _json
 import os as _os
 import tempfile as _tempfile
@@ -263,36 +264,65 @@ def _store_one_distributed(token_str: str, record: dict) -> bool:
     return True
 
 
-def _consume_approval(token_str: str, user: TokenPayload) -> dict | None:
-    """Atomically retrieve and remove a token from the store.
+def _take_token_record(key: str) -> Any:
+    """Read a token's record and remove it so no other caller can, if the store can.
 
-    When the distributed ConfigStore is available, consumption is done
-    via an atomic get-and-delete: the token key is read and deleted in
-    a single operation. Two workers consuming the same token cannot
-    both succeed — the first delete wins, the second finds nothing.
+    Uses ``ConfigStore.getdel`` when it answers. A store that cannot take a key
+    atomically is consumed with ``get()`` then ``delete()`` under the process lock:
+    safe within this process, not across workers, and logged as such.
+    """
+    getdel = getattr(_config_store, "getdel", None)
+    if callable(getdel):
+        try:
+            handled, value = getdel(key)
+        except Exception as exc:
+            logger.warning("approval store: getdel failed: %s", exc)
+            handled, value = False, None
+        if handled is True:
+            return value
+    logger.warning(
+        "approval store: no atomic take available; consuming %s with get()+delete(), "
+        "which is single-use within this process only",
+        key[-8:],
+    )
+    with _approval_store_lock:
+        record = _config_store.get(key, default=None)
+        if record is not None and hasattr(_config_store, "delete"):
+            _config_store.delete(key)
+        return record
+
+
+def _consume_approval(token_str: str, user: TokenPayload) -> dict | None:
+    """Retrieve an approval token and retire it, so it authorises one execution.
+
+    With the distributed ConfigStore the token is taken with ``getdel``
+    (`_take_token_record`): the config database deletes the row and only the
+    caller whose DELETE removed it gets the record, so two workers presenting the
+    same token cannot both succeed. This used to read with ``get()`` and remove
+    with ``delete()`` while claiming the same guarantee; a second worker between
+    the two read the token as well.
 
     When only the JSON file fallback is available, the local lock
     provides in-process atomicity (not distributed).
 
+    A token presented by a different operator is retired all the same, and None
+    is returned: it is destroyed rather than left live to be guessed at.
+
     Returns the token record or None if not found or owned by a
     different operator.
     """
-    # ── Distributed path: atomic get-and-delete via ConfigStore ───────────
+    # ── Distributed path: take the token via ConfigStore.getdel ───────────
     if _DISTRIBUTED_STORE and _config_store is not None:
         try:
             key = f"{_APPROVAL_TOKEN_PREFIX}{token_str}"
-            # Read and delete in a single atomic operation
-            record = _config_store.get(key, default=None)
+            record = _take_token_record(key)
             if record is not None:
-                # Atomically delete the token key
-                if hasattr(_config_store, "delete"):
-                    _config_store.delete(key)
                 # Remove from index
                 index_raw = _config_store.get(_APPROVAL_STORE_INDEX_KEY, default=[])
                 if isinstance(index_raw, list) and token_str in index_raw:
                     index_raw.remove(token_str)
                     _config_store.set(_APPROVAL_STORE_INDEX_KEY, index_raw)
-            if record is None:
+            if not isinstance(record, dict):
                 return None
             if record.get("operator_id") != user.sub:
                 return None

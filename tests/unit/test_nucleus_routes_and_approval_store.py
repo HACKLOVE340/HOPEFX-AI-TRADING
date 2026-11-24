@@ -375,3 +375,95 @@ def test_the_store_evicts_the_oldest_token_at_capacity(store, monkeypatch):
     assert set(nucleus._load_approval_store()) == {"new"}
     assert nucleus._consume_approval("old", ROOT) is None, "an evicted token must not stay redeemable"
     assert stored is True
+
+
+class TakingStore(FakeStore):
+    """A FakeStore with `getdel`, and a hook that lets "another worker" act the moment
+    this worker has read the token key — between its read and anything it does next."""
+
+    def __init__(self, atomic=True):
+        super().__init__()
+        self.atomic = atomic
+        self.on_read = None
+
+    def _after_read(self, key):
+        hook, self.on_read = self.on_read, None
+        if hook is not None and key.startswith(nucleus._APPROVAL_TOKEN_PREFIX):
+            hook()
+
+    def get(self, key, default=None):
+        value = super().get(key, default)
+        self._after_read(key)
+        return value
+
+    def getdel(self, key):
+        if not self.atomic:
+            return False, None
+        value = self.data.pop(key, None)
+        self._after_read(key)
+        return True, value
+
+
+@pytest.fixture
+def taking_store(monkeypatch):
+    fake = TakingStore()
+    monkeypatch.setattr(nucleus, "_config_store", fake)
+    monkeypatch.setattr(nucleus, "_DISTRIBUTED_STORE", True)
+    return fake
+
+
+def test_two_workers_presenting_one_token_cannot_both_spend_it(taking_store):
+    """`_consume_approval` read the token with `get()` and removed it with `delete()`,
+    and said in a comment that "the first delete wins, the second finds nothing". A
+    second worker arriving between the two read it too, and both executions ran."""
+    nucleus._store_approval(ROOT, _Tok("race"))
+    other: list = []
+    taking_store.on_read = lambda: other.append(nucleus._consume_approval("race", ROOT))
+    mine = nucleus._consume_approval("race", ROOT)
+    assert other, "the second worker never ran, so this test proved nothing"
+    winners = [r for r in (mine, other[0]) if r is not None]
+    assert len(winners) == 1, f"one approval authorised {len(winners)} executions"
+
+
+def test_a_store_without_an_atomic_take_still_retires_the_token(taking_store):
+    taking_store.atomic = False
+    nucleus._store_approval(ROOT, _Tok("t3"))
+    assert nucleus._consume_approval("t3", ROOT) is not None
+    assert nucleus._consume_approval("t3", ROOT) is None
+
+
+def test_issue_and_spend_through_the_real_config_store_on_sqlite(tmp_path, monkeypatch, client_2fa):
+    """The same contract against `core.config_store.ConfigStore` on a real SQLite file
+    (no Redis), so `set`'s False-on-no-DB and `getdel`'s row-count rule are the real ones."""
+    from sqlalchemy import create_engine
+    from sqlalchemy.orm import sessionmaker
+
+    from api.action_dispatcher import action_dispatcher
+    from core.config_store import ConfigStore
+    from database.models import ConfigStore as Model
+
+    engine = create_engine(f"sqlite:///{tmp_path / 'cfg.db'}", future=True)
+    Model.__table__.create(engine)
+    factory = sessionmaker(bind=engine, future=True)
+    real = ConfigStore()
+    real._redis = lambda: None
+    real._db_session = lambda: factory()
+    monkeypatch.setattr(nucleus, "_config_store", real)
+    monkeypatch.setattr(nucleus, "_DISTRIBUTED_STORE", True)
+
+    calls: list = []
+    action_dispatcher.register("nucleus-real-store", lambda args, *, operator_id, context: calls.append(1))
+    try:
+        issued = client_2fa.post(_p("/authority/approval"), json={"action": "nucleus-real-store"})
+        assert issued.status_code == 200, issued.text
+        body = {"action": "nucleus-real-store", "approval_token": issued.json()["token"]}
+        assert client_2fa.post(_p("/authority/execute"), json=body).status_code == 200
+        assert client_2fa.post(_p("/authority/execute"), json=body).status_code == 403
+        assert calls == [1]
+
+        real._db_session = lambda: None  # the config database becomes unreachable
+        refused = client_2fa.post(_p("/authority/approval"), json={"action": "nucleus-real-store"})
+        assert refused.status_code == 503
+        assert "token" not in refused.json()
+    finally:
+        action_dispatcher.unregister("nucleus-real-store")
