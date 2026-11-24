@@ -199,12 +199,16 @@ const GroupLabel: React.FC<{
   collapsed: boolean;
   groupCollapsed?: boolean;
   onToggle?: () => void;
-}> = ({ label, collapsed, groupCollapsed, onToggle }) => {
+  /** Id of the list this header shows and hides (aria-controls). */
+  controls?: string;
+}> = ({ label, collapsed, groupCollapsed, onToggle, controls }) => {
   if (collapsed) return <div style={{ height: 1, background: 'var(--raised)', margin: '6px 8px' }} />;
   return (
     <button
+      type="button"
       onClick={onToggle}
       aria-expanded={!groupCollapsed}
+      aria-controls={controls}
       style={{
         display: 'flex', alignItems: 'center', gap: 'var(--space-6)', width: '100%',
         background: 'transparent', border: 'none', cursor: 'pointer',
@@ -735,7 +739,11 @@ const Sidebar: React.FC<SidebarProps> = ({ collapsed, onToggle, onNavigate }) =>
                     collapsed={collapsed}
                     groupCollapsed={groupCollapsed}
                     onToggle={() => toggleGroup(group.id)}
+                    controls={`nav-group-${group.id}`}
                   />
+                  {/* Always rendered, so the header's aria-controls names an
+                      element that exists while the group is closed. */}
+                  <div id={`nav-group-${group.id}`} hidden={groupCollapsed}>
                   {!groupCollapsed && items.map((item) => (
                     <NavItemRow
                       key={item.path}
@@ -749,6 +757,7 @@ const Sidebar: React.FC<SidebarProps> = ({ collapsed, onToggle, onNavigate }) =>
                       onNavigate={onNavigate}
                     />
                   ))}
+                  </div>
                 </div>
               );
             })}

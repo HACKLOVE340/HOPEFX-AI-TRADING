@@ -8,6 +8,7 @@
  *   keyboard user tabbed onto an invisible control.
  * - The sidebar rows had no focus-visible style at all.
  * - The collapse button did not say whether the sidebar is expanded.
+ * - Group headers had aria-expanded but no aria-controls naming their list.
  */
 import React from 'react';
 import { describe, it, expect, vi } from 'vitest';
@@ -53,5 +54,16 @@ describe('sidebar keyboard access', () => {
   it('the collapse button says whether the sidebar is expanded', () => {
     renderSidebar(false);
     expect(screen.getByRole('button', { name: 'Collapse sidebar' }).getAttribute('aria-expanded')).toBe('true');
+  });
+
+  it('each group header controls a list that exists', () => {
+    const { container } = renderSidebar(false);
+    const headers = Array.from(container.querySelectorAll('button[aria-expanded]')).filter((b) => b.textContent && b.getAttribute('aria-label') === null);
+    expect(headers.length).toBeGreaterThan(0);
+    for (const h of headers) {
+      const id = h.getAttribute('aria-controls');
+      expect(id, h.textContent ?? '').toBeTruthy();
+      expect(container.querySelector(`#${id}`), id ?? '').toBeTruthy();
+    }
   });
 });
