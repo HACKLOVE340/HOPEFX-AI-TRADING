@@ -140,13 +140,20 @@ async def get_nuclear_status(
     user: TokenPayload = Depends(require_superadmin_2fa),
 ) -> dict[str, Any]:
     ks = _get_kill_switch()
-    kill_switch_active = False
+    # None = unknown: no switch found, or it could not be read. It used to be
+    # False, which shows "trading allowed" for a switch nobody could check.
+    kill_switch_active: bool | None = None
     kill_switch_reason = None
     if ks is not None:
         # is_active is a method: bool(bound method) is always True, so this
         # reported every kill switch as active once resolution started working.
         _is_active = getattr(ks, "is_active", None)
-        kill_switch_active = bool(_is_active()) if callable(_is_active) else bool(getattr(ks, "enabled", False))
+        try:
+            raw = _is_active() if callable(_is_active) else getattr(ks, "enabled", None)
+        except Exception as exc:
+            logger.error("nuclear status: kill switch unreadable: %s", type(exc).__name__)
+            raw = None
+        kill_switch_active = raw if isinstance(raw, bool) else None
         kill_switch_reason = getattr(ks, "reason", None)
 
     # The two flags below are the page an operator reads to confirm what the controls above did,
@@ -442,9 +449,13 @@ def _resolve_orchestrator(control: str) -> tuple[Any | None, str, list[str]]:
         from risk.orchestrator import risk_orchestrator
     except Exception as exc:
         logger.error("%s: risk orchestrator unavailable: %s", control, exc, exc_info=True)
-        return None, "unavailable", [
-            f"The risk orchestrator could not be loaded ({safe_error(exc)}). {control} did NOT change the account's risk."
-        ]
+        return (
+            None,
+            "unavailable",
+            [
+                f"The risk orchestrator could not be loaded ({safe_error(exc)}). {control} did NOT change the account's risk."
+            ],
+        )
     return risk_orchestrator, "resolved", warnings
 
 
@@ -585,7 +596,9 @@ async def deactivate_hedge(
             control="deactivate_hedge",
         )
         if legs["state"] != "written":
-            warnings.append("The hedge is closed but the stored flag could not be updated — /nuclear/status may still read 'hedged'.")
+            warnings.append(
+                "The hedge is closed but the stored flag could not be updated — /nuclear/status may still read 'hedged'."
+            )
     else:
         # Positions are still open, so the flag must stay set. This is the case where refusing
         # without touching anything is the correct behaviour, unlike activate.

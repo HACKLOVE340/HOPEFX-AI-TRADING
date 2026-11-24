@@ -667,6 +667,22 @@ def _save_engine_config(cfg: dict) -> bool:
     return bool(cs.set(_ENGINE_CONFIG_KEY, json.dumps(cfg)))
 
 
+def _live_kill_switch_active() -> bool | None:
+    """The kill switch every order path consults: True / False, or None if unreadable.
+
+    Status pages used to report a persisted copy (or a config-store string), which
+    missed every activation that did not come through the superadmin route.
+    """
+    try:
+        from kill_switch import get_kill_switch
+
+        value = get_kill_switch().is_active()
+    except Exception as exc:  # unreadable is unknown, never "off"
+        logger.error("kill switch state unreadable for status: %s", type(exc).__name__)
+        return None
+    return value if isinstance(value, bool) else None
+
+
 @router.get("/engine/status")
 async def get_engine_status(user: TokenPayload = Depends(_require_superadmin)) -> dict:
     """Rich engine status: config + live app_state engine attributes.
@@ -686,7 +702,8 @@ async def get_engine_status(user: TokenPayload = Depends(_require_superadmin)) -
 
     result: dict = {
         "status": cfg.get("engine_status", "running"),
-        "kill_switch_active": cfg.get("kill_switch_active", False),
+        # The live switch, not the persisted copy (item 9).
+        "kill_switch_active": _live_kill_switch_active(),
         # Frontend EngineStatus interface fields
         "running": cfg.get("engine_status", "running") not in ("stopped", "paused"),
         "uptime_seconds": 0,

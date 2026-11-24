@@ -26,6 +26,22 @@ router = APIRouter()
 # ── Overview ──────────────────────────────────────────────────────────────────
 
 
+def _live_kill_switch_active() -> bool | None:
+    """The kill switch every order path consults: True / False, or None if unreadable.
+
+    Status pages used to report a persisted copy (or a config-store string), which
+    missed every activation that did not come through the superadmin route.
+    """
+    try:
+        from kill_switch import get_kill_switch
+
+        value = get_kill_switch().is_active()
+    except Exception as exc:  # unreadable is unknown, never "off"
+        logger.error("kill switch state unreadable for status: %s", type(exc).__name__)
+        return None
+    return value if isinstance(value, bool) else None
+
+
 @router.get("/overview")
 async def get_overview(user: TokenPayload = Depends(_require_superadmin)) -> dict[str, Any]:
     """Platform-wide health snapshot — all KPI fields populated from real data."""
@@ -186,13 +202,15 @@ async def get_overview(user: TokenPayload = Depends(_require_superadmin)) -> dic
     except Exception as exc:
         logger.debug("overview: request_stats redis: %s", exc)
 
-    # ── Kill switch + maintenance from config store ───────────────────────────
+    # ── Kill switch: the live switch (item 9). The config-store copy was read
+    # with bool(), and the toggle stores "1"/"0", so bool("0") showed a
+    # cleared switch as active.
+    overview["kill_switch_active"] = _live_kill_switch_active()
+
+    # ── Maintenance from config store ─────────────────────────────────────────
     try:
         cs = _get_config_store()
         if cs:
-            ks = cs.get("kill_switch_active")
-            if ks is not None:
-                overview["kill_switch_active"] = bool(ks)
             mm = cs.get("maintenance_mode")
             if mm is not None:
                 overview["maintenance_mode"] = bool(mm)

@@ -317,7 +317,6 @@ api/superadmin/health_engine_api.py
 api/superadmin/infrastructure.py
 api/superadmin/logs.py
 api/superadmin/ml_ai.py
-api/superadmin/nuclear_controls.py
 api/superadmin/overview.py
 api/superadmin/rate_limiting.py
 api/superadmin/reliability.py
