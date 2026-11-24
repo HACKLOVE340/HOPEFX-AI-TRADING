@@ -778,25 +778,33 @@ class HOPEFXBrain:
         async with self._state_lock:
             self.state.system_state = SystemState.EMERGENCY_STOP
 
-        # Close all positions (with retries)
-        # Broker implementations vary: the abstract base returns list[str],
-        # but some concrete brokers (e.g. PaperTradingBroker) return int.
-        # Normalise to a count so len() is never called on a non-sequence.
+        # Close all positions (with retries). The broker's answer is not proof:
+        # an empty list, 0 or False, or a close-all that swallows per-position
+        # errors, all leave positions open. Only a position read that succeeds
+        # and shows an empty book ends the loop.
+        verified_flat = False
         if self.broker:
             for attempt in range(3):
                 try:
                     result = self.broker.close_all_positions()
-                    # Await if the broker returns a coroutine.
                     if asyncio.iscoroutine(result):
                         result = await asyncio.wait_for(result, timeout=10.0)
-                    closed_count = (
-                        result if isinstance(result, int) else len(result) if hasattr(result, "__len__") else 0
-                    )
-                    logger.info("Closed %s positions", closed_count)
-                    break
+                    logger.info("Close-all attempt %s answered %r", attempt + 1, result)
                 except Exception as e:
                     logger.error("Attempt %s failed to close positions: %s", attempt + 1, e)
-                    await asyncio.sleep(1)
+                await self._refresh_positions()
+                if self.state.positions_known and self.state.open_trades_count == 0:
+                    verified_flat = True
+                    logger.info("Emergency close-all verified: no open positions")
+                    break
+                await asyncio.sleep(1)
+            if not verified_flat:
+                logger.critical(
+                    "Emergency close-all NOT verified flat after 3 attempts "
+                    "(positions readable: %s, last known open: %s)",
+                    self.state.positions_known,
+                    self.state.open_trades_count,
+                )
 
         # Cancel all orders
         # Same normalisation: some brokers return bool (sync), others return
@@ -824,6 +832,7 @@ class HOPEFXBrain:
             {
                 "equity": self.state.equity,
                 "open_positions": self.state.open_trades_count,
+                "positions_verified_flat": verified_flat,
                 "timestamp": datetime.now(UTC).isoformat(),
             },
         )
