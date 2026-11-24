@@ -23,6 +23,7 @@ import requests
 
 from .base import (
     AccountInfo,
+    BrokerUnavailableError,
     BrokerConnector,
     Order,
     OrderSide,
@@ -399,9 +400,9 @@ class BinanceConnector(BrokerConnector):
         Returns:
             List of Position objects
         """
+        # "Could not read" is not "flat" (Lane 1 item 8): raise, never [].
         if not self.connected:
-            logger.error("Not connected to Binance")
-            return []
+            raise BrokerUnavailableError("Binance get_positions: broker is not connected")
 
         try:
             params = self._sign({})
@@ -452,8 +453,7 @@ class BinanceConnector(BrokerConnector):
 
         except Exception as e:
             logger.error("Failed to get positions: %s", e)
-
-            return []
+            raise BrokerUnavailableError(f"Binance get_positions failed: {type(e).__name__}") from e
 
     def close_position(self, symbol: str, quantity: float | None = None) -> bool:  # type: ignore[override]
         """

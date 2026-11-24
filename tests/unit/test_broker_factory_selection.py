@@ -755,8 +755,11 @@ class TestCCXTConnector:
     def test_get_positions_exception(self):
         c = self._make_connector(connected=True)
         c._exchange.fetch_positions.side_effect = Exception("err")
-        positions = c.get_positions()
-        assert positions == []
+        # "Could not read" is not "flat" (Lane 1 item 8): it raises.
+        from brokers.base import BrokerUnavailableError
+
+        with pytest.raises(BrokerUnavailableError):
+            c.get_positions()
 
     def test_get_account_info(self):
         c = self._make_connector(connected=True)
@@ -1215,11 +1218,13 @@ class TestCPPShimConnector:
         assert info is not None
 
     def test_get_positions_not_connected(self):
-        # CPPShimConnector.get_positions is a stub that always returns [] —
-        # it is a C++ shim bridge, not a real broker with position state.
+        # The C++ shim cannot read positions; [] would claim a flat account
+        # (Lane 1 item 8), so it raises.
+        from brokers.base import BrokerUnavailableError
+
         c = self._make_connector()
-        positions = c.get_positions()
-        assert positions == []
+        with pytest.raises(BrokerUnavailableError):
+            c.get_positions()
 
 
 # ---------------------------------------------------------------------------

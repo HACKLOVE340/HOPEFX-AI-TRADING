@@ -79,6 +79,10 @@ class Fill:
     fees: float = 0.0
 
 
+class PositionsUnreadable(RuntimeError):
+    """At least one venue's positions could not be read; the view is incomplete."""
+
+
 class AsyncExecutionEngine:
     """
     Production async execution engine with:
@@ -314,18 +318,25 @@ class AsyncExecutionEngine:
         if time.time() - self._position_cache_time < 1.0:  # 1 second cache
             return list(self.position_cache.values())
 
-        # Fetch fresh
+        # Fetch fresh. A venue that cannot be read makes the whole view unknown:
+        # skipping it returned a partial list that close_all_positions flattened
+        # and reported as done (Lane 1 item 8).
         positions = []
+        unreadable: list[str] = []
         for venue in self.brokers:
             try:
                 pos = await self._rate_limited_request(venue, "get_positions")
                 for p in pos:
                     p["venue"] = venue
-                    self.position_cache[p["symbol"]] = p
                     positions.append(p)
-            except (OSError, ValueError, RuntimeError, AttributeError) as e:
+            except Exception as e:  # any failure means this venue is unread
                 logger.error("Failed to get positions from %s: %s", venue, e)
+                unreadable.append(venue)
 
+        if unreadable:
+            raise PositionsUnreadable(f"positions unreadable from {', '.join(unreadable)}")
+        for p in positions:
+            self.position_cache[p["symbol"]] = p
         self._position_cache_time = time.time()
         return positions
 
