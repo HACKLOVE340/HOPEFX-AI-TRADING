@@ -62,8 +62,15 @@ def _record_unconfirmed_fill(
     quantity: float,
     price: float,
     reason: str,
+    session_factory: Any = None,
 ) -> bool:
     """Append one JSON line describing a fill the books could not record.
+
+    With *session_factory*, the same trace (same `trace_id`) is ALSO inserted into
+    `unconfirmed_fill_traces`, in its own session, AFTER the file line: the file is
+    the trace that survives a database that cannot be written, and the table is
+    what makes the trace visible to reconciliation on another host. Returns
+    whether at least one durable trace exists.
 
     Returns whether the trace was written. False means the only remaining signal
     is the value the caller returns, so it says so in the log rather than leaving
@@ -104,19 +111,81 @@ def _record_unconfirmed_fill(
             handle.write(line)
             handle.flush()
             os.fsync(handle.fileno())
-        return True
+        file_ok = True
     except Exception as exc:
+        file_ok = False
         logger.error(
-            "COULD NOT RECORD an unconfirmed fill for %s: %s. The venue executed this trade and "
+            "COULD NOT write the unconfirmed-fill trace file for %s: %s.",
+            order_ref,
+            exc,
+        )
+    db_ok = _record_unconfirmed_fill_row(record, session_factory) if session_factory is not None else False
+    if not (file_ok or db_ok):
+        logger.error(
+            "COULD NOT RECORD an unconfirmed fill for %s. The venue executed this trade and "
             "no durable trace now exists; reconcile against the venue statement.",
             order_ref,
+        )
+    return file_ok or db_ok
+
+
+def _record_unconfirmed_fill_row(record: dict[str, Any], session_factory: Any) -> bool:
+    """Insert the database copy of one trace. Best effort: returns whether it was written."""
+    try:
+        from database.models import UnconfirmedFillTrace
+
+        session = session_factory()
+        try:
+            session.add(
+                UnconfirmedFillTrace(
+                    trace_id=record["trace_id"],
+                    account_id=str(record["account_id"]),
+                    order_ref=str(record.get("order_ref") or ""),
+                    symbol=record.get("symbol"),
+                    side=record.get("side"),
+                    quantity=None if record.get("quantity") is None else str(record["quantity"]),
+                    price=None if record.get("price") is None else str(record["price"]),
+                    reason=record.get("reason"),
+                    recorded_at=datetime.fromisoformat(record["recorded_at"]),
+                )
+            )
+            session.commit()
+            return True
+        finally:
+            session.close()
+    except Exception as exc:
+        logger.warning(
+            "unconfirmed fill %s: the database copy of its trace was not written (%s); "
+            "only this host's trace file holds it",
+            record.get("order_ref"),
             exc,
         )
         return False
 
 
-def read_unconfirmed_fills(account_id: str | None = None) -> list[dict[str, Any]]:
+def _unconfirmed_fill_rows(session_factory: Any, account_id: str | None) -> list[Any]:
+    """Every database trace row, for one account or all. Raises if it cannot be read."""
+    from database.models import UnconfirmedFillTrace
+
+    session = session_factory()
+    try:
+        query = session.query(UnconfirmedFillTrace)
+        if account_id is not None:
+            query = query.filter(UnconfirmedFillTrace.account_id == str(account_id))
+        rows = query.all()
+        session.expunge_all()
+        return rows
+    finally:
+        session.close()
+
+
+def read_unconfirmed_fills(account_id: str | None = None, session_factory: Any = None) -> list[dict[str, Any]]:
     """Unconfirmed fills recorded by :func:`_record_unconfirmed_fill`, minus resolved ones.
+
+    With *session_factory*, the database copies (`unconfirmed_fill_traces`) are
+    read as well and merged by `trace_id`, so a trace written on another host is
+    listed, and a resolution recorded in either source clears it. A database that
+    cannot be read RAISES rather than being treated as empty.
 
     A malformed line is SKIPPED and reported, never treated as absent: a trace file
     that cannot be parsed is evidence of a problem, not evidence of no problem.
@@ -132,12 +201,34 @@ def read_unconfirmed_fills(account_id: str | None = None) -> list[dict[str, Any]
     import json
 
     path = unconfirmed_fill_path()
-    if not path.exists():
-        return []
     resolved: set[tuple[str, str]] = set()
     resolved_ids: set[str] = set()
     pending: list[dict[str, Any]] = []
-    for raw_line in path.read_text(encoding="utf-8").splitlines():
+    # Database copies: used only for traces this host's file does not hold (the
+    # file line keeps the exact values that were traced).
+    db_pending: list[dict[str, Any]] = []
+    if session_factory is not None:
+        for row in _unconfirmed_fill_rows(session_factory, None):
+            if row.resolved_at is not None:
+                resolved_ids.add(str(row.trace_id))
+                continue
+            db_pending.append(
+                {
+                    "trace_id": row.trace_id,
+                    "order_ref": row.order_ref,
+                    "account_id": row.account_id,
+                    "symbol": row.symbol,
+                    "side": row.side,
+                    "quantity": row.quantity,
+                    "price": row.price,
+                    "reason": row.reason,
+                    "recorded_at": row.recorded_at.isoformat() if row.recorded_at else None,
+                    "signal": "unconfirmed_fill_posting",
+                    "source": "database",
+                }
+            )
+    lines = path.read_text(encoding="utf-8").splitlines() if path.exists() else []
+    for raw_line in lines:
         line = raw_line.strip()
         if not line:
             continue
@@ -158,6 +249,8 @@ def read_unconfirmed_fills(account_id: str | None = None) -> list[dict[str, Any]
                 resolved.add((str(record.get("account_id")), str(record.get("order_ref"))))
         else:
             pending.append(record)
+    file_ids = {str(r.get("trace_id")) for r in pending if r.get("trace_id")}
+    pending.extend(r for r in db_pending if str(r["trace_id"]) not in file_ids)
     out: list[dict[str, Any]] = []
     for record in pending:
         if record.get("trace_id") and str(record["trace_id"]) in resolved_ids:
@@ -181,8 +274,13 @@ def resolve_unconfirmed_fill(
     resolved_by: str,
     source: str,
     trace_id: str | None = None,
+    session_factory: Any = None,
 ) -> bool:
     """Record that a previously unconfirmed fill has since been posted.
+
+    With *session_factory*, matching `unconfirmed_fill_traces` rows (by trace id,
+    or by account and order reference) are marked resolved as well. Returns
+    whether the resolution was recorded in at least one source.
 
     Appended the same way as the original entry — same file, same fsync — so the
     trace never loses history: the failure and its resolution are both on the
@@ -221,8 +319,9 @@ def resolve_unconfirmed_fill(
             handle.write(json.dumps(record, sort_keys=True) + "\n")
             handle.flush()
             os.fsync(handle.fileno())
-        return True
+        file_ok = True
     except Exception as exc:
+        file_ok = False
         logger.error(
             "fill %s was posted but its unconfirmed-fill trace could NOT be resolved: %s. "
             "The report will keep listing it — which is wrong about the books but right to "
@@ -230,7 +329,35 @@ def resolve_unconfirmed_fill(
             order_ref,
             exc,
         )
-        return False
+    db_ok = False
+    if session_factory is not None:
+        try:
+            from database.models import UnconfirmedFillTrace
+
+            session = session_factory()
+            try:
+                query = session.query(UnconfirmedFillTrace).filter(UnconfirmedFillTrace.resolved_at.is_(None))
+                if trace_id:
+                    query = query.filter(UnconfirmedFillTrace.trace_id == str(trace_id))
+                elif order_ref:
+                    query = query.filter(
+                        UnconfirmedFillTrace.account_id == str(account_id),
+                        UnconfirmedFillTrace.order_ref == str(order_ref),
+                    )
+                else:
+                    query = None
+                if query is not None:
+                    for row in query.all():
+                        row.resolved_at = datetime.now(UTC)
+                        row.resolved_by = resolved_by
+                        row.resolution_source = source
+                    session.commit()
+                    db_ok = True
+            finally:
+                session.close()
+        except Exception as exc:
+            logger.error("fill %s: the database trace could NOT be marked resolved: %s", order_ref, exc)
+    return file_ok or db_ok
 
 
 def resolve_trade_account_pk(session: Any, account_id: str) -> int | None:
@@ -343,6 +470,7 @@ def record_fill_in_one_transaction(
             side=side,
             quantity=quantity,
             price=price,
+            session_factory=session_factory,
         )
 
     # Opening the session is part of the failure surface. It used to run before
@@ -362,6 +490,7 @@ def record_fill_in_one_transaction(
             side=side,
             quantity=quantity,
             price=price,
+            session_factory=session_factory,
         )
     try:
         from database.models import Trade, TradeStatus
@@ -457,6 +586,7 @@ def record_fill_in_one_transaction(
                     side=side,
                     quantity=quantity,
                     price=price,
+                    session_factory=session_factory,
                 )
 
             # STAGE the row change; do not apply it yet.
@@ -550,6 +680,7 @@ def record_fill_in_one_transaction(
                 side=side,
                 quantity=quantity,
                 price=price,
+                session_factory=session_factory,
             )
 
         if entry_type != "trade_open":
@@ -594,6 +725,7 @@ def record_fill_in_one_transaction(
             side=side,
             quantity=quantity,
             price=price,
+            session_factory=session_factory,
         )
     finally:
         session.close()
@@ -608,6 +740,7 @@ def _unconfirmed_after_failure(
     side: str,
     quantity: Any,
     price: Any,
+    session_factory: Any = None,
 ) -> tuple[str, str]:
     """Trace a fill the books could not record, and return ``(unconfirmed, reason)``.
 
@@ -632,6 +765,7 @@ def _unconfirmed_after_failure(
         side=side,
         quantity=quantity,
         price=price,
+        session_factory=session_factory,
     )
 
 
@@ -644,6 +778,7 @@ def _trace_unconfirmed(
     side: str,
     quantity: Any,
     price: Any,
+    session_factory: Any = None,
 ) -> tuple[str, str]:
     """Write the unconfirmed-fill trace and return ``(unconfirmed, reason)``. Never raises."""
     from finance.posting_spec import ACCOUNTING_UNCONFIRMED
@@ -656,6 +791,7 @@ def _trace_unconfirmed(
         quantity=quantity,
         price=price,
         reason=reason,
+        session_factory=session_factory,
     )
     if not traced:
         logger.critical(

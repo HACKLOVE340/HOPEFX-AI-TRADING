@@ -516,8 +516,16 @@ class ReconciliationService:
         # same-package import; the package register forbids `finance -> execution`,
         # which is why the intent journal above is injected instead.
         try:
-            from finance.fill_posting import read_unconfirmed_fills
+            import functools
 
+            from finance.fill_posting import _default_session_factory
+            from finance.fill_posting import read_unconfirmed_fills as _read_traces
+
+            # The database copy as well as this host's file: a fill traced in
+            # another pod is otherwise invisible here.
+            read_unconfirmed_fills = functools.partial(
+                _read_traces, session_factory=self._session_factory or _default_session_factory()
+            )
             traces = read_unconfirmed_fills(account_id)
             signals["unconfirmed_fill_posting"] = "measured"
             for trace in traces:
@@ -629,11 +637,14 @@ class ReconciliationService:
             try:
                 from finance.fill_posting import resolve_unconfirmed_fill
 
+                from finance.fill_posting import _default_session_factory
+
                 resolved = resolve_unconfirmed_fill(
                     order_ref=str(order_ref),
                     account_id=str(account_id),
                     resolved_by=recovered_by,
                     source=source,
+                    session_factory=self._session_factory or _default_session_factory(),
                 )
             except Exception as exc:
                 resolved = False

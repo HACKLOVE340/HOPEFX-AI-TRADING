@@ -1014,14 +1014,14 @@ class LedgerTransaction(Base):
 #: A double-entry transaction moves value BETWEEN two of these, which is what
 #: makes a per-account balance computable at all.
 LEDGER_ACCOUNTS: tuple[str, ...] = (
-    "trading_capital",   # the money committed to trading
-    "position_margin",   # margin reserved while a position is open
-    "realized_pnl",      # closed profit and loss
-    "commission",        # fees paid to the venue
-    "fees",              # platform and other fees
-    "deposits",          # external money in
-    "withdrawals",       # external money out
-    "suspense",          # an entry we cannot classify — never silently guessed
+    "trading_capital",  # the money committed to trading
+    "position_margin",  # margin reserved while a position is open
+    "realized_pnl",  # closed profit and loss
+    "commission",  # fees paid to the venue
+    "fees",  # platform and other fees
+    "deposits",  # external money in
+    "withdrawals",  # external money out
+    "suspense",  # an entry we cannot classify — never silently guessed
 )
 
 #: Rows written before the ledger had an account dimension.
@@ -1090,6 +1090,32 @@ class LedgerEntry(Base):
     currency = Column(String(10), nullable=False, default="USD")
     memo = Column(String(200), nullable=True)
     created_at = Column(DateTime(timezone=True), default=_utcnow, nullable=False)
+
+
+class UnconfirmedFillTrace(Base):
+    """A fill the venue executed and the books could not record.
+
+    The database copy of `finance.fill_posting`'s JSONL trace, so reconciliation
+    on any host sees it. The JSONL is written first and remains the trace that
+    survives a database that cannot be written; this row is best effort.
+    `resolved_at` is set when the fill is later posted; nothing is deleted.
+    """
+
+    __tablename__ = "unconfirmed_fill_traces"
+
+    id = Column(PKBigInt, primary_key=True, autoincrement=True)
+    trace_id = Column(String(32), unique=True, nullable=False, index=True)
+    account_id = Column(String(50), nullable=False, index=True)
+    order_ref = Column(String(120), nullable=False, default="")
+    symbol = Column(String(32), nullable=True)
+    side = Column(String(8), nullable=True)
+    quantity = Column(String(40), nullable=True)  # exact text as traced, never a float
+    price = Column(String(40), nullable=True)
+    reason = Column(Text, nullable=True)
+    recorded_at = Column(DateTime(timezone=True), default=_utcnow, nullable=False)
+    resolved_at = Column(DateTime(timezone=True), nullable=True)
+    resolved_by = Column(String(120), nullable=True)
+    resolution_source = Column(String(200), nullable=True)
 
 
 class BrokerSnapshot(Base):
@@ -1281,11 +1307,7 @@ class LifecycleState(Base):
     updated_at = Column(DateTime(timezone=True), default=_utcnow, onupdate=_utcnow, nullable=False)
     created_at = Column(DateTime(timezone=True), default=_utcnow, nullable=False, index=True)
 
-    __table_args__ = (
-        UniqueConstraint(
-            "component_type", "component_id", name="uq_lifecycle_component"
-        ),
-    )
+    __table_args__ = (UniqueConstraint("component_type", "component_id", name="uq_lifecycle_component"),)
 
 
 class EventConsumerState(Base):
@@ -1304,9 +1326,7 @@ class EventConsumerState(Base):
     event_id = Column(String(36), nullable=False, index=True)
     consumed_at = Column(DateTime(timezone=True), default=_utcnow, nullable=False)
 
-    __table_args__ = (
-        UniqueConstraint("scope", "event_id", name="uq_event_consumer_scope_event"),
-    )
+    __table_args__ = (UniqueConstraint("scope", "event_id", name="uq_event_consumer_scope_event"),)
 
 
 class MemoryCategoryEntry(Base):
