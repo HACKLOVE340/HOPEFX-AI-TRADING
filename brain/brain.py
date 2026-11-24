@@ -77,6 +77,9 @@ class BrainState:
     daily_pnl: float = 0.0
     total_pnl: float = 0.0
     open_trades_count: int = 0
+    # False when the last position read failed: active_positions is then the last
+    # book actually read, not a current one (Lane 1 item 8).
+    positions_known: bool = False
     geo_risk: str = "low"
 
     # Performance metrics
@@ -438,6 +441,45 @@ class HOPEFXBrain:
             float(getattr(account, "margin_available", getattr(account, "free_margin", 0)) or 0),
         )
 
+    async def _refresh_positions(self) -> None:
+        """Read the broker's positions into state; a failed read is not a flat book.
+
+        A timeout or error used to set active_positions to {} and the count to 0,
+        so _reduce_exposure closed nothing under high margin and the state showed
+        no open trades for an account nobody could see. The last book actually
+        read is kept and positions_known says it is not current. Caller holds
+        _state_lock.
+        """
+        if not self.broker:
+            return
+        try:
+            raw = self.broker.get_positions()
+            positions = await asyncio.wait_for(self._await_or_return(raw), timeout=5.0)
+        except Exception as e:  # TimeoutError included: unknown, not flat
+            self.state.positions_known = False
+            logger.error(
+                "Positions could not be read (%s); keeping the last %d known positions, marked stale",
+                type(e).__name__,
+                len(self.state.active_positions),
+            )
+            return
+        self.state.active_positions = {
+            p.id: {
+                "id": p.id,
+                "symbol": p.symbol,
+                # Position.side is a plain str ("LONG"/"SHORT"),
+                # not an Enum — use getattr to handle both forms.
+                "side": p.side.value if hasattr(p.side, "value") else p.side,
+                "quantity": p.quantity,
+                "entry_price": p.entry_price,
+                "current_price": p.current_price,
+                "unrealized_pnl": p.unrealized_pnl,
+            }
+            for p in (positions or [])
+        }
+        self.state.open_trades_count = len(positions or [])
+        self.state.positions_known = True
+
     async def _update_state(self):
         """Gather state from all components - THREAD SAFE"""
         async with self._state_lock:
@@ -462,32 +504,7 @@ class HOPEFXBrain:
                         logger.warning("Error getting account info: %s", e)
 
                 # Get positions (with timeout)
-                if self.broker:
-                    try:
-                        raw = self.broker.get_positions()
-                        positions = await asyncio.wait_for(self._await_or_return(raw), timeout=5.0)
-                        self.state.active_positions = {
-                            p.id: {
-                                "id": p.id,
-                                "symbol": p.symbol,
-                                # Position.side is a plain str ("LONG"/"SHORT"),
-                                # not an Enum — use getattr to handle both forms.
-                                "side": p.side.value if hasattr(p.side, "value") else p.side,
-                                "quantity": p.quantity,
-                                "entry_price": p.entry_price,
-                                "current_price": p.current_price,
-                                "unrealized_pnl": p.unrealized_pnl,
-                            }
-                            for p in (positions or [])
-                        }
-                        self.state.open_trades_count = len(positions or [])
-                    except TimeoutError:
-                        logger.warning("Broker timeout getting positions")
-                        self.state.active_positions = {}
-                        self.state.open_trades_count = 0
-                    except Exception as e:
-                        logger.warning("Error getting positions: %s", e)
-                        self.state.active_positions = {}
+                await self._refresh_positions()
 
                 # Get pending orders (with timeout; broker may not support this)
                 if self.broker and hasattr(self.broker, "get_pending_orders"):
@@ -834,9 +851,19 @@ class HOPEFXBrain:
 
             for pos in to_close:
                 try:
-                    success = await asyncio.wait_for(self.broker.close_position(pos["id"]), timeout=5.0)
-                    if success:
+                    from execution.broker_answers import close_ack_outcome
+
+                    answer = await asyncio.wait_for(self.broker.close_position(pos["id"]), timeout=5.0)
+                    outcome = close_ack_outcome(answer)
+                    if outcome == "confirmed":
                         logger.info("Reduced exposure: closed position %s", pos["id"])
+                    else:
+                        logger.error(
+                            "Exposure reduction: close of %s NOT confirmed (%s, answer %r)",
+                            pos["id"],
+                            outcome,
+                            answer,
+                        )
 
                 except Exception as e:
                     logger.error("Error reducing position %s: %s", pos["id"], e)

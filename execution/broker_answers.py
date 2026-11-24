@@ -14,7 +14,7 @@ from __future__ import annotations
 
 from typing import Any
 
-__all__ = ["ack_outcome", "cancel_ack_outcome", "is_designed_order_refusal"]
+__all__ = ["ack_outcome", "cancel_ack_outcome", "close_ack_outcome", "is_designed_order_refusal"]
 
 
 def ack_outcome(raw: Any, confirmed: frozenset[str], refused: frozenset[str]) -> str:
@@ -44,6 +44,16 @@ def cancel_ack_outcome(raw: Any) -> str:
     if outcome is CancelOutcome.NOT_CANCELLED:
         return "refused"
     return "unknown"
+
+
+def close_ack_outcome(raw: Any) -> str:
+    """``ack_outcome`` for a ``close_position`` answer, with the close vocabulary
+    (``brokers.cancel_outcome.CLOSE_CONFIRMED`` / ``CLOSE_REFUSED``). Used by
+    ``brain/brain.py``, which may import ``execution`` but not ``brokers``.
+    """
+    from brokers.cancel_outcome import CLOSE_CONFIRMED, CLOSE_REFUSED
+
+    return ack_outcome(raw, CLOSE_CONFIRMED, CLOSE_REFUSED)
 
 
 def is_designed_order_refusal(exc: BaseException) -> bool:

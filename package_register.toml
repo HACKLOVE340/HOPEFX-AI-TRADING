@@ -75,7 +75,7 @@ forbidden_importers = []
 domain = "intelligence"
 status = "canonical"
 tier = "supporting"
-imports = ["ai", "api", "config", "core", "ml", "news", "notifications", "research", "risk", "strategies"]
+imports = ["ai", "api", "config", "core", "execution", "ml", "news", "notifications", "research", "risk", "strategies"]
 forbidden_importers = []
 
 [package.brokers]
