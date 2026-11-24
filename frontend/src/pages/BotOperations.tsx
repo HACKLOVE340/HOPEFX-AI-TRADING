@@ -482,7 +482,10 @@ export default function BotOperations() {
               <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-10)' }}>
                 <div style={{ display: 'flex', gap: 'var(--space-8)', flexWrap: 'wrap' }}>
                   <button
-                    onClick={() => run('Resume trading', () => botApi.resumeTrading())}
+                    onClick={async () => {
+                      if (!(await confirm(CONTROL_CONFIRMS.resumeFromPause))) return;
+                      void run('Resume trading', () => botApi.resumeTrading());
+                    }}
                     disabled={busy !== null || (superStatus?.status !== 'paused')}
                     style={controlStyle(busy === 'Resume trading')}
                   >
@@ -499,7 +502,11 @@ export default function BotOperations() {
                     <Pause size="1em" aria-hidden /> Pause
                   </button>
                   <button
-                    onClick={() => run(kill?.active ? 'Deactivate kill switch' : 'Activate kill switch', () => botApi.killSwitch(!kill?.active))}
+                    onClick={async () => {
+                      // Activating stays one click; lifting confirms first.
+                      if (kill?.active && !(await confirm(CONTROL_CONFIRMS.liftKillSwitch))) return;
+                      void run(kill?.active ? 'Deactivate kill switch' : 'Activate kill switch', () => botApi.killSwitch(!kill?.active));
+                    }}
                     disabled={busy !== null}
                     style={controlStyle(busy?.startsWith(kill?.active ? 'Deactivate' : 'Activate') ?? false, kill?.active ? 'var(--warn)' : 'var(--loss)')}
                   >

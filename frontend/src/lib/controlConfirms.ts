@@ -2,9 +2,10 @@
  * Confirmation texts for platform controls that change what every user can do.
  *
  * Owner decision 2026-11-24 (page audit): maintenance mode, lockdown and engine
- * pause get a two-step confirm that names the effect and how to undo it. The
- * kill switch stays one click, because stopping reduces risk and must never be
- * slowed down; cache flush is unchanged. One table, so the same control reads
+ * pause get a two-step confirm that names the effect and how to undo it, and so
+ * does resuming trading (lifting the kill switch, or resuming from a pause).
+ * ACTIVATING the kill switch stays one click, because stopping reduces risk and
+ * must never be slowed down; cache flush is unchanged. One table, so the same control reads
  * the same on every page that offers it. Each effect states only what the
  * backend route is documented to do.
  */
@@ -33,6 +34,18 @@ export const CONTROL_CONFIRMS = {
     title: 'Disable security lockdown?',
     description: 'Effect: lifts the lockdown; trading and new sessions are allowed again.\nUndo: enable lockdown again from this control.',
     confirmLabel: 'Disable lockdown',
+    variant: 'warning',
+  },
+  liftKillSwitch: {
+    title: 'Lift the kill switch and resume trading?',
+    description: 'Effect: the kill switch is cleared and trading may place orders again.\nUndo: activate the kill switch (one click).',
+    confirmLabel: 'Resume trading',
+    variant: 'warning',
+  },
+  resumeFromPause: {
+    title: 'Resume the trading engine?',
+    description: 'Effect: the order path accepts new orders again.\nUndo: Pause.',
+    confirmLabel: 'Resume trading',
     variant: 'warning',
   },
   enginePause: {

@@ -188,6 +188,8 @@ const OverviewSection: React.FC = () => {
   const toggleKillSwitch = async () => {
     if (!data) return;
     const enabling = !data.kill_switch_active;
+    // Stopping is one click; resuming (lifting the switch) confirms first.
+    if (!enabling && !(await confirm(CONTROL_CONFIRMS.liftKillSwitch))) return;
     setActionBusy('kill-switch'); setActionMsg('');
     try {
       await superadminApi.killSwitch(enabling);
