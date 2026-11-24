@@ -2974,6 +2974,14 @@ state = "active"
 note = "Implementation contract for the tenant-scoped, provenance-backed supervised OOF to RL candidate pipeline."
 
 [[document]]
+path = "docs/ai/ML_BENCHMARK.md"
+tier = "T1"
+subject = "ml_out_of_sample_benchmark"
+owner = "hacklove340"
+state = "active"
+note = "The out-of-sample benchmark harness and the regression promotion gate: what a trial is, how the frozen test split is kept out, and what was measured."
+
+[[document]]
 path = "docs/ai/STAGED_MACRO_HISTORY.md"
 tier = "T2"
 subject = "staged_macro_history"
