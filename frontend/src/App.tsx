@@ -30,6 +30,7 @@ import SubscriptionGate from './components/SubscriptionGate';
 import TrialBanner from './components/TrialBanner';
 import MobileDrawer from './components/sidebar/MobileDrawer';
 import Sidebar from './components/sidebar/Sidebar';
+import TopBar from './components/sidebar/TopBar';
 import AISupportWidget from './components/ai/AISupportWidget';
 import { PresenceAnywhereMount } from './hub/PresenceAnywhereMount';
 import { ThemeToggle } from './components/ThemeToggle';
@@ -565,6 +566,10 @@ const AppShell: React.FC = () => {
         )}
 
       <main className="app-shell-main" style={{ background: 'transparent' }}>
+        {/* Desktop top bar: trading mode, search, notifications, user menu
+            (Volume 01, owner 2026-11-23). Mobile keeps its own hamburger bar
+            above, so this is desktop-only. */}
+        {!isMobile && <TopBar />}
         {/* PageScroller: scrollable wrapper for all non-terminal pages.
             Terminal pages (TradingDashboard, ChartDashboard) manage their own
             overflow internally and use flex:1 to fill this container. */}
@@ -729,7 +734,7 @@ const AppShell: React.FC = () => {
             <Route path="/support-console" element={wrap(adminOnly(<SupportConsole />))} />
             <Route path="/strategy-builder" element={wrap(gated('strategy-builder', <StrategyBuilder />))} />
             <Route path="/transparency"  element={wrap(<Transparency />)} />
-            <Route path="/news"          element={wrap(<NewsSentiment />)} />
+            <Route path="/news"          element={wrap(<AuthGuard><NewsSentiment /></AuthGuard>)} />
             <Route path="/whitelabel"   element={wrap(adminOnly(<WhitelabelAdmin />))} />
 
             {/* Superadmin-only — /master-control canonical; /superadmin kept as alias */}
