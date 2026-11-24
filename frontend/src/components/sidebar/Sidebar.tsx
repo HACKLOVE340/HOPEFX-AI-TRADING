@@ -107,6 +107,11 @@ const LockBadge: React.FC<{ requiredPlan: string }> = ({ requiredPlan }) => {
   );
 };
 
+/** True when `pathname` is `path` or lies under it by whole segments. */
+export function pathMatches(path: string, pathname: string): boolean {
+  return pathname === path || pathname.startsWith(path.endsWith('/') ? path : `${path}/`);
+}
+
 // ── Trading mode badge ────────────────────────────────────────────────────────
 // Volume 01, V1-12 (owner, 2026-11-23): an unreadable mode is UNKNOWN, never
 // silence, and LIVE is the alarm (loss colour) while PAPER is calm.
@@ -243,6 +248,7 @@ const NavItemRow: React.FC<NavItemRowProps> = ({
   <NavLink
     to={locked ? '/upgrade' : item.path}
     className="hopefx-navrow"
+    data-active={active || undefined}
     title={collapsed ? (locked ? `${item.label} — upgrade to ${item.plan}` : item.label) : undefined}
     /* Collapsed: the visible label is gone and the icon is aria-hidden, so the
        link would otherwise have no accessible name at all (F170/F172). */
@@ -427,7 +433,10 @@ const Sidebar: React.FC<SidebarProps> = ({ collapsed, onToggle, onNavigate }) =>
 
   // Track recently-visited nav items (only real nav destinations, not aliases).
   useEffect(() => {
-    const match = NAV_ITEMS.find((i) => location.pathname.startsWith(i.path) && i.path !== '/');
+    // The longest item whose path is this page or a parent segment of it.
+    const match = NAV_ITEMS
+      .filter((i) => i.path !== '/' && pathMatches(i.path, location.pathname))
+      .sort((a, b) => b.path.length - a.path.length)[0];
     if (match) pushRecentPath(match.path);
   }, [location.pathname, pushRecentPath]);
 
@@ -506,7 +515,9 @@ const Sidebar: React.FC<SidebarProps> = ({ collapsed, onToggle, onNavigate }) =>
     !admin && item.featureKey
       ? !hasFeatureAccess(user?.role ?? 'user', plan, item.featureKey)
       : false;
-  const isActive = (item: NavItem) => location.pathname.startsWith(item.path);
+  // Segment match, not string prefix (Volume 01, V1-10): /support-console
+  // lit Support and was recorded as a visit to it.
+  const isActive = (item: NavItem) => pathMatches(item.path, location.pathname);
   const favoriteSet = useMemo(() => new Set(favorites), [favorites]);
 
   // Resolve pinned paths back to nav items the user is actually allowed to see.
