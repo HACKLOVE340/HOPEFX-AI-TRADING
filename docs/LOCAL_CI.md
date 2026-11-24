@@ -9,6 +9,7 @@ python scripts/local_ci.py                  # full profile on a CLEAN tree; writ
 python scripts/local_ci.py --verify         # recompute the hash chain (and HMACs if the key is set)
 python scripts/local_ci.py --profile fast   # ruff, compile, register checks; no pytest, no record
 python scripts/local_ci.py --install-hook   # opt-in pre-push hook running the fast profile
+python scripts/local_ci.py --profile mutation   # opt-in, slow: mutmut on MUTATION_TARGETS; writes a record
 ```
 
 ## What it runs
@@ -28,6 +29,20 @@ otherwise both jobs are UNMEASURED.
 It does **not** reproduce: postgres/redis services, coverage floors, mypy,
 pylint, flake8-bugbear, bandit, pip-audit, trivy, codeql, playwright, docker or
 the C++ shim. Each record lists these under `not_reproduced`.
+
+### Mutation testing (opt-in, slow)
+
+`--profile mutation` runs mutmut **2.x** (`requirements-dev.txt` pins `<3`; the
+`[mutmut]` block in `setup.cfg` uses the 2.x keys only) on each module in
+`MUTATION_TARGETS` against the tests listed beside it, about 7 s per mutant. It
+mutates a throw-away export of `HEAD` under `.local_ci/mutation/`, never the
+working tree, and records killed / survived / timeout / suspicious / untested
+counts, the survivor ids and a hash of their diffs. Survivors make the job
+FAILED: a surviving mutant is a test gap and is reported, never hidden. Zero
+mutants, or a fatal mutmut exit, is UNMEASURED. Add a module by adding a line to
+`MUTATION_TARGETS` with the tests that must kill its mutants. The export holds
+tracked files only, so a target whose tests need gitignored artifacts cannot be
+measured this way.
 
 ## Rules
 

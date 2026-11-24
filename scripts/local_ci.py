@@ -5,6 +5,7 @@
 
     python scripts/local_ci.py                  # full profile, writes an evidence record
     python scripts/local_ci.py --profile fast   # lint/compile/register checks, no record
+    python scripts/local_ci.py --profile mutation   # opt-in, slow: mutmut on MUTATION_TARGETS, records
     python scripts/local_ci.py --setup          # create .local_ci/venvs/py3.X for 3.11/3.12
     python scripts/local_ci.py --verify         # verify the evidence hash chain
     python scripts/local_ci.py --install-hook   # opt-in git pre-push hook (fast profile)
@@ -139,11 +140,21 @@ SUPPLY_CHAIN_SCAN_CODE = (
     "sys.exit(1 if dangerous else 0)\n"
 )
 
+# Opt-in mutation testing (mutmut 2.x; requirements-dev.txt pins <3). One entry per
+# module: the tests that must kill its mutants. Slow (about 7 s per mutant), so it
+# runs only under ``--profile mutation``. Survivors are recorded, never hidden.
+MUTATION_TARGETS: dict[str, tuple[str, ...]] = {
+    "risk/approval_tokens.py": ("tests/unit/test_risk_approval_tokens_are_bound.py",),
+}
+MUTANT_STATUSES = ("killed", "survived", "timeout", "suspicious", "untested")
+
 NOT_REPRODUCED = (
     "postgres/redis services (HOPEFX_REQUIRE_POSTGRES unset: postgres migration test may skip)",
+    "mutation testing unless --profile mutation was run (see the mutation:* jobs)",
     "coverage floors (--cov-fail-under=70 and per-package gates)",
     "mypy, pylint W1300, flake8-bugbear, bandit, pip-audit, trivy, codeql",
-    "playwright e2e, docker builds, cmake C++ shim",
+    "playwright e2e (UNMEASURED: no browser runner here)",
+    "docker image builds (UNMEASURED: no docker daemon here), cmake C++ shim",
 )
 
 
@@ -459,7 +470,8 @@ def _classname_to_file(classname: str) -> str:
 
 def run_job(job: Job, cwd: Path, logdir: Path, env: dict, timeout: int) -> Job:
     logdir.mkdir(parents=True, exist_ok=True)
-    log = logdir / f"{job.name}-{job.python or 'any'}.log"
+    safe = re.sub(r"[^A-Za-z0-9._-]+", "_", job.name)  # "mutation:risk/x.py" must not become a path
+    log = logdir / f"{safe}-{job.python or 'any'}.log"
     start = time.monotonic()
     try:
         proc = subprocess.run(  # nosec B603 - argv built from constants above
@@ -528,7 +540,103 @@ def _failing_ids(junit_path: Path) -> list[str]:
     return out
 
 
-def plan_jobs(profile: str, interps: list[Interp], repo: Path, frontend: bool, pytest_args: list[str]) -> list[Job]:
+def mutmut_bin(py: str | None) -> str | None:
+    beside = Path(py).parent / "mutmut" if py else None
+    return str(beside) if beside and beside.exists() else shutil.which("mutmut")
+
+
+def mutmut_counts(workdir: Path, mutmut: str, env: dict | None = None) -> dict[str, int]:
+    return {status: len(mutmut_ids(workdir, mutmut, status, env)) for status in MUTANT_STATUSES}
+
+
+def mutmut_ids(workdir: Path, mutmut: str, status: str, env: dict | None = None) -> list[int]:
+    out = subprocess.run(  # nosec B603 - fixed argv
+        [mutmut, "result-ids", status], cwd=workdir, capture_output=True, text=True, check=False, env=env
+    )
+    return [int(tok) for tok in out.stdout.split() if tok.isdigit()]
+
+
+def classify_mutation(job: Job, exit_code: int | None, counts: dict[str, int], ids: list[int]) -> Job:
+    """mutmut exit bits: 1 fatal, 2 survivors, 4 timeouts, 8 slow. Fatal or empty is UNMEASURED."""
+    job.exit_code = exit_code
+    total = sum(counts.values())
+    job.extra["mutants"] = dict(counts)
+    job.extra["survivor_ids"] = list(ids)
+    if exit_code is None or exit_code & 1:
+        job.status, job.reason = UNMEASURED, job.reason or f"mutmut fatal error (exit {exit_code})"
+    elif total == 0:
+        job.status, job.reason = UNMEASURED, "mutmut produced no mutants; nothing proven"
+    else:
+        job.extra["score"] = round(counts.get("killed", 0) / total, 3)
+        not_killed = total - counts.get("killed", 0)
+        if not_killed:
+            job.status, job.reason = (
+                FAILED,
+                f"{not_killed} of {total} mutant(s) not killed (survivors listed, not hidden)",
+            )
+        else:
+            job.status = PASSED
+    return job
+
+
+def plan_mutation_jobs(interps: list[Interp]) -> list[Job]:
+    usable = [i for i in interps if i.has_deps]
+    if not usable:
+        return [Job("mutation", None, [])]
+    primary = usable[-1]
+    py = primary.path or "python3"
+    mutmut = mutmut_bin(primary.path)
+    jobs = []
+    for module, tests in MUTATION_TARGETS.items():
+        runner = f"{py} -m pytest -x -q -p no:cacheprovider --no-header -o addopts= --timeout=60 {' '.join(tests)}"
+        argv = [mutmut or "mutmut", "run", "--no-progress", "--paths-to-mutate", module, "--runner", runner]
+        job = Job(f"mutation:{module}", primary.version, argv)
+        job.extra["mutation_module"], job.extra["mutation_tests"] = module, list(tests)
+        if mutmut is None:
+            job.argv = []
+            job.reason = "mutmut is not installed in the interpreter (requirements-dev.txt)"
+        jobs.append(job)
+    return jobs
+
+
+def run_mutation_job(job: Job, repo: Path, run_dir: Path, env: dict, timeout: int, py: str | None) -> Job:
+    """Mutate a throw-away export of HEAD, never the working tree."""
+    commit = _git(repo, "rev-parse", "HEAD")
+    workdir = repo / WORK_DIR / "mutation" / f"{commit[:12]}-{int(time.time())}"
+    workdir.mkdir(parents=True)
+    archive = subprocess.run(  # nosec B603 B607 - fixed git argv
+        ["git", "archive", "HEAD"], cwd=repo, capture_output=True, check=False, env=scrubbed_env()
+    )
+    untar = subprocess.run(["tar", "-x", "-C", str(workdir)], input=archive.stdout, check=False)  # nosec B603 B607
+    if archive.returncode or untar.returncode:
+        job.reason = "could not export HEAD for mutation"
+        return job
+    try:
+        run_job(job, workdir, run_dir, env, timeout)
+        mutmut = job.argv[0]
+        counts = mutmut_counts(workdir, mutmut, env)
+        ids = mutmut_ids(workdir, mutmut, "survived", env)
+        classify_mutation(job, job.exit_code, counts, ids)
+        if ids:
+            shown = subprocess.run(  # nosec B603
+                [mutmut, "show", "all"], cwd=workdir, capture_output=True, text=True, check=False, env=env
+            )
+            (run_dir / f"mutation-survivors-{job.python}.txt").write_text(shown.stdout, encoding="utf-8")
+            job.extra["survivor_diffs_sha256"] = sha256_bytes(shown.stdout.encode("utf-8"))
+    finally:
+        shutil.rmtree(workdir, ignore_errors=True)
+    return job
+
+
+def plan_jobs(
+    profile: str,
+    interps: list[Interp],
+    repo: Path,
+    frontend: bool,
+    pytest_args: list[str],
+) -> list[Job]:
+    if profile == "mutation":
+        return plan_mutation_jobs(interps)
     jobs: list[Job] = []
     usable = [i for i in interps if i.has_deps]
     primary = usable[-1] if usable else None
@@ -586,6 +694,15 @@ def execute(jobs: list[Job], interps: list[Interp], repo: Path, run_dir: Path, t
     node_modules = (repo / "frontend" / "node_modules").is_dir()
     for job in jobs:
         it = by_version.get(job.python or "")
+        if not job.argv and job.name in ("mutation",):
+            # Planned as UNMEASURED with its reason already set: nothing to run.
+            job.reason = job.reason or "no interpreter with test dependencies; mutation not run"
+            continue
+        if job.name.startswith("mutation:"):
+            print(f"[local-ci] {job.name}", flush=True)
+            run_mutation_job(job, repo, run_dir, env, timeout, it.path if it else None)
+            print(f"[local-ci]   -> {job.status} ({job.duration_s:.0f}s) {job.extra.get('mutants', '')}", flush=True)
+            continue
         if job.name == "register-checks":
             job.reason = "no interpreter with test dependencies; register checks not run"
             continue
@@ -731,7 +848,7 @@ def install_hook(repo: Path) -> Path:
 
 def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    p.add_argument("--profile", choices=("full", "fast"), default="full")
+    p.add_argument("--profile", choices=("full", "fast", "mutation"), default="full")
     p.add_argument("--no-record", action="store_true", help="run without writing evidence")
     p.add_argument("--setup", action="store_true", help="create 3.11/3.12 venvs under .local_ci/venvs")
     p.add_argument("--verify", action="store_true", help="verify the evidence hash chain and exit")
@@ -757,7 +874,7 @@ def main(argv: list[str] | None = None) -> int:
         print(f"{len(entries)} local-ci record(s); hash chain verifies" + (" (signatures checked)" if key else ""))
         return 0
 
-    record = args.profile == "full" and not args.no_record
+    record = args.profile in ("full", "mutation") and not args.no_record
     if record:
         dirty = dirty_paths(repo)
         if dirty:
