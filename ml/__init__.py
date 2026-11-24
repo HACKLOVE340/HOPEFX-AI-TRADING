@@ -420,6 +420,10 @@ def verify_artifact_bytes(path: _Path) -> ArtifactLoad:
     )
 
 
+class _PickleScanFailed(Exception):
+    """The supply-chain pickle scan could not run on an artifact (fail closed)."""
+
+
 def _denylisted_callables(path: _Path) -> list[str]:
     """Denylisted callables a static opcode scan finds in *path*'s pickle stream.
 
@@ -436,23 +440,18 @@ def _denylisted_callables(path: _Path) -> list[str]:
     * ``unresolved`` -- a STACK_GLOBAL whose operands the heuristic could not
       resolve. Reported by the scanner; not a found callable.
 
-    If the scan itself cannot run, this logs at ERROR and returns ``[]``: the
-    owner rule refuses on a callable FOUND, and an unmeasured scan found none.
-    That is the one fail-open edge, and it is logged so it is never silent.
+    If the scan itself cannot run (the scanner raises), this raises
+    :class:`_PickleScanFailed`: owner decision 2026-11-24, an unmeasured scan
+    refuses the load (fail closed) -- ``load_artifact`` turns it into a
+    ``refused`` result in every environment and directory. Malformed bytes do
+    NOT raise: the scanner reports them as ``unparseable``.
     """
     try:
         from core import pickle_scan as _pickle_scan
 
         result = _pickle_scan.scan_pickle_file(path)
     except Exception as exc:
-        _ml_logger.error(
-            "Supply-chain pickle scan could not run on %s (%s: %s) -- the load proceeds "
-            "on the sha256 check alone; no denylisted callable was measured either way.",
-            path.name,
-            type(exc).__name__,
-            exc,
-        )
-        return []
+        raise _PickleScanFailed(f"{type(exc).__name__}: {exc}") from exc
     return sorted({f"{f.module}.{f.name}" for f in result.dangerous})
 
 
@@ -486,7 +485,21 @@ def load_artifact(path: _Path) -> ArtifactLoad:
     # Gating mirrors the checksum-MISMATCH branch above: refused in every
     # environment and every directory -- `_bootstrap_allowed` governs only a
     # MISSING baseline, never a finding about the file's content.
-    denylisted = _denylisted_callables(path)
+    try:
+        denylisted = _denylisted_callables(path)
+    except _PickleScanFailed as scan_exc:
+        _ml_logger.critical(
+            "MODEL SUPPLY-CHAIN REFUSAL: the pickle scan could not run on %s (%s). "
+            "An unmeasured artifact is not loaded (fail closed). Refusing to load.",
+            path.name,
+            scan_exc,
+        )
+        return ArtifactLoad(
+            "refused",
+            None,
+            f"{path.name} passed its sha256 check but could not be scanned for denylisted "
+            f"callables ({scan_exc}) — refused before unpickling",
+        )
     if denylisted:
         _ml_logger.critical(
             "MODEL SUPPLY-CHAIN REFUSAL: %s names denylisted callable(s) %s in its pickle "

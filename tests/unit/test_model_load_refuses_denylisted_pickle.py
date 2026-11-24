@@ -210,22 +210,86 @@ def test_an_unresolved_stack_global_alone_is_not_a_refusal(tmp_path: Path, monke
     assert ml.load_artifact(path).status == "loaded"
 
 
-def test_a_scanner_failure_does_not_refuse_but_is_logged(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, caplog
+@pytest.mark.parametrize("app_env", ["production", "development", "test"])
+@pytest.mark.parametrize("packaged", [True, False], ids=["packaged-dir", "other-dir"])
+def test_a_scanner_failure_refuses_the_load_in_every_environment_and_directory(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, never_deserialise: list[str], caplog, app_env: str, packaged: bool
 ) -> None:
-    """The owner rule refuses only on a FOUND denylisted callable; an unmeasured scan proceeds, loudly."""
+    """Owner decision 2026-11-24: if the scanner ITSELF raises, the load is refused (fail closed)."""
+    monkeypatch.setenv("APP_ENV", app_env)
+    if packaged:
+        monkeypatch.setattr(ml, "_PACKAGED", tmp_path)
     path = tmp_path / "ok.pkl"
     path.write_bytes(pickle.dumps({"a": 1}))
     _write_baseline(tmp_path)
+    assert ml._verify_checksum(path) is True, "precondition: the sha256 check passes"
 
     def _boom(_p):
         raise RuntimeError("scanner exploded")
 
     monkeypatch.setattr("core.pickle_scan.scan_pickle_file", _boom)
+    with caplog.at_level(logging.CRITICAL):
+        result = ml.load_artifact(path)
+
+    assert result.status == "refused", result.reason
+    assert result.value is None
+    assert "could not be scanned" in result.reason
+    assert never_deserialise == []
+    assert ml._try_load(path) is None
+    assert any(r.levelno == logging.CRITICAL and "scanner exploded" in r.getMessage() for r in caplog.records)
+
+
+def test_a_scanner_failure_on_one_file_does_not_break_loading_another(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     monkeypatch.setenv("APP_ENV", "production")
-    with caplog.at_level(logging.ERROR):
-        assert ml.load_artifact(path).status == "loaded"
-    assert any("scanner exploded" in r.getMessage() and r.levelno >= logging.ERROR for r in caplog.records)
+    bad = tmp_path / "bad.pkl"
+    good = tmp_path / "good.pkl"
+    bad.write_bytes(pickle.dumps({"a": 1}))
+    good.write_bytes(pickle.dumps({"a": 2}))
+    _write_baseline(tmp_path)
+    import core.pickle_scan as cp
+
+    real = cp.scan_pickle_file
+
+    def _flaky(p):
+        if Path(p).name == "bad.pkl":
+            raise RuntimeError("scanner exploded")
+        return real(p)
+
+    monkeypatch.setattr("core.pickle_scan.scan_pickle_file", _flaky)
+
+    assert ml.load_artifact(bad).status == "refused"
+    ok = ml.load_artifact(good)
+    assert ok.status == "loaded", ok.reason
+    assert ok.value == {"a": 2}
+    assert ml.load_artifact(bad).status == "refused", "and the failure is not remembered as a pass"
+
+
+@pytest.mark.parametrize(
+    "payload",
+    [pickle.dumps({"a": [1, 2, 3]})[:-4], b"\x00\xffgarbage", b""],
+    ids=["truncated", "junk", "empty"],
+)
+def test_a_malformed_pickle_is_reported_unparseable_not_a_scanner_failure(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, payload: bytes
+) -> None:
+    """The scanner does not raise on malformed bytes; it reports `unparseable`, which is not a refusal.
+
+    The load then proceeds to the deserialiser, which is what fails (status `unreadable`), exactly as before.
+    """
+    from core.pickle_scan import scan_pickle_file
+
+    path = tmp_path / "bad.pkl"
+    path.write_bytes(payload)
+    scan = scan_pickle_file(path)  # must not raise
+    assert any(f.severity == "unparseable" for f in scan.findings) and not scan.dangerous
+    _write_baseline(tmp_path)
+    monkeypatch.setenv("APP_ENV", "production")
+
+    result = ml.load_artifact(path)
+
+    assert "could not be scanned" not in result.reason
 
 
 def test_no_committed_artifact_carries_a_denylisted_callable() -> None:
