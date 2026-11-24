@@ -1768,6 +1768,8 @@ async def _record_fill(
     order: "OrderRequest",
     result: Any,
     user_id: str,
+    *,
+    pre_order_position: Any | None = None,
 ) -> dict[str, Any]:
     """
     Post-fill notifications and response construction.
@@ -1779,6 +1781,14 @@ async def _record_fill(
       3. Email notification
       4. Prometheus metric increment
       5. Paper-trading gate + online learner feedback
+
+    *pre_order_position* is the broker's open position for this symbol, read
+    BEFORE this order was routed (Lane 2 item 9). When this order's side is
+    opposite that position's side, and its filled quantity does not exceed
+    that position's quantity, the fill REDUCED or CLOSED that position rather
+    than opening a new one, and must be posted to the ledger as a close --
+    with the broker's measured gross P&L and exit fee -- never as a fresh
+    `trade_open`.
     """
 
     # Requested quantity and an order acknowledgement cannot establish a fill.
@@ -1926,6 +1936,37 @@ async def _record_fill(
             position_error,
         )
 
+    # ── Classify this fill as an open or a close for the ledger (Lane 2 item 9) ──
+    # A market order whose side is opposite an existing position does not open
+    # a new one -- the broker reduces, or (filled quantity consuming the whole
+    # position) closes, the position that was already there. Posting every
+    # such fill as `trade_open` invented a fresh position in the books while
+    # the broker's own measured gross P&L and exit fee for the reduce/close
+    # went unposted.
+    from core.side import UnknownSideError, normalise_side
+
+    _pre_qty = (
+        _positive_number(getattr(pre_order_position, "quantity", None)) if pre_order_position is not None else None
+    )
+    _pre_side: str | None = None
+    if pre_order_position is not None:
+        try:
+            _pre_side = normalise_side(getattr(pre_order_position, "side", None))
+        except UnknownSideError:
+            _pre_side = None
+    try:
+        _order_side: str | None = normalise_side(order.side)
+    except UnknownSideError:
+        _order_side = None
+    _is_close_fill = (
+        pre_order_position is not None
+        and _pre_side is not None
+        and _order_side is not None
+        and _pre_side != _order_side
+        and _pre_qty is not None
+        and filled_qty <= _pre_qty + 1e-9
+    )
+
     # ── Post the fill to the authoritative ledger ───────────────────────────
     # This route placed orders, recorded positions, broadcast fills, sent
     # push and email, incremented metrics and returned `status: success` —
@@ -1940,19 +1981,52 @@ async def _record_fill(
     # not the other.
     from finance.fill_posting import record_fill_in_one_transaction
 
-    accounting_state, accounting_error = record_fill_in_one_transaction(
-        order_ref=order_id,
-        # Ledger account identity: the user's id. The route has no account object
-        # here, and inventing one (a broker account number read from elsewhere)
-        # would let two different callers post to one book.
-        account_id=str(user_id),
-        symbol=order.symbol,
-        side=order.side.upper(),
-        quantity=filled_qty,
-        price=fill_price,
-        commission=_get("commission"),
-        entry_type="trade_open",
-    )
+    _close_rec = None
+    if _is_close_fill:
+        _close_rec = await _closed_trade_record_for_symbol(
+            user_id, order.symbol, expected_quantity=filled_qty, expected_price=fill_price
+        )
+
+    if _close_rec is not None:
+        # Proven by the broker's own matching closed-trade record (Lane 2
+        # item 9) -- post the close it actually measured, never a guess.
+        # Without that evidence (a broker with no `get_closed_trades`, a
+        # record that does not match this fill, a stop-loss race between the
+        # pre-order read and this fill), this falls through to the ordinary
+        # `trade_open` posting below, unchanged from before this fix: a
+        # fill this route cannot PROVE was a close must not be posted as one
+        # on a guess, and must not go unposted either.
+        _pre_position_id = str(getattr(pre_order_position, "id", "") or "") or None
+        accounting_state, accounting_error = await _post_rest_close_to_ledger(
+            user_id,
+            position_id=_pre_position_id or order_id,
+            closed_quantity=_close_rec.get("closed_quantity", filled_qty),
+            realized_pnl=_close_rec.get("gross_pnl"),
+            exit_price=_close_rec.get("exit_price", fill_price),
+            entry_price=getattr(pre_order_position, "entry_price", None),
+            symbol=order.symbol,
+            side=_pre_side,
+            fill_ref=_close_rec.get("fill_ref"),
+            exit_fee=_close_rec.get("exit_fee"),
+            # The WHOLE position's outstanding entry fee before this close
+            # (read from the pre-order snapshot), never the closed
+            # portion's share that the trade record itself carries.
+            position_entry_fee=getattr(pre_order_position, "entry_commission", None),
+        )
+    else:
+        accounting_state, accounting_error = record_fill_in_one_transaction(
+            order_ref=order_id,
+            # Ledger account identity: the user's id. The route has no account object
+            # here, and inventing one (a broker account number read from elsewhere)
+            # would let two different callers post to one book.
+            account_id=str(user_id),
+            symbol=order.symbol,
+            side=order.side.upper(),
+            quantity=filled_qty,
+            price=fill_price,
+            commission=_get("commission"),
+            entry_type="trade_open",
+        )
     if accounting_state != "posted":
         logger.error(
             "REST path: fill NOT recorded in the authoritative ledger for user=%s order=%s: %s",
@@ -2265,6 +2339,14 @@ async def _run_order_lifecycle(
     }
     _journal_write_order_intent(user.sub, journal_intent)
 
+    # Read the pre-order position BEFORE the broker is asked (Lane 2 item 9):
+    # once the broker fills an order whose side is opposite an existing
+    # position, that position is already reduced or merged away, and there
+    # is nothing left to read to tell a close from an open. Best-effort -- an
+    # unreadable pre-order position just means this fill is posted as an
+    # open, same as before.
+    pre_order_position = await _find_open_position_by_symbol(user.sub, order.symbol)
+
     try:
         result = await _route_to_broker(order, user.sub)
     except OrderOutcomeUnknown:
@@ -2287,7 +2369,7 @@ async def _run_order_lifecycle(
         ) from exc
 
     try:
-        placed = await _record_fill(order, result, user.sub)
+        placed = await _record_fill(order, result, user.sub, pre_order_position=pre_order_position)
     except HTTPException:
         # `_record_fill` raises 400 for a DEFINITIVE broker rejection
         # (status rejected/error/cancelled): the broker answered "no", so the
@@ -2917,6 +2999,59 @@ async def _find_open_position(user_id: str, position_id: str) -> Any | None:
         return None
 
 
+async def _find_open_position_by_symbol(user_id: str, symbol: str) -> Any | None:
+    """The broker's own open-position record for *symbol* (any side), or None.
+
+    Read BEFORE an order is routed to the broker (Lane 2 item 9). A market
+    order whose side is opposite an existing position does not open a fresh
+    position -- the broker reduces or closes the existing one -- but the
+    order route had no record of what stood there before the fill, so it
+    could not tell a close from an open and posted every fill as
+    `trade_open`. Capturing the pre-order position here, by symbol rather
+    than by id (the route has no position id yet when the order is placed),
+    is what lets the caller tell the two apart afterwards.
+
+    Only called when the broker can later produce matching evidence of the
+    close (see `_closed_trade_record_for_symbol`); a broker without
+    `get_closed_trades` returns None immediately rather than paying for a
+    read nothing downstream could use.
+    """
+    try:
+        resolution = await _resolve_account(user_id)
+        broker = getattr(resolution, "broker", None) if resolution is not None else None
+        if broker is None and app_state is not None:
+            broker = getattr(app_state, "broker", None)
+        if broker is None:
+            return None
+        if not callable(getattr(broker, "get_closed_trades", None)):
+            return None
+        from types import SimpleNamespace
+
+        from execution.broker_call import call_broker
+
+        positions = await call_broker(broker.get_positions)
+        for position in positions or []:
+            if str(getattr(position, "symbol", "")).upper() == str(symbol).upper():
+                # Snapshot the fields this caller needs as plain values. The
+                # broker's own position objects are mutated in place by the
+                # very order this read is meant to compare against -- e.g. a
+                # reduce updates `position.quantity` on the SAME object
+                # already returned here -- so holding a live reference would
+                # silently compare the post-fill state to itself.
+                return SimpleNamespace(
+                    id=getattr(position, "id", None),
+                    symbol=getattr(position, "symbol", None),
+                    side=getattr(position, "side", None),
+                    quantity=getattr(position, "quantity", None),
+                    entry_price=getattr(position, "entry_price", None),
+                    entry_commission=getattr(position, "entry_commission", None),
+                )
+        return None
+    except Exception as exc:
+        logger.warning("Could not read pre-order position for %s: %s", symbol, exc)
+        return None
+
+
 async def _post_rest_close_to_ledger(
     user_id: str,
     *,
@@ -3026,6 +3161,71 @@ async def _post_rest_close_to_ledger(
         entry_commission=_fee(position_entry_fee),
         pnl_basis=pnl_basis,
     )
+
+
+async def _closed_trade_record_for_symbol(
+    user_id: str, symbol: str, *, expected_quantity: float | None = None, expected_price: float | None = None
+) -> dict | None:
+    """The most recent CLOSED trade for *symbol* at the broker, or None.
+
+    `_last_close_record` only reflects a close recorded through the broker's
+    own `close_position()` / `partial_close_position()` methods (Lane 2 item
+    9). A plain opposite-side `place_order()` call -- how the normal REST
+    order route reduces or closes an existing position -- merges into the
+    position and appends a closed-trade record without going through either
+    of those, so `_last_close_record` never sees it. This reads the broker's
+    closed-trade history directly instead, which both paths append to.
+
+    *expected_quantity* / *expected_price* tie the match to THIS fill rather
+    than merely the newest closed trade for the symbol, so a stale record
+    (e.g. a close raced by another caller) falls through to the caller's
+    `trade_open` fallback instead of posting the wrong trade's P&L.
+    """
+    try:
+        resolution = await _resolve_account(user_id)
+        broker = getattr(resolution, "broker", None) if resolution is not None else None
+        if broker is None and app_state is not None:
+            broker = getattr(app_state, "broker", None)
+        if broker is None:
+            return None
+        getter = getattr(broker, "get_closed_trades", None)
+        if not callable(getter):
+            return None
+        from execution.broker_call import call_broker
+
+        trades = await call_broker(getter)
+    except Exception as exc:
+        logger.warning("closed-trade record for %s could not be read: %s", symbol, exc)
+        return None
+    for trade in trades or []:
+        if str(getattr(trade, "symbol", "")).upper() != str(symbol).upper():
+            continue
+        gross = getattr(trade, "gross_pnl", None)
+        if gross is None:
+            continue
+        if expected_quantity is not None:
+            trade_qty = getattr(trade, "exit_quantity", None)
+            if trade_qty is None or abs(float(trade_qty) - expected_quantity) > 1e-6:
+                continue
+        if expected_price is not None:
+            trade_price = getattr(trade, "exit_price", None)
+            if trade_price is None or abs(float(trade_price) - expected_price) > 1e-6:
+                continue
+        return {
+            "gross_pnl": gross,
+            "exit_fee": getattr(trade, "exit_commission", None),
+            # NOT the position's whole outstanding entry fee -- this is only
+            # the CLOSED PORTION's share of it. The caller must pass the
+            # position's full pre-close entry fee separately (it is read from
+            # the pre-order position snapshot, before this trade record ever
+            # existed); see `_close_summary` in brokers/paper_trading.py for
+            # the same distinction made on the broker's own close paths.
+            "closed_portion_entry_fee": getattr(trade, "entry_commission", None),
+            "closed_quantity": getattr(trade, "exit_quantity", None),
+            "exit_price": getattr(trade, "exit_price", None),
+            "fill_ref": getattr(trade, "trade_id", None),
+        }
+    return None
 
 
 async def _last_close_record(user_id: str, position_ref: Any) -> dict | None:
