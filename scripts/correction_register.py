@@ -7136,13 +7136,16 @@ def _p_live_execution_authorisation_gaps() -> tuple[str, str]:
         return OPEN, (
             "hopefx_engine.py: `_execution_binding_is_safe()` returns True unconditionally for "
             "live mode (no gate re-check) and `start()` sets `self._execution_engine = None` on "
-            "ExecutionEngine init failure, leaving the direct-broker/SmartRouter fallback reachable "
-            "for live orders; execution/engine.py: `_require_durable_authorisation` is a no-op "
-            "unless `EXECUTION_REQUIRE_RISK_DECISION` is explicitly truthy (default bypassed); and "
-            "`_clone_request_with_price` rebuilds the ExecutionRequest without copying "
-            "decision_id/approval_token/account_id, so a cloned (price-enriched) request always "
-            "carries the dataclass defaults (empty string) for all three, regardless of what the "
-            "original request held."
+            "ExecutionEngine init failure, leaving the direct-broker/SmartRouter fallback "
+            "reachable for live orders — that fallback is authorized by a separate, narrower "
+            "gate (`invariants.enforcement.enforce_order_authorization`, F0-04G) rather than left "
+            "unauthorized, but still has no durable risk-decision record, intent journal or atomic "
+            "accounting boundary equivalent to ExecutionEngine's own; execution/engine.py: "
+            "`_require_durable_authorisation` is a no-op unless `EXECUTION_REQUIRE_RISK_DECISION` "
+            "is explicitly truthy (default bypassed); and `_clone_request_with_price` rebuilds the "
+            "ExecutionRequest without copying decision_id/approval_token/account_id, so a cloned "
+            "(price-enriched) request always carries the dataclass defaults (empty string) for all "
+            "three, regardless of what the original request held."
         )
     return UNVERIFIED, (
         "one or more of the three source markers (_execution_binding_is_safe live branch, "
@@ -12552,9 +12555,9 @@ FINDINGS: list[Finding] = [
     ),
     Finding(
         "LIVE-EXEC-AUTH-GAPS",
-        "Live execution has no enforced durable authorization contract: the canonical-engine "
-        "fallback stays reachable, the risk-decision check is opt-in, and price enrichment "
-        "resets the approval identity it should carry forward",
+        "ExecutionEngine's durable risk-decision contract is opt-in and price enrichment resets "
+        "the approval identity it should carry forward; the direct-broker fallback it can fall "
+        "through to is authorized by a separate, narrower gate rather than left unauthorized",
         "OPEN",
         "Execution",
         'docs/HOPEFX_MASTER_PROJECT_REGISTER.md section 12.1, "Execution-path deep-dive — '
@@ -12570,8 +12573,19 @@ FINDINGS: list[Finding] = [
         "comment describes a contract that is opt-in, not one that holds. Separately, "
         "`hopefx_engine.py:557-562` — `start()` catches any exception constructing `ExecutionEngine` "
         "and sets `self._execution_engine = None` rather than refusing to start; `_execute_decision` "
-        "then falls through to the SmartRouter/direct-broker path with no canonical authorization, "
-        "intent journal or accounting boundary in front of it.\n\n"
+        "then falls through to the SmartRouter/direct-broker path. **Correction to the master "
+        "register's framing, found while re-reading this fallback end to end**: that path is NOT "
+        "unauthorized. `invariants.enforcement.enforce_order_authorization` (fix F0-04G, "
+        "`hopefx_engine.py:1990-1994`) runs on it whenever SmartRouter is not used, checking the "
+        "`risk_approval_token` and `decision_id` the risk manager attached when it sized the order, "
+        "and refuses on any check failure or exception. So the fallback is not an authorization "
+        "bypass. What it still lacks, confirmed by the same read, is ExecutionEngine's OWN "
+        "contract: no durable risk-DECISION record (points 2-3 below are specific to "
+        "`execution/engine.py`'s separate mechanism, not this one), no pre-submit intent journal "
+        "equivalent to `TradeExecutor._journal_intent`, and no atomic fill/ledger posting boundary "
+        "(see EXEC-ACCOUNTING-NOT-ONE-TRANSACTION). The fallback is authorized by a different, "
+        "narrower gate than the canonical route provides, which is a gap in CONSISTENCY — two "
+        "paths to the broker, two different authorization contracts — not an unauthorized path.\n\n"
         "**2. The durable risk-decision check defaults to bypassed.** `execution/engine.py:905` — "
         "`_require_durable_authorisation` returns `None` (no block) unless the environment variable "
         '`EXECUTION_REQUIRE_RISK_DECISION` is explicitly set to one of `{"1", "true", "yes"}` '
