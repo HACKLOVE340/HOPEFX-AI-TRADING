@@ -67,6 +67,14 @@ export function useCommandActions() {
   return { register: ctx.register, unregister: ctx.unregister };
 }
 
+/** Event a control outside the palette's tree fires to open it. */
+export const OPEN_COMMAND_PALETTE_EVENT = 'hopefx:open-command-palette';
+
+/** Open the mounted palette from anywhere (e.g. a page's palette button). */
+export function openCommandPalette(): void {
+  window.dispatchEvent(new Event(OPEN_COMMAND_PALETTE_EVENT));
+}
+
 export function useCommandPalette() {
   const ctx = useContext(CommandContext);
   if (!ctx) throw new Error('useCommandPalette must be used inside <CommandPalette>');
@@ -270,8 +278,13 @@ export const CommandPalette: React.FC = () => {
       }
       if (e.key === 'Escape') closePalette();
     };
+    const openFromEvent = () => { setOpen(true); setQuery(''); setSelected(0); };
     window.addEventListener('keydown', handler);
-    return () => window.removeEventListener('keydown', handler);
+    window.addEventListener(OPEN_COMMAND_PALETTE_EVENT, openFromEvent);
+    return () => {
+      window.removeEventListener('keydown', handler);
+      window.removeEventListener(OPEN_COMMAND_PALETTE_EVENT, openFromEvent);
+    };
   }, [open, closePalette]);
 
   // Focus input when opened
