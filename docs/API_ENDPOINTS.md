@@ -256,6 +256,7 @@ They are excluded from the OpenAPI schema for the same reason.
 | `POST` | `/api/billing/subscription/change` | JWT | Change subscription plan | Billing |
 | `POST` | `/api/billing/subscription/resume` | JWT | Resume cancelled subscription | Billing |
 | `GET` | `/api/billing/transactions` | JWT | Return the authenticated user's transaction history. | Billing |
+| `POST` | `/api/billing/wallet/seed` | JWT | Seed one account's opening balance in the wallet ledger. Admin/superadmin only. | Billing |
 | `POST` | `/api/billing/webhook/stripe` | None | Stripe webhook receiver — production client with signature verification. | Billing |
 | `POST` | `/api/brain/analyze` | JWT | Run AI analysis on a symbol/timeframe | AI Brain |
 | `POST` | `/api/brain/chat` | JWT | Free-form chat with the HOPEFX AI trading assistant. | AI Brain |
