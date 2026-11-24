@@ -1,4 +1,6 @@
 // superadmin/OverviewSection.tsx — platform-wide KPI overview
+import { useConfirm } from '../../components/ConfirmDialog';
+import { CONTROL_CONFIRMS } from '../../lib/controlConfirms';
 import React, { useEffect, useState, useCallback, useRef } from 'react';
 import { superadminApi } from '../../hooks/useApi';
 import { usePolling } from '../../hooks/usePolling';
@@ -114,6 +116,7 @@ const AlertRow: React.FC<AlertRowProps> = ({ level, message }) => {
 
 const OverviewSection: React.FC = () => {
   const { navigateTo } = useSuperAdminNav();
+  const confirm = useConfirm();
   const [data, setData]         = useState<PlatformOverview | null>(null);
   const [infra, setInfra]       = useState<InfraData>({ health: null, cache: null, db: null, queues: [] });
   const [infraLoading, setInfraLoading] = useState(true);
@@ -201,6 +204,7 @@ const OverviewSection: React.FC = () => {
   const toggleMaintenance = async () => {
     if (!data) return;
     const enabling = !data.maintenance_mode;
+    if (!(await confirm(enabling ? CONTROL_CONFIRMS.maintenanceOn : CONTROL_CONFIRMS.maintenanceOff))) return;
     setActionBusy('maintenance'); setActionMsg('');
     try {
       await superadminApi.maintenanceMode(enabling, enabling ? 'Maintenance started from Overview' : undefined);

@@ -24,6 +24,8 @@
  * rule the boot sequence is being trimmed to.
  */
 
+import { useConfirm } from '../components/ConfirmDialog';
+import { CONTROL_CONFIRMS } from '../lib/controlConfirms';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
@@ -236,6 +238,7 @@ export default function BotOperations() {
   const [trades, setTrades] = useState<TradeRow[]>([]);
   const [signals, setSignals] = useState<LiveSignal[]>([]);
   const [error, setError] = useState<string | null>(null);
+  const confirm = useConfirm();
   const [busy, setBusy] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
   const [pauseReason, setPauseReason] = useState('');
@@ -486,7 +489,10 @@ export default function BotOperations() {
                     <Play size="1em" aria-hidden /> Resume
                   </button>
                   <button
-                    onClick={() => run('Pause trading', () => botApi.pauseTrading(pauseReason || 'paused from Bot Operations'))}
+                    onClick={async () => {
+                      if (!(await confirm(CONTROL_CONFIRMS.enginePause))) return;
+                      void run('Pause trading', () => botApi.pauseTrading(pauseReason || 'paused from Bot Operations'));
+                    }}
                     disabled={busy !== null || superStatus?.status === 'paused'}
                     style={controlStyle(busy === 'Pause trading')}
                   >
