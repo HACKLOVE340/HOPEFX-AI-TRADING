@@ -3886,6 +3886,44 @@ def _timeout_unknown(action: str) -> HTTPException:
 # Position modify / partial-close / hedge
 # ---------------------------------------------------------------------------
 
+#: Adapters the code PROVES net positions per symbol, as (module, class name).
+#: ``PaperTradingBroker`` keys ``positions`` by symbol and its
+#: ``_update_position`` reduces, closes or reverses on an opposite-side fill;
+#: the OANDA adapters sum an instrument's long and short legs into one net
+#: position (``brokers/oanda.py::OANDABroker.get_positions``: "Hedged accounts
+#: are netted"). ``brokers.oanda.AsyncOANDAConnector`` is ``OANDABroker``.
+#: Any other adapter is unclassified here and its hedge behaviour is unchanged.
+_NETTING_VENUE_CLASSES: tuple[tuple[str, str], ...] = (
+    ("brokers.paper_trading", "PaperTradingBroker"),
+    ("brokers.oanda", "OANDABroker"),
+    ("brokers.oanda", "OANDAConnector"),
+    ("brokers.oanda_broker", "OandaBroker"),
+    ("brokers", "OANDABroker"),
+)
+
+
+def _venue_nets_positions(broker: Any) -> bool:
+    """True when *broker* is an adapter that nets positions per symbol.
+
+    On such a venue an equal-and-opposite "hedge" order opens no second leg:
+    it closes the position it was meant to protect. Classified by type only —
+    never by probing an attribute, which a mock or a partial adapter answers
+    truthily.
+    """
+    if broker is None:
+        return False
+    import importlib
+
+    for module_name, class_name in _NETTING_VENUE_CLASSES:
+        try:
+            cls = getattr(importlib.import_module(module_name), class_name, None)
+        except Exception as exc:  # an adapter whose dependency is absent cannot be the broker
+            logger.debug("netting-venue class %s.%s not importable: %s", module_name, class_name, exc)
+            continue
+        if isinstance(cls, type) and isinstance(broker, cls):
+            return True
+    return False
+
 
 @router.patch(
     "/positions/{position_id}",
@@ -4136,6 +4174,23 @@ async def hedge_position(
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail="Broker not initialised.",
+        )
+
+    # On a NETTING venue an opposite-side order closes the position instead of
+    # hedging it, and this route reported the close as "ok" -- the caller
+    # believed they held two offsetting legs while the venue held none (owner
+    # decision 2026-11-24). Refused here, before any broker call (the position
+    # read included), the idempotency claim or a ledger posting. Classified on
+    # the account the order would execute on, not the shared broker.
+    _resolution = await _resolve_account(user.sub)
+    if _venue_nets_positions(getattr(_resolution, "broker", None)):
+        logger.warning("Hedge refused on a netting venue: user=%s position_id=%s", user.sub, position_id)
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=(
+                "Hedging is not available on a netting venue: an opposite order would close the "
+                "position, not hedge it. Close the position instead."
+            ),
         )
 
     # Fetch the position to mirror

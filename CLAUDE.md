@@ -949,8 +949,13 @@ through `api/trading.py::place_order_for_user`, the function `POST /orders` uses
 (pre-trade gates, decision ledger, `Idempotency-Key`, safety kernel, risk manager,
 intent journal), with the same `require_kyc` and order rate limit
 (`test_graphql_and_hedge_share_the_order_route.py`,
-`test_graphql_idempotency_and_hedge_checks.py`). Still open: on a netting venue
-(OANDA) a "hedge" is a close — redefine it per venue or keep it; (2)
+`test_graphql_idempotency_and_hedge_checks.py`). The netting half is decided
+too (owner, 2026-11-24): on a venue the code proves nets per symbol — the paper
+broker and the OANDA adapters, `api/trading.py::_NETTING_VENUE_CLASSES` — the
+route answers 409 "close the position instead" before any broker call,
+idempotency claim or ledger posting
+(`test_hedge_is_refused_on_a_netting_venue.py`). MT5, IBKR, Alpaca and the
+crypto adapters are unclassified and hedge as before; (2)
 `RiskOrchestrator` calls `place_order(symbol=, units=, order_type=, label=)`, which no
 engine adapter accepts (measured 2026-11-24: every `BrokerFactory` class and
 `OANDAStream` require a `side`, and `MT5Bridge` has no `place_order`). It used to
