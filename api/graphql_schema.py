@@ -998,6 +998,10 @@ class Query:
 # ── Mutation ──────────────────────────────────────────────────────────────────
 
 
+# Same bound as REST's ``Idempotency-Key`` header (api/trading.py, Header(max_length=200)).
+_MAX_IDEMPOTENCY_KEY_LEN = 200
+
+
 def _as_graphql_error(exc: Exception) -> Exception:
     """Turn a REST-layer rejection into an error a GraphQL client can read.
 
@@ -1029,8 +1033,17 @@ class Mutation:
         order_type: str = "market",
         stop_loss: float | None = None,
         take_profit: float | None = None,
+        idempotency_key: str | None = None,
     ) -> OrderResult:
         """Place an order through the same pipeline as ``POST /api/trading/order``.
+
+        ``idempotencyKey`` is the GraphQL form of REST's ``Idempotency-Key``
+        header and goes to the same ``core.idempotency`` store through
+        ``place_order_for_user``: claimed before the broker is asked, replayed on
+        a retry after success, released only when the failure proves nothing was
+        submitted, and held as UNKNOWN (retry refused) when the broker was asked
+        and the outcome is not known. Without it a retried mutation could place
+        a second order.
 
         This used to call ``state.broker.place_order(...)`` directly and then
         ``return OrderResult(placed=True, ...)`` unconditionally. Two problems,
@@ -1065,6 +1078,9 @@ class Mutation:
             raise ValueError(f"Invalid side: {side}")
         if lots <= 0 or lots > 100:
             raise ValueError(f"Invalid lot size: {lots}")
+        # The REST header is bounded at 200 characters (Header(max_length=200)).
+        if idempotency_key is not None and len(idempotency_key) > _MAX_IDEMPOTENCY_KEY_LEN:
+            raise ValueError(f"idempotencyKey must be at most {_MAX_IDEMPOTENCY_KEY_LEN} characters")
 
         from api.auth import TokenPayload, _ROLE_RANK, require_kyc
         from api.trading import (
@@ -1096,12 +1112,11 @@ class Mutation:
                 trailing_distance=None,
                 comment=None,
             )
-            # GraphQL carries no Idempotency-Key header; the lifecycle journals the
-            # order under a fresh client order id, as the REST route does without one.
+            # The same claim / release / mark-unknown machinery as REST's header.
             placed = await place_order_for_user(
                 order,
                 token_user,
-                idempotency_key=None,
+                idempotency_key=idempotency_key,
                 source="api.graphql_schema.place_order",
             )
             if str(placed.get("status") or "") == "uncertain":

@@ -29,6 +29,17 @@ from api.auth import TokenPayload, get_current_user, require_role
 pytestmark = pytest.mark.unit
 
 
+@pytest.fixture(autouse=True)
+def _fresh_order_rate_limit():
+    """The hedge route carries the order rate limit (same as POST /orders), and
+    every test here hedges as the same user; start each one with an empty window."""
+    import api.trading as trading_mod
+
+    trading_mod._reset_order_rl_cache()
+    yield
+    trading_mod._reset_order_rl_cache()
+
+
 def _client() -> TestClient:
     from api.trading import router as trading_router
 
@@ -270,9 +281,7 @@ def test_the_hedge_route_has_no_private_path_to_the_broker():
 
     tree = ast.parse(inspect.getsource(trading_mod).lstrip())
     hedge = next(
-        node
-        for node in ast.walk(tree)
-        if isinstance(node, ast.AsyncFunctionDef) and node.name == "hedge_position"
+        node for node in ast.walk(tree) if isinstance(node, ast.AsyncFunctionDef) and node.name == "hedge_position"
     )
     direct = [
         node

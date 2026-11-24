@@ -3940,6 +3940,10 @@ async def partial_close_position(
 async def hedge_position(
     position_id: str,
     user: TokenPayload = Depends(require_role("trader")),
+    # The same KYC and order rate limit as POST /orders: a hedge is a new order,
+    # and it counts against the same per-user order budget.
+    _kyc: TokenPayload = Depends(require_kyc),
+    _rl: None = Depends(_order_rate_limit_dep),
     idempotency_key: str | None = Header(
         None,
         alias="Idempotency-Key",
@@ -3951,7 +3955,11 @@ async def hedge_position(
         ),
     ),
 ) -> Any:
-    """Place an equal-and-opposite order to hedge an open position. Requires: role >= 'trader'.
+    """Place an equal-and-opposite order to hedge an open position.
+
+    Requires: role >= 'trader', KYC (``require_kyc``) and the order rate limit
+    (``_order_rate_limit_dep``) -- the same dependencies as ``POST /orders``, so
+    a caller refused there with 403/429 is refused here with the same answer.
 
     The side comes from ``core.side.normalise_side``: ``brokers.base.Position``
     stores ``OrderSide.BUY``, whose ``str()`` is ``"OrderSide.BUY"``, and the

@@ -1148,3 +1148,37 @@ these was changed:
   persisted kill-switch state is shared with it.
 * Under `APP_ENV=production`, `RiskManager()` installs SIGTERM/SIGINT handlers;
   `MainLoop.run`'s later `loop.add_signal_handler` replaces them.
+
+
+## GraphQL placeOrder takes an idempotency key; the hedge route checks KYC and the order rate limit — 2026-11-24
+
+Owner-approved follow-up to the shared order function
+(`api/trading.py::place_order_for_user`, which backs `POST /orders`,
+`POST /positions/{id}/hedge` and GraphQL `placeOrder`).
+
+* GraphQL `placeOrder` passed `idempotency_key=None`, so a retried mutation
+  could place a second order. It now takes `idempotencyKey` (at most 200
+  characters, as REST's `Idempotency-Key` header) and passes it to
+  `place_order_for_user`, so it uses the SAME `core.idempotency` claim /
+  replay / release / mark-unknown path as REST. No second mechanism was built.
+  A retry after an ambiguous broker outcome is refused with REST's "outcome
+  UNKNOWN — do not retry" message (GraphQL carries the message, not the 409).
+* `POST /positions/{id}/hedge` checked the trader role only. It now also
+  carries `Depends(require_kyc)` and `Depends(_order_rate_limit_dep)`, the
+  dependencies `POST /orders` uses, so it refuses with the same 403 / 429
+  (and `Retry-After`), and hedges count against the same per-user order budget.
+
+Evidence: `tests/unit/test_graphql_idempotency_and_hedge_checks.py` (14). On the
+pre-fix tree 11 failed. With the argument accepted but still passing `None`,
+the 6 GraphQL idempotency behaviour tests still failed (for example the retry
+reached the broker twice), and the 3 hedge tests failed with 503 from the
+safety kernel instead of 403/429: KYC and the rate limit were never consulted.
+`tests/unit/test_hedge_route_requires_confirmation.py` gained an autouse
+rate-limit reset, because all of its tests hedge as one user.
+
+Not changed: an `"uncertain"` fill from `_record_fill` is still stored as a
+completed response (REST and hedge too), so a GraphQL retry replays it and is
+reported as unknown again without reaching the broker; the key is not put in
+the UNKNOWN state. A GraphQL mutation without `idempotencyKey` still has no
+duplicate protection, as REST without the header. `RiskOrchestrator` hedges and
+SmartRouter algo children are out of scope by owner decision. No broker run.
