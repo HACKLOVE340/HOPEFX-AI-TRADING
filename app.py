@@ -611,6 +611,16 @@ async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
         ensure_chat_agent()
     except Exception as exc:  # chat then refuses tools (fail-closed), app still starts
         logger.error("chat agent registration failed: %s", exc)
+    # The assistant corpus is registered into the durable knowledge registry.
+    # Never fatal and never empties chat: on any failure it serves from the
+    # bundled, hash-pinned manifest and GET /api/chat/status reports the
+    # degraded state (ai/assistant/corpus_sources.py).
+    try:
+        from ai.assistant.corpus_sources import install_durable_registry_async
+
+        await install_durable_registry_async(timeout=20)
+    except Exception as exc:
+        logger.error("assistant corpus: durable knowledge registry not installed (%s)", type(exc).__name__)
     # Increase the default thread pool so yfinance / blocking I/O calls
     # don't starve when many background tasks are running.
     _io_executor = concurrent_futures.ThreadPoolExecutor(
@@ -955,10 +965,8 @@ async def startup_event():
             from data_layer import get_tick_bar_collector
 
             _attached = get_tick_bar_collector().attach()
-            _tasks_done.append(
-                "tick_bars" if _attached else "tick_bars (no feed to aggregate)"
-            )
-        except Exception as exc:  # noqa: BLE001 - the chart must not stop the app booting
+            _tasks_done.append("tick_bars" if _attached else "tick_bars (no feed to aggregate)")
+        except Exception as exc:
             logger.warning("tick-bar aggregation could not be started: %s", exc)
             _tasks_done.append("tick_bars (failed)")
 

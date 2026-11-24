@@ -241,7 +241,7 @@ layer = "C"
 title = "RAG and Information Retrieval"
 status = "PARTIALLY_IMPLEMENTED"
 evidence = ["ai/assistant/knowledge.py", "ai/capabilities/reference.py", "ai/knowledge/registry.py", "ai/knowledge/sql_registry.py"]
-gap = "Source registry with purpose flags and asset lifecycle built and persistable (ai/knowledge/sql_registry.py, migration e7k1r2g3s4t5); no production caller constructs it, and no connectors, indexing, reranking or RAG evaluation set yet."
+gap = "Source registry with purpose flags and asset lifecycle built and persistable (ai/knowledge/sql_registry.py, migration e7k1r2g3s4t5); the assistant corpus is registered into it at startup by ai/assistant/corpus_sources.py (content-pinned, licence approved by a named non-registrar approver, falls back to the bundled pinned gate if the database fails; first-party text only), but no runtime evidence of a production run exists, and no connectors, indexing, reranking or RAG evaluation set yet."
 original_16 = "3.5"
 
 [domain-29]

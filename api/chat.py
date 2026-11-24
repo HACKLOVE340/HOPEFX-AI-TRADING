@@ -662,8 +662,18 @@ async def clear_chat_history(
 
 def _fallback_status() -> dict:
     """What answers when no model can: local retrieval, labelled as not a model."""
-    from ai.assistant import rerank, retrieval
+    from ai.assistant import corpus_sources, rerank, retrieval
 
+    try:
+        corpus = corpus_sources.governance_status()
+    except Exception as exc:  # the status page must never fail because governance reporting did
+        corpus = {
+            "registry": "unknown",
+            "degraded": True,
+            "degraded_reason": type(exc).__name__,
+            "licence_approver": {"mode": "unknown"},
+            "pins": {},
+        }
     return {
         "mode": "retrieval",
         "is_language_model": False,
@@ -671,6 +681,7 @@ def _fallback_status() -> dict:
         "min_confidence": retrieval.MIN_CONFIDENCE,
         "lookups": "read-only, as the signed-in user, under the approved chat agent",
         "reranker": rerank.status(),
+        "corpus": corpus,
     }
 
 

@@ -275,9 +275,9 @@ def reset_caches() -> None:
     curated_facts.cache_clear()
     page_catalogue.cache_clear()
     _doc_sections.cache_clear()
-    from ai.assistant.corpus_sources import reset_gate
+    from ai.assistant.corpus_sources import refresh_gate
 
-    reset_gate()
+    refresh_gate()
 
 
 # ── the can_retrieve gate (ai.assistant.corpus_sources) ──────────────────────
