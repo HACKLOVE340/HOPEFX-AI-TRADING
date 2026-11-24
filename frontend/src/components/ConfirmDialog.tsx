@@ -29,6 +29,12 @@ export interface ConfirmOptions {
   cancelLabel?:  string;
   /** 'danger' renders the confirm button in red. Default 'default'. */
   variant?:      'default' | 'danger' | 'warning';
+  /**
+   * A statement the person must tick before Confirm is enabled. Used when the
+   * action is allowed but carries a risk they should acknowledge explicitly
+   * (e.g. an order while the price feed is not live).
+   */
+  acknowledge?:  string;
 }
 
 type Resolver = (value: boolean) => void;
@@ -69,6 +75,7 @@ const DEFAULT_OPTS: ConfirmOptions = { title: 'Are you sure?' };
 
 export const ConfirmDialogProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [state, setState] = useState<DialogState>({ open: false, opts: DEFAULT_OPTS });
+  const [acknowledged, setAcknowledged] = useState(false);
   const resolverRef = useRef<Resolver | null>(null);
 
   // F8-01: the dialog declares aria-modal="true" and its backdrop blocks the
@@ -122,6 +129,7 @@ export const ConfirmDialogProvider: React.FC<{ children: React.ReactNode }> = ({
     if (!restoreRef.current) {
       restoreRef.current = document.activeElement as HTMLElement | null;
     }
+    setAcknowledged(false);
     setState({ open: true, opts });
     return new Promise<boolean>(resolve => { resolverRef.current = resolve; });
   }, []);
@@ -195,6 +203,19 @@ export const ConfirmDialogProvider: React.FC<{ children: React.ReactNode }> = ({
               </p>
             )}
 
+            {opts.acknowledge && (
+              <label style={{ display: 'flex', gap: 'var(--space-8)', alignItems: 'flex-start', margin: '0 0 20px', fontSize: 'var(--fs-label)', color: 'var(--warn)', lineHeight: 1.5, cursor: 'pointer' }}>
+                <input
+                  type="checkbox"
+                  aria-label={opts.acknowledge}
+                  checked={acknowledged}
+                  onChange={(e) => setAcknowledged(e.target.checked)}
+                  style={{ marginTop: 3 }}
+                />
+                <span>{opts.acknowledge}</span>
+              </label>
+            )}
+
             <div style={{ display: 'flex', gap: 'var(--space-10)', justifyContent: 'flex-end', marginTop: opts.description ? 0 : 24 }}>
               <button
                 autoFocus
@@ -212,9 +233,11 @@ export const ConfirmDialogProvider: React.FC<{ children: React.ReactNode }> = ({
 
               <button
                 onClick={() => resolve(true)}
+                disabled={Boolean(opts.acknowledge) && !acknowledged}
                 style={{
                   ...btnStyle,
-                  borderRadius: 8, cursor: 'pointer',
+                  opacity: opts.acknowledge && !acknowledged ? 0.5 : 1,
+                  borderRadius: 8, cursor: opts.acknowledge && !acknowledged ? 'not-allowed' : 'pointer',
                   fontSize: 'var(--fs-body)', fontWeight: 700, padding: '9px 18px',
                 }}
               >

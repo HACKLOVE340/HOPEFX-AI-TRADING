@@ -24,7 +24,10 @@ beforeEach(() => {
   useStore.setState({
     user: { id: 'alice', role: 'superadmin', email: 'alice@example.test' },
     wsStatus: 'connected', feedStale: false, lastDataAt: Date.now(), account: null, macro: null,
-    prices: { XAUUSD: { symbol: 'XAUUSD', bid: 2000, ask: 2000, mid: 2000,
+    prices: {
+      // selectFeedLive reads the 'XAU/USD' key; without it the feed reads as not live.
+      'XAU/USD': { symbol: 'XAU/USD', bid: 2000, ask: 2000, mid: 2000, spread: 0, timestamp: Date.now(), change_pct: 0 },
+      XAUUSD: { symbol: 'XAUUSD', bid: 2000, ask: 2000, mid: 2000,
       spread: 0, timestamp: Date.now(), change_pct: 0 } },
   } as never);
 });

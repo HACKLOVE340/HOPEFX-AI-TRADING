@@ -373,6 +373,12 @@ function OrderEntryFormInner({ symbol: symbolProp, defaultSide, defaultLimitPx, 
       description:  lines.join('\n'),
       confirmLabel: side === 'buy' ? 'Buy' : 'Sell',
       variant:      'danger',
+      // Page audit 2026-11-24: on a stale feed the warning was skimmable and
+      // Confirm was one click. It now needs an explicit tick; the server's own
+      // stale-price refusal is unchanged.
+      acknowledge:  feedLive
+        ? undefined
+        : 'I understand the price feed is not live: this order may be refused, or fill away from the price shown.',
     });
     if (!ok) return;
 
