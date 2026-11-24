@@ -28,6 +28,7 @@ import AdminGuard from './components/AdminGuard';
 import SuperAdminGuard from './components/SuperAdminGuard';
 import SubscriptionGate from './components/SubscriptionGate';
 import TrialBanner from './components/TrialBanner';
+import MobileDrawer from './components/sidebar/MobileDrawer';
 import Sidebar from './components/sidebar/Sidebar';
 import AISupportWidget from './components/ai/AISupportWidget';
 import { PresenceAnywhereMount } from './hub/PresenceAnywhereMount';
@@ -551,32 +552,16 @@ const AppShell: React.FC = () => {
         )}
 
         {/* ── Mobile drawer overlay ── */}
+        {/* Drawer — a modal dialog: Escape and the backdrop close it, focus
+            moves in, stays in, and returns to the menu button (V1-11). */}
         {isMobile && drawerOpen && (
-          <>
-            {/* Backdrop */}
-            <div
-              className="sidebar-backdrop"
-              onClick={closeDrawer}
-              aria-hidden="true"
+          <MobileDrawer onClose={closeDrawer}>
+            <Sidebar
+              collapsed={false}
+              onToggle={closeDrawer}
+              onNavigate={closeDrawer}
             />
-            {/* Drawer — full sidebar in expanded mode, slides in from left */}
-            <div
-              className="sidebar-slide-in"
-              style={{
-                position: 'fixed', top: 0, left: 0, bottom: 0,
-                width: 'min(280px, 85vw)',
-                zIndex: 35,
-                overflowY: 'auto',
-                overflowX: 'hidden',
-              }}
-            >
-              <Sidebar
-                collapsed={false}
-                onToggle={closeDrawer}
-                onNavigate={closeDrawer}
-              />
-            </div>
-          </>
+          </MobileDrawer>
         )}
 
       <main className="app-shell-main" style={{ background: 'transparent' }}>
