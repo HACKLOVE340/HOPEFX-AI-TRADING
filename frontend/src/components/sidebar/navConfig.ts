@@ -190,6 +190,37 @@ export function hubByPath(path: string): HubMeta | undefined {
   return HUBS.find((h) => h.path === path);
 }
 
+/**
+ * The Analytics hub page is split into three sections instead of one flat
+ * grid of 20 cards (Volume 01, V1-02, owner 2026-11-23: "Analytics holds 20
+ * destinations across 5 unrelated jobs... Split into Research, Strategy lab
+ * (backtest, walk-forward, A/B, indicators, builder) and Risk tools.").
+ *
+ * This is NOT three new sidebar hubs — `nav_hub_reachability.test.ts` caps
+ * the column at `topLevelItems().length + HUBS.length <= 20`, and HUBS is
+ * already at 5. The route, the sidebar's single "Analytics" entry and every
+ * child page stay exactly as they are; only the hub PAGE groups its cards.
+ */
+export const ANALYTICS_SUBGROUPS: Record<'research' | 'strategyLab' | 'riskTools', readonly string[]> = {
+  research: ['/calendar', '/news', '/geopolitical', '/research', '/transparency', '/performance', '/pnl', '/nuclear', '/replay'],
+  strategyLab: ['/backtest', '/walk-forward', '/ab-testing', '/indicators', '/strategy-builder', '/pattern-detector', '/intelligence'],
+  riskTools: ['/risk-calculator', '/prop-firm', '/correlation', '/tca'],
+};
+
+export const ANALYTICS_SUBGROUP_LABELS: Record<keyof typeof ANALYTICS_SUBGROUPS, string> = {
+  research: 'Research',
+  strategyLab: 'Strategy lab',
+  riskTools: 'Risk tools',
+};
+
+export function analyticsSubgroupOf(path: string): keyof typeof ANALYTICS_SUBGROUPS | null {
+  for (const key of Object.keys(ANALYTICS_SUBGROUPS) as (keyof typeof ANALYTICS_SUBGROUPS)[]) {
+    if (ANALYTICS_SUBGROUPS[key].includes(path)) return key;
+  }
+  return null;
+}
+
+
 export const NAV_GROUPS: { id: NavGroup; label: string }[] = [
   { id: 'core',       label: 'Overview'    },
   { id: 'trading',    label: 'Trading'     },

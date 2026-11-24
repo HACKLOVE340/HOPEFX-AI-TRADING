@@ -25,7 +25,10 @@ import { PageShell } from '../components/system/PageShell';
 import { Surface, SurfaceBody } from '../components/system/Surface';
 import { SubPageGrid, type SubPage } from '../components/system/SubPageGrid';
 import { Tag } from '../components/system/Data';
-import { hubByPath, itemsInHub, NAV_GROUPS } from '../components/sidebar/navConfig';
+import {
+  hubByPath, itemsInHub, NAV_GROUPS,
+  ANALYTICS_SUBGROUPS, ANALYTICS_SUBGROUP_LABELS, analyticsSubgroupOf,
+} from '../components/sidebar/navConfig';
 import { NAV_DESCRIPTIONS } from '../components/sidebar/navDescriptions';
 import { useStore, selectUser } from '../store';
 import { hasFeatureAccess, isAdmin, isSuperAdmin, normalisePlan } from '../lib/subscription';
@@ -122,7 +125,24 @@ const Hub: React.FC = () => {
         Ask Assistant about this Hub
       </button>
 
-      {open.length > 0 && (
+      {hub.id === 'analytics' ? (
+        // V1-02 split: three labelled sections instead of one flat grid of
+        // 20 cards. Each section only renders what this account can open;
+        // a section with nothing open (everything in it is gated) is skipped
+        // rather than shown empty.
+        (Object.keys(ANALYTICS_SUBGROUPS) as (keyof typeof ANALYTICS_SUBGROUPS)[]).map((key) => {
+          const sectionOpen = open.filter((i) => analyticsSubgroupOf(i.path) === key);
+          if (sectionOpen.length === 0) return null;
+          return (
+            <section key={key} style={{ marginBottom: 'var(--space-20)' }}>
+              <h2 style={{ fontSize: 'var(--fs-title)', fontWeight: 700, color: 'var(--text-strong)', marginBottom: 'var(--space-8)' }}>
+                {ANALYTICS_SUBGROUP_LABELS[key]}
+              </h2>
+              <SubPageGrid items={toCards(sectionOpen)} label={`${ANALYTICS_SUBGROUP_LABELS[key]} pages`} />
+            </section>
+          );
+        })
+      ) : open.length > 0 && (
         <SubPageGrid items={toCards(open)} label={`${groupLabel} pages`} />
       )}
 
