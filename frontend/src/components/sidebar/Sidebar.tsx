@@ -245,6 +245,9 @@ interface NavItemRowProps {
 const NavItemRow: React.FC<NavItemRowProps> = ({
   item, active, locked, collapsed, unreadCount, isFavorite, onToggleFavorite, onNavigate,
 }) => (
+  // The pin is a sibling of the link, not inside it (Volume 01, V1-11): a
+  // button inside an <a> is invalid interactive nesting.
+  <div className="hopefx-navrow-wrap" style={{ position: 'relative', display: 'flex', alignItems: 'center', marginRight: 'var(--space-8)' }}>
   <NavLink
     to={locked ? '/upgrade' : item.path}
     className="hopefx-navrow"
@@ -271,7 +274,7 @@ const NavItemRow: React.FC<NavItemRowProps> = ({
       minHeight: 'var(--nav-row)',
       textDecoration: 'none', fontSize: 'var(--fs-body)', fontWeight: 500,
       transition: 'background var(--dur-fast) var(--ease-out), color var(--dur-fast) var(--ease-out)',
-      borderRadius: '0 var(--r-sm) var(--r-sm) 0', marginRight: 'var(--space-8)',
+      borderRadius: '0 var(--r-sm) var(--r-sm) 0', flex: 1, minWidth: 0,
       background:  active ? 'var(--accent-soft)' : 'transparent',
       color:       active ? 'var(--link)' : locked ? 'var(--text-muted)' : 'var(--text-dim)',
       borderLeft:  active ? '3px solid var(--link)' : '3px solid transparent',
@@ -308,23 +311,6 @@ const NavItemRow: React.FC<NavItemRowProps> = ({
             {unreadCount > 99 ? '99+' : unreadCount}
           </span>
         )}
-        {/* Pin / unpin — appears on row hover, stays visible when pinned */}
-        {!locked && (
-          <button
-            className={`hopefx-pin${isFavorite ? ' pinned' : ''}`}
-            title={isFavorite ? 'Unpin from favorites' : 'Pin to favorites'}
-            aria-label={isFavorite ? 'Unpin from favorites' : 'Pin to favorites'}
-            onClick={(e) => { e.preventDefault(); e.stopPropagation(); onToggleFavorite(item.path); }}
-            style={{
-              background: 'transparent', border: 'none', cursor: 'pointer',
-              color: isFavorite ? 'var(--warn)' : 'var(--text-faint)',
-              lineHeight: 1, padding: 'var(--space-2)', flexShrink: 0,
-              display: 'flex', alignItems: 'center',
-            }}
-          >
-            <Star size={12} strokeWidth={2} aria-hidden fill={isFavorite ? 'currentColor' : 'none'} />
-          </button>
-        )}
       </>
     )}
     {collapsed && item.path === '/notifications' && unreadCount > 0 && (
@@ -335,6 +321,26 @@ const NavItemRow: React.FC<NavItemRowProps> = ({
       }} />
     )}
   </NavLink>
+        {/* Pin / unpin — appears on row hover, stays visible when pinned */}
+        {!locked && !collapsed && (
+          <button
+            className={`hopefx-pin${isFavorite ? ' pinned' : ''}`}
+            title={isFavorite ? 'Unpin from favorites' : 'Pin to favorites'}
+            aria-label={isFavorite ? 'Unpin from favorites' : 'Pin to favorites'}
+            onClick={(e) => { e.preventDefault(); e.stopPropagation(); onToggleFavorite(item.path); }}
+            type="button"
+            style={{
+              position: 'absolute', right: 'var(--space-6)', top: '50%', transform: 'translateY(-50%)',
+              background: 'transparent', border: 'none', cursor: 'pointer',
+              color: isFavorite ? 'var(--warn)' : 'var(--text-faint)',
+              lineHeight: 1, padding: 'var(--space-2)', flexShrink: 0,
+              display: 'flex', alignItems: 'center',
+            }}
+          >
+            <Star size={12} strokeWidth={2} aria-hidden fill={isFavorite ? 'currentColor' : 'none'} />
+          </button>
+        )}
+  </div>
 );
 
 // ── Search box ────────────────────────────────────────────────────────────────
@@ -592,6 +598,7 @@ const Sidebar: React.FC<SidebarProps> = ({ collapsed, onToggle, onNavigate }) =>
           onClick={onToggle}
           title={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
           aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+          aria-expanded={!collapsed}
           style={{
             background: 'transparent', border: 'none', color: 'var(--text-muted)',
             fontSize: 'var(--fs-title)', cursor: 'pointer',
@@ -600,7 +607,7 @@ const Sidebar: React.FC<SidebarProps> = ({ collapsed, onToggle, onNavigate }) =>
             borderRadius: 6,
           }}
         >
-          {collapsed ? '›' : '‹'}
+          <span aria-hidden>{collapsed ? '›' : '‹'}</span>
         </button>
       </div>
 
@@ -618,7 +625,9 @@ const Sidebar: React.FC<SidebarProps> = ({ collapsed, onToggle, onNavigate }) =>
         {/* Hover-reveal behaviour for the pin button (can't be done inline). */}
         <style>{`
           .hopefx-pin { opacity: 0; transition: opacity 0.12s, color 0.12s; }
-          .hopefx-navrow:hover .hopefx-pin { opacity: 0.7; }
+          .hopefx-navrow-wrap:hover .hopefx-pin { opacity: 0.7; }
+          .hopefx-pin:focus-visible { opacity: 1; outline: 2px solid var(--focus); outline-offset: 1px; border-radius: var(--r-sm); }
+          .hopefx-navrow:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
           .hopefx-pin:hover { opacity: 1 !important; color: var(--warn) !important; }
           .hopefx-pin.pinned { opacity: 1; }
         `}</style>
