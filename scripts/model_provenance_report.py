@@ -212,7 +212,7 @@ def survey_supply_chain() -> list[dict[str, Any]]:
     for root in SUPPLY_CHAIN_ROOTS:
         if not root.is_dir():
             continue
-        for result in scan_directory(root):
+        for result in scan_directory(root, suffixes=(".pkl", ".pickle", ".joblib")):
             rows.append(
                 {
                     "path": str(Path(result.path).relative_to(REPO))

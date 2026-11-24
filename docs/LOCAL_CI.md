@@ -16,7 +16,11 @@ python scripts/local_ci.py --install-hook   # opt-in pre-push hook running the f
 From `.github/workflows/ci.yml`: `ruff check`, `ruff format --check`, a compile
 of every tracked `.py` file per interpreter, the register/ratchet checks the
 pre-commit hooks run (`--check` mode), `scripts/ci/gate_d_model_accuracy.py
---ci-quarantine`, the fast suite `pytest tests/ -m "not slow and not e2e"` on
+--ci-quarantine`, a real `supply-chain-scan` job (a static pickletools scan via
+`ai.supply_chain.scan_directory` over `ml/saved_models/` + `ml/rl_models/`;
+PASSED only if it ran and found no denylisted callable, FAILED if it found one,
+UNMEASURED if it could not run or found nothing to scan), the fast suite
+`pytest tests/ -m "not slow and not e2e"` on
 every interpreter found (3.11 / 3.12 / 3.13, preferring the `.local_ci` venvs),
 and `npm run typecheck` / `npm run test` when the frontend's npm dependencies are installed (`npm ci` in `frontend/`);
 otherwise both jobs are UNMEASURED.

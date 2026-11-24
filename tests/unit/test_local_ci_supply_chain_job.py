@@ -93,3 +93,120 @@ def test_supply_chain_job_fails_if_a_denylisted_callable_is_found(tmp_path: Path
     local_ci.execute([job], interps, REPO, tmp_path, timeout=120)
     assert job.status == local_ci.FAILED
     assert "dangerous=1" in job.log_tail
+
+
+def _fake_repo_with(tmp_path: Path, bad_pickle: bool) -> Path:
+    """A tmp tree shaped like the real repo's two scan roots, so the SHIPPED
+    SUPPLY_CHAIN_SCAN_CODE constant (relative paths: 'ml/saved_models', ...)
+    can run against it unmodified."""
+    import os
+    import pickle
+
+    fake = tmp_path / "fakerepo"
+    (fake / "ml" / "saved_models").mkdir(parents=True)
+    (fake / "ml" / "rl_models").mkdir(parents=True)
+    if bad_pickle:
+
+        class _Evil:
+            def __init__(self, fn, *args):
+                self.fn, self.args = fn, args
+
+            def __reduce__(self):
+                return (self.fn, self.args)
+
+        (fake / "ml" / "saved_models" / "bad.pkl").write_bytes(pickle.dumps(_Evil(os.system, "true"), protocol=4))
+    else:
+        (fake / "ml" / "saved_models" / "ok.pkl").write_bytes(pickle.dumps({"a": 1}, protocol=4))
+    return fake
+
+
+def test_the_shipped_scan_code_fails_on_a_real_hostile_pickle(tmp_path: Path) -> None:
+    """Runs the exact SUPPLY_CHAIN_SCAN_CODE constant the job ships with -- not a
+    copy written by the test -- against a planted hostile pickle."""
+    import os
+    import subprocess
+
+    fake = _fake_repo_with(tmp_path, bad_pickle=True)
+    env = dict(os.environ)
+    env["PYTHONPATH"] = str(REPO) + os.pathsep + env.get("PYTHONPATH", "")
+    proc = subprocess.run(  # nosec B603
+        [sys.executable, "-c", local_ci.SUPPLY_CHAIN_SCAN_CODE],
+        cwd=fake,
+        env=env,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert proc.returncode == 1, (proc.returncode, proc.stdout, proc.stderr)
+    assert "dangerous=1" in proc.stdout
+
+
+def test_the_shipped_scan_code_passes_on_a_clean_tree(tmp_path: Path) -> None:
+    import os
+    import subprocess
+
+    fake = _fake_repo_with(tmp_path, bad_pickle=False)
+    env = dict(os.environ)
+    env["PYTHONPATH"] = str(REPO) + os.pathsep + env.get("PYTHONPATH", "")
+    proc = subprocess.run(  # nosec B603
+        [sys.executable, "-c", local_ci.SUPPLY_CHAIN_SCAN_CODE],
+        cwd=fake,
+        env=env,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert proc.returncode == 0, (proc.returncode, proc.stdout, proc.stderr)
+    assert "dangerous=0" in proc.stdout
+
+
+def test_the_shipped_scan_code_is_unmeasured_when_nothing_is_scannable(tmp_path: Path) -> None:
+    """Both scan roots exist but are empty: files=0 must not read as clean/PASSED."""
+    import os
+    import subprocess
+
+    fake = tmp_path / "emptyrepo"
+    (fake / "ml" / "saved_models").mkdir(parents=True)
+    (fake / "ml" / "rl_models").mkdir(parents=True)
+    env = dict(os.environ)
+    env["PYTHONPATH"] = str(REPO) + os.pathsep + env.get("PYTHONPATH", "")
+    proc = subprocess.run(  # nosec B603
+        [sys.executable, "-c", local_ci.SUPPLY_CHAIN_SCAN_CODE],
+        cwd=fake,
+        env=env,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert proc.returncode == 2, (proc.returncode, proc.stdout, proc.stderr)
+    assert "UNMEASURED" in proc.stdout
+
+
+def test_the_shipped_scan_code_is_unmeasured_when_ai_cannot_be_imported(tmp_path: Path) -> None:
+    import subprocess
+
+    fake = _fake_repo_with(tmp_path, bad_pickle=False)
+    proc = subprocess.run(  # nosec B603 - deliberately no PYTHONPATH to ai/
+        [sys.executable, "-c", local_ci.SUPPLY_CHAIN_SCAN_CODE],
+        cwd=fake,
+        capture_output=True,
+        text=True,
+        check=False,
+        env={"PATH": "/usr/bin:/bin"},
+    )
+    assert proc.returncode == 2, (proc.returncode, proc.stdout, proc.stderr)
+    assert "UNMEASURED" in proc.stdout
+
+
+def test_execute_marks_exit_2_as_unmeasured_not_failed(tmp_path: Path) -> None:
+    """execute()'s own classification of the real job, exercised directly: an
+    exit-2 scanner result must become UNMEASURED, not FAILED, in the job record."""
+    fake = _fake_repo_with(tmp_path, bad_pickle=False)
+    # Point the job at a stub that always exits 2, to isolate execute()'s
+    # classification from the scanner's own behaviour.
+    code = "import sys; print('UNMEASURED: forced'); sys.exit(2)\n"
+    primary = local_ci.Interp(version="test", path=sys.executable, has_deps=True)
+    job = local_ci.Job("supply-chain-scan", primary.version, [primary.path, "-c", code])
+    local_ci.execute([job], [primary], fake, tmp_path, timeout=60)
+    assert job.status == local_ci.UNMEASURED
+    assert job.status != local_ci.FAILED

@@ -42,7 +42,7 @@ def test_scan_finds_the_documented_baseline() -> None:
     proc = _run("--json")
     payload = json.loads(proc.stdout)
     rows = payload["supply_chain"]
-    assert len(rows) == 42, f"expected 42 scanned artifacts, got {len(rows)}"
+    assert len(rows) == 44, f"expected 44 scanned artifacts, got {len(rows)}"
     dangerous = sum(r["dangerous_count"] for r in rows)
     assert dangerous == 0, f"expected 0 denylisted callables, found {dangerous}"
     partial = sum(1 for r in rows if r["unparseable"])
@@ -65,3 +65,44 @@ def test_check_still_exits_clean_when_no_dangerous_callable_exists() -> None:
     # docstring). What matters here is that the new section's own failure text is
     # absent when there are 0 dangerous findings.
     assert "denylisted callable" not in proc.stderr
+
+
+def test_check_fails_on_an_injected_dangerous_finding(monkeypatch) -> None:
+    """The dangerous branch of check() must actually fire -- not just exist unused."""
+    import sys as _sys
+
+    sys_path_before = list(_sys.path)
+    _sys.path.insert(0, str(REPO / "scripts"))
+    try:
+        import model_provenance_report as mpr
+    finally:
+        _sys.path[:] = sys_path_before
+
+    monkeypatch.setattr(
+        mpr,
+        "survey_supply_chain",
+        lambda: [{"path": "ml/fake.pkl", "dangerous_count": 1, "dangerous": ["os.system"], "unparseable": False}],
+    )
+    rc = mpr.check()
+    assert rc == 1
+
+
+def test_check_does_not_fail_on_a_partly_scannable_only_finding(monkeypatch, capsys) -> None:
+    """A partly-scannable (unparseable) row alone must not trip the new failure branch."""
+    import sys as _sys
+
+    sys_path_before = list(_sys.path)
+    _sys.path.insert(0, str(REPO / "scripts"))
+    try:
+        import model_provenance_report as mpr
+    finally:
+        _sys.path[:] = sys_path_before
+
+    monkeypatch.setattr(
+        mpr,
+        "survey_supply_chain",
+        lambda: [{"path": "ml/fake.pkl", "dangerous_count": 0, "dangerous": [], "unparseable": True}],
+    )
+    mpr.check()
+    captured = capsys.readouterr()
+    assert "denylisted callable" not in captured.err
