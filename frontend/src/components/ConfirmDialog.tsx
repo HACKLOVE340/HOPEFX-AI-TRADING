@@ -35,6 +35,11 @@ export interface ConfirmOptions {
    * (e.g. an order while the price feed is not live).
    */
   acknowledge?:  string;
+  /**
+   * Why this action cannot be taken right now. When set, Confirm is disabled
+   * and the reason is shown; there is nothing the person can tick to proceed.
+   */
+  blocked?:      string;
 }
 
 type Resolver = (value: boolean) => void;
@@ -203,7 +208,13 @@ export const ConfirmDialogProvider: React.FC<{ children: React.ReactNode }> = ({
               </p>
             )}
 
-            {opts.acknowledge && (
+            {opts.blocked && (
+              <p role="alert" style={{ margin: '0 0 20px', fontSize: 'var(--fs-label)', color: 'var(--loss)', lineHeight: 1.5, fontWeight: 600 }}>
+                {opts.blocked}
+              </p>
+            )}
+
+            {opts.acknowledge && !opts.blocked && (
               <label style={{ display: 'flex', gap: 'var(--space-8)', alignItems: 'flex-start', margin: '0 0 20px', fontSize: 'var(--fs-label)', color: 'var(--warn)', lineHeight: 1.5, cursor: 'pointer' }}>
                 <input
                   type="checkbox"
@@ -233,11 +244,11 @@ export const ConfirmDialogProvider: React.FC<{ children: React.ReactNode }> = ({
 
               <button
                 onClick={() => resolve(true)}
-                disabled={Boolean(opts.acknowledge) && !acknowledged}
+                disabled={Boolean(opts.blocked) || (Boolean(opts.acknowledge) && !acknowledged)}
                 style={{
                   ...btnStyle,
-                  opacity: opts.acknowledge && !acknowledged ? 0.5 : 1,
-                  borderRadius: 8, cursor: opts.acknowledge && !acknowledged ? 'not-allowed' : 'pointer',
+                  opacity: opts.blocked || (opts.acknowledge && !acknowledged) ? 0.5 : 1,
+                  borderRadius: 8, cursor: opts.blocked || (opts.acknowledge && !acknowledged) ? 'not-allowed' : 'pointer',
                   fontSize: 'var(--fs-body)', fontWeight: 700, padding: '9px 18px',
                 }}
               >

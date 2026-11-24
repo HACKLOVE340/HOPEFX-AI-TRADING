@@ -34,15 +34,21 @@ function mount() {
   render(<QueryClientProvider client={qc}><ConfirmDialogProvider>
     <OrderEntryForm symbol="XAUUSD" defaultQty="1" />
   </ConfirmDialogProvider></QueryClientProvider>);
+  return new Promise((r) => setTimeout(r, 20));
 }
 
-beforeEach(() => { vi.restoreAllMocks(); });
+// PAPER mode: the acknowledgement path. LIVE (and unknown) block outright;
+// see stale_market_order_blocked_in_live.test.tsx.
+beforeEach(() => {
+  vi.restoreAllMocks();
+  vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, json: async () => ({ trading_mode: 'paper' }) })));
+});
 
 describe('an order on a stale price needs an explicit acknowledgement', () => {
   it('Confirm is disabled until the stale price is acknowledged', async () => {
     setFeed(false);
     const place = vi.spyOn(tradingApi, 'placeOrder').mockResolvedValue({ data: { order_id: 'o', status: 'success', filled_quantity: 1, filled_price: 2000 } } as never);
-    mount();
+    await mount();
     await userEvent.click(screen.getByRole('button', { name: /buy 1 XAUUSD/i }));
     await screen.findByText('Place this order?');
     const confirm = screen.getByRole('button', { name: /^buy$/i });
@@ -58,7 +64,7 @@ describe('an order on a stale price needs an explicit acknowledgement', () => {
   it('a live feed keeps the one-step confirm (no acknowledgement shown)', async () => {
     setFeed(true);
     const place = vi.spyOn(tradingApi, 'placeOrder').mockResolvedValue({ data: { order_id: 'o', status: 'success', filled_quantity: 1, filled_price: 2000 } } as never);
-    mount();
+    await mount();
     await userEvent.click(screen.getByRole('button', { name: /buy 1 XAUUSD/i }));
     await screen.findByText('Place this order?');
     expect(screen.queryByRole('checkbox')).toBeNull();

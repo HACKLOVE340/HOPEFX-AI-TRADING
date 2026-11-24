@@ -10,6 +10,7 @@
  *   { symbol, side: "buy"|"sell", quantity, order_type: "market"|"limit"|"stop", price? }
  */
 
+import { useTradingMode } from '../../hooks/useTradingMode';
 import React, { useState, useCallback, useEffect, useRef, useId } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { useStore, selectIsBlackout, selectFeedLive } from '../../store';
@@ -251,6 +252,8 @@ function OrderEntryFormInner({ symbol: symbolProp, defaultSide, defaultLimitPx, 
   // is also not a price you should size an order against (F1-02), and a
   // second local copy of this rule is how S10-02 started.
   const feedLive   = useStore(selectFeedLive);
+  // Unknown counts as live: the unknown case must not be the loose one.
+  const tradingMode = useTradingMode();
   const resultTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   // Auto-clear the result banner after 4 seconds so it doesn't linger.
@@ -376,6 +379,11 @@ function OrderEntryFormInner({ symbol: symbolProp, defaultSide, defaultLimitPx, 
       // Page audit 2026-11-24: on a stale feed the warning was skimmable and
       // Confirm was one click. It now needs an explicit tick; the server's own
       // stale-price refusal is unchanged.
+      // Owner decision 2026-11-24: on a stale feed, a market order in LIVE (or
+      // an unknown mode) is blocked outright; in PAPER it is acknowledged.
+      blocked: !feedLive && orderType === 'market' && tradingMode !== 'paper'
+        ? `This market order cannot be placed: live trading${tradingMode === null ? ' (or a mode that could not be read)' : ''} needs a live price, and the price feed is not live.`
+        : undefined,
       acknowledge:  feedLive
         ? undefined
         : 'I understand the price feed is not live: this order may be refused, or fill away from the price shown.',
@@ -421,7 +429,7 @@ function OrderEntryFormInner({ symbol: symbolProp, defaultSide, defaultLimitPx, 
   // price rather than the price at the time the callback was last created.
   // Omitting it caused stale-closure bugs where SL/TP validation used an
   // outdated entry price after a price tick updated tick?.ask / tick?.bid.
-  }, [symbol, side, orderType, qty, limitPx, sl, tp, entryPrice, qc, onOrderPlaced, confirm, feedLive]);
+  }, [symbol, side, orderType, qty, limitPx, sl, tp, entryPrice, qc, onOrderPlaced, confirm, feedLive, tradingMode]);
 
   return (
     <Panel title="Order Entry">
