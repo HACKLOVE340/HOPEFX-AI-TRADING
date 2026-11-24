@@ -112,5 +112,7 @@ def test_performance_endpoint_no_longer_suppresses_the_import():
     from api import settings_new_endpoints
 
     source = inspect.getsource(settings_new_endpoints.get_performance_metrics)
-    assert "from health_check_service import _last_health_result" in source
-    assert "type: ignore[attr-defined]" not in source
+    import_lines = [line for line in source.splitlines() if "import _last_health_result" in line]
+    assert import_lines == ["        from health_check_service import _last_health_result"], import_lines
+    # Only the import itself is in scope: 97108ffcf later added an unrelated
+    # attr-defined ignore on the Redis.from_url call in the same function.
