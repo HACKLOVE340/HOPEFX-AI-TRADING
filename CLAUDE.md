@@ -931,9 +931,15 @@ Already correct, unchanged: `execution/smart_router.py::_execute_with_fallback`
 (re-routes only on `"rejected"`, timeout/exception → `unknown`, fill needs id,
 price, quantity), the engine's router refusal/unknown handling, and
 `execution/fix_adapter.py::send_order`'s live-backend outcome typing.
-**Owner decisions, not changed:** (1) the hedge route bypasses the order route's
-risk checks, ledger and `Idempotency-Key`, and on a netting venue (OANDA) a "hedge"
-is a close — gate it like `POST /orders`, or redefine it per venue; (2)
+**Owner decisions, not changed:** (1) ~~the hedge route bypasses the order route's
+risk checks, ledger and `Idempotency-Key`~~ — **resolved 2026-11-24, commits
+`cc2d2e1a1` and `fcc6b5d10`**: `POST /positions/{id}/hedge` places its order
+through `api/trading.py::place_order_for_user`, the function `POST /orders` uses
+(pre-trade gates, decision ledger, `Idempotency-Key`, safety kernel, risk manager,
+intent journal), with the same `require_kyc` and order rate limit
+(`test_graphql_and_hedge_share_the_order_route.py`,
+`test_graphql_idempotency_and_hedge_checks.py`). Still open: on a netting venue
+(OANDA) a "hedge" is a close — redefine it per venue or keep it; (2)
 `RiskOrchestrator` calls `place_order(symbol=, units=, order_type=, label=)`, which no
 engine adapter accepts, so every real hedge activation fails (honestly) with
 TypeError — wire it to an adapter API or retire it; (3) `SmartRouter` wires
