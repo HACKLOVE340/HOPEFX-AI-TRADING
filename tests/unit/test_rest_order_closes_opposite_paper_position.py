@@ -200,3 +200,81 @@ async def test_an_opposite_fill_with_no_matching_close_record_falls_through_to_a
     assert not _closes(harness.posted)
     (opened,) = _opens(harness.posted)
     assert opened["side"] == "SELL"
+
+
+@pytest.mark.asyncio
+async def test_the_close_matches_the_order_ref_the_open_was_posted_under(monkeypatch):
+    """Both the open and the close are placed through the real REST route
+    (`place_order`), starting from a flat broker. The close's `order_ref`
+    must equal the open's: the real ledger writer (`record_fill_in_one_transaction`,
+    see finance/fill_posting.py) looks an existing open trade row up by
+    `Trade.client_order_id == order_ref` (or `trade_id`), so a close posted
+    under any other reference finds nothing and is refused 'unconfirmed' --
+    the one thing a spy on the writer's inputs alone cannot show."""
+    from api import trading
+
+    broker_module = __import__("brokers.paper_trading", fromlist=["PaperTradingBroker"])
+    broker = broker_module.PaperTradingBroker(
+        initial_balance=100_000.0, commission_per_lot=700_000.0, slippage_model="zero"
+    )
+    broker.connected = True
+    broker.update_market_price("XAUUSD", 2000.0)
+
+    async def _resolve(_user_id):
+        return SimpleNamespace(broker=broker, isolated=True)
+
+    async def _no_gate(_gates, _gate, _awaitable_call):
+        return None
+
+    async def _no_risk_check(*_args, **_kwargs):
+        return None
+
+    posted: list[dict] = []
+    import finance.fill_posting as fp
+
+    def _spy(**kw):
+        posted.append(kw)
+        return "posted", None
+
+    monkeypatch.setattr(trading, "_resolve_account", _resolve)
+    monkeypatch.setattr(trading, "_run_gate", lambda gates, gate, fn: None)
+    monkeypatch.setattr(trading, "_run_gate_async", _no_gate)
+    monkeypatch.setattr(trading, "_apply_risk_checks", _no_risk_check)
+    monkeypatch.setattr(trading, "_record_decision", lambda *a, **k: "dec-1")
+    monkeypatch.setattr(trading, "_log_compliance", lambda *a, **k: None)
+    monkeypatch.setattr(trading, "risk_decision_ledger", lambda: SimpleNamespace(link_order=lambda *a, **k: True))
+    monkeypatch.setattr(fp, "record_fill_in_one_transaction", _spy)
+    monkeypatch.setattr(trading, "_broadcast_fill_ws", _async_noop)
+    monkeypatch.setattr(trading, "_send_fill_push", lambda *a, **k: None)
+    monkeypatch.setattr(trading, "_send_fill_email", lambda *a, **k: None)
+    monkeypatch.setattr(trading, "_increment_fill_metrics", lambda *a, **k: None)
+    monkeypatch.setattr(trading, "_notify_paper_gate_and_online_learner", lambda *a, **k: None)
+    monkeypatch.setattr(trading, "_journal_write_order_intent", lambda *a, **k: None)
+    from execution.position_manager import position_manager as _pm
+
+    _pm._positions.pop("XAUUSD", None)
+
+    async def place(side: str, quantity: float):
+        order = trading.OrderRequest(symbol="XAUUSD", side=side, quantity=quantity)
+        return await trading.place_order(
+            order=order,
+            response=Response(),
+            user=TokenPayload(sub=USER, role="trader"),
+            _role=TokenPayload(sub=USER, role="trader"),
+            _rl=None,
+            idempotency_key=None,
+        )
+
+    await place("buy", 1.0)
+    (opened,) = _opens(posted)
+
+    broker.update_market_price("XAUUSD", 2010.0)
+    await place("sell", 1.0)
+    (closed,) = _closes(posted)
+
+    _pm._positions.pop("XAUUSD", None)
+
+    assert closed["order_ref"] == opened["order_ref"], (
+        "the close must reference the SAME order_ref the open posted under, "
+        "or finance.fill_posting's own Trade lookup finds no open row to close"
+    )
