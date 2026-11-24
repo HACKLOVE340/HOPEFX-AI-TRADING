@@ -3015,10 +3015,24 @@ async def _find_open_position(user_id: str, position_id: str) -> Any | None:
             broker = getattr(app_state, "broker", None)
         if broker is None:
             return None
-        positions = broker.get_positions()
+        import copy
+
+        from execution.broker_call import call_broker
+
+        # `get_positions` is `async def` on every adapter here, the paper broker
+        # included. This used to call it without awaiting, iterate the coroutine,
+        # raise "'coroutine' object is not iterable" into the except below and
+        # return None for EVERY position, so each caller posted its close as
+        # unconfirmed ("entry price is unavailable").
+        positions = await call_broker(broker.get_positions)
         for position in positions or []:
             if str(getattr(position, "id", "")) == str(position_id):
-                return position
+                # A copy, not the broker's own object: the paper broker mutates
+                # its Position in place on a partial close, and this is read as
+                # the PRE-close record. All attributes are kept, unlike the
+                # fixed-field snapshot in `_find_open_position_by_symbol`,
+                # because callers read fields beyond those.
+                return copy.copy(position)
         return None
     except Exception as exc:
         logger.warning("Could not read position %s for close accounting: %s", position_id, exc)
@@ -3170,13 +3184,29 @@ async def _post_rest_close_to_ledger(
             "at the right notional — reconcile this position",
         )
 
+    # The CLOSED position's side, through the one side vocabulary. This read
+    # `str(side).upper() in ("BUY", "LONG")`, and a broker `Position.side` is
+    # `OrderSide.BUY`, whose str() is "ORDERSIDE.BUY" -- so every long closed
+    # from a broker Position record was posted as a BUY, the same side as its
+    # open. An unrecognisable side is not guessed.
+    from core.side import UnknownSideError, normalise_side
+
+    try:
+        position_side = normalise_side(side)
+    except UnknownSideError:
+        return (
+            "unconfirmed",
+            f"the closed position's side ({side!r}) is not recognisable, so the closing "
+            "side cannot be posted — reconcile this position",
+        )
+
     from finance.fill_posting import record_fill_in_one_transaction
 
     return record_fill_in_one_transaction(
         order_ref=str(position_id),
         account_id=str(user_id),
         symbol=str(symbol or ""),
-        side="SELL" if str(side or "").upper() in ("BUY", "LONG") else "BUY",
+        side="SELL" if position_side == "BUY" else "BUY",
         quantity=qty,
         price=exit_px,
         realized_pnl=pnl,
@@ -3438,10 +3468,14 @@ async def close_position(
             closed_quantity=getattr(_pos, "quantity", None)
             or (success.get("filled_quantity") if isinstance(success, dict) else None),
             realized_pnl=_realized,
+            # The venue's exit price or nothing. The pre-close record's
+            # `current_price` is the last MARK before the close, not the price it
+            # filled at; it was reachable only once `_find_open_position` started
+            # returning the record, and a close posted at a guessed exit price
+            # looks settled, so nobody looks again.
             exit_price=(
                 success.get("exit_price") if isinstance(success, dict) else getattr(success, "exit_price", None)
-            )
-            or getattr(_pos, "current_price", None),
+            ),
             entry_price=getattr(_pos, "entry_price", None) or getattr(_pos, "open_price", None),
             symbol=getattr(_pos, "symbol", None),
             side=getattr(_pos, "side", None),
@@ -3598,6 +3632,7 @@ async def close_all_positions(
     closed = 0
     refused: list[str] = []
     unknown: list[str] = []
+    _close_answers: dict[str, Any] = {}
     for pos_id in owned:
         try:
             raw = await _user_broker_call(user.sub, "close_position", pos_id)
@@ -3608,6 +3643,7 @@ async def close_all_positions(
         outcome = interpret_broker_ack(raw, CLOSE_CONFIRMED, CLOSE_REFUSED)
         if outcome is CancelOutcome.CONFIRMED:
             closed += 1
+            _close_answers[pos_id] = raw
         elif outcome is CancelOutcome.REFUSED:
             refused.append(pos_id)
         else:
@@ -3646,15 +3682,35 @@ async def close_all_positions(
                 pos_id,
             )
             continue
+        # P&L and exit price come from the venue's close answer, never from the
+        # pre-close record: an OPEN position's `realized_pnl` defaults to 0.0 and
+        # its `current_price` is the last mark, so posting them books every
+        # close as flat at a guessed price. They were reachable only once
+        # `_find_open_position` started returning the record; before that every
+        # close here was unconfirmed. A bare acknowledgement reports neither, and
+        # stays unconfirmed.
+        _answer = _close_answers.get(pos_id)
+
+        def _answered(name: str, answer: Any = _answer) -> Any:
+            if isinstance(answer, dict):
+                return answer.get(name)
+            if answer is None or isinstance(answer, (bool, str, int, float)):
+                return None
+            return getattr(answer, name, None)
+
         _st, _err = await _post_rest_close_to_ledger(
             user.sub,
             position_id=pos_id,
-            closed_quantity=getattr(_p, "quantity", None),
-            realized_pnl=getattr(_p, "realized_pnl", None),
-            exit_price=getattr(_p, "current_price", None) or getattr(_p, "exit_price", None),
+            closed_quantity=_answered("closed_quantity") or getattr(_p, "quantity", None),
+            realized_pnl=_answered("realized_pnl"),
+            exit_price=_answered("exit_price"),
             entry_price=getattr(_p, "entry_price", None),
             symbol=getattr(_p, "symbol", None),
             side=getattr(_p, "side", None),
+            exit_fee=_answered("exit_fee"),
+            # The venue's one P&L figure: nothing here splits it into gross and
+            # fees, so it is posted marked NET, as the single close does.
+            pnl_basis="net",
         )
         _acct_states[pos_id] = _st
         if _st != "posted":
