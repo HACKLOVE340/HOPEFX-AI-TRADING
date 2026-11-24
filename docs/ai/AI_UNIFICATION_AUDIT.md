@@ -116,16 +116,23 @@ should be named after it.
 - **P1-1. 27 of 28 prediction components have weight 0.** See `ml/component_skill_ledger.json`.
   `HybridEnsemblePredictor` (`core/signal_engine.py:86-107`) blends three legs, and all three are
   absent or refused.
-- **P1-2. The shared RL advisory can never fire.** `core/signal_engine.py:2392-2393` reads
-  `app_state.shared_rl_context_provider` and `shared_rl_advisory_sink`. Both default to `None` in
-  `core/app_state.py:79-80`, and nothing in the repository assigns them. Setting
-  `SHARED_RL_ADVISORY_ENABLED=true` therefore does nothing. This is a dead control.
+- **P1-2. ~~The shared RL advisory can never fire.~~ FIXED (WP-6).** `core/startup_factories.py`
+  now registers an `init_shared_rl_advisory` component (`shared_rl_advisory`) that calls
+  `core/shared_rl_advisory_wiring.py::wire`, which assigns `app_state.shared_rl_context_provider`
+  and `shared_rl_advisory_sink` when `SHARED_RL_ADVISORY_ENABLED` AND
+  `SHARED_RL_ADVISORY_TENANT_ID` are both set. Still recommendation-only (no order path) and off
+  by default. `pytest tests/unit/test_shared_rl_advisory_is_wired.py`.
 - **P1-3. PPO is outside the decision path and has no OOS record.** It is reachable only through
   control endpoints (`api/ml.py:2098`, `api/superadmin/ml_ai.py:580`). The `RLAgent` row of the
   ledger reads "no out-of-sample directional record".
-- **P1-4. The agent registry is empty.** No production `run_loop` caller passes `agent_id`, so
-  `AgentSpec` approval, budgets and credentials (`ai/agent/registry.py`, `credentials.py`) govern
-  nothing in production.
+- **P1-4. ~~The agent registry is empty.~~ FIXED (WP-13).** `ai/agent/specs/chat.py::ensure_chat_agent`
+  registers `hopefx.assistant.chat` (owner `platform:assistant`, approver
+  `platform:agent-governance`, READ-ONLY tools only) at startup and lazily from the chat path; every
+  live `run_loop` call in `ai/assistant/agentic.py` and the retrieval fallback now passes its
+  `agent_id`, so a tool outside the spec is denied. The registry is still empty for every OTHER
+  component -- this is one registered agent, not a general wiring of `AgentSpec` governance across
+  production. `pytest tests/unit/test_agent_registry.py tests/unit/test_agent_loop_consults_registry.py
+  tests/unit/test_chat_agent_is_governed.py`.
 - **P1-5. Untrained models still sit in the tree.** `AdvancedAIEnsemble` returns direction 0 for
   every input. `RobustPredictor` and `MLPipeline` raise "not trained/fitted". `LSTMSignalLayer` has
   no artifact. They are weighted 0, which is honest, but they inflate the component count and invite
