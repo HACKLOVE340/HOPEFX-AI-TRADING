@@ -1693,6 +1693,13 @@ runs = "payments/wallet_opening_reconciliation.py:load_ledger_state"
 evidence = "tests/unit/test_wallet_opening_reconciliation.py::test_ledger_reader_does_not_write; tests/unit/test_wallet_opening_reconciliation.py::test_the_module_contains_no_write_call"
 injected = "Add a session.commit() (or a session.add()) inside load_ledger_state. test_the_module_contains_no_write_call fails on the copied tree, so the reconciliation can no longer be a write path that posts before the owner reviews the report."
 
+[[gate]]
+id = "known-failures-shrink-only"
+kind = "commit_msg_guard"
+runs = "scripts/known_failures_guard.py:main"
+evidence = "tests/unit/test_coverage_gate_known_failures.py::test_injection_a_a_newly_broken_test_is_refused; tests/unit/test_coverage_gate_known_failures.py::test_injection_a_control_the_same_failure_listed_is_allowed; tests/unit/test_coverage_gate_known_failures.py::test_injection_b_a_listed_test_that_passes_must_be_removed; tests/unit/test_coverage_gate_known_failures.py::test_injection_c_adding_a_line_to_the_list_is_refused"
+injected = "A commit that adds a node id to tests/KNOWN_FAILURES.txt without the owner-only Known-Failures-Growth-Approved-By-Owner trailer is refused by the guard (test_injection_c); the same commit passes once the trailer is present, confirmed by the guard's own growth-with-trailer path. A listed entry that now passes is refused until its line is removed (test_injection_b), and a failing test not on the list is refused while the same failure listed is allowed (test_injection_a / its control). Verified by running the guard against a real git repo with staged growth, shrink and unchanged lists."
+
 [baseline]
 # Gates with no injection evidence, as at adoption. May only fall.
 unproven_count = 0
