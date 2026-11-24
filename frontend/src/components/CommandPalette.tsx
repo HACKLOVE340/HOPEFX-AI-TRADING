@@ -303,7 +303,7 @@ export const CommandPalette: React.FC = () => {
   // Measured refutations of earlier cuts live in floating_controls_do_not_
   // collide: climbing every lane put the hint off the top of the screen; the
   // two-thirds cut ignored the open panel and left the chip on the task list.
-  const hintRef = useRef<HTMLDivElement | null>(null);
+  const hintRef = useRef<HTMLButtonElement | null>(null);
   const [hintBottom, setHintBottom] = useState(24);
   const [hintHidden, setHintHidden] = useState(false);
   useEffect(() => {
@@ -358,9 +358,11 @@ export const CommandPalette: React.FC = () => {
     return (
       <CommandContext.Provider value={ctxValue}>
         {/* Keyboard hint in corner — only visible on desktop */}
-        <div
+        <button
+          type="button"
           ref={hintRef}
           onClick={openPalette}
+          aria-label="Open command palette (Ctrl or Cmd + K)"
           title="Open command palette (Cmd+K)"
           style={{
             position: 'fixed', bottom: hintBottom, left: 24, zIndex: APP_Z_INDEX.paletteLauncher,
@@ -372,13 +374,13 @@ export const CommandPalette: React.FC = () => {
             boxShadow: '0 4px 16px rgba(0,0,0,0.4)',
             transition: 'border-color 0.15s, color 0.15s',
           }}
-          onMouseEnter={e => { (e.currentTarget as HTMLDivElement).style.borderColor = 'var(--border-strong)'; (e.currentTarget as HTMLDivElement).style.color = 'var(--text-faint)'; }}
-          onMouseLeave={e => { (e.currentTarget as HTMLDivElement).style.borderColor = 'var(--border-strong)'; (e.currentTarget as HTMLDivElement).style.color = 'var(--text-faint)'; }}
+          onMouseEnter={e => { e.currentTarget.style.borderColor = 'var(--border-strong)'; e.currentTarget.style.color = 'var(--text-faint)'; }}
+          onMouseLeave={e => { e.currentTarget.style.borderColor = 'var(--border-strong)'; e.currentTarget.style.color = 'var(--text-faint)'; }}
         >
-          <span style={{ fontSize: 'var(--fs-body)'}}>⌘</span>
-          <kbd style={{ background: 'var(--raised)', border: '1px solid var(--border-strong)', borderRadius: 4, padding: '1px 5px', fontSize: 'var(--fs-micro)', fontFamily: 'monospace' }}>K</kbd>
+          <span aria-hidden style={{ fontSize: 'var(--fs-body)'}}>⌘</span>
+          <kbd aria-hidden style={{ background: 'var(--raised)', border: '1px solid var(--border-strong)', borderRadius: 4, padding: '1px 5px', fontSize: 'var(--fs-micro)', fontFamily: 'monospace' }}>K</kbd>
           <span>Search</span>
-        </div>
+        </button>
       </CommandContext.Provider>
     );
   }
@@ -407,7 +409,6 @@ export const CommandPalette: React.FC = () => {
           overflow: 'hidden',
           animation: 'cmdSlideIn 0.18s cubic-bezier(0.34,1.56,0.64,1)',
         }}
-        onKeyDown={handleKeyDown}
       >
         <style>{`@keyframes cmdSlideIn { from { transform: translateX(-50%) translateY(-12px) scale(0.97); opacity: 0 } to { transform: translateX(-50%) translateY(0) scale(1); opacity: 1 } }`}</style>
 
@@ -415,6 +416,12 @@ export const CommandPalette: React.FC = () => {
         <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-10)', padding: '14px 16px', borderBottom: '1px solid var(--border)' }}>
           <SearchIcon size={16} strokeWidth={2} color="var(--text-muted)" style={{ flexShrink: 0 }} aria-hidden="true" />
           <input aria-label="Search pages, actions, settings"
+            role="combobox"
+            aria-expanded="true"
+            aria-controls="hopefx-command-results"
+            aria-autocomplete="list"
+            aria-activedescendant={filtered[selected] ? `hopefx-cmd-${filtered[selected].id}` : undefined}
+            onKeyDown={handleKeyDown}
             ref={inputRef}
             value={query}
             onChange={e => { setQuery(e.target.value); setSelected(0); }}
@@ -433,7 +440,7 @@ export const CommandPalette: React.FC = () => {
         </div>
 
         {/* Results */}
-        <div style={{ maxHeight: 380, overflowY: 'auto', padding: '8px 0' }}>
+        <div id="hopefx-command-results" role="listbox" aria-label="Results" style={{ maxHeight: 380, overflowY: 'auto', padding: '8px 0' }}>
           {filtered.length === 0 ? (
             <div style={{ padding: '24px 16px', textAlign: 'center', color: 'var(--text-faint)', fontSize: 'var(--fs-body)'}}>
               No results for <strong style={{ color: 'var(--text-muted)' }}>"{query}"</strong>
@@ -443,8 +450,8 @@ export const CommandPalette: React.FC = () => {
               // `globalIdx` was computed here and never read — a leftover from
               // when the group header showed its first row's index.
               return (
-                <div key={cat}>
-                  <div style={{ fontSize: 'var(--fs-micro)', fontWeight: 700, color: 'var(--text-faint)', textTransform: 'uppercase', letterSpacing: '0.08em', padding: '8px 16px 4px' }}>
+                <div key={cat} role="group" aria-label={cat}>
+                  <div aria-hidden style={{ fontSize: 'var(--fs-micro)', fontWeight: 700, color: 'var(--text-faint)', textTransform: 'uppercase', letterSpacing: '0.08em', padding: '8px 16px 4px' }}>
                     {cat}
                   </div>
                   {items.map(item => {
@@ -453,6 +460,9 @@ export const CommandPalette: React.FC = () => {
                     return (
                       <div
                         key={item.id}
+                        id={`hopefx-cmd-${item.id}`}
+                        role="option"
+                        aria-selected={isSelected}
                         onClick={() => { item.action(); closePalette(); }}
                         onMouseEnter={() => setSelected(idx)}
                         style={{
