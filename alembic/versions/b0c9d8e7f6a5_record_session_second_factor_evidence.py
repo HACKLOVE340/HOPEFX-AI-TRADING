@@ -26,7 +26,8 @@ from that window would mint a "2FA-verified" superadmin token. The column
 carries the evidence; a session that never proved a factor stays false however
 the account is configured.
 
-Non-nullable with a `0` server default, deliberately: every session row written
+Non-nullable with a false server default (`sa.false()`: `0` on SQLite, `false` on
+PostgreSQL, which refuses an integer default on a boolean), deliberately: every session row written
 before this revision reads as **not verified**, which is the fail-closed reading
 for the guard in `api/superadmin/_shared.require_superadmin_2fa`. Null-as-true
 would have handed a rolling upgrade a window in which old sessions looked
@@ -69,7 +70,7 @@ def upgrade() -> None:
         return
     op.add_column(
         _TABLE,
-        sa.Column(_COLUMN, sa.Boolean(), nullable=False, server_default=sa.text("0")),
+        sa.Column(_COLUMN, sa.Boolean(), nullable=False, server_default=sa.false()),
     )
 
 
