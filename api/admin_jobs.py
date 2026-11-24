@@ -95,6 +95,11 @@ class Job:
     # option name -> {allowed value -> constant argv fragment}. The first value
     # is the default.
     option_argv: dict[str, dict[str, tuple[str, ...]]] = field(default_factory=dict)
+    # Extra env var NAMES (never values) this job's child may read, on top of
+    # ``_BASE_ENV_ALLOWLIST``. Each must be read-only, non-secret config a
+    # deployment might reasonably point at a non-default path or value -- never
+    # a DB URL, a credential or a proxy setting. The scrub still drops those.
+    extra_env_passthrough: tuple[str, ...] = ()
 
     @property
     def options(self) -> dict[str, list[str]]:
@@ -166,6 +171,12 @@ JOBS: dict[str, Job] = {
             script="scripts/learning_cycle.py",
             timeout_s=900,
             option_argv={"stages": {"resolve_datasets": ("--from-capture", "--stages", "resolve,datasets")}},
+            # scripts/learning_cycle.py's --capture-db also defaults from this
+            # var (os.getenv("LEARNING_CAPTURE_DB", ...)). It is a file path, not
+            # a secret, so an operator pointing this job at a non-default
+            # capture DB must still be able to -- the base scrub otherwise drops
+            # every env var that is not in _BASE_ENV_ALLOWLIST.
+            extra_env_passthrough=("LEARNING_CAPTURE_DB",),
         ),
         Job(
             id="doc_metrics",
@@ -197,8 +208,12 @@ def build_argv(job: Job, options: dict[str, str] | None) -> list[str]:
     return argv
 
 
-def child_env() -> dict[str, str]:
+def child_env(job: Job | None = None) -> dict[str, str]:
     env = {k: os.environ[k] for k in _BASE_ENV_ALLOWLIST if k in os.environ}
+    if job is not None:
+        for name in job.extra_env_passthrough:
+            if name in os.environ:
+                env[name] = os.environ[name]
     env["PYTHONPATH"] = str(REPO_ROOT)
     env["PYTHONNOUSERSITE"] = "1"
     env["PYTHONDONTWRITEBYTECODE"] = "1"
@@ -645,7 +660,7 @@ def start_job(job_id: str, body: StartBody | None = None, user: TokenPayload = D
         )
     _record("transition", run.run_id, RUNNING, reason="started")
     try:
-        _spawn(argv, child_env(), job.timeout_s, run)
+        _spawn(argv, child_env(job), job.timeout_s, run)
     except Exception as exc:
         with _STATE_LOCK:
             _ACTIVE.pop(job_id, None)

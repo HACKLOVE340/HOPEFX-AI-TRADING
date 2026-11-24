@@ -234,3 +234,33 @@ def test_new_jobs_are_listed():
     assert listed["monte_carlo"]["options"] == {"runs": ["200", "1000"]}
     assert listed["doc_metrics"]["options"] == {"mode": ["check", "sync"]}
     assert "schema_migrations" in listed["reports"]["options"]["report"]
+
+
+def test_learning_resolve_passes_through_a_non_default_capture_db(monkeypatch, _fake_spawn):
+    """``LEARNING_CAPTURE_DB`` is read-only, non-secret config (a file path), not
+    a secret or the DB URL. The scrub must still drop everything else."""
+    monkeypatch.setenv("SECURITY_JWT_SECRET", "s3cret")
+    monkeypatch.setenv("DATABASE_URL", "postgresql://u:p@h/db")
+    monkeypatch.setenv("LEARNING_CAPTURE_DB", "/var/lib/hopefx/custom_capture.sqlite")
+    r = _client().post("/api/admin/jobs/learning_resolve/start", json={})
+    assert r.status_code == 200, r.text
+    call = _fake_spawn[0]
+    assert call["env"].get("LEARNING_CAPTURE_DB") == "/var/lib/hopefx/custom_capture.sqlite"
+    from api.admin_jobs import _BASE_ENV_ALLOWLIST
+
+    allowed = set(_BASE_ENV_ALLOWLIST) | {
+        "PYTHONPATH",
+        "PYTHONNOUSERSITE",
+        "PYTHONDONTWRITEBYTECODE",
+        "LEARNING_CAPTURE_DB",
+    }
+    assert set(call["env"]) <= allowed
+    assert "s3cret" not in repr(call["env"]) and "postgresql" not in repr(call["env"])
+
+
+def test_other_jobs_never_receive_learning_capture_db(monkeypatch, _fake_spawn):
+    monkeypatch.setenv("LEARNING_CAPTURE_DB", "/var/lib/hopefx/custom_capture.sqlite")
+    r = _client().post("/api/admin/jobs/retrain_model/start", json={"options": {"years": "20"}})
+    assert r.status_code == 200, r.text
+    call = _fake_spawn[0]
+    assert "LEARNING_CAPTURE_DB" not in call["env"]
