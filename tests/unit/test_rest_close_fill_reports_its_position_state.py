@@ -190,3 +190,28 @@ async def test_an_opening_order_is_still_recorded(harness):
 
     assert opened["position_state"] == "recorded"
     assert _pm_position() is not None and _pm_position().side == "BUY"
+
+
+@pytest.mark.asyncio
+async def test_a_close_never_closes_a_manager_entry_with_a_different_id(harness):
+    """The manager is one process-wide map keyed by symbol, with no user. A
+    same-side XAUUSD entry under another id belongs to some other book (another
+    user, the engine) or to an id the broker no longer reports; closing it
+    would book P&L from the wrong entry. It is left alone and the response says
+    the manager does not match."""
+    from execution.position_manager import position_manager as _pm
+
+    await _pm.open_position(
+        symbol="XAUUSD", side="BUY", quantity=5.0, entry_price=1990.0, position_id="someone-elses-position"
+    )
+    harness.open_at_broker(1.0)
+    harness.broker.update_market_price("XAUUSD", 2010.0)
+
+    closed = await harness.place("sell", 1.0)
+
+    assert len(_closes(harness.posted)) == 1, "the ledger close is unaffected"
+    held = _pm_position()
+    assert held is not None and held.position_id == "someone-elses-position", "another book's entry must survive"
+    assert held.quantity == pytest.approx(5.0)
+    assert closed["position_state"] == "unresolved"
+    assert "someone-elses-position" in (closed["position_error"] or "")

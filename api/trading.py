@@ -1776,6 +1776,7 @@ async def _record_close_in_position_manager(
     filled_quantity: float,
     pre_order_quantity: float | None,
     fill_price: float,
+    closed_position_id: str | None,
 ) -> tuple[str, str | None]:
     """Reflect a broker-PROVEN close or reduce in the position manager.
 
@@ -1785,6 +1786,11 @@ async def _record_close_in_position_manager(
     manager has no operation that lowers a quantity, so the broker now holds
     less than the manager says (or a remainder the manager never tracked), and
     the response says so rather than claiming a state it cannot record.
+
+    The manager is ONE process-wide map keyed by symbol, with no user: an entry
+    for this symbol may belong to another user's book or the engine's. It is
+    closed only when its id is the closed position's id; any other entry is
+    left untouched and reported, never closed on a guess.
     """
     full_close = pre_order_quantity is not None and filled_quantity >= pre_order_quantity - 1e-9
     try:
@@ -1808,6 +1814,13 @@ async def _record_close_in_position_manager(
             held_side = normalise_side(held.side)
         except UnknownSideError:
             held_side = None
+        if not closed_position_id or str(held.position_id) != str(closed_position_id):
+            return (
+                "unresolved",
+                f"the broker closed position {closed_position_id!r} but the position manager's "
+                f"{symbol} entry is {held.position_id!r} ({held.side} {held.quantity}), which was left "
+                "untouched — reconcile against the broker",
+            )
         if held_side is None or held_side != closed_side:
             return (
                 "unresolved",
@@ -2003,6 +2016,7 @@ async def _record_fill(
             filled_quantity=filled_qty,
             pre_order_quantity=_pre_qty,
             fill_price=fill_price,
+            closed_position_id=str(getattr(pre_order_position, "id", "") or "") or None,
         )
     else:
         try:
