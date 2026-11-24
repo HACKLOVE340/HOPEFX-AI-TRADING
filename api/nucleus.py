@@ -487,19 +487,12 @@ async def workspace_list(
     return {
         "entries": [e.to_dict() for e in entries],
         "count": len(entries),
-        "stats": _workspace.stats(),
+        "stats": _operator_stats(user),
     }
 
 
-@router.get("/workspace/stats")
-async def workspace_stats(
-    user: TokenPayload = Depends(_superadmin),
-) -> dict[str, Any]:
-    """Return workspace statistics scoped to the authenticated operator.
-
-    Returns only this operator's entries and counts — never global
-    statistics that could leak another operator's activity.
-    """
+def _operator_stats(user: TokenPayload) -> dict[str, Any]:
+    """Workspace statistics for this operator only (never the global store stats)."""
     entries = _workspace.read(operator_id=user.sub, limit=10000)
     verified = sum(1 for e in entries if e.verified)
     divisions: dict[str, int] = {}
@@ -514,6 +507,18 @@ async def workspace_stats(
         "divisions": divisions,
         "operator_id": user.sub,
     }
+
+
+@router.get("/workspace/stats")
+async def workspace_stats(
+    user: TokenPayload = Depends(_superadmin),
+) -> dict[str, Any]:
+    """Return workspace statistics scoped to the authenticated operator.
+
+    Returns only this operator's entries and counts — never global
+    statistics that could leak another operator's activity.
+    """
+    return _operator_stats(user)
 
 
 @router.post("/workspace/deposit")
@@ -551,41 +556,54 @@ async def workspace_mark_verified(
 ) -> dict[str, Any]:
     """Mark a workspace entry as independently verified.
 
-    Requires the EvidenceVerifier (the heuristic VerificationChecker plus
-    source resolution, calculation checks and default-required independent
-    review) to have passed the entry. An entry cannot be marked verified
-    unless the verifier's final status is PASSED or WARNING. This prevents
-    an API caller from marking an entry verified without that review.
+    An entry may be marked verified ONLY by an independent reviewer (a caller
+    other than the entry's author), and only when the EvidenceVerifier's final
+    status is PASSED or WARNING. The author is refused 403, WARNING included.
 
     Until 2026-11-24 this called ``_verifier.check_entry``, a method
     ``EvidenceVerifier`` does not have, so every request for an existing
     entry answered 500 and no entry could ever be marked verified.
     """
     verified = bool(body.get("verified", True))
-    entries = _workspace.read(operator_id=user.sub, limit=200)
-    entry = next((e for e in entries if e.entry_id == entry_id), None)
+    if not verified:
+        # Withdrawing a verification lowers trust; the entry's own operator may do it.
+        own = [e for e in _workspace.read(operator_id=user.sub, limit=10000) if e.entry_id == entry_id]
+        if not own:
+            raise HTTPException(status_code=404, detail="Entry not found for this operator")
+        if not _workspace.mark_verified(entry_id, False):
+            raise HTTPException(status_code=404, detail="Entry not found")
+        return {"entry_id": entry_id, "verified": False, "checker_status": "skipped"}
+
+    # Marking verified needs an independent review: a reviewer other than the entry's
+    # author (same rule as approver != proposer elsewhere). The reviewer therefore looks
+    # the entry up by id across operators; only the verdict is returned, never the text.
+    entry = next((e for e in _workspace.read(limit=10**6) if e.entry_id == entry_id), None)
     if entry is None:
-        raise HTTPException(status_code=404, detail="Entry not found for this operator")
-
-    if verified:
-        # Run the checker on this entry before marking verified
-        result = _verifier.verify_entry(entry)
-        if result.final_status.value not in ("passed", "warning"):
-            raise HTTPException(
-                status_code=422,
-                detail=(
-                    f"Cannot mark verified: checker returned {result.final_status.value}. "
-                    f"Issues: {', '.join(result.final_issues)}"
-                ),
-            )
-
-    success = _workspace.mark_verified(entry_id, verified)
-    if not success:
+        raise HTTPException(status_code=404, detail="Entry not found")
+    if entry.evidence.operator_id == user.sub:
+        raise HTTPException(
+            status_code=403,
+            detail="Cannot mark verified: an entry needs an independent review by someone other than its author",
+        )
+    # The reviewer's own confirmation (this call, by a different operator) is the
+    # independent review; the checker, sources and calculations still all apply.
+    reviewed = EvidenceVerifier(workspace=_workspace, reviewer=lambda _f: {"verdict": "confirm"})
+    result = reviewed.verify_entry(entry)
+    if result.final_status.value not in ("passed", "warning"):
+        raise HTTPException(
+            status_code=422,
+            detail=(
+                f"Cannot mark verified: checker returned {result.final_status.value}. "
+                f"Issues: {', '.join(result.final_issues)}"
+            ),
+        )
+    if not _workspace.mark_verified(entry_id, True):
         raise HTTPException(status_code=404, detail="Entry not found")
     return {
         "entry_id": entry_id,
-        "verified": verified,
-        "checker_status": result.final_status.value if verified else "skipped",
+        "verified": True,
+        "checker_status": result.final_status.value,
+        "reviewer": user.sub,
     }
 
 

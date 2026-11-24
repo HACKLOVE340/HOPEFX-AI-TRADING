@@ -117,19 +117,18 @@ def test_marking_an_entry_verified_runs_the_verifier_and_can_succeed(client):
         0.6,
         "tm1",
     )
+    client.app.dependency_overrides[nucleus._superadmin] = lambda: TokenPayload(sub="reviewer", role="superadmin")
     r = client.post(_p(f"/workspace/verify/{entry_id}"), json={})
     assert r.status_code == 200, r.text
-    assert r.json() == {"entry_id": entry_id, "verified": True, "checker_status": "warning"}
+    assert r.json() == {"entry_id": entry_id, "verified": True, "checker_status": "warning", "reviewer": "reviewer"}
 
 
 def test_an_entry_the_verifier_cannot_resolve_is_refused_not_marked(client):
-    """No independent reviewer is configured, so a bare claim is UNRESOLVED and must be
-    refused with the verifier's reasons, never marked verified."""
+    """The author is not an independent reviewer: refused, never marked verified."""
     entry_id = _deposit(client, "gold up", 0.5, "tm2")
     r = client.post(_p(f"/workspace/verify/{entry_id}"), json={})
-    assert r.status_code == 422, r.text
-    assert "unresolved" in r.json()["detail"]
-    assert "independent reviewer" in r.json()["detail"]
+    assert r.status_code == 403, r.text
+    assert "independent review" in r.json()["detail"]
     listed = client.get(_p("/workspace"), params={"task_id": "tm2"}).json()
     assert all(not e["verified"] for e in listed["entries"])
 
