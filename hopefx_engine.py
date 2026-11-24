@@ -1932,6 +1932,10 @@ class HopeFXEngine:
                     "sentiment": 0.0,
                     "impact": 0.0,
                     "features": {},
+                    # Proof the order passed the risk gate, and the decision it
+                    # serves: enforce_order_authorization reads both (F0-04G).
+                    "risk_approval_token": getattr(sized, "risk_approval_token", None),
+                    "decision_id": getattr(decision, "decision_id", None),
                 }
                 sr_result = await self._smart_router.route_and_execute(sr_request)
                 if sr_result.get("status") == "filled":
@@ -1980,6 +1984,24 @@ class HopeFXEngine:
                 return
 
             if not _used_smart_router:
+                # F0-04G: the router's authorization check runs only on its routed
+                # path, after its early no_brokers_available return, so a direct
+                # order skipped it. Run the same check here; a refusal or an
+                # unavailable check sends nothing, in any mode.
+                try:
+                    from invariants import enforcement as _enforcement
+
+                    _auth = _enforcement.enforce_order_authorization(sr_request)
+                except Exception as _auth_exc:  # an unavailable control is not permission
+                    logger.error(
+                        "Direct order for %s refused: authorization check raised %s",
+                        symbol,
+                        type(_auth_exc).__name__,
+                    )
+                    return
+                if not _auth.allowed:
+                    logger.critical("Direct order for %s BLOCKED: %s", symbol, _auth.reason)
+                    return
                 _order_coro = broker.place_order(**order_kwargs)
                 result = await _order_coro if _inspect.isawaitable(_order_coro) else _order_coro
 
