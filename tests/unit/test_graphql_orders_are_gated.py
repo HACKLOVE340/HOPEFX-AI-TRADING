@@ -219,15 +219,34 @@ class TestTheMutationUsesTheRestPipeline:
         or not anything calls them. Deleting all four `_check_*()` calls left a
         naive text check green — the failure that produced this method.
         """
-        called: set[str] = set()
-        for statement in cls._place_order_body():
-            for node in ast.walk(statement):
-                if isinstance(node, ast.Call):
-                    func = node.func
-                    if isinstance(func, ast.Name):
-                        called.add(func.id)
-                    elif isinstance(func, ast.Attribute):
-                        called.add(func.attr)
+
+        def _calls(nodes) -> set[str]:
+            out: set[str] = set()
+            for statement in nodes:
+                for node in ast.walk(statement):
+                    if isinstance(node, ast.Call):
+                        func = node.func
+                        if isinstance(func, ast.Name):
+                            out.add(func.id)
+                        elif isinstance(func, ast.Attribute):
+                            out.add(func.attr)
+                        # `_run_gate(gates, "kill_switch", _check_kill_switch)` calls
+                        # the gate it is handed: count a bare name passed to it.
+                        if isinstance(func, ast.Name) and func.id in ("_run_gate", "_run_gate_async"):
+                            out |= {a.id for a in node.args if isinstance(a, ast.Name)}
+            return out
+
+        called = _calls(cls._place_order_body())
+        # The mutation delegates to the one order function REST and hedge use
+        # (api/trading.py::place_order_for_user, which runs _run_order_lifecycle).
+        # Follow that delegation: the gates must be CALLED along it, not merely
+        # imported, which is what this method has always checked.
+        if "place_order_for_user" in called:
+            trading = ast.parse((_REPO_ROOT / "api" / "trading.py").read_text(encoding="utf-8"))
+            shared = {"place_order_for_user", "_run_order_lifecycle", "_apply_risk_checks"}
+            for node in ast.walk(trading):
+                if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and node.name in shared:
+                    called |= _calls(node.body)
         return called
 
     @pytest.mark.parametrize(
@@ -260,8 +279,11 @@ class TestTheMutationUsesTheRestPipeline:
     def test_placed_true_is_only_reached_after_the_pipeline(self):
         """`placed=True` must sit after `_record_fill`, not before the try."""
         source = self._place_order_source()
-        assert source.index("_record_fill") < source.index("placed=True"), (
-            "the success flag is set before the order is actually recorded"
+        assert source.index("place_order_for_user") < source.index("placed=True"), (
+            "the success flag is set before the order is actually placed and recorded"
+        )
+        assert source.index("'uncertain'") < source.index("placed=True"), (
+            "an unverified fill must be refused before the success flag is set"
         )
 
 

@@ -2168,7 +2168,37 @@ async def place_order(
     # before the broker is called, so an order that exists always has a readable
     # decision behind it, and a ledger that cannot be written stops the order:
     # a trade nobody can evidence is not one this platform places.
-    _source = "api.trading.place_order"
+    return await place_order_for_user(
+        order,
+        user,
+        idempotency_key=idempotency_key,
+        source="api.trading.place_order",
+        response=response,
+    )
+
+
+async def place_order_for_user(
+    order: "OrderRequest",
+    user: TokenPayload,
+    *,
+    idempotency_key: str | None,
+    source: str,
+    response: Any = None,
+) -> dict[str, Any]:
+    """The pre-trade gates and the order lifecycle, for every route that opens exposure.
+
+    ``POST /orders``, ``POST /positions/{id}/hedge`` and GraphQL ``placeOrder``
+    call this. Each used to list the gates by hand, and the copies drifted:
+    GraphQL ran no synthetic-data-source or authority-ladder gate and skipped
+    the idempotency claim, the safety kernel, the decision ledger and the
+    durable intent journal. The caller authenticates and authorises (role, KYC,
+    rate limit); everything from here on is shared.
+
+    The gates, recorded as they decide (F-77): every gate appends what it
+    decided to ``gates``, and the run is written to the decision ledger before
+    anything reaches a broker. A refusal is kept, a permit is kept, and a ledger
+    that cannot be written stops the order.
+    """
     gates: list[dict[str, Any]] = []
     try:
         _run_gate(gates, "subscription_gate", lambda: _check_subscription_gate(user.sub, user.role))
@@ -2183,25 +2213,17 @@ async def place_order(
         )  # RESTRICTED + approval token
     except HTTPException as refuse:
         raise _with_decision_header(refuse, _record_refusal(user.sub, order, gates, idempotency_key)) from None
-    # Rate limit enforced via Depends(_order_rate_limit_dep) above.
 
-    # ── Idempotency ───────────────────────────────────────────────────────────
-    # Claimed before any side effect, so a retry cannot slip past the checks and
-    # reach the broker a second time. This guards client→API, which nothing
-    # covered.
-    #
-    # This block used to add that "UNIQUE(client_order_id) from migration
-    # b2c3d4e5f6a7 guards the engine→broker hop". It does not — see the column
-    # comment in database/models.py: no production writer sets it, so the
-    # constraint never fires. That hop is guarded by the write-ahead intent
-    # journal in execution/trade_executor.py::_journal_intent (S7-02). Naming a
-    # control that does not run is worse than recording the gap, because it
-    # closes the question.
+    # Idempotency is claimed inside the lifecycle, before any side effect, so a
+    # retry cannot slip past the checks and reach the broker a second time.
+    # (The engine→broker hop is guarded by the write-ahead intent journal in
+    # execution/trade_executor.py::_journal_intent (S7-02), not by the unused
+    # UNIQUE(client_order_id) column.)
     return await _run_order_lifecycle(
         order,
         user,
         idempotency_key=idempotency_key,
-        source=_source,
+        source=source,
         response=response,
         gates=gates,
     )
@@ -3996,23 +4018,11 @@ async def hedge_position(
     # as an afterthought on an existing position let it reach a live venue with
     # none of the controls an ordinary order must clear. It now shares the exact
     # lifecycle, so the two routes cannot drift again.
-    gates: list[dict[str, Any]] = []
-    try:
-        _run_gate(gates, "subscription_gate", lambda: _check_subscription_gate(user.sub, user.role))
-        _run_gate(gates, "kill_switch", _check_kill_switch)
-        _run_gate(gates, "trading_paused", _check_trading_paused)
-        _run_gate(gates, "synthetic_data_source", lambda: _check_synthetic_data_source(symbol=hedge_order.symbol))
-        _run_gate(gates, "live_deployment_gates", _check_live_deployment_gates)
-        _run_gate(gates, "authority_ladder", lambda: _check_authority_ladder(user, hedge_order))
-    except HTTPException as refuse:
-        raise _with_decision_header(refuse, _record_refusal(user.sub, hedge_order, gates, idempotency_key)) from None
-
-    placed = await _run_order_lifecycle(
+    placed = await place_order_for_user(
         hedge_order,
         user,
         idempotency_key=idempotency_key,
         source=f"api.trading.hedge_position:{position_id}",
-        gates=gates,
     )
     placed_status = str(placed.get("status") or "")
     if placed_status == "uncertain":

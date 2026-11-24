@@ -1066,24 +1066,23 @@ class Mutation:
         if lots <= 0 or lots > 100:
             raise ValueError(f"Invalid lot size: {lots}")
 
+        from api.auth import TokenPayload, _ROLE_RANK, require_kyc
         from api.trading import (
+            OrderOutcomeUnknown,
             OrderRequest,
-            _apply_risk_checks,
-            _check_kill_switch,
-            _check_live_deployment_gates,
-            _check_subscription_gate,
-            _check_trading_paused,
-            _log_compliance,
-            _record_fill,
-            _route_to_broker,
-            _validate_order,
+            _check_order_rate_limit,
+            place_order_for_user,
         )
 
         try:
-            _check_subscription_gate(user_id, str(user.get("role", "user")))
-            _check_kill_switch()  # hard block — must be first
-            _check_trading_paused()
-            _check_live_deployment_gates()
+            token_user = TokenPayload(**user)
+            # The REST route's Depends: role >= trader, KYC, order rate limit.
+            if _ROLE_RANK.get(token_user.role, -1) < _ROLE_RANK["trader"]:
+                raise PermissionError("Trader role required to place orders")
+            context = info.context
+            request = context.get("request") if isinstance(context, dict) else getattr(context, "request", None)
+            require_kyc(request, token_user)
+            _check_order_rate_limit(token_user.sub)
 
             order = OrderRequest(
                 symbol=symbol,
@@ -1097,12 +1096,21 @@ class Mutation:
                 trailing_distance=None,
                 comment=None,
             )
-
-            await _validate_order(order, user_id)
-            await _apply_risk_checks(order, user_id)
-            _log_compliance(order, user_id)
-            result = await _route_to_broker(order, user_id)
-            placed = await _record_fill(order, result, user_id)
+            # GraphQL carries no Idempotency-Key header; the lifecycle journals the
+            # order under a fresh client order id, as the REST route does without one.
+            placed = await place_order_for_user(
+                order,
+                token_user,
+                idempotency_key=None,
+                source="api.graphql_schema.place_order",
+            )
+            if str(placed.get("status") or "") == "uncertain":
+                raise OrderOutcomeUnknown(
+                    detail=(
+                        "The order was sent but its fill could not be verified, so its outcome is "
+                        "unknown: do not place it again until the order has been checked."
+                    ),
+                )
         except Exception as exc:
             raise _as_graphql_error(exc) from None
 
@@ -1114,14 +1122,15 @@ class Mutation:
             lots,
             symbol,
         )
+        filled = placed.get("filled_quantity")
         return OrderResult(
             placed=True,
             order_id=str(placed.get("order_id", "")),
             symbol=symbol,
             side=side,
-            lots=float(placed.get("filled_quantity", lots) or lots),
+            lots=float(filled) if filled else 0.0,
             fill_price=float(placed.get("filled_price", 0) or 0),
-            message=f"Order placed: {side} {lots} lots of {symbol}",
+            message=f"Order {placed.get('status')}: {side} {filled} of {lots} lots of {symbol}",
         )
 
     @strawberry.mutation(description="Cancel a pending order")
