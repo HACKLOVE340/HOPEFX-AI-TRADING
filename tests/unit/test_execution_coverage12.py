@@ -185,24 +185,30 @@ class TestPreRouteGate:
 
 
 class TestRouteViaAlgo:
+    """Large orders are refused (owner decision, step 0), never delegated.
+
+    These three tests used to pin delegation: ``algo_submitted`` with no token
+    check, and a fall-through to a plain market order when ``submit_auto``
+    returned None. Both behaviours are now refused.
+    """
+
     @pytest.mark.asyncio
-    async def test_large_order_delegates_to_algo(self):
+    async def test_large_order_is_refused_not_delegated(self):
         from execution.smart_router import SmartRouter, _ALGO_LARGE_THRESHOLD
 
         r = SmartRouter()
-        # Mock the algo manager
         r._algo.submit_auto = AsyncMock(return_value="algo_123")
         result = await r.route_and_execute(_order(qty=_ALGO_LARGE_THRESHOLD + 1.0))
-        assert result["status"] == "algo_submitted"
-        assert result["algo_id"] == "algo_123"
+        assert result["status"] == "rejected"
+        assert result["reason"].startswith("algo_delegation_disabled:large_order:")
+        r._algo.submit_auto.assert_not_called()
 
     @pytest.mark.asyncio
-    async def test_algo_returns_none_falls_through(self):
+    async def test_large_order_never_falls_through_to_a_market_order(self):
         from execution.smart_router import BrokerState, SmartRouter, _ALGO_LARGE_THRESHOLD
 
         r = SmartRouter()
         r._algo.submit_auto = AsyncMock(return_value=None)
-        # Add a broker so fallback can fill
         broker = MagicMock()
         broker.place_order = AsyncMock(
             return_value={"status": "filled", "fill_price": 2350.0, "quantity": 0.01, "order_id": "venue-fill"}
@@ -210,16 +216,18 @@ class TestRouteViaAlgo:
         r.add_broker("b1", broker)
         r._states["b1"] = BrokerState(broker_id="b1", ema_latency_ms=10.0, fill_rate=0.99)
         result = await r.route_and_execute(_order(qty=_ALGO_LARGE_THRESHOLD + 1.0))
-        assert result["status"] == "filled"
+        assert result["status"] == "rejected"
+        broker.place_order.assert_not_called()
 
     @pytest.mark.asyncio
-    async def test_algo_none_no_brokers_rejected(self):
+    async def test_large_order_with_no_brokers_is_rejected(self):
         from execution.smart_router import SmartRouter, _ALGO_LARGE_THRESHOLD
 
         r = SmartRouter()
         r._algo.submit_auto = AsyncMock(return_value=None)
         result = await r.route_and_execute(_order(qty=_ALGO_LARGE_THRESHOLD + 1.0))
         assert result["status"] == "rejected"
+        assert result["reason"].startswith("algo_delegation_disabled:")
 
 
 class TestSubmitChildOrder:

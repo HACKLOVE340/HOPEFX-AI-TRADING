@@ -285,10 +285,22 @@ class SmartRouter:
                 "broker": "none",
             }
 
-        # ── Large-order delegation to AlgoOrderManager ────────────────────
+        # ── Large orders: refused, never delegated (owner decision, step 0) ─
+        # Delegation to AlgoOrderManager returned "algo_submitted" without
+        # checking the parent's approval token, and its children never reached
+        # a broker (keyword/dict mismatch) nor were booked. Nothing is sent, so
+        # the refusal is terminal for every caller.
         quantity = float(order_request.get("quantity", 0.0))
         if not is_unwind and quantity >= _ALGO_LARGE_THRESHOLD:
-            return await self._route_via_algo(order_request, quantity, direction)
+            reason = f"algo_delegation_disabled:large_order:qty={quantity:.2f}"
+            logger.error(
+                "Router: REFUSED large order %s %s qty=%.2f (>= %.2f) — algo delegation is disabled; nothing sent",
+                order_request.get("symbol", "?"),
+                direction,
+                quantity,
+                _ALGO_LARGE_THRESHOLD,
+            )
+            return {"status": "rejected", "reason": reason, "broker": "none"}
 
         # ── Score and rank brokers ─────────────────────────────────────────
         ranked = self._rank_brokers(direction, ofi, sentiment_score)

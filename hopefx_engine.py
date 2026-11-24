@@ -246,7 +246,8 @@ def _router_refusal_is_terminal(reason: object) -> bool:
       ``unauthorized:…`` (``enforce_order_authorization`` refused; the router
       logs it at CRITICAL as "Router BLOCKED order"), ``spread_too_wide:…``,
       ``sentiment_blackout:…``, ``macro_impact_blackout:…`` and
-      ``fia_throttle:…`` (the FIA 3.4 regulatory message throttle).
+      ``fia_throttle:…`` (the FIA 3.4 regulatory message throttle), and
+      ``algo_delegation_disabled:…`` (a large order the router refuses to slice).
     * **Transport gaps**, where nothing was transmitted and the pre-route gates
       already passed to get there — ``no_brokers_available``.
 
