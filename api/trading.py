@@ -1768,6 +1768,66 @@ def _notify_paper_gate_and_online_learner(order: "OrderRequest", result: Any) ->
     )
 
 
+async def _record_close_in_position_manager(
+    symbol: str,
+    *,
+    closing_side: str | None,
+    closed_side: str | None,
+    filled_quantity: float,
+    pre_order_quantity: float | None,
+    fill_price: float,
+) -> tuple[str, str | None]:
+    """Reflect a broker-PROVEN close or reduce in the position manager.
+
+    Returns ``(position_state, error|None)``. Never opens a position: the fill
+    closed one. A full close closes the manager's entry (or finds none to
+    close) and is ``"closed"``. A partial reduce is ``"unresolved"``: the
+    manager has no operation that lowers a quantity, so the broker now holds
+    less than the manager says (or a remainder the manager never tracked), and
+    the response says so rather than claiming a state it cannot record.
+    """
+    full_close = pre_order_quantity is not None and filled_quantity >= pre_order_quantity - 1e-9
+    try:
+        from core.side import UnknownSideError, normalise_side
+        from execution.position_manager import position_manager as _pm
+
+        held = _pm.get_position(symbol)
+        if not full_close:
+            held_text = (
+                f"it holds {held.side} {held.quantity}" if held is not None else "it holds no position for this symbol"
+            )
+            return (
+                "unresolved",
+                f"reduce of {filled_quantity} by {closing_side} was posted, but the position manager cannot "
+                f"lower a position's quantity ({held_text}; the broker holds the remainder of "
+                f"{pre_order_quantity}) — reconcile against the broker",
+            )
+        if held is None:
+            return "closed", None
+        try:
+            held_side = normalise_side(held.side)
+        except UnknownSideError:
+            held_side = None
+        if held_side is None or held_side != closed_side:
+            return (
+                "unresolved",
+                f"the broker closed a {closed_side} position but the position manager holds "
+                f"{held.side} {held.quantity}, which was left untouched — reconcile against the broker",
+            )
+        await _pm.close_position(symbol, fill_price, metadata={"source": "rest_order_close"})
+        import contextlib
+
+        with contextlib.suppress(Exception):
+            _rm = getattr(_pm, "risk_manager", None)
+            if _rm is not None:
+                _rm.notify_position_closed(symbol)
+        return "closed", None
+    except Exception as exc:
+        error = f"{type(exc).__name__}: {exc}"
+        logger.error("REST path: broker-proven close of %s NOT reflected in the position manager (%s)", symbol, error)
+        return "unresolved", error
+
+
 async def _record_fill(
     order: "OrderRequest",
     result: Any,
@@ -1879,67 +1939,6 @@ async def _record_fill(
         order_id,
     )
 
-    # ── Record the fill in the position manager (P0 partial-fill) ───────────
-    # The REST order path previously returned the fill result to the caller
-    # without recording the position in PositionManager. A filled or
-    # partially-filled order left a live, untracked position — invisible to
-    # stop-loss/take-profit, risk exposure, and the dashboard. The
-    # TradeExecutor path records positions; the REST path must do the same.
-    is_partial = result_status in ("partial", "partially_filled", "partial_fill")
-    position_recorded = False
-    position_error: str | None = None
-    try:
-        from execution.position_manager import position_manager as _pm
-
-        await _pm.open_position(
-            symbol=order.symbol,
-            side=order.side.upper() if order.side.upper() in ("BUY", "SELL") else "BUY",
-            quantity=filled_qty,
-            entry_price=fill_price,
-            stop_loss=order.stop_loss,
-            take_profit=order.take_profit,
-            position_id=order_id,
-        )
-        # Notify risk manager so the open-position count is accurate (S1-04).
-        # PositionManager may not hold a risk_manager reference directly;
-        # the TradeExecutor does. Best-effort: skip if not wired.
-        import contextlib
-
-        with contextlib.suppress(Exception):
-            _rm = getattr(_pm, "risk_manager", None)
-            if _rm is not None:
-                _rm.notify_position_opened(order.symbol)
-        if is_partial:
-            _remainder = order.quantity - filled_qty
-            logger.warning(
-                "REST partial fill: user=%s symbol=%s requested=%s filled=%s "
-                "remainder=%s order_id=%s — remainder NOT resubmitted; "
-                "reconcile against the broker for the unfilled portion",
-                user_id,
-                order.symbol,
-                order.quantity,
-                filled_qty,
-                _remainder,
-                order_id,
-            )
-        position_recorded = True
-    except Exception as exc:
-        # NOT silent. The broker filled; the platform did not record the position.
-        # That leaves a live position with no stop armed, no risk exposure and no
-        # dashboard row — invisible until something goes wrong at the venue. The
-        # fix is not to fail the response (the fill is real and the caller must
-        # know about it) but to say the position state is UNRESOLVED, so the
-        # operator looks and reconciliation has something to chase.
-        position_recorded = False
-        position_error = f"{type(exc).__name__}: {exc}"
-        logger.error(
-            "REST path: position NOT recorded for user=%s order=%s (%s) — the broker holds an "
-            "open position this platform does not: no stop, no exposure count, no dashboard row",
-            user_id,
-            order_id,
-            position_error,
-        )
-
     # ── Classify this fill as an open or a close for the ledger (Lane 2 item 9) ──
     # A market order whose side is opposite an existing position does not open
     # a new one -- the broker reduces, or (filled quantity consuming the whole
@@ -1971,6 +1970,94 @@ async def _record_fill(
         and filled_qty <= _pre_qty + 1e-9
     )
 
+    # The broker's own closed-trade record is what PROVES the fill was a close.
+    # Read before the position-manager step, which must not open a position
+    # for a fill that closed one.
+    _close_rec = None
+    if _is_close_fill:
+        _close_rec = await _closed_trade_record_for_symbol(
+            user_id, order.symbol, expected_quantity=filled_qty, expected_price=fill_price
+        )
+
+    # ── Record the fill in the position manager (P0 partial-fill) ───────────
+    # The REST order path previously returned the fill result to the caller
+    # without recording the position in PositionManager. A filled or
+    # partially-filled order left a live, untracked position — invisible to
+    # stop-loss/take-profit, risk exposure, and the dashboard. The
+    # TradeExecutor path records positions; the REST path must do the same.
+    is_partial = result_status in ("partial", "partially_filled", "partial_fill")
+    position_recorded = False
+    position_state: str | None = None
+    position_error: str | None = None
+    if _close_rec is not None:
+        # A broker-proven close or reduce (Lane 2 item 9). This step used to
+        # call `open_position` for it regardless: with the position already
+        # tracked (the manager is keyed by symbol) that raised
+        # PositionAlreadyOpenError and the response said "unresolved" for a
+        # close the ledger had just posted; with it untracked, it SUCCEEDED and
+        # recorded a phantom position on the closing side.
+        position_state, position_error = await _record_close_in_position_manager(
+            order.symbol,
+            closing_side=_order_side,
+            closed_side=_pre_side,
+            filled_quantity=filled_qty,
+            pre_order_quantity=_pre_qty,
+            fill_price=fill_price,
+        )
+    else:
+        try:
+            from execution.position_manager import position_manager as _pm
+
+            await _pm.open_position(
+                symbol=order.symbol,
+                side=order.side.upper() if order.side.upper() in ("BUY", "SELL") else "BUY",
+                quantity=filled_qty,
+                entry_price=fill_price,
+                stop_loss=order.stop_loss,
+                take_profit=order.take_profit,
+                position_id=order_id,
+            )
+            # Notify risk manager so the open-position count is accurate (S1-04).
+            # PositionManager may not hold a risk_manager reference directly;
+            # the TradeExecutor does. Best-effort: skip if not wired.
+            import contextlib
+
+            with contextlib.suppress(Exception):
+                _rm = getattr(_pm, "risk_manager", None)
+                if _rm is not None:
+                    _rm.notify_position_opened(order.symbol)
+            if is_partial:
+                _remainder = order.quantity - filled_qty
+                logger.warning(
+                    "REST partial fill: user=%s symbol=%s requested=%s filled=%s "
+                    "remainder=%s order_id=%s — remainder NOT resubmitted; "
+                    "reconcile against the broker for the unfilled portion",
+                    user_id,
+                    order.symbol,
+                    order.quantity,
+                    filled_qty,
+                    _remainder,
+                    order_id,
+                )
+            position_recorded = True
+        except Exception as exc:
+            # NOT silent. The broker filled; the platform did not record the position.
+            # That leaves a live position with no stop armed, no risk exposure and no
+            # dashboard row — invisible until something goes wrong at the venue. The
+            # fix is not to fail the response (the fill is real and the caller must
+            # know about it) but to say the position state is UNRESOLVED, so the
+            # operator looks and reconciliation has something to chase.
+            position_recorded = False
+            position_error = f"{type(exc).__name__}: {exc}"
+            logger.error(
+                "REST path: position NOT recorded for user=%s order=%s (%s) — the broker holds an "
+                "open position this platform does not: no stop, no exposure count, no dashboard row",
+                user_id,
+                order_id,
+                position_error,
+            )
+        position_state = "recorded" if position_recorded else "unresolved"
+
     # ── Post the fill to the authoritative ledger ───────────────────────────
     # This route placed orders, recorded positions, broadcast fills, sent
     # push and email, incremented metrics and returned `status: success` —
@@ -1984,12 +2071,6 @@ async def _record_fill(
     # row and the ledger postings together, so a fill cannot end up in one and
     # not the other.
     from finance.fill_posting import record_fill_in_one_transaction
-
-    _close_rec = None
-    if _is_close_fill:
-        _close_rec = await _closed_trade_record_for_symbol(
-            user_id, order.symbol, expected_quantity=filled_qty, expected_price=fill_price
-        )
 
     if _close_rec is not None:
         # Proven by the broker's own matching closed-trade record (Lane 2
@@ -2066,7 +2147,10 @@ async def _record_fill(
         # failures. The books can be right while the position manager is wrong
         # (a ledger post with no tracked position), and vice versa. Collapsing
         # them would hide one behind the other.
-        "position_state": "recorded" if position_recorded else "unresolved",
+        # "recorded" (an opening fill the manager now tracks), "closed" (a
+        # broker-proven full close, reflected in the manager) or "unresolved"
+        # (the manager does not match the broker; `position_error` says why).
+        "position_state": position_state,
         "position_error": position_error,
     }
 
