@@ -866,6 +866,35 @@ def _redirect_the_unconfirmed_fill_trace(monkeypatch, _hopefx_unconfirmed_trace_
     _hopefx_check_unconfirmed_trace_unchanged(before)
 
 
+# Same env-var redirect, ahead of the durable SUBMISSION_UNKNOWN latch (F0-04J
+# follow-up) another lane is landing.
+#
+# fdebdc0d1 made an exception after order submission a recorded SUBMISSION_UNKNOWN
+# state, but the latch is per-process only ("Not covered" in that commit). The
+# writer that makes it durable across a restart does not exist yet, so there is
+# no real default path to fingerprint and guard the way
+# HOPEFX_UNCONFIRMED_FILLS_PATH is guarded above -- that guard belongs with the
+# writer, once it exists, not here. This just reserves the env var so a test run
+# never has two tests, or a test and the real process, racing on one path once
+# that writer lands.
+
+
+@pytest.fixture(scope="session")
+def _hopefx_submission_unknown_dir(tmp_path_factory):
+    return tmp_path_factory.mktemp("submission_unknown")
+
+
+@pytest.fixture(autouse=True)
+def _redirect_the_submission_unknown_latch(monkeypatch, _hopefx_submission_unknown_dir):
+    """One latch file per test, outside the repository."""
+    import uuid
+
+    monkeypatch.setenv(
+        "HOPEFX_SUBMISSION_UNKNOWN_PATH",
+        str(_hopefx_submission_unknown_dir / f"{uuid.uuid4().hex}.jsonl"),
+    )
+
+
 # Opt-in: refuse ANY write into runtime state a test has no business creating
 # ─────────────────────────────────────────────────────────────────────────────
 #
