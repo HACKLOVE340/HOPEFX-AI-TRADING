@@ -232,6 +232,42 @@ def test_an_immature_ledger_shows_the_broker_figure_and_writes_nothing(monkeypat
     assert not manager.has_ledger_history("user-123") and not manager.has_ledger_history(_user().sub)
 
 
+def test_a_wallet_with_no_ledger_rows_is_not_seeded_and_is_not_the_balance(monkeypatch):
+    """A wallet that exists but has no history cannot speak for the account.
+
+    Its 0.00 would misinform the user, so the broker figure is shown, the response
+    says `not_seeded`, and the read writes nothing. Removing the maturity check
+    from `_ledger_view` makes the empty wallet "authoritative" and this fails.
+    """
+    from core.app_state import app_state
+    from payments.wallet import WalletManager
+
+    from api import billing
+
+    class _Broker:
+        @staticmethod
+        async def get_account():
+            return SimpleNamespace(balance=500.0, margin_used=0.0)
+
+    manager = WalletManager()
+    manager.create_wallet(_user().sub)
+    assert not manager.has_ledger_history(_user().sub)
+    monkeypatch.setattr(app_state, "broker", _Broker(), raising=False)
+    monkeypatch.setattr(app_state, "wallet_manager", manager, raising=False)
+    monkeypatch.setattr(
+        billing, "_get_subscription_manager", lambda: (_ for _ in ()).throw(RuntimeError("x")), raising=False
+    )
+
+    result = _balance()
+
+    assert result["balance"] == 500.0
+    assert result["source"] == "broker"
+    assert result["wallet_status"] == "not_seeded"
+    assert result["ledger_authoritative"] is False
+    assert result["needs_reconciliation"] is True
+    assert not manager.has_ledger_history(_user().sub), "a balance read wrote to the ledger"
+
+
 # ── money rounding ───────────────────────────────────────────────────────────
 
 

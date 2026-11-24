@@ -873,22 +873,21 @@ def test_the_balance_probe_needs_both_the_display_path_and_the_reconciliation():
     assert "one side only" in evidence, f"one half present read as the whole fix: {evidence!r}"
 
 
-def test_the_balance_probe_closes_only_when_the_operator_step_is_gone():
-    """It reported PARTIAL while seeding needed an operator; it must not now.
+def test_the_balance_probe_stays_partial_until_the_operator_has_seeded_production():
+    """A balance read no longer seeds, so the finding cannot close by itself.
 
-    The old assertion pinned the PARTIAL sentence. The owner removed the queue —
-    the read seeds the ledger from whatever broker answered, and the withdrawal
-    gate follows the rows — so the probe measures three separate facts: the read
-    path seeds and attributes, the ledger path is authoritative, and the money
-    path resolves per account rather than reading a global flag.
+    Owner decision 2026-11-24 replaced the read-path seeding of 2026-11-04: seeding
+    is the audited admin action `POST /api/billing/wallet/seed`. The probe's FIXED
+    branch required the read path to seed, so it is unreachable on purpose; the
+    honest status is PARTIAL, and the evidence must say what remains.
     """
     cr = _register_module()
     status, evidence = cr._p_balance_source_split()
 
-    assert status == cr.FIXED, evidence
+    assert status == cr.PARTIAL, evidence
     assert "idempotent" in evidence
-    assert "broker" in evidence and "class" in evidence, "the attribution is not reported"
-    assert "resolve" in evidence or "follows the rows" in evidence, "the per-account gate is not reported"
+    assert "wallet_reconciliation.py --readiness" in evidence, "the readiness gate is not named"
+    assert "WITHDRAWAL_DEBITS_LEDGER" in evidence, "the remaining operator step is not named"
 
 
 def test_the_balance_probe_still_reports_partial_when_the_second_half_is_missing():

@@ -2848,7 +2848,7 @@ def _p_f279() -> tuple[str, str]:
         return PARTIAL, "the second arbitrage leg is not authorized separately"
     return _named(
         FIXED,
-        "`core/mcc/master_control._execute_signal` — which sized orders from a CONFIDENCE "
+        "`core/mcc/master_control.py::_execute_signal` — which sized orders from a CONFIDENCE "
         "number (`max(1.0, round(confidence * 10, 2))`) and sent them — now consults the "
         "pre-trade gate and returns on block or gate failure; `ArbitrageExecutor.execute` "
         "authorizes each of its two legs separately and refuses if the gate cannot load; a "
@@ -4073,6 +4073,23 @@ def _p_f233() -> tuple[str, str]:
     return _named(FIXED, "the key carries the per-fill discriminator; equal closes are distinct")
 
 
+def _calls(source: str, name: str) -> bool:
+    """Whether `source` (one function's text) CALLS `name`, by AST, so a docstring or comment cannot satisfy it."""
+    import ast
+    import textwrap
+
+    try:
+        tree = ast.parse(textwrap.dedent(source))
+    except SyntaxError:
+        return False
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Call):
+            fn = node.func
+            if (isinstance(fn, ast.Name) and fn.id == name) or (isinstance(fn, ast.Attribute) and fn.attr == name):
+                return True
+    return False
+
+
 def _p_f234() -> tuple[str, str]:
     """The hedge route must run the order lifecycle, not call the broker directly."""
     body = _read_source("api/trading.py") or ""
@@ -4081,7 +4098,11 @@ def _p_f234() -> tuple[str, str]:
     fn = _function_source(body, "hedge_position")
     if not fn:
         return OPEN, "hedge_position not found"
-    if "_run_order_lifecycle" not in fn:
+    shared = _function_source(body, "place_order_for_user")
+    if not (
+        _calls(fn, "_run_order_lifecycle")
+        or (_calls(fn, "place_order_for_user") and _calls(shared, "_run_order_lifecycle"))
+    ):
         return OPEN, "the hedge does not run the shared order lifecycle"
     if re.search(r"_route_to_broker\s*\(", _blank_comments(fn)):
         return OPEN, "hedge_position still calls _route_to_broker directly, bypassing the controls"
@@ -7811,7 +7832,7 @@ FINDINGS: list[Finding] = [
         "would lose the rest of the CLI run.\n\n"
         "Both fixes are mutation-checked: reverting the frozen preference or re-enabling "
         "promotion eligibility each fails a test.",
-        "Every training consumer must read the frozen artifact. `ml/prediction_health.assert_usable` "
+        "Every training consumer must read the frozen artifact. `ml/prediction_health.py::assert_usable` "
         "exists for call sites that must hard-fail rather than record-and-continue.",
         "python -m pytest tests/unit/test_training_reads_frozen_and_refuses_degenerate.py",
         lambda: _p_tests_exist(("tests/unit/test_training_reads_frozen_and_refuses_degenerate.py",)),
@@ -7866,7 +7887,7 @@ FINDINGS: list[Finding] = [
         "PROCESS",
         "2026-11-14 — found by external review of commit a64f6afa; the register itself was the defect",
         "The control document said the atomic fill boundary was FIXED. It was not: "
-        "`finance/fill_posting.record_fill_in_one_transaction` had zero production callers, and both "
+        "`finance/fill_posting.py::record_fill_in_one_transaction` had zero production callers, and both "
         "order routes still used the separate `post_fill` sequence. The code was correct and the "
         "claim was false — the worst combination, because a reader who trusts the register stops "
         "looking.\n\n"
@@ -7931,12 +7952,12 @@ FINDINGS: list[Finding] = [
         "A fill could leave a local record claiming it was booked next to a ledger that did not contain it",
         "FIXED",
         "FINANCE",
-        "2026-11-14 — owner decision #2 (`transactional`), implemented in execution/accounting_bridge.py",
+        "2026-11-14 — owner decision #2 (`transactional`), implemented in `finance/posting_spec.py` (an earlier attempt placed it in execution/accounting_bridge.py; the layering gate refused that edge)",
         "The best-effort version reported the accounting state honestly, which was necessary but not "
         "sufficient: honesty about a split write is not the same as not having one. A local fill row "
         "saying 'booked' beside a ledger missing the postings is worse than no row at all, because "
         "every consumer treats the row as truth.\n\n"
-        "`finance/fill_posting.record_fill_in_one_transaction` now writes the local fill row and the ledger postings in ONE "
+        "`finance/fill_posting.py::record_fill_in_one_transaction` now writes the local fill row and the ledger postings in ONE "
         "transaction: `LedgerService.create_transaction` grew a `session` parameter that joins an "
         "outer transaction (add + flush, no commit) instead of opening and committing its own. A "
         "failed post rolls the fill row back; a failed fill insert rolls the postings back.\n\n"
@@ -7991,7 +8012,7 @@ FINDINGS: list[Finding] = [
         "nothing over a long run. Nothing caught it because the in-memory risk manager was updated "
         "correctly and the two figures were never compared — which is precisely the reconciliation "
         "defect fixed in the same pass.\n\n"
-        "Both routes now post through `execution/accounting_bridge.post_fill`, one spec of the "
+        "Both routes now post through `finance/posting_spec.py::post_fill`, one spec of the "
         "postings used by both, so they cannot drift into describing different books. The REST "
         "response carries `accounting_state` and `accounting_error`; `status` still reports the "
         "BROKER's outcome because that is what it has always meant and callers size their next "
@@ -10956,7 +10977,7 @@ FINDINGS: list[Finding] = [
         "convert a sample-size finding into a fabricated one.\n\n"
         "**The 82 trades are recorded as evidence, and the bar is 600 for an arithmetic reason "
         "worth stating.** `ml/saved_models/paper_evidence.json` now holds a real ledger written by "
-        "`scripts/record_paper_trade_evidence.build_ledger` — `evidence_kind: "
+        "`scripts/record_paper_trade_evidence.py::build_ledger` — `evidence_kind: "
         "realized_paper_trades`, bound to fs2's sha256, 82 rows with raw/cost/net returns that "
         "reconcile, horizon 5. Validated against the promotion gate it is *structurally* accepted: "
         "with the count check bypassed in-process, the next refusal is the Sharpe interval, not the "
@@ -11174,10 +11195,11 @@ FINDINGS: list[Finding] = [
         "ledger. A hedge is a NEW exposure — doubling a book on the opposite side is a "
         "trade — and it could reach a live venue with none of the controls an ordinary "
         "order must clear.",
-        "Done: the lifecycle body is extracted from `place_order` into "
-        "`_run_order_lifecycle` and BOTH routes call it. The hedge runs the same pre-trade "
-        "gate stack and accepts an Idempotency-Key header, which the safety kernel requires "
-        "for live orders and which the route previously had no way to supply.",
+        "Done: the gates and the lifecycle body live in `place_order_for_user` / "
+        "`_run_order_lifecycle`, and the order route, the hedge route and GraphQL "
+        "`placeOrder` all call that one function (commit cc2d2e1a1). The hedge runs the same "
+        "pre-trade gate stack and accepts an Idempotency-Key header, which the safety kernel "
+        "requires for live orders and which the route previously had no way to supply.",
         "Three tests: the safety kernel is actually awaited for a hedge; a live hedge "
         "without an idempotency key is refused 503 with the broker never called; and an "
         "`ast` guard asserts `hedge_position` contains no direct `_route_to_broker` call, "
@@ -12525,12 +12547,12 @@ FINDINGS: list[Finding] = [
         "P0",
         "Risk",
         "F277 fixed the department route; the same defect existed elsewhere. "
-        "`core/mcc/master_control._execute_signal` is reachable from the master control loop — "
+        "`core/mcc/master_control.py::_execute_signal` is reachable from the master control loop — "
         "the thing that runs the platform — and turned a signal composite directly into a broker "
         "market order. Its quantity was `max(1.0, round(confidence * 10, 2))`: a number derived "
         "from CONFIDENCE, never from equity, and it cannot have been checked against an account "
         "because it does not know one. 6-10 units of gold is a six-figure notional on a small "
-        "account. `core/arbitrage/cross_exchange.ArbitrageExecutor.execute` placed two live limit "
+        "account. `core/arbitrage/cross_exchange.py::ArbitrageExecutor.execute` placed two live limit "
         "orders with zero gate references in the module. A scan of the order-placing modules "
         "found these two; the other 20 are broker adapters (transports, where the gate belongs "
         "above them) or forwarders of already-authorized orders.",

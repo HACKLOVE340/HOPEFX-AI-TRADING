@@ -50,10 +50,7 @@ tests/unit/test_frontend_page_shell_ratchet.py::test_refuses_a_new_page_that_ski
 tests/unit/test_frontend_page_shell_ratchet.py::test_refuses_an_entry_that_no_longer_describes_anything  # 2026-11-24 re-measured failure on the tip, not yet triaged
 tests/unit/test_frontend_page_shell_ratchet.py::test_the_ratio_counts_the_same_population_it_measures  # 2026-11-24 re-measured failure on the tip, not yet triaged
 tests/unit/test_frontend_page_shell_ratchet.py::test_the_real_pages_still_measure_the_same_way  # 2026-11-24 re-measured failure on the tip, not yet triaged
-tests/unit/test_gate_evidence.py::TestTheRatchet::test_the_unproven_count_has_not_increased  # 2026-11-24 re-measured failure on the tip, not yet triaged
-tests/unit/test_gate_evidence.py::TestTheLedgerIsHonest::test_claimed_evidence_points_at_a_file_that_exists  # 2026-11-24 re-measured failure on the tip, not yet triaged, owner-approved addition
 tests/unit/test_gate_sweep_artifact_is_not_stale.py::test_the_committed_artifact_matches_the_gate_sources  # 2026-11-24 re-measured failure on the tip, not yet triaged
-tests/unit/test_model_artifact_manifest_gate.py::test_the_manifest_describes_exactly_what_ships  # 2026-11-24 re-measured failure on the tip, not yet triaged
 tests/unit/test_multiple_testing_controls.py::test_correction_demotes_rf_macro_which_was_reported_significant  # 2026-11-24 re-measured failure on the tip, not yet triaged
 tests/unit/test_one_declaration_of_the_frontend_artifact.py::TestTheRealRepositoryAgrees::test_the_declared_artifact_is_the_one_the_build_wrote  # 2026-11-24 re-measured failure on the tip, not yet triaged
 tests/unit/test_refresh_rotation_is_idempotent.py::TestTheRouteHealsAStaleBodyToken::test_a_stale_body_token_with_a_valid_cookie_succeeds  # 2026-11-24 re-measured failure on the tip, not yet triaged
