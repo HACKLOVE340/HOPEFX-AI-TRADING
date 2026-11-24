@@ -45,7 +45,11 @@ NON_LIVE_ROUTES: dict[str, str] = {
     "brokers/paper_trading.py": "the simulator itself; it is the thing being gated",
     "brokers/base.py": "abstract interface, no implementation",
     "brokers/manager.py": "checks the kill switch; forwards to the selected adapter",
-    "risk/orchestrator.py": "runs AFTER the gate, on an already-authorized request",
+    # Was "runs AFTER the gate, on an already-authorized request", which is
+    # false: brain/nuclear_supervisor.py and the admin /nuclear and superadmin
+    # hedge routes trigger it, and none runs a pre-trade gate first.
+    # It sends nothing today because no shipped adapter accepts its call.
+    "risk/orchestrator.py": "ungated nuclear hedge; refused before the call by hedge_order_problem",
     "execution/smart_router.py": "reached only from engine.py after its gate",
     "execution/oms.py": "order state machine; engine.py gates before it is reached",
     "execution/execution.py": "order construction helpers called from the gated engine",

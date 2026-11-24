@@ -941,8 +941,17 @@ intent journal), with the same `require_kyc` and order rate limit
 `test_graphql_idempotency_and_hedge_checks.py`). Still open: on a netting venue
 (OANDA) a "hedge" is a close — redefine it per venue or keep it; (2)
 `RiskOrchestrator` calls `place_order(symbol=, units=, order_type=, label=)`, which no
-engine adapter accepts, so every real hedge activation fails (honestly) with
-TypeError — wire it to an adapter API or retire it; (3) `SmartRouter` wires
+engine adapter accepts (measured 2026-11-24: every `BrokerFactory` class and
+`OANDAStream` require a `side`, and `MT5Bridge` has no `place_order`). It used to
+call the adapter anyway and fail with a bare TypeError; since 2026-11-24
+`risk/orchestrator.py::hedge_order_problem` checks the adapter's declared signature
+first, and activation and the hedge close are refused before the broker is called,
+with a reason naming the adapter and the missing call shape, an `activate_hedge_failed`
+event and a critical alert (`test_hedge_orchestrator_refuses_an_adapter_that_cannot_take_the_order.py`).
+It was deliberately NOT translated to the adapters' signatures: `hedge_units=1000`
+would be 1000 oz on OANDA (the engine caps live orders at 1 oz) and the path runs no
+kill switch, risk manager, approval token or ledger. Still the owner's decision:
+gate and size it, then wire it to an adapter API, or retire it; (3) `SmartRouter` wires
 `_submit_child_order(dict)` but `AlgoOrder` calls it with keywords, so large routed
 orders never send a child — fix the wiring or keep large orders refused;
 (4) ~~`FIXAdapter` with the `simplefix` or no backend answers `send_order` with a

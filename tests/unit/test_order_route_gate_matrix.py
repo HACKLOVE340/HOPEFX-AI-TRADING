@@ -100,9 +100,10 @@ EXEMPT: dict[str, Exemption] = {
 
 #: Not proven gated at the call site (2026-11-24). May only shrink.
 #: NON_LIVE_ROUTES in test_no_order_route_skips_the_gate.py claims several of
-#: these are gated upstream (risk/orchestrator.py, execution/smart_router.py,
-#: execution/oms.py, execution/advanced_orders.py); those claims are unchecked,
-#: and CLAUDE.md's hedge section contradicts the orchestrator one.
+#: these are gated upstream (execution/smart_router.py, execution/oms.py,
+#: execution/advanced_orders.py); those claims are unchecked. The two
+#: risk/orchestrator.py rows are ungated by design: they send nothing because
+#: hedge_order_problem refuses every shipped adapter before the call.
 OPEN_BASELINE: frozenset[str] = frozenset(
     {
         "ai/assistant/toolcalling.py::ToolCaller._execute",
