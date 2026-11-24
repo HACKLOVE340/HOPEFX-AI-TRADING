@@ -193,6 +193,25 @@ class ToolBus:
         with self._audit_lock:
             return list(self._audit)
 
+    def _kill_switch_refusal(self, tool: str) -> str | None:
+        """A refusal code when `tool` may not run under the kill switch, else None."""
+        from core.ai_tool_permissions import ToolRisk
+
+        permission_of = getattr(self._registry, "permission", None)
+        permission = permission_of(tool) if callable(permission_of) else None
+        if permission is None or permission.risk == ToolRisk.READ_ONLY:
+            return None  # unregistered tools are refused by review; reads stay open
+        try:
+            from kill_switch import get_kill_switch
+
+            active = get_kill_switch().is_active()
+        except Exception as exc:  # unreadable is not "off"
+            logger.error("ToolBus: kill switch unreadable for %s: %s", tool, type(exc).__name__)
+            return "kill_switch_unreadable"
+        if active is False:
+            return None
+        return "kill_switch_active" if active is True else "kill_switch_unreadable"
+
     def invoke(
         self,
         tool: str,
@@ -226,6 +245,16 @@ class ToolBus:
                 "requester": approval_context.requester,
                 "scope": approval_context.scope,
             }
+        # Gate 0 -- the kill switch (AI-12 / SEC-03). Nothing here consulted it, so
+        # with trading halted an agent could still run an approved paper-trading,
+        # live or irreversible tool. Every tier above READ_ONLY is refused while
+        # the switch is active or cannot be read; lookups stay available. This
+        # runs before review, so a halted call does not use up an approval.
+        halt = self._kill_switch_refusal(tool)
+        if halt:
+            self._record_refusal(tool, operator, (halt,))
+            raise ToolDenied((halt,), f"{tool}: refused while trading is halted ({halt})")
+
         review = self._registry.review(
             tool,
             approved=approved,
