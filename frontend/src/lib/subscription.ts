@@ -99,6 +99,12 @@ export const PLAN_FEATURES: Record<string, Plan> = {
   journal:      'free',
   performance:  'free',
   academy:      'free',   // Academy page is free; individual episodes gate per-plan server-side
+  // Declared, not defaulted (Volume 01, V1-05): these four nav featureKeys
+  // fell back to free silently. Free is what they already were.
+  chat:          'free',
+  notifications: 'free',
+  kyc:           'free',
+  mobile:        'free',
 
   // ── Starter ───────────────────────────────────────────────────────────────
   alerts:             'starter',

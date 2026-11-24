@@ -216,7 +216,7 @@ export const NAV_ITEMS: NavItem[] = [
   { path: '/docs',         label: 'Documentation',  icon: BookOpen, group: 'core',      plan: 'free',    featureKey: 'dashboard', hub: 'account' },
 
   // ── Trading ───────────────────────────────────────────────────────────────
-  { path: '/terminal',           label: 'Terminal',          icon: Terminal, group: 'trading', plan: 'starter',      featureKey: 'terminal'          },
+  { path: '/terminal',           label: 'Terminal',          icon: Terminal, group: 'trading', plan: 'professional',      featureKey: 'terminal'          },
   { path: '/nuclear',            label: 'Nuclear AI',        icon: Radiation, group: 'trading', plan: 'professional', featureKey: 'nuclear', hub: 'analytics' },
   { path: '/bot',                label: 'Bot Operations',    icon: Power, group: 'trading', plan: 'free', featureKey: 'trade' },
 
@@ -230,7 +230,7 @@ export const NAV_ITEMS: NavItem[] = [
   // ── Analytics ─────────────────────────────────────────────────────────────
   { path: '/intelligence', label: 'AI Intelligence', icon: Sparkles, group: 'analytics', plan: 'professional', featureKey: 'ai-strategy', hub: 'analytics' },
   { path: '/performance',  label: 'Performance',    icon: Trophy, group: 'analytics', plan: 'free',         featureKey: 'performance', hub: 'analytics' },
-  { path: '/pnl',          label: 'P&L Dashboard',  icon: DollarSign, group: 'analytics', plan: 'starter',      featureKey: 'performance', hub: 'analytics' },
+  { path: '/pnl',          label: 'P&L Dashboard',  icon: DollarSign, group: 'analytics', plan: 'free',      featureKey: 'performance', hub: 'analytics' },
   { path: '/transparency', label: 'Transparency',   icon: ScanSearch, group: 'analytics', plan: 'free', hub: 'analytics' },
   { path: '/news',         label: 'News & Sentiment', icon: Newspaper, group: 'analytics', plan: 'free', hub: 'analytics' },
   { path: '/backtest',     label: 'Backtest',       icon: FlaskConical, group: 'analytics', plan: 'professional', featureKey: 'backtest', hub: 'analytics' },

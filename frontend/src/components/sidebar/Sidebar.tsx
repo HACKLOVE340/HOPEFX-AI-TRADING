@@ -18,7 +18,7 @@ import {
 } from '../../store';
 import { ChevronDown, Star, Search, X, History, Power, LogIn, ArrowLeft } from 'lucide-react';
 import { ThemeToggle } from '../ThemeToggle';
-import { isAdmin, isSuperAdmin, hasFeatureAccess, PLAN_LABELS, PLAN_COLORS } from '../../lib/subscription';
+import { isAdmin, isSuperAdmin, hasFeatureAccess, PLAN_FEATURES, PLAN_LABELS, PLAN_COLORS } from '../../lib/subscription';
 import { NAV_ITEMS, NAV_GROUPS, visibleHubs, topLevelItems } from './navConfig';
 import { hubEnabled } from '../../hub/flag';
 import type { NavItem } from './navConfig';
@@ -294,7 +294,9 @@ const NavItemRow: React.FC<NavItemRowProps> = ({
         >
           {item.label}
         </span>
-        {locked && item.plan && <LockBadge requiredPlan={item.plan} />}
+        {/* The badge names the plan the gate requires, from the same table
+            that decides the lock (Volume 01, V1-05). */}
+        {locked && <LockBadge requiredPlan={(item.featureKey && PLAN_FEATURES[item.featureKey]) || item.plan || 'upgrade'} />}
         {item.path === '/notifications' && unreadCount > 0 && (
           <span style={{
             minWidth: 16, height: 16, borderRadius: 8,
