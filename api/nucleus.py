@@ -141,14 +141,19 @@ def _load_approval_store() -> dict[str, dict]:
         return {}
 
 
-def _save_approval_store(store: dict[str, dict]) -> None:
-    """Persist the approval store to the ConfigStore.
+def _save_approval_store(store: dict[str, dict]) -> bool:
+    """Persist the approval store. Returns True only when the write is durable.
 
-    Uses the distributed store when available. Each token is stored
-    under its own key, and the index key holds the list of token IDs
-    for efficient enumeration. The local lock prevents in-process
-    races; the distributed store's per-key atomicity prevents
-    cross-process races.
+    ``ConfigStore.set`` answers a failed database write with ``False``, not an
+    exception, and it writes Redis only after the database succeeds. This used to
+    ignore that answer, so on a deployment whose config database was unreachable
+    every approval was minted, handed to the operator, and never stored: the
+    failure surfaced minutes later at execution as "Approval token not found",
+    indistinguishable from a forged token. Callers now get the real outcome.
+
+    A refused distributed write returns False rather than falling back to the
+    JSON file: the distributed consume path reads the ConfigStore, not the file,
+    so a token written only to the file could never be redeemed there either.
     """
     if _DISTRIBUTED_STORE and _config_store is not None:
         try:
@@ -157,19 +162,28 @@ def _save_approval_store(store: dict[str, dict]) -> None:
             if hasattr(_config_store, "acquire_lock"):
                 lock_acquired = _config_store.acquire_lock(_APPROVAL_STORE_LOCK_KEY, ttl=30)
             try:
-                token_ids = list(store.keys())
-                # Write each token
+                ok = True
                 for token_str, record in store.items():
-                    _config_store.set(f"{_APPROVAL_TOKEN_PREFIX}{token_str}", record)
-                # Write the index
-                _config_store.set(_APPROVAL_STORE_INDEX_KEY, token_ids)
+                    if _config_store.set(f"{_APPROVAL_TOKEN_PREFIX}{token_str}", record) is False:
+                        ok = False
+                if _config_store.set(_APPROVAL_STORE_INDEX_KEY, list(store.keys())) is False:
+                    ok = False
             finally:
                 if lock_acquired and hasattr(_config_store, "release_lock"):
                     _config_store.release_lock(_APPROVAL_STORE_LOCK_KEY)
-            return
+            if not ok:
+                logger.error(
+                    "approval store: ConfigStore refused the write; %d token(s) are not durable",
+                    len(store),
+                )
+            return ok
         except Exception as exc:
             logger.warning("approval store: distributed write failed, using the file store: %s", exc)
-    # Fallback: JSON file with atomic rename
+    return _save_approval_file(store)
+
+
+def _save_approval_file(store: dict[str, dict]) -> bool:
+    """Single-process fallback: the JSON file, replaced atomically."""
     dir_name = _os.path.dirname(_os.path.abspath(__file__))
     fd, tmp_path = _tempfile.mkstemp(dir=dir_name, suffix=".tmp")
     try:
@@ -182,28 +196,71 @@ def _save_approval_store(store: dict[str, dict]) -> None:
                 ".approval_store.json",
             ),
         )
-    except Exception:
+    except Exception as exc:
         with contextlib.suppress(OSError):
             _os.unlink(tmp_path)
-        raise
+        logger.error("approval store: file write failed; the approval is not durable: %s", exc)
+        return False
+    return True
 
 
-def _store_approval(user: TokenPayload, token: ApprovalToken) -> None:
-    """Store an approval token in the durable store."""
+def _store_approval(user: TokenPayload, token: ApprovalToken) -> bool:
+    """Store one approval token. Returns True only when it was durably written.
+
+    On the distributed store this writes the new token's own key and the index,
+    and deletes the key of any token it evicts. It never writes another token's
+    record back. It used to load every token and save every one, so a worker that
+    loaded its snapshot before another worker spent token T wrote T back
+    afterwards, and T could authorise a second execution.
+
+    The index is still a read-modify-write: two concurrent issuances can lose one
+    entry from the *index*. That costs eviction accounting, not redemption, because
+    consumption reads the token's own key.
+    """
+    record = {
+        "action": token.action,
+        "granted_level": str(token.granted_level),
+        "operator_id": token.operator_id,
+        "created_at": token.created_at,
+        "expires_at": token.expires_at,
+    }
     with _approval_store_lock:
+        if _DISTRIBUTED_STORE and _config_store is not None:
+            try:
+                return _store_one_distributed(token.token, record)
+            except Exception as exc:
+                logger.warning("approval store: distributed issue failed, using the file store: %s", exc)
         store = _load_approval_store()
         if len(store) >= _APPROVAL_STORE_MAX:
             # Evict oldest token (by created_at)
             oldest_key = min(store, key=lambda k: store[k].get("created_at", 0))
             del store[oldest_key]
-        store[token.token] = {
-            "action": token.action,
-            "granted_level": str(token.granted_level),
-            "operator_id": token.operator_id,
-            "created_at": token.created_at,
-            "expires_at": token.expires_at,
-        }
-        _save_approval_store(store)
+        store[token.token] = record
+        return _save_approval_file(store)
+
+
+def _store_one_distributed(token_str: str, record: dict) -> bool:
+    if _config_store.set(f"{_APPROVAL_TOKEN_PREFIX}{token_str}", record) is False:
+        logger.error("approval store: ConfigStore refused token %s; it is not durable", token_str[:8])
+        return False
+    index_raw = _config_store.get(_APPROVAL_STORE_INDEX_KEY, default=[])
+    index = [t for t in index_raw if t != token_str] if isinstance(index_raw, list) else []
+    live: list[tuple[float, str]] = []
+    for existing in index:
+        rec = _config_store.get(f"{_APPROVAL_TOKEN_PREFIX}{existing}", default=None)
+        if isinstance(rec, dict):
+            live.append((float(rec.get("created_at", 0) or 0), existing))
+    # Keep room for the new token; evict oldest first and delete their keys, so an
+    # evicted token cannot be redeemed after it has left the index.
+    live.sort()
+    while len(live) >= _APPROVAL_STORE_MAX:
+        _created, evicted = live.pop(0)
+        _config_store.delete(f"{_APPROVAL_TOKEN_PREFIX}{evicted}")
+    new_index = [t for _c, t in live] + [token_str]
+    if _config_store.set(_APPROVAL_STORE_INDEX_KEY, new_index) is False:
+        logger.error("approval store: ConfigStore refused the index write for token %s", token_str[:8])
+        return False
+    return True
 
 
 def _consume_approval(token_str: str, user: TokenPayload) -> dict | None:
@@ -252,7 +309,8 @@ def _consume_approval(token_str: str, user: TokenPayload) -> dict | None:
             return None
         # Remove atomically before validation (single-use guarantee)
         del store[token_str]
-        _save_approval_store(store)
+        if not _save_approval_store(store):
+            logger.error("approval store: could not retire token %s; it may be replayable", token_str[:8])
         if record.get("operator_id") != user.sub:
             return None
         return record
@@ -556,7 +614,16 @@ async def authority_issue_approval(
     # operator_id is ALWAYS the authenticated user
     token = issue_approval(action, level_enum, user.sub)
     # Store in the durable store so the token survives across requests
-    _store_approval(user, token)
+    if not _store_approval(user, token):
+        # A token nobody can redeem would fail later, at execution, where it reads
+        # as a forged token. Nothing was authorised, so say so now.
+        raise HTTPException(
+            status_code=503,
+            detail=(
+                "Approval store unavailable: this approval was not recorded and cannot be "
+                "redeemed. Retry; while this persists, no execution is authorised."
+            ),
+        )
     return {
         "token": token.token,
         "action": token.action,

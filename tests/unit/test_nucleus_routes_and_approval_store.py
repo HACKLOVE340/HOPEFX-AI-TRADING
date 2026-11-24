@@ -301,3 +301,77 @@ def test_execute_dispatches_through_the_registered_handler_once(client_2fa, stor
         assert len(calls) == 1
     finally:
         action_dispatcher.unregister("nucleus-test-action")
+
+
+def test_an_approval_that_could_not_be_stored_is_not_handed_out(client, monkeypatch):
+    """A token the store refused is unredeemable; handing it out would make the failure
+    surface minutes later at execution as "token not found", which reads as a forgery."""
+    monkeypatch.setattr(nucleus, "_store_approval", lambda user, token: False)
+    r = client.post(_p("/authority/approval"), json={"action": "rebalance", "level": "execute_approved"})
+    assert r.status_code == 503
+    assert "token" not in r.json()
+
+
+def _record(op="root"):
+    return {"action": "a", "granted_level": "execute_approved", "operator_id": op, "created_at": 1, "expires_at": 2}
+
+
+class _Tok:
+    def __init__(self, token: str, created_at: float = 5, operator_id: str = "root") -> None:
+        self.token = token
+        self.action = "a"
+        self.granted_level = "execute_approved"
+        self.operator_id = operator_id
+        self.created_at = created_at
+        self.expires_at = created_at + 300
+
+
+ROOT = TokenPayload(sub="root", role="superadmin")
+
+
+def test_a_refused_store_write_is_reported_as_not_durable(store):
+    store.set_ok = False
+    assert nucleus._save_approval_store({"t": _record()}) is False
+    assert nucleus._store_approval(ROOT, _Tok("t")) is False
+
+
+def test_a_durable_store_write_is_reported_as_durable(store):
+    assert nucleus._save_approval_store({"t": _record()}) is True
+    assert nucleus._store_approval(ROOT, _Tok("t2")) is True
+
+
+def test_a_token_is_spent_once_and_removed_from_the_index(store):
+    assert nucleus._store_approval(ROOT, _Tok("t1")) is True
+    assert nucleus._consume_approval("t1", ROOT)["operator_id"] == "root"
+    assert nucleus._consume_approval("t1", ROOT) is None
+    assert "t1" not in store.get(nucleus._APPROVAL_STORE_INDEX_KEY)
+
+
+def test_a_token_presented_by_another_operator_is_retired_not_honoured(store):
+    nucleus._store_approval(ROOT, _Tok("t2", operator_id="alice"))
+    assert nucleus._consume_approval("t2", ROOT) is None
+    assert nucleus._consume_approval("t2", TokenPayload(sub="alice", role="superadmin")) is None
+
+
+def test_issuing_a_token_cannot_resurrect_one_already_spent(store, monkeypatch):
+    """Issuance used to load every token and write every one back. A worker that took
+    its snapshot before another worker spent T would write T back after it was spent,
+    and T could authorise a second execution. Reproduced here deterministically by
+    handing issuance the pre-consumption snapshot."""
+    nucleus._store_approval(ROOT, _Tok("spent", created_at=1))
+    snapshot = nucleus._load_approval_store()
+    assert nucleus._consume_approval("spent", ROOT) is not None
+    monkeypatch.setattr(nucleus, "_load_approval_store", lambda: dict(snapshot))
+    stored = nucleus._store_approval(ROOT, _Tok("fresh", created_at=2))
+    assert nucleus._consume_approval("spent", ROOT) is None, "a spent approval was written back"
+    assert stored is True
+    assert nucleus._consume_approval("fresh", ROOT) is not None
+
+
+def test_the_store_evicts_the_oldest_token_at_capacity(store, monkeypatch):
+    monkeypatch.setattr(nucleus, "_APPROVAL_STORE_MAX", 1)
+    nucleus._store_approval(ROOT, _Tok("old", created_at=1))
+    stored = nucleus._store_approval(ROOT, _Tok("new", created_at=5))
+    assert set(nucleus._load_approval_store()) == {"new"}
+    assert nucleus._consume_approval("old", ROOT) is None, "an evicted token must not stay redeemable"
+    assert stored is True
