@@ -221,6 +221,21 @@ def test_an_interrupted_record_cannot_be_moved_back_to_running(jobs):
         admin_jobs._durable().transition(run_id, RUNNING)
 
 
+def test_a_draft_started_first_in_a_fresh_process_is_not_an_orphan(jobs, monkeypatch):
+    """Opening the store must never drop the owner lock a just-written row names."""
+    admin_jobs, _spawned, _audits, _tmp = jobs
+    from ai.jobs.durable import RUNNING
+
+    admin_jobs._release_durable()  # nothing open yet, as in a fresh process
+    monkeypatch.setattr(admin_jobs, "_draft_async", False)
+    monkeypatch.setattr(admin_jobs, "_run_draft", lambda run, prompt: None)  # still in flight
+    from api.auth import TokenPayload
+
+    run_id = admin_jobs._start_draft("x", TokenPayload(sub="owner-1", role="superadmin"))["run_id"]
+    assert admin_jobs._reconcile_orphans() == []
+    assert admin_jobs._durable().task(run_id)["state"] == RUNNING
+
+
 def test_admin_jobs_never_uses_a_resume_path():
     src = (REPO / "api" / "admin_jobs.py").read_text(encoding="utf-8")
     for banned in ("DurableTaskRunner", "resolve_escalation", "ESCALATED", "CHECKPOINTED"):

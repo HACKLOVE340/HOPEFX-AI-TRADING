@@ -285,7 +285,10 @@ def _durable() -> DurableTaskStore:
     path = _resolve_store_path()
     if _durable_store is not None and _durable_path == path:
         return _durable_store
-    _release_durable()
+    if _durable_path is not None and _durable_path != path:
+        # Only an explicit path change (tests) drops the old store and its owner
+        # lock. A first open must never release a lock a just-written row names.
+        _release_durable()
     with _DURABLE_LOCK:
         path.parent.mkdir(parents=True, exist_ok=True)
         _durable_store, _durable_path = DurableTaskStore(str(path)), path
@@ -340,8 +343,9 @@ def _owner_is_dead(lock_path: str | None) -> bool:
 
 def _record_start(run: _Run, detail: dict) -> None:
     """Create the PENDING record. Raises: the caller refuses the start."""
+    store = _durable()  # open first: opening never drops the owner lock
     params = {"job_id": run.job_id, "owner_lock": _owner_lock(), **detail}
-    _durable().create_task(run.run_id, TaskSpec(name=run.job_id, steps=[], owner=run.actor, params=params))
+    store.create_task(run.run_id, TaskSpec(name=run.job_id, steps=[], owner=run.actor, params=params))
 
 
 def _record(fn_name: str, run_id: str, *args, **kwargs) -> None:
@@ -399,8 +403,16 @@ def _reconcile_orphans() -> list[str]:
         if lock_path == mine or not _owner_is_dead(lock_path):
             continue
         run_id = row["task_id"]
-        if row["state"] == PENDING:
-            new, reason = CANCELLED, "interrupted: the owning process ended before the run was started; never spawned"
+        if row["state"] == PENDING and _spawned_pgid(store, run_id) is None:
+            # No spawn was recorded. (A failed best-effort RUNNING write could in
+            # principle hide one, so the reason does not claim more than that.)
+            new, reason = (
+                CANCELLED,
+                (
+                    "interrupted: the owning process ended before the run was recorded as started; "
+                    "no child was recorded as spawned"
+                ),
+            )
         else:
             new, reason = FAILED, INTERRUPTED_REASON
             pgid = _spawned_pgid(store, run_id)
@@ -410,6 +422,8 @@ def _reconcile_orphans() -> list[str]:
                 reason += f" (process group {pgid} still exists — it may be this job's child; check before rerunning)"
             else:
                 reason += f" (process group {pgid} is gone)"
+        if row["state"] == PENDING and new == FAILED:
+            new = CANCELLED  # PENDING -> FAILED is not a legal transition; the reason carries it
         try:
             store.transition(run_id, new, reason=reason)
         except (TaskRefused, KeyError):
