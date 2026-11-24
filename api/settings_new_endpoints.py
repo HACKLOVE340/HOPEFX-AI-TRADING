@@ -512,14 +512,30 @@ async def global_kill_switch(user: TokenPayload = Depends(require_role("admin"))
         log_activity(f"GLOBAL KILL SWITCH activated by admin {user.sub}")
     except Exception:
         logger.debug("Suppressed exception (no detail) in %s", __name__)
+    # This route used to write `global_kill_switch=true` to the config store,
+    # which nothing reads, and answer "activated" while trading continued. It now
+    # activates the process kill switch every order path consults, and says so
+    # only when the switch reads active afterwards.
     try:
-        from core.config_store import config_store
+        from kill_switch import get_kill_switch
 
-        config_store.set("global_kill_switch", "true")
-    except Exception:
-        logger.debug("Suppressed exception (no detail) in %s", __name__)
+        switch = get_kill_switch()
+        switch.activate(f"Global kill switch by admin {user.sub}")
+        active = switch.is_active()
+    except Exception as exc:
+        logger.critical("GLOBAL KILL SWITCH activation FAILED: %s", type(exc).__name__)
+        raise HTTPException(
+            status_code=503,
+            detail="Kill switch activation failed; trading may still be running. Verify engine status.",
+        ) from exc
+    if active is not True:
+        logger.critical("GLOBAL KILL SWITCH activation not confirmed: is_active() returned %r", active)
+        raise HTTPException(
+            status_code=503,
+            detail="Kill switch did not read active after activation; trading may still be running.",
+        )
     logger.critical("GLOBAL KILL SWITCH activated")
-    return {"status": "activated", "timestamp": int(time.time())}
+    return {"status": "activated", "kill_switch_active": True, "timestamp": int(time.time())}
 
 
 # ── SMTP test (admin only) ────────────────────────────────────────────────────

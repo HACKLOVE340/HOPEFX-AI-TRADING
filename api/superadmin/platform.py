@@ -824,19 +824,27 @@ async def toggle_kill_switch(body: KillSwitchBody, user: TokenPayload = Depends(
                 active = bool(switch.is_active())
             except Exception:
                 logger.error("Could not read kill-switch state after transition failure", exc_info=True)
-        return {
-            "ok": False,
-            "kill_switch_active": active,
-            "error": "Kill switch transition failed; trading remains halted or requires operator verification.",
-        }
+        # An error status, not 200 {"ok": false}: a caller that reads the status
+        # code must not see a refused or failed transition as success.
+        raise HTTPException(
+            status_code=409,
+            detail={
+                "ok": False,
+                "kill_switch_active": active,
+                "error": "Kill switch transition failed; trading remains halted or requires operator verification.",
+            },
+        )
 
     if switch is None:
         _log_superadmin_action(user, "kill_switch_transition_failed", str(body.enabled))
-        return {
-            "ok": False,
-            "kill_switch_active": None,
-            "error": "Kill switch instance is unavailable; verify engine status before trading.",
-        }
+        raise HTTPException(
+            status_code=503,
+            detail={
+                "ok": False,
+                "kill_switch_active": None,
+                "error": "Kill switch instance is unavailable; verify engine status before trading.",
+            },
+        )
 
     try:
         cfg = _load_engine_config()
@@ -854,11 +862,14 @@ async def toggle_kill_switch(body: KillSwitchBody, user: TokenPayload = Depends(
             except Exception as halt_exc:
                 logger.critical("Failed to re-activate kill switch after persistence error: %s", halt_exc)
         _log_superadmin_action(user, "kill_switch_state_persist_failed", str(body.enabled))
-        return {
-            "ok": False,
-            "kill_switch_active": bool(switch is not None and switch.is_active()),
-            "error": "Kill switch state persistence failed; verify engine status before trading.",
-        }
+        raise HTTPException(
+            status_code=503,
+            detail={
+                "ok": False,
+                "kill_switch_active": bool(switch is not None and switch.is_active()),
+                "error": "Kill switch state persistence failed; verify engine status before trading.",
+            },
+        ) from exc
 
     _log_superadmin_action(user, "kill_switch", str(body.enabled))
     return {"ok": True, "kill_switch_active": bool(switch.is_active())}
