@@ -232,6 +232,22 @@ class _ChildSizingSignal:
         self.features: dict[str, Any] = {}
 
 
+#: A tick dated more than this far ahead of the clock is refused. The same 1s
+#: tolerance invariants.constitution.verify_tick allows for clock skew.
+_FUTURE_TICK_TOLERANCE_S = 1.0
+
+
+def _risk_staleness_budget_s() -> float:
+    """risk.manager's tick-staleness budget (RISK_MAX_TICK_STALENESS_S, default 5s).
+
+    Read at call time from the risk module, so the child path and size_order
+    can never disagree about what "fresh" means.
+    """
+    import risk.manager as _risk_manager
+
+    return float(_risk_manager._MAX_TICK_STALENESS_S)
+
+
 def _epoch(value: Any) -> float | None:
     """A POSIX timestamp from a tick's ``timestamp`` (datetime or number)."""
     if isinstance(value, bool) or value is None:
@@ -601,6 +617,15 @@ class SmartRouter:
             ask = _positive_finite(getattr(tick, "ask", None))
             if tick_ts is None or mid is None or bid is None or ask is None:
                 return self._refuse_child(parent.key, "tick:unpriceable")
+            # B: refuse a stale or future-dated tick here, in every mode. The
+            # check inside size_order (enforce_pre_trade) refuses only in
+            # enforce mode, and never refuses a future tick.
+            stale_after = _risk_staleness_budget_s()
+            age_s = time.time() - tick_ts
+            if age_s > stale_after:
+                return self._refuse_child(parent.key, f"tick:stale:{age_s:.1f}s>{stale_after:.1f}s")
+            if age_s < -_FUTURE_TICK_TOLERANCE_S:
+                return self._refuse_child(parent.key, f"tick:future:{-age_s:.1f}s_ahead")
             spread = ask - bid
 
             gate = self._pre_route_gate(
