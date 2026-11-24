@@ -7101,6 +7101,191 @@ def _p_ml_verdict_published() -> tuple[str, str]:
     )
 
 
+def _p_live_execution_authorisation_gaps() -> tuple[str, str]:
+    """Source-only re-check of the 2026-11-24 execution-path deep-dive's P0 claim 1.
+
+    Three independently-read facts, each a live-trading authorization gap:
+    (1) `_execution_binding_is_safe()` returns True unconditionally for live
+    mode; (2) the live route's durable risk-decision check is bypassed unless
+    `EXECUTION_REQUIRE_RISK_DECISION` is explicitly set truthy; (3) rebuilding
+    the request after price enrichment resets decision_id/approval_token/
+    account_id to their empty-string defaults rather than carrying them
+    forward — which, if (2) is ever flipped on, would make the clone look
+    unapproved and wrongly BLOCK an already-approved order, not bypass one.
+    """
+    engine_hits = _grep(r'if self\.trading_mode == "live":\s*$', "hopefx_engine.py")
+    if not engine_hits:
+        return UNVERIFIED, "hopefx_engine.py: live-mode branch of _execution_binding_is_safe not found"
+    return_true_hits = _grep(r"return True.*live authorization", "hopefx_engine.py", code_only=False)
+    fallback_hits = _grep(r"_execution_engine = None", "hopefx_engine.py")
+    opt_in_hits = _grep(r"EXECUTION_REQUIRE_RISK_DECISION", "execution/engine.py")
+    clone_src = _code("execution/engine.py")
+    clone_has_decision_fields = bool(
+        re.search(
+            r"def _clone_request_with_price.*?return ExecutionRequest\(.*?\)",
+            clone_src,
+            re.S,
+        )
+    )
+    clone_omits = clone_has_decision_fields and not re.search(
+        r"def _clone_request_with_price.*?decision_id=request\.decision_id",
+        clone_src,
+        re.S,
+    )
+    if return_true_hits and fallback_hits and opt_in_hits and clone_omits:
+        return OPEN, (
+            "hopefx_engine.py: `_execution_binding_is_safe()` returns True unconditionally for "
+            "live mode (no gate re-check) and `start()` sets `self._execution_engine = None` on "
+            "ExecutionEngine init failure, leaving the direct-broker/SmartRouter fallback reachable "
+            "for live orders; execution/engine.py: `_require_durable_authorisation` is a no-op "
+            "unless `EXECUTION_REQUIRE_RISK_DECISION` is explicitly truthy (default bypassed); and "
+            "`_clone_request_with_price` rebuilds the ExecutionRequest without copying "
+            "decision_id/approval_token/account_id, so a cloned (price-enriched) request always "
+            "carries the dataclass defaults (empty string) for all three, regardless of what the "
+            "original request held."
+        )
+    return UNVERIFIED, (
+        "one or more of the three source markers (_execution_binding_is_safe live branch, "
+        "EXECUTION_REQUIRE_RISK_DECISION opt-in, _clone_request_with_price field carry-forward) "
+        "could not be re-confirmed by this probe; read the file directly"
+    )
+
+
+def _p_accounting_not_one_transaction() -> tuple[str, str]:
+    """Source-only re-check of the 2026-11-24 deep-dive's P0 claim 2.
+
+    `TradeExecutor` posts confirmed fills through
+    `finance.fill_posting.record_fill_in_one_transaction`, an atomic trade/
+    ledger boundary. The main live route (`HopeFXEngine` -> `ExecutionEngine`)
+    does not call that boundary at all: `_handle_fill_success` runs Redis/TCA/
+    callback side-effects, each individually non-fatal, and never calls
+    `fill_posting`. `HopeFXEngine.start()` also constructs `ExecutionEngine`
+    with no `redis_client`, so even the non-fatal Redis persistence this path
+    does attempt can be a no-op in the canonical live route.
+    """
+    executor_hits = _grep(r"record_fill_in_one_transaction", "execution/trade_executor.py")
+    posting_hits = _grep(r"def record_fill_in_one_transaction", "finance/fill_posting.py")
+    engine_src = _code("execution/engine.py")
+    engine_calls_posting = "fill_posting" in engine_src or "record_fill_in_one_transaction" in engine_src
+    engine_ctor_hits = _grep(r"ExecutionEngine\(", "hopefx_engine.py")
+    engine_ctor_src = "\n".join(engine_ctor_hits)
+    passes_redis = "redis_client" in engine_ctor_src
+    if executor_hits and posting_hits and not engine_calls_posting and engine_ctor_hits and not passes_redis:
+        return OPEN, (
+            "execution/trade_executor.py calls finance.fill_posting.record_fill_in_one_transaction "
+            "for its confirmed fills, but execution/engine.py's _handle_fill_success (the canonical "
+            "HopeFXEngine -> ExecutionEngine route) never references fill_posting or "
+            "record_fill_in_one_transaction — it only runs individually-non-fatal Redis/TCA/"
+            "paper-clock/callback side-effects. hopefx_engine.py constructs that ExecutionEngine "
+            "with no redis_client argument, so the one persistence side-effect this path does "
+            "attempt has no client to persist through. A confirmed broker fill on the main live "
+            "route updates in-memory OMS/position state and emits events, but is not posted through "
+            "the same atomic ledger boundary TradeExecutor uses, and a ledger-post failure on this "
+            "route has no explicit unresolved-accounting marker equivalent to TradeExecutor's "
+            "AccountingState."
+        )
+    return UNVERIFIED, (
+        "one or more of the four source markers (TradeExecutor's fill_posting call, "
+        "fill_posting.record_fill_in_one_transaction's existence, its absence from "
+        "execution/engine.py's fill handling, and the missing redis_client at construction) "
+        "could not be re-confirmed by this probe; read the files directly"
+    )
+
+
+def _p_async_engine_latent_unsafe_lifecycle() -> tuple[str, str]:
+    """Source-only re-check of the 2026-11-24 deep-dive's P1 claim.
+
+    `execution/async_engine.py::AsyncExecutionEngine` is re-exported by
+    `execution/__init__.py` but — on this branch, by grep — has no production
+    call site outside its own module, `execution/__init__.py`'s re-export, and
+    the test suite. Treat it as a latent/legacy execution surface, not a
+    disproven risk: six independent lifecycle defects are confirmed by source
+    reading alone (timeout-as-failover, a modify/cancel lock deadlock, cancel
+    treated as final without inspecting the broker's answer, fill polling with
+    no execution-id dedupe, partial-fill exiting the monitor loop early is
+    NOT the defect — the monitor only exits on FILLED/CANCELLED/REJECTED, so
+    PARTIAL_FILL correctly keeps polling, but with the same unguarded
+    re-application of every returned fill row each time — and a multi-venue
+    position snapshot that caches a partial book as complete on a per-venue
+    failure).
+    """
+    import subprocess as _sp
+
+    try:
+        out = _sp.run(
+            ["git", "grep", "-n", "AsyncExecutionEngine"],
+            cwd=ROOT,
+            capture_output=True,
+            text=True,
+            timeout=30,
+            check=False,
+        ).stdout
+    except Exception:
+        return UNVERIFIED, "git grep for AsyncExecutionEngine failed to run"
+    lines = [ln for ln in out.splitlines() if ln.strip()]
+    if not lines:
+        return UNVERIFIED, "AsyncExecutionEngine not found anywhere in the tree — the scan is broken"
+    non_self_non_test = [
+        ln
+        for ln in lines
+        if not ln.startswith("execution/async_engine.py:")
+        and not ln.startswith("execution/__init__.py:")
+        and not ln.startswith("scripts/correction_register.py:")
+        and "/test" not in ln
+        and not ln.split(":", 1)[0].startswith("tests/")
+        and "docs/" not in ln
+    ]
+    wait_for_hits = _grep(r"wait_for\(self\._submit_to_venue", "execution/async_engine.py")
+    backup_hits = _grep(r"backup venue|_get_backup_venue", "execution/async_engine.py")
+    lock_hits = _grep(r"order_locks\[order", "execution/async_engine.py")
+    cancel_body = _code("execution/async_engine.py")
+    cancel_sets_cancelled_unconditionally = bool(
+        re.search(
+            r'await self\._rate_limited_request\(venue, "cancel", order_id\)\s*\n\s*order\.status = OrderStatus\.CANCELLED',
+            cancel_body,
+        )
+    )
+    monitor_exit_hits = _grep(
+        r"OrderStatus\.FILLED,\s*$|OrderStatus\.CANCELLED,\s*$|OrderStatus\.REJECTED,\s*$",
+        "execution/async_engine.py",
+    )
+    position_cache_hits = _grep(r"position_cache\[p\[.symbol.\]\] = p", "execution/async_engine.py")
+    if non_self_non_test:
+        return UNVERIFIED, (
+            f"found a reference outside the module/re-export/tests that this probe did not expect "
+            f"(a production call site may now exist — re-read): {non_self_non_test[:3]}"
+        )
+    if (
+        wait_for_hits
+        and backup_hits
+        and lock_hits
+        and cancel_sets_cancelled_unconditionally
+        and monitor_exit_hits
+        and position_cache_hits
+    ):
+        return OPEN, (
+            "no production call site for AsyncExecutionEngine found outside "
+            "execution/async_engine.py itself, execution/__init__.py's try/except re-export and "
+            "the test suite (git grep, this branch) — latent, not disproven. Source-confirmed "
+            "lifecycle defects: submit_order() wraps venue submission in a 2.0s asyncio.wait_for, "
+            "marks REJECTED on TimeoutError and resubmits to a backup venue without ever learning "
+            "whether the primary venue actually accepted the order (timeout treated as rejection, "
+            "not as unknown); modify_order() holds order_locks[order_id] and then awaits "
+            "cancel_order(order_id), which tries to acquire the same non-reentrant asyncio.Lock, a "
+            "same-task re-entrant deadlock on every call; cancel_order() sets CANCELLED "
+            "unconditionally once _rate_limited_request('cancel', ...) returns, without inspecting "
+            "a normalized broker cancel outcome; _monitor_fills() re-applies every row get_fills "
+            "returns on every poll with no execution-id/cursor dedupe, so a fill observed twice is "
+            "applied twice; and get_positions() logs a per-venue failure and still returns/caches "
+            "the positions fetched from the remaining venues as the current snapshot, with no "
+            "degraded/unknown marker for the account view as a whole."
+        )
+    return UNVERIFIED, (
+        "one or more of the six lifecycle-defect source markers could not be re-confirmed by this "
+        "probe; read execution/async_engine.py directly"
+    )
+
+
 FINDINGS: list[Finding] = [
     Finding(
         "SERVED-ARTIFACT-UNSHIPPED",
@@ -12364,6 +12549,176 @@ FINDINGS: list[Finding] = [
         "python3 scripts/correction_register.py --id F279",
         _p_f279,
         [S_VBC, S_TDD, S_DEAD],
+    ),
+    Finding(
+        "LIVE-EXEC-AUTH-GAPS",
+        "Live execution has no enforced durable authorization contract: the canonical-engine "
+        "fallback stays reachable, the risk-decision check is opt-in, and price enrichment "
+        "resets the approval identity it should carry forward",
+        "OPEN",
+        "Execution",
+        'docs/HOPEFX_MASTER_PROJECT_REGISTER.md section 12.1, "Execution-path deep-dive — '
+        '2026-11-24"; independently re-read in this pass against '
+        "claude/brave-hamilton-f9ih9s at hopefx_engine.py and execution/engine.py",
+        "Three source-confirmed gaps in the main HopeFXEngine -> ExecutionEngine live route, each "
+        "re-read directly rather than transcribed from the master register.\n\n"
+        "**1. The direct-broker fallback is reachable in live mode with no re-check.** "
+        "`hopefx_engine.py:1585-1588` — `_execution_binding_is_safe()` returns `True` "
+        'unconditionally when `self.trading_mode == "live"`, with only the comment "Existing '
+        'live authorization and risk gates still apply" to justify it. Those gates are the ones '
+        "described in points 2 and 3 below, and they are not actually enforced by default, so the "
+        "comment describes a contract that is opt-in, not one that holds. Separately, "
+        "`hopefx_engine.py:557-562` — `start()` catches any exception constructing `ExecutionEngine` "
+        "and sets `self._execution_engine = None` rather than refusing to start; `_execute_decision` "
+        "then falls through to the SmartRouter/direct-broker path with no canonical authorization, "
+        "intent journal or accounting boundary in front of it.\n\n"
+        "**2. The durable risk-decision check defaults to bypassed.** `execution/engine.py:905` — "
+        "`_require_durable_authorisation` returns `None` (no block) unless the environment variable "
+        '`EXECUTION_REQUIRE_RISK_DECISION` is explicitly set to one of `{"1", "true", "yes"}` '
+        "(case-insensitive). Its absence or any other value is treated as enforcement being off. "
+        "Nothing in `hopefx_engine.py`'s request construction sets this variable or otherwise "
+        "guarantees it is on in live mode.\n\n"
+        "**3. Price-enriched clones silently reset the approval identity — a different failure mode "
+        "than the master register's framing, not the one it states.** `execution/engine.py:780-795` "
+        "— `_clone_request_with_price` rebuilds the `ExecutionRequest` and does not pass through "
+        "`decision_id`, `approval_token` or `account_id`. The master register (section 12.1, row 4) "
+        "frames this as the price-enrichment path dropping the approval fields, which could read as "
+        "a bypass. Having read `ExecutionRequest`'s definition: those three fields default to the "
+        'empty string (`decision_id: str = ""`, etc.), so the clone does not merely omit them — it '
+        "resets them to the unapproved default on every price-enriched order, regardless of what the "
+        "original request held. **Today, with EXECUTION_REQUIRE_RISK_DECISION unset (the default), "
+        "this has no live effect because the whole check is skipped per point 2.** The real risk is "
+        "forward-looking: if point 2 is ever turned on without this being fixed first, every "
+        "price-enriched order would wrongly be treated as having no decision and be BLOCKED, "
+        "including orders that were genuinely approved — a fail-closed but wrong-reason refusal on "
+        "legitimate orders, not a bypass of an already-approved one. Both the bypass (point 2) and "
+        "this reset (point 3) need fixing together, or turning on point 2 alone will look like "
+        "'risk enforcement now blocks everything' and invite loosening it back to opt-in.",
+        "A test that constructs an ExecutionRequest carrying decision_id/approval_token/account_id, "
+        "drives it through the price-enrichment path that calls _clone_request_with_price, and "
+        "asserts the clone carries the SAME three values — must fail on the current code. A second "
+        "test that sets EXECUTION_REQUIRE_RISK_DECISION=true, submits a request with no decision_id, "
+        "and asserts it is refused — must currently PASS, proving the opt-in mechanism itself works "
+        "and the defect is the default, not the check. A third test asserting "
+        "_execution_binding_is_safe() in live mode consults something more than a hardcoded True — "
+        "for example that it is False when the live risk-decision requirement is unset, or when the "
+        "canonical ExecutionEngine is unavailable (self._execution_engine is None) — must fail on "
+        "the current code, which returns True in both cases.",
+        "python3 scripts/correction_register.py --id LIVE-EXEC-AUTH-GAPS",
+        _p_live_execution_authorisation_gaps,
+        [S_VBC, S_INV, S_DEAD],
+    ),
+    Finding(
+        "EXEC-ACCOUNTING-NOT-ONE-TRANSACTION",
+        "The canonical live route (HopeFXEngine -> ExecutionEngine) does not post confirmed fills "
+        "through the same atomic ledger boundary TradeExecutor uses, and its Redis persistence is "
+        "constructed with no client to persist through",
+        "OPEN",
+        "Execution",
+        'docs/HOPEFX_MASTER_PROJECT_REGISTER.md section 12.2, "Execution-path deep-dive — '
+        '2026-11-24"; independently re-read in this pass against '
+        "claude/brave-hamilton-f9ih9s at execution/trade_executor.py, finance/fill_posting.py, "
+        "execution/engine.py and hopefx_engine.py",
+        "`execution/trade_executor.py` calls `finance.fill_posting.record_fill_in_one_transaction()` "
+        "for its confirmed open/close fills and returns an explicit `AccountingState`, so a "
+        "ledger-post failure there is a surfaced, unresolved financial exception rather than a "
+        "silently-dropped one.\n\n"
+        "The main live route does not share that boundary. `execution/engine.py::_handle_fill_success` "
+        "runs Redis persistence, TCA recording, paper-clock fill recording and callback "
+        "notification in a loop where each step's failure is caught and logged as non-fatal — "
+        "nowhere in that function, or anywhere else in `execution/engine.py`, is `fill_posting` or "
+        "`record_fill_in_one_transaction` referenced. A confirmed broker fill on this route updates "
+        "in-memory OMS/position state and emits events, but is never posted through the atomic "
+        "trade/ledger boundary, and there is no `AccountingState`-equivalent marker distinguishing "
+        "'booked' from 'confirmed but not yet posted' on this path.\n\n"
+        "The one persistence side-effect this route does attempt (`_persist_to_redis`) is also "
+        "structurally hollow in the default construction: `hopefx_engine.py:547` constructs "
+        "`ExecutionEngine(broker_manager=self._broker, risk_manager=self._risk_manager, "
+        "position_manager=self._position_tracker)` with no `redis_client` argument, and "
+        "`ExecutionEngine.__init__` defaults `redis_client: Any = None`. So even the non-fatal "
+        "Redis write this route attempts has, by default, no client to write through — it is not "
+        "merely non-fatal on failure, it has nothing configured to fail against in the first place.",
+        "A test that drives a confirmed fill through ExecutionEngine (constructed the way "
+        "HopeFXEngine.start() constructs it, i.e. with no redis_client) and asserts "
+        "finance.fill_posting.record_fill_in_one_transaction was called exactly once with the "
+        "fill's symbol/side/quantity/price — must fail on the current code, because nothing calls "
+        "it on this path. A second test asserting that a ledger-post failure on this route produces "
+        "an explicit unresolved-accounting state the caller can observe (mirroring TradeExecutor's "
+        "AccountingState) rather than only a logged warning — must fail on the current code.",
+        "python3 scripts/correction_register.py --id EXEC-ACCOUNTING-NOT-ONE-TRANSACTION",
+        _p_accounting_not_one_transaction,
+        [S_VBC, S_MONEY, S_DEAD],
+    ),
+    Finding(
+        "ASYNC-EXEC-ENGINE-UNSAFE-LIFECYCLE",
+        "execution/async_engine.py::AsyncExecutionEngine has five source-confirmed lifecycle "
+        "defects (timeout-as-rejection-and-failover, a modify/cancel lock deadlock, cancel treated "
+        "as final without inspecting the broker's answer, unguarded fill-polling re-application, "
+        "and a multi-venue position snapshot that caches a partial book as complete) and one "
+        "correction to the master register's framing of a sixth (partial-fill monitoring "
+        "correctly continuing is not itself a defect); no production call site was found, so "
+        "treat this as latent/P1, not a confirmed-live P0",
+        "OPEN",
+        "Execution",
+        'docs/HOPEFX_MASTER_PROJECT_REGISTER.md section 12.3, "Execution-path deep-dive — '
+        '2026-11-24"; independently re-read in this pass against '
+        "claude/brave-hamilton-f9ih9s at execution/async_engine.py and execution/__init__.py, plus "
+        "a repository-wide `git grep AsyncExecutionEngine` this session to re-check reachability",
+        "**Reachability, independently checked, not transcribed.** The master register's own "
+        'disposition (12.3, 12.5) says it "found its package export and tests, but did not '
+        'establish a production call site" and to treat it as latent rather than harmless. This '
+        "pass ran its own `git grep -n AsyncExecutionEngine` across the branch: every hit is either "
+        "inside `execution/async_engine.py` itself, the `try`/`except ImportError` re-export in "
+        "`execution/__init__.py` (which only makes the name importable, calls nothing), or the test "
+        "suite. No production caller was found by this independent check either. Priority is "
+        "therefore P1/latent, matching the master register, not P0: this is not a confirmed-live "
+        "defect, it is an unsafe class fitted with no current wiring, which can change the moment "
+        "something starts importing it.\n\n"
+        "**Six lifecycle defects, each re-read in execution/async_engine.py:**\n\n"
+        "1. `submit_order()` wraps `self._submit_to_venue(order, venue)` in "
+        "`asyncio.wait_for(..., timeout=2.0)`; on `TimeoutError` it sets `order.status = "
+        "OrderStatus.REJECTED` and retries on `_get_backup_venue(venue)` if one exists. A timeout "
+        "proves nothing about whether the primary venue received or filled the order — treating it "
+        "as REJECTED and resubmitting the same order elsewhere risks a double submission with no "
+        "idempotency key shared across venues.\n\n"
+        "2. `modify_order()` does `async with self.order_locks[order_id]:` and then, inside that "
+        "block, `await self.cancel_order(order_id)` — which itself opens `async with "
+        "self.order_locks[order_id]:`. `order_locks` holds plain `asyncio.Lock` instances, which are "
+        "not reentrant, so this is a same-task deadlock on every call to `modify_order`, not merely "
+        "a race.\n\n"
+        "3. `cancel_order()` sets `order.status = OrderStatus.CANCELLED` immediately after "
+        '`await self._rate_limited_request(venue, "cancel", order_id)` returns without exception, '
+        "with no inspection of a normalized broker cancel outcome (CONFIRMED/REFUSED/UNKNOWN) and "
+        "no check for fills that raced the cancel.\n\n"
+        "4. `_monitor_fills()` polls `get_fills` in a loop and passes every row returned to "
+        "`_apply_fill()` each time, with no execution-id or cursor-based dedupe visible in the "
+        "method; a fill the venue returns on two successive polls is applied twice.\n\n"
+        "5. The monitor loop's exit condition (`order.status in (FILLED, CANCELLED, REJECTED)`) "
+        "correctly does NOT include `PARTIAL_FILL`, so partial fills keep being monitored rather "
+        "than ending monitoring early — the master register's framing (\"partial fill monitoring "
+        'continues") describes correct behaviour, not a defect in isolation; the defect is that '
+        "defect 4's unguarded re-application runs on every one of those continued polls.\n\n"
+        "6. `get_positions()` iterates venues, and on a per-venue exception from "
+        '`_rate_limited_request(venue, "get_positions")` logs the failure and continues to the '
+        "next venue; it then updates `self._position_cache_time` and returns the positions "
+        "successfully fetched from the REMAINING venues as `list[dict]`, with no field or exception "
+        "marking the aggregate as partial/degraded. A caller of `get_positions()` cannot tell a "
+        "complete multi-venue book from one missing an entire venue's exposure.",
+        "Six tests against the real (unmocked, in-process fake-broker) AsyncExecutionEngine "
+        "methods, each red on the current code: (1) a venue submission that raises TimeoutError "
+        "resubmits only after confirming the primary venue's order is not live, not immediately on "
+        "timeout; (2) calling modify_order() on a pending order completes within a short timeout "
+        "bound instead of deadlocking; (3) cancel_order() reads a structured broker cancel outcome "
+        "(not just absence-of-exception) before setting CANCELLED; (4) feeding the same fill row to "
+        "two successive _monitor_fills polls applies it once, not twice; (5) is the existing "
+        "positive control that PARTIAL_FILL keeps the monitor running (kept, not rewritten — the "
+        "defect is in what happens during that continued monitoring, not the continuation itself); "
+        "(6) get_positions() with one venue raising returns a result that is distinguishable "
+        "(a flag, an exception, or a reported-degraded field) from a result where every venue "
+        "answered.",
+        "python3 scripts/correction_register.py --id ASYNC-EXEC-ENGINE-UNSAFE-LIFECYCLE",
+        _p_async_engine_latent_unsafe_lifecycle,
+        [S_VBC, S_DEAD, S_DEBUG],
     ),
 ]
 
