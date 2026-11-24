@@ -231,8 +231,16 @@ class TestRouteViaAlgo:
 
 
 class TestSubmitChildOrder:
+    """A child with no parent this router opened, and no algo context, is refused.
+
+    ``test_child_order_filled`` and ``test_child_order_sell_direction`` used to
+    pin a child filling with no risk re-approval, no fresh tick and no token.
+    The approved path is covered by
+    tests/unit/test_algo_children_are_risk_approved_one_by_one.py.
+    """
+
     @pytest.mark.asyncio
-    async def test_child_order_filled(self):
+    async def test_child_order_without_context_is_refused(self):
         r = _router_with_broker(fill_status="filled", fill_price=2350.0)
         result = await r._submit_child_order(
             {
@@ -247,7 +255,9 @@ class TestSubmitChildOrder:
                 "spread": 2.0,
             }
         )
-        assert result["status"] == "filled"
+        assert result["status"] == "rejected"
+        assert result["reason"] == "algo_child:algo_context:not_wired"
+        r._brokers["b1"].place_order.assert_not_called()
 
     @pytest.mark.asyncio
     async def test_child_order_no_brokers_rejected(self):
@@ -267,8 +277,11 @@ class TestSubmitChildOrder:
         assert result["status"] == "rejected"
 
     @pytest.mark.asyncio
-    async def test_child_order_sell_direction(self):
+    async def test_child_order_of_an_unknown_parent_is_refused(self):
+        from execution.smart_router import AlgoExecutionContext
+
         r = _router_with_broker(fill_status="filled", fill_price=2349.0)
+        r._algo_context = AlgoExecutionContext(risk_manager=MagicMock(), data_orchestrator=MagicMock())
         result = await r._submit_child_order(
             {
                 "child_id": "c3",
@@ -281,7 +294,9 @@ class TestSubmitChildOrder:
                 "ask": 2351.0,
             }
         )
-        assert result["status"] == "filled"
+        assert result["status"] == "rejected"
+        assert result["reason"].startswith("algo_child:unknown_parent")
+        r._brokers["b1"].place_order.assert_not_called()
 
 
 class TestExplainSelection:
