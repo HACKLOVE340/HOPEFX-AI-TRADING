@@ -48,38 +48,36 @@ class TestRiskManagerExtended:
         return RiskManager(config=config, initial_balance=50000.0)
 
     # --- Position sizing methods ---
+    #
+    # These seven tests called calculate_position_size(method=..., amount=...,
+    # percent=..., stop_loss=...). The signature was made explicit (no **kwargs,
+    # docs/HARDENING_BACKLOG.md S1-08, landed in 97108ffcf) so a mis-named
+    # argument raises TypeError instead of vanishing: the "fixed", "percent" and
+    # "risk" methods never existed in this manager, and the old tests passed only
+    # because the kwargs were swallowed. The code moved (stricter); the tests now
+    # pin that refusal and exercise the real aliases.
 
-    def test_calculate_position_size_fixed_method(self, risk_mgr):
-        result = risk_mgr.calculate_position_size("XAUUSD", 1950.0, method="fixed", amount=5000.0, data_quality=1.0)
-        assert result.size > 0
+    @pytest.mark.parametrize(
+        "legacy_kwargs",
+        [
+            {"method": "fixed", "amount": 5000.0},
+            {"method": "percent", "percent": 0.02},
+            {"method": "risk", "stop_loss": 1930.0},
+            {"method": "risk"},
+            {"method": "unknown_method"},
+        ],
+    )
+    def test_legacy_sizing_kwargs_are_refused_not_swallowed(self, risk_mgr, legacy_kwargs):
+        with pytest.raises(TypeError):
+            risk_mgr.calculate_position_size("XAUUSD", 1950.0, data_quality=1.0, **legacy_kwargs)
 
-    def test_calculate_position_size_percent_method(self, risk_mgr):
-        result = risk_mgr.calculate_position_size("XAUUSD", 1950.0, method="percent", percent=0.02, data_quality=1.0)
-        assert result.size > 0
-
-    def test_calculate_position_size_risk_method_with_stop(self, risk_mgr):
-        result = risk_mgr.calculate_position_size("XAUUSD", 1950.0, method="risk", stop_loss=1930.0, data_quality=1.0)
-        assert result.size > 0
-
-    def test_calculate_position_size_risk_method_no_stop(self, risk_mgr):
-        result = risk_mgr.calculate_position_size("XAUUSD", 1950.0, method="risk", data_quality=1.0)
-        assert result.size > 0
-
-    def test_calculate_position_size_risk_zero_distance(self, risk_mgr):
-        """Cover risk method with stop == entry (zero distance)."""
-        result = risk_mgr.calculate_position_size("XAUUSD", 1950.0, method="risk", stop_loss=1950.0, data_quality=1.0)
-        assert result.size > 0
-
-    def test_calculate_position_size_unknown_method(self, risk_mgr):
-        """Cover else branch for unknown method."""
-        result = risk_mgr.calculate_position_size("XAUUSD", 1950.0, method="unknown_method", data_quality=1.0)
+    def test_calculate_position_size_sizes_a_long(self, risk_mgr):
+        result = risk_mgr.calculate_position_size("XAUUSD", 1950.0, data_quality=1.0)
         assert result.size > 0
 
     def test_calculate_position_size_with_price_alias(self, risk_mgr):
-        """Cover price/stop_loss parameter aliases."""
-        result = risk_mgr.calculate_position_size(
-            "XAUUSD", 0.0, method="fixed", amount=5000.0, price=1950.0, stop_loss=1930.0, data_quality=1.0
-        )
+        """``price`` is the accepted alias for ``entry_price``."""
+        result = risk_mgr.calculate_position_size("XAUUSD", 0.0, price=1950.0, stop_loss_price=1930.0, data_quality=1.0)
         assert result.size > 0
 
     # --- can_open_position ---
