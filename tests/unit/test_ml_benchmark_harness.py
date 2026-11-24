@@ -129,7 +129,7 @@ def test_each_run_is_one_ledger_entry_with_the_report_as_its_hashed_artifact(raw
     assert run.run_id == rep["ledger_run_id"] == json.loads(out.read_text())["ledger_run_id"]
     assert run.artifacts == {str(out): sha256_file(out)}
     assert run.metrics["family_size"] == 3.0
-    assert run.datasets[0].sha256 == rep["data"]["EURUSD"]["sha256_development_bars"]
+    assert "sha256:" + run.datasets[0].sha256 == rep["data"]["EURUSD"]["development_bars_digest"]
     assert run.approvals == ()  # the harness never approves anything
 
 

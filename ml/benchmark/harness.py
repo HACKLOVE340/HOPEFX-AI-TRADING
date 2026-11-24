@@ -497,7 +497,8 @@ def run_benchmark(
             "h1_rows_in_file": bars.rows_read,
             "h1_rows_dropped_frozen_test": bars.rows_dropped_frozen,
             "h1_duplicates_dropped": bars.duplicates_dropped,
-            "sha256_development_bars": bars.sha256,
+            # "sha256:" prefix: a bare 64-hex string reads as a secret to detect-secrets.
+            "development_bars_digest": f"sha256:{bars.sha256}",
             "first_day": str(daily.index.min().date()) if len(daily) else None,
             "last_day": str(daily.index.max().date()) if len(daily) else None,
             **cleaning,
@@ -592,7 +593,10 @@ def run_benchmark(
                 git_commit=str(git_commit),
                 entrypoint="ml.benchmark.harness:run_benchmark",
                 datasets=[
-                    DatasetRef(f"{s}_H1<{bdata.FROZEN_TEST_START.isoformat()}", m["sha256_development_bars"])
+                    DatasetRef(
+                        f"{s}_H1<{bdata.FROZEN_TEST_START.isoformat()}",
+                        m["development_bars_digest"].removeprefix("sha256:"),
+                    )
                     for s, m in manifest.items()
                     if m.get("status") == "LOADED"
                 ],
