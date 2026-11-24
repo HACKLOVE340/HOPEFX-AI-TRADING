@@ -2105,8 +2105,7 @@ class RiskManager:
         outage.
         """
         try:
-            import asyncio
-
+            from core.task_handles import spawn
             from notifications import get_alert_engine
 
             engine = get_alert_engine()
@@ -2117,12 +2116,11 @@ class RiskManager:
             async def _send() -> None:
                 await engine.send_alert("warning", message)
 
-            # Post onto a running loop if one exists; otherwise fire sync.
-            try:
-                loop = asyncio.get_running_loop()
-                loop.create_task(_send())
-            except RuntimeError:
-                asyncio.run(_send())
+            # Post onto a running loop if one exists; otherwise run it now. `spawn` keeps
+            # a strong reference while the alert is in flight (the loop's own reference
+            # is weak, so a bare `create_task` could be collected before sending) and
+            # logs a failed send at ERROR, which the `except` below cannot see.
+            spawn(_send(), name="risk_telegram_alert")
         except Exception as exc:  # nosec B110 — notification must never crash risk
             logger.debug("Telegram alert suppressed: %s", exc)
 
