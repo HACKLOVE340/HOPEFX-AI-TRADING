@@ -118,7 +118,7 @@
    "path": "/system-status",
    "label": "System Status",
    "group": "core",
-   "hub": "operations",
+   "hub": "",
    "plan": "free",
    "access": "user",
    "description": "Live component status, as customers see it."
