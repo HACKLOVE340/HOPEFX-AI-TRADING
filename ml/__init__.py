@@ -335,8 +335,9 @@ class ArtifactLoad:
     ``loaded``      the artifact is here, verified, and unpickled
     ``absent``      no such file
     ``refused``     `_verify_checksum` rejected it — a mismatch, or, in
-                    production, a file that arrived unlisted. An integrity
-                    event, not a missing file.
+                    production, a file that arrived unlisted — or its pickle
+                    stream names a denylisted callable (`core.pickle_scan`,
+                    any environment). An integrity event, not a missing file.
     ``unreadable``  it passed integrity and then failed to unpickle. A
                     different problem with a different remedy.
     """
@@ -406,8 +407,7 @@ def verify_artifact_bytes(path: _Path) -> ArtifactLoad:
         return ArtifactLoad(
             "refused",
             None,
-            f"{path.name} failed the integrity check — it exists but was refused, "
-            f"which is not the same as missing",
+            f"{path.name} failed the integrity check — it exists but was refused, which is not the same as missing",
         )
     try:
         digest = _sha256(path)
@@ -418,6 +418,42 @@ def verify_artifact_bytes(path: _Path) -> ArtifactLoad:
         None,
         f"{path.name} verified by digest ({digest[:12]}…); not deserialised",
     )
+
+
+def _denylisted_callables(path: _Path) -> list[str]:
+    """Denylisted callables a static opcode scan finds in *path*'s pickle stream.
+
+    Runs ``core.pickle_scan`` (``pickletools``; it never unpickles) and returns
+    the ``module.name`` of every ``dangerous`` finding -- an ``os`` /
+    ``subprocess`` / ``sys`` / ``socket`` / ``builtins.eval``-class reference,
+    the same denylist ``ai.supply_chain`` reports on. Owner decision
+    2026-11-24: refuse a load ONLY on such a finding. Two outcomes the scanner
+    also reports are deliberately NOT refusals here:
+
+    * ``unparseable`` -- a joblib file whose raw array segments stop
+      ``pickletools`` part-way (21 of the 44 committed artifacts). Coverage is
+      partial, but nothing denylisted was SEEN, and these files load today.
+    * ``unresolved`` -- a STACK_GLOBAL whose operands the heuristic could not
+      resolve. Reported by the scanner; not a found callable.
+
+    If the scan itself cannot run, this logs at ERROR and returns ``[]``: the
+    owner rule refuses on a callable FOUND, and an unmeasured scan found none.
+    That is the one fail-open edge, and it is logged so it is never silent.
+    """
+    try:
+        from core import pickle_scan as _pickle_scan
+
+        result = _pickle_scan.scan_pickle_file(path)
+    except Exception as exc:
+        _ml_logger.error(
+            "Supply-chain pickle scan could not run on %s (%s: %s) -- the load proceeds "
+            "on the sha256 check alone; no denylisted callable was measured either way.",
+            path.name,
+            type(exc).__name__,
+            exc,
+        )
+        return []
+    return sorted({f"{f.module}.{f.name}" for f in result.dangerous})
 
 
 def load_artifact(path: _Path) -> ArtifactLoad:
@@ -441,6 +477,28 @@ def load_artifact(path: _Path) -> ArtifactLoad:
             "refused",
             None,
             f"{path.name} failed the integrity check — it exists but was refused, which is not the same as missing",
+        )
+
+    # The sha256 check answers "are these the recorded bytes?"; it cannot say
+    # what those bytes DO when unpickled. A recorded-but-hostile artifact (or a
+    # retrain in ML_MODEL_DIR, whose baseline is bootstrapped from disk) passes
+    # it. So the opcode stream is scanned before joblib/pickle ever sees it.
+    # Gating mirrors the checksum-MISMATCH branch above: refused in every
+    # environment and every directory -- `_bootstrap_allowed` governs only a
+    # MISSING baseline, never a finding about the file's content.
+    denylisted = _denylisted_callables(path)
+    if denylisted:
+        _ml_logger.critical(
+            "MODEL SUPPLY-CHAIN REFUSAL: %s names denylisted callable(s) %s in its pickle "
+            "stream. Unpickling it would execute them. Refusing to load.",
+            path.name,
+            ", ".join(denylisted),
+        )
+        return ArtifactLoad(
+            "refused",
+            None,
+            f"{path.name} passed its sha256 check but its pickle names denylisted "
+            f"callable(s) {', '.join(denylisted)} — refused before unpickling",
         )
 
     try:
