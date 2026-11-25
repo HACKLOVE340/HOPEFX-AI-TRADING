@@ -3161,7 +3161,9 @@ class RiskManager:
             return False, f"size_too_large:notional {notional:.2f}>{max_size:.2f}"
 
         daily_loss_pct = abs(self._state.daily_pnl) / equity if equity > 0 else 0.0
-        if self._state.daily_pnl < 0 and daily_loss_pct > self._config.max_daily_loss_pct:
+        # ">=": a loss of exactly the limit is refused, as assess, size_order and
+        # update_equity already refuse/halt at it.
+        if self._state.daily_pnl < 0 and daily_loss_pct >= self._config.max_daily_loss_pct:
             return False, f"daily_loss_limit:{daily_loss_pct * 100:.2f}%"
 
         if qty <= 0:
@@ -3188,9 +3190,9 @@ class RiskManager:
             violations.append(f"drawdown {dd_pct * 100:.2f}% exceeds limit {cfg.max_drawdown_pct * 100:.1f}%")
 
         daily_loss_pct = abs(state.daily_pnl) / state.account_equity if state.account_equity > 0 else 0.0
-        if state.daily_pnl < 0 and daily_loss_pct > cfg.max_daily_loss_pct:
+        if state.daily_pnl < 0 and daily_loss_pct >= cfg.max_daily_loss_pct:
             violations.append(
-                f"daily loss {daily_loss_pct * 100:.2f}% exceeds limit {cfg.max_daily_loss_pct * 100:.1f}%"
+                f"daily loss {daily_loss_pct * 100:.2f}% at or over limit {cfg.max_daily_loss_pct * 100:.1f}%"
             )
 
         n_open = len(self._open_positions_list) + state.open_positions
@@ -3217,7 +3219,7 @@ class RiskManager:
             return False, f"Size {size:.2f} exceeds maximum {max_size:.2f}"
 
         daily_loss_pct = abs(self._state.daily_pnl) / equity if equity > 0 else 0.0
-        if self._state.daily_pnl < 0 and daily_loss_pct > self._config.max_daily_loss_pct:
+        if self._state.daily_pnl < 0 and daily_loss_pct >= self._config.max_daily_loss_pct:
             return (
                 False,
                 f"Daily loss limit {self._config.max_daily_loss_pct * 100:.1f}% reached",

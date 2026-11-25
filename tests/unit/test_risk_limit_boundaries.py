@@ -313,3 +313,59 @@ async def test_leverage_one_tick_over_cap_is_blocked_with_reason(monkeypatch):
 @pytest.mark.asyncio
 async def test_leverage_one_tick_under_cap_is_allowed(monkeypatch):
     assert await _lev_engine(monkeypatch, 1000.0)._check_leverage(_lev_req(4.9995), 0.0) is None
+
+
+# --- validate_trade() / can_open_position() / check_risk_limits(): daily loss at the limit --
+# These three read the daily loss as abs(daily_pnl) / account_equity and compared
+# it with a strict ">", so a loss of EXACTLY the limit was approved while assess,
+# size_order and update_equity halt at ">=". 47,500 / 950,000 == 0.05 exactly.
+
+
+def _set_daily_pnl(m, pnl: float):
+    st = m._state
+    st.day_open_equity = 1_000_000.0
+    st.peak_equity = 1_000_000.0
+    st.account_equity = 950_000.0
+    st.daily_pnl = pnl
+
+
+def test_the_daily_pnl_fixture_sits_exactly_on_the_limit(rm):
+    _set_daily_pnl(rm, -47_500.0)
+    assert abs(rm._state.daily_pnl) / rm._state.account_equity == DAILY_LIMIT
+
+
+def test_validate_trade_refuses_daily_loss_exactly_at_limit(rm):
+    _set_daily_pnl(rm, -47_500.0)
+    ok, reason = rm.validate_trade("XAU_USD", 0.01, "buy", price=100.0)
+    assert ok is False
+    assert reason.startswith("daily_loss_limit:")
+
+
+def test_validate_trade_approves_daily_loss_one_unit_under(rm):
+    _set_daily_pnl(rm, -47_499.0)
+    assert rm.validate_trade("XAU_USD", 0.01, "buy", price=100.0) == (True, "approved")
+
+
+def test_can_open_position_refuses_daily_loss_exactly_at_limit(rm):
+    _set_daily_pnl(rm, -47_500.0)
+    ok, reason = rm.can_open_position(1.0)
+    assert ok is False
+    assert reason.startswith("Daily loss limit")
+
+
+def test_can_open_position_approves_daily_loss_one_unit_under(rm):
+    _set_daily_pnl(rm, -47_499.0)
+    assert rm.can_open_position(1.0) == (True, "approved")
+
+
+def test_check_risk_limits_flags_daily_loss_exactly_at_limit(rm):
+    _set_daily_pnl(rm, -47_500.0)
+    ok, violations = rm.check_risk_limits()
+    assert ok is False
+    assert any(v.startswith("daily loss") for v in violations)
+
+
+def test_check_risk_limits_does_not_cite_daily_loss_one_unit_under(rm):
+    _set_daily_pnl(rm, -47_499.0)
+    ok, violations = rm.check_risk_limits()
+    assert not any(v.startswith("daily loss") for v in violations)
