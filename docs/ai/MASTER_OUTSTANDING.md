@@ -2981,6 +2981,28 @@ A free-form AI code terminal was considered and **not built**.
 > **Open defect, not changed:** hard-coded `consented: true` in
 > `frontend/src/components/intelligence/VisualIntelligenceWorkspaces.tsx`.
 
+**Catalogue widened, 2026-11-24 (owner decision: too small for an institutional
+platform): 17 jobs, ten of them new** and all read-only, measure or verify:
+`statistical_evidence` (dry run, writes nothing), `component_skill_check`,
+`experiment_lineage_check`, `ai_domain_check`, `ai_crosswalk_check`,
+`correction_register_check`, `gate_evidence_check`, `aos_conformance_check`,
+`spatial_capabilities_check`, `local_ci_verify`. Each is a constant argv with a
+`--check` / `check` / `--verify` flag fixed in the table, no env passthrough
+(`learning_resolve` is still the only one), and none can reach `--write`,
+`--sync`, `--adopt` or `--generate`. A non-zero exit is a real finding, not a job
+fault (`experiment_lineage_check` exits 1 today on a real lineage SHA-256 mismatch in
+`xgb-horizon5-v3-quarantined.json`: the job is truthful, keep it). `pytest tests/unit/test_admin_job_catalogue.py`. **Candidates
+skipped, with reason:** feed check (`check_feeds.py` needs provider API keys the
+scrub withholds, and calls out), dependency-audit report (`gate_dependency_audit_report.py`
+takes a report file and exit code, so it is a CI step not a one-shot), `ml_benchmark`
+(`--author` is required free text), supply-chain scan and data-quality/cached-series
+check (no one-shot CLI), authorized-scan status (no script; the router is the
+read surface), health-check sweep and backup verification (no fixed script; the
+only candidates, `runtime_invariant_check.py --url` and `backfill_check.py`, take a
+free-form URL or need `DATABASE_URL`), `local_ci` run (writes evidence, needs
+venvs, hours long: only `--verify` is taken). `model_provenance_report` and
+`drift_guard_report` were already in `reports`.
+
 Open for the owner:
 
 * **Egress proxy.** Proxy URLs can embed credentials, so they are not passed

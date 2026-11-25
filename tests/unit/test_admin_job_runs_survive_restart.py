@@ -330,7 +330,7 @@ def test_an_unaudited_start_leaves_no_running_record(jobs, monkeypatch):
 
 # --- the separate safety mechanisms are untouched -----------------------------
 
-_JOBS_SHA256 = "4ed6fea50300013d9ecbf38d11f82ab0ca39a71f64d874a2b23dcb3ee7fd65fa"  # pragma: allowlist secret - source hash, not a secret
+_JOBS_SHA256 = "6d76360ff038d6091f50e6acaf3999bc9a9a88c8d614bd9c88b3a5f17549ab26"  # pragma: allowlist secret - source hash, not a secret
 _BUILD_ARGV_SHA256 = "b8e7be2c32b9da84a2c4005a4f98fe1fb0c3501ac1e5c43fee0c70289bc7b56c"  # pragma: allowlist secret - source hash, not a secret
 _CHILD_ENV_SHA256 = "c209304d4c2e80f7d01f33246fb40246428e9294b460163bd1076007566922a4"  # pragma: allowlist secret - source hash, not a secret
 
@@ -344,6 +344,12 @@ def test_the_argv_table_env_scrub_and_2fa_dependency_are_unchanged():
     and ``Job`` an ``extra_env_passthrough`` field; the canonical jobs JSON now
     includes that field, so the new surface is pinned, not hashed away.
     ``_BUILD_ARGV_SHA256`` is unchanged.
+
+    ``_JOBS_SHA256`` was re-taken a second time when ten read-only / verify jobs
+    were added to the catalogue (the commit that adds
+    tests/unit/test_admin_job_catalogue.py). ``build_argv`` and ``child_env`` are
+    untouched, and the passthrough pin below is kept as strict as before: exactly
+    one job, ``learning_resolve``, and nothing else.
     """
     from api import admin_jobs
     from api.superadmin._shared import require_superadmin_2fa
