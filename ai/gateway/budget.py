@@ -13,16 +13,20 @@ absent configuration must not mean an absent ceiling.
 
 from __future__ import annotations
 
+import contextlib
+import contextvars
 import logging
 import math
 import os
 import time
 from collections import defaultdict, deque
+from collections.abc import Iterator
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any, Protocol, runtime_checkable
 
 logger = logging.getLogger(__name__)
+_lane_logger = logging.getLogger(__name__ + ".eval_lane")
 
 #: Conservative defaults. An unset budget must not read as an infinite one.
 #:
@@ -107,6 +111,207 @@ _floor: dict[str, float] = defaultdict(float)
 _recent: deque[tuple[float, str, float]] = deque()
 
 
+# ── the eval runner's own lane (ADR 0064 item 4) ─────────────────────────────
+#
+# A benchmark run is thousands of calls, and DEFAULT_MAX_CALLS_PER_WINDOW is
+# the runaway catch for real users. Raising it for evals would weaken it for
+# everyone, so the eval runner gets a separate lane with its own numbers, its
+# own counters and its own audit. Three properties, each tested in
+# tests/unit/test_eval_budget_lane.py:
+#
+# * OFF unless the owner set every number. There are no numeric defaults in
+#   code: with any variable missing, non-finite or <= 0 the lane does not exist
+#   and `eval-runner` is metered by the ordinary lane, exactly as before.
+# * Selected by identity in-process, never by a request field: the operator
+#   must be EVAL_LANE_OPERATOR *and* the call must run inside
+#   `eval_lane_session()`, which only `ai/evals/` opens. A user whose `sub`
+#   were `eval-runner` gets the ordinary lane, and so does any other operator
+#   inside a session.
+# * Lane traffic never touches `_spend`, `_recent`, `_floor` or `_STORE`, so it
+#   neither draws down nor shares any real-user allowance.
+#
+# Limits: the lane's counters are process-local. A restart resets the month's
+# lane totals (the audit list resets too; the gateway's own call audit still
+# records every call). For that reason a PAID lane attempt is refused in
+# production/staging, where paid traffic needs a shared durable counter; free
+# local calls are admitted there under the lane's caps.
+
+#: The eval runner's operator identity (`ai/evals/runner.py::EVAL_OPERATOR`).
+EVAL_LANE_OPERATOR = "eval-runner"
+
+#: Owner configuration. Every one must be set to a positive finite number.
+EVAL_LANE_ENV_CALLS_PER_WINDOW = "AI_EVAL_LANE_MAX_CALLS_PER_WINDOW"
+EVAL_LANE_ENV_MONTHLY_USD = "AI_EVAL_LANE_MONTHLY_USD"
+EVAL_LANE_ENV_CALLS_PER_MONTH = "AI_EVAL_LANE_MAX_CALLS_PER_MONTH"
+
+
+@dataclass(frozen=True)
+class EvalLaneLimits:
+    """The lane's numbers, as the owner configured them."""
+
+    calls_per_window: int
+    monthly_usd: float
+    calls_per_month: int
+
+    @property
+    def window_usd(self) -> float:
+        """Spend velocity, the same fraction of the ceiling users get."""
+        return self.monthly_usd * DEFAULT_VELOCITY_FRACTION
+
+
+def _positive_int(raw: str | None) -> int | None:
+    try:
+        value = int(str(raw).strip())
+    except (TypeError, ValueError):
+        return None
+    return value if value > 0 else None
+
+
+def _positive_float(raw: str | None) -> float | None:
+    try:
+        value = float(str(raw).strip())
+    except (TypeError, ValueError):
+        return None
+    return value if math.isfinite(value) and value > 0 else None
+
+
+def eval_lane_limits() -> EvalLaneLimits | None:
+    """The configured lane, or None when any number is missing or invalid."""
+    calls = _positive_int(os.getenv(EVAL_LANE_ENV_CALLS_PER_WINDOW))
+    usd = _positive_float(os.getenv(EVAL_LANE_ENV_MONTHLY_USD))
+    monthly_calls = _positive_int(os.getenv(EVAL_LANE_ENV_CALLS_PER_MONTH))
+    if calls is None or usd is None or monthly_calls is None:
+        return None
+    return EvalLaneLimits(calls, usd, monthly_calls)
+
+
+#: The in-process capability. Holds the limits snapshotted when the session
+#: opened, so `check` and `charge` inside one session always agree on the lane.
+_EVAL_LANE: contextvars.ContextVar[EvalLaneLimits | None] = contextvars.ContextVar(
+    "hopefx_eval_budget_lane", default=None
+)
+
+
+@contextlib.contextmanager
+def eval_lane_session() -> Iterator[EvalLaneLimits | None]:
+    """Open the eval lane for calls made as EVAL_LANE_OPERATOR in this context.
+
+    Only `ai/evals/` may call this (a static test enforces it). Yields the
+    limits in force, or None when the lane is not configured -- in which case
+    nothing changes and the ordinary lane meters the calls. A context variable
+    does not cross a plain `threading.Thread`, so a fan-out silently gets the
+    ordinary lane rather than the eval one; run eval calls sequentially.
+    """
+    limits_now = eval_lane_limits()
+    token = _EVAL_LANE.set(limits_now)
+    try:
+        yield limits_now
+    finally:
+        _EVAL_LANE.reset(token)
+
+
+def _lane_for(operator: str) -> EvalLaneLimits | None:
+    if operator != EVAL_LANE_OPERATOR:
+        return None
+    return _EVAL_LANE.get()
+
+
+def eval_lane_active(operator: str) -> bool:
+    """Whether a call by `operator` here would be metered by the eval lane."""
+    return _lane_for(operator) is not None
+
+
+#: Lane counters. Never shared with the real-user counters above.
+_eval_recent: deque[tuple[float, float]] = deque()
+_eval_month: dict[str, list[float]] = {}
+_eval_audit: list[dict[str, Any]] = []
+
+
+def _lane_audit(event: str, cost: float, reason: str) -> None:
+    record = {
+        "at": datetime.now(UTC).isoformat(),
+        "operator": EVAL_LANE_OPERATOR,
+        "event": event,
+        "cost_usd": cost,
+        "period": _current_period(),
+        "reason": reason,
+    }
+    _eval_audit.append(record)
+    log = _lane_logger.error if event == "refused" else _lane_logger.info
+    log("ai.gateway.budget.eval_lane: %s cost=%.6f %s", event, cost, reason)
+
+
+def _lane_month() -> list[float]:
+    """[usd, calls] for the current period."""
+    return _eval_month.setdefault(_current_period(), [0.0, 0.0])
+
+
+def _lane_window() -> list[tuple[float, float]]:
+    cutoff = _monotonic() - VELOCITY_WINDOW_S
+    while _eval_recent and _eval_recent[0][0] < cutoff:
+        _eval_recent.popleft()
+    return list(_eval_recent)
+
+
+def _lane_check(lane: EvalLaneLimits, estimated_usd: float) -> tuple[bool, str]:
+    usd, calls = _lane_month()
+    window = _lane_window()
+    reason = ""
+    if usd >= lane.monthly_usd or estimated_usd > lane.monthly_usd - usd:
+        reason = f"eval lane monthly budget exhausted: {usd:.2f} of {lane.monthly_usd:.2f} USD"
+    elif calls >= lane.calls_per_month:
+        reason = f"eval lane monthly call cap reached: {int(calls)} of {lane.calls_per_month}"
+    elif len(window) >= lane.calls_per_window:
+        reason = (
+            f"eval lane call rate exceeded: {len(window)} calls in the last "
+            f"{VELOCITY_WINDOW_S / 60:.0f} minutes (limit {lane.calls_per_window})"
+        )
+    elif sum(c for _t, c in window) + estimated_usd > lane.window_usd:
+        reason = f"eval lane spend velocity exceeded (limit {lane.window_usd:.2f} USD per window)"
+    if reason:
+        _lane_audit("refused", estimated_usd, reason)
+        return False, reason
+    _lane_audit("admitted", estimated_usd, "within eval lane budget")
+    return True, "within eval lane budget"
+
+
+def _lane_charge(cost: float) -> None:
+    month = _lane_month()
+    month[0] += cost
+    month[1] += 1
+    _lane_window()
+    _eval_recent.append((_monotonic(), cost))
+    _lane_audit("charged", cost, "")
+
+
+def eval_lane_status() -> dict[str, Any]:
+    """The lane's numbers and counters, read apart from real-user traffic."""
+    lane = eval_lane_limits()
+    usd, calls = _eval_month.get(_current_period(), [0.0, 0.0])
+    window = _lane_window()
+    return {
+        "configured": lane is not None,
+        "limits": None
+        if lane is None
+        else {
+            "calls_per_window": lane.calls_per_window,
+            "monthly_usd": lane.monthly_usd,
+            "calls_per_month": lane.calls_per_month,
+            "window_usd": lane.window_usd,
+        },
+        "month_usd": usd,
+        "month_calls": int(calls),
+        "window_calls": len(window),
+        "window_usd": sum(c for _t, c in window),
+        "durable": False,
+    }
+
+
+def eval_lane_audit() -> tuple[dict[str, Any], ...]:
+    """The lane's own audit, oldest first (process-local)."""
+    return tuple(dict(r) for r in _eval_audit)
+
+
 @runtime_checkable
 class BudgetStore(Protocol):
     """A counter that outlives one process and is shared between workers.
@@ -150,6 +355,17 @@ def reserve(operator: str, estimated_usd: float) -> Reservation | None:
     """
     if not math.isfinite(estimated_usd) or estimated_usd <= 0:
         raise ValueError("a paid attempt requires a positive finite reservation")
+    lane = _lane_for(operator)
+    if lane is not None:
+        if _requires_shared_store():
+            _lane_audit("refused", estimated_usd, "paid attempt in a deployed environment")
+            raise RuntimeError(
+                "eval lane has no shared durable counter; paid eval attempts are refused in deployed environments"
+            )
+        allowed, reason = _lane_check(lane, estimated_usd)
+        if not allowed:
+            raise ValueError(reason)
+        return None
     if _STORE is not None and getattr(_STORE, "shared", False) and hasattr(_STORE, "reserve"):
         try:
             period = _current_period()
@@ -388,6 +604,9 @@ def total_spent() -> float:
 
 def check(operator: str, estimated_usd: float = 0.0) -> tuple[bool, str]:
     """(allowed, reason). Called before the request is issued."""
+    lane = _lane_for(operator)
+    if lane is not None:
+        return _lane_check(lane, estimated_usd)
     _roll_period()
     per_operator, global_ceiling = limits()
     # Headroom, not "would this call exceed it". `spend + estimate > ceiling`
@@ -418,6 +637,9 @@ def check(operator: str, estimated_usd: float = 0.0) -> tuple[bool, str]:
 
 
 def charge(operator: str, cost_usd: float) -> None:
+    if _lane_for(operator) is not None:
+        _lane_charge(max(0.0, cost_usd))
+        return
     _roll_period()
     cost = max(0.0, cost_usd)
     now = _monotonic()
@@ -462,6 +684,9 @@ def reset_for_testing() -> None:
     _recent.clear()
     _floor.clear()
     _period = ""
+    _eval_recent.clear()
+    _eval_month.clear()
+    _eval_audit.clear()
     set_store(None)
 
 
@@ -471,9 +696,19 @@ __all__ = [
     "DEFAULT_MAX_CALLS_PER_WINDOW",
     "DEFAULT_PER_OPERATOR_USD",
     "DEFAULT_VELOCITY_FRACTION",
+    "EVAL_LANE_ENV_CALLS_PER_MONTH",
+    "EVAL_LANE_ENV_CALLS_PER_WINDOW",
+    "EVAL_LANE_ENV_MONTHLY_USD",
+    "EVAL_LANE_OPERATOR",
     "VELOCITY_WINDOW_S",
+    "EvalLaneLimits",
     "charge",
     "check",
+    "eval_lane_active",
+    "eval_lane_audit",
+    "eval_lane_limits",
+    "eval_lane_session",
+    "eval_lane_status",
     "limits",
     "max_calls_per_window",
     "recent_calls",

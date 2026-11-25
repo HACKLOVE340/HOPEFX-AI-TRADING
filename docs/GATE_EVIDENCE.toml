@@ -572,6 +572,13 @@ evidence = "tests/unit/test_redis_cache_manager.py::test_a_second_holder_is_refu
 injected = "Removed nx=True from DistributedLock.acquire, so a second worker's SET no longer requires the key to be absent. test_a_second_holder_is_refused_while_the_first_holds_the_lock and test_a_with_block_raises_when_the_lock_is_held_elsewhere fail on the copied tree, so two workers could both believe they hold the order-submit lock. Verified on a copied tree on 2026-10-25."
 
 [[gate]]
+id = "eval_budget_lane_is_selected_by_identity_only"
+kind = "runtime_guard"
+runs = "ai/gateway/budget.py:check; ai/gateway/budget.py:reserve; ai/gateway/budget.py:charge; ai/gateway/budget.py:eval_lane_session"
+evidence = "tests/unit/test_eval_budget_lane.py"
+injected = "Three mutations on a working copy, each reverted: (1) select the lane by the operator label alone, ignoring the in-process session — the eval-label-without-session and thread-fan-out tests fail, so a user whose sub were eval-runner would have escaped the 120-call cap; (2) raise DEFAULT_MAX_CALLS_PER_WINDOW to 1000 — the real-user-cap-is-still-120 test fails; (3) record lane charges in the real-user velocity window — the counters-unchanged test fails. Before the lane existed 24 of the file's 25 tests failed (the static no-caller scan passed). Process-local counters; paid lane attempts refused in production/staging."
+
+[[gate]]
 id = "execution_engine_pre_trade_refusals"
 kind = "runtime_guard"
 runs = "execution/engine.py:ExecutionEngine._check_pre_trade_gate; execution/engine.py:ExecutionEngine._check_pre_submission (kill switch, engine stopped, live mode unconfirmed)"
