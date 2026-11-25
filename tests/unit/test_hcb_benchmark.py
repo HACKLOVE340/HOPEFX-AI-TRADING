@@ -78,22 +78,22 @@ def test_a_different_seed_gives_different_items():
     assert {i.content_fingerprint() for i in a}.isdisjoint({i.content_fingerprint() for i in b})
 
 
-#: Pinned for (hcb-1, open, seed "0", these sizes). A generator change that
+#: Pinned for (hcb-2, open, seed "0", these sizes). A generator change that
 #: alters items without bumping HCB_VERSION fails here. Platform QA and tool use
 #: are not pinned: they read live repository content (accepted ADRs, the chat
 #: tool descriptions), and their own tests check that content instead.
 _PINNED = {
     # sha256 content digests, not credentials.
-    "reasoning": "12f2ef6fefa6c7ab9d425345c04f061a4df3451a34cfd27325a10b8e7b3ad062",  # pragma: allowlist secret
-    "math": "0d5e96f4e9d7c3967c477594f22e5d168abedc540a983202e7bfa7ec7357f66f",  # pragma: allowlist secret
-    "code": "6fad783e076cd88e64331dfa19ae29ba68b8928a351964da97f5bb58c10b3629",  # pragma: allowlist secret
+    "reasoning": "97ddba66df5e30d41be52c408d2b79eb0355b662f6dd6f80ca2d726349651bac",  # pragma: allowlist secret
+    "math": "fd2790f1154dd181150d17b02847dfcf9d486d960db04359b70f6bb79652cff8",  # pragma: allowlist secret
+    "code": "ad4fde73a9914f1885d59e0905c3abe58d8318c15faa6cada10edb8b5a3af626",  # pragma: allowlist secret
 }
 
 
 @pytest.mark.parametrize("domain", sorted(_PINNED))
 def test_generator_output_is_pinned(domain):
     built = hcb.build_items(hcb.OPEN, sizes=_SMALL, domains=(domain,))
-    assert hcb.HCB_VERSION == "hcb-1", "bump the pins together with the version"
+    assert hcb.HCB_VERSION == "hcb-2", "bump the pins together with the version"
     assert hcb.item_set_digest(built) == _PINNED[domain]
 
 
@@ -206,6 +206,79 @@ def test_every_code_template_runs_end_to_end_through_the_sandbox():
     assert len({i.key["function"] for i in code_items}) == 8
     report = hcb.run_benchmark(_oracle(code_items), code_items, label="oracle")
     assert report.domain_summary()["code"]["accuracy"] == 1.0
+
+
+def _honest_source(item: items.Item) -> str:
+    """A plain solution written from the PROMPT TEXT alone (parameters parsed
+    out of the question), independent of the generator's reference code."""
+    import re
+
+    q = item.question
+    fn = item.key["function"]
+    if fn == "digit_sum_base":
+        b = int(re.search(r"in base (\d+)", q).group(1))
+        return f"def digit_sum_base(n):\n    t = 0\n    while n > 0:\n        t += n % {b}\n        n //= {b}\n    return t\n"
+    if fn == "rotate":
+        sign = 1 if "rotated left" in q else -1
+        return (
+            "def rotate(xs, k):\n    if not xs:\n        return []\n"
+            f"    s = ({sign} * k) % len(xs)\n    return list(xs[s:]) + list(xs[:s])\n"
+        )
+    if fn == "count_runs":
+        m = int(re.search(r"length at least (\d+)", q).group(1))
+        return (
+            "def count_runs(s):\n    n, i = 0, 0\n    while i < len(s):\n        j = i\n"
+            "        while j < len(s) and s[j] == s[i]:\n            j += 1\n"
+            f"        n += (j - i) >= {m}\n        i = j\n    return n\n"
+        )
+    if fn == "next_prime":
+        r, m = map(int, re.search(r"remainder (\d+) when divided by (\d+)", q).groups())
+        return (
+            "def next_prime(n):\n    x = n + 1\n    while True:\n"
+            "        if x > 1 and all(x % d for d in range(2, int(x ** 0.5) + 1))"
+            f" and x % {m} == {r}:\n            return x\n        x += 1\n"
+        )
+    if fn == "balanced":
+        pairs = re.search(r"bracket pairs (.*?); every", q).group(1).split()
+        return (
+            f"_P = { {p[0]: p[1] for p in pairs}!r}\n"
+            "def balanced(s):\n    st = []\n    for c in s:\n        if c in _P:\n            st.append(_P[c])\n"
+            "        elif c in _P.values():\n            if not st or st.pop() != c:\n                return False\n"
+            "    return not st\n"
+        )
+    if fn == "rle":
+        omit = "omit the count when it is 1" in q
+        return (
+            "def rle(s):\n    out, i = '', 0\n    while i < len(s):\n        j = i\n"
+            "        while j < len(s) and s[j] == s[i]:\n            j += 1\n"
+            f"        out += s[i] if ({omit} and j - i == 1) else s[i] + str(j - i)\n        i = j\n    return out\n"
+        )
+    if fn == "steps":
+        a = int(re.search(r"replace it by (\d+)\*n\+1", q).group(1))
+        return (
+            "def steps(n):\n    c = 0\n    while n != 1:\n        if c == 1000:\n            return -1\n"
+            f"        n = n // 2 if n % 2 == 0 else {a} * n + 1\n        c += 1\n    return c\n"
+        )
+    touch = "are merged." in q
+    op = "<=" if touch else "<"
+    return (
+        "def merge(pairs):\n    res = []\n    for s, e in sorted(pairs):\n"
+        f"        if res and s {op} res[-1][1]:\n            res[-1][1] = max(res[-1][1], e)\n"
+        "        else:\n            res.append([s, e])\n    return res\n"
+    )
+
+
+def test_every_code_prompt_determines_its_hidden_tests():
+    """Oracle 100% shows only that the keys are self-consistent. This shows a
+    solution written from the prompt alone passes every default code item."""
+    code_items = hcb.build_items(hcb.OPEN, domains=("code",))
+    assert len({i.key["function"] for i in code_items}) == 8
+    failures = []
+    for item in code_items:
+        outcome = hcb.score(item, _honest_source(item))
+        if not outcome.correct:
+            failures.append((item.id, outcome.status, outcome.detail))
+    assert failures == []
 
 
 def test_a_wrong_function_fails(open_items):
@@ -535,10 +608,62 @@ def test_the_gateway_answerer_asks_as_the_eval_runner_inside_the_lane(monkeypatc
     monkeypatch.setenv(budget.EVAL_LANE_ENV_MONTHLY_USD, "1")
     monkeypatch.setenv(budget.EVAL_LANE_ENV_CALLS_PER_MONTH, "10")
     monkeypatch.setattr("ai.gateway.chain.resolve_chain", lambda role: (ChainLeg("ollama", "llama3"),))
+    monkeypatch.setenv("OLLAMA_BASE_URL", "http://127.0.0.1:11434")
     ask = hcb.gateway_answerer(client=_Client())
     assert ask.off_host is False
     assert ask("Compute 1+1").text == "2"
     assert seen == [("eval-runner", "fast", True)]
+
+
+def test_the_full_default_benchmark_runs_through_the_real_gateway_and_the_lane(monkeypatch):
+    """All 360 prompts through `GatewayClient.call_sync` (input screen, budget,
+    audit) with a free local vendor: none is rejected by the screen, the run is
+    complete, and 360 calls pass the 120-call user cap only via the eval lane,
+    leaving the real-user counters untouched."""
+    from ai.gateway import audit, breakers, budget
+    from ai.gateway.client import GatewayClient
+
+    class _Local:
+        supports_images = False
+        supports_streaming = False
+
+        def complete(self, *, model, prompt, timeout_s, **_kw):
+            class _R:
+                text = "x"
+                cost_usd, tokens_in, tokens_out = 0.0, 1, 1
+
+            return _R()
+
+    monkeypatch.setenv("APP_ENV", "development")
+    monkeypatch.setenv(budget.EVAL_LANE_ENV_CALLS_PER_WINDOW, "1000")
+    monkeypatch.setenv(budget.EVAL_LANE_ENV_MONTHLY_USD, "5")
+    monkeypatch.setenv(budget.EVAL_LANE_ENV_CALLS_PER_MONTH, "5000")
+    budget.reset_for_testing()
+    audit.reset_for_testing()
+    breakers.reset_for_testing()
+    budget.set_limits(per_operator_usd=100.0, global_usd=1000.0)
+    try:
+        built = hcb.build_items()
+        assert len(built) == 360
+        report = hcb.run_benchmark(hcb.gateway_answerer(client=GatewayClient({"ollama": _Local()})), built, label="x")
+        assert report.complete, "a prompt was rejected before reaching the model"
+        assert budget.eval_lane_status()["month_calls"] == 360
+        assert budget.recent_calls(None) == 0
+    finally:
+        budget.reset_for_testing()
+        audit.reset_for_testing()
+        breakers.reset_for_testing()
+
+
+def test_a_remote_ollama_endpoint_marks_the_gateway_answerer_off_host(monkeypatch):
+    from ai.gateway.chain import ChainLeg
+
+    monkeypatch.setattr("ai.gateway.chain.resolve_chain", lambda role: (ChainLeg("ollama", "llama3"),))
+    monkeypatch.delenv("OLLAMA_LOCAL_ONLY_HOSTS", raising=False)
+    monkeypatch.setenv("OLLAMA_BASE_URL", "http://127.0.0.1:11434")
+    assert hcb.gateway_answerer(client=object()).off_host is False
+    monkeypatch.setenv("OLLAMA_BASE_URL", "https://ollama.example.net")
+    assert hcb.gateway_answerer(client=object()).off_host is True
 
 
 def test_a_hosted_leg_marks_the_gateway_answerer_off_host(monkeypatch):

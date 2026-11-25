@@ -295,6 +295,11 @@ def _merge(pairs: list, touch: bool) -> list:
     return out
 
 
+def _span(rng: random.Random) -> list[int]:
+    start = rng.randint(0, 18)
+    return [start, start + rng.randint(1, 6)]
+
+
 def _word(rng: random.Random, alphabet: str, lo: int, hi: int) -> str:
     return "".join(rng.choice(alphabet) for _ in range(rng.randint(lo, hi)))
 
@@ -391,11 +396,11 @@ def _code_template(rng: random.Random) -> dict[str, Any]:
         "function": "merge",
         "signature": "merge(pairs: list) -> list",
         "spec": (
-            "pairs is a list of [start, end] integer pairs with start <= end. Merge overlapping intervals and return "
+            "pairs is a list of [start, end] integer pairs with start < end. Merge overlapping intervals and return "
             f"the result as a list of [start, end] lists sorted by start. {rule}"
         ),
-        "inputs": [[[]]]
-        + [[[sorted([rng.randint(0, 20), rng.randint(0, 20)]) for _ in range(rng.randint(1, 5))]] for _ in range(9)],
+        # start < end strictly: a zero-length interval makes "only touch" ambiguous.
+        "inputs": [[[]]] + [[[_span(rng) for _ in range(rng.randint(1, 5))]] for _ in range(9)],
         "ref": lambda pairs: _merge(pairs, touch),
     }
 

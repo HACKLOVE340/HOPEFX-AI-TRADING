@@ -219,7 +219,7 @@ def preregister(
 ) -> Registration:
     """Record the comparison before running it (append-only JSONL)."""
     if metric != "accuracy":
-        raise ValueError("hcb-1 pre-registers accuracy only")
+        raise ValueError(f"{HCB_VERSION} pre-registers accuracy only")
     if not hypothesis.strip() or not 0 < min_effect < 1:
         raise ValueError("a registration needs a hypothesis and 0 < min_effect < 1")
     registration = Registration(
@@ -308,7 +308,7 @@ def gateway_answerer(role: str = "fast", *, client: Any = None) -> Callable[[str
     from ai.evals.runner import EVAL_OPERATOR, _build_client
     from ai.gateway import budget
     from ai.gateway.adapters import FREE_PROVIDERS
-    from ai.gateway.chain import resolve_chain
+    from ai.gateway.chain import _sovereign_local_endpoint, resolve_chain
     from ai.gateway.client import ModelRequest
 
     gateway = client if client is not None else _build_client()
@@ -318,7 +318,12 @@ def gateway_answerer(role: str = "fast", *, client: Any = None) -> Callable[[str
         with budget.eval_lane_session():
             return gateway.call_sync(ModelRequest(prompt=prompt, role=role), operator=EVAL_OPERATOR)
 
-    ask.off_host = any(leg.provider not in FREE_PROVIDERS for leg in legs) or not legs  # type: ignore[attr-defined]
+    # Off-host unless every leg is local AND the local endpoint is loopback or
+    # an operator-approved deployment host (an arbitrary OLLAMA_BASE_URL can
+    # point at someone else's server).
+    ask.off_host = (  # type: ignore[attr-defined]
+        not legs or any(leg.provider not in FREE_PROVIDERS for leg in legs) or not _sovereign_local_endpoint()
+    )
     return ask
 
 

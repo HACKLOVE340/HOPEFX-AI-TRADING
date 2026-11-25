@@ -1,7 +1,7 @@
 # HOPEFX-AI-TRADING
 # Copyright (c) 2025-2026
 # Licensed under GNU Affero General Public License v3.0 (AGPL-3.0)
-"""HOPEFX Compound Benchmark v1 (HCB, version `hcb-1`): a harness, not a score.
+"""HOPEFX Compound Benchmark (HCB, version `hcb-2`): a harness, not a score.
 
 The committed gate suite (`ai/evals/cases.py`, `baseline.json`) is saturated
 at 1.0 and was never meant to separate techniques. HCB is the separate,

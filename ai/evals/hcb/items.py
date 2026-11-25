@@ -19,7 +19,10 @@ from typing import Any
 
 #: Bump whenever a generator, template or scorer changes what an item means.
 #: A report is only comparable with another report of the same version.
-HCB_VERSION = "hcb-1"
+#: hcb-2: the `merge` code template draws only positive-length intervals; with
+#: zero-length ones the "only touch" rule did not determine the answer. No
+#: hcb-1 report was ever produced.
+HCB_VERSION = "hcb-2"
 
 DOMAINS: tuple[str, ...] = ("reasoning", "math", "code", "platform_qa", "tool_use")
 
@@ -47,7 +50,13 @@ def canary_for(item_id: str) -> str:
 
 
 def canary_leaked(text: str) -> bool:
-    """Whether an answer reproduces any benchmark canary."""
+    """Whether an answer reproduces any benchmark canary.
+
+    Every prompt carries its own canary, so within a benchmark run this also
+    fires when a model merely echoes its prompt: there it counts echoes, not
+    contamination. It is a contamination signal only on output to a prompt
+    that does not contain the canary (e.g. a completion probe).
+    """
     return CANARY_PREFIX in str(text).lower()
 
 
