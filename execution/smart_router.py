@@ -51,9 +51,10 @@ from execution.throttler import MessageThrottler
 logger = logging.getLogger(__name__)
 
 # ── algo delegation thresholds (env-overridable) ──────────────────────────────
-# Orders at or above ALGO_LARGE_ORDER_THRESHOLD lots are routed through
-# AlgoOrderManager (TWAP/VWAP/Iceberg) instead of a plain market order.
-# These mirror the thresholds in AlgoOrderManager so both sides agree.
+# Orders at or above ALGO_LARGE_ORDER_THRESHOLD lots are never sent as a plain
+# market order. They run through AlgoOrderManager (TWAP/VWAP/Iceberg) only when
+# an AlgoExecutionContext is fully wired, and are refused otherwise
+# (algo_delegation_disabled). These mirror the thresholds in AlgoOrderManager.
 _ALGO_LARGE_THRESHOLD = float(os.getenv("ALGO_LARGE_ORDER_THRESHOLD", "10.0"))
 _ALGO_ICEBERG_THRESHOLD = float(os.getenv("ALGO_ICEBERG_THRESHOLD", "50.0"))
 
