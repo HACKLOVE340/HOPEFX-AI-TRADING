@@ -275,10 +275,9 @@ async def test_without_a_session_nothing_is_posted():
 
 
 # --- timeouts and connection resets: ambiguous, so never "filled" ----------------------------
-# NOTE: the module currently reports an exhausted ambiguous outcome as "rejected"
-# (max_retries:timeout). The invariants asserted here are the ones that already
-# hold; the stricter "must not be reported as rejected" expectation is a
-# production defect reported separately, not pinned here.
+# An exhausted ambiguous outcome is reported as status "unknown" (reason
+# max_retries:<last error>); the stricter assertions are in the section at the
+# end of this file.
 
 
 @pytest.mark.asyncio
@@ -321,3 +320,60 @@ async def test_an_unlisted_4xx_is_never_reported_filled_and_stays_bounded():
     assert out["status"] != "filled"
     assert 1 <= len(s.posts) <= 3
     assert "INVALID_ORDER" in out["reason"]
+
+
+# --- an ambiguous outcome is UNKNOWN, never "rejected" -----------------------------------
+# A timeout or reset after the POST left may mean the venue accepted the order.
+# Reporting it as "rejected" lets every caller treat it as proof nothing was
+# placed: SmartRouter fails over to the next venue and the order route frees the
+# Idempotency-Key (HFX-EXEC-005). The vocabulary is the one
+# ``brokers.cancel_outcome.interpret_broker_ack`` reads as UNKNOWN.
+
+
+def _ack_sets():
+    from brokers import cancel_outcome as co
+
+    return [
+        (co._CONFIRMED_STATUSES, co._REFUSED_STATUSES),
+        (co.MODIFY_CONFIRMED, co.MODIFY_REFUSED),
+        (co.CLOSE_CONFIRMED, co.CLOSE_REFUSED),
+    ]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("exc", [TimeoutError(), ConnectionResetError("reset"), OSError("net down")])
+async def test_an_exhausted_transport_failure_is_unknown_not_rejected(exc):
+    from brokers.cancel_outcome import CancelOutcome, interpret_broker_ack
+
+    s = _Session(exc)
+    out = await _place(s)
+    assert len(s.posts) == 3
+    assert out["status"] == "unknown", out
+    assert "success" not in out, "interpret_broker_ack reads `success` before `status`"
+    assert out["client_ref"] == "cli-ref-1", "the reconciliation handle must travel with the answer"
+    for confirmed, refused in _ack_sets():
+        assert interpret_broker_ack(out, confirmed, refused) is CancelOutcome.UNKNOWN
+
+
+@pytest.mark.asyncio
+async def test_a_timeout_followed_by_server_errors_is_still_unknown():
+    s = _Session(TimeoutError(), _Resp(500, {"errorCode": "INTERNAL", "errorMessage": "down"}))
+    out = await _place(s)
+    assert len(s.posts) == 3
+    assert out["status"] == "unknown", "the first POST may have landed; later 5xx prove nothing about it"
+
+
+@pytest.mark.asyncio
+async def test_place_market_order_carries_the_unknown_outcome():
+    s = _Session(TimeoutError())
+    b = _broker(s)
+    res = await b.place_market_order("XAU_USD", "buy", 1, client_order_id="cli-ref-9")
+    # "uncertain" is the MarketOrderResult word (brokers.base.MarketOrderResult.from_order)
+    # and a member of TradeExecutor's OrderStatus; "unknown" is not.
+    assert res.status == "uncertain"
+    assert res.filled_quantity == 0.0
+    assert res.raw["status"] == "unknown"
+    assert res.raw["client_ref"] == "cli-ref-9"
+    from execution.trade_executor import OrderStatus
+
+    assert OrderStatus(res.status) is OrderStatus.UNCERTAIN

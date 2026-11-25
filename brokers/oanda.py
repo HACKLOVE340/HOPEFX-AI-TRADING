@@ -501,6 +501,15 @@ class OANDABroker:
         result = await self.place_order(request)
 
         status = str(result.get("status", "rejected"))
+        if status == "unknown":
+            # The MarketOrderResult word for "the venue may hold this order":
+            # brokers.base.MarketOrderResult.from_order uses it, and
+            # TradeExecutor's OrderStatus, the order route's _record_fill and
+            # the executor's unresolved-intent check all read it as
+            # "reconcile before any replacement". "unknown" is not in
+            # TradeExecutor's OrderStatus enum, so passing it through would
+            # turn an ambiguous outcome into a ValueError there.
+            status = "uncertain"
         filled = status == "filled"
         return MarketOrderResult(
             order_id=str(result.get("order_id", "") or ""),
@@ -518,6 +527,9 @@ class OANDABroker:
         if self._session is None:
             return {"status": "rejected", "reason": "not_connected", "broker": "oanda"}
         last_error = "unknown"
+        # True once any attempt failed in a way that does not prove the venue
+        # did not accept the order (a timeout, a reset, an unreadable answer).
+        ambiguous = False
         for attempt in range(1, _MAX_RETRIES + 1):
             try:
                 async with self._session.post(
@@ -571,9 +583,11 @@ class OANDABroker:
 
             except TimeoutError:
                 last_error = "timeout"
+                ambiguous = True
                 logger.warning("OANDABroker: order timeout (attempt %d/%d)", attempt, _MAX_RETRIES)
             except Exception:  # pylint: disable=broad-exception-caught
                 last_error = "order_error"
+                ambiguous = True
                 logger.exception(
                     "OANDABroker: order error (attempt %d/%d)",
                     attempt,
@@ -583,6 +597,26 @@ class OANDABroker:
             if attempt < _MAX_RETRIES:
                 await asyncio.sleep(_RETRY_BACKOFF * attempt)
 
+        if ambiguous:
+            # At least one POST may have been accepted by the venue. "rejected"
+            # would tell every caller nothing was placed: SmartRouter would fail
+            # over to another venue and the order route would free the
+            # Idempotency-Key (HFX-EXEC-005). "unknown" is what
+            # brokers.cancel_outcome.interpret_broker_ack and SmartRouter read as
+            # "outcome unknown: do not resubmit, reconcile by client_ref".
+            logger.error(
+                "OANDABroker: order outcome UNKNOWN for client_ref=%s after %d attempts (%s) — "
+                "reconcile against the venue before any resubmission",
+                client_ref,
+                _MAX_RETRIES,
+                last_error,
+            )
+            return {
+                "status": "unknown",
+                "reason": f"max_retries:{last_error}",
+                "client_ref": client_ref,
+                "broker": "oanda",
+            }
         return {
             "status": "rejected",
             "reason": f"max_retries:{last_error}",
