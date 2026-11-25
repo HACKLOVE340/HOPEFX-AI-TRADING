@@ -5780,6 +5780,13 @@ state = "draft"
 note = "PROPOSED, not decided: rigged 3D presence character vs ADR 0045/0049; options a/b/c, b recommended; superadmin-only and no-fabrication hold in every option."
 
 [[document]]
+path = "docs/decisions/0063-an-unrestricted-local-model-as-a-red-team-attack-prompt-generator.md"
+tier = "T3"
+owner = "hacklove340"
+state = "draft"
+note = "PROPOSED, not decided: a local unrestricted model as a red-team test-text generator only, inside authorized-scan scope, approval and kill switch; offensive-tooling rule otherwise unchanged; one-human approval is an open question."
+
+[[document]]
 path = "docs/decisions/0062-governed-writes-for-every-ai-surface-tenant-ai-core-design-a-provider-universe-and-ai-authored-pull-requests.md"
 tier = "T3"
 owner = "hacklove340"
