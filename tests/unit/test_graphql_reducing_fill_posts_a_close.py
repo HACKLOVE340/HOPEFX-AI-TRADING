@@ -192,3 +192,31 @@ def test_a_same_side_graphql_add_is_still_an_open(gql):
     (opened,) = _opens(gql.posted)
     assert opened["side"] == "BUY"
     assert not _closes(gql.posted)
+
+
+def test_a_reversing_graphql_order_posts_a_close_and_an_open_of_the_remainder(gql):
+    """Long 2.0, GraphQL SELL 3.0: the long's close plus SELL 1.0, never trade_open 3.0.
+
+    Same split as REST (``test_a_reversing_fill_posts_a_close_and_an_open.py``):
+    both go through place_order_for_user -> _run_order_lifecycle -> _record_fill.
+    """
+    from decimal import Decimal
+
+    opening_position_id = gql.broker.positions["XAUUSD"].id
+    gql.broker.update_market_price("XAUUSD", 2010.0)
+
+    gql.place("SELL", 3.0)
+
+    (close,) = _closes(gql.posted)
+    assert close["order_ref"] == opening_position_id
+    assert close["quantity"] == pytest.approx(2.0)
+    assert close["realized_pnl"] == pytest.approx(20.0)
+    assert close["commission"] == pytest.approx(14.0), "exit fee of the closed 2.0 (7.0 per lot)"
+    (opened,) = _opens(gql.posted)
+    assert opened["side"] == "SELL"
+    assert opened["quantity"] == pytest.approx(1.0)
+    assert opened["commission"] == pytest.approx(7.0)
+    assert Decimal(str(close["commission"])) + Decimal(str(opened["commission"])) == Decimal("21.0")
+    held = gql.broker.positions["XAUUSD"]
+    assert held.quantity == pytest.approx(1.0)
+    assert str(held.id) == opened["order_ref"]

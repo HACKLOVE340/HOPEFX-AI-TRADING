@@ -24,6 +24,7 @@ import math
 import os
 import time
 from datetime import datetime, timezone
+from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 from functools import lru_cache
 
 UTC = timezone.utc
@@ -1863,6 +1864,48 @@ async def _record_close_in_position_manager(
         return "unresolved", error
 
 
+_FEE_QUANTUM = Decimal("0.00000001")
+
+
+def _money_decimal(value: Any) -> Decimal | None:
+    """A finite non-negative monetary figure as an exact Decimal, else None.
+
+    Through ``str`` (never ``Decimal(float)``, which inherits the binary error).
+    """
+    if value is None or isinstance(value, (bool, bytes)):
+        return None
+    try:
+        number = Decimal(str(value))
+    except (InvalidOperation, ValueError, TypeError):
+        return None
+    return number if number.is_finite() and number >= 0 else None
+
+
+def _split_reversal_fee(
+    fill_fee: Any, measured_close_fee: Any, close_quantity: Decimal, fill_quantity: Decimal
+) -> tuple[float | None, float | None]:
+    """Split one reversing fill's fee into (close leg, open leg).
+
+    The close leg carries the broker's MEASURED exit fee for the closed part
+    when it reported one, otherwise the pro-rata share; it is quantised to
+    ``_FEE_QUANTUM`` (ROUND_HALF_UP). The open leg is the exact Decimal
+    remainder, so the two sum to the fill's fee exactly. Unknown stays None and
+    is never turned into 0.0; a remainder below zero is unknown, not posted.
+    """
+    total = _money_decimal(fill_fee)
+    close = _money_decimal(measured_close_fee)
+    if close is None and total is not None and fill_quantity > 0:
+        close = total * close_quantity / fill_quantity
+    if close is not None:
+        close = close.quantize(_FEE_QUANTUM, rounding=ROUND_HALF_UP)
+    if total is None or close is None:
+        return (float(close) if close is not None else None), None
+    remainder = total - close
+    if remainder < 0:
+        return float(close), None
+    return float(close), float(remainder)
+
+
 async def _record_fill(
     order: "OrderRequest",
     result: Any,
@@ -2014,6 +2057,33 @@ async def _record_fill(
             user_id, order.symbol, expected_quantity=filled_qty, expected_price=fill_price
         )
 
+    # A REVERSAL: opposite side and MORE than the pre-order position (long 2.0,
+    # sell 3.0). A netting venue closes the 2.0 and opens 1.0 the other way.
+    # This fell through to the opening branch and was posted as one trade_open
+    # SELL 3.0 -- the close's P&L and exit fee never reached the books, and the
+    # manager recorded SELL 3.0 while the broker held SELL 1.0. Proven by the
+    # broker's closed-trade record for the PRE-ORDER quantity at this price; it
+    # is then split into a close of that quantity and an open of the remainder.
+    _reversal_rec = None
+    _reversal_open_qty: float | None = None
+    if (
+        not _is_close_fill
+        and pre_order_position is not None
+        and _pre_side is not None
+        and _order_side is not None
+        and _pre_side != _order_side
+        and _pre_qty is not None
+        and filled_qty > _pre_qty + 1e-9
+    ):
+        _reversal_rec = await _closed_trade_record_for_symbol(
+            user_id, order.symbol, expected_quantity=_pre_qty, expected_price=fill_price
+        )
+        if _reversal_rec is not None:
+            _open_dec = Decimal(str(filled_qty)) - Decimal(str(_pre_qty))
+            _reversal_open_qty = float(_open_dec) if _open_dec > 0 else None
+            if _reversal_open_qty is None:
+                _reversal_rec = None
+
     # ── Record the fill in the position manager (P0 partial-fill) ───────────
     # The REST order path previously returned the fill result to the caller
     # without recording the position in PositionManager. A filled or
@@ -2024,6 +2094,19 @@ async def _record_fill(
     position_recorded = False
     position_state: str | None = None
     position_error: str | None = None
+    _reversal_close_state: str | None = None
+    _reversal_close_error: str | None = None
+    if _reversal_rec is not None:
+        # First leg: the broker-proven FULL close of the pre-order position.
+        _reversal_close_state, _reversal_close_error = await _record_close_in_position_manager(
+            order.symbol,
+            closing_side=_order_side,
+            closed_side=_pre_side,
+            filled_quantity=float(_pre_qty),
+            pre_order_quantity=_pre_qty,
+            fill_price=fill_price,
+            closed_position_id=str(getattr(pre_order_position, "id", "") or "") or None,
+        )
     if _close_rec is not None:
         # A broker-proven close or reduce (Lane 2 item 9). This step used to
         # call `open_position` for it regardless: with the position already
@@ -2047,7 +2130,8 @@ async def _record_fill(
             await _pm.open_position(
                 symbol=order.symbol,
                 side=order.side.upper() if order.side.upper() in ("BUY", "SELL") else "BUY",
-                quantity=filled_qty,
+                # A reversal opens only what is left after the close it began with.
+                quantity=_reversal_open_qty if _reversal_rec is not None else filled_qty,
                 entry_price=fill_price,
                 stop_loss=order.stop_loss,
                 take_profit=order.take_profit,
@@ -2093,6 +2177,18 @@ async def _record_fill(
                 position_error,
             )
         position_state = "recorded" if position_recorded else "unresolved"
+        if _reversal_rec is not None and _reversal_close_state != "closed":
+            # The open leg cannot make up for a close leg the manager did not
+            # reflect: report the first failure, never overwrite it.
+            position_state = "unresolved"
+            position_error = "; ".join(
+                part
+                for part in (
+                    f"close leg: {_reversal_close_error or _reversal_close_state}",
+                    f"open leg: {position_error}" if position_error else None,
+                )
+                if part
+            )
 
     # ── Post the fill to the authoritative ledger ───────────────────────────
     # This route placed orders, recorded positions, broadcast fills, sent
@@ -2134,6 +2230,58 @@ async def _record_fill(
             # portion's share that the trade record itself carries.
             position_entry_fee=getattr(pre_order_position, "entry_commission", None),
         )
+    elif _reversal_rec is not None:
+        # Two postings, in this order, each its own transaction: the CLOSE of the
+        # pre-order position (the same writer the close path uses, under the
+        # closed position's id -- never this order's id, which the open leg
+        # takes as its UNIQUE client_order_id), then the OPEN of the remainder.
+        # The fill's one fee is split in Decimal so the legs sum to it exactly.
+        _close_fee, _open_fee = _split_reversal_fee(
+            _get("commission"),
+            _reversal_rec.get("exit_fee"),
+            Decimal(str(_pre_qty)),
+            Decimal(str(filled_qty)),
+        )
+        _pre_position_id = str(getattr(pre_order_position, "id", "") or "")
+        if _pre_position_id:
+            _close_state, _close_error = await _post_rest_close_to_ledger(
+                user_id,
+                position_id=_pre_position_id,
+                closed_quantity=_reversal_rec.get("closed_quantity", _pre_qty),
+                realized_pnl=_reversal_rec.get("gross_pnl"),
+                exit_price=_reversal_rec.get("exit_price", fill_price),
+                entry_price=getattr(pre_order_position, "entry_price", None),
+                symbol=order.symbol,
+                side=_pre_side,
+                fill_ref=_reversal_rec.get("fill_ref"),
+                exit_fee=_close_fee,
+                position_entry_fee=getattr(pre_order_position, "entry_commission", None),
+            )
+        else:
+            _close_state, _close_error = (
+                "unconfirmed",
+                "the reversed position has no id at the broker, so its close cannot be posted "
+                "against its open -- reconcile this position",
+            )
+        _open_state, _open_error = record_fill_in_one_transaction(
+            order_ref=order_id,
+            account_id=str(user_id),
+            symbol=order.symbol,
+            side=order.side.upper(),
+            quantity=_reversal_open_qty,
+            price=fill_price,
+            commission=_open_fee,
+            entry_type="trade_open",
+        )
+        if _close_state == "posted" and _open_state == "posted":
+            accounting_state, accounting_error = "posted", None
+        else:
+            accounting_state = "unconfirmed"
+            accounting_error = "; ".join(
+                f"{leg} leg: {err or state}"
+                for leg, state, err in (("close", _close_state, _close_error), ("open", _open_state, _open_error))
+                if state != "posted"
+            )
     else:
         accounting_state, accounting_error = record_fill_in_one_transaction(
             order_ref=order_id,

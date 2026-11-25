@@ -1297,3 +1297,25 @@ reported as unknown again without reaching the broker; the key is not put in
 the UNKNOWN state. A GraphQL mutation without `idempotencyKey` still has no
 duplicate protection, as REST without the header. `RiskOrchestrator` hedges and
 SmartRouter algo children are out of scope by owner decision. No broker run.
+
+## A reversing fill is a close plus an open — 2026-11-24
+
+An order that flips a position in one fill (long 2.0, then SELL 3.0) was posted
+as one `trade_open` SELL 3.0 and recorded as SELL 3.0 in the position manager
+while the netting broker held SELL 1.0; the long's gross P&L and exit fee never
+reached the books. `api/trading.py::_record_fill` now treats an opposite-side
+fill LARGER than the pre-order position as a reversal when the broker's
+closed-trade record proves the close of the pre-order quantity at the fill
+price, and posts two legs, each its own transaction: a close of the pre-order
+quantity through `_post_rest_close_to_ledger` under the closed position's id,
+then a `trade_open` of the remainder under this order's id. The fill's fee is
+split by `_split_reversal_fee` in `Decimal`: the close leg takes the broker's
+measured exit fee (quantised to 1e-8, ROUND_HALF_UP), the open leg the exact
+remainder, so they sum to the fill fee exactly; unknown stays None. The
+manager closes the old entry (only if its id matches) and opens the remainder.
+REST and GraphQL share it. Evidence:
+`tests/unit/test_a_reversing_fill_posts_a_close_and_an_open.py` (one test
+through the real writer and a migrated SQLite database) and the reversal case
+in `test_graphql_reducing_fill_posts_a_close.py`. Without a matching
+closed-trade record the old `trade_open`-of-the-whole-fill fallback is
+unchanged (recorded, not fixed); a non-paper broker run was not made.
