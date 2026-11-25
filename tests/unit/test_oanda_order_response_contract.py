@@ -377,3 +377,46 @@ async def test_place_market_order_carries_the_unknown_outcome():
     from execution.trade_executor import OrderStatus
 
     assert OrderStatus(res.status) is OrderStatus.UNCERTAIN
+
+
+# --- a 4xx is the client's error: sent once, never resent ---------------------------------
+# Only 5xx, 429 and transport failures may be retried. A 4xx outside the four
+# listed codes used to be POSTed _MAX_RETRIES times with the same client id.
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "status,code",
+    [(400, "INVALID_ORDER"), (401, "UNAUTHORIZED"), (403, "FORBIDDEN"), (404, "NOT_FOUND"), (422, "UNPROCESSABLE")],
+)
+async def test_an_unlisted_4xx_refusal_is_sent_once_and_rejected_with_the_code(status, code):
+    s = _Session(_Resp(status, {"errorCode": code, "errorMessage": "no"}), _Resp(201, _fill()))
+    out = await _place(s)
+    assert len(s.posts) == 1, "a 4xx is the client's error; resending it cannot change the answer"
+    assert out["status"] == "rejected"
+    assert out["reason"] == f"{code}:no"
+
+
+@pytest.mark.asyncio
+async def test_a_4xx_with_an_unreadable_body_is_sent_once_and_rejected():
+    s = _Session(_Resp(400, ValueError("not json")), _Resp(201, _fill()))
+    out = await _place(s)
+    assert len(s.posts) == 1
+    assert out["status"] == "rejected"
+    assert out["reason"].startswith("HTTP_400")
+
+
+@pytest.mark.asyncio
+async def test_429_is_still_retried():
+    s = _Session(_Resp(429, {"errorCode": "RATE_LIMITED", "errorMessage": "slow"}), _Resp(201, _fill()))
+    out = await _place(s)
+    assert len(s.posts) == 2
+    assert out["status"] == "filled"
+
+
+@pytest.mark.asyncio
+async def test_a_duplicate_id_4xx_is_still_pending_not_rejected():
+    s = _Session(_Resp(400, {"errorCode": "DUPLICATE_CLIENT_ORDER_ID", "errorMessage": "dup"}))
+    out = await _place(s)
+    assert len(s.posts) == 1
+    assert out["status"] == "pending"

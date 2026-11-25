@@ -536,10 +536,31 @@ class OANDABroker:
                     f"{self._base_url}/v3/accounts/{self._account_id}/orders",
                     json=payload,
                 ) as resp:
-                    data = await resp.json()
+                    http_status = resp.status
+                    # A 4xx (other than 429) is the venue telling us the
+                    # request was wrong: the same request sent again cannot
+                    # get a different answer, so it is sent exactly once.
+                    # Only 5xx, 429 and transport failures are retried.
+                    client_error = 400 <= http_status < 500 and http_status != 429
+                    try:
+                        data = await resp.json()
+                    except Exception:  # pylint: disable=broad-exception-caught
+                        if not client_error:
+                            raise
+                        logger.warning(
+                            "OANDABroker: order refused with HTTP %d and an unreadable body — not resent",
+                            http_status,
+                        )
+                        return {
+                            "status": "rejected",
+                            "reason": f"HTTP_{http_status}:unreadable_body",
+                            "broker": "oanda",
+                        }
 
-                    if resp.status in (200, 201):
+                    if http_status in (200, 201):
                         return self._parse_fill(data, client_ref)
+                    if not isinstance(data, dict):
+                        data = {"errorMessage": str(data)}
 
                     # OANDA error response
                     error_code = data.get("errorCode", "")
@@ -578,6 +599,16 @@ class OANDABroker:
                             "status": "pending",
                             "reason": "duplicate_client_ref",
                             "order_id": client_ref,
+                            "broker": "oanda",
+                        }
+
+                    # Checked after the duplicate-id branch on purpose: that
+                    # 400 means the order EXISTS, and reporting it "rejected"
+                    # would free the caller's idempotency key.
+                    if client_error:
+                        return {
+                            "status": "rejected",
+                            "reason": last_error,
                             "broker": "oanda",
                         }
 
