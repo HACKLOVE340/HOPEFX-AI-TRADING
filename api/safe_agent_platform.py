@@ -12,6 +12,8 @@ import asyncio
 import copy
 import dataclasses
 import hashlib
+import hmac
+import json
 import os
 import re
 from datetime import UTC, datetime, timedelta
@@ -256,6 +258,30 @@ async def _enforce_rate_limit(user: TokenPayload) -> None:
 
 def _id(prefix: str, payload: Any) -> str:
     return f"{prefix}-{hashlib.sha256(repr(payload).encode()).hexdigest()[:12]}"
+
+
+def _approval_subject(task: dict[str, Any]) -> dict[str, Any]:
+    """Everything `execute_supervisor_task` consumes from a task.
+
+    The prompt is dispatched to the agents, the plan's tools drive the
+    read-only path, and the delegation decides which specialists run. An
+    approval that does not cover all three approves less than what executes.
+    """
+    return {
+        "prompt": task.get("prompt"),
+        "plan": task.get("plan"),
+        "delegation": task.get("delegation"),
+    }
+
+
+def _approval_digest(task: dict[str, Any]) -> str:
+    """sha256 over canonical JSON of the approval subject.
+
+    No `default=str`: a value that cannot be serialised raises rather than
+    being silently stringified into something two different subjects share.
+    """
+    canonical = json.dumps(_approval_subject(task), sort_keys=True, separators=(",", ":"))
+    return hashlib.sha256(canonical.encode()).hexdigest()
 
 
 async def _consume_research_budget(user: TokenPayload) -> None:
@@ -1181,6 +1207,9 @@ async def approve_supervisor_task(task_id: str, user: TokenPayload = Depends(_ad
             "status": "approved_for_restricted_execution",
             "approved_by": user.sub,
             "approved_at": datetime.now(UTC).isoformat(),
+            # Binds the approval to the prompt, plan and delegation as they
+            # stand now; execution refuses if any of them has changed.
+            "approval_digest": _approval_digest(task),
             "events": list(task.get("events", [])) + [{"type": "human_approval", "actor": user.sub}],
         },
         user.sub,
@@ -1333,6 +1362,20 @@ async def execute_supervisor_task(
         raise HTTPException(status_code=409, detail="Task requires a current human-approved plan")
     if request.confirmation != "EXECUTE APPROVED PLAN":
         raise HTTPException(status_code=400, detail="Explicit execution confirmation is required")
+    # The approval covers the prompt, plan and delegation it was given. The
+    # delegate route can still attach agents after approval, so recompute the
+    # digest from the very record dispatched below and refuse on any change. A
+    # task approved before the digest existed has none and fails closed.
+    approved_digest = task.get("approval_digest")
+    if not isinstance(approved_digest, str) or not hmac.compare_digest(approved_digest, _approval_digest(task)):
+        raise HTTPException(
+            status_code=409,
+            detail=(
+                "The prompt, plan or delegation changed after approval (or the approval predates "
+                "binding), so the approval does not cover what would run. Re-plan the task and "
+                "have it re-approved by a second admin."
+            ),
+        )
 
     prompt = str(task.get("prompt") or task.get("plan", {}).get("summary") or request.task_id)
     delegation = task.get("delegation")

@@ -296,7 +296,6 @@ api/professional_control_plane.py
 api/profiles.py
 api/prop_firm.py
 api/risk_calculator.py
-api/safe_agent_platform.py
 api/schemas.py
 api/security/fixes.py
 api/security_dashboard.py
