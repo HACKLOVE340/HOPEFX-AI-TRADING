@@ -551,11 +551,7 @@ class OANDABroker:
                             "OANDABroker: order refused with HTTP %d and an unreadable body — not resent",
                             http_status,
                         )
-                        return {
-                            "status": "rejected",
-                            "reason": f"HTTP_{http_status}:unreadable_body",
-                            "broker": "oanda",
-                        }
+                        return self._client_error_outcome(f"HTTP_{http_status}:unreadable_body", client_ref, ambiguous)
 
                     if http_status in (200, 201):
                         return self._parse_fill(data, client_ref)
@@ -606,11 +602,7 @@ class OANDABroker:
                     # 400 means the order EXISTS, and reporting it "rejected"
                     # would free the caller's idempotency key.
                     if client_error:
-                        return {
-                            "status": "rejected",
-                            "reason": last_error,
-                            "broker": "oanda",
-                        }
+                        return self._client_error_outcome(last_error, client_ref, ambiguous)
 
             except TimeoutError:
                 last_error = "timeout"
@@ -653,6 +645,25 @@ class OANDABroker:
             "reason": f"max_retries:{last_error}",
             "broker": "oanda",
         }
+
+    @staticmethod
+    def _client_error_outcome(reason: str, client_ref: str, ambiguous: bool) -> dict[str, Any]:
+        """The answer to a 4xx (not 429): never resent, but not always "rejected".
+
+        A 4xx refuses THIS attempt. When an earlier attempt of the same order
+        timed out or reset, that one may already have been accepted, so the
+        order's outcome is still unknown — "rejected" would free the caller's
+        idempotency key and let SmartRouter fail over to another venue.
+        """
+        if ambiguous:
+            logger.error(
+                "OANDABroker: order outcome UNKNOWN for client_ref=%s — a later attempt was refused (%s) "
+                "but an earlier one may have been accepted; reconcile before any resubmission",
+                client_ref,
+                reason,
+            )
+            return {"status": "unknown", "reason": reason, "client_ref": client_ref, "broker": "oanda"}
+        return {"status": "rejected", "reason": reason, "broker": "oanda"}
 
     @staticmethod
     def _parse_fill(data: dict[str, Any], client_ref: str) -> dict[str, Any]:

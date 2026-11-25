@@ -420,3 +420,17 @@ async def test_a_duplicate_id_4xx_is_still_pending_not_rejected():
     out = await _place(s)
     assert len(s.posts) == 1
     assert out["status"] == "pending"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "refusal",
+    [_Resp(400, {"errorCode": "INVALID_ORDER", "errorMessage": "bad"}), _Resp(400, ValueError("not json"))],
+)
+async def test_a_4xx_after_a_timeout_is_unknown_not_rejected(refusal):
+    # The 4xx answers attempt 2 only; attempt 1 may already have been accepted.
+    s = _Session(TimeoutError(), refusal, _Resp(201, _fill()))
+    out = await _place(s)
+    assert len(s.posts) == 2, "a 4xx still stops the resending"
+    assert out["status"] == "unknown", out
+    assert out["client_ref"] == "cli-ref-1"
