@@ -70,6 +70,12 @@ CAPABILITIES: Final[dict[str, Capability]] = {
     "model_routes": _VIEW,
     "model_health": _VIEW,
     "list_supervisor_tasks": _VIEW,
+    # What a second admin reads before approving a supervisor task: its prompt,
+    # plan, delegation and approval digest. Only tasks awaiting review that the
+    # caller may approve (not its creator or plan author); events and results
+    # stay the creator's. Read-only; the approval itself is its own row.
+    "list_supervisor_reviews": _VIEW,
+    "get_supervisor_review": _VIEW,
     "diagnostics_graph": _VIEW,
     "diagnostics_run": _VIEW,
     "proposals": _VIEW,

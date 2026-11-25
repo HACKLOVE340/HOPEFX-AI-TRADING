@@ -119,8 +119,13 @@ async def test_a_superadmin_creator_is_refused_too(client: httpx.AsyncClient) ->
 async def test_a_different_admin_approves(client: httpx.AsyncClient) -> None:
     task_id = await _planned_task(client)
     _as(client, REVIEWER)
+    review = await client.get(f"/api/safe-platform/supervisor/reviews/{task_id}")
+    assert review.status_code == 200, review.text
 
-    response = await client.post(f"/api/safe-platform/supervisor/tasks/{task_id}/approve", json={})
+    response = await client.post(
+        f"/api/safe-platform/supervisor/tasks/{task_id}/approve",
+        json={"approval_digest": review.json()["approval_digest"]},
+    )
 
     assert response.status_code == 200, response.text
     task = response.json()["task"]

@@ -142,7 +142,10 @@ async def _approve(client: httpx.AsyncClient, task_id: str) -> int:
     previous = overrides[sp._admin]
     overrides[sp._admin] = lambda: _user(OTHER)
     try:
-        response = await client.post(f"/api/safe-platform/supervisor/tasks/{task_id}/approve", json={})
+        # The reviewer approves the digest the review route showed them.
+        review = await client.get(f"/api/safe-platform/supervisor/reviews/{task_id}")
+        body = {"approval_digest": review.json()["approval_digest"]} if review.status_code == 200 else {}
+        response = await client.post(f"/api/safe-platform/supervisor/tasks/{task_id}/approve", json=body)
     finally:
         overrides[sp._admin] = previous
     return response.status_code
@@ -254,7 +257,12 @@ async def test_one_operator_cannot_see_or_run_another_operators_task_but_can_rev
 
     listed = await client.get("/api/safe-platform/supervisor/tasks")
     assert listed.json()["items"] == []
-    approve = await client.post(f"/api/safe-platform/supervisor/tasks/{task_id}/approve", json={})
+    review = await client.get(f"/api/safe-platform/supervisor/reviews/{task_id}")
+    assert review.status_code == 200, review.text
+    approve = await client.post(
+        f"/api/safe-platform/supervisor/tasks/{task_id}/approve",
+        json={"approval_digest": review.json()["approval_digest"]},
+    )
     assert approve.status_code == 200, approve.text
     assert approve.json()["task"]["approved_by"] == OTHER
 

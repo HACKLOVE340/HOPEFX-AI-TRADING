@@ -1176,30 +1176,108 @@ async def plan_supervisor_task(request: TaskPlanRequest, user: TokenPayload = De
     }
 
 
-@router.post("/supervisor/tasks/{task_id}/approve")
-async def approve_supervisor_task(task_id: str, user: TokenPayload = Depends(_admin)) -> dict[str, Any]:
-    # The approver must be someone other than the task's creator and the plan's
-    # author. This loaded the task with `created_by=user.sub`, so the creator
-    # was the ONLY person who could approve it. The owner self-approval path in
-    # docs/security/OWNER_SELF_APPROVAL.md (superadmin + fresh TOTP +
-    # `self_approved` marker) is a design with no implementation to reuse, so
-    # self-approval is refused outright, whatever the role.
-    task = safe_platform_state.get_task(task_id)
+class TaskApprovalRequest(BaseModel):
+    #: The digest `GET /supervisor/reviews/{task_id}` showed the reviewer.
+    #: Optional in the schema so the separation-of-duties refusals (404/409/403)
+    #: still answer first; the handler refuses a missing one with 422.
+    approval_digest: str | None = Field(default=None, max_length=64)
+
+
+def _review_refusal(task: dict[str, Any] | None, user: TokenPayload) -> HTTPException | None:
+    """Why `user` may not review or approve `task`, or None if they may.
+
+    One rule for the review routes and approve, so what a reviewer can read
+    and what they can approve cannot drift apart. The approver must be someone
+    other than the task's creator and the plan's author. Approval used to load
+    the task with `created_by=user.sub`, so the creator was the ONLY person who
+    could approve it. The owner self-approval path in
+    docs/security/OWNER_SELF_APPROVAL.md (superadmin + fresh TOTP +
+    `self_approved` marker) is a design with no implementation to reuse, so
+    self-approval is refused outright, whatever the role.
+    """
     if not task:
-        raise HTTPException(status_code=404, detail="Task not found")
+        return HTTPException(status_code=404, detail="Task not found")
     if task.get("status") != "awaiting_human_review":
-        raise HTTPException(status_code=409, detail="Task has no reviewable plan")
+        return HTTPException(status_code=409, detail="Task has no reviewable plan")
     creator = str(task.get("created_by") or "")
     plan_author = str((task.get("plan") or {}).get("created_by") or "")
     if not creator or not plan_author:
-        raise HTTPException(
+        return HTTPException(
             status_code=403,
             detail="Cannot approve: the task's creator is not recorded, so a second person cannot be verified",
         )
     if user.sub in (creator, plan_author):
-        raise HTTPException(
+        return HTTPException(
             status_code=403,
             detail="Cannot approve your own task: approval needs a different admin",
+        )
+    return None
+
+
+def _review_view(task: dict[str, Any]) -> dict[str, Any]:
+    """What a second admin sees before approving: the approval subject and its
+    digest, and nothing else of the task.
+
+    The prompt is shown deliberately: it is what execution dispatches to the
+    agents, so an approval made without reading it is blind. Events (which can
+    carry research evidence) and execution results stay the creator's.
+    """
+    subject = _approval_subject(task)
+    return {
+        "task_id": task.get("id"),
+        "status": task.get("status"),
+        "created_by": task.get("created_by"),
+        "created_at": task.get("created_at"),
+        **copy.deepcopy(subject),
+        "approval_digest": _approval_digest(task),
+    }
+
+
+@router.get("/supervisor/reviews")
+async def list_supervisor_reviews(user: TokenPayload = Depends(_admin)) -> dict[str, Any]:
+    """Tasks awaiting a human review that the caller is eligible to approve."""
+    items = [_review_view(task) for task in safe_platform_state.get_tasks() if _review_refusal(task, user) is None]
+    return {"items": list(reversed(items))}
+
+
+@router.get("/supervisor/reviews/{task_id}")
+async def get_supervisor_review(task_id: str, user: TokenPayload = Depends(_admin)) -> dict[str, Any]:
+    """One task's approval subject, for an admin eligible to approve it."""
+    task = safe_platform_state.get_task(task_id)
+    refusal = _review_refusal(task, user)
+    if refusal is not None or task is None:
+        raise refusal or HTTPException(status_code=404, detail="Task not found")
+    return _review_view(task)
+
+
+@router.post("/supervisor/tasks/{task_id}/approve")
+async def approve_supervisor_task(
+    task_id: str,
+    user: TokenPayload = Depends(_admin),
+    request: TaskApprovalRequest | None = None,
+) -> dict[str, Any]:
+    task = safe_platform_state.get_task(task_id)
+    refusal = _review_refusal(task, user)
+    if refusal is not None or task is None:
+        raise refusal or HTTPException(status_code=404, detail="Task not found")
+    creator = str(task.get("created_by"))
+    # The approval binds to what the reviewer read: the digest they were shown
+    # must still be the task's current one. Otherwise the creator could swap the
+    # delegation or plan between the review and the approval.
+    presented = request.approval_digest if request else None
+    if not presented:
+        raise HTTPException(
+            status_code=422,
+            detail=(
+                "approval_digest is required: read GET /api/safe-platform/supervisor/reviews/{task_id} "
+                "and approve the digest it shows"
+            ),
+        )
+    current = _approval_digest(task)
+    if not hmac.compare_digest(presented.encode(), current.encode()):
+        raise HTTPException(
+            status_code=409,
+            detail="The prompt, plan or delegation changed since your review. Read the review again before approving.",
         )
     safe_platform_state.update_task(
         task_id,
@@ -1207,9 +1285,9 @@ async def approve_supervisor_task(task_id: str, user: TokenPayload = Depends(_ad
             "status": "approved_for_restricted_execution",
             "approved_by": user.sub,
             "approved_at": datetime.now(UTC).isoformat(),
-            # Binds the approval to the prompt, plan and delegation as they
-            # stand now; execution refuses if any of them has changed.
-            "approval_digest": _approval_digest(task),
+            # Binds the approval to the prompt, plan and delegation the reviewer
+            # read; execution refuses if any of them has changed since.
+            "approval_digest": current,
             "events": list(task.get("events", [])) + [{"type": "human_approval", "actor": user.sub}],
         },
         user.sub,
@@ -1367,7 +1445,9 @@ async def execute_supervisor_task(
     # digest from the very record dispatched below and refuse on any change. A
     # task approved before the digest existed has none and fails closed.
     approved_digest = task.get("approval_digest")
-    if not isinstance(approved_digest, str) or not hmac.compare_digest(approved_digest, _approval_digest(task)):
+    if not isinstance(approved_digest, str) or not hmac.compare_digest(
+        approved_digest.encode(), _approval_digest(task).encode()
+    ):
         raise HTTPException(
             status_code=409,
             detail=(

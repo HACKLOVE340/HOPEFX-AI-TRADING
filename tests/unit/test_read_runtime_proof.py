@@ -205,6 +205,14 @@ class RouteScopeTests(unittest.IsolatedAsyncioTestCase):
             "execute_supervisor_task",
         }
         nodes = [n for n in source.body if isinstance(n, ast.AsyncFunctionDef) and n.name in names]
+        # approve shares its refusal rule with the review routes through this
+        # helper, so it is extracted alongside the routes that call it.
+        helpers = [n for n in source.body if isinstance(n, ast.FunctionDef) and n.name == "_review_refusal"]
+        self.assertEqual(len(helpers), 1, "approve's refusal helper must be extracted with it")
+        for helper in helpers:
+            helper.returns = None
+            for arg in helper.args.args:
+                arg.annotation = None
         # Extract the actual route bodies; dependencies/routing are not exercised.
         for node in nodes:
             node.decorator_list = []
@@ -224,7 +232,7 @@ class RouteScopeTests(unittest.IsolatedAsyncioTestCase):
             "_enforce_rate_limit": AsyncMock(),
             "_consume_research_budget": AsyncMock(),
         }
-        module = ast.fix_missing_locations(ast.Module(body=nodes, type_ignores=[]))
+        module = ast.fix_missing_locations(ast.Module(body=helpers + nodes, type_ignores=[]))
         exec(compile(module, str(API_SOURCE), "exec"), namespace)
         self.assertEqual(len(nodes), 7, "all six task mutations and the list must be covered")
         return namespace, Refused
@@ -242,8 +250,11 @@ class RouteScopeTests(unittest.IsolatedAsyncioTestCase):
                         if name in {"cancel_supervisor_task", "approve_supervisor_task"}
                         else SimpleNamespace(task_id=task_id)
                     )
+                    # approve also takes the reviewed digest; the refusals
+                    # below are decided before it is read, so none is sent.
+                    extra = (None,) if name == "approve_supervisor_task" else ()
                     with self.assertRaises(refused) as failure:
-                        await fn(argument, user)
+                        await fn(argument, user, *extra)
                     # Approval must be a different person than the creator, so
                     # it is not creator-scoped: an existing task without a
                     # reviewable plan is refused 409, a missing one 404.
