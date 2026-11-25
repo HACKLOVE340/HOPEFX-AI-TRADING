@@ -70,18 +70,28 @@ def _parser() -> argparse.ArgumentParser:
     return p
 
 
-def _check_loopback(parser: argparse.ArgumentParser, base_url: str) -> None:
+def _is_loopback(base_url: str) -> bool:
     parsed = urllib.parse.urlparse(base_url)
-    if parsed.scheme != "http" or parsed.hostname not in _LOOPBACK:
+    return parsed.scheme == "http" and parsed.hostname in _LOOPBACK
+
+
+def _check_loopback(parser: argparse.ArgumentParser, base_url: str) -> None:
+    if not _is_loopback(base_url):
         parser.error(f"--base-url must be http:// on this host ({sorted(_LOOPBACK)}), got {base_url!r}")
 
 
 class OllamaClient:
-    """`/api/generate` on a loopback server, with explicit per-request options."""
+    """`/api/generate` on a loopback server, with explicit per-request options.
+
+    It refuses any other address when constructed, so it can never claim
+    `off_host = False` for a server that is not on this host.
+    """
 
     off_host = False
 
     def __init__(self, base_url: str, model: str, *, temperature: float, seed: int, num_predict: int, timeout: float):
+        if not _is_loopback(base_url):
+            raise ValueError(f"not an http:// loopback server: {base_url!r}")
         self.url = base_url.rstrip("/") + "/api/generate"
         self.model, self.temperature, self.seed = model, temperature, seed
         self.num_predict, self.timeout = num_predict, timeout

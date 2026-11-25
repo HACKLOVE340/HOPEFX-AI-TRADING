@@ -3,8 +3,9 @@
 # Licensed under GNU Affero General Public License v3.0 (AGPL-3.0)
 """Answering-layer techniques (`ai/inference`) measured on HCB without moving it.
 
-The first measured baseline (Qwen2.5-1.5B, direct) scored 58/360, and most of
-its reasoning and math misses were FORMAT misses: the model wrote its working
+A first baseline (Qwen2.5-1.5B, direct; a scratch run outside the repository,
+not committed) scored 58/360, and most of its reasoning and math misses were
+FORMAT misses: the model wrote its working
 and the scorer accepts only the bare answer. The fix belongs in the answering
 layer, as a technique that can be measured, never in the scorer. These tests
 prove four things:
@@ -597,6 +598,68 @@ def test_a_technique_comparison_preregisters_runs_and_adjusts_across_the_family(
     confusion = rows["best_of_n@5"]["verifier"]["math"]
     assert confusion["precision"] == 1.0  # exact value from the question: precision 1 by construction
     assert confusion["accepted"] > 0 and confusion["unknown"] >= 0
+    assert "false_reject" in confusion
+    # The family-wide Holm reaches the verdict, beside the within-pair one.
+    for technique in techniques:
+        for domain in ("math", "reasoning"):
+            verdict = rows[technique]["family"][domain]
+            assert verdict["p_holm_family"] == family[f"{technique}/{domain}"]
+            assert verdict["significant_family"] == (
+                verdict["p_holm_family"] < hcb.runner.ALPHA
+                and rows[technique]["comparison"]["domains"][domain]["ci95"][0] > 0
+            )
+    # Single-call arms record why each reply was or was not extracted.
+    tally = rows["scaffold+extract"]["extraction"]["math"]
+    assert sum(tally.values()) == len(_by_domain(items, "math"))
+    assert tally.get(extract.MARKED, 0) > 0
+    assert sum(rows["extract"]["extraction"]["math"].values()) == len(_by_domain(items, "math"))
+
+
+def test_a_refused_pair_stays_in_the_family_as_p_one(items, registration_file):
+    model = FakeModel(items, 0.6)
+
+    def unreachable(prompt):
+        raise ConnectionError("model went away")
+
+    unreachable.off_host = False
+    result = tcompare.run_technique_comparison(
+        items,
+        model,
+        {"scaffold+extract": extract.with_extraction(formats.with_scaffold(model)), "broken": unreachable},
+        domains=("math", "reasoning"),
+        min_effect=0.10,
+        evidence="FAKE",
+    )
+    assert result["techniques"]["broken"]["comparison"] is None
+    assert "incomplete" in result["techniques"]["broken"]["refused"]
+    assert result["family_holm"]["broken/math"] == 1.0
+    assert len(result["family_holm"]) == 4  # the refused pair still counts toward the family size
+    assert result["techniques"]["broken"]["family"]["math"]["significant_family"] is False
+
+
+def test_a_percentage_or_prose_step_is_skipped_not_read_as_a_wrong_equation():
+    v = verify.ArithmeticVerifier()
+    word = "A buyer orders 35 items. What is the total?\n\nAnswer format: " + _FORMAT_PINS["math"]
+    # "20% of 35 = 7" is right; reading only "35 = 7" would REJECT a correct candidate.
+    assert v(word, "20% of 35 = 7\nFINAL ANSWER: 7", "7").verdict == verify.UNKNOWN
+    assert v(word, "the discount on 35 = 7\nFINAL ANSWER: 7", "7").verdict == verify.UNKNOWN
+    # A labelled step is still checked, and a wrong one still rejects.
+    assert v(word, "Total: 35 * 1/5 = 7\nFINAL ANSWER: 7", "7").verdict == verify.ACCEPT
+    assert v(word, "Total: 35 * 1/5 = 8\nFINAL ANSWER: 8", "8").verdict == verify.REJECT
+    assert verify.working_claims("x = 3 + 4 = 7") == [(Fraction(7), Fraction(7))]
+
+
+def test_verifier_confusion_counts_a_correct_candidate_that_was_rejected():
+    item = hcb.Item("m", "math", hcb.OPEN, "Compute the exact value of: (14 / 6)", _FORMAT_PINS["math"], "7/3")
+    record = vote.ItemRecord(
+        vote.prompt_digest(item.prompt), "math", 2, 0, {}, None, False, "vote", "7/3",
+        [
+            vote.Candidate(0, "", "7/3", extract.MARKED, verify.REJECT),
+            vote.Candidate(1, "", "7/3", extract.MARKED, verify.UNKNOWN),
+        ],
+    )  # fmt: skip
+    table = verify.verifier_confusion([record], [item])["math"]
+    assert table["false_reject"] == 1 and table["unknown"] == 1 and table["recall"] == 0.0
 
 
 def test_verifier_confusion_is_measured_with_the_host_scorer(items):
@@ -668,3 +731,54 @@ def test_the_cli_refuses_a_model_server_that_is_not_on_this_host():
     with pytest.raises(SystemExit):
         hcb_techniques.main(["--base-url", "http://10.0.0.5:11434", "--model", "m", "--dry-run"])
     assert hcb_techniques.main(["--base-url", "http://127.0.0.1:11434", "--model", "m", "--dry-run"]) == 0
+
+
+def test_the_model_client_cannot_claim_to_be_local_for_a_remote_server():
+    from scripts import hcb_techniques
+
+    with pytest.raises(ValueError):
+        hcb_techniques.OllamaClient("http://example.com:11434", "m", temperature=0, seed=0, num_predict=8, timeout=1)
+    with pytest.raises(ValueError):
+        hcb_techniques.OllamaClient("https://127.0.0.1:11434", "m", temperature=0, seed=0, num_predict=8, timeout=1)
+    client = hcb_techniques.OllamaClient(
+        "http://127.0.0.1:11434", "m", temperature=0.7, seed=10, num_predict=8, timeout=1
+    )
+    assert client.off_host is False
+
+
+def test_the_model_client_sends_the_same_options_to_every_arm():
+    import io
+
+    from scripts import hcb_techniques
+
+    sent = []
+
+    class _Opener:
+        def open(self, request, timeout):
+            sent.append(json.loads(request.data.decode()))
+            return io.BytesIO(json.dumps({"response": "ok"}).encode())
+
+    client = hcb_techniques.OllamaClient(
+        "http://127.0.0.1:11434", "m", temperature=0.7, seed=10, num_predict=8, timeout=1
+    )
+    client._opener = _Opener()
+    assert client("p") == "ok"
+    assert hcb_techniques.ClientSampler(client)("p", 3) == "ok"
+    assert [s["options"] for s in sent] == [
+        {"temperature": 0.7, "seed": 10, "num_predict": 8},
+        {"temperature": 0.7, "seed": 13, "num_predict": 8},
+    ]
+
+
+def test_the_cli_runs_only_the_requested_techniques():
+    import argparse
+
+    from scripts import hcb_techniques
+
+    parser = argparse.ArgumentParser()
+    names = {"scaffold": 1, "scaffold+extract": 2, "best_of_n@5": 3}
+    pick = hcb_techniques._selected(names, argparse.Namespace(techniques="best_of_n,scaffold"), parser)
+    assert set(pick) == {"best_of_n@5", "scaffold"}
+    assert hcb_techniques._selected(names, argparse.Namespace(techniques="all"), parser) is names
+    with pytest.raises(SystemExit):
+        hcb_techniques._selected(names, argparse.Namespace(techniques="debate"), parser)

@@ -96,7 +96,6 @@ def run_verifier(verifier: Verifier, prompt: str, raw: str, answer: str | None) 
 # ── arithmetic ───────────────────────────────────────────────────────────────
 
 _EXPR = re.compile(r"^[\d\s+\-*/().]+$")
-_TRAILING = re.compile(r"[\d\s+\-*/().]+$")
 _LEADING = re.compile(r"^[\d\s+\-*/().]+")
 
 
@@ -133,14 +132,19 @@ def _normalise_working(line: str) -> str:
 
 
 def working_claims(raw: str) -> list[tuple[Fraction, Fraction]]:
-    """Every `a = b` step in the reply where both sides are exact arithmetic."""
+    """Every `a = b` step in the reply where both sides are exact arithmetic.
+
+    The WHOLE left side (after an optional `label:`) must be arithmetic, so
+    "20% of 35 = 7" is skipped rather than read as "35 = 7". The right side is
+    its leading arithmetic run ("7 dollars" reads as 7).
+    """
     claims = []
     for line in raw.splitlines():
         parts = _normalise_working(line).split("=")
         for left, right in itertools.pairwise(parts):
-            lhs = _TRAILING.search(left)
+            lhs = left.rsplit(":", 1)[-1].strip()
             rhs = _LEADING.match(right)
-            a = _exact(lhs.group(0)) if lhs else None
+            a = _exact(lhs) if _EXPR.match(lhs) else None
             b = _exact(rhs.group(0)) if rhs else None
             if a is not None and b is not None:
                 claims.append((a, b))
@@ -352,7 +356,10 @@ def verifier_confusion(log: Sequence[ItemRecord], items: Sequence[Any]) -> dict[
     `precision` = P(correct | accepted), `recall` (TPR) = P(accepted | correct),
     `fpr` = P(accepted | wrong). A candidate the extractor could not read is
     scored on its raw text. UNKNOWN verdicts count as not accepted and are also
-    reported on their own. `None` means the ratio has no denominator.
+    reported on their own; `false_reject` counts correct candidates the
+    verifier REJECTED (which also removes them from the fallback vote), kept
+    apart from correct candidates it merely could not decide. `None` means the
+    ratio has no denominator.
     """
     from ai.evals.hcb.scorers import score
 
@@ -372,6 +379,7 @@ def verifier_confusion(log: Sequence[ItemRecord], items: Sequence[Any]) -> dict[
                 "correct": 0,
                 "true_accept": 0,
                 "false_accept": 0,
+                "false_reject": 0,
             },
         )
         for c in record.candidates:
@@ -383,6 +391,7 @@ def verifier_confusion(log: Sequence[ItemRecord], items: Sequence[Any]) -> dict[
                 row["true_accept" if correct else "false_accept"] += 1
             elif c.verdict == REJECT:
                 row["rejected"] += 1
+                row["false_reject"] += int(correct)
             else:
                 row["unknown"] += 1
     for row in out.values():

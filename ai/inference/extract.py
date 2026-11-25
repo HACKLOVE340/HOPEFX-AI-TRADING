@@ -25,6 +25,7 @@ reply the extractor cannot read is passed through unchanged by
 from __future__ import annotations
 
 import ast
+import hashlib
 import re
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -198,19 +199,27 @@ def _identity(domain: str, value: str) -> Any:
 
 
 class _Extracting(_Wrapper):
+    def __init__(self, inner: Any, log: list | None) -> None:
+        super().__init__(inner)
+        self.log = log
+
     def __call__(self, prompt: str) -> str:
         reply = text_of(self._inner(prompt))
         got = extract(prompt, reply)
+        if self.log is not None:
+            self.log.append((hashlib.sha256(prompt.encode()).hexdigest(), got))
         return got.answer if got.answer is not None else reply
 
 
-def with_extraction(answer: Callable[[str], Any]) -> Callable[[str], str]:
+def with_extraction(answer: Callable[[str], Any], *, log: list | None = None) -> Callable[[str], str]:
     """An answerer that returns the extracted answer, or the raw reply if none.
 
+    With `log`, each call appends `(sha256 of the prompt, Extraction)`, so a
+    FORMAT_MISS can be split into unmarked, invalid and ambiguous replies.
     An exception from `answer` propagates, so the runner records an
     ANSWERER_ERROR rather than a wrong answer.
     """
-    return _Extracting(answer)
+    return _Extracting(answer, log)
 
 
 __all__ = [

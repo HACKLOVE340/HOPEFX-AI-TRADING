@@ -3,10 +3,15 @@
 # Licensed under GNU Affero General Public License v3.0 (AGPL-3.0)
 """Answering-layer techniques, each wrapping any `answer(prompt) -> str`.
 
-The first measured HCB baseline (Qwen2.5-1.5B-Instruct Q4_K_M, direct,
-temperature 0, 512-token cap, 360 open items) scored 58/360; 84 of its 100
-reasoning misses and 57 of its 100 math misses were FORMAT misses -- it wrote
-its working and the scorer accepts only the bare answer. The HCB scorers and
+The first HCB baseline (Qwen2.5-1.5B-Instruct Q4_K_M, direct, temperature 0,
+512-token cap, the 360 open items of that day) scored 58/360 in a scratch run
+outside the repository: it is not committed and no evidence file for it is in
+this tree, so HCB's own "baseline UNMEASURED" still stands here. In it, 84 of
+the 100 reasoning items and 57 of the 100 math items were FORMAT misses (of 99
+and 94 misses): the model wrote its working and the scorer accepts only the
+bare answer. The 360-item digest has since changed (a newly accepted ADR adds
+platform-QA items); the reasoning, math and code items are pinned unchanged.
+The HCB scorers and
 items are NOT changed to fix that (`tests/unit/test_inference_techniques.py`
 pins them); answer extraction is a technique of the answering layer and is
 measured like any other.

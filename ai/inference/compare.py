@@ -30,12 +30,13 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from ai.evals.hcb import ComparisonRefused, compare, preregister, run_benchmark
+from ai.evals.hcb.runner import ALPHA
 from ai.evals.hcb.stats import holm
 
 from .extract import with_extraction
 from .formats import _Wrapper, with_scaffold, with_scaffold_sampler
 from .verify import best_of_n, default_verifiers, verifier_confusion
-from .vote import Sampler, self_consistency
+from .vote import Sampler, prompt_digest, self_consistency
 
 BASELINE = "baseline"
 
@@ -56,7 +57,10 @@ class CallCounter(_Wrapper):
 class Technique:
     answer: Callable[[str], Any]
     counter: CallCounter | None = None
+    #: Per-item `ItemRecord`s of a multi-sample technique.
     log: list | None = field(default=None)
+    #: `(prompt_sha256, Extraction)` pairs of a single-call extracting technique.
+    extractions: list | None = field(default=None)
 
 
 def standard_techniques(model: Callable[[str], Any], sampler: Sampler, *, n: int) -> dict[str, Technique]:
@@ -67,13 +71,13 @@ def standard_techniques(model: Callable[[str], Any], sampler: Sampler, *, n: int
     baseline be `model` itself.
     """
     out: dict[str, Technique] = {}
-    for name, build in (
-        ("scaffold", with_scaffold),
-        ("extract", with_extraction),
-        ("scaffold+extract", lambda m: with_extraction(with_scaffold(m))),
-    ):
+    counter = CallCounter(model)
+    out["scaffold"] = Technique(with_scaffold(counter), counter)
+    for name, scaffolded in (("extract", False), ("scaffold+extract", True)):
         counter = CallCounter(model)
-        out[name] = Technique(build(counter), counter)
+        extractions: list = []
+        inner = with_scaffold(counter) if scaffolded else counter
+        out[name] = Technique(with_extraction(inner, log=extractions), counter, extractions=extractions)
     for name, make in (
         (f"self_consistency@{n}", lambda s, log: self_consistency(with_scaffold_sampler(s), n, log=log)),
         (
@@ -96,6 +100,29 @@ def _as_technique(value: Technique | Callable[[str], Any]) -> Technique:
 
 def _calls_per_item(technique: Technique, n_items: int) -> float | None:
     return technique.counter.calls / n_items if technique.counter is not None else None
+
+
+def extraction_tally(technique: Technique, items: Sequence[Any]) -> dict[str, dict[str, int]]:
+    """Per domain, how many replies (or samples) were marked, whole, unmarked, ambiguous, invalid.
+
+    This is what splits a FORMAT_MISS under an extracting technique into "the
+    model never marked an answer" and "it marked one the format refuses".
+    """
+    domain_of = {prompt_digest(i.prompt): i.domain for i in items}
+    out: dict[str, dict[str, int]] = {}
+
+    def add(sha: str, status: str) -> None:
+        domain = domain_of.get(sha)
+        if domain is not None:
+            row = out.setdefault(domain, {})
+            row[status] = row.get(status, 0) + 1
+
+    for sha, got in technique.extractions or ():
+        add(sha, got.status)
+    for record in technique.log or ():
+        for candidate in record.candidates:
+            add(record.prompt_sha256, candidate.status)
+    return out
 
 
 def run_technique_comparison(
@@ -155,17 +182,42 @@ def run_technique_comparison(
         except ComparisonRefused as exc:
             row["comparison"] = None
             row["refused"] = str(exc)
-        else:
-            for domain, stats in row["comparison"]["domains"].items():
-                p_family[f"{name}/{domain}"] = stats["p_mcnemar"]
+        for domain in registrations[name].domains:
+            # A refused pair stays in the family at p = 1: dropping it would
+            # shrink the family and loosen every other technique's correction.
+            stats = (row["comparison"] or {}).get("domains", {}).get(domain)
+            p_family[f"{name}/{domain}"] = stats["p_mcnemar"] if stats else 1.0
         if technique.log:
             row["verifier"] = verifier_confusion(technique.log, items)
             row["vote_margins"] = [r.margin for r in technique.log]
+        if technique.extractions or technique.log:
+            row["extraction"] = extraction_tally(technique, items)
         result["techniques"][name] = row
         result["reports"][name] = report.as_dict()
-    result["family_holm"] = holm(p_family) if p_family else {}
-    result["family"] = "every (technique, registered domain) pair compared in this run"
+    family = holm(p_family) if p_family else {}
+    for name, row in result["techniques"].items():
+        row["family"] = {}
+        for domain in registrations[name].domains:
+            stats = (row["comparison"] or {}).get("domains", {}).get(domain)
+            p = family[f"{name}/{domain}"]
+            row["family"][domain] = {
+                "p_holm_family": p,
+                "significant_family": bool(stats) and p < ALPHA and stats["ci95"][0] > 0,
+            }
+    result["family_holm"] = family
+    result["family"] = "every (technique, registered domain) pair registered in this run; a refused pair counts as p=1"
+    result["significance"] = (
+        "comparison.domains[*].significant is Holm WITHIN one pair (from ai.evals.hcb.compare); "
+        "family[*].significant_family is Holm ACROSS the whole family and is the verdict to report"
+    )
     return result
 
 
-__all__ = ["BASELINE", "CallCounter", "Technique", "run_technique_comparison", "standard_techniques"]
+__all__ = [
+    "BASELINE",
+    "CallCounter",
+    "Technique",
+    "extraction_tally",
+    "run_technique_comparison",
+    "standard_techniques",
+]
