@@ -84,6 +84,10 @@ and [OWNER_SELF_APPROVAL.md](../security/OWNER_SELF_APPROVAL.md).
     owner provides a host**. Recordings are kept **1 year**. Any superadmin may
     trip the kill switch; **only the owner account, with a fresh 2FA, may clear
     it**.
+    *Updated 2026-11-25 (ADR 0065):* the separate-VM answer is superseded: the
+    terminal runs on the one VPS behind gVisor, flag off and runner unit
+    masked; still design only, nothing built. The pinned owner account the
+    owner stated, `Hopefx`, is unverified and unusable until confirmed.
 15. **The presence may submit non-financial actions.** It may operate pages
     and submit non-financial mutating actions, but only through ToolBus, as an
     approved AgentSpec, with an approval bound to the plan digest, an audit

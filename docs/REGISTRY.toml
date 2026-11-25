@@ -5801,6 +5801,13 @@ state = "active"
 note = "Owner decisions 2026-11-25: hosted models authorized but only effective when a superadmin saves the egress policy (A22; O4 training-on-output stays open), a sandboxed assistant code-run tool separate from the terminal, supersedes ADR 0015 constraint 2 in part (CPU torch in default image, GPU stack in -ml), separate eval call-budget lane. Nothing built."
 
 [[document]]
+path = "docs/decisions/0065-superadmin-terminal-on-one-vm-with-gvisor-and-the-owner-stated-pinned-account.md"
+tier = "T3"
+owner = "hacklove340"
+state = "active"
+note = "Owner decisions 2026-11-25: terminal on ONE VM behind gVisor, flag off and runner unit masked (supersedes ADR 0059 guardrail 1 sentence, 0060 answer 3, 0062 item 10; residual host-kernel risk accepted; /dev/kvm check outstanding; nothing built); pinned owner account Hopefx recorded as owner-stated and UNVERIFIED, fail closed until confirmed; eval budget numbers set by the owner on the deployment."
+
+[[document]]
 path = "docs/decisions/README.md"
 tier = "T2"
 subject = "decision-records"
@@ -6238,6 +6245,13 @@ state = "draft"
 path = "docs/decisions/outcomes/0064.md"
 tier = "T2"
 subject = "0064"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/decisions/outcomes/0065.md"
+tier = "T2"
+subject = "0065"
 owner = "hacklove340"
 state = "draft"
 

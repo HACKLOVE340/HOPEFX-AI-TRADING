@@ -183,7 +183,10 @@ Still open:
   ([ADR 0062](../decisions/0062-governed-writes-for-every-ai-surface-tenant-ai-core-design-a-provider-universe-and-ai-authored-pull-requests.md)
   item 6):* self-approval and clearing the terminal kill switch are restricted
   to ONE named owner account pinned in protected config. **Which account is
-  still open**; until it is named, self-approval fails closed. Site 10 (model
+  still open**: the owner stated `Hopefx` on 2026-11-25
+  ([ADR 0065](../decisions/0065-superadmin-terminal-on-one-vm-with-gvisor-and-the-owner-stated-pinned-account.md)),
+  UNVERIFIED against the real superadmin subject id; until it is confirmed and
+  written to protected config, self-approval fails closed. Site 10 (model
   promotion) uses the solo substitute of ADR 0062 item 8, not self-approval.
 - **D2. Step-up freshness**: 5 minutes proposed.
 - **D5. AgentSpec approval** (site 2): confirm the restriction to read-only and
