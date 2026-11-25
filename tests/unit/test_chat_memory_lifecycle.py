@@ -19,8 +19,16 @@ pytestmark = pytest.mark.unit
 
 @pytest.fixture(autouse=True)
 def _reset(monkeypatch):
+    from ai.assistant import transcripts
     from api import brain
 
+    # This file is about memory tiers; the transcript store stays unbound.
+    monkeypatch.setattr(transcripts, "_STORE", None)
+    # "No model can answer" is this file's precondition; a local Ollama on the
+    # host made routing.can_answer True and sent the turn down the model path.
+    from ai.assistant import routing
+
+    monkeypatch.setattr(routing, "can_answer", lambda *_a, **_k: False)
     tiers.reset_for_testing()
     chat_api._agents.clear()
     monkeypatch.setattr(brain, "_detect_llm_backend", lambda: (None, None))
@@ -89,7 +97,9 @@ def test_chat_history_clear_ends_only_the_authenticated_session():
 
     response = asyncio.run(chat_api.clear_chat_history(session_id="tab-a", user=_user("alice")))
 
-    assert response == {"cleared": True, "session_id": "alice:tab-a"}
+    # `transcript_deleted` reports the durable transcript's deletion
+    # (ai/assistant/transcripts.py); None here because no store is bound.
+    assert response == {"cleared": True, "session_id": "alice:tab-a", "transcript_deleted": None}
     for tier in ("working", "session"):
         entries = tiers.recall(tier, operator="alice")
         assert {e.get("session_id") for e in entries} == {"alice:tab-b", None}

@@ -228,6 +228,46 @@ def test_bob_cannot_clear_alices_chat_history_whatever_session_label_he_sends(mo
         brain._chat_conversations.pop((ALICE, "default"), None)
 
 
+def test_bob_cannot_read_rewind_branch_compact_or_clear_alices_stored_conversation(
+    monkeypatch, tmp_path, no_revocation_store
+):
+    import sqlalchemy as sa
+    from sqlalchemy.orm import sessionmaker
+
+    from ai.assistant import transcripts
+    from api import chat
+
+    engine = sa.create_engine(f"sqlite:///{tmp_path / 'chat.sqlite3'}")
+    transcripts.create_tables(engine)
+    store = transcripts.bind(sessionmaker(bind=engine))
+    monkeypatch.setattr(chat, "_agent_heads", {})
+    try:
+        for label in ("", "work"):
+            store.append_exchange(ALICE, label, "alice: my account number is 12345", "noted", meta={"mode": "model"})
+            store.append_exchange(ALICE, label, "second", "answer", meta={"mode": "model"})
+        alice_turn = store.path(ALICE, "work")["turns"][1]["id"]
+        before = {label: store.tree(ALICE, label) for label in ("", "work")}
+        client = _client(chat.router)
+        for label in [None, "default", "work", ALICE, f"{ALICE}:work", "../" + ALICE, ""]:
+            params = {} if label is None else {"session_id": label}
+            got = client.get("/api/chat/conversation", params={**params, "tree": "true"}, headers=_as(BOB))
+            assert got.status_code == 200 and "12345" not in got.text
+            assert "12345" not in client.get("/api/chat/conversations", headers=_as(BOB)).text
+            for op in ("rewind", "branch"):
+                r = client.post(
+                    f"/api/chat/conversation/{op}", json={**params, "turn_id": alice_turn}, headers=_as(BOB)
+                )
+                assert r.status_code == 404, (op, label, r.status_code)
+            r = client.post("/api/chat/conversation/compact", json={**params, "keep_last": 0}, headers=_as(BOB))
+            assert r.status_code == 404
+            client.delete("/api/chat/history", params=params, headers=_as(BOB))
+        assert {label: store.tree(ALICE, label) for label in ("", "work")} == before
+        assert store.get(ALICE, "work")["head_turn_id"] == before["work"][-1]["id"]
+    finally:
+        monkeypatch.setattr(transcripts, "_STORE", None)
+        engine.dispose()
+
+
 # ── jobs: backtest runs ──────────────────────────────────────────────────────
 
 

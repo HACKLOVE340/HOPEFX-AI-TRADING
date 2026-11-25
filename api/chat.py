@@ -119,6 +119,101 @@ _agent_locks: dict[str, asyncio.Lock] = {}
 #: Bound on live conversations. `_agents` grew forever with a client-chosen
 #: key — a memory leak anyone signed in could drive.
 _MAX_AGENTS = int(os.getenv("CHAT_MAX_CONVERSATIONS", "500"))
+#: The stored head each cached agent's history was rebuilt at. `_agents` is a
+#: cache of `ai/assistant/transcripts.py`, not the source of truth: when the
+#: stored head differs (a restart, an eviction, a rewind on another worker),
+#: the agent is rebuilt from the store before it answers.
+_agent_heads: dict[str, str | None] = {}
+
+
+# ── durable transcript (ai/assistant/transcripts.py) ──────────────────────────
+
+
+def _label(session_id: str | None) -> str:
+    """The client's session label as stored; the owner is always a separate column."""
+    return session_id or ""
+
+
+def _session_key(sub: str, session_id: str | None) -> str:
+    return f"{sub}:{session_id}" if session_id else sub
+
+
+def _store_or_none() -> Any:
+    from ai.assistant import transcripts
+
+    try:
+        return transcripts.get_store()
+    except transcripts.StoreUnavailable:
+        return None
+
+
+def _hydrate(agent: Any, key: str, owner: str, label: str) -> None:
+    """Rebuild `agent`'s history from the store when its head is not the stored one.
+
+    Never fails the turn: a store outage leaves the agent's in-process history
+    as it was and is logged (type only — labels and content can be sensitive).
+    """
+    store = _store_or_none()
+    if store is None:
+        return
+    try:
+        conv = store.get(owner, label)
+        head = conv["head_turn_id"] if conv else None
+        if key in _agent_heads and _agent_heads[key] == head:
+            return
+        restore = getattr(agent, "restore_history", None)
+        if callable(restore):
+            restore(store.model_messages(owner, label))
+        _agent_heads[key] = head
+    except Exception as exc:
+        logger.warning("chat transcript read skipped (%s)", type(exc).__name__)
+
+
+def _record(key: str, owner: str, label: str, question: str, answer: str, meta: dict[str, Any]) -> bool:
+    """Append one finished exchange. Never fails the turn; returns whether it was stored."""
+    store = _store_or_none()
+    if store is None:
+        return False
+    try:
+        conv = store.append_exchange(owner, label, question, answer, meta=meta)
+    except Exception as exc:
+        _agent_heads.pop(key, None)
+        logger.warning("chat transcript write skipped (%s)", type(exc).__name__)
+        return False
+    if key in _agents:
+        _agent_heads[key] = conv["head_turn_id"]
+    return True
+
+
+def _asked(message: str, images: Any) -> str:
+    """What the transcript keeps of a question: the text, and that there was an image."""
+    return message if not images else f"{message}\n[attached {len(images)} image(s)]"
+
+
+def _turn_meta(reply: Any) -> dict[str, Any]:
+    """Who answered, never the content of a tool result (it stays out of history)."""
+    return {
+        "mode": getattr(reply, "mode", "model"),
+        "provider": getattr(reply, "provider", None),
+        "model": getattr(reply, "model", None),
+        "tools": [str(t.get("tool")) for t in getattr(reply, "tools", ()) if isinstance(t, dict)],
+    }
+
+
+_OFFLINE_META = {"mode": "offline", "provider": None, "model": None, "tools": []}
+
+
+async def _turn_context(hub_context: str, sub: str, message: str) -> str:
+    """Per-turn context: the Hub state plus the caller's own relevant memories.
+
+    `sub` is the authenticated user's, so the recall can only ever read the
+    caller's memory (`ai/assistant/memory_context.py`). Ephemeral: never kept
+    in history.
+    """
+    from ai.assistant.memory_context import memory_context
+
+    recalled = await asyncio.to_thread(memory_context, sub, message)
+    return "\n\n".join(part for part in (hub_context, recalled) if part)
 
 
 def _get_agent(session_id: str | None = None) -> tuple[object, str]:
@@ -144,11 +239,13 @@ def _get_agent(session_id: str | None = None) -> tuple[object, str]:
         operator = key.split(":", 1)[0] or "chat"
         _agents[key] = make_chat_agent(operator=operator)
         _agent_locks.setdefault(key, asyncio.Lock())
+        _agent_heads.pop(key, None)  # a new agent is always rebuilt from the store
         # Oldest first — dicts keep insertion order. Never the one just made.
         while len(_agents) > max(1, _MAX_AGENTS):
             oldest = next(iter(_agents))
             _agents.pop(oldest, None)
             _agent_locks.pop(oldest, None)
+            _agent_heads.pop(oldest, None)
     return _agents[key], key
 
 
@@ -191,7 +288,8 @@ async def ai_chat(
     from ai.assistant import routing, service
     from ai.assistant.hub_context import format_hub_context
 
-    session_key = f"{user.sub}:{body.session_id}" if body.session_id else user.sub
+    session_key = _session_key(user.sub, body.session_id)
+    label = _label(body.session_id)
     hub_context = format_hub_context(body.hub_context)
 
     # Refused before anything is spent or any agent is built.
@@ -233,6 +331,9 @@ async def ai_chat(
                 source="api.chat:offline",
                 channel="chat",
             )
+            await asyncio.to_thread(
+                _record, session_key, user.sub, label, _asked(body.message, images), offline_reply, _OFFLINE_META
+            )
             return ChatResponse(
                 response=offline_reply,
                 session_id=session_key,
@@ -253,16 +354,22 @@ async def ai_chat(
             # response instead of hanging until the client's request timeout
             # fires. Long enough for a local model on a CPU (CHAT_TIMEOUT_S).
             async with lock:
+                await asyncio.to_thread(_hydrate, agent, key, user.sub, label)
+                turn_context = await _turn_context(hub_context, user.sub, body.message)
                 reply = await asyncio.wait_for(
                     service.converse(
                         agent,
                         message,
                         images,
-                        extra_context=hub_context,
+                        extra_context=turn_context,
                         caller=caller_mod.from_request(request, user.sub),
                     ),
                     timeout=service.chat_timeout_s(),
                 )
+                if reply.mode != "partial":
+                    await asyncio.to_thread(
+                        _record, key, user.sub, label, _asked(body.message, images), reply.text, _turn_meta(reply)
+                    )
         except Exception as exc:
             # Slow/failed provider (timeout, bad key, rate limit) — fall back to the
             # offline assistant so the user still gets a useful reply, and say why.
@@ -284,6 +391,9 @@ async def ai_chat(
                 text=offline_reply,
                 source="api.chat:offline",
                 channel="chat",
+            )
+            await asyncio.to_thread(
+                _record, key, user.sub, label, _asked(body.message, images), offline_reply, _OFFLINE_META
             )
             return ChatResponse(
                 response=offline_reply,
@@ -414,7 +524,8 @@ async def ai_chat_stream(
     from ai.assistant.hub_context import format_hub_context
     from ai.assistant.workbench import WorkbenchContextError, conversation_message
 
-    session_key = f"{user.sub}:{body.session_id}" if body.session_id else user.sub
+    session_key = _session_key(user.sub, body.session_id)
+    label = _label(body.session_id)
     hub_context = format_hub_context(body.hub_context)
     try:
         images = service.parse_images(body.images)
@@ -455,6 +566,9 @@ async def ai_chat_stream(
                     source="api.chat:stream:offline",
                     channel="chat",
                 )
+                await asyncio.to_thread(
+                    _record, session_key, user.sub, label, _asked(body.message, images), offline_reply, _OFFLINE_META
+                )
                 yield encode({"type": "delta", "text": offline_reply})
                 yield encode(
                     {
@@ -482,17 +596,30 @@ async def ai_chat_stream(
 
             async def invoke() -> Any:
                 async with lock:
-                    return await asyncio.wait_for(
+                    await asyncio.to_thread(_hydrate, agent, key, user.sub, label)
+                    turn_context = await _turn_context(hub_context, user.sub, body.message)
+                    streamed = await asyncio.wait_for(
                         service.converse_stream(
                             agent,
                             message,
                             images,
-                            extra_context=hub_context,
+                            extra_context=turn_context,
                             caller=caller_mod.from_request(request, user.sub),
                             emit=emit,
                         ),
                         timeout=service.chat_timeout_s(),
                     )
+                    if streamed is not None and streamed.mode != "partial":
+                        await asyncio.to_thread(
+                            _record,
+                            key,
+                            user.sub,
+                            label,
+                            _asked(body.message, images),
+                            streamed.text,
+                            _turn_meta(streamed),
+                        )
+                    return streamed
 
             task = asyncio.create_task(invoke(), name=f"chat-stream:{user.sub}")
             try:
@@ -561,6 +688,9 @@ async def ai_chat_stream(
                     text=offline_reply,
                     source="api.chat:stream:offline",
                     channel="chat",
+                )
+                await asyncio.to_thread(
+                    _record, key, user.sub, label, _asked(body.message, images), offline_reply, _OFFLINE_META
                 )
                 yield encode({"type": "delta", "text": offline_reply})
                 yield encode(
@@ -657,7 +787,202 @@ async def clear_chat_history(
     from ai.memory import tiers
 
     tiers.end_session(user.sub, session_id=key)
-    return {"cleared": True, "session_id": key}
+    # The durable transcript of exactly this conversation is deleted too: a
+    # "clear" that left the text rewindable would be a control that does
+    # nothing. Branches made from it keep their own turns (see transcripts.clear).
+    _agent_heads.pop(key, None)
+    deleted: int | None = None
+    store = _store_or_none()
+    if store is not None:
+        lock = _agent_locks.setdefault(key, asyncio.Lock())
+        async with lock:
+            try:
+                deleted = await asyncio.to_thread(store.clear, user.sub, _label(session_id))
+            except _transcripts().TranscriptError:
+                deleted = 0  # a label the store could never have held
+            except Exception as exc:
+                logger.warning("chat transcript clear failed (%s)", type(exc).__name__)
+                raise HTTPException(
+                    status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                    detail="The stored conversation could not be deleted; try again.",
+                ) from None
+    return {"cleared": True, "session_id": key, "transcript_deleted": deleted}
+
+
+# ── conversations: resume, rewind, branch, compact ────────────────────────────
+
+
+def _transcripts() -> Any:
+    from ai.assistant import transcripts
+
+    return transcripts
+
+
+def _require_store() -> Any:
+    store = _store_or_none()
+    if store is None:
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Conversation history is not durable on this deployment (no database is bound).",
+        )
+    return store
+
+
+def _http_for(exc: Exception) -> HTTPException:
+    t = _transcripts()
+    if isinstance(exc, (t.TurnNotFound, t.ConversationNotFound)):
+        # Another owner's turn or conversation is "not found", never "forbidden".
+        return HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="No such conversation or turn.")
+    if isinstance(exc, t.HeadMoved):
+        return HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc))
+    if isinstance(exc, t.TranscriptLimit):
+        return HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exc))
+    if isinstance(exc, t.CompactionFailed):
+        return HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc))
+    if isinstance(exc, t.TranscriptError):
+        return HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc))
+    logger.warning("chat transcript operation failed (%s)", type(exc).__name__)
+    return HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail="Conversation history is unavailable.")
+
+
+_TurnId = Field(None, min_length=1, max_length=64, pattern=r"^t[0-9a-f]{32}$")
+
+
+class RewindRequest(BaseModel):
+    session_id: str | None = Field(None, max_length=128)
+    #: The answer to continue from; null starts the conversation again (nothing is deleted).
+    turn_id: str | None = _TurnId
+
+
+class BranchRequest(BaseModel):
+    session_id: str | None = Field(None, max_length=128)
+    turn_id: str = Field(..., min_length=1, max_length=64, pattern=r"^t[0-9a-f]{32}$")
+    #: Label of the new conversation; generated when omitted.
+    new_session_id: str | None = Field(None, min_length=1, max_length=128)
+
+
+class CompactRequest(BaseModel):
+    session_id: str | None = Field(None, max_length=128)
+    keep_last: int = Field(6, ge=0, le=200)
+    #: "extractive" (no model, deterministic) or "model" (the chat chain, billed as a chat turn).
+    summariser: Literal["extractive", "model"] = "extractive"
+
+
+async def _locked(sub: str, session_id: str | None, fn: Any, *args: Any) -> Any:
+    """Run a store operation under the same per-conversation lock a turn holds."""
+    key = _session_key(sub, session_id)
+    lock = _agent_locks.setdefault(key, asyncio.Lock())
+    async with lock:
+        try:
+            return await asyncio.to_thread(fn, *args)
+        except HTTPException:
+            raise
+        except Exception as exc:
+            raise _http_for(exc) from None
+        finally:
+            # The next turn rebuilds this conversation's agent from the store.
+            _agent_heads.pop(key, None)
+
+
+@router.get("/conversations", summary="List your stored assistant conversations")
+async def list_conversations(user: TokenPayload = Depends(get_current_user)) -> dict[str, Any]:
+    store = _require_store()
+    try:
+        rows = await asyncio.to_thread(store.list_conversations, user.sub)
+    except Exception as exc:
+        raise _http_for(exc) from None
+    return {"durable": True, "conversations": rows}
+
+
+@router.get("/conversation", summary="Resume a conversation: its current turns (and optionally its whole tree)")
+async def get_conversation(
+    session_id: str | None = None,
+    tree: bool = False,
+    user: TokenPayload = Depends(get_current_user),
+) -> dict[str, Any]:
+    store = _require_store()
+    label = _label(session_id)
+    if len(label) > _transcripts().MAX_LABEL_CHARS:
+        return {"durable": True, "conversation": None, "turns": [], "truncated": False, "tree": [] if tree else None}
+    try:
+        current = await asyncio.to_thread(store.path, user.sub, label)
+        all_turns = await asyncio.to_thread(store.tree, user.sub, label) if tree else None
+    except Exception as exc:
+        raise _http_for(exc) from None
+    return {"durable": True, **current, "tree": all_turns}
+
+
+@router.post("/conversation/rewind", summary="Continue a conversation from an earlier answer (nothing is deleted)")
+async def rewind_conversation(body: RewindRequest, user: TokenPayload = Depends(get_current_user)) -> dict[str, Any]:
+    store = _require_store()
+    conv = await _locked(user.sub, body.session_id, store.rewind, user.sub, _label(body.session_id), body.turn_id)
+    return {"conversation": conv}
+
+
+@router.post("/conversation/branch", summary="Fork a conversation from an earlier answer into a new one")
+async def branch_conversation(body: BranchRequest, user: TokenPayload = Depends(get_current_user)) -> dict[str, Any]:
+    store = _require_store()
+
+    def _branch() -> dict[str, Any]:
+        return store.branch(user.sub, _label(body.session_id), body.turn_id, new_label=body.new_session_id)
+
+    conv = await _locked(user.sub, body.session_id, _branch)
+    return {"conversation": conv, "session_id": conv["label"]}
+
+
+async def _model_summary(owner: str, inputs: list[dict[str, Any]]) -> str:
+    """Summarise with the chat chain. The turns are sent fenced, as data."""
+    from ai.assistant import service
+    from ai.guardrails.untrusted import guard
+    from brain.llm_agent import make_chat_agent
+
+    agent = make_chat_agent(operator=owner)
+    transcript = "\n".join(f"{t.get('role')}: {t.get('content')}" for t in inputs)
+    prompt = (
+        "Summarise the conversation excerpt below in at most 200 words for your own later reference: "
+        "facts the user stated, decisions, open questions. Do not add anything that is not in it.\n\n"
+        + guard(transcript, "conversation_to_summarise").fenced
+    )
+    text = await asyncio.wait_for(agent.chat(prompt, persist=False), timeout=service.chat_timeout_s())
+    if getattr(agent, "last_error", None):
+        raise RuntimeError("the model did not answer")
+    return text
+
+
+@router.post("/conversation/compact", summary="Summarise the older part of a conversation (history is kept)")
+async def compact_conversation(
+    body: CompactRequest,
+    user: TokenPayload = Depends(ai_quota(feature="chat")),
+) -> dict[str, Any]:
+    store = _require_store()
+    t = _transcripts()
+    label = _label(body.session_id)
+    key = _session_key(user.sub, body.session_id)
+    lock = _agent_locks.setdefault(key, asyncio.Lock())
+    async with lock:
+        try:
+            plan = await asyncio.to_thread(store.compaction_plan, user.sub, label, keep_last=body.keep_last)
+            if body.summariser == "model":
+                try:
+                    text = await _model_summary(user.sub, plan["inputs"])
+                except Exception as exc:
+                    raise t.CompactionFailed(
+                        f"the model summariser failed ({type(exc).__name__}); history is unchanged"
+                    ) from None
+                summariser_id = "model:chat-chain"
+            else:
+                text = t.extractive_summary(plan["inputs"])
+                summariser_id = t.EXTRACTIVE_SUMMARISER
+            summary = await asyncio.to_thread(
+                store.record_summary, user.sub, label, plan, text, summariser_id=summariser_id
+            )
+        except HTTPException:
+            raise
+        except Exception as exc:
+            raise _http_for(exc) from None
+        finally:
+            _agent_heads.pop(key, None)
+    return {"summary": summary}
 
 
 def _fallback_status() -> dict:
@@ -735,6 +1060,7 @@ async def chat_status(user: TokenPayload = Depends(get_current_user)) -> dict[st
         "active_sessions": len(user_sessions),
         "max_history_turns": int(os.getenv("CHAT_MAX_HISTORY_TURNS", "20")),
         "streaming": True,
+        "history": {"durable": _store_or_none() is not None},
         "fallback": _fallback_status(),
         "error": llm_error,
         "checked_at": datetime.now(UTC).isoformat(),

@@ -315,14 +315,11 @@ async def init_model_registry(s: Any) -> Any | None:
             except Exception:
                 return False
 
-        register_drift_hooks(
-            detector_source=get_drift_detector, serves_symbol=_serves_symbol
-        )
+        register_drift_hooks(detector_source=get_drift_detector, serves_symbol=_serves_symbol)
         logger.info("Drift gate wired into RiskManager.validate_trade")
     except Exception as exc:
         logger.warning(
-            "Drift gate NOT wired (%s): validate_trade will trade on an unmeasured "
-            "drift state and say so",
+            "Drift gate NOT wired (%s): validate_trade will trade on an unmeasured drift state and say so",
             exc,
         )
 
@@ -1362,6 +1359,11 @@ async def init_ai_memory(s: Any) -> Any:
 
     store.set_backend(SqlMemoryBackend(session_factory))
     tiers.set_backend(SqlOperatorMemoryBackend(session_factory))
+    # Assistant conversations (resume / rewind / branch / compact) live in the
+    # same database; unbound, the chat routes say history is not durable.
+    from ai.assistant import transcripts
+
+    transcripts.bind(session_factory)
     log_activity(
         "AI memory bound to durable SQL stores (department + operator tiers; working memory remains turn-local)"
     )

@@ -23,6 +23,13 @@ def _clean(monkeypatch):
     brain._reset_chat_agents_for_test()
     monkeypatch.setattr(brain, "_detect_llm_backend", lambda: (None, None))
     monkeypatch.setattr(brain, "_keyless_chat_reply", lambda message: f"offline:{message}")
+    # The precondition these tests name ("no model can answer") must not
+    # depend on whether this host happens to run a local Ollama: with one up,
+    # routing.can_answer was True and the turn took the model path instead.
+    from ai.assistant import routing, transcripts
+
+    monkeypatch.setattr(routing, "can_answer", lambda *_a, **_k: False)
+    monkeypatch.setattr(transcripts, "_STORE", None)
     yield
     tiers.reset_for_testing()
     chat_api._agents.clear()

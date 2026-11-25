@@ -1445,6 +1445,58 @@ class OperatorMemoryProposal(Base):
     __table_args__ = (Index("ix_ai_operator_memory_proposal_owner", "operator", "created_at"),)
 
 
+class ChatConversation(Base):
+    """One assistant conversation a signed-in person owns (`ai/assistant/transcripts.py`).
+
+    `owner` is the authenticated `sub` and `label` the client's session label.
+    They are separate columns, never one concatenated key, so no label can name
+    another owner's conversation. `head_turn_id` is the leaf the next turn
+    continues from; rewind and branch move or copy it, they never delete turns.
+    """
+
+    __tablename__ = "ai_chat_conversations"
+
+    id = Column(PKBigInt, primary_key=True, autoincrement=True)
+    conversation_id = Column(String(64), nullable=False, unique=True, index=True)
+    owner = Column(String(128), nullable=False, index=True)
+    label = Column(String(128), nullable=False)
+    head_turn_id = Column(String(64), nullable=True)
+    forked_from_conversation_id = Column(String(64), nullable=True)
+    forked_from_turn_id = Column(String(64), nullable=True)
+    turn_count = Column(Integer, nullable=False, default=0)
+    created_at = Column(DateTime, default=_utcnow, nullable=False)
+    updated_at = Column(DateTime, default=_utcnow, nullable=False, index=True)
+
+    __table_args__ = (
+        UniqueConstraint("owner", "label", name="uq_ai_chat_conversations_owner_label"),
+        Index("ix_ai_chat_conversations_owner_updated", "owner", "updated_at"),
+    )
+
+
+class ChatTurn(Base):
+    """One append-only turn of a conversation tree.
+
+    `parent_turn_id` makes the transcript a tree: rewind and branch continue
+    from an earlier turn without rewriting any. `role` is `user`, `assistant`
+    or `summary`; the system prompt is never stored here (it is pinned by the
+    agent on every rebuild).
+    """
+
+    __tablename__ = "ai_chat_turns"
+
+    id = Column(PKBigInt, primary_key=True, autoincrement=True)
+    turn_id = Column(String(64), nullable=False, unique=True, index=True)
+    owner = Column(String(128), nullable=False, index=True)
+    conversation_id = Column(String(64), nullable=False, index=True)
+    parent_turn_id = Column(String(64), nullable=True)
+    role = Column(String(16), nullable=False)
+    content = Column(Text, nullable=False)
+    meta_json = Column(Text, nullable=False, default="{}")
+    created_at = Column(DateTime, default=_utcnow, nullable=False)
+
+    __table_args__ = (Index("ix_ai_chat_turns_owner_conversation", "owner", "conversation_id"),)
+
+
 class SupportTicket(Base):
     """A customer conversation, and who is allowed to close it.
 

@@ -1184,6 +1184,23 @@ class LLMAgent:
         self._history.append({"role": "user", "content": remembered})
         self._history.append({"role": "assistant", "content": answer})
 
+    def restore_history(self, messages: list[dict[str, str]]) -> None:
+        """Rebuild chat history from a stored transcript (`ai/assistant/transcripts.py`).
+
+        The chat system prompt is pinned first, whatever the transcript holds,
+        and a stored message can never become the pinned one: `_PinnedHistory`
+        pins only the first system message appended to an empty history. Only
+        user, assistant and system (a fenced compaction summary) roles are kept.
+        The bound still applies, so the oldest stored turns fall away first.
+        """
+        self._history.clear()
+        self._history.append({"role": "system", "content": _CHAT_SYSTEM_PROMPT})
+        for message in messages:
+            role = message.get("role")
+            content = message.get("content")
+            if role in ("user", "assistant", "system") and isinstance(content, str):
+                self._history.append({"role": role, "content": content})
+
     async def stream_chat(
         self,
         message: str,

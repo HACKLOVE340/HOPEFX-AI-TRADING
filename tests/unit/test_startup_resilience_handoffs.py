@@ -182,9 +182,14 @@ async def test_ai_memory_binds_a_durable_backend(monkeypatch):
     from ai.memory import sql_backend, store
     from core import startup_factories as sf
 
+    from ai.assistant import transcripts
+
     factory = object()
     bound = []
     monkeypatch.setattr(store, "set_backend", bound.append)
+    # init_ai_memory also binds the chat transcript store; restore it after
+    # this test so a fake factory does not leak into later chat tests.
+    monkeypatch.setattr(transcripts, "_STORE", transcripts._STORE)
     state = SimpleNamespace(session_factory=factory, db_session_factory=None)
     assert await sf.init_ai_memory(state) is factory
     assert len(bound) == 1
