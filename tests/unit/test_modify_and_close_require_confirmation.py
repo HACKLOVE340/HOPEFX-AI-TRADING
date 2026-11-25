@@ -291,7 +291,18 @@ class TestCloseAllReportsWhatRemains:
         resp = _send(broker, "delete", "/api/trading/positions", isolated=False, owned=["a", "b"])
 
         assert resp.status_code == 200, resp.text
-        assert resp.json() == {"status": "success", "closed_positions": 2}
+        # The close is confirmed; the BOOKS are not: a bare True carries no P&L
+        # or exit price, so neither close could be posted. CloseAllResponse used
+        # to strip these keys, so this assertion pinned a response that hid it.
+        assert resp.json() == {
+            "status": "success",
+            "closed_positions": 2,
+            "accounting_state": "unconfirmed",
+            "accounting_error": None,
+            "accounting_unrecorded_positions": ["a", "b"],
+            "position_state": None,
+            "position_error": None,
+        }
 
     def test_isolated_account_with_positions_left_open_is_not_success(self):
         broker = MagicMock()
@@ -311,7 +322,17 @@ class TestCloseAllReportsWhatRemains:
         resp = _send(broker, "delete", "/api/trading/positions")
 
         assert resp.status_code == 200, resp.text
-        assert resp.json() == {"status": "success", "closed_positions": 2}
+        # The fake's pre-close read is also empty, so there is nothing to post:
+        # "posted" with no unrecorded positions. These keys used to be stripped.
+        assert resp.json() == {
+            "status": "success",
+            "closed_positions": 2,
+            "accounting_state": "posted",
+            "accounting_error": None,
+            "accounting_unrecorded_positions": [],
+            "position_state": None,
+            "position_error": None,
+        }
 
 
 # ---------------------------------------------------------------------------

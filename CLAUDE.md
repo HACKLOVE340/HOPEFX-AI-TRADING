@@ -762,6 +762,19 @@ Verification and remaining limits are recorded in
 the alternative paper engine, multi-worker coherence, atomic recovery during
 a Redis outage, full CI, deployed browser behavior, or live trading.
 
+**The book states reach the client (2026-11-24).** `OrderResponse`,
+`ClosePositionResponse` and `CloseAllResponse` (`api/trading.py`) now declare
+`accounting_state` / `accounting_error` / `position_state` / `position_error`
+(and `accounting_unrecorded_positions` on close-all) as optional plain strings.
+`response_model` used to drop them, so a fill the ledger refused or a position
+the manager did not record reached the trader as an unqualified success, and
+`frontend/src/lib/utils.ts::describeOrderAcknowledgement`'s warnings for those
+states could never fire. It now types `position_state` `'closed'` and appends
+`position_error`. A partial reduce is `"unresolved"` by design, so it now
+visibly warns. `test_order_and_close_responses_carry_their_book_states.py`
+(over HTTP; calling a handler directly bypasses `response_model`),
+`frontend/src/test/order_ack_position_and_accounting_states.test.ts`.
+
 
 ## AI execution score boundary — 2026-10-05
 

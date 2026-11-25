@@ -527,8 +527,11 @@ export function describeOrderAcknowledgement(
    */
   accountingState?: 'posted' | 'unconfirmed' | 'not_required' | 'unknown';
   accountingError?: string | null;
-  /** Whether the platform recorded the POSITION. A second, independent failure. */
-  positionState?: 'recorded' | 'unresolved';
+  /**
+   * Whether the platform recorded the POSITION. A second, independent failure.
+   * 'closed' is a broker-proven close the position manager reflected.
+   */
+  positionState?: 'recorded' | 'closed' | 'unresolved';
 } {
   const ack = (value ?? {}) as {
     order_id?: string; status?: string; filled_quantity?: unknown; filled_price?: unknown;
@@ -576,11 +579,10 @@ export function describeOrderAcknowledgement(
     || rawAccounting === 'not_required' || rawAccounting === 'unknown'
     ? (rawAccounting as 'posted' | 'unconfirmed' | 'not_required' | 'unknown')
     : undefined;
-  const positionState = String(ack.position_state ?? '').toLowerCase() === 'unresolved'
-    ? ('unresolved' as const)
-    : String(ack.position_state ?? '').toLowerCase() === 'recorded'
-      ? ('recorded' as const)
-      : undefined;
+  const rawPosition = String(ack.position_state ?? '').toLowerCase();
+  const positionState = rawPosition === 'unresolved' || rawPosition === 'recorded' || rawPosition === 'closed'
+    ? (rawPosition as 'recorded' | 'closed' | 'unresolved')
+    : undefined;
   const bookNotWritten = accountingState === 'unconfirmed' || accountingState === 'unknown';
   if (bookNotWritten) {
     message += ' The trade was executed but has NOT been confirmed in the ledger'
@@ -589,7 +591,8 @@ export function describeOrderAcknowledgement(
   }
   if (positionState === 'unresolved') {
     message += ' The position was NOT recorded by the platform: it may have no stop and may be missing'
-      + ' from exposure and the positions list. Check with your broker.';
+      + ' from exposure and the positions list. Check with your broker.'
+      + (typeof ack.position_error === 'string' && ack.position_error ? ` (${ack.position_error})` : '');
   }
 
   return { status: partial ? 'partial' : 'filled',

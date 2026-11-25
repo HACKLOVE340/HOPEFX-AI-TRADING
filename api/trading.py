@@ -718,16 +718,38 @@ class OrderResponse(BaseModel):
     # a filled order with stop_loss_placed=False is an UNPROTECTED position.
     # Null when no bracket was requested. See F151.
     stop_loss_placed: bool | None = None
+    # Whether the BOOKS recorded the fill ("posted" / "unconfirmed") and whether
+    # the position manager did ("recorded" / "closed" / "unresolved"), each with
+    # its reason. `_record_fill` always computed these, but undeclared keys are
+    # dropped by `response_model`, so no client ever saw a fill the ledger
+    # refused or a position the platform did not record. Plain optional strings
+    # on purpose: response validation runs AFTER the fill, and an unexpected
+    # value must never turn a filled order into a 500.
+    accounting_state: str | None = None
+    accounting_error: str | None = None
+    position_state: str | None = None
+    position_error: str | None = None
 
 
-class ClosePositionResponse(BaseModel):
+class _BookStates(BaseModel):
+    """The same two independent facts, for the close responses."""
+
+    accounting_state: str | None = None
+    accounting_error: str | None = None
+    position_state: str | None = None
+    position_error: str | None = None
+
+
+class ClosePositionResponse(_BookStates):
     status: str
     position_id: str
 
 
-class CloseAllResponse(BaseModel):
+class CloseAllResponse(_BookStates):
     status: str
     closed_positions: int
+    # The positions the broker closed but the ledger did not record.
+    accounting_unrecorded_positions: list[str] | None = None
 
 
 class PriceQuote(BaseModel):
