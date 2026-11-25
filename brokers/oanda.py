@@ -1000,8 +1000,40 @@ class OANDAConnector(_BrokerConnector):
         order (F61/F107). Keyword-only, so existing positional callers are
         untouched.
         """
+        order, _outcome = self._submit_order(
+            symbol,
+            side,
+            quantity,
+            order_type,
+            price,
+            client_reference=client_reference,
+            stop_loss=stop_loss,
+            take_profit=take_profit,
+        )
+        return order
+
+    def _submit_order(
+        self,
+        symbol: str,
+        side: _OrderSide,
+        quantity: float,
+        order_type: _OrderType,
+        price: float | None,
+        *,
+        client_reference: str | None,
+        stop_loss: float | None,
+        take_profit: float | None,
+    ) -> tuple[_Order | None, str]:
+        """POST one order; return ``(order, outcome)``.
+
+        ``outcome`` says why ``order`` is None, because "nothing came back" is
+        two different facts: ``"not_connected"``, ``"no_fill_transaction"`` and
+        ``"http_<code>"`` mean the venue was not asked or answered without an
+        order; ``"outcome_unknown"`` means the POST may have reached OANDA and
+        been accepted (a timeout, a reset, an unreadable 2xx body).
+        """
         if not self.connected or not self.session:
-            return None
+            return None, "not_connected"
         try:
             # Use _units() for one conversion rule: truncate toward zero (never
             # up past the size the gate approved), refuse a size that truncates to
@@ -1010,7 +1042,7 @@ class OANDAConnector(_BrokerConnector):
             raw_units = _units(side.value if hasattr(side, "value") else str(side), quantity)
         except ValueError as exc:
             logger.error("OANDAConnector.place_order: %s", exc)
-            return None
+            return None, "no_fill_transaction"
         units = str(raw_units)
         units_sent = float(abs(raw_units))
         body: dict[str, Any] = {"order": {"units": units, "instrument": symbol, "timeInForce": "FOK"}}
@@ -1029,7 +1061,14 @@ class OANDAConnector(_BrokerConnector):
         try:
             url = f"{self.base_url}/v3/accounts/{self._account_id}/orders"
             resp = self.session.post(url, json=body, timeout=self._timeout)
-            resp.raise_for_status()
+            try:
+                resp.raise_for_status()
+            except requests.exceptions.HTTPError as exc:
+                # The venue answered with an error status: a refusal, not an
+                # ambiguity.
+                code = getattr(getattr(exc, "response", None), "status_code", None) or getattr(resp, "status_code", "?")
+                logger.error("OANDAConnector.place_order refused: HTTP %s", code)
+                return None, f"http_{code}"
             data = resp.json()
             if "orderFillTransaction" in data:
                 txn = data["orderFillTransaction"]
@@ -1043,7 +1082,7 @@ class OANDAConnector(_BrokerConnector):
                     status=_OrderStatus.FILLED,
                     average_price=float(txn.get("price", price or 0)),
                     timestamp=datetime.now(UTC),
-                )
+                ), "filled"
             if "orderCreateTransaction" in data:
                 txn = data["orderCreateTransaction"]
                 return _Order(
@@ -1055,11 +1094,18 @@ class OANDAConnector(_BrokerConnector):
                     price=float(txn.get("price", price or 0)),
                     status=_OrderStatus.OPEN,
                     timestamp=datetime.now(UTC),
-                )
-            return None
+                ), "pending"
+            return None, "no_fill_transaction"
         except Exception as exc:  # pylint: disable=broad-exception-caught
-            logger.error("OANDAConnector.place_order failed: %s", exc)
-            return None
+            # Raised after the POST was issued (timeout, reset, unreadable or
+            # malformed 2xx body): OANDA may have accepted the order. Not a
+            # refusal — the caller must reconcile by client reference.
+            logger.error(
+                "OANDAConnector.place_order outcome UNKNOWN (client_ref=%s): %s — reconcile before resubmitting",
+                client_reference,
+                exc,
+            )
+            return None, "outcome_unknown"
 
     #: Same refusal table as the async broker — the module function, so the
     #: two connectors cannot drift.
@@ -1127,23 +1173,42 @@ class OANDAConnector(_BrokerConnector):
         if not qty > 0:
             raise ValueError(f"Order quantity must be positive, got {quantity!r}")
 
-        order = self.place_order(
+        order, outcome = self._submit_order(
             symbol,
             _OrderSide.BUY if direction == "buy" else _OrderSide.SELL,
             qty,
             _OrderType.MARKET,
+            None,
             client_reference=client_order_id,
             stop_loss=stop_loss,
             take_profit=take_profit,
         )
 
+        if order is None and outcome == "outcome_unknown":
+            # "uncertain" is the MarketOrderResult word for "the venue may hold
+            # this order" (brokers.base.MarketOrderResult.from_order, and a
+            # member of TradeExecutor's OrderStatus); the raw dict carries the
+            # "unknown" status interpret_broker_ack reads as UNKNOWN.
+            return _MarketOrderResult(
+                order_id="",
+                average_fill_price=0.0,
+                filled_quantity=0.0,
+                status="uncertain",
+                raw={
+                    "status": "unknown",
+                    "reason": "outcome_unknown",
+                    "client_ref": client_order_id,
+                    "broker": "oanda",
+                },
+                brackets_applied=False,
+            )
         if order is None:
             return _MarketOrderResult(
                 order_id="",
                 average_fill_price=0.0,
                 filled_quantity=0.0,
                 status="rejected",
-                raw={"reason": "not_connected" if not self.connected else "no_fill_transaction", "broker": "oanda"},
+                raw={"reason": outcome, "broker": "oanda"},
                 brackets_applied=False,
             )
 
