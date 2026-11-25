@@ -6,6 +6,7 @@
     python scripts/local_ci.py                  # full profile, writes an evidence record
     python scripts/local_ci.py --profile fast   # lint/compile/register checks, no record
     python scripts/local_ci.py --profile mutation   # opt-in, slow: mutmut on MUTATION_TARGETS, records
+    LOCAL_CI_POSTGRES_URL=postgresql://u@127.0.0.1:5432/postgres python scripts/local_ci.py
     python scripts/local_ci.py --setup          # create .local_ci/venvs/py3.X for 3.11/3.12
     python scripts/local_ci.py --verify         # verify the evidence hash chain
     python scripts/local_ci.py --install-hook   # opt-in git pre-push hook (fast profile)
@@ -31,8 +32,10 @@ the interpreters present on this machine and writes what happened to
   it the record says ``unsigned`` — a hash chain detects edits but anyone with
   write access can rebuild one, so an unsigned record is self-attested.
 
-It is not GitHub CI: no postgres/redis services, no coverage floors, no mypy,
-pylint, trivy or playwright. Those are listed as ``not_reproduced`` in each record.
+It is not GitHub CI: no redis service, no coverage floors, no mypy, pylint,
+trivy, playwright or image builds. Those are listed as ``not_reproduced`` in each
+record. The Postgres-marked tests run only when ``LOCAL_CI_POSTGRES_URL`` names a
+server; without it the ``postgres-tests`` job is UNMEASURED, never passed.
 """
 
 from __future__ import annotations
@@ -140,6 +143,17 @@ SUPPLY_CHAIN_SCAN_CODE = (
     "sys.exit(1 if dangerous else 0)\n"
 )
 
+# Postgres-marked tests: they skip loudly without a server, so the job only counts
+# as PASSED when they ran against one (HOPEFX_REQUIRE_POSTGRES=1, no skips).
+POSTGRES_URL_ENV = "LOCAL_CI_POSTGRES_URL"
+# The tests themselves read TEST_POSTGRES_URL / HOPEFX_TEST_PG_URL, so either enables the job too.
+POSTGRES_URL_ENVS = (POSTGRES_URL_ENV, "TEST_POSTGRES_URL", "HOPEFX_TEST_PG_URL")
+POSTGRES_TESTS = (
+    "tests/unit/test_boolean_server_defaults_are_portable.py",
+    "tests/unit/test_migration_chain_runs_on_postgres.py",
+    "tests/integration/test_database_restore_postgres.py",
+)
+
 # Opt-in mutation testing (mutmut 2.x; requirements-dev.txt pins <3). One entry per
 # module: the tests that must kill its mutants. Slow (about 7 s per mutant), so it
 # runs only under ``--profile mutation``. Survivors are recorded, never hidden.
@@ -149,7 +163,8 @@ MUTATION_TARGETS: dict[str, tuple[str, ...]] = {
 MUTANT_STATUSES = ("killed", "survived", "timeout", "suspicious", "untested")
 
 NOT_REPRODUCED = (
-    "postgres/redis services (HOPEFX_REQUIRE_POSTGRES unset: postgres migration test may skip)",
+    "redis service (tests needing it skip)",
+    "postgres is reproduced only when LOCAL_CI_POSTGRES_URL is set (see the postgres-tests job)",
     "mutation testing unless --profile mutation was run (see the mutation:* jobs)",
     "coverage floors (--cov-fail-under=70 and per-package gates)",
     "mypy, pylint W1300, flake8-bugbear, bandit, pip-audit, trivy, codeql",
@@ -540,6 +555,37 @@ def _failing_ids(junit_path: Path) -> list[str]:
     return out
 
 
+def postgres_url() -> str:
+    return next((os.environ[v] for v in POSTGRES_URL_ENVS if os.environ.get(v)), "")
+
+
+def postgres_env() -> dict[str, str]:
+    """Environment that makes the Postgres-marked tests require a server (no silent skip)."""
+    url = postgres_url()
+    return {"HOPEFX_REQUIRE_POSTGRES": "1", "TEST_POSTGRES_URL": url, "HOPEFX_TEST_PG_URL": url}
+
+
+def plan_postgres_job(version: str | None, py: str | None) -> Job:
+    if not postgres_url():
+        job = Job("postgres-tests", version, [])
+        job.reason = f"{POSTGRES_URL_ENV} (or TEST_POSTGRES_URL / HOPEFX_TEST_PG_URL) is not set: Postgres-marked tests were not run against a server"
+        return job
+    return Job(
+        "postgres-tests",
+        version,
+        [py or "python3", "-m", "pytest", *POSTGRES_TESTS, "--timeout=300", "-q", "-p", "no:cacheprovider", "-rs"],
+    )
+
+
+def classify_postgres(job: Job, junit_path: Path) -> Job:
+    """A Postgres test that skipped proved nothing: PASSED needs every test to have run."""
+    classify_pytest(job, junit_path)
+    if job.status == PASSED and job.junit and job.junit.get("skipped", 0):
+        job.status = UNMEASURED
+        job.reason = f"{job.junit['skipped']} Postgres test(s) skipped: no server was exercised"
+    return job
+
+
 def mutmut_bin(py: str | None) -> str | None:
     beside = Path(py).parent / "mutmut" if py else None
     return str(beside) if beside and beside.exists() else shutil.which("mutmut")
@@ -634,6 +680,7 @@ def plan_jobs(
     repo: Path,
     frontend: bool,
     pytest_args: list[str],
+    pytest_paths: list[str] | None = None,
 ) -> list[Job]:
     if profile == "mutation":
         return plan_mutation_jobs(interps)
@@ -671,7 +718,7 @@ def plan_jobs(
                 it.path or f"python{it.version}",
                 "-m",
                 "pytest",
-                "tests/",
+                *(pytest_paths or ["tests/"]),
                 "-m",
                 "not slow and not e2e",
                 "--asyncio-mode=auto",
@@ -682,6 +729,8 @@ def plan_jobs(
                 *pytest_args,
             ]
             jobs.append(Job("pytest-fast", it.version, argv))
+    if profile == "full":
+        jobs.append(plan_postgres_job(primary.version if primary else None, primary.path if primary else None))
     if frontend:
         jobs.append(Job("frontend-typecheck", None, ["npm", "run", "typecheck"]))
         jobs.append(Job("frontend-test", None, ["npm", "run", "test", "--", "--run"]))
@@ -694,7 +743,7 @@ def execute(jobs: list[Job], interps: list[Interp], repo: Path, run_dir: Path, t
     node_modules = (repo / "frontend" / "node_modules").is_dir()
     for job in jobs:
         it = by_version.get(job.python or "")
-        if not job.argv and job.name in ("mutation",):
+        if not job.argv and job.name in ("postgres-tests", "mutation"):
             # Planned as UNMEASURED with its reason already set: nothing to run.
             job.reason = job.reason or "no interpreter with test dependencies; mutation not run"
             continue
@@ -702,6 +751,15 @@ def execute(jobs: list[Job], interps: list[Interp], repo: Path, run_dir: Path, t
             print(f"[local-ci] {job.name}", flush=True)
             run_mutation_job(job, repo, run_dir, env, timeout, it.path if it else None)
             print(f"[local-ci]   -> {job.status} ({job.duration_s:.0f}s) {job.extra.get('mutants', '')}", flush=True)
+            continue
+        if job.name == "postgres-tests":
+            print(f"[local-ci] {job.name} {job.python or ''}", flush=True)
+            junit = run_dir / f"junit-postgres-{job.python}.xml"
+            job.argv = [*job.argv, f"--junitxml={junit}", f"--basetemp={run_dir / 'tmp-postgres'}"]
+            run_job(job, repo, run_dir, {**env, **postgres_env()}, timeout)
+            classify_postgres(job, junit)
+            shutil.rmtree(run_dir / "tmp-postgres", ignore_errors=True)
+            print(f"[local-ci]   -> {job.status} ({job.duration_s:.0f}s) {job.reason}", flush=True)
             continue
         if job.name == "register-checks":
             job.reason = "no interpreter with test dependencies; register checks not run"
@@ -856,6 +914,12 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--python", action="append", help="restrict to these versions (e.g. 3.12)")
     p.add_argument("--timeout", type=int, default=5400, help="per-job timeout in seconds")
     p.add_argument("--pytest-arg", action="append", default=[], help="extra pytest argument")
+    p.add_argument(
+        "--pytest-path",
+        action="append",
+        default=[],
+        help="run only these pytest paths instead of tests/ (recorded in the job argv; a SUBSET, not the full suite)",
+    )
     args = p.parse_args(argv)
     repo = REPO
     key = os.environ.get("LOCAL_CI_SIGNING_KEY") or None
@@ -892,7 +956,7 @@ def main(argv: list[str] | None = None) -> int:
     commit = _git(repo, "rev-parse", "HEAD")
     run_dir = repo / WORK_DIR / "runs" / f"{commit[:12]}-{int(time.time())}"
     frontend = args.profile == "full"
-    jobs = plan_jobs(args.profile, interps, repo, frontend, args.pytest_arg)
+    jobs = plan_jobs(args.profile, interps, repo, frontend, args.pytest_arg, args.pytest_path)
     execute(jobs, interps, repo, run_dir, args.timeout)
     dirty_after = dirty_paths(repo)
     body = build_record(repo, args.profile, interps, jobs, dirty_after)

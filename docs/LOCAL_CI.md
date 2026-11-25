@@ -9,6 +9,8 @@ python scripts/local_ci.py                  # full profile on a CLEAN tree; writ
 python scripts/local_ci.py --verify         # recompute the hash chain (and HMACs if the key is set)
 python scripts/local_ci.py --profile fast   # ruff, compile, register checks; no pytest, no record
 python scripts/local_ci.py --install-hook   # opt-in pre-push hook running the fast profile
+python scripts/local_ci.py --pytest-path tests/unit/test_local_ci.py   # a SUBSET: recorded in the job argv
+LOCAL_CI_POSTGRES_URL=postgresql://user@127.0.0.1:5432/postgres python scripts/local_ci.py
 python scripts/local_ci.py --profile mutation   # opt-in, slow: mutmut on MUTATION_TARGETS; writes a record
 ```
 
@@ -26,9 +28,22 @@ every interpreter found (3.11 / 3.12 / 3.13, preferring the `.local_ci` venvs),
 and `npm run typecheck` / `npm run test` when the frontend's npm dependencies are installed (`npm ci` in `frontend/`);
 otherwise both jobs are UNMEASURED.
 
-It does **not** reproduce: postgres/redis services, coverage floors, mypy,
-pylint, flake8-bugbear, bandit, pip-audit, trivy, codeql, playwright, docker or
-the C++ shim. Each record lists these under `not_reproduced`.
+It does **not** reproduce: a redis service, coverage floors, mypy, pylint,
+flake8-bugbear, bandit, pip-audit, trivy, codeql, playwright (no browser runner),
+docker image builds (no daemon) or the C++ shim. Each record lists these under
+`not_reproduced`; they are UNMEASURED, not passed.
+
+### Postgres-marked tests (opt-in by environment)
+
+`postgres-tests` runs `POSTGRES_TESTS` (the Alembic upgrade/downgrade/upgrade
+chain, the `create_all()` check and the backup/restore round trip) when
+`LOCAL_CI_POSTGRES_URL` (or `TEST_POSTGRES_URL` / `HOPEFX_TEST_PG_URL`) names a server, with `HOPEFX_REQUIRE_POSTGRES=1` so a
+missing server fails instead of skipping. Without the variable the job is
+**UNMEASURED** with that reason. A run in which any of those tests skipped is
+also UNMEASURED: a skip proved nothing. Use `postgresql://user@host:port/db`; the
+tests choose the driver themselves (`postgresql+psycopg2`, the one
+`requirements.txt` installs). The role needs `CREATEDB`: each test makes and drops
+its own databases.
 
 ### Mutation testing (opt-in, slow)
 
