@@ -3186,8 +3186,10 @@ class RiskManager:
         peak = self._state.peak_equity
         current = self._state.account_equity
         dd_pct = (peak - current) / peak if peak > 0 else 0.0
-        if dd_pct > cfg.max_drawdown_pct:
-            violations.append(f"drawdown {dd_pct * 100:.2f}% exceeds limit {cfg.max_drawdown_pct * 100:.1f}%")
+        # ">=": at exactly the limit is a violation, as in assess, size_order,
+        # update_equity and can_open_position.
+        if dd_pct >= cfg.max_drawdown_pct:
+            violations.append(f"drawdown {dd_pct * 100:.2f}% at or over limit {cfg.max_drawdown_pct * 100:.1f}%")
 
         daily_loss_pct = abs(state.daily_pnl) / state.account_equity if state.account_equity > 0 else 0.0
         if state.daily_pnl < 0 and daily_loss_pct >= cfg.max_daily_loss_pct:

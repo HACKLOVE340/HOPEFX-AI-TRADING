@@ -221,8 +221,7 @@ def test_assess_risk_allows_one_under_max_open_positions(rm):
 
 
 def test_check_risk_limits_flags_drawdown_one_tick_over(rm):
-    # NOTE: at EXACTLY the limit check_risk_limits() uses a strict ">" (every
-    # other gate uses ">="); that inconsistency is reported, not asserted here.
+    # The exactly-at-limit case is test_check_risk_limits_flags_drawdown_exactly_at_limit.
     _set_total_dd_only(rm, 899_999)
     ok, violations = rm.check_risk_limits()
     assert ok is False
@@ -369,3 +368,14 @@ def test_check_risk_limits_does_not_cite_daily_loss_one_unit_under(rm):
     _set_daily_pnl(rm, -47_499.0)
     ok, violations = rm.check_risk_limits()
     assert not any(v.startswith("daily loss") for v in violations)
+
+
+def test_check_risk_limits_flags_drawdown_exactly_at_limit(rm):
+    # 100,000 / 1,000,000 == 0.10 exactly: at the limit is a violation, as in
+    # assess, size_order, update_equity and can_open_position.
+    _set_total_dd_only(rm, 900_000)
+    st = rm._state
+    assert (st.peak_equity - st.account_equity) / st.peak_equity == DD_LIMIT
+    ok, violations = rm.check_risk_limits()
+    assert ok is False
+    assert any(v.startswith("drawdown") for v in violations)
