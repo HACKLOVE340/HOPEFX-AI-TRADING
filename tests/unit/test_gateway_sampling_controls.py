@@ -298,14 +298,35 @@ def test_google_sends_generation_config(monkeypatch):
     assert sent["json"]["generationConfig"] == {"temperature": 0.2, "seed": 5, "topP": 0.5, "maxOutputTokens": 99}
 
 
-@pytest.mark.parametrize("name", ["OpenAIAdapter", "AnthropicAdapter"])
-def test_hosted_reasoning_vendors_declare_only_max_tokens(name):
-    """The default chain's OpenAI and Anthropic models reject non-default
-    sampling with HTTP 400, and `bad_request` is an ANSWER that halts the
-    chain. So those adapters must not declare temperature, top_p or seed."""
+@pytest.mark.parametrize("name", ["OpenAIAdapter", "AnthropicAdapter", "GoogleAdapter"])
+def test_hosted_vendors_declare_only_max_tokens(name):
+    """A vendor 400 is `bad_request`, an ANSWER that halts the chain. Whether
+    each hosted chain model accepts temperature, top_p or seed is not verified
+    here (for claude-opus-5 and claude-sonnet-5 it is known that they refuse),
+    so those adapters must not declare them."""
     from ai.gateway import adapters
 
     assert set(getattr(adapters, name).sampling_support) == {"max_tokens"}
+
+
+@pytest.mark.parametrize("requested,expected", [(2048, 512), (512, 512), (64, 64)])
+def test_ollama_max_tokens_only_lowers_the_operator_limit(monkeypatch, requested, expected):
+    """`max_tokens` lowers the output limit; it may not raise the
+    OLLAMA_NUM_PREDICT ceiling an operator set for a slow CPU host."""
+    from ai.gateway.adapters import OllamaAdapter
+
+    monkeypatch.setenv("OLLAMA_NUM_PREDICT", "512")
+    a = OllamaAdapter()
+    sent = _capture_post(monkeypatch, a, {"response": "hi"})
+    a.complete(model="m", prompt="p", timeout_s=1.0, sampling={"max_tokens": requested})
+    assert sent["json"]["options"]["num_predict"] == expected
+
+
+def test_ollama_max_tokens_without_an_operator_limit_is_sent_as_asked():
+    from ai.gateway.adapters import OllamaAdapter
+
+    body = OllamaAdapter._body("m", "p", stream=False, images=(), sampling={"max_tokens": 300})
+    assert body["options"] == {"num_predict": 300}
 
 
 def test_openai_max_tokens_override_is_sent(monkeypatch):

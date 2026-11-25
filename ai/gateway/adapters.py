@@ -188,13 +188,17 @@ DEFAULT_MAX_TOKENS: Final = 2048
 # a vendor 400 maps to `bad_request`, an ANSWER that halts the chain, so one
 # field a chain model rejects would stop every leg behind it.
 #
-# * OpenAI and Anthropic: the default chain's models (gpt-5.5, claude-opus-5,
-#   claude-sonnet-5) reject non-default temperature/top_p, and neither vendor
-#   takes a seed on these routes. Only the output limit is declared.
+# * Anthropic: claude-opus-5 and claude-sonnet-5 in the default chain refuse
+#   non-default temperature/top_p with a 400 (Anthropic's own model notes);
+#   the Messages API takes no seed. Only the output limit is declared.
+# * OpenAI (gpt-5.5) and Google (gemini-3.x): whether these chain models
+#   accept temperature, top_p or seed has NOT been verified here (the vendor
+#   documentation was not reachable from this environment), so they are not
+#   declared. GoogleAdapter still maps all four onto `generationConfig`, so
+#   widening its declaration later is a one-line change with evidence.
 # * The OpenAI-compatible table (Moonshot, Qwen, DeepSeek, Mistral, Groq, xAI,
 #   OpenRouter, Together): ranges and seed support differ per vendor and have
-#   not been checked here, so only the output limit is declared.
-# * Google `generationConfig` takes temperature, topP, seed, maxOutputTokens.
+#   not been verified, so only the output limit is declared.
 # * Ollama `options` takes temperature, top_p, seed and num_predict.
 _OUTPUT_LIMIT_ONLY: Final = MappingProxyType({"max_tokens": None})
 _FULL_SAMPLING: Final = MappingProxyType({"temperature": 2.0, "top_p": None, "seed": None, "max_tokens": None})
@@ -760,7 +764,9 @@ class GoogleAdapter(_HttpAdapter):
     probe_url = "https://generativelanguage.googleapis.com/v1beta/models"
     supports_images = True
     supports_streaming = True
-    sampling_support = _FULL_SAMPLING
+    #: Output limit only until temperature/topP/seed are verified for the chain's
+    #: Gemini models (see `_OUTPUT_LIMIT_ONLY`).
+    sampling_support = _OUTPUT_LIMIT_ONLY
 
     def probe_headers(self) -> dict[str, str]:
         return {"x-goog-api-key": os.getenv("GOOGLE_API_KEY", "") or os.getenv("GEMINI_API_KEY", "")}
@@ -989,10 +995,15 @@ class OllamaAdapter(_HttpAdapter):
                 else:
                     if value > 0:
                         options[option_name] = value
-        # A request's own sampling fields override the deployment defaults.
-        # `max_tokens` is Ollama's `num_predict`.
+        # A request's own sampling fields override the deployment defaults,
+        # except that `max_tokens` (Ollama's `num_predict`) may only LOWER an
+        # OLLAMA_NUM_PREDICT the operator set: that ceiling exists so a slow CPU
+        # host finishes inside the chat route's deadline.
+        if sampling and sampling.get("max_tokens") is not None:
+            ceiling = options.get("num_predict")
+            wanted = int(sampling["max_tokens"])
+            options["num_predict"] = wanted if ceiling is None else min(wanted, ceiling)
         for field_name, option_name in (
-            ("max_tokens", "num_predict"),
             ("temperature", "temperature"),
             ("seed", "seed"),
             ("top_p", "top_p"),

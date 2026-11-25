@@ -572,6 +572,13 @@ evidence = "tests/unit/test_redis_cache_manager.py::test_a_second_holder_is_refu
 injected = "Removed nx=True from DistributedLock.acquire, so a second worker's SET no longer requires the key to be absent. test_a_second_holder_is_refused_while_the_first_holds_the_lock and test_a_with_block_raises_when_the_lock_is_held_elsewhere fail on the copied tree, so two workers could both believe they hold the order-submit lock. Verified on a copied tree on 2026-10-25."
 
 [[gate]]
+id = "gateway_sampling_cache_key_and_refusal_stop"
+kind = "runtime_guard"
+runs = "ai/gateway/client.py:GatewayClient._cache_state; ai/gateway/client.py:GatewayClient.call_sync; ai/gateway/sampling.py:split_for_leg; ai/gateway/sampling.py:sample_n"
+evidence = "tests/unit/test_gateway_sampling_controls.py"
+injected = "Five mutations on the staged tree, each reverted with git checkout: (1) drop the sampling fingerprint from _cache_state — the temperature-0-vs-0.8 and two-sample-index cache tests fail, so a temperature-0 answer would be served for temperature 0.8; (2) sample_n calls once and copies the response — 10 tests fail, including the ordinary-lane, eval-lane and 120-call-cap counts; (3) Ollama always sends a default temperature — the unchanged-body golden fails; (4) the client always passes the sampling keyword — 4 tests fail, including the default-call and default-audit goldens; (5) sample_n catches and continues on a failure — 6 tests fail, so a refusal, content filter, 400 or guardrail rejection would be redrawn on another seed. A transport-failure positive control proves the second leg is reachable. Before the change 58 of 65 tests failed (the 7 default-unchanged goldens passed). Real-vendor honouring of the sent fields is unmeasured."
+
+[[gate]]
 id = "eval_budget_lane_is_selected_by_identity_only"
 kind = "runtime_guard"
 runs = "ai/gateway/budget.py:check; ai/gateway/budget.py:reserve; ai/gateway/budget.py:charge; ai/gateway/budget.py:eval_lane_session"
