@@ -153,7 +153,7 @@ def test_legacy_http_keeps_pending_status(legacy, effects, monkeypatch):
     messages, gate, metric, before = effects
     monkeypatch.setattr(trading, "_get_kill_switch", lambda: SimpleNamespace(is_active=lambda: False))
 
-    async def submit(order, user_id):
+    async def submit(order, user_id, **_kwargs):  # the route now also passes client_order_id
         return {"order_id": "pending-http", "status": "accepted"}
 
     monkeypatch.setattr(trading, "_route_to_broker", submit)
@@ -179,24 +179,25 @@ async def test_normalized_full_fill_keeps_actual_order_identifier(effects):
     assert metric._value.get() == before + 1
 
 
-def test_uncertain_http_response_preserves_absent_values(legacy, effects, monkeypatch):
+def test_uncertain_http_response_is_an_outcome_unknown_502(legacy, effects, monkeypatch):
+    """Changed 2026-11-25: an unverified fill used to be a 201 with ``status: "uncertain"``,
+    stored as a completed Idempotency-Key. It is now a 502 that names the client order id
+    to reconcile, and the key stays reserved as UNKNOWN. Still: no fill is announced."""
     client, _, _ = legacy
     messages, gate, metric, before = effects
     monkeypatch.setattr(trading, "_get_kill_switch", lambda: SimpleNamespace(is_active=lambda: False))
     client.app.include_router(trading.router)
 
-    async def submit(order, user_id):
+    async def submit(order, user_id, **_kwargs):
         return {"order_id": "uncertain-http", "status": "filled", "quantity": order.quantity}
 
     monkeypatch.setattr(trading, "_route_to_broker", submit)
     for path in ("/api/v1/orders", "/api/trading/orders"):
         response = client.post(path, json={"symbol": "XAUUSD", "side": "buy", "quantity": 0.1})
-        assert response.status_code == 201
-        result = response.json()
-        assert result["status"] == "uncertain"
-        assert result["filled_quantity"] is None
-        assert result.get("filled_price", result.get("average_price")) is None
-        assert "reconcile" in result["reason"]
+        assert response.status_code == 502, response.text
+        detail = str(response.json().get("detail", "")).lower()
+        assert "unknown" in detail
+        assert "reconcile" in detail and "client order id hopefx-" in detail
     assert messages == []
     assert gate.fill_count == 0
     assert metric._value.get() == before

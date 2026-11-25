@@ -16,6 +16,7 @@ Auth is enforced via Depends(require_role(...)) from api.auth.
 
 import asyncio
 import csv
+import hashlib
 import io
 import importlib
 import json as _json
@@ -1579,9 +1580,38 @@ class OrderOutcomeUnknown(HTTPException):
         super().__init__(status_code=status.HTTP_502_BAD_GATEWAY, detail=detail)
 
 
-async def _route_to_broker(order: "OrderRequest", user_id: str) -> Any:
+#: The OANDA adapters keep the first 32 characters of a client order id
+#: (``clientExtensions.id``), so the id the route sends must fit in 32 or the
+#: venue would hold a different string from the one the journal records.
+_VENUE_CLIENT_ORDER_ID_PREFIX = "hopefx-"
+_VENUE_CLIENT_ORDER_ID_HEX = 24
+
+
+def _venue_client_order_id(user_sub: str, idempotency_key: str | None) -> str:
+    """The client order id sent to the broker for one order: at most 32 characters.
+
+    With an Idempotency-Key it is derived from (user, key), so it is stable for
+    that request and an operator can recompute it; the user is part of the hash
+    because a live venue is one shared account, where two users' identical keys
+    must not name the same order. Without a key it is random, one per order.
+    The raw key is not sent: the header allows 200 characters and the adapters
+    keep 32.
+    """
+    if idempotency_key:
+        digest = hashlib.sha256(f"{user_sub}\x00{idempotency_key}".encode()).hexdigest()
+    else:
+        digest = _uuid.uuid4().hex
+    return _VENUE_CLIENT_ORDER_ID_PREFIX + digest[:_VENUE_CLIENT_ORDER_ID_HEX]
+
+
+async def _route_to_broker(order: "OrderRequest", user_id: str, *, client_order_id: str | None = None) -> Any:
     """
     Submit the order to the broker and return the fill result.
+
+    *client_order_id*, when given, is passed to ``place_market_order`` so the
+    venue holds the id the route journals (OANDA: ``clientExtensions.id``) and an
+    ambiguous outcome can be looked up by it. Every ``place_market_order`` in
+    ``brokers/`` accepts it (named or through ``**kwargs``).
 
     Raises HTTP 409 when the broker refuses because it has no current price for
     the symbol (`error: stale_price`), and HTTP 400 on an unexpected error.
@@ -1597,6 +1627,8 @@ async def _route_to_broker(order: "OrderRequest", user_id: str) -> Any:
             kwargs["stop_loss"] = order.stop_loss
         if order.take_profit is not None:
             kwargs["take_profit"] = order.take_profit
+        if client_order_id is not None:
+            kwargs["client_order_id"] = client_order_id
         result = await _user_broker_call(
             user_id,
             "place_market_order",
@@ -2619,10 +2651,14 @@ async def _run_order_lifecycle(
     # crash between broker ack and position tracking leaves an untracked live
     # order with no durable intent record. Mirror the executor's write-ahead
     # pattern here so every execution route has the same guarantee.
-    client_order_id = idempotency_key or _uuid.uuid4().hex
+    # One id, journalled here and sent to the broker as its client order id, so
+    # an ambiguous outcome can be looked up at the venue by the id it was sent
+    # with. It used to be the raw Idempotency-Key, which the broker never saw.
+    client_order_id = _venue_client_order_id(user.sub, idempotency_key)
     journal_intent = {
         "id": client_order_id,
         "client_order_id": client_order_id,
+        "idempotency_key": idempotency_key,
         "symbol": order.symbol,
         "side": order.side,
         "quantity": float(order.quantity),
@@ -2641,12 +2677,13 @@ async def _run_order_lifecycle(
     # open, same as before.
     pre_order_position = await _find_open_position_by_symbol(user.sub, order.symbol)
 
+    reconcile_by = f" Reconcile it at the broker by client order id {client_order_id}."
     try:
-        result = await _route_to_broker(order, user.sub)
-    except OrderOutcomeUnknown:
+        result = await _route_to_broker(order, user.sub, client_order_id=client_order_id)
+    except OrderOutcomeUnknown as exc:
         if idempotency_key:
             _idem.mark_unknown(user.sub, idempotency_key, body)
-        raise
+        raise OrderOutcomeUnknown(detail=f"{exc.detail}{reconcile_by}") from exc
     except HTTPException:
         # A refusal raised before the venue was asked: nothing was submitted.
         if idempotency_key:
@@ -2658,7 +2695,7 @@ async def _run_order_lifecycle(
         raise OrderOutcomeUnknown(
             detail=(
                 "The broker was asked and the order's outcome is unknown: do not resubmit it, with "
-                "this Idempotency-Key or a new one, until its status has been checked."
+                "this Idempotency-Key or a new one, until its status has been checked." + reconcile_by
             ),
         ) from exc
 
@@ -2679,9 +2716,36 @@ async def _run_order_lifecycle(
         raise OrderOutcomeUnknown(
             detail=(
                 "The broker answered but the order could not be recorded, so it may exist: do not "
-                "resubmit it, with this Idempotency-Key or a new one, until its status has been checked."
+                "resubmit it, with this Idempotency-Key or a new one, until its status has been checked." + reconcile_by
             ),
         ) from exc
+
+    # `_record_fill` answers "uncertain" when the broker's reply does not prove a
+    # fill: an adapter's "uncertain"/"unknown" status (a timeout or reset after
+    # the POST), or a "filled" with no id, price or a quantity above the order.
+    # The order may exist. It used to be stored as a COMPLETED request and
+    # returned as a success-shaped body, so the key looked settled; it is now
+    # reserved as UNKNOWN until an operator has checked the venue, and the
+    # caller gets a 502 naming the id to check.
+    if str(placed.get("status") or "") == "uncertain":
+        if idempotency_key:
+            _idem.mark_unknown(user.sub, idempotency_key, body)
+        logger.error(
+            "Order outcome UNKNOWN: user=%s client_order_id=%s symbol=%s side=%s qty=%s — %s",
+            user.sub,
+            client_order_id,
+            order.symbol,
+            order.side,
+            order.quantity,
+            placed.get("reason"),
+        )
+        raise OrderOutcomeUnknown(
+            detail=(
+                "The broker was asked but its answer does not prove a fill, so the order's outcome is "
+                "unknown: do not resubmit it, with this Idempotency-Key or a new one, until its status "
+                "has been checked." + reconcile_by
+            ),
+        )
 
     # Bind the order to the decision that permitted it. Insert-once: a second
     # permit for the same order id does not replace the first. A link failure

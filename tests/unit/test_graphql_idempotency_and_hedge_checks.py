@@ -244,7 +244,8 @@ def test_a_proven_pre_submit_refusal_frees_the_key(gql):
 
 
 def test_an_uncertain_fill_is_never_resent_on_retry(gql):
-    """Unchanged lifecycle behaviour, pinned: an 'uncertain' answer is stored and replayed,
+    """An 'uncertain' answer keeps the key reserved as UNKNOWN (since 2026-11-25; it was
+    stored as completed and replayed before), so the retry is refused without a resend,
     and the resolver reports it as unknown both times rather than as placed."""
     gql.script.fill_status = "uncertain"
     first = gql.place()

@@ -154,6 +154,16 @@ def _resolve_env(value: Any) -> str:
 _UNIT_STEP = Decimal("1")
 
 
+#: Both adapters keep the first 32 characters of a client id in
+#: ``clientExtensions.id``; a minted one fits.
+_CLIENT_ID_MAX = 32
+
+
+def _mint_client_order_id() -> str:
+    """A client order id for an order whose caller supplied none (31 characters)."""
+    return f"hopefx-{uuid.uuid4().hex[:24]}"
+
+
 def _units(direction: str, quantity: float) -> int:
     """Return signed integer units for the OANDA v20 API.
 
@@ -374,7 +384,9 @@ class OANDABroker:
         direction = order_request.get("direction", "long")
         quantity = float(order_request.get("quantity", 0))
         order_type = order_request.get("order_type", "MARKET").upper()
-        client_ref = order_request.get("order_id", str(uuid.uuid4()))
+        # Cut to what goes on the wire, so the client_ref an "unknown" result
+        # reports is the id the venue holds (a bare uuid4 is 36 characters).
+        client_ref = str(order_request.get("order_id") or _mint_client_order_id())[:_CLIENT_ID_MAX]
 
         if quantity <= 0:
             return {"status": "rejected", "reason": "zero_quantity", "broker": "oanda"}
@@ -1040,8 +1052,10 @@ class OANDAConnector(_BrokerConnector):
         ``take_profit`` become ``stopLossOnFill``/``takeProfitOnFill`` — the
         same wire fields the async broker sends, so both paths place the same
         order (F61/F107). Keyword-only, so existing positional callers are
-        untouched.
+        untouched. Without one a client id is minted, so every order on the
+        wire carries an id it can be looked up by.
         """
+        client_reference = client_reference or _mint_client_order_id()
         order, _outcome = self._submit_order(
             symbol,
             side,
@@ -1094,8 +1108,9 @@ class OANDAConnector(_BrokerConnector):
             body["order"]["type"] = "LIMIT"
             body["order"]["price"] = str(price or 0)
             body["order"]["timeInForce"] = "GTC"
-        if client_reference:
-            body["order"]["clientExtensions"] = {"id": client_reference[:32]}
+        # Always on the wire: an order sent without a client id cannot be looked
+        # up by one after an ambiguous outcome (``get_order_by_client_id``).
+        body["order"]["clientExtensions"] = {"id": (client_reference or _mint_client_order_id())[:32]}
         if stop_loss is not None:
             body["order"]["stopLossOnFill"] = {"price": f"{float(stop_loss):.5f}", "timeInForce": "GTC"}
         if take_profit is not None:
@@ -1183,6 +1198,19 @@ class OANDAConnector(_BrokerConnector):
             logger.error("OANDAConnector.get_order failed: %s", exc)
             raise BrokerUnavailableError(f"OANDAConnector.get_order failed: {exc}") from exc
 
+    async def get_order_by_client_id(self, client_order_id: str) -> _Order | None:
+        """Fetch the order sent with *client_order_id* (v20 ``GET /orders/@{clientID}``).
+
+        The reconciliation half of an ambiguous outcome: the order route and
+        ``place_market_order`` report the client id they sent, and this asks
+        the venue for it. **No production caller yet and not venue-verified**:
+        tested against a stubbed session only.
+        """
+        cid = str(client_order_id or "").strip()
+        if not cid or not cid.replace("-", "").replace("_", "").isalnum():
+            raise ValueError(f"Unusable client order id {client_order_id!r}")
+        return await self.get_order(f"@{cid[:32]}")
+
     async def place_market_order(  # type: ignore[override]
         self,
         symbol: str,
@@ -1215,6 +1243,9 @@ class OANDAConnector(_BrokerConnector):
         if not qty > 0:
             raise ValueError(f"Order quantity must be positive, got {quantity!r}")
 
+        # Minted here, not inside _submit_order, so an uncertain result below
+        # can name the id that went on the wire.
+        client_order_id = (client_order_id or _mint_client_order_id())[:_CLIENT_ID_MAX]
         order, outcome = self._submit_order(
             symbol,
             _OrderSide.BUY if direction == "buy" else _OrderSide.SELL,

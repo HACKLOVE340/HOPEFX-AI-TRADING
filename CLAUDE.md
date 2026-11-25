@@ -879,6 +879,21 @@ the response but not blocked; the broker is not asked for the order's real
 state by client order ID (HFX-EXEC-006); the engine, SmartRouter, mobile and
 copy-trading routes have their own submit paths. No broker run.
 
+**2026-11-25 follow-up.** The route now sends a client order id with every order
+(`api/trading.py::_venue_client_order_id`: `hopefx-` + 24 hex of
+sha256(user, Idempotency-Key), random without a key, 31 characters because the
+OANDA adapters keep 32), journals that same id, and passes it to
+`place_market_order`; `brokers/oanda.py::OANDAConnector` (the BrokerFactory
+product) now always puts a `clientExtensions.id` on the wire, and an uncertain
+result reports the id it sent. A `_record_fill` answer of `"uncertain"` (an
+adapter's uncertain/unknown status, or a fill without id, price or with too much
+quantity) used to be stored as a COMPLETED key and returned 201; it is now a 502
+naming the client order id, with the key marked UNKNOWN. Still open:
+`OANDAConnector.get_order_by_client_id` (`GET /orders/@{id}`) exists but nothing
+calls it, so HFX-EXEC-006 is not closed; nothing is venue-verified.
+`tests/unit/test_order_route_client_id_and_uncertain_outcome.py` (12 of 13 failed
+on the pre-fix tree).
+
 
 ## Modify, partial close, close and close-all require broker confirmation — 2026-11-11
 
