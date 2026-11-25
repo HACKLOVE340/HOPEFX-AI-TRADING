@@ -197,7 +197,7 @@ async def test_each_partial_close_posts_its_own_incremental_pnl(broker):
     # any earlier close. Computed from the booked records, not from the returns.
     booked = _closed_trades_delta(broker, first_count)
     assert len(booked) == 2, f"expected two booked closes, got {len(booked)}"
-    for reported, record in zip((first, second), booked):
+    for reported, record in zip((first, second), booked, strict=True):
         assert reported["realized_pnl"] == pytest.approx(
             float(getattr(record, "realized_pnl", 0.0) or 0.0), abs=1e-6
         ), (
@@ -238,6 +238,7 @@ async def test_closing_a_flat_book_is_a_no_op_not_a_crash(broker):
 
 async def test_close_all_closes_every_symbol_and_is_idempotent():
     import pytest as _pytest
+
     _pytest.importorskip("brokers.paper_trading")
     from brokers.paper_trading import PaperTradingBroker
 
@@ -271,7 +272,7 @@ async def test_a_hedge_opens_the_opposite_side_and_both_legs_are_reported():
     before = dict(b.positions)
     try:
         b.place_order("XAUUSD", OrderSide.SELL, OrderType.MARKET, 1.0)
-    except Exception as exc:  # noqa: BLE001 - the point is to record the shape
+    except Exception as exc:
         pytest.skip(f"this broker does not support a same-symbol opposite leg: {exc}")
 
     # Whatever the broker does with it, the net exposure must be explicable.
@@ -295,18 +296,14 @@ async def test_a_broker_timeout_does_not_book_a_fill(broker):
     quantity_before = broker.positions["XAUUSD"].quantity
     trades_before = len(broker._closed_trades)
 
-    with patch.object(
-        type(broker), "place_order", side_effect=TimeoutError("broker did not answer")
-    ):
+    with patch.object(type(broker), "place_order", side_effect=TimeoutError("broker did not answer")):
         with pytest.raises(TimeoutError):
             broker.partial_close_position(broker.positions["XAUUSD"].id, 1.0)
 
     assert broker.positions["XAUUSD"].quantity == pytest.approx(quantity_before), (
         "the position was reduced despite the order failing"
     )
-    assert len(broker._closed_trades) == trades_before, (
-        "a fill was booked for an order that raised"
-    )
+    assert len(broker._closed_trades) == trades_before, "a fill was booked for an order that raised"
 
 
 async def test_a_failed_accounting_step_is_visible_not_swallowed(broker):
@@ -331,8 +328,7 @@ async def test_a_failed_accounting_step_is_visible_not_swallowed(broker):
     assert calls["count"] >= 1
     assert result["status"] == "ok"
     assert result["realized_pnl"] is not None, (
-        "a close reported success without a realised P&L, which is what a swallowed "
-        "accounting failure looks like"
+        "a close reported success without a realised P&L, which is what a swallowed accounting failure looks like"
     )
 
 
@@ -341,12 +337,36 @@ async def test_a_failed_accounting_step_is_visible_not_swallowed(broker):
 # ---------------------------------------------------------------------------
 
 
-async def test_the_book_reconciles_after_a_restart():
-    """Booked trades must sum to the equity change, across a new broker instance."""
-    from brokers.paper_trading import PaperTradingBroker
+def _restartable_broker(redis, namespace="restart-book"):
+    """A paper broker whose ONLY durable state is the shared Redis server.
 
-    b = PaperTradingBroker(initial_balance=100_000.0)
-    await b.connect()
+    Two of these on one server are two processes: nothing but Redis is shared.
+    """
+    from brokers.paper_trading import PaperTradingBroker
+    from execution.redis_state import RedisStateStore
+
+    b = PaperTradingBroker(
+        config={"initial_balance": 100_000.0, "slippage_model": "zero"},
+        user_id="restart",
+        namespace=namespace,
+    )
+    b._redis_state = RedisStateStore(redis, namespace=namespace, state_ttl=None)
+    return b
+
+
+async def test_the_book_reconciles_after_a_restart():
+    """Booked trades must sum to the equity change, across a new broker instance.
+
+    The earlier version built the "restarted" broker with no shared store, read
+    `get_account_info()` without awaiting it (a coroutine has no `.get`, so the
+    `except Exception` set `realised = None`) and guarded the only assertion with
+    `if realised is not None`. It passed with persistence switched off entirely.
+    """
+    fakeredis = pytest.importorskip("fakeredis")
+    redis = fakeredis.FakeStrictRedis()
+
+    b = _restartable_broker(redis)
+    assert await b.connect()
     b.update_market_price("XAUUSD", 2000.0)
     _open(b, 2.0)
     b.update_market_price("XAUUSD", 2010.0)
@@ -356,40 +376,64 @@ async def test_the_book_reconciles_after_a_restart():
     b.close_position("XAUUSD")
 
     booked = _booked_total(b)
-    assert booked > 0, "a profitable round trip booked nothing"
+    assert booked == pytest.approx(30.0), "1 unit +10 and 1 unit +20"
+    assert len(b._closed_trades) == 2
+    assert b.balance == pytest.approx(100_000.0 + booked)
 
-    # Restart: a fresh broker reading the same accounting must agree.
+    # Restart: a brand-new broker, reading only what Redis holds.
     await b.disconnect()
-    restarted = PaperTradingBroker(initial_balance=100_000.0)
-    await restarted.connect()
+    restarted = _restartable_broker(redis)
+    assert restarted is not b
+    assert restarted._closed_trades == [], "the new broker starts empty until it restores"
+    assert await restarted.connect()
+
+    assert len(restarted._closed_trades) == 2, "closed trades did not come back from persisted state"
+    assert _booked_total(restarted) == pytest.approx(booked)
+    assert restarted.positions == {}
+    assert restarted.balance == pytest.approx(100_000.0 + booked)
     restarted.update_market_price("XAUUSD", 2020.0)
-    try:
-        realised = restarted.get_account_info().get("realized_pnl")
-    except Exception:
-        realised = None
+    info = await restarted.get_account_info()
+    assert info.balance == pytest.approx(100_000.0 + booked)
+    assert info.equity == pytest.approx(100_000.0 + booked)
     await restarted.disconnect()
-    if realised is not None:
-        assert realised == pytest.approx(booked, abs=1e-6), (
-            f"the restarted account reports realised P&L of {realised} against {booked} booked"
-        )
 
 
-async def test_open_positions_survive_a_restart_with_their_entry(broker):
-    """A restart must not reopen the position at the current market price."""
-    _open(broker, 1.0)
-    entry = broker.positions["XAUUSD"].entry_price
+async def test_open_positions_survive_a_restart_with_their_entry():
+    """A restart must not reopen the position at the current market price.
 
-    snapshot = {
-        "symbol": "XAUUSD",
-        "quantity": broker.positions["XAUUSD"].quantity,
-        "entry_price": entry,
-    }
-    broker.update_market_price("XAUUSD", 2100.0)
+    The earlier version never restarted anything: it built a `snapshot` dict from
+    the live broker, moved the market, and asserted the entry price had not
+    changed, which is true of any broker whatever it persists.
+    """
+    fakeredis = pytest.importorskip("fakeredis")
+    redis = fakeredis.FakeStrictRedis()
 
-    assert snapshot["entry_price"] == pytest.approx(entry)
-    assert broker.positions["XAUUSD"].entry_price == pytest.approx(entry), (
+    b = _restartable_broker(redis, namespace="restart-entry")
+    assert await b.connect()
+    b.update_market_price("XAUUSD", 2000.0)
+    _open(b, 1.0)
+    entry = b.positions["XAUUSD"].entry_price
+    assert entry == pytest.approx(2000.0)
+    # The market moves before the "crash", so the persisted current price differs
+    # from the entry: a restore that re-based the entry on it would show here.
+    b.update_market_price("XAUUSD", 2050.0)
+    await b.get_account_info()
+    await b.disconnect()
+
+    restarted = _restartable_broker(redis, namespace="restart-entry")
+    assert restarted.positions == {}, "the new broker starts empty until it restores"
+    assert await restarted.connect()
+    assert "XAUUSD" in restarted.positions, "the open position did not come back from persisted state"
+    assert restarted.positions["XAUUSD"].quantity == pytest.approx(1.0)
+    assert restarted.positions["XAUUSD"].entry_price == pytest.approx(entry)
+
+    restarted.update_market_price("XAUUSD", 2100.0)
+    assert restarted.positions["XAUUSD"].entry_price == pytest.approx(entry), (
         "the entry price moved when the market did; the position was re-based"
     )
+    info = await restarted.get_account_info()
+    assert info.equity == pytest.approx(100_000.0 + 100.0), "marked from the ORIGINAL entry, not the new market"
+    await restarted.disconnect()
 
 
 async def test_a_partial_close_cannot_be_the_full_quantity(broker):
