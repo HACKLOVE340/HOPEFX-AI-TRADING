@@ -39,6 +39,7 @@ from collections.abc import Iterator
 from dataclasses import dataclass
 from http import HTTPStatus
 import threading
+from types import MappingProxyType
 from typing import Any, Final
 import httpx
 from ai.gateway.client import ProviderError
@@ -178,6 +179,33 @@ def close_http_clients() -> None:
 
 
 DEFAULT_MAX_TOKENS: Final = 2048
+
+# ── sampling support, declared per adapter (ai/gateway/sampling.py) ───────────
+#
+# field -> highest value the adapter may send (None: no bound beyond the
+# request's own validation). A field an adapter does not name is never sent to
+# it and is reported `unsupported`. Declarations are conservative on purpose:
+# a vendor 400 maps to `bad_request`, an ANSWER that halts the chain, so one
+# field a chain model rejects would stop every leg behind it.
+#
+# * OpenAI and Anthropic: the default chain's models (gpt-5.5, claude-opus-5,
+#   claude-sonnet-5) reject non-default temperature/top_p, and neither vendor
+#   takes a seed on these routes. Only the output limit is declared.
+# * The OpenAI-compatible table (Moonshot, Qwen, DeepSeek, Mistral, Groq, xAI,
+#   OpenRouter, Together): ranges and seed support differ per vendor and have
+#   not been checked here, so only the output limit is declared.
+# * Google `generationConfig` takes temperature, topP, seed, maxOutputTokens.
+# * Ollama `options` takes temperature, top_p, seed and num_predict.
+_OUTPUT_LIMIT_ONLY: Final = MappingProxyType({"max_tokens": None})
+_FULL_SAMPLING: Final = MappingProxyType({"temperature": 2.0, "top_p": None, "seed": None, "max_tokens": None})
+
+
+def _max_tokens(sampling: Any) -> int:
+    """The output limit to send: the request's when it set one, else the default."""
+    if sampling and sampling.get("max_tokens") is not None:
+        return int(sampling["max_tokens"])
+    return DEFAULT_MAX_TOKENS
+
 
 # HTTP status boundaries, named so the mapping below reads as the decision it is.
 _TOO_MANY_REQUESTS: Final = 429
@@ -511,6 +539,7 @@ class AnthropicAdapter(_HttpAdapter):
     probe_url = "https://api.anthropic.com/v1/models"
     supports_images = True
     supports_streaming = True
+    sampling_support = _OUTPUT_LIMIT_ONLY
 
     def probe_headers(self) -> dict[str, str]:
         return {"x-api-key": os.getenv("ANTHROPIC_API_KEY", ""), "anthropic-version": "2023-06-01"}
@@ -538,7 +567,15 @@ class AnthropicAdapter(_HttpAdapter):
         blocks.append({"type": "text", "text": prompt})
         return blocks
 
-    def complete(self, *, model: str, prompt: str, timeout_s: float, images: tuple[Any, ...] = ()) -> AdapterResult:
+    def complete(
+        self,
+        *,
+        model: str,
+        prompt: str,
+        timeout_s: float,
+        images: tuple[Any, ...] = (),
+        sampling: dict[str, Any] | None = None,
+    ) -> AdapterResult:
         response = self._post(
             self.url,
             headers={
@@ -548,7 +585,7 @@ class AnthropicAdapter(_HttpAdapter):
             },
             json={
                 "model": model,
-                "max_tokens": DEFAULT_MAX_TOKENS,
+                "max_tokens": _max_tokens(sampling),
                 "messages": [{"role": "user", "content": self._content_blocks(prompt, images)}],
             },
             timeout_s=timeout_s,
@@ -610,6 +647,7 @@ class OpenAIAdapter(_HttpAdapter):
     probe_url = "https://api.openai.com/v1/models"
     supports_images = True
     supports_streaming = True
+    sampling_support = _OUTPUT_LIMIT_ONLY
 
     def probe_headers(self) -> dict[str, str]:
         return {"authorization": f"Bearer {os.getenv('OPENAI_API_KEY', '')}"}
@@ -636,7 +674,15 @@ class OpenAIAdapter(_HttpAdapter):
         blocks.append({"type": "text", "text": prompt})
         return blocks
 
-    def complete(self, *, model: str, prompt: str, timeout_s: float, images: tuple[Any, ...] = ()) -> AdapterResult:
+    def complete(
+        self,
+        *,
+        model: str,
+        prompt: str,
+        timeout_s: float,
+        images: tuple[Any, ...] = (),
+        sampling: dict[str, Any] | None = None,
+    ) -> AdapterResult:
         response = self._post(
             self.url,
             headers={
@@ -645,7 +691,7 @@ class OpenAIAdapter(_HttpAdapter):
             },
             json={
                 "model": model,
-                "max_tokens": DEFAULT_MAX_TOKENS,
+                "max_tokens": _max_tokens(sampling),
                 "messages": [{"role": "user", "content": self._content_blocks(prompt, images)}],
             },
             timeout_s=timeout_s,
@@ -714,6 +760,7 @@ class GoogleAdapter(_HttpAdapter):
     probe_url = "https://generativelanguage.googleapis.com/v1beta/models"
     supports_images = True
     supports_streaming = True
+    sampling_support = _FULL_SAMPLING
 
     def probe_headers(self) -> dict[str, str]:
         return {"x-goog-api-key": os.getenv("GOOGLE_API_KEY", "") or os.getenv("GEMINI_API_KEY", "")}
@@ -732,12 +779,30 @@ class GoogleAdapter(_HttpAdapter):
         parts.append({"text": prompt})
         return parts
 
-    def complete(self, *, model: str, prompt: str, timeout_s: float, images: tuple[Any, ...] = ()) -> AdapterResult:
+    @staticmethod
+    def _generation_config(sampling: dict[str, Any] | None) -> dict[str, Any]:
+        """Gemini's names for the fields the gateway sent; {} when none."""
+        names = {"temperature": "temperature", "seed": "seed", "top_p": "topP", "max_tokens": "maxOutputTokens"}
+        return {wire: sampling[field] for field, wire in names.items() if sampling and field in sampling}
+
+    def complete(
+        self,
+        *,
+        model: str,
+        prompt: str,
+        timeout_s: float,
+        images: tuple[Any, ...] = (),
+        sampling: dict[str, Any] | None = None,
+    ) -> AdapterResult:
         key = os.getenv("GOOGLE_API_KEY", "") or os.getenv("GEMINI_API_KEY", "")
+        body: dict[str, Any] = {"contents": [{"parts": self._parts(prompt, images)}]}
+        config = self._generation_config(sampling)
+        if config:
+            body["generationConfig"] = config
         response = self._post(
             f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent",
             headers={"x-goog-api-key": key, "content-type": "application/json"},
-            json={"contents": [{"parts": self._parts(prompt, images)}]},
+            json=body,
             timeout_s=timeout_s,
             model=model,
         )
@@ -823,6 +888,11 @@ class OllamaAdapter(_HttpAdapter):
     #: without repeating a vendor's promise back as if it were a measurement.
     retention_posture = "zero"
 
+    #: Ollama `options` takes all four. A server can still ignore them (the
+    #: local shim this sandbox runs fixes temperature 0 and seed 0 itself);
+    #: the gateway reports what it sent, not what the server did.
+    sampling_support = _FULL_SAMPLING
+
     @property
     def probe_url(self) -> str:  # type: ignore[override]
         return _ollama_base() + "/api/tags"
@@ -894,7 +964,14 @@ class OllamaAdapter(_HttpAdapter):
         return sees
 
     @staticmethod
-    def _body(model: str, prompt: str, *, stream: bool, images: tuple[Any, ...]) -> dict[str, Any]:
+    def _body(
+        model: str,
+        prompt: str,
+        *,
+        stream: bool,
+        images: tuple[Any, ...],
+        sampling: dict[str, Any] | None = None,
+    ) -> dict[str, Any]:
         body: dict[str, Any] = {"model": model, "prompt": prompt, "stream": stream}
         # CPU-only Ollama can generate only a few tokens per second in this
         # sandbox. Without an explicit ceiling, Ollama's default completion
@@ -912,6 +989,16 @@ class OllamaAdapter(_HttpAdapter):
                 else:
                     if value > 0:
                         options[option_name] = value
+        # A request's own sampling fields override the deployment defaults.
+        # `max_tokens` is Ollama's `num_predict`.
+        for field_name, option_name in (
+            ("max_tokens", "num_predict"),
+            ("temperature", "temperature"),
+            ("seed", "seed"),
+            ("top_p", "top_p"),
+        ):
+            if sampling and sampling.get(field_name) is not None:
+                options[option_name] = sampling[field_name]
         if options:
             body["options"] = options
         keep_alive = os.getenv("OLLAMA_KEEP_ALIVE", "").strip()
@@ -972,12 +1059,20 @@ class OllamaAdapter(_HttpAdapter):
             )
         _require_streamed(saw_text, provider=self.provider, model=model)
 
-    def complete(self, *, model: str, prompt: str, timeout_s: float, images: tuple[Any, ...] = ()) -> AdapterResult:
+    def complete(
+        self,
+        *,
+        model: str,
+        prompt: str,
+        timeout_s: float,
+        images: tuple[Any, ...] = (),
+        sampling: dict[str, Any] | None = None,
+    ) -> AdapterResult:
         base = _ollama_base()
         response = self._post(
             f"{base}/api/generate",
             headers={"content-type": "application/json"},
-            json=self._body(model, prompt, stream=False, images=images),
+            json=self._body(model, prompt, stream=False, images=images, sampling=sampling),
             timeout_s=timeout_s,
             model=model,
         )
@@ -1018,6 +1113,10 @@ class OpenAICompatibleAdapter(_HttpAdapter):
     #: Defaulting to zero here would attribute a self-hosted property to every
     #: vendor behind the same wire format.
     retention_posture = "standard"
+
+    #: Output limit only: sampling ranges and seed support differ per vendor in
+    #: this table and have not been checked (see `_OUTPUT_LIMIT_ONLY`).
+    sampling_support = _OUTPUT_LIMIT_ONLY
 
     """Every vendor that speaks the OpenAI wire format, from one table.
 
@@ -1073,7 +1172,9 @@ class OpenAICompatibleAdapter(_HttpAdapter):
     def probe_headers(self) -> dict[str, str]:
         return {"authorization": f"Bearer {self._key()}"}
 
-    def complete(self, *, model: str, prompt: str, timeout_s: float) -> AdapterResult:
+    def complete(
+        self, *, model: str, prompt: str, timeout_s: float, sampling: dict[str, Any] | None = None
+    ) -> AdapterResult:
         response = self._post(
             f"{self._base}/chat/completions",
             headers={
@@ -1082,7 +1183,7 @@ class OpenAICompatibleAdapter(_HttpAdapter):
             },
             json={
                 "model": model,
-                "max_tokens": DEFAULT_MAX_TOKENS,
+                "max_tokens": _max_tokens(sampling),
                 "messages": [{"role": "user", "content": prompt}],
             },
             timeout_s=timeout_s,
