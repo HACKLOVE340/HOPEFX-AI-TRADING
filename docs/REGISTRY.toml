@@ -3756,6 +3756,13 @@ state = "draft"
 note = "Blender MCP, TRELLIS/TRELLIS.2, Nerfstudio and rigged-character asset sources, verified from READMEs/LICENSEs 2026-11-13; input to ADR 0061."
 
 [[document]]
+path = "docs/ai/research/2026-11-25/HARDWARE_PORTABLE_COMPUTE.md"
+tier = "T3"
+owner = "hacklove340"
+state = "draft"
+note = "Hardware-portable training/inference research for ml/compute: vLLM sampling schema and safetensors layout read from source 2026-11-25; launcher and scheduler claims are search summaries, marked UNVERIFIED."
+
+[[document]]
 path = "docs/ai/research/AI_CORE_BOPS_PARITY_2026-10-23.md"
 tier = "T3"
 owner = "hacklove340"
