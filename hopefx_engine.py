@@ -1583,6 +1583,25 @@ class HopeFXEngine:
                 exc,
             )
 
+    def _algo_context_for_router(self):
+        """The SmartRouter algo context, or None unless all three parts exist.
+
+        A large order may run as an algo only when the risk manager (per-child
+        re-approval), the data orchestrator (per-child price) and the position
+        tracker (one aggregated position) are all wired. With None the router
+        refuses large orders (``algo_delegation_disabled``). At defaults this
+        fallback path is live-only and capped at MAX_LIVE_POSITION_SIZE (1.0),
+        below ALGO_LARGE_ORDER_THRESHOLD (10.0), so it never sends a large order.
+        """
+        risk_manager = getattr(self, "_risk_manager", None)
+        orchestrator = getattr(self, "_dl_orchestrator", None)
+        tracker = getattr(self, "_position_tracker", None)
+        if risk_manager is None or orchestrator is None or tracker is None:
+            return None
+        from execution.smart_router import AlgoExecutionContext
+
+        return AlgoExecutionContext(risk_manager=risk_manager, data_orchestrator=orchestrator, fill_sink=tracker)
+
     def _execution_binding_is_safe(self) -> bool:
         """Paper signals may only reach the same canonical simulated broker."""
         if self.trading_mode == "live":
@@ -1899,7 +1918,9 @@ class HopeFXEngine:
                 from execution.smart_router import SmartRouter as _SmartRouter
 
                 if self._smart_router is None:
-                    self._smart_router = _SmartRouter()
+                    # Large orders run as an algo only with all three of these
+                    # wired; otherwise the router refuses them (owner decision).
+                    self._smart_router = _SmartRouter(algo_context=self._algo_context_for_router())
                     self._smart_router.add_broker("primary", broker)
                     try:
                         from brokers.factory import BrokerFactory as _BF
@@ -1937,8 +1958,23 @@ class HopeFXEngine:
                     # serves: enforce_order_authorization reads both (F0-04G).
                     "risk_approval_token": getattr(sized, "risk_approval_token", None),
                     "decision_id": getattr(decision, "decision_id", None),
+                    # A large order run as an algo applies these once, to its one position.
+                    "stop_loss": stop_loss_price,
+                    "take_profit": take_profit_price,
                 }
                 sr_result = await self._smart_router.route_and_execute(sr_request)
+                if sr_result.get("status") == "algo_submitted":
+                    # Handed off: the router re-approves, prices and books every
+                    # child into one position. Nothing is booked here, and no
+                    # direct order may follow.
+                    logger.info(
+                        "SmartRouter: %s %s %.4f handed to the algo layer (algo_id=%s)",
+                        side,
+                        symbol,
+                        quantity,
+                        sr_result.get("algo_id"),
+                    )
+                    return
                 if sr_result.get("status") == "filled":
                     result = sr_result
                     _used_smart_router = True

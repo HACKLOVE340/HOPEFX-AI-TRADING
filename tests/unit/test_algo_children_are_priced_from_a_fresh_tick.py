@@ -18,7 +18,7 @@ import asyncio
 
 import pytest
 
-from tests.unit.test_algo_children_are_risk_approved_one_by_one import MODES, _parent, _wired
+from tests.unit.test_algo_children_are_risk_approved_one_by_one import MODES, _child_call, _parent, _wired
 
 pytestmark = pytest.mark.unit
 
@@ -26,8 +26,9 @@ pytestmark = pytest.mark.unit
 def _child(router, parent, qty=1.2):
     parent.algo_id = "a-1"
     return asyncio.run(
-        router._submit_child_order(
-            {"symbol": parent.symbol, "side": "BUY", "quantity": qty, "algo_id": "a-1", "strategy_id": parent.key}
+        _child_call(
+            router,
+            {"symbol": parent.symbol, "side": "BUY", "quantity": qty, "algo_id": "a-1", "strategy_id": parent.key},
         )
     )
 

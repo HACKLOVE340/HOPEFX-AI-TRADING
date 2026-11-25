@@ -243,17 +243,7 @@ class TestSubmitChildOrder:
     async def test_child_order_without_context_is_refused(self):
         r = _router_with_broker(fill_status="filled", fill_price=2350.0)
         result = await r._submit_child_order(
-            {
-                "child_id": "c1",
-                "algo_id": "algo1",
-                "symbol": "XAUUSD",
-                "side": "BUY",
-                "quantity": 0.01,
-                "mid_price": 2350.0,
-                "bid": 2349.0,
-                "ask": 2351.0,
-                "spread": 2.0,
-            }
+            symbol="XAUUSD", side="BUY", quantity=0.01, order_type="MARKET", metadata={"algo_id": "algo1"}
         )
         assert result["status"] == "rejected"
         assert result["reason"] == "algo_child:algo_context:not_wired"
@@ -265,14 +255,7 @@ class TestSubmitChildOrder:
 
         r = SmartRouter()
         result = await r._submit_child_order(
-            {
-                "child_id": "c2",
-                "algo_id": "algo1",
-                "symbol": "XAUUSD",
-                "side": "BUY",
-                "quantity": 0.01,
-                "mid_price": 2350.0,
-            }
+            symbol="XAUUSD", side="BUY", quantity=0.01, order_type="MARKET", metadata={"algo_id": "algo1"}
         )
         assert result["status"] == "rejected"
 
@@ -283,16 +266,7 @@ class TestSubmitChildOrder:
         r = _router_with_broker(fill_status="filled", fill_price=2349.0)
         r._algo_context = AlgoExecutionContext(risk_manager=MagicMock(), data_orchestrator=MagicMock())
         result = await r._submit_child_order(
-            {
-                "child_id": "c3",
-                "algo_id": "algo1",
-                "symbol": "XAUUSD",
-                "side": "SELL",
-                "quantity": 0.01,
-                "mid_price": 2350.0,
-                "bid": 2349.0,
-                "ask": 2351.0,
-            }
+            symbol="XAUUSD", side="SELL", quantity=0.01, order_type="MARKET", metadata={"algo_id": "algo1"}
         )
         assert result["status"] == "rejected"
         assert result["reason"].startswith("algo_child:unknown_parent")

@@ -322,6 +322,9 @@ class SmartRouter:
         # built (or ExecutionEngine) received every other owner's children.
         self._algo: AlgoOrderManager = algo_manager if algo_manager is not None else AlgoOrderManager()
         self._algo.set_broker_submit_fn(self._submit_child_order)
+        set_listener = getattr(self._algo, "set_completion_listener", None)
+        if callable(set_listener):
+            set_listener(self._on_algo_done)
 
         # Without this context large orders and every child are refused.
         self._algo_context: AlgoExecutionContext | None = algo_context
@@ -395,13 +398,16 @@ class SmartRouter:
                 "broker": "none",
             }
 
-        # ── Large orders: refused, never delegated (owner decision, step 0) ─
-        # Delegation to AlgoOrderManager returned "algo_submitted" without
-        # checking the parent's approval token, and its children never reached
-        # a broker (keyword/dict mismatch) nor were booked. Nothing is sent, so
-        # the refusal is terminal for every caller.
+        # ── Large orders: an algo only when fully wired, else refused ──────
+        # Owner decision. A large order runs as TWAP/VWAP/Iceberg only when the
+        # risk manager (per-child re-approval), the data orchestrator
+        # (per-child price) and a fill sink (one aggregated position) are all
+        # wired. Otherwise it is refused (step 0). Nothing is sent, so the
+        # refusal is terminal for every caller.
         quantity = float(order_request.get("quantity", 0.0))
         if not is_unwind and quantity >= _ALGO_LARGE_THRESHOLD:
+            if self._algo_fully_wired():
+                return await self._route_via_algo(order_request, quantity, direction)
             reason = f"algo_delegation_disabled:large_order:qty={quantity:.2f}"
             logger.error(
                 "Router: REFUSED large order %s %s qty=%.2f (>= %.2f) — algo delegation is disabled; nothing sent",
@@ -448,69 +454,54 @@ class SmartRouter:
         quantity: float,
         direction: str,
     ) -> dict[str, Any]:
+        """Run a large order as an algo, after verifying and using up its token.
+
+        The parent's risk-approval token and ``decision_id`` are checked here,
+        in EVERY invariant mode. The token is used up before ``submit_auto``,
+        so it can approve exactly one algo. (This path used to return before
+        ``_execute_with_fallback``'s authorization check, so a missing or forged
+        token was accepted even in enforce mode.) Each child is then
+        re-approved on its own: see ``_submit_child_order``.
+
+        Returns ``algo_submitted`` once the algo is launched. The children's
+        fills are booked by the router into one position (``_book_child_fill``),
+        not by the caller. If ``submit_auto`` returns None, or raises, the order
+        is refused; it is never sent as a plain market order instead.
         """
-        Delegate a large order to AlgoOrderManager (TWAP/VWAP/Iceberg).
+        from risk import approval_tokens
 
-        The algo manager slices the order into child orders and submits each
-        via _submit_child_order(), which flows through the normal broker
-        selection and fallback logic.
+        symbol = str(order_request.get("symbol") or "")
+        try:
+            side = normalise_side(direction)
+        except UnknownSideError:
+            return self._refuse_large(order_request, f"unauthorized:side_unrecognised:{direction!r}")
+        token = str(order_request.get("risk_approval_token") or "")
+        if not str(order_request.get("decision_id") or ""):
+            return self._refuse_large(order_request, "unauthorized:no_decision_id")
+        if not token:
+            return self._refuse_large(order_request, "unauthorized:no_risk_approval_token")
+        problem = approval_tokens.consume(token, symbol, direction, quantity)
+        if problem:
+            return self._refuse_large(order_request, f"unauthorized:{problem}")
 
-        Returns a synthetic fill dict aggregating all child fills once the
-        algo completes. For very large orders this is async — the caller
-        receives a status="algo_submitted" response immediately and fills
-        are reported back via the broker_submit_fn callback.
-        """
-        symbol = order_request.get("symbol", "")
-        side = direction.upper()
-        signal_id = order_request.get("signal_id", "")
-        strategy_id = f"signal:{signal_id}"
-
-        logger.info(
-            "SmartRouter: delegating %.2f lots %s %s to AlgoOrderManager",
-            quantity,
-            side,
-            symbol,
-        )
-
-        # Store the original order context so child fills can reference it
-
-        algo_id = await self._algo.submit_auto(
-            symbol=symbol,
-            side=side,
-            total_quantity=quantity,
-            strategy_id=strategy_id,
-        )
-
+        parent = self._open_algo_parent(order_request)
+        logger.info("SmartRouter: running %.2f lots %s %s as an algo (parent=%s)", quantity, side, symbol, parent.key)
+        try:
+            algo_id = await self._algo.submit_auto(
+                symbol=symbol,
+                side=side,
+                total_quantity=quantity,
+                strategy_id=parent.key,
+            )
+        except Exception as exc:
+            self._pending_algo_orders.pop(parent.key, None)
+            logger.exception("Router: algo launch raised for parent=%s", parent.key)
+            return self._refuse_large(order_request, f"algo_delegation_disabled:launch_failed:{type(exc).__name__}")
         if algo_id is None:
-            # submit_auto returned None — quantity fell below threshold
-            # (shouldn't happen here, but handle gracefully)
-            logger.warning(
-                "AlgoOrderManager.submit_auto returned None for qty=%.2f — falling through to market order",
-                quantity,
-            )
-            ranked = self._rank_brokers(direction, 0.0, 0.0)
-            if not ranked:
-                return {
-                    "status": "rejected",
-                    "reason": "no_brokers_available",
-                    "broker": "none",
-                }
-            decision = RoutingDecision(
-                decision_id=str(uuid.uuid4()),
-                order_id=order_request.get("order_id", ""),
-                selected_broker=ranked[0][0],
-                fallback_chain=[b for b, _ in ranked[1:]],
-                scores={b: round(s, 4) for b, s in ranked},
-                ofi=0.0,
-                sentiment_score=0.0,
-                impact_score=0.0,
-                spread_bps=0.0,
-                reason="algo_fallback_market",
-            )
-            return await self._execute_with_fallback(order_request, ranked, decision)
-
+            self._pending_algo_orders.pop(parent.key, None)
+            return self._refuse_large(order_request, f"algo_delegation_disabled:no_algo_for_qty={quantity:.2f}")
+        parent.algo_id = algo_id
         self._total_routed += 1
-        self._pending_algo_orders[algo_id] = order_request
 
         return {
             "status": "algo_submitted",
@@ -521,6 +512,44 @@ class SmartRouter:
             "broker": "algo_manager",
             "reason": f"large_order_delegated:qty={quantity:.2f}",
         }
+
+    def _algo_fully_wired(self) -> bool:
+        ctx = self._algo_context
+        return (
+            ctx is not None
+            and ctx.risk_manager is not None
+            and ctx.data_orchestrator is not None
+            and ctx.fill_sink is not None
+        )
+
+    @staticmethod
+    def _refuse_large(order_request: dict[str, Any], reason: str) -> dict[str, Any]:
+        logger.error(
+            "Router: REFUSED large order %s %s qty=%s — %s; nothing sent",
+            order_request.get("symbol", "?"),
+            order_request.get("direction", "?"),
+            order_request.get("quantity"),
+            reason,
+        )
+        return {"status": "rejected", "reason": reason, "broker": "none"}
+
+    def _on_algo_done(self, report: Any) -> None:
+        """Drop the parent context when its algo ends, and say how it ended."""
+        for key, parent in list(self._pending_algo_orders.items()):
+            if parent.algo_id == getattr(report, "algo_id", None):
+                self._pending_algo_orders.pop(key, None)
+                status = getattr(getattr(report, "status", None), "value", "?")
+                log = logger.info if status == "completed" else logger.error
+                log(
+                    "Router: algo %s for parent %s ended %s — filled %.4f/%.4f, position=%s%s",
+                    parent.algo_id,
+                    key,
+                    status,
+                    parent.filled_quantity,
+                    parent.total_quantity,
+                    parent.position_id,
+                    f", stop_reason={report.stop_reason}" if getattr(report, "stop_reason", "") else "",
+                )
 
     def _open_algo_parent(self, order_request: dict[str, Any]) -> _AlgoParent:
         """Register a large order this router will run; its children must match it."""
@@ -587,8 +616,21 @@ class SmartRouter:
             return f"halted:{getattr(rm, '_halt_reason', '') or 'risk_halt'}"
         return None
 
-    async def _submit_child_order(self, child_order_dict: dict[str, Any]) -> dict[str, Any]:
+    async def _submit_child_order(
+        self,
+        *,
+        symbol: Any = None,
+        side: Any = None,
+        quantity: Any = None,
+        order_type: str = "MARKET",
+        metadata: dict[str, Any] | None = None,
+    ) -> dict[str, Any]:
         """Send ONE algo child, only after it is re-approved like a normal order.
+
+        Takes exactly the keyword call ``AlgoOrder._submit_child`` makes. It
+        used to take one dict, so every child died with TypeError before
+        reaching a broker. ``metadata`` carries the algo's ``algo_id`` and
+        ``strategy_id``, which is the parent key this router registered.
 
         In order, and each failure refuses the child before anything is sent:
         the child must belong to a parent this router opened and match its
@@ -599,20 +641,23 @@ class SmartRouter:
         then carries the fresh token and the parent's ``decision_id`` through
         ``_execute_with_fallback``, which uses the token up at the send.
         """
-        parent_key = str(child_order_dict.get("strategy_id") or "")
-        algo_id = str(child_order_dict.get("algo_id") or "")
+        meta = metadata if isinstance(metadata, dict) else {}
+        parent_key = str(meta.get("strategy_id") or "")
+        algo_id = str(meta.get("algo_id") or "")
         parent = self._pending_algo_orders.get(parent_key)
         if self._algo_context is None:
             return self._refuse_child(parent_key, "algo_context:not_wired")
         if parent is None or (parent.algo_id is not None and parent.algo_id != algo_id):
             return self._refuse_child(parent_key, f"unknown_parent:{parent_key or algo_id or '?'}")
+        if str(order_type).upper() != "MARKET":
+            return self._refuse_child(parent.key, f"order_type:{order_type!r}_not_market")
 
         try:
-            quantity = _positive_finite(child_order_dict.get("quantity"))
-            symbol = child_order_dict.get("symbol")
-            reason = self._child_pre_send_refusal(parent, child_order_dict.get("side"), symbol, quantity)
-            if reason or quantity is None:
+            child_qty = _positive_finite(quantity)
+            reason = self._child_pre_send_refusal(parent, side, symbol, child_qty)
+            if reason or child_qty is None:
                 return self._refuse_child(parent.key, reason or "quantity:missing_or_not_positive")
+            quantity = child_qty
 
             orch = self._algo_context.data_orchestrator
             if orch is None:

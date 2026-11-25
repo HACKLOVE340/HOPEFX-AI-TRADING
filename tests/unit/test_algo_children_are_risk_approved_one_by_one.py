@@ -130,10 +130,10 @@ def _parent(router, direction="long", quantity=12.0):
 
 
 def _twap(router, parent, side="BUY", slices=10):
-    """The real TWAP, its children handed to the router's child path.
+    """The real TWAP, its children sent straight to the router's child fn.
 
-    The adapter only translates the TWAP's keyword call into the dict the
-    child path takes in this tree; it decides nothing.
+    Until step D this needed an adapter (the TWAP calls with keywords, and the
+    child fn took one dict). Now the router's own fn is the submit fn.
     """
     from execution.algo_orders import TWAPOrder
 
@@ -144,22 +144,21 @@ def _twap(router, parent, side="BUY", slices=10):
         duration_seconds=1.0,
         num_slices=slices,
         strategy_id=parent.key,
+        broker_submit_fn=router._submit_child_order,
     )
-
-    async def submit(*, symbol, side, quantity, order_type, metadata):
-        return await router._submit_child_order(
-            {
-                "symbol": symbol,
-                "side": side,
-                "quantity": quantity,
-                "algo_id": metadata["algo_id"],
-                "strategy_id": metadata["strategy_id"],
-            }
-        )
-
-    order._broker_submit = submit
     parent.algo_id = order.algo_id
     return order
+
+
+def _child_call(router, child: dict):
+    """One child in the keyword shape ``AlgoOrder._submit_child`` uses."""
+    return router._submit_child_order(
+        symbol=child.get("symbol"),
+        side=child.get("side"),
+        quantity=child.get("quantity"),
+        order_type="MARKET",
+        metadata={"algo_id": child.get("algo_id"), "strategy_id": child.get("strategy_id")},
+    )
 
 
 @pytest.mark.parametrize("mode", MODES)
@@ -298,8 +297,8 @@ def test_a_child_whose_side_is_missing_or_contradicts_the_parent_is_refused(side
     parent.algo_id = "a-1"
 
     result = asyncio.run(
-        router._submit_child_order(
-            {"symbol": "XAU_USD", "side": side, "quantity": 1.2, "algo_id": "a-1", "strategy_id": parent.key}
+        _child_call(
+            router, {"symbol": "XAU_USD", "side": side, "quantity": 1.2, "algo_id": "a-1", "strategy_id": parent.key}
         )
     )
 
@@ -315,7 +314,7 @@ def test_a_child_without_a_valid_symbol_or_quantity_is_refused(field, value):
     child = {"symbol": "XAU_USD", "side": "BUY", "quantity": 1.2, "algo_id": "a-1", "strategy_id": parent.key}
     child[field] = value
 
-    result = asyncio.run(router._submit_child_order(child))
+    result = asyncio.run(_child_call(router, child))
 
     assert result["status"] == "rejected"
     assert venue.calls == []
@@ -326,8 +325,9 @@ def test_a_child_from_another_routers_algo_is_refused():
     router, venue, _rm, _orch = _wired()
 
     result = asyncio.run(
-        router._submit_child_order(
-            {"symbol": "XAU_USD", "side": "BUY", "quantity": 1.2, "algo_id": "foreign", "strategy_id": "foreign"}
+        _child_call(
+            router,
+            {"symbol": "XAU_USD", "side": "BUY", "quantity": 1.2, "algo_id": "foreign", "strategy_id": "foreign"},
         )
     )
 
@@ -355,9 +355,7 @@ def test_a_router_without_an_algo_context_refuses_every_child():
     venue = _Venue()
     router.add_broker("primary", venue)
 
-    result = asyncio.run(
-        router._submit_child_order({"symbol": "XAU_USD", "side": "BUY", "quantity": 1.2, "algo_id": "a"})
-    )
+    result = asyncio.run(_child_call(router, {"symbol": "XAU_USD", "side": "BUY", "quantity": 1.2, "algo_id": "a"}))
 
     assert result["status"] == "rejected"
     assert venue.calls == []
