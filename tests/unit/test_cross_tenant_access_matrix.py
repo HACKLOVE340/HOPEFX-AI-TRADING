@@ -121,18 +121,16 @@ async def test_bob_cannot_see_or_touch_alices_orders_positions_or_balance(tradin
     # Mutations by alice's ids: refused, and nothing of hers moves.
     for order_id in order_ids:
         assert client.delete(f"/api/trading/orders/{order_id}", headers=_as(BOB)).status_code >= 400
+    # Position refusals are the ownership answer itself ("Position not found in
+    # your account"), not a validation error that any bad request would also get.
     for position_id in position_ids:
-        assert client.delete(f"/api/trading/positions/{position_id}", headers=_as(BOB)).status_code >= 400
-        assert (
-            client.post(
-                f"/api/trading/positions/{position_id}/partial-close", json={"quantity": 1.0}, headers=_as(BOB)
-            ).status_code
-            >= 400
+        assert client.delete(f"/api/trading/positions/{position_id}", headers=_as(BOB)).status_code == 404
+        partial = client.post(
+            f"/api/trading/positions/{position_id}/partial-close", json={"quantity": 1.0}, headers=_as(BOB)
         )
-        assert (
-            client.patch(f"/api/trading/positions/{position_id}", json={"stop_loss": 1.0}, headers=_as(BOB)).status_code
-            >= 400
-        )
+        assert partial.status_code == 404, partial.text
+        modify = client.patch(f"/api/trading/positions/{position_id}", json={"stop_loss": 1.0}, headers=_as(BOB))
+        assert modify.status_code == 404, modify.text
     # Bob's "close all" acts on bob's book only.
     client.delete("/api/trading/positions", headers=_as(BOB))
 
@@ -143,6 +141,21 @@ async def test_bob_cannot_see_or_touch_alices_orders_positions_or_balance(tradin
     bob_balance_after = client.get("/api/trading/balance", headers=_as(BOB)).json()
     for field in ("balance", "equity"):
         assert bob_balance_after.get(field) == bob_balance_before.get(field), f"alice's trade moved bob's {field}"
+
+    # control: the very requests bob was refused succeed for the owner
+    for position_id in position_ids:
+        assert (
+            client.patch(
+                f"/api/trading/positions/{position_id}", json={"stop_loss": 1.0}, headers=_as(ALICE)
+            ).status_code
+            == 200
+        )
+        assert (
+            client.post(
+                f"/api/trading/positions/{position_id}/partial-close", json={"quantity": 1.0}, headers=_as(ALICE)
+            ).status_code
+            == 200
+        )
 
 
 # ── AI memory ────────────────────────────────────────────────────────────────

@@ -333,7 +333,10 @@ async def _solve(app: Any, entry: MountedRoute, headers: dict[str, str]) -> tupl
                 request=request,
                 dependant=entry.route.dependant,
                 body=None,
-                dependency_overrides_provider=app,
+                # Never the app's overrides: a test elsewhere in the process that
+                # overrode get_current_user and leaked it would otherwise read as
+                # every route "accepting anonymous callers".
+                dependency_overrides_provider=None,
                 async_exit_stack=stack,
                 embed_body_fields=bool(getattr(entry.route, "_embed_body_fields", False)),
             )

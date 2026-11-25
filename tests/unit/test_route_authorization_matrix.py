@@ -180,6 +180,7 @@ def test_webhooks_refuse_a_forged_signature(routes, recorded, probe):
         "Content-Type": "application/json",
         "Stripe-Signature": "t=1700000000,v1=" + "0" * 64,
         "X-Signature": "0" * 64,
+        "X-Webhook-Signature": "0" * 64,
         "X-Hub-Signature-256": "sha256=" + "0" * 64,
         "X-Payload-Digest": "0" * 64,
         "X-Twilio-Email-Event-Webhook-Signature": "AAAA",
@@ -191,9 +192,13 @@ def test_webhooks_refuse_a_forged_signature(routes, recorded, probe):
     accepted = []
     for route in webhooks:
         status = probe.status(route, forged_headers, content=body)
-        if status < 400:
+        # 422 would mean a body model refused before the signature check ran:
+        # that webhook's verification would be unmeasured, not proven.
+        if status not in (400, 401, 403, 503):
             accepted.append(f"{route.key} -> {status}")
-    assert not accepted, "webhooks accepted a forged event:\n  " + "\n  ".join(accepted)
+    assert not accepted, "webhooks did not refuse a forged event at the signature/config check:\n  " + "\n  ".join(
+        accepted
+    )
 
 
 def test_the_dependency_tree_is_not_weaker_than_recorded(app, routes, recorded):
