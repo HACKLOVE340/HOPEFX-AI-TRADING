@@ -689,6 +689,12 @@ algo task dies on its first child. Meanwhile _route_via_algo returned
 => orders >= ALGO_LARGE_ORDER_THRESHOLD (default 10.0) are never sent anywhere, and
 the system books a full-size position it does not hold. Closing that phantom later
 sends a REAL opposite-side market order.
+**Resolved 2026-11-25 (lane1-smartrouter2):** the child fn takes AlgoOrder's keyword
+call. A large order is refused (`algo_delegation_disabled`) unless the risk manager,
+the data orchestrator and a fill sink are all wired. When it does run, every child is
+re-approved, priced from a fresh tick and booked into one position, and the root
+engine reads `algo_submitted` as handed off, never as a fill. See CLAUDE.md, "SmartRouter
+runs a large order as an algo only when fully wired".
 
 ## F50 — cancel never reaches the broker · HIGH (agent-reported)
 oms.py:334-340 cancel_order() only transitions to PENDING_CANCEL. Nothing in the

@@ -962,15 +962,86 @@ event and a critical alert (`test_hedge_orchestrator_refuses_an_adapter_that_can
 It was deliberately NOT translated to the adapters' signatures: `hedge_units=1000`
 would be 1000 oz on OANDA (the engine caps live orders at 1 oz) and the path runs no
 kill switch, risk manager, approval token or ledger. Still the owner's decision:
-gate and size it, then wire it to an adapter API, or retire it; (3) `SmartRouter` wires
+gate and size it, then wire it to an adapter API, or retire it; (3) ~~`SmartRouter` wires
 `_submit_child_order(dict)` but `AlgoOrder` calls it with keywords, so large routed
-orders never send a child — fix the wiring or keep large orders refused;
+orders never send a child~~ — **resolved 2026-11-25**: refused unless fully wired,
+and every child is re-approved, priced and booked (section below);
 (4) ~~`FIXAdapter` with the `simplefix` or no backend answers `send_order` with a
 synthetic fill~~ — **resolved 2026-11-12, commit `0c688309e`**: refused in
 production/live, labelled in development/test (section below); (5) `execution/oms.py` maps a
 broker exception after submission to `REJECTED`, not an unknown state.
 `execution/order_algorithms.py` and `brokers/smart_router.py` have no production
 caller. No broker or practice-venue run.
+
+
+## SmartRouter runs a large order as an algo only when fully wired — 2026-11-25
+
+Owner decision 3 above. `SmartRouter.route_and_execute` used to hand every order at
+or above `ALGO_LARGE_ORDER_THRESHOLD` (10.0) to `AlgoOrderManager.submit_auto` and
+return `algo_submitted` at once. It never checked the parent's token (in enforce mode
+a missing or forged token was accepted), every TWAP child died with TypeError before
+reaching a broker, nothing booked a fill, a LONG parent would have sent SHORT children,
+the router re-bound the shared algo singleton, and `submit_auto` returning None fell
+through to a plain market order. Now:
+
+* **Refused unless fully wired.** `algo_submitted` needs an `AlgoExecutionContext`
+  with a risk manager, a data orchestrator and a fill sink (`PositionTracker`).
+  Otherwise the result is `{"status": "rejected", "reason":
+  "algo_delegation_disabled:large_order:qty=<q>", "broker": "none"}`, which is
+  terminal for both callers (`hopefx_engine._router_refusal_is_terminal`;
+  `execution/hopefx_engine.py` counts it as a rejection). `execution/execution.py`
+  builds `SmartRouter(lineage_store)` with no context, so its large orders (sized by
+  `RiskManager.size_order`, uncapped) stay refused. The root engine wires the context
+  (`_algo_context_for_router`), but its fallback path is live-only and capped at
+  `MAX_LIVE_POSITION_SIZE` = 1.0, so at defaults it never sends a large order.
+* **Parent token, every mode.** The token and `decision_id` are verified, and the
+  token is used up (`approval_tokens.consume`), before `submit_auto`. `None` or an
+  exception from `submit_auto` is a refusal.
+* **Every child is re-approved** (`_submit_child_order`, which now takes AlgoOrder's
+  keyword call). It must belong to a parent this router opened and match its side
+  (`core.side.normalise_side`) and symbol. Then it re-reads
+  `RiskManager._kill_switch_refusal()` and `_halt`/`_trading_halted`, takes a fresh
+  `get_latest_tick(symbol)` (refused if missing, older than `_MAX_TICK_STALENESS_S`
+  (default 5s) or more than 1s in the future), re-runs `_pre_route_gate` and the FIA
+  throttle, and is sized afresh by `size_order`. A zero size or a child above the
+  fresh size is refused. These refusals happen in every invariant mode. The child
+  sends its own fresh token, never the parent's.
+* **One position per parent.** The first fill opens it (parent SL/TP,
+  `notify_position_opened` once). Later fills `update_position` it, with
+  `entry_price` as the VWAP. If booking fails after a confirmed fill, the router
+  still returns the fill, logs CRITICAL and refuses every later child.
+* **A refusal stops the algo** (`execution/algo_orders.py`). TWAP, VWAP and Iceberg
+  stop with `AlgoStatus.PARTIAL` (some quantity filled) or `REFUSED` (none filled),
+  never `COMPLETED`, and the report carries `stop_reason`. The refused quantity is
+  never resent: not as the last slice's remainder, and not by an Iceberg refill.
+  Any exception from the submit fn is an unknown outcome (`ERROR`). `_run_order`
+  always stores a report.
+
+Not special-cased: once the algo's first fill opens a position, fresh sizing counts it
+against `RISK_MAX_OPEN_POSITIONS` (default 3), so later children can be refused.
+
+Evidence: `test_smart_router_refuses_large_orders_it_cannot_run.py`,
+`test_algo_children_are_risk_approved_one_by_one.py` (real `TWAPOrder.run()` and a
+real `RiskManager`: 3 of 10 slices sent, the 4th refused on measured data quality,
+status partial; kill switch after slice 2 of 10; risk halt),
+`test_algo_children_are_priced_from_a_fresh_tick.py`,
+`test_algo_fills_book_one_aggregated_position.py`,
+`test_algo_stops_on_a_refused_child.py`,
+`test_smart_router_runs_large_orders_only_when_wired.py`.
+
+**Not done:**
+* Algo fills bypass the root engine's `trade_logger.log_fill`, `notify_fill` and OMS
+  record.
+* Per-child sizing bounds each child, not the cumulative total. The parent token
+  bounds the total.
+* `ExecutionEngine._try_algo_routing` still uses the shared `get_algo_manager()`
+  singleton with its own submit fn.
+* The root engine calls `size_order(decision)`, and `brain.hopefx_brain.BrainDecision`
+  carries `action`, not `direction`, so `size_order`'s `getattr(signal, "direction",
+  "long")` sizes every decision as long and mints a long token. This comes from
+  reading the code, not from a run. A short large parent would therefore fail the
+  parent token check.
+* No broker or practice-venue run.
 
 
 ## The FIX adapter refuses synthetic fills outside development — 2026-11-12
