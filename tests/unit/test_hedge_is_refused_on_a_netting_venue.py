@@ -179,6 +179,86 @@ def test_a_venue_the_code_cannot_classify_still_hedges():
     writer.assert_called_once()
 
 
+def _hedge_split(shared, account):
+    """The shared (process-wide) broker and the executing per-user account differ."""
+    import api.trading as trading_mod
+    from brokers.base import MarketOrderResult
+
+    for b in (shared, account):
+        b.get_positions = AsyncMock(return_value=[_position()])
+        b.place_market_order = AsyncMock(
+            return_value=MarketOrderResult(
+                order_id="H-1", status="filled", filled_quantity=2.0, average_fill_price=2001.0
+            )
+        )
+    writer = MagicMock(return_value=("posted", None))
+    import finance.fill_posting as fp
+
+    patches = [
+        patch.object(trading_mod, "app_state", SimpleNamespace(broker=shared)),
+        patch.object(
+            trading_mod, "_resolve_account", AsyncMock(return_value=SimpleNamespace(broker=account, isolated=True))
+        ),
+        patch.object(trading_mod, "_check_kill_switch", return_value=None),
+        patch.object(trading_mod, "_check_live_deployment_gates", return_value=None),
+        patch.object(trading_mod, "_check_subscription_gate", return_value=None),
+        patch.object(trading_mod, "_check_trading_paused", return_value=None),
+        patch.object(trading_mod, "_check_synthetic_data_source", return_value=None),
+        patch.object(trading_mod, "_check_authority_ladder", return_value=None),
+        patch.object(trading_mod, "_admit_order_safety", AsyncMock(return_value=None)),
+        patch.object(trading_mod, "_validate_order", AsyncMock(return_value=None)),
+        patch.object(trading_mod, "_apply_risk_checks", AsyncMock(return_value=None)),
+        patch.object(trading_mod, "_record_decision", return_value="dec-1"),
+        patch.object(trading_mod, "_log_compliance", return_value=None),
+        patch.object(trading_mod, "_journal_write_order_intent", return_value=None),
+        patch.object(trading_mod, "_notify_paper_gate_and_online_learner", return_value=None),
+        patch.object(trading_mod, "_find_open_position_by_symbol", AsyncMock(return_value=None)),
+        patch.object(fp, "record_fill_in_one_transaction", writer),
+    ]
+    app = FastAPI()
+    user = TokenPayload(sub=USER, role="trader")
+    app.dependency_overrides[get_current_user] = lambda: user
+    app.dependency_overrides[require_role("trader")] = lambda: user
+    app.include_router(trading_mod.router)
+    for p in patches:
+        p.start()
+    try:
+        resp = TestClient(app, raise_server_exceptions=False).post(
+            "/api/trading/positions/pos-1/hedge", headers={"Idempotency-Key": KEY}
+        )
+    finally:
+        for p in reversed(patches):
+            p.stop()
+    return resp, writer
+
+
+def test_the_classification_is_read_from_the_executing_account_not_the_shared_broker():
+    """The order runs on the RESOLVED account, so that account decides.
+
+    (a) a netting SHARED broker beside an unclassified per-user account: the
+        hedge proceeds on the per-user account. (b) is the next test.
+    """
+    shared, account = _paper(), MagicMock()
+    resp, writer = _hedge_split(shared=shared, account=account)
+    assert resp.status_code == 200, resp.text
+    account.place_market_order.assert_awaited_once()
+    shared.place_market_order.assert_not_awaited()
+    writer.assert_called_once()
+
+
+def test_a_netting_executing_account_refuses_even_beside_an_unclassified_shared_broker():
+    """(b) an unclassified shared broker beside a netting per-user account: refused."""
+    shared, account = MagicMock(), _paper()
+    resp, writer = _hedge_split(shared=shared, account=account)
+    assert resp.status_code == 409, resp.text
+    assert "netting venue" in resp.json()["detail"].lower()
+    account.get_positions.assert_not_awaited()
+    account.place_market_order.assert_not_awaited()
+    shared.place_market_order.assert_not_awaited()
+    writer.assert_not_called()
+    assert _key_is_unclaimed()
+
+
 def test_the_venue_classification():
     """Only venues the code proves net are classified as netting; a MagicMock (whose
     every attribute is truthy) and a missing broker are not."""
