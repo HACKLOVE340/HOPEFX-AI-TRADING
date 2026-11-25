@@ -2796,6 +2796,13 @@ answer.
 > reasoning chain `["ollama"]`, state `local_only_unsaved`.
 > `tests/unit/test_dev_bootstrap_seeds_the_egress_policy.py` (12; 7 fail on the
 > pre-fix tree). The options as they were posed are kept below.
+>
+> *Added 2026-11-25 — [ADR 0064](../decisions/0064-hosted-model-egress-an-assistant-code-sandbox-cpu-torch-in-the-default-image-and-an-eval-call-budget-lane.md):*
+> the owner authorizes hosted frontier models to serve through the gateway.
+> **This changes nothing by itself:** production stays fail-closed until a
+> superadmin saves the egress policy; gateway audit, spend ceilings and the
+> no-training-on-personal-data rule stay; whether hosted-model output may be
+> trained on (O4) is still OPEN. Not built.
 
 
 Since 2026-09-28 the gateway fails closed: with no saved platform configuration

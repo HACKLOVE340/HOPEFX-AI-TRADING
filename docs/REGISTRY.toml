@@ -5794,6 +5794,13 @@ state = "active"
 note = "Owner decisions 2026-11-25: governed non-financial writes for chat agent and AI Core (ADR 0059 S1-S3), tenant AI Core design only, market-data provider universe (OANDA executor only, never fabricate), AI-authored branch+PR with human merge (supersedes ADR 0022 step 4 only)."
 
 [[document]]
+path = "docs/decisions/0064-hosted-model-egress-an-assistant-code-sandbox-cpu-torch-in-the-default-image-and-an-eval-call-budget-lane.md"
+tier = "T3"
+owner = "hacklove340"
+state = "active"
+note = "Owner decisions 2026-11-25: hosted models authorized but only effective when a superadmin saves the egress policy (A22; O4 training-on-output stays open), a sandboxed assistant code-run tool separate from the terminal, supersedes ADR 0015 constraint 2 in part (CPU torch in default image, GPU stack in -ml), separate eval call-budget lane. Nothing built."
+
+[[document]]
 path = "docs/decisions/README.md"
 tier = "T2"
 subject = "decision-records"
@@ -6224,6 +6231,13 @@ state = "draft"
 path = "docs/decisions/outcomes/0062.md"
 tier = "T2"
 subject = "0062"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/decisions/outcomes/0064.md"
+tier = "T2"
+subject = "0064"
 owner = "hacklove340"
 state = "draft"
 

@@ -151,6 +151,15 @@ and [OWNER_SELF_APPROVAL.md](../security/OWNER_SELF_APPROVAL.md).
     platform still refuses to fabricate data; and the platform **may open a
     branch and PR from an AI draft** (merge stays human, protected paths
     refused), superseding ADR 0022 step 4 only.
+    Added 2026-11-25 by [ADR 0064](../decisions/0064-hosted-model-egress-an-assistant-code-sandbox-cpu-torch-in-the-default-image-and-an-eval-call-budget-lane.md),
+    also not renumbered: hosted models are **authorized** but take effect only
+    when a superadmin saves the egress policy (training on their output, O4, is
+    still open); the assistant may get a **no-network code sandbox** through
+    ToolBus that is **not** the terminal (directive 14 unchanged); CPU torch is
+    accepted in the default image and the GPU stack stays in the `-ml` image
+    (supersedes ADR 0015 constraint 2 only); the eval runner gets its **own
+    call-budget lane** while the 120 calls/hour operator cap for real users is
+    unchanged. Not built.
 23. **OPEN — one incident view binding the map and the camera views**
     (owner wish, 2026-11-13). Superadmin only, like the presence. Not designed
     or built. Real camera feeds still need the privacy, consent and retention
