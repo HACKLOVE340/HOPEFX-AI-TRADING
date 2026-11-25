@@ -244,7 +244,11 @@ class RouteScopeTests(unittest.IsolatedAsyncioTestCase):
                     )
                     with self.assertRaises(refused) as failure:
                         await fn(argument, user)
-                    self.assertEqual(failure.exception.status_code, 404)
+                    # Approval must be a different person than the creator, so
+                    # it is not creator-scoped: an existing task without a
+                    # reviewable plan is refused 409, a missing one 404.
+                    expected = 409 if name == "approve_supervisor_task" and task_id != "missing" else 404
+                    self.assertEqual(failure.exception.status_code, expected)
         self.assertEqual(
             self.tasks(),
             [

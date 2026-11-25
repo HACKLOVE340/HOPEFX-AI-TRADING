@@ -80,7 +80,12 @@ async def test_supervisor_mutations_refuse_foreign_tasks(monkeypatch, safe_platf
     )
     with pytest.raises(HTTPException) as failure:
         await getattr(platform, route)(argument, user=SimpleNamespace(sub="alice"))
-    assert failure.value.status_code == 404
+    # Approval is the one step that must be a DIFFERENT person than the creator
+    # (test_supervisor_task_approval_needs_a_second_person.py), so it is not
+    # creator-scoped: it reaches bob's task and refuses it because there is no
+    # plan to review. Every other mutation stays invisible to a non-creator.
+    expected = 409 if route == "approve_supervisor_task" else 404
+    assert failure.value.status_code == expected
     assert safe_platform_store[SafePlatformState.KEY_TASKS] == [
         {"id": "private", "created_by": "bob", "status": "awaiting_plan"}
     ]

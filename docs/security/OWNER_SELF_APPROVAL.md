@@ -20,10 +20,11 @@ Paths in **bold** are proposed; paths in code spans exist today.
 
 Found with `grep` over `ai/`, `api/`, `ml/`, `core/`, `security/`,
 `invariants/` on 2026-11-12 (branch claude/brave-hamilton-f9ih9s). Thirteen
-separation-of-duties sites, then the near-misses that look similar and are
-not approvals.
+separation-of-duties sites were found then; row 14 was added on 2026-11-25,
+when its creator-only approval was found and fixed. Then the near-misses that
+look similar and are not approvals.
 
-### 1a. Separation-of-duties sites (13)
+### 1a. Separation-of-duties sites (14)
 
 | # | Site | What it guards | Today | Verdict |
 |---|---|---|---|---|
@@ -40,6 +41,7 @@ not approvals.
 | 11 | `api/superadmin/trading_interventions.py:392` | Trading interventions (dual control) | Requester cannot approve | **Must not** — financial |
 | 12 | `ai/policy/roles.py` quorum, called by `api/security/fixes.py`, `api/safe_agent_platform.py`, `api/superadmin/auto_healing.py` | AI-authored code patches and repairs: ≥2 distinct approvers, one a superadmin | Distinct-approver count | **Must not** — code reaching the order path; also inside the `ai/vault/protected.py` floor; ADR 0022 stands |
 | 13 | `invariants/governance.py:146` `verify_segregation_of_duties` | The constitutional predicate | creator == approver is a violation | **Unchanged.** Honouring sites call a new, separate predicate (§5); this one is not loosened |
+| 14 | `api/safe_agent_platform.py` `approve_supervisor_task` (`POST /api/safe-platform/supervisor/tasks/{task_id}/approve`) | Approving a supervisor task's plan for restricted execution (execution itself is a separate superadmin-2FA step) | Refuses (403) an approver who is the task's creator or the plan's author, whatever the role, and a task with no recorded creator. Until 2026-11-25 it loaded the task with `created_by=user.sub`, so the creator was the **only** possible approver. `tests/unit/test_supervisor_task_approval_needs_a_second_person.py` | **Undecided (owner, D6)** — self-approval is refused outright because the §3 path is not implemented; whether this site joins the honour list or the "must not" list is open |
 
 ### 1b. Look alike, but are not approver ≠ proposer (unchanged)
 
@@ -186,3 +188,9 @@ Still open:
 - **D2. Step-up freshness**: 5 minutes proposed.
 - **D5. AgentSpec approval** (site 2): confirm the restriction to read-only and
   non-financial write tiers.
+- **D6. Supervisor task approval** (site 14): honour or must not. Today it
+  refuses self-approval for every role, so a deployment with a single admin
+  cannot approve a supervisor task at all — and with the owner as the only
+  human (ADR 0062 item 5) and the named owner account not yet chosen (item 6),
+  no supervisor task can be approved until this is decided and the §3 path is
+  built.

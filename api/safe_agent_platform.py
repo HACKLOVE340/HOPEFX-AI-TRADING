@@ -61,6 +61,7 @@ def _persisted() -> Any:
             headers={"Retry-After": "1"},
         ) from None
 
+
 _AGENTS = [
     {
         "id": "supervisor",
@@ -213,8 +214,7 @@ def _init_integrations() -> None:
         import logging
 
         logging.getLogger(__name__).debug(
-            "SafeAgentPlatform: integration seeding deferred — config store "
-            "unavailable at import time"
+            "SafeAgentPlatform: integration seeding deferred — config store unavailable at import time"
         )
 
 
@@ -1093,9 +1093,8 @@ async def cancel_supervisor_task(task_id: str, user: TokenPayload = Depends(_adm
         task_id,
         {
             "status": "cancelled",
-            "events": list(task.get("events", [])) + [
-                {"type": "task_cancelled", "actor": user.sub, "at": datetime.now(UTC).isoformat()}
-            ],
+            "events": list(task.get("events", []))
+            + [{"type": "task_cancelled", "actor": user.sub, "at": datetime.now(UTC).isoformat()}],
         },
         user.sub,
     )
@@ -1138,9 +1137,8 @@ async def plan_supervisor_task(request: TaskPlanRequest, user: TokenPayload = De
         {
             "status": "awaiting_human_review",
             "plan": plan,
-            "events": list(task.get("events", [])) + [
-                {"type": "plan_created", "actor": user.sub, "plan_id": plan["id"]}
-            ],
+            "events": list(task.get("events", []))
+            + [{"type": "plan_created", "actor": user.sub, "plan_id": plan["id"]}],
         },
         user.sub,
     )
@@ -1154,24 +1152,40 @@ async def plan_supervisor_task(request: TaskPlanRequest, user: TokenPayload = De
 
 @router.post("/supervisor/tasks/{task_id}/approve")
 async def approve_supervisor_task(task_id: str, user: TokenPayload = Depends(_admin)) -> dict[str, Any]:
-    task = safe_platform_state.get_task(task_id, created_by=user.sub)
+    # The approver must be someone other than the task's creator and the plan's
+    # author. This loaded the task with `created_by=user.sub`, so the creator
+    # was the ONLY person who could approve it. The owner self-approval path in
+    # docs/security/OWNER_SELF_APPROVAL.md (superadmin + fresh TOTP +
+    # `self_approved` marker) is a design with no implementation to reuse, so
+    # self-approval is refused outright, whatever the role.
+    task = safe_platform_state.get_task(task_id)
     if not task:
         raise HTTPException(status_code=404, detail="Task not found")
     if task.get("status") != "awaiting_human_review":
         raise HTTPException(status_code=409, detail="Task has no reviewable plan")
+    creator = str(task.get("created_by") or "")
+    plan_author = str((task.get("plan") or {}).get("created_by") or "")
+    if not creator or not plan_author:
+        raise HTTPException(
+            status_code=403,
+            detail="Cannot approve: the task's creator is not recorded, so a second person cannot be verified",
+        )
+    if user.sub in (creator, plan_author):
+        raise HTTPException(
+            status_code=403,
+            detail="Cannot approve your own task: approval needs a different admin",
+        )
     safe_platform_state.update_task(
         task_id,
         {
             "status": "approved_for_restricted_execution",
             "approved_by": user.sub,
             "approved_at": datetime.now(UTC).isoformat(),
-            "events": list(task.get("events", [])) + [
-                {"type": "human_approval", "actor": user.sub}
-            ],
+            "events": list(task.get("events", [])) + [{"type": "human_approval", "actor": user.sub}],
         },
         user.sub,
     )
-    updated = safe_platform_state.get_task(task_id, created_by=user.sub)
+    updated = safe_platform_state.get_task(task_id, created_by=creator)
     return {
         "task": copy.deepcopy(updated),
         "message": "Human approval recorded. Execution remains restricted to approved tools and environments.",
@@ -1203,9 +1217,8 @@ async def delegate_supervisor_task(request: DelegationRequest, user: TokenPayloa
         request.task_id,
         {
             "delegation": delegation,
-            "events": list(task.get("events", [])) + [
-                {"type": "delegation_planned", "actor": user.sub, "delegation_id": delegation["id"]}
-            ],
+            "events": list(task.get("events", []))
+            + [{"type": "delegation_planned", "actor": user.sub, "delegation_id": delegation["id"]}],
         },
         user.sub,
     )
@@ -1225,11 +1238,7 @@ async def request_external_research(request: ResearchRequest, user: TokenPayload
         raise HTTPException(status_code=404, detail="Task not found")
     await _consume_research_budget(user)
     _reject_untrusted_instructions(request.query)
-    connector = (
-        safe_platform_state.get_integration(request.connector_id)
-        if request.connector_id
-        else None
-    )
+    connector = safe_platform_state.get_integration(request.connector_id) if request.connector_id else None
     if not connector or connector.get("status") not in {"authorized", "available"}:
         evidence = {
             "status": "blocked",
@@ -1244,9 +1253,8 @@ async def request_external_research(request: ResearchRequest, user: TokenPayload
         safe_platform_state.update_task(
             request.task_id,
             {
-                "events": list(task.get("events", [])) + [
-                    {"type": "research_blocked", "actor": user.sub, "evidence": evidence}
-                ],
+                "events": list(task.get("events", []))
+                + [{"type": "research_blocked", "actor": user.sub, "evidence": evidence}],
             },
             user.sub,
         )
@@ -1269,7 +1277,8 @@ async def request_external_research(request: ResearchRequest, user: TokenPayload
     safe_platform_state.update_task(
         request.task_id,
         {
-            "events": list(task.get("events", [])) + [
+            "events": list(task.get("events", []))
+            + [
                 {
                     "type": "research_dispatched",
                     "actor": user.sub,
@@ -1308,10 +1317,7 @@ async def request_external_research(request: ResearchRequest, user: TokenPayload
             "requested_by": user.sub,
             "dispatched_at": dispatch["dispatched_at"],
         }
-        message = (
-            f"Research dispatch did not complete: {dispatch.get('error', 'unknown')}. "
-            "No results were returned."
-        )
+        message = f"Research dispatch did not complete: {dispatch.get('error', 'unknown')}. No results were returned."
 
     return {"research": research_result, "message": message}
 
@@ -1348,10 +1354,7 @@ async def execute_supervisor_task(
         # Build a per-agent prompt that routes each specialist to its division
         agent_prompts = []
         for agent_spec in delegation["agents"]:
-            agent_prompts.append(
-                f"[{agent_spec['id']} — {agent_spec['mission']}] "
-                f"Task: {prompt}"
-            )
+            agent_prompts.append(f"[{agent_spec['id']} — {agent_spec['mission']}] Task: {prompt}")
 
         # Execute each specialist agent through the nucleus. The nucleus
         # plans, resolves divisions to real ToolBus actions, dispatches,
@@ -1368,23 +1371,27 @@ async def execute_supervisor_task(
                     workspace=ws,
                     operator_id=user.sub,
                 )
-                agent_results.append({
-                    "agent_id": agent_id,
-                    "status": result.get("status", "unknown"),
-                    "agents_dispatched": result.get("agents_dispatched", 0),
-                    "synthesis": result.get("synthesis", ""),
-                    "cost": result.get("cost", 0.0),
-                    "verification": result.get("verification"),
-                })
+                agent_results.append(
+                    {
+                        "agent_id": agent_id,
+                        "status": result.get("status", "unknown"),
+                        "agents_dispatched": result.get("agents_dispatched", 0),
+                        "synthesis": result.get("synthesis", ""),
+                        "cost": result.get("cost", 0.0),
+                        "verification": result.get("verification"),
+                    }
+                )
                 if result.get("status") in {"completed_with_failures", "failed"}:
                     overall_status = "incomplete_read_only_run"
             except Exception as exc:
                 logger.error("execute_supervisor_task: nucleus dispatch for %s failed: %s", agent_id, exc)
-                agent_results.append({
-                    "agent_id": agent_id,
-                    "status": "failed",
-                    "error": str(exc),
-                })
+                agent_results.append(
+                    {
+                        "agent_id": agent_id,
+                        "status": "failed",
+                        "error": str(exc),
+                    }
+                )
                 overall_status = "incomplete_read_only_run"
 
         execution = {
@@ -1402,11 +1409,7 @@ async def execute_supervisor_task(
                 }
                 for a in agent_results
             },
-            "errors": {
-                a["agent_id"]: a.get("error", "")
-                for a in agent_results
-                if a.get("status") == "failed"
-            },
+            "errors": {a["agent_id"]: a.get("error", "") for a in agent_results if a.get("status") == "failed"},
             "external_calls": "only_if_an_approved_read_only_tool_performed_one",
             "trading": "not_permitted_by_generic_orchestrator",
             "rollback_checkpoint": "not_needed_read_only_tools_only",
@@ -1456,8 +1459,14 @@ async def execute_supervisor_task(
         request.task_id,
         {
             "status": new_status,
-            "events": list(task.get("events", [])) + [
-                {"type": "restricted_execution", "actor": user.sub, "execution_id": execution["id"], "mode": request.mode}
+            "events": list(task.get("events", []))
+            + [
+                {
+                    "type": "restricted_execution",
+                    "actor": user.sub,
+                    "execution_id": execution["id"],
+                    "mode": request.mode,
+                }
             ],
             "last_execution": execution,
         },
@@ -1670,7 +1679,11 @@ async def diagnostics_graph(_: TokenPayload = Depends(_admin)) -> dict[str, Any]
         {"id": "frontend", "label": "Frontend", "state": "observable"},
         {"id": "api", "label": "FastAPI", "state": "observable"},
         {"id": "brain", "label": "Decision Brain", "state": "observable"},
-        {"id": "models", "label": "Model Router", "state": "pending_health_check" if safe_platform_state.get_routes() else "unconfigured"},
+        {
+            "id": "models",
+            "label": "Model Router",
+            "state": "pending_health_check" if safe_platform_state.get_routes() else "unconfigured",
+        },
         {"id": "data", "label": "Market Data", "state": "observable"},
         {"id": "risk", "label": "Risk Gates", "state": "fail_closed"},
         {"id": "sandbox", "label": "Restricted Sandbox", "state": "paper_only"},
@@ -1768,9 +1781,7 @@ async def decide_approval(request: ApprovalRequest, user: TokenPayload = Depends
     # the deployment instead of letting a person acknowledge or dismiss it.
     expires_raw = proposal.get("expires_at")
     if expires_raw is not None and datetime.fromisoformat(expires_raw) <= datetime.now(UTC):
-        safe_platform_state.update_proposal(
-            request.proposal_id, {"status": "expired"}, user.sub
-        )
+        safe_platform_state.update_proposal(request.proposal_id, {"status": "expired"}, user.sub)
         raise HTTPException(status_code=409, detail="Proposal approval window has expired")
     if any(
         a["proposal_id"] == request.proposal_id and a["approver"] == user.sub
@@ -1788,25 +1799,19 @@ async def decide_approval(request: ApprovalRequest, user: TokenPayload = Depends
     with _persisted():
         safe_platform_state.add_approval(decision, user.sub)
     if request.decision == "reject":
-        safe_platform_state.update_proposal(
-            request.proposal_id, {"status": "rejected"}, user.sub
-        )
+        safe_platform_state.update_proposal(request.proposal_id, {"status": "rejected"}, user.sub)
     elif proposal.get("kind") == "observation":
         # An observation's approval is an acknowledgement: a person looked at
         # it (F-96). There is nothing to execute, so no quorum is computed and
         # no `approved_pending_execution` is ever implied.
-        safe_platform_state.update_proposal(
-            request.proposal_id, {"status": "acknowledged"}, user.sub
-        )
+        safe_platform_state.update_proposal(request.proposal_id, {"status": "acknowledged"}, user.sub)
     else:
         decisions = safe_platform_state.get_approvals_for_proposal(request.proposal_id)
         # Quorum rule (plan Part 1B.2). The rule itself lives in
         # ai/policy/roles.py:quorum -- one definition, multiple callers.
         verdict = quorum(decisions, kind=proposal["kind"], required=proposal.get("required_approvals", 2))
         if verdict.met:
-            safe_platform_state.update_proposal(
-                request.proposal_id, {"status": "approved_pending_execution"}, user.sub
-            )
+            safe_platform_state.update_proposal(request.proposal_id, {"status": "approved_pending_execution"}, user.sub)
         elif verdict.needs_superadmin and not verdict.has_superadmin:
             safe_platform_state.update_proposal(
                 request.proposal_id, {"quorum_pending": "awaiting_superadmin_approval"}, user.sub
