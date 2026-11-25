@@ -440,7 +440,9 @@ forbidden_importers = []
 domain = "platform"
 status = "canonical"
 tier = "supporting"
-imports = ["ai", "api", "auth", "backtesting", "brain", "brokers", "cache", "compliance", "config", "core", "data", "data_layer", "database", "execution", "forensics", "invariants", "ml", "payments", "redis", "research", "risk", "security", "strategies", "tutorials", "utils", "whitelabel"]
+# `monetization` is for scripts/route_auth_matrix.py, which answers the plan-of-record
+# lookup (monetization.subscription._plan_of_record) while it probes plan-gated routes.
+imports = ["ai", "api", "auth", "backtesting", "brain", "brokers", "cache", "compliance", "config", "core", "data", "data_layer", "database", "execution", "forensics", "invariants", "ml", "monetization", "payments", "redis", "research", "risk", "security", "strategies", "tutorials", "utils", "whitelabel"]
 forbidden_importers = []
 
 [package.security]

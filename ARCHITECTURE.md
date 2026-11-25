@@ -289,6 +289,7 @@ this file. Each is a **command**, so its answer is current rather than a snapsho
 |---|---|
 | `python scripts/backlog_report.py` | What is left to build or fix, measured from the code |
 | `python scripts/gate_evidence.py` | Which safety gates have been proven able to fail |
+| `python scripts/route_auth_matrix.py --check` · `--add-new` | Every route the real app mounts and the caller it requires (`docs/ROUTE_AUTH_MATRIX.json`), measured by running each route's dependencies as every persona. `tests/unit/test_route_authorization_matrix.py` sends real requests (anonymous, forged token, the role below, no second factor, free plan, forged webhook signature) and fails on an unlisted route; `tests/unit/test_cross_tenant_access_matrix.py` holds user A's orders, positions, balance, memory, chat history and backtest jobs out of user B's reach |
 | `python scripts/drift_guard_report.py` | Whether the drift guard is running, and how much of its z is missing data rather than drift |
 | `python scripts/frontend_colour_ratchet.py --check` | Hardcoded colour literals in `frontend/src`; the count may only fall |
 | `python scripts/frontend_emoji_ratchet.py --check` | Emoji in `frontend/src`; the count may only fall. Emoji cannot inherit `currentColor`, so they ignore theme, hover and disabled state (F170, F175) |
