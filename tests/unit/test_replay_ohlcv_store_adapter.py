@@ -1,6 +1,6 @@
 import asyncio
 import sys
-from types import ModuleType
+from types import ModuleType, SimpleNamespace
 
 import pandas as pd
 
@@ -56,7 +56,10 @@ def test_replay_loads_and_filters_real_ohlcv_store_bars(monkeypatch) -> None:
                 timeframe="D1",
                 start_date="2026-01-02",
                 end_date="2026-01-03",
-            )
+            ),
+            # A session now records its creator (test_replay_sessions_are_owner_scoped.py);
+            # the endpoint is called directly here, so the caller is passed directly too.
+            user=SimpleNamespace(sub="ohlcv-adapter-test"),
         )
     )
 
