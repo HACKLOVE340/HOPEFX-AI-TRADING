@@ -3040,6 +3040,11 @@ The platform's routed model can propose a patch to `drafts/<run_id>.md`
 A human reads it, applies it in a real session, and it goes through tests, CI and
 review like any change. Automating any of those steps is an owner decision that
 needs a new ADR superseding 0022 — not a follow-up task.
+*Amended 2026-11-25 — [ADR 0062](../decisions/0062-governed-writes-for-every-ai-surface-tenant-ai-core-design-a-provider-universe-and-ai-authored-pull-requests.md)
+supersedes step 4 only:* the platform may open a branch and pull request from an
+AI draft, after a 2FA superadmin's digest-bound approval, with protected paths
+(`ai/vault/protected.py`) refused. **Merge stays human; nothing applies or runs a
+draft.** `draft_improvement` itself is still draft-only. **Not built.**
 
 ## §B — Work, ranked
 

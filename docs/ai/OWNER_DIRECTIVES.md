@@ -106,6 +106,14 @@ and [OWNER_SELF_APPROVAL.md](../security/OWNER_SELF_APPROVAL.md).
     approvals and red-team closure **stay two-person**. The weekly review is an
     in-app list plus a weekly digest; the owner acknowledges each week, and an
     unacknowledged week shows a visible warning.
+    *Narrowed 2026-11-25 ([ADR 0062](../decisions/0062-governed-writes-for-every-ai-surface-tenant-ai-core-design-a-provider-universe-and-ai-authored-pull-requests.md) items 5 to 8):*
+    the owner is the only human; self-approval and clearing the terminal kill
+    switch are restricted to **one named owner account** in protected config
+    (**which account: open**; fails closed until named), no longer every
+    superadmin. Model promotion (site 10) uses a **solo substitute** (fresh
+    TOTP, 24h time-lock, automated independent holdout re-run, weekly-review
+    entry), weaker than two people, with the statistical gate unchanged; scans,
+    red-team closure, interventions, HRI and the code quorum stay as decided.
 17. **Unchanged by these decisions.** Live trading stays disabled until the
     production release gates pass and the owner separately and explicitly
     activates it. The isolated-security-tools rule is unchanged: offensive
@@ -130,6 +138,19 @@ and [OWNER_SELF_APPROVAL.md](../security/OWNER_SELF_APPROVAL.md).
     switch is `PRESENCE_ROLE = "superadmin"` in `api/ai_presence_signals.py`,
     the one constant to change. Recorded as a constraint in every option of
     [ADR 0061](../decisions/0061-a-rigged-3d-character-for-the-presence-beside-the-artwork.md).
+    *Amended 2026-11-25 by [ADR 0062](../decisions/0062-governed-writes-for-every-ai-surface-tenant-ai-core-design-a-provider-universe-and-ai-authored-pull-requests.md):*
+    directive 15 now covers the **chat agent and AI Core as well as the
+    presence** (same conditions; non-financial and reversible only; ADR 0059
+    phases S1 to S3 are the build scope). Directive 15's exclusions, the
+    protected-path floor and live trading are unchanged. Not built.
+    Also from ADR 0062, not renumbered into the list above: a **tenant-scoped
+    AI Core for paying users is design only** behind a `flow-prototype` approval
+    (platform telemetry stays superadmin-only; no production UI until the owner
+    approves the prototype); market data is a **provider universe** scored per
+    symbol and timeframe with failover, **OANDA is an executor only**, and the
+    platform still refuses to fabricate data; and the platform **may open a
+    branch and PR from an AI draft** (merge stays human, protected paths
+    refused), superseding ADR 0022 step 4 only.
 23. **OPEN — one incident view binding the map and the camera views**
     (owner wish, 2026-11-13). Superadmin only, like the presence. Not designed
     or built. Real camera feeds still need the privacy, consent and retention
