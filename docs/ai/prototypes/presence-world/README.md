@@ -1,4 +1,4 @@
-# AI presence world prototype: source snapshot (2026-11-13)
+# AI presence world prototype: source snapshot (2026-11-13, synced 2026-11-26)
 
 Status: PROTOTYPE, MOCK DATA, NOT REVIEWED, NOT PRODUCTION. Nothing here is wired to HOPEFX
 trading, orders, risk limits or any real route. Presence is superadmin only (directive 22).
@@ -91,6 +91,35 @@ What was NOT done:
 - 36 `proto.script.*.js` copies remain besides the current one (`M29b` is the current script; the others are older
   snapshots, not deleted because that was not requested). They still contain the old risk-limit scenario text.
 - Drivers were not re-run (see above).
+
+## Sync 2026-11-26
+
+Compared the scratch folder of the final prototype (milestone M30, built page `artifact_wip.html` of 10,153,466 bytes)
+with this snapshot. Result and what was done:
+
+- Added `source/proto/proto.src.html` (49,389 bytes, ASCII, the page template; it was missing, which is why the page could not
+  be rebuilt from here).
+- Added `presence-world-notes-delta-2026-11-26.tar.gz` (65 members, about 53 KB): the newer `PROGRESS.md` (M30 section) and
+  `TODO_ENVIRONMENT.md`, the refreshed `m10`..`m30` result files (the scratch ones are newer: they include the M30 re-runs),
+  and 50 small new files (run logs, `m30b.sh`, `physics/test.html`, `cmp_*.html`). Non-ASCII characters in these members were
+  replaced by `\uXXXX` escapes (a mechanical transform; run records otherwise byte-for-byte). `detect-secrets` found nothing.
+- NOT overwritten, on purpose: `proto.script.js` / `proto.script.M29b.js`, `m11_interior.js`, `m6_rooms.js`, `m21_data.js` and the
+  `WIRING_CONTRACT.md` in the 2026-11-13 notes archive. The scratch copies are the older, pre-correction versions (the 2026-11-22
+  corrections live here). The built page `artifact_wip.html` embeds the OLD script (verified by searching the escaped script text
+  inside the page): it still contains the risk-limit proposal that directive 15 removed. See REMAINING.md P-4.
+- Test drivers (`t*.cjs`, `tm*.cjs`): the repository copies carry the 2026-11-22 assertion edits; scratch `tm27.cjs` and `tm26.cjs`
+  have small M30 edits (first Esc closes the incident view; category filter) that were NOT merged. Other differences are one
+  trailing newline added by the hooks.
+- Excluded and why: built pages (`artifact*.html`, `proto.local.html`, `proto.publish.html`, 9 to 10 MB), `*.b64`, `*.bin`,
+  `assets/*.glb` (Mixamo-derived models, private review only), `pic.webp` and `picture.b64` (owner picture), `roster/skills.json`
+  (1,173,448 bytes) and `roster/skills.min.js` (577,712 bytes) over the 500 KB limit, `vendor/` (113 files, 3.1 MB of three.js
+  addons), 427 screenshots and `milestones/` images, 14 older `proto.src.*.html` variants.
+- File counts: scratch folder 818 files (excluding `assets/`); snapshot before 195 distinct files (151 loose in `source/` plus
+  archive members), after: 196 distinct plus the delta archive.
+- Rebuild from the committed files: NOT possible. `build.py` reads `picture.b64`, five model `.b64` files, `roster/skills.min.js`
+  and `vendor/three.module.js`, none of which are committed. The command in the scratch folder is `python3 build.py && python3
+  mkart.py`; it was not run here (UNVERIFIED).
+- What remains to do on the prototype: [REMAINING.md](REMAINING.md).
 
 ## Limits (honest)
 
