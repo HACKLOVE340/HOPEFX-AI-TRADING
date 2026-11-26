@@ -7376,6 +7376,128 @@ def _p_portfolio_empty_on_failed_read() -> tuple[str, str]:
     return FIXED, "portfolio_summary no longer reports a failed broker read as an empty book"
 
 
+def _p_training_orphans_never_reconciled() -> tuple[str, str]:
+    """Does anything call ops.training_job_runner.reconcile_orphans()?"""
+    try:
+        out = subprocess.run(
+            ["git", "grep", "-n", "-E", r"(^|[^_A-Za-z])reconcile_orphans\(", "--", "*.py"],
+            cwd=ROOT,
+            capture_output=True,
+            text=True,
+            timeout=30,
+            check=False,
+        ).stdout
+    except Exception:
+        return UNVERIFIED, "git grep for reconcile_orphans failed to run"
+    callers = [
+        ln
+        for ln in out.splitlines()
+        if ln.strip()
+        and not ln.startswith("ops/training_job_runner.py:")
+        and not ln.startswith("tests/")
+        and not ln.startswith("scripts/correction_register.py:")
+    ]
+    if not _read("ops/training_job_runner.py"):
+        return UNVERIFIED, "ops/training_job_runner.py is not readable"
+    if callers:
+        return FIXED, f"reconcile_orphans() is called from {callers[0].split(':', 1)[0]}"
+    return OPEN, (
+        "ops.training_job_runner.reconcile_orphans() has no production caller (api/admin_jobs.py's "
+        "_reconcile_orphans is a different store), so a 'running' row left by a dead process blocks every "
+        "identical retrain of that model through the idempotency check"
+    )
+
+
+def _p_cached_series_describe_hides_repair() -> tuple[str, str]:
+    """Does describe() of the default XAUUSD series disclose the 441-bar repair?"""
+    src = _read("ml/cached_series.py")
+    frozen = ROOT / "data" / "frozen" / "XAUUSD_40Y_frozen.csv"
+    if not src or not frozen.exists():
+        return UNVERIFIED, "ml/cached_series.py or data/frozen/XAUUSD_40Y_frozen.csv is not readable"
+    sidecar = frozen.with_name(f"{frozen.stem}.provenance.json")
+    reads_manifest = "manifest" in src[src.find("def describe") :][:2500] if "def describe" in src else False
+    if not sidecar.exists() and not reads_manifest:
+        return OPEN, (
+            "the default XAUUSD series is data/frozen/XAUUSD_40Y_frozen.csv, which has no "
+            "<stem>.provenance.json, and describe() reads only that sidecar, so it says nothing about the "
+            "441 bars scripts/clamp_ohlc.py reconstructed"
+        )
+    return FIXED, "describe() of the default series can see the repair record"
+
+
+_PYTEST_FAILURES: dict[tuple[str, ...], tuple[set[str], int]] = {}
+
+
+def _failing_nodes(nodes: tuple[str, ...]) -> tuple[set[str], int]:
+    """Run the given pytest node ids once per process; return (failed ids, return code)."""
+    if nodes not in _PYTEST_FAILURES:
+        try:
+            proc = subprocess.run(
+                [sys.executable, "-m", "pytest", "-q", "-rf", "-p", "no:cacheprovider", *nodes],
+                cwd=ROOT,
+                capture_output=True,
+                text=True,
+                timeout=180,
+                check=False,
+            )
+            failed = {ln.split()[1] for ln in proc.stdout.splitlines() if ln.startswith("FAILED ")}
+            _PYTEST_FAILURES[nodes] = (failed, proc.returncode)
+        except Exception:
+            _PYTEST_FAILURES[nodes] = (set(), -1)
+    return _PYTEST_FAILURES[nodes]
+
+
+_TIP_UNIT_FAILURES = (
+    "tests/unit/test_multiple_testing_controls.py::test_correction_demotes_rf_macro_which_was_reported_significant",
+    "tests/unit/test_paper_close_reports_gross_and_fees.py::test_the_account_ends_exactly_where_it_did_before_this_change",
+)
+
+
+def _p_unit_failure(node: str) -> Callable[[], tuple[str, str]]:
+    def probe() -> tuple[str, str]:
+        failed, code = _failing_nodes(_TIP_UNIT_FAILURES)
+        if code not in (0, 1):
+            return UNVERIFIED, f"pytest could not run the two node ids (exit {code})"
+        if node in failed:
+            return OPEN, f"{node} fails"
+        return FIXED, f"{node} passes"
+
+    return probe
+
+
+def _p_lint_debt() -> tuple[str, str]:
+    """Measure the repository's ruff check / ruff format debt."""
+    import shutil
+
+    ruff = shutil.which("ruff")
+    cmd = [ruff] if ruff else [sys.executable, "-m", "ruff"]
+    try:
+        check = subprocess.run(
+            [*cmd, "check", "--statistics", "--output-format", "concise", "."],
+            cwd=str(ROOT),
+            capture_output=True,
+            text=True,
+            timeout=120,
+            check=False,
+        )
+        fmt = subprocess.run(
+            [*cmd, "format", "--check", "."], cwd=str(ROOT), capture_output=True, text=True, timeout=120, check=False
+        )
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        return UNVERIFIED, f"ruff could not be run: {type(exc).__name__}"
+    if "No module named ruff" in (check.stderr or ""):
+        return UNVERIFIED, "ruff is not installed in this environment"
+    errors = 0
+    for line in (check.stdout or "").splitlines():
+        head = line.split()[:1]
+        if head and head[0].isdigit():
+            errors += int(head[0])
+    unformatted = sum(1 for line in (fmt.stdout or "").splitlines() if line.startswith("unformatted:"))
+    if errors == 0 and unformatted == 0:
+        return FIXED, "ruff check and ruff format --check are clean"
+    return OPEN, f"{errors} ruff error(s) and {unformatted} file(s) ruff format would change"
+
+
 FINDINGS: list[Finding] = [
     Finding(
         "SERVED-ARTIFACT-UNSHIPPED",
@@ -12901,6 +13023,89 @@ FINDINGS: list[Finding] = [
         "python scripts/correction_register.py --id FAILED-BROKER-READ-DISPLAYED-AS-EMPTY-BOOK",
         _p_portfolio_empty_on_failed_read,
         [S_TDD, S_VBC],
+    ),
+    Finding(
+        "TRAINING-JOB-ORPHANS-NEVER-RECONCILED",
+        "reconcile_orphans() has no caller, so a dead-process 'running' row blocks identical retrains forever",
+        "P2",
+        "ML",
+        "Consolidation 2026-11-19/20 — measured; re-confirmed on the tip 2026-11-26 with git grep",
+        "`ops/training_job_runner.py::reconcile_orphans()` marks a job left `running` by a restart as "
+        "`abandoned`. RETRAIN-ROUTE-COULD-NOT-RUN-A-JOB (FIXED) says it does, but nothing calls it: the "
+        "only hits are its definition and the `ops/__init__.py` re-export. `api/admin_jobs.py` has its own "
+        "`_reconcile_orphans` for the admin-job store, which is a different table. So after a crash, the "
+        "idempotency check on (model_name, spec_digest) keeps returning the dead job and that model cannot "
+        "be retrained with the same spec without a database edit. Call it once at startup (or before "
+        "`create_job`), and make the route report what it marked.",
+        "A test: a row in `running` whose pid is dead is marked `abandoned` by the startup/route path, and a "
+        "second identical create_job then queues a new job instead of returning the dead one.",
+        "python scripts/correction_register.py --id TRAINING-JOB-ORPHANS-NEVER-RECONCILED",
+        _p_training_orphans_never_reconciled,
+        [S_TDD, S_VBC, S_DEAD],
+    ),
+    Finding(
+        "CACHED-SERIES-DESCRIBE-HIDES-REPAIR",
+        "describe() of the default XAUUSD series does not disclose its 441 reconstructed bars",
+        "P2",
+        "ML",
+        "Consolidation 2026-11-19 — owner confirmed 2026-11-20 that describe() must disclose the repair",
+        "`ml.cached_series.load_cached_daily('XAUUSD')` serves `data/frozen/XAUUSD_40Y_frozen.csv`. "
+        "`CachedSeries.describe()` discloses a repair only from a `<stem>.provenance.json` sidecar; the "
+        "frozen file has a `.manifest.json` instead, so the line reads like an original series although "
+        "441 highs/lows were reconstructed by scripts/clamp_ohlc.py (data/XAUUSD_40Y_clamped.provenance.json, "
+        "bars_edited 441). Measured 2026-11-26: describe() prints '... 6571 bars ... XAUUSD_40Y_frozen.csv' "
+        "with no repair flag. Make describe() follow the frozen manifest back to its source's repair record.",
+        "A test: describe() of load_cached_daily('XAUUSD') contains 'repaired' and the count 441.",
+        "python scripts/correction_register.py --id CACHED-SERIES-DESCRIBE-HIDES-REPAIR",
+        _p_cached_series_describe_hides_repair,
+        [S_TDD, S_VBC],
+    ),
+    Finding(
+        "MULTIPLE-TESTING-TEST-KEYERROR-MODELS",
+        "test_correction_demotes_rf_macro_which_was_reported_significant raises KeyError 'models'",
+        "P2",
+        "ML",
+        "Measured 2026-11-26 on the tip a3708c9fe and on the landing branch",
+        "`tests/unit/test_multiple_testing_controls.py:441` reads `family['models']` from "
+        "`ml.multiple_testing.assess_model_family(...)`, which no longer returns that key. Either the "
+        "function's output contract moved (and the test is stale) or the key was dropped by mistake; find "
+        "which side moved before changing either.",
+        "The failing test itself.",
+        "python scripts/correction_register.py --id MULTIPLE-TESTING-TEST-KEYERROR-MODELS",
+        _p_unit_failure(_TIP_UNIT_FAILURES[0]),
+        [S_DEBUG, S_VBC],
+    ),
+    Finding(
+        "PAPER-CLOSE-TEST-ORDER-MISMATCH",
+        "test_the_account_ends_exactly_where_it_did_before_this_change fails on the order of closed trades",
+        "P2",
+        "Execution",
+        "Measured 2026-11-26 on the tip a3708c9fe and on the landing branch",
+        "`tests/unit/test_paper_close_reports_gross_and_fees.py:72` compares the paper broker's "
+        "`_closed_trades` realized P&Ls to a list measured on 07765cce3: the values agree as a set but "
+        "not in order (index 0 is -4.0, expected -2.0). Balance and equity assertions before it pass. "
+        "Decide whether close_all_positions' close order is a contract (then fix the broker) or not "
+        "(then compare without order).",
+        "The failing test itself.",
+        "python scripts/correction_register.py --id PAPER-CLOSE-TEST-ORDER-MISMATCH",
+        _p_unit_failure(_TIP_UNIT_FAILURES[1]),
+        [S_DEBUG, S_MONEY, S_VBC],
+    ),
+    Finding(
+        "LINT-AND-FORMAT-DEBT-FROM-THE-ARENA-LINE",
+        "ruff check and ruff format are not clean on the consolidated tree",
+        "P2",
+        "CI",
+        "Consolidation 2026-11-19 — measured on the tip a3708c9fe 2026-11-26: 388 errors, 246 files",
+        "The arena branches were never run through ruff. Owner decision 2026-11-20: format and lint AFTER "
+        "the merge, in batches by module, riskiest first (money/ledger/payments, risk/execution/brokers, "
+        "auth/security, then the rest), through the per-module coverage hook with no waiver, writing real "
+        "tests where a module is under 80%. Measured on the tip a3708c9fe: `ruff check .` 388 errors and "
+        "`ruff format --check .` 246 files to reformat. The probe re-measures it.",
+        "None; ruff is the test. Each batch commit passes the ruff, ruff-format and coverage hooks.",
+        "python scripts/correction_register.py --id LINT-AND-FORMAT-DEBT-FROM-THE-ARENA-LINE",
+        _p_lint_debt,
+        [S_VBC],
     ),
 ]
 

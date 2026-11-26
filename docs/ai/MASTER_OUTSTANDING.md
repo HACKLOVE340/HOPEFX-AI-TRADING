@@ -10006,9 +10006,33 @@ The reconciliation is a source/document baseline only. No local tests, browser/d
   2026-11-19: the master control loop's `max(1, confidence*10)` size was refused by F279's gate for gold
   on accounts under roughly 280k. Landed 2026-11-26 onto a tip where the owner had already decided it:
   fdec33c1e ("size down to the cap; the cap does not move") and 25043073e (a stop loss on every
-  master-loop order). The gate was not loosened. No register entry is added for it.
+  master-loop order). The gate was not loosened. Evidence run 2026-11-26 on the landing branch:
+  `tests/unit/test_mcc_orders_carry_a_stop_loss.py::TestTheStopLetsTheDefaultAccountTrade::test_a_100k_account_sizes_at_least_one_unit_with_the_stop`
+  passes, and `TestThePaperBrokerStoresTheStop` drives a real BrokerManager + PaperTradingBroker on a
+  100k account to outcome "submitted" with >= 1 unit carrying the stop; both of its cases then fail a
+  later assertion (`order.brackets_requested is True` reads False), on the untouched tip as well. So
+  the loop does trade under 280k now; whether the paper broker reports the bracket is a separate,
+  pre-existing defect, recorded in the landing disposition. No register entry is added for the sizing.
 - **ENHANCED-PREDICTOR-LOG-RETURNS-ARE-NDARRAYS (P1, OPEN).** Three sites in `enhanced_ml_predictor.py`
   have the ndarray defect fixed elsewhere in 68027b676 and cb40ede15. The fix is parked as
   `docs/audit/evidence/enhanced_ml_predictor_ndarray_fix_2026-11-19.md`, because the coverage hook
   holds the module at 44% and it needs real tests past 80% first. Post-merge task.
   `python scripts/correction_register.py --id ENHANCED-PREDICTOR-LOG-RETURNS-ARE-NDARRAYS`
+
+## 2026-11-26 — landing the consolidation onto the tip: items recorded OPEN
+
+Measured on `claude/brave-hamilton-f9ih9s` at a3708c9fe and on the landing branch; each has a probe in
+`scripts/correction_register.py`, so the register, not this list, carries the current state.
+
+- **RECONCILE-UNKNOWN-FILL-HAS-NO-ROUTE (P1).** `TradeExecutor.reconcile_unknown_fill` is a service call
+  only; a superadmin + 2FA route is still missing. The register entry carries the manual procedure.
+- **FAILED-BROKER-READ-DISPLAYED-AS-EMPTY-BOOK (P2).** `api/portfolio.py::portfolio_summary` reports 0
+  open positions when the broker read raises (the brain half is already fixed on the tip).
+- **TRAINING-JOB-ORPHANS-NEVER-RECONCILED (P2).** `ops.training_job_runner.reconcile_orphans()` has no
+  caller, so a dead-process `running` row blocks identical retrains.
+- **CACHED-SERIES-DESCRIBE-HIDES-REPAIR (P2).** `describe()` of the default frozen XAUUSD series does not
+  disclose the 441 reconstructed bars (owner confirmed 2026-11-20 that it must).
+- **MULTIPLE-TESTING-TEST-KEYERROR-MODELS (P2)** and **PAPER-CLOSE-TEST-ORDER-MISMATCH (P2).** Two unit
+  failures on the tip, each probed by running the test.
+- **LINT-AND-FORMAT-DEBT-FROM-THE-ARENA-LINE (P2).** 388 `ruff check` errors and 246 files to reformat on
+  the tip; cleared by module after the merge, riskiest first (owner decision 2026-11-20).
