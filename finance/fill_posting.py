@@ -19,6 +19,7 @@ and is deliberately dependency-free, so both routes still share one definition.
 from __future__ import annotations
 
 import logging
+import math
 from datetime import UTC, datetime
 from typing import Any
 
@@ -51,6 +52,14 @@ def unconfirmed_fill_path() -> Path:
     if override:
         return Path(override)
     return Path(os.getenv("HOPEFX_STATE_DIR", "var/state")) / "unconfirmed_fills.jsonl"
+
+
+def _is_finite_number(value: Any) -> bool:
+    try:
+        number = float(value)
+    except (TypeError, ValueError):
+        return False
+    return math.isfinite(number)
 
 
 def _record_unconfirmed_fill(
@@ -470,6 +479,23 @@ def record_fill_in_one_transaction(
             side=side,
             quantity=quantity,
             price=price,
+            session_factory=session_factory,
+        )
+
+    # A confirmed fill with NO usable price cannot be posted: the ledger needs a
+    # notional, and inventing one (from the order's reference price or a mark)
+    # would book a figure nobody executed. Refused before any session is opened,
+    # with the trace reconciliation reads. The caller keeps the position
+    # tracked; this is not an abandonment (owner policy 2026-11-20).
+    if price is None or not _is_finite_number(price):
+        return _trace_unconfirmed(
+            f"no confirmed fill price ({price!r}); the fill cannot be posted until it is reconciled",
+            order_ref=order_ref,
+            account_id=account_id,
+            symbol=symbol,
+            side=side,
+            quantity=quantity,
+            price=None,
             session_factory=session_factory,
         )
 

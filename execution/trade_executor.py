@@ -861,19 +861,32 @@ class TradeExecutor:
         # used it. External review caught that; the probe now checks for callers.
         from finance.fill_posting import record_fill_in_one_transaction
 
-        state, error = record_fill_in_one_transaction(
-            order_ref=order_ref,
-            account_id=account_id,
-            symbol=symbol,
-            side=side,
-            quantity=quantity,
-            price=price,
-            commission=commission,
-            realized_pnl=realized_pnl,
-            entry_type=entry_type,
-            entry_price=entry_price,
-            entry_commission=entry_commission,
-        )
+        # The broker has ALREADY filled. Nothing raised from the accounting write
+        # may escape into execute_signal: that would skip add_position and drop
+        # a live position (owner policy 2026-11-20: a confirmed fill is never
+        # abandoned). A raise is reported exactly like a failed post.
+        try:
+            state, error = record_fill_in_one_transaction(
+                order_ref=order_ref,
+                account_id=account_id,
+                symbol=symbol,
+                side=side,
+                quantity=quantity,
+                price=price,
+                commission=commission,
+                realized_pnl=realized_pnl,
+                entry_type=entry_type,
+                entry_price=entry_price,
+                entry_commission=entry_commission,
+            )
+        except Exception as exc:  # the fill stands; its accounting is unconfirmed
+            state, error = "unconfirmed", f"accounting write raised {type(exc).__name__}: {exc}"
+        # "already_posted" is a replay of a fill the books DO hold (same order
+        # reference, rows already written). Reporting it UNCONFIRMED logged
+        # "the books did not record it" for a fill they had recorded, and sent a
+        # reconciliation chase after a non-problem.
+        if state == "already_posted":
+            return AccountingState.POSTED, None
         if state != "posted":
             logger.error(
                 "Ledger post FAILED for %s %s (order=%s): %s — the broker filled, the books did not record it",
