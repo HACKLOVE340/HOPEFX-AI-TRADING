@@ -1214,6 +1214,9 @@ class HopeFXEngine:
                     not getattr(closed, "position_id", None)
                     or len(candidates) != len(same_symbol)
                     or not candidates
+                    # An unknown entry price cannot be matched against the broker's
+                    # entry: reconcile it first (owner policy 2026-11-20).
+                    or any(getattr(pos, "price_unknown", False) or pos.entry_price is None for pos in candidates)
                     or not math.isclose(sum(pos.quantity for pos in candidates), exit_quantity, rel_tol=1e-9)
                     or not math.isclose(
                         sum(pos.entry_price * pos.quantity for pos in candidates) / exit_quantity,

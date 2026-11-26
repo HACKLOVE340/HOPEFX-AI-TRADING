@@ -7321,6 +7321,61 @@ def _p_enhanced_predictor_log_returns() -> tuple[str, str]:
     return FIXED, "no np.nan_to_num(np.log(...)) remains in enhanced_ml_predictor.py"
 
 
+def _p_priceless_fill_policy() -> tuple[str, str]:
+    """Owner policy 2026-11-20 for a broker-confirmed fill with no price."""
+    src = _read("execution/trade_executor.py")
+    tracker = _read("execution/position_tracker.py")
+    if not src or not tracker:
+        return UNVERIFIED, "execution/trade_executor.py or execution/position_tracker.py is not readable"
+    missing = [
+        label
+        for label, ok in (
+            ("no invented price", "_provisional_fill_price(" not in src),
+            ("unknown-price position", "def with_unknown_price" in tracker and "price_unknown: bool" in tracker),
+            ("per-symbol block", "[UNRECONCILED_FILL]" in src),
+            ("reconciliation alert", "UNRECONCILED FILL:" in src and "send_alert" in src),
+            ("reconcile operation", "async def reconcile_unknown_fill" in src),
+            ("unbookable close traced, not posted", "def _trace_unbookable_close" in src),
+            ("reconcile resolves the trace", "resolve_unconfirmed_fill(" in src),
+        )
+        if not ok
+    ]
+    if missing:
+        return OPEN, "missing: " + ", ".join(missing)
+    return FIXED, (
+        "a priceless fill is tracked with an unknown price, alerted, blocks new orders on its symbol, "
+        "is never closed into the ledger against an invented entry, and is cleared by reconcile_unknown_fill"
+    )
+
+
+def _p_reconcile_route() -> tuple[str, str]:
+    """Is there an authenticated HTTP route for reconcile_unknown_fill?"""
+    for path in sorted((ROOT / "api").rglob("*.py")):
+        try:
+            if "reconcile_unknown_fill" in path.read_text(encoding="utf-8"):
+                return FIXED, f"{path.relative_to(ROOT)} exposes reconcile_unknown_fill"
+        except OSError:
+            continue
+    return OPEN, "no api/ route calls reconcile_unknown_fill; the reconcile is a service call only"
+
+
+def _p_portfolio_empty_on_failed_read() -> tuple[str, str]:
+    """api/portfolio.py::portfolio_summary after a failed broker read."""
+    src = _code("api/portfolio.py")
+    if not src:
+        return UNVERIFIED, "api/portfolio.py is not readable"
+    m = re.search(r"async def portfolio_summary\(.*?\n    return \{", src, re.S)
+    if not m:
+        return UNVERIFIED, "portfolio_summary not found in api/portfolio.py"
+    body = m.group(0)
+    if "open_positions = 0" in body and "broker fetch failed" in body and "unmeasured" not in body:
+        return OPEN, (
+            "api/portfolio.py::portfolio_summary leaves open_positions (and equity/balance) at 0 when the "
+            "broker read raises, so 'unknown' is displayed as an empty book"
+        )
+    return FIXED, "portfolio_summary no longer reports a failed broker read as an empty book"
+
+
 FINDINGS: list[Finding] = [
     Finding(
         "SERVED-ARTIFACT-UNSHIPPED",
@@ -12784,6 +12839,67 @@ FINDINGS: list[Finding] = [
         "small OHLC frame and asserts a finite Series — it raises AttributeError today.",
         "python scripts/correction_register.py --id ENHANCED-PREDICTOR-LOG-RETURNS-ARE-NDARRAYS",
         _p_enhanced_predictor_log_returns,
+        [S_TDD, S_VBC],
+    ),
+    Finding(
+        "PRICELESS-CONFIRMED-FILL-POLICY-INCOMPLETE",
+        "A broker-confirmed fill with no price is tracked, but at an invented provisional price",
+        "P1",
+        "Execution",
+        "Consolidation 2026-11-20 — owner policy on priceless confirmed fills; landed onto the tip 2026-11-26",
+        "Owner policy: a broker-confirmed fill is NEVER abandoned, and when no price is available the "
+        "position is recorded with an explicit unknown-price flag (never an invented price and never the "
+        "order's reference price), a reconciliation alert is raised through the existing alert path, and "
+        "NEW orders on that symbol are refused (fail-closed, with a clear reason) until a reconcile "
+        "operation confirms the price. Done: `Position.with_unknown_price` (entry_price None, "
+        "price_unknown True); no P&L is computed from it; `_provisional_fill_price` is deleted; "
+        "`notifications.send_alert` raises a critical UNRECONCILED FILL alert; new buy/sell orders on the "
+        "symbol return `[UNRECONCILED_FILL]`; `TradeExecutor.reconcile_unknown_fill` attaches the broker "
+        "price with an actor and source, posts it, resolves the unconfirmed-fill trace and clears the "
+        "block. Found while landing: the tip's close path added a None P&L to equity (TypeError after "
+        "the broker had closed) and posted a margin release at entry 0.0; a close of an unknown-price "
+        "position is now traced for reconciliation and books nothing. The HTTP route is "
+        "RECONCILE-UNKNOWN-FILL-HAS-NO-ROUTE.",
+        "tests/unit/test_priceless_fill_policy.py (14): all 14 fail on the pre-port tip and pass after.",
+        "python scripts/correction_register.py --id PRICELESS-CONFIRMED-FILL-POLICY-INCOMPLETE",
+        _p_priceless_fill_policy,
+        [S_TDD, S_VBC, S_MONEY],
+    ),
+    Finding(
+        "RECONCILE-UNKNOWN-FILL-HAS-NO-ROUTE",
+        "The reconcile for an unknown-price fill exists as a service call, not as a gated route",
+        "P1",
+        "Execution",
+        "Consolidation 2026-11-20 — priceless-fill policy; owner allowed recording the route as OPEN",
+        "`execution/trade_executor.py::TradeExecutor.reconcile_unknown_fill(position_id, confirmed_price=, "
+        "actor=, source=)` attaches the broker-confirmed price, posts the fill through the single-"
+        "transaction writer, resolves its unconfirmed-fill trace, clears the symbol block and writes an "
+        "AUDIT RECONCILED log line. There is no superadmin/2FA-gated HTTP route for it. MANUAL PROCEDURE "
+        "until there is: an operator with shell access to the running engine takes the fill price from "
+        "the broker statement and calls `await executor.reconcile_unknown_fill(order_ref, "
+        "confirmed_price=<price>, actor=<name>, source=<statement or fill id>)`, then checks "
+        "`position_tracker.unreconciled_fills()` is empty for the symbol. Add a route under "
+        "`require_superadmin_2fa` that calls the same method.",
+        "A route test: no 2FA is refused; a superadmin with 2FA reconciles and the audit line names them.",
+        "python scripts/correction_register.py --id RECONCILE-UNKNOWN-FILL-HAS-NO-ROUTE",
+        _p_reconcile_route,
+        [S_TDD, S_VBC],
+    ),
+    Finding(
+        "FAILED-BROKER-READ-DISPLAYED-AS-EMPTY-BOOK",
+        "The portfolio summary shows an empty book after a failed broker read",
+        "P2",
+        "Execution",
+        "Consolidation 2026-11-20 — caller audit for the MT5/IBKR raise-instead-of-empty change; "
+        "re-measured on the tip 2026-11-26",
+        "Display only: no order path reads it. `api/portfolio.py::portfolio_summary` catches a raising "
+        "`get_account()` / `get_positions()`, logs a warning and returns equity, balance and "
+        "open_positions as 0 — 'flat' for 'unknown', the same silent-empty class the OMS repair removed. "
+        "The brain half of the 2026-11-20 finding is already fixed on the tip (`brain/brain.py` keeps the "
+        "last known positions marked stale). Mark the figures unmeasured and make the reader say so.",
+        "A portfolio test: a raising broker yields open_positions reported unmeasured (not 0).",
+        "python scripts/correction_register.py --id FAILED-BROKER-READ-DISPLAYED-AS-EMPTY-BOOK",
+        _p_portfolio_empty_on_failed_read,
         [S_TDD, S_VBC],
     ),
 ]

@@ -139,7 +139,13 @@ class TestFilledOrderIsNeverAbandoned:
     @pytest.mark.asyncio
     @pytest.mark.parametrize("fill_price", [float("nan"), float("inf"), float("-inf")])
     async def test_nonfinite_fill_price_is_provisional_and_explicit(self, fill_price):
-        """Non-finite venue prices must never become trusted position prices."""
+        """Non-finite venue prices must never become position prices at all.
+
+        Owner policy 2026-11-20 replaced the S7-01 provisional price (the
+        signal's 3300 reference) with an explicit UNKNOWN price: the position is
+        tracked with entry_price None and price_unknown set, never a number
+        nobody executed. Previously this asserted entry_price == 3300.0.
+        """
         import kill_switch as ks_module
 
         ex, tracker = _executor(_filled_order(fill_price=fill_price))
@@ -151,7 +157,8 @@ class TestFilledOrderIsNeverAbandoned:
         assert result.success is True
         assert result.average_price is None
         position = tracker.add_position.await_args.args[0]
-        assert position.entry_price == 3300.0
+        assert position.entry_price is None, "a reference price was used as a fill price"
+        assert position.price_unknown is True
         assert position.price_unconfirmed is True
 
     @pytest.mark.asyncio
