@@ -747,10 +747,10 @@ They are excluded from the OpenAPI schema for the same reason.
 | `GET` | `/api/red-team/posture` | JWT | Security posture summary — derived from metrics and self-assessment. | Red Team |
 | `GET` | `/api/red-team/scenarios` | JWT | Scenario library listing (§12). | Red Team |
 | `GET` | `/api/red-team/self-assessment` | JWT | Self-assessment report (§6.7). | Red Team |
-| `GET` | `/api/replay/sessions` | JWT | List all active replay sessions. | Replay |
+| `GET` | `/api/replay/sessions` | JWT | List the caller's replay sessions. | Replay |
 | `POST` | `/api/replay/sessions` | JWT | Create a new replay session. | Replay |
 | `GET` | `/api/replay/sessions/{session_id}` | JWT | Return full session state including bars and trades. | Replay |
-| `DELETE` | `/api/replay/sessions/{session_id}` | JWT | Delete a replay session. | Replay |
+| `DELETE` | `/api/replay/sessions/{session_id}` | JWT | Delete one of the caller's replay sessions. | Replay |
 | `POST` | `/api/replay/sessions/{session_id}/orders` | JWT | Place a practice order in the replay session. | Replay |
 | `POST` | `/api/replay/sessions/{session_id}/pause` | JWT | Pause a replay session. | Replay |
 | `POST` | `/api/replay/sessions/{session_id}/play` | JWT | Start or resume a replay session. | Replay |
@@ -807,6 +807,8 @@ They are excluded from the OpenAPI schema for the same reason.
 | `POST` | `/api/safe-platform/research/request` | JWT |  | Safe Agent Platform |
 | `GET` | `/api/safe-platform/schedules` | JWT | Every recurring task, whether it is on, and whether it spends. | Safe Agent Platform |
 | `POST` | `/api/safe-platform/supervisor/conflicts/resolve` | JWT | Weigh a real multi-agent disagreement; never average it into consensus. | Safe Agent Platform |
+| `GET` | `/api/safe-platform/supervisor/reviews` | JWT | Tasks awaiting a human review that the caller is eligible to approve. | Safe Agent Platform |
+| `GET` | `/api/safe-platform/supervisor/reviews/{task_id}` | JWT | One task's approval subject, for an admin eligible to approve it. | Safe Agent Platform |
 | `GET` | `/api/safe-platform/supervisor/tasks` | JWT |  | Safe Agent Platform |
 | `POST` | `/api/safe-platform/supervisor/tasks` | JWT |  | Safe Agent Platform |
 | `POST` | `/api/safe-platform/supervisor/tasks/delegate` | JWT |  | Safe Agent Platform |
