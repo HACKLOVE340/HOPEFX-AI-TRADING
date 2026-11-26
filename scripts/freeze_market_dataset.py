@@ -179,8 +179,7 @@ def clean(df: pd.DataFrame, *, name: str = "the source") -> tuple[pd.DataFrame, 
     ohlc = ["open", "high", "low", "close"]
     needs = work[ohlc].notna().all(axis=1)
     high_low_wrong = needs & (
-        (work["high"] < work[["open", "close"]].max(axis=1))
-        | (work["low"] > work[["open", "close"]].min(axis=1))
+        (work["high"] < work[["open", "close"]].max(axis=1)) | (work["low"] > work[["open", "close"]].min(axis=1))
     )
     n_ohlc = int(high_low_wrong.sum())
     before = len(work)
@@ -310,10 +309,20 @@ def verify(source: Path, out_dir: Path = DEFAULT_OUT) -> tuple[bool, str]:
     # Rebuild in memory and hash it the same way the writer would.
     df = pd.read_csv(source, parse_dates=["Date"]).set_index("Date")
     rebuilt, _ = clean(df)
-    tmp = out_dir / f".{stem}.verify.csv"
-    rebuilt.to_csv(tmp, float_format=_FLOAT_FORMAT, lineterminator="\n", date_format="%Y-%m-%d")
-    rebuilt_sha = _sha256(tmp)
-    tmp.unlink()
+    # A per-call scratch name, not a fixed `.<stem>.verify.csv`: two verifications
+    # running at once (two register runs, a run beside a hook) unlinked each
+    # other's file, and the loser raised FileNotFoundError (measured 2026-11-26).
+    import os
+    import tempfile
+
+    fd, tmp_name = tempfile.mkstemp(prefix=f".{stem}.verify.", suffix=".csv", dir=out_dir)
+    os.close(fd)
+    tmp = Path(tmp_name)
+    try:
+        rebuilt.to_csv(tmp, float_format=_FLOAT_FORMAT, lineterminator="\n", date_format="%Y-%m-%d")
+        rebuilt_sha = _sha256(tmp)
+    finally:
+        tmp.unlink(missing_ok=True)
     if rebuilt_sha != manifest["sha256"]:
         return False, (
             f"cleaning no longer reproduces the frozen file: rebuilt {rebuilt_sha[:12]} "
@@ -346,8 +355,10 @@ def main(argv: list[str] | None = None) -> int:
     print(f"rows   : {report.rows_source} -> {report.rows_frozen} ({report.rows_source - report.rows_frozen} removed)")
     print()
     for step in report.steps:
-        print(f"[{'DROP' if step.rows_removed else 'KEEP'}] {step.name}: {step.bars_touched} bar(s) touched, "
-              f"{step.rows_in} -> {step.rows_out}")
+        print(
+            f"[{'DROP' if step.rows_removed else 'KEEP'}] {step.name}: {step.bars_touched} bar(s) touched, "
+            f"{step.rows_in} -> {step.rows_out}"
+        )
     print()
     if report.residual_warnings:
         print("Residual findings on the frozen file:")

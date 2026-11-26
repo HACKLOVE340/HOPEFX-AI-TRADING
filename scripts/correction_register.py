@@ -7425,26 +7425,52 @@ def _p_cached_series_describe_hides_repair() -> tuple[str, str]:
     return FIXED, "describe() of the default series can see the repair record"
 
 
-_PYTEST_FAILURES: dict[tuple[str, ...], tuple[set[str], int]] = {}
+#: The subprocess these probes start must not reach the Redis this machine
+#: happens to run. Measured 2026-11-26: PAPER-CLOSE-TEST-ORDER-MISMATCH read OPEN
+#: with a Redis on localhost:6379 and FIXED without one, and three concurrent
+#: register runs sharing that Redis's namespace and account lock flipped it
+#: once more, so the register's headline depended on which machine ran it.
+#: Port 1 refuses at once; the paper broker then takes its in-memory path.
+_HERMETIC_PYTEST_ENV = {"REDIS_URL": "redis://127.0.0.1:1/0", "API_WORKERS": "1"}
+
+_PYTEST_OUTCOMES: dict[tuple[str, ...], tuple[set[str], set[str], int]] = {}
 
 
-def _failing_nodes(nodes: tuple[str, ...]) -> tuple[set[str], int]:
-    """Run the given pytest node ids once per process; return (failed ids, return code)."""
-    if nodes not in _PYTEST_FAILURES:
+def _pytest_outcomes(nodes: tuple[str, ...]) -> tuple[set[str], set[str], int]:
+    """Run the node ids once per process, hermetically; return (passed, not passed, return code).
+
+    A node counts as passed only on positive evidence, a ``PASSED <node>`` line
+    in the ``-rA`` summary. ``FAILED`` and ``ERROR`` both count as not passed. A
+    node that was skipped, deselected or never collected is in neither set, so a
+    caller can tell "it passed" from "nothing was measured". The earlier parser
+    counted only ``FAILED`` lines, so an ERROR read as a pass.
+    """
+    if nodes not in _PYTEST_OUTCOMES:
+        env = {**os.environ, **_HERMETIC_PYTEST_ENV}
         try:
             proc = subprocess.run(
-                [sys.executable, "-m", "pytest", "-q", "-rf", "-p", "no:cacheprovider", *nodes],
+                [sys.executable, "-m", "pytest", "-q", "-rA", "-p", "no:cacheprovider", *nodes],
                 cwd=ROOT,
+                env=env,
                 capture_output=True,
                 text=True,
                 timeout=180,
                 check=False,
             )
-            failed = {ln.split()[1] for ln in proc.stdout.splitlines() if ln.startswith("FAILED ")}
-            _PYTEST_FAILURES[nodes] = (failed, proc.returncode)
+            passed: set[str] = set()
+            not_passed: set[str] = set()
+            for ln in proc.stdout.splitlines():
+                parts = ln.split()
+                if len(parts) < 2 or parts[1] not in nodes:
+                    continue
+                if parts[0] == "PASSED":
+                    passed.add(parts[1])
+                elif parts[0] in ("FAILED", "ERROR"):
+                    not_passed.add(parts[1])
+            _PYTEST_OUTCOMES[nodes] = (passed - not_passed, not_passed, proc.returncode)
         except Exception:
-            _PYTEST_FAILURES[nodes] = (set(), -1)
-    return _PYTEST_FAILURES[nodes]
+            _PYTEST_OUTCOMES[nodes] = (set(), set(), -1)
+    return _PYTEST_OUTCOMES[nodes]
 
 
 _TIP_UNIT_FAILURES = (
@@ -7455,14 +7481,62 @@ _TIP_UNIT_FAILURES = (
 
 def _p_unit_failure(node: str) -> Callable[[], tuple[str, str]]:
     def probe() -> tuple[str, str]:
-        failed, code = _failing_nodes(_TIP_UNIT_FAILURES)
+        passed, not_passed, code = _pytest_outcomes(_TIP_UNIT_FAILURES)
         if code not in (0, 1):
             return UNVERIFIED, f"pytest could not run the two node ids (exit {code})"
-        if node in failed:
+        if node in not_passed:
             return OPEN, f"{node} fails"
-        return FIXED, f"{node} passes"
+        if node in passed:
+            return FIXED, f"{node} passes"
+        return UNVERIFIED, f"{node} neither passed nor failed (skipped, deselected or not collected)"
 
     return probe
+
+
+def _p_paper_close_order() -> tuple[str, str]:
+    """Is the paper broker's close order the same with and without Redis?
+
+    The test pins the order of closed-trade P&Ls. On the in-memory path the
+    broker closes in insertion order and the test passes. With Redis state
+    configured, ``close_all_positions`` first restores the book from Redis, and
+    ``RedisStateStore.load_positions`` iterates ``smembers`` -- an unordered set
+    -- so the close order is whatever the set yields, and the test fails. Running
+    the test against whatever Redis this machine has measured the machine, not
+    the code. So the run is hermetic (no Redis) and the Redis-backed half is read
+    from the source, which every machine agrees on.
+    """
+    broker = _code("brokers/paper_trading.py")
+    store = _code("execution/redis_state.py")
+    test = _code("tests/unit/test_paper_close_reports_gross_and_fees.py")
+    if not broker or not store or not test:
+        return UNVERIFIED, "the paper broker, its Redis state store or the test is not readable"
+    close = re.search(r"def _close_all_positions_sync\(self\).*?\n    def ", broker, re.S)
+    load = re.search(r"def load_positions\(self\).*?\n    def ", store, re.S)
+    if not close or not load:
+        return UNVERIFIED, "_close_all_positions_sync or load_positions not found"
+    restore_unordered = "smembers(" in load.group(0) and "sorted(" not in load.group(0)
+    close_unordered = "sorted(" not in close.group(0)
+    test_order_sensitive = bool(re.search(r"for t in broker\._closed_trades\]\s*==\s*EXPECTED_NET_PNLS", test))
+    node = _TIP_UNIT_FAILURES[1]
+    passed, not_passed, code = _pytest_outcomes(_TIP_UNIT_FAILURES)
+    if code not in (0, 1):
+        return UNVERIFIED, f"pytest could not run the two node ids (exit {code})"
+    if node in not_passed:
+        return OPEN, f"{node} fails even on the in-memory path (no Redis)"
+    if node not in passed:
+        return UNVERIFIED, f"{node} neither passed nor failed (skipped, deselected or not collected)"
+    if restore_unordered and close_unordered and test_order_sensitive:
+        return OPEN, (
+            f"{node} passes on the in-memory path (measured with Redis unreachable), but with Redis "
+            "state configured close_all_positions restores the book through "
+            "execution/redis_state.py::load_positions, which iterates smembers (an unordered set), and "
+            "_close_all_positions_sync closes in that dict order, so the closed-trade order the test pins "
+            "depends on the backend and the test fails whenever a Redis answers"
+        )
+    return FIXED, (
+        f"{node} passes on the in-memory path, and the close order no longer depends on the backend "
+        "or the test no longer pins it"
+    )
 
 
 def _p_lint_debt() -> tuple[str, str]:
@@ -13084,11 +13158,16 @@ FINDINGS: list[Finding] = [
         "`tests/unit/test_paper_close_reports_gross_and_fees.py:72` compares the paper broker's "
         "`_closed_trades` realized P&Ls to a list measured on 07765cce3: the values agree as a set but "
         "not in order (index 0 is -4.0, expected -2.0). Balance and equity assertions before it pass. "
+        "Measured 2026-11-26: the order depends on the backend. With Redis unreachable the test passes; "
+        "with a Redis answering (a fresh, empty one included) it fails, because close_all_positions "
+        "restores the book through RedisStateStore.load_positions, which iterates smembers, an unordered "
+        "set. The probe therefore runs the test hermetically and reads the Redis-backed half from the "
+        "source, so its answer no longer depends on which machine runs it. "
         "Decide whether close_all_positions' close order is a contract (then fix the broker) or not "
         "(then compare without order).",
         "The failing test itself.",
         "python scripts/correction_register.py --id PAPER-CLOSE-TEST-ORDER-MISMATCH",
-        _p_unit_failure(_TIP_UNIT_FAILURES[1]),
+        _p_paper_close_order,
         [S_DEBUG, S_MONEY, S_VBC],
     ),
     Finding(
