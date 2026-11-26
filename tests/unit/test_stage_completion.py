@@ -16,7 +16,6 @@ Integration tests for all remaining stage completion items:
 from __future__ import annotations
 
 import unittest
-from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from unittest.mock import MagicMock, patch
 
@@ -25,6 +24,7 @@ from unittest.mock import MagicMock, patch
 # Stage 2: Extended Event Types
 # ═══════════════════════════════════════════════════════════════════════════
 
+
 class TestExtendedEventTypes(unittest.TestCase):
     """Verify the new domain events are correctly structured."""
 
@@ -32,8 +32,12 @@ class TestExtendedEventTypes(unittest.TestCase):
         from events.typed_events import OrderCreatedEvent, EventEnvelope
 
         event = OrderCreatedEvent(
-            order_id="ord-1", account_id="acc-1", symbol="XAUUSD",
-            side="buy", quantity=1.0, order_type="market",
+            order_id="ord-1",
+            account_id="acc-1",
+            symbol="XAUUSD",
+            side="buy",
+            quantity=1.0,
+            order_type="market",
         )
         envelope = EventEnvelope.wrap(source="oms", payload=event)
         self.assertEqual(envelope.event_type, "OrderCreatedEvent")
@@ -43,7 +47,9 @@ class TestExtendedEventTypes(unittest.TestCase):
         from events.typed_events import OrderSubmittedEvent
 
         event = OrderSubmittedEvent(
-            order_id="ord-1", account_id="acc-1", broker="oanda",
+            order_id="ord-1",
+            account_id="acc-1",
+            broker="oanda",
         )
         self.assertEqual(event.order_id, "ord-1")
         self.assertEqual(event.broker, "oanda")
@@ -59,8 +65,11 @@ class TestExtendedEventTypes(unittest.TestCase):
         from events.typed_events import PositionUpdatedEvent
 
         event = PositionUpdatedEvent(
-            account_id="acc-1", symbol="XAUUSD", quantity_change=1.0,
-            quantity_after=2.0, event_type="open",
+            account_id="acc-1",
+            symbol="XAUUSD",
+            quantity_change=1.0,
+            quantity_after=2.0,
+            event_type="open",
         )
         self.assertEqual(event.quantity_after, 2.0)
 
@@ -68,8 +77,11 @@ class TestExtendedEventTypes(unittest.TestCase):
         from events.typed_events import LedgerTransactionPostedEvent
 
         event = LedgerTransactionPostedEvent(
-            transaction_id="txn-1", account_id="acc-1", currency="USD",
-            debit_total="100.00", credit_total="100.00",
+            transaction_id="txn-1",
+            account_id="acc-1",
+            currency="USD",
+            debit_total="100.00",
+            credit_total="100.00",
             idempotency_key="key-1",
         )
         self.assertEqual(event.idempotency_key, "key-1")
@@ -78,8 +90,10 @@ class TestExtendedEventTypes(unittest.TestCase):
         from events.typed_events import AccountReconciledEvent
 
         event = AccountReconciledEvent(
-            account_id="acc-1", broker="oanda",
-            equity_difference="0.00", balance_difference="0.00",
+            account_id="acc-1",
+            broker="oanda",
+            equity_difference="0.00",
+            balance_difference="0.00",
             status="matched",
         )
         self.assertEqual(event.status, "matched")
@@ -89,6 +103,7 @@ class TestExtendedEventTypes(unittest.TestCase):
 # Stage 2: Idempotent Event Consumers
 # ═══════════════════════════════════════════════════════════════════════════
 
+
 class TestIdempotentConsumer(unittest.TestCase):
     """Verify idempotent event consumption prevents duplicate processing."""
 
@@ -97,9 +112,7 @@ class TestIdempotentConsumer(unittest.TestCase):
 
         self.consumer = IdempotentConsumer(scope="test_scope")
         self._mock_session = MagicMock()
-        self._patcher = patch.object(
-            self.consumer, "_session", return_value=self._mock_session
-        )
+        self._patcher = patch.object(self.consumer, "_session", return_value=self._mock_session)
         self._patcher.start()
         self.addCleanup(self._patcher.stop)
 
@@ -108,9 +121,7 @@ class TestIdempotentConsumer(unittest.TestCase):
         # No prior consumption
         self._mock_session.query.return_value.filter.return_value.first.return_value = None
 
-        processed = self.consumer.process(
-            MagicMock(event_id="evt-1", event_type="PriceTickEvent")
-        )
+        processed = self.consumer.process(MagicMock(event_id="evt-1", event_type="PriceTickEvent"))
         # No handler registered, but it still marks consumed
         self.assertFalse(processed)
 
@@ -119,9 +130,7 @@ class TestIdempotentConsumer(unittest.TestCase):
         # Event already consumed
         self._mock_session.query.return_value.filter.return_value.first.return_value = MagicMock()
 
-        processed = self.consumer.process(
-            MagicMock(event_id="evt-duplicate", event_type="PriceTickEvent")
-        )
+        processed = self.consumer.process(MagicMock(event_id="evt-duplicate", event_type="PriceTickEvent"))
         self.assertFalse(processed)
 
     def test_handler_failure_not_marked_consumed(self) -> None:
@@ -136,9 +145,7 @@ class TestIdempotentConsumer(unittest.TestCase):
         self.consumer.register(PriceTickEvent, failing_handler)
 
         with self.assertRaises(RuntimeError):
-            self.consumer.process(
-                MagicMock(event_id="evt-fail", event_type="PriceTickEvent")
-            )
+            self.consumer.process(MagicMock(event_id="evt-fail", event_type="PriceTickEvent"))
 
         # Verify mark_consumed was NOT called (session.commit not called after add)
         # The event should be re-delivered for retry
@@ -156,6 +163,7 @@ class TestIdempotentConsumer(unittest.TestCase):
 # Stage 5: Memory Category Separation
 # ═══════════════════════════════════════════════════════════════════════════
 
+
 class TestMemoryCategorySeparation(unittest.TestCase):
     """Verify the four memory categories with policy enforcement."""
 
@@ -167,66 +175,51 @@ class TestMemoryCategorySeparation(unittest.TestCase):
 
     def test_knowledge_memory_requires_verification(self) -> None:
         from ai.memory.categories import (
-            MemoryCategory, MemoryCategoryPolicy, MemoryAccessError,
+            MemoryCategory,
+            MemoryCategoryPolicy,
+            MemoryAccessError,
         )
 
         with self.assertRaises(MemoryAccessError):
-            MemoryCategoryPolicy.validate_write(
-                MemoryCategory.KNOWLEDGE, verified=False
-            )
+            MemoryCategoryPolicy.validate_write(MemoryCategory.KNOWLEDGE, verified=False)
 
     def test_learning_memory_requires_verification(self) -> None:
         from ai.memory.categories import (
-            MemoryCategory, MemoryCategoryPolicy, MemoryAccessError,
+            MemoryCategory,
+            MemoryCategoryPolicy,
+            MemoryAccessError,
         )
 
         with self.assertRaises(MemoryAccessError):
-            MemoryCategoryPolicy.validate_write(
-                MemoryCategory.LEARNING, verified=False
-            )
+            MemoryCategoryPolicy.validate_write(MemoryCategory.LEARNING, verified=False)
 
     def test_knowledge_is_immutable(self) -> None:
         from ai.memory.categories import MemoryCategory, MemoryCategoryPolicy
 
-        self.assertTrue(
-            MemoryCategoryPolicy.is_immutable(MemoryCategory.KNOWLEDGE)
-        )
+        self.assertTrue(MemoryCategoryPolicy.is_immutable(MemoryCategory.KNOWLEDGE))
 
     def test_working_is_ephemeral(self) -> None:
         from ai.memory.categories import MemoryCategory, MemoryCategoryPolicy
 
-        self.assertTrue(
-            MemoryCategoryPolicy.is_ephemeral(MemoryCategory.WORKING)
-        )
+        self.assertTrue(MemoryCategoryPolicy.is_ephemeral(MemoryCategory.WORKING))
 
     def test_working_memory_not_shared(self) -> None:
         from ai.memory.categories import MemoryCategory, MemoryCategoryPolicy
 
         # Working memory cannot be read by another category
-        self.assertFalse(
-            MemoryCategoryPolicy.can_read(
-                MemoryCategory.OPERATIONAL, MemoryCategory.WORKING
-            )
-        )
+        self.assertFalse(MemoryCategoryPolicy.can_read(MemoryCategory.OPERATIONAL, MemoryCategory.WORKING))
 
     def test_knowledge_shared_across_categories(self) -> None:
         from ai.memory.categories import MemoryCategory, MemoryCategoryPolicy
 
         # Knowledge memory is readable by all categories
-        self.assertTrue(
-            MemoryCategoryPolicy.can_read(
-                MemoryCategory.WORKING, MemoryCategory.KNOWLEDGE
-            )
-        )
-        self.assertTrue(
-            MemoryCategoryPolicy.can_read(
-                MemoryCategory.LEARNING, MemoryCategory.KNOWLEDGE
-            )
-        )
+        self.assertTrue(MemoryCategoryPolicy.can_read(MemoryCategory.WORKING, MemoryCategory.KNOWLEDGE))
+        self.assertTrue(MemoryCategoryPolicy.can_read(MemoryCategory.LEARNING, MemoryCategory.KNOWLEDGE))
 
     def test_memory_manager_write_and_read(self) -> None:
         from ai.memory.categories import (
-            MemoryCategory, MemoryCategoryManager,
+            MemoryCategory,
+            MemoryCategoryManager,
         )
 
         manager = MemoryCategoryManager()
@@ -243,7 +236,9 @@ class TestMemoryCategorySeparation(unittest.TestCase):
 
     def test_memory_manager_rejects_unverified_knowledge(self) -> None:
         from ai.memory.categories import (
-            MemoryCategory, MemoryCategoryManager, MemoryAccessError,
+            MemoryCategory,
+            MemoryCategoryManager,
+            MemoryAccessError,
         )
 
         manager = MemoryCategoryManager()
@@ -259,7 +254,8 @@ class TestMemoryCategorySeparation(unittest.TestCase):
 
     def test_memory_manager_accepts_verified_knowledge(self) -> None:
         from ai.memory.categories import (
-            MemoryCategory, MemoryCategoryManager,
+            MemoryCategory,
+            MemoryCategoryManager,
         )
 
         manager = MemoryCategoryManager()
@@ -278,6 +274,7 @@ class TestMemoryCategorySeparation(unittest.TestCase):
 # Stage 5: Red Team Independence
 # ═══════════════════════════════════════════════════════════════════════════
 
+
 class TestRedTeamIndependence(unittest.TestCase):
     """Verify structural independence guarantees for the Red Team."""
 
@@ -289,7 +286,8 @@ class TestRedTeamIndependence(unittest.TestCase):
 
     def test_redis_key_in_agent_namespace_rejected(self) -> None:
         from ai.redteam.independence import (
-            IndependenceGuard, IndependenceViolation,
+            IndependenceGuard,
+            IndependenceViolation,
         )
 
         with self.assertRaises(IndependenceViolation):
@@ -297,7 +295,8 @@ class TestRedTeamIndependence(unittest.TestCase):
 
     def test_redis_key_in_approval_namespace_rejected(self) -> None:
         from ai.redteam.independence import (
-            IndependenceGuard, IndependenceViolation,
+            IndependenceGuard,
+            IndependenceViolation,
         )
 
         with self.assertRaises(IndependenceViolation):
@@ -305,7 +304,8 @@ class TestRedTeamIndependence(unittest.TestCase):
 
     def test_redis_key_in_finance_namespace_rejected(self) -> None:
         from ai.redteam.independence import (
-            IndependenceGuard, IndependenceViolation,
+            IndependenceGuard,
+            IndependenceViolation,
         )
 
         with self.assertRaises(IndependenceViolation):
@@ -313,7 +313,8 @@ class TestRedTeamIndependence(unittest.TestCase):
 
     def test_assert_independent_redis_raises_on_forbidden(self) -> None:
         from ai.redteam.independence import (
-            IndependenceGuard, IndependenceViolation,
+            IndependenceGuard,
+            IndependenceViolation,
         )
 
         with self.assertRaises(IndependenceViolation):
@@ -332,13 +333,15 @@ class TestRedTeamIndependence(unittest.TestCase):
 # Stage 5: Independent AI Verification (Default-Required)
 # ═══════════════════════════════════════════════════════════════════════════
 
+
 class TestIndependentVerificationDefaultRequired(unittest.TestCase):
     """Verify EvidenceVerifier cannot produce PASSED without independent review."""
 
     def test_no_reviewer_downgrades_passed_to_unresolved(self) -> None:
         """Without a reviewer, a heuristic PASSED is downgraded to UNRESOLVED."""
         from ai.verification.evidence import (
-            EvidenceVerifier, VerificationStatus,
+            EvidenceVerifier,
+            VerificationStatus,
         )
 
         verifier = EvidenceVerifier(workspace=MagicMock())
@@ -361,14 +364,10 @@ class TestIndependentVerificationDefaultRequired(unittest.TestCase):
         # If heuristic passed, it must be downgraded
         if result.base_status == VerificationStatus.PASSED:
             self.assertNotEqual(
-                result.final_status,
-                VerificationStatus.PASSED,
-                "Finding cannot be PASSED without independent review"
+                result.final_status, VerificationStatus.PASSED, "Finding cannot be PASSED without independent review"
             )
             self.assertEqual(
-                result.final_status,
-                VerificationStatus.UNRESOLVED,
-                "No reviewer → should be UNRESOLVED, not PASSED"
+                result.final_status, VerificationStatus.UNRESOLVED, "No reviewer → should be UNRESOLVED, not PASSED"
             )
 
     def test_reviewer_can_confirm_passed(self) -> None:
@@ -407,6 +406,7 @@ class TestIndependentVerificationDefaultRequired(unittest.TestCase):
 # ═══════════════════════════════════════════════════════════════════════════
 # Stage 6: SLO Definitions
 # ═══════════════════════════════════════════════════════════════════════════
+
 
 class TestSLODefinitions(unittest.TestCase):
     """Verify SLO definitions and measurement."""
@@ -472,6 +472,7 @@ class TestSLODefinitions(unittest.TestCase):
 # Stage 6: Disaster Recovery Verification
 # ═══════════════════════════════════════════════════════════════════════════
 
+
 class TestDRVerification(unittest.TestCase):
     """Verify DR RPO/RTO targets and restore verification."""
 
@@ -487,7 +488,7 @@ class TestDRVerification(unittest.TestCase):
         from database.dr_verification import DRVerifier
 
         verifier = DRVerifier()
-        for name, target in verifier.get_targets().items():
+        for target in verifier.get_targets().values():
             self.assertGreater(target["rpo_seconds"], 0)
             self.assertGreater(target["rto_seconds"], 0)
 
@@ -511,6 +512,7 @@ class TestDRVerification(unittest.TestCase):
 # Stage 6: Configuration Governance
 # ═══════════════════════════════════════════════════════════════════════════
 
+
 class TestConfigGovernance(unittest.TestCase):
     """Verify configuration governance with validation and history."""
 
@@ -529,13 +531,18 @@ class TestConfigGovernance(unittest.TestCase):
         self.assertTrue(expected.issubset(set(keys.keys())))
 
     def test_config_validation_rejects_invalid_choice(self) -> None:
-        from config.governance import ConfigGovernor, ConfigKey, ConfigEnv
+        from config.governance import ConfigGovernor, ConfigKey
 
         governor = ConfigGovernor()
-        governor.register(ConfigKey(
-            name="test.mode", type=str, owner="tester",
-            default="paper", constraints={"choices": ["paper", "live"]},
-        ))
+        governor.register(
+            ConfigKey(
+                name="test.mode",
+                type=str,
+                owner="tester",
+                default="paper",
+                constraints={"choices": ["paper", "live"]},
+            )
+        )
 
         with self.assertRaises(ValueError):
             governor.set("test.mode", "invalid_mode", changed_by="tester")
@@ -544,10 +551,15 @@ class TestConfigGovernance(unittest.TestCase):
         from config.governance import ConfigGovernor, ConfigKey
 
         governor = ConfigGovernor()
-        governor.register(ConfigKey(
-            name="test.limit", type=float, owner="tester",
-            default=50.0, constraints={"min": 0.0, "max": 100.0},
-        ))
+        governor.register(
+            ConfigKey(
+                name="test.limit",
+                type=float,
+                owner="tester",
+                default=50.0,
+                constraints={"min": 0.0, "max": 100.0},
+            )
+        )
 
         with self.assertRaises(ValueError):
             governor.set("test.limit", 150.0, changed_by="tester")
@@ -556,9 +568,14 @@ class TestConfigGovernance(unittest.TestCase):
         from config.governance import ConfigGovernor, ConfigKey
 
         governor = ConfigGovernor()
-        governor.register(ConfigKey(
-            name="test.setting", type=int, owner="tester", default=10,
-        ))
+        governor.register(
+            ConfigKey(
+                name="test.setting",
+                type=int,
+                owner="tester",
+                default=10,
+            )
+        )
 
         governor.set("test.setting", 20, changed_by="alice", reason="tune")
         history = governor.get_change_history("test.setting")
@@ -586,6 +603,7 @@ class TestConfigGovernance(unittest.TestCase):
 # Stage 6: Full-System Integration (Paper Trading Acceptance)
 # ═══════════════════════════════════════════════════════════════════════════
 
+
 class TestFullSystemIntegration(unittest.TestCase):
     """End-to-end paper trading acceptance with component integration."""
 
@@ -612,10 +630,20 @@ class TestFullSystemIntegration(unittest.TestCase):
         result = ledger.create_transaction(
             account_id="acc-1",
             entries=[
-                {"entry_type": "debit", "amount": Decimal("100.00"),
-                 "currency": "USD", "account": "cash"},
-                {"entry_type": "credit", "amount": Decimal("100.00"),
-                 "currency": "USD", "account": "margin"},
+                {
+                    "entry_type": "debit",
+                    "amount": Decimal("100.00"),
+                    "currency": "USD",
+                    "account": "cash",
+                    "ledger_account": "trading_capital",
+                },
+                {
+                    "entry_type": "credit",
+                    "amount": Decimal("100.00"),
+                    "currency": "USD",
+                    "account": "margin",
+                    "ledger_account": "position_margin",
+                },
             ],
             reference="trade-e2e-1",
             idempotency_key="e2e-key-1",
@@ -652,8 +680,10 @@ class TestFullSystemIntegration(unittest.TestCase):
         mock_session.query.return_value.filter.return_value.first.return_value = None
 
         record = lm.transition(
-            "strategy", "strat-e2e",
-            StrategyStatus.RESEARCH, StrategyStatus.BACKTESTED,
+            "strategy",
+            "strat-e2e",
+            StrategyStatus.RESEARCH,
+            StrategyStatus.BACKTESTED,
         )
         self.assertEqual(record.current_status, StrategyStatus.BACKTESTED)
 
@@ -664,8 +694,10 @@ class TestFullSystemIntegration(unittest.TestCase):
         mock_session.query.return_value.filter.return_value.first.return_value = persisted
 
         record2 = lm.transition(
-            "strategy", "strat-e2e",
-            StrategyStatus.BACKTESTED, StrategyStatus.OOS_VALIDATED,
+            "strategy",
+            "strat-e2e",
+            StrategyStatus.BACKTESTED,
+            StrategyStatus.OOS_VALIDATED,
         )
         self.assertEqual(record2.current_status, StrategyStatus.OOS_VALIDATED)
 
