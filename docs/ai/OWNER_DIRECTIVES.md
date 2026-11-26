@@ -169,3 +169,25 @@ and [OWNER_SELF_APPROVAL.md](../security/OWNER_SELF_APPROVAL.md).
     or built. Real camera feeds still need the privacy, consent and retention
     design first (directive 20); until then the view may show only map data
     and non-camera evidence.
+
+## Owner decisions recorded while landing the consolidation (2026-11-26)
+
+Relayed to the landing session by the owner's orchestrating session on 2026-11-26; the original
+messages are not in the repository. Recorded so they do not depend on one session. Nothing below is
+built or switched on by recording it.
+
+24. **getLayers.ai (www.getlayers.ai) is a front-end layers/design option.** Recorded in the owner's
+    terms as relayed: a front-end layers/design option. The product has **not been verified** — not
+    fetched, evaluated or licensed — and nothing depends on it. It goes through directives 4 and 5
+    (references first, flow prototype and approval before production UI) like any other.
+25. **OD-07's three model-integrity test rewrites are confirmed.** `advanced_oos.pkl` is retired; the
+    tests reason about the artifact OD-07 kept. On the tip that work is `c75427fee`; the
+    consolidation's `29b6c273c` is superseded by it.
+26. **`CachedSeries.describe()` must disclose the repair** of the default XAUUSD series (441
+    reconstructed bars). Confirmed 2026-11-20; tracked OPEN as `CACHED-SERIES-DESCRIBE-HIDES-REPAIR`.
+27. **Consolidation approach.** Land only the still-needed fixes onto the current tip of
+    `claude/brave-hamilton-f9ih9s`, preserve the rest of the consolidation's history with a
+    `git merge -s ours` that changes no file, and push once to that branch only — never forced, no
+    hook skipped. The owner confirmed every push to that branch is his own sessions and authorised
+    committing everything. Disposition per commit:
+    `docs/audit/evidence/consolidation_disposition_2026-11-26.md`.

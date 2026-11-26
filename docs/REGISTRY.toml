@@ -5180,6 +5180,12 @@ owner = "hacklove340"
 state = "draft"
 
 [[document]]
+path = "docs/audit/evidence/consolidation_disposition_2026-11-26.md"
+tier = "T3"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
 path = "docs/audit/evidence/enhanced_ml_predictor_ndarray_fix_2026-11-19.md"
 tier = "T3"
 owner = "hacklove340"
