@@ -157,6 +157,7 @@ is always today's. Everything below is the shape; that command is the state.
 | How much does each prediction component count, and why is it zero? | `ml/component_skill.py` — weight = measured OOS skill over the base rate, 0 until it passes, never a floor. `python scripts/measure_component_skill.py --check` · `ml/component_skill_ledger.json` · `docs/audit/2026-09-25-prediction-component-audit.md`. Nothing is deleted for having no skill; it is weighted 0 and its view is still reported |
 | Which committed price history is safe to train on? | `ml.cached_series.CLEAN_SINCE` — 2020+ for XAUUSD; `scripts/clamp_ohlc.py` for the rest |
 | Which documents are authoritative, and who owns them? | `docs/REGISTRY.toml` |
+| Where did the 2026-11 consolidation's plans, audits and design research go? | `docs/ai/handover/2026-11/INDEX.md` — dated snapshots (T3) of the master plan, inventory, verified claims, presence design and research, with a disposition per file; figures are as of 2026-11 and the scripts above are current |
 | A document states a figure — is it still true? | `python scripts/doc_metrics.py --check` · `--sync` (what `pre-commit` runs) maintains the two per-commit figures and checks the rest |
 | Why is it like this? Who decided, and what was rejected? | `python scripts/adr.py --list` · `docs/decisions/` |
 | How did that decision actually turn out? | `docs/decisions/outcomes/NNNN.md` — the ledger half of Chapter 9 (ADR 0020). `adr.py --check` refuses a missing outcome or an overdue review |
