@@ -27,7 +27,8 @@ ADR 0059, ADR 0060, ADR 0061 (proposed), directives 14 to 23 in `docs/ai/OWNER_D
 
 ## Deliberately NOT included
 
-- Built pages (`artifact*.html`, 9 to 10 MB): regenerate with `build.py`.
+- Unsplit built pages (`artifact*.html`, 9 to 10 MB): not committed loose; the 2026-11-27 build is stored as split gzip parts
+  under `built/` (see `built/README.md`). Regenerate with `build.py` and `mkart.py`.
 - All model files and base64 forms (`*.glb`, `*.b64`, `mich_pig.bin`): the Michelle and Xbot
   characters are Mixamo-derived and may not be redistributed (see the avatar evaluation);
   Cesium Man is CC BY 4.0. Keep assets in private storage.
@@ -126,3 +127,12 @@ with this snapshot. Result and what was done:
 Measured only in software GL (about 1 fps). Real-GPU frame rate and Chrome/Windows first paint
 are UNVERIFIED. The match to the reference picture is partial. This snapshot is a point in time;
 the prototype may have moved on in the scratch folder.
+
+## Built page, 2026-11-27
+
+`built/` holds the page rebuilt from the corrected sources (12 gzip-tar parts, `SHA256SUMS`, reassembly steps in
+`built/README.md`). It embeds the Mixamo-derived models and the owner's picture: private review only, do not publish
+or share the repository or the file. Rebuild verified: the page was built in a scratch copy from the corrected
+`proto.script.js` plus the private inputs, opened headless with no console errors, and the 2026-11-22 risk-limit
+text is absent. Note: `build.py` in the scratch folder hardcodes the scratch folder as its working directory, and
+`mkart.py` reads `proto.publish.html` from the current directory and writes `artifact_wip.html` unless `FINAL=1`.

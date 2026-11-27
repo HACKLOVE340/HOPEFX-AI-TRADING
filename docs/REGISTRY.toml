@@ -3101,6 +3101,14 @@ state = "draft"
 note = "Source snapshot of the single-file AI presence world prototype (mock data, superadmin only, not reviewed); archive excludes models and built pages."
 
 [[document]]
+path = "docs/ai/prototypes/presence-world/built/README.md"
+tier = "T3"
+subject = "presence_world_built_page_2026_11_27"
+owner = "hacklove340"
+state = "draft"
+note = "Dated record (2026-11-27) of the rebuilt presence world prototype page stored as split gzip parts, with reassembly steps, hash and verification; embeds non-redistributable Mixamo-derived models and the owner picture: private review only. Snapshot; scripts and registers are the source of truth."
+
+[[document]]
 path = "docs/ai/prototypes/presence-world/REMAINING.md"
 tier = "T3"
 subject = "presence_world_prototype_remaining_work_2026_11_26"
