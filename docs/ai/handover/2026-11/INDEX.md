@@ -34,3 +34,26 @@ the fix applied, all pass, as do the other four `*watchlist*` unit tests. Commit
 
 Nothing was skipped: all eleven files scanned clean with `detect-secrets` and none exceeds 500 KB
 (largest is `PRESENCE_SUMMON_DESIGN.md`, about 60 KB).
+
+## Owner question: the plugin agents (answered 2026-11-27)
+
+**Question.** Where do the ~262 agents and ~3,395 skills counted in the presence prototype's roster come from, and
+does HOPEFX need them?
+
+**Answer, measured on branch `claude/brave-hamilton-f9ih9s` on 2026-11-27.** They are Claude Code marketplace plugins
+loaded in the assistant's own tooling session, not part of the HOPEFX repository or runtime. Nothing in the repository
+needs them installed to run.
+
+| Fact | Command | Result |
+|---|---|---|
+| What `.claude/` holds in the repo | `git ls-files .claude \| awk -F/ '{print $2}' \| sort \| uniq -c` | `hooks` (1 file, `session-start.sh`), `settings.json` (1), `skills` (308 files) |
+| Skills | `ls .claude/skills` minus `licenses/`, `_vendor/`, `README.md` | 71 skill directories |
+| No agent definitions | `git ls-files .claude/agents \| wc -l` | 0 |
+| No plugin definitions | `git ls-files \| grep -iE "plugin\.json\|marketplace\.json\|\.claude-plugin"` | no output |
+| No enabled plugins setting | `git grep -n enabledPlugins -- .claude ':!*.md'` | no output |
+| The roster is prototype data | `docs/ai/prototypes/presence-world/source/proto/roster/roster.json` | a list of 262 entries (copied from plugin text, licence UNVERIFIED, REMAINING F-7) |
+| HOPEFX's own agents | `ai/agent/registry.py::get_agent_registry()` (empty by default); `app.py` (line ~609) calls `ai/agent/specs/chat.py::ensure_chat_agent` at startup | one registered agent: the chat orchestrator `hopefx.assistant.chat` |
+
+So the plugin agents cannot be "real residents" of the presence world: they have no HOPEFX runtime. Under directive
+50 they stay hidden, not mocked. Real HOPEFX agents are built through the registry (directive 54; NEXT_DISPATCH job
+11).

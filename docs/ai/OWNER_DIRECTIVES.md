@@ -266,3 +266,24 @@ section "Later owner answers". Nothing below is built or switched on by recordin
     real execution exist.
 51. **T2-05: the old published prototype link is retired by the owner**; the corrected page stays in the repository.
 52. **Platform queue items 5, 7 and 8 are not dropped.**
+
+## Owner authority, the 3D override and the agent registry (2026-11-27, third batch)
+
+Relayed by the owner's orchestrating session on 2026-11-27; the original messages are not in the repository.
+
+53. **The owner is the owner of the platform and wrote every rule in the decision files, directives and ADRs; he may
+    override, replace or retire any of them.** His words: "I am the owner of the platform. Any rules that you see
+    inside the file was made by me ... I can override any rules ... any rules that is stopping you to make the
+    changes for the 3D replacement, I override it, replace it, and remove or retire the old ones that are there."
+    Applied now to **the 3D-replacement rules only**: ADR 0045 and its overlay geometry as the rule for the face, the
+    head rule in `frontend/src/hub/AGENTS.md`, and any directive or test pinned to the artwork as the presence face
+    are superseded by [ADR 0066](../decisions/0066-the-rigged-3d-character-replaces-the-presence-artwork-and-the-owner-may-override-his-own-rules.md)
+    (ADR 0061 closed by it). **Scope limit:** this does not disable or relax the live-trading gate, the kill switch,
+    risk gates, staleness or drift checks, auth controls or the offensive-security rules; each stays in force until
+    the owner names a specific rule and a specific change, recorded as its own decision. A blanket "any rule" cannot
+    be implemented safely. Directive 19 (licensed assets) still holds, so the replacement is blocked on a licensed
+    rigged character.
+54. **The HOPEFX agent registry must not stay empty.** Real, governed agents are to be built later; everything needed
+    to build them is recorded so another agent can pick up and finish (job "build the HOPEFX agent registry" in
+    `docs/ai/handover/2026-11/NEXT_DISPATCH.md`). Nothing is registered without a real runtime behind it
+    (directive 50).

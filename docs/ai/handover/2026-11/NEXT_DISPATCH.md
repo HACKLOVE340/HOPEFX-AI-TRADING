@@ -39,8 +39,19 @@ docs), light (lookups).
   `nav_hub_reachability`, `no_page_is_a_dead_end`, the four frontend ratchets, `tsc --noEmit`.
 * **Safety.** Superadmin only (`PRESENCE_ROLE`); no action buttons that reach trading; no new hosted-model egress.
 * **Depends on.** Nothing for the world; a licensed rigged character for the face swap.
-* **Owner.** Supply or approve a ship-licensed rigged character with facial blendshapes (T1-08). Accept ADR 0061
-  through the ADR procedure so its outcome file can be written.
+* **Owner.** Supply or approve a ship-licensed rigged character with facial blendshapes (T1-08). ADR 0061 is closed
+  by ADR 0066 (accepted 2026-11-27: the character replaces the artwork; fallback the built-in 3D figure; text status
+  without WebGL; ADR 0045 superseded; the owner's override is scoped to the 3D-replacement rules only).
+* **Tests that pin the artwork as the presence face and must be re-homed (not deleted) in the change that swaps the
+  face** (found with `grep -rl -E "library-gold-head|composition=\"stage\"|PresencePicture|presence_picture|LibraryGoldHead|artwork" frontend/src/test`,
+  13 files on 2026-11-27): `presence_picture.test.tsx`, `presence_picture_hotspots_go_somewhere.test.tsx`,
+  `library_gold_head.test.tsx`, `library_head_attention.test.tsx`, `presence_reference_cards.test.tsx`,
+  `presence_life.test.tsx`, `presence_demo.test.tsx`, `presence_budget_and_headroom.test.tsx`,
+  `presence_feed_age_is_reported.test.tsx`, `presence_agents_and_market_are_measured.test.tsx`,
+  `hub_projection_reaches_the_plane.test.tsx`, `floating_controls_do_not_collide.test.tsx`,
+  `mobile_transcript_passes_taps.test.tsx`. Read each first: some only mention the artwork in passing; the ADR 0045
+  overlay-geometry pins (outcome 0045) are the ones the swap invalidates. Also update `frontend/src/hub/AGENTS.md`
+  when the swap lands.
 
 ## 2. Edge-evidence note (documentation only)
 
@@ -144,7 +155,39 @@ docs), light (lookups).
   and record each answer like the 2026-11-27 batches (answers file section, numbered directive, queue note).
 * **Model.** Medium. **Owner.** answer them.
 
-## 11. Owner-only actions (nothing for an agent)
+## 11. Build the HOPEFX agent registry (directive 54)
+
+* **Goal.** The registry (`ai/agent/registry.py`, empty by default; one agent registered at startup) must not stay
+  empty. Register real, governed `AgentSpec`s through a startup path like
+  `ai/agent/specs/chat.py::ensure_chat_agent` (called from `app.py`): each with an owner, a tier from `ToolRisk`,
+  tools taken from `ai.departments.all_actions()`, a budget, a timeout and a stop condition, approved by someone
+  other than the owner under the current rule (`resolve_for_execution` refuses anything unapproved) unless the owner
+  changes that rule by a recorded decision.
+* **Rule.** Nothing is registered that has no real runtime behind it (directive 50). An agent whose department has
+  no implemented, tested actions is not registered; it is listed as "planned" in a document instead.
+* **What each department agent should be.** One agent per department in `ai/departments/__init__.py` that has real
+  actions: `markets_execution`, `risk_compliance`, `research_intelligence`, `platform_engineering`,
+  `news_intelligence`, `voice_interface`, `notification_ops`, `data_ops`, `system_ops`, `vision_ops`, `memory_ops`,
+  `assistant`, `design`, `marketing_content`, `social_comms`, `corporate_finance`, `legal`, `client_operations`,
+  `redteam` (19 on 2026-11-27). Start READ_ONLY (as the chat agent is); a department whose actions move money,
+  orders or risk limits gets no write tool (live trading stays disabled; directive 15 keeps limits with a person).
+  Map them to the presence world's departments so the world shows only registered agents.
+* **Prompt.** "Read `ai/agent/registry.py`, `ai/agent/specs/chat.py`, `ai/departments/`, `ai/agent/loop.py` and the
+  CLAUDE.md rows on agents. For each department, list its implemented actions and their `ToolRisk`. Write
+  `ai/agent/specs/<department>.py` with an `ensure_<department>_agent` for each department that has real read-only
+  actions, register them at startup next to `ensure_chat_agent`, and leave the approval step to the configured
+  approver (do not self-approve; do not invent an approver identity). Test-first."
+* **Model.** Heavy for the design, medium for the specs.
+* **Tests.** each spec's tools are a subset of its department's actions; tier matches the riskiest tool; an
+  unapproved spec is refused by `resolve_for_execution`; `run_loop(agent_id=...)` denies a tool outside the spec;
+  no spec carries a tool that reaches orders, money or risk limits; startup registration is idempotent.
+* **Dependencies.** A second approver is blocked (T1-03, directive 40), so specs that need two-person approval stay
+  unapproved; the pinned owner account (`security/owner_account.py`, value not yet set on the host); `PRESENCE_ROLE`
+  for anything the presence shows.
+* **Owner.** Name the approver identity for agent specs (or change the rule by a decision); confirm the department
+  list.
+
+## 12. Owner-only actions (nothing for an agent)
 
 * Fix GitHub billing so hosted CI can run (T1-01); hosted CI has never run on this branch.
 * Confirm `Hopefx` is the account's authenticated subject and a superadmin with TOTP step-up, then write it to
@@ -157,4 +200,5 @@ docs), light (lookups).
   `/health/invariants`, the API docs), listed in `WORK_QUEUE_PLATFORM.md`.
 * Give counsel a first market: "All" cannot scope a legal review (T0-01).
 * Retire the old published prototype link (T2-05).
+* Name the approver for agent specs, or change the approval rule by a decision (job 11).
 * Engage counsel for the scoped review (T0-03) with `legal-fact-drafts/`.

@@ -94,3 +94,18 @@ Recording an answer builds nothing and switches nothing on. Not legal advice.
 | T2-03 residents | Owner: "allow all and they shouldn't be mocked, they should be working in real time". Rule: EVERYTHING shown must be real and measured | 50 | Mock residents, simulated activity, skill leases and mock proposals are not shown | **Open problem reported back to the owner:** the 262 third-party plugin agents, the skill leases and the proposals have NO HOPEFX runtime today (`ai/agent/registry.py` is empty by default; one chat agent is registered at startup), so they cannot be real residents until a real registry and real execution exist; until then they stay hidden, not mocked |
 | T2-05 old published page | Retire the old link (the owner does this himself); the corrected page stays in the repo | 51 | Nothing for an agent | The owner retires the link |
 | Queue | Do not drop platform queue items 5, 7 or 8 | 52 | All three were done and pushed (see the queue) | none |
+
+## Owner authority and the 3D override (2026-11-27, third batch)
+
+* **Directive 53.** The owner states he owns the platform, wrote every rule, and may override, replace or retire any
+  of them. Applied to the rules blocking the 3D character replacing the presence head: ADR 0045 (and its overlay
+  geometry as the face rule), the head rule in `frontend/src/hub/AGENTS.md`, and any directive or test pinned to the
+  artwork as the face. Recorded in ADR 0066 (accepted; supersedes 0045; closes 0061, both now `superseded by 0066`,
+  outcome files `outcomes/0061.md` and `outcomes/0066.md` pending). **Scope limit:** the override covers the
+  3D-replacement rules only; the live-trading gate, kill switch, risk gates, staleness and drift checks, auth controls
+  and offensive-security rules stay in force until the owner names a specific rule and change. The replacement stays
+  blocked on a licensed asset (directive 19).
+* **Directive 54.** The agent registry must not stay empty; agents are built later from a recorded plan (NEXT_DISPATCH
+  job 11); nothing is registered without a real runtime.
+* **Plugin agents question.** Answered with measured facts in `docs/ai/handover/2026-11/INDEX.md`, section "Owner
+  question: the plugin agents".

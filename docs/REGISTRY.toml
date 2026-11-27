@@ -6068,6 +6068,13 @@ state = "active"
 note = "Owner decisions 2026-11-25: terminal on ONE VM behind gVisor, flag off and runner unit masked (supersedes ADR 0059 guardrail 1 sentence, 0060 answer 3, 0062 item 10; residual host-kernel risk accepted; /dev/kvm check outstanding; nothing built); pinned owner account Hopefx recorded as owner-stated and UNVERIFIED, fail closed until confirmed; eval budget numbers set by the owner on the deployment."
 
 [[document]]
+path = "docs/decisions/0066-the-rigged-3d-character-replaces-the-presence-artwork-and-the-owner-may-override-his-own-rules.md"
+tier = "T3"
+owner = "hacklove340"
+state = "active"
+note = "Owner decision 2026-11-27: the rigged 3D character replaces the presence artwork (ADR 0061 option a; fallback the built-in 3D figure; text status without WebGL), superseding ADR 0045 and the hub head rule; owner override scoped to the 3D-replacement rules only; blocked on a licensed asset; no code changed."
+
+[[document]]
 path = "docs/decisions/README.md"
 tier = "T2"
 subject = "decision-records"
@@ -6495,6 +6502,13 @@ owner = "hacklove340"
 state = "draft"
 
 [[document]]
+path = "docs/decisions/outcomes/0061.md"
+tier = "T2"
+subject = "0061"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
 path = "docs/decisions/outcomes/0062.md"
 tier = "T2"
 subject = "0062"
@@ -6512,6 +6526,13 @@ state = "draft"
 path = "docs/decisions/outcomes/0065.md"
 tier = "T2"
 subject = "0065"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/decisions/outcomes/0066.md"
+tier = "T2"
+subject = "0066"
 owner = "hacklove340"
 state = "draft"
 

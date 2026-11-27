@@ -1,6 +1,6 @@
 # 0061. A rigged 3D character for the presence, beside the artwork
 
-- Status: proposed
+- Status: superseded by 0066
 - Date: 2026-11-13
 - Decided by: **nobody yet.** The owner has stated a wish; the owner has not
   chosen an option. This record sets the options out so the owner can choose.
