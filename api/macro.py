@@ -39,7 +39,8 @@ from api.auth import TokenPayload, get_current_user, require_role
 
 logger = logging.getLogger(__name__)
 
-router = APIRouter(prefix="/api/macro", tags=["Macro Data"])
+# T0-02 (owner decision 2026-11-27): macro data requires a token on every route.
+router = APIRouter(prefix="/api/macro", tags=["Macro Data"], dependencies=[Depends(get_current_user)])
 
 
 # ── helpers ───────────────────────────────────────────────────────────────────

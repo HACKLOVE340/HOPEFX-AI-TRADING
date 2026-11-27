@@ -94,6 +94,27 @@ def iter_api_routes(routes: Iterable[Any], _prefix: str = "") -> Iterator[APIRou
                 yield from iter_api_routes(original.routes, combined)
 
 
+def _require_on_every_route(router: Any, dependency: Any) -> None:
+    """Attach ``Depends(dependency)`` to every API route already on *router*.
+
+    Done the way ``APIRoute.__init__`` attaches a router's own dependencies: the
+    dependency is added to ``route.dependencies`` (which ``include_router`` and the
+    /api/v1 alias copy) and to the route's dependant (which runs it), so the
+    requirement is on the leaf route where the authorization matrix measures it.
+    """
+    from fastapi import Depends
+    from fastapi.dependencies.utils import get_parameterless_sub_dependant
+
+    for route in router.routes:
+        if not isinstance(route, APIRoute):
+            continue
+        if any(getattr(d, "dependency", None) is dependency for d in route.dependencies):
+            continue  # already attached (the registry can run more than once per process)
+        dep = Depends(dependency)
+        route.dependencies.append(dep)
+        route.dependant.dependencies.insert(0, get_parameterless_sub_dependant(depends=dep, path=route.path_format))
+
+
 def _include_router_deduped(app: FastAPI, router: Any, **kwargs: Any) -> None:
     """
     Include a router on *app*, skipping any routes whose (method, full-path)
@@ -716,8 +737,13 @@ def register_routers(
     # ── Market data streaming (/api/stream) ───────────────────────────────────
     if feature_flags.MARKET_DATA_STREAMING:
         try:
+            from api.auth import get_current_user as _md_caller
             from data.streaming import router as streaming_router
 
+            # T0-02 (owner decision 2026-11-27): market data requires a token. Attached
+            # here because the data package may not import api (package boundaries);
+            # per route, so websocket routes keep their own handshake.
+            _require_on_every_route(streaming_router, _md_caller)
             _include_router_deduped(app, streaming_router)
             logger.info("Market data streaming router registered (/api/stream)")
         except Exception as _stream_err:
@@ -728,8 +754,13 @@ def register_routers(
     # ── Depth of Market (/api/dom) ────────────────────────────────────────────
     if feature_flags.DEPTH_OF_MARKET:
         try:
+            from api.auth import get_current_user as _md_caller
             from data.depth_of_market import router as dom_router
 
+            # T0-02 (owner decision 2026-11-27): market data requires a token. Attached
+            # here because the data package may not import api (package boundaries);
+            # per route, so websocket routes keep their own handshake.
+            _require_on_every_route(dom_router, _md_caller)
             _include_router_deduped(app, dom_router)
             logger.info("Depth of Market router registered (/api/dom)")
         except Exception as _dom_err:
@@ -740,8 +771,13 @@ def register_routers(
     # ── Time & Sales (/api/timesales) ─────────────────────────────────────────
     if feature_flags.TIME_AND_SALES:
         try:
+            from api.auth import get_current_user as _md_caller
             from data.time_and_sales import router as timesales_router
 
+            # T0-02 (owner decision 2026-11-27): market data requires a token. Attached
+            # here because the data package may not import api (package boundaries);
+            # per route, so websocket routes keep their own handshake.
+            _require_on_every_route(timesales_router, _md_caller)
             _include_router_deduped(app, timesales_router)
             logger.info("Time & Sales router registered (/api/timesales)")
         except Exception as _ts_err:
@@ -953,6 +989,13 @@ def register_routers(
 
         _news_router = _create_news_router()
         if _news_router is not None:
+            # T0-02 (owner decision 2026-11-27): news and analysis require a token.
+            # Attached to each route (not as an include-time dependency, which
+            # scripts/route_auth_matrix.py cannot measure and refuses), so every
+            # route of this router and its /api/v1 mirror carries it.
+            from api.auth import get_current_user as _news_caller
+
+            _require_on_every_route(_news_router, _news_caller)
             _include_router_deduped(app, _news_router)
             logger.info("News & Geopolitical router registered (/api/news)")
     except Exception as _news_err:
