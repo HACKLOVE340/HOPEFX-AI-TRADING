@@ -107,6 +107,19 @@ class AccountingState(str, Enum):
     UNKNOWN = "unknown"  # never attempted, or an older caller built this result
 
 
+class UnknownFillNotFound(ValueError):
+    """`reconcile_unknown_fill` was given an id the tracker does not hold."""
+
+
+class UnknownFillAlreadyReconciled(ValueError):
+    """`reconcile_unknown_fill` was given a fill whose price is already known.
+
+    Decided inside the service, with no ``await`` between the read and the
+    attach, so of two concurrent reconciles of one fill exactly one attaches a
+    price and the other gets this, whatever the caller checked beforehand.
+    """
+
+
 @dataclass
 class ExecutionResult:
     """Order execution result.
@@ -1219,8 +1232,12 @@ class TradeExecutor:
         if not str(source or "").strip():
             raise ValueError("reconcile requires the broker source of the price")
         position = self.position_tracker.get_position(position_id)
-        if position is None or not getattr(position, "price_unknown", False):
-            raise ValueError(f"{position_id} is not a tracked fill with an unknown price")
+        if position is None:
+            raise UnknownFillNotFound(f"{position_id} is not a tracked fill with an unknown price")
+        if not getattr(position, "price_unknown", False):
+            raise UnknownFillAlreadyReconciled(
+                f"{position_id} is not a tracked fill with an unknown price: its price is already known"
+            )
         position.attach_confirmed_price(confirmed_price)  # validates finite and positive
         price = float(position.entry_price)
         side = "buy" if position.side == "long" else "sell"

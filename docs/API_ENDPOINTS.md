@@ -1178,6 +1178,8 @@ They are excluded from the OpenAPI schema for the same reason.
 | `POST` | `/api/superadmin/trading/interventions/{intervention_id}/approve` | JWT | Authorize that exact request (second operator) |  |
 | `POST` | `/api/superadmin/trading/interventions/{intervention_id}/execute` | JWT | Execute with the approved reference |  |
 | `GET` | `/api/superadmin/trading/positions` | JWT | Every open position across all accounts (operator view) |  |
+| `GET` | `/api/superadmin/trading/unknown-fills` | JWT | Unknown-price positions and the symbols they block. A failed read is an error, not an empty list. |  |
+| `POST` | `/api/superadmin/trading/unknown-fills/reconcile` | JWT | Attach the broker-confirmed price to an unknown-price fill, audited, at most once. |  |
 | `GET` | `/api/superadmin/users` | JWT |  |  |
 | `POST` | `/api/superadmin/users/bulk/ban` | JWT | Ban multiple users in a single request. Skips superadmins. |  |
 | `POST` | `/api/superadmin/users/bulk/export` | JWT | Export selected users as CSV. Pass empty user_ids to export all. |  |

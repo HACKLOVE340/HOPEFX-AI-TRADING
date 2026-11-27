@@ -7349,14 +7349,84 @@ def _p_priceless_fill_policy() -> tuple[str, str]:
 
 
 def _p_reconcile_route() -> tuple[str, str]:
-    """Is there an authenticated HTTP route for reconcile_unknown_fill?"""
-    for path in sorted((ROOT / "api").rglob("*.py")):
-        try:
-            if "reconcile_unknown_fill" in path.read_text(encoding="utf-8"):
-                return FIXED, f"{path.relative_to(ROOT)} exposes reconcile_unknown_fill"
-        except OSError:
-            continue
-    return OPEN, "no api/ route calls reconcile_unknown_fill; the reconcile is a service call only"
+    """Is reconcile_unknown_fill reachable through a mounted, superadmin+2FA-gated route with a test?
+
+    The first version closed on the bare string ``reconcile_unknown_fill`` anywhere under
+    ``api/``, so a comment, a docstring or an unmounted module read as the route. Measured
+    2026-11-26: an untracked draft of the route file alone turned the finding FIXED.
+    """
+    route = _code("api/superadmin/fill_reconciliation.py")
+    mount = _code("api/superadmin/__init__.py")
+    test = _read("tests/unit/test_unknown_fill_reconcile_route.py")
+    if not mount:
+        return UNVERIFIED, "api/superadmin/__init__.py is not readable"
+    if not route:
+        return OPEN, "no api/superadmin/fill_reconciliation.py; the reconcile is a service call only"
+    missing = [
+        what
+        for what, ok in (
+            (
+                "a POST /trading/unknown-fills/reconcile route",
+                '@router.post("/trading/unknown-fills/reconcile")' in route,
+            ),
+            ("a GET /trading/unknown-fills route", '@router.get("/trading/unknown-fills")' in route),
+            ("require_superadmin_2fa on the routes", route.count("Depends(require_superadmin_2fa)") >= 2),
+            ("a call to executor.reconcile_unknown_fill", ".reconcile_unknown_fill(" in route),
+            ("the router mounted under /api/superadmin", "router.include_router(_fill_reconciliation_router)" in mount),
+            ("tests/unit/test_unknown_fill_reconcile_route.py", bool(test)),
+        )
+        if not ok
+    ]
+    if missing:
+        return OPEN, "the reconcile route is incomplete: missing " + "; ".join(missing)
+    return FIXED, (
+        "api/superadmin/fill_reconciliation.py mounts GET /api/superadmin/trading/unknown-fills and POST "
+        "/api/superadmin/trading/unknown-fills/reconcile behind require_superadmin_2fa, calling "
+        "TradeExecutor.reconcile_unknown_fill; tests/unit/test_unknown_fill_reconcile_route.py"
+    )
+
+
+#: Modules that place orders on the deployment's shared broker without going
+#: through TradeExecutor.execute_signal, measured 2026-11-26.
+_UNRECONCILED_BLOCK_BYPASSES = (
+    "risk/pre_trade_gate.py",  # MCC, department route, ExecutionEngine, arbitrage all rely on it
+    "api/trading.py",  # POST /api/trading/orders, /order, hedge, GraphQL placeOrder
+    "core/signal_engine.py",  # auto-trade _place_order_and_notify
+    "brain/brain.py",  # HOPEFXBrain._execute_signal
+    "execution/advanced_orders.py",  # stop-limit / OCO / trailing via the advanced-order manager
+)
+
+
+def _p_unreconciled_block_bypassable() -> tuple[str, str]:
+    """Does every live-capable order path refuse a new order on a symbol with an unknown-price fill?"""
+    texts = {rel: _code(rel) for rel in _UNRECONCILED_BLOCK_BYPASSES}
+    unreadable = [rel for rel, text in texts.items() if not text]
+    if unreadable:
+        return UNVERIFIED, f"not readable: {', '.join(unreadable)}"
+    lacking = [rel for rel, text in texts.items() if "unreconciled" not in text]
+    if lacking:
+        return OPEN, (
+            "only TradeExecutor.execute_signal reads PositionTracker.unreconciled_fills(); these order paths "
+            f"never consult it: {', '.join(lacking)}. Measured by a run: PreTradeGate.check passes a new XAU_USD "
+            "order with an unknown-price XAU_USD fill tracked (with or without the executor's tracker as its "
+            "position source) and RiskManager.position_state_unknown() stays (False, '')"
+        )
+    return FIXED, "every listed order path consults the unreconciled-fill block"
+
+
+def _p_unknown_fill_operator_ui() -> tuple[str, str]:
+    """Does the frontend call the unknown-fill routes?"""
+    files = _glob("frontend/src/**/*.ts*")
+    refusal = _scanned(files, "frontend/src TypeScript files")
+    if refusal:
+        return refusal
+    users = [rel for rel in files if "unknown-fills" in _read(rel)]
+    if users:
+        return FIXED, f"{users[0]} calls the unknown-fill routes"
+    return OPEN, (
+        "no frontend file calls /api/superadmin/trading/unknown-fills; an operator needs an HTTP client "
+        "with a 2FA superadmin token to see or reconcile an unknown-price fill"
+    )
 
 
 def _p_portfolio_empty_on_failed_read() -> tuple[str, str]:
@@ -13075,11 +13145,76 @@ FINDINGS: list[Finding] = [
         "the broker statement and calls `await executor.reconcile_unknown_fill(order_ref, "
         "confirmed_price=<price>, actor=<name>, source=<statement or fill id>)`, then checks "
         "`position_tracker.unreconciled_fills()` is empty for the symbol. Add a route under "
-        "`require_superadmin_2fa` that calls the same method.",
-        "A route test: no 2FA is refused; a superadmin with 2FA reconciles and the audit line names them.",
+        "`require_superadmin_2fa` that calls the same method.\n\n"
+        "**Done 2026-11-26.** `api/superadmin/fill_reconciliation.py`, mounted in `api/superadmin/__init__.py`: "
+        "`GET /api/superadmin/trading/unknown-fills` (unknown-price positions and blocked symbols; a failed "
+        "read is 503, never an empty list) and `POST /api/superadmin/trading/unknown-fills/reconcile` "
+        "(body: position_id, confirmed_price as a positive finite Decimal, source in broker_statement | "
+        "venue_fill_report | manual_owner_attestation, reason 10-500 chars; no actor field — the actor is "
+        "the authenticated principal). Both behind `require_superadmin_2fa`. Refuses an unknown id (404), a "
+        "fill already priced (409; decided in the service with no await between read and write, raising "
+        "`UnknownFillAlreadyReconciled`), a missing mark (409, plausibility unmeasured), a price outside "
+        "`UNKNOWN_FILL_RECONCILE_MAX_DEVIATION_PCT` (default 5%, 422), a misconfigured band (503) and an "
+        "audit chain that will not take the request row (503, nothing changed). Audited through "
+        "`require_superadmin_audit` / `_log_superadmin_action` (requested, completed, refused). The symbol "
+        "block lifts only when the symbol's last unknown-price fill is priced. Still open beside it: "
+        "UNRECONCILED-FILL-BLOCK-BYPASSABLE (P1) and UNKNOWN-FILL-OPERATOR-UI (P2).",
+        "tests/unit/test_unknown_fill_reconcile_route.py (44): anonymous 401; trader, admin and superadmin "
+        "without 2FA 403 on both routes; body, band, conflict, race, audit and per-symbol block cases. "
+        "All fail on the pre-route tree.",
         "python scripts/correction_register.py --id RECONCILE-UNKNOWN-FILL-HAS-NO-ROUTE",
         _p_reconcile_route,
         [S_TDD, S_VBC],
+    ),
+    Finding(
+        "UNRECONCILED-FILL-BLOCK-BYPASSABLE",
+        "The unknown-price fill block guards TradeExecutor.execute_signal only; other order paths do not consult it",
+        "P1",
+        "Execution",
+        "Measured 2026-11-26 while building the reconcile route (RECONCILE-UNKNOWN-FILL-HAS-NO-ROUTE)",
+        "`[UNRECONCILED_FILL]` lives in one place: `TradeExecutor.execute_signal` reads "
+        "`self.position_tracker.unreconciled_fills()`. Measured by a run on the tip: after a priceless "
+        "confirmed XAU_USD fill, `execute_signal` refuses a new XAU_USD order (broker not called), but "
+        "`PreTradeGate(...).check(GateOrder('XAU_USD', 'BUY', 0.1, ...))` PASSES with or without the "
+        "executor's tracker as `position_source`, and `RiskManager.position_state_unknown()` stays "
+        "`(False, '')`. So every path that places on the deployment's broker without going through "
+        "`execute_signal` is not refused: `POST /api/trading/orders` (+ `/order`, the hedge route and "
+        "GraphQL `placeOrder`, all through `api/trading.py::place_order_for_user`, which on a live "
+        "single-account venue resolves to the shared broker), the signal engine's auto-trade "
+        "(`core/signal_engine.py::_place_order_and_notify`), `brain/brain.py::HOPEFXBrain._execute_signal`, "
+        "`core/mcc/master_control.py` and `ai/departments/markets_execution.py` (PreTradeGate only), and "
+        "the advanced-order manager (`api/advanced_orders.py` -> `execution/advanced_orders.py`). Covered: "
+        "`api/gateway.py` and `HOPEFXDecisionEngine` (both call `execute_signal`). Not applicable: per-user "
+        "paper accounts (their own books, which never hold a priceless fill). Not fixed here because it is "
+        "not one chokepoint: the block's state is an in-memory tracker only the executor holds. Fix: make "
+        "the per-symbol block a process-wide fact the shared gate reads (e.g. PreTradeGate reading a "
+        "registry the executor writes, or a per-symbol RiskManager latch), and have `place_order_for_user`, "
+        "the signal engine, the brain and the advanced-order manager consult it.",
+        "Failing-test sketch: build TradeExecutor with a broker that fills XAU_USD with no price; then "
+        "(1) `PreTradeGate(rm, position_source=tracker).check(GateOrder('XAU_USD','BUY',0.1,price=2350.0,"
+        "stop_loss=2340.0))` must raise TradeBlockedError naming the fill (passes today); (2) "
+        "`place_order_for_user` for XAU_USD on a non-isolated resolution must refuse with "
+        "UNRECONCILED_FILL before `_route_to_broker` (reaches the broker today); (3) the same for "
+        "`_place_order_and_notify` and the advanced-order stop-limit submit.",
+        "python scripts/correction_register.py --id UNRECONCILED-FILL-BLOCK-BYPASSABLE",
+        _p_unreconciled_block_bypassable,
+        [S_TDD, S_DEAD, S_INV, S_VBC],
+    ),
+    Finding(
+        "UNKNOWN-FILL-OPERATOR-UI",
+        "No operator screen lists or reconciles unknown-price fills",
+        "P2",
+        "Execution",
+        "Recorded 2026-11-26 with the reconcile route; the route task excluded UI by instruction",
+        "`GET /api/superadmin/trading/unknown-fills` and `POST .../reconcile` exist and are tested, but no "
+        "frontend file calls them, so an operator needs an HTTP client and a 2FA superadmin token to see "
+        "or clear a blocked symbol. Add a Super Admin view (list, blocked symbols, the band, a reconcile "
+        "form with the enumerated sources and a reason) that shows every refusal's message verbatim.",
+        "A vitest that renders the view against a mocked list and asserts a 503 read shows an error, not "
+        "an empty table, and that the form sends no actor field.",
+        "python scripts/correction_register.py --id UNKNOWN-FILL-OPERATOR-UI",
+        _p_unknown_fill_operator_ui,
+        [S_UI, S_TDD],
     ),
     Finding(
         "FAILED-BROKER-READ-DISPLAYED-AS-EMPTY-BOOK",
