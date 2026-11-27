@@ -1316,6 +1316,13 @@ class TestLiveConnectionManager:
         app = FastAPI()
         app.include_router(ws_router)
         client = TestClient(app)
+        # T0-02 (owner decision 2026-11-27): the stats route requires a token.
+        assert client.get("/ws/live/stats").status_code == 401
+        from types import SimpleNamespace
+
+        from api.auth import get_current_user
+
+        app.dependency_overrides[get_current_user] = lambda: SimpleNamespace(sub="u", role="trader")
         resp = client.get("/ws/live/stats")
         assert resp.status_code == 200
         body = resp.json()

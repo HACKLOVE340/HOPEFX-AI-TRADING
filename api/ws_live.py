@@ -66,7 +66,7 @@ UTC = timezone.utc
 from typing import Any
 
 from core.account_metrics import margin_level as _margin_level
-from fastapi import APIRouter, WebSocket, WebSocketDisconnect
+from fastapi import APIRouter, Depends, WebSocket, WebSocketDisconnect
 
 logger = logging.getLogger(__name__)
 
@@ -2217,7 +2217,14 @@ async def _ws_message_loop(cid: str, websocket: Any) -> None:
 # ─── REST helpers ─────────────────────────────────────────────────────────────
 
 
-@router.get("/ws/live/stats")
+def _stats_caller():
+    """T0-02 (owner decision 2026-11-27): connection stats require a token."""
+    from api.auth import get_current_user
+
+    return get_current_user
+
+
+@router.get("/ws/live/stats", dependencies=[Depends(_stats_caller())])
 async def ws_live_stats() -> dict:
     """Current WebSocket connection stats."""
     return {

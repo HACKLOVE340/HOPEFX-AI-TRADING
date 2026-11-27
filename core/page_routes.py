@@ -401,7 +401,14 @@ def register_page_routes(app: FastAPI, root: Path | None = None) -> None:
             </body></html>""",
         )
 
-    @app.get("/stream", response_class=HTMLResponse, tags=["Dashboard"])
+    from fastapi import Depends
+
+    from api.auth import get_current_user
+
+    # T0-02 (owner decision 2026-11-27): the stream dashboard requires a token. A
+    # browser navigation authenticates with the hopefx_access_token cookie, which
+    # get_current_user accepts as its navigation fallback.
+    @app.get("/stream", response_class=HTMLResponse, tags=["Dashboard"], dependencies=[Depends(get_current_user)])
     async def stream_dashboard() -> HTMLResponse:
         """Live streaming dashboard (prices, signals, news, alerts)."""
         return _serve_template(

@@ -371,7 +371,6 @@ core/background_tasks.py
 core/decision/HOPEFXDecisionEngine.py
 core/idempotency.py
 core/middleware.py
-core/page_routes.py
 core/regime_router.py
 core/startup_factories.py
 core/startup_helpers.py

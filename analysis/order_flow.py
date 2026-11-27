@@ -896,9 +896,12 @@ def create_order_flow_router(analyzer: OrderFlowAnalyzer):
     Returns:
         FastAPI APIRouter
     """
-    from fastapi import APIRouter, HTTPException
+    from fastapi import APIRouter, Depends, HTTPException
 
-    router = APIRouter(prefix="/api/orderflow", tags=["Order Flow"])
+    from api.auth import get_current_user
+
+    # T0-02 (owner decision 2026-11-27): market data and analysis require a token.
+    router = APIRouter(prefix="/api/orderflow", tags=["Order Flow"], dependencies=[Depends(get_current_user)])
 
     @router.get("/{symbol}/profile")
     async def get_volume_profile(symbol: str, buckets: int = 50):

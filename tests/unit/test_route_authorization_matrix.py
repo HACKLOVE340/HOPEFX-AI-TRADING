@@ -43,8 +43,13 @@ REPO = Path(__file__).resolve().parents[2]
 
 #: Routes served without a token whose openness no code, test or owner decision
 #: records. May only fall: when one is decided (or gated), lower this number in
-#: the same commit. 69 routes plus their 54 mirrors under /api/v1.
-UNDECIDED_CEILING = 123
+#: the same commit. 69 routes plus their 54 mirrors under /api/v1 until
+#: 2026-11-27, when owner decision T0-02 (option B, DIR 30) moved 86 market-data,
+#: analysis and diagnostic routes behind a token and recorded the 10 /api/health
+#: summaries as public. The 27 left: 21 the owner has not decided by name, plus 6
+#: a real caller uses without a token (/metrics, /health/invariants, the API docs),
+#: each recorded "needs owner decision" with the caller named.
+UNDECIDED_CEILING = 27
 
 
 @pytest.fixture(scope="module")

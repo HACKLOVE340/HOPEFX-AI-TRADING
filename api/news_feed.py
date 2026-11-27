@@ -14,13 +14,16 @@ from __future__ import annotations
 import logging
 from datetime import datetime, timezone
 
-from fastapi import APIRouter, Query
+from fastapi import APIRouter, Depends, Query
+
+from api.auth import get_current_user
 import contextlib
 from typing import Any
 
 logger = logging.getLogger(__name__)
 
-router = APIRouter(prefix="/api/news", tags=["News Feed"])
+# T0-02 (owner decision 2026-11-27): news and sentiment require a token.
+router = APIRouter(prefix="/api/news", tags=["News Feed"], dependencies=[Depends(get_current_user)])
 
 
 def _get_news_manager() -> Any:
@@ -189,7 +192,7 @@ async def get_economic_calendar(
 
 # ── Sentiment sub-router ──────────────────────────────────────────────────────
 
-sentiment_router = APIRouter(prefix="/api/sentiment", tags=["Sentiment"])
+sentiment_router = APIRouter(prefix="/api/sentiment", tags=["Sentiment"], dependencies=[Depends(get_current_user)])
 
 
 @sentiment_router.get("/latest")
