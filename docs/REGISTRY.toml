@@ -3066,6 +3066,14 @@ state = "draft"
 note = "Handover snapshot written during the 2026-11 consolidation; figures may be stale, scripts and registers are the source of truth. See docs/ai/handover/2026-11/INDEX.md."
 
 [[document]]
+path = "docs/ai/handover/2026-11/WORK_QUEUE_PRESENCE.md"
+tier = "T3"
+subject = "presence_agent_work_queue_2026_11_27"
+owner = "hacklove340"
+state = "draft"
+note = "Dated working record (2026-11-27) of the PRESENCE agent queue for the mock-data presence world prototype, with status, commit and evidence per item. Snapshot; scripts and registers are the source of truth."
+
+[[document]]
 path = "docs/ai/handover/2026-11/PRESENCE_SUMMON_DESIGN.md"
 tier = "T3"
 subject = "handover_2026_11_presence_summon_design"
