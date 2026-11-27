@@ -43,7 +43,7 @@ located, little proven running".
 | Spatial capabilities | 16: 1 built, 9 partial, 6 planned | `spatial_capabilities.py` |
 | AOS invariant conformance | 26 invariants: 4 covered, 14 partial, 8 absent | `aos_conformance.py` |
 | Group 4 constitutional invariants | 21 recorded, 11 not yet AVAILABLE | `backlog_report.py` section 6 |
-| Correction register | 198 findings: 15 OPEN, 2 PARTIAL, 2 OWNER, 7 UNVERIFIED (here), 172 FIXED | `correction_register.py` |
+| Correction register | 200 findings: 16 OPEN, 2 PARTIAL, 3 OWNER, 2 UNVERIFIED, 177 FIXED (re-measured 2026-11-27 with `PATH=/tmp/ci-venv/bin:$PATH`; was 198 / 15 OPEN when written) | `correction_register.py` |
 | Registered documents | 966 before this document was registered (967 after), 0 without an owner, 1 stale reference | `backlog_report.py` section 3 |
 | Live capabilities with no production caller (the 3 flagged) | `vision.no_retention` (vision_interpret), `vision.pointing` (pointingPoint), `arch.discovery_is_not_capability` (AppSurface); a symbol-matching screen that misses aliases | `backlog_report.py` section 2 |
 | The 8 AOS invariants that are ABSENT | AOS-GOV-141 representation never grants authority; AOS-COG-075 canonical intent identity; AOS-CAP-070 capability metadata compilation; AOS-SEC-124 capability compiler integrity; AOS-EVID-044 hook success is not evidence acceptance; AOS-EVID-047 multi-clock alert semantics; AOS-EVID-016 propagation is not causation; AOS-STATE-030 timestamp semantics per consumer | `docs/ai/specs/AOS_INVARIANT_REGISTER.toml` |
@@ -261,7 +261,7 @@ best-execution pack, B-04 affiliate payouts, O-07 capacity, O-08 multi-region, S
 webhooks, E-03 plugins, P-03 terminal, P-04 spatial, P-05 devices, P-06 geo.
 
 Not on any tier because the register already holds them (do not re-plan here): NO-SERVABLE-MODEL-UNDER-CURRENT-FEATURE-SET,
-LIVE-EXEC-AUTH-GAPS, EXEC-ACCOUNTING-NOT-ONE-TRANSACTION, ASYNC-EXEC-ENGINE-UNSAFE-LIFECYCLE, RECONCILE-UNKNOWN-FILL-HAS-NO-ROUTE,
+LIVE-EXEC-AUTH-GAPS, EXEC-ACCOUNTING-NOT-ONE-TRANSACTION, ASYNC-EXEC-ENGINE-UNSAFE-LIFECYCLE, UNRECONCILED-FILL-BLOCK-BYPASSABLE, UNKNOWN-FILL-OPERATOR-UI (RECONCILE-UNKNOWN-FILL-HAS-NO-ROUTE is FIXED since 2026-11-26: `api/superadmin/fill_reconciliation.py`),
 F240, F246, F198, F199, FAILED-BROKER-READ-DISPLAYED-AS-EMPTY-BOOK, TRAINING-JOB-ORPHANS-NEVER-RECONCILED,
 CACHED-SERIES-DESCRIBE-HIDES-REPAIR, ENHANCED-PREDICTOR-LOG-RETURNS-ARE-NDARRAYS, LINT-AND-FORMAT-DEBT-FROM-THE-ARENA-LINE,
 BALANCE-SOURCE-SPLIT, F61/F107, CI-GATES-NEVER-RAN, F95, EVIDENCE-BAR-UNREACHABLE-ON-COMMITTED-DATA.
@@ -344,7 +344,7 @@ All commands were run on 2026-11-26 in `/tmp/wt-gaps` unless stated. "No output"
 | 5 | `python scripts/spatial_capabilities.py` | 16 capabilities: 1 built, 9 partial, 6 planned; 29 locators resolved |
 | 6 | `python scripts/aos_conformance.py` | 26 invariants: 4 covered, 14 partial, 8 absent; 347 predicate definitions |
 | 7 | `python scripts/frontend_data_reachability.py` | 84 of 88 pages reach live data; 4 static listed |
-| 8 | `python scripts/correction_register.py` | 198 findings: OPEN 15, PARTIAL 2, OWNER 2, UNVERIFIED 7, FIXED 172 |
+| 8 | `python scripts/correction_register.py` | 200 findings: OPEN 16, PARTIAL 2, OWNER 3, UNVERIFIED 2, FIXED 177 (re-run 2026-11-27; was 198 / OPEN 15 when written) |
 | 9 | Python read of `docs/ROUTE_AUTH_MATRIX.json` | 2,776 routes; auth: token 2,433, anonymous 300, closed 19, webhook 13, self 11; 8 kyc, 612 two_factor |
 | 10 | `grep -c "^  { path: '" frontend/src/components/sidebar/navConfig.ts` | 63 |
 | 11 | `python scripts/doc_metrics.py --check` | 13 living documents, 50 stated figures, 0 drifted (before) |

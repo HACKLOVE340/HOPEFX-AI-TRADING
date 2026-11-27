@@ -191,3 +191,40 @@ built or switched on by recording it.
     hook skipped. The owner confirmed every push to that branch is his own sessions and authorised
     committing everything. Disposition per commit:
     `docs/audit/evidence/consolidation_disposition_2026-11-26.md`.
+
+## Owner answers to the decision list (2026-11-27)
+
+Relayed to the platform agent by the owner's orchestrating session on 2026-11-27; the original messages
+are not in the repository. The full record, with the options chosen, the two answers the agent pushed back
+on and what each unblocks, is
+[`research/2026-11-27/OWNER_DECISIONS_ANSWERED.md`](research/2026-11-27/OWNER_DECISIONS_ANSWERED.md).
+Nothing below is built or switched on by recording it, and nothing here is legal advice.
+
+28. **T0-01: HOPEFX is a software and analytics vendor** (option A) as a planning assumption, not a legal
+    conclusion. First launch market: the owner said "All", recorded as **all, unscoped**; no agent picks a
+    market. Counsel needs a first market named before its review starts (open question to the owner).
+29. **T0-03: the repo drafts the factual tables first**, labelled DRAFT and not legal advice; one scoped
+    counsel review judges them afterwards (option C).
+30. **T0-02: anonymous routes are decided by category** (option B). Diagnostic routes close or are
+    network-restricted, market-data and analysis routes require a token, `/api/v1` mirrors follow their twin,
+    and the public health and status summaries stay public. A route a real caller needs unauthenticated stays
+    as it is until the owner decides. The 13 routes the list named for the owner stay UNDECIDED.
+31. **T0-07: persist processed Stripe webhook event ids and a trial end date** (option A, a migration).
+    `User.plan` stays the plan authority (MO:A25 item 1).
+32. **T0-06: camera evidence clips may be kept for 7 days** (option B): a planning default until counsel and
+    the privacy impact assessment confirm it; owner-only, audited, consent until revoked with a revoke
+    button. Only the design is written now; **no storage is built before the privacy impact assessment and
+    counsel**. Directive 20 stands.
+33. **T0-05: every marketplace, leaderboard and copy-trading performance figure carries a label** (backtest,
+    paper or live-verified) from data the platform already has; a figure that cannot be labelled is not
+    shown. The copy-trading page shows counsel-approved capital-at-risk wording; until counsel approves it,
+    the existing general risk warning is shown, marked as pending counsel-approved wording (option B).
+34. **T0-09: the owner confirms in writing that the first artifact link with the Mixamo-derived models is
+    private** (option A). The repository cannot verify this. Directive 19 stands.
+35. **T1-02: the pinned owner account is `Hopefx`** (option A). It is set in the deployment environment, never
+    in the repository. That the account exists as a superadmin with a TOTP step-up enrolled is UNVERIFIED.
+36. **T1-01: the owner fixes GitHub billing** (option A). An owner account action; nothing for an agent to do.
+    Until hosted CI runs, every "gate passes" is local evidence.
+37. **T1-04: market data is provider-agnostic** ("any data provided", consistent with MO:A0). This is not a
+    licence waiver: each provider's display and redistribution terms are read and recorded before its data is
+    shown.
