@@ -3920,6 +3920,48 @@ state = "draft"
 note = "Platform-wide missing-capability analysis, measured 2026-11-26: 62 gaps in 10 domains with repo evidence and 22 outside sources read that day; no code changed, nothing activated; legal and owner-decision items flagged, everything unread marked UNVERIFIED."
 
 [[document]]
+path = "docs/ai/research/2026-11-27/legal-fact-drafts/README.md"
+tier = "T3"
+owner = "hacklove340"
+state = "draft"
+note = "Index of the 2026-11-27 legal FACT drafts (T0-03, directive 29): DRAFT, not legal advice, market-agnostic; each cites file paths and marks UNVERIFIED what is not in the repo."
+
+[[document]]
+path = "docs/ai/research/2026-11-27/legal-fact-drafts/ai_act_feature_table.md"
+tier = "T3"
+owner = "hacklove340"
+state = "draft"
+note = "DRAFT, not legal advice: AI features with a draft EU AI Act tier, reasoning and the question for counsel; the Act text was not read (UNVERIFIED)."
+
+[[document]]
+path = "docs/ai/research/2026-11-27/legal-fact-drafts/aml_screening_facts.md"
+tier = "T3"
+owner = "hacklove340"
+state = "draft"
+note = "DRAFT, not legal advice: AML withdrawal-gate rules and sanctions-screening code facts; no sanctions list is stored in the repo, so list age is UNVERIFIED."
+
+[[document]]
+path = "docs/ai/research/2026-11-27/legal-fact-drafts/counsel_questions.md"
+tier = "T3"
+owner = "hacklove340"
+state = "draft"
+note = "DRAFT, not legal advice: questions for the scoped counsel review by market-agnostic topic; first question is the owner naming a first market."
+
+[[document]]
+path = "docs/ai/research/2026-11-27/legal-fact-drafts/personal_data_map.md"
+tier = "T3"
+owner = "hacklove340"
+state = "draft"
+note = "DRAFT, not legal advice: personal data held per ORM table, who reads it, retention today and flows off the host (hosted AI vendors, KYC, sanctions, payments)."
+
+[[document]]
+path = "docs/ai/research/2026-11-27/legal-fact-drafts/retention_matrix.md"
+tier = "T3"
+owner = "hacklove340"
+state = "draft"
+note = "DRAFT, not legal advice: retention per record class today, planning defaults (camera evidence 7 days, terminal recordings 1 year) and what counsel must set."
+
+[[document]]
 path = "docs/ai/research/2026-11-27/OWNER_DECISIONS_ANSWERED.md"
 tier = "T3"
 owner = "hacklove340"
