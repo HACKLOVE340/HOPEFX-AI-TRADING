@@ -33,6 +33,7 @@ jobs (2 to 5, 7 to 10) keep their place and are not scheduled by this order.
 | 3 | Job 11: build the agent registry | TODO | wire the owner-account check first (directive 58) |
 | 4 | Job 13: source and verify a CC0 VRM character | TODO | |
 | 5 | Job 1: React port of the presence world | TODO | |
+| 6 | Job 15: internal market data plant (stages 0-3) | TODO | after the five above (directive 60); stage 0 is owner-only |
 
 ---
 
@@ -208,6 +209,55 @@ jobs (2 to 5, 7 to 10) keep their place and are not scheduled by this order.
   self-approval path must be an explicit, audited, separate route, not a relaxation of that check. Still the owner's:
   confirm the department list.
 
+## 15. Internal market data plant, stages 0 to 3 (directive 60)
+
+* **Goal.** Build HOPEFX's own validated, replayable market data store for its AI, risk and backtests, inside the
+  existing stack, XAUUSD first. Sell and redistribute nothing.
+* **Prompt.** "Work the stages in order and stop at each owner gate.
+  Stage 0 (owner and legal, no engineering): the owner names the first licensed XAUUSD source(s) and budget (decision
+  T1-04: 'any data provided', but each provider's display and redistribution terms are read first and recorded);
+  counsel is engaged (T0-01 chose software/analytics vendor; becoming a data vendor is a different activity).
+  Stage 1, audit (documentation only; reuse before build): map `data/` (210 files), `data_layer/` (59),
+  `market_data/` (7), `brokers/` (38) and `backtesting/` (28), including `tick_store.py`, `orchestrator.py`,
+  `depth_of_market.py`, `time_and_sales.py`, `real_time_price_engine.py`, `tick_feed.py`, `mt5_live_feed.py`; check
+  where TimescaleDB is referenced (15 files: verify it is actually used or only mentioned), Prometheus/Grafana, FIX
+  (46 files) and Twelve Data (45 files). The file counts are the owner's figures, UNVERIFIED here. Produce a
+  dependency register (what data, auth, payment, redistribution rights, replaceable, failure behaviour) and a
+  reuse-versus-build register, citing file paths and measured results, not file-mention counts.
+  Stage 2, data plant v0 in the CURRENT stack (Python, Postgres/TimescaleDB, Redis; no NATS, Kafka, Redpanda, Rust,
+  kernel bypass, co-location or multi-region unless a measured need is shown): a provider adapter contract with
+  provenance on every observation (source id, exchange timestamp, local receipt timestamp, sequence, instrument
+  identity, quality status); SEPARATE instrument classes that can never be mistaken for one another (XAUUSD spot
+  observations, COMEX gold futures, other gold instruments, HOPEFX-derived indicators); a quality engine (stale price,
+  missing or duplicate messages, abnormal spread, outlier, timestamp inconsistency, source disagreement, feed
+  interruption, market-session inconsistency) wired into the existing risk and staleness gates as a hard refusal
+  (never silently serve stale data, never weaken an existing gate); a tick and candle store (1m/5m/15m/1h/1d) with
+  retention, integrity checks and dataset versioning; a deterministic replay engine that preserves original event
+  timestamps and cannot look ahead (test-first: replay determinism, injected gaps and duplicates, a look-ahead
+  guard); at least two sources kept side by side, any composite clearly labelled and never an unweighted average.
+  Spot gold is OTC: there is no exchange feed for it. Any COMEX data needs a licence directly from CME even for
+  internal non-display use (CME Non-Display licensing FAQ, updated Jan 2025: all non-display use must be licensed
+  under an Information License Agreement; read at the owner's relay, UNVERIFIED here), so do NOT ingest COMEX data
+  until the owner has that licence.
+  Stage 3: integrate AI, risk, backtest and execution consumers through documented, validated data contracts;
+  execution stays a separate system and live execution stays disabled.
+  Later, not in this job: stage 4 (external API, only for data HOPEFX has rights to; reusing the existing key and
+  billing code if suitable: UNVERIFIED) and stage 5 (NATS or Redpanda, regions, low latency, other assets: only on
+  measured need). Both need counsel and licences first."
+* **Rules.** Market data, market intelligence and trade execution stay three separate services. No promise of zero
+  external cost. 'No mandatory commercial API key' means no key embedded in the app; a licensed source still has
+  contract credentials (kept as secrets, never in the repository). Spot gold trades about 24 hours on weekdays, not
+  24/7 (general knowledge, UNVERIFIED here). Keep a project register of every requirement, test, dependency and issue
+  in the repository: proposed at `docs/ai/data-plant/REGISTER.toml` (one row per item with status and evidence),
+  registered in `docs/REGISTRY.toml`, checked by a small script so it cannot drift.
+* **Model.** Heavy for stage 1 and the contracts, medium for the build. **Files.** `data/`, `data_layer/`,
+  `market_data/`, `risk/` (read only until reviewed), `backtesting/`, a new `docs/ai/data-plant/`.
+* **Tests.** replay determinism, injected gaps and duplicates, look-ahead guard, stale data refused by the existing
+  gates, instrument classes cannot be confused, composite never an unweighted average.
+* **Safety.** No existing gate weakened; no redistribution; live execution disabled (DIR 17).
+* **Depends on.** Stage 0. **Owner.** Name sources and budget; engage counsel; a CME licence only if COMEX data is
+  wanted. The owner was told the biggest blocker is licensing, not engineering.
+
 ## 14. Service token on the six open routes (directive 57)
 
 * **Goal.** `/metrics`, `/health/invariants` and the four API-docs routes require a SERVICE TOKEN, and the undecided
@@ -277,8 +327,10 @@ jobs (2 to 5, 7 to 10) keep their place and are not scheduled by this order.
 * Give counsel a first market: "All" cannot scope a legal review (T0-01). The owner chose "pick one or two first"
   but did not name them (directive 56): **OPEN, ask again.**
 * Retire the old published prototype link (T2-05).
-* Agent-spec approval is decided (directive 58: owner self-approval via the owner-account pin, read-only agents only).
+* Agent-spec approval is decided (directive 58: owner self-approval via the owner-account pin, excluding anything financial or live-trading).
   Still the owner's: set the pin file on the host (`/etc/hopefx/owner_account`) and review the `self_approved` list
   weekly (job 11).
 * Approve the CC0 VRM asset and its recorded licence (job 13).
 * Engage counsel for the scoped review (T0-03) with `legal-fact-drafts/`.
+* For job 15: name the first licensed XAUUSD source(s) and a budget (T1-04); engage counsel on the data-vendor question;
+  obtain a CME Information License Agreement only if COMEX data is wanted.

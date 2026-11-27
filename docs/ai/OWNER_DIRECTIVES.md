@@ -310,8 +310,17 @@ Relayed by the owner's orchestrating session; the original messages are not in t
     tool is ever approved this way; directives 15 and 17 stand). **Fact:** nothing calls the owner-account check yet
     (`grep -rln owner_account --include=*.py .` finds only `security/owner_account.py` outside tests, 2026-11-27), so
     job 11 must wire that call first. This is the recorded decision directive 40 and job 11 said was needed for the
-    "approver other than the owner" rule; it narrows that rule for read-only agents only.
+    "approver other than the owner" rule; it narrows that rule for agents that are neither financial nor live-trading (the owner's words: excluding anything financial or live-trading).
 59. **Dispatch order: "I pick everything you listed".** Run these jobs ONE AGENT AT A TIME, in this order: (1) the
     unknown-fill bypass options (job 6, design only), (2) service token on the six routes (job 14), (3) build the
     agent registry (job 11), (4) source and verify a CC0 VRM character (job 13), (5) React port of the presence world
     (job 1). The order and a status column are in `docs/ai/handover/2026-11/NEXT_DISPATCH.md`.
+60. **Internal market data plant FIRST (stages 0 to 3); no external data business now** (owner, 2026-11-27/28). The owner
+    posted a 7-phase "HOPEFX Institutional Market Data Network" plan (audit; independent collection; ticker plant;
+    proprietary warehouse; AI/risk/execution integration; external API/distribution business; distributed low-latency
+    infrastructure and asset expansion; proposed stack Rust/C++ feed handlers, NATS JetStream, optional Redpanda,
+    TimescaleDB, Postgres, Redis, S3-compatible archive, FastAPI, WebSockets, Prometheus, Grafana, Docker, Terraform;
+    the original message is not in the repository). His decision: build the INTERNAL plant (stages 0 to 3) inside the
+    existing stack, XAUUSD first; sell and redistribute nothing. Stages 4 (external API) and 5 (NATS/Redpanda,
+    regions, low latency, other assets) are LATER, need counsel and licences first, and only on measured need.
+    The owner was told the biggest blocker is licensing, not engineering. NEXT_DISPATCH job 15.
