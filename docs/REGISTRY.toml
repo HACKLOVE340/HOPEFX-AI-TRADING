@@ -3126,6 +3126,14 @@ state = "draft"
 note = "Dated map (2026-11-27) from every mock value in the presence world prototype to the real route or module that should feed it, with file and line on the tip and the gaps. Port-plan input, no code. Private review only."
 
 [[document]]
+path = "docs/ai/prototypes/presence-world/PORT_PLAN.md"
+tier = "T3"
+subject = "presence_world_port_plan_2026_11_27"
+owner = "hacklove340"
+state = "draft"
+note = "Dated port-readiness note and test-first work breakdown for the presence world (documentation only, React port not started, needs the owner flow-prototype approval). Private review only."
+
+[[document]]
 path = "docs/ai/prototypes/presence-world/README.md"
 tier = "T3"
 owner = "hacklove340"
