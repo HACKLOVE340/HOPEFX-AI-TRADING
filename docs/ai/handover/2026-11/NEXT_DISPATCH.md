@@ -28,7 +28,7 @@ jobs (2 to 5, 7 to 10) keep their place and are not scheduled by this order.
 
 | # | Job | Status | Note |
 |---|---|---|---|
-| 1 | Job 6: the unknown-fill bypass, options first | IN PROGRESS | design record only: `docs/ai/research/2026-11-27/UNRECONCILED_FILL_BLOCK_OPTIONS.md`; the build waits for the owner's choice |
+| 1 | Job 6: the unknown-fill bypass, options first | DONE (design) | `docs/ai/research/2026-11-27/UNRECONCILED_FILL_BLOCK_OPTIONS.md` (recommends option C); the BUILD waits for the owner's answer to its one question |
 | 2 | Job 14: service token on the six open routes | TODO | |
 | 3 | Job 11: build the agent registry | TODO | wire the owner-account check first (directive 58) |
 | 4 | Job 13: source and verify a CC0 VRM character | TODO | |
@@ -124,6 +124,10 @@ jobs (2 to 5, 7 to 10) keep their place and are not scheduled by this order.
   downgrades. **Depends on.** network access to PyPI. **Owner.** confirm whether deposit addresses are live.
 
 ## 6. UNRECONCILED-FILL-BLOCK-BYPASSABLE (P1): options first, then build
+
+* **Status.** Options written 2026-11-27: `docs/ai/research/2026-11-27/UNRECONCILED_FILL_BLOCK_OPTIONS.md`. It also found a
+  spelling bypass on the covered path (`XAUUSD` passes while `XAU_USD` is blocked) and that a restart ends the block.
+  The build starts when the owner answers the document's one question.
 
 * **Goal.** Write the two options for the owner (per-path checks on every order path versus one shared durable
   per-symbol flag read by the risk manager), then build the chosen one test-first.

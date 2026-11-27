@@ -6872,3 +6872,10 @@ tier = "T2"
 subject = "tooling-agent-sdk-readme"
 owner = "hacklove340"
 state = "draft"
+
+[[document]]
+path = "docs/ai/research/2026-11-27/UNRECONCILED_FILL_BLOCK_OPTIONS.md"
+tier = "T3"
+owner = "hacklove340"
+state = "draft"
+note = "Dated record (2026-11-27) of the UNRECONCILED-FILL-BLOCK-BYPASSABLE exposure re-measured on the tip (run and read, per path), the spelling and restart bypasses found, three options (per-path checks, durable per-symbol flag, both) with failure modes, failing-test sketches and rollout order, a recommendation and the owner question. Documentation only; nothing built."
