@@ -404,3 +404,15 @@ Owner wants Rust where code is slow. Rule: no path moves until a profile proves 
 4. Never touch risk gates, kill switch, staleness or drift checks. Build and CI must still pass without a Rust toolchain (extension optional, falls back to Python).
 5. Owner decision needed first: allow a Rust toolchain in CI and the Docker image. Do not add it silently.
 Depends on: nothing; run after job 14. Push after each hotspot.
+
+## Job 18: close the reference gaps, capability and design (owner, 2026-11-27)
+
+Owner wants every useful capability from the references, and the 19-topic AI list (LLM fundamentals, model architectures, reasoning, SFT/RLHF/DPO, LoRA, inference optimisation, context engineering, memory, RAG, agent protocols/frameworks, harness, cloud AI, system design, token/cost optimisation, observability, evals, AI security/LLMOps), built where the platform needs them.
+Sources: `docs/ai/research/REFERENCE_REGISTER_91.md` (R-01..R-91), `docs/ai/REFERENCE_UTILIZATION.md` (measured file:line per reference, already ranked), `DESIGN_REFERENCES_2026-10-23.md` (style/design), `PINNED_REFERENCE_GAP_MAP_2026-10-23.md`, `CAPABILITY_REACHABILITY_2026-10-23.md`, `docs/ai/specs/AI_60_DOMAINS.toml`, `AI_320_CAPABILITY_CROSSWALK.toml`.
+Steps (one agent, push per item):
+1. Model: opus for triage, then sonnet per item. Map the 19 topics onto the 60-domain register; list each as present (with evidence path) / partial / missing. Check "evaluation and reliability" (agent evals, LLM-as-judge) first.
+2. Triage every R-NN row and design reference into: needed for a gold trading platform / not needed / owner decision. Judge by purpose, not by topic list length. Write the triage to `docs/ai/research/<date>/REFERENCE_GAP_TRIAGE.md` with reasons.
+3. Build only the "needed and missing" ones, test-first, behind existing governance (ToolBus, AgentSpec, guardrails). Register evidence per CLAUDE.md rules; `VERIFIED_EXISTING` needs runtime evidence. A capability that cannot run here (GPU, hosted model) is recorded as contract-only, never as done.
+4. Design references: apply through the token layer only (index.css tokens, no literals); run the colour/size/emoji ratchets.
+5. Never touch live-trading gates, risk, kill switch. No fabricated results.
+Pitfalls: `REFERENCE_UTILIZATION.md` found docs claiming code that did not exist (research/validation/); verify by running, not reading. Ask the owner (pop-up with recommendation) for anything in "owner decision".
