@@ -3969,6 +3969,13 @@ state = "draft"
 note = "Dated record (2026-11-27) of Twelve Data's terms and pricing as read (internal use only; display to third parties needs a Redistribution Rights Add-On or agreement; XAU/USD intraday coverage UNVERIFIED) and the admission rule for any provider under T1-04."
 
 [[document]]
+path = "docs/ai/research/2026-11-27/camera_evidence_retention_design.md"
+tier = "T3"
+owner = "hacklove340"
+state = "draft"
+note = "Design only (2026-11-27, T0-06 option B, directive 32): stored revocable consent, 7-day clip retention with audited automatic deletion, pinned-owner-only access, threat model, required tests, and the DPIA and counsel gate before any storage is built."
+
+[[document]]
 path = "docs/ai/research/2026-11-27/OWNER_DECISIONS_ANSWERED.md"
 tier = "T3"
 owner = "hacklove340"
