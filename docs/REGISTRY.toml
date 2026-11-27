@@ -3962,6 +3962,13 @@ state = "draft"
 note = "DRAFT, not legal advice: retention per record class today, planning defaults (camera evidence 7 days, terminal recordings 1 year) and what counsel must set."
 
 [[document]]
+path = "docs/ai/research/2026-11-27/xauusd_intraday_provider_terms.md"
+tier = "T3"
+owner = "hacklove340"
+state = "draft"
+note = "Dated record (2026-11-27) of Twelve Data's terms and pricing as read (internal use only; display to third parties needs a Redistribution Rights Add-On or agreement; XAU/USD intraday coverage UNVERIFIED) and the admission rule for any provider under T1-04."
+
+[[document]]
 path = "docs/ai/research/2026-11-27/OWNER_DECISIONS_ANSWERED.md"
 tier = "T3"
 owner = "hacklove340"
