@@ -394,3 +394,13 @@ jobs (2 to 5, 7 to 10) keep their place and are not scheduled by this order.
 * Engage counsel for the scoped review (T0-03) with `legal-fact-drafts/`.
 * For job 15: name the first licensed XAUUSD source(s) and a budget (T1-04); engage counsel on the data-vendor question;
   obtain a CME Information License Agreement only if COMEX data is wanted.
+
+## Job 17: profile, then Rust for measured hot paths only (owner, 2026-11-27)
+
+Owner wants Rust where code is slow. Rule: no path moves until a profile proves it is slow.
+1. Model: sonnet. Profile with cProfile/py-spy on realistic load: tick ingestion (`data/`, `data_layer/`), price engine, signal engine, backtests (`backtesting/`), feature builds (`ml/`). Write measured timings to `docs/audit/evidence/` (no invented numbers).
+2. Rank by share of wall time, and by whether the time is CPU (Rust helps) or I/O and broker round trips (Rust does not).
+3. For each CPU-bound hotspot over an agreed threshold: a PyO3/maturin extension with the SAME function signature, Python fallback kept, parity tests (same outputs on recorded data), before/after benchmark. Money maths stays Decimal-safe (`hopefx-money-precision`).
+4. Never touch risk gates, kill switch, staleness or drift checks. Build and CI must still pass without a Rust toolchain (extension optional, falls back to Python).
+5. Owner decision needed first: allow a Rust toolchain in CI and the Docker image. Do not add it silently.
+Depends on: nothing; run after job 14. Push after each hotspot.
