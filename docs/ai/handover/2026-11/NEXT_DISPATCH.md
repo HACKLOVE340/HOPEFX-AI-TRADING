@@ -28,12 +28,13 @@ jobs (2 to 5, 7 to 10) keep their place and are not scheduled by this order.
 
 | # | Job | Status | Note |
 |---|---|---|---|
-| 1 | Job 6: the unknown-fill bypass, options first | DONE (design) | `docs/ai/research/2026-11-27/UNRECONCILED_FILL_BLOCK_OPTIONS.md` (recommends option C); the BUILD waits for the owner's answer to its one question |
-| 2 | Job 14: service token on the six open routes | TODO | |
+| 1 | Job 6: the unknown-fill bypass, options first | DONE (design) | `docs/ai/research/2026-11-27/UNRECONCILED_FILL_BLOCK_OPTIONS.md` (recommends option C); the owner answered (directives 61, 62): the BUILD is job 16, row 7 |
+| 2 | Job 14: service token on the six open routes | IN PROGRESS | |
 | 3 | Job 11: build the agent registry | TODO | wire the owner-account check first (directive 58) |
 | 4 | Job 13: source and verify a CC0 VRM character | TODO | |
 | 5 | Job 1: React port of the presence world | TODO | |
 | 6 | Job 15: internal market data plant (stages 0-3) | TODO | after the five above (directive 60); stage 0 is owner-only |
+| 7 | Job 16: build option C, the durable unreconciled-fill block | TODO | after row 6 (directives 61, 62); fail closed on store outage |
 
 ---
 
@@ -127,7 +128,7 @@ jobs (2 to 5, 7 to 10) keep their place and are not scheduled by this order.
 
 * **Status.** Options written 2026-11-27: `docs/ai/research/2026-11-27/UNRECONCILED_FILL_BLOCK_OPTIONS.md`. It also found a
   spelling bypass on the covered path (`XAUUSD` passes while `XAU_USD` is blocked) and that a restart ends the block.
-  The build starts when the owner answers the document's one question.
+  The owner answered (directives 61, 62): fail closed, build option C after the five queued jobs; the build is job 16.
 
 * **Goal.** Write the two options for the owner (per-path checks on every order path versus one shared durable
   per-symbol flag read by the risk manager), then build the chosen one test-first.
@@ -225,7 +226,7 @@ jobs (2 to 5, 7 to 10) keep their place and are not scheduled by this order.
   `market_data/` (7), `brokers/` (38) and `backtesting/` (28), including `tick_store.py`, `orchestrator.py`,
   `depth_of_market.py`, `time_and_sales.py`, `real_time_price_engine.py`, `tick_feed.py`, `mt5_live_feed.py`; check
   where TimescaleDB is referenced (15 files: verify it is actually used or only mentioned), Prometheus/Grafana, FIX
-  (46 files) and Twelve Data (45 files). The file counts are the owner's figures, UNVERIFIED here. Produce a
+  (46 files) and Twelve Data (45 files). The file counts (and the 15 TimescaleDB mentions and 402 API-key-code files) are NOT the owner's figures: they came from the assistant's own grep of file MENTIONS on 2026-11-27, counts of files that mention a term and not proof that anything works; UNVERIFIED as measures of working code. Produce a
   dependency register (what data, auth, payment, redistribution rights, replaceable, failure behaviour) and a
   reuse-versus-build register, citing file paths and measured results, not file-mention counts.
   Stage 2, data plant v0 in the CURRENT stack (Python, Postgres/TimescaleDB, Redis; no NATS, Kafka, Redpanda, Rust,
@@ -312,6 +313,61 @@ jobs (2 to 5, 7 to 10) keep their place and are not scheduled by this order.
   licence.
 * **Later job.** A custom character made in VRoid or commissioned, with a written licence assigning the rights the
   platform needs; same verification and integration steps.
+
+## 16. Build option C: the durable unreconciled-fill block (directives 61, 62)
+
+* **Goal.** Close `UNRECONCILED-FILL-BLOCK-BYPASSABLE` (P1) with option C of
+  `docs/ai/research/2026-11-27/UNRECONCILED_FILL_BLOCK_OPTIONS.md`: a durable per-symbol flag read by the gate, plus the
+  same helper on every order path that does not call the gate. The owner decided (directive 61) that an unreadable flag
+  store or database STOPS ALL NEW ENTRIES on the shared broker (fail closed); closes and stop-loss/take-profit exits stay
+  allowed. Run after the five queued jobs (directive 62).
+* **Prompt.** "Read the options document in full (sections 1 to 7) and `python scripts/correction_register.py --id
+  UNRECONCILED-FILL-BLOCK-BYPASSABLE`. Build option C test-first in this order, one commit each, never loosening the
+  existing block (never remove the in-memory check, never add an automatic release):
+  (1) Canonical-symbol spelling fix FIRST, alone: key `TradeExecutor._unreconciled_fill_ids` on the canonical symbol
+  (`risk/pre_trade_gate.py::_canonical_symbol`) for write and read; failing test: a priceless `XAU_USD` fill, then
+  `execute_signal` with `XAUUSD` must refuse (today it fills); also `xau_usd`.
+  (2) A DEDICATED table `unreconciled_fills` with an alembic migration (`scripts/schema_migration_check.py --check`):
+  `id`, `account_id`, `order_ref`, `symbol_raw`, `symbol_canonical`, `side`, `quantity` (text, exact), `commission`
+  (text, nullable), `recorded_at`, `resolved_at`, `resolved_by`, `resolution_source`, `trace_id`; unique
+  `(account_id, order_ref)`; a partial index on `symbol_canonical` where `resolved_at IS NULL`; nothing deleted. Do NOT
+  reuse `unconfirmed_fill_traces` (it holds non-price failures and its write is best effort, a fail-open). The helper
+  `risk/unreconciled_fills.py::symbol_block(symbol)` returns a block on ANY read error (fail closed, directive 61).
+  Write the row in the same step that tracks the priceless fill; if the write fails still track the position, set the
+  in-memory block, raise CRITICAL and mark the global position-state latch. No negative cache; a positive (blocked)
+  result may be cached for a few seconds. Land it dark (written, not yet read).
+  (3) LISTABLE and RELEASABLE through the existing reconcile route (`api/superadmin/fill_reconciliation.py`, superadmin
+  plus 2FA): the list route reads the union of tracker and store; `reconcile` looks the id up in the tracker, else in the
+  store, attaches the price, posts the fill once (`_post_trade_to_ledger`, `trade_open`) from the stored fields and
+  resolves the row. Add an age figure to the list and an alert if a flag outlives N hours. Never an automatic release;
+  the global-latch reconciler (`core/position_reconciler.py:162`) must not release it.
+  (4) Read it in `PreTradeGate.check` (new check `unreconciled_fill` in `GATE_CHECKS`, with a `docs/GATE_EVIDENCE.toml`
+  row proving it can fail) and `RiskManager.validate_trade`, UNIONED with the in-memory block.
+  (5) The same helper on each non-gate path, one commit each, in order of exposure: `api/trading.py::_apply_risk_checks`
+  (REST, hedge, GraphQL, `/api/v1/orders`), `core/signal_engine.py::_assess_risk_and_size`, `brain/brain.py::_risk_permits`,
+  the three advanced-order routes (`api/advanced_orders.py:166,208,250`), copy trading
+  (`social/copy_trading.py:156`, `social/copy_trading_engine.py:271`), then mobile, OMS, legacy, `brokers/manager.py` and
+  `risk/orchestrator.py` once READ (UNVERIFIED today).
+  (6) REPLACE the register probe `_p_unreconciled_block_bypassable` (`scripts/correction_register.py`, a substring match
+  on five files) with an AST check over every order-opening call site, plus a matrix rule in
+  `tests/unit/test_order_route_gate_matrix.py`: a call site must call the helper or be exempt with a checkable reason.
+  Only then may the finding read FIXED.
+  Failing-test sketches (each fails on today's tree; run each first and keep the failure output): every spelling
+  refused; the gate refuses a blocked symbol with and without a position source; REST/hedge/GraphQL refuse before
+  `_route_to_broker`; signal engine, brain, stop-limit and OCO routes, copy trading refuse; the block survives a restart
+  (new `PositionTracker()`); reconcile works with the position only in the store; an unreadable store blocks entries and
+  a close still passes; a protective exit is never blocked; a second worker sees the block (two sessions, one database);
+  `clear_position_state_unknown([])` leaves the symbol blocked; the AST matrix test. Measure the one indexed read on
+  the hot path before enabling (UNVERIFIED in the options document); on async paths use `asyncio.to_thread` rather than
+  caching a clear."
+* **Model.** Heavy. **Files.** `execution/trade_executor.py`, `execution/position_tracker.py`, `risk/pre_trade_gate.py`,
+  `risk/manager.py`, a new `risk/unreconciled_fills.py`, `database/models.py` plus an alembic migration,
+  `api/superadmin/fill_reconciliation.py`, `api/trading.py`, `core/signal_engine.py`, `brain/brain.py`,
+  `api/advanced_orders.py`, `social/`, `scripts/correction_register.py`, `docs/GATE_EVIDENCE.toml`.
+* **Tests.** the list above; the route, cross-tenant and order-gate matrices stay green; `alembic heads` stays single.
+* **Safety.** hopefx-invariants, hopefx-dead-controls, hopefx-money-precision (exact text quantities); the block may only
+  get stricter; closes and protective exits stay allowed; live trading stays disabled (DIR 17).
+* **Depends on.** the five queued jobs (rows 2 to 6). **Owner.** none (decided, directives 61 and 62); staged rollout.
 
 ## 12. Owner-only actions (nothing for an agent)
 

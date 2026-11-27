@@ -143,3 +143,20 @@ Relayed by the owner's orchestrating session; the original messages are not in t
 | Dispatch | "I pick everything you listed": jobs run ONE AT A TIME in the order 6, 14, 11, 13, 1 | 59 | Order and status column in NEXT_DISPATCH | Each job's own owner step |
 \n
 | Market data network (7-phase plan) | INTERNAL DATA PLANT FIRST (stages 0-3); no external data business now | 60 | NEXT_DISPATCH job 15, last in the execution order | Licensing (the biggest blocker, not engineering): sources and budget, counsel, a CME licence only if COMEX data is wanted. Stages 4 and 5 are later |
+
+## Latest answers (2026-11-28, fifth batch)
+
+Relayed by the owner's orchestrating session; the original messages are not in the repository. Directives 61 and 62 in
+`docs/ai/OWNER_DIRECTIVES.md`. Recording an answer builds nothing and switches nothing on. Live trading stays disabled
+(DIR 17).
+
+| Decision | Owner's choice | Directive | What it means now | What stays open |
+|---|---|---|---|---|
+| Unreconciled-fill block: store or database unreadable | **STOP ALL NEW ENTRIES on the shared broker (fail closed).** Closes and stop-loss/take-profit exits stay allowed | 61 | Answers the one question in `UNRECONCILED_FILL_BLOCK_OPTIONS.md` section 7 | The cost is accepted: a database outage stops new entries on every path |
+| Which option to build | **Option C** (durable per-symbol flag plus the same helper on every non-gate path), AFTER the five queued jobs | 62 | NEXT_DISPATCH job 16, ORDER row 7 (TODO, after row 6) | Paths not yet examined (OMS, legacy, mobile reach) stay UNVERIFIED until read |
+
+**Correction to the previous batch.** Directive 60's job (NEXT_DISPATCH job 15) quoted file counts (`data/` 210,
+`data_layer/` 59, `market_data/` 7, `brokers/` 38, `backtesting/` 28, TimescaleDB in 15 files, FIX 46, Twelve Data 45,
+API-key code 402) as "the owner's figures". They were not: they came from the assistant's own grep of file mentions on
+2026-11-27, counts of files that mention a term and not proof that anything works. They remain UNVERIFIED as measures of
+working code.

@@ -324,3 +324,16 @@ Relayed by the owner's orchestrating session; the original messages are not in t
     existing stack, XAUUSD first; sell and redistribute nothing. Stages 4 (external API) and 5 (NATS/Redpanda,
     regions, low latency, other assets) are LATER, need counsel and licences first, and only on measured need.
     The owner was told the biggest blocker is licensing, not engineering. NEXT_DISPATCH job 15.
+    **Correction (recorded with directive 62):** the file counts used in NEXT_DISPATCH job 15 (`data/` 210, `data_layer/`
+    59, `market_data/` 7, `brokers/` 38, `backtesting/` 28, TimescaleDB mentioned in 15 files, FIX 46, Twelve Data 45,
+    API-key code 402) are NOT the owner's figures. They came from the assistant's own grep of file MENTIONS on
+    2026-11-27: counts of files that mention a term, not proof that anything works. They stay UNVERIFIED as measures of
+    working code; stage 1 of job 15 replaces them with measured results.
+61. **If the unreconciled-fill flag store or database is unreadable, STOP ALL NEW ENTRIES on the shared broker (fail
+    closed); closes and stop-loss/take-profit exits stay allowed** (owner, 2026-11-28). This is the answer to the one
+    question in `docs/ai/research/2026-11-27/UNRECONCILED_FILL_BLOCK_OPTIONS.md` (section 7). Recording it builds
+    nothing.
+62. **BUILD OPTION C** (durable per-symbol flag plus the same helper on every non-gate path; see
+    `docs/ai/research/2026-11-27/UNRECONCILED_FILL_BLOCK_OPTIONS.md`) **AFTER the five queued jobs** (owner, 2026-11-28).
+    NEXT_DISPATCH job 16 and ORDER row 7. The rollout never loosens the existing block; live trading stays disabled
+    (DIR 17).
