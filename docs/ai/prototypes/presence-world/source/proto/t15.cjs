@@ -1,7 +1,5 @@
 const A=require('./assert_helper.cjs'); process.on('beforeExit', () => A.finish());
-// TODO: no assertions yet. The logged observations below must become A.check(...) calls with expected values taken from
-// PROGRESS.md / the matching m*_results.txt. Until then this driver exits 1 ("zero checks ran") when it ends, on purpose,
-// so it cannot be read as a pass. Added 2026-11-22; no expectation was invented.
+// 2026-11-27: assertions added (see ../../DRIVERS.md). Expected values come from run_t15.log (camera presets: default [0,3.55,7.3], face [0,4.3,2.4]; the hands position differs between reduced and full motion because it is captured mid-glide in full motion, so only inequality is asserted).
 const { chromium } = require('playwright');
 const args=['--use-angle=swiftshader','--use-gl=angle','--enable-unsafe-swiftshader','--ignore-gpu-blocklist'];
 const wait=(ms)=>new Promise(r=>setTimeout(r,ms));
@@ -19,4 +17,11 @@ const wait=(ms)=>new Promise(r=>setTimeout(r,ms));
   await p.click('#sStop'); r.errors=await p.evaluate(()=>window.__proto.errors).then(e=>e.concat(logs));
   out[motion]=r; await p.close();
  }
- console.log('CLOSEUP',JSON.stringify(out)); await b.close(); })();
+ console.log('CLOSEUP',JSON.stringify(out));
+const D=[0,3.55,7.3]; const eq=(a,b)=>JSON.stringify(a)===JSON.stringify(b); const rr=out['reduce'], nn=out['no-preference'];
+A.check('t15: default view is the documented home position', eq(rr.default,D) && eq(nn.default,D), [rr.default,nn.default]);
+A.check('t15: the face close-up moves the camera closer and is marked pressed (both motion settings)', eq(rr.face,[0,4.3,2.4]) && eq(nn.face,[0,4.3,2.4]) && eq(rr.facePressed,['face']) && eq(nn.facePressed,['face']), [rr.face,nn.face,rr.facePressed]);
+A.check('t15: the hands close-up differs from default and from the face view', !eq(rr.hands,D) && !eq(rr.hands,rr.face) && !eq(nn.hands,D) && !eq(nn.hands,nn.face), [rr.hands,nn.hands]);
+A.check('t15: starting a scenario returns the view to default (both motion settings)', rr.afterScenarioView==='default' && nn.afterScenarioView==='default' && eq(rr.afterScenarioHome,D) && eq(nn.afterScenarioHome,D) && eq(rr.afterPressed,['default']) && eq(nn.afterPressed,['default']), [rr.afterScenarioView,nn.afterScenarioView]);
+A.check('t15: no page errors', rr.errors.filter(e=>!/watchdog/.test(e)).length===0 && nn.errors.filter(e=>!/watchdog/.test(e)).length===0, [rr.errors,nn.errors]);
+await b.close(); })();

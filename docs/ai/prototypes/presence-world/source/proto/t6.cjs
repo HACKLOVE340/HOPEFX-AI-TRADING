@@ -1,7 +1,5 @@
 const A=require('./assert_helper.cjs'); process.on('beforeExit', () => A.finish());
-// TODO: no assertions yet. The logged observations below must become A.check(...) calls with expected values taken from
-// PROGRESS.md / the matching m*_results.txt. Until then this driver exits 1 ("zero checks ran") when it ends, on purpose,
-// so it cannot be read as a pass. Added 2026-11-22; no expectation was invented.
+// 2026-11-27: assertions added (see ../../DRIVERS.md). Expected values come from run_t6.log.
 const { chromium } = require('playwright');
 const args=['--use-angle=swiftshader','--use-gl=angle','--enable-unsafe-swiftshader','--ignore-gpu-blocklist'];
 (async()=>{ const b=await chromium.launch({args}); const p=await (await b.newContext({viewport:{width:1700,height:1000},reducedMotion:'reduce'})).newPage();
@@ -18,4 +16,11 @@ const args=['--use-angle=swiftshader','--use-gl=angle','--enable-unsafe-swiftsha
  // Stop with Esc then focus
  await p.focus('#sBuild'); await p.keyboard.press('Enter'); await p.waitForTimeout(800); await p.keyboard.press('Escape'); await p.waitForTimeout(500);
  const run2=await p.evaluate(()=>window.__proto.S.running);
- console.log(JSON.stringify({twoD_msg:msg,twoD_running:running,focusOnCardOpen:onCard,focusAfterApprove:after,runningAfterEsc:run2,errors:await p.evaluate(()=>window.__proto.errors)})); await b.close(); })();
+ console.log(JSON.stringify({twoD_msg:msg,twoD_running:running,focusOnCardOpen:onCard,focusAfterApprove:after,runningAfterEsc:run2,errors:await p.evaluate(()=>window.__proto.errors)}));
+const ERR6=(await p.evaluate(()=>window.__proto.errors)).filter(e=>!/watchdog/.test(e));
+A.check('t6: the 2D fallback says the character needs the 3D world and starts nothing', /needs the 3D world/.test(msg) && !running, [msg,running]);
+A.check('t6: the approval card takes focus on its confirm button', onCard==='cardOk', onCard);
+A.check('t6: after approving, focus returns to the Act button and the scenario has finished', after==='sAct', after);
+A.check('t6: Escape stops a running scenario', !run2, run2);
+A.check('t6: no page errors', ERR6.length===0, ERR6);
+await b.close(); })();

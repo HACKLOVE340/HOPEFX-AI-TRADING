@@ -1,7 +1,4 @@
-const A=require('./assert_helper.cjs'); process.on('beforeExit', () => A.finish());
-// TODO: no assertions yet. The logged observations below must become A.check(...) calls with expected values taken from
-// PROGRESS.md / the matching m*_results.txt. Until then this driver exits 1 ("zero checks ran") when it ends, on purpose,
-// so it cannot be read as a pass. Added 2026-11-22; no expectation was invented.
+// EXPLORATORY driver (2026-11-27): it records observations and screenshots and asserts NOTHING. Generic single-room screenshot tool (house id and output file are arguments); there is nothing to assert in general. Listed in ../../DRIVERS.md; run_drivers.cjs reports it as RAN, never as PASS.
 // usage: node troom.cjs <houseId> <out.png> [w] [h] [extra js]
 const { chromium } = require('playwright');
 const [id,out,w,h,js]=process.argv.slice(2);

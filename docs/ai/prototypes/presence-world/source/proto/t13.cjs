@@ -1,7 +1,5 @@
 const A=require('./assert_helper.cjs'); process.on('beforeExit', () => A.finish());
-// TODO: no assertions yet. The logged observations below must become A.check(...) calls with expected values taken from
-// PROGRESS.md / the matching m*_results.txt. Until then this driver exits 1 ("zero checks ran") when it ends, on purpose,
-// so it cannot be read as a pass. Added 2026-11-22; no expectation was invented.
+// 2026-11-27: assertions added (see ../../DRIVERS.md). SMOKE only: the screenshots are visual and not asserted.
 const { chromium } = require('playwright');
 const args=['--use-angle=swiftshader','--use-gl=angle','--enable-unsafe-swiftshader','--ignore-gpu-blocklist'];
 const [name,vp,w,h]=process.argv.slice(2);
@@ -11,4 +9,8 @@ const [name,vp,w,h]=process.argv.slice(2);
   if(vp!=='desktop'){ await p.click(`#segVp button[data-v="${vp}"]`,{timeout:10000}); await p.waitForTimeout(1200); }
   await p.click('#sDisplay'); await p.waitForTimeout(9500); await p.locator('#frame').screenshot({path:`q_${name}_display.png`});
   if(vp==='phone'){ await p.click('#sRefuse'); await p.waitForSelector('#card:not([hidden])',{timeout:30000}); await p.locator('#frame').screenshot({path:'q_phone_refuse.png'}); }
-  console.log(name,'errors',JSON.stringify(await p.evaluate(()=>window.__proto.errors)),logs.join('|')); await b.close(); })();
+  console.log(name,'errors',JSON.stringify(await p.evaluate(()=>window.__proto.errors)),logs.join('|')); const NW=(e)=>(e||[]).filter(x=>!/watchdog/.test(x));
+
+const I13=await p.evaluate(()=>window.__proto.errors);
+A.check('t13 (smoke, args: name viewport width height): the display scenario ran at this size without page errors', NW(I13).length===0 && logs.length===0, [I13,logs.slice(0,3)]);
+await b.close(); })();

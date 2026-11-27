@@ -1,7 +1,5 @@
 const A=require('./assert_helper.cjs'); process.on('beforeExit', () => A.finish());
-// TODO: no assertions yet. The logged observations below must become A.check(...) calls with expected values taken from
-// PROGRESS.md / the matching m*_results.txt. Until then this driver exits 1 ("zero checks ran") when it ends, on purpose,
-// so it cannot be read as a pass. Added 2026-11-22; no expectation was invented.
+// 2026-11-27: assertions added (see ../../DRIVERS.md). Expected values come from tlast_real.log / m30_results.txt [focus-data-2d-phone]. The act_unmeasured/act_degraded captions are NOT asserted: they quoted the old risk-limit scenario that directive 15 removed on 2026-11-22.
 const { chromium } = require('playwright');
 const wait=(ms)=>new Promise(r=>setTimeout(r,ms));
 (async()=>{ const b=await chromium.launch({args:['--use-angle=swiftshader','--use-gl=angle','--enable-unsafe-swiftshader','--ignore-gpu-blocklist']}); const ctx=await b.newContext({viewport:{width:1700,height:1000}}); const p=await ctx.newPage(); p.setDefaultTimeout(180000); const logs=[]; p.on('console',m=>{ if(m.type()==='error') logs.push(m.text().slice(0,200)); }); p.on('pageerror',e=>logs.push('PAGEERROR '+e.message.slice(0,200)));
@@ -20,4 +18,11 @@ await p.click('#segData button[data-v=online]');
 await p.click('#segRender button[data-v="2d"]'); await wait(800); await p.locator('#frame').screenshot({path:'last_2d.png',timeout:180000}); out.twoD=await p.evaluate(()=>({fallback:getComputedStyle(document.querySelector('#fallback')).display})); await p.click('#sExplain'); out.twoDsay=await p.evaluate(()=>document.querySelector('#live').textContent); await p.click('#segRender button[data-v="3d"]'); await wait(800);
 // phone
 await p.setViewportSize({width:430,height:900}); await p.click('#segVp button[data-v=phone]'); await wait(1500); await p.evaluate(()=>window.__proto.showForm('woman')); await wait(1200); await p.locator('#frame').screenshot({path:'last_phone_woman.png',timeout:180000}); await p.click('#sTransform'); await wait(9000); await p.locator('#frame').screenshot({path:'last_phone_transform.png',timeout:180000}); out.phoneOverflowX=await p.evaluate(()=>document.documentElement.scrollWidth>window.innerWidth+2);
-console.log(JSON.stringify(out)); console.log(JSON.stringify(await p.evaluate(()=>window.__proto.errors)), logs.join('|')||'no console errors'); await b.close(); })();
+console.log(JSON.stringify(out)); console.log(JSON.stringify(await p.evaluate(()=>window.__proto.errors)), logs.join('|')||'no console errors');
+const ERRL=(await p.evaluate(()=>window.__proto.errors)).filter(e=>!/watchdog/.test(e));
+A.check('tlast: focus returns to the risk button after its dialog and to the Act button after the approval card', out.focusPanel==='m-risk' && out.focusAfterAct==='sAct', [out.focusPanel,out.focusAfterAct]);
+A.check('tlast: a role without access gets no approval card in the act scenario', out.act_denied && out.act_denied.card===false, out.act_denied);
+A.check('tlast: switching to 2D shows the fallback panel', out.twoD && out.twoD.fallback==='block', out.twoD);
+A.check('tlast: the phone layout does not scroll sideways', out.phoneOverflowX===false, out.phoneOverflowX);
+A.check('tlast: no page errors', ERRL.length===0 && !logs.some(l=>/PAGEERROR/.test(l)), [ERRL,logs.slice(0,3)]);
+await b.close(); })();
