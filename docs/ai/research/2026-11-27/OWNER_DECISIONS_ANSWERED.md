@@ -109,3 +109,23 @@ Recording an answer builds nothing and switches nothing on. Not legal advice.
   job 11); nothing is registered without a real runtime.
 * **Plugin agents question.** Answered with measured facts in `docs/ai/handover/2026-11/INDEX.md`, section "Owner
   question: the plugin agents".
+
+## The 3D character asset route (2026-11-27)
+
+* **Directive 55.** The owner chose **"CC0 VRM first, custom later"**: a CC0 VRM avatar with facial blendshapes
+  first, a custom VRoid-made or commissioned character later. Licence read at the original source and recorded (URL,
+  date, licence-text hash) before use; never an aggregator's claim. Assets over 500 KB go in split gzip parts or a
+  documented external location; the 500 KB hook limit is not raised. NEXT_DISPATCH job 13.
+* **Measured facts recorded with it.**
+  * No 3D asset files exist on any remote branch: `git for-each-ref refs/remotes/origin` (34 refs on 2026-11-27,
+    including every `claude/*`, `arena/*`, codex, copilot, integration and `main`), each scanned with
+    `git ls-tree -r --name-only <ref> | grep -iE "\.(glb|gltf|vrm|fbx)$"`: no match.
+  * The 2026-11-13 evaluation (`docs/ai/research/2026-11-13/AVATAR_ASSET_AND_TOOLING_EVALUATION.md`) found that AI
+    mesh generators (TRELLIS and similar) produce static meshes without a rig or blendshapes and do not state output
+    ownership, and that `@pixiv/three-vrm` is MIT.
+  * The US Copyright Office's Copyright and Artificial Intelligence Part 2 report (2025-01-29) says purely
+    AI-generated output is not copyrightable and that prompts alone are insufficient (as relayed by the owner's
+    session; the report was not re-read in this repository: UNVERIFIED here). Not legal advice.
+  * Candidate CC0 sources were seen only as search excerpts on 2026-11-27 (Polygonal Mind "100 Avatars" CC0 series
+    via vtubeme.com; catalogue listings on shapeweld.com and opensourceavatars.com; Microsoft Rocketbox listed on
+    shapeweld.com): all UNVERIFIED until read at the original source.

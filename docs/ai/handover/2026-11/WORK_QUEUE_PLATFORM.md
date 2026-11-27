@@ -73,3 +73,8 @@ Directives 38 to 52 and the section "Later owner answers" of `OWNER_DECISIONS_AN
 T1-03, T1-05 to T1-12, T2-02, T2-03 and T2-05 and the instruction not to drop items 5, 7 and 8 (all three are DONE).
 `REMAINING.md` and `WORK_QUEUE_PRESENCE.md` were updated only where an answer settles a row. Next work for other
 agents is listed in `NEXT_DISPATCH.md` (written at close-out).
+
+## 3D character asset route recorded (2026-11-27)
+
+Directive 55 ("CC0 VRM first, custom later") and its measured facts are in `OWNER_DECISIONS_ANSWERED.md`; the sourcing
+and integration job is NEXT_DISPATCH job 13. No asset was downloaded or added.

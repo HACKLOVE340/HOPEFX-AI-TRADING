@@ -187,6 +187,34 @@ docs), light (lookups).
 * **Owner.** Name the approver identity for agent specs (or change the rule by a decision); confirm the department
   list.
 
+## 13. Source and verify a CC0 VRM character for the presence (directive 55)
+
+* **Goal.** Find, verify and integrate a CC0-licensed VRM avatar with facial blendshapes as the presence face (ADR
+  0066), with the built-in 3D figure as the fallback; a later job covers a custom character.
+* **Prompt.** "(1) Shortlist CC0 VRM avatars with facial blendshapes. Candidates seen only as search excerpts on
+  2026-11-27, all UNVERIFIED: Polygonal Mind '100 Avatars' CC0 series (via vtubeme.com), catalogue listings on
+  shapeweld.com and opensourceavatars.com, Microsoft Rocketbox (listed on shapeweld.com; check its actual licence).
+  (2) For the chosen asset, read the licence at its ORIGINAL source (the author's or publisher's page or repository),
+  never an aggregator; record the URL, the date read and a sha256 of the licence text in a dated record under
+  `docs/ai/handover/` and in the asset's folder. (3) List the model's blendshape names and check them against the
+  viseme and expression mapping the presence needs (ARKit-style or VRM presets); record gaps. (4) Integrate through
+  `@pixiv/three-vrm` (MIT per the 2026-11-13 evaluation; confirm the version's licence) with the built-in 3D figure
+  (`frontend/src/hub/LivePresence3D.tsx`) as the fallback and a text status without WebGL, test-first. Store any file
+  over 500 KB as split gzip parts or at a documented external location; never raise the hook limit. Re-home the
+  picture tests listed in job 1 in the same change that swaps the face."
+* **Model.** Medium for sourcing and licence reading; heavy for the integration review.
+* **Files.** a new asset folder under `frontend/src/assets/`, `frontend/src/hub/`, `frontend/package.json` (loader),
+  the handover licence record.
+* **Tests.** loader falls back to the built-in figure when the asset fails; text status without WebGL; visemes come
+  only from real audio on `speechBus.ts`; no fabricated activity (directive 50); bundle and file-size limits; the
+  four frontend ratchets.
+* **Safety.** Licensed assets only (directive 19); no AI-generated mesh as the shipped face (no rig, unclear
+  ownership); superadmin only.
+* **Dependencies.** ADR 0066 (accepted); job 1 (the port). **Owner.** Approve the chosen asset and its recorded
+  licence.
+* **Later job.** A custom character made in VRoid or commissioned, with a written licence assigning the rights the
+  platform needs; same verification and integration steps.
+
 ## 12. Owner-only actions (nothing for an agent)
 
 * Deploy order: run `alembic upgrade head` (migration `v2s3t4r5i6p7`, T0-07) before deploying the branch, or every
@@ -204,4 +232,5 @@ docs), light (lookups).
 * Give counsel a first market: "All" cannot scope a legal review (T0-01).
 * Retire the old published prototype link (T2-05).
 * Name the approver for agent specs, or change the approval rule by a decision (job 11).
+* Approve the CC0 VRM asset and its recorded licence (job 13).
 * Engage counsel for the scoped review (T0-03) with `legal-fact-drafts/`.

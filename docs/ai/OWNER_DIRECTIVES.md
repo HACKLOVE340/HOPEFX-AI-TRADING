@@ -287,3 +287,9 @@ Relayed by the owner's orchestrating session on 2026-11-27; the original message
     to build them is recorded so another agent can pick up and finish (job "build the HOPEFX agent registry" in
     `docs/ai/handover/2026-11/NEXT_DISPATCH.md`). Nothing is registered without a real runtime behind it
     (directive 50).
+55. **The 3D character asset route is "CC0 VRM first, custom later"** (owner, 2026-11-27). First a CC0-licensed VRM
+    avatar with facial blendshapes, its licence read at the ORIGINAL source (URL, date read and a hash of the licence
+    text recorded in a handover record and in the asset's folder; an aggregator's claim is never enough); later a
+    custom VRoid-made or commissioned character. Assets over 500 KB are stored as split gzip parts or at a documented
+    external location; the hook limit is never raised. Job: "Source and verify a CC0 VRM character for the presence"
+    in `docs/ai/handover/2026-11/NEXT_DISPATCH.md`.
