@@ -3857,6 +3857,20 @@ state = "draft"
 note = "Hardware-portable training/inference research for ml/compute: vLLM sampling schema and safetensors layout read from source 2026-11-25; launcher and scheduler claims are search summaries, marked UNVERIFIED."
 
 [[document]]
+path = "docs/ai/research/2026-11-26/CAPABILITY_GAP_ANALYSIS.md"
+tier = "T3"
+owner = "hacklove340"
+state = "draft"
+note = "Platform-wide missing-capability analysis, measured 2026-11-26: 62 gaps in 10 domains with repo evidence and 22 outside sources read that day; no code changed, nothing activated; legal and owner-decision items flagged, everything unread marked UNVERIFIED."
+
+[[document]]
+path = "docs/ai/research/2026-11-27/OWNER_DECISION_LIST.md"
+tier = "T3"
+owner = "hacklove340"
+state = "draft"
+note = "Ranked owner decision list, 2026-11-27: 58 de-duplicated decisions in four tiers built from the capability gap analysis, the presence-world remaining list, MASTER_OUTSTANDING section A, the owner directives and ADRs 0059-0065; options, recommendations, dependencies, already-decided list and contradictions between sources; documentation only, nothing activated, not legal advice."
+
+[[document]]
 path = "docs/ai/research/AI_CORE_BOPS_PARITY_2026-10-23.md"
 tier = "T3"
 owner = "hacklove340"
