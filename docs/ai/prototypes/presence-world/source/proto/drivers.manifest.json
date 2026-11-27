@@ -548,6 +548,11 @@
    "file": "tx2.cjs",
    "kind": "exploratory",
    "purpose": "Transform preview screenshots"
+  },
+  {
+   "file": "test_adapter.cjs",
+   "kind": "assert",
+   "purpose": "Presence adapter against real route output fixtures: block mapping, HTTP outcomes, MOCK marking (no browser)"
   }
  ]
 }
