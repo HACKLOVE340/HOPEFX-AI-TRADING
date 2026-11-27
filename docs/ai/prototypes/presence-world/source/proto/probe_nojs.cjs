@@ -18,12 +18,12 @@ const ART = process.env.PROTO_ARTIFACT_URL || 'file:///tmp/proto-work/artifact.h
   await p2.route('**/unpkg.com/**', r=>r.abort());
   const logs=[]; p2.on('pageerror',e=>logs.push('PAGEERROR '+e.message.slice(0,120)));
   await p2.goto(ART,{waitUntil:'load'});
-  await p2.waitForTimeout(4000); await p2.screenshot({path:'probe_blocked.png'});
+  await p2.waitForTimeout(17000); /* 2026-11-27: the page's own engine watchdog fires at 15 s */ await p2.screenshot({path:'probe_blocked.png'});
   console.log('blocked text:', (await p2.evaluate(()=>document.body.innerText)).replace(/\n/g,' | ').slice(0,300)); console.log(logs.join('\n')||'no page errors');
-  const blockedText = (await p2.innerText('body')).replace(/\n/g,' | ').slice(0,300);
+  const blockedText = (await p2.innerText('body')).replace(/\n/g,' | '); // 2026-11-27: not truncated; the 300-character cut hid the message behind the reviewer panel text
   await b.close();
   // PROGRESS.md: "engine blocked PASS (message + Reload)".
-  A.check('blocked-engine probe: the page shows a message with a Reload control', /reload/i.test(blockedText), blockedText);
+  A.check('blocked-engine probe: the page shows a message with a Reload control', /reload/i.test(blockedText), blockedText.slice(-300));
   A.check('blocked-engine probe: no uncaught page errors', logs.length === 0, logs);
   A.finish();
 })();

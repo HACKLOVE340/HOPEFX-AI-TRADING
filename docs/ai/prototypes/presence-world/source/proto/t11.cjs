@@ -10,7 +10,7 @@ const args=['--use-angle=swiftshader','--use-gl=angle','--enable-unsafe-swiftsha
   await p.click('#sDisplay'); await p.waitForTimeout(4500); await p.locator('#frame').screenshot({path:`p_${name}_display.png`});
   await p.click('#sBuild'); await p.waitForTimeout(6000); await p.locator('#frame').screenshot({path:`p_${name}_build.png`});
   await p.click('#sExplain'); await p.waitForTimeout(8000); await p.locator('#frame').screenshot({path:`p_${name}_explain.png`});
-  logs.push(name+' errors '+JSON.stringify(await p.evaluate(()=>window.__proto.errors)));
+  logs.push(name+' errors '+JSON.stringify(await p.evaluate(()=>window.__proto.errors))); await p.close(); /* 2026-11-27: close the first page before the next one loads, software GL cannot animate two copies */
  }
  console.log(logs.join('\n')); const NW=(e)=>(e||[]).filter(x=>!/watchdog/.test(x));
 

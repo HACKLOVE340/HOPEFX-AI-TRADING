@@ -3,7 +3,7 @@ const A=require('./assert_helper.cjs'); process.on('beforeExit', () => A.finish(
 const { chromium } = require('playwright');
 const wait=(ms)=>new Promise(r=>setTimeout(r,ms));
 (async()=>{ const b=await chromium.launch({args:['--use-angle=swiftshader','--use-gl=angle','--enable-unsafe-swiftshader','--ignore-gpu-blocklist']}); const ctx=await b.newContext({viewport:{width:1700,height:1000}}); const p=await ctx.newPage(); p.setDefaultTimeout(180000); const logs=[]; p.on('console',m=>{ if(m.type()==='error') logs.push(m.text().slice(0,200)); }); p.on('pageerror',e=>logs.push('PAGEERROR '+e.message.slice(0,200)));
-await p.goto('http://127.0.0.1:8765/proto.local.html#q=auto',{waitUntil:'load'}); await p.waitForFunction('window.__proto && Object.keys(window.__proto.forms).length===3',null,{timeout:150000}); await wait(2500);
+await p.addInitScript(()=>{ window.__protoTestCardExpireS=300; }); /* 2026-11-27: software GL is slow enough for an approval card to expire before the driver clicks it; test mode lengthens the expiry (same hook t2 and tm10 use) */ await p.goto('http://127.0.0.1:8765/proto.local.html#q=auto',{waitUntil:'load'}); await p.waitForFunction('window.__proto && Object.keys(window.__proto.forms).length===3',null,{timeout:150000}); await wait(2500);
 const info=()=>p.evaluate(()=>window.__proto.info()); const done=async(max=80000)=>{ const t0=Date.now(); while(Date.now()-t0<max){ const i=await info(); if(!i.running) return true; await wait(300);} return false; };
 const out={};
 // focus: panel dialog opened from the text list returns focus to its button

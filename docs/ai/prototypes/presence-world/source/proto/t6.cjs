@@ -3,7 +3,7 @@ const A=require('./assert_helper.cjs'); process.on('beforeExit', () => A.finish(
 const { chromium } = require('playwright');
 const args=['--use-angle=swiftshader','--use-gl=angle','--enable-unsafe-swiftshader','--ignore-gpu-blocklist'];
 (async()=>{ const b=await chromium.launch({args}); const p=await (await b.newContext({viewport:{width:1700,height:1000},reducedMotion:'reduce'})).newPage();
- await p.goto('http://127.0.0.1:8765/proto.local.html',{waitUntil:'load'}); await p.waitForTimeout(3000);
+ await p.addInitScript(()=>{ window.__protoTestCardExpireS=300; }); /* 2026-11-27: software GL is slow enough for an approval card to expire before the driver clicks it; test mode lengthens the expiry (same hook t2 and tm10 use) */ await p.goto('http://127.0.0.1:8765/proto.local.html',{waitUntil:'load'}); await p.waitForTimeout(3000);
  // 2D fallback: character button message
  await p.click('#segRender button[data-v="2d"]'); await p.waitForTimeout(500); await p.click('#sExplain'); await p.waitForTimeout(400);
  const msg=await p.evaluate(()=>document.querySelector('#live').textContent); const running=await p.evaluate(()=>window.__proto.S.running);
