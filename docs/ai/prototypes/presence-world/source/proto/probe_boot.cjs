@@ -17,6 +17,8 @@ const args=['--use-angle=swiftshader','--use-gl=angle','--enable-unsafe-swiftsha
   A.check('boot probe: seven samples were taken', samples.length === 7, samples.length);
   A.check('boot probe: something is visible by the 2.5 s sample (page text, a poster element or #frame)', samples.slice(0,3).some(x=>(x.bodyText||'').trim().length>0 || x.posterVisible!==null || x.frame===true), samples.slice(0,3));
   A.check('boot probe: the page has a #frame element by 25 s', samples[samples.length-1].frame === true, samples[samples.length-1]);
-  A.check('boot probe: no console errors or page errors', logs.length === 0, logs.slice(0,8));
+  // 2026-11-27: the two documented three.js deprecation warnings (THREE.Clock, PCFSoftShadowMap; see built/README.md) are not errors; every other warning or error still fails.
+  const realLogs = logs.filter(l => !/^warning: THREE\.(Clock: This module has been deprecated|WebGLShadowMap: PCFSoftShadowMap has been removed)/.test(l));
+  A.check('boot probe: no console errors or page errors (the two documented three.js deprecation warnings excepted)', realLogs.length === 0, realLogs.slice(0,8));
   A.finish();
 })();

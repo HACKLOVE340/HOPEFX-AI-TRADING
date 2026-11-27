@@ -71,7 +71,7 @@ function runOne(d) {
     const missing = (d.needs || []).filter((n) => !fs.existsSync(path.join(BUILD_DIR, n)));
     if (missing.length) { resolve({ file: label(d), kind: d.kind, status: 'SKIP', exit: null, pass: 0, fail: 0, seconds: 0, note: 'missing in build dir: ' + missing.join(', ') }); return; }
     const t0 = Date.now(); let out = ''; let timedOut = false;
-    const child = spawn(process.execPath, [path.join(SRC, d.file), ...(d.args || [])], { cwd: BUILD_DIR, env: { ...process.env, NODE_PATH, ...Object.fromEntries(Object.entries(d.env || {}).map(([k, v]) => [k, String(v).replace('{BUILD}', BUILD_DIR)])) }, stdio: ['ignore', 'pipe', 'pipe'] });
+    const child = spawn(process.execPath, ['-r', path.join(SRC, 'pw_defaults.cjs'), path.join(SRC, d.file), ...(d.args || [])], { cwd: BUILD_DIR, env: { ...process.env, NODE_PATH, ...Object.fromEntries(Object.entries(d.env || {}).map(([k, v]) => [k, String(v).replace('{BUILD}', BUILD_DIR)])) }, stdio: ['ignore', 'pipe', 'pipe'] });
     child.stdout.on('data', (b) => { out += b; }); child.stderr.on('data', (b) => { out += b; });
     const timer = setTimeout(() => { timedOut = true; child.kill('SIGKILL'); }, TIMEOUT_S * 1000);
     child.on('close', (code) => {

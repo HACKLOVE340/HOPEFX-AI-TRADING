@@ -6,7 +6,7 @@ const wait=(ms)=>new Promise(r=>setTimeout(r,ms));
 (async()=>{
   const b=await chromium.launch({args}); const ctx=await b.newContext({viewport:{width:1700,height:1000},reducedMotion:'reduce'}); const p=await ctx.newPage(); const logs=[];
   p.on('console',m=>{ if(m.type()==='error') logs.push(m.text().slice(0,200)); }); p.on('pageerror',e=>logs.push('PAGEERROR '+e.message.slice(0,200)));
-  await p.goto('http://127.0.0.1:8765/proto.local.html',{waitUntil:'load'}); await p.waitForTimeout(3500);
+  await p.addInitScript(()=>{ window.__protoTestCardExpireS=300; }); /* 2026-11-27: software GL is slow enough for an approval card to expire before the driver clicks it; test mode lengthens the expiry (same hook t2 and tm10 use) */ await p.goto('http://127.0.0.1:8765/proto.local.html',{waitUntil:'load'}); await p.waitForTimeout(3500);
   const info=()=>p.evaluate(()=>window.__proto.info());
   const done=async(max=60000)=>{ const t0=Date.now(); while(Date.now()-t0<max){ const i=await info(); if(!i.running) return i; await wait(300);} return {timeout:true}; };
   const out={};
