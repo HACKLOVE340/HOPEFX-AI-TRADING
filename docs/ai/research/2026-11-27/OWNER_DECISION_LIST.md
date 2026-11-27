@@ -1,5 +1,7 @@
 # Owner decision list (2026-11-27)
 
+**Answered by the owner on 2026-11-27 (the first ten decisions): see [`OWNER_DECISIONS_ANSWERED.md`](OWNER_DECISIONS_ANSWERED.md).**
+
 Status: a dated research record (tier T3, draft). Documentation only: no code was changed, no register was
 regenerated, nothing was activated. Live trading stays disabled (DIR 17); this list does not authorise it and
 does not ask the owner to weaken any risk gate, kill switch, staleness or drift check.
@@ -786,7 +788,7 @@ Each entry keeps the same fields in short form.
 
 ## Not asked, because no owner decision is needed
 
-Engineering items already tracked in the correction register and not repeated here: `LIVE-EXEC-AUTH-GAPS`, `EXEC-ACCOUNTING-NOT-ONE-TRANSACTION`, `ASYNC-EXEC-ENGINE-UNSAFE-LIFECYCLE`, `RECONCILE-UNKNOWN-FILL-HAS-NO-ROUTE`, `FAILED-BROKER-READ-DISPLAYED-AS-EMPTY-BOOK`, `TRAINING-JOB-ORPHANS-NEVER-RECONCILED`, `F198`, `F199`, `F246`, `F240`, `LINT-AND-FORMAT-DEBT-FROM-THE-ARENA-LINE`. ADRs 0061 and 0063 are the two still `proposed` with no outcome file (T1-08 and T2-06); outcomes 0059, 0060, 0062, 0064 and 0065 are pending with reviews due 2027-02-12 and 2027-02-25. Not asked: A-01 runtime evidence, A-02 chat guardrails, A-04 AI incident runbook, A-03 prompt versioning, S-04 threat model (engineering, no owner choice needed).
+Engineering items already tracked in the correction register and not repeated here: `LIVE-EXEC-AUTH-GAPS`, `EXEC-ACCOUNTING-NOT-ONE-TRANSACTION`, `ASYNC-EXEC-ENGINE-UNSAFE-LIFECYCLE`, `UNRECONCILED-FILL-BLOCK-BYPASSABLE`, `UNKNOWN-FILL-OPERATOR-UI` (`RECONCILE-UNKNOWN-FILL-HAS-NO-ROUTE` is FIXED since 2026-11-26), `FAILED-BROKER-READ-DISPLAYED-AS-EMPTY-BOOK`, `TRAINING-JOB-ORPHANS-NEVER-RECONCILED`, `F198`, `F199`, `F246`, `F240`, `LINT-AND-FORMAT-DEBT-FROM-THE-ARENA-LINE`. ADRs 0061 and 0063 are the two still `proposed` with no outcome file (T1-08 and T2-06); outcomes 0059, 0060, 0062, 0064 and 0065 are pending with reviews due 2027-02-12 and 2027-02-25. Not asked: A-01 runtime evidence, A-02 chat guardrails, A-04 AI incident runbook, A-03 prompt versioning, S-04 threat model (engineering, no owner choice needed).
 
 ## Coverage appendix
 
@@ -835,6 +837,6 @@ PW rows flagged "owner decision needed" (32) and where each is handled:
 * Route figures: `docs/ROUTE_AUTH_MATRIX.json` (300 anonymous, 123 with the reason "UNDECIDED") and the ceiling in
   `tests/unit/test_route_authorization_matrix.py`.
 * Branch distance: `git rev-list --count origin/main..HEAD` gave 644 at tip `33e7f81`.
-* Register counts: `python scripts/correction_register.py` (198 findings: OPEN 15, PARTIAL 2, OWNER 2, UNVERIFIED 7).
+* Register counts: `python scripts/correction_register.py` (re-run 2026-11-27 with `PATH=/tmp/ci-venv/bin:$PATH`: 200 findings: OPEN 16, PARTIAL 2, OWNER 3, UNVERIFIED 2, FIXED 177; it read 198 / OPEN 15 when this list was written).
 * Not executed: any restart test, any browser run, any `pip-audit`, any vendor terms reading. Entries that depend on
   them say UNVERIFIED.

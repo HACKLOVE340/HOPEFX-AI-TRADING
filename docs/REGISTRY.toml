@@ -3058,6 +3058,14 @@ owner = ""
 state = "draft"
 
 [[document]]
+path = "docs/ai/handover/2026-11/WORK_QUEUE_PLATFORM.md"
+tier = "T2"
+subject = "work_queue_platform_2026_11_27"
+owner = "hacklove340"
+state = "active"
+note = "Living queue of the platform work unblocked by the owner's 2026-11-27 answers: one item per commit, status, commit, evidence and what is UNVERIFIED; updated in the same commit as each item."
+
+[[document]]
 path = "docs/ai/handover/2026-11/PLUGIN_3D_SURVEY.md"
 tier = "T3"
 subject = "handover_2026_11_plugin_3d_survey"
@@ -3870,6 +3878,13 @@ tier = "T3"
 owner = "hacklove340"
 state = "draft"
 note = "Platform-wide missing-capability analysis, measured 2026-11-26: 62 gaps in 10 domains with repo evidence and 22 outside sources read that day; no code changed, nothing activated; legal and owner-decision items flagged, everything unread marked UNVERIFIED."
+
+[[document]]
+path = "docs/ai/research/2026-11-27/OWNER_DECISIONS_ANSWERED.md"
+tier = "T3"
+owner = "hacklove340"
+state = "draft"
+note = "Dated record of the owner's 2026-11-27 answers to the first ten decisions (T0-01..T0-09 subset, T1-01, T1-02, T1-04): options chosen, two pushed back on, what each unblocks, what stays open; nothing built or activated, not legal advice."
 
 [[document]]
 path = "docs/ai/research/2026-11-27/OWNER_DECISION_LIST.md"
