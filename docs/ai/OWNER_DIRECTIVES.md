@@ -293,3 +293,25 @@ Relayed by the owner's orchestrating session on 2026-11-27; the original message
     custom VRoid-made or commissioned character. Assets over 500 KB are stored as split gzip parts or at a documented
     external location; the hook limit is never raised. Job: "Source and verify a CC0 VRM character for the presence"
     in `docs/ai/handover/2026-11/NEXT_DISPATCH.md`.
+
+## Counsel market, service tokens, agent approval and dispatch order (2026-11-27 and 2026-11-28, latest batch)
+
+Relayed by the owner's orchestrating session; the original messages are not in the repository.
+
+56. **Counsel's first market is OPEN.** The owner chose "pick one or two first" but did NOT name them. Ask again
+    (T0-01). Until he names them the legal fact drafts under `docs/ai/research/2026-11-27/legal-fact-drafts/` stay
+    market-agnostic, and "All" still cannot scope a legal review.
+57. **The six routes with a real unauthenticated caller must REQUIRE A SERVICE TOKEN:** `/metrics`,
+    `/health/invariants` and the four API-docs routes. NEXT_DISPATCH job 14. The token is stored as a secret, never in
+    the repository. The Prometheus scrape config and `scripts/invariant_soak.py` are the callers to reconfigure.
+58. **Agent-spec approval while no second person exists: the owner approves.** Recorded as SELF-APPROVAL through the
+    fail-closed owner-account pin (`security/owner_account.py`: superadmin plus fresh 2FA), every such approval marked
+    `self_approved` and reviewed weekly. It EXCLUDES anything financial or live-trading (no order, money or risk-limit
+    tool is ever approved this way; directives 15 and 17 stand). **Fact:** nothing calls the owner-account check yet
+    (`grep -rln owner_account --include=*.py .` finds only `security/owner_account.py` outside tests, 2026-11-27), so
+    job 11 must wire that call first. This is the recorded decision directive 40 and job 11 said was needed for the
+    "approver other than the owner" rule; it narrows that rule for read-only agents only.
+59. **Dispatch order: "I pick everything you listed".** Run these jobs ONE AGENT AT A TIME, in this order: (1) the
+    unknown-fill bypass options (job 6, design only), (2) service token on the six routes (job 14), (3) build the
+    agent registry (job 11), (4) source and verify a CC0 VRM character (job 13), (5) React port of the presence world
+    (job 1). The order and a status column are in `docs/ai/handover/2026-11/NEXT_DISPATCH.md`.

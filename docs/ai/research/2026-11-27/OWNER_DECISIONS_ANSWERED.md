@@ -129,3 +129,15 @@ Recording an answer builds nothing and switches nothing on. Not legal advice.
   * Candidate CC0 sources were seen only as search excerpts on 2026-11-27 (Polygonal Mind "100 Avatars" CC0 series
     via vtubeme.com; catalogue listings on shapeweld.com and opensourceavatars.com; Microsoft Rocketbox listed on
     shapeweld.com): all UNVERIFIED until read at the original source.
+
+## Latest answers (2026-11-27 and 2026-11-28, fourth batch)
+
+Relayed by the owner's orchestrating session; the original messages are not in the repository. Directives 56 to 59 in
+`docs/ai/OWNER_DIRECTIVES.md`. Recording an answer builds nothing and switches nothing on. Not legal advice.
+
+| Decision | Owner's choice | Directive | What it means now | What stays open or blocked |
+|---|---|---|---|---|
+| T0-01 counsel's first market | "Pick one or two first", but the markets were NOT named | 56 | Legal fact drafts stay market-agnostic | **OPEN: ask the owner again** for the one or two markets |
+| Six routes with a real unauthenticated caller (`/metrics`, `/health/invariants`, four API-docs routes) | They must REQUIRE A SERVICE TOKEN | 57 | New NEXT_DISPATCH job 14 | Caller reconfiguration (Prometheus scrape config, `scripts/invariant_soak.py`); API-docs routes first confirmed disabled in production by `APP_ENV` |
+| Agent-spec approval with no second person | The owner approves: self-approval through the fail-closed owner-account pin (superadmin plus fresh 2FA), marked `self_approved`, reviewed weekly; EXCLUDES anything financial or live-trading | 58 | Job 11 may register read-only agents and have them approved this way | Nothing calls `security/owner_account.py` yet (grep, 2026-11-27); job 11 wires it first. The pin value is not yet on the host |
+| Dispatch | "I pick everything you listed": jobs run ONE AT A TIME in the order 6, 14, 11, 13, 1 | 59 | Order and status column in NEXT_DISPATCH | Each job's own owner step |
