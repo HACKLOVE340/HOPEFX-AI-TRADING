@@ -1,5 +1,7 @@
 # Handover snapshot, 2026-11 consolidation
 
+> **Start with [HANDOFF_2026-11-27.md](HANDOFF_2026-11-27.md)**: current state, order of work, owner-only actions.
+
 Written 2026-11-26 while landing the 2026-11 consolidation onto `claude/brave-hamilton-f9ih9s`. These files
 existed only in an ephemeral session scratchpad and are kept here so they do not depend on one session.
 Each is a **snapshot**: figures are as of the date in the file and may be stale. The scripts and registers
