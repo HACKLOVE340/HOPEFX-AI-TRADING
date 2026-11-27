@@ -136,3 +136,23 @@ or share the repository or the file. Rebuild verified: the page was built in a s
 `proto.script.js` plus the private inputs, opened headless with no console errors, and the 2026-11-22 risk-limit
 text is absent. Note: `build.py` in the scratch folder hardcodes the scratch folder as its working directory, and
 `mkart.py` reads `proto.publish.html` from the current directory and writes `artifact_wip.html` unless `FINAL=1`.
+
+## Corrections 2026-11-27 (camera tiles removed)
+
+PRIVATE REVIEW ONLY: the built page embeds Mixamo-derived models and the owner's picture; the repository is private.
+
+Directive 23 and the owner's camera decision of 2026-11-27 (T0-06 = B: short evidence retention, 7 days as a planning default,
+owner-only, audited, consent until revoked; the build of any camera storage is gated on the privacy impact assessment) mean no
+camera tile may imply a real feed. Changed in `source/proto/`:
+
+- `proto.script.js` (and the chunk source `m29b_incident.js`): the six mock camera tiles, their animated test pattern, their mock
+  authorisation states, the camera squares on the incident map and the "close the cameras" prompt are removed. The incident view now
+  shows the map and the incident panel plus a labelled empty state: "No camera connected. Live view only, consent per session."
+  with a line that nothing is recorded or stored and no webcam is opened. The palette still understands "camera" words (and still
+  refuses "turn on the camera", L3) but opens the map with that empty state. `proto.src.html`: tile CSS removed, button text now
+  "Open incident view (map; no camera connected)".
+- `tm29b.cjs` rewritten for the new behaviour. Run in a scratch build (headless Chromium, software GL): 14 of 14 checks pass in
+  full and reduced motion, zero page errors, zero `getUserMedia` calls. The screenshot was inspected.
+- `proto.script.M29b.js` is an older snapshot and is NOT updated: it still contains the tiles and now differs from `proto.script.js`
+  (the 2026-11-22 note that it was byte-identical no longer holds). `USER_GUIDE.md` and `PROGRESS.md` inside the notes archives still
+  describe the tiles (not edited; archives not rebuilt). The built page in `built/` predates this change until it is rebuilt.
