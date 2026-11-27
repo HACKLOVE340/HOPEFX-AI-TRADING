@@ -3141,6 +3141,14 @@ state = "draft"
 note = "Source snapshot of the single-file AI presence world prototype (mock data, superadmin only, not reviewed); archive excludes models and built pages."
 
 [[document]]
+path = "docs/ai/prototypes/presence-world/built/rebuild-2026-11-27-camera-removed/README.md"
+tier = "T3"
+subject = "presence_world_rebuilt_page_camera_removed_2026_11_27"
+owner = "hacklove340"
+state = "draft"
+note = "Dated record (2026-11-27) of the presence world prototype page rebuilt from current sources with the mock camera tiles removed, stored as split gzip parts, with reassembly, hash and verification: private review only (Mixamo-derived models, owner picture). Snapshot."
+
+[[document]]
 path = "docs/ai/prototypes/presence-world/built/README.md"
 tier = "T3"
 subject = "presence_world_built_page_2026_11_27"

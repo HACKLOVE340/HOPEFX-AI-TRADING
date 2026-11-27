@@ -1,4 +1,6 @@
-# AI presence world prototype: built page, 2026-11-27
+# AI presence world prototype: built page, 2026-11-27 (SUPERSEDED, see rebuild-2026-11-27-camera-removed/)
+
+**Superseded 2026-11-27:** the parts and SHA256SUMS described below were removed after the rebuild in `rebuild-2026-11-27-camera-removed/` round-tripped (sha256 equal after reassembly). The old page still contained the mock camera tiles. The notes below are history.
 
 Status: PROTOTYPE, MOCK DATA, NOT REVIEWED, NOT PRODUCTION. PRIVATE REVIEW ONLY: do not publish or share this
 repository or this file. The page embeds Mixamo-derived models (Michelle, Xbot) that may not be redistributed
