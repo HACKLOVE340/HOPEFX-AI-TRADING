@@ -2928,6 +2928,12 @@ decision, and loosening the generation gate was never on the table.
    row: `plan_gate_reads_user_plan` in `docs/GATE_EVIDENCE.toml`. The subscriptions
    table is not built, because a trial still has no expiry (see
    `api/billing.py`, near line 717). That is a separate gap, recorded there.
+   **CLOSED 2026-11-27 (owner T0-07 = A):** the trial end date is durable
+   (`users.trial_ends_at`, migration `v2s3t4r5i6p7`), granted once, and read by
+   `_plan_of_record` (starter while unexpired, never lowering `User.plan`); the
+   Stripe replay guard is durable (`stripe_webhook_events`). No subscriptions
+   table, by decision. Evidence:
+   `tests/unit/test_subscription_state_survives_restart.py`.
 2. **The generator is told to write code deployment cannot load.** Its system
    prompt says to `import pandas`, `ta` and `strategies.base`; the registry's
    namespace has no `__import__` and injects `np`, `BaseStrategy`, `Signal`,

@@ -189,6 +189,9 @@ docs), light (lookups).
 
 ## 12. Owner-only actions (nothing for an agent)
 
+* Deploy order: run `alembic upgrade head` (migration `v2s3t4r5i6p7`, T0-07) before deploying the branch, or every
+  user reads as `free` (fail closed).
+
 * Fix GitHub billing so hosted CI can run (T1-01); hosted CI has never run on this branch.
 * Confirm `Hopefx` is the account's authenticated subject and a superadmin with TOTP step-up, then write it to
   `/etc/hopefx/owner_account` on the host (T1-02; see `security/owner_account.py`).

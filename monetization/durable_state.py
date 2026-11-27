@@ -92,6 +92,34 @@ def record_stripe_event(event_id: str, event_type: str, *, consumer: str) -> boo
         session.close()
 
 
+def release_stripe_event(event_id: str, *, consumer: str) -> None:
+    """Undo ``record_stripe_event`` for a delivery whose processing failed.
+
+    The id is claimed before processing so two concurrent deliveries cannot both
+    act. If processing then raises, the claim is released so Stripe's retry is
+    processed instead of being skipped as a duplicate forever. A release that
+    cannot be written is logged at ERROR: the retry will then read "duplicate",
+    and the event must be replayed by hand.
+    """
+    from database.user_models import StripeWebhookEvent
+
+    try:
+        session = _session()
+    except Exception as exc:
+        logger.error("stripe.webhook.release failed (no session) consumer=%s event_id=%s: %s", consumer, event_id, exc)
+        return
+    try:
+        session.query(StripeWebhookEvent).filter(
+            StripeWebhookEvent.consumer == consumer, StripeWebhookEvent.event_id == event_id
+        ).delete()
+        session.commit()
+    except Exception as exc:
+        session.rollback()
+        logger.error("stripe.webhook.release failed consumer=%s event_id=%s: %s", consumer, event_id, exc)
+    finally:
+        session.close()
+
+
 def _aware(value: datetime) -> datetime:
     return value if value.tzinfo else value.replace(tzinfo=UTC)
 

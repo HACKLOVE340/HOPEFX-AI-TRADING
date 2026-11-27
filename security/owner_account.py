@@ -17,8 +17,8 @@ does), and the repository carries no value, not even as a default.
 
 ## Fail closed
 
-No file, an unreadable file, an empty or malformed value, or a file that anyone
-but its owner can write: then **nobody** is the owner account. The code never
+No file, an unreadable file, an empty or malformed value, a file not owned by
+root, or a file that anyone but its owner can write: then **nobody** is the owner account. The code never
 falls back to the first, the only, or any superadmin. The comparison is exact
 and case-sensitive, against the authenticated subject the caller passes in.
 
@@ -44,12 +44,18 @@ OWNER_ACCOUNT_FILE = Path("/etc/hopefx/owner_account")
 
 _MAX_LEN = 254
 
+#: The pin must be owned by this uid (root on the deployment host).
+_REQUIRED_UID = 0
+
 
 def pinned_owner_subject(path: Path = OWNER_ACCOUNT_FILE) -> str | None:
     """The pinned owner subject, or None when it is not validly pinned."""
     try:
         info = path.stat()
         if not stat.S_ISREG(info.st_mode):
+            return None
+        if info.st_uid != _REQUIRED_UID:
+            logger.error("owner account pin at %s is not owned by root; ignored", path)
             return None
         if info.st_mode & (stat.S_IWGRP | stat.S_IWOTH):
             logger.error("owner account pin at %s is writable by group or others; ignored", path)

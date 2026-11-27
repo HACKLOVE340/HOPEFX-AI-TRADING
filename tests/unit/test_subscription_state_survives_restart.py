@@ -243,3 +243,62 @@ def test_the_monetization_endpoint_skips_a_replay_and_refuses_when_unrecordable(
     other = json.dumps(_checkout("evt_mon_2", "u5"))
     assert client.post("/api/monetization/webhook/stripe", content=other, headers=headers).status_code == 503
     assert calls == ["checkout.session.completed"]
+
+
+# ── a failed delivery must not be marked processed ───────────────────────────
+
+
+def test_a_delivery_that_fails_while_processing_is_processed_on_retry(db, fake_stripe):
+    bad = _checkout("evt_retry_1", "u6")
+    bad["data"]["object"]["metadata"]["tier"] = "no-such-tier"  # raises inside processing
+    payload = fake_stripe(bad)
+    with pytest.raises(ValueError):
+        SubscriptionManager().handle_stripe_webhook(payload, "sig")
+
+    bad["data"]["object"]["metadata"]["tier"] = "professional"  # the retry can now succeed
+    retry = SubscriptionManager().handle_stripe_webhook(payload, "sig")
+    assert retry["status"] == "processed", "a failed delivery was recorded as processed and its retry skipped"
+
+
+def test_the_monetization_endpoint_retries_a_delivery_whose_handler_failed(db, monkeypatch):
+    import json
+
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+
+    from api import monetization as mon
+
+    attempts: list[int] = []
+
+    def flaky(event_type, data):
+        attempts.append(1)
+        if len(attempts) == 1:
+            raise RuntimeError("transient")
+        return {"status": "success"}
+
+    monkeypatch.setattr(mon.stripe_integration, "verify_webhook_signature", lambda body, sig: True)
+    monkeypatch.setattr(mon.stripe_integration, "handle_webhook", flaky)
+    app = FastAPI()
+    app.include_router(mon.router)
+    client = TestClient(app, raise_server_exceptions=False)
+    body = json.dumps(_checkout("evt_mon_retry", "u7"))
+    headers = {"stripe-signature": "t=1,v1=x", "content-type": "application/json"}
+
+    assert client.post("/api/monetization/webhook/stripe", content=body, headers=headers).status_code == 500
+    second = client.post("/api/monetization/webhook/stripe", content=body, headers=headers)
+    assert second.status_code == 200 and second.json()["result"]["status"] == "success"
+    assert len(attempts) == 2
+
+
+def test_start_trial_reports_no_user_and_an_unavailable_database(db, monkeypatch):
+    from monetization import durable_state
+    import database.connection as conn
+
+    assert durable_state.start_trial("nobody", 14) == ("no_user", None)
+
+    def broken():
+        raise RuntimeError("database down")
+
+    monkeypatch.setattr(conn, "SessionLocal", broken)
+    assert durable_state.start_trial("u9", 14) == ("unavailable", None)
+    durable_state.release_stripe_event("evt_x", consumer="t")  # logs, never raises

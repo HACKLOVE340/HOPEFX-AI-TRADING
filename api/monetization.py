@@ -1254,6 +1254,19 @@ async def stripe_webhook(request: Request) -> Any:
             logger.info("stripe_webhook: duplicate event_id=%s skipped", event_id)
             return {"received": True, "event_type": event_type, "result": {"status": "duplicate"}}
 
+    try:
+        return _apply_stripe_event(event_type, event_data)
+    except Exception:
+        # Release the claim so Stripe's retry is processed, not skipped as a duplicate.
+        if event_id:
+            from monetization.durable_state import release_stripe_event
+
+            release_stripe_event(str(event_id), consumer="monetization_webhook")
+        raise
+
+
+def _apply_stripe_event(event_type: str, event_data: dict) -> Any:
+    """Apply one verified, newly claimed Stripe event (T0-07)."""
     # Activate marketplace purchase when payment is confirmed
     if event_type == "payment_intent.succeeded":
         metadata = event_data.get("metadata", {})

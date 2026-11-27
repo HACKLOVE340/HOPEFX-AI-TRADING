@@ -584,6 +584,18 @@ class SubscriptionManager:
                 logger.info("stripe.webhook.duplicate event_id=%s — skipping", event_id)
                 return {"status": "duplicate", "event_type": event["type"]}
 
+        try:
+            return self._process_stripe_event(event)
+        except Exception:
+            # The claim is released so Stripe's retry is processed, not skipped.
+            if event_id:
+                from monetization.durable_state import release_stripe_event
+
+                release_stripe_event(event_id, consumer="subscription_manager")
+            raise
+
+    def _process_stripe_event(self, event: dict) -> dict:
+        """Apply one verified, newly claimed Stripe event."""
         event_type = event["type"]
         data = event["data"]["object"]
 

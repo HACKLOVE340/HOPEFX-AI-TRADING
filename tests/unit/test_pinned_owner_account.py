@@ -18,6 +18,12 @@ import pytest
 from security import owner_account as oa
 
 
+@pytest.fixture(autouse=True)
+def _pins_are_owned_by_whoever_runs_the_test(monkeypatch):
+    """Production requires root; the test files belong to the user running pytest."""
+    monkeypatch.setattr(oa, "_REQUIRED_UID", os.geteuid())
+
+
 def _pin(tmp_path: Path, text: str, mode: int = 0o600) -> Path:
     path = tmp_path / "owner_account"
     path.write_text(text)
@@ -62,3 +68,10 @@ def test_the_location_is_fixed_in_code_and_nothing_reads_the_environment():
     assert "environ" not in names and "getenv" not in names
     assert str(oa.OWNER_ACCOUNT_FILE) == "/etc/hopefx/owner_account"
     assert "Hopefx" not in source, "the repository must carry no owner value, not even as a default"
+
+
+@pytest.mark.skipif(os.name != "posix" or os.geteuid() != 0, reason="needs root to chown the pin")
+def test_a_pin_not_owned_by_root_fails_closed(tmp_path):
+    path = _pin(tmp_path, "Hopefx")
+    os.chown(path, 65534, 65534)
+    assert oa.pinned_owner_subject(path) is None
