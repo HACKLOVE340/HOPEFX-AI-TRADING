@@ -24,8 +24,8 @@ Resume rule: after a usage cut, read this file from the remote tip and continue 
 
 | # | Item | Status | Commit | Evidence | UNVERIFIED |
 |---|---|---|---|---|---|
-| 1 | Queue file and decisions applied to `REMAINING.md` | DONE | commit subject "presence queue 1/8" (SHA recorded in the next commit) | `REMAINING.md` rows C-5, D-1, D-2, D-4, D-7, F-2 changed; count of rows needing an owner decision 32 to 27; 81 rows unchanged | Whether the named account exists; whether the link is private; the 7 days is a planning default, not a legal conclusion |
-| 2 | Remove the mock camera tiles from the incident view | TODO | | | |
+| 1 | Queue file and decisions applied to `REMAINING.md` | DONE | `837c6c193` (pushed) | `REMAINING.md` rows C-5, D-1, D-2, D-4, D-7, F-2 changed; count of rows needing an owner decision 32 to 27; 81 rows unchanged | Whether the named account exists; whether the link is private; the 7 days is a planning default, not a legal conclusion |
+| 2 | Remove the mock camera tiles from the incident view | DONE | commit subject "presence queue 2/8" (SHA recorded in the next commit) | `source/proto/proto.script.js`, `m29b_incident.js`, `proto.src.html` edited; `tm29b.cjs` rewritten; run in a scratch build (headless Chromium, software GL): 14 of 14 checks pass in full and reduced motion, 0 page errors, 0 getUserMedia calls; screenshot inspected; `REMAINING.md` D-3, D-4, A-10 and README updated | Real-GPU behaviour; the built page in `built/` still has the tiles until item 7 |
 | 3 | Driver assertions and an index and a JS runner | TODO | | | |
 | 4 | Wiring adapter (prototype level, JS) and tests | TODO | | | |
 | 5 | `MOCK_TO_REAL.md` data-source map | TODO | | | |
