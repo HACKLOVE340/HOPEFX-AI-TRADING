@@ -41,6 +41,7 @@ const STRATEGY_FREE: Record<string, unknown> = {
   status: 'active',
   tags: ['gold', 'lstm'],
   performance: {
+    source: 'backtest',
     total_return_pct: 18.4,
     sharpe_ratio: 1.72,
     max_drawdown_pct: 6.1,
@@ -318,6 +319,19 @@ describe('Marketplace — strategy cards', () => {
   it('renders Sharpe ratio badge', async () => {
     await renderMarketplace();
     await waitFor(() => expect(screen.getByText('1.7')).toBeInTheDocument());
+  });
+
+  // T0-05 (owner decision 2026-11-27): a figure carries its source, or is not shown.
+  it('labels a figure with its stated source', async () => {
+    await renderMarketplace();
+    await waitFor(() => expect(screen.getAllByText('Backtest').length).toBeGreaterThan(0));
+  });
+
+  it('does not render a figure whose source is not stated', async () => {
+    await renderMarketplace();
+    await waitFor(() => expect(screen.getByText('Smart Money Scalper')).toBeInTheDocument());
+    expect(screen.queryByText('+31.2%')).not.toBeInTheDocument();
+    expect(screen.getAllByText(/not available/i).length).toBeGreaterThan(0);
   });
 
   it('renders win rate badge', async () => {

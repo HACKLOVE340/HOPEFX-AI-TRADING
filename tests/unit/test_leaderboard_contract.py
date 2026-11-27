@@ -48,6 +48,8 @@ LEADERBOARD_PAGE = REPO / "frontend" / "src" / "pages" / "Leaderboard.tsx"
 
 # The names the endpoint's docstring lists, in the order it lists them.
 DOCUMENTED_ENTRY_FIELDS = {
+    # "source" (T0-05, 2026-11-27): the provenance of the figures, paper or None.
+    "source",
     "id",
     "rank",
     "name",

@@ -6,6 +6,7 @@
 
 import React, { useEffect } from 'react';
 import { useNavigate, useLocation, Link } from 'react-router-dom';
+import { GENERAL_RISK_WARNING } from '../lib/riskDisclosure';
 
 // ── Section data ──────────────────────────────────────────────────────────────
 
@@ -96,9 +97,7 @@ const RISK_SECTIONS = [
     id: 'general-risk',
     title: 'General Risk Warning',
     highlight: true,
-    body: `TRADING FOREIGN EXCHANGE, COMMODITIES, AND DERIVATIVES ON MARGIN CARRIES A HIGH LEVEL OF RISK AND MAY NOT BE SUITABLE FOR ALL INVESTORS. THE HIGH DEGREE OF LEVERAGE CAN WORK AGAINST YOU AS WELL AS FOR YOU.
-
-BEFORE DECIDING TO TRADE, YOU SHOULD CAREFULLY CONSIDER YOUR INVESTMENT OBJECTIVES, LEVEL OF EXPERIENCE, AND RISK APPETITE. THE POSSIBILITY EXISTS THAT YOU COULD SUSTAIN A LOSS OF SOME OR ALL OF YOUR INITIAL INVESTMENT AND THEREFORE YOU SHOULD NOT INVEST MONEY THAT YOU CANNOT AFFORD TO LOSE.`,
+    body: GENERAL_RISK_WARNING,
   },
   {
     id: 'ai-signals',

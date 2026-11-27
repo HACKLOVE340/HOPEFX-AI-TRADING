@@ -416,7 +416,11 @@ async def get_leaderboard(
     shows its empty state for that.
 
     Fields per entry:
-      id, rank, name, return_3m, sharpe, followers, win_rate, trades
+      id, rank, name, return_3m, sharpe, followers, win_rate, trades, source
+
+    ``source`` is the provenance of the figures (T0-05, owner decision 2026-11-27):
+    ``"paper"`` for a paper account, ``None`` when it is not known; the frontend
+    does not render a figure whose source is not known.
     """
     # ── 1. Persisted leaderboard snapshot ────────────────────────────────────
     try:
@@ -492,6 +496,7 @@ async def get_leaderboard_profile(trader_id: str) -> Any:
         "followers": row["followers"],
         "win_rate": row["win_rate"],
         "trades": row["trades"],
+        "source": row.get("source"),
         "avatar_url": identity.get("avatar_url"),
         "measured": True,
     }
@@ -744,7 +749,8 @@ async def _ranked_traders(period: str, limit: int) -> list[dict]:
         logger.debug("leaderboard directory unavailable: %s", exc)
         return []
 
-    from api.trading import _user_broker_call
+    from api.trading import _resolve_account, _user_broker_call
+    from brokers.paper_trading import PaperTradingBroker
 
     ranked: list[dict] = []
     for identity in identities:
@@ -776,6 +782,16 @@ async def _ranked_traders(period: str, limit: int) -> list[dict]:
         except Exception:
             followers = 0
 
+        # T0-05 (owner decision 2026-11-27): every figure states its provenance.
+        # A paper account's figures are paper trading. Any other account is not
+        # "live_verified" merely by not being paper (nothing here verifies it),
+        # so its source is None and the UI shows the figures as not available.
+        try:
+            resolution = await _resolve_account(trader_id)
+            source = "paper" if isinstance(getattr(resolution, "broker", None), PaperTradingBroker) else None
+        except Exception:
+            source = None
+
         ranked.append(
             {
                 "id": trader_id,
@@ -786,6 +802,7 @@ async def _ranked_traders(period: str, limit: int) -> list[dict]:
                 "followers": int(followers),  # type: ignore[arg-type]
                 "win_rate": round(len(wins) / len(pnls) * 100, 1),
                 "trades": len(pnls),
+                "source": source,
             }
         )
 
