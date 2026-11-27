@@ -19,6 +19,10 @@ Owner decisions applied (2026-11-27, `docs/ai/research/2026-11-27/OWNER_DECISION
 * Directive 23 (incident view) and directive 15 (limits are changed by a person on the Risk page; the AI never proposes
   a tighter limit) stand. The 3D world lives inside AI Core, superadmin only (`PRESENCE_ROLE`,
   `api/ai_presence_signals.py`). ADR 0061 (rigged 3D character) is STILL an owner decision and is not decided here.
+* LATER 2026-11-27 (second batch, directives 44, 49, 50, 51): ADR 0061 decided as option A (the rigged character
+  replaces the head; fallback the built-in 3D figure; no-WebGL text status), BLOCKED on a licensed asset; the 3D world
+  replaces the AI Core presence page and the flow prototype is approved (port may start test-first); everything shown
+  must be real (plugin agents, leases and proposals stay hidden, not mocked); the owner retires the old published link.
 
 Resume rule: after a usage cut, read this file from the remote tip and continue from the first item that is not DONE.
 

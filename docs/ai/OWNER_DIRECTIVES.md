@@ -228,3 +228,41 @@ Nothing below is built or switched on by recording it, and nothing here is legal
 37. **T1-04: market data is provider-agnostic** ("any data provided", consistent with MO:A0). This is not a
     licence waiver: each provider's display and redistribution terms are read and recorded before its data is
     shown.
+
+## Later owner answers (2026-11-27, second batch)
+
+Relayed by the owner's orchestrating session on 2026-11-27; the original messages are not in the repository. Full
+record: [`research/2026-11-27/OWNER_DECISIONS_ANSWERED.md`](research/2026-11-27/OWNER_DECISIONS_ANSWERED.md),
+section "Later owner answers". Nothing below is built or switched on by recording it, and nothing is legal advice.
+
+38. **T0-04: account erasure anonymises personal fields and keeps financial, KYC and audit records** for the period
+    counsel states; users get self-service export of their own data; the per-table matrix is signed off by counsel.
+39. **T0-08: the read-only `/dev/kvm` and gVisor check may run on the production VPS.** Check only, build nothing.
+    The owner names the off-host session-hash anchor sink later.
+40. **T1-03: two-person workflows stay blocked until a second person exists.**
+41. **T1-05: the ML layer's product use is a calibrated EWMA volatility forecast in risk sizing**, judged by a VaR
+    backtest, with its own review and no gate weakened, plus a labelled direction-research lane. Nothing is
+    registered until a direction model beats the base rate with an AUC lower bound above 0.5.
+42. **T1-06: the branch reaches `main` by one merge PR**, verified by local CI on Python 3.11 and 3.12.
+43. **T1-07: hosted AI stays local-only until counsel has read the vendor terms**; then one vendor with zero
+    retention and no training use by default.
+44. **T1-08 / ADR 0061: the rigged 3D character replaces the approved artwork as the presence's face** (option A).
+    If its asset fails to load the fallback is the existing built-in 3D figure; with no WebGL at all, a text status
+    only. This supersedes ADR 0045 and the head-artwork rule in `frontend/src/hub/AGENTS.md`. ADR 0061 must be
+    accepted through the ADR procedure and its outcome file written. The replacement is **blocked on a licensed
+    asset**: no ship-licensed rigged character with facial blendshapes exists (directive 19 stands).
+45. **T1-09: a timed restore drill** of the latest real snapshot into an access-controlled scratch database, or a
+    synthetic production-sized one if no real data exists. Needs host access (owner step).
+46. **T1-10: KYC is deferred until fiat withdrawals are in scope**; the `/kyc` direct-navigation 404 (F198) is fixed
+    regardless.
+47. **T1-11: re-run `pip-audit` first**; move `ecdsa` off the request path if deposit addresses are live; accept
+    `chromadb` (embedded client only) and `nltk` with written reasons if they are not on a request path.
+48. **T1-12: a mean-reversion signal whose stop would invert is refused** (fail closed), after measuring whether the
+    current code still has the defect.
+49. **T2-02: the 3D presence world replaces the existing AI presence page inside AI Core** (superadmin only), and the
+    flow prototype is approved (directive 5 satisfied for it). The React port may start test-first.
+50. **T2-03: everything the presence world shows must be real and measured.** Third-party plugin agents, skill
+    leases and proposals have no HOPEFX runtime today, so they stay hidden, not mocked, until a real registry and
+    real execution exist.
+51. **T2-05: the old published prototype link is retired by the owner**; the corrected page stays in the repository.
+52. **Platform queue items 5, 7 and 8 are not dropped.**
