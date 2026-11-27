@@ -702,6 +702,26 @@ async def grant_free_trial(user_id: str, ref_code: str | None = None) -> dict:
             "features": ["paper_trading", "journal", "performance", "alerts"],
         }
 
+    # T0-07 (owner decision 2026-11-27): the trial end date is durable
+    # (``users.trial_ends_at``) and is what the plan gate reads, so the trial
+    # survives a restart, expires, and is granted once per account. A second
+    # request after a restart (empty memory) is refused here.
+    from monetization.durable_state import start_trial
+
+    outcome, trial_end = start_trial(user_id, _TRIAL_DAYS)
+    if outcome == "already_used":
+        return {
+            "tier": "free",
+            "trial": False,
+            "message": "The free trial has already been used on this account.",
+            "trial_ends_at": trial_end.isoformat() if trial_end else None,
+            "upgrade_url": "/pricing",
+        }
+    if outcome != "started":
+        # No durable record: the in-memory record below is display only and the
+        # plan gate (which reads the database) grants nothing from it.
+        logger.error("Trial for %s not recorded durably (%s); no gated access granted", user_id, outcome)
+
     # Create a STARTER trial — gives access to journal, performance, alerts, wallet
     # without requiring a credit card.  Reverts to FREE after _TRIAL_DAYS.
     sub = mgr.create_subscription(
@@ -715,10 +735,8 @@ async def grant_free_trial(user_id: str, ref_code: str | None = None) -> dict:
     # module-level dict holding this same object, and there is no
     # save_subscription/update_subscription to call.
     #
-    # It is therefore not durable. User.plan (database/user_models.py) is the only
-    # persisted record of a plan and it has no concept of a trial, so after a
-    # restart a trial reads as whatever `plan` says, with no expiry. Making trials
-    # genuinely expire needs a real subscriptions table.
+    # This in-memory record is for the billing page only. The durable trial is
+    # ``users.trial_ends_at`` (written above), which the plan gate reads.
     sub.status = SubscriptionStatus.TRIAL
 
     if ref_code:
