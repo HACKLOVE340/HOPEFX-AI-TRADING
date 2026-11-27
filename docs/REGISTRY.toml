@@ -3052,6 +3052,13 @@ state = "draft"
 note = "Handover snapshot written during the 2026-11 consolidation; figures may be stale, scripts and registers are the source of truth. See docs/ai/handover/2026-11/INDEX.md."
 
 [[document]]
+path = "docs/ai/handover/2026-11/NEXT_DISPATCH.md"
+tier = "T3"
+owner = "hacklove340"
+state = "draft"
+note = "Dated handover (2026-11-27): ready-to-run next jobs after the platform and presence queues, each with goal, prompt, model, files, tests, safety rules, dependencies and owner actions."
+
+[[document]]
 path = "docs/ai/handover/2026-11/OWNER_DECISIONS_2026-11-12.md"
 tier = "T3"
 owner = ""
