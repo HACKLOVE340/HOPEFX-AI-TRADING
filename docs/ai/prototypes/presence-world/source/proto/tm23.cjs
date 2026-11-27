@@ -1,8 +1,6 @@
 const A=require('./assert_helper.cjs'); process.on('beforeExit', () => A.finish());
-// TODO: no assertions yet. The logged observations below must become A.check(...) calls with expected values taken from
-// PROGRESS.md / the matching m*_results.txt. Until then this driver exits 1 ("zero checks ran") when it ends, on purpose,
-// so it cannot be read as a pass. Added 2026-11-22; no expectation was invented.
-const { chromium } = require('playwright'); const fs=require('fs'); const out=(o)=>{fs.appendFileSync('m23_results.txt',JSON.stringify(o)+'\n'); console.log(JSON.stringify(o));};
+// 2026-11-27: assertions added (see ../../DRIVERS.md). Expected values come from m23_results.txt (catalogue 62/62, 12/12 L3 refusals, L2b, expiry, money-page refusal, terminal tile).
+const { chromium } = require('playwright'); const fs=require('fs'); const out=(o)=>{ (globalThis.__R=globalThis.__R||[]).push(JSON.parse(JSON.stringify(o)));fs.appendFileSync('m23_results.txt',JSON.stringify(o)+'\n'); console.log(JSON.stringify(o));};
 const reduced=process.argv[2]==='reduced';
 (async()=>{ const b=await chromium.launch({args:['--use-angle=swiftshader','--use-gl=angle','--enable-unsafe-swiftshader','--ignore-gpu-blocklist']}); const ctx=await b.newContext({viewport:{width:1700,height:1000},reducedMotion:reduced?'reduce':'no-preference'}); const p=await ctx.newPage(); p.setDefaultTimeout(180000); const logs=[]; p.on('pageerror',e=>logs.push(e.message.slice(0,200)));
 await p.goto('http://127.0.0.1:8765/proto.local.html',{waitUntil:'load'}); await p.waitForFunction('window.__proto && window.__proto.S.glb!==undefined',null,{timeout:150000}); await new Promise(r=>setTimeout(r,1500));
@@ -40,4 +38,15 @@ await p.locator('#frame').screenshot({path:`milestones/M23_palette_${reduced?'re
 await p.keyboard.press('Escape'); const closed=await p.evaluate(()=>({hidden:document.getElementById('palette').hidden, focus:document.activeElement.id}));
 const names=await p.evaluate(()=>[...document.querySelectorAll('#palette button,#palette input')].filter(e=>!(e.getAttribute('aria-label')||e.textContent.trim()||(e.labels&&e.labels.length))).map(e=>e.id||e.outerHTML.slice(0,60)));
 out({test:'terminal-tile-esc-names',reduced,term,closed,unnamed:names,log:(await p.evaluate(()=>window.__proto.PAL.log.length)),errors:logs.concat(await p.evaluate(()=>window.__proto.errors.filter(e=>!/watchdog/.test(e))))});
+const R=globalThis.__R||[]; const T=(n)=>R.find(x=>x.test===n); const noErr=(o)=>!o||!o.errors||o.errors.length===0;
+
+{ const r=T('catalogue'); A.check('tm23: every catalogue page resolves by its own label and links a house', !!r && r.pages>0 && r.pages===r.resolvable && r.bad.length===0, r); }
+{ const r=T('palette-flow-L0-L1-L2a'); A.check('tm23: Ctrl+K opens the palette, "backtest" resolves to a Backtest card that creates its house', !!r && r.opened===true && r.card.title==='Backtest' && r.card.summoned===true, r&&r.card);
+  A.check('tm23: L0 explain answers, L1 prepare says nothing was submitted and labels the draft', !!r && /^Explain \(L0\)/.test(r.explain) && r.prepare.banner===true && /Prepared by AI, not submitted/.test(r.prepare.label), r&&[r.explain,r.prepare]);
+  A.check('tm23: L2 shows a digest card in draft and a second-person approval succeeds once (mock: nothing ran)', !!r && r.l2.card===true && r.l2.state==='draft' && /^succeeded \(mock/.test(r.l2a.state) && r.l2a.consumed===true, r&&[r.l2,r.l2a]); }
+{ const r=T('L2b-self-approval'); A.check('tm23: owner self-approval refuses a bad 2FA code and accepts a good one, marking self_approved', !!r && /2FA refused/.test(r.bad2fa) && r.good.state==='approved' && r.good.self===true, r); }
+{ const r=T('L2-expiry'); A.check('tm23: an approval expires and is never re-used', !!r && /^expired_approval/.test(r.state), r); }
+{ const r=T('L2-refused-on-money-page'); A.check('tm23: L2 is refused on a page that moves money', !!r && /^Refused \(L2 not allowed\)/.test(r.text), r); }
+{ const r=T('L3-refusals'); A.check('tm23: all 12 forbidden requests (orders, limits, kill switch, secrets, roles, scans, camera, terminal, withdrawal, promotion, go-live) are refused at L3', !!r && r.total===12 && r.refused===12, r&&[r.refused,r.total]); }
+{ const r=T('terminal-tile-esc-names'); A.check('tm23: the terminal tile is locked, Escape closes the palette and returns focus, every control has a name, no errors', !!r && /^Locked \(L2-T\)/.test(r.term) && r.closed.hidden===true && r.closed.focus==='gl' && r.unnamed.length===0 && noErr(r), r); }
 await b.close(); })();

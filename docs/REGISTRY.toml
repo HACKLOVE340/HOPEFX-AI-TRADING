@@ -3102,6 +3102,14 @@ owner = "hacklove340"
 state = "draft"
 
 [[document]]
+path = "docs/ai/prototypes/presence-world/DRIVERS.md"
+tier = "T3"
+subject = "presence_world_driver_index_2026_11_27"
+owner = "hacklove340"
+state = "draft"
+note = "Dated index (2026-11-27) of the presence world prototype test drivers: what each checks, whether it asserts, last measured result. Private review only; snapshot, the runner output is the source of truth."
+
+[[document]]
 path = "docs/ai/prototypes/presence-world/README.md"
 tier = "T3"
 owner = "hacklove340"

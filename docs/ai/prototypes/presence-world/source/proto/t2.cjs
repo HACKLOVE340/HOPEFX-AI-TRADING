@@ -1,7 +1,5 @@
 const A=require('./assert_helper.cjs'); process.on('beforeExit', () => A.finish());
-// TODO: no assertions yet. The logged observations below must become A.check(...) calls with expected values taken from
-// PROGRESS.md / the matching m*_results.txt. Until then this driver exits 1 ("zero checks ran") when it ends, on purpose,
-// so it cannot be read as a pass. Added 2026-11-22; no expectation was invented.
+// 2026-11-27: assertions added (see ../../DRIVERS.md). Expected values come from the recorded run all_full.log and m30_results.txt t2-* lines (every scenario ends idle; act approve shows a receipt; roam enters and leaves an interior), plus directive 15.
 const { chromium } = require('playwright');
 const args=['--use-angle=swiftshader','--use-gl=angle','--enable-unsafe-swiftshader','--ignore-gpu-blocklist'];
 const which=process.argv[2]||'all'; const motion=process.argv[3]||'full';
@@ -33,5 +31,23 @@ const wait=(ms)=>new Promise(r=>setTimeout(r,ms));
     await p.click('#sRoam'); await wait(2500); await p.keyboard.press('Escape'); await wait(800); out.stopMidWalk=await info(); await shot('stop_walk');
   }
   console.log(JSON.stringify(out,null,1)); console.log('errors',JSON.stringify(await p.evaluate(()=>window.__proto.errors))); console.log(logs.slice(0,8).join('\n')||'no console errors');
-  await b.close();
+
+const ERR=(await p.evaluate(()=>window.__proto.errors)).filter(e=>!/watchdog/.test(e));
+const has=(i,id)=>i && Array.isArray(i.done) && i.done.includes(id);
+const idle=(i)=>i && !i.timeout && !i.running && i.cardHidden===true && i.pending===0;
+const all=which==='all';
+if(all||which==='explain'){ A.check('t2[explain]: the scenario finishes, in the world, showing the why and sources sheets', idle(out.explain) && has(out.explain,'explain') && out.explain.mode==='world' && out.explain.sheets.includes('why') && out.explain.sheets.includes('sources'), out.explain); }
+if(all||which==='display'){ A.check('t2[display]: finishes with the risk, trace and sources sheets (read-only)', idle(out.display) && has(out.display,'display') && ['risk','trace','sources'].every(x=>out.display.sheets.includes(x)), out.display); }
+if(all||which==='build'){ A.check('t2[build]: finishes and leaves no sheet open', idle(out.build) && has(out.build,'build') && out.build.sheets.length===0, out.build); }
+if(all||which==='act'){
+  A.check('t2[act]: an approval card appeared with a title and a diff', typeof out.actCard==='string' && out.actCard.length>3 && out.actCard.includes('|'), out.actCard);
+  A.check('t2[act]: directive 15: the card never proposes a risk-limit change', !/risk[ -]limit|per-trade risk|tighter limit|max risk|lower per/i.test(out.actCard||''), out.actCard);
+  A.check('t2[act]: approving finishes, closes the card and shows a receipt', idle(out.actApprove) && out.actApprove.sheets.includes('receipt'), out.actApprove);
+  A.check('t2[act]: rejecting finishes, closes the card and shows no receipt', idle(out.actReject) && !out.actReject.sheets.includes('receipt'), out.actReject);
+}
+if(all||which==='refuse'){ A.check('t2[refuse]: the refusal sheet is shown and the card closes', idle(out.refuse) && has(out.refuse,'refuse') && out.refuse.sheets.includes('refusal'), out.refuse); }
+if(all||which==='roam'){ A.check('t2[roam]: the character walks into a room (interior, character inside)', out.roamIn.mode==='interior' && !out.roamIn.running && out.roamIn.char.inInterior===true && has(out.roamIn,'roam'), out.roamIn); A.check('t2[roam]: Escape walks back out to the world', idle(out.roamOut) && out.roamOut.mode==='world' && has(out.roamOut,'roam:out') && out.roamOut.char.inInterior===false, out.roamOut); }
+if(all||which==='stop'){ A.check('t2[stop]: Stop during a walk and during a build leaves the scenario idle in the world', out.stopAfterBuild.running==null && out.stopAfterBuild.mode==='world' && out.stopMidWalk.running==null && out.stopMidWalk.mode==='world', [out.stopAfterBuild,out.stopMidWalk]); }
+A.check('t2: no page error other than the watchdog notice', ERR.length===0, ERR);
+await b.close();
 })();

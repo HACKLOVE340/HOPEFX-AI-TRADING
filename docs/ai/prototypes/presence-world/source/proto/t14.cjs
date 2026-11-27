@@ -1,7 +1,4 @@
-const A=require('./assert_helper.cjs'); process.on('beforeExit', () => A.finish());
-// TODO: no assertions yet. The logged observations below must become A.check(...) calls with expected values taken from
-// PROGRESS.md / the matching m*_results.txt. Until then this driver exits 1 ("zero checks ran") when it ends, on purpose,
-// so it cannot be read as a pass. Added 2026-11-22; no expectation was invented.
+// EXPLORATORY driver (2026-11-27): it records observations and screenshots and asserts NOTHING. Face, hands and torso close-up screenshots for visual review. Listed in ../../DRIVERS.md; run_drivers.cjs reports it as RAN, never as PASS.
 // 2x close-ups of the figure alone via the reviewer buttons: node t14.cjs <tag>
 const { chromium } = require('playwright');
 const args=['--use-angle=swiftshader','--use-gl=angle','--enable-unsafe-swiftshader','--ignore-gpu-blocklist'];

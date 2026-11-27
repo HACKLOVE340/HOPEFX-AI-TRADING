@@ -1,0 +1,553 @@
+{
+ "note": "Driver manifest read by run_drivers.cjs. kind assert = must make checks and all must pass; exploratory = records observations, asserts nothing. extra = slower variant, run only with --all-variants. needs = files that must exist in the build directory. env values may contain {BUILD}.",
+ "drivers": [
+  {
+   "file": "probe_boot.cjs",
+   "kind": "assert",
+   "purpose": "Boot probe at 6x CPU throttle: page element, visible content, no errors (structural only)"
+  },
+  {
+   "file": "probe_nojs.cjs",
+   "kind": "assert",
+   "purpose": "No-JS view of the built artifact: poster text and image (needs artifact_wip.html from mkart.py)",
+   "needs": [
+    "artifact_wip.html"
+   ],
+   "env": {
+    "PROTO_ARTIFACT_URL": "file://{BUILD}/artifact_wip.html"
+   }
+  },
+  {
+   "file": "tnojs.cjs",
+   "kind": "assert",
+   "purpose": "JavaScript disabled: poster, text and image still shown"
+  },
+  {
+   "file": "tposter.cjs",
+   "kind": "assert",
+   "purpose": "Poster visible before any script runs; page goes live once the engine arrives"
+  },
+  {
+   "file": "tbug.cjs",
+   "kind": "assert",
+   "purpose": "Resilience mode \"base\": poster-first boot, zero-size iframe, lost context, missing engine, blocked rAF, throttle, delayed model",
+   "id": "tbug:base",
+   "args": [
+    "base"
+   ]
+  },
+  {
+   "file": "tbug.cjs",
+   "kind": "assert",
+   "purpose": "Resilience mode \"zero\": poster-first boot, zero-size iframe, lost context, missing engine, blocked rAF, throttle, delayed model",
+   "id": "tbug:zero",
+   "args": [
+    "zero"
+   ]
+  },
+  {
+   "file": "tbug.cjs",
+   "kind": "assert",
+   "purpose": "Resilience mode \"lost\": poster-first boot, zero-size iframe, lost context, missing engine, blocked rAF, throttle, delayed model",
+   "id": "tbug:lost",
+   "args": [
+    "lost"
+   ]
+  },
+  {
+   "file": "tbug.cjs",
+   "kind": "assert",
+   "purpose": "Resilience mode \"noengine\": poster-first boot, zero-size iframe, lost context, missing engine, blocked rAF, throttle, delayed model",
+   "id": "tbug:noengine",
+   "args": [
+    "noengine"
+   ]
+  },
+  {
+   "file": "tbug.cjs",
+   "kind": "assert",
+   "purpose": "Resilience mode \"raf\": poster-first boot, zero-size iframe, lost context, missing engine, blocked rAF, throttle, delayed model",
+   "id": "tbug:raf",
+   "args": [
+    "raf"
+   ]
+  },
+  {
+   "file": "tbug.cjs",
+   "kind": "assert",
+   "purpose": "Resilience mode \"throttle\": poster-first boot, zero-size iframe, lost context, missing engine, blocked rAF, throttle, delayed model",
+   "id": "tbug:throttle",
+   "args": [
+    "throttle"
+   ],
+   "extra": true
+  },
+  {
+   "file": "tbug.cjs",
+   "kind": "assert",
+   "purpose": "Resilience mode \"delay\": poster-first boot, zero-size iframe, lost context, missing engine, blocked rAF, throttle, delayed model",
+   "id": "tbug:delay",
+   "args": [
+    "delay"
+   ],
+   "extra": true
+  },
+  {
+   "file": "t2.cjs",
+   "kind": "assert",
+   "purpose": "All scenarios (explain, display, build, act, refuse, roam, stop) finish idle; act never proposes a risk limit",
+   "args": [
+    "all",
+    "full"
+   ]
+  },
+  {
+   "file": "t2.cjs",
+   "kind": "assert",
+   "purpose": "Same as t2, reduced motion",
+   "id": "t2:reduced",
+   "args": [
+    "all",
+    "reduced"
+   ],
+   "extra": true
+  },
+  {
+   "file": "t5.cjs",
+   "kind": "assert",
+   "purpose": "Data states (unmeasured, denied, degraded) on display and act; focus restoration after a dialog and a room"
+  },
+  {
+   "file": "t6.cjs",
+   "kind": "assert",
+   "purpose": "2D fallback message, focus on the approval card, Escape stops a scenario"
+  },
+  {
+   "file": "t15.cjs",
+   "kind": "assert",
+   "purpose": "Camera presets (default, face, hands) in both motion settings; a scenario returns the view to default"
+  },
+  {
+   "file": "tx.cjs",
+   "kind": "assert",
+   "purpose": "All 12 form-to-form transformations end with only the target form",
+   "args": [
+    "reduced"
+   ]
+  },
+  {
+   "file": "tt.cjs",
+   "kind": "assert",
+   "purpose": "Accessory and clothing toggles are disabled on forms without them"
+  },
+  {
+   "file": "tform.cjs",
+   "kind": "assert",
+   "purpose": "Each form: explain, refuse, roam in and out (reduced motion)",
+   "args": [
+    "reduced"
+   ]
+  },
+  {
+   "file": "tform.cjs",
+   "kind": "assert",
+   "purpose": "Same as tform, full motion",
+   "id": "tform:full",
+   "args": [
+    "full"
+   ],
+   "extra": true
+  },
+  {
+   "file": "tlast.cjs",
+   "kind": "assert",
+   "purpose": "Focus restoration, denied act, 2D fallback panel, phone overflow"
+  },
+  {
+   "file": "tcopy.cjs",
+   "kind": "assert",
+   "purpose": "Copy slots: change, pause, admin rejections, audit line, save failure and retry, reduced-motion pause, phone overflow"
+  },
+  {
+   "file": "tenv.cjs",
+   "kind": "assert",
+   "purpose": "Poster is gone when the forms exist (a screenshot is a live frame)"
+  },
+  {
+   "file": "tover.cjs",
+   "kind": "assert",
+   "purpose": "No sideways page scroll at 390 px"
+  },
+  {
+   "file": "tnarrow.cjs",
+   "kind": "assert",
+   "purpose": "Room console placed below the frame, 12px type, no overflow at 390 px"
+  },
+  {
+   "file": "tm10.cjs",
+   "kind": "assert",
+   "purpose": "Room consoles, boards, summon, roster, help: group \"board\"",
+   "id": "tm10:board",
+   "args": [
+    "board",
+    "full"
+   ]
+  },
+  {
+   "file": "tm10.cjs",
+   "kind": "assert",
+   "purpose": "Room consoles, boards, summon, roster, help: group \"rooms\"",
+   "id": "tm10:rooms",
+   "args": [
+    "rooms",
+    "full"
+   ]
+  },
+  {
+   "file": "tm10.cjs",
+   "kind": "assert",
+   "purpose": "Room consoles, boards, summon, roster, help: group \"summon\"",
+   "id": "tm10:summon",
+   "args": [
+    "summon",
+    "full"
+   ]
+  },
+  {
+   "file": "tm10.cjs",
+   "kind": "assert",
+   "purpose": "Room consoles, boards, summon, roster, help: group \"roster\"",
+   "id": "tm10:roster",
+   "args": [
+    "roster",
+    "full"
+   ]
+  },
+  {
+   "file": "tm10.cjs",
+   "kind": "assert",
+   "purpose": "Room consoles, boards, summon, roster, help: group \"help\"",
+   "id": "tm10:help",
+   "args": [
+    "help",
+    "full"
+   ]
+  },
+  {
+   "file": "tm20.cjs",
+   "kind": "assert",
+   "purpose": "Residents: never inside furniture, send away and in, help visit, looks vary",
+   "args": [
+    "full"
+   ]
+  },
+  {
+   "file": "tm20.cjs",
+   "kind": "assert",
+   "purpose": "Same as tm20, reduced motion",
+   "id": "tm20:reduced",
+   "args": [
+    "reduced"
+   ],
+   "extra": true
+  },
+  {
+   "file": "tm23.cjs",
+   "kind": "assert",
+   "purpose": "Summon palette: catalogue coverage, L0 to L2 flow, owner self-approval (mock), expiry, money-page refusal, 12 L3 refusals, terminal tile locked"
+  },
+  {
+   "file": "tm23.cjs",
+   "kind": "assert",
+   "purpose": "Same as tm23, reduced motion",
+   "id": "tm23:reduced",
+   "args": [
+    "reduced"
+   ],
+   "extra": true
+  },
+  {
+   "file": "tm24.cjs",
+   "kind": "assert",
+   "purpose": "Adapter readings in six data states: 0 violations"
+  },
+  {
+   "file": "tm25.cjs",
+   "kind": "assert",
+   "purpose": "Solidity: 100-cycle leak check, keyboard names and Escape, overflow at three sizes, DOM contrast",
+   "args": [
+    "all"
+   ]
+  },
+  {
+   "file": "tm26.cjs",
+   "kind": "assert",
+   "purpose": "Geospatial globes: markers, filters, poll diff, five data states, no external request"
+  },
+  {
+   "file": "tm26.cjs",
+   "kind": "assert",
+   "purpose": "Same as tm26, reduced motion",
+   "id": "tm26:reduced",
+   "args": [
+    "reduced"
+   ],
+   "extra": true
+  },
+  {
+   "file": "tm27.cjs",
+   "kind": "assert",
+   "purpose": "World map: travel, keyboard select, forward and back, palette summon"
+  },
+  {
+   "file": "tm27.cjs",
+   "kind": "assert",
+   "purpose": "Same as tm27, reduced motion",
+   "id": "tm27:reduced",
+   "args": [
+    "reduced"
+   ],
+   "extra": true
+  },
+  {
+   "file": "tm28.cjs",
+   "kind": "assert",
+   "purpose": "Card slots: swap, size, focus, explain"
+  },
+  {
+   "file": "tm28.cjs",
+   "kind": "assert",
+   "purpose": "Same as tm28, reduced motion",
+   "id": "tm28:reduced",
+   "args": [
+    "reduced"
+   ],
+   "extra": true
+  },
+  {
+   "file": "tm29.cjs",
+   "kind": "assert",
+   "purpose": "Room boards: plain background and legible screen sizes"
+  },
+  {
+   "file": "tm29b.cjs",
+   "kind": "assert",
+   "purpose": "Incident view: map and honest no-camera empty state (camera tiles removed 2026-11-27)"
+  },
+  {
+   "file": "tm29b.cjs",
+   "kind": "assert",
+   "purpose": "Same as tm29b, reduced motion",
+   "id": "tm29b:reduced",
+   "args": [
+    "reduced"
+   ],
+   "extra": true
+  },
+  {
+   "file": "t360.cjs",
+   "kind": "assert",
+   "purpose": "360 look-around: world and rooms at 0/90/180/270, front wall, touch",
+   "args": [
+    "check"
+   ]
+  },
+  {
+   "file": "tdept.cjs",
+   "kind": "assert",
+   "purpose": "Department rooms: enter, residents, registry card by keyboard, Escape, toggle off, governor level 2"
+  },
+  {
+   "file": "trooms.cjs",
+   "kind": "assert",
+   "purpose": "Every department room entered and photographed without errors (19)",
+   "args": [
+    "1700",
+    "1000",
+    "room"
+   ]
+  },
+  {
+   "file": "t1.cjs",
+   "kind": "assert",
+   "purpose": "Smoke: page loads, WebGL, frames render, no errors"
+  },
+  {
+   "file": "t3.cjs",
+   "kind": "assert",
+   "purpose": "Smoke: frames render, no errors",
+   "args": [
+    "smoke"
+   ]
+  },
+  {
+   "file": "tf.cjs",
+   "kind": "assert",
+   "purpose": "Smoke: model and forms load, no errors",
+   "args": [
+    "woman"
+   ]
+  },
+  {
+   "file": "tg.cjs",
+   "kind": "assert",
+   "purpose": "Smoke: model state defined, no errors"
+  },
+  {
+   "file": "tg2.cjs",
+   "kind": "assert",
+   "purpose": "Smoke: build, explain and refuse stop cleanly, no errors"
+  },
+  {
+   "file": "tr.cjs",
+   "kind": "assert",
+   "purpose": "Smoke: forms exist, no errors"
+  },
+  {
+   "file": "tr2.cjs",
+   "kind": "assert",
+   "purpose": "Smoke: form changes, hologram look and transform previews, no errors"
+  },
+  {
+   "file": "t11.cjs",
+   "kind": "assert",
+   "purpose": "Smoke: phone and tablet layouts run three scenarios without errors"
+  },
+  {
+   "file": "t12.cjs",
+   "kind": "assert",
+   "purpose": "Smoke: tablet layout viewport buttons, no errors"
+  },
+  {
+   "file": "t13.cjs",
+   "kind": "assert",
+   "purpose": "Smoke: display scenario on a phone-sized viewport",
+   "args": [
+    "phone",
+    "phone",
+    "430",
+    "900"
+   ]
+  },
+  {
+   "file": "tstack.cjs",
+   "kind": "assert",
+   "purpose": "Smoke: 25 s with no uncaught error and frames render"
+  },
+  {
+   "file": "t4.cjs",
+   "kind": "exploratory",
+   "purpose": "Pixel comparison with the owner picture, phone and 2D views (numbers printed, no threshold)"
+  },
+  {
+   "file": "t7.cjs",
+   "kind": "exploratory",
+   "purpose": "Pixel comparison with the owner picture (numbers printed, no threshold)",
+   "args": [
+    "expl"
+   ]
+  },
+  {
+   "file": "t8.cjs",
+   "kind": "exploratory",
+   "purpose": "Close-up screenshots",
+   "args": [
+    "x"
+   ]
+  },
+  {
+   "file": "t9.cjs",
+   "kind": "exploratory",
+   "purpose": "Lists point and sprite objects"
+  },
+  {
+   "file": "t10.cjs",
+   "kind": "exploratory",
+   "purpose": "Light rays and walk screenshots"
+  },
+  {
+   "file": "t14.cjs",
+   "kind": "exploratory",
+   "purpose": "Face, hands, torso screenshots",
+   "args": [
+    "x"
+   ]
+  },
+  {
+   "file": "t360q.cjs",
+   "kind": "exploratory",
+   "purpose": "Yaw screenshots"
+  },
+  {
+   "file": "tcmp.cjs",
+   "kind": "exploratory",
+   "purpose": "Model comparison page",
+   "needs": [
+    "cmp_models.html"
+   ]
+  },
+  {
+   "file": "tcmp2.cjs",
+   "kind": "exploratory",
+   "purpose": "Head comparison page",
+   "needs": [
+    "cmp_head.html"
+   ]
+  },
+  {
+   "file": "tcmp3.cjs",
+   "kind": "exploratory",
+   "purpose": "Classification comparison page",
+   "needs": [
+    "cmp_cls.html"
+   ]
+  },
+  {
+   "file": "tdbg.cjs",
+   "kind": "exploratory",
+   "purpose": "Form geometry numbers"
+  },
+  {
+   "file": "tdbg2.cjs",
+   "kind": "exploratory",
+   "purpose": "Load-time samples"
+  },
+  {
+   "file": "tprobe.cjs",
+   "kind": "exploratory",
+   "purpose": "Head raycast numbers"
+  },
+  {
+   "file": "tprobe2.cjs",
+   "kind": "exploratory",
+   "purpose": "Iris raycast numbers"
+  },
+  {
+   "file": "tshot.cjs",
+   "kind": "exploratory",
+   "purpose": "Generic screenshot tool",
+   "args": [
+    "tshot_default.png"
+   ]
+  },
+  {
+   "file": "troom.cjs",
+   "kind": "exploratory",
+   "purpose": "Generic single-room screenshot tool",
+   "args": [
+    "audit",
+    "troom_audit.png"
+   ]
+  },
+  {
+   "file": "tstab.cjs",
+   "kind": "exploratory",
+   "purpose": "Frame rectangle drift samples"
+  },
+  {
+   "file": "tx2.cjs",
+   "kind": "exploratory",
+   "purpose": "Transform preview screenshots"
+  }
+ ]
+}

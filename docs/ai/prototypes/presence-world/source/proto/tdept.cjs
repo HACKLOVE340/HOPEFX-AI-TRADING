@@ -1,11 +1,9 @@
 const A=require('./assert_helper.cjs'); process.on('beforeExit', () => A.finish());
-// TODO: no assertions yet. The logged observations below must become A.check(...) calls with expected values taken from
-// PROGRESS.md / the matching m*_results.txt. Until then this driver exits 1 ("zero checks ran") when it ends, on purpose,
-// so it cannot be read as a pass. Added 2026-11-22; no expectation was invented.
+// 2026-11-27: assertions added (see ../../DRIVERS.md). Expected values come from dept_results.txt (interior mode, residents visible, registry card fields, toggle-off 0, governor level 2 hides residents).
 // M6 department test. usage: node tdept.cjs [ids comma] [motion full|reduced]. Appends JSON lines to dept_results.txt as each step finishes.
 const { chromium } = require('playwright'); const fs=require('fs');
 const wait=(ms)=>new Promise(r=>setTimeout(r,ms)); const ids=(process.argv[2]||'simulation,governance,transparency,operations,audit').split(','); const motion=process.argv[3]||'full';
-const out=(o)=>{ fs.appendFileSync('dept_results.txt', JSON.stringify(o)+'\n'); console.log(JSON.stringify(o)); };
+const out=(o)=>{ (globalThis.__R=globalThis.__R||[]).push(JSON.parse(JSON.stringify(o))); fs.appendFileSync('dept_results.txt', JSON.stringify(o)+'\n'); console.log(JSON.stringify(o)); };
 (async()=>{ const b=await chromium.launch({args:['--use-angle=swiftshader','--use-gl=angle','--enable-unsafe-swiftshader','--ignore-gpu-blocklist']}); const ctx=await b.newContext({viewport:{width:1700,height:1000}, reducedMotion: motion==='reduced'?'reduce':'no-preference'}); const p=await ctx.newPage(); p.setDefaultTimeout(180000); const logs=[]; p.on('pageerror',e=>logs.push('PAGEERROR '+e.message.slice(0,300))); p.on('console',m=>{ if(m.type()==='error') logs.push(m.text().slice(0,200)); });
 await p.goto('http://127.0.0.1:8765/proto.local.html',{waitUntil:'load'}); await p.waitForFunction('window.__proto && window.__proto.S.glb!==undefined',null,{timeout:150000}); await wait(3000);
 const info=()=>p.evaluate(()=>window.__proto.info());
@@ -31,4 +29,11 @@ await p.click('#segRes button[data-v="off"]'); await p.evaluate(()=>window.__pro
 out({ test:'toggleOff', motion, visible: await p.evaluate(()=>{ const P=window.__proto; return P.rooms[P.activeRoom].residents.filter(x=>x.root.visible).length; }), sils: await p.evaluate(()=>window.__proto.houseObjs.flatMap(h=>h.windows).filter(w=>w.sil.visible).length) });
 await p.click('#segRes button[data-v="on"]'); await p.evaluate(()=>window.__proto.applyQuality(2)); await wait(500);
 out({ test:'governor2', motion, visible: await p.evaluate(()=>{ const P=window.__proto; return P.rooms[P.activeRoom].residents.filter(x=>x.root.visible).length; }), level: await p.evaluate(()=>window.__proto.Q.level), errors: await p.evaluate(()=>window.__proto.errors.filter(e=>!/watchdog/.test(e))), logs });
+const R=globalThis.__R||[]; const T=(n)=>R.find(x=>x.test===n); const noErr=(o)=>!o||!o.errors||o.errors.length===0;
+
+const D=R.filter(x=>x.test==='dept');
+for(const r of D){ A.check(`tdept[${r.id}]: the character enters the room, residents are visible, a card opens by keyboard and shows the registry fields, Escape closes it, and the walk back ends in the world`, r.mode==='interior' && r.active===r.id && r.visible>0 && r.cardShown===true && r.kbCard.shown===true && ['agent_id','purpose','owner','tier','allowed_tools','stop_condition'].every(f=>r.kbCard.fields.includes(f)) && r.cardClosedByEsc===true && r.after==='world' && r.errors.length===0, {id:r.id,mode:r.mode,visible:r.visible,kb:r.kbCard,esc:r.cardClosedByEsc,after:r.after,errors:r.errors}); }
+{ const r=T('toggleOff'); if(r) A.check('tdept: switching residents off hides every resident and silhouette', r.visible===0 && r.sils===0, r); }
+{ const r=T('governor2'); if(r) A.check('tdept: at performance level 2 residents are hidden without errors', r.visible===0 && r.level===2 && noErr(r), r); }
+A.check('tdept: at least one room was exercised', D.length>0, D.length);
 await b.close(); })();

@@ -1,7 +1,5 @@
 const A=require('./assert_helper.cjs'); process.on('beforeExit', () => A.finish());
-// TODO: no assertions yet. The logged observations below must become A.check(...) calls with expected values taken from
-// PROGRESS.md / the matching m*_results.txt. Until then this driver exits 1 ("zero checks ran") when it ends, on purpose,
-// so it cannot be read as a pass. Added 2026-11-22; no expectation was invented.
+// 2026-11-27: assertions added (see ../../DRIVERS.md). Expected values come from m30_results.txt [form-woman|man|mannequin|light]: explain true, refuse true, roamIn interior, roamOut true, after world.
 const { chromium } = require('playwright');
 const wait=(ms)=>new Promise(r=>setTimeout(r,ms));
 (async()=>{ const b=await chromium.launch({args:['--use-angle=swiftshader','--use-gl=angle','--enable-unsafe-swiftshader','--ignore-gpu-blocklist']}); const p=await (await b.newContext({viewport:{width:1700,height:1000}, reducedMotion: process.argv[2]==='reduced'?'reduce':'no-preference'})).newPage(); const logs=[]; p.on('console',m=>{ if(m.type()==='error') logs.push(m.text().slice(0,200)); }); p.on('pageerror',e=>logs.push('PAGEERROR '+e.message.slice(0,200)));
@@ -14,4 +12,8 @@ for(const id of (process.argv[3]||'man,mannequin,light,woman').split(',')){ awai
   await p.click('#sBuild'); await wait(4500); await p.locator('#frame').screenshot({timeout:180000,path:`rf_${tag}_${id}_walk.png`}); await p.click('#sStop'); await wait(500);
   await p.click('#sRoam'); const t0=Date.now(); while(Date.now()-t0<70000){ const i=await info(); if(i.mode==='interior'&&!i.running) break; await wait(300);} r.roamIn=(await info()).mode; await p.locator('#frame').screenshot({timeout:180000,path:`rf_${tag}_${id}_inside.png`}); await p.keyboard.press('Escape'); r.roamOut=await done(); r.after=(await info()).mode;
   out[id]=r; }
-console.log(JSON.stringify(out)); console.log(JSON.stringify(await p.evaluate(()=>window.__proto.errors)), logs.join('|')||'no console errors'); await b.close(); })();
+console.log(JSON.stringify(out)); console.log(JSON.stringify(await p.evaluate(()=>window.__proto.errors)), logs.join('|')||'no console errors');
+const ERRF=(await p.evaluate(()=>window.__proto.errors)).filter(e=>!/watchdog/.test(e));
+for(const id of Object.keys(out)){ const r=out[id]; A.check(`tform[${id}]: explain and refuse finish, the character walks into a room and back, and ends in the world`, r.explain===true && r.refuse===true && r.roamIn==='interior' && r.roamOut===true && r.after==='world', r); }
+A.check('tform: at least one form was exercised and no page errors were recorded', Object.keys(out).length>0 && ERRF.length===0 && !logs.some(l=>/PAGEERROR/.test(l)), [Object.keys(out),ERRF,logs.slice(0,3)]);
+await b.close(); })();

@@ -1,7 +1,5 @@
 const A=require('./assert_helper.cjs'); process.on('beforeExit', () => A.finish());
-// TODO: no assertions yet. The logged observations below must become A.check(...) calls with expected values taken from
-// PROGRESS.md / the matching m*_results.txt. Until then this driver exits 1 ("zero checks ran") when it ends, on purpose,
-// so it cannot be read as a pass. Added 2026-11-22; no expectation was invented.
+// 2026-11-27: assertions added (see ../../DRIVERS.md). SMOKE only: the layouts are visual and not asserted.
 const { chromium } = require('playwright');
 const args=['--use-angle=swiftshader','--use-gl=angle','--enable-unsafe-swiftshader','--ignore-gpu-blocklist'];
 (async()=>{ const b=await chromium.launch({args}); const logs=[];
@@ -14,4 +12,8 @@ const args=['--use-angle=swiftshader','--use-gl=angle','--enable-unsafe-swiftsha
   await p.click('#sExplain'); await p.waitForTimeout(8000); await p.locator('#frame').screenshot({path:`p_${name}_explain.png`});
   logs.push(name+' errors '+JSON.stringify(await p.evaluate(()=>window.__proto.errors)));
  }
- console.log(logs.join('\n')); await b.close(); })();
+ console.log(logs.join('\n')); const NW=(e)=>(e||[]).filter(x=>!/watchdog/.test(x));
+
+const el=logs.filter(l=>/ errors /.test(l)); const bad=logs.filter(l=>!/ errors /.test(l));
+A.check('t11 (smoke): phone and tablet layouts ran the display, build and explain scenarios; both recorded an error list and no page error was thrown', el.length===2 && bad.length===0 && el.every(l=>NW(JSON.parse(l.slice(l.indexOf(' errors ')+8))).length===0), logs);
+await b.close(); })();

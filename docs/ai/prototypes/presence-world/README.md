@@ -156,3 +156,8 @@ camera tile may imply a real feed. Changed in `source/proto/`:
 - `proto.script.M29b.js` is an older snapshot and is NOT updated: it still contains the tiles and now differs from `proto.script.js`
   (the 2026-11-22 note that it was byte-identical no longer holds). `USER_GUIDE.md` and `PROGRESS.md` inside the notes archives still
   describe the tiles (not edited; archives not rebuilt). The built page in `built/` predates this change until it is rebuilt.
+
+## Corrections 2026-11-27 (tests and adapter)
+
+- `source/proto/run_drivers.cjs`, `drivers.manifest.json` and `DRIVERS.md`: one runner prints a summary table for all drivers; 52 drivers that asserted nothing were converted (real checks or smoke checks) or marked exploratory. See `DRIVERS.md` for the measured results and the command.
+- `source/proto/presence_adapter.js` and `test_adapter.cjs` with `fixtures/presence_route_fixtures.json` (real route output): the prototype-level wiring adapter (WIRING_CONTRACT B-1). No live backend is called. Everything without a real source is marked MOCK.
