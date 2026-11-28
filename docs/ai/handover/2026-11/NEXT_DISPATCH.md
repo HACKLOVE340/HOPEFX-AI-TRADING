@@ -416,3 +416,13 @@ Steps (one agent, push per item):
 4. Design references: apply through the token layer only (index.css tokens, no literals); run the colour/size/emoji ratchets.
 5. Never touch live-trading gates, risk, kill switch. No fabricated results.
 Pitfalls: `REFERENCE_UTILIZATION.md` found docs claiming code that did not exist (research/validation/); verify by running, not reading. Ask the owner (pop-up with recommendation) for anything in "owner decision".
+
+## Job 19: microkernel (plugin) architecture review (owner, 2026-11-28)
+
+Owner explained the pattern: a small core that coordinates and exposes extension points, plugins that add capability, a versioned plugin contract, and a registry for discovery. Not the same as microservices (plugins share the process and ship together). Risks to design for: plugin/core version mismatch, and security (permissions, trust, isolation, dependency vulnerabilities).
+This is a DESIGN review, not a rewrite. Model: opus. Output: `docs/architecture/microkernel-review.md`.
+1. Inventory what is already plugin-shaped: `ai/frameworks/` adapter registry, `ToolBus`, `ai/agent/registry.py`, `core/router_registry.py`, data feeds, brokers (`docs/architecture/capability-adapters.md`). For each: has a contract? a registry? versioning? an approval step?
+2. List edges with no contract or registry (data sources, brokers, strategies, exporters) and propose one versioned interface each.
+3. Fixed core, NOT pluggable: risk manager, kill switch, staleness and drift gates, order and invariant checks, auth. A plugin must not be able to bypass them.
+4. Plugin safety rules: approval before load, least privilege, no plugin on the order path without the same gates, version check at load, fail closed. Isolation (separate process) for anything third-party.
+Owner decision before any build. Depends on: nothing; after the safety jobs.
