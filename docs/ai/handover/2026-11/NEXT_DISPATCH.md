@@ -461,3 +461,8 @@ Standing, unchanged by the merge: `DATA-STALE-HISTORY` is OPEN, `gate_d_model_ac
 design (20/21 runnable gates pass; `docs/audit/THE-THREE-REMAINING-FINDINGS.md` states the count and
 `tests/unit/test_the_blocked_findings_document_stays_true.py` now derives it from the sweep instead of
 a literal), and **LIVE TRADING REMAINS NO-GO**.
+
+Note for the log reader: `c9124c89e` ("x") is an empty commit this session created by a mistyped
+guard after `8253f1b53`. It changes no file and hides nothing; it stays in the history rather than
+being removed with a force-push, because this branch is append-only by rule. Nothing downstream
+depends on it.
