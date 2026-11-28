@@ -426,3 +426,38 @@ This is a DESIGN review, not a rewrite. Model: opus. Output: `docs/architecture/
 3. Fixed core, NOT pluggable: risk manager, kill switch, staleness and drift gates, order and invariant checks, auth. A plugin must not be able to bypass them.
 4. Plugin safety rules: approval before load, least privilege, no plugin on the order path without the same gates, version check at load, fail closed. Isolation (separate process) for anything third-party.
 Owner decision before any build. Depends on: nothing; after the safety jobs.
+
+## Merge landed; two verifications left open — 2026-11-28
+
+`63c0e2aef` is the merge of `origin/claude/brave-hamilton-f9ih9s` (36d87ebb0, 8,624 commits) into
+this lineage. Its message carries the resolutions and the four product fixes the merged tree forced;
+nothing here repeats it. What is NOT finished, and why:
+
+1. **A verification batch has unidentified reds.** The last 19-path run (`test_superadmin`,
+   `test_two_factor`, `test_security`, `test_auth_coverage_ext`, `test_auth_flow`, `test_api_routing`,
+   `test_api`, `test_risk_enforcement_routes`, money-path files, the nucleus/approval files,
+   `test_correction_register_gate` with its whole-suite test deselected) reached ~85% with 5 `F`s
+   when the sandbox reset killed it, so the `-rf` summary never printed. `test_two_factor`,
+   `test_security` and `test_auth_coverage_ext` are green alone (74 passed), so the five are elsewhere.
+   Treat them as UNMEASURED, not passed. Re-run that selection and read the FAILED lines first.
+2. **The coverage gate over the merge's own modules, and local_ci on 3.11/3.12, were not run to
+   completion.** The gate input is the 22 production `.py` files from
+   `git diff -m <write-tree> HEAD MERGE_HEAD` — not the 63 that `git diff --cached` reports for a
+   merge, and planning around 63 buys a run that hits the total-budget FAIL path. Pass
+   `COVERAGE_MODULE_TIMEOUT_SECONDS=600` or better 900: `app.py` (339 test files) and `auth/service.py`
+   (36) both timed out at the default.
+3. **The test venv is outside the repository and the sandbox does not persist it.** `/home/user/venvs`
+   was empty after the reset, which is what stopped (1). Rebuild it before anything else, and expect to
+   rebuild it after any reset: `python3 -m venv /home/user/venvs/hopefx`, then
+   `grep -viE '^[[:space:]]*(quickfix|ed25519[-_]blake2b|hdwallet)\b' requirements.txt > requirements.txt.tmp`
+   and the same filter on `requirements-dev.txt` with its `-r requirements.txt` line rewritten to
+   `-r requirements.txt.tmp` — the filtered copies must sit at the repo ROOT, because a `-r` path is
+   relative to the including file. Install `requirements.txt.tmp` then `requirements-dev.txt.tmp` with
+   `--prefer-binary`. `quickfix` and `ed25519-blake2b` need `Python.h`, which this box does not have, so
+   any test importing them is UNMEASURED here rather than green; `hdwallet` is not needed by
+   `api/billing.py` (only a comment mentions it) and its own import chain wants pycryptodome.
+
+Standing, unchanged by the merge: `DATA-STALE-HISTORY` is OPEN, `gate_d_model_accuracy` is red by
+design (20/21 runnable gates pass; `docs/audit/THE-THREE-REMAINING-FINDINGS.md` states the count and
+`tests/unit/test_the_blocked_findings_document_stays_true.py` now derives it from the sweep instead of
+a literal), and **LIVE TRADING REMAINS NO-GO**.
