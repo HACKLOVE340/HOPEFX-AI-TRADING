@@ -2810,6 +2810,46 @@ SPLIT_REFUSAL_SENTENCES: tuple[str, ...] = (
     "is not newer than the last observed bar",
 )
 
+def _p_f280() -> tuple[str, str]:
+    """A feature that is wired to a name that does not exist is not wired."""
+    tb = _read("data_layer/tick_bars.py")
+    if not tb:
+        return OPEN, "data_layer/tick_bars.py is missing"
+    # Match the IMPORT STATEMENT, not the name. The name also appears in the comment
+    # that documents this defect, so a substring test called a fixed module broken —
+    # a probe that reads prose as code.
+    if "import get_market_data_orchestrator" in tb:
+        return OPEN, (
+            "`attach()` imports `get_market_data_orchestrator`, which `data_layer.orchestrator` "
+            "does not define. It sits in a broad except, so attach() returns False silently, "
+            "nothing is ever subscribed, and every minute bar is empty"
+        )
+    if "orchestrator as _shared_orchestrator" not in tb:
+        return PARTIAL, "attach() does not resolve the module's real `orchestrator` singleton"
+    test = _read("tests/unit/test_minute_candles_exist_and_move.py")
+    if not test:
+        return PARTIAL, "nothing pins the minute-bar path"
+    if "collector.attach() is True" not in test:
+        return OPEN, (
+            "the startup wiring is only asserted from app.py's SOURCE TEXT, which is how a "
+            "wrong import name inside attach() stayed invisible: the string was present"
+        )
+    if "test_app_still_calls_attach" not in test:
+        return PARTIAL, "nothing pins app.py's call to attach()"
+    if "tests/unit/test_no_order_route_skips_the_gate.py" and not _read(
+        "tests/unit/test_no_order_route_skips_the_gate.py"
+    ):
+        return PARTIAL, "the order-route guard is missing"
+    return _named(
+        FIXED,
+        "`TickBarCollector.attach()` resolves `data_layer.orchestrator.orchestrator` (the real "
+        "singleton) instead of a factory that never existed; measured, `attach()` returns True "
+        "and the collector subscribes. The test that should have caught it asserted on app.py's "
+        "source text and was replaced with one that drives the real `attach()` — restoring the "
+        "wrong name now fails it",
+    )
+
+
 def _p_f279() -> tuple[str, str]:
     """Order routes must consult the gate, and the guard must be behavioural."""
     mc = _read("core/mcc/master_control.py")
@@ -12416,6 +12456,37 @@ FINDINGS: list[Finding] = [
         "every adapter means N copies that drift.",
         "python3 scripts/correction_register.py --id F279",
         _p_f279,
+        [S_VBC, S_TDD, S_DEAD],
+    ),
+
+    Finding(
+        "F280",
+        "The minute-candle fix was dead on arrival: attach() imported a name that does not exist",
+        "P0",
+        "Market data",
+        "F278 wired the orphaned `OHLCVBuilder` to the tick fanout, tested 15 ways, and shipped. "
+        "`TickBarCollector.attach()` then did `from data_layer.orchestrator import "
+        "get_market_data_orchestrator` — `data_layer.orchestrator` defines no such function, only "
+        "the singleton `orchestrator`. The import sat inside a broad `except Exception`, which "
+        "logged at DEBUG and returned False, so no tick was ever subscribed, no bar was ever "
+        "built, and the chart stayed exactly as frozen as before the fix. The only visible "
+        "symptom was the same one this work existed to remove. Caught by the repository's own "
+        "`gate_broken_imports` CI gate, not by my tests.",
+        "Done: `attach()` resolves the real singleton; measured, `attach() -> True`, "
+        "`_subscribed -> True`. The test that was supposed to cover startup asserted that the "
+        "string `get_tick_bar_collector` appeared in `app.py` — true, and useless, because "
+        "`app.py` was correct and the break was one layer below it. Replaced with a test that "
+        "calls `attach()` on a fresh collector and requires True, plus a separate test pinning "
+        "that `app.py` still calls it. Restoring the wrong import now fails the suite.",
+        "This is the THIRD time in this session that a source-text assertion passed over a real "
+        "defect — the first was mine on the OHLCV endpoint, the second on the timeframe gate. "
+        "The pattern is the same each time: the string an author would add is present, so the "
+        "test agrees with the author's intent rather than the program's behaviour. A try/except "
+        "around an import is not a safety net when the failure it swallows is the entire "
+        "feature; it converts a crash into an empty chart. `gate_broken_imports` is the thing "
+        "that worked, which is an argument for the static gate existing at all.",
+        "python3 scripts/correction_register.py --id F280",
+        _p_f280,
         [S_VBC, S_TDD, S_DEAD],
     ),
 ]

@@ -1,8 +1,12 @@
 {
-  "generated_at": "2026-11-19T10:31:20.904331+00:00",
-  "git_head": "a4b76ab5faec21b7766d6e0600062087510c8293",
-  "dirty": false,
-  "dirty_paths": [],
+  "generated_at": "2026-11-28T03:16:46.515791+00:00",
+  "git_head": "d79605183c4a471a7f7da89bca42b87b7d19e991",
+  "dirty": true,
+  "dirty_paths": [
+    "artifacts/gate_sweep_latest.json",
+    "data_layer/tick_bars.py",
+    "tests/unit/test_minute_candles_exist_and_move.py"
+  ],
   "gates_digest": "42a1cffe8529295a7e2e351ffb79e078495d4f578d314470bc7e80e219524a28",
   "total": 20,
   "passed": 17,
@@ -42,7 +46,7 @@
       "gate": "gate_candidate_model",
       "status": "needs_args",
       "exit_code": 2,
-      "output_tail": "usage: gate_candidate_model.py [-h]\n                               (--candidate-dir CANDIDATE_DIR | --bundle-dir BUNDLE_DIR)\n                               [--manifest MANIFEST]\ngate_candidate_model.py: error: one of the arguments --candidate-dir --bundle-dir is required"
+      "output_tail": "ib_insync not installed. Install with: pip install ib_insync==0.9.86\nfix_adapter: no FIX library found. Install quickfix or pyfixmsg for live execution.\nPyTorch is not installed. The following ML components will be disabled: LSTM signal layer, RL/PPO agent (RLAgent), EWC online learner. Install with: pip install torch>=2.1.1  These components will fall back to stubs \u2014 predictions may be degraded.\nusage: gate_candidate_model.py [-h]\n                               (--candidate-dir CANDIDATE_DIR | --bundle-dir BUNDLE_DIR)\n                               [--manifest MANIFEST]\ngate_candidate_model.py: error: one of the arguments --candidate-dir --bundle-dir is required"
     },
     {
       "gate": "gate_capability_execution_boundary",
@@ -54,13 +58,13 @@
       "gate": "gate_chroma_embedded_only",
       "status": "passed",
       "exit_code": 0,
-      "output_tail": "gate_chroma_embedded_only: PASS \u2014 embedded client only (3641 files scanned)"
+      "output_tail": "gate_chroma_embedded_only: PASS \u2014 embedded client only (3645 files scanned)"
     },
     {
       "gate": "gate_d_model_accuracy",
       "status": "failed",
       "exit_code": 1,
-      "output_tail": "Gate D FAILED \u2014 ml.verify_model exited 1\n[verify_model] FAILED:\n  [1] active model 'xgb_horizon5_v3' has sharpe_gate_passed=False (sharpe=0.6822, n_trades=752)\n  [2] active model 'xgb_horizon5_v3' Sharpe=0.6822 < required 1.0\n  [3] trade evidence is a 'reconstructed_from_oos_probabilities', not a record of realised trades. A derivation from the model's own evaluation cannot qualify it for live trading, however well its arithmetic reconciles \u2014 reconciliation proves the ledger is self-consistent, not that anything was executed."
+      "output_tail": "Gate D FAILED \u2014 ml.verify_model exited 1\nib_insync not installed. Install with: pip install ib_insync==0.9.86\nfix_adapter: no FIX library found. Install quickfix or pyfixmsg for live execution.\nPyTorch is not installed. The following ML components will be disabled: LSTM signal layer, RL/PPO agent (RLAgent), EWC online learner. Install with: pip install torch>=2.1.1  These components will fall back to stubs \u2014 predictions may be degraded.\n[verify_model] FAILED:\n  [1] active model 'xgb_horizon5_v3' has sharpe_gate_passed=False (sharpe=0.6822, n_trades=752)\n  [2] active model 'xgb_horizon5_v3' Sharpe=0.6822 < required 1.0\n  [3] trade evidence is a 'reconstructed_from_oos_probabilities', not a record of realised trades. A derivation from the model's own evaluation cannot qualify it for live trading, however well its arithmetic reconciles \u2014 reconciliation proves the ledger is self-consistent, not that anything was executed."
     },
     {
       "gate": "gate_dependency_audit_report",
@@ -108,7 +112,7 @@
       "gate": "gate_j_circular_imports",
       "status": "passed",
       "exit_code": 0,
-      "output_tail": "Gate J PASSED \u2014 no circular imports detected across 524 modules in core, risk, execution, kill_switch, brokers, ml, brain, strategies, data_layer, auth, api."
+      "output_tail": "Gate J PASSED \u2014 no circular imports detected across 525 modules in core, risk, execution, kill_switch, brokers, ml, brain, strategies, data_layer, auth, api."
     },
     {
       "gate": "gate_k_requirements_consistency",
@@ -126,7 +130,7 @@
       "gate": "gate_m_ml_edge",
       "status": "passed",
       "exit_code": 0,
-      "output_tail": "out the artifact that serves. Promotion is Gate D's decision, and no model currently passes it.\n2026-11-19 10:30:40,196 INFO GoldSentimentScorer: VADER loaded\n2026-11-19 10:30:40,203 INFO feedparser unavailable \u2014 using built-in XML RSS parser\n2026-11-19 10:30:40,394 INFO GeopoliticalRiskProvider initialized with layers: ['conflicts', 'hotspots', 'sanctions', 'weather', 'outages', 'natural']\n2026-11-19 10:30:40,554 INFO Loading /home/user/HOPEFX-AI-TRADING/data/frozen/XAUUSD_40Y_frozen.csv (dataset audit passed)\n2026-11-19 10:31:05,098 INFO Advanced features: 5773 bars \u00d7 100 features (filtered from 6571, horizon=5)\n2026-11-19 10:31:09,405 INFO \n================================================================\n2026-11-19 10:31:09,406 INFO A/B \u2014 ML vs RULE BASELINE  (OOS bars: 756, horizon: 5)\n2026-11-19 10:31:09,406 INFO ================================================================\n2026-11-19 10:31:09,406 INFO   baseline   acc=0.586  sharpe=2.57  (n=756)\n2026-11-19 10:31:09,406 INFO   ml         acc=0.581  sharpe=2.97  (n=756)\n2026-11-19 10:31:09,406 INFO   ml_filter  acc=0.652  sharpe=5.58  (n=414, agree=55%)\n2026-11-19 10:31:09,406 INFO   ML lift    -0.5pp\n2026-11-19 10:31:09,406 INFO   VERDICT: ML UNDERPERFORMS the rule baseline (-0.5pp) \u2014 investigate before trusting Phase 2.\n2026-11-19 10:31:09,406 INFO ================================================================\n2026-11-19 10:31:09,406 INFO Report \u2192 /home/user/HOPEFX-AI-TRADING/ml/saved_models/ab_baseline_report.json"
+      "output_tail": "p install torch>=2.1.1  These components will fall back to stubs \u2014 predictions may be degraded.\n2026-11-28 03:16:10,181 INFO GoldSentimentScorer: VADER loaded\n2026-11-28 03:16:10,188 INFO feedparser unavailable \u2014 using built-in XML RSS parser\n2026-11-28 03:16:10,189 INFO GeopoliticalRiskProvider initialized with layers: ['conflicts', 'hotspots', 'sanctions', 'weather', 'outages', 'natural']\n2026-11-28 03:16:10,346 INFO Loading /home/user/HOPEFX-AI-TRADING/data/frozen/XAUUSD_40Y_frozen.csv (dataset audit passed)\n2026-11-28 03:16:33,779 INFO Advanced features: 5773 bars \u00d7 100 features (filtered from 6571, horizon=5)\n2026-11-28 03:16:37,652 INFO \n================================================================\n2026-11-28 03:16:37,652 INFO A/B \u2014 ML vs RULE BASELINE  (OOS bars: 756, horizon: 5)\n2026-11-28 03:16:37,652 INFO ================================================================\n2026-11-28 03:16:37,652 INFO   baseline   acc=0.586  sharpe=2.57  (n=756)\n2026-11-28 03:16:37,652 INFO   ml         acc=0.581  sharpe=2.97  (n=756)\n2026-11-28 03:16:37,652 INFO   ml_filter  acc=0.652  sharpe=5.58  (n=414, agree=55%)\n2026-11-28 03:16:37,652 INFO   ML lift    -0.5pp\n2026-11-28 03:16:37,652 INFO   VERDICT: ML UNDERPERFORMS the rule baseline (-0.5pp) \u2014 investigate before trusting Phase 2.\n2026-11-28 03:16:37,652 INFO ================================================================\n2026-11-28 03:16:37,652 INFO Report \u2192 /home/user/HOPEFX-AI-TRADING/ml/saved_models/ab_baseline_report.json"
     },
     {
       "gate": "gate_package_ownership",

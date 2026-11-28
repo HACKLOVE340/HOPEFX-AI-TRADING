@@ -180,11 +180,20 @@ class TickBarCollector:
         if self._subscribed:
             return True
         if orchestrator is None:
+            # THE MODULE EXPORTS A SINGLETON NAMED `orchestrator`, NOT A FACTORY.
+            #
+            # This import used to name `get_market_data_orchestrator`, which does not
+            # exist. It sat inside a broad `except`, so it never raised anywhere a
+            # person would see it: `attach()` returned False, the collector was never
+            # subscribed, no tick ever reached the builder, and the only symptom was
+            # an empty chart — the exact bug this module was written to fix. A
+            # try/except around an import is not a safety net when the failure it
+            # swallows is the whole feature.
             try:
-                from data_layer.orchestrator import get_market_data_orchestrator
+                from data_layer.orchestrator import orchestrator as _shared_orchestrator
 
-                orchestrator = get_market_data_orchestrator()
-            except Exception as exc:  # noqa: BLE001 - no orchestrator is a valid state
+                orchestrator = _shared_orchestrator
+            except Exception as exc:  # no-noqa: an import may legitimately fail
                 logger.debug("tick bars: no orchestrator to attach to (%s)", exc)
                 return False
         if orchestrator is None:

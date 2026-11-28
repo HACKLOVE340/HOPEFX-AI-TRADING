@@ -292,9 +292,34 @@ def test_the_endpoint_does_not_use_tick_bars_for_coarse_timeframes(collector):
 
 
 def test_the_collector_is_attached_at_startup():
-    """Bars accumulate from boot, so a chart opened later has something to show."""
+    """Bars accumulate from boot, so a chart opened later has something to show.
+
+    This asserted on app.py's SOURCE TEXT and passed — while `attach()` was
+    importing `get_market_data_orchestrator`, a name `data_layer.orchestrator`
+    does not define. The import sat in a broad `except`, so it failed silently,
+    `attach()` returned False, nothing was ever subscribed, and the whole feature
+    was dead. The bug was directly underneath this test and the test could not see
+    it, because `get_tick_bar_collector` really was there in the text.
+
+    Same mistake twice: I flagged source-text assertions as worthless when I found
+    them in my own endpoint test, then wrote another one here. So this one now
+    exercises `attach()` against the real singleton.
+    """
+    from data_layer.tick_bars import TickBarCollector
+
+    collector = TickBarCollector()
+    assert collector.attach() is True, (
+        "attach() could not subscribe to the orchestrator. Either the tick fanout is gone or "
+        "the import inside attach() names something that does not exist — which is exactly "
+        "how this failed before: a wrong name in a bare except, and a chart that never moved."
+    )
+    assert collector.status()["attached"] is True
+
+
+def test_app_still_calls_attach():
+    """The wiring, pinned separately from the mechanism."""
     source = (REPO / "app.py").read_text()
-    assert "get_tick_bar_collector" in source, (
-        "nothing attaches the tick collector, so no ticks ever reach the bar builder and the "
-        "chart stays frozen"
+    assert "get_tick_bar_collector" in source and ".attach()" in source, (
+        "nothing attaches the tick collector at startup, so bars only start accumulating when "
+        "something else happens to call attach()"
     )
