@@ -72,7 +72,7 @@ def _server_url() -> str | None:
     The driver suffix is dropped here rather than in the caller: `psql` and `pg_dump` speak libpq and
     refuse a SQLAlchemy scheme, and `database.backup._backup_postgres` raises on one too.
     """
-    raw = os.getenv("HOPEFX_TEST_PG_URL") or os.getenv("DATABASE_URL") or ""
+    raw = os.getenv("TEST_POSTGRES_URL") or os.getenv("HOPEFX_TEST_PG_URL") or os.getenv("DATABASE_URL") or ""
     if not raw:
         return None
     if urlparse(raw).scheme.split("+")[0] not in ("postgresql", "postgres"):

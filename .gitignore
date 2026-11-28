@@ -156,6 +156,13 @@ ml/saved_models/*.pkl
 !ml/saved_models/xgb_macro.pkl
 !ml/saved_models/xgb_macro_oos.pkl
 !ml/saved_models/feature_scaler.pkl
+# The artifact the committed paper evidence is BOUND to. `paper_evidence.json`
+# records model_sha256 cb49df1d13ae… and 82 realised trades replayed through it;
+# without these bytes in the tree a fresh checkout cannot reproduce the campaign
+# at all, so the ledger's reproducibility claim was unbacked. Verified before
+# allowlisting: the file's sha256 equals the ledger's model_sha256 exactly.
+!ml/saved_models/xgb_horizon5_fs2.pkl
+!ml/saved_models/xgb_horizon5_fs2_meta.json
 ml/saved_models/*.joblib
 ml/saved_models/*_training_report.json
 ml/saved_models/*_meta.json
@@ -164,6 +171,14 @@ ml/saved_models/*_meta.json
 # bytes without the measurement would leave the audit unable to see the served
 # model at all.
 !ml/saved_models/advanced_oos.dc7454d8b0ca_meta.json
+# The drift reference for the served model. Without it committed, the detector
+# runs with no measured reference in a fresh deployment and reports every model
+# as unmeasured — which looks like "nothing has drifted" rather than "nothing was
+# ever measured". Owner decision 2026-11-14: ship the reference the service reads.
+# The runtime loader now verifies its model_sha256/feature_count/symbol against
+# the serving artifact before accepting a single number, so shipping it cannot
+# bind a stale reference to the wrong model.
+!ml/saved_models/xgb_horizon5_v3_meta.json
 ml/saved_models/ab_baseline_report.json
 # model_checksums.json is tracked so CI can verify model integrity
 # !ml/saved_models/model_checksums.json
@@ -413,3 +428,12 @@ data/real/XAUUSD_lbma_daily.csv
 
 # one-off patcher scratch files, never part of the product
 scripts/_tmp_*.py
+# Runtime operational state — job records and per-job training artifacts.
+# The job table is operational history, not source: a committed sqlite file would
+# carry one machine's run log into every clone, and the per-job directories hold
+# multi-megabyte model artifacts that must go through the reviewed artifact path,
+# not through git. `*.sqlite3` above covers the database; these cover the rest.
+instance/
+
+# Runtime state written by risk/orchestrator.py (and by tests); never commit it.
+risk_orchestrator_state.json

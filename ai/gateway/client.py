@@ -32,7 +32,7 @@ from typing import Any, Protocol
 
 from ai.cache.store import ResponseCache
 from ai.gateway import audit, breakers, budget
-from ai.gateway import retention
+from ai.gateway import retention, sampling
 from ai.gateway.chain import ChainLeg, resolve_chain, should_fall_through
 from ai.guardrails.input import screen_input
 from ai.guardrails.output import GuardrailViolation, StreamScanner, scan_output, validate_output
@@ -159,6 +159,19 @@ class ModelRequest:
     #: Risk-sensitive callers can require durable audit acknowledgement before
     #: any answer is released. The default preserves legacy best-effort calls.
     require_durable_audit: bool = False
+    #: Sampling controls (`ai/gateway/sampling.py`). None leaves the vendor's
+    #: default in place and the request byte-for-byte what it was. A set field
+    #: reaches only the legs whose adapter declares it; the rest are reported
+    #: `unsupported` in `ModelResponse.sampling` and the audit record.
+    temperature: float | None = None
+    top_p: float | None = None
+    seed: int | None = None
+    #: Lowers the output limit. It may not exceed the limit the paid-call budget
+    #: hold assumes (`sampling.MAX_TOKENS_CEILING`).
+    max_tokens: int | None = None
+    #: Which of N samples this is. Part of the cache key, so N samples are never
+    #: served as one cached answer. Never sent to a vendor.
+    sample_index: int = 0
 
     def __post_init__(self) -> None:
         if not self.prompt.strip():
@@ -174,6 +187,13 @@ class ModelRequest:
             raise TypeError("require_durable_audit must be boolean")
         if self.max_cache_age_s is not None and (not math.isfinite(self.max_cache_age_s) or self.max_cache_age_s < 0):
             raise ValueError("max_cache_age_s must be finite and non-negative")
+        sampling.validate(
+            temperature=self.temperature,
+            top_p=self.top_p,
+            seed=self.seed,
+            max_tokens=self.max_tokens,
+            sample_index=self.sample_index,
+        )
 
     def image_fingerprint(self) -> str:
         """A stable digest of the attached images, or "" when there are none.
@@ -212,6 +232,9 @@ class ModelResponse:
     generation_after_first_chunk_ms: float | None = None
     output_tokens_per_second: float | None = None
     execution_path: str = "buffered"
+    #: What the request asked for, what the serving leg was sent, and what it
+    #: was not sent and why. Empty when the request set no sampling field.
+    sampling: dict[str, Any] = field(default_factory=dict)
 
 
 class Provider(Protocol):
@@ -265,6 +288,12 @@ def _cache_is_permitted() -> bool:
     home.
     """
     return not retention.is_required()
+
+
+def _sampling_audit(block: dict[str, Any]) -> dict[str, Any]:
+    """`{"sampling": block}` for the audit call, or {} so an unsampled call's
+    record and span arguments are exactly what they were."""
+    return {"sampling": block} if block else {}
 
 
 class GatewayClient:
@@ -341,6 +370,7 @@ class GatewayClient:
                 tokens_in=0,
                 tokens_out=0,
                 require_durable=request.require_durable_audit,
+                **_sampling_audit(sampling.report(request)),
             )
             raise BudgetExceeded(reason)
 
@@ -388,6 +418,12 @@ class GatewayClient:
                 attempts.append({"provider": leg.provider, "model": leg.model, "reason": "timeout"})
                 break
 
+            # Only fields this leg's adapter declares are sent; the keyword is
+            # passed at all only when there is something to send, so a provider
+            # written before sampling existed is called exactly as before.
+            sampling_sent, sampling_unsupported = sampling.split_for_leg(
+                sampling.requested(request), sampling.leg_support(provider)
+            )
             reservation = _hold_paid_attempt(operator, leg, request)
             billed = reservation.estimated_usd if reservation is not None else 0.0
             provider_started = time.perf_counter()
@@ -399,6 +435,8 @@ class GatewayClient:
                 }
                 if request.images:
                     kwargs["images"] = request.images
+                if sampling_sent:
+                    kwargs["sampling"] = sampling_sent
                 result = provider.complete(**kwargs)
                 provider_call_ms = (time.perf_counter() - provider_started) * 1000
                 billed = float(getattr(result, "cost_usd", 0.0) or 0.0)
@@ -468,6 +506,7 @@ class GatewayClient:
             breakers.record_outcome(leg.provider, reason=None)
             if reservation is None:
                 budget.charge(operator, cost)
+            sampling_block = sampling.report(request, sampling_sent, sampling_unsupported)
             self._audit(
                 request,
                 operator,
@@ -479,6 +518,7 @@ class GatewayClient:
                 tokens_in,
                 tokens_out,
                 timings={"execution_path": "buffered", "provider_call_ms": provider_call_ms},
+                sampling_block=sampling_block,
             )
             served = ModelResponse(
                 text=str(getattr(result, "text", "")),
@@ -493,6 +533,7 @@ class GatewayClient:
                 downgrade_reason=attempts[0]["reason"] if leg != chain_legs[0] else None,
                 provider_call_ms=provider_call_ms,
                 execution_path="buffered",
+                sampling=sampling_block,
             )
             if _cache_is_permitted():
                 self._cache_store(request, served, operator=operator)
@@ -543,10 +584,14 @@ class GatewayClient:
         explicit about that where reaching into the client afterwards would be
         guesswork that silently returns nothing when it is wrong.
         """
-        if request.require_durable_audit:
+        if request.require_durable_audit or sampling.is_sampled(request):
             # Never release partial model output before its durable audit is
             # acknowledged. The strict path buffers through call_sync; legacy
             # streaming remains unchanged when the flag is false.
+            #
+            # A sampled request is buffered too: the stream bodies carry no
+            # sampling fields, and a second place to map them is a second place
+            # for them to be dropped. One piece of text, every control intact.
             response = self.call_sync(request, operator=operator)
             if on_complete is not None:
                 on_complete(response)
@@ -579,6 +624,7 @@ class GatewayClient:
                 tokens_in=0,
                 tokens_out=0,
                 require_durable=request.require_durable_audit,
+                **_sampling_audit(sampling.report(request)),
             )
             raise BudgetExceeded(reason)
 
@@ -1093,15 +1139,21 @@ class GatewayClient:
         here and is still not cached. What this adds is that when a request IS
         cacheable, two different images can never share a key.
         """
-        fingerprint = request.image_fingerprint()
-        if not fingerprint:
-            return request.tool_state
         if not request.tool_state:
-            # Still uncacheable, by the module's existing policy. Returning the
-            # fingerprint alone here would quietly start caching image calls
-            # that never opted in.
+            # Still uncacheable, by the module's existing policy. Returning a
+            # fingerprint alone here would quietly start caching image or
+            # sampled calls that never opted in.
             return ""
-        return f"{request.tool_state}|img:{fingerprint}"
+        state = request.tool_state
+        fingerprint = request.image_fingerprint()
+        if fingerprint:
+            state = f"{state}|img:{fingerprint}"
+        # Sampling joins the key: a temperature-0 answer must never be served
+        # for a temperature-0.8 request, nor sample 0's answer for sample 3.
+        sampled = sampling.fingerprint(request)
+        if sampled:
+            state = f"{state}|samp:{sampled}"
+        return state
 
     def _cache_lookup(self, request: ModelRequest, cache_model: str, *, operator: str = "") -> ModelResponse | None:
         if self._cache is None or not cache_model:
@@ -1165,6 +1217,7 @@ class GatewayClient:
             tokens_out=0,
             timings={"execution_path": "cache"},
             require_durable=request.require_durable_audit,
+            **_sampling_audit(sampling.report(request)),
         )
 
     def _audit(
@@ -1179,6 +1232,7 @@ class GatewayClient:
         tokens_in: int,
         tokens_out: int,
         timings: dict[str, Any] | None = None,
+        sampling_block: dict[str, Any] | None = None,
     ) -> None:
         self._record_audit(
             operator=operator,
@@ -1193,6 +1247,7 @@ class GatewayClient:
             tokens_out=tokens_out,
             timings=timings,
             require_durable=request.require_durable_audit,
+            **_sampling_audit(sampling_block if sampling_block is not None else sampling.report(request)),
         )
 
     @staticmethod

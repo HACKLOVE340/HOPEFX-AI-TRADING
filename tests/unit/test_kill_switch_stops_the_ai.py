@@ -94,13 +94,13 @@ def a_brain(risk_manager, broker):
 def test_validate_trade_approves_a_normal_trade_when_nothing_is_engaged():
     """The control case. A gate that refuses everything proves nothing."""
     rm = RiskManager(config=RiskConfig())
-    allowed, _reason = rm.validate_trade(symbol="XAUUSD", quantity=0.01, direction="buy")
+    allowed, _reason = rm.validate_trade(symbol="XAUUSD", quantity=0.01, direction="buy", price=1950.0)
     assert allowed is True
 
 
 def test_validate_trade_refuses_while_the_kill_switch_is_active(armed_kill_switch):
     rm = RiskManager(config=RiskConfig())
-    allowed, reason = rm.validate_trade(symbol="XAUUSD", quantity=0.01, direction="buy")
+    allowed, reason = rm.validate_trade(symbol="XAUUSD", quantity=0.01, direction="buy", price=1950.0)
     assert allowed is False
     assert "kill_switch" in reason
 
@@ -112,11 +112,11 @@ def test_trading_resumes_once_the_switch_is_released():
     rm = RiskManager(config=RiskConfig())
     switch.activate("temporary")
     try:
-        assert rm.validate_trade(symbol="XAUUSD", quantity=0.01, direction="buy")[0] is False
+        assert rm.validate_trade(symbol="XAUUSD", quantity=0.01, direction="buy", price=1950.0)[0] is False
     finally:
         switch.reset_for_testing()
 
-    assert rm.validate_trade(symbol="XAUUSD", quantity=0.01, direction="buy")[0] is True
+    assert rm.validate_trade(symbol="XAUUSD", quantity=0.01, direction="buy", price=1950.0)[0] is True
 
 
 def test_a_switch_that_cannot_be_read_refuses_rather_than_permits(monkeypatch):
@@ -126,7 +126,7 @@ def test_a_switch_that_cannot_be_read_refuses_rather_than_permits(monkeypatch):
     type(broken).is_active = property(lambda self: (_ for _ in ()).throw(RuntimeError("latch unreadable")))
     monkeypatch.setattr(rm, "_resolve_kill_switch", lambda: broken)
 
-    allowed, reason = rm.validate_trade(symbol="XAUUSD", quantity=0.01, direction="buy")
+    allowed, reason = rm.validate_trade(symbol="XAUUSD", quantity=0.01, direction="buy", price=1950.0)
     assert allowed is False
     assert "kill_switch" in reason
 

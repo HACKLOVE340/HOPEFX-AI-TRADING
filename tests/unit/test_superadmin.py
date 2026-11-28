@@ -181,6 +181,83 @@ def sa_client():
         yield TestClient(app, raise_server_exceptions=True)
 
 
+@pytest.fixture(autouse=True)
+def _no_real_training_job(monkeypatch, tmp_path, refuse_runtime_state_writes):
+    """No test in this file may start a training job or write its state into the repo.
+
+    `POST /ml/retrain/{model}` is wired to `ops/training_job_runner` (d1b9458ab), so a
+    test that posts to it without a fake starts `scripts/retrain_horizon5.py` on a
+    background thread and records the job under `instance/`. Three layers, because
+    each alone has a hole:
+
+    * the runner's job table and artifact root are pointed at `tmp_path` (both are
+      read at call time), so a real `create_job` writes nowhere that outlives the test;
+    * `start_job_thread` is replaced by one that fails loudly, so nothing is spawned
+      unless a test installs its own fake and says what it expects;
+    * `refuse_runtime_state_writes` (tests/conftest.py) fails the test on any write
+      under `instance/training_jobs*` or `ml/saved_models/`, at teardown as well,
+      because the route turns a runner exception into a 503.
+    """
+    from ops import training_job_runner as runner
+
+    monkeypatch.setattr(runner, "DEFAULT_DB", tmp_path / "training_jobs.sqlite3")
+    monkeypatch.setattr(runner, "DEFAULT_ARTIFACT_ROOT", tmp_path / "training_jobs")
+
+    def _refuse_to_train(job, **_kwargs):
+        raise AssertionError(f"a test started a real training job ({job.job_id}); install a fake start_job_thread")
+
+    monkeypatch.setattr(runner, "start_job_thread", _refuse_to_train)
+
+
+class _FakeRunner:
+    """Stands in for `ops.training_job_runner` at the three calls the retrain route makes.
+
+    `JobSpec` stays the real class, so the spec the route builds is compared with
+    the real type. `create_job`, `start_job_thread` and `get_job` record what they
+    were given; `recorded_state` is what the job row says when the route reads it
+    back, which is the only state the route may report.
+    """
+
+    def __init__(self, monkeypatch, *, created=True, recorded_state="running", create_error=None):
+        from ops import training_job_runner as runner
+
+        self.runner = runner
+        self.created = created
+        self.recorded_state = recorded_state
+        self.create_error = create_error
+        self.create_calls: list[tuple] = []
+        self.started: list = []
+        self.job = runner.Job(
+            job_id="job_fake0000000001",
+            model_name="xgboost",
+            spec_digest="d" * 32,
+            state="queued",
+            argv=["<never run>"],
+            artifact_dir="<fake>",
+            log_path="<fake>.log",
+            requested_by="test-superadmin",
+            created_at="2026-11-23T00:00:00+00:00",
+        )
+        monkeypatch.setattr(runner, "create_job", self._create_job)
+        monkeypatch.setattr(runner, "start_job_thread", self._start_job_thread)
+        monkeypatch.setattr(runner, "get_job", self._get_job)
+
+    def _create_job(self, spec, *, requested_by=None, **kwargs):
+        self.create_calls.append((spec, requested_by, kwargs))
+        if self.create_error is not None:
+            raise self.create_error
+        return self.job, self.created
+
+    def _start_job_thread(self, job, **kwargs):
+        self.started.append((job, kwargs))
+
+    def _get_job(self, job_id, **_kwargs):
+        from dataclasses import replace
+
+        assert job_id == self.job.job_id
+        return replace(self.job, state=self.recorded_state)
+
+
 @pytest.fixture(scope="module")
 def sa_read(sa_client):
     """GET a superadmin path once per module and share the response.
@@ -1019,16 +1096,96 @@ class TestMLEndpoints:
         resp = sa_client.get("/api/superadmin/ml/metrics")
         assert resp.status_code == 200
 
-    def test_retrain_never_claims_a_queued_job_without_one(self, sa_client):
-        # Reason for change (2026-10-20, D-1): the route used to swallow the
-        # TypeError raised by calling the FastAPI route api.ml.trigger_retrain
-        # directly, then return status "retrain_queued". No job was created.
-        # The route must now refuse truthfully and never report a queued job.
+    def test_retrain_starts_exactly_the_requested_job_and_reports_its_recorded_state(self, sa_client, monkeypatch):
+        # Reason for change (2026-11-23): this test asserted 501 "no per-model training
+        # job is wired". d1b9458ab built the runner, so the route now answers 200, and
+        # the unfaked test started a real training job. The property it protected is
+        # kept in the next test; this one pins what the route hands the runner.
+        from ops.training_job_runner import JobSpec
+
+        fake = _FakeRunner(monkeypatch, created=True, recorded_state="running")
         with patch("api.admin.log_activity"):
             resp = sa_client.post("/api/superadmin/ml/retrain/xgboost")
-        assert resp.status_code == 501, resp.text[:300]
+
+        assert resp.status_code == 200, resp.text[:300]
+        assert len(fake.create_calls) == 1
+        spec, requested_by, _ = fake.create_calls[0]
+        assert spec == JobSpec(model_name="xgboost", years=8, oos_years=3, horizon=5, smoke=False, no_macro=False)
+        assert requested_by == "test-superadmin"
+        assert [job.job_id for job, _ in fake.started] == ["job_fake0000000001"]
+        body = resp.json()
+        # The state is the ROW's, read back after the start, not the route's intent.
+        assert body["status"] == "running"
+        assert body["job_id"] == "job_fake0000000001"
+        assert body["created"] is True
+        assert body["already_running"] is False
+        assert "NOT promote" in body["note"]
+
+    @pytest.mark.parametrize(
+        "error",
+        [OSError("disk full"), RuntimeError("database is locked")],
+        ids=["oserror", "runtimeerror"],
+    )
+    def test_retrain_never_claims_a_queued_job_without_one(self, sa_client, monkeypatch, error):
+        # Reason for change (2026-11-23): was a 501 assertion (D-1, 2026-10-20), from
+        # when the route swallowed a TypeError and answered "retrain_queued" with
+        # nothing queued. The runner exists now (d1b9458ab); the property is the same:
+        # when no job could be recorded, the answer names no job and claims no queue.
+        fake = _FakeRunner(monkeypatch, create_error=error)
+        with patch("api.admin.log_activity"):
+            resp = sa_client.post("/api/superadmin/ml/retrain/xgboost")
+
+        assert resp.status_code == 503, resp.text[:300]
+        assert fake.started == [], "a thread was started for a job that was never recorded"
+        assert "job_id" not in resp.text
         assert "retrain_queued" not in resp.text
-        assert resp.json().get("detail")
+        assert '"queued"' not in resp.text and '"running"' not in resp.text
+        assert "No job was queued" in resp.json()["detail"]
+
+    def test_retrain_reports_no_job_when_the_runner_cannot_be_imported(self, sa_client, monkeypatch):
+        import sys as _sys
+
+        import ops
+
+        # Both, because `from ops import training_job_runner` reads the package
+        # attribute first and only falls back to the import system without it.
+        monkeypatch.delattr(ops, "training_job_runner")
+        monkeypatch.setitem(_sys.modules, "ops.training_job_runner", None)
+        with patch("api.admin.log_activity"):
+            resp = sa_client.post("/api/superadmin/ml/retrain/xgboost")
+
+        assert resp.status_code == 503, resp.text[:300]
+        assert "job_id" not in resp.text
+        assert "No job was queued" in resp.json()["detail"]
+
+    def test_retrain_of_an_already_active_spec_starts_no_second_job(self, sa_client, monkeypatch):
+        fake = _FakeRunner(monkeypatch, created=False, recorded_state="running")
+        with patch("api.admin.log_activity"):
+            resp = sa_client.post("/api/superadmin/ml/retrain/xgboost")
+
+        assert resp.status_code == 200, resp.text[:300]
+        assert fake.started == [], "a second training was started into the same spec"
+        body = resp.json()
+        assert body["created"] is False
+        assert body["already_running"] is True
+        assert body["job_id"] == "job_fake0000000001"
+
+    def test_retrain_reports_a_failed_start_as_failed(self, sa_client, monkeypatch):
+        # The row moved to `failed` (e.g. the interpreter could not be spawned) before
+        # the route read it back. The response must say so, not "queued".
+        _FakeRunner(monkeypatch, created=True, recorded_state="failed")
+        with patch("api.admin.log_activity"):
+            resp = sa_client.post("/api/superadmin/ml/retrain/xgboost")
+
+        assert resp.status_code == 200, resp.text[:300]
+        assert resp.json()["status"] == "failed"
+
+    def test_retrain_still_requires_two_factor(self, sa_client, monkeypatch):
+        fake = _FakeRunner(monkeypatch)
+        with _totp_not_completed(sa_client), patch("api.admin.log_activity"):
+            resp = sa_client.post("/api/superadmin/ml/retrain/xgboost")
+        assert resp.status_code == 403, resp.text[:300]
+        assert fake.create_calls == [] and fake.started == []
 
     def test_rollback_model_403_without_2fa(self, sa_client):
         # rollback() bypasses quality gates to force-promote a previous model
@@ -1305,11 +1462,24 @@ class TestMlAiSurfaceResponds:
         assert "Traceback" not in body
         assert "/home/" not in body, "a filesystem path in an error body is an information leak"
 
-    def test_retrain_accepts_a_known_model(self, sa_client):
+    def test_retrain_accepts_a_known_model(self, sa_client, monkeypatch):
+        # Reason for change (2026-11-23): accepted 501 (D-1) and, unfaked, started a
+        # real training job once d1b9458ab wired the runner. Accepting a model now
+        # means one job created and started for it, with the state the row records.
+        fake = _FakeRunner(monkeypatch, created=True, recorded_state="queued")
         resp = sa_client.post("/api/superadmin/ml/retrain/xgboost")
-        # 501: retrain is not wired to a per-model job (D-1); no job is queued.
-        assert resp.status_code in (400, 404, 409, 501, 503), resp.text[:300]
+        assert resp.status_code == 200, resp.text[:300]
+        assert [spec.model_name for spec, _, _ in fake.create_calls] == ["xgboost"]
+        assert len(fake.started) == 1
+        assert resp.json()["status"] == "queued"
         assert "retrain_queued" not in resp.text
+
+    @pytest.mark.parametrize("name", ["../etc", "a b", "x" * 65])
+    def test_retrain_refuses_a_model_name_that_is_not_an_identifier(self, sa_client, monkeypatch, name):
+        fake = _FakeRunner(monkeypatch)
+        resp = sa_client.post(f"/api/superadmin/ml/retrain/{name}")
+        assert resp.status_code in (404, 422), resp.text[:300]
+        assert fake.create_calls == []
 
     def test_rl_control_rejects_an_unknown_action(self, sa_client):
         resp = sa_client.post("/api/superadmin/ml/rl/control", json={"action": "definitely-not-an-action"})

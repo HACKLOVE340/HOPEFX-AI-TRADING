@@ -110,7 +110,8 @@ class TestOMSAsyncSubmit:
         order = mgr.create_order(symbol="XAUUSD", side="BUY", order_type="MARKET", quantity=Decimal("1"))
         mgr._transition(order, OrderStatus.PENDING_NEW)
         await mgr._async_submit(order)
-        assert order.status == OrderStatus.REJECTED
+        # A raise may follow an accepted send: unknown, not rejected (OMS-AUD-04).
+        assert order.status == OrderStatus.SUBMISSION_UNKNOWN
 
 
 class TestOMSOrderBook:

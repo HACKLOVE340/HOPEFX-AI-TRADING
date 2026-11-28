@@ -24,6 +24,7 @@ import {
   Play, Cpu, Database, Wifi,
 } from 'lucide-react'
 import { api } from '../hooks/useApi'
+import { PageShell } from '../components/system/PageShell'
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
@@ -243,9 +244,9 @@ export default function ReliabilityDashboard() {
     setError(null)
     try {
       const [statusRes, histRes, metricsRes] = await Promise.allSettled([
-        api.get('/api/superadmin/reliability/status'),
-        api.get('/api/superadmin/reliability/history'),
-        api.get('/api/superadmin/reliability/metrics'),
+        api.get('/superadmin/reliability/status'),
+        api.get('/superadmin/reliability/history'),
+        api.get('/superadmin/reliability/metrics'),
       ])
       if (statusRes.status === 'fulfilled') setStatus(statusRes.value.data)
       else setError('Could not load reliability status.')
@@ -259,7 +260,7 @@ export default function ReliabilityDashboard() {
   const runProbe = useCallback(async () => {
     setProbing(true)
     try {
-      const res = await api.post('/api/superadmin/reliability/probe')
+      const res = await api.post('/superadmin/reliability/probe')
       setProbes(res.data.results ?? [])
     } catch {
       setProbes([])
@@ -272,7 +273,7 @@ export default function ReliabilityDashboard() {
     setSelfTesting(true)
     setSelfTestResult(null)
     try {
-      const res = await api.post('/api/superadmin/reliability/self-test')
+      const res = await api.post('/superadmin/reliability/self-test')
       setSelfTestResult(res.data.summary ?? 'Self-test complete.')
     } catch {
       setSelfTestResult('Self-test failed — check server logs.')
@@ -294,18 +295,12 @@ export default function ReliabilityDashboard() {
   const rollback = status?.rollback
 
   return (
-    <div className="p-6 max-w-5xl mx-auto space-y-2">
-      {/* Header */}
-      <div className="flex items-center justify-between mb-2">
-        <div>
-          <h1 className="text-xl font-bold text-white flex items-center gap-2">
-            <Shield className="w-5 h-5 text-blue-400" />
-            Reliability
-          </h1>
-          <p className="text-xs text-slate-500 mt-0.5">
-            Circuit breakers · Hot standby · Auto-rollback · Component probes
-          </p>
-        </div>
+    <PageShell
+      width="standard"
+      title="Reliability"
+      icon={Shield}
+      subtitle="Circuit breakers · Hot standby · Auto-rollback · Component probes"
+      actions={
         <div className="flex gap-2">
           <button
             onClick={load}
@@ -324,7 +319,8 @@ export default function ReliabilityDashboard() {
             {selfTesting ? 'Running…' : 'Self-test'}
           </button>
         </div>
-      </div>
+      }
+    >
 
       {error && (
         <div className="bg-[color-mix(in_srgb,var(--loss)_10%,var(--surface))] border border-red-500/20 rounded-xl px-4 py-3 text-sm text-red-400">
@@ -440,6 +436,6 @@ export default function ReliabilityDashboard() {
       <p className="text-xs text-slate-600 text-right pt-2">
         Auto-refreshes every 30s · {status ? `Last checked ${fmtAgo(status.checked_at)}` : ''}
       </p>
-    </div>
+    </PageShell>
   )
 }

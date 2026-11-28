@@ -154,8 +154,8 @@ async def test_an_enum_whose_str_is_OrderSide_SELL_is_a_sell():
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize(("qty", "units"), [(3.0, "3"), (2.6, "3"), (0.9, "1")])
-async def test_fractional_quantities_round_to_units(qty, units):
+@pytest.mark.parametrize(("qty", "units"), [(3.0, "3"), (2.6, "2"), (1.9, "1")])
+async def test_fractional_quantities_round_down_to_units(qty, units):
     c = _connector()
     session, _ = _capture_session(_fill(int(units)))
     c.session = session
@@ -254,3 +254,64 @@ async def test_a_pending_creation_maps_to_pending():
     result = await c.place_market_order(symbol="XAU_USD", side="buy", quantity=1)
     assert result.status == "pending"
     assert result.average_fill_price == 0.0
+
+
+# ── 4. An ambiguous outcome is not a rejection ────────────────────────────────
+# A timeout or reset after the POST left may mean OANDA accepted the order. The
+# connector used to swallow it into ``None``, which ``place_market_order``
+# reported as status "rejected" — the word that lets the order route free the
+# Idempotency-Key and the executor read the attempt as proof nothing was placed.
+
+
+def _raising_session(exc: BaseException) -> MagicMock:
+    session = MagicMock()
+    session.post.side_effect = exc
+    return session
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "exc_name",
+    ["Timeout", "ReadTimeout", "ConnectionError"],
+)
+async def test_a_transport_failure_after_the_post_is_uncertain_not_rejected(exc_name):
+    import requests
+
+    c = _connector()
+    c.session = _raising_session(getattr(requests.exceptions, exc_name)("boom"))
+    c.connected = True
+
+    result = await c.place_market_order(symbol="XAU_USD", side="buy", quantity=1, client_order_id="c-amb")
+    assert result.status == "uncertain", result
+    assert result.raw["status"] == "unknown"
+    assert result.raw["client_ref"] == "c-amb"
+    assert result.filled_quantity == 0.0
+    assert c.session.post.call_count == 1
+
+
+@pytest.mark.asyncio
+async def test_an_unreadable_2xx_body_is_uncertain_not_rejected():
+    c = _connector()
+    session, response = _capture_session({})
+    response.json.side_effect = ValueError("not json")
+    c.session = session
+    c.connected = True
+
+    result = await c.place_market_order(symbol="XAU_USD", side="buy", quantity=1)
+    assert result.status == "uncertain"
+
+
+@pytest.mark.asyncio
+async def test_an_http_error_answer_is_still_a_rejection():
+    import requests
+
+    c = _connector()
+    session, response = _capture_session({})
+    response.status_code = 400
+    response.raise_for_status.side_effect = requests.exceptions.HTTPError("400", response=response)
+    c.session = session
+    c.connected = True
+
+    result = await c.place_market_order(symbol="XAU_USD", side="buy", quantity=1)
+    assert result.status == "rejected"
+    assert result.raw["reason"] == "http_400"

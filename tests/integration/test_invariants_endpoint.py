@@ -45,7 +45,17 @@ def test_health_invariants_is_mounted_and_reports_status():
 @pytest.mark.integration
 def test_health_ledger_is_mounted():
     client = TestClient(app, raise_server_exceptions=False)
-    r = client.get("/health/ledger")
+    # T0-02 (owner decision 2026-11-27): /health/ledger needs an admin token.
+    assert client.get("/health/ledger").status_code == 401
+    from types import SimpleNamespace
+
+    from api.auth import get_current_user
+
+    app.dependency_overrides[get_current_user] = lambda: SimpleNamespace(sub="ops", role="admin")
+    try:
+        r = client.get("/health/ledger")
+    finally:
+        app.dependency_overrides.pop(get_current_user, None)
     assert r.status_code == 200
     body = r.json()
     assert body["status"] in ("ok", "unavailable")

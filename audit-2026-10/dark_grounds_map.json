@@ -110,11 +110,6 @@
    "reason": "dark_panel_aesthetic"
   },
   {
-   "path": "frontend/src/components/ai/AIChat.tsx",
-   "marker": "#1e4a7f",
-   "reason": "dark_panel_aesthetic: own-message bubble"
-  },
-  {
    "path": "frontend/src/pages/Trading.tsx",
    "marker": "#00e67630",
    "reason": "canvas: lightweight-charts candle colours"

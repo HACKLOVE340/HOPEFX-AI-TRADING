@@ -117,10 +117,12 @@ class RiskManagerGate:
 class AlwaysAllowGate:
     """No risk layer at all — explicit, named, and loud.
 
-    Used only when nothing injected a real gate. It warns on **every** order
-    rather than passing silently, because a deployment trading with no risk
-    layer and saying nothing is the exact shape of F142. A quiet default here
-    would recreate the defect while looking like a fix.
+    Used only when a caller passes it by name (tests, deliberate development
+    use). It is no longer a default: ``FIXRouter(gate=None)`` raises
+    ``MissingOrderGateError`` (OD-14, 2026-11-22), because the silent default
+    is what the deployed ``trading`` service ran with. It warns on **every**
+    order rather than passing silently, because a deployment trading with no
+    risk layer and saying nothing is the exact shape of F142.
     """
 
     async def check(self, order_request: dict[str, Any]) -> GateDecision:

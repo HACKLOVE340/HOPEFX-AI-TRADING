@@ -72,6 +72,7 @@ from typing import Any
 from brokers.base import (
     AccountInfo,
     BrokerConnector,
+    BrokerUnavailableError,
     Order,
     OrderSide,
     OrderStatus,
@@ -277,7 +278,9 @@ class CPPShimConnector(BrokerConnector):
         return []
 
     def get_positions(self) -> list[Position]:  # type: ignore[override]
-        return []
+        # The shim is a fire-and-forget FIX path with no position query. It used to
+        # answer [] -- "flat" -- for an account it cannot see (Lane 1 item 8).
+        raise BrokerUnavailableError("CPPShimConnector cannot read positions")
 
     def cancel_order(self, order_id: str) -> bool:  # type: ignore[override]
         """Cancel is not supported via the C++ shim (fire-and-forget FIX path)."""

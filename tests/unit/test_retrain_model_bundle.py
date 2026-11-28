@@ -110,3 +110,60 @@ def test_training_stops_after_first_failed_candidate(monkeypatch, tmp_path):
         )
 
     assert len(calls) == 1
+
+
+def test_training_run_is_unrecorded_before_wiring(tmp_path):
+    """Before wiring the experiment tracker, nothing is recorded (baseline)."""
+    from ml.experiment_tracker import ExperimentStore
+
+    store = ExperimentStore(tmp_path / "runs.jsonl")
+    assert store._records() == []
+
+
+def test_each_trained_candidate_is_recorded_in_the_experiment_tracker(monkeypatch, tmp_path):
+    from ml.experiment_tracker import ExperimentStore
+
+    sources = {symbol: _source(symbol, tmp_path) for symbol in ("EURUSD", "BTC/USD")}
+    monkeypatch.setattr(bundle_runner, "approved_daily_sources", lambda *args, **kwargs: sources)
+
+    def fake_run(command: list[str], check: bool = False) -> SimpleNamespace:
+        output = Path(command[command.index("--output-dir") + 1])
+        output.mkdir(parents=True)
+        symbol = command[command.index("--symbol") + 1]
+        source = sources[symbol]
+        artifact = output / "advanced_oos.pkl"
+        artifact.write_bytes(symbol.encode())
+        (output / "advanced_oos_meta.json").write_text(
+            json.dumps(
+                {
+                    "symbol": symbol,
+                    "source_sha256": source.sha256,
+                    "artifact_sha256": hashlib.sha256(artifact.read_bytes()).hexdigest(),
+                }
+            ),
+            encoding="utf-8",
+        )
+        return SimpleNamespace(returncode=0)
+
+    store = ExperimentStore(tmp_path / "runs.jsonl")
+    bundle_runner.train_candidates(
+        manifest_path=tmp_path / "manifest.json",
+        output_dir=tmp_path / "candidates",
+        years=6,
+        oos_years=2,
+        stacking=True,
+        expected_symbols=tuple(sources),
+        runner=fake_run,
+        tracker=store,
+        git_commit="abc1234",
+    )
+
+    records = [r for r in store._records() if r.get("event") == "start"]
+    assert len(records) == 2, store._records()
+    recorded_symbols = {next(d["dataset_id"] for d in r["datasets"]).split("_candidate")[0] for r in records}
+    assert recorded_symbols == {"EURUSD", "BTC/USD"}
+    # every run is finished (has a matching "finish" event) and none is approved
+    finished = {r["run_id"] for r in store._records() if r.get("event") == "finish"}
+    approved = {r["run_id"] for r in store._records() if r.get("event") == "approve"}
+    assert finished == {r["run_id"] for r in records}
+    assert approved == set()

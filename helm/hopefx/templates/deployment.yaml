@@ -77,6 +77,9 @@ spec:
             # switch on the writable state volume rather than the image layer.
             - name: KILL_SWITCH_FLAG_FILE
               value: /app/state/kill_switch.flag
+            # Admin job run records (api/admin_jobs.py) on the same writable volume.
+            - name: HOPEFX_ADMIN_JOBS_STORE
+              value: /app/state/admin_jobs.sqlite3
           volumeMounts:
             - name: data
               mountPath: {{ .Values.persistence.mountPath }}

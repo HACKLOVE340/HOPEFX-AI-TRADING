@@ -24,9 +24,12 @@ Governance rules, all fail-closed:
 
 Consulted by `ai.agent.loop.run_loop` (when called with `agent_id`) and by
 `ai.assistant.handoff.hand_off` (when `CHAT_ORCHESTRATOR_AGENT_ID` is set),
-both through the process-wide `get_agent_registry()`. It is not wired into
-live trading; no agent is seeded, so every named agent is refused until one
-is registered and approved.
+both through the process-wide `get_agent_registry()`. The application startup
+registers and approves the least-privilege `hopefx.assistant.chat` READ_ONLY
+AgentSpec via `ai.agent.specs.chat.ensure_chat_agent`; its live chat path passes
+that agent id into `run_loop`. The registry is still process-local, and no
+specialist/domain-agent roster or live-trading agent is seeded. Every other
+named agent remains refused until it is registered and approved.
 """
 
 from __future__ import annotations

@@ -4,6 +4,10 @@
   runner goes on a separate VM (owner, 2026-11-12, [ADR 0060](../decisions/0060-owner-answers-to-0059-s-open-questions.md)); no VM host
   exists in the build environment, so the terminal stays design only until the
   owner provides one.
+- **Update 2026-11-25 ([ADR 0065](../decisions/0065-superadmin-terminal-on-one-vm-with-gvisor-and-the-owner-stated-pinned-account.md)):**
+  the separate-VM host rule below (§5 "Host", O1, P3) is superseded by ONE VM
+  behind gVisor, flag off and runner unit masked; the other guardrails stand.
+  Still design only; the `/dev/kvm` check on the VPS is outstanding.
 - Decision: [ADR 0059](../decisions/0059-a-sandboxed-superadmin-terminal-presence-actions-and-owner-self-approval.md)
   and [owner directive 14](../ai/OWNER_DIRECTIVES.md), 2026-11-12.
 - Supersedes in part: MASTER_OUTSTANDING §A26 ("a free-form terminal is not built").

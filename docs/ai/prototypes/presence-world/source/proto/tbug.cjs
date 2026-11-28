@@ -1,3 +1,5 @@
+const A=require('./assert_helper.cjs'); process.on('beforeExit', () => A.finish());
+// 2026-11-27: assertions added (see ../../DRIVERS.md). Expected values come from m30_results.txt first block (throttle, delay, zero, lost, noengine, raf modes) and the poster-first design in PROGRESS.md.
 const { chromium } = require('playwright');
 const wait=(ms)=>new Promise(r=>setTimeout(r,ms)); const mode=process.argv[2]||'base';
 const URL='http://127.0.0.1:8765/proto.local.html';
@@ -30,4 +32,18 @@ if(mode==='raf'){ // requestAnimationFrame never fires until input
   await p.addInitScript(()=>{ const real=window.requestAnimationFrame.bind(window); let on=false; window.__rafOn=()=>{on=true;}; window.requestAnimationFrame=(cb)=>{ if(on) return real(cb); return 0; }; });
   await p.goto(URL,{waitUntil:'load'}); await wait(7000);
   out.rafBlocked=await p.evaluate(()=>({frames:window.__proto.frames, loop:window.__proto.Q.loop, live:Math.round(window.__proto.PL.live||0), errors:window.__proto.errors})); await luma('bug_raf.png'); }
-out.logs=logs.slice(0,4); console.log(JSON.stringify(out)); await b.close(); })();
+out.logs=logs.slice(0,4); console.log(JSON.stringify(out));
+const ERR=(await p.evaluate(()=>window.__proto?window.__proto.errors:[]).catch(()=>[])).filter(e=>!/watchdog/.test(e)); const M=out.mode; const noPageErr=!logs.some(l=>/^PAGEERROR/.test(l));
+A.check(`tbug[${M}]: no uncaught page errors`, noPageErr, logs.slice(0,4));
+if(['base','throttle','delay'].includes(M)){
+  A.check(`tbug[${M}]: the poster is in the DOM at first commit with a status text`, out.posterAtCommit.present===true && (out.posterAtCommit.text||'').length>0, out.posterAtCommit);
+  A.check(`tbug[${M}]: the page goes live with a first paint, a first frame and a live time`, !!out.live && out.live.fcp>0 && out.live.firstFrame>0 && out.live.live>0, out.live);
+  A.check(`tbug[${M}]: the render loop is requestAnimationFrame or the documented timer fallback`, !!out.live && ['raf','timer'].includes(out.live.loop), out.live&&out.live.loop);
+  A.check(`tbug[${M}]: the only page-recorded error is the documented watchdog notice`, !!out.live && out.live.errors.every(e=>/^watchdog/.test(e)), out.live&&out.live.errors);
+}
+if(M==='zero'){ A.check('tbug[zero]: after the iframe is resized the canvas has a size, frames render and the poster is gone', out.afterResize.frames>0 && out.afterResize.canvasW>0 && out.afterResize.canvasH>0 && out.afterResize.posterGone===true, out.afterResize); }
+if(M==='lost'){ A.check('tbug[lost]: a lost graphics context shows the poster, says so and offers reload', out.afterLoss.ctxLost>=1 && out.afterLoss.posterDisplay==='block' && /graphics context lost/.test(out.afterLoss.text) && out.afterLoss.reloadShown===true, out.afterLoss); }
+if(M==='noengine'){ A.check('tbug[noengine]: a blocked 3D engine shows the poster with a reload button and an honest message', out.engine.display==='block' && out.engine.reload===true && /Could not load the 3D engine/.test(out.engine.text), out.engine); }
+if(M==='raf'){ A.check('tbug[raf]: with requestAnimationFrame blocked the watchdog falls back to the timer loop and frames still render', out.rafBlocked.loop==='timer' && out.rafBlocked.frames>0 && out.rafBlocked.errors.every(e=>/^watchdog/.test(e)), out.rafBlocked); }
+if(M!=='noengine' && M!=='lost') A.check(`tbug[${M}]: the page recorded no error other than the watchdog notice`, ERR.length===0, ERR);
+await b.close(); })();

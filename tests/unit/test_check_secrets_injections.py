@@ -41,6 +41,8 @@ from pathlib import Path
 
 import pytest
 
+from scripts.git_env import scrubbed_env
+
 pytestmark = [pytest.mark.unit]
 
 REPO = Path(__file__).resolve().parents[2]
@@ -64,7 +66,7 @@ def sandbox(tmp_path: Path) -> Path:
 
 def _git(root: Path, *args: str) -> subprocess.CompletedProcess[str]:
     return subprocess.run(  # nosec B603 — fixed argument list, no shell
-        ["git", *args], cwd=root, capture_output=True, text=True, check=False
+        ["git", *args], cwd=root, capture_output=True, text=True, check=False, env=scrubbed_env()
     )
 
 

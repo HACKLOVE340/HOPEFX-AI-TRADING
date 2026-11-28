@@ -602,10 +602,21 @@ def create_replay_router():
         app.include_router(create_replay_router())
     """
     from fastapi import Depends
-    from api.auth import get_current_user
+    from api.auth import get_current_user  # the caller is typed Any: only `.sub` is read
 
     router = APIRouter(prefix="/api/replay", tags=["Replay Backtest"], dependencies=[Depends(get_current_user)])
+    # Stress jobs and replay sessions record the `sub` of the token that started
+    # them; every route that names one answers 404 when it is not the caller's
+    # (the same answer as an id that does not exist), and lists show only the
+    # caller's. A record without an owner — written before this rule — is
+    # nobody's. tests/unit/test_replay_sessions_are_owner_scoped.py.
     _jobs: dict[str, Any] = {}
+
+    def _own_session(session_id: str, user: Any) -> dict:
+        sess = _load_session(session_id)
+        if not sess or sess.get("owner") != user.sub:
+            raise HTTPException(status_code=404, detail=f"Session {session_id} not found")
+        return sess
 
     # ── Session-based bar-by-bar replay ──────────────────────────────────────
     # Sessions are stored in-memory (Redis if available) and support step/run.
@@ -775,18 +786,19 @@ def create_replay_router():
         return bars
 
     @router.get("/sessions", summary="List replay sessions")
-    async def list_replay_sessions():
-        sessions = _list_sessions()
+    async def list_replay_sessions(user: Any = Depends(get_current_user)):
+        sessions = [s for s in _list_sessions() if s.get("owner") == user.sub]
         # Strip bars from list view for performance
         slim = [{k: v for k, v in s.items() if k != "bars"} for s in sessions]
         return {"sessions": slim}
 
     @router.post("/sessions", summary="Create a replay session")
-    async def create_replay_session(body: CreateSessionBody):
+    async def create_replay_session(body: CreateSessionBody, user: Any = Depends(get_current_user)):
         sid = str(_uuid.uuid4())[:12]
         bars = _build_bars(body.symbol, body.timeframe, body.start_date, body.end_date)
         sess = {
             "session_id": sid,
+            "owner": user.sub,
             "symbol": body.symbol,
             "timeframe": body.timeframe,
             "start_date": body.start_date,
@@ -806,17 +818,12 @@ def create_replay_router():
         return sess
 
     @router.get("/sessions/{session_id}", summary="Get replay session state")
-    async def get_replay_session(session_id: str):
-        sess = _load_session(session_id)
-        if not sess:
-            raise HTTPException(status_code=404, detail=f"Session {session_id} not found")
-        return sess
+    async def get_replay_session(session_id: str, user: Any = Depends(get_current_user)):
+        return _own_session(session_id, user)
 
     @router.post("/sessions/{session_id}/step", summary="Advance one bar")
-    async def step_replay_session(session_id: str):
-        sess = _load_session(session_id)
-        if not sess:
-            raise HTTPException(status_code=404, detail=f"Session {session_id} not found")
+    async def step_replay_session(session_id: str, user: Any = Depends(get_current_user)):
+        sess = _own_session(session_id, user)
         if sess["status"] == "completed":
             return sess
         bars = sess.get("bars", [])
@@ -832,10 +839,8 @@ def create_replay_router():
         return sess
 
     @router.post("/sessions/{session_id}/run", summary="Advance N bars")
-    async def run_replay_session(session_id: str, bars: int = 10):
-        sess = _load_session(session_id)
-        if not sess:
-            raise HTTPException(status_code=404, detail=f"Session {session_id} not found")
+    async def run_replay_session(session_id: str, bars: int = 10, user: Any = Depends(get_current_user)):
+        sess = _own_session(session_id, user)
         if sess["status"] == "completed":
             return sess
         all_bars = sess.get("bars", [])
@@ -851,7 +856,8 @@ def create_replay_router():
         return sess
 
     @router.delete("/sessions/{session_id}", status_code=204, summary="Delete a replay session")
-    async def delete_replay_session(session_id: str):
+    async def delete_replay_session(session_id: str, user: Any = Depends(get_current_user)):
+        _own_session(session_id, user)
         _delete_session(session_id)
 
     # Use module-level models (ReplayRunRequest, StressRunRequest, ReplayJobStatus)
@@ -890,11 +896,14 @@ def create_replay_router():
         }
 
     @router.post("/stress", response_model=JobStatus, summary="Run regime-shift stress test")
-    async def run_stress(req: StressRunRequest, background_tasks: BackgroundTasks):
+    async def run_stress(
+        req: StressRunRequest, background_tasks: BackgroundTasks, user: Any = Depends(get_current_user)
+    ):
         import uuid
 
         job_id = str(uuid.uuid4())[:8]
-        _jobs[job_id] = {"status": "running", "result": None}
+        owner = user.sub
+        _jobs[job_id] = {"status": "running", "result": None, "owner": owner}
 
         async def _run():
             try:
@@ -906,22 +915,22 @@ def create_replay_router():
                 )
                 if req.regime:
                     result = await tester.run_single_regime(req.regime)
-                    _jobs[job_id] = {"status": "completed", "result": result.to_dict()}
+                    _jobs[job_id] = {"status": "completed", "result": result.to_dict(), "owner": owner}
                 else:
                     report = await tester.run_all_regimes()
-                    _jobs[job_id] = {"status": "completed", "result": report.to_dict()}
+                    _jobs[job_id] = {"status": "completed", "result": report.to_dict(), "owner": owner}
             except Exception as exc:
                 logger.exception("Stress test job %s failed", job_id)
-                _jobs[job_id] = {"status": "error", "result": {"error": str(exc)}}
+                _jobs[job_id] = {"status": "error", "result": {"error": str(exc)}, "owner": owner}
 
         background_tasks.add_task(_run)
         return JobStatus(job_id=job_id, status="running")
 
     @router.get("/stress/{job_id}", response_model=JobStatus)
-    async def get_stress_status(job_id: str):
-        if job_id not in _jobs:
+    async def get_stress_status(job_id: str, user: Any = Depends(get_current_user)):
+        job = _jobs.get(job_id)
+        if job is None or job.get("owner") != user.sub:
             raise HTTPException(404, f"Job {job_id} not found")
-        job = _jobs[job_id]
         return JobStatus(job_id=job_id, status=job["status"], result=job["result"])
 
     return router

@@ -1,3 +1,4 @@
+// EXPLORATORY driver (2026-11-27): it records observations and screenshots and asserts NOTHING. Generic single-room screenshot tool (house id and output file are arguments); there is nothing to assert in general. Listed in ../../DRIVERS.md; run_drivers.cjs reports it as RAN, never as PASS.
 // usage: node troom.cjs <houseId> <out.png> [w] [h] [extra js]
 const { chromium } = require('playwright');
 const [id,out,w,h,js]=process.argv.slice(2);

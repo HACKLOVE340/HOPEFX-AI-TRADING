@@ -298,6 +298,13 @@ def check(
     for gate in gates:
         entry = by_id.get(gate.id)
         if entry is None:
+            # Counted as UNPROVEN as well as blocking. It was only blocked, so
+            # the totals did not add up — `gates_total` 44 against proven 43 plus
+            # unproven 0 — and a reader checking the arithmetic found a hole
+            # rather than a fact. A gate with no row has nothing proving it can
+            # fail; that IS the unproven state, and it should be inside the count
+            # that says so.
+            report.unproven += 1
             report.blocking.append(
                 f"{gate.id}: no row in {LEDGER.name}. A new gate ships with evidence it can "
                 "fail, or it is treated as absent (Rule 1)."

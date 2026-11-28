@@ -132,6 +132,8 @@ async def test_pending_without_an_identifier_is_uncertain(effects):
 @pytest.mark.parametrize("dict_result", [False, True])
 async def test_partial_fill_reports_only_executed_quantity(effects, dict_result):
     messages, gate, metric, before = effects
+
+    partial_before = ORDERS_TOTAL.labels(symbol="XAUUSD", side="buy", status="partial")._value.get()
     acknowledgement = (
         {"order_id": "partial-1", "status": "partial", "filled_quantity": 0.5, "fill_price": 2000}
         if dict_result
@@ -217,7 +219,7 @@ def test_http_acceptance_keeps_pending_status(http_app, effects, monkeypatch):
     messages, gate, metric, before = effects
     monkeypatch.setattr(trading, "_get_kill_switch", lambda: SimpleNamespace(is_active=lambda: False))
 
-    async def submit(order, user_id):
+    async def submit(order, user_id, **_kwargs):  # the route now also passes client_order_id
         return {"order_id": "pending-http", "status": "accepted"}
 
     monkeypatch.setattr(trading, "_route_to_broker", submit)
@@ -243,12 +245,15 @@ async def test_normalized_full_fill_keeps_actual_order_identifier(effects):
     assert metric._value.get() == before + 1
 
 
-def test_uncertain_http_response_preserves_absent_values(http_app, effects, monkeypatch):
+def test_uncertain_http_response_is_an_outcome_unknown_502(http_app, effects, monkeypatch):
+    """Changed 2026-11-25: an unverified fill used to be a 201 with ``status: "uncertain"``,
+    stored as a completed Idempotency-Key. It is now a 502 that names the client order id
+    to reconcile, and the key stays reserved as UNKNOWN. Still: no fill is announced."""
     client, _, _ = http_app
     messages, gate, metric, before = effects
     monkeypatch.setattr(trading, "_get_kill_switch", lambda: SimpleNamespace(is_active=lambda: False))
 
-    async def submit(order, user_id):
+    async def submit(order, user_id, **_kwargs):
         return {"order_id": "uncertain-http", "status": "filled", "quantity": order.quantity}
 
     monkeypatch.setattr(trading, "_route_to_broker", submit)
@@ -258,12 +263,10 @@ def test_uncertain_http_response_preserves_absent_values(http_app, effects, monk
     # alias drifted into its own body.
     for path in ("/api/trading/orders", "/api/trading/order"):
         response = client.post(path, json={"symbol": "XAUUSD", "side": "buy", "quantity": 0.1})
-        assert response.status_code == 201
-        result = response.json()
-        assert result["status"] == "uncertain"
-        assert result["filled_quantity"] is None
-        assert result.get("filled_price", result.get("average_price")) is None
-        assert "reconcile" in result["reason"]
+        assert response.status_code == 502, response.text
+        detail = str(response.json().get("detail", "")).lower()
+        assert "unknown" in detail
+        assert "reconcile" in detail and "client order id hopefx-" in detail
     assert messages == []
     assert gate.fill_count == 0
     assert metric._value.get() == before

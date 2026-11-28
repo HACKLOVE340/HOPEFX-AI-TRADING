@@ -47,12 +47,30 @@ class TestStripeWebhook:
         )
         assert res.status_code in (200, 400, 422, 500)
 
+    @staticmethod
+    def _verified(event: dict):
+        """A Stripe client whose signature check passed for *event*.
+
+        These two tests used to post a made-up ``stripe-signature`` with no
+        STRIPE_WEBHOOK_SECRET set and rely on ``verify_webhook`` returning the
+        raw body as a verified event on any APP_ENV other than production. That
+        was the hole closed in ``test_stripe_webhook_refuses_unsigned_events.py``
+        (a forged payment_intent.succeeded credited a wallet). What they test —
+        a verified event is acknowledged, even when the legacy subscription
+        manager raises — is unchanged; the verification is now stubbed where
+        it happens instead of skipped.
+        """
+        client = MagicMock()
+        client.verify_webhook.return_value = event
+        client.handle_webhook_event.return_value = {"handled": True}
+        return patch("monetization.stripe_live.get_stripe_client", return_value=client)
+
     def test_webhook_acks_when_stripe_unavailable(self, client):
         """When stripe package is missing, webhook must still return 200 (ack to avoid retries)."""
         mock_mgr = MagicMock()
         mock_mgr.handle_stripe_webhook.side_effect = RuntimeError("stripe not installed")
 
-        with patch("api.billing._get_subscription_manager", return_value=mock_mgr):
+        with patch("api.billing._get_subscription_manager", return_value=mock_mgr), self._verified({"type": "test"}):
             res = client.post(
                 "/api/billing/webhook/stripe",
                 content=b'{"type":"test"}',
@@ -66,8 +84,9 @@ class TestStripeWebhook:
         """Valid webhook with mocked subscription manager must return received=True."""
         mock_mgr = MagicMock()
         mock_mgr.handle_stripe_webhook.return_value = {"status": "processed"}
+        event = {"type": "checkout.session.completed", "data": {}}
 
-        with patch("api.billing._get_subscription_manager", return_value=mock_mgr):
+        with patch("api.billing._get_subscription_manager", return_value=mock_mgr), self._verified(event):
             res = client.post(
                 "/api/billing/webhook/stripe",
                 content=b'{"type":"checkout.session.completed","data":{}}',

@@ -3,25 +3,27 @@
 # Licensed under GNU Affero General Public License v3.0 (AGPL-3.0)
 """The typed surface an agent acts through.
 
-This module exists to give two controls something to gate.
+This module is the governed dispatch boundary for agent actions.
 
-`invariants.enforcement.enforce_agent_action` holds sixteen CONSTITUTIONAL
-predicates -- scoped actions, scoped tools, no self-escalation, hard capital
-limits, no uncontrolled agent spawning, no strategy reaching production without
-a human. Until this bus it had **no production caller at all**, only its own
-tests (audit F260). Its docstring names the sentence it exists to satisfy: "per
-agent permission scoping enforced at the tool layer, not just prompted". A tool
-layer is where that stops being a sentence, and there was no tool layer.
+`invariants.enforcement.enforce_agent_action` holds constitutional predicates
+for scoped actions/tools, no self-escalation, capital limits, controlled agent
+spawning and human approval before strategy promotion. `ToolBus.invoke`
+applies the existing `core.ai_tool_permissions.ToolPermissionRegistry` first,
+then the invariant gate, then any required atomic approval consumption, and
+only then dispatches the registered handler. Refusals and handler failures are
+recorded separately.
 
-`core.ai_tool_permissions.ToolPermissionRegistry` had one importer and no bus.
+The live assistant chat path is a production caller: `ai.agent.loop.run_loop`
+dispatches through the bus, and `ai.assistant.agentic` supplies the approved
+READ_ONLY chat AgentSpec and signed-in operator. The loop's agent-specific
+allowlist is a pre-check, not a replacement for this bus. This does not mean
+all departments or all registered tools have production callers, and it does
+not make the bus a blanket permission to execute arbitrary actions.
 
-**Every invocation passes both, in order, before the callable is reached.**
-The registry answers "may this tool be used at all, at this risk tier, with
-this approval"; the invariant layer answers "is this agent acting inside the
-scope it was granted". Neither subsumes the other: the registry knows nothing
-about an agent's capital limit, and the invariants know nothing about whether a
-tool is enabled. A call that satisfied only one of them would be exactly the
-kind of half-enforced action this audit keeps finding.
+**Every invocation passes both gates, in order, before the callable is reached.**
+The permission registry answers whether a tool may be used at its risk tier and
+approval state; the invariant layer checks agent/action scope and constitutional
+constraints. Neither subsumes the other.
 """
 
 from __future__ import annotations
@@ -29,6 +31,7 @@ from __future__ import annotations
 import logging
 import inspect
 import threading
+import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
@@ -191,6 +194,25 @@ class ToolBus:
         with self._audit_lock:
             return list(self._audit)
 
+    def _kill_switch_refusal(self, tool: str) -> str | None:
+        """A refusal code when `tool` may not run under the kill switch, else None."""
+        from core.ai_tool_permissions import ToolRisk
+
+        permission_of = getattr(self._registry, "permission", None)
+        permission = permission_of(tool) if callable(permission_of) else None
+        if permission is None or permission.risk == ToolRisk.READ_ONLY:
+            return None  # unregistered tools are refused by review; reads stay open
+        try:
+            from kill_switch import get_kill_switch
+
+            active = get_kill_switch().is_active()
+        except Exception as exc:  # unreadable is not "off"
+            logger.error("ToolBus: kill switch unreadable for %s: %s", tool, type(exc).__name__)
+            return "kill_switch_unreadable"
+        if active is False:
+            return None
+        return "kill_switch_active" if active is True else "kill_switch_unreadable"
+
     def invoke(
         self,
         tool: str,
@@ -224,6 +246,16 @@ class ToolBus:
                 "requester": approval_context.requester,
                 "scope": approval_context.scope,
             }
+        # Gate 0 -- the kill switch (AI-12 / SEC-03). Nothing here consulted it, so
+        # with trading halted an agent could still run an approved paper-trading,
+        # live or irreversible tool. Every tier above READ_ONLY is refused while
+        # the switch is active or cannot be read; lookups stay available. This
+        # runs before review, so a halted call does not use up an approval.
+        halt = self._kill_switch_refusal(tool)
+        if halt:
+            self._record_refusal(tool, operator, (halt,))
+            raise ToolDenied((halt,), f"{tool}: refused while trading is halted ({halt})")
+
         review = self._registry.review(
             tool,
             approved=approved,
@@ -324,6 +356,7 @@ class ToolBus:
         # handler so a sink outage cannot become an unaudited action.
         success_reasons = ("permission_granted", "approval_consumed") if approval_consumed else ("permission_granted",)
         self._record(tool, operator, True, success_reasons)
+        span_start_ns = time.time_ns()
         try:
             if registered.wants_operator:
                 value = registered.handler(**context, operator=operator)
@@ -334,8 +367,25 @@ class ToolBus:
             # Without a terminal outcome the trail reads as if the action ran.
             # The exception is re-raised unchanged to the caller.
             self._record_handler_failure(tool, operator, exc)
+            self._emit_execute_tool_span(tool, success=False, start_ns=span_start_ns)
             raise
+        self._emit_execute_tool_span(tool, success=True, start_ns=span_start_ns)
         return ToolResult(tool=tool, allowed=True, value=value, reason_codes=("permission_granted",))
+
+    def _emit_execute_tool_span(self, tool: str, *, success: bool, start_ns: int) -> None:
+        """Best-effort `execute_tool` GenAI-semconv-shaped span (observability
+        only; see `ai.gateway.genai_semconv`). Purely additive: it never
+        changes what is allowed, refused, or recorded in the existing
+        permission/approval/handler-failure audit trail above, and a failure
+        here must never fail the tool call it is observing.
+        """
+        try:
+            from ai.gateway.genai_semconv import emit_tool_execution_span
+
+            duration_ms = max(time.time_ns() - start_ns, 0) / 1_000_000
+            emit_tool_execution_span(tool=tool, success=success, duration_ms=duration_ms)
+        except Exception:
+            logger.debug("ai.tools: execute_tool span emission failed for %s", tool, exc_info=True)
 
     def _record(self, tool: str, operator: str, allowed: bool, reason_codes: tuple[str, ...]) -> None:
         """Every invocation is recorded, refusals included.

@@ -704,6 +704,26 @@ async def grant_free_trial(user_id: str, ref_code: str | None = None) -> dict:
             "features": ["paper_trading", "journal", "performance", "alerts"],
         }
 
+    # T0-07 (owner decision 2026-11-27): the trial end date is durable
+    # (``users.trial_ends_at``) and is what the plan gate reads, so the trial
+    # survives a restart, expires, and is granted once per account. A second
+    # request after a restart (empty memory) is refused here.
+    from monetization.durable_state import start_trial
+
+    outcome, trial_end = start_trial(user_id, _TRIAL_DAYS)
+    if outcome == "already_used":
+        return {
+            "tier": "free",
+            "trial": False,
+            "message": "The free trial has already been used on this account.",
+            "trial_ends_at": trial_end.isoformat() if trial_end else None,
+            "upgrade_url": "/pricing",
+        }
+    if outcome != "started":
+        # No durable record: the in-memory record below is display only and the
+        # plan gate (which reads the database) grants nothing from it.
+        logger.error("Trial for %s not recorded durably (%s); no gated access granted", user_id, outcome)
+
     # Create a STARTER trial — gives access to journal, performance, alerts, wallet
     # without requiring a credit card.  Reverts to FREE after _TRIAL_DAYS.
     sub = mgr.create_subscription(
@@ -717,10 +737,8 @@ async def grant_free_trial(user_id: str, ref_code: str | None = None) -> dict:
     # module-level dict holding this same object, and there is no
     # save_subscription/update_subscription to call.
     #
-    # It is therefore not durable. User.plan (database/user_models.py) is the only
-    # persisted record of a plan and it has no concept of a trial, so after a
-    # restart a trial reads as whatever `plan` says, with no expiry. Making trials
-    # genuinely expire needs a real subscriptions table.
+    # This in-memory record is for the billing page only. The durable trial is
+    # ``users.trial_ends_at`` (written above), which the plan gate reads.
     sub.status = SubscriptionStatus.TRIAL
 
     if ref_code:
@@ -948,6 +966,16 @@ def _ledger_view(user_id: str) -> tuple[float | None, bool, bool]:
     return cents, True, mature
 
 
+def _is_simulated_broker(broker: object) -> bool:
+    """Whether the broker that answered trades simulated money. Fails closed (True)."""
+    try:
+        from payments.wallet_reconciliation import is_simulated_broker
+
+        return is_simulated_broker(broker)
+    except Exception:  # pragma: no cover - when unsure, do not seed
+        return True
+
+
 def _broker_label(broker: object) -> str:
     """The broker's class name, so the balance can say which venue answered."""
     try:
@@ -1019,6 +1047,7 @@ async def get_balance(user: TokenPayload = Depends(require_plan("starter"))) -> 
     pending: float | None = None
     source: str | None = None
     broker_class = ""
+    broker_simulated = False
     failures: list[str] = []
 
     # ── The wallet ledger is authoritative (owner decision, 2026-11-04) ───────
@@ -1081,6 +1110,7 @@ async def get_balance(user: TokenPayload = Depends(require_plan("starter"))) -> 
                 frozen = _account_field(account, "margin_used")
                 source = "broker"
                 broker_class = _broker_label(broker)
+                broker_simulated = _is_simulated_broker(broker)
         else:
             failures.append("broker: not configured")
     except Exception as exc:
@@ -1100,45 +1130,11 @@ async def get_balance(user: TokenPayload = Depends(require_plan("starter"))) -> 
         logger.warning("Balance: subscription lookup failed for user=%s: %s", user.sub, exc)
         failures.append(f"subscription_manager: {exc}")
 
-    # ── Seed the ledger from what just answered (owner decision, 2026-11-04) ──
-    # The operator step this used to need — read the broker by hand, export,
-    # review, apply — was the reason the split stayed open: it needed figures only
-    # an operator could see. The same one-time write now happens here, from
-    # whichever broker just answered, attributed to its class, idempotent, and
-    # only when a source actually established the figure. A ledger that can speak
-    # for the account already returned above, so this path is reached at most once
-    # per account.
+    # NO SEEDING HERE (owner decision 2026-11-24, replacing 2026-11-04). A GET
+    # only reads: the page-audit crawler watched this read write opening_balance
+    # rows. Seeding an account's opening balance is `POST /api/billing/wallet/seed`,
+    # admin-only and audited before it writes.
     reconciled: dict | None = None
-    if source == "broker" and balance is not None and not ledger_mature:
-        from decimal import Decimal as _Decimal
-
-        from payments.wallet_reconciliation import LegacyBalance, auto_reconcile
-
-        wallet_manager = getattr(__import__("core.app_state", fromlist=["app_state"]).app_state, "wallet_manager", None)
-        if wallet_manager is not None:
-            try:
-                reconciled = auto_reconcile(
-                    wallet_manager,
-                    [
-                        LegacyBalance(
-                            user_id=user.sub,
-                            amount=_Decimal(str(balance)),
-                            source="broker",
-                            detail="read at balance time",
-                            attribution=broker_class,
-                        )
-                    ],
-                )
-            except Exception as exc:  # pragma: no cover - reconciliation is not the read path's job to fail
-                logger.warning("Balance: auto-reconciliation failed for user=%s: %s", user.sub, exc)
-                failures.append(f"reconciliation: {exc}")
-            else:
-                # Re-read: if the seed landed, the ledger can speak now, and the
-                # number shown must be the ledger's rather than the broker's.
-                ledger_balance, wallet_exists, ledger_mature = _ledger_view(user.sub)
-                if ledger_mature and ledger_balance is not None:
-                    balance = ledger_balance
-                    source = "wallet_ledger"
 
     # The ledger was already read above. It is reported alongside the legacy
     # figure so the disagreement is measurable, and so the reconciliation has a
@@ -1179,12 +1175,115 @@ async def get_balance(user: TokenPayload = Depends(require_plan("starter"))) -> 
         # This account's ledger cannot speak for it yet. The shown number is the
         # legacy figure; it is labelled rather than passed off as the ledger's.
         "needs_reconciliation": not ledger_mature,
+        # What the wallet ledger can say about this account, in words a page can
+        # show: no wallet yet, a wallet with no history yet, or the ledger itself.
+        # "not_created" is NOT a zero balance.
+        "wallet_status": "ledger" if ledger_mature else ("not_seeded" if wallet_exists else "not_created"),
         # Present only when this read seeded the ledger, so a client can tell a
         # number that was always the ledger's from one that became the ledger's
         # during the request.
         "reconciled_now": reconciled,
         "broker_class": broker_class or None,
+        # True when the broker that answered trades simulated money: its balance is
+        # shown, and is never money a withdrawal can draw on.
+        "broker_simulated": broker_simulated,
     }
+
+
+class WalletSeedRequest(BaseModel):
+    """Seed ONE account's wallet ledger from its real broker's current balance."""
+
+    user_id: str = Field(..., min_length=1, max_length=100)
+
+
+_SEED_OPERATOR_ROLES = frozenset({"admin", "superadmin"})
+
+
+def _audit_wallet_seed(operator: Any, action: str, detail: Any) -> None:
+    """Persist the audit record of a wallet seed, or raise (hash-chained superadmin audit)."""
+    from api.superadmin._shared import require_superadmin_audit
+
+    require_superadmin_audit(operator, action, detail)
+
+
+@router.post("/wallet/seed", status_code=200)
+async def seed_wallet(req: WalletSeedRequest, user: TokenPayload = Depends(get_current_user)) -> Any:
+    """Seed one account's opening balance in the wallet ledger. Admin/superadmin only.
+
+    Owner decision 2026-11-24: a balance READ never writes the ledger; this is the
+    explicit action that does. The figure is the account's own broker balance, read
+    now; a simulated/paper broker is refused (409), as is an account no broker
+    answered for. The audit record (who, for whom, how much, which broker) is
+    persisted BEFORE the write, and without it nothing is written (503). The write
+    is `payments.wallet_reconciliation`'s: idempotent, attributed, refusing an
+    unestablished figure.
+    """
+    import asyncio
+    from decimal import Decimal
+
+    from core.app_state import app_state
+    from payments.wallet_reconciliation import LegacyBalance, auto_reconcile
+
+    if getattr(user, "role", None) not in _SEED_OPERATOR_ROLES:
+        raise HTTPException(status_code=403, detail="Seeding a wallet is an administrator action")
+
+    broker = None
+    try:
+        from core.account_registry import get_account_registry
+
+        broker = get_account_registry().peek(req.user_id)
+    except Exception as exc:
+        logger.warning("wallet seed: account broker lookup failed for user=%s: %s", req.user_id, exc)
+    if broker is None:
+        candidate = getattr(app_state, "broker", None)
+        owner = getattr(candidate, "user_id", None) or getattr(candidate, "_user_id", None)
+        broker = candidate if owner == req.user_id else None
+    if broker is None:
+        raise HTTPException(status_code=409, detail="No broker answered for this account; nothing to seed from")
+    if _is_simulated_broker(broker):
+        raise HTTPException(status_code=409, detail="A simulated broker's balance is not money and is never seeded")
+    try:
+        account = await asyncio.wait_for(broker.get_account(), timeout=3.0)
+    except Exception as exc:
+        raise HTTPException(status_code=502, detail="The broker balance could not be read") from exc
+    raw = getattr(account, "balance", None) if account is not None else None
+    if raw is None and hasattr(account, "get"):
+        raw = account.get("balance")
+    if raw is None:
+        raise HTTPException(status_code=409, detail="The broker reported no balance; nothing to seed")
+    amount = Decimal(str(raw)).quantize(Decimal("0.01"))
+    wallet_manager = getattr(app_state, "wallet_manager", None)
+    if wallet_manager is None:
+        raise HTTPException(status_code=503, detail="No wallet ledger is configured")
+
+    broker_class = _broker_label(broker)
+    try:
+        _audit_wallet_seed(
+            user,
+            "wallet_seed",
+            {"user_id": req.user_id, "amount": str(amount), "broker_class": broker_class},
+        )
+    except Exception as exc:
+        logger.error(
+            "wallet seed for user=%s REFUSED: audit record not persisted (%s)", req.user_id, type(exc).__name__
+        )
+        raise HTTPException(status_code=503, detail="Seed refused: the audit record could not be written") from exc
+
+    result = auto_reconcile(
+        wallet_manager,
+        [
+            LegacyBalance(
+                user_id=req.user_id,
+                amount=amount,
+                source="broker",
+                detail=f"seeded by {getattr(user, 'sub', '?')}",
+                attribution=broker_class,
+            )
+        ],
+        apply_writes=True,
+        dry_run=False,
+    )
+    return {"user_id": req.user_id, "initiated_by": getattr(user, "sub", None), **result}
 
 
 # ─────────────────────────────────────────────────────────────────────────────

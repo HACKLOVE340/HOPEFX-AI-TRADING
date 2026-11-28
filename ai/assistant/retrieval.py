@@ -10,7 +10,10 @@ extraction only:
 1. **Retrieve.** BM25 (`ai.assistant.knowledge.rank`) over one corpus built
    from the curated `platform_facts.md`, the page catalogue derived from the
    app's navigation, the allow-listed user guides, and the document registry
-   (`docs/REGISTRY.toml`, authoritative documents only).
+   (`docs/REGISTRY.toml`, authoritative documents only). Every section passes
+   `ai.knowledge.can_retrieve` first (`ai.assistant.corpus_sources`): only
+   sources in the committed manifest, with an approved asset for their current
+   text, are quoted.
 2. **Extract.** The sentences of the best sections that carry the question's
    terms, quoted verbatim — never paraphrased, because nothing here can
    paraphrase without inventing.
@@ -116,7 +119,12 @@ def _registry_sections() -> tuple[Section, ...]:
     return tuple(found)
 
 
-def corpus() -> list[tuple[str, Section]]:
+def ungated_corpus() -> list[tuple[str, Section]]:
+    """Every section the manifest's files hold, BEFORE the ``can_retrieve`` gate.
+
+    Only ``ai.assistant.corpus_sources`` should read this directly; everything
+    that quotes text goes through ``corpus()``.
+    """
     items: list[tuple[str, Section]] = [("fact", s) for s in knowledge.curated_facts()]
     for page in knowledge.page_catalogue().get("pages", []):
         body = f"The {page['label']} page is at {page['path']}. {page.get('description', '')}".strip()
@@ -126,8 +134,22 @@ def corpus() -> list[tuple[str, Section]]:
     return items
 
 
+def corpus() -> list[tuple[str, Section]]:
+    """The sections retrieval may quote: the manifest's, filtered by ``can_retrieve``.
+
+    Order and identity are those of ``ungated_corpus()``, so BM25 ranks and
+    tie-breaks are unchanged for every admitted section.
+    """
+    from ai.assistant.corpus_sources import gate_pool
+
+    return gate_pool(ungated_corpus())
+
+
 def reset_caches() -> None:
     _registry_sections.cache_clear()
+    from ai.assistant.corpus_sources import refresh_gate
+
+    refresh_gate()
 
 
 # ── scoring ──────────────────────────────────────────────────────────────────
@@ -252,7 +274,7 @@ def answer(question: str, *, reranker: Any = None) -> RetrievalAnswer:
 
 
 def _abstain(question: str) -> str:
-    pages = knowledge.pages_matching(question, limit=3)
+    pages = knowledge.pages_matching(question, limit=3)  # gated by can_retrieve
     text = (
         "I could not find an answer to that in the platform's own reference, "
         "so I will not guess. Ask about a page, a risk control, the AI models or a feature by name."
@@ -348,4 +370,5 @@ __all__ = [
     "lookup_intent",
     "reset_caches",
     "retrieve",
+    "ungated_corpus",
 ]

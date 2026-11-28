@@ -47,6 +47,11 @@ from __future__ import annotations
 import pathlib
 import subprocess
 
+try:
+    from scripts.git_env import scrubbed_env
+except ImportError:  # run as `python scripts/<name>.py`: sys.path[0] is scripts/, not the repo root
+    from git_env import scrubbed_env  # type: ignore[no-redef]
+
 __all__ = ["REPO_ROOT", "iter_tracked_files"]
 
 REPO_ROOT = pathlib.Path(__file__).resolve().parent.parent
@@ -82,6 +87,7 @@ def _git_ls_files(root: pathlib.Path) -> list[str] | None:
     try:
         result = subprocess.run(
             ["git", "-C", str(root), "ls-files", "-z", "--", "."],
+            env=scrubbed_env(),
             capture_output=True,
             timeout=30,
             check=False,

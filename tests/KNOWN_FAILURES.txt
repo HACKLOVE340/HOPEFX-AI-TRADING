@@ -1,0 +1,68 @@
+# Tests that fail on the committed tip, measured, not guessed (owner decision 2026-11-23,
+# re-measured 2026-11-24 against the actual branch tip).
+#
+# scripts/pre_commit_coverage.py excuses a failing test ONLY if its node id is here.
+# It still refuses: a failing test not on this list, a listed test that now passes
+# (delete its line in that commit), and coverage under the floor.
+#
+# This file may only SHRINK. scripts/known_failures_guard.py (commit-msg stage) refuses
+# any commit that adds a node id unless the message carries the owner-only trailer
+#   Known-Failures-Growth-Approved-By-Owner: <who, when>
+# Agents never write that trailer.
+#
+# Format, one per line:
+#   <pytest node id>  # <date> [py311]? [py312]? <reason>
+# An interpreter tag limits the entry to that interpreter; no tag means both.
+#
+# Measured by locked_pytest.sh on each of the 97 ids drafted 2026-11-23, run
+# directly (not a full-suite sweep) against both Python 3.11 and 3.12 on the
+# committed tip 38f4324a3 / abfdef8ea, 2026-11-24.
+
+tests/unit/test_correction_register_gate.py::test_the_suite_leaves_the_committed_register_untouched  # 2026-11-24 re-measured failure on the tip, not yet triaged
+tests/unit/test_deep_predictor_refuses_unverified_bytes.py::test_an_unlisted_artifact_is_refused_in_production  # 2026-11-24 re-measured failure on the tip, not yet triaged
+tests/unit/test_deep_predictor_refuses_unverified_bytes.py::test_tampered_bytes_are_refused_before_deserialisation  # 2026-11-24 re-measured failure on the tip, not yet triaged
+tests/unit/test_deep_predictor_refuses_unverified_bytes.py::test_the_refusal_names_the_reason  # 2026-11-24 re-measured failure on the tip, not yet triaged
+tests/unit/test_deep_predictor_refuses_unverified_bytes.py::test_the_shipped_checkpoint_loads  # 2026-11-24 re-measured failure on the tip, not yet triaged
+tests/unit/test_device_capability_states.py::test_discovery_excludes_other_owners_and_says_how_many  # 2026-11-24 re-measured failure on the tip, not yet triaged
+tests/unit/test_device_capability_states.py::test_two_devices_sharing_a_name_are_reported_ambiguous  # 2026-11-24 re-measured failure on the tip, not yet triaged
+tests/unit/test_enhanced_ml_predictor.py::TestAdvancedFeatureEngineer::test_create_features_column_alignment  # 2026-11-24 re-measured failure on the tip, not yet triaged
+tests/unit/test_enhanced_ml_predictor.py::TestAdvancedFeatureEngineer::test_create_features_fit_returns_dataframe  # 2026-11-24 re-measured failure on the tip, not yet triaged
+tests/unit/test_enhanced_ml_predictor.py::TestAdvancedFeatureEngineer::test_create_features_no_nan_after_fit  # 2026-11-24 re-measured failure on the tip, not yet triaged
+tests/unit/test_enhanced_ml_predictor.py::TestAdvancedFeatureEngineer::test_create_features_requires_fit_first  # 2026-11-24 re-measured failure on the tip, not yet triaged
+tests/unit/test_enhanced_ml_predictor.py::TestAdvancedFeatureEngineer::test_create_features_sets_is_fitted  # 2026-11-24 re-measured failure on the tip, not yet triaged
+tests/unit/test_enhanced_ml_predictor.py::TestAdvancedFeatureEngineer::test_create_features_transform_after_fit  # 2026-11-24 re-measured failure on the tip, not yet triaged
+tests/unit/test_enhanced_ml_predictor.py::TestAdvancedFeatureEngineer::test_feature_names_populated_after_fit  # 2026-11-24 re-measured failure on the tip, not yet triaged
+tests/unit/test_enhanced_ml_predictor.py::TestAdvancedFeatureEngineer::test_get_feature_importance_tree_model  # 2026-11-24 re-measured failure on the tip, not yet triaged
+tests/unit/test_enhanced_ml_predictor.py::TestEnhancedMLPredictor::test_fit_and_predict_with_synthetic_data  # 2026-11-24 re-measured failure on the tip, not yet triaged
+tests/unit/test_frontend_page_shell_ratchet.py::test_a_comment_mentioning_the_shell_is_not_being_on_the_shell  # 2026-11-24 re-measured failure on the tip, not yet triaged
+tests/unit/test_frontend_page_shell_ratchet.py::test_a_file_that_is_not_routed_is_not_a_page  # 2026-11-24 re-measured failure on the tip, not yet triaged
+tests/unit/test_frontend_page_shell_ratchet.py::test_a_page_reachable_signed_out_is_not_measured  # 2026-11-24 re-measured failure on the tip, not yet triaged
+tests/unit/test_frontend_page_shell_ratchet.py::test_a_page_that_only_mentions_the_shell_in_a_string_is_still_off_it  # 2026-11-24 re-measured failure on the tip, not yet triaged
+tests/unit/test_frontend_page_shell_ratchet.py::test_a_reverted_migration_is_refused  # 2026-11-24 re-measured failure on the tip, not yet triaged
+tests/unit/test_frontend_page_shell_ratchet.py::test_a_self_closing_shell_counts  # 2026-11-24 re-measured failure on the tip, not yet triaged
+tests/unit/test_frontend_page_shell_ratchet.py::test_a_string_mentioning_the_shell_is_not_being_on_the_shell  # 2026-11-24 re-measured failure on the tip, not yet triaged
+tests/unit/test_frontend_page_shell_ratchet.py::test_a_usage_without_an_import_is_not_being_on_the_shell  # 2026-11-24 re-measured failure on the tip, not yet triaged
+tests/unit/test_frontend_page_shell_ratchet.py::test_academy_renders_the_shell_and_the_checker_sees_it  # 2026-11-24 re-measured failure on the tip, not yet triaged
+tests/unit/test_frontend_page_shell_ratchet.py::test_an_import_without_a_usage_is_not_being_on_the_shell  # 2026-11-24 re-measured failure on the tip, not yet triaged
+tests/unit/test_frontend_page_shell_ratchet.py::test_an_imported_and_rendered_shell_is_being_on_the_shell  # 2026-11-24 re-measured failure on the tip, not yet triaged
+tests/unit/test_frontend_page_shell_ratchet.py::test_records_only_the_pages_that_are_off_the_shell  # 2026-11-24 re-measured failure on the tip, not yet triaged
+tests/unit/test_frontend_page_shell_ratchet.py::test_refuses_a_new_page_that_skips_the_shell  # 2026-11-24 re-measured failure on the tip, not yet triaged
+tests/unit/test_frontend_page_shell_ratchet.py::test_refuses_an_entry_that_no_longer_describes_anything  # 2026-11-24 re-measured failure on the tip, not yet triaged
+tests/unit/test_frontend_page_shell_ratchet.py::test_the_ratio_counts_the_same_population_it_measures  # 2026-11-24 re-measured failure on the tip, not yet triaged
+tests/unit/test_frontend_page_shell_ratchet.py::test_the_real_pages_still_measure_the_same_way  # 2026-11-24 re-measured failure on the tip, not yet triaged
+tests/unit/test_gate_sweep_artifact_is_not_stale.py::test_the_committed_artifact_matches_the_gate_sources  # 2026-11-24 re-measured failure on the tip, not yet triaged
+tests/unit/test_multiple_testing_controls.py::test_correction_demotes_rf_macro_which_was_reported_significant  # 2026-11-24 re-measured failure on the tip, not yet triaged
+tests/unit/test_one_declaration_of_the_frontend_artifact.py::TestTheRealRepositoryAgrees::test_the_declared_artifact_is_the_one_the_build_wrote  # 2026-11-24 re-measured failure on the tip, not yet triaged
+tests/unit/test_stage_completion.py::TestFullSystemIntegration::test_ledger_to_outbox_to_position_flow  # 2026-11-24 re-measured failure on the tip, not yet triaged
+tests/unit/test_the_lint_scope_covers_the_operative_packages.py::test_the_lint_gate_passes_as_ci_runs_it  # 2026-11-24 re-measured failure on the tip, not yet triaged
+tests/unit/test_lstm_checkpoint_carries_its_preprocessing.py::test_a_format_1_checkpoint_can_still_be_inspected  # 2026-11-24 [py311] re-measured failure on the tip, not yet triaged
+tests/unit/test_lstm_checkpoint_carries_its_preprocessing.py::test_a_format_1_checkpoint_is_refused_by_the_loader  # 2026-11-24 [py311] re-measured failure on the tip, not yet triaged
+tests/unit/test_lstm_checkpoint_carries_its_preprocessing.py::test_serving_refuses_a_frame_missing_the_models_columns  # 2026-11-24 [py311] re-measured failure on the tip, not yet triaged
+tests/unit/test_lstm_checkpoint_carries_its_preprocessing.py::test_the_scaler_width_matches_the_network  # 2026-11-24 [py311] re-measured failure on the tip, not yet triaged
+tests/unit/test_lstm_checkpoint_carries_its_preprocessing.py::test_the_serving_layer_applies_the_transform  # 2026-11-24 [py311] re-measured failure on the tip, not yet triaged
+tests/unit/test_lstm_checkpoint_carries_its_preprocessing.py::test_the_shipped_checkpoint_records_its_preprocessing  # 2026-11-24 [py311] re-measured failure on the tip, not yet triaged
+tests/unit/test_lstm_checkpoint_carries_its_preprocessing.py::test_transform_is_not_the_identity  # 2026-11-24 [py311] re-measured failure on the tip, not yet triaged
+tests/unit/test_lstm_checkpoint_carries_its_preprocessing.py::test_transform_refuses_a_wrong_width  # 2026-11-24 [py311] re-measured failure on the tip, not yet triaged
+tests/unit/test_lstm_checkpoint_carries_its_preprocessing.py::test_transform_refuses_when_no_scaler_is_recorded  # 2026-11-24 [py311] re-measured failure on the tip, not yet triaged
+tests/unit/test_password_reset_flow.py::TestPasswordResetRouter::test_reset_password_success_200  # 2026-11-24 [py311] re-measured failure on the tip, not yet triaged
+tests/unit/test_python_security_dependency_refresh.py::test_lock_and_exercised_environment_use_the_fixed_floor[oauthlib-4.0.1]  # 2026-11-24 [py311] re-measured failure on the tip, not yet triaged

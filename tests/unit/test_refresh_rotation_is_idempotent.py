@@ -75,6 +75,22 @@ def session_factory():
     return _Ctx
 
 
+@pytest.fixture(autouse=True)
+def _revocation_store():
+    """The refresh route checks the presented access token's revocation status.
+
+    With no reachable store that check fails closed (503, by design), which would
+    measure the outage path, not the stale-body-token healing this file tests.
+    The in-process store is removed again afterwards so it cannot leak into tests
+    that expect the real, fail-closed one.
+    """
+    from auth.service import _blacklist
+    from tests.support.revocation_store import revocation_store_installed
+
+    with revocation_store_installed(_blacklist):
+        yield
+
+
 @pytest.fixture
 def auth_service(session_factory, monkeypatch):
     monkeypatch.setenv("HOPEFX_JWT_SECRET", "unit-test-secret-not-a-production-key")

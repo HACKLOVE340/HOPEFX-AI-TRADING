@@ -163,7 +163,16 @@ class Finding:
     blocking: bool = True
 
 
+#: Repo-relative path PREFIXES that are not governed documents. `.claude/worktrees/`
+#: holds a full second checkout per sub-agent; walking into it reported every copy
+#: as an unregistered document in the main checkout. A prefix (not a part name) so a
+#: real `docs/worktrees/` folder stays governed.
+EXCLUDED_PREFIXES: Final[tuple[tuple[str, ...], ...]] = ((".claude", "worktrees"),)
+
+
 def _excluded(path: Path) -> bool:
+    if any(path.parts[: len(prefix)] == prefix for prefix in EXCLUDED_PREFIXES):
+        return True
     return any(part in EXCLUDED for part in path.parts)
 
 

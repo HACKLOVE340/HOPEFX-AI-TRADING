@@ -7,7 +7,7 @@
 
 ## Production Model
 
-The production model is `ml/saved_models/advanced_oos.pkl` — a calibrated XGBoost
+The model the registry names is `ml/saved_models/advanced_oos.dc7454d8b0ca.pkl` (`xgb_horizon5_v3`; state quarantined, served to paper inference only — see `ml/saved_models/registry.json`) — a calibrated XGBoost
 ensemble trained on 50 years of XAUUSD (GC=F) daily bars with **horizon=5** alignment
 (training target = 5-bar forward direction, matching the execution engine's 5-bar hold period).
 
@@ -258,7 +258,7 @@ python ml/train_advanced.py --years 50 --oos-years 3
 ```
 
 Output files:
-- `ml/saved_models/advanced_oos.pkl` — production model
+- advanced_oos.pkl — the trainer's output name (no longer a committed file); the committed artifact the registry serves is `ml/saved_models/advanced_oos.dc7454d8b0ca.pkl`, and an earlier `advanced_oos.pkl` was retired 2026-11-14
 - `ml/saved_models/advanced_oos_meta.json` — OOS metadata sidecar
 - `ml/saved_models/feature_scaler.pkl` — feature scaler
 

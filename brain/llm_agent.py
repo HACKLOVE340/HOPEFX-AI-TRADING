@@ -254,6 +254,61 @@ Output ONLY the new Python code — no markdown, no explanation.
 """).strip()
 
 
+class _PinnedHistory:
+    """Conversation history whose system prompt can never be evicted.
+
+    It was one ``deque(maxlen=1 + turns*2)`` with the system prompt as entry 0,
+    so the first eviction removed the prompt and every later turn reached the
+    model with no instructions at all. The prompt now lives outside the bounded
+    queue: the first system message appended is pinned, and the bound applies
+    to the other messages only (``max_messages``, the same 2 * turns as before).
+
+    It reads like the list the callers already use: iteration and ``list()``
+    yield the pinned prompt first, ``[0]`` is the prompt, and ``clear()``
+    empties both, so the next turn seeds a fresh prompt.
+    """
+
+    def __init__(self, max_messages: int) -> None:
+        self._system: dict[str, str] | None = None
+        self._turns: deque[dict[str, str]] = deque(maxlen=max_messages)
+
+    @property
+    def maxlen(self) -> int:
+        """Most messages ever held: the pinned prompt plus the bounded turns."""
+        return 1 + (self._turns.maxlen or 0)
+
+    def append(self, message: dict[str, str]) -> None:
+        if self._system is None and message.get("role") == "system" and not self._turns:
+            self._system = message
+        else:
+            self._turns.append(message)
+
+    def clear(self) -> None:
+        self._system = None
+        self._turns.clear()
+
+    def _items(self) -> list[dict[str, str]]:
+        return ([self._system] if self._system is not None else []) + list(self._turns)
+
+    def __iter__(self):
+        return iter(self._items())
+
+    def __len__(self) -> int:
+        return len(self._turns) + (1 if self._system is not None else 0)
+
+    def __bool__(self) -> bool:
+        return len(self) > 0
+
+    def __getitem__(self, index: int) -> dict[str, str]:
+        return self._items()[index]
+
+    def __setitem__(self, index: int, message: dict[str, str]) -> None:
+        if index == 0 and self._system is not None:
+            self._system = message
+            return
+        raise IndexError("only the pinned system prompt (index 0) can be replaced")
+
+
 # ── data classes ──────────────────────────────────────────────────────────────
 
 
@@ -838,10 +893,9 @@ class LLMAgent:
         self.max_iterations = max_iterations
         self.target_sharpe = target_sharpe
         self.candle_fetcher = candle_fetcher
-        # Bounded deque: system prompt + up to _CHAT_MAX_HISTORY_TURNS*2 messages
-        # maxlen = 1 (system) + turns*2 (user+assistant pairs)
-        _max_msgs = 1 + _CHAT_MAX_HISTORY_TURNS * 2
-        self._history: deque[dict[str, str]] = deque(maxlen=_max_msgs)
+        # The system prompt is pinned outside the bound; the bound keeps the
+        # last _CHAT_MAX_HISTORY_TURNS user+assistant pairs.
+        self._history = _PinnedHistory(max_messages=_CHAT_MAX_HISTORY_TURNS * 2)
         self._enable_rag = enable_rag
         self._vector_store = None  # lazy-initialised on first chat call
 
@@ -1050,7 +1104,8 @@ class LLMAgent:
             # Upgrade old sessions that were seeded with the strategy prompt
             # Replace in-place: rotate out old system msg, prepend new one
             self._history[0] = {"role": "system", "content": _CHAT_SYSTEM_PROMPT}
-        # No manual trim needed — deque(maxlen=...) evicts oldest entries automatically
+        # No manual trim needed — _PinnedHistory evicts the oldest exchange and
+        # never the system prompt.
 
         # ── Live market context injection ─────────────────────────────────────
         live_context = self._build_live_context()

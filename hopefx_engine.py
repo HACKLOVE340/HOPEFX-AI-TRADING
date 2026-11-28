@@ -246,7 +246,8 @@ def _router_refusal_is_terminal(reason: object) -> bool:
       ``unauthorized:…`` (``enforce_order_authorization`` refused; the router
       logs it at CRITICAL as "Router BLOCKED order"), ``spread_too_wide:…``,
       ``sentiment_blackout:…``, ``macro_impact_blackout:…`` and
-      ``fia_throttle:…`` (the FIA 3.4 regulatory message throttle).
+      ``fia_throttle:…`` (the FIA 3.4 regulatory message throttle), and
+      ``algo_delegation_disabled:…`` (a large order the router refuses to slice).
     * **Transport gaps**, where nothing was transmitted and the pre-route gates
       already passed to get there — ``no_brokers_available``.
 
@@ -1227,6 +1228,9 @@ class HopeFXEngine:
                     not getattr(closed, "position_id", None)
                     or len(candidates) != len(same_symbol)
                     or not candidates
+                    # An unknown entry price cannot be matched against the broker's
+                    # entry: reconcile it first (owner policy 2026-11-20).
+                    or any(getattr(pos, "price_unknown", False) or pos.entry_price is None for pos in candidates)
                     or not math.isclose(sum(pos.quantity for pos in candidates), exit_quantity, rel_tol=1e-9)
                     or not math.isclose(
                         sum(pos.entry_price * pos.quantity for pos in candidates) / exit_quantity,
@@ -1596,6 +1600,25 @@ class HopeFXEngine:
                 exc,
             )
 
+    def _algo_context_for_router(self):
+        """The SmartRouter algo context, or None unless all three parts exist.
+
+        A large order may run as an algo only when the risk manager (per-child
+        re-approval), the data orchestrator (per-child price) and the position
+        tracker (one aggregated position) are all wired. With None the router
+        refuses large orders (``algo_delegation_disabled``). At defaults this
+        fallback path is live-only and capped at MAX_LIVE_POSITION_SIZE (1.0),
+        below ALGO_LARGE_ORDER_THRESHOLD (10.0), so it never sends a large order.
+        """
+        risk_manager = getattr(self, "_risk_manager", None)
+        orchestrator = getattr(self, "_dl_orchestrator", None)
+        tracker = getattr(self, "_position_tracker", None)
+        if risk_manager is None or orchestrator is None or tracker is None:
+            return None
+        from execution.smart_router import AlgoExecutionContext
+
+        return AlgoExecutionContext(risk_manager=risk_manager, data_orchestrator=orchestrator, fill_sink=tracker)
+
     def _execution_binding_is_safe(self) -> bool:
         """Paper signals may only reach the same canonical simulated broker."""
         if self.trading_mode == "live":
@@ -1912,7 +1935,9 @@ class HopeFXEngine:
                 from execution.smart_router import SmartRouter as _SmartRouter
 
                 if self._smart_router is None:
-                    self._smart_router = _SmartRouter()
+                    # Large orders run as an algo only with all three of these
+                    # wired; otherwise the router refuses them (owner decision).
+                    self._smart_router = _SmartRouter(algo_context=self._algo_context_for_router())
                     self._smart_router.add_broker("primary", broker)
                     try:
                         from brokers.factory import BrokerFactory as _BF
@@ -1946,8 +1971,27 @@ class HopeFXEngine:
                     "sentiment": 0.0,
                     "impact": 0.0,
                     "features": {},
+                    # Proof the order passed the risk gate, and the decision it
+                    # serves: enforce_order_authorization reads both (F0-04G).
+                    "risk_approval_token": getattr(sized, "risk_approval_token", None),
+                    "decision_id": getattr(decision, "decision_id", None),
+                    # A large order run as an algo applies these once, to its one position.
+                    "stop_loss": stop_loss_price,
+                    "take_profit": take_profit_price,
                 }
                 sr_result = await self._smart_router.route_and_execute(sr_request)
+                if sr_result.get("status") == "algo_submitted":
+                    # Handed off: the router re-approves, prices and books every
+                    # child into one position. Nothing is booked here, and no
+                    # direct order may follow.
+                    logger.info(
+                        "SmartRouter: %s %s %.4f handed to the algo layer (algo_id=%s)",
+                        side,
+                        symbol,
+                        quantity,
+                        sr_result.get("algo_id"),
+                    )
+                    return
                 if sr_result.get("status") == "filled":
                     result = sr_result
                     _used_smart_router = True
@@ -1994,6 +2038,24 @@ class HopeFXEngine:
                 return
 
             if not _used_smart_router:
+                # F0-04G: the router's authorization check runs only on its routed
+                # path, after its early no_brokers_available return, so a direct
+                # order skipped it. Run the same check here; a refusal or an
+                # unavailable check sends nothing, in any mode.
+                try:
+                    from invariants import enforcement as _enforcement
+
+                    _auth = _enforcement.enforce_order_authorization(sr_request, consume=True)
+                except Exception as _auth_exc:  # an unavailable control is not permission
+                    logger.error(
+                        "Direct order for %s refused: authorization check raised %s",
+                        symbol,
+                        type(_auth_exc).__name__,
+                    )
+                    return
+                if not _auth.allowed:
+                    logger.critical("Direct order for %s BLOCKED: %s", symbol, _auth.reason)
+                    return
                 _order_coro = broker.place_order(**order_kwargs)
                 result = await _order_coro if _inspect.isawaitable(_order_coro) else _order_coro
 

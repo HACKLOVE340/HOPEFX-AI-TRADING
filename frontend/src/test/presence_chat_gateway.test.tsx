@@ -81,3 +81,14 @@ describe('the head answers beyond local plane commands', () => {
     await waitFor(() => expect(stream).toHaveBeenCalledWith('Explain the difference between a comet and an asteroid.', 'presence', undefined, undefined, expect.any(Function), expect.any(AbortSignal)));
   });
 });
+
+describe('the presence talks through the shared chat core (plan Task 1.5)', () => {
+  it('PresencePanel imports useChatStream and has no direct aiAssistantApi.stream call', async () => {
+    const { readFileSync } = await import('node:fs');
+    const { join, dirname } = await import('node:path');
+    const { fileURLToPath } = await import('node:url');
+    const src = readFileSync(join(dirname(fileURLToPath(import.meta.url)), '..', 'components/ai/PresencePanel.tsx'), 'utf8');
+    expect(src).toMatch(/from '\.\.\/chat\/core\/useChatStream'/);
+    expect(src).not.toMatch(/aiAssistantApi\.stream\(/);
+  });
+});

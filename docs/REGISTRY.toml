@@ -16,7 +16,7 @@ known_duplicate_subjects = []
 [[document]]
 path = ".claude/skills/README.md"
 tier = "T2"
-subject = "claude-skills-readme"
+subject = "model_metrics_reconciliation"
 owner = "hacklove340"
 state = "draft"
 
@@ -1449,11 +1449,39 @@ owner = "hacklove340"
 state = "draft"
 
 [[document]]
+path = "audit/REFERENCE_233_CAPABILITY_CANDIDATES_2026-11-17.md"
+tier = "T3"
+owner = "hacklove340"
+state = "draft"
+note = "Dated record (2026-11-17): provisional 91-reference to 233-capability crosswalk; not owner-approved, not runtime proof."
+
+[[document]]
+path = "audit/REFERENCE_320_CAPABILITY_CANDIDATES_2026-11-17.md"
+tier = "T3"
+owner = "hacklove340"
+state = "draft"
+note = "Dated record (2026-11-17): provisional reference to 320-capability candidate map; not owner-approved, not runtime proof."
+
+[[document]]
+path = "audit/REFERENCE_CAPABILITY_MATRIX_2026-11-17.md"
+tier = "T3"
+owner = "hacklove340"
+state = "draft"
+note = "Dated record (2026-11-17): 91-reference to capability-family matrix; exact mapping still open."
+
+[[document]]
 path = "audit/REFERENCE_EVIDENCE_MATRIX.md"
 tier = "T2"
 subject = "reference_evidence_matrix"
 owner = "hacklove340"
 state = "draft"
+
+[[document]]
+path = "audit/REFERENCE_WIRING_EVIDENCE_2026-11-17.md"
+tier = "T3"
+owner = "hacklove340"
+state = "draft"
+note = "Dated record (2026-11-17): static source cross-reference of candidate capability wiring; not runtime verification."
 
 [[document]]
 path = "audit/reference-01.md"
@@ -2142,6 +2170,13 @@ owner = "hacklove340"
 state = "draft"
 
 [[document]]
+path = "data/real/README.md"
+tier = "T2"
+subject = "data_real_fixtures"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
 path = "deployment/lowlatency/README.md"
 tier = "T2"
 subject = "deployment-lowlatency-readme"
@@ -2354,6 +2389,13 @@ owner = "hacklove340"
 state = "draft"
 
 [[document]]
+path = "docs/FRONTEND_UNIFICATION.md"
+tier = "T2"
+subject = "frontend_unification"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
 path = "docs/GRAFANA_SETUP.md"
 tier = "T2"
 subject = "grafana_setup"
@@ -2364,6 +2406,13 @@ state = "draft"
 path = "docs/HARDENING_BACKLOG.md"
 tier = "T2"
 subject = "hardening_backlog"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/HOPEFX_MASTER_PROJECT_REGISTER.md"
+tier = "T2"
+subject = "hopefx_master_project_register"
 owner = "hacklove340"
 state = "draft"
 
@@ -2455,6 +2504,13 @@ state = "archived"
 note = "Point-in-time retraining evidence; the candidate failed promotion gates and was not copied into serving models. Recheck data and runtime before relying on this snapshot."
 
 [[document]]
+path = "docs/ML_SERVING_VERDICT.md"
+tier = "T1"
+subject = "ml_serving_verdict"
+owner = "hacklove340"
+state = "active"
+
+[[document]]
 path = "docs/MOBILE_GUIDE.md"
 tier = "T2"
 subject = "mobile"
@@ -2526,6 +2582,14 @@ state = "active"
 note = "Current quote-source safety and remediation evidence; provider-key availability and market-live status still require runtime revalidation."
 
 [[document]]
+path = "docs/RELEASE_QUALIFICATION_FROM_A_CLEAN_CLONE.md"
+tier = "T1"
+subject = "release_qualification"
+owner = "hacklove340"
+state = "active"
+note = "What was executed against a fresh clone rather than the working tree, and what that cannot prove. Not a CI result: no runner has ever been assigned (F95)."
+
+[[document]]
 path = "docs/RISK_MANAGEMENT.md"
 tier = "T2"
 subject = "risk_management"
@@ -2574,26 +2638,17 @@ owner = "hacklove340"
 state = "draft"
 
 [[document]]
-path = "docs/security/OWNER_SELF_APPROVAL.md"
-tier = "T2"
-subject = "owner_self_approval"
-owner = "hacklove340"
-state = "draft"
-note = "Design (ADR 0059): every approver-not-proposer site, which honour owner self-approval and which must not, owner identity, 2FA step-up, marker, weekly review. Nothing implemented."
-
-[[document]]
-path = "docs/security/TERMINAL_DESIGN.md"
-tier = "T2"
-subject = "superadmin_terminal_design"
-owner = "hacklove340"
-state = "draft"
-note = "STRIDE threat model and design for the sandboxed superadmin terminal (ADR 0059). Off by default; nothing implemented."
-
-[[document]]
 path = "docs/SETUP_GUIDE.md"
 tier = "T2"
 subject = "setup"
 owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/TESTING_TRACEABILITY.md"
+tier = "T2"
+subject = "testing_traceability"
+owner = ""
 state = "draft"
 
 [[document]]
@@ -2676,6 +2731,29 @@ state = "draft"
 note = "Interim repository-maintainer custodian; subject-specific stewardship remains to be assigned."
 
 [[document]]
+path = "docs/ai/AI_OPERATING_SYSTEM.md"
+tier = "T2"
+subject = "ai_operating_system"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/ai/AI_PRESENCE_ACTUAL.md"
+tier = "T2"
+subject = "ai_presence_actual"
+owner = "hacklove340"
+state = "active"
+note = "What the AI presence actually is, measured from code and Chromium. Shape only; the presence signals route holds the live state."
+
+[[document]]
+path = "docs/ai/AI_UNIFICATION_AUDIT.md"
+tier = "T2"
+subject = "ai_unification_audit"
+owner = "hacklove340"
+state = "active"
+note = "Inventory of the AI components, P0-P3 defects and the WP-1..WP-14 plan that bonds them. Snapshot; scripts and tests hold the current state."
+
+[[document]]
 path = "docs/ai/BACKLOG_GROUPS.md"
 tier = "T1"
 subject = "backlog_groups"
@@ -2699,6 +2777,48 @@ state = "draft"
 [[document]]
 path = "docs/ai/COVERAGE_ANALYSIS_2026-10-25.md"
 tier = "T3"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/ai/DATA_AND_MODELS.md"
+tier = "T2"
+subject = "data_and_models"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/ai/DEPLOYMENT_GUIDE.md"
+tier = "T2"
+subject = "ai_operating_system_deployment"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/ai/DIRECTIVE_CHANGE_REGISTER.md"
+tier = "T2"
+subject = "directive_change_register"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/ai/DIRECTIVE_IMPLEMENTATION_REPORT.md"
+tier = "T2"
+subject = "directive_implementation_report"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/ai/DIRECTIVE_OUTSTANDING_WORK.md"
+tier = "T2"
+subject = "directive_outstanding_work"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/ai/DIRECTIVE_TEST_REPORT.md"
+tier = "T2"
+subject = "directive_test_report"
 owner = "hacklove340"
 state = "draft"
 
@@ -2738,6 +2858,14 @@ subject = "master_outstanding"
 owner = "hacklove340"
 state = "active"
 note = "The one place answering what is outstanding. Shape only; scripts/backlog_report.py holds the numbers."
+
+[[document]]
+path = "docs/ai/ML_BENCHMARK.md"
+tier = "T1"
+subject = "ml_out_of_sample_benchmark"
+owner = "hacklove340"
+state = "active"
+note = "The out-of-sample benchmark harness and the regression promotion gate: what a trial is, how the frozen test split is kept out, and what was measured."
 
 [[document]]
 path = "docs/ai/MOBILE_VOICE.md"
@@ -2796,28 +2924,26 @@ owner = "hacklove340"
 state = "active"
 
 [[document]]
-path = "docs/ai/AI_PRESENCE_ACTUAL.md"
+path = "docs/ai/RAG_ARCHITECTURE.md"
 tier = "T2"
-subject = "ai_presence_actual"
+subject = "rag_architecture"
 owner = "hacklove340"
-state = "active"
-note = "What the AI presence actually is, measured from code and Chromium. Shape only; the presence signals route holds the live state."
+state = "draft"
 
 [[document]]
-path = "docs/ai/AI_UNIFICATION_AUDIT.md"
+path = "docs/ai/REF16_AGENT_REGISTRY_UNIFICATION_PROPOSAL.md"
 tier = "T2"
-subject = "ai_unification_audit"
+subject = "ref16_agent_registry_unification"
 owner = "hacklove340"
-state = "active"
-note = "Inventory of the AI components, P0-P3 defects and the WP-1..WP-14 plan that bonds them. Snapshot; scripts and tests hold the current state."
+state = "draft"
+note = "PROPOSED, owner approval required before any code change: unify the supervisor AgentRegistry with ai/agent/registry.py."
 
 [[document]]
-path = "docs/ai/REFERENCE_UTILIZATION.md"
-tier = "T2"
-subject = "reference_utilization"
+path = "docs/ai/REFERENCE_CAPABILITY_RECONCILIATION_2026-11-17.md"
+tier = "T3"
 owner = "hacklove340"
-state = "active"
-note = "Which references the AI actually uses, checked against code with file:line, and the ranked unused techniques."
+state = "draft"
+note = "Dated record (2026-11-17): working baseline of the reference-to-capability reconciliation; runtime verification outstanding."
 
 [[document]]
 path = "docs/ai/REFERENCE_RESEARCH.md"
@@ -2831,6 +2957,14 @@ path = "docs/ai/REFERENCE_USAGE_2026-11-04.md"
 tier = "T3"
 owner = ""
 state = "draft"
+
+[[document]]
+path = "docs/ai/REFERENCE_UTILIZATION.md"
+tier = "T2"
+subject = "reference_utilization"
+owner = "hacklove340"
+state = "active"
+note = "Which references the AI actually uses, checked against code with file:line, and the ranked unused techniques."
 
 [[document]]
 path = "docs/ai/RL_OOF_EVIDENCE.md"
@@ -2869,6 +3003,122 @@ owner = "owner"
 state = "draft"
 
 [[document]]
+path = "docs/ai/handover/2026-11/BACKLOG_NOTES.md"
+tier = "T3"
+subject = "handover_2026_11_backlog_notes"
+owner = "hacklove340"
+state = "draft"
+note = "Handover snapshot written during the 2026-11 consolidation; figures may be stale, scripts and registers are the source of truth. See docs/ai/handover/2026-11/INDEX.md."
+
+[[document]]
+path = "docs/ai/handover/2026-11/COPY_AUDIT.md"
+tier = "T3"
+subject = "handover_2026_11_copy_audit"
+owner = "hacklove340"
+state = "draft"
+note = "Handover snapshot written during the 2026-11 consolidation; figures may be stale, scripts and registers are the source of truth. See docs/ai/handover/2026-11/INDEX.md."
+
+[[document]]
+path = "docs/ai/handover/2026-11/HANDOFF_2026-11-27.md"
+tier = "T3"
+owner = "hacklove340"
+state = "draft"
+note = "Dated handover (2026-11-27): single entry point for the next agent: rules, pushed state, order of work, owner-only actions, corrections owed."
+
+[[document]]
+path = "docs/ai/handover/2026-11/HOPEFX_MASTER_PLAN.md"
+tier = "T3"
+subject = "handover_2026_11_hopefx_master_plan"
+owner = "hacklove340"
+state = "draft"
+note = "Handover snapshot written during the 2026-11 consolidation; figures may be stale, scripts and registers are the source of truth. See docs/ai/handover/2026-11/INDEX.md."
+
+[[document]]
+path = "docs/ai/handover/2026-11/HOPEFX_PLAN.md"
+tier = "T3"
+subject = "handover_2026_11_hopefx_plan"
+owner = "hacklove340"
+state = "draft"
+note = "Handover snapshot written during the 2026-11 consolidation; figures may be stale, scripts and registers are the source of truth. See docs/ai/handover/2026-11/INDEX.md."
+
+[[document]]
+path = "docs/ai/handover/2026-11/INDEX.md"
+tier = "T2"
+subject = "handover_2026_11_index"
+owner = "hacklove340"
+state = "draft"
+note = "Handover snapshot written during the 2026-11 consolidation; figures may be stale, scripts and registers are the source of truth. See docs/ai/handover/2026-11/INDEX.md."
+
+[[document]]
+path = "docs/ai/handover/2026-11/INVENTORY.md"
+tier = "T3"
+subject = "handover_2026_11_inventory"
+owner = "hacklove340"
+state = "draft"
+note = "Handover snapshot written during the 2026-11 consolidation; figures may be stale, scripts and registers are the source of truth. See docs/ai/handover/2026-11/INDEX.md."
+
+[[document]]
+path = "docs/ai/handover/2026-11/KAWAII_PHYSICS_REPORT.md"
+tier = "T3"
+subject = "handover_2026_11_kawaii_physics_report"
+owner = "hacklove340"
+state = "draft"
+note = "Handover snapshot written during the 2026-11 consolidation; figures may be stale, scripts and registers are the source of truth. See docs/ai/handover/2026-11/INDEX.md."
+
+[[document]]
+path = "docs/ai/handover/2026-11/NEXT_DISPATCH.md"
+tier = "T3"
+owner = "hacklove340"
+state = "draft"
+note = "Dated handover (2026-11-27): ready-to-run next jobs after the platform and presence queues, each with goal, prompt, model, files, tests, safety rules, dependencies and owner actions."
+
+[[document]]
+path = "docs/ai/handover/2026-11/OWNER_DECISIONS_2026-11-12.md"
+tier = "T3"
+owner = ""
+state = "draft"
+
+[[document]]
+path = "docs/ai/handover/2026-11/PLUGIN_3D_SURVEY.md"
+tier = "T3"
+subject = "handover_2026_11_plugin_3d_survey"
+owner = "hacklove340"
+state = "draft"
+note = "Handover snapshot written during the 2026-11 consolidation; figures may be stale, scripts and registers are the source of truth. See docs/ai/handover/2026-11/INDEX.md."
+
+[[document]]
+path = "docs/ai/handover/2026-11/PRESENCE_SUMMON_DESIGN.md"
+tier = "T3"
+subject = "handover_2026_11_presence_summon_design"
+owner = "hacklove340"
+state = "draft"
+note = "Handover snapshot written during the 2026-11 consolidation; figures may be stale, scripts and registers are the source of truth. See docs/ai/handover/2026-11/INDEX.md."
+
+[[document]]
+path = "docs/ai/handover/2026-11/VERIFIED_CLAIMS.md"
+tier = "T3"
+subject = "handover_2026_11_verified_claims"
+owner = "hacklove340"
+state = "draft"
+note = "Handover snapshot written during the 2026-11 consolidation; figures may be stale, scripts and registers are the source of truth. See docs/ai/handover/2026-11/INDEX.md."
+
+[[document]]
+path = "docs/ai/handover/2026-11/WORK_QUEUE_PLATFORM.md"
+tier = "T2"
+subject = "work_queue_platform_2026_11_27"
+owner = "hacklove340"
+state = "active"
+note = "Living queue of the platform work unblocked by the owner's 2026-11-27 answers: one item per commit, status, commit, evidence and what is UNVERIFIED; updated in the same commit as each item."
+
+[[document]]
+path = "docs/ai/handover/2026-11/WORK_QUEUE_PRESENCE.md"
+tier = "T3"
+subject = "presence_agent_work_queue_2026_11_27"
+owner = "hacklove340"
+state = "draft"
+note = "Dated working record (2026-11-27) of the PRESENCE agent queue for the mock-data presence world prototype, with status, commit and evidence per item. Snapshot; scripts and registers are the source of truth."
+
+[[document]]
 path = "docs/ai/plans/OPEN_WORK_AND_BUILD_PLAN_2026-10-09.md"
 tier = "T4"
 owner = "hacklove340"
@@ -2881,2622 +3131,64 @@ owner = "hacklove340"
 state = "draft"
 
 [[document]]
+path = "docs/ai/prototypes/presence-world/DRIVERS.md"
+tier = "T3"
+subject = "presence_world_driver_index_2026_11_27"
+owner = "hacklove340"
+state = "draft"
+note = "Dated index (2026-11-27) of the presence world prototype test drivers: what each checks, whether it asserts, last measured result. Private review only; snapshot, the runner output is the source of truth."
+
+[[document]]
+path = "docs/ai/prototypes/presence-world/MOCK_TO_REAL.md"
+tier = "T3"
+subject = "presence_world_mock_to_real_2026_11_27"
+owner = "hacklove340"
+state = "draft"
+note = "Dated map (2026-11-27) from every mock value in the presence world prototype to the real route or module that should feed it, with file and line on the tip and the gaps. Port-plan input, no code. Private review only."
+
+[[document]]
+path = "docs/ai/prototypes/presence-world/PORT_PLAN.md"
+tier = "T3"
+subject = "presence_world_port_plan_2026_11_27"
+owner = "hacklove340"
+state = "draft"
+note = "Dated port-readiness note and test-first work breakdown for the presence world (documentation only, React port not started, needs the owner flow-prototype approval). Private review only."
+
+[[document]]
+path = "docs/ai/prototypes/presence-world/README.md"
+tier = "T3"
+owner = "hacklove340"
+state = "draft"
+note = "Source snapshot of the single-file AI presence world prototype (mock data, superadmin only, not reviewed); archive excludes models and built pages."
+
+[[document]]
+path = "docs/ai/prototypes/presence-world/REMAINING.md"
+tier = "T3"
+subject = "presence_world_prototype_remaining_work_2026_11_26"
+owner = "hacklove340"
+state = "draft"
+note = "Dated record (2026-11-26) of everything that remains about the mock-data presence world prototype, with evidence and owner decisions. Snapshot, not a plan; scripts and registers are the source of truth."
+
+[[document]]
+path = "docs/ai/prototypes/presence-world/built/README.md"
+tier = "T3"
+subject = "presence_world_built_page_2026_11_27"
+owner = "hacklove340"
+state = "draft"
+note = "Dated record (2026-11-27) of the rebuilt presence world prototype page stored as split gzip parts, with reassembly steps, hash and verification; embeds non-redistributable Mixamo-derived models and the owner picture: private review only. Snapshot; scripts and registers are the source of truth."
+
+[[document]]
+path = "docs/ai/prototypes/presence-world/built/rebuild-2026-11-27-camera-removed/README.md"
+tier = "T3"
+subject = "presence_world_rebuilt_page_camera_removed_2026_11_27"
+owner = "hacklove340"
+state = "draft"
+note = "Dated record (2026-11-27) of the presence world prototype page rebuilt from current sources with the mock camera tiles removed, stored as split gzip parts, with reassembly, hash and verification: private review only (Mixamo-derived models, owner picture). Snapshot."
+
+[[document]]
 path = "docs/ai/reference-realisation-2026-11-04.md"
 tier = "T3"
 owner = ""
-state = "draft"
-
-[[document]]
-path = "docs/ai/research/AI_CORE_BOPS_PARITY_2026-10-23.md"
-tier = "T3"
-owner = "hacklove340"
-state = "draft"
-
-[[document]]
-path = "docs/ai/research/CAPABILITY_REACHABILITY_2026-10-23.md"
-tier = "T2"
-subject = "capability_reachability"
-owner = "owner"
-state = "draft"
-
-[[document]]
-path = "docs/ai/research/DESIGN_REFERENCES_2026-10-23.md"
-tier = "T2"
-subject = "design_references"
-owner = "owner"
-state = "draft"
-
-[[document]]
-path = "docs/ai/research/MODELOPT_MACROCYCLES_SPEC_2026-10-18.md"
-tier = "T3"
-owner = "hacklove340"
-state = "draft"
-
-[[document]]
-path = "docs/ai/research/PINNED_REFERENCE_GAP_MAP_2026-10-23.md"
-tier = "T3"
-owner = "hacklove340"
-state = "draft"
-
-[[document]]
-path = "docs/ai/research/QUANT_VALIDATION_RESEARCH_2026-10-09.md"
-tier = "T3"
-owner = "hacklove340"
-state = "draft"
-
-[[document]]
-path = "docs/ai/research/REFERENCE_REGISTER_91.md"
-tier = "T3"
-owner = "hacklove340"
-state = "draft"
-note = "Measured register of the 91 pinned AI references, generated by scripts/ai_reference_audit.py. Local research records are absent, so no row is implemented."
-
-[[document]]
-path = "docs/ai/research/REFERENCE_REPOSITORIES_2026-10-18.md"
-tier = "T3"
-owner = "hacklove340"
-state = "draft"
-
-[[document]]
-path = "docs/ai/research/SCREENSHOT_REVIEW_2026-10-23.md"
-tier = "T2"
-subject = "screenshot_review"
-owner = "owner"
-state = "draft"
-
-[[document]]
-path = "docs/ai/specs/GROUP1_advanced_intelligence_architecture.txt"
-tier = "T1"
-subject = "group1_advanced_intelligence_architecture"
-owner = "hacklove340"
-state = "draft"
-
-[[document]]
-path = "docs/ai/specs/GROUP23_brief.txt"
-tier = "T1"
-subject = "group23_brief"
-owner = "hacklove340"
-state = "draft"
-
-[[document]]
-path = "docs/ai/specs/GROUP2_platform_engineering_operations_governance.md"
-tier = "T1"
-subject = "group2_platform_engineering_operations_governance"
-owner = "hacklove340"
-state = "draft"
-
-[[document]]
-path = "docs/ai/specs/GROUP3_documentation_knowledge_architecture_governance.md"
-tier = "T1"
-subject = "group3_documentation_knowledge_architecture_governance"
-owner = "hacklove340"
-state = "draft"
-
-[[document]]
-path = "docs/ai/specs/GROUP4_CONSTITUTION.md"
-tier = "T0"
-subject = "group4-constitution"
-owner = "hacklove340"
-state = "active"
-note = "Volume I promoted under Option B. Binding on all four groups; ten Articles and INV-01..INV-21."
-
-[[document]]
-path = "docs/ai/specs/GROUP4_VOLUME_INDEX.md"
-tier = "T1"
-subject = "group4-volume-index"
-owner = "hacklove340"
-state = "active"
-note = "All 186 source chapter titles, routed to the group that owns each. Generated from the source, not retyped."
-
-[[document]]
-path = "docs/ai/specs/GROUP4_master_ai_operating_system.txt"
-tier = "T1"
-subject = "group4-master-ai-os"
-owner = "hacklove340"
-state = "active"
-note = "Uploaded source (v1), preserved verbatim. Table of contents: 20 volumes, 186 chapters; 7 written. Superseded by nothing — see the v2 entry."
-
-[[document]]
-path = "docs/ai/specs/GROUP4_master_ai_operating_system_v2_complete.txt"
-tier = "T1"
-subject = "group4-master-ai-os-v2"
-owner = "hacklove340"
-state = "active"
-note = "Uploaded source, preserved verbatim. Complete Volumes I-XX: 118 named sections, each with a statement. Not a superset of v1."
-
-[[document]]
-path = "docs/ai/specs/SPATIAL_INTELLIGENCE.md"
-tier = "T1"
-subject = "spatial-intelligence"
-owner = "hacklove340"
-state = "active"
-note = "3D creation, simulation and world modelling as a native AI OS capability. Capability 0 — the epistemic assurance ladder — is built and enforced; the other fifteen are planned, with status measured from the tree rather than aspired to."
-
-[[document]]
-path = "docs/ai_change_ledger.md"
-tier = "T2"
-subject = "ai_change_ledger"
-owner = "hacklove340"
-state = "draft"
-
-[[document]]
-path = "docs/architecture.md"
-tier = "T2"
-subject = "architecture"
-owner = "hacklove340"
-state = "draft"
-
-[[document]]
-path = "docs/architecture/ARENA_MULTI_REGIME_MULTISYMBOL_ADAPTIVE.md"
-tier = "T2"
-subject = "arena_multi_regime_multisymbol_adaptive"
-owner = "hacklove340"
-state = "draft"
-
-[[document]]
-path = "docs/architecture/DATA_PATH.md"
-tier = "T2"
-subject = "data-path"
-owner = "hacklove340"
-state = "active"
-
-[[document]]
-path = "docs/architecture/capability-adapters.md"
-tier = "T2"
-subject = "capability-adapter-architecture"
-owner = "engineering"
-state = "active"
-note = "CA-01 inventory and binding integration boundary for CA-02 through CA-18."
-
-[[document]]
-path = "docs/architecture/frontend-layers.md"
-tier = "T2"
-subject = "frontend-layers"
-owner = "engineering"
-state = "draft"
-
-[[document]]
-path = "docs/architecture/package-ownership.md"
-tier = "T2"
-subject = "package-ownership"
-owner = "engineering"
-state = "active"
-note = "The policy package_register.toml measures and gate_package_ownership.py enforces."
-
-[[document]]
-path = "docs/archive/ALL_TEST_FIXES_COMPLETE.md"
-tier = "T4"
-owner = ""
-state = "archived"
-
-[[document]]
-path = "docs/archive/ANALYSIS_AND_ROADMAP.md"
-tier = "T4"
-owner = ""
-state = "archived"
-
-[[document]]
-path = "docs/archive/BROKER_CONNECTIVITY_COMPLETE.md"
-tier = "T4"
-owner = ""
-state = "archived"
-
-[[document]]
-path = "docs/archive/BUGS_FIXED_SUMMARY.md"
-tier = "T4"
-owner = ""
-state = "archived"
-
-[[document]]
-path = "docs/archive/CI_FIX_SUMMARY.md"
-tier = "T4"
-owner = ""
-state = "archived"
-
-[[document]]
-path = "docs/archive/CI_STATUS_CHECK.txt"
-tier = "T4"
-owner = ""
-state = "archived"
-
-[[document]]
-path = "docs/archive/CI_VERIFICATION_COMPLETE.txt"
-tier = "T4"
-owner = ""
-state = "archived"
-
-[[document]]
-path = "docs/archive/CODACY_SETUP_GUIDE.md"
-tier = "T4"
-owner = ""
-state = "archived"
-
-[[document]]
-path = "docs/archive/CODE_QUALITY_REPORT.md"
-tier = "T4"
-owner = ""
-state = "archived"
-
-[[document]]
-path = "docs/archive/COMPETITIVE_ANALYSIS.md"
-tier = "T4"
-owner = ""
-state = "archived"
-
-[[document]]
-path = "docs/archive/COMPLETE_DEEP_DIVE_PHASES_1-3.md"
-tier = "T4"
-owner = ""
-state = "archived"
-
-[[document]]
-path = "docs/archive/COMPLETE_IMPLEMENTATION_GUIDE.md"
-tier = "T4"
-owner = ""
-state = "archived"
-
-[[document]]
-path = "docs/archive/COMPLETE_IMPLEMENTATION_STATUS.md"
-tier = "T4"
-owner = ""
-state = "archived"
-
-[[document]]
-path = "docs/archive/COMPLETE_PHASE_INVENTORY.md"
-tier = "T4"
-owner = ""
-state = "archived"
-
-[[document]]
-path = "docs/archive/COMPLETE_PLATFORM_ANALYSIS.md"
-tier = "T4"
-owner = ""
-state = "archived"
-
-[[document]]
-path = "docs/archive/COMPREHENSIVE_DEEP_DIVE_SUMMARY.md"
-tier = "T4"
-owner = ""
-state = "archived"
-
-[[document]]
-path = "docs/archive/COMPREHENSIVE_STATUS_REPORT.md"
-tier = "T4"
-owner = ""
-state = "archived"
-
-[[document]]
-path = "docs/archive/CONTINUE_FIXING_SUMMARY.md"
-tier = "T4"
-owner = ""
-state = "archived"
-
-[[document]]
-path = "docs/archive/CRITICAL_FLAWS.md"
-tier = "T4"
-owner = ""
-state = "archived"
-
-[[document]]
-path = "docs/archive/CURRENT_STATUS.md"
-tier = "T4"
-owner = ""
-state = "archived"
-
-[[document]]
-path = "docs/archive/CURRENT_STATUS_FINAL.md"
-tier = "T4"
-owner = ""
-state = "archived"
-
-[[document]]
-path = "docs/archive/DEBUGGING.md"
-tier = "T4"
-owner = ""
-state = "archived"
-
-[[document]]
-path = "docs/archive/DEEP_DIVE_PHASE_2_COMPLETE.md"
-tier = "T4"
-owner = ""
-state = "archived"
-
-[[document]]
-path = "docs/archive/DEEP_DIVE_PLATFORM_SECRETS.md"
-tier = "T4"
-owner = ""
-state = "archived"
-
-[[document]]
-path = "docs/archive/DEPLOYMENT_CHECKLIST.md"
-tier = "T4"
-owner = ""
-state = "archived"
-
-[[document]]
-path = "docs/archive/DEPLOYMENT_INFRASTRUCTURE.md"
-tier = "T4"
-owner = ""
-state = "archived"
-
-[[document]]
-path = "docs/archive/ENHANCED_MONETIZATION_IMPLEMENTATION.md"
-tier = "T4"
-owner = ""
-state = "archived"
-
-[[document]]
-path = "docs/archive/ENHANCEMENT_PLAN.md"
-tier = "T4"
-owner = ""
-state = "archived"
-
-[[document]]
-path = "docs/archive/ENTERPRISE_ARCHITECTURE.md"
-tier = "T4"
-owner = ""
-state = "archived"
-
-[[document]]
-path = "docs/archive/EVERYTHING_WE_HAVE.md"
-tier = "T4"
-owner = ""
-state = "archived"
-
-[[document]]
-path = "docs/archive/EXECUTIVE_SUMMARY_ALL_FIXES.md"
-tier = "T4"
-owner = ""
-state = "archived"
-
-[[document]]
-path = "docs/archive/EXIT_CODE_1_FIX_SUMMARY.md"
-tier = "T4"
-owner = ""
-state = "archived"
-
-[[document]]
-path = "docs/archive/FEATURES.md"
-tier = "T4"
-owner = ""
-state = "archived"
-
-[[document]]
-path = "docs/archive/FINAL_CI_STATUS.md"
-tier = "T4"
-owner = ""
-state = "archived"
-
-[[document]]
-path = "docs/archive/FINAL_STATUS.md"
-tier = "T4"
-owner = ""
-state = "archived"
-
-[[document]]
-path = "docs/archive/FINAL_STATUS.txt"
-tier = "T4"
-owner = ""
-state = "archived"
-
-[[document]]
-path = "docs/archive/FINAL_WORK_SUMMARY.md"
-tier = "T4"
-owner = ""
-state = "archived"
-
-[[document]]
-path = "docs/archive/FIXES_SUMMARY.md"
-tier = "T4"
-owner = ""
-state = "archived"
-
-[[document]]
-path = "docs/archive/FIX_TEST_CALCULATE_POSITION_SIZE.md"
-tier = "T4"
-owner = ""
-state = "archived"
-
-[[document]]
-path = "docs/archive/FRAMEWORK_COMPLETE.md"
-tier = "T4"
-owner = ""
-state = "archived"
-
-[[document]]
-path = "docs/archive/FRAMEWORK_PROGRESS_SUMMARY.md"
-tier = "T4"
-owner = ""
-state = "archived"
-
-[[document]]
-path = "docs/archive/FRAMEWORK_STATUS.md"
-tier = "T4"
-owner = ""
-state = "archived"
-
-[[document]]
-path = "docs/archive/HEALTH_ENDPOINT_FIXES.md"
-tier = "T4"
-owner = ""
-state = "archived"
-
-[[document]]
-path = "docs/archive/HTTPX_DEPENDENCY_FIX.md"
-tier = "T4"
-owner = ""
-state = "archived"
-
-[[document]]
-path = "docs/archive/HTTPX_FIX_VERIFICATION.txt"
-tier = "T4"
-owner = ""
-state = "archived"
-
-[[document]]
-path = "docs/archive/IMPLEMENTATION_COMPLETE.md"
-tier = "T4"
-owner = ""
-state = "archived"
-
-[[document]]
-path = "docs/archive/IMPLEMENTATION_ROADMAP.md"
-tier = "T4"
-owner = ""
-state = "archived"
-
-[[document]]
-path = "docs/archive/IMPLEMENTATION_STATUS.md"
-tier = "T4"
-owner = ""
-state = "archived"
-
-[[document]]
-path = "docs/archive/IMPLEMENTATION_SUMMARY.md"
-tier = "T4"
-owner = ""
-state = "archived"
-
-[[document]]
-path = "docs/archive/INTEGRATION_STATUS_FINAL.md"
-tier = "T4"
-owner = ""
-state = "archived"
-
-[[document]]
-path = "docs/archive/INTEGRATION_SUMMARY.txt"
-tier = "T4"
-owner = ""
-state = "archived"
-
-[[document]]
-path = "docs/archive/INTEGRATION_TESTING_PLAN.md"
-tier = "T4"
-owner = ""
-state = "archived"
-
-[[document]]
-path = "docs/archive/INVENTORY_COMPLETE.md"
-tier = "T4"
-owner = ""
-state = "archived"
-
-[[document]]
-path = "docs/archive/KEY_STRENGTHS_TRADING_PLATFORMS.md"
-tier = "T4"
-owner = ""
-state = "archived"
-
-[[document]]
-path = "docs/archive/MAIN_INTEGRATION.md"
-tier = "T4"
-owner = ""
-state = "archived"
-
-[[document]]
-path = "docs/archive/MASTER_DIAGNOSIS.md"
-tier = "T4"
-owner = ""
-state = "archived"
-
-[[document]]
-path = "docs/archive/NEXT_ACTIONS_PRIORITY.md"
-tier = "T4"
-owner = ""
-state = "archived"
-
-[[document]]
-path = "docs/archive/NEXT_STEPS.md"
-tier = "T4"
-owner = ""
-state = "archived"
-
-[[document]]
-path = "docs/archive/NEXT_STEPS_COMPREHENSIVE.md"
-tier = "T4"
-owner = ""
-state = "archived"
-
-[[document]]
-path = "docs/archive/NOTIFICATION_TESTS_FIXED.md"
-tier = "T4"
-owner = ""
-state = "archived"
-
-[[document]]
-path = "docs/archive/NOTIFICATION_TEST_MOCK_FIX.md"
-tier = "T4"
-owner = ""
-state = "archived"
-
-[[document]]
-path = "docs/archive/OVERALL_FRAMEWORK_STATUS.md"
-tier = "T4"
-owner = ""
-state = "archived"
-
-[[document]]
-path = "docs/archive/OVERALL_STATUS.md"
-tier = "T4"
-owner = ""
-state = "archived"
-
-[[document]]
-path = "docs/archive/PHASE2_COMPLETE.md"
-tier = "T4"
-owner = ""
-state = "archived"
-
-[[document]]
-path = "docs/archive/PHASE3_COMPLETE_FINAL.md"
-tier = "T4"
-owner = ""
-state = "archived"
-
-[[document]]
-path = "docs/archive/PHASE3_CONTINUATION_SUMMARY.md"
-tier = "T4"
-owner = ""
-state = "archived"
-
-[[document]]
-path = "docs/archive/PHASE3_IMPLEMENTATION_COMPLETE.md"
-tier = "T4"
-owner = ""
-state = "archived"
-
-[[document]]
-path = "docs/archive/PHASE3_STATUS.md"
-tier = "T4"
-owner = ""
-state = "archived"
-
-[[document]]
-path = "docs/archive/PHASE4_SUMMARY.md"
-tier = "T4"
-owner = ""
-state = "archived"
-
-[[document]]
-path = "docs/archive/PHASE5_COMPLETE.md"
-tier = "T4"
-owner = ""
-state = "archived"
-
-[[document]]
-path = "docs/archive/PHASE5_NEWS_INTEGRATION_COMPLETE.md"
-tier = "T4"
-owner = ""
-state = "archived"
-
-[[document]]
-path = "docs/archive/PHASE6_COMPLETE.md"
-tier = "T4"
-owner = ""
-state = "archived"
-
-[[document]]
-path = "docs/archive/PRODUCTION_FIXES.md"
-tier = "T4"
-owner = ""
-state = "archived"
-
-[[document]]
-path = "docs/archive/PULL_REQUEST.md"
-tier = "T4"
-owner = ""
-state = "archived"
-
-[[document]]
-path = "docs/archive/PYTHON_311_FIX_SUMMARY.md"
-tier = "T4"
-owner = ""
-state = "archived"
-
-[[document]]
-path = "docs/archive/README_WHATS_NEXT.md"
-tier = "T4"
-owner = ""
-state = "archived"
-
-[[document]]
-path = "docs/archive/ROADMAP.md"
-tier = "T4"
-owner = ""
-state = "archived"
-
-[[document]]
-path = "docs/archive/SECURE_ENV_TEMPLATE.md"
-tier = "T4"
-owner = ""
-state = "archived"
-
-[[document]]
-path = "docs/archive/SECURITY.md"
-tier = "T4"
-owner = ""
-state = "archived"
-
-[[document]]
-path = "docs/archive/SECURITY_FIXES_SUMMARY.md"
-tier = "T4"
-owner = ""
-state = "archived"
-
-[[document]]
-path = "docs/archive/SETUP_COMPLETE.md"
-tier = "T4"
-owner = ""
-state = "archived"
-
-[[document]]
-path = "docs/archive/SETUP_STATUS.txt"
-tier = "T4"
-owner = ""
-state = "archived"
-
-[[document]]
-path = "docs/archive/SMC_ITS_ML_IMPLEMENTATION.md"
-tier = "T4"
-owner = ""
-state = "archived"
-
-[[document]]
-path = "docs/archive/TASK_COMPLETION_STATUS.md"
-tier = "T4"
-owner = ""
-state = "archived"
-
-[[document]]
-path = "docs/archive/TASK_COMPLETION_SUMMARY.md"
-tier = "T4"
-owner = ""
-state = "archived"
-
-[[document]]
-path = "docs/archive/TEST_COVERAGE_REPORT.md"
-tier = "T4"
-owner = ""
-state = "archived"
-
-[[document]]
-path = "docs/archive/TEST_FAILURES_FIXED.md"
-tier = "T4"
-owner = ""
-state = "archived"
-
-[[document]]
-path = "docs/archive/TEST_FAILURES_FIXED_COMPREHENSIVE.md"
-tier = "T4"
-owner = ""
-state = "archived"
-
-[[document]]
-path = "docs/archive/TEST_FIXES_SUMMARY.md"
-tier = "T4"
-owner = ""
-state = "archived"
-
-[[document]]
-path = "docs/archive/UNIVERSAL_BROKER_CONNECTIVITY.md"
-tier = "T4"
-owner = ""
-state = "archived"
-
-[[document]]
-path = "docs/archive/WALLET_PAYMENT_IMPLEMENTATION_SUMMARY.md"
-tier = "T4"
-owner = ""
-state = "archived"
-
-[[document]]
-path = "docs/archive/WALLET_PAYMENT_SYSTEM.md"
-tier = "T4"
-owner = ""
-state = "archived"
-
-[[document]]
-path = "docs/archive/WHATS_NEXT_ROADMAP.md"
-tier = "T4"
-owner = ""
-state = "archived"
-
-[[document]]
-path = "docs/archive/WHATS_NEXT_SUMMARY.txt"
-tier = "T4"
-owner = ""
-state = "archived"
-
-[[document]]
-path = "docs/archive/WORDMAP.md"
-tier = "T4"
-owner = ""
-state = "archived"
-
-[[document]]
-path = "docs/archive/banner.md"
-tier = "T4"
-owner = ""
-state = "archived"
-
-[[document]]
-path = "docs/archive/coverage_output.txt"
-tier = "T4"
-owner = ""
-state = "archived"
-
-[[document]]
-path = "docs/archive/lifecycle-audit-guidance-2026-10-30/README.md"
-tier = "T4"
-owner = ""
-state = "archived"
-
-[[document]]
-path = "docs/archive/lifecycle-audit-guidance-2026-10-30/codebase-audit--SKILL.md"
-tier = "T4"
-owner = ""
-state = "archived"
-
-[[document]]
-path = "docs/archive/lifecycle-audit-guidance-2026-10-30/codebase-audit--references--classification.md"
-tier = "T4"
-owner = ""
-state = "archived"
-
-[[document]]
-path = "docs/archive/lifecycle-audit-guidance-2026-10-30/codebase-audit--references--dependency-audit.md"
-tier = "T4"
-owner = ""
-state = "archived"
-
-[[document]]
-path = "docs/archive/lifecycle-audit-guidance-2026-10-30/codebase-audit--references--issue-workflow.md"
-tier = "T4"
-owner = ""
-state = "archived"
-
-[[document]]
-path = "docs/archive/lifecycle-audit-guidance-2026-10-30/codebase-audit--references--review-strategy.md"
-tier = "T4"
-owner = ""
-state = "archived"
-
-[[document]]
-path = "docs/archive/lifecycle-audit-guidance-2026-10-30/codebase-audit--references--verification.md"
-tier = "T4"
-owner = ""
-state = "archived"
-
-[[document]]
-path = "docs/archive/lifecycle-audit-guidance-2026-10-30/codebase-audit--references--worktree-fix.md"
-tier = "T4"
-owner = ""
-state = "archived"
-
-[[document]]
-path = "docs/archive/lifecycle-audit-guidance-2026-10-30/skills-README.md"
-tier = "T4"
-owner = ""
-state = "archived"
-
-[[document]]
-path = "docs/archive/test_results.txt"
-tier = "T4"
-owner = ""
-state = "archived"
-
-[[document]]
-path = "docs/audit-2026-08-remediation.md"
-tier = "T2"
-subject = "audit-2026-08-remediation"
-owner = "hacklove340"
-state = "draft"
-
-[[document]]
-path = "docs/audit/2026-09-24-a0-no-edge-investigation.md"
-tier = "T4"
-owner = "hacklove340"
-state = "draft"
-
-[[document]]
-path = "docs/audit/2026-09-25-a0-target-research.md"
-tier = "T4"
-owner = "hacklove340"
-state = "draft"
-
-[[document]]
-path = "docs/audit/2026-09-25-direction-research-2.md"
-tier = "T4"
-owner = "hacklove340"
-state = "draft"
-
-[[document]]
-path = "docs/audit/2026-09-25-prediction-component-audit.md"
-tier = "T4"
-owner = "hacklove340"
-state = "draft"
-
-[[document]]
-path = "docs/audit/2026-10-06-admin-model-serving-handoff.md"
-tier = "T4"
-owner = "hacklove340"
-state = "draft"
-
-[[document]]
-path = "docs/audit/2026-10-06-continuous-learning-distributed-evidence-leadership.md"
-tier = "T4"
-owner = "hacklove340"
-state = "draft"
-
-[[document]]
-path = "docs/audit/2026-10-06-continuous-learning-drift-reference.md"
-tier = "T4"
-owner = "hacklove340"
-state = "draft"
-
-[[document]]
-path = "docs/audit/2026-10-06-continuous-learning-feature-drift-coverage.md"
-tier = "T4"
-owner = "hacklove340"
-state = "draft"
-
-[[document]]
-path = "docs/audit/2026-10-06-continuous-learning-observation-integrity.md"
-tier = "T4"
-owner = "hacklove340"
-state = "draft"
-
-[[document]]
-path = "docs/audit/2026-10-06-continuous-learning-reference-recovery.md"
-tier = "T4"
-owner = "hacklove340"
-state = "draft"
-
-[[document]]
-path = "docs/audit/2026-10-06-continuous-learning-retrain-failure-cooldown.md"
-tier = "T4"
-owner = "hacklove340"
-state = "draft"
-
-[[document]]
-path = "docs/audit/2026-10-06-continuous-learning-shadow-chain.md"
-tier = "T4"
-owner = "hacklove340"
-state = "draft"
-
-[[document]]
-path = "docs/audit/2026-10-06-continuous-learning-target-horizon.md"
-tier = "T4"
-owner = "hacklove340"
-state = "draft"
-
-[[document]]
-path = "docs/audit/2026-10-06-continuous-learning-task-lifecycle.md"
-tier = "T4"
-owner = "hacklove340"
-state = "draft"
-
-[[document]]
-path = "docs/audit/2026-10-06-continuous-learning-training-contract.md"
-tier = "T4"
-owner = "hacklove340"
-state = "draft"
-
-[[document]]
-path = "docs/audit/2026-10-06-daily-serving-session-boundary.md"
-tier = "T4"
-owner = "hacklove340"
-state = "draft"
-
-[[document]]
-path = "docs/audit/2026-10-06-execution-model-pnl-evidence.md"
-tier = "T4"
-owner = "hacklove340"
-state = "draft"
-
-[[document]]
-path = "docs/audit/2026-10-06-inference-shadow-observation.md"
-tier = "T4"
-owner = "hacklove340"
-state = "draft"
-
-[[document]]
-path = "docs/audit/2026-10-06-live-inference-eligibility-fail-closed.md"
-tier = "T4"
-owner = "hacklove340"
-state = "draft"
-
-[[document]]
-path = "docs/audit/2026-10-06-live-model-input-completeness.md"
-tier = "T4"
-owner = "hacklove340"
-state = "draft"
-
-[[document]]
-path = "docs/audit/2026-10-06-markdown-backlog-reconciliation.md"
-tier = "T4"
-owner = "hacklove340"
-state = "draft"
-
-[[document]]
-path = "docs/audit/2026-10-06-model-promotion-serving-provenance.md"
-tier = "T4"
-owner = "hacklove340"
-state = "draft"
-
-[[document]]
-path = "docs/audit/2026-10-06-model-registry-artifact-identity.md"
-tier = "T4"
-owner = "hacklove340"
-state = "draft"
-
-[[document]]
-path = "docs/audit/2026-10-06-model-registry-version-identity.md"
-tier = "T4"
-owner = "hacklove340"
-state = "draft"
-
-[[document]]
-path = "docs/audit/2026-10-06-paper-outcome-measurement-integrity.md"
-tier = "T4"
-owner = "hacklove340"
-state = "draft"
-
-[[document]]
-path = "docs/audit/2026-10-06-performance-recovery-truthfulness.md"
-tier = "T4"
-owner = "hacklove340"
-state = "draft"
-
-[[document]]
-path = "docs/audit/2026-10-06-position-accounting-measurements.md"
-tier = "T4"
-owner = "hacklove340"
-state = "draft"
-
-[[document]]
-path = "docs/audit/2026-10-06-prediction-drift-evidence-truthfulness.md"
-tier = "T4"
-owner = "hacklove340"
-state = "draft"
-
-[[document]]
-path = "docs/audit/2026-10-06-prediction-drift-production-wiring.md"
-tier = "T4"
-owner = "hacklove340"
-state = "draft"
-
-[[document]]
-path = "docs/audit/2026-10-06-registry-bound-live-serving-identity.md"
-tier = "T4"
-owner = "hacklove340"
-state = "draft"
-
-[[document]]
-path = "docs/audit/2026-10-06-registry-verified-snapshot-and-rollback.md"
-tier = "T4"
-owner = "hacklove340"
-state = "draft"
-
-[[document]]
-path = "docs/audit/2026-10-06-runtime-serving-provenance-eligibility.md"
-tier = "T4"
-owner = "hacklove340"
-state = "draft"
-
-[[document]]
-path = "docs/audit/2026-10-06-serving-timeframe-fail-closed.md"
-tier = "T4"
-owner = "hacklove340"
-state = "draft"
-
-[[document]]
-path = "docs/audit/2026-10-06-shadow-comparison-semantics.md"
-tier = "T4"
-owner = "hacklove340"
-state = "draft"
-
-[[document]]
-path = "docs/audit/2026-10-08-full-repo-verification.md"
-tier = "T4"
-owner = "hacklove340"
-state = "draft"
-
-[[document]]
-path = "docs/audit/2026-10-10-cross-repository-integration-gates.md"
-tier = "T3"
-owner = "hacklove340"
-state = "archived"
-note = "Point-in-time local integration-gate evidence; it does not prove deployed isolation, production caller wiring, or hosted CI."
-
-[[document]]
-path = "docs/audit/2026-11-04-dependency-advisories.md"
-tier = "T3"
-owner = ""
-state = "draft"
-
-[[document]]
-path = "docs/audit/2026-11-04-gate-backfill.md"
-tier = "T3"
-owner = ""
-state = "draft"
-
-[[document]]
-path = "docs/audit/AI_CONSUMER_EVIDENCE_REVIEW_2026-10-10.md"
-tier = "T3"
-owner = "hacklove340"
-state = "draft"
-note = "Dated feature-branch evidence review; not a current runtime certification."
-
-[[document]]
-path = "docs/audit/AI_CORE_AWARENESS_WIRING_2026-10-23.md"
-tier = "T2"
-subject = "ai_core_awareness_wiring"
-owner = "HACKLOVE340"
-state = "draft"
-
-[[document]]
-path = "docs/audit/AI_CORE_DEFENSIVE_INTELLIGENCE_WIRING_2026-10-10.md"
-tier = "T3"
-owner = "hacklove340"
-state = "draft"
-
-[[document]]
-path = "docs/audit/AI_CORE_EVIDENCE_EXPLANATION_LEDGER_2026-10-10.md"
-tier = "T3"
-owner = "hacklove340"
-state = "draft"
-
-[[document]]
-path = "docs/audit/AI_CORE_GOVERNED_EXPLANATION_ACTIONS_2026-10-10.md"
-tier = "T3"
-owner = "hacklove340"
-state = "draft"
-
-[[document]]
-path = "docs/audit/AI_CORE_JOB_RUNNER_INTEGRATION_2026-10-10.md"
-tier = "T3"
-owner = "hacklove340"
-state = "draft"
-
-[[document]]
-path = "docs/audit/AI_CORE_REMAINING.md"
-tier = "T2"
-subject = "ai_core_remaining"
-owner = "hacklove340"
-state = "draft"
-
-[[document]]
-path = "docs/audit/AI_CORE_SPEC.md"
-tier = "T2"
-subject = "ai_core_spec"
-owner = "hacklove340"
-state = "draft"
-
-[[document]]
-path = "docs/audit/AI_CORE_SPEC_INTAKE.md"
-tier = "T2"
-subject = "ai_core_spec_intake"
-owner = "hacklove340"
-state = "draft"
-
-[[document]]
-path = "docs/audit/AI_CORE_TRANSPARENT_OPERATOR_PHASE1_2026-10-10.md"
-tier = "T3"
-owner = "hacklove340"
-state = "draft"
-
-[[document]]
-path = "docs/audit/AI_CORE_TRANSPARENT_OPERATOR_PROTOTYPE_2026-10-10.md"
-tier = "T3"
-owner = "hacklove340"
-state = "draft"
-
-[[document]]
-path = "docs/audit/AI_CORE_TRANSPARENT_OPERATOR_RECOMMENDATION_2026-10-10.md"
-tier = "T3"
-owner = "hacklove340"
-state = "draft"
-
-[[document]]
-path = "docs/audit/AI_HUB_REVIEW_2026-10-19.md"
-tier = "T3"
-owner = "hacklove340"
-state = "draft"
-
-[[document]]
-path = "docs/audit/BALANCE_SOURCE_MEASUREMENT_2026-10-28.md"
-tier = "T3"
-owner = "hacklove340"
-state = "draft"
-
-[[document]]
-path = "docs/audit/BRANCH_CONSOLIDATION_2026-10-30.md"
-tier = "T3"
-owner = ""
-state = "draft"
-
-[[document]]
-path = "docs/audit/CODE_READING_FINDINGS.md"
-tier = "T2"
-subject = "code_reading_findings"
-owner = "hacklove340"
-state = "draft"
-
-[[document]]
-path = "docs/audit/CORRECTION_REGISTER.md"
-tier = "T1"
-subject = "correction_register"
-owner = "hacklove340"
-state = "active"
-
-[[document]]
-path = "docs/audit/DENSITY_PHASE1_VISUAL_CHECK_2026-10-29.md"
-tier = "T3"
-owner = ""
-state = "draft"
-
-[[document]]
-path = "docs/audit/FIX_PHASES.md"
-tier = "T2"
-subject = "fix_phases"
-owner = "hacklove340"
-state = "draft"
-
-[[document]]
-path = "docs/audit/FRONTEND_AUDIT_2026-10-09.md"
-tier = "T4"
-owner = "hacklove340"
-state = "draft"
-
-[[document]]
-path = "docs/audit/FRONTEND_HANDOVER.md"
-tier = "T3"
-owner = "hacklove340"
-state = "draft"
-
-[[document]]
-path = "docs/audit/HOPEFX_NEXT_AI_ENGINEERING_PROMPT_2026-10-18.md"
-tier = "T3"
-owner = "hacklove340"
-state = "draft"
-
-[[document]]
-path = "docs/audit/ISSUE_REMEDIATION_2026-10-30.md"
-tier = "T3"
-owner = ""
-state = "draft"
-
-[[document]]
-path = "docs/audit/BRANCH_INVENTORY_2026-11-12.md"
-tier = "T3"
-subject = "branch_inventory_2026_11_12"
-owner = "hacklove340"
-state = "active"
-
-[[document]]
-path = "docs/audit/BRANCH_SALVAGE_2026-11-12.md"
-tier = "T3"
-subject = "branch_salvage_2026_11_12"
-owner = "hacklove340"
-state = "active"
-
-[[document]]
-path = "docs/audit/BRANCH_SALVAGE_TRIAGE_2026-11-13.md"
-tier = "T3"
-subject = "branch_salvage_triage_2026_11_13"
-owner = "hacklove340"
-state = "active"
-
-[[document]]
-path = "docs/audit/LANDING_PLAN.md"
-tier = "T2"
-subject = "landing_plan"
-owner = "hacklove340"
-state = "active"
-
-[[document]]
-path = "docs/audit/MASTER_REPOSITORY_TRUTH_AUDIT_COMPLETE_2026-10-18.md"
-tier = "T3"
-owner = "hacklove340"
-state = "draft"
-
-[[document]]
-path = "docs/audit/MERGE_AND_FIX_PLAN_2026-10-09.md"
-tier = "T4"
-owner = "hacklove340"
-state = "draft"
-
-[[document]]
-path = "docs/audit/OPEN_PR_WALK_2026-10-18.md"
-tier = "T3"
-owner = "hacklove340"
-state = "draft"
-
-[[document]]
-path = "docs/audit/OWNER_DECISIONS_2026-10-30.md"
-tier = "T3"
-owner = ""
-state = "draft"
-
-[[document]]
-path = "docs/audit/PHASE3_NEXT_STEPS.md"
-tier = "T2"
-subject = "phase3_next_steps"
-owner = "hacklove340"
-state = "draft"
-note = "Interim repository-maintainer custodian; subject-specific stewardship remains to be assigned."
-
-[[document]]
-path = "docs/audit/PLATFORM_ARCHITECTURE.md"
-tier = "T2"
-subject = "platform_architecture"
-owner = "hacklove340"
-state = "draft"
-
-[[document]]
-path = "docs/audit/REMAINING_WORK_2026-10-09.md"
-tier = "T4"
-owner = "hacklove340"
-state = "draft"
-
-[[document]]
-path = "docs/audit/REMEDIATION_PLAN.md"
-tier = "T2"
-subject = "remediation_plan"
-owner = "hacklove340"
-state = "draft"
-
-[[document]]
-path = "docs/audit/SLICE1_MANIFEST.md"
-tier = "T3"
-subject = "slice1_manifest"
-owner = "hacklove340"
-state = "active"
-
-[[document]]
-path = "docs/audit/SLICE2_MANIFEST.md"
-tier = "T3"
-subject = "slice2_manifest"
-owner = "hacklove340"
-state = "active"
-
-[[document]]
-path = "docs/audit/STEP_UP_AUTHORIZATION.md"
-tier = "T2"
-subject = "step_up_authorization"
-owner = "hacklove340"
-state = "draft"
-
-[[document]]
-path = "docs/audit/TODO.md"
-tier = "T2"
-subject = "todo"
-owner = "hacklove340"
-state = "draft"
-
-[[document]]
-path = "docs/audit/TRUTH_REPORT_2026-10-18.md"
-tier = "T3"
-owner = "hacklove340"
-state = "draft"
-
-[[document]]
-path = "docs/audit/evidence/ai-trading-tests-2026-10-06.txt"
-tier = "T4"
-owner = "hacklove340"
-state = "draft"
-
-[[document]]
-path = "docs/audit/evidence/phase2-04.md"
-tier = "T2"
-subject = "phase2-04"
-owner = "hacklove340"
-state = "draft"
-note = "Interim repository-maintainer custodian; subject-specific stewardship remains to be assigned."
-
-[[document]]
-path = "docs/audit/evidence/phase2-10.md"
-tier = "T2"
-subject = "phase2-10"
-owner = "hacklove340"
-state = "draft"
-note = "Interim repository-maintainer custodian; subject-specific stewardship remains to be assigned."
-
-[[document]]
-path = "docs/audit/evidence/phase2-12.md"
-tier = "T2"
-subject = "phase2-12"
-owner = "hacklove340"
-state = "draft"
-note = "Interim repository-maintainer custodian; subject-specific stewardship remains to be assigned."
-
-[[document]]
-path = "docs/audit/evidence/phase2-13.md"
-tier = "T2"
-subject = "phase2-13"
-owner = "hacklove340"
-state = "draft"
-note = "Interim repository-maintainer custodian; subject-specific stewardship remains to be assigned."
-
-[[document]]
-path = "docs/audit/evidence/phase2-14.md"
-tier = "T2"
-subject = "phase2-14"
-owner = "hacklove340"
-state = "draft"
-note = "Interim repository-maintainer custodian; subject-specific stewardship remains to be assigned."
-
-[[document]]
-path = "docs/audit/evidence/phase2-15.md"
-tier = "T2"
-subject = "phase2-15"
-owner = "hacklove340"
-state = "draft"
-note = "Interim repository-maintainer custodian; subject-specific stewardship remains to be assigned."
-
-[[document]]
-path = "docs/audit/evidence/phase2-17.md"
-tier = "T2"
-subject = "phase2-17"
-owner = "hacklove340"
-state = "draft"
-note = "Interim repository-maintainer custodian; subject-specific stewardship remains to be assigned."
-
-[[document]]
-path = "docs/audit/evidence/prediction-repairs-2026-10-05.md"
-tier = "T4"
-owner = "hacklove340"
-state = "draft"
-
-[[document]]
-path = "docs/audit/plans/2026-09-04-phase-c-honest-controls.md"
-tier = "T4"
-owner = ""
-state = "draft"
-
-[[document]]
-path = "docs/audit/plans/2026-09-04-phase-d-ai-core-prereqs.md"
-tier = "T4"
-owner = ""
-state = "draft"
-
-[[document]]
-path = "docs/audit/plans/2026-09-04-phase-e-risk-gates.md"
-tier = "T4"
-owner = ""
-state = "draft"
-
-[[document]]
-path = "docs/audit/plans/2026-09-04-phase-g-correctness.md"
-tier = "T4"
-owner = ""
-state = "draft"
-
-[[document]]
-path = "docs/audit/plans/2026-09-05-ai-core.md"
-tier = "T4"
-owner = ""
-state = "draft"
-
-[[document]]
-path = "docs/audit/plans/2026-09-11-coverage-floor-programme.md"
-tier = "T4"
-owner = "hacklove340"
-state = "draft"
-
-[[document]]
-path = "docs/audit/plans/2026-09-15-frontend-ultra.md"
-tier = "T4"
-owner = "hacklove340"
-state = "draft"
-
-[[document]]
-path = "docs/audit/plans/2026-09-18-wallet-becomes-the-ledger.md"
-tier = "T3"
-subject = "wallet_ledger_plan"
-owner = "hacklove340"
-state = "active"
-
-[[document]]
-path = "docs/audit/plans/2026-09-24-a0-model-retrain.md"
-tier = "T4"
-owner = "hacklove340"
-state = "draft"
-
-[[document]]
-path = "docs/audit/plans/2026-10-10-ai-risk-and-runner-remediation.md"
-tier = "T3"
-subject = "ai_risk_and_runner_remediation_plan"
-owner = "hacklove340"
-state = "active"
-note = "Provider-neutral security remediation sequence; planning only until private-disclosure and runner-source gates are resolved."
-
-[[document]]
-path = "docs/audit/prototypes/WP-07-step3-inspector/README.md"
-tier = "T3"
-owner = ""
-state = "draft"
-
-[[document]]
-path = "docs/audit/prototypes/WP-12-alert-to-incident/README.md"
-tier = "T3"
-owner = ""
-state = "draft"
-
-[[document]]
-path = "docs/ci_cd_pipeline.md"
-tier = "T2"
-subject = "ci_cd_pipeline"
-owner = "hacklove340"
-state = "draft"
-
-[[document]]
-path = "docs/decisions/0001-pin-python-to-3-12.md"
-tier = "T3"
-subject = "decision-0001"
-owner = "hacklove340"
-state = "active"
-
-[[document]]
-path = "docs/decisions/0002-commit-model-artefacts-and-the-built-dashboard.md"
-tier = "T3"
-subject = "decision-0002"
-owner = "hacklove340"
-state = "active"
-
-[[document]]
-path = "docs/decisions/0003-prop-firm-config-is-tracked-with-placeholders.md"
-tier = "T3"
-subject = "decision-0003"
-owner = "hacklove340"
-state = "active"
-
-[[document]]
-path = "docs/decisions/0004-delegation-is-bounded-three-ways.md"
-tier = "T3"
-subject = "decision-0004"
-owner = "hacklove340"
-state = "active"
-
-[[document]]
-path = "docs/decisions/0005-a-grant-crosses-the-process-boundary.md"
-tier = "T3"
-subject = "decision-0005"
-owner = "hacklove340"
-state = "active"
-
-[[document]]
-path = "docs/decisions/0006-3d-is-not-webgl-and-must-earn-its-place.md"
-tier = "T3"
-subject = "decision-0006"
-owner = "hacklove340"
-state = "active"
-
-[[document]]
-path = "docs/decisions/0007-the-landmark-model-is-not-vendored.md"
-tier = "T3"
-subject = "decision-0007"
-owner = "hacklove340"
-state = "superseded"
-superseded_by = "docs/decisions/0009-the-camera-was-there-all-along.md"
-
-[[document]]
-path = "docs/decisions/0008-operational-intelligence-stays-in-group-1.md"
-tier = "T3"
-subject = "decision-0008"
-owner = "hacklove340"
-state = "active"
-
-[[document]]
-path = "docs/decisions/0009-the-camera-was-there-all-along.md"
-tier = "T3"
-subject = "decision-0009"
-owner = "hacklove340"
-state = "active"
-
-[[document]]
-path = "docs/decisions/0010-where-the-decision-ledger-lives-and-why-it-is-not-a-second-audit-log.md"
-tier = "T3"
-subject = "decision-0010"
-owner = "hacklove340"
-state = "active"
-
-[[document]]
-path = "docs/decisions/0011-the-risk-tier-is-derived-from-paths-until-the-package-register-exists.md"
-tier = "T3"
-subject = "decision-0011"
-owner = "hacklove340"
-state = "active"
-
-[[document]]
-path = "docs/decisions/0012-the-change-record-gate-warns-rather-than-blocks.md"
-tier = "T3"
-subject = "decision-0012"
-owner = "hacklove340"
-state = "active"
-
-[[document]]
-path = "docs/decisions/0013-data-owns-streaming-data-layer-owns-access.md"
-tier = "T3"
-subject = "decision-0013"
-owner = "hacklove340"
-state = "active"
-
-[[document]]
-path = "docs/decisions/0014-slow-and-e2e-tests-run-nightly.md"
-tier = "T3"
-subject = "decision-0014"
-owner = "hacklove340"
-state = "active"
-
-[[document]]
-path = "docs/decisions/0015-adopt-embedding-based-news-sentiment.md"
-tier = "T3"
-subject = "decision-0015"
-owner = "hacklove340"
-state = "active"
-
-[[document]]
-path = "docs/decisions/0016-root-documents-are-authoritative.md"
-tier = "T3"
-subject = "decision-0016"
-owner = "hacklove340"
-state = "active"
-
-[[document]]
-path = "docs/decisions/0017-an-incomplete-coverage-baseline-may-be-extended-under-four-conditions.md"
-tier = "T3"
-subject = "decision-0017"
-owner = "hacklove340"
-state = "active"
-
-[[document]]
-path = "docs/decisions/0018-a-module-unit-tests-import-may-not-be-excluded-from-coverage.md"
-tier = "T3"
-subject = "decision-0018"
-owner = "hacklove340"
-state = "active"
-
-[[document]]
-path = "docs/decisions/0019-drift-blocking-model-quality-blocking-and-the-z-threshold.md"
-tier = "T3"
-subject = "decision-0019"
-owner = "hacklove340"
-state = "active"
-
-[[document]]
-path = "docs/decisions/0020-the-decision-ledger-is-a-second-artefact.md"
-tier = "T3"
-subject = "decision-0020"
-owner = "hacklove340"
-state = "active"
-
-[[document]]
-path = "docs/decisions/0021-the-fiat-wallet-is-the-ledger-the-money-path-writes-through.md"
-tier = "T3"
-subject = "decision-0021"
-owner = "hacklove340"
-state = "active"
-
-[[document]]
-path = "docs/decisions/0022-ai-drafts-code-changes-humans-apply-them.md"
-tier = "T3"
-subject = "decision-0022"
-owner = "hacklove340"
-state = "active"
-
-[[document]]
-path = "docs/decisions/0023-order-flow-refuses-symbols-with-no-ingested-ticks-until-a-tick-source-is-chosen.md"
-tier = "T2"
-subject = "0023-order-flow-refuses-symbols-with-no-ingested-ticks-until-a-tick-source-is-chosen"
-owner = "hacklove340"
-state = "active"
-
-[[document]]
-path = "docs/decisions/0024-an-affiliate-is-granted-the-next-tier-up-not-the-highest-tier-they-qualify-for.md"
-tier = "T2"
-subject = "0024-an-affiliate-is-granted-the-next-tier-up-not-the-highest-tier-they-qualify-for"
-owner = "hacklove340"
-state = "active"
-
-[[document]]
-path = "docs/decisions/0025-position-sizing-does-not-depend-on-the-detected-regime.md"
-tier = "T2"
-subject = "0025-position-sizing-does-not-depend-on-the-detected-regime"
-owner = "hacklove340"
-state = "active"
-
-[[document]]
-path = "docs/decisions/0026-the-order-flow-directional-vote-needs-pressure-and-the-oscillator-to-agree.md"
-tier = "T2"
-subject = "0026-the-order-flow-directional-vote-needs-pressure-and-the-oscillator-to-agree"
-owner = "hacklove340"
-state = "active"
-
-[[document]]
-path = "docs/decisions/0027-a-prediction-carries-a-typed-verified-contract.md"
-tier = "T2"
-subject = "0027-a-prediction-carries-a-typed-verified-contract"
-owner = "hacklove340"
-state = "draft"
-
-[[document]]
-path = "docs/decisions/0028-the-wallet-ledger-is-authoritative-and-is-seeded-once.md"
-tier = "T2"
-subject = "0028-the-wallet-ledger-is-authoritative-and-is-seeded-once"
-owner = "hacklove340"
-state = "draft"
-
-[[document]]
-path = "docs/decisions/0029-numeric-spacing-reads-the-density-scale.md"
-tier = "T2"
-subject = "0029-numeric-spacing-reads-the-density-scale"
-owner = "hacklove340"
-state = "draft"
-
-[[document]]
-path = "docs/decisions/0030-the-type-scale-gains-the-exact-sizes-the-literals-were.md"
-tier = "T2"
-subject = "0030-the-type-scale-gains-the-exact-sizes-the-literals-were"
-owner = "hacklove340"
-state = "draft"
-
-[[document]]
-path = "docs/decisions/0031-reads-run-free-every-write-send-or-payment-asks.md"
-tier = "T2"
-subject = "0031-reads-run-free-every-write-send-or-payment-asks"
-owner = "hacklove340"
-state = "draft"
-
-[[document]]
-path = "docs/decisions/0032-the-agent-bus-keeps-a-bounded-per-operator-thread-a-person-can-read.md"
-tier = "T2"
-subject = "0032-the-agent-bus-keeps-a-bounded-per-operator-thread-a-person-can-read"
-owner = "hacklove340"
-state = "draft"
-
-[[document]]
-path = "docs/decisions/0033-memory-is-per-workspace-and-follows-a-person-across-channels.md"
-tier = "T2"
-subject = "0033-memory-is-per-workspace-and-follows-a-person-across-channels"
-owner = "hacklove340"
-state = "draft"
-
-[[document]]
-path = "docs/decisions/0034-zero-retention-is-enforced-on-the-legs-never-asserted-about-the-vendor.md"
-tier = "T2"
-subject = "0034-zero-retention-is-enforced-on-the-legs-never-asserted-about-the-vendor"
-owner = "hacklove340"
-state = "draft"
-
-[[document]]
-path = "docs/decisions/0035-the-schedule-inventory-reports-it-never-schedules.md"
-tier = "T2"
-subject = "0035-the-schedule-inventory-reports-it-never-schedules"
-owner = "hacklove340"
-state = "draft"
-
-[[document]]
-path = "docs/decisions/0036-the-ledger-seeds-itself-the-first-time-a-balance-is-read.md"
-tier = "T2"
-subject = "0036-the-ledger-seeds-itself-the-first-time-a-balance-is-read"
-owner = "hacklove340"
-state = "draft"
-
-[[document]]
-path = "docs/decisions/0037-the-ai-surface-is-scoped-to-what-runs.md"
-tier = "T2"
-subject = "0037-the-ai-surface-is-scoped-to-what-runs"
-owner = "hacklove340"
-state = "draft"
-
-[[document]]
-path = "docs/decisions/0038-directional-costs-are-measured-per-symbol-and-the-decision-threshold-follows-the-measurement.md"
-tier = "T2"
-subject = "0038-directional-costs-are-measured-per-symbol-and-the-decision-threshold-follows-the-measurement"
-owner = "hacklove340"
-state = "draft"
-
-[[document]]
-path = "docs/decisions/0039-the-council-answers-one-question-at-a-time.md"
-tier = "T2"
-subject = "0039-the-council-answers-one-question-at-a-time"
-owner = "hacklove340"
-state = "draft"
-
-[[document]]
-path = "docs/decisions/0040-nothing-is-promoted-and-the-registry-says-so.md"
-tier = "T2"
-subject = "0040-nothing-is-promoted-and-the-registry-says-so"
-owner = "hacklove340"
-state = "draft"
-
-[[document]]
-path = "docs/decisions/0041-the-ml-s-value-is-as-a-veto-over-the-rule-and-that-is-not-a-promotion.md"
-tier = "T2"
-subject = "0041-the-ml-s-value-is-as-a-veto-over-the-rule-and-that-is-not-a-promotion"
-owner = "hacklove340"
-state = "draft"
-
-[[document]]
-path = "docs/decisions/0042-the-price-path-starts-first-and-the-exports-in-the-tree-are-the-chart-s-history.md"
-tier = "T2"
-subject = "0042-the-price-path-starts-first-and-the-exports-in-the-tree-are-the-chart-s-history"
-owner = "hacklove340"
-state = "draft"
-
-[[document]]
-path = "docs/decisions/0043-the-client-s-menus-are-read-from-the-deployment-and-history-is-labelled-as-history.md"
-tier = "T2"
-subject = "0043-the-client-s-menus-are-read-from-the-deployment-and-history-is-labelled-as-history"
-owner = "hacklove340"
-state = "draft"
-
-[[document]]
-path = "docs/decisions/0044-the-trade-strip-is-read-from-the-catalogue-and-its-offline-default-is-verified-against-it.md"
-tier = "T2"
-subject = "0044-the-trade-strip-is-read-from-the-catalogue-and-its-offline-default-is-verified-against-it"
-owner = "hacklove340"
-state = "draft"
-
-[[document]]
-path = "docs/decisions/0045-the-presence-s-face-is-the-picture-and-the-picture-s-controls-sit-on-the-picture.md"
-tier = "T2"
-subject = "0045-the-presence-s-face-is-the-picture-and-the-picture-s-controls-sit-on-the-picture"
-owner = "hacklove340"
-state = "draft"
-
-[[document]]
-path = "docs/decisions/0046-the-order-gate-permits-what-the-terminal-can-offer-and-nothing-it-cannot-price.md"
-tier = "T2"
-subject = "0046-the-order-gate-permits-what-the-terminal-can-offer-and-nothing-it-cannot-price"
-owner = "hacklove340"
-state = "draft"
-
-[[document]]
-path = "docs/decisions/0047-the-order-ticket-s-offline-dropdown-is-the-verified-strip-fallback-not-a-third-list.md"
-tier = "T2"
-subject = "0047-the-order-ticket-s-offline-dropdown-is-the-verified-strip-fallback-not-a-third-list"
-owner = "hacklove340"
-state = "draft"
-
-[[document]]
-path = "docs/decisions/0048-everything-orderable-is-priced-and-everything-priced-is-orderable.md"
-tier = "T2"
-subject = "0048-everything-orderable-is-priced-and-everything-priced-is-orderable"
-owner = "hacklove340"
-state = "draft"
-
-[[document]]
-path = "docs/decisions/0049-the-presence-is-alive-exactly-as-much-as-the-evidence-is-alive.md"
-tier = "T2"
-subject = "0049-the-presence-is-alive-exactly-as-much-as-the-evidence-is-alive"
-owner = "hacklove340"
-state = "draft"
-
-[[document]]
-path = "docs/decisions/0050-the-voice-the-presence-shows-is-the-voice-the-operator-hears.md"
-tier = "T2"
-subject = "0050-the-voice-the-presence-shows-is-the-voice-the-operator-hears"
-owner = "hacklove340"
-state = "draft"
-
-[[document]]
-path = "docs/decisions/0051-the-whole-figure-answers.md"
-tier = "T2"
-subject = "0051-the-whole-figure-answers"
-owner = "hacklove340"
-state = "draft"
-
-[[document]]
-path = "docs/decisions/0052-the-figure-shows-its-state.md"
-tier = "T2"
-subject = "0052-the-figure-shows-its-state"
-owner = "hacklove340"
-state = "draft"
-
-[[document]]
-path = "docs/decisions/0053-the-picture-knows-who-is-looking.md"
-tier = "T2"
-subject = "0053-the-picture-knows-who-is-looking"
-owner = "hacklove340"
-state = "draft"
-
-[[document]]
-path = "docs/decisions/0054-the-operator-asks-the-platform-answers.md"
-tier = "T2"
-subject = "0054-the-operator-asks-the-platform-answers"
-owner = "hacklove340"
-state = "draft"
-
-[[document]]
-path = "docs/decisions/0055-the-sweep-answers-and-it-survives-the-restart.md"
-tier = "T2"
-subject = "0055-the-sweep-answers-and-it-survives-the-restart"
-owner = "hacklove340"
-state = "draft"
-
-[[document]]
-path = "docs/decisions/0056-the-bottom-edge-is-claimed.md"
-tier = "T2"
-subject = "0056-the-bottom-edge-is-claimed"
-owner = "hacklove340"
-state = "draft"
-
-[[document]]
-path = "docs/decisions/0057-lanes-have-shapes-and-touch-passes-through.md"
-tier = "T2"
-subject = "0057-lanes-have-shapes-and-touch-passes-through"
-owner = "hacklove340"
-state = "draft"
-
-[[document]]
-path = "docs/decisions/0058-gate-m-reads-economics-beside-accuracy.md"
-tier = "T2"
-subject = "0058-gate-m-reads-economics-beside-accuracy"
-owner = "hacklove340"
-state = "active"
-
-[[document]]
-path = "docs/decisions/0059-a-sandboxed-superadmin-terminal-presence-actions-and-owner-self-approval.md"
-tier = "T3"
-owner = "hacklove340"
-state = "active"
-note = "Owner decision 2026-11-12: sandboxed superadmin terminal, governed non-financial presence actions, owner self-approval with 2FA. Supersedes MASTER_OUTSTANDING A26 no-terminal clause."
-
-[[document]]
-path = "docs/decisions/0060-owner-answers-to-0059-s-open-questions.md"
-tier = "T3"
-owner = "hacklove340"
-state = "active"
-note = "Owner answers 2026-11-12: superadmin + fresh 2FA self-approval, scans and red-team stay two-person, terminal on separate VM (design only), 1-year recordings, weekly review, 3D in AI Core, Mixamo private-only, camera consent."
-
-[[document]]
-path = "docs/decisions/0061-a-rigged-3d-character-for-the-presence-beside-the-artwork.md"
-tier = "T3"
-owner = "hacklove340"
-state = "draft"
-note = "PROPOSED, not decided: rigged 3D presence character vs ADR 0045/0049; options a/b/c, b recommended; superadmin-only and no-fabrication hold in every option."
-
-[[document]]
-path = "docs/decisions/README.md"
-tier = "T2"
-subject = "decision-records"
-owner = "hacklove340"
-state = "active"
-
-[[document]]
-path = "docs/decisions/outcomes/0001.md"
-tier = "T3"
-subject = "outcome-0001"
-owner = "hacklove340"
-state = "active"
-
-[[document]]
-path = "docs/decisions/outcomes/0002.md"
-tier = "T3"
-subject = "outcome-0002"
-owner = "hacklove340"
-state = "active"
-
-[[document]]
-path = "docs/decisions/outcomes/0003.md"
-tier = "T3"
-subject = "outcome-0003"
-owner = "hacklove340"
-state = "active"
-
-[[document]]
-path = "docs/decisions/outcomes/0004.md"
-tier = "T3"
-subject = "outcome-0004"
-owner = "hacklove340"
-state = "active"
-
-[[document]]
-path = "docs/decisions/outcomes/0005.md"
-tier = "T3"
-subject = "outcome-0005"
-owner = "hacklove340"
-state = "active"
-
-[[document]]
-path = "docs/decisions/outcomes/0006.md"
-tier = "T3"
-subject = "outcome-0006"
-owner = "hacklove340"
-state = "active"
-
-[[document]]
-path = "docs/decisions/outcomes/0007.md"
-tier = "T3"
-subject = "outcome-0007"
-owner = "hacklove340"
-state = "active"
-
-[[document]]
-path = "docs/decisions/outcomes/0008.md"
-tier = "T3"
-subject = "outcome-0008"
-owner = "hacklove340"
-state = "active"
-
-[[document]]
-path = "docs/decisions/outcomes/0009.md"
-tier = "T3"
-subject = "outcome-0009"
-owner = "hacklove340"
-state = "active"
-
-[[document]]
-path = "docs/decisions/outcomes/0010.md"
-tier = "T3"
-subject = "outcome-0010"
-owner = "hacklove340"
-state = "active"
-
-[[document]]
-path = "docs/decisions/outcomes/0011.md"
-tier = "T3"
-subject = "outcome-0011"
-owner = "hacklove340"
-state = "active"
-
-[[document]]
-path = "docs/decisions/outcomes/0012.md"
-tier = "T3"
-subject = "outcome-0012"
-owner = "hacklove340"
-state = "active"
-
-[[document]]
-path = "docs/decisions/outcomes/0013.md"
-tier = "T3"
-subject = "outcome-0013"
-owner = "hacklove340"
-state = "active"
-
-[[document]]
-path = "docs/decisions/outcomes/0014.md"
-tier = "T3"
-subject = "outcome-0014"
-owner = "hacklove340"
-state = "active"
-
-[[document]]
-path = "docs/decisions/outcomes/0015.md"
-tier = "T3"
-subject = "outcome-0015"
-owner = "hacklove340"
-state = "active"
-
-[[document]]
-path = "docs/decisions/outcomes/0016.md"
-tier = "T3"
-subject = "outcome-0016"
-owner = "hacklove340"
-state = "active"
-
-[[document]]
-path = "docs/decisions/outcomes/0017.md"
-tier = "T3"
-subject = "outcome-0017"
-owner = "hacklove340"
-state = "active"
-
-[[document]]
-path = "docs/decisions/outcomes/0018.md"
-tier = "T3"
-subject = "outcome-0018"
-owner = "hacklove340"
-state = "active"
-
-[[document]]
-path = "docs/decisions/outcomes/0019.md"
-tier = "T2"
-subject = "0019"
-owner = "hacklove340"
-state = "draft"
-
-[[document]]
-path = "docs/decisions/outcomes/0020.md"
-tier = "T3"
-subject = "outcome-0020"
-owner = "hacklove340"
-state = "active"
-
-[[document]]
-path = "docs/decisions/outcomes/0021.md"
-tier = "T3"
-subject = "outcome-0021"
-owner = "hacklove340"
-state = "active"
-
-[[document]]
-path = "docs/decisions/outcomes/0022.md"
-tier = "T3"
-subject = "outcome-0022"
-owner = "hacklove340"
-state = "active"
-
-[[document]]
-path = "docs/decisions/outcomes/0023.md"
-tier = "T2"
-subject = "0023"
-owner = "hacklove340"
-state = "active"
-
-[[document]]
-path = "docs/decisions/outcomes/0024.md"
-tier = "T2"
-subject = "0024"
-owner = "hacklove340"
-state = "active"
-
-[[document]]
-path = "docs/decisions/outcomes/0025.md"
-tier = "T2"
-subject = "0025"
-owner = "hacklove340"
-state = "active"
-
-[[document]]
-path = "docs/decisions/outcomes/0026.md"
-tier = "T2"
-subject = "0026"
-owner = "hacklove340"
-state = "active"
-
-[[document]]
-path = "docs/decisions/outcomes/0027.md"
-tier = "T2"
-subject = "0027"
-owner = "hacklove340"
-state = "draft"
-
-[[document]]
-path = "docs/decisions/outcomes/0028.md"
-tier = "T2"
-subject = "0028"
-owner = "hacklove340"
-state = "draft"
-
-[[document]]
-path = "docs/decisions/outcomes/0029.md"
-tier = "T2"
-subject = "0029"
-owner = "hacklove340"
-state = "draft"
-
-[[document]]
-path = "docs/decisions/outcomes/0030.md"
-tier = "T2"
-subject = "0030"
-owner = "hacklove340"
-state = "draft"
-
-[[document]]
-path = "docs/decisions/outcomes/0031.md"
-tier = "T2"
-subject = "0031"
-owner = "hacklove340"
-state = "draft"
-
-[[document]]
-path = "docs/decisions/outcomes/0032.md"
-tier = "T2"
-subject = "0032"
-owner = "hacklove340"
-state = "draft"
-
-[[document]]
-path = "docs/decisions/outcomes/0033.md"
-tier = "T2"
-subject = "0033"
-owner = "hacklove340"
-state = "draft"
-
-[[document]]
-path = "docs/decisions/outcomes/0034.md"
-tier = "T2"
-subject = "0034"
-owner = "hacklove340"
-state = "draft"
-
-[[document]]
-path = "docs/decisions/outcomes/0035.md"
-tier = "T2"
-subject = "0035"
-owner = "hacklove340"
-state = "draft"
-
-[[document]]
-path = "docs/decisions/outcomes/0036.md"
-tier = "T2"
-subject = "0036"
-owner = "hacklove340"
-state = "draft"
-
-[[document]]
-path = "docs/decisions/outcomes/0037.md"
-tier = "T2"
-subject = "0037"
-owner = "hacklove340"
-state = "draft"
-
-[[document]]
-path = "docs/decisions/outcomes/0038.md"
-tier = "T2"
-subject = "0038"
-owner = "hacklove340"
-state = "draft"
-
-[[document]]
-path = "docs/decisions/outcomes/0039.md"
-tier = "T2"
-subject = "0039"
-owner = "hacklove340"
-state = "draft"
-
-[[document]]
-path = "docs/decisions/outcomes/0040.md"
-tier = "T2"
-subject = "0040"
-owner = "hacklove340"
-state = "draft"
-
-[[document]]
-path = "docs/decisions/outcomes/0041.md"
-tier = "T2"
-subject = "0041"
-owner = "hacklove340"
-state = "draft"
-
-[[document]]
-path = "docs/decisions/outcomes/0042.md"
-tier = "T2"
-subject = "0042"
-owner = "hacklove340"
-state = "draft"
-
-[[document]]
-path = "docs/decisions/outcomes/0043.md"
-tier = "T2"
-subject = "0043"
-owner = "hacklove340"
-state = "draft"
-
-[[document]]
-path = "docs/decisions/outcomes/0044.md"
-tier = "T2"
-subject = "0044"
-owner = "hacklove340"
-state = "draft"
-
-[[document]]
-path = "docs/decisions/outcomes/0045.md"
-tier = "T2"
-subject = "0045"
-owner = "hacklove340"
-state = "draft"
-
-[[document]]
-path = "docs/decisions/outcomes/0046.md"
-tier = "T2"
-subject = "0046"
-owner = "hacklove340"
-state = "draft"
-
-[[document]]
-path = "docs/decisions/outcomes/0047.md"
-tier = "T2"
-subject = "0047"
-owner = "hacklove340"
-state = "draft"
-
-[[document]]
-path = "docs/decisions/outcomes/0048.md"
-tier = "T2"
-subject = "0048"
-owner = "hacklove340"
-state = "draft"
-
-[[document]]
-path = "docs/decisions/outcomes/0049.md"
-tier = "T2"
-subject = "0049"
-owner = "hacklove340"
-state = "draft"
-
-[[document]]
-path = "docs/decisions/outcomes/0050.md"
-tier = "T2"
-subject = "0050"
-owner = "hacklove340"
-state = "draft"
-
-[[document]]
-path = "docs/decisions/outcomes/0051.md"
-tier = "T2"
-subject = "0051"
-owner = "hacklove340"
-state = "draft"
-
-[[document]]
-path = "docs/decisions/outcomes/0052.md"
-tier = "T2"
-subject = "0052"
-owner = "hacklove340"
-state = "draft"
-
-[[document]]
-path = "docs/decisions/outcomes/0053.md"
-tier = "T2"
-subject = "0053"
-owner = "hacklove340"
-state = "draft"
-
-[[document]]
-path = "docs/decisions/outcomes/0054.md"
-tier = "T2"
-subject = "0054"
-owner = "hacklove340"
-state = "draft"
-
-[[document]]
-path = "docs/decisions/outcomes/0055.md"
-tier = "T2"
-subject = "0055"
-owner = "hacklove340"
-state = "draft"
-
-[[document]]
-path = "docs/decisions/outcomes/0056.md"
-tier = "T2"
-subject = "0056"
-owner = "hacklove340"
-state = "draft"
-
-[[document]]
-path = "docs/decisions/outcomes/0057.md"
-tier = "T2"
-subject = "0057"
-owner = "hacklove340"
-state = "draft"
-
-[[document]]
-path = "docs/decisions/outcomes/0058.md"
-tier = "T2"
-subject = "0058"
-owner = "hacklove340"
-state = "draft"
-
-[[document]]
-path = "docs/decisions/outcomes/0059.md"
-tier = "T2"
-subject = "0059"
-owner = "hacklove340"
-state = "draft"
-
-[[document]]
-path = "docs/decisions/outcomes/0060.md"
-tier = "T2"
-subject = "0060"
-owner = "hacklove340"
-state = "draft"
-
-[[document]]
-path = "docs/design/trader-book-reference.md"
-tier = "T2"
-subject = "trader-book-reference"
-owner = "HACKLOVE340"
-state = "draft"
-
-[[document]]
-path = "docs/evidence/execution-cost-sources.md"
-tier = "T3"
-subject = "execution-cost-sources"
-owner = "hacklove340"
-state = "draft"
-
-[[document]]
-path = "docs/index.md"
-tier = "T2"
-subject = "index"
-owner = "hacklove340"
-state = "draft"
-
-[[document]]
-path = "docs/live_trading_gate.md"
-tier = "T2"
-subject = "live_trading_gate"
-owner = "hacklove340"
-state = "draft"
-
-[[document]]
-path = "docs/ml-experiment-lineage.md"
-tier = "T2"
-subject = "ml-experiment-lineage"
-owner = "hacklove340"
-state = "draft"
-note = "Interim repository-maintainer custodian; subject-specific stewardship remains to be assigned."
-
-[[document]]
-path = "docs/ml/CANDIDATE_2026-11-04.md"
-tier = "T3"
-owner = ""
-state = "draft"
-
-[[document]]
-path = "docs/ml/presentation-multisymbol-adaptive.md"
-tier = "T2"
-subject = "presentation-multisymbol-adaptive"
-owner = "hacklove340"
-state = "draft"
-
-[[document]]
-path = "docs/model_performance.md"
-tier = "T2"
-subject = "model_performance"
-owner = "hacklove340"
-state = "draft"
-
-[[document]]
-path = "docs/oanda_paper_trading_setup.md"
-tier = "T2"
-subject = "oanda_paper_trading_setup"
-owner = "hacklove340"
-state = "draft"
-
-[[document]]
-path = "docs/production/arena-disposition.md"
-tier = "T3"
-subject = "arena-disposition"
-owner = "hacklove340"
-state = "draft"
-
-[[document]]
-path = "docs/production/blocker-ledger.md"
-tier = "T3"
-subject = "blocker-ledger"
-owner = "hacklove340"
-state = "draft"
-
-[[document]]
-path = "docs/production/release-gates.md"
-tier = "T3"
-subject = "release-gates"
-owner = "hacklove340"
-state = "draft"
-
-[[document]]
-path = "docs/production/runtime-validation.md"
-tier = "T3"
-subject = "runtime-validation"
-owner = "hacklove340"
-state = "draft"
-
-[[document]]
-path = "docs/production/system-map.md"
-tier = "T3"
-subject = "system-map"
-owner = "hacklove340"
-state = "draft"
-
-[[document]]
-path = "docs/roadmap.md"
-tier = "T2"
-subject = "roadmap"
-owner = "hacklove340"
-state = "draft"
-
-[[document]]
-path = "docs/runbooks/approval-storage.md"
-tier = "T2"
-subject = "approval-storage"
-owner = "hacklove340"
-state = "draft"
-note = "Interim repository-maintainer custodian; subject-specific stewardship remains to be assigned."
-
-[[document]]
-path = "docs/runbooks/arena-nonproduction-readiness.md"
-tier = "T3"
-subject = "arena-nonproduction-readiness"
-owner = "hacklove340"
-state = "draft"
-
-[[document]]
-path = "docs/runbooks/balance-source-split.md"
-tier = "T2"
-subject = "balance-source-split"
-owner = "hacklove340"
-state = "draft"
-
-[[document]]
-path = "docs/runbooks/ci-self-hosted-runner.md"
-tier = "T2"
-subject = "ci-self-hosted-runner"
-owner = "hacklove340"
-state = "draft"
-
-[[document]]
-path = "docs/runbooks/credential-rotation.md"
-tier = "T2"
-subject = "credential-rotation"
-owner = "hacklove340"
-state = "draft"
-
-[[document]]
-path = "docs/runbooks/database-restore.md"
-tier = "T2"
-subject = "database-restore"
-owner = "hacklove340"
-state = "active"
-note = "SEV1 recovery procedure. Every command executed and verified 2026-09-08, not transcribed."
-
-[[document]]
-path = "docs/runbooks/model-bundle-promotion.md"
-tier = "T2"
-subject = "model-bundle-promotion"
-owner = "hacklove340"
-state = "draft"
-
-[[document]]
-path = "docs/runbooks/model-retrain-and-register.md"
-tier = "T2"
-subject = "model-retrain-and-register"
-owner = "hacklove340"
-state = "draft"
-
-[[document]]
-path = "docs/runbooks/rollback-state-recovery.md"
-tier = "T2"
-subject = "rollback-state-recovery"
-owner = "hacklove340"
-state = "draft"
-note = "Interim repository-maintainer custodian; subject-specific stewardship remains to be assigned."
-
-[[document]]
-path = "docs/runbooks/shared-state-scale.md"
-tier = "T2"
-subject = "shared_state_scale_acceptance"
-owner = "hacklove340"
-state = "active"
-note = "Support ownership, AI worker liveness/cancellation and Helm prerequisites; bounded local proof and pending production gates."
-
-[[document]]
-path = "docs/runbooks/totp-secret-vault-migration.md"
-tier = "T2"
-subject = "totp-secret-vault-migration"
-owner = "hacklove340"
-state = "active"
-note = "Operator runbook for moving TOTP secrets from CONFIG_ENCRYPTION_KEY to the KeyManager vault. Dry run first; --apply requires --backup."
-
-[[document]]
-path = "docs/superpowers/plans/2026-09-15-repository-remediation.md"
-tier = "T4"
-owner = "engineering"
-state = "draft"
-
-[[document]]
-path = "docs/superpowers/plans/2026-10-10-ai-core-defensive-intelligence-wiring.md"
-tier = "T4"
-owner = "hacklove340"
-state = "draft"
-
-[[document]]
-path = "docs/superpowers/plans/2026-10-10-ai-core-evidence-explanation-ledger.md"
-tier = "T4"
-owner = "hacklove340"
-state = "draft"
-
-[[document]]
-path = "docs/superpowers/plans/2026-10-10-ai-core-governed-explanation-actions.md"
-tier = "T4"
-owner = "hacklove340"
-state = "draft"
-
-[[document]]
-path = "docs/superpowers/plans/2026-11-06-multi-symbol-model-promotion.md"
-tier = "T4"
-owner = ""
-state = "draft"
-
-[[document]]
-path = "docs/superpowers/specs/2026-11-06-multi-symbol-model-promotion-design.md"
-tier = "T3"
-owner = ""
-state = "draft"
-
-[[document]]
-path = "execution/cpp_shim/README.md"
-tier = "T2"
-subject = "execution-cpp-shim-readme"
-owner = "hacklove340"
-state = "draft"
-
-[[document]]
-path = "frontend/src/hub/AGENTS.md"
-tier = "T2"
-subject = "frontend-hub-agent-guidance"
-owner = "hacklove340"
-state = "draft"
-
-[[document]]
-path = "frontend/vendor/braces/PATCH.md"
-tier = "T2"
-subject = "patch"
-owner = "hacklove340"
-state = "draft"
-
-[[document]]
-path = "ml/saved_models/MODEL_IDENTITY.md"
-tier = "T2"
-subject = "ml-saved-models-model-identity"
-owner = "hacklove340"
-state = "draft"
-
-[[document]]
-path = "ml/saved_models/rl/README.md"
-tier = "T2"
-subject = "ml-saved-models-rl-readme"
-owner = "hacklove340"
-state = "draft"
-
-[[document]]
-path = "mobile-app/README.md"
-tier = "T2"
-subject = "mobile-app-readme"
-owner = "hacklove340"
-state = "draft"
-
-[[document]]
-path = "redis/WINDOWS_SETUP.md"
-tier = "T2"
-subject = "redis-windows-setup"
-owner = "hacklove340"
-state = "draft"
-
-[[document]]
-path = "research/README.md"
-tier = "T2"
-subject = "research-readme"
-owner = "hacklove340"
-state = "draft"
-
-[[document]]
-path = "research/results/README.md"
-tier = "T2"
-subject = "research-results-readme"
-owner = "hacklove340"
-state = "draft"
-
-[[document]]
-path = "tooling/agent_sdk/README.md"
-tier = "T2"
-subject = "tooling-agent-sdk-readme"
-owner = "hacklove340"
 state = "draft"
 
 [[document]]
@@ -6235,16 +3927,1457 @@ state = "draft"
 note = "Blender MCP, TRELLIS/TRELLIS.2, Nerfstudio and rigged-character asset sources, verified from READMEs/LICENSEs 2026-11-13; input to ADR 0061."
 
 [[document]]
-path = "docs/ai/prototypes/presence-world/README.md"
+path = "docs/ai/research/2026-11-25/HARDWARE_PORTABLE_COMPUTE.md"
 tier = "T3"
 owner = "hacklove340"
 state = "draft"
-note = "Source snapshot of the single-file AI presence world prototype (mock data, superadmin only, not reviewed); archive excludes models and built pages."
+note = "Hardware-portable training/inference research for ml/compute: vLLM sampling schema and safetensors layout read from source 2026-11-25; launcher and scheduler claims are search summaries, marked UNVERIFIED."
+
+[[document]]
+path = "docs/ai/research/2026-11-26/CAPABILITY_GAP_ANALYSIS.md"
+tier = "T3"
+owner = "hacklove340"
+state = "draft"
+note = "Platform-wide missing-capability analysis, measured 2026-11-26: 62 gaps in 10 domains with repo evidence and 22 outside sources read that day; no code changed, nothing activated; legal and owner-decision items flagged, everything unread marked UNVERIFIED."
+
+[[document]]
+path = "docs/ai/research/2026-11-27/OWNER_DECISIONS_ANSWERED.md"
+tier = "T3"
+owner = "hacklove340"
+state = "draft"
+note = "Dated record of the owner's 2026-11-27 answers to the first ten decisions (T0-01..T0-09 subset, T1-01, T1-02, T1-04): options chosen, two pushed back on, what each unblocks, what stays open; nothing built or activated, not legal advice."
+
+[[document]]
+path = "docs/ai/research/2026-11-27/OWNER_DECISION_LIST.md"
+tier = "T3"
+owner = "hacklove340"
+state = "draft"
+note = "Ranked owner decision list, 2026-11-27: 58 de-duplicated decisions in four tiers built from the capability gap analysis, the presence-world remaining list, MASTER_OUTSTANDING section A, the owner directives and ADRs 0059-0065; options, recommendations, dependencies, already-decided list and contradictions between sources; documentation only, nothing activated, not legal advice."
+
+[[document]]
+path = "docs/ai/research/2026-11-27/UNRECONCILED_FILL_BLOCK_OPTIONS.md"
+tier = "T3"
+owner = "hacklove340"
+state = "draft"
+note = "Dated record (2026-11-27) of the UNRECONCILED-FILL-BLOCK-BYPASSABLE exposure re-measured on the tip (run and read, per path), the spelling and restart bypasses found, three options (per-path checks, durable per-symbol flag, both) with failure modes, failing-test sketches and rollout order, a recommendation and the owner question. Documentation only; nothing built."
+
+[[document]]
+path = "docs/ai/research/2026-11-27/camera_evidence_retention_design.md"
+tier = "T3"
+owner = "hacklove340"
+state = "draft"
+note = "Design only (2026-11-27, T0-06 option B, directive 32): stored revocable consent, 7-day clip retention with audited automatic deletion, pinned-owner-only access, threat model, required tests, and the DPIA and counsel gate before any storage is built."
+
+[[document]]
+path = "docs/ai/research/2026-11-27/legal-fact-drafts/README.md"
+tier = "T3"
+owner = "hacklove340"
+state = "draft"
+note = "Index of the 2026-11-27 legal FACT drafts (T0-03, directive 29): DRAFT, not legal advice, market-agnostic; each cites file paths and marks UNVERIFIED what is not in the repo."
+
+[[document]]
+path = "docs/ai/research/2026-11-27/legal-fact-drafts/ai_act_feature_table.md"
+tier = "T3"
+owner = "hacklove340"
+state = "draft"
+note = "DRAFT, not legal advice: AI features with a draft EU AI Act tier, reasoning and the question for counsel; the Act text was not read (UNVERIFIED)."
+
+[[document]]
+path = "docs/ai/research/2026-11-27/legal-fact-drafts/aml_screening_facts.md"
+tier = "T3"
+owner = "hacklove340"
+state = "draft"
+note = "DRAFT, not legal advice: AML withdrawal-gate rules and sanctions-screening code facts; no sanctions list is stored in the repo, so list age is UNVERIFIED."
+
+[[document]]
+path = "docs/ai/research/2026-11-27/legal-fact-drafts/counsel_questions.md"
+tier = "T3"
+owner = "hacklove340"
+state = "draft"
+note = "DRAFT, not legal advice: questions for the scoped counsel review by market-agnostic topic; first question is the owner naming a first market."
+
+[[document]]
+path = "docs/ai/research/2026-11-27/legal-fact-drafts/personal_data_map.md"
+tier = "T3"
+owner = "hacklove340"
+state = "draft"
+note = "DRAFT, not legal advice: personal data held per ORM table, who reads it, retention today and flows off the host (hosted AI vendors, KYC, sanctions, payments)."
+
+[[document]]
+path = "docs/ai/research/2026-11-27/legal-fact-drafts/retention_matrix.md"
+tier = "T3"
+owner = "hacklove340"
+state = "draft"
+note = "DRAFT, not legal advice: retention per record class today, planning defaults (camera evidence 7 days, terminal recordings 1 year) and what counsel must set."
+
+[[document]]
+path = "docs/ai/research/2026-11-27/xauusd_intraday_provider_terms.md"
+tier = "T3"
+owner = "hacklove340"
+state = "draft"
+note = "Dated record (2026-11-27) of Twelve Data's terms and pricing as read (internal use only; display to third parties needs a Redistribution Rights Add-On or agreement; XAU/USD intraday coverage UNVERIFIED) and the admission rule for any provider under T1-04."
+
+[[document]]
+path = "docs/ai/research/AI_CORE_BOPS_PARITY_2026-10-23.md"
+tier = "T3"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/ai/research/CAPABILITY_REACHABILITY_2026-10-23.md"
+tier = "T2"
+subject = "capability_reachability"
+owner = "owner"
+state = "draft"
+
+[[document]]
+path = "docs/ai/research/DESIGN_REFERENCES_2026-10-23.md"
+tier = "T2"
+subject = "design_references"
+owner = "owner"
+state = "draft"
+
+[[document]]
+path = "docs/ai/research/MODELOPT_MACROCYCLES_SPEC_2026-10-18.md"
+tier = "T3"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/ai/research/PINNED_REFERENCE_GAP_MAP_2026-10-23.md"
+tier = "T3"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/ai/research/QUANT_VALIDATION_RESEARCH_2026-10-09.md"
+tier = "T3"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/ai/research/REFERENCE_REGISTER_91.md"
+tier = "T3"
+owner = "hacklove340"
+state = "draft"
+note = "Measured register of the 91 pinned AI references, generated by scripts/ai_reference_audit.py. Local research records are absent, so no row is implemented."
+
+[[document]]
+path = "docs/ai/research/REFERENCE_REPOSITORIES_2026-10-18.md"
+tier = "T3"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/ai/research/SCREENSHOT_REVIEW_2026-10-23.md"
+tier = "T2"
+subject = "screenshot_review"
+owner = "owner"
+state = "draft"
+
+[[document]]
+path = "docs/ai/specs/GROUP1_advanced_intelligence_architecture.txt"
+tier = "T1"
+subject = "group1_advanced_intelligence_architecture"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/ai/specs/GROUP23_brief.txt"
+tier = "T1"
+subject = "group23_brief"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/ai/specs/GROUP2_platform_engineering_operations_governance.md"
+tier = "T1"
+subject = "group2_platform_engineering_operations_governance"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/ai/specs/GROUP3_documentation_knowledge_architecture_governance.md"
+tier = "T1"
+subject = "group3_documentation_knowledge_architecture_governance"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/ai/specs/GROUP4_CONSTITUTION.md"
+tier = "T0"
+subject = "group4-constitution"
+owner = "hacklove340"
+state = "active"
+note = "Volume I promoted under Option B. Binding on all four groups; ten Articles and INV-01..INV-21."
+
+[[document]]
+path = "docs/ai/specs/GROUP4_VOLUME_INDEX.md"
+tier = "T1"
+subject = "group4-volume-index"
+owner = "hacklove340"
+state = "active"
+note = "All 186 source chapter titles, routed to the group that owns each. Generated from the source, not retyped."
+
+[[document]]
+path = "docs/ai/specs/GROUP4_master_ai_operating_system.txt"
+tier = "T1"
+subject = "group4-master-ai-os"
+owner = "hacklove340"
+state = "active"
+note = "Uploaded source (v1), preserved verbatim. Table of contents: 20 volumes, 186 chapters; 7 written. Superseded by nothing — see the v2 entry."
+
+[[document]]
+path = "docs/ai/specs/GROUP4_master_ai_operating_system_v2_complete.txt"
+tier = "T1"
+subject = "group4-master-ai-os-v2"
+owner = "hacklove340"
+state = "active"
+note = "Uploaded source, preserved verbatim. Complete Volumes I-XX: 118 named sections, each with a statement. Not a superset of v1."
+
+[[document]]
+path = "docs/ai/specs/SPATIAL_INTELLIGENCE.md"
+tier = "T1"
+subject = "spatial-intelligence"
+owner = "hacklove340"
+state = "active"
+note = "3D creation, simulation and world modelling as a native AI OS capability. Capability 0 — the epistemic assurance ladder — is built and enforced; the other fifteen are planned, with status measured from the tree rather than aspired to."
+
+[[document]]
+path = "docs/ai_change_ledger.md"
+tier = "T2"
+subject = "ai_change_ledger"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/architecture.md"
+tier = "T2"
+subject = "architecture"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/architecture/ARENA_MULTI_REGIME_MULTISYMBOL_ADAPTIVE.md"
+tier = "T2"
+subject = "arena_multi_regime_multisymbol_adaptive"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/architecture/DATA_PATH.md"
+tier = "T2"
+subject = "data-path"
+owner = "hacklove340"
+state = "active"
+
+[[document]]
+path = "docs/architecture/capability-adapters.md"
+tier = "T2"
+subject = "capability-adapter-architecture"
+owner = "engineering"
+state = "active"
+note = "CA-01 inventory and binding integration boundary for CA-02 through CA-18."
 
 [[document]]
 path = "docs/architecture/capability-worker-contract.md"
 tier = "T2"
 subject = "docs-architecture-capability-worker-contract"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/architecture/frontend-layers.md"
+tier = "T2"
+subject = "frontend-layers"
+owner = "engineering"
+state = "draft"
+
+[[document]]
+path = "docs/architecture/package-ownership.md"
+tier = "T2"
+subject = "package-ownership"
+owner = "engineering"
+state = "active"
+note = "The policy package_register.toml measures and gate_package_ownership.py enforces."
+
+[[document]]
+path = "docs/archive/ALL_TEST_FIXES_COMPLETE.md"
+tier = "T4"
+owner = ""
+state = "archived"
+
+[[document]]
+path = "docs/archive/ANALYSIS_AND_ROADMAP.md"
+tier = "T4"
+owner = ""
+state = "archived"
+
+[[document]]
+path = "docs/archive/BROKER_CONNECTIVITY_COMPLETE.md"
+tier = "T4"
+owner = ""
+state = "archived"
+
+[[document]]
+path = "docs/archive/BUGS_FIXED_SUMMARY.md"
+tier = "T4"
+owner = ""
+state = "archived"
+
+[[document]]
+path = "docs/archive/CI_FIX_SUMMARY.md"
+tier = "T4"
+owner = ""
+state = "archived"
+
+[[document]]
+path = "docs/archive/CI_STATUS_CHECK.txt"
+tier = "T4"
+owner = ""
+state = "archived"
+
+[[document]]
+path = "docs/archive/CI_VERIFICATION_COMPLETE.txt"
+tier = "T4"
+owner = ""
+state = "archived"
+
+[[document]]
+path = "docs/archive/CODACY_SETUP_GUIDE.md"
+tier = "T4"
+owner = ""
+state = "archived"
+
+[[document]]
+path = "docs/archive/CODE_QUALITY_REPORT.md"
+tier = "T4"
+owner = ""
+state = "archived"
+
+[[document]]
+path = "docs/archive/COMPETITIVE_ANALYSIS.md"
+tier = "T4"
+owner = ""
+state = "archived"
+
+[[document]]
+path = "docs/archive/COMPLETE_DEEP_DIVE_PHASES_1-3.md"
+tier = "T4"
+owner = ""
+state = "archived"
+
+[[document]]
+path = "docs/archive/COMPLETE_IMPLEMENTATION_GUIDE.md"
+tier = "T4"
+owner = ""
+state = "archived"
+
+[[document]]
+path = "docs/archive/COMPLETE_IMPLEMENTATION_STATUS.md"
+tier = "T4"
+owner = ""
+state = "archived"
+
+[[document]]
+path = "docs/archive/COMPLETE_PHASE_INVENTORY.md"
+tier = "T4"
+owner = ""
+state = "archived"
+
+[[document]]
+path = "docs/archive/COMPLETE_PLATFORM_ANALYSIS.md"
+tier = "T4"
+owner = ""
+state = "archived"
+
+[[document]]
+path = "docs/archive/COMPREHENSIVE_DEEP_DIVE_SUMMARY.md"
+tier = "T4"
+owner = ""
+state = "archived"
+
+[[document]]
+path = "docs/archive/COMPREHENSIVE_STATUS_REPORT.md"
+tier = "T4"
+owner = ""
+state = "archived"
+
+[[document]]
+path = "docs/archive/CONTINUE_FIXING_SUMMARY.md"
+tier = "T4"
+owner = ""
+state = "archived"
+
+[[document]]
+path = "docs/archive/CRITICAL_FLAWS.md"
+tier = "T4"
+owner = ""
+state = "archived"
+
+[[document]]
+path = "docs/archive/CURRENT_STATUS.md"
+tier = "T4"
+owner = ""
+state = "archived"
+
+[[document]]
+path = "docs/archive/CURRENT_STATUS_FINAL.md"
+tier = "T4"
+owner = ""
+state = "archived"
+
+[[document]]
+path = "docs/archive/DEBUGGING.md"
+tier = "T4"
+owner = ""
+state = "archived"
+
+[[document]]
+path = "docs/archive/DEEP_DIVE_PHASE_2_COMPLETE.md"
+tier = "T4"
+owner = ""
+state = "archived"
+
+[[document]]
+path = "docs/archive/DEEP_DIVE_PLATFORM_SECRETS.md"
+tier = "T4"
+owner = ""
+state = "archived"
+
+[[document]]
+path = "docs/archive/DEPLOYMENT_CHECKLIST.md"
+tier = "T4"
+owner = ""
+state = "archived"
+
+[[document]]
+path = "docs/archive/DEPLOYMENT_INFRASTRUCTURE.md"
+tier = "T4"
+owner = ""
+state = "archived"
+
+[[document]]
+path = "docs/archive/ENHANCED_MONETIZATION_IMPLEMENTATION.md"
+tier = "T4"
+owner = ""
+state = "archived"
+
+[[document]]
+path = "docs/archive/ENHANCEMENT_PLAN.md"
+tier = "T4"
+owner = ""
+state = "archived"
+
+[[document]]
+path = "docs/archive/ENTERPRISE_ARCHITECTURE.md"
+tier = "T4"
+owner = ""
+state = "archived"
+
+[[document]]
+path = "docs/archive/EVERYTHING_WE_HAVE.md"
+tier = "T4"
+owner = ""
+state = "archived"
+
+[[document]]
+path = "docs/archive/EXECUTIVE_SUMMARY_ALL_FIXES.md"
+tier = "T4"
+owner = ""
+state = "archived"
+
+[[document]]
+path = "docs/archive/EXIT_CODE_1_FIX_SUMMARY.md"
+tier = "T4"
+owner = ""
+state = "archived"
+
+[[document]]
+path = "docs/archive/FEATURES.md"
+tier = "T4"
+owner = ""
+state = "archived"
+
+[[document]]
+path = "docs/archive/FINAL_CI_STATUS.md"
+tier = "T4"
+owner = ""
+state = "archived"
+
+[[document]]
+path = "docs/archive/FINAL_STATUS.md"
+tier = "T4"
+owner = ""
+state = "archived"
+
+[[document]]
+path = "docs/archive/FINAL_STATUS.txt"
+tier = "T4"
+owner = ""
+state = "archived"
+
+[[document]]
+path = "docs/archive/FINAL_WORK_SUMMARY.md"
+tier = "T4"
+owner = ""
+state = "archived"
+
+[[document]]
+path = "docs/archive/FIXES_SUMMARY.md"
+tier = "T4"
+owner = ""
+state = "archived"
+
+[[document]]
+path = "docs/archive/FIX_TEST_CALCULATE_POSITION_SIZE.md"
+tier = "T4"
+owner = ""
+state = "archived"
+
+[[document]]
+path = "docs/archive/FRAMEWORK_COMPLETE.md"
+tier = "T4"
+owner = ""
+state = "archived"
+
+[[document]]
+path = "docs/archive/FRAMEWORK_PROGRESS_SUMMARY.md"
+tier = "T4"
+owner = ""
+state = "archived"
+
+[[document]]
+path = "docs/archive/FRAMEWORK_STATUS.md"
+tier = "T4"
+owner = ""
+state = "archived"
+
+[[document]]
+path = "docs/archive/HEALTH_ENDPOINT_FIXES.md"
+tier = "T4"
+owner = ""
+state = "archived"
+
+[[document]]
+path = "docs/archive/HTTPX_DEPENDENCY_FIX.md"
+tier = "T4"
+owner = ""
+state = "archived"
+
+[[document]]
+path = "docs/archive/HTTPX_FIX_VERIFICATION.txt"
+tier = "T4"
+owner = ""
+state = "archived"
+
+[[document]]
+path = "docs/archive/IMPLEMENTATION_COMPLETE.md"
+tier = "T4"
+owner = ""
+state = "archived"
+
+[[document]]
+path = "docs/archive/IMPLEMENTATION_ROADMAP.md"
+tier = "T4"
+owner = ""
+state = "archived"
+
+[[document]]
+path = "docs/archive/IMPLEMENTATION_STATUS.md"
+tier = "T4"
+owner = ""
+state = "archived"
+
+[[document]]
+path = "docs/archive/IMPLEMENTATION_SUMMARY.md"
+tier = "T4"
+owner = ""
+state = "archived"
+
+[[document]]
+path = "docs/archive/INTEGRATION_STATUS_FINAL.md"
+tier = "T4"
+owner = ""
+state = "archived"
+
+[[document]]
+path = "docs/archive/INTEGRATION_SUMMARY.txt"
+tier = "T4"
+owner = ""
+state = "archived"
+
+[[document]]
+path = "docs/archive/INTEGRATION_TESTING_PLAN.md"
+tier = "T4"
+owner = ""
+state = "archived"
+
+[[document]]
+path = "docs/archive/INVENTORY_COMPLETE.md"
+tier = "T4"
+owner = ""
+state = "archived"
+
+[[document]]
+path = "docs/archive/KEY_STRENGTHS_TRADING_PLATFORMS.md"
+tier = "T4"
+owner = ""
+state = "archived"
+
+[[document]]
+path = "docs/archive/MAIN_INTEGRATION.md"
+tier = "T4"
+owner = ""
+state = "archived"
+
+[[document]]
+path = "docs/archive/MASTER_DIAGNOSIS.md"
+tier = "T4"
+owner = ""
+state = "archived"
+
+[[document]]
+path = "docs/archive/NEXT_ACTIONS_PRIORITY.md"
+tier = "T4"
+owner = ""
+state = "archived"
+
+[[document]]
+path = "docs/archive/NEXT_STEPS.md"
+tier = "T4"
+owner = ""
+state = "archived"
+
+[[document]]
+path = "docs/archive/NEXT_STEPS_COMPREHENSIVE.md"
+tier = "T4"
+owner = ""
+state = "archived"
+
+[[document]]
+path = "docs/archive/NOTIFICATION_TESTS_FIXED.md"
+tier = "T4"
+owner = ""
+state = "archived"
+
+[[document]]
+path = "docs/archive/NOTIFICATION_TEST_MOCK_FIX.md"
+tier = "T4"
+owner = ""
+state = "archived"
+
+[[document]]
+path = "docs/archive/OVERALL_FRAMEWORK_STATUS.md"
+tier = "T4"
+owner = ""
+state = "archived"
+
+[[document]]
+path = "docs/archive/OVERALL_STATUS.md"
+tier = "T4"
+owner = ""
+state = "archived"
+
+[[document]]
+path = "docs/archive/PHASE2_COMPLETE.md"
+tier = "T4"
+owner = ""
+state = "archived"
+
+[[document]]
+path = "docs/archive/PHASE3_COMPLETE_FINAL.md"
+tier = "T4"
+owner = ""
+state = "archived"
+
+[[document]]
+path = "docs/archive/PHASE3_CONTINUATION_SUMMARY.md"
+tier = "T4"
+owner = ""
+state = "archived"
+
+[[document]]
+path = "docs/archive/PHASE3_IMPLEMENTATION_COMPLETE.md"
+tier = "T4"
+owner = ""
+state = "archived"
+
+[[document]]
+path = "docs/archive/PHASE3_STATUS.md"
+tier = "T4"
+owner = ""
+state = "archived"
+
+[[document]]
+path = "docs/archive/PHASE4_SUMMARY.md"
+tier = "T4"
+owner = ""
+state = "archived"
+
+[[document]]
+path = "docs/archive/PHASE5_COMPLETE.md"
+tier = "T4"
+owner = ""
+state = "archived"
+
+[[document]]
+path = "docs/archive/PHASE5_NEWS_INTEGRATION_COMPLETE.md"
+tier = "T4"
+owner = ""
+state = "archived"
+
+[[document]]
+path = "docs/archive/PHASE6_COMPLETE.md"
+tier = "T4"
+owner = ""
+state = "archived"
+
+[[document]]
+path = "docs/archive/PRODUCTION_FIXES.md"
+tier = "T4"
+owner = ""
+state = "archived"
+
+[[document]]
+path = "docs/archive/PULL_REQUEST.md"
+tier = "T4"
+owner = ""
+state = "archived"
+
+[[document]]
+path = "docs/archive/PYTHON_311_FIX_SUMMARY.md"
+tier = "T4"
+owner = ""
+state = "archived"
+
+[[document]]
+path = "docs/archive/README_WHATS_NEXT.md"
+tier = "T4"
+owner = ""
+state = "archived"
+
+[[document]]
+path = "docs/archive/ROADMAP.md"
+tier = "T4"
+owner = ""
+state = "archived"
+
+[[document]]
+path = "docs/archive/SECURE_ENV_TEMPLATE.md"
+tier = "T4"
+owner = ""
+state = "archived"
+
+[[document]]
+path = "docs/archive/SECURITY.md"
+tier = "T4"
+owner = ""
+state = "archived"
+
+[[document]]
+path = "docs/archive/SECURITY_FIXES_SUMMARY.md"
+tier = "T4"
+owner = ""
+state = "archived"
+
+[[document]]
+path = "docs/archive/SETUP_COMPLETE.md"
+tier = "T4"
+owner = ""
+state = "archived"
+
+[[document]]
+path = "docs/archive/SETUP_STATUS.txt"
+tier = "T4"
+owner = ""
+state = "archived"
+
+[[document]]
+path = "docs/archive/SMC_ITS_ML_IMPLEMENTATION.md"
+tier = "T4"
+owner = ""
+state = "archived"
+
+[[document]]
+path = "docs/archive/TASK_COMPLETION_STATUS.md"
+tier = "T4"
+owner = ""
+state = "archived"
+
+[[document]]
+path = "docs/archive/TASK_COMPLETION_SUMMARY.md"
+tier = "T4"
+owner = ""
+state = "archived"
+
+[[document]]
+path = "docs/archive/TEST_COVERAGE_REPORT.md"
+tier = "T4"
+owner = ""
+state = "archived"
+
+[[document]]
+path = "docs/archive/TEST_FAILURES_FIXED.md"
+tier = "T4"
+owner = ""
+state = "archived"
+
+[[document]]
+path = "docs/archive/TEST_FAILURES_FIXED_COMPREHENSIVE.md"
+tier = "T4"
+owner = ""
+state = "archived"
+
+[[document]]
+path = "docs/archive/TEST_FIXES_SUMMARY.md"
+tier = "T4"
+owner = ""
+state = "archived"
+
+[[document]]
+path = "docs/archive/UNIVERSAL_BROKER_CONNECTIVITY.md"
+tier = "T4"
+owner = ""
+state = "archived"
+
+[[document]]
+path = "docs/archive/WALLET_PAYMENT_IMPLEMENTATION_SUMMARY.md"
+tier = "T4"
+owner = ""
+state = "archived"
+
+[[document]]
+path = "docs/archive/WALLET_PAYMENT_SYSTEM.md"
+tier = "T4"
+owner = ""
+state = "archived"
+
+[[document]]
+path = "docs/archive/WHATS_NEXT_ROADMAP.md"
+tier = "T4"
+owner = ""
+state = "archived"
+
+[[document]]
+path = "docs/archive/WHATS_NEXT_SUMMARY.txt"
+tier = "T4"
+owner = ""
+state = "archived"
+
+[[document]]
+path = "docs/archive/WORDMAP.md"
+tier = "T4"
+owner = ""
+state = "archived"
+
+[[document]]
+path = "docs/archive/banner.md"
+tier = "T4"
+owner = ""
+state = "archived"
+
+[[document]]
+path = "docs/archive/coverage_output.txt"
+tier = "T4"
+owner = ""
+state = "archived"
+
+[[document]]
+path = "docs/archive/lifecycle-audit-guidance-2026-10-30/README.md"
+tier = "T4"
+owner = ""
+state = "archived"
+
+[[document]]
+path = "docs/archive/lifecycle-audit-guidance-2026-10-30/codebase-audit--SKILL.md"
+tier = "T4"
+owner = ""
+state = "archived"
+
+[[document]]
+path = "docs/archive/lifecycle-audit-guidance-2026-10-30/codebase-audit--references--classification.md"
+tier = "T4"
+owner = ""
+state = "archived"
+
+[[document]]
+path = "docs/archive/lifecycle-audit-guidance-2026-10-30/codebase-audit--references--dependency-audit.md"
+tier = "T4"
+owner = ""
+state = "archived"
+
+[[document]]
+path = "docs/archive/lifecycle-audit-guidance-2026-10-30/codebase-audit--references--issue-workflow.md"
+tier = "T4"
+owner = ""
+state = "archived"
+
+[[document]]
+path = "docs/archive/lifecycle-audit-guidance-2026-10-30/codebase-audit--references--review-strategy.md"
+tier = "T4"
+owner = ""
+state = "archived"
+
+[[document]]
+path = "docs/archive/lifecycle-audit-guidance-2026-10-30/codebase-audit--references--verification.md"
+tier = "T4"
+owner = ""
+state = "archived"
+
+[[document]]
+path = "docs/archive/lifecycle-audit-guidance-2026-10-30/codebase-audit--references--worktree-fix.md"
+tier = "T4"
+owner = ""
+state = "archived"
+
+[[document]]
+path = "docs/archive/lifecycle-audit-guidance-2026-10-30/skills-README.md"
+tier = "T4"
+owner = ""
+state = "archived"
+
+[[document]]
+path = "docs/archive/test_results.txt"
+tier = "T4"
+owner = ""
+state = "archived"
+
+[[document]]
+path = "docs/assurance/DEPENDENCY_ADVISORY_REVIEW.md"
+tier = "T2"
+subject = "dependency_advisory_review"
+owner = ""
+state = "draft"
+
+[[document]]
+path = "docs/assurance/GO_NOGO_ASSESSMENT.md"
+tier = "T2"
+subject = "go_nogo_assessment"
+owner = ""
+state = "draft"
+
+[[document]]
+path = "docs/assurance/MASTER_TESTING_INVENTORY.md"
+tier = "T2"
+subject = "master_testing_inventory"
+owner = ""
+state = "draft"
+
+[[document]]
+path = "docs/assurance/MISSING_TEST_REGISTER.md"
+tier = "T2"
+subject = "missing_test_register"
+owner = ""
+state = "draft"
+
+[[document]]
+path = "docs/assurance/PHASE0_BASELINE.md"
+tier = "T2"
+subject = "phase0_baseline"
+owner = ""
+state = "draft"
+
+[[document]]
+path = "docs/assurance/PRODUCTION_READINESS_EVIDENCE_MATRIX.md"
+tier = "T2"
+subject = "production_readiness_evidence_matrix"
+owner = ""
+state = "draft"
+
+[[document]]
+path = "docs/assurance/README.md"
+tier = "T2"
+subject = "readme"
+owner = ""
+state = "draft"
+
+[[document]]
+path = "docs/assurance/ROUTE_TRUTHFULNESS.md"
+tier = "T2"
+subject = "route_truthfulness"
+owner = ""
+state = "draft"
+
+[[document]]
+path = "docs/assurance/WEAK_TEST_REGISTER.md"
+tier = "T2"
+subject = "weak_test_register"
+owner = ""
+state = "draft"
+
+[[document]]
+path = "docs/audit-2026-08-remediation.md"
+tier = "T2"
+subject = "audit-2026-08-remediation"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/audit/2026-09-24-a0-no-edge-investigation.md"
+tier = "T4"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/audit/2026-09-25-a0-target-research.md"
+tier = "T4"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/audit/2026-09-25-direction-research-2.md"
+tier = "T4"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/audit/2026-09-25-prediction-component-audit.md"
+tier = "T4"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/audit/2026-10-06-admin-model-serving-handoff.md"
+tier = "T4"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/audit/2026-10-06-continuous-learning-distributed-evidence-leadership.md"
+tier = "T4"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/audit/2026-10-06-continuous-learning-drift-reference.md"
+tier = "T4"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/audit/2026-10-06-continuous-learning-feature-drift-coverage.md"
+tier = "T4"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/audit/2026-10-06-continuous-learning-observation-integrity.md"
+tier = "T4"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/audit/2026-10-06-continuous-learning-reference-recovery.md"
+tier = "T4"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/audit/2026-10-06-continuous-learning-retrain-failure-cooldown.md"
+tier = "T4"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/audit/2026-10-06-continuous-learning-shadow-chain.md"
+tier = "T4"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/audit/2026-10-06-continuous-learning-target-horizon.md"
+tier = "T4"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/audit/2026-10-06-continuous-learning-task-lifecycle.md"
+tier = "T4"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/audit/2026-10-06-continuous-learning-training-contract.md"
+tier = "T4"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/audit/2026-10-06-daily-serving-session-boundary.md"
+tier = "T4"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/audit/2026-10-06-execution-model-pnl-evidence.md"
+tier = "T4"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/audit/2026-10-06-inference-shadow-observation.md"
+tier = "T4"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/audit/2026-10-06-live-inference-eligibility-fail-closed.md"
+tier = "T4"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/audit/2026-10-06-live-model-input-completeness.md"
+tier = "T4"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/audit/2026-10-06-markdown-backlog-reconciliation.md"
+tier = "T4"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/audit/2026-10-06-model-promotion-serving-provenance.md"
+tier = "T4"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/audit/2026-10-06-model-registry-artifact-identity.md"
+tier = "T4"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/audit/2026-10-06-model-registry-version-identity.md"
+tier = "T4"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/audit/2026-10-06-paper-outcome-measurement-integrity.md"
+tier = "T4"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/audit/2026-10-06-performance-recovery-truthfulness.md"
+tier = "T4"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/audit/2026-10-06-position-accounting-measurements.md"
+tier = "T4"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/audit/2026-10-06-prediction-drift-evidence-truthfulness.md"
+tier = "T4"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/audit/2026-10-06-prediction-drift-production-wiring.md"
+tier = "T4"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/audit/2026-10-06-registry-bound-live-serving-identity.md"
+tier = "T4"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/audit/2026-10-06-registry-verified-snapshot-and-rollback.md"
+tier = "T4"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/audit/2026-10-06-runtime-serving-provenance-eligibility.md"
+tier = "T4"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/audit/2026-10-06-serving-timeframe-fail-closed.md"
+tier = "T4"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/audit/2026-10-06-shadow-comparison-semantics.md"
+tier = "T4"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/audit/2026-10-08-full-repo-verification.md"
+tier = "T4"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/audit/2026-10-10-cross-repository-integration-gates.md"
+tier = "T3"
+owner = "hacklove340"
+state = "archived"
+note = "Point-in-time local integration-gate evidence; it does not prove deployed isolation, production caller wiring, or hosted CI."
+
+[[document]]
+path = "docs/audit/2026-11-04-dependency-advisories.md"
+tier = "T3"
+owner = ""
+state = "draft"
+
+[[document]]
+path = "docs/audit/2026-11-04-gate-backfill.md"
+tier = "T3"
+owner = ""
+state = "draft"
+
+[[document]]
+path = "docs/audit/AI_CONSUMER_EVIDENCE_REVIEW_2026-10-10.md"
+tier = "T3"
+owner = "hacklove340"
+state = "draft"
+note = "Dated feature-branch evidence review; not a current runtime certification."
+
+[[document]]
+path = "docs/audit/AI_CORE_AWARENESS_WIRING_2026-10-23.md"
+tier = "T2"
+subject = "ai_core_awareness_wiring"
+owner = "HACKLOVE340"
+state = "draft"
+
+[[document]]
+path = "docs/audit/AI_CORE_DEFENSIVE_INTELLIGENCE_WIRING_2026-10-10.md"
+tier = "T3"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/audit/AI_CORE_EVIDENCE_EXPLANATION_LEDGER_2026-10-10.md"
+tier = "T3"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/audit/AI_CORE_GOVERNED_EXPLANATION_ACTIONS_2026-10-10.md"
+tier = "T3"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/audit/AI_CORE_JOB_RUNNER_INTEGRATION_2026-10-10.md"
+tier = "T3"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/audit/AI_CORE_REMAINING.md"
+tier = "T2"
+subject = "ai_core_remaining"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/audit/AI_CORE_SPEC.md"
+tier = "T2"
+subject = "ai_core_spec"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/audit/AI_CORE_SPEC_INTAKE.md"
+tier = "T2"
+subject = "ai_core_spec_intake"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/audit/AI_CORE_TRANSPARENT_OPERATOR_PHASE1_2026-10-10.md"
+tier = "T3"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/audit/AI_CORE_TRANSPARENT_OPERATOR_PROTOTYPE_2026-10-10.md"
+tier = "T3"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/audit/AI_CORE_TRANSPARENT_OPERATOR_RECOMMENDATION_2026-10-10.md"
+tier = "T3"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/audit/AI_HUB_REVIEW_2026-10-19.md"
+tier = "T3"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/audit/ARENA-INTEGRATION-GAP-REGISTER-2026-11-18.md"
+tier = "T3"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/audit/BALANCE_SOURCE_MEASUREMENT_2026-10-28.md"
+tier = "T3"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/audit/BRANCH_CONSOLIDATION_2026-10-30.md"
+tier = "T3"
+owner = ""
+state = "draft"
+
+[[document]]
+path = "docs/audit/BRANCH_INVENTORY_2026-11-12.md"
+tier = "T3"
+subject = "branch_inventory_2026_11_12"
+owner = "hacklove340"
+state = "active"
+
+[[document]]
+path = "docs/audit/BRANCH_SALVAGE_2026-11-12.md"
+tier = "T3"
+subject = "branch_salvage_2026_11_12"
+owner = "hacklove340"
+state = "active"
+
+[[document]]
+path = "docs/audit/BRANCH_SALVAGE_TRIAGE_2026-11-13.md"
+tier = "T3"
+subject = "branch_salvage_triage_2026_11_13"
+owner = "hacklove340"
+state = "active"
+
+[[document]]
+path = "docs/audit/CALIBRATION-FIX-ACCEPTANCE-CRITERIA.md"
+tier = "T3"
+owner = "hacklove340"
+state = "draft"
+note = "Dated record (2026-11-14): acceptance bar fixed before the calibration run; not a current measurement."
+
+[[document]]
+path = "docs/audit/CODE_READING_FINDINGS.md"
+tier = "T2"
+subject = "code_reading_findings"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/audit/CORRECTION_REGISTER.md"
+tier = "T1"
+subject = "correction_register"
+owner = "hacklove340"
+state = "active"
+
+[[document]]
+path = "docs/audit/DENSITY_PHASE1_VISUAL_CHECK_2026-10-29.md"
+tier = "T3"
+owner = ""
+state = "draft"
+
+[[document]]
+path = "docs/audit/FIX_PHASES.md"
+tier = "T2"
+subject = "fix_phases"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/audit/FRONTEND_AUDIT_2026-10-09.md"
+tier = "T4"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/audit/FRONTEND_HANDOVER.md"
+tier = "T3"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/audit/HOPEFX_NEXT_AI_ENGINEERING_PROMPT_2026-10-18.md"
+tier = "T3"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/audit/ISSUE_REMEDIATION_2026-10-30.md"
+tier = "T3"
+owner = ""
+state = "draft"
+
+[[document]]
+path = "docs/audit/LANDING_PLAN.md"
+tier = "T2"
+subject = "landing_plan"
+owner = "hacklove340"
+state = "active"
+
+[[document]]
+path = "docs/audit/MASTER_REPOSITORY_TRUTH_AUDIT_COMPLETE_2026-10-18.md"
+tier = "T3"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/audit/MERGE_AND_FIX_PLAN_2026-10-09.md"
+tier = "T4"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/audit/ML-RESEARCH-PROGRAMME-2026-11-14.md"
+tier = "T3"
+owner = ""
+state = "draft"
+
+[[document]]
+path = "docs/audit/MODEL_METRICS_RECONCILIATION.md"
+tier = "T2"
+subject = "model_metrics_reconciliation_audit"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/audit/OPEN_PR_WALK_2026-10-18.md"
+tier = "T3"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/audit/OWNER_DECISIONS_2026-10-30.md"
+tier = "T3"
+owner = ""
+state = "draft"
+
+[[document]]
+path = "docs/audit/PHASE3_NEXT_STEPS.md"
+tier = "T2"
+subject = "phase3_next_steps"
+owner = "hacklove340"
+state = "draft"
+note = "Interim repository-maintainer custodian; subject-specific stewardship remains to be assigned."
+
+[[document]]
+path = "docs/audit/PLATFORM_ARCHITECTURE.md"
+tier = "T2"
+subject = "platform_architecture"
 owner = "hacklove340"
 state = "draft"
 
@@ -6291,9 +5424,253 @@ owner = "hacklove340"
 state = "draft"
 
 [[document]]
-path = "docs/completion/PHASE4_COMPLETION_ASSESSMENT_2026-11-14.md"
+path = "docs/audit/REGIME-THRESHOLD-FUTURE-LEAKAGE.md"
 tier = "T2"
-subject = "docs-completion-phase4-completion-assessment-2026-11-14"
+subject = "regime-threshold-future-leakage"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/audit/REMAINING_WORK_2026-10-09.md"
+tier = "T4"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/audit/REMEDIATION_PLAN.md"
+tier = "T2"
+subject = "remediation_plan"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/audit/RETRAIN-COLLAPSE-ROOT-CAUSE.md"
+tier = "T2"
+subject = "retrain-collapse-root-cause"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/audit/SLICE1_MANIFEST.md"
+tier = "T3"
+subject = "slice1_manifest"
+owner = "hacklove340"
+state = "active"
+
+[[document]]
+path = "docs/audit/SLICE2_MANIFEST.md"
+tier = "T3"
+subject = "slice2_manifest"
+owner = "hacklove340"
+state = "active"
+
+[[document]]
+path = "docs/audit/STEP_UP_AUTHORIZATION.md"
+tier = "T2"
+subject = "step_up_authorization"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/audit/THE-THREE-REMAINING-FINDINGS.md"
+tier = "T3"
+owner = "hacklove340"
+state = "draft"
+note = "Dated record (2026-11-18): what each of the three open findings needs; figures are a snapshot."
+
+[[document]]
+path = "docs/audit/TODO.md"
+tier = "T2"
+subject = "todo"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/audit/TRUTH_REPORT_2026-10-18.md"
+tier = "T3"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/audit/evidence/ai-trading-tests-2026-10-06.txt"
+tier = "T4"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/audit/evidence/consolidation_disposition_2026-11-26.md"
+tier = "T3"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/audit/evidence/data-depth-2026-11-24.md"
+tier = "T4"
+owner = "hacklove340"
+state = "draft"
+note = "Per-symbol history depth for the 15 allowed symbols; seven symbols UNMEASURED because egress to the approved sources was blocked."
+
+[[document]]
+path = "docs/audit/evidence/enhanced_ml_predictor_ndarray_fix_2026-11-19.md"
+tier = "T3"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/audit/evidence/phase2-04.md"
+tier = "T2"
+subject = "phase2-04"
+owner = "hacklove340"
+state = "draft"
+note = "Interim repository-maintainer custodian; subject-specific stewardship remains to be assigned."
+
+[[document]]
+path = "docs/audit/evidence/phase2-10.md"
+tier = "T2"
+subject = "phase2-10"
+owner = "hacklove340"
+state = "draft"
+note = "Interim repository-maintainer custodian; subject-specific stewardship remains to be assigned."
+
+[[document]]
+path = "docs/audit/evidence/phase2-12.md"
+tier = "T2"
+subject = "phase2-12"
+owner = "hacklove340"
+state = "draft"
+note = "Interim repository-maintainer custodian; subject-specific stewardship remains to be assigned."
+
+[[document]]
+path = "docs/audit/evidence/phase2-13.md"
+tier = "T2"
+subject = "phase2-13"
+owner = "hacklove340"
+state = "draft"
+note = "Interim repository-maintainer custodian; subject-specific stewardship remains to be assigned."
+
+[[document]]
+path = "docs/audit/evidence/phase2-14.md"
+tier = "T2"
+subject = "phase2-14"
+owner = "hacklove340"
+state = "draft"
+note = "Interim repository-maintainer custodian; subject-specific stewardship remains to be assigned."
+
+[[document]]
+path = "docs/audit/evidence/phase2-15.md"
+tier = "T2"
+subject = "phase2-15"
+owner = "hacklove340"
+state = "draft"
+note = "Interim repository-maintainer custodian; subject-specific stewardship remains to be assigned."
+
+[[document]]
+path = "docs/audit/evidence/phase2-17.md"
+tier = "T2"
+subject = "phase2-17"
+owner = "hacklove340"
+state = "draft"
+note = "Interim repository-maintainer custodian; subject-specific stewardship remains to be assigned."
+
+[[document]]
+path = "docs/audit/evidence/prediction-repairs-2026-10-05.md"
+tier = "T4"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/audit/plans/2026-09-04-phase-c-honest-controls.md"
+tier = "T4"
+owner = ""
+state = "draft"
+
+[[document]]
+path = "docs/audit/plans/2026-09-04-phase-d-ai-core-prereqs.md"
+tier = "T4"
+owner = ""
+state = "draft"
+
+[[document]]
+path = "docs/audit/plans/2026-09-04-phase-e-risk-gates.md"
+tier = "T4"
+owner = ""
+state = "draft"
+
+[[document]]
+path = "docs/audit/plans/2026-09-04-phase-g-correctness.md"
+tier = "T4"
+owner = ""
+state = "draft"
+
+[[document]]
+path = "docs/audit/plans/2026-09-05-ai-core.md"
+tier = "T4"
+owner = ""
+state = "draft"
+
+[[document]]
+path = "docs/audit/plans/2026-09-11-coverage-floor-programme.md"
+tier = "T4"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/audit/plans/2026-09-15-frontend-ultra.md"
+tier = "T4"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/audit/plans/2026-09-18-wallet-becomes-the-ledger.md"
+tier = "T3"
+subject = "wallet_ledger_plan"
+owner = "hacklove340"
+state = "active"
+
+[[document]]
+path = "docs/audit/plans/2026-09-24-a0-model-retrain.md"
+tier = "T4"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/audit/plans/2026-10-10-ai-risk-and-runner-remediation.md"
+tier = "T3"
+subject = "ai_risk_and_runner_remediation_plan"
+owner = "hacklove340"
+state = "active"
+note = "Provider-neutral security remediation sequence; planning only until private-disclosure and runner-source gates are resolved."
+
+[[document]]
+path = "docs/audit/prototypes/WP-07-step3-inspector/README.md"
+tier = "T3"
+owner = ""
+state = "draft"
+
+[[document]]
+path = "docs/audit/prototypes/WP-12-alert-to-incident/README.md"
+tier = "T3"
+owner = ""
+state = "draft"
+
+[[document]]
+path = "docs/ci_cd_pipeline.md"
+tier = "T2"
+subject = "ci_cd_pipeline"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/completion/FRONTEND_UNIFICATION_MANIFEST.md"
+tier = "T2"
+subject = "frontend_unification_manifest"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/completion/MASTER_ENGINEERING_COMPLETION_REPORT.md"
+tier = "T2"
+subject = "master_engineering_completion_report"
 owner = "hacklove340"
 state = "draft"
 
@@ -6305,74 +5682,1277 @@ owner = "hacklove340"
 state = "active"
 
 [[document]]
-path = "docs/TESTING_TRACEABILITY.md"
+path = "docs/completion/PHASE4_COMPLETION_ASSESSMENT_2026-11-14.md"
 tier = "T2"
-subject = "testing-traceability"
+subject = "docs-completion-phase4-completion-assessment-2026-11-14"
 owner = "hacklove340"
-state = "active"
-note = "Generated by scripts/requirements_traceability.py --generate; edit the script, not the figures."
+state = "draft"
 
 [[document]]
-path = "docs/assurance/README.md"
+path = "docs/completion/RELEASE_GATE_EVIDENCE.md"
 tier = "T2"
-subject = "assurance-readme"
+subject = "release_gate_evidence"
 owner = "hacklove340"
-state = "active"
-note = "index of the generated assurance registers; regenerate with scripts/ci/assurance_report.py --write"
+state = "draft"
 
 [[document]]
-path = "docs/assurance/PHASE0_BASELINE.md"
-tier = "T2"
-subject = "phase0_baseline"
+path = "docs/decisions/0001-pin-python-to-3-12.md"
+tier = "T3"
+subject = "decision-0001"
 owner = "hacklove340"
 state = "active"
-note = "the environment and instruction set the assurance numbers were taken in, written from git and the filesystem"
 
 [[document]]
-path = "docs/assurance/MASTER_TESTING_INVENTORY.md"
-tier = "T2"
-subject = "master_testing_inventory"
+path = "docs/decisions/0002-commit-model-artefacts-and-the-built-dashboard.md"
+tier = "T3"
+subject = "decision-0002"
 owner = "hacklove340"
 state = "active"
-note = "444 testing disciplines assessed against this architecture, each row citing evidence that must exist on disk"
 
 [[document]]
-path = "docs/assurance/WEAK_TEST_REGISTER.md"
-tier = "T2"
-subject = "weak_test_register"
+path = "docs/decisions/0003-prop-firm-config-is-tracked-with-placeholders.md"
+tier = "T3"
+subject = "decision-0003"
 owner = "hacklove340"
 state = "active"
-note = "tests that cannot fail, or cannot tell a defect from a pass, counted by scripts/audit_test_quality.py"
 
 [[document]]
-path = "docs/assurance/MISSING_TEST_REGISTER.md"
-tier = "T2"
-subject = "missing_test_register"
+path = "docs/decisions/0004-delegation-is-bounded-three-ways.md"
+tier = "T3"
+subject = "decision-0004"
 owner = "hacklove340"
 state = "active"
-note = "what is not tested at all, from the requirement matrix plus the gaps no artifact measures"
 
 [[document]]
-path = "docs/assurance/ROUTE_TRUTHFULNESS.md"
-tier = "T2"
-subject = "route_truthfulness"
+path = "docs/decisions/0005-a-grant-crosses-the-process-boundary.md"
+tier = "T3"
+subject = "decision-0005"
 owner = "hacklove340"
 state = "active"
-note = "which routes report an outcome they did not verify, and every named exemption from that rule"
 
 [[document]]
-path = "docs/assurance/PRODUCTION_READINESS_EVIDENCE_MATRIX.md"
-tier = "T2"
-subject = "production_readiness_evidence_matrix"
+path = "docs/decisions/0006-3d-is-not-webgl-and-must-earn-its-place.md"
+tier = "T3"
+subject = "decision-0006"
 owner = "hacklove340"
 state = "active"
-note = "G0-G14 with the command or artifact behind each status; blocked is written as blocked"
 
 [[document]]
-path = "docs/assurance/GO_NOGO_ASSESSMENT.md"
-tier = "T2"
-subject = "go_nogo_assessment"
+path = "docs/decisions/0007-the-landmark-model-is-not-vendored.md"
+tier = "T3"
+subject = "decision-0007"
+owner = "hacklove340"
+state = "superseded"
+superseded_by = "docs/decisions/0009-the-camera-was-there-all-along.md"
+
+[[document]]
+path = "docs/decisions/0008-operational-intelligence-stays-in-group-1.md"
+tier = "T3"
+subject = "decision-0008"
 owner = "hacklove340"
 state = "active"
-note = "the release verdict, its three reasons, and the numbered list of what unblocks a GO"
 
+[[document]]
+path = "docs/decisions/0009-the-camera-was-there-all-along.md"
+tier = "T3"
+subject = "decision-0009"
+owner = "hacklove340"
+state = "active"
+
+[[document]]
+path = "docs/decisions/0010-where-the-decision-ledger-lives-and-why-it-is-not-a-second-audit-log.md"
+tier = "T3"
+subject = "decision-0010"
+owner = "hacklove340"
+state = "active"
+
+[[document]]
+path = "docs/decisions/0011-the-risk-tier-is-derived-from-paths-until-the-package-register-exists.md"
+tier = "T3"
+subject = "decision-0011"
+owner = "hacklove340"
+state = "active"
+
+[[document]]
+path = "docs/decisions/0012-the-change-record-gate-warns-rather-than-blocks.md"
+tier = "T3"
+subject = "decision-0012"
+owner = "hacklove340"
+state = "active"
+
+[[document]]
+path = "docs/decisions/0013-data-owns-streaming-data-layer-owns-access.md"
+tier = "T3"
+subject = "decision-0013"
+owner = "hacklove340"
+state = "active"
+
+[[document]]
+path = "docs/decisions/0014-slow-and-e2e-tests-run-nightly.md"
+tier = "T3"
+subject = "decision-0014"
+owner = "hacklove340"
+state = "active"
+
+[[document]]
+path = "docs/decisions/0015-adopt-embedding-based-news-sentiment.md"
+tier = "T3"
+subject = "decision-0015"
+owner = "hacklove340"
+state = "active"
+
+[[document]]
+path = "docs/decisions/0016-root-documents-are-authoritative.md"
+tier = "T3"
+subject = "decision-0016"
+owner = "hacklove340"
+state = "active"
+
+[[document]]
+path = "docs/decisions/0017-an-incomplete-coverage-baseline-may-be-extended-under-four-conditions.md"
+tier = "T3"
+subject = "decision-0017"
+owner = "hacklove340"
+state = "active"
+
+[[document]]
+path = "docs/decisions/0018-a-module-unit-tests-import-may-not-be-excluded-from-coverage.md"
+tier = "T3"
+subject = "decision-0018"
+owner = "hacklove340"
+state = "active"
+
+[[document]]
+path = "docs/decisions/0019-drift-blocking-model-quality-blocking-and-the-z-threshold.md"
+tier = "T3"
+subject = "decision-0019"
+owner = "hacklove340"
+state = "active"
+
+[[document]]
+path = "docs/decisions/0020-the-decision-ledger-is-a-second-artefact.md"
+tier = "T3"
+subject = "decision-0020"
+owner = "hacklove340"
+state = "active"
+
+[[document]]
+path = "docs/decisions/0021-the-fiat-wallet-is-the-ledger-the-money-path-writes-through.md"
+tier = "T3"
+subject = "decision-0021"
+owner = "hacklove340"
+state = "active"
+
+[[document]]
+path = "docs/decisions/0022-ai-drafts-code-changes-humans-apply-them.md"
+tier = "T3"
+subject = "decision-0022"
+owner = "hacklove340"
+state = "active"
+
+[[document]]
+path = "docs/decisions/0023-order-flow-refuses-symbols-with-no-ingested-ticks-until-a-tick-source-is-chosen.md"
+tier = "T2"
+subject = "0023-order-flow-refuses-symbols-with-no-ingested-ticks-until-a-tick-source-is-chosen"
+owner = "hacklove340"
+state = "active"
+
+[[document]]
+path = "docs/decisions/0024-an-affiliate-is-granted-the-next-tier-up-not-the-highest-tier-they-qualify-for.md"
+tier = "T2"
+subject = "0024-an-affiliate-is-granted-the-next-tier-up-not-the-highest-tier-they-qualify-for"
+owner = "hacklove340"
+state = "active"
+
+[[document]]
+path = "docs/decisions/0025-position-sizing-does-not-depend-on-the-detected-regime.md"
+tier = "T2"
+subject = "0025-position-sizing-does-not-depend-on-the-detected-regime"
+owner = "hacklove340"
+state = "active"
+
+[[document]]
+path = "docs/decisions/0026-the-order-flow-directional-vote-needs-pressure-and-the-oscillator-to-agree.md"
+tier = "T2"
+subject = "0026-the-order-flow-directional-vote-needs-pressure-and-the-oscillator-to-agree"
+owner = "hacklove340"
+state = "active"
+
+[[document]]
+path = "docs/decisions/0027-a-prediction-carries-a-typed-verified-contract.md"
+tier = "T2"
+subject = "0027-a-prediction-carries-a-typed-verified-contract"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/decisions/0028-the-wallet-ledger-is-authoritative-and-is-seeded-once.md"
+tier = "T2"
+subject = "0028-the-wallet-ledger-is-authoritative-and-is-seeded-once"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/decisions/0029-numeric-spacing-reads-the-density-scale.md"
+tier = "T2"
+subject = "0029-numeric-spacing-reads-the-density-scale"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/decisions/0030-the-type-scale-gains-the-exact-sizes-the-literals-were.md"
+tier = "T2"
+subject = "0030-the-type-scale-gains-the-exact-sizes-the-literals-were"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/decisions/0031-reads-run-free-every-write-send-or-payment-asks.md"
+tier = "T2"
+subject = "0031-reads-run-free-every-write-send-or-payment-asks"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/decisions/0032-the-agent-bus-keeps-a-bounded-per-operator-thread-a-person-can-read.md"
+tier = "T2"
+subject = "0032-the-agent-bus-keeps-a-bounded-per-operator-thread-a-person-can-read"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/decisions/0033-memory-is-per-workspace-and-follows-a-person-across-channels.md"
+tier = "T2"
+subject = "0033-memory-is-per-workspace-and-follows-a-person-across-channels"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/decisions/0034-zero-retention-is-enforced-on-the-legs-never-asserted-about-the-vendor.md"
+tier = "T2"
+subject = "0034-zero-retention-is-enforced-on-the-legs-never-asserted-about-the-vendor"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/decisions/0035-the-schedule-inventory-reports-it-never-schedules.md"
+tier = "T2"
+subject = "0035-the-schedule-inventory-reports-it-never-schedules"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/decisions/0036-the-ledger-seeds-itself-the-first-time-a-balance-is-read.md"
+tier = "T2"
+subject = "0036-the-ledger-seeds-itself-the-first-time-a-balance-is-read"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/decisions/0037-the-ai-surface-is-scoped-to-what-runs.md"
+tier = "T2"
+subject = "0037-the-ai-surface-is-scoped-to-what-runs"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/decisions/0038-directional-costs-are-measured-per-symbol-and-the-decision-threshold-follows-the-measurement.md"
+tier = "T2"
+subject = "0038-directional-costs-are-measured-per-symbol-and-the-decision-threshold-follows-the-measurement"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/decisions/0039-the-council-answers-one-question-at-a-time.md"
+tier = "T2"
+subject = "0039-the-council-answers-one-question-at-a-time"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/decisions/0040-nothing-is-promoted-and-the-registry-says-so.md"
+tier = "T2"
+subject = "0040-nothing-is-promoted-and-the-registry-says-so"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/decisions/0041-the-ml-s-value-is-as-a-veto-over-the-rule-and-that-is-not-a-promotion.md"
+tier = "T2"
+subject = "0041-the-ml-s-value-is-as-a-veto-over-the-rule-and-that-is-not-a-promotion"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/decisions/0042-the-price-path-starts-first-and-the-exports-in-the-tree-are-the-chart-s-history.md"
+tier = "T2"
+subject = "0042-the-price-path-starts-first-and-the-exports-in-the-tree-are-the-chart-s-history"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/decisions/0043-the-client-s-menus-are-read-from-the-deployment-and-history-is-labelled-as-history.md"
+tier = "T2"
+subject = "0043-the-client-s-menus-are-read-from-the-deployment-and-history-is-labelled-as-history"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/decisions/0044-the-trade-strip-is-read-from-the-catalogue-and-its-offline-default-is-verified-against-it.md"
+tier = "T2"
+subject = "0044-the-trade-strip-is-read-from-the-catalogue-and-its-offline-default-is-verified-against-it"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/decisions/0045-the-presence-s-face-is-the-picture-and-the-picture-s-controls-sit-on-the-picture.md"
+tier = "T2"
+subject = "0045-the-presence-s-face-is-the-picture-and-the-picture-s-controls-sit-on-the-picture"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/decisions/0046-the-order-gate-permits-what-the-terminal-can-offer-and-nothing-it-cannot-price.md"
+tier = "T2"
+subject = "0046-the-order-gate-permits-what-the-terminal-can-offer-and-nothing-it-cannot-price"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/decisions/0047-the-order-ticket-s-offline-dropdown-is-the-verified-strip-fallback-not-a-third-list.md"
+tier = "T2"
+subject = "0047-the-order-ticket-s-offline-dropdown-is-the-verified-strip-fallback-not-a-third-list"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/decisions/0048-everything-orderable-is-priced-and-everything-priced-is-orderable.md"
+tier = "T2"
+subject = "0048-everything-orderable-is-priced-and-everything-priced-is-orderable"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/decisions/0049-the-presence-is-alive-exactly-as-much-as-the-evidence-is-alive.md"
+tier = "T2"
+subject = "0049-the-presence-is-alive-exactly-as-much-as-the-evidence-is-alive"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/decisions/0050-the-voice-the-presence-shows-is-the-voice-the-operator-hears.md"
+tier = "T2"
+subject = "0050-the-voice-the-presence-shows-is-the-voice-the-operator-hears"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/decisions/0051-the-whole-figure-answers.md"
+tier = "T2"
+subject = "0051-the-whole-figure-answers"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/decisions/0052-the-figure-shows-its-state.md"
+tier = "T2"
+subject = "0052-the-figure-shows-its-state"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/decisions/0053-the-picture-knows-who-is-looking.md"
+tier = "T2"
+subject = "0053-the-picture-knows-who-is-looking"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/decisions/0054-the-operator-asks-the-platform-answers.md"
+tier = "T2"
+subject = "0054-the-operator-asks-the-platform-answers"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/decisions/0055-the-sweep-answers-and-it-survives-the-restart.md"
+tier = "T2"
+subject = "0055-the-sweep-answers-and-it-survives-the-restart"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/decisions/0056-the-bottom-edge-is-claimed.md"
+tier = "T2"
+subject = "0056-the-bottom-edge-is-claimed"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/decisions/0057-lanes-have-shapes-and-touch-passes-through.md"
+tier = "T2"
+subject = "0057-lanes-have-shapes-and-touch-passes-through"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/decisions/0058-gate-m-reads-economics-beside-accuracy.md"
+tier = "T2"
+subject = "0058-gate-m-reads-economics-beside-accuracy"
+owner = "hacklove340"
+state = "active"
+
+[[document]]
+path = "docs/decisions/0059-a-sandboxed-superadmin-terminal-presence-actions-and-owner-self-approval.md"
+tier = "T3"
+owner = "hacklove340"
+state = "active"
+note = "Owner decision 2026-11-12: sandboxed superadmin terminal, governed non-financial presence actions, owner self-approval with 2FA. Supersedes MASTER_OUTSTANDING A26 no-terminal clause."
+
+[[document]]
+path = "docs/decisions/0060-owner-answers-to-0059-s-open-questions.md"
+tier = "T3"
+owner = "hacklove340"
+state = "active"
+note = "Owner answers 2026-11-12: superadmin + fresh 2FA self-approval, scans and red-team stay two-person, terminal on separate VM (design only), 1-year recordings, weekly review, 3D in AI Core, Mixamo private-only, camera consent."
+
+[[document]]
+path = "docs/decisions/0061-a-rigged-3d-character-for-the-presence-beside-the-artwork.md"
+tier = "T3"
+owner = "hacklove340"
+state = "draft"
+note = "PROPOSED, not decided: rigged 3D presence character vs ADR 0045/0049; options a/b/c, b recommended; superadmin-only and no-fabrication hold in every option."
+
+[[document]]
+path = "docs/decisions/0062-governed-writes-for-every-ai-surface-tenant-ai-core-design-a-provider-universe-and-ai-authored-pull-requests.md"
+tier = "T3"
+owner = "hacklove340"
+state = "active"
+note = "Owner decisions 2026-11-25: governed non-financial writes for chat agent and AI Core (ADR 0059 S1-S3), tenant AI Core design only, market-data provider universe (OANDA executor only, never fabricate), AI-authored branch+PR with human merge (supersedes ADR 0022 step 4 only)."
+
+[[document]]
+path = "docs/decisions/0063-an-unrestricted-local-model-as-a-red-team-attack-prompt-generator.md"
+tier = "T3"
+owner = "hacklove340"
+state = "draft"
+note = "PROPOSED, not decided: a local unrestricted model as a red-team test-text generator only, inside authorized-scan scope, approval and kill switch; offensive-tooling rule otherwise unchanged; one-human approval is an open question."
+
+[[document]]
+path = "docs/decisions/0064-hosted-model-egress-an-assistant-code-sandbox-cpu-torch-in-the-default-image-and-an-eval-call-budget-lane.md"
+tier = "T3"
+owner = "hacklove340"
+state = "active"
+note = "Owner decisions 2026-11-25: hosted models authorized but only effective when a superadmin saves the egress policy (A22; O4 training-on-output stays open), a sandboxed assistant code-run tool separate from the terminal, supersedes ADR 0015 constraint 2 in part (CPU torch in default image, GPU stack in -ml), separate eval call-budget lane. Nothing built."
+
+[[document]]
+path = "docs/decisions/0065-superadmin-terminal-on-one-vm-with-gvisor-and-the-owner-stated-pinned-account.md"
+tier = "T3"
+owner = "hacklove340"
+state = "active"
+note = "Owner decisions 2026-11-25: terminal on ONE VM behind gVisor, flag off and runner unit masked (supersedes ADR 0059 guardrail 1 sentence, 0060 answer 3, 0062 item 10; residual host-kernel risk accepted; /dev/kvm check outstanding; nothing built); pinned owner account Hopefx recorded as owner-stated and UNVERIFIED, fail closed until confirmed; eval budget numbers set by the owner on the deployment."
+
+[[document]]
+path = "docs/decisions/0066-the-rigged-3d-character-replaces-the-presence-artwork-and-the-owner-may-override-his-own-rules.md"
+tier = "T3"
+owner = "hacklove340"
+state = "active"
+note = "Owner decision 2026-11-27: the rigged 3D character replaces the presence artwork (ADR 0061 option a; fallback the built-in 3D figure; text status without WebGL), superseding ADR 0045 and the hub head rule; owner override scoped to the 3D-replacement rules only; blocked on a licensed asset; no code changed."
+
+[[document]]
+path = "docs/decisions/README.md"
+tier = "T2"
+subject = "decision-records"
+owner = "hacklove340"
+state = "active"
+
+[[document]]
+path = "docs/decisions/outcomes/0001.md"
+tier = "T3"
+subject = "outcome-0001"
+owner = "hacklove340"
+state = "active"
+
+[[document]]
+path = "docs/decisions/outcomes/0002.md"
+tier = "T3"
+subject = "outcome-0002"
+owner = "hacklove340"
+state = "active"
+
+[[document]]
+path = "docs/decisions/outcomes/0003.md"
+tier = "T3"
+subject = "outcome-0003"
+owner = "hacklove340"
+state = "active"
+
+[[document]]
+path = "docs/decisions/outcomes/0004.md"
+tier = "T3"
+subject = "outcome-0004"
+owner = "hacklove340"
+state = "active"
+
+[[document]]
+path = "docs/decisions/outcomes/0005.md"
+tier = "T3"
+subject = "outcome-0005"
+owner = "hacklove340"
+state = "active"
+
+[[document]]
+path = "docs/decisions/outcomes/0006.md"
+tier = "T3"
+subject = "outcome-0006"
+owner = "hacklove340"
+state = "active"
+
+[[document]]
+path = "docs/decisions/outcomes/0007.md"
+tier = "T3"
+subject = "outcome-0007"
+owner = "hacklove340"
+state = "active"
+
+[[document]]
+path = "docs/decisions/outcomes/0008.md"
+tier = "T3"
+subject = "outcome-0008"
+owner = "hacklove340"
+state = "active"
+
+[[document]]
+path = "docs/decisions/outcomes/0009.md"
+tier = "T3"
+subject = "outcome-0009"
+owner = "hacklove340"
+state = "active"
+
+[[document]]
+path = "docs/decisions/outcomes/0010.md"
+tier = "T3"
+subject = "outcome-0010"
+owner = "hacklove340"
+state = "active"
+
+[[document]]
+path = "docs/decisions/outcomes/0011.md"
+tier = "T3"
+subject = "outcome-0011"
+owner = "hacklove340"
+state = "active"
+
+[[document]]
+path = "docs/decisions/outcomes/0012.md"
+tier = "T3"
+subject = "outcome-0012"
+owner = "hacklove340"
+state = "active"
+
+[[document]]
+path = "docs/decisions/outcomes/0013.md"
+tier = "T3"
+subject = "outcome-0013"
+owner = "hacklove340"
+state = "active"
+
+[[document]]
+path = "docs/decisions/outcomes/0014.md"
+tier = "T3"
+subject = "outcome-0014"
+owner = "hacklove340"
+state = "active"
+
+[[document]]
+path = "docs/decisions/outcomes/0015.md"
+tier = "T3"
+subject = "outcome-0015"
+owner = "hacklove340"
+state = "active"
+
+[[document]]
+path = "docs/decisions/outcomes/0016.md"
+tier = "T3"
+subject = "outcome-0016"
+owner = "hacklove340"
+state = "active"
+
+[[document]]
+path = "docs/decisions/outcomes/0017.md"
+tier = "T3"
+subject = "outcome-0017"
+owner = "hacklove340"
+state = "active"
+
+[[document]]
+path = "docs/decisions/outcomes/0018.md"
+tier = "T3"
+subject = "outcome-0018"
+owner = "hacklove340"
+state = "active"
+
+[[document]]
+path = "docs/decisions/outcomes/0019.md"
+tier = "T2"
+subject = "0019"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/decisions/outcomes/0020.md"
+tier = "T3"
+subject = "outcome-0020"
+owner = "hacklove340"
+state = "active"
+
+[[document]]
+path = "docs/decisions/outcomes/0021.md"
+tier = "T3"
+subject = "outcome-0021"
+owner = "hacklove340"
+state = "active"
+
+[[document]]
+path = "docs/decisions/outcomes/0022.md"
+tier = "T3"
+subject = "outcome-0022"
+owner = "hacklove340"
+state = "active"
+
+[[document]]
+path = "docs/decisions/outcomes/0023.md"
+tier = "T2"
+subject = "0023"
+owner = "hacklove340"
+state = "active"
+
+[[document]]
+path = "docs/decisions/outcomes/0024.md"
+tier = "T2"
+subject = "0024"
+owner = "hacklove340"
+state = "active"
+
+[[document]]
+path = "docs/decisions/outcomes/0025.md"
+tier = "T2"
+subject = "0025"
+owner = "hacklove340"
+state = "active"
+
+[[document]]
+path = "docs/decisions/outcomes/0026.md"
+tier = "T2"
+subject = "0026"
+owner = "hacklove340"
+state = "active"
+
+[[document]]
+path = "docs/decisions/outcomes/0027.md"
+tier = "T2"
+subject = "0027"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/decisions/outcomes/0028.md"
+tier = "T2"
+subject = "0028"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/decisions/outcomes/0029.md"
+tier = "T2"
+subject = "0029"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/decisions/outcomes/0030.md"
+tier = "T2"
+subject = "0030"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/decisions/outcomes/0031.md"
+tier = "T2"
+subject = "0031"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/decisions/outcomes/0032.md"
+tier = "T2"
+subject = "0032"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/decisions/outcomes/0033.md"
+tier = "T2"
+subject = "0033"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/decisions/outcomes/0034.md"
+tier = "T2"
+subject = "0034"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/decisions/outcomes/0035.md"
+tier = "T2"
+subject = "0035"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/decisions/outcomes/0036.md"
+tier = "T2"
+subject = "0036"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/decisions/outcomes/0037.md"
+tier = "T2"
+subject = "0037"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/decisions/outcomes/0038.md"
+tier = "T2"
+subject = "0038"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/decisions/outcomes/0039.md"
+tier = "T2"
+subject = "0039"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/decisions/outcomes/0040.md"
+tier = "T2"
+subject = "0040"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/decisions/outcomes/0041.md"
+tier = "T2"
+subject = "0041"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/decisions/outcomes/0042.md"
+tier = "T2"
+subject = "0042"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/decisions/outcomes/0043.md"
+tier = "T2"
+subject = "0043"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/decisions/outcomes/0044.md"
+tier = "T2"
+subject = "0044"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/decisions/outcomes/0045.md"
+tier = "T2"
+subject = "0045"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/decisions/outcomes/0046.md"
+tier = "T2"
+subject = "0046"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/decisions/outcomes/0047.md"
+tier = "T2"
+subject = "0047"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/decisions/outcomes/0048.md"
+tier = "T2"
+subject = "0048"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/decisions/outcomes/0049.md"
+tier = "T2"
+subject = "0049"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/decisions/outcomes/0050.md"
+tier = "T2"
+subject = "0050"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/decisions/outcomes/0051.md"
+tier = "T2"
+subject = "0051"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/decisions/outcomes/0052.md"
+tier = "T2"
+subject = "0052"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/decisions/outcomes/0053.md"
+tier = "T2"
+subject = "0053"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/decisions/outcomes/0054.md"
+tier = "T2"
+subject = "0054"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/decisions/outcomes/0055.md"
+tier = "T2"
+subject = "0055"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/decisions/outcomes/0056.md"
+tier = "T2"
+subject = "0056"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/decisions/outcomes/0057.md"
+tier = "T2"
+subject = "0057"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/decisions/outcomes/0058.md"
+tier = "T2"
+subject = "0058"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/decisions/outcomes/0059.md"
+tier = "T2"
+subject = "0059"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/decisions/outcomes/0060.md"
+tier = "T2"
+subject = "0060"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/decisions/outcomes/0061.md"
+tier = "T2"
+subject = "0061"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/decisions/outcomes/0062.md"
+tier = "T2"
+subject = "0062"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/decisions/outcomes/0064.md"
+tier = "T2"
+subject = "0064"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/decisions/outcomes/0065.md"
+tier = "T2"
+subject = "0065"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/decisions/outcomes/0066.md"
+tier = "T2"
+subject = "0066"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/design/trader-book-reference.md"
+tier = "T2"
+subject = "trader-book-reference"
+owner = "HACKLOVE340"
+state = "draft"
+
+[[document]]
+path = "docs/evidence/execution-cost-sources.md"
+tier = "T3"
+subject = "execution-cost-sources"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/index.md"
+tier = "T2"
+subject = "index"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/live_trading_gate.md"
+tier = "T2"
+subject = "live_trading_gate"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/ml-experiment-lineage.md"
+tier = "T2"
+subject = "ml-experiment-lineage"
+owner = "hacklove340"
+state = "draft"
+note = "Interim repository-maintainer custodian; subject-specific stewardship remains to be assigned."
+
+[[document]]
+path = "docs/ml/CANDIDATE_2026-11-04.md"
+tier = "T3"
+owner = ""
+state = "draft"
+
+[[document]]
+path = "docs/ml/presentation-multisymbol-adaptive.md"
+tier = "T2"
+subject = "presentation-multisymbol-adaptive"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/model_performance.md"
+tier = "T2"
+subject = "model_performance"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/oanda_paper_trading_setup.md"
+tier = "T2"
+subject = "oanda_paper_trading_setup"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/production/arena-disposition.md"
+tier = "T3"
+subject = "arena-disposition"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/production/blocker-ledger.md"
+tier = "T3"
+subject = "blocker-ledger"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/production/release-gates.md"
+tier = "T3"
+subject = "release-gates"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/production/runtime-validation.md"
+tier = "T3"
+subject = "runtime-validation"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/production/system-map.md"
+tier = "T3"
+subject = "system-map"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/roadmap.md"
+tier = "T2"
+subject = "roadmap"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/runbooks/approval-storage.md"
+tier = "T2"
+subject = "approval-storage"
+owner = "hacklove340"
+state = "draft"
+note = "Interim repository-maintainer custodian; subject-specific stewardship remains to be assigned."
+
+[[document]]
+path = "docs/runbooks/arena-nonproduction-readiness.md"
+tier = "T3"
+subject = "arena-nonproduction-readiness"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/runbooks/balance-source-split.md"
+tier = "T2"
+subject = "balance-source-split"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/runbooks/ci-self-hosted-runner.md"
+tier = "T2"
+subject = "ci-self-hosted-runner"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/runbooks/cloudflare-pages-deployment.md"
+tier = "T2"
+subject = "cloudflare-pages-deployment"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/runbooks/credential-rotation.md"
+tier = "T2"
+subject = "credential-rotation"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/runbooks/database-restore.md"
+tier = "T2"
+subject = "database-restore"
+owner = "hacklove340"
+state = "active"
+note = "SEV1 recovery procedure. Every command executed and verified 2026-09-08, not transcribed."
+
+[[document]]
+path = "docs/runbooks/forward-paper-campaign.md"
+tier = "T2"
+subject = "forward-paper-campaign"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/runbooks/model-bundle-promotion.md"
+tier = "T2"
+subject = "model-bundle-promotion"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/runbooks/model-retrain-and-register.md"
+tier = "T2"
+subject = "model-retrain-and-register"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/runbooks/rollback-state-recovery.md"
+tier = "T2"
+subject = "rollback-state-recovery"
+owner = "hacklove340"
+state = "draft"
+note = "Interim repository-maintainer custodian; subject-specific stewardship remains to be assigned."
+
+[[document]]
+path = "docs/runbooks/shared-state-scale.md"
+tier = "T2"
+subject = "shared_state_scale_acceptance"
+owner = "hacklove340"
+state = "active"
+note = "Support ownership, AI worker liveness/cancellation and Helm prerequisites; bounded local proof and pending production gates."
+
+[[document]]
+path = "docs/runbooks/totp-secret-vault-migration.md"
+tier = "T2"
+subject = "totp-secret-vault-migration"
+owner = "hacklove340"
+state = "active"
+note = "Operator runbook for moving TOTP secrets from CONFIG_ENCRYPTION_KEY to the KeyManager vault. Dry run first; --apply requires --backup."
+
+[[document]]
+path = "docs/security/API_SECURITY_ASSESSMENT.md"
+tier = "T2"
+subject = "api_security_assessment"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/security/OWNER_SELF_APPROVAL.md"
+tier = "T2"
+subject = "owner_self_approval"
+owner = "hacklove340"
+state = "draft"
+note = "Design (ADR 0059): every approver-not-proposer site, which honour owner self-approval and which must not, owner identity, 2FA step-up, marker, weekly review. Nothing implemented."
+
+[[document]]
+path = "docs/security/TERMINAL_DESIGN.md"
+tier = "T2"
+subject = "superadmin_terminal_design"
+owner = "hacklove340"
+state = "draft"
+note = "STRIDE threat model and design for the sandboxed superadmin terminal (ADR 0059). Off by default; nothing implemented."
+
+[[document]]
+path = "docs/superpowers/plans/2026-09-15-repository-remediation.md"
+tier = "T4"
+owner = "engineering"
+state = "draft"
+
+[[document]]
+path = "docs/superpowers/plans/2026-10-10-ai-core-defensive-intelligence-wiring.md"
+tier = "T4"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/superpowers/plans/2026-10-10-ai-core-evidence-explanation-ledger.md"
+tier = "T4"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/superpowers/plans/2026-10-10-ai-core-governed-explanation-actions.md"
+tier = "T4"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/superpowers/plans/2026-11-06-multi-symbol-model-promotion.md"
+tier = "T4"
+owner = ""
+state = "draft"
+
+[[document]]
+path = "docs/superpowers/specs/2026-11-06-multi-symbol-model-promotion-design.md"
+tier = "T3"
+owner = ""
+state = "draft"
+
+[[document]]
+path = "execution/cpp_shim/README.md"
+tier = "T2"
+subject = "execution-cpp-shim-readme"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "frontend/src/hub/AGENTS.md"
+tier = "T2"
+subject = "frontend-hub-agent-guidance"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "frontend/vendor/braces/PATCH.md"
+tier = "T2"
+subject = "patch"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "ml/saved_models/MODEL_IDENTITY.md"
+tier = "T2"
+subject = "ml-saved-models-model-identity"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "ml/saved_models/README_RETIRED_ARTIFACTS.md"
+tier = "T2"
+subject = "readme_retired_artifacts"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "ml/saved_models/rl/README.md"
+tier = "T2"
+subject = "ml-saved-models-rl-readme"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "mobile-app/README.md"
+tier = "T2"
+subject = "mobile-app-readme"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "redis/WINDOWS_SETUP.md"
+tier = "T2"
+subject = "redis-windows-setup"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "research/README.md"
+tier = "T2"
+subject = "research-readme"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "research/results/README.md"
+tier = "T2"
+subject = "research-results-readme"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "tooling/agent_sdk/README.md"
+tier = "T2"
+subject = "tooling-agent-sdk-readme"
+owner = "hacklove340"
+state = "draft"

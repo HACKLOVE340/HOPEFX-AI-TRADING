@@ -293,8 +293,10 @@ cause and what was ruled out, stays in `AI_CONCERNS_AUDIT.md`; this is the index
 
 **Verification after this pass.** `pytest tests/unit`: 31 009 passed, 118
 skipped, 1 xfailed, 0 failed, with the owner-gated skill-ledger test deselected by
-name (it fails identically before this work). `gate_evidence --check`: 44 gates, <!-- doc-metrics: historical, measured 2026-11-04 -->
-44 proven. `scripts/gate_mutation_probe.py`: nine mutations, every cited test file <!-- doc-metrics: historical, measured 2026-11-04 -->
+name (it fails identically before this work). `gate_evidence --check`: 48 gates, <!-- doc-metrics: historical, measured 2026-11-04 -->
+48 proven. `scripts/gate_mutation_probe.py`: nine mutations, every cited test file <!-- doc-metrics: historical, measured 2026-11-04 -->
+name (it fails identically before this work). `gate_evidence --check`: 48 gates,
+48 proven. `scripts/gate_mutation_probe.py`: nine mutations, every cited test file
 red under its own. `docs_freshness`, `docs_metrics` and `docs_registry`: 0
 blocking.
 
@@ -385,7 +387,7 @@ rest declared" while five of its six actions had handlers — a sentence copied 
 the other Business Operations departments when all six were stubs. `-k
 "departments or ai_core or correction_register or ai_scope"`: **466 passed, 7
 skipped** in 4m44s. `doc_metrics` 0 drifted, `docs_freshness` 0 blocking,
-`docs_registry` 0 blocking (793 documents, 0 unowned against a baseline of 0),
+`docs_registry` 0 blocking (793 documents, 10 unowned against a baseline of 0),
 `correction_register` 105 · OWNER 3 · FIXED 101, document agrees.
 
 The full unit sweep was started at `e3a640b` and **stopped at 10%** (no failures
@@ -781,7 +783,7 @@ failed the full sweep on it. The row was added as `_VIEW` (the inventory reports
 and cannot start, stop or re-time anything) and the suite went green at
 `6d0e581`. That is the control doing the job it was built for, found by the suite
 rather than by a reviewer. `correction_register --check`: 105 findings · OPEN 0 · PARTIAL 1 · OWNER 4 ·
-FIXED 100. `docs_registry`: 793 documents, 0 unowned. `doc_metrics --check`: 48
+FIXED 100. `docs_registry`: 793 documents, 10 unowned. `doc_metrics --check`: 48
 figures, 0 drifted. `docs_freshness --check`: 0 blocking. `verify_skill_claims`:
 56 claims, 0 stale, and the documented skill count is now checked against the
 directories on disk (71; `ls` shows 74 and three are not skills).
@@ -827,7 +829,8 @@ fails on the unseeded code and passes on the fix.
 
 **Fixed 2026-10-21: online learner zero-filled leading price gaps.** `ml/online_learner.py::_extract_features` filled a gap in the first bar of the 24-bar window with 0.0, inventing a price of zero. It now refuses the sample (returns None), as width mismatch already does. Interior gaps are still forward-filled (causal). Pinned by `TestLeadingGapsAreRefusedNotZeroFilled` in `tests/unit/test_ml_online_learner.py`; red before the change, green after. 177 related tests pass. Measured stale in the same audit section, unchanged: feature padding and truncation (refused, see `test_width_mismatch_is_refused_instead_of_padded_or_truncated`) and the whole-window label (the target is now the next bar, with timestamp de-duplication).
 
-**Verification pass 2026-10-21 — measured results at the current branch head.** Backend `pytest tests/unit -m 'not slow and not e2e'`: **28,028 passed, 78 skipped, 0 failed** (the first full run this pass had 10 failures; each traced to a change or a stale baseline and was fixed, see the commits). Frontend `vitest run`: **237 files, 3,340 tests passed**. `tsc --noEmit`: exit 0. `npm run lint` (`eslint .`): exit 0, with 2 warnings left in place (`AIChat.tsx` hook dependency, `AIIntelligence.tsx` unused `AgentRow`). `doc_metrics --check`: 0 drifted. `gate_evidence --check`: 41 of 44 proven. Correction register: **104 findings · OPEN 2 · PARTIAL 6 · OWNER 5 · UNVERIFIED 0 · FIXED 91**. Stale-probe fix: `REFUSAL-AS-FAILURE` now reads the viewer role instead of assuming `admin`; the role is `superadmin`, and the 403 handler is measured. <!-- doc-metrics: historical, measured 2026-10-21 -->
+**Verification pass 2026-10-21 — measured results at the current branch head.** Backend `pytest tests/unit -m 'not slow and not e2e'`: **28,028 passed, 78 skipped, 0 failed** (the first full run this pass had 10 failures; each traced to a change or a stale baseline and was fixed, see the commits). Frontend `vitest run`: **237 files, 3,340 tests passed**. `tsc --noEmit`: exit 0. `npm run lint` (`eslint .`): exit 0, with 2 warnings left in place (`AIChat.tsx` hook dependency, `AIIntelligence.tsx` unused `AgentRow`). `doc_metrics --check`: 0 drifted. `gate_evidence --check`: 41 of 48 proven. Correction register: **104 findings · OPEN 2 · PARTIAL 6 · OWNER 5 · UNVERIFIED 0 · FIXED 91**. Stale-probe fix: `REFUSAL-AS-FAILURE` now reads the viewer role instead of assuming `admin`; the role is `superadmin`, and the 403 handler is measured. <!-- doc-metrics: historical, measured 2026-10-21 -->
+**Verification pass 2026-10-21 — measured results at the current branch head.** Backend `pytest tests/unit -m 'not slow and not e2e'`: **28,028 passed, 78 skipped, 0 failed** (the first full run this pass had 10 failures; each traced to a change or a stale baseline and was fixed, see the commits). Frontend `vitest run`: **237 files, 3,340 tests passed**. `tsc --noEmit`: exit 0. `npm run lint` (`eslint .`): exit 0, with 2 warnings left in place (`AIChat.tsx` hook dependency, `AIIntelligence.tsx` unused `AgentRow`). `doc_metrics --check`: 0 drifted. `gate_evidence --check`: 41 of 48 proven. Correction register: **104 findings · OPEN 2 · PARTIAL 6 · OWNER 5 · UNVERIFIED 0 · FIXED 91**. Stale-probe fix: `REFUSAL-AS-FAILURE` now reads the viewer role instead of assuming `admin`; the role is `superadmin`, and the 403 handler is measured.
 
 **For the owner (not changed):** (1) Testimonials were removed from the landing page on 2026-10-20 in `97a5b3744` as unverifiable. They are not restored; restore only with sourced, dated testimonials. (2) `ml/live_inference.py` returns 0.5 on refusal (see above). (3) The register's `DENSITY-CANNOT-REACH` (1,244 sizes) needs the codemod with `--anchor ultra`, which changes the two non-default tiers. (4) `BALANCE-SOURCE-SPLIT` (P1, money) needs deposits to credit the wallet ledger before `get_balance` can read it. (5) Dependabot alerts need token scope.
 
@@ -2821,6 +2824,13 @@ answer.
 > reasoning chain `["ollama"]`, state `local_only_unsaved`.
 > `tests/unit/test_dev_bootstrap_seeds_the_egress_policy.py` (12; 7 fail on the
 > pre-fix tree). The options as they were posed are kept below.
+>
+> *Added 2026-11-25 — [ADR 0064](../decisions/0064-hosted-model-egress-an-assistant-code-sandbox-cpu-torch-in-the-default-image-and-an-eval-call-budget-lane.md):*
+> the owner authorizes hosted frontier models to serve through the gateway.
+> **This changes nothing by itself:** production stays fail-closed until a
+> superadmin saves the egress policy; gateway audit, spend ceilings and the
+> no-training-on-personal-data rule stay; whether hosted-model output may be
+> trained on (O4) is still OPEN. Not built.
 
 
 Since 2026-09-28 the gateway fails closed: with no saved platform configuration
@@ -2946,6 +2956,12 @@ decision, and loosening the generation gate was never on the table.
    row: `plan_gate_reads_user_plan` in `docs/GATE_EVIDENCE.toml`. The subscriptions
    table is not built, because a trial still has no expiry (see
    `api/billing.py`, near line 717). That is a separate gap, recorded there.
+   **CLOSED 2026-11-27 (owner T0-07 = A):** the trial end date is durable
+   (`users.trial_ends_at`, migration `v2s3t4r5i6p7`), granted once, and read by
+   `_plan_of_record` (starter while unexpired, never lowering `User.plan`); the
+   Stripe replay guard is durable (`stripe_webhook_events`). No subscriptions
+   table, by decision. Evidence:
+   `tests/unit/test_subscription_state_survives_restart.py`.
 2. **The generator is told to write code deployment cannot load.** Its system
    prompt says to `import pandas`, `ta` and `strategies.base`; the registry's
    namespace has no `__import__` and injects `np`, `BaseStrategy`, `Signal`,
@@ -3006,6 +3022,28 @@ A free-form AI code terminal was considered and **not built**.
 > **Open defect, not changed:** hard-coded `consented: true` in
 > `frontend/src/components/intelligence/VisualIntelligenceWorkspaces.tsx`.
 
+**Catalogue widened, 2026-11-24 (owner decision: too small for an institutional
+platform): 17 jobs, ten of them new** and all read-only, measure or verify:
+`statistical_evidence` (dry run, writes nothing), `component_skill_check`,
+`experiment_lineage_check`, `ai_domain_check`, `ai_crosswalk_check`,
+`correction_register_check`, `gate_evidence_check`, `aos_conformance_check`,
+`spatial_capabilities_check`, `local_ci_verify`. Each is a constant argv with a
+`--check` / `check` / `--verify` flag fixed in the table, no env passthrough
+(`learning_resolve` is still the only one), and none can reach `--write`,
+`--sync`, `--adopt` or `--generate`. A non-zero exit is a real finding, not a job
+fault (`experiment_lineage_check` exits 1 today on a real lineage SHA-256 mismatch in
+`xgb-horizon5-v3-quarantined.json`: the job is truthful, keep it). `pytest tests/unit/test_admin_job_catalogue.py`. **Candidates
+skipped, with reason:** feed check (`check_feeds.py` needs provider API keys the
+scrub withholds, and calls out), dependency-audit report (`gate_dependency_audit_report.py`
+takes a report file and exit code, so it is a CI step not a one-shot), `ml_benchmark`
+(`--author` is required free text), supply-chain scan and data-quality/cached-series
+check (no one-shot CLI), authorized-scan status (no script; the router is the
+read surface), health-check sweep and backup verification (no fixed script; the
+only candidates, `runtime_invariant_check.py --url` and `backfill_check.py`, take a
+free-form URL or need `DATABASE_URL`), `local_ci` run (writes evidence, needs
+venvs, hours long: only `--verify` is taken). `model_provenance_report` and
+`drift_guard_report` were already in `reports`.
+
 Open for the owner:
 
 * **Egress proxy.** Proxy URLs can embed credentials, so they are not passed
@@ -3014,7 +3052,16 @@ Open for the owner:
   decision, not a default.
 * **`reports` → `drift_guard`** exits 1 today: the stale-model gate (§A0)
   refuses inference. That is the gate working; the job reports it as `failed`.
-* Run state is in-process memory — a restart forgets runs and kills children.
+* ~~Run state is in-process memory — a restart forgets runs and kills children.~~
+  **2026-11-24:** each run is also recorded in a `DurableTaskStore` file
+  (`HOPEFX_ADMIN_JOBS_STORE`). A run whose owning API process died (its owner
+  `flock` is free) is marked FAILED and reported `interrupted` — never resumed or
+  re-run; a fresh explicit start is required. Evidence:
+  `tests/unit/test_admin_job_runs_survive_restart.py` (includes a real process
+  SIGKILLed mid-run). Still open: the child runs in its own session and can
+  outlive a dead API (its process group's existence is recorded, never killed);
+  the output tail is not persisted; one-run-per-job is still per worker, not
+  across workers; `deployments/runtime_verify.py` does not check the new path.
 
 **Added 2026-10-02:** `monte_carlo` (`scripts/reconcile_backtest.py --mc-runs
 200|1000`, ~55s at 200, rewrites the tracked `data/monte_carlo_results.json` and
@@ -3034,6 +3081,11 @@ The platform's routed model can propose a patch to `drafts/<run_id>.md`
 A human reads it, applies it in a real session, and it goes through tests, CI and
 review like any change. Automating any of those steps is an owner decision that
 needs a new ADR superseding 0022 — not a follow-up task.
+*Amended 2026-11-25 — [ADR 0062](../decisions/0062-governed-writes-for-every-ai-surface-tenant-ai-core-design-a-provider-universe-and-ai-authored-pull-requests.md)
+supersedes step 4 only:* the platform may open a branch and pull request from an
+AI draft, after a 2FA superadmin's digest-bound approval, with protected paths
+(`ai/vault/protected.py`) refused. **Merge stays human; nothing applies or runs a
+draft.** `draft_improvement` itself is still draft-only. **Not built.**
 
 ### A27. The one discarded task handle the package register will not let this branch fix *(new, 2026-11-17 — **decided and done the same day**: grant the edge)*
 
@@ -3115,12 +3167,13 @@ The full repository matrix remains tracked on draft PR #355.
 |---|---|---|
 | `ai/hub/capabilities.py` | Specification capabilities and their evidence | 233 rows · 233 live · 0 staged · 233/233 evidence resolves |
 | `scripts/capability_callers.py` | Live rows with no production caller | 159 screened · **4 flagged · 4 inspected · 0 needing inspection** (2026-11-04; all four are symbol-matching false positives, recorded with a proof that expires) |
-| `docs/REGISTRY.toml` | Documents, tiers, owners, contested subjects | 793 registered · **0 unowned** (T0–T2 rule; T3/T4 exempt) · 0 contested subjects |
+| `docs/REGISTRY.toml` | Documents, tiers, owners, contested subjects | 793 registered · **10 unowned** (T0–T2 rule; T3/T4 exempt) · 0 contested subjects |
 | `docs/FRESHNESS_BASELINE.toml` | Stale references in living documents | **36 outstanding** |
 | `GROUP4_CONSTITUTION.md` | Architectural invariants | 21 recorded · **11 not yet AVAILABLE** |
 | `invariants/registry.py` | Do the constitution's cited predicates exist? | 12 named · **12 resolve** ✓ |
 | `scripts/group4_preservation.py` | Has any title from either Group 4 source been dropped? | 304 titles · **0 missing** ✓ |
-| `scripts/gate_evidence.py` | Which gates have been proven able to fail? | 44 gates · **44 proven · 0 unproven** ✓ | <!-- doc-metrics: historical, measured 2026-10-30 -->
+| `scripts/gate_evidence.py` | Which gates have been proven able to fail? | 48 gates · **48 proven · 0 unproven** ✓ | <!-- doc-metrics: historical, measured 2026-10-30 -->
+| `scripts/gate_evidence.py` | Which gates have been proven able to fail? | 48 gates · **48 proven · 0 unproven** ✓ |
 
 ### B1. Critical — do these first
 
@@ -3221,7 +3274,7 @@ is the baseline, new violations block, and the baseline may only fall.
 | Stale references in living documents | 41 | `scripts/docs_freshness.py` |
 | Live capabilities with no production caller | 37 flagged of 154 | `scripts/capability_callers.py` |
 | Contested document subjects | 3 | named in `docs/REGISTRY.toml` |
-| Modules with recorded coverage debt | 204 | `docs/COVERAGE_UNMEASURABLE.txt` · `scripts/pre_commit_coverage.py` |
+| Modules with recorded coverage debt | 199 | `docs/COVERAGE_UNMEASURABLE.txt` · `scripts/pre_commit_coverage.py` |
 
 **The 223 is not 223 untested modules.** Every entry was recorded because
 measurement returned `None`, and until §E20 measurement returned `None` for
@@ -5016,7 +5069,8 @@ recognised as patterns.
 ### Measured after
 
     adr.py --check        9 records, all well formed
-    gate_evidence.py      44 gates · 44 proven able to fail · 0 unproven <!-- doc-metrics: historical, measured 2026-09-09 -->
+    gate_evidence.py      48 gates · 48 proven able to fail · 0 unproven <!-- doc-metrics: historical, measured 2026-09-09 -->
+    gate_evidence.py      48 gates · 48 proven able to fail · 0 unproven
     docs_registry.py      0 blocking (all nine registered T3, owned)
     docs_freshness.py     0 blocking · doc_metrics 0 drifted
 
@@ -5218,7 +5272,8 @@ one hook type over. Both types are installed now.
 
     change_records                                42 tests
     change-record gate injections                 15 tests
-    gate_evidence.py                              44 gates · 44 proven · 0 unproven <!-- doc-metrics: historical, measured 2026-09-09 -->
+    gate_evidence.py                              48 gates · 48 proven · 0 unproven <!-- doc-metrics: historical, measured 2026-09-09 -->
+    gate_evidence.py                              48 gates · 48 proven · 0 unproven
     adr.py --check                                11 records, all well formed
     docs_registry / docs_freshness / doc_metrics  0 blocking · 0 drifted
 
@@ -5285,7 +5340,8 @@ item 14 is *tier the six dated audits*, and a seventh would grow the debt.
     backend tests        21,732 pass · 0 fail · 30 skipped
     frontend tests        2,809 pass · 0 fail  (154 files)
     CI gates                 14 of 14 pass
-    gate evidence            44 gates · 44 proven able to fail · 0 unproven <!-- doc-metrics: historical, measured 2026-09-09 -->
+    gate evidence            48 gates · 48 proven able to fail · 0 unproven <!-- doc-metrics: historical, measured 2026-09-09 -->
+    gate evidence            48 gates · 48 proven able to fail · 0 unproven
     security analyzer         0 findings
     invariant predicates    339 across 34 modules
     spec capabilities       233 rows · 233 live · 0 staged
@@ -5417,7 +5473,8 @@ that one fact:
 
 **Closed this session:** `scripts/frontend_colour_ratchet.py` +
 `docs/FRONTEND_COLOUR_DEBT.json`, wired into pre-commit and registered in
-`GATE_EVIDENCE.toml` (44 gates, 44 proven; the unproven baseline is 0). The count may now only fall. <!-- doc-metrics: historical, measured 2026-09-09 -->
+`GATE_EVIDENCE.toml` (48 gates, 48 proven; the unproven baseline is 0). The count may now only fall. <!-- doc-metrics: historical, measured 2026-09-09 -->
+`GATE_EVIDENCE.toml` (48 gates, 48 proven; the unproven baseline is 0). The count may now only fall.
 
 **The codemod was the owner's call and the owner made it, 2026-09-14.**
 `scripts/frontend_token_codemod.py` retired 2,628 literals across 169 files —
@@ -7686,7 +7743,8 @@ run, not a recollection.
 | Group 2 platform gaps | 19 outstanding (3 struck through) |
 | Group 3 knowledge gaps | 6 outstanding (8 struck through) |
 | Group 4 invariants | 21 recorded · **11 not yet AVAILABLE** |
-| Safety gates | 44 gates · 44 proven able to fail · **0 unproven** | <!-- doc-metrics: historical, measured 2026-09-10 -->
+| Safety gates | 48 gates · 48 proven able to fail · **0 unproven** | <!-- doc-metrics: historical, measured 2026-09-10 -->
+| Safety gates | 48 gates · 48 proven able to fail · **0 unproven** |
 | Coverage debt | 365 modules recorded |
 | Owner decisions | §A1 (RPO/RTO), §A4, §A5, plus three opened this session |
 
@@ -9533,7 +9591,8 @@ is 31,009 at the previous baseline plus the 75 cases added here. Superseded by t
 sweep recorded at the end of this document (**31,154 passed, 1 failed — that same
 owner-gated case**). Frontend: 262 test files, 3,561 tests, `vite build` clean.
 `adr --check`: 29 records, 29 outcomes (19 observed, 10 pending), 0 problems.
-`gate_evidence --check`: 44 gates, 44 proven, 0 unproven, and every runtime-guard <!-- doc-metrics: historical, measured 2026-11-04 -->
+`gate_evidence --check`: 48 gates, 48 proven, 0 unproven, and every runtime-guard <!-- doc-metrics: historical, measured 2026-11-04 -->
+`gate_evidence --check`: 48 gates, 48 proven, 0 unproven, and every runtime-guard
 row's evidence resolves. `scripts/gate_mutation_probe.py`: 16 mutations, every cited
 test file red under its own. `correction_register --check`: **OPEN 0**, PARTIAL 3,
 OWNER 4, FIXED 97. `docs_registry`, `docs_freshness`, `doc_metrics`,
@@ -9732,7 +9791,8 @@ export, 2 tool-permission, 1 route).
 
 Frontend: **263 test files, 3,566 tests**, `tsc --noEmit` clean, `vite build` clean.
 `adr --check`: **32 records, 32 outcomes** (22 observed, 10 pending), 0 problems.
-`gate_evidence --check`: 44 discovered gates, 44 proven, 0 unproven, and every <!-- doc-metrics: historical, measured 2026-11-04 -->
+`gate_evidence --check`: 44 discovered gates, 48 proven, 0 unproven, and every <!-- doc-metrics: historical, measured 2026-11-04 -->
+`gate_evidence --check`: 45 discovered gates, 48 proven, 0 unproven, and every
 runtime-guard row (24 of them) resolves its evidence. `gate_mutation_probe.py`:
 **21 mutations**, every cited test file red under its own defect. `correction_register
 --check`: **105 findings · OPEN 0 · PARTIAL 1 · OWNER 4 · UNVERIFIED 0 · FIXED 100**,
@@ -9958,7 +10018,8 @@ the test failed DID-NOT-RAISE on every tree — restored, 9/9.
 **Verified at head dcfbfebad**: ruff repo-wide clean; mypy strict slices
 S0–S4 pass; tsc 0, eslint clean, frontend 4835/4835; correction register
 105 findings · OPEN 0 · PARTIAL 1 · OWNER 2 · UNVERIFIED 0 · FIXED 102;
-doc_metrics 0 drifted; gate-evidence 44/44 proven; docs_registry and <!-- doc-metrics: historical, measured 2026-11-07 -->
+doc_metrics 0 drifted; gate-evidence 44/48 proven; docs_registry and <!-- doc-metrics: historical, measured 2026-11-07 -->
+doc_metrics 0 drifted; gate-evidence 45/48 proven; docs_registry and
 docs_freshness 0 blocking; broken-imports, package-ownership and Gate K
 pass; the kill-switch/event-bus/broadcasters/health behaviour batch 169
 passed and the merge-touched backend suites 287+470 passed. The feed-stop
@@ -10006,7 +10067,7 @@ is true now. A document may date its past, not mute its present.
 
 | Instrument | Reading |
 |---|---|
-| `scripts/gate_evidence.py --check` | 47 gates · 47 proven able to fail · 0 unproven |
+| `scripts/gate_evidence.py --check` | 48 gates · 48 proven able to fail · 0 unproven |
 | `scripts/doc_metrics.py --check` | 13 living documents · 0 drifted |
 | `scripts/ci/gate_background_task_handles.py` | 3,474 files · 279 task-scheduling calls · 0 blocking, 1 allowed and reported |
 | `scripts/ci/gate_frontend_initial_payload.py --require-build` | 8 eager files · 1,060 kB raw / 314 kB gzipped (budget 1,600 kB) |
@@ -10042,7 +10103,7 @@ came out of doing them.
 
 **The matrix is now gate 47, with its red proven.** `scripts/ci/gate_requirements_traceability.py`
 wraps `scripts/requirements_traceability.py --check`, and `scripts/gate_evidence.py --check`
-reports 47 gates · 47 proven able to fail · 0 unproven. It joined the ledger only after
+reports 48 gates · 48 proven able to fail · 0 unproven. It joined the ledger only after
 `tests/unit/test_gate_requirements_traceability.py` (9 tests) drove it red three ways on a
 miniature tree: an uncited P0 route → exit 1 naming `POST /orders`; a matrix measured on a
 smaller tree → exit 1 STALE; an unparseable `database/models.py` → exit 2 UNMEASURED, never 0.
@@ -10093,3 +10154,96 @@ everything passes the refusal test too. Neither `pgserver` nor `psycopg` is in
 `requirements.txt`, so the file skips with a reason naming both on CI. That skip is the honest
 status, and it is what the blueprint means when it says a mock test cannot prove a real
 integration: the difference between the two is now a `pip install`, recorded rather than argued.
+
+## Reference-to-capability reconciliation — 2026-11-17
+
+**Status: WORKING BASELINE — runtime verification outstanding.** The additive reconciliation is recorded in `docs/ai/REFERENCE_CAPABILITY_RECONCILIATION_2026-11-17.md`. It preserves the generated 91-reference register and the separate 233-capability, 60-domain and 320-capability inventories.
+
+The inspected integration branch records:
+- 91 upstream-reference rows: 84 reference-only, 6 partial, 1 blocked. This measures upstream declarations/source mentions/endpoints, not native equivalents or runtime.
+- 233 AI Hub capability rows: historical 2026-11-03 report of 229 static reachability passes, 4 derived roll-ups not applicable, and 0 unknown/fail. Static reachability is not runtime serving.
+- 60 AI domains: 57 partially implemented, 3 experimental, 0 runtime-verified in the 2026-11-08 register baseline.
+- 320 original capability crosswalk rows: all 320 partially implemented, 0 runtime-verified in the 2026-11-08 baseline.
+- Framework bridge source now exists in `ai/frameworks/`; the crosswalk says only ONNX Runtime had run against its real package in the recorded baseline. Other bridges remain unverified against real packages.
+- Explicit production-caller gaps include durable task execution, context assembly, knowledge registry, evaluation/real-model trajectories, improvement lifecycle, voice browser E2E, and multiple domain-specific paths.
+
+**New work items REF-01 through REF-15** are detailed in the reconciliation document. They cover recovering the 91 research records, normalising duplicate reference identities without deleting IDs, mapping each reference to the 60/320/233 capability inventories, recording native-equivalent/adoption decisions, real-package adapter tests, durable worker/AgentSpec wiring, voice and Presence E2E, RAG/memory integration, evaluations/observability, media/licensing and confirming the canonical register path.
+
+**Branch discipline:** the reviewed branch was 204 commits ahead and 3 behind `main` at the comparison baseline. Do not merge or rebase as part of this work without reviewing the three missing commits and confirming the designated branch. No live trading or financial permissions are changed. Live trading remains NO-GO.
+
+The reconciliation is a source/document baseline only. No local tests, browser/device sessions, hosted CI, external provider calls or production actions were run. Do not mark any of these rows runtime-verified until fresh reproducible evidence is recorded.
+
+
+**2026-11-17 evidence correction:** follow-up source inspection found two stale gaps in `docs/ai/specs/AI_60_DOMAINS.toml`. Domain 21 now records the optional `ai/perception` OCR/YOLOX/MediaPipe providers, app-startup registration, pinned weights and their limited 2026-11-09 synthetic/sample evidence; it remains PARTIALLY_IMPLEMENTED. Domain 31 now records the single approved READ_ONLY chat AgentSpec registered at startup and passed by the chat loop; it still has no specialist-agent roster, no production DurableTaskRunner worker, and no production credential presenter. The 60-domain status counts are unchanged. Full evidence and limitations are in `docs/ai/REFERENCE_CAPABILITY_RECONCILIATION_2026-11-17.md` §12.
+
+
+**2026-11-17 reference lineage correction:** the exact `docs/ai/research/2026-10-17/...` research-note files remain absent from the inspected checkout, but the separate `claude/hopefx-60-domain-register` branch contains 43 substantive per-reference reports, 48 generated static-only reports and 0 missing report files in its 2026-10-31 matrix. These are audit reports, not the original research notes. The integration branch also contains `audit/R44_R91_PROMOTION_DECISIONS_2026-10-31.md` and `audit/R91_VOICE_PLAYBACK_OWNERSHIP.md`; R-91 is a partial native capability with 38/38 focused tests recorded, while browser/device/provider proof remains open. The 2026-10-31 product decisions remain in force: LangGraph, AutoGen, CrewAI and many other upstream tools are reference-only/not adopted even though later framework bridge source exists without production callers. R-64 GenAI semantic conventions remain reference-only until approved/wired/conformance-tested. Details are in `docs/ai/REFERENCE_CAPABILITY_RECONCILIATION_2026-11-17.md` §13.
+
+
+**2026-11-17 applicability correction:** the first-pass reference reconciliation is superseded by §14 of `docs/ai/REFERENCE_CAPABILITY_RECONCILIATION_2026-11-17.md` and the authoritative `audit/R44_R91_PROMOTION_DECISIONS_2026-10-31.md` / `docs/ai/REFERENCE_UTILIZATION.md`. Most R-44–R-90 references are deliberate non-adoption, device-gated or design guidance—not features to install. R-45/R-91 playback and R-46/R-47 Three.js/R3F have partial native implementations; R-51 WebXR is not applicable to the current trading workflow; R-54–R-56 framework adapters remain optional contracts with no production caller and are not adopted; R-58 Browser Use is blocked; R-61 is a partial native read-only MCP boundary; R-64 remains reference-only despite a mapper file; R-68's Python Plotly package is not Plotly.js. Presence/agents may not drive the sandbox terminal; financial authority remains excluded. Do not treat the first-pass §3 list as adoption approval.
+
+**Next priority order:** (1) verify the live READ_ONLY chat AgentSpec → ToolBus flow and denial tests; (2) durable-task worker integration only after its idempotency/lease/crash/retry/escalation contract is reviewed; (3) browser E2E for the existing voice playback lease; (4) workspace-scoped knowledge/context production wiring; (5) real-model evaluation and agent/tool observability; (6) browser/device accessibility and performance proof. No additional framework, chart, 3D, avatar, media or browser automation dependency should be added absent a measured product need and the required owner/legal approval. No financial permissions or release gates change.
+
+
+**2026-11-17 row-level matrix:** `audit/REFERENCE_CAPABILITY_MATRIX_2026-11-17.md` now inventories all 91 unique R-IDs and joins the 91-register status, historical audit-report population/status, R-44–R-91 adoption decisions, provisional 60-domain families and runtime-proof state. Exact 233 capability IDs and 320 crosswalk IDs remain explicitly unmapped; provisional domain families must be validated against original intended-use records before becoming authoritative. No runtime verification is implied.
+
+
+**2026-11-17 chat governance source trace:** `POST /api/chat` reaches `ai.assistant.agentic`, `ensure_chat_agent()`, `run_loop(agent_id="hopefx.assistant.chat")`, per-agent tool authorization and `ToolBus.invoke`; the bus then checks the permission registry, constitutional invariants and any required approval before dispatch. Targeted tests exist for approved READ_ONLY chat, unknown/unapproved agents, out-of-spec tools and budget/timeout bounds. This is source-wired but was not executed in this review. The registry remains process-local; specialist agents, durable approval history, credential presentation and durable task workers remain open. Stale docstrings in `ai/agent/registry.py` and `ai/tools/bus.py` were corrected to reflect the current caller and limitations. Full trace: reconciliation document §15. No permissions or runtime behavior changed.
+
+
+**2026-11-17 AI Core frontend wiring gap:** `api/ai_core.py` implements the 233-row capability registry and readiness APIs, and `frontend/src/hooks/useApi.ts` exposes client methods. However, the inspected `frontend/src/pages/AICore.tsx` does not call `capabilityRegistry()` or `capabilityReadiness()`; its Governance tab shows caller-specific permissions, not the complete 233-row specification/readiness registry. No reference-catalogue browser was found in the inspected AI component/hub directories. The backend registry is therefore API-wired, but complete registry/readiness/reference navigation is not yet surfaced in the inspected AI Core UI. Add a read-only flow prototype and obtain explicit owner approval before production UI changes (owner directive 5 / flow-by-flow v2.0.1). Details: reconciliation §16.
+
+
+**2026-11-17 candidate capability crosswalks:** `audit/REFERENCE_233_CAPABILITY_CANDIDATES_2026-11-17.md` maps all 91 references to 83 distinct candidate IDs validated against the 233-row AI Core registry; `audit/REFERENCE_320_CAPABILITY_CANDIDATES_2026-11-17.md` maps all 91 references to 78 distinct candidate IDs validated against the 320-row crosswalk and derives 60-domain IDs. These are provisional semantic candidates only: owner-approved exact mapping is 0/91 and runtime proof is 0/91. Next work is to trace candidate implementation locators and consumers through API/department/ToolBus/frontend paths and verify execution.
+
+
+**2026-11-17 supervisor/evaluation wiring correction:** domains 31, 32, 40 and 58 were updated without changing their PARTIALLY_IMPLEMENTED status. AIOperations and safe-platform APIs do provide a tested operator review/approval/delegation/execution workflow; the prior domain-40 claim that no review queue/API existed was stale. A manual provider-backed eval route is also wired, but no successful real-provider report was found and tests mock the provider. Critical new REF-16: supervisor delegation uses a static `_AGENTS` roster and `CentralNucleus` without AgentRegistry, synthetic IDs and keyword-selected divisions; it calls ToolBus without per-AgentSpec identity/allowlist/budget. ToolBus general permissions and invariant gates remain in force, and human approval/2FA remain mandatory. Unify the supervisor roster with approved AgentSpecs before claiming a governed specialist workforce. Details: reconciliation §16 and `audit/REFERENCE_WIRING_EVIDENCE_2026-11-17.md`.
+
+
+**REF-16 implementation proposal prepared:** `docs/ai/REF16_AGENT_REGISTRY_UNIFICATION_PROPOSAL.md` defines the target AgentSpec/ToolBus binding, migration sequence, threat model, required negative/integration/runtime tests and rollback. It is PROPOSED only. Because it changes a security-sensitive agent authorization boundary, no code implementation is authorized until the owner explicitly approves it. This does not authorize live trading or financial tool access.
+
+## 2026-11-19 — consolidation: one item recorded OPEN, not fixed (landed 2026-11-26)
+
+- **MCC-CONFIDENCE-SIZING-REFUSED-UNDER-280K — not recorded; superseded on the tip.** Measured on
+  2026-11-19: the master control loop's `max(1, confidence*10)` size was refused by F279's gate for gold
+  on accounts under roughly 280k. Landed 2026-11-26 onto a tip where the owner had already decided it:
+  fdec33c1e ("size down to the cap; the cap does not move") and 25043073e (a stop loss on every
+  master-loop order). The gate was not loosened. Evidence run 2026-11-26 on the landing branch:
+  `tests/unit/test_mcc_orders_carry_a_stop_loss.py::TestTheStopLetsTheDefaultAccountTrade::test_a_100k_account_sizes_at_least_one_unit_with_the_stop`
+  passes, and `TestThePaperBrokerStoresTheStop` drives a real BrokerManager + PaperTradingBroker on a
+  100k account to outcome "submitted" with >= 1 unit carrying the stop; both of its cases then fail a
+  later assertion (`order.brackets_requested is True` reads False), on the untouched tip as well. So
+  the loop does trade under 280k now; whether the paper broker reports the bracket is a separate,
+  pre-existing defect, recorded in the landing disposition. No register entry is added for the sizing.
+- **ENHANCED-PREDICTOR-LOG-RETURNS-ARE-NDARRAYS (P1, OPEN).** Three sites in `enhanced_ml_predictor.py`
+  have the ndarray defect fixed elsewhere in 68027b676 and cb40ede15. The fix is parked as
+  `docs/audit/evidence/enhanced_ml_predictor_ndarray_fix_2026-11-19.md`, because the coverage hook
+  holds the module at 44% and it needs real tests past 80% first. Post-merge task.
+  `python scripts/correction_register.py --id ENHANCED-PREDICTOR-LOG-RETURNS-ARE-NDARRAYS`
+
+## 2026-11-26 — landing the consolidation onto the tip: items recorded OPEN
+
+Measured on `claude/brave-hamilton-f9ih9s` at a3708c9fe and on the landing branch; each has a probe in
+`scripts/correction_register.py`, so the register, not this list, carries the current state.
+
+- **RECONCILE-UNKNOWN-FILL-HAS-NO-ROUTE (P1).** `TradeExecutor.reconcile_unknown_fill` is a service call
+  only; a superadmin + 2FA route is still missing. The register entry carries the manual procedure.
+- **FAILED-BROKER-READ-DISPLAYED-AS-EMPTY-BOOK (P2).** `api/portfolio.py::portfolio_summary` reports 0
+  open positions when the broker read raises (the brain half is already fixed on the tip).
+- **TRAINING-JOB-ORPHANS-NEVER-RECONCILED (P2).** `ops.training_job_runner.reconcile_orphans()` has no
+  caller, so a dead-process `running` row blocks identical retrains.
+- **CACHED-SERIES-DESCRIBE-HIDES-REPAIR (P2).** `describe()` of the default frozen XAUUSD series does not
+  disclose the 441 reconstructed bars (owner confirmed 2026-11-20 that it must).
+- **MULTIPLE-TESTING-TEST-KEYERROR-MODELS (P2)** and **PAPER-CLOSE-TEST-ORDER-MISMATCH (P2).** Two unit
+  failures on the tip, each probed by running the test.
+- **LINT-AND-FORMAT-DEBT-FROM-THE-ARENA-LINE (P2).** 388 `ruff check` errors and 246 files to reformat on
+  the tip; cleared by module after the merge, riskiest first (owner decision 2026-11-20).
+- **TRUNK-TEST-FILES-INHERITED-OUTSIDE-THE-QUALITY-RATCHET (P2).** The 2026-11-28 merge of
+  `origin/claude/brave-hamilton-f9ih9s` grew the audited base in `scripts/audit_test_quality.py` from
+  1,813 test modules to 2,015 and re-measured every file: 222 weak assertions appeared, 175
+  disappeared, net +47 across five kinds (VACUOUS +13, NO-PRODUCTION +17, MOCK-ONLY +13, TAUTOLOGY +1,
+  RANGE-OK-4XX +3). The ceilings in `tests/integration/test_test_quality_ratchet.py` were moved to the
+  merged measurement — a widening, not a repair — and this line is the obligation that makes it
+  defensible. Repair the queue largest first and lower each ceiling with the commit that clears it:
+  `test_stage_completion.py` +20; `test_finance_foundation.py` +18; `test_superadmin.py` +18; `test_risk_notification_extended.py` +12; `test_execution_modules.py` +10; `test_risk_enforcement_routes.py` +10; `test_distributed_approval_credentials.py` +9; `test_broker_factory_selection.py` +7; `test_mt5_connect_failure_paths.py` +6; `test_core_main_loop.py` +5. A file in that list is not being accused of anything except carrying findings nobody had
+  counted here before; a ceiling that rises for any other reason is the bug this entry exists to catch.

@@ -55,7 +55,7 @@ def harness(monkeypatch):
             raise script.broker_error
         return SimpleNamespace(order_id="ord-1", status="filled", filled_quantity=1.0, filled_price=2000.0)
 
-    async def _record_fill(order, result, user_id):
+    async def _record_fill(order, result, user_id, *, pre_order_position=None):
         calls.record_fill += 1
         if script.fill_error is not None:
             raise script.fill_error

@@ -1,3 +1,5 @@
+const A=require('./assert_helper.cjs'); process.on('beforeExit', () => A.finish());
+// 2026-11-27: assertions added (see ../../DRIVERS.md). SMOKE only: the screenshots are visual and not asserted.
 const { chromium } = require('playwright');
 const wait=(ms)=>new Promise(r=>setTimeout(r,ms));
 (async()=>{ const b=await chromium.launch({args:['--use-angle=swiftshader','--use-gl=angle','--enable-unsafe-swiftshader','--ignore-gpu-blocklist']}); const p=await (await b.newContext({viewport:{width:1700,height:1000}})).newPage(); const logs=[]; p.on('console',m=>{ if(m.type()==='error') logs.push(m.text().slice(0,300)); }); p.on('pageerror',e=>logs.push('PAGEERROR '+e.message.slice(0,300)));
@@ -12,4 +14,8 @@ await p.click('#segLook button[data-v=real]'); await wait(800);
 // real-look mid transform woman->man and man->light
 await p.evaluate(async()=>{ const c=await window.__proto.xfxPreview('woman','man',0.5); window.__c=c; }); await wait(1000); await shot('xfx_woman_man'); await p.evaluate(()=>window.__proto.xfxEnd(window.__c)); await wait(300);
 await p.evaluate(async()=>{ const c=await window.__proto.xfxPreview('man','woman',0.7); window.__c=c; }); await wait(1000); await shot('xfx_man_woman'); await p.evaluate(()=>window.__proto.xfxEnd(window.__c));
-console.log(JSON.stringify(await p.evaluate(()=>window.__proto.errors)), logs.slice(0,6).join('|')||'no console errors'); await b.close(); })();
+console.log(JSON.stringify(await p.evaluate(()=>window.__proto.errors)), logs.slice(0,6).join('|')||'no console errors'); const NW=(e)=>(e||[]).filter(x=>!/watchdog/.test(x));
+
+const IR2=await p.evaluate(()=>window.__proto.errors);
+A.check('tr2 (smoke): form changes, hologram look and transformation previews ran without page errors', NW(IR2).length===0 && logs.length===0, [IR2,logs.slice(0,3)]);
+await b.close(); })();

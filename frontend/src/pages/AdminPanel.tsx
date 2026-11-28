@@ -14,6 +14,8 @@
  *   GET /api/admin/alerts
  */
 
+import { useConfirm } from '../components/ConfirmDialog';
+import { CONTROL_CONFIRMS } from '../lib/controlConfirms';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { api, superadminApi } from '../hooks/useApi';
@@ -150,6 +152,7 @@ const QuickAction: React.FC<{
 // ── Maintenance + Broadcast Panel ─────────────────────────────────────────────
 
 const MaintenanceBroadcastPanel: React.FC = () => {
+  const confirm = useConfirm();
   const [maint, setMaint] = useState<MaintenanceStatus>({ maintenance_mode: false, maintenance_message: '' });
   const [broadcast, setBroadcast] = useState<BroadcastForm>({ title: '', body: '', type: 'info' });
   const [saving, setSaving] = useState(false);
@@ -170,6 +173,7 @@ const MaintenanceBroadcastPanel: React.FC = () => {
   };
 
   const toggleMaintenance = async () => {
+    if (!(await confirm(maint.maintenance_mode ? CONTROL_CONFIRMS.maintenanceOff : CONTROL_CONFIRMS.maintenanceOn))) return;
     setSaving(true);
     try {
       await api.post('/admin/settings/system', {

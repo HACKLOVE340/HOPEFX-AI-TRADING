@@ -28,20 +28,33 @@ from __future__ import annotations
 import sqlalchemy as sa
 from alembic import op
 
-revision = "a1c4e7f209b3"
-down_revision = "f6e5d4c3b2a1"
+revision = "a1c4e7f209b3"  # pragma: allowlist secret - an alembic revision id
+down_revision = "f6e5d4c3b2a1"  # pragma: allowlist secret - an alembic revision id
 branch_labels = None
 depends_on = None
 
 
 def upgrade() -> None:
-    with op.batch_alter_table("risk_decisions") as batch:
-        batch.add_column(sa.Column("symbol", sa.String(length=32), nullable=True))
-        batch.add_column(sa.Column("side", sa.String(length=10), nullable=True))
-        batch.add_column(sa.Column("quantity", sa.Float(), nullable=True))
-    op.create_index(
-        "ix_risk_decisions_symbol", "risk_decisions", ["symbol"], unique=False
+    # A database built by `Base.metadata.create_all()` already has these columns
+    # (the ORM model carries them), and adding them again fails with "duplicate
+    # column". Add only what is missing, as the other create_all-tolerant
+    # revisions here do. A missing `risk_decisions` table is NOT skipped: the
+    # batch below still fails on it, because that would be a broken chain.
+    inspector = sa.inspect(op.get_bind())
+    existing = {c["name"] for c in inspector.get_columns("risk_decisions")}
+    wanted = (
+        sa.Column("symbol", sa.String(length=32), nullable=True),
+        sa.Column("side", sa.String(length=10), nullable=True),
+        sa.Column("quantity", sa.Float(), nullable=True),
     )
+    missing = [column for column in wanted if column.name not in existing]
+    if missing:
+        with op.batch_alter_table("risk_decisions") as batch:
+            for column in missing:
+                batch.add_column(column)
+    indexes = {ix["name"] for ix in inspector.get_indexes("risk_decisions")}
+    if "ix_risk_decisions_symbol" not in indexes:
+        op.create_index("ix_risk_decisions_symbol", "risk_decisions", ["symbol"], unique=False)
 
 
 def downgrade() -> None:

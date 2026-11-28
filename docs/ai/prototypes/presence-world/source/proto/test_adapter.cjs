@@ -1,0 +1,41 @@
+'use strict';
+// Tests for presence_adapter.js against fixtures/presence_route_fixtures.json: real route output produced by running the routes with the
+// same set-up as tests/unit/test_ai_presence_signals.py, test_ai_presence_signals_degraded.py and the notices test (see fixtures/README.txt).
+// No browser, no build, no network. usage: node test_adapter.cjs
+const A = require('./assert_helper.cjs'); const ad = require('./presence_adapter.js'); const F = require('./fixtures/presence_route_fixtures.json');
+const now = (iso) => Date.parse(iso) + 1000;
+const e = ad.mapSignals(F.signals_empty_process, now(F.signals_empty_process.observed_at));
+A.check('empty process: refusals is a LIVE empty list, not absent', e.refusals.state === 'live' && Array.isArray(e.refusals.value) && e.refusals.value.length === 0 && e.refusals.atKnown === false, e.refusals);
+A.check('empty process: latest_event, learning_loop are unmeasured with null value and a reason (never 0)', ['latest_event', 'learning_loop'].every((k) => e[k].state === 'unmeasured' && e[k].value === null && e[k].reason.length > 0), [e.latest_event, e.learning_loop]);
+A.check('empty process: vision is measured "no provider", not a detection', e.vision.state === 'live' && e.vision.value.available === false && e.vision.reason.length > 0, e.vision);
+A.check('empty process: risk is unmeasured', e.risk.state === 'unmeasured' && e.risk.value === null, e.risk);
+A.check('unrecorded refusal sources stay "unrecorded", two rows, never zero', e.unrecorded.length === 2 && e.unrecorded.every((r) => r.state === 'unrecorded' && r.reason.length > 0), e.unrecorded);
+const r = ad.mapSignals(F.signals_one_refusal, now(F.signals_one_refusal.observed_at));
+A.check('one refusal: refusals live with the item, source ai.ledger.decisions and age kept', r.refusals.state === 'live' && r.refusals.value[0].refused_by === 'daily_loss_limit' && r.refusals.source === 'ai.ledger.decisions' && r.refusals.age_ms >= 0, r.refusals);
+A.check('one refusal: latest_event is a refusal by risk.manager', r.latest_event.value.kind === 'refusal' && r.latest_event.value.actor === 'risk.manager', r.latest_event);
+const late = ad.mapSignals(F.signals_one_refusal, Date.parse(F.signals_one_refusal.observed_at) + 10 * 60 * 1000);
+A.check('a measured block older than the adapter ttl becomes stale (the route supplies no ttl)', late.refusals.state === 'stale' && late.refusals.value !== null, late.refusals.state);
+const rb = ad.mapBlock(F.risk_measured_block, F.risk_measured_block.at, Date.parse(F.risk_measured_block.at), 30);
+A.check('risk measured block: live with headroom 0.4 and nested status ok', rb.state === 'live' && rb.value.headroom === 0.4 && rb.value.status === 'ok', rb);
+const ra = ad.mapBlock(F.risk_absent_block, null, Date.now(), 30);
+A.check('risk absent block: unmeasured, null, reason shown verbatim', ra.state === 'unmeasured' && ra.value === null && ra.reason === 'no equity', ra);
+const vb = ad.mapBlock(F.vision_available_block, null, Date.now(), 30);
+A.check('vision with a provider: live, available true, provider list kept', vb.state === 'live' && vb.value.available === true && vb.value.providers[0] === 'ocr', vb);
+const den = ad.mapSignals(Object.assign({}, F.signals_one_refusal, { visible_to_role: 'admin' }), Date.now());
+A.check('a body not visible to superadmin is treated as denied, no data', den.denied && den.denied.state === 'denied' && !den.refusals, den);
+const codes = Object.fromEntries([401, 403, 404, 429, 500, 503].map((s) => [s, ad.httpOutcome({ status: s }, 'x')]));
+A.check('HTTP outcomes: 401/403 denied; 404, 429, 5xx unavailable; never live', codes[401].state === 'denied' && codes[403].state === 'denied' && [404, 429, 500, 503].every((s) => codes[s].state === 'unavailable') && Object.values(codes).every((c) => c.value === null), codes);
+A.check('HTTP 200 is not mapped by httpOutcome (the body is)', ad.httpOutcome({ status: 200 }, 'x') === null, null);
+A.check('network failure and timeout are unavailable with their own text', ad.httpOutcome({ network: true }).state === 'unavailable' && /cannot reach/.test(ad.httpOutcome({ network: true }).reason) && /no answer in 5 s/.test(ad.httpOutcome({ timeout_s: 5 }).reason), null);
+const c = ad.mapChatStatus(F.chat_status_default_environment, now(F.chat_status_default_environment.checked_at));
+A.check('chat status (default environment, no model reachable): live, ready false, a detail is carried and the fallback is not a language model', c.state === 'live' && c.value.ready === false && !!c.value.detail && c.value.fallback_is_language_model === false, c.value);
+A.check('chat status without a boolean "ready" is unavailable', ad.mapChatStatus({}, Date.now()).state === 'unavailable', null);
+const n = ad.mapNotices(F.chat_notices_one_amber);
+A.check('notices: one amber notice with its figures', n.state === 'live' && n.value.length === 1 && n.value[0].level === 'amber' && n.value[0].figures.limit_pct === 5, n.value);
+A.check('notices: an empty list is live-empty with a reason', ad.mapNotices({ notices: [] }).state === 'live' && ad.mapNotices({ notices: [] }).value.length === 0, null);
+const m = ad.marketReading();
+A.check('MARKET has no route: state mock, value null, marked MOCK, never a quote', m.state === 'mock' && m.value === null && m.marker === 'MOCK' && /No quote has arrived/.test(m.reason), m);
+const P = ad.toPanels({ signals: F.signals_one_refusal, chat: F.chat_status_default_environment, notices: F.chat_notices_one_amber }, now(F.signals_one_refusal.observed_at));
+A.check('toPanels: every panel without a real source is state mock with the MOCK marker', ['market', 'agents', 'attacks', 'geopolitical', 'geospatial', 'devices'].every((k) => P[k].state === 'mock' && P[k].marker === 'MOCK' && P[k].value === null), Object.keys(P));
+A.check('toPanels: a denied signals body denies every signals panel and still marks MARKET mock', ad.toPanels({ signals: { visible_to_role: 'user' } }, Date.now()).risk.state === 'denied' && ad.toPanels({ signals: { visible_to_role: 'user' } }, Date.now()).market.state === 'mock', null);
+A.finish();

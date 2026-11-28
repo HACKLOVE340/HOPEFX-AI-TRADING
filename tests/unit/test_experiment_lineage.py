@@ -14,18 +14,24 @@ from ml.experiment_lineage import (
     validate_record,
 )
 
+from scripts.git_env import scrubbed_env
+
 pytestmark = pytest.mark.unit
 
 
 def _repo(tmp_path: Path) -> Path:
-    subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)
-    subprocess.run(["git", "-C", str(tmp_path), "config", "user.email", "test@example.invalid"], check=True)
-    subprocess.run(["git", "-C", str(tmp_path), "config", "user.name", "test"], check=True)
+    subprocess.run(["git", "init", "-q", str(tmp_path)], check=True, env=scrubbed_env())
+    subprocess.run(
+        ["git", "-C", str(tmp_path), "config", "user.email", "test@example.invalid"], check=True, env=scrubbed_env()
+    )
+    subprocess.run(["git", "-C", str(tmp_path), "config", "user.name", "test"], check=True, env=scrubbed_env())
     (tmp_path / ".gitignore").write_text("records/\n", encoding="utf-8")
     (tmp_path / "dataset.csv").write_text("time,value\n1,2\n", encoding="utf-8")
     (tmp_path / "model.bin").write_bytes(b"paper model bytes")
-    subprocess.run(["git", "-C", str(tmp_path), "add", ".gitignore", "dataset.csv", "model.bin"], check=True)
-    subprocess.run(["git", "-C", str(tmp_path), "commit", "-qm", "fixture"], check=True)
+    subprocess.run(
+        ["git", "-C", str(tmp_path), "add", ".gitignore", "dataset.csv", "model.bin"], check=True, env=scrubbed_env()
+    )
+    subprocess.run(["git", "-C", str(tmp_path), "commit", "-qm", "fixture"], check=True, env=scrubbed_env())
     return tmp_path
 
 

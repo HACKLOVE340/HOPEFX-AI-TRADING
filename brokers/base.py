@@ -254,6 +254,10 @@ class Position:
     id: str = ""  # position identifier (defaults to symbol if empty)
     # Extended attributes set by paper trading when restoring positions.
     entry_commission: float = 0.0
+    # The pre-slippage mid the entry fill was priced from. Kept so realised
+    # execution cost is measurable: the paper broker's costs are paid in the fill
+    # PRICE (half-spread + slippage), while `commission_per_lot` defaults to 0.0.
+    entry_mid: float | None = None
     model_version: str | None = None
     model_realized_pnl: float = 0.0
     model_outcome_pnl: float | None = None

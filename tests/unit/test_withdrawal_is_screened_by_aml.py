@@ -35,7 +35,8 @@ pytestmark = pytest.mark.unit
 
 
 def _user(sub: str = "user-123", email: str = "test@hopefx.io") -> SimpleNamespace:
-    return SimpleNamespace(sub=sub, email=email, role="user")
+    # Withdrawals are admin/superadmin initiated only (owner rule D-04/D-06).
+    return SimpleNamespace(sub=sub, email=email, role="admin")
 
 
 class _SpyGate:

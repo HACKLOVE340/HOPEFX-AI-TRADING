@@ -4,6 +4,8 @@
 """AI supply-chain security (spec 4.13): signed manifests, SBOM, pickle scan.
 
 Nothing here is wired into trading, loads a model, or unpickles anything.
+The pickle scanner is implemented in `core.pickle_scan` and re-exported here;
+`ml.load_artifact` calls that same scanner before it unpickles a model.
 """
 
 from ai.supply_chain.manifest import (

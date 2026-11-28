@@ -330,10 +330,15 @@ class OANDAStream:
     ) -> Order | None:
         """Place a market or limit order."""
         signed_units = _signed_units(side, units)
+        # Toward zero, refused at zero (brokers.oanda._units, ca7769831): int()
+        # sent "0" units for a size below one.
+        from brokers.oanda import _units
+
+        whole_units = _units("buy" if signed_units > 0 else "sell", signed_units)
         body: dict[str, Any] = {
             "order": {
                 "instrument": symbol,
-                "units": str(int(signed_units)),
+                "units": str(whole_units),
                 "type": "MARKET" if order_type == OrderType.MARKET else "LIMIT",
                 "timeInForce": "FOK" if order_type == OrderType.MARKET else "GTC",
             }

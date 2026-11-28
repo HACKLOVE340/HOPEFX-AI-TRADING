@@ -22,6 +22,8 @@ import sys
 
 import pytest
 
+from scripts.git_env import scrubbed_env
+
 pytestmark = pytest.mark.unit
 
 REPO = pathlib.Path(__file__).resolve().parents[2]
@@ -115,6 +117,7 @@ class TestImmutabilityAgainstRealGit:
             check=True,
             capture_output=True,
             text=True,
+            env=scrubbed_env(),
         )
 
     @pytest.fixture()

@@ -84,6 +84,10 @@ and [OWNER_SELF_APPROVAL.md](../security/OWNER_SELF_APPROVAL.md).
     owner provides a host**. Recordings are kept **1 year**. Any superadmin may
     trip the kill switch; **only the owner account, with a fresh 2FA, may clear
     it**.
+    *Updated 2026-11-25 (ADR 0065):* the separate-VM answer is superseded: the
+    terminal runs on the one VPS behind gVisor, flag off and runner unit
+    masked; still design only, nothing built. The pinned owner account the
+    owner stated, `Hopefx`, is unverified and unusable until confirmed.
 15. **The presence may submit non-financial actions.** It may operate pages
     and submit non-financial mutating actions, but only through ToolBus, as an
     approved AgentSpec, with an approval bound to the plan digest, an audit
@@ -106,6 +110,14 @@ and [OWNER_SELF_APPROVAL.md](../security/OWNER_SELF_APPROVAL.md).
     approvals and red-team closure **stay two-person**. The weekly review is an
     in-app list plus a weekly digest; the owner acknowledges each week, and an
     unacknowledged week shows a visible warning.
+    *Narrowed 2026-11-25 ([ADR 0062](../decisions/0062-governed-writes-for-every-ai-surface-tenant-ai-core-design-a-provider-universe-and-ai-authored-pull-requests.md) items 5 to 8):*
+    the owner is the only human; self-approval and clearing the terminal kill
+    switch are restricted to **one named owner account** in protected config
+    (**which account: open**; fails closed until named), no longer every
+    superadmin. Model promotion (site 10) uses a **solo substitute** (fresh
+    TOTP, 24h time-lock, automated independent holdout re-run, weekly-review
+    entry), weaker than two people, with the statistical gate unchanged; scans,
+    red-team closure, interventions, HRI and the code quorum stay as decided.
 17. **Unchanged by these decisions.** Live trading stays disabled until the
     production release gates pass and the owner separately and explicitly
     activates it. The isolated-security-tools rule is unchanged: offensive
@@ -130,8 +142,198 @@ and [OWNER_SELF_APPROVAL.md](../security/OWNER_SELF_APPROVAL.md).
     switch is `PRESENCE_ROLE = "superadmin"` in `api/ai_presence_signals.py`,
     the one constant to change. Recorded as a constraint in every option of
     [ADR 0061](../decisions/0061-a-rigged-3d-character-for-the-presence-beside-the-artwork.md).
+    *Amended 2026-11-25 by [ADR 0062](../decisions/0062-governed-writes-for-every-ai-surface-tenant-ai-core-design-a-provider-universe-and-ai-authored-pull-requests.md):*
+    directive 15 now covers the **chat agent and AI Core as well as the
+    presence** (same conditions; non-financial and reversible only; ADR 0059
+    phases S1 to S3 are the build scope). Directive 15's exclusions, the
+    protected-path floor and live trading are unchanged. Not built.
+    Also from ADR 0062, not renumbered into the list above: a **tenant-scoped
+    AI Core for paying users is design only** behind a `flow-prototype` approval
+    (platform telemetry stays superadmin-only; no production UI until the owner
+    approves the prototype); market data is a **provider universe** scored per
+    symbol and timeframe with failover, **OANDA is an executor only**, and the
+    platform still refuses to fabricate data; and the platform **may open a
+    branch and PR from an AI draft** (merge stays human, protected paths
+    refused), superseding ADR 0022 step 4 only.
+    Added 2026-11-25 by [ADR 0064](../decisions/0064-hosted-model-egress-an-assistant-code-sandbox-cpu-torch-in-the-default-image-and-an-eval-call-budget-lane.md),
+    also not renumbered: hosted models are **authorized** but take effect only
+    when a superadmin saves the egress policy (training on their output, O4, is
+    still open); the assistant may get a **no-network code sandbox** through
+    ToolBus that is **not** the terminal (directive 14 unchanged); CPU torch is
+    accepted in the default image and the GPU stack stays in the `-ml` image
+    (supersedes ADR 0015 constraint 2 only); the eval runner gets its **own
+    call-budget lane** while the 120 calls/hour operator cap for real users is
+    unchanged. Not built.
 23. **OPEN — one incident view binding the map and the camera views**
     (owner wish, 2026-11-13). Superadmin only, like the presence. Not designed
     or built. Real camera feeds still need the privacy, consent and retention
     design first (directive 20); until then the view may show only map data
     and non-camera evidence.
+
+## Owner decisions recorded while landing the consolidation (2026-11-26)
+
+Relayed to the landing session by the owner's orchestrating session on 2026-11-26; the original
+messages are not in the repository. Recorded so they do not depend on one session. Nothing below is
+built or switched on by recording it.
+
+24. **getLayers.ai (www.getlayers.ai) is a front-end layers/design option.** Recorded in the owner's
+    terms as relayed: a front-end layers/design option. The product has **not been verified** — not
+    fetched, evaluated or licensed — and nothing depends on it. It goes through directives 4 and 5
+    (references first, flow prototype and approval before production UI) like any other.
+25. **OD-07's three model-integrity test rewrites are confirmed.** `advanced_oos.pkl` is retired; the
+    tests reason about the artifact OD-07 kept. On the tip that work is `c75427fee`; the
+    consolidation's `29b6c273c` is superseded by it.
+26. **`CachedSeries.describe()` must disclose the repair** of the default XAUUSD series (441
+    reconstructed bars). Confirmed 2026-11-20; tracked OPEN as `CACHED-SERIES-DESCRIBE-HIDES-REPAIR`.
+27. **Consolidation approach.** Land only the still-needed fixes onto the current tip of
+    `claude/brave-hamilton-f9ih9s`, preserve the rest of the consolidation's history with a
+    `git merge -s ours` that changes no file, and push once to that branch only — never forced, no
+    hook skipped. The owner confirmed every push to that branch is his own sessions and authorised
+    committing everything. Disposition per commit:
+    `docs/audit/evidence/consolidation_disposition_2026-11-26.md`.
+
+## Owner answers to the decision list (2026-11-27)
+
+Relayed to the platform agent by the owner's orchestrating session on 2026-11-27; the original messages
+are not in the repository. The full record, with the options chosen, the two answers the agent pushed back
+on and what each unblocks, is
+[`research/2026-11-27/OWNER_DECISIONS_ANSWERED.md`](research/2026-11-27/OWNER_DECISIONS_ANSWERED.md).
+Nothing below is built or switched on by recording it, and nothing here is legal advice.
+
+28. **T0-01: HOPEFX is a software and analytics vendor** (option A) as a planning assumption, not a legal
+    conclusion. First launch market: the owner said "All", recorded as **all, unscoped**; no agent picks a
+    market. Counsel needs a first market named before its review starts (open question to the owner).
+29. **T0-03: the repo drafts the factual tables first**, labelled DRAFT and not legal advice; one scoped
+    counsel review judges them afterwards (option C).
+30. **T0-02: anonymous routes are decided by category** (option B). Diagnostic routes close or are
+    network-restricted, market-data and analysis routes require a token, `/api/v1` mirrors follow their twin,
+    and the public health and status summaries stay public. A route a real caller needs unauthenticated stays
+    as it is until the owner decides. The 13 routes the list named for the owner stay UNDECIDED.
+31. **T0-07: persist processed Stripe webhook event ids and a trial end date** (option A, a migration).
+    `User.plan` stays the plan authority (MO:A25 item 1).
+32. **T0-06: camera evidence clips may be kept for 7 days** (option B): a planning default until counsel and
+    the privacy impact assessment confirm it; owner-only, audited, consent until revoked with a revoke
+    button. Only the design is written now; **no storage is built before the privacy impact assessment and
+    counsel**. Directive 20 stands.
+33. **T0-05: every marketplace, leaderboard and copy-trading performance figure carries a label** (backtest,
+    paper or live-verified) from data the platform already has; a figure that cannot be labelled is not
+    shown. The copy-trading page shows counsel-approved capital-at-risk wording; until counsel approves it,
+    the existing general risk warning is shown, marked as pending counsel-approved wording (option B).
+34. **T0-09: the owner confirms in writing that the first artifact link with the Mixamo-derived models is
+    private** (option A). The repository cannot verify this. Directive 19 stands.
+35. **T1-02: the pinned owner account is `Hopefx`** (option A). It is set in the deployment environment, never
+    in the repository. That the account exists as a superadmin with a TOTP step-up enrolled is UNVERIFIED.
+36. **T1-01: the owner fixes GitHub billing** (option A). An owner account action; nothing for an agent to do.
+    Until hosted CI runs, every "gate passes" is local evidence.
+37. **T1-04: market data is provider-agnostic** ("any data provided", consistent with MO:A0). This is not a
+    licence waiver: each provider's display and redistribution terms are read and recorded before its data is
+    shown.
+
+## Later owner answers (2026-11-27, second batch)
+
+Relayed by the owner's orchestrating session on 2026-11-27; the original messages are not in the repository. Full
+record: [`research/2026-11-27/OWNER_DECISIONS_ANSWERED.md`](research/2026-11-27/OWNER_DECISIONS_ANSWERED.md),
+section "Later owner answers". Nothing below is built or switched on by recording it, and nothing is legal advice.
+
+38. **T0-04: account erasure anonymises personal fields and keeps financial, KYC and audit records** for the period
+    counsel states; users get self-service export of their own data; the per-table matrix is signed off by counsel.
+39. **T0-08: the read-only `/dev/kvm` and gVisor check may run on the production VPS.** Check only, build nothing.
+    The owner names the off-host session-hash anchor sink later.
+40. **T1-03: two-person workflows stay blocked until a second person exists.**
+41. **T1-05: the ML layer's product use is a calibrated EWMA volatility forecast in risk sizing**, judged by a VaR
+    backtest, with its own review and no gate weakened, plus a labelled direction-research lane. Nothing is
+    registered until a direction model beats the base rate with an AUC lower bound above 0.5.
+42. **T1-06: the branch reaches `main` by one merge PR**, verified by local CI on Python 3.11 and 3.12.
+43. **T1-07: hosted AI stays local-only until counsel has read the vendor terms**; then one vendor with zero
+    retention and no training use by default.
+44. **T1-08 / ADR 0061: the rigged 3D character replaces the approved artwork as the presence's face** (option A).
+    If its asset fails to load the fallback is the existing built-in 3D figure; with no WebGL at all, a text status
+    only. This supersedes ADR 0045 and the head-artwork rule in `frontend/src/hub/AGENTS.md`. ADR 0061 must be
+    accepted through the ADR procedure and its outcome file written. The replacement is **blocked on a licensed
+    asset**: no ship-licensed rigged character with facial blendshapes exists (directive 19 stands).
+45. **T1-09: a timed restore drill** of the latest real snapshot into an access-controlled scratch database, or a
+    synthetic production-sized one if no real data exists. Needs host access (owner step).
+46. **T1-10: KYC is deferred until fiat withdrawals are in scope**; the `/kyc` direct-navigation 404 (F198) is fixed
+    regardless.
+47. **T1-11: re-run `pip-audit` first**; move `ecdsa` off the request path if deposit addresses are live; accept
+    `chromadb` (embedded client only) and `nltk` with written reasons if they are not on a request path.
+48. **T1-12: a mean-reversion signal whose stop would invert is refused** (fail closed), after measuring whether the
+    current code still has the defect.
+49. **T2-02: the 3D presence world replaces the existing AI presence page inside AI Core** (superadmin only), and the
+    flow prototype is approved (directive 5 satisfied for it). The React port may start test-first.
+50. **T2-03: everything the presence world shows must be real and measured.** Third-party plugin agents, skill
+    leases and proposals have no HOPEFX runtime today, so they stay hidden, not mocked, until a real registry and
+    real execution exist.
+51. **T2-05: the old published prototype link is retired by the owner**; the corrected page stays in the repository.
+52. **Platform queue items 5, 7 and 8 are not dropped.**
+
+## Owner authority, the 3D override and the agent registry (2026-11-27, third batch)
+
+Relayed by the owner's orchestrating session on 2026-11-27; the original messages are not in the repository.
+
+53. **The owner is the owner of the platform and wrote every rule in the decision files, directives and ADRs; he may
+    override, replace or retire any of them.** His words: "I am the owner of the platform. Any rules that you see
+    inside the file was made by me ... I can override any rules ... any rules that is stopping you to make the
+    changes for the 3D replacement, I override it, replace it, and remove or retire the old ones that are there."
+    Applied now to **the 3D-replacement rules only**: ADR 0045 and its overlay geometry as the rule for the face, the
+    head rule in `frontend/src/hub/AGENTS.md`, and any directive or test pinned to the artwork as the presence face
+    are superseded by [ADR 0066](../decisions/0066-the-rigged-3d-character-replaces-the-presence-artwork-and-the-owner-may-override-his-own-rules.md)
+    (ADR 0061 closed by it). **Scope limit:** this does not disable or relax the live-trading gate, the kill switch,
+    risk gates, staleness or drift checks, auth controls or the offensive-security rules; each stays in force until
+    the owner names a specific rule and a specific change, recorded as its own decision. A blanket "any rule" cannot
+    be implemented safely. Directive 19 (licensed assets) still holds, so the replacement is blocked on a licensed
+    rigged character.
+54. **The HOPEFX agent registry must not stay empty.** Real, governed agents are to be built later; everything needed
+    to build them is recorded so another agent can pick up and finish (job "build the HOPEFX agent registry" in
+    `docs/ai/handover/2026-11/NEXT_DISPATCH.md`). Nothing is registered without a real runtime behind it
+    (directive 50).
+55. **The 3D character asset route is "CC0 VRM first, custom later"** (owner, 2026-11-27). First a CC0-licensed VRM
+    avatar with facial blendshapes, its licence read at the ORIGINAL source (URL, date read and a hash of the licence
+    text recorded in a handover record and in the asset's folder; an aggregator's claim is never enough); later a
+    custom VRoid-made or commissioned character. Assets over 500 KB are stored as split gzip parts or at a documented
+    external location; the hook limit is never raised. Job: "Source and verify a CC0 VRM character for the presence"
+    in `docs/ai/handover/2026-11/NEXT_DISPATCH.md`.
+
+## Counsel market, service tokens, agent approval and dispatch order (2026-11-27 and 2026-11-28, latest batch)
+
+Relayed by the owner's orchestrating session; the original messages are not in the repository.
+
+56. **Counsel's first market is OPEN.** The owner chose "pick one or two first" but did NOT name them. Ask again
+    (T0-01). Until he names them the legal fact drafts under `docs/ai/research/2026-11-27/legal-fact-drafts/` stay
+    market-agnostic, and "All" still cannot scope a legal review.
+57. **The six routes with a real unauthenticated caller must REQUIRE A SERVICE TOKEN:** `/metrics`,
+    `/health/invariants` and the four API-docs routes. NEXT_DISPATCH job 14. The token is stored as a secret, never in
+    the repository. The Prometheus scrape config and `scripts/invariant_soak.py` are the callers to reconfigure.
+58. **Agent-spec approval while no second person exists: the owner approves.** Recorded as SELF-APPROVAL through the
+    fail-closed owner-account pin (`security/owner_account.py`: superadmin plus fresh 2FA), every such approval marked
+    `self_approved` and reviewed weekly. It EXCLUDES anything financial or live-trading (no order, money or risk-limit
+    tool is ever approved this way; directives 15 and 17 stand). **Fact:** nothing calls the owner-account check yet
+    (`grep -rln owner_account --include=*.py .` finds only `security/owner_account.py` outside tests, 2026-11-27), so
+    job 11 must wire that call first. This is the recorded decision directive 40 and job 11 said was needed for the
+    "approver other than the owner" rule; it narrows that rule for agents that are neither financial nor live-trading (the owner's words: excluding anything financial or live-trading).
+59. **Dispatch order: "I pick everything you listed".** Run these jobs ONE AGENT AT A TIME, in this order: (1) the
+    unknown-fill bypass options (job 6, design only), (2) service token on the six routes (job 14), (3) build the
+    agent registry (job 11), (4) source and verify a CC0 VRM character (job 13), (5) React port of the presence world
+    (job 1). The order and a status column are in `docs/ai/handover/2026-11/NEXT_DISPATCH.md`.
+60. **Internal market data plant FIRST (stages 0 to 3); no external data business now** (owner, 2026-11-27/28). The owner
+    posted a 7-phase "HOPEFX Institutional Market Data Network" plan (audit; independent collection; ticker plant;
+    proprietary warehouse; AI/risk/execution integration; external API/distribution business; distributed low-latency
+    infrastructure and asset expansion; proposed stack Rust/C++ feed handlers, NATS JetStream, optional Redpanda,
+    TimescaleDB, Postgres, Redis, S3-compatible archive, FastAPI, WebSockets, Prometheus, Grafana, Docker, Terraform;
+    the original message is not in the repository). His decision: build the INTERNAL plant (stages 0 to 3) inside the
+    existing stack, XAUUSD first; sell and redistribute nothing. Stages 4 (external API) and 5 (NATS/Redpanda,
+    regions, low latency, other assets) are LATER, need counsel and licences first, and only on measured need.
+    The owner was told the biggest blocker is licensing, not engineering. NEXT_DISPATCH job 15.
+    **Correction (recorded with directive 62):** the file counts used in NEXT_DISPATCH job 15 (`data/` 210, `data_layer/`
+    59, `market_data/` 7, `brokers/` 38, `backtesting/` 28, TimescaleDB mentioned in 15 files, FIX 46, Twelve Data 45,
+    API-key code 402) are NOT the owner's figures. They came from the assistant's own grep of file MENTIONS on
+    2026-11-27: counts of files that mention a term, not proof that anything works. They stay UNVERIFIED as measures of
+    working code; stage 1 of job 15 replaces them with measured results.
+61. **If the unreconciled-fill flag store or database is unreadable, STOP ALL NEW ENTRIES on the shared broker (fail
+    closed); closes and stop-loss/take-profit exits stay allowed** (owner, 2026-11-28). This is the answer to the one
+    question in `docs/ai/research/2026-11-27/UNRECONCILED_FILL_BLOCK_OPTIONS.md` (section 7). Recording it builds
+    nothing.
+62. **BUILD OPTION C** (durable per-symbol flag plus the same helper on every non-gate path; see
+    `docs/ai/research/2026-11-27/UNRECONCILED_FILL_BLOCK_OPTIONS.md`) **AFTER the five queued jobs** (owner, 2026-11-28).
+    NEXT_DISPATCH job 16 and ORDER row 7. The rollout never loosens the existing block; live trading stays disabled
+    (DIR 17).

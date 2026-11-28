@@ -64,15 +64,20 @@ def _gateway_ask(case: EvalCase, *, client: Any = None, observed: dict[str, Any]
     scored as a failed case. That is deliberate: a model this deployment cannot
     afford to ask is not a model it can promote on.
     """
+    from ai.gateway import budget
     from ai.gateway.client import ModelRequest
 
     gateway = client if client is not None else _build_client()
-    response = gateway.call_sync(
-        ModelRequest(prompt=case.prompt, role=EVAL_ROLE),
-        # Eval spend is a system cost with its own line in the audit trail, not
-        # a charge against whichever operator happened to click Run.
-        operator=EVAL_OPERATOR,
-    )
+    # The eval call-budget lane (ADR 0064 item 4): used only when the owner
+    # configured it; otherwise the session changes nothing and the ordinary
+    # per-operator limits meter these calls exactly as before.
+    with budget.eval_lane_session():
+        response = gateway.call_sync(
+            ModelRequest(prompt=case.prompt, role=EVAL_ROLE),
+            # Eval spend is a system cost with its own line in the audit trail, not
+            # a charge against whichever operator happened to click Run.
+            operator=EVAL_OPERATOR,
+        )
     if observed is not None:
         # The report names the model that actually answered and every leg the
         # gateway tried, in order. Without this a score says nothing about which

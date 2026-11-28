@@ -77,6 +77,11 @@ FIRE_AND_FORGET = {
 #: defend, and the reason is the defence.
 ALREADY_HONEST: dict[str, str] = {
     "api.advanced_trading::get_cot_gold": "the cached payload is returned with `stale=True`; the reader is told",
+    # Not a skip: the pattern matched a *fallback read* (`account.balance`, then `account.get(...)`),
+    # and the very next statement raises 409 when no balance was found. There is no path from here
+    # to a success answer that did not read a number. Read against the handler, which is what the
+    # map is for; the route also refuses 409/502/503 for every other missing collaborator.
+    "api.billing::seed_wallet": "an unreadable balance raises 409 two lines later; the guard enriches, it does not skip",
     "api.brain::generate_strategy": "`success=False` plus an `error` string is a refusal, not a zeroed result",
     "api.journal::get_stats": "a journal is self-reported history; zeros are the true count for a user with no entries",
     "api.ml::predict": "`model_id='no_model'` / `_hold_response(..., 'fallback')` label the abstention in the payload",

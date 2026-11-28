@@ -1,5 +1,7 @@
+const A=require('./assert_helper.cjs'); process.on('beforeExit', () => A.finish());
+// 2026-11-27: assertions added (see ../../DRIVERS.md). Expected values come from m25_results.txt (leak 593 to 594 geometries, 54 to 55 textures; 0 unnamed controls; no overflow at 390/820/1280; 967 text nodes with 0 contrast failures after the fix).
 // M25 solidity: leak check (100 enter/exit/summon/palette cycles), keyboard+names, Esc, phone/tablet overflow, contrast
-const { chromium } = require('playwright'); const fs=require('fs'); const out=(o)=>{fs.appendFileSync('m25_results.txt',JSON.stringify(o)+'\n'); console.log(JSON.stringify(o).slice(0,700));};
+const { chromium } = require('playwright'); const fs=require('fs'); const out=(o)=>{ (globalThis.__R=globalThis.__R||[]).push(JSON.parse(JSON.stringify(o)));fs.appendFileSync('m25_results.txt',JSON.stringify(o)+'\n'); console.log(JSON.stringify(o).slice(0,700));};
 const which=process.argv[2]||'all';
 (async()=>{ const b=await chromium.launch({args:['--use-angle=swiftshader','--use-gl=angle','--enable-unsafe-swiftshader','--ignore-gpu-blocklist','--enable-precise-memory-info','--js-flags=--expose-gc']});
 const open=async(w,h,opts={})=>{ const ctx=await b.newContext({viewport:{width:w,height:h},...opts}); const p=await ctx.newPage(); p.setDefaultTimeout(180000); p._logs=[]; p.on('pageerror',e=>p._logs.push(e.message.slice(0,200))); await p.goto('http://127.0.0.1:8765/proto.local.html',{waitUntil:'load'}); await p.waitForFunction('window.__proto && window.__proto.S.glb!==undefined',null,{timeout:150000}); await new Promise(r=>setTimeout(r,1500)); return [ctx,p]; };
@@ -28,4 +30,11 @@ if (which==='all'||which==='contrast') { const [ctx,p]=await open(1280,720);
     const fails=[]; let n=0; for (const e of els) { const cs=getComputedStyle(e); if (!/rgb/.test(cs.color)) continue; const L1=lum(cs.color), L2=lum(bgOf(e)); const cr=(Math.max(L1,L2)+0.05)/(Math.min(L1,L2)+0.05); const big=parseFloat(cs.fontSize)>=18.66||(parseFloat(cs.fontSize)>=14&&+cs.fontWeight>=700); n++; if (cr<(big?3:4.5)) fails.push([(e.id||e.tagName)+':'+e.textContent.trim().slice(0,24), +cr.toFixed(2)]); }
     return {checked:n, fails:fails.length, sample:fails.slice(0,12)}; });
   out({test:'contrast-html',...res,note:'DOM text over its nearest opaque background; text drawn on the WebGL canvas is not measurable this way'}); await ctx.close(); }
+const R=globalThis.__R||[]; const T=(n)=>R.find(x=>x.test===n); const noErr=(o)=>!o||!o.errors||o.errors.length===0;
+
+{ const r=T('leak-100-cycles'); if(r){ const m=r.marks[r.marks.length-1][1]; A.check('tm25[leak]: after 100 enter/exit/summon/palette cycles GPU geometries grow by at most 5 and textures by at most 3 (pre-fix it was +1,286 geometries)', m.geo-r.start.geo<=5 && m.tex-r.start.tex<=3 && noErr(r), {start:r.start,end:m}); } }
+{ const r=T('keyboard-names-esc'); if(r){ A.check('tm25[keys]: no visible control lacks an accessible name and Escape closes the palette', r.unnamedVisible.length===0 && r.escPalette===true && noErr(r), r); A.check('tm25[keys]: the view buttons turn the world to back 180, left 90 and reset 0', r.viewButtons.back[0]===180 && r.viewButtons.left[0]===90 && r.viewButtons.reset[0]===0, r.viewButtons); } }
+for(const n of ['phone','tablet','laptop']){ const r=T('size-'+n); if(r){ A.check(`tm25[size-${n}]: no horizontal overflow, document width equals viewport width`, r.overflow.length===0 && r.docW===r.viewW && noErr(r), r); } }
+{ const r=T('contrast-html'); if(r){ A.check('tm25[contrast]: 0 DOM text nodes below the contrast threshold (canvas text is NOT measured)', r.checked>0 && r.fails===0, {checked:r.checked,fails:r.fails,sample:r.sample}); } }
+A.check('tm25: at least one group ran', R.length>0, R.map(x=>x.test));
 await b.close(); })();

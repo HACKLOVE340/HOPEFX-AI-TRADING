@@ -1361,6 +1361,39 @@ async def stripe_webhook(request: Request) -> Any:
     event_type = payload.get("type", "")
     event_data = payload.get("data", {}).get("object", {})
 
+    # Durable replay guard (T0-07, owner decision 2026-11-27). Without it a
+    # replayed checkout.session.completed re-extended end_date on every delivery.
+    # An event whose processing cannot be recorded is not processed: 503, and
+    # Stripe redelivers it later.
+    event_id = payload.get("id")
+    if event_id:
+        from monetization.durable_state import WebhookLedgerUnavailable, record_stripe_event
+
+        try:
+            is_new = record_stripe_event(str(event_id), event_type, consumer="monetization_webhook")
+        except WebhookLedgerUnavailable as exc:
+            logger.error("stripe_webhook: processed-event record unavailable (%s); asking for redelivery", exc)
+            raise HTTPException(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                detail="Webhook record temporarily unavailable; please redeliver this event",
+            ) from None
+        if not is_new:
+            logger.info("stripe_webhook: duplicate event_id=%s skipped", event_id)
+            return {"received": True, "event_type": event_type, "result": {"status": "duplicate"}}
+
+    try:
+        return _apply_stripe_event(event_type, event_data)
+    except Exception:
+        # Release the claim so Stripe's retry is processed, not skipped as a duplicate.
+        if event_id:
+            from monetization.durable_state import release_stripe_event
+
+            release_stripe_event(str(event_id), consumer="monetization_webhook")
+        raise
+
+
+def _apply_stripe_event(event_type: str, event_data: dict) -> Any:
+    """Apply one verified, newly claimed Stripe event (T0-07)."""
     # Activate marketplace purchase when payment is confirmed
     if event_type == "payment_intent.succeeded":
         metadata = event_data.get("metadata", {})

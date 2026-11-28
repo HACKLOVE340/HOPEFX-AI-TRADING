@@ -33,6 +33,7 @@ from typing import Any
 
 from brokers.base import (
     AccountInfo,
+    BrokerUnavailableError,
     BrokerConnector,
     Order,
     OrderSide,
@@ -228,8 +229,9 @@ class CCXTConnector(BrokerConnector):
                 )
             return positions
         except Exception as exc:
+            # "Could not read" is not "flat" (Lane 1 item 8).
             logger.error("Fetch positions failed: %s", exc)
-            return []
+            raise BrokerUnavailableError(f"CCXT get_positions failed: {type(exc).__name__}") from exc
 
     def close_position(self, symbol: str) -> bool:  # type: ignore[override]
         self._require_connected()

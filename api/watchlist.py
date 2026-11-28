@@ -159,6 +159,39 @@ def _db_add(user_id: str, symbol: str) -> bool:
             logger.debug("Suppressed exception: %s", _exc)
 
 
+def _db_seed(user_id: str, symbols: list[str]) -> bool:
+    """Persist the defaults this user is already being shown.
+
+    ``_load_watchlist`` falls back to ``DEFAULT_SYMBOLS`` while the table has no rows for the user.
+    Writing only the newly added symbol made that fallback disappear on the next read, so four
+    instruments a user could see one second earlier vanished when they added a fifth. Seeding the
+    defaults first keeps the screen and the table describing the same watchlist.
+
+    Returns True when the rows were written. A duplicate row (the user added a default twice in
+    another tab) does not abort the seed: the symbol is already there, which is the outcome asked
+    for.
+    """
+    session = _get_session()
+    if session is None:
+        return False
+    try:
+        from database.models import WatchlistEntry
+
+        for index, symbol in enumerate(symbols):
+            session.add(WatchlistEntry(user_id=user_id, symbol=symbol, sort_order=index))
+        session.commit()
+        return True
+    except Exception as exc:
+        session.rollback()
+        logger.debug("watchlist: seed failed for %s/%s: %s", user_id, symbols, exc)
+        return False
+    finally:
+        try:
+            session.close()
+        except Exception as _exc:
+            logger.debug("Suppressed exception: %s", _exc)
+
+
 def _db_remove(user_id: str, symbol: str) -> bool:
     """Delete from watchlists table. Returns False when DB unavailable or row not found."""
     session = _get_session()
@@ -329,8 +362,18 @@ async def add_symbol(
     """Add a symbol to the authenticated user's watchlist."""
     sym = symbol.upper()
     wl = _load_watchlist(user.sub)
+    # A symbol that is already visible is already on this watchlist. Saying so is more useful than
+    # writing it silently — and on a fresh table the silent write is what collapsed the defaults.
+    if sym in wl:
+        raise HTTPException(status_code=409, detail=f"{sym} already in watchlist")
     if len(wl) >= 20:
         raise HTTPException(status_code=400, detail="Watchlist limit is 20 symbols")
+
+    # The list this user sees may still be the unpersisted defaults. Write them before the new
+    # symbol, or the next read finds a one-row table and the defaults are gone.
+    existing_rows = _db_load(user.sub)
+    if existing_rows is not None and not existing_rows and wl:
+        _db_seed(user.sub, list(wl))
 
     persisted = _db_add(user.sub, sym)
     if not persisted:
@@ -338,9 +381,9 @@ async def add_symbol(
     else:
         # Keep in-memory cache in sync with DB so subsequent operations
         # within the same request cycle see the updated state.
-        wl = _watchlists.setdefault(user.sub, list(DEFAULT_SYMBOLS))
-        if sym not in wl:
-            wl.append(sym)
+        rows = _db_load(user.sub)
+        if rows is not None:
+            _watchlists[user.sub] = rows
 
     return {"symbol": sym, "added": True, "persisted": persisted}
 

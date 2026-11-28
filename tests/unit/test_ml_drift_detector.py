@@ -33,6 +33,8 @@ import threading
 import numpy as np
 import pytest
 
+from tests.unit.drift_reference_fixtures import write_reference
+
 import ml.drift_detector as dd_mod
 from ml.drift_detector import (
     _registry_serving_version,
@@ -381,14 +383,11 @@ class TestServiceInitialisation:
         """
         service._ensure_initialised()
 
-        assert set(_MONITORED_MODELS) <= set(service._trackers), (
-            "a hardcoded roster model has no tracker"
-        )
+        assert set(_MONITORED_MODELS) <= set(service._trackers), "a hardcoded roster model has no tracker"
         serving = _registry_serving_version()
         if serving:
             assert serving in service._trackers, (
-                f"the registry serves {serving!r} but it is not monitored; its drift "
-                "can never be reported"
+                f"the registry serves {serving!r} but it is not monitored; its drift can never be reported"
             )
 
     def test_initialisation_happens_once(self, service):
@@ -410,17 +409,39 @@ class TestServiceInitialisation:
         saved = tmp_path / "models"
         saved.mkdir(parents=True)
         probs = [0.31] * 150
-        (saved / "advanced_oos_meta.json").write_text(json.dumps({"oos_probabilities": probs}))
+        # A reference the detector would accept: probabilities plus the identity
+        # that binds them to an artifact (see tests/unit/drift_reference_fixtures.py).
+        write_reference(saved, "advanced_oos_meta.json", probs)
 
         svc = DriftDetectorService(saved_model_dir=saved)
         svc._ensure_initialised()
 
         assert float(svc._trackers["advanced_oos"]._reference.mean()) == pytest.approx(0.31)
 
-    def test_a_validation_distribution_is_the_second_choice(self, tmp_path):
+    def test_a_validation_distribution_is_the_second_choice(self, tmp_path, monkeypatch):
         saved = tmp_path / "models"
         saved.mkdir(parents=True)
-        (saved / "lstm_signal_meta.json").write_text(json.dumps({"val_probabilities": [0.62] * 150}))
+        # `val_probabilities` is the second choice behind `oos_probabilities`, but
+        # it is still a reference and still has to be bindable. The LSTM is not a
+        # registry entry, so the sidecar binds through the artifact its trainer
+        # wrote beside it (`model_file`) and the digest of those bytes.
+        import hashlib
+
+        # Hermetic. The real artifact, ml/saved_models/lstm_signal.pt, is gitignored, so on a
+        # clean checkout this test built an unbindable reference and the detector (correctly)
+        # refused it. The artifact is written beside the sidecar instead, and the detector's
+        # repository root is pointed at tmp_path so a bare `model_file` resolves beside the
+        # sidecar and still counts as "inside the repository".
+        artifact = saved / "lstm_signal.pt"
+        artifact.write_bytes(b"synthetic lstm artifact bytes")
+        monkeypatch.setattr("ml.drift_detector._ROOT", tmp_path)
+        payload = {
+            "val_probabilities": [0.62] * 150,
+            "model_file": "lstm_signal.pt",
+            "model_sha256": hashlib.sha256(artifact.read_bytes()).hexdigest(),
+            "feature_count": 100,
+        }
+        (saved / "lstm_signal_meta.json").write_text(json.dumps(payload))
 
         svc = DriftDetectorService(saved_model_dir=saved)
         svc._ensure_initialised()
@@ -430,7 +451,7 @@ class TestServiceInitialisation:
     def test_too_few_saved_probabilities_are_ignored(self, tmp_path):
         saved = tmp_path / "models"
         saved.mkdir(parents=True)
-        (saved / "advanced_oos_meta.json").write_text(json.dumps({"oos_probabilities": [0.9] * 5}))
+        write_reference(saved, "advanced_oos_meta.json", [0.9] * 5)
 
         svc = DriftDetectorService(saved_model_dir=saved)
         svc._ensure_initialised()
@@ -638,17 +659,12 @@ class TestReferenceIsNotAVerdict:
     forbids: an absent verdict reported as absent data.
     """
 
-    def test_warming_up_model_is_counted_as_having_a_reference(
-        self, tmp_path, monkeypatch
-    ):
-        import json
+    def test_warming_up_model_is_counted_as_having_a_reference(self, tmp_path, monkeypatch):
 
         import ml.drift_detector as dd
 
         # A reference with plenty of samples, but no live window yet.
-        (tmp_path / "xgb_macro_meta.json").write_text(
-            json.dumps({"oos_probabilities": [0.40, 0.55, 0.62] * 50})
-        )
+        write_reference(tmp_path, "xgb_macro_meta.json", [0.40, 0.55, 0.62] * 50)
         detector = dd.DriftDetectorService(saved_model_dir=tmp_path)
 
         report = detector.get_all_drift()
@@ -675,14 +691,11 @@ class TestReferenceIsNotAVerdict:
         assert report["overall_status"] == "reference_insufficient"
 
     def test_a_verdict_is_counted_only_once_the_test_runs(self, tmp_path):
-        import json
 
         import ml.drift_detector as dd
 
         probs = [0.45 + (i % 20) / 200.0 for i in range(200)]
-        (tmp_path / "rf_macro_meta.json").write_text(
-            json.dumps({"oos_probabilities": probs})
-        )
+        write_reference(tmp_path, "rf_macro_meta.json", probs)
         detector = dd.DriftDetectorService(saved_model_dir=tmp_path)
 
         # Fill the live window from the same distribution: a verdict now exists.
@@ -732,15 +745,12 @@ class TestPerSymbolModelDiscovery:
         Splitting on the first underscore instead of the last would look for
         `BTC/xgb_meta.json` and quietly lose the symbol.
         """
-        import json
 
         import ml.drift_detector as dd
 
         (tmp_path / "BTC_USD").mkdir()
         probs = [0.4 + (i % 25) / 125.0 for i in range(180)]
-        (tmp_path / "BTC_USD" / "xgb_meta.json").write_text(
-            json.dumps({"oos_probabilities": probs})
-        )
+        write_reference(tmp_path, "BTC_USD/xgb_meta.json", probs)
 
         detector = dd.DriftDetectorService(saved_model_dir=tmp_path)
         report = detector.get_all_drift()
@@ -750,20 +760,15 @@ class TestPerSymbolModelDiscovery:
         assert row["n_reference"] == 180
         # ... while the six gold models, correctly, have no reference in this
         # isolated directory. Their absence is reported, not hidden.
-        assert row["model"] not in {
-            r["model"] for r in report["drift_reports"] if r["n_reference"] == 0
-        }
+        assert row["model"] not in {r["model"] for r in report["drift_reports"] if r["n_reference"] == 0}
 
     def test_a_per_symbol_model_gets_a_real_verdict_when_its_window_fills(self, tmp_path):
-        import json
 
         import ml.drift_detector as dd
 
         (tmp_path / "XAG_USD").mkdir()
         probs = [0.45 + (i % 20) / 200.0 for i in range(200)]
-        (tmp_path / "XAG_USD" / "rf_meta.json").write_text(
-            json.dumps({"oos_probabilities": probs})
-        )
+        write_reference(tmp_path, "XAG_USD/rf_meta.json", probs)
 
         detector = dd.DriftDetectorService(saved_model_dir=tmp_path)
         for p in probs[:40]:

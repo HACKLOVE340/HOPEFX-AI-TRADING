@@ -12,6 +12,8 @@
  * All data polled from /api/security/* (HOPEFXBrain sub-router).
  */
 
+import { useConfirm } from '../components/ConfirmDialog';
+import { CONTROL_CONFIRMS } from '../lib/controlConfirms';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { api } from '../hooks/useApi';
@@ -115,6 +117,7 @@ const SecurityDashboard: React.FC = () => {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [clearingLockdown, setClearingLockdown] = useState(false);
+  const confirm = useConfirm();
   const [togglingLockdown, setTogglingLockdown] = useState(false);
   const [unblockingIp, setUnblockingIp]         = useState<string | null>(null);
   const [unblockErr, setUnblockErr]             = useState<string | null>(null);
@@ -170,6 +173,7 @@ const SecurityDashboard: React.FC = () => {
   };
 
   const handleToggleLockdown = async () => {
+    if (!(await confirm(lockdown.lockdown_active ? CONTROL_CONFIRMS.lockdownOff : CONTROL_CONFIRMS.lockdownOn))) return;
     setTogglingLockdown(true);
     try {
       const { adminApi } = await import('../hooks/useApi');

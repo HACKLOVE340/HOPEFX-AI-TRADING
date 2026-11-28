@@ -26,7 +26,15 @@ import pathlib
 import subprocess
 import sys
 
-ROOT = pathlib.Path("/home/user/HOPEFX-AI-TRADING")
+try:
+    from scripts.git_env import scrubbed_env
+except ImportError:  # run as `python scripts/<name>.py`: sys.path[0] is scripts/, not the repo root
+    from git_env import scrubbed_env  # type: ignore[no-redef]
+
+# Derived from this script's own location, not hardcoded: scripts/gate_mutation_probe.py
+# lives one level under the repo root, so ROOT always resolves to whichever checkout
+# or worktree this script was actually invoked from -- never a different one.
+ROOT = pathlib.Path(__file__).resolve().parent.parent
 
 MUTATIONS = [
     (
@@ -315,8 +323,11 @@ def main() -> int:
         try:
             path.write_text(mutated)
             proc = subprocess.run(
-                [str(ROOT / ".venv/bin/python"), "-m", "pytest", test, "-x", "-q", "-p", "no:cacheprovider"],
+                # sys.executable (the interpreter already running this script), not an assumed
+                # ".venv/bin/python" that may not exist in this checkout.
+                [sys.executable, "-m", "pytest", test, "-x", "-q", "-p", "no:cacheprovider"],
                 cwd=ROOT,
+                env=scrubbed_env(),
                 check=False,
                 capture_output=True,
                 text=True,

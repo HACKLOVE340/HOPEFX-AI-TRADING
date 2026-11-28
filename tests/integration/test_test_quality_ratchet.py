@@ -109,12 +109,25 @@ CEILINGS = {
     # legitimate reason a ceiling rises here, and it comes with an obligation: the newly visible
     # findings are now somebody's queue, so `docs/audit/CORRECTION_REGISTER.md` carries them as
     # PARAMETRISED-WEAK-TESTS-BECAME-VISIBLE rather than leaving them as an unexplained number.
-    "VACUOUS": 817,  # 805 + 12
-    "NO-PRODUCTION": 174,  # 171 + 3
-    "MOCK-ONLY": 280,  # 276 + 4
-    "TAUTOLOGY": 97,  # 93 + 4
-    "RANGE-OK-5XX": 49,  # 45 + 4
-    "RANGE-OK-4XX": 107,  # 99 + 8
+    #
+    # 2026-11-28, +47 net across five kinds: the merge of `origin/claude/brave-hamilton-f9ih9s`
+    # (36d87ebb0) grew the audited base from 1,813 test modules to 2,015 and appended tests to
+    # several files that were already measured. The gross movement is 222 findings added and 175
+    # removed — the auditor re-read every file, and some files got cleaner while 69 others got
+    # weaker-looking, mostly because nobody had ever counted them here. So the rise is the base
+    # changing rather than this lineage's tests rotting, but it is NOT a repair, and it is not free:
+    # `TRUNK-TEST-FILES-INHERITED-OUTSIDE-THE-QUALITY-RATCHET` in `docs/ai/MASTER_OUTSTANDING.md`
+    # carries the per-file queue, largest first, and each ceiling goes back down as a line of it is
+    # fixed. The sixth kind, RANGE-OK-5XX, did NOT move: its +1 came from
+    # `tests/integration/test_p0_weak_routes_and_three_lies.py`, which this merge repaired instead
+    # (a `== 504` assertion and the `(502, 504)` range it replaced had both survived the union; the
+    # range was deleted, which is why the ceiling is still 49).
+    "VACUOUS": 830,  # 817 + 13
+    "NO-PRODUCTION": 191,  # 174 + 17
+    "MOCK-ONLY": 293,  # 280 + 13
+    "TAUTOLOGY": 98,  # 97 + 1
+    "RANGE-OK-5XX": 49,  # 45 + 4, unchanged by the merge (the +1 was repaired)
+    "RANGE-OK-4XX": 110,  # 107 + 3
 }
 
 #: What moved each number, so a lowering is attributable and can be challenged:

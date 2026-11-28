@@ -1,0 +1,93 @@
+# Content pins of the assistant's reference corpus (ai/assistant/corpus_sources.py).
+# Do not edit by hand: python scripts/corpus_pins.py --reapprove --actor <you> --reason "<why>"
+schema = 1
+
+[pins."hopefx.assistant:code_backed_facts"]
+sha256 = "bb2cd6f0198db9d7aaeaf53ceda5286fcc49318dba19728ef01206cde938a92b"  # pragma: allowlist secret
+approved_by = "claude-session:w-corpus"
+reason = "initial pin of the text approved into the corpus manifest in a5002a8d0; owner decision 2026-11-24 to pin content hashes"
+approved_at = "2026-11-24T22:34:53.011148+00:00"
+
+[pins."hopefx.assistant:docs/AI_PROVIDER.md"]
+sha256 = "0088cacafd6c6c9578808f13ca4bd47b69ab2044b89292289ebff1a173da0709"  # pragma: allowlist secret
+approved_by = "claude-session:w-corpus"
+reason = "initial pin of the text approved into the corpus manifest in a5002a8d0; owner decision 2026-11-24 to pin content hashes"
+approved_at = "2026-11-24T22:34:53.011148+00:00"
+
+[pins."hopefx.assistant:docs/BACKTESTING_GUIDE.md"]
+sha256 = "5f7b1293613a9736c02b8c8cfdc889bd664474c2b51736ea066480cfa3acaf03"  # pragma: allowlist secret
+approved_by = "claude-session:w-corpus"
+reason = "initial pin of the text approved into the corpus manifest in a5002a8d0; owner decision 2026-11-24 to pin content hashes"
+approved_at = "2026-11-24T22:34:53.011148+00:00"
+
+[pins."hopefx.assistant:docs/FAQ.md"]
+sha256 = "b4f55bffae81a1e55c1771b914921db3656c1064c8c526b271dabd594ce31811"  # pragma: allowlist secret
+approved_by = "claude-session:w-corpus"
+reason = "initial pin of the text approved into the corpus manifest in a5002a8d0; owner decision 2026-11-24 to pin content hashes"
+approved_at = "2026-11-24T22:34:53.011148+00:00"
+
+[pins."hopefx.assistant:docs/ML_GUIDE.md"]
+sha256 = "3e0dfc2d77cd58676c322b71e972d7d993bcf83fc8961052ecc3228383717127"  # pragma: allowlist secret
+approved_by = "claude-session:w-corpus"
+reason = "initial pin of the text approved into the corpus manifest in a5002a8d0; owner decision 2026-11-24 to pin content hashes"
+approved_at = "2026-11-24T22:34:53.011148+00:00"
+
+[pins."hopefx.assistant:docs/MOBILE_GUIDE.md"]
+sha256 = "ac319549b2282a667e95c10cf199ecd3181071eb5b2930d04e5a7454d9bddd72"  # pragma: allowlist secret
+approved_by = "claude-session:w-corpus"
+reason = "initial pin of the text approved into the corpus manifest in a5002a8d0; owner decision 2026-11-24 to pin content hashes"
+approved_at = "2026-11-24T22:34:53.011148+00:00"
+
+[pins."hopefx.assistant:docs/ONBOARDING.md"]
+sha256 = "1318750fb1e97cd6145889c495b3f2cb9f19b1e119f39063529b0e5dec20c014"  # pragma: allowlist secret
+approved_by = "claude-session:w-corpus"
+reason = "initial pin of the text approved into the corpus manifest in a5002a8d0; owner decision 2026-11-24 to pin content hashes"
+approved_at = "2026-11-24T22:34:53.011148+00:00"
+
+[pins."hopefx.assistant:docs/ORDER_FLOW_GUIDE.md"]
+sha256 = "163db92cca6dcb8483b9df153b00f5627c12ba113bc2028c4cf68d3037cb3bb2"  # pragma: allowlist secret
+approved_by = "claude-session:w-corpus"
+reason = "initial pin of the text approved into the corpus manifest in a5002a8d0; owner decision 2026-11-24 to pin content hashes"
+approved_at = "2026-11-24T22:34:53.011148+00:00"
+
+[pins."hopefx.assistant:docs/PROP_FIRM_GUIDE.md"]
+sha256 = "0a3de9ecd5a83b038ed0c442b65c4edaf58326a8c46684fcbfe15668e7507487"  # pragma: allowlist secret
+approved_by = "claude-session:w-corpus"
+reason = "initial pin of the text approved into the corpus manifest in a5002a8d0; owner decision 2026-11-24 to pin content hashes"
+approved_at = "2026-11-24T22:34:53.011148+00:00"
+
+[pins."hopefx.assistant:docs/QUICKSTART.md"]
+sha256 = "62380509c8084a2c7540e39f9b1739a242eec394dbd3857cd16bcc7bc4cdec73"  # pragma: allowlist secret
+approved_by = "claude-session:w-corpus"
+reason = "initial pin of the text approved into the corpus manifest in a5002a8d0; owner decision 2026-11-24 to pin content hashes"
+approved_at = "2026-11-24T22:34:53.011148+00:00"
+
+[pins."hopefx.assistant:docs/RISK_MANAGEMENT.md"]
+sha256 = "cd464ea0c7f0156523912643f99a423e54f982e7cddf179910612dcd6bc619c9"  # pragma: allowlist secret
+approved_by = "claude-session:w-corpus"
+reason = "initial pin of the text approved into the corpus manifest in a5002a8d0; owner decision 2026-11-24 to pin content hashes"
+approved_at = "2026-11-24T22:34:53.011148+00:00"
+
+[pins."hopefx.assistant:docs/TROUBLESHOOTING.md"]
+sha256 = "7db02aac8cef05bdd99747b237884e7f80043b7dd5b9fcddc1c107747bb149c5"  # pragma: allowlist secret
+approved_by = "claude-session:w-corpus"
+reason = "initial pin of the text approved into the corpus manifest in a5002a8d0; owner decision 2026-11-24 to pin content hashes"
+approved_at = "2026-11-24T22:34:53.011148+00:00"
+
+[pins."hopefx.assistant:document_registry"]
+sha256 = "d87d2237616fd68012c2b20b0235e45e88866642737527fdf103ead61f380d79"  # pragma: allowlist secret
+approved_by = "claude-session:w-corpus"
+reason = "initial pin of the text approved into the corpus manifest in a5002a8d0; owner decision 2026-11-24 to pin content hashes"
+approved_at = "2026-11-24T22:34:53.011148+00:00"
+
+[pins."hopefx.assistant:page_catalogue"]
+sha256 = "81f75b40c17bc61ede5189dadd3c7aad46ba5b51c7ee99db67505bcfdc1d80fa"  # pragma: allowlist secret
+approved_by = "claude-session:w-corpus"
+reason = "initial pin of the text approved into the corpus manifest in a5002a8d0; owner decision 2026-11-24 to pin content hashes"
+approved_at = "2026-11-24T22:34:53.011148+00:00"
+
+[pins."hopefx.assistant:platform_facts"]
+sha256 = "e1f4359548a6f7ab8ffd85fa24ac7311249fddce56821784f80462664309ace1"  # pragma: allowlist secret
+approved_by = "claude-session:w-corpus"
+reason = "initial pin of the text approved into the corpus manifest in a5002a8d0; owner decision 2026-11-24 to pin content hashes"
+approved_at = "2026-11-24T22:34:53.011148+00:00"

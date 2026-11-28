@@ -1,3 +1,4 @@
+// EXPLORATORY driver (2026-11-27): it records observations and screenshots and asserts NOTHING. It compares the scene with the owner picture by pixel statistics but no pass threshold was ever defined (REMAINING P-7: the 0.40 correlation target was not reached), and the phone/2D parts are visual. Listed in ../../DRIVERS.md; run_drivers.cjs reports it as RAN, never as PASS.
 const { chromium } = require('playwright');
 const args=['--use-angle=swiftshader','--use-gl=angle','--enable-unsafe-swiftshader','--ignore-gpu-blocklist'];
 (async()=>{

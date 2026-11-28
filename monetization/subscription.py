@@ -299,14 +299,11 @@ class SubscriptionManager:
     def __init__(self):
         self._subscriptions: dict[str, Subscription] = {}
         self._user_subscriptions: dict[str, str] = {}  # user_id -> subscription_id
-        # Processed Stripe webhook event ids for idempotency. Stripe delivers
-        # at-least-once and retries; without dedup a replayed
-        # checkout.session.completed re-extends end_date for free. Bounded FIFO.
-        # NOTE: in-memory — persist this in a shared store for multi-instance.
-        from collections import OrderedDict
-
-        self._processed_webhook_events: OrderedDict[str, None] = OrderedDict()
-        self._max_processed_webhook_events = 10000
+        # Processed Stripe webhook event ids live in the database
+        # (``monetization.durable_state``, table ``stripe_webhook_events``), not
+        # here: an in-memory guard is empty after a restart and on every other
+        # worker, so a replayed checkout.session.completed extended end_date for
+        # free (T0-07, owner decision 2026-11-27).
 
     def _create_subscription_base(
         self,
@@ -576,15 +573,29 @@ class SubscriptionManager:
             raise ValueError("Invalid Stripe webhook signature") from exc
 
         # Idempotency: skip events already processed (Stripe retries/replays).
+        # Durable, so it holds across restarts and workers. If the record cannot
+        # be written the event is NOT processed (WebhookLedgerUnavailable is a
+        # RuntimeError): the caller answers 5xx and Stripe redelivers later.
         event_id = event.get("id")
         if event_id:
-            if event_id in self._processed_webhook_events:
+            from monetization.durable_state import record_stripe_event
+
+            if not record_stripe_event(event_id, event.get("type", ""), consumer="subscription_manager"):
                 logger.info("stripe.webhook.duplicate event_id=%s — skipping", event_id)
                 return {"status": "duplicate", "event_type": event["type"]}
-            self._processed_webhook_events[event_id] = None
-            while len(self._processed_webhook_events) > self._max_processed_webhook_events:
-                self._processed_webhook_events.popitem(last=False)
 
+        try:
+            return self._process_stripe_event(event)
+        except Exception:
+            # The claim is released so Stripe's retry is processed, not skipped.
+            if event_id:
+                from monetization.durable_state import release_stripe_event
+
+                release_stripe_event(event_id, consumer="subscription_manager")
+            raise
+
+    def _process_stripe_event(self, event: dict) -> dict:
+        """Apply one verified, newly claimed Stripe event."""
         event_type = event["type"]
         data = event["data"]["object"]
 
@@ -1005,11 +1016,19 @@ def _plan_of_record(user_id: str) -> str:
         from database.connection import SessionLocal
         from database.user_models import User
 
+        from monetization.durable_state import TRIAL_PLAN, trial_is_active
+
         db = SessionLocal()
         try:
             row = db.query(User).filter(User.id == user_id).first()
             plan = getattr(row, "plan", None) if row is not None else None
-            return str(plan).lower() if plan else "free"
+            plan_str = str(plan).lower() if plan else "free"
+            # T0-07: an unexpired trial grants at least the trial plan; an expired
+            # or absent one grants nothing extra. ``plan`` is never lowered here.
+            trial_end = getattr(row, "trial_ends_at", None) if row is not None else None
+            if trial_is_active(trial_end) and _plan_rank(TRIAL_PLAN) > _plan_rank(plan_str):
+                return TRIAL_PLAN
+            return plan_str
         finally:
             db.close()
     except Exception as exc:  # fail closed

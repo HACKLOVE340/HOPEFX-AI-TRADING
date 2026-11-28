@@ -307,11 +307,13 @@ class TestPlaceOrder:
         )
         assert resp.status_code == 200
 
-    def test_order_missing_session_returns_400(self, client: TestClient):
-        # engine.place_practice_order returns None for unknown session_id →
-        # router raises 400 "Could not place order"
+    def test_order_missing_session_returns_404(self, client: TestClient):
+        # Was 400 "Could not place order", because the engine was asked first.
+        # Every route that names a session now resolves it through the owner
+        # check before anything else, and an unknown id is 404 there — the same
+        # answer as another user's id (test_replay_sessions_are_owner_scoped.py).
         resp = client.post(
             "/api/replay/sessions/nonexistent/orders",
             json={"side": "BUY", "size": 0.1},
         )
-        assert resp.status_code == 400
+        assert resp.status_code == 404

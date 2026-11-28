@@ -20,19 +20,7 @@
 
 import React, { useState, useRef, useCallback, useEffect } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import {
-  Sparkles, Brain, Bot, Send, Square, Copy, RefreshCw,
-  Cpu, Coins, Layers3, ScrollText, Radio, Database,
-  ShieldCheck, Activity, ChevronRight, Zap, Clock,
-  CheckCircle2, AlertTriangle, XCircle, Info,
-  Server, KeyRound, FileText, Users as UsersIcon,
-  Layers, Gauge, TrendingUp, BarChart3, CircleDot,
-  Eye, Calendar, Link2, History, Shield, ListChecks,
-  Lock, Unlock, RotateCw, Play, Ban, ArrowRight,
-  MessagesSquare, Brain as BrainIcon, Radar, Crosshair,
-  GitBranch, Package, Terminal, HeartPulse, Bell, ClipboardCheck, Image,
-  Workflow, ListTree, PanelTop, Sparkle, Boxes, Network,
-} from 'lucide-react';
+import { Activity, AlertTriangle, ArrowRight, Ban, BarChart3, Bell, Bot, Boxes, Brain, Brain as BrainIcon, Calendar, Check, CheckCircle2, ChevronRight, CircleDot, ClipboardCheck, Clock, Coins, Copy, Cpu, Crosshair, Database, Eye, FileText, Gauge, GitBranch, HeartPulse, History, Image, Info, KeyRound, Layers, Layers3, Link2, ListChecks, ListTree, Lock, MessagesSquare, Network, Package, PanelTop, Play, Radar, Radio, RefreshCw, RotateCw, ScrollText, Send, Server, Shield, ShieldCheck, Sparkle, Sparkles, Square, Terminal, TrendingUp, Unlock, Users as UsersIcon, Workflow, XCircle, Zap } from 'lucide-react';
 import {
   aiAssistantApi, aiCoreApi, superadminApi, safePlatformApi,
   memoryApi, aiNoticeApi, presenceSignalApi, brainIntelligenceApi, nucleusApi,
@@ -180,6 +168,228 @@ export default function AIAssistantSection() {
   );
 }
 
+// ── Chat commands ──────────────────────────────────────────────────────────
+//
+// Until 2026-11-23 the chat matched SUBSTRINGS of the typed message and called
+// the kill switch, pause or resume at once, then printed a fixed success
+// sentence. "what happens if I release kill switch?" released it, and a refused
+// release (the route answers HTTP 200 `{ok: false}`) read "Kill switch RELEASED".
+//
+// Now a command is only the WHOLE message, matched exactly against the table
+// below (or a leading slash form). Anything else, including any message with a
+// question mark, goes to the assistant as an ordinary question. A trading
+// control never runs from typed text: it opens a confirmation card, and only
+// the card's Confirm button sends it. The reply is read from the server's
+// answer, never from a constant.
+
+type ControlCommand = 'kill_switch_on' | 'kill_switch_off' | 'pause' | 'resume';
+type LookupCommand = 'engine_status' | 'ml_status' | 'budget' | 'evals';
+type ParsedCommand = { kind: 'control'; command: ControlCommand } | { kind: 'lookup'; command: LookupCommand };
+
+const CONTROL_PHRASES: Record<string, ControlCommand> = {
+  'engage kill switch': 'kill_switch_on',
+  'activate kill switch': 'kill_switch_on',
+  'kill switch on': 'kill_switch_on',
+  '/kill-switch on': 'kill_switch_on',
+  'release kill switch': 'kill_switch_off',
+  'deactivate kill switch': 'kill_switch_off',
+  'kill switch off': 'kill_switch_off',
+  '/kill-switch off': 'kill_switch_off',
+  'pause trading': 'pause',
+  'halt trading': 'pause',
+  '/pause': 'pause',
+  'resume trading': 'resume',
+  'resume the engine': 'resume',
+  '/resume': 'resume',
+};
+
+const LOOKUP_PHRASES: Record<string, LookupCommand> = {
+  'engine status': 'engine_status',
+  'check engine': 'engine_status',
+  'check engine status': 'engine_status',
+  'trading status': 'engine_status',
+  '/status': 'engine_status',
+  'ml status': 'ml_status',
+  'check ml status': 'ml_status',
+  'model status': 'ml_status',
+  'check models': 'ml_status',
+  '/ml': 'ml_status',
+  'check budget': 'budget',
+  '/budget': 'budget',
+  'check evals': 'evals',
+  'latest eval': 'evals',
+  '/evals': 'evals',
+};
+
+function parseChatCommand(text: string): ParsedCommand | null {
+  // A question or a multi-line message is never a command.
+  if (/[?\n]/.test(text)) return null;
+  const key = text.trim().toLowerCase().replace(/\s+/g, ' ').replace(/[.!]$/, '');
+  const control = Object.prototype.hasOwnProperty.call(CONTROL_PHRASES, key) ? CONTROL_PHRASES[key] : undefined;
+  if (control) return { kind: 'control', command: control };
+  const lookup = Object.prototype.hasOwnProperty.call(LOOKUP_PHRASES, key) ? LOOKUP_PHRASES[key] : undefined;
+  if (lookup) return { kind: 'lookup', command: lookup };
+  return null;
+}
+
+interface ControlDetail {
+  title: string;
+  effect: string;
+  /** The dangerous direction: trading can start again. */
+  warning?: string;
+}
+
+const CONTROL_DETAILS: Record<ControlCommand, ControlDetail> = {
+  kill_switch_on: {
+    title: 'Engage the kill switch',
+    effect: 'Sends POST /superadmin/engine/kill-switch with enabled: true. While the kill switch is active the platform refuses new orders.',
+  },
+  kill_switch_off: {
+    title: 'Release the kill switch',
+    effect: 'Sends POST /superadmin/engine/kill-switch with enabled: false.',
+    warning: 'Release the kill switch — trading may resume. Orders can be placed again as soon as the server accepts this.',
+  },
+  pause: {
+    title: 'Pause trading',
+    effect: 'Sends POST /superadmin/engine/pause. The order path refuses new orders until trading is resumed.',
+  },
+  resume: {
+    title: 'Resume trading',
+    effect: 'Sends POST /superadmin/engine/resume.',
+    warning: 'Resume trading — the order path will accept new orders again as soon as the server accepts this.',
+  },
+};
+
+function callControl(command: ControlCommand) {
+  switch (command) {
+    case 'kill_switch_on': return superadminApi.killSwitch(true);
+    case 'kill_switch_off': return superadminApi.killSwitch(false);
+    case 'pause': return superadminApi.pauseTrading('AI assistant command (confirmed by operator)');
+    case 'resume': return superadminApi.resumeTrading();
+  }
+}
+
+/** Success only when the server says ok AND states the requested state. */
+function describeControlResult(command: ControlCommand, data: unknown): { confirmed: boolean; text: string } {
+  const d = (data ?? {}) as { ok?: unknown; kill_switch_active?: unknown; engine_status?: unknown; error?: unknown; detail?: unknown; warning?: unknown };
+  const title = CONTROL_DETAILS[command].title;
+  const reason = typeof d.error === 'string' && d.error ? d.error : typeof d.detail === 'string' && d.detail ? d.detail : 'no reason given';
+  if (command === 'kill_switch_on' || command === 'kill_switch_off') {
+    const want = command === 'kill_switch_on';
+    const stated = typeof d.kill_switch_active === 'boolean' ? (d.kill_switch_active ? 'active' : 'inactive') : 'unknown';
+    if (d.ok === true && d.kill_switch_active === want) {
+      return {
+        confirmed: true,
+        text: want
+          ? 'Kill switch engaged — the server confirms kill_switch_active = true (active).'
+          : 'Kill switch released — the server confirms kill_switch_active = false (inactive). Trading may resume.',
+      };
+    }
+    if (d.ok === false) {
+      return { confirmed: false, text: `${title} did NOT happen. Server: ${reason}. The server reports the kill switch is ${stated}.` };
+    }
+    return { confirmed: false, text: `${title} was NOT confirmed: the server did not state that the kill switch is now ${want ? 'active' : 'inactive'} (it reports: ${stated}). Check engine status before acting.` };
+  }
+  const want = command === 'pause' ? 'paused' : 'running';
+  const stated = typeof d.engine_status === 'string' ? d.engine_status : 'unknown';
+  if (d.ok === true && d.engine_status === want) {
+    const warning = typeof d.warning === 'string' && d.warning ? ` Server warning: ${d.warning}.` : '';
+    return {
+      confirmed: true,
+      text: (command === 'pause'
+        ? 'Trading paused — the server confirms engine_status = paused.'
+        : 'Trading resumed — the server confirms engine_status = running.') + warning,
+    };
+  }
+  if (d.ok === false) {
+    return { confirmed: false, text: `${title} did NOT happen. Server: ${reason}. The server reports engine_status = ${stated}.` };
+  }
+  return { confirmed: false, text: `${title} was NOT confirmed: the server did not state engine_status = ${want} (it reports: ${stated}). Check engine status before acting.` };
+}
+
+/** A refusal is definite; a missing or failed answer is not. */
+function describeControlError(command: ControlCommand, err: unknown): string {
+  const title = CONTROL_DETAILS[command].title;
+  const e = err as { response?: { status?: number }; request?: unknown } | null | undefined;
+  if (e?.response) {
+    const status = e.response.status;
+    const reason = extractApiError(err, 'no reason given');
+    if (typeof status === 'number' && status >= 400 && status < 500) {
+      return `${title} did NOT happen: the server refused it (HTTP ${status}): ${reason}.`;
+    }
+    return `${title} was NOT confirmed: the server failed (HTTP ${status ?? 'unknown'}): ${reason}. Check engine status before acting.`;
+  }
+  if (e?.request) {
+    return `${title} was NOT confirmed: no response came back from the server, so the outcome is unknown. Check engine status before acting.`;
+  }
+  return `${title} did NOT happen: the request could not be sent (${extractApiError(err, 'unknown error')}).`;
+}
+
+function CommandConfirmCard({ command, busy, onConfirm, onCancel }: {
+  command: ControlCommand; busy: boolean; onConfirm: () => void; onCancel: () => void;
+}) {
+  const detail = CONTROL_DETAILS[command];
+  const strong = !!detail.warning;
+  const cancelRef = useRef<HTMLButtonElement>(null);
+  // Focus lands on Cancel, never Confirm, so a second Enter cannot execute.
+  useEffect(() => { cancelRef.current?.focus(); }, []);
+  return (
+    <div
+      role="group"
+      aria-label={`Confirm command: ${detail.title}`}
+      style={{
+        margin: 'var(--space-8) 0 var(--space-12)', padding: 'var(--space-12) var(--space-16)',
+        borderRadius: 12, background: 'var(--bg)',
+        border: `1px solid ${strong ? 'var(--loss)' : 'var(--warn)'}`,
+      }}
+    >
+      <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-8)', fontWeight: 800, color: 'var(--text-strong)', fontSize: 'var(--fs-body)', marginBottom: 'var(--space-6)' }}>
+        {strong
+          ? <AlertTriangle size="1em" aria-hidden="true" style={{ color: 'var(--loss)' }} />
+          : <Info size="1em" aria-hidden="true" style={{ color: 'var(--warn)' }} />}
+        Confirm: {detail.title}
+      </div>
+      {detail.warning && (
+        <div style={{ fontWeight: 700, color: 'var(--loss)', fontSize: 'var(--fs-body)', marginBottom: 'var(--space-6)' }}>
+          {detail.warning}
+        </div>
+      )}
+      <div style={{ color: 'var(--text-muted)', fontSize: 'var(--fs-label)', marginBottom: 'var(--space-10)' }}>
+        {detail.effect} Nothing has been sent yet.
+      </div>
+      <div style={{ display: 'flex', gap: 'var(--space-10)', justifyContent: 'flex-end' }}>
+        <button
+          ref={cancelRef}
+          type="button"
+          onClick={onCancel}
+          disabled={busy}
+          aria-label="Cancel: do not send this command"
+          style={{
+            padding: 'var(--space-8) var(--space-16)', borderRadius: 9, cursor: 'pointer',
+            background: 'var(--raised)', border: '1px solid var(--border-strong)', color: 'var(--text)',
+            fontSize: 'var(--fs-body)', fontWeight: 700,
+          }}
+        >
+          Cancel
+        </button>
+        <button
+          type="button"
+          onClick={onConfirm}
+          disabled={busy}
+          aria-label={`Confirm: ${detail.title}`}
+          style={{
+            padding: 'var(--space-8) var(--space-16)', borderRadius: 9, cursor: busy ? 'wait' : 'pointer',
+            background: 'var(--raised)', border: `1px solid ${strong ? 'var(--loss)' : 'var(--warn)'}`,
+            color: strong ? 'var(--loss)' : 'var(--warn)', fontSize: 'var(--fs-body)', fontWeight: 800,
+          }}
+        >
+          {busy ? 'Sending…' : `Confirm: ${detail.title}`}
+        </button>
+      </div>
+    </div>
+  );
+}
+
 // ── AI Chat Panel ──────────────────────────────────────────────────────────
 
 function AIChatPanel() {
@@ -188,6 +398,8 @@ function AIChatPanel() {
   const [input, setInput] = useState('');
   const [busy, setBusy] = useState(false);
   const [streaming, setStreaming] = useState(false);
+  const [pending, setPending] = useState<{ id: string; command: ControlCommand } | null>(null);
+  const [pendingBusy, setPendingBusy] = useState(false);
   const scrollRef = useRef<HTMLDivElement>(null);
   const abortRef = useRef<AbortController | null>(null);
 
@@ -235,95 +447,91 @@ function AIChatPanel() {
     };
   }, []);
 
-  // ── Item 2: AI-driven operations ─────────────────────────────────────────
-  // Parse the message for superadmin command patterns and execute them directly.
-  const trySuperadminCommand = useCallback(async (text: string): Promise<{ executed: boolean; result?: string }> => {
-    const lower = text.toLowerCase().trim();
-
-    // Kill switch engage
-    if (lower.includes('engage kill switch') || lower.includes('activate kill switch') || lower.includes('kill switch on')) {
-      try {
-        await superadminApi.killSwitch(true);
-        return { executed: true, result: 'Kill switch ENGAGED. All trading activity halted, open positions closed, new orders blocked.' };
-      } catch (err) {
-        return { executed: true, result: `Kill switch command failed: ${extractApiError(err, 'unknown error')}` };
-      }
-    }
-    // Kill switch release
-    if (lower.includes('release kill switch') || lower.includes('deactivate kill switch') || lower.includes('kill switch off')) {
-      try {
-        await superadminApi.killSwitch(false);
-        return { executed: true, result: 'Kill switch RELEASED. Trading engine re-enabled for new positions.' };
-      } catch (err) {
-        return { executed: true, result: `Kill switch command failed: ${extractApiError(err, 'unknown error')}` };
-      }
-    }
-    // Pause trading
-    if (lower.includes('pause trading') || lower.includes('halt trading')) {
-      try {
-        await superadminApi.pauseTrading('AI assistant command');
-        return { executed: true, result: 'Trading PAUSED. The engine will not open new positions until resumed.' };
-      } catch (err) {
-        return { executed: true, result: `Pause trading failed: ${extractApiError(err, 'unknown error')}` };
-      }
-    }
-    // Resume trading
-    if (lower.includes('resume trading') || lower.includes('resume the engine')) {
-      try {
-        await superadminApi.resumeTrading();
-        return { executed: true, result: 'Trading RESUMED. The engine is accepting new orders.' };
-      } catch (err) {
-        return { executed: true, result: `Resume trading failed: ${extractApiError(err, 'unknown error')}` };
-      }
-    }
-    // Check engine status
-    if (lower.includes('engine status') || lower.includes('check engine') || lower.includes('trading status')) {
+  // ── Item 2: read-only lookups ────────────────────────────────────────────
+  // Only an exact lookup command (see LOOKUP_PHRASES) reaches here. Trading
+  // controls never do: they go through the confirmation card.
+  const runLookup = useCallback(async (command: LookupCommand): Promise<string> => {
+    const flag = (v: unknown, yes: string, no: string) => (typeof v === 'boolean' ? (v ? yes : no) : 'unknown');
+    if (command === 'engine_status') {
       try {
         const resp = await superadminApi.engineStatus();
         const s = resp.data;
-        return { executed: true, result: `Engine status: ${s.status || s.state || 'unknown'}. Kill switch: ${s.kill_switch_active ? 'ACTIVE' : 'inactive'}. Paused: ${s.paused ? 'yes' : 'no'}.` };
+        return `Engine status: ${s.status || s.state || 'unknown'}. Kill switch: ${flag(s.kill_switch_active, 'ACTIVE', 'inactive')}. Running: ${flag(s.running, 'yes', 'no')}.`;
       } catch (err) {
-        return { executed: true, result: `Could not read engine status: ${extractApiError(err, 'unknown error')}` };
+        return `Could not read engine status: ${extractApiError(err, 'unknown error')}`;
       }
     }
-    // Check ML status
-    if (lower.includes('ml status') || lower.includes('model status') || lower.includes('check models')) {
+    if (command === 'ml_status') {
       try {
         const resp = await superadminApi.mlStatus();
         const s = resp.data;
-        return { executed: true, result: `ML status: ${s.status || 'unknown'}. Active model: ${s.active_model || 'none'}. Predictions today: ${s.predictions_today ?? 'unknown'}.` };
+        return `ML status: ${s.status || 'unknown'}. Active model: ${s.active_model || 'none'}. Predictions today: ${s.predictions_today ?? 'unknown'}.`;
       } catch (err) {
-        return { executed: true, result: `Could not read ML status: ${extractApiError(err, 'unknown error')}` };
+        return `Could not read ML status: ${extractApiError(err, 'unknown error')}`;
       }
     }
-    // Check budget
-    if (lower.includes('budget') && (lower.includes('check') || lower.includes('how much') || lower.includes('spent') || lower.includes('headroom'))) {
+    if (command === 'budget') {
       try {
         const resp = await aiCoreApi.budget();
         const b = resp.data;
-        return { executed: true, result: `AI budget: ${b.spent_usd?.toFixed(4) ?? '?'} USD spent of ${b.per_operator_ceiling_usd?.toFixed(2) ?? '?'} ceiling. Headroom: ${b.headroom_usd?.toFixed(4) ?? '?'} USD.` };
+        return `AI budget: ${b.spent_usd?.toFixed(4) ?? '?'} USD spent of ${b.per_operator_ceiling_usd?.toFixed(2) ?? '?'} ceiling. Headroom: ${b.headroom_usd?.toFixed(4) ?? '?'} USD.`;
       } catch (err) {
-        return { executed: true, result: `Could not read budget: ${extractApiError(err, 'unknown error')}` };
+        return `Could not read budget: ${extractApiError(err, 'unknown error')}`;
       }
     }
-    // Check evals
-    if (lower.includes('eval') && (lower.includes('check') || lower.includes('latest') || lower.includes('result'))) {
-      try {
-        const resp = await aiCoreApi.evals();
-        const e = resp.data;
-        const r = e.report as { score?: number; passed?: number; total?: number } | null;
-        return { executed: true, result: `Eval: ${e.promotion_allowed ? 'PROMOTION ALLOWED' : 'PROMOTION BLOCKED'}. Score: ${r?.score ?? '—'}, Passed: ${r?.passed ?? '—'}/${r?.total ?? '—'}.` };
-      } catch (err) {
-        return { executed: true, result: `Could not read evals: ${extractApiError(err, 'unknown error')}` };
-      }
+    try {
+      const resp = await aiCoreApi.evals();
+      const e = resp.data;
+      const r = e.report as { score?: number; passed?: number; total?: number } | null;
+      return `Eval: ${e.promotion_allowed ? 'PROMOTION ALLOWED' : 'PROMOTION BLOCKED'}. Score: ${r?.score ?? '—'}, Passed: ${r?.passed ?? '—'}/${r?.total ?? '—'}.`;
+    } catch (err) {
+      return `Could not read evals: ${extractApiError(err, 'unknown error')}`;
     }
-
-    return { executed: false };
   }, []);
+
+  const confirmPending = useCallback(async () => {
+    if (!pending || pendingBusy) return;
+    const { command } = pending;
+    setPendingBusy(true);
+    let content: string;
+    let confirmed = false;
+    try {
+      const resp = await callControl(command);
+      const result = describeControlResult(command, resp?.data);
+      content = result.text;
+      confirmed = result.confirmed;
+    } catch (err) {
+      content = describeControlError(command, err);
+    }
+    setMessages((prev) => [...prev, {
+      id: `m-${Date.now()}-result`,
+      role: 'assistant',
+      content,
+      ts: Date.now(),
+      servedBy: 'superadmin command · server answer',
+      failed: !confirmed,
+    }]);
+    setPending(null);
+    setPendingBusy(false);
+  }, [pending, pendingBusy]);
+
+  const cancelPending = useCallback(() => {
+    if (!pending || pendingBusy) return;
+    const title = CONTROL_DETAILS[pending.command].title;
+    setPending(null);
+    setMessages((prev) => [...prev, {
+      id: `m-${Date.now()}-cancel`,
+      role: 'assistant',
+      content: `Cancelled "${title}". Nothing was sent to the server.`,
+      ts: Date.now(),
+      servedBy: 'superadmin command',
+    }]);
+  }, [pending, pendingBusy]);
 
   const send = useCallback(async () => {
     const text = input.trim();
-    if (!text || busy) return;
+    if (!text || busy || pending) return;
+    const parsed = parseChatCommand(text);
 
     const userMsg: ChatMessage = {
       id: `m-${Date.now()}`,
@@ -339,17 +547,24 @@ function AIChatPanel() {
       streaming: true,
     };
 
+    // A trading control is never sent from typed text: it waits for Confirm.
+    if (parsed?.kind === 'control') {
+      setMessages((prev) => [...prev, userMsg]);
+      setInput('');
+      setPending({ id: `p-${Date.now()}`, command: parsed.command });
+      return;
+    }
+
     setMessages((prev) => [...prev, userMsg, assistantMsg]);
     setInput('');
     setBusy(true);
 
-    // Item 2: Try superadmin command first
-    const cmdResult = await trySuperadminCommand(text);
-    if (cmdResult.executed) {
+    if (parsed?.kind === 'lookup') {
+      const result = await runLookup(parsed.command);
       setMessages((prev) =>
         prev.map((m) =>
           m.id === assistantMsg.id
-            ? { ...m, content: cmdResult.result!, servedBy: 'superadmin-command', streaming: false }
+            ? { ...m, content: result, servedBy: 'superadmin lookup', streaming: false }
             : m
         )
       );
@@ -451,7 +666,7 @@ function AIChatPanel() {
       setBusy(false);
       abortRef.current = null;
     }
-  }, [input, busy, trySuperadminCommand, buildHubContext]);
+  }, [input, busy, pending, runLookup, buildHubContext]);
 
   const cancel = useCallback(() => {
     abortRef.current?.abort();
@@ -499,7 +714,7 @@ function AIChatPanel() {
         }
         actions={
           <button
-            onClick={() => { cancel(); setMessages([]); }}
+            onClick={() => { cancel(); setPending(null); setPendingBusy(false); setMessages([]); }}
             className="inline-flex items-center gap-1 text-xs text-[var(--text-muted)] hover:text-[var(--text)] bg-transparent border-0 cursor-pointer"
           >
             <RefreshCw size={13} /> Clear
@@ -520,8 +735,9 @@ function AIChatPanel() {
               </div>
               <p style={{ color: 'var(--text-muted)', fontSize: 'var(--fs-body)', marginBottom: 'var(--space-20)' }}>
                 Ask me anything about the platform's AI capabilities, model routing, budget, evals,
-                and operations. I stream responses in real-time and can execute superadmin commands
-                directly — try "engage kill switch" or "check engine status".
+                and operations. A message that is exactly a command, such as "engage kill switch" or
+                "check engine status", is recognised as one; a trading control always asks you to
+                confirm before anything is sent.
               </p>
               <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 'var(--space-10)', maxWidth: 700, margin: '0 auto' }}>
                 {suggestions.map((s, i) => (
@@ -554,6 +770,15 @@ function AIChatPanel() {
               {messages.map((m) => (
                 <ChatBubble key={m.id} message={m} />
               ))}
+              {pending && (
+                <CommandConfirmCard
+                  key={pending.id}
+                  command={pending.command}
+                  busy={pendingBusy}
+                  onConfirm={() => void confirmPending()}
+                  onCancel={cancelPending}
+                />
+              )}
             </div>
           )}
 
@@ -571,9 +796,9 @@ function AIChatPanel() {
                   send();
                 }
               }}
-              placeholder="Ask about AI models, budget, evals, capabilities, or issue a command like 'engage kill switch'…"
+              placeholder={pending ? 'Confirm or cancel the command above first…' : "Ask about AI models, budget, evals, capabilities, or type a command like 'engage kill switch'…"}
               rows={2}
-              disabled={busy}
+              disabled={busy || !!pending}
               style={{
                 flex: 1, resize: 'none', padding: '10px 14px',
                 borderRadius: 10, border: `1px solid ${busy ? 'var(--loss)' : 'var(--border-strong)'}`,
@@ -599,7 +824,7 @@ function AIChatPanel() {
             </button>
           </div>
           <div style={{ fontSize: 'var(--fs-label)', color: 'var(--text-faint)', marginTop: 'var(--space-6)' }}>
-            Enter to send · Shift+Enter for newline · Commands like "engage kill switch" execute directly
+            Enter to send · Shift+Enter for newline · Trading commands ask for confirmation before anything is sent
           </div>
         </div>
       </SectionCard>
@@ -620,7 +845,7 @@ function ChatBubble({ message }: { message: ChatMessage }) {
         border: isUser ? 'none' : `1px solid ${isUser ? 'transparent' : 'var(--border-strong)'}`,
         borderTopRightRadius: isUser ? 4 : 14,
         borderTopLeftRadius: isUser ? 14 : 4,
-        color: isUser ? '#fff' : 'var(--text-strong)',
+        color: isUser ? 'var(--on-danger)' : 'var(--text-strong)',
         fontSize: 'var(--fs-body)', lineHeight: 1.5,
         whiteSpace: 'pre-wrap', overflowWrap: 'anywhere',
       }}>
@@ -712,8 +937,8 @@ function ModelChainPanel({ onRefresh }: { onRefresh: () => void }) {
                   <span style={{ fontWeight: 700, color: 'var(--text-strong)', textTransform: 'capitalize' }}>{role.role}</span>
                 </div>
                 <div style={{ display: 'flex', gap: 'var(--space-8)', fontSize: 'var(--fs-label)' }}>
-                  {role.primary_reachable && <span style={{ color: 'var(--gain)' }}>Primary ✓</span>}
-                  {role.fallback_available && <span style={{ color: 'var(--info)' }}>Fallback ✓</span>}
+                  {role.primary_reachable && <span style={{ color: 'var(--gain)' }}>Primary <Check size="1em" role="img" aria-label="reachable" /></span>}
+                  {role.fallback_available && <span style={{ color: 'var(--info)' }}>Fallback <Check size="1em" role="img" aria-label="available" /></span>}
                 </div>
               </div>
               <div style={{ display: 'flex', gap: 'var(--space-8)', flexWrap: 'wrap' }}>
@@ -1477,7 +1702,7 @@ function DepartmentsPanel() {
                   )}
                   {isDrawable && (
                     <div style={{ marginTop: 'var(--space-8)', fontSize: 'var(--fs-2xs)', color: 'var(--gain)' }}>
-                      ✓ Drawable (all actions handled)
+                      <Check size="1em" aria-hidden /> Drawable (all actions handled)
                     </div>
                   )}
                 </div>
@@ -3402,7 +3627,7 @@ function VisionPanel() {
               style={{
                 padding: '8px 18px', borderRadius: 8, border: 'none',
                 background: analyzing || !imageData ? 'var(--raised)' : 'var(--ai-model)',
-                color: analyzing || !imageData ? 'var(--text-muted)' : '#fff',
+                color: analyzing || !imageData ? 'var(--text-muted)' : 'var(--on-ai-model)',
                 fontWeight: 700, cursor: analyzing || !imageData ? 'not-allowed' : 'pointer',
                 fontSize: 'var(--fs-label)',
               }}
@@ -3571,7 +3796,7 @@ function AgentModePanel() {
                 style={{
                   padding: '8px 18px', borderRadius: 8, border: 'none',
                   background: running || !prompt.trim() ? 'var(--raised)' : 'var(--ai-model)',
-                  color: running || !prompt.trim() ? 'var(--text-muted)' : '#fff',
+                  color: running || !prompt.trim() ? 'var(--text-muted)' : 'var(--on-ai-model)',
                   fontWeight: 700, cursor: running || !prompt.trim() ? 'not-allowed' : 'pointer',
                   fontSize: 'var(--fs-label)',
                 }}
@@ -3980,7 +4205,7 @@ function NucleusPanel() {
                 style={{
                   padding: '8px 18px', borderRadius: 8, border: 'none',
                   background: running || !request.trim() ? 'var(--raised)' : 'var(--ai-model)',
-                  color: running || !request.trim() ? 'var(--text-muted)' : '#fff',
+                  color: running || !request.trim() ? 'var(--text-muted)' : 'var(--on-ai-model)',
                   fontWeight: 700, cursor: running || !request.trim() ? 'not-allowed' : 'pointer',
                   fontSize: 'var(--fs-label)',
                 }}
@@ -4227,7 +4452,7 @@ function WorkspacePanel() {
                 style={{
                   padding: '6px 14px', borderRadius: 6, border: 'none',
                   background: !depositAgent || !depositTask || !depositFinding ? 'var(--raised)' : 'var(--ai-model)',
-                  color: !depositAgent || !depositTask || !depositFinding ? 'var(--text-muted)' : '#fff',
+                  color: !depositAgent || !depositTask || !depositFinding ? 'var(--text-muted)' : 'var(--on-ai-model)',
                   fontWeight: 700, cursor: !depositAgent || !depositTask || !depositFinding ? 'not-allowed' : 'pointer',
                   fontSize: 'var(--fs-label)',
                 }}
@@ -4270,7 +4495,7 @@ function WorkspacePanel() {
                     <p style={{ fontSize: 'var(--fs-label)', color: 'var(--text-muted)', margin: 0, lineHeight: 1.4 }}>{e.finding}</p>
                     {e.disagreements && e.disagreements.length > 0 && (
                       <p style={{ fontSize: 'var(--fs-2xs)', color: 'var(--loss)', marginTop: '4px' }}>
-                        ⚠ {e.disagreements.join('; ')}
+                        <AlertTriangle size="1em" aria-hidden /> {e.disagreements.join('; ')}
                       </p>
                     )}
                   </div>
@@ -4332,7 +4557,7 @@ function VerificationPanel() {
               style={{
                 padding: '8px 18px', borderRadius: 8, border: 'none',
                 background: running ? 'var(--raised)' : 'var(--gain)',
-                color: running ? 'var(--text-muted)' : '#fff',
+                color: running ? 'var(--text-muted)' : 'var(--on-gain)',
                 fontWeight: 700, cursor: running ? 'not-allowed' : 'pointer',
                 fontSize: 'var(--fs-label)',
               }}
@@ -4565,7 +4790,7 @@ function AuthorityPanel() {
                 style={{
                   padding: '8px 16px', borderRadius: 8, border: 'none',
                   background: !approvalAction ? 'var(--raised)' : 'var(--warn)',
-                  color: !approvalAction ? 'var(--text-muted)' : '#fff',
+                  color: !approvalAction ? 'var(--text-muted)' : 'var(--on-warn)',
                   fontWeight: 700, cursor: !approvalAction ? 'not-allowed' : 'pointer',
                   fontSize: 'var(--fs-label)',
                 }}
@@ -4692,7 +4917,7 @@ function InstancesPanel() {
                 style={{
                   padding: '8px 16px', borderRadius: 8, border: 'none',
                   background: !roleId ? 'var(--raised)' : 'var(--accent)',
-                  color: !roleId ? 'var(--text-muted)' : '#fff',
+                  color: !roleId ? 'var(--text-muted)' : 'var(--on-accent)',
                   fontWeight: 700, cursor: !roleId ? 'not-allowed' : 'pointer',
                   fontSize: 'var(--fs-label)',
                 }}
@@ -4862,7 +5087,7 @@ function OrchestrationPanel() {
                 style={{
                   padding: '8px 16px', borderRadius: 8, border: 'none',
                   background: !taskId ? 'var(--raised)' : 'var(--link)',
-                  color: !taskId ? 'var(--text-muted)' : '#fff',
+                  color: !taskId ? 'var(--text-muted)' : 'var(--on-accent)',
                   fontWeight: 700, cursor: !taskId ? 'not-allowed' : 'pointer',
                   fontSize: 'var(--fs-label)',
                 }}

@@ -276,6 +276,58 @@ async def init_model_registry(s: Any) -> Any | None:
     app_env = os.getenv("APP_ENV", "development").lower()
     is_production = app_env == "production"
 
+    # Wire the drift gate into the risk manager.
+    #
+    # `risk` may not import `ml` (package_register.toml); the dependency runs the
+    # other way. So the source is registered HERE, on the cold-start path that
+    # already imports both, and `RiskManager.validate_trade` reads it at decision
+    # time. Without this registration the manager logs "no drift source is
+    # registered" and trades on an unmeasured drift state — visible, but the
+    # useful behaviour needs the wiring, not the warning.
+    try:
+        from ml.drift_detector import get_drift_detector
+        from ml.model_registry import _canonical_symbol, _entry_symbols, get_registry
+        from risk.manager import register_drift_hooks
+
+        def _serves_symbol(model: str, symbol: str) -> bool:
+            """Whether the registry says *model* trades *symbol*.
+
+            Uses the drift detector's symbol-equivalence rule rather than raw
+            string equality, because one instrument legitimately carries several
+            names here: the registry declares the served gold model as
+            ``GC=F`` (the Yahoo ticker) while the trading layer places orders for
+            ``XAU_USD``. Comparing those as strings says "a different
+            instrument", so a real drift verdict on gold would never have been
+            attributed to a gold order and the gate would have silently never
+            fired for the one model it was built for.
+            """
+            entry = get_registry().entry_for_model(model)
+            if not entry:
+                return False
+            wanted = _canonical_symbol(symbol)
+            if not wanted:
+                return False
+            declared = _entry_symbols(entry)
+            if wanted in declared:
+                return True
+            try:
+                from ml.drift_detector import _symbols_agree
+
+                return _symbols_agree(wanted, declared)
+            except Exception:
+                return False
+
+        register_drift_hooks(
+            detector_source=get_drift_detector, serves_symbol=_serves_symbol
+        )
+        logger.info("Drift gate wired into RiskManager.validate_trade")
+    except Exception as exc:
+        logger.warning(
+            "Drift gate NOT wired (%s): validate_trade will trade on an unmeasured "
+            "drift state and say so",
+            exc,
+        )
+
     try:
         from ml.model_registry import get_registry
 
@@ -3558,7 +3610,8 @@ async def init_signal_engine(s: Any) -> Any:
                 details={
                     "Symbols": os.getenv("SIGNAL_ENGINE_SYMBOLS", "XAUUSD"),
                     "Interval": f"{os.getenv('SIGNAL_ENGINE_INTERVAL', '300')}s",
-                    "Model": "advanced_oos.pkl (68% OOS accuracy)",
+                    "Model": "advanced_oos.dc7454d8b0ca.pkl (clean-OOS acc 0.534, "
+                    "below the 0.5578 always-up baseline; Sharpe gate NOT met)",
                 },
             ),
             name="discord_startup_alert",

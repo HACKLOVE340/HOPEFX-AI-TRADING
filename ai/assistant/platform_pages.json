@@ -118,7 +118,7 @@
    "path": "/system-status",
    "label": "System Status",
    "group": "core",
-   "hub": "operations",
+   "hub": "",
    "plan": "free",
    "access": "user",
    "description": "Live component status, as customers see it."
@@ -137,7 +137,7 @@
    "label": "Terminal",
    "group": "trading",
    "hub": "",
-   "plan": "starter",
+   "plan": "professional",
    "access": "user",
    "description": "The full trading terminal: chart, book, ticket and positions on one surface."
   },
@@ -227,7 +227,7 @@
    "label": "P&L Dashboard",
    "group": "analytics",
    "hub": "analytics",
-   "plan": "starter",
+   "plan": "free",
    "access": "user",
    "description": "Realised and unrealised profit, by day, instrument and strategy."
   },

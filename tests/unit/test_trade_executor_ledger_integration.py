@@ -20,12 +20,88 @@ authoritative double-entry ledger with:
 
 from __future__ import annotations
 
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
 import unittest
 from decimal import Decimal
 from unittest.mock import MagicMock, patch
 
+_MIGRATED_TEMPLATE: str | None = None
 
-class TestTradeExecutorLedgerOpen(unittest.TestCase):
+
+def _migrated_template() -> str:
+    """One database built by the real migration chain, copied for each test."""
+    global _MIGRATED_TEMPLATE
+    if _MIGRATED_TEMPLATE is None:
+        repo = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+        path = os.path.join(tempfile.mkdtemp(prefix="exec-ledger-"), "template.db")
+        result = subprocess.run(
+            [sys.executable, "-m", "alembic", "upgrade", "head"],
+            cwd=repo,
+            env=dict(os.environ, DATABASE_URL=f"sqlite:///{path}"),
+            capture_output=True,
+            check=False,
+            text=True,
+        )
+        assert result.returncode == 0, result.stderr[-600:]
+        _MIGRATED_TEMPLATE = path
+    return _MIGRATED_TEMPLATE
+
+
+class _IsolatedLedgerDatabase(unittest.TestCase):
+    """Point the atomic fill writer at a fresh migrated database for each test.
+
+    The executor's ledger post runs through
+    `finance.fill_posting.record_fill_in_one_transaction`, which opens a real
+    session to resolve the account and write the `Trade` row before it asks the
+    ledger to post. Without this the tests reached the process default database,
+    failed on its missing tables, and `create_transaction` was never called.
+    `LedgerService` stays patched in each test: the assertions are about what the
+    executor asks the ledger to post.
+    """
+
+    def setUp(self) -> None:
+        from sqlalchemy import create_engine
+        from sqlalchemy.orm import sessionmaker
+
+        import finance.fill_posting as fp
+
+        workdir = tempfile.mkdtemp(prefix="exec-ledger-test-")
+        self.addCleanup(shutil.rmtree, workdir, True)
+        db = os.path.join(workdir, "exec.db")
+        shutil.copyfile(_migrated_template(), db)
+        engine = create_engine(f"sqlite:///{db}")
+        self.addCleanup(engine.dispose)
+        factory = sessionmaker(bind=engine)
+        factory_patch = patch.object(fp, "_default_session_factory", lambda: factory)
+        factory_patch.start()
+        self.addCleanup(factory_patch.stop)
+        env_patch = patch.dict(
+            os.environ, {"HOPEFX_UNCONFIRMED_FILLS_PATH": os.path.join(workdir, "unconfirmed.jsonl")}
+        )
+        env_patch.start()
+        self.addCleanup(env_patch.stop)
+
+    def _open_first(self, executor, mock_ledger, *, order_ref, quantity, price, account_id="acc-1"):
+        """A close updates the open it closes, so the open has to exist first."""
+        state, error = executor._post_trade_to_ledger(
+            order_ref=order_ref,
+            account_id=account_id,
+            symbol="BTCUSD",
+            side="buy",
+            quantity=quantity,
+            price=price,
+            commission=None,
+            entry_type="trade_open",
+        )
+        self.assertEqual(state.value, "posted", error)
+        mock_ledger.create_transaction.reset_mock()
+
+
+class TestTradeExecutorLedgerOpen(_IsolatedLedgerDatabase):
     """Verify position opens post to the ledger."""
 
     def _make_executor(self):
@@ -68,15 +144,28 @@ class TestTradeExecutorLedgerOpen(unittest.TestCase):
                 entry_type="trade_open",
             )
 
-            mock_ledger.create_transaction.assert_called_once()
-            call_args = mock_ledger.create_transaction.call_args
+            # Two transactions since the owner's 2026-11-23 fee decision: the margin
+            # reservation, then the ENTRY FEE as its own line under its one key. Before
+            # it, the 5.0 commission handed to the open was never posted at all.
+            self.assertEqual(mock_ledger.create_transaction.call_count, 2)
+            call_args, fee_call = mock_ledger.create_transaction.call_args_list
             self.assertEqual(call_args.kwargs["account_id"], "acc-test-1")
             self.assertEqual(call_args.kwargs["reference"], "ord-1")
-            self.assertEqual(call_args.kwargs["idempotency_key"], "trade_open:ord-1")
-            self.assertEqual(call_args.kwargs["currency"], "USD")
+            self.assertEqual(fee_call.kwargs["idempotency_key"], "entry_fee:ord-1")
+            self.assertEqual(fee_call.kwargs["account_id"], "acc-test-1")
+            fee_lines = {(e["entry_type"], e["ledger_account"]): e["amount"] for e in fee_call.kwargs["entries"]}
+            self.assertEqual(
+                fee_lines, {("debit", "commission"): Decimal("5.0"), ("credit", "trading_capital"): Decimal("5.0")}
+            )
+            # The quantity is part of the key since 10ee6833f: a partial fill and its
+            # remainder share one order reference and must not deduplicate.
+            self.assertEqual(call_args.kwargs["idempotency_key"], "trade_open:ord-1:1.5")
 
-            # Verify balanced entries
+            # Verify balanced entries. `post_fill` states the currency on every
+            # entry rather than as a transaction-level argument, and the ledger
+            # balances per currency, so every line must say USD.
             entries = call_args.kwargs["entries"]
+            self.assertEqual({e["currency"] for e in entries}, {"USD"})
             debits = [e for e in entries if e["entry_type"] == "debit"]
             credits = [e for e in entries if e["entry_type"] == "credit"]
             self.assertEqual(len(debits), 1)
@@ -143,7 +232,7 @@ class TestTradeExecutorLedgerOpen(unittest.TestCase):
             )
 
 
-class TestTradeExecutorLedgerClose(unittest.TestCase):
+class TestTradeExecutorLedgerClose(_IsolatedLedgerDatabase):
     """Verify position closes post P&L and commission to the ledger."""
 
     def _make_executor(self):
@@ -174,6 +263,7 @@ class TestTradeExecutorLedgerClose(unittest.TestCase):
                 "transaction_id": "txn-2",
                 "status": "posted",
             }
+            self._open_first(executor, mock_ledger, order_ref="pos-1", quantity=1.0, price=50000.0)
 
             executor._post_trade_to_ledger(
                 order_ref="pos-1",
@@ -210,8 +300,9 @@ class TestTradeExecutorLedgerClose(unittest.TestCase):
         with patch("finance.ledger.LedgerService") as mock_ledger_cls:
             mock_ledger = MagicMock()
             mock_ledger_cls.return_value = mock_ledger
+            self._open_first(executor, mock_ledger, order_ref="pos-2", quantity=2.0, price=3000.0)
 
-            executor._post_trade_to_ledger(
+            state, error = executor._post_trade_to_ledger(
                 order_ref="pos-2",
                 account_id="acc-test-2",
                 symbol="ETHUSD",
@@ -222,6 +313,7 @@ class TestTradeExecutorLedgerClose(unittest.TestCase):
                 realized_pnl=-200.0,
                 entry_type="trade_close",
             )
+            self.assertEqual(state.value, "posted", error)
 
             call_args = mock_ledger.create_transaction.call_args
             entries = call_args.kwargs["entries"]
@@ -239,6 +331,7 @@ class TestTradeExecutorLedgerClose(unittest.TestCase):
         with patch("finance.ledger.LedgerService") as mock_ledger_cls:
             mock_ledger = MagicMock()
             mock_ledger_cls.return_value = mock_ledger
+            self._open_first(executor, mock_ledger, order_ref="pos-3", quantity=1.0, price=50000.0)
 
             executor._post_trade_to_ledger(
                 order_ref="pos-3",
@@ -253,7 +346,7 @@ class TestTradeExecutorLedgerClose(unittest.TestCase):
             )
 
             call_args = mock_ledger.create_transaction.call_args
-            self.assertEqual(call_args.kwargs["idempotency_key"], "trade_close:pos-3")
+            self.assertEqual(call_args.kwargs["idempotency_key"], "trade_close:pos-3:1")
 
     def test_close_ledger_failure_does_not_raise(self) -> None:
         """A close ledger failure is logged but does not propagate."""
@@ -277,7 +370,7 @@ class TestTradeExecutorLedgerClose(unittest.TestCase):
             )
 
 
-class TestTradeExecutorLedgerDecimal(unittest.TestCase):
+class TestTradeExecutorLedgerDecimal(_IsolatedLedgerDatabase):
     """Verify Decimal precision at the accounting boundary."""
 
     def test_quantity_and_price_converted_to_decimal(self) -> None:
@@ -314,8 +407,13 @@ class TestTradeExecutorLedgerDecimal(unittest.TestCase):
             for entry in entries:
                 self.assertIsInstance(entry["amount"], Decimal)
 
-    def test_zero_price_handled(self) -> None:
-        """A zero price produces a zero notional without error."""
+    def test_zero_price_is_refused_not_posted(self) -> None:
+        """A zero price is a reporting gap, not a trade with no value.
+
+        Since a64f6afa1 `post_fill` refuses a zero notional, so the fill reports
+        `unconfirmed` and nothing is posted. This test used to require a posting
+        of the zero notional.
+        """
         from execution.trade_executor import TradeExecutor
 
         mock_broker = MagicMock()
@@ -331,7 +429,7 @@ class TestTradeExecutorLedgerDecimal(unittest.TestCase):
             mock_ledger = MagicMock()
             mock_ledger_cls.return_value = mock_ledger
 
-            executor._post_trade_to_ledger(
+            state, error = executor._post_trade_to_ledger(
                 order_ref="ord-zero",
                 account_id="acc-1",
                 symbol="BTCUSD",
@@ -342,8 +440,9 @@ class TestTradeExecutorLedgerDecimal(unittest.TestCase):
                 entry_type="trade_open",
             )
 
-            # Should still post a balanced transaction (zero notional)
-            mock_ledger.create_transaction.assert_called_once()
+            self.assertEqual(state.value, "unconfirmed")
+            self.assertIn("zero notional", error)
+            mock_ledger.create_transaction.assert_not_called()
 
 
 if __name__ == "__main__":

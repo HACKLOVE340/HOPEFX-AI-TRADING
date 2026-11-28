@@ -19,8 +19,10 @@ assert the distinctions the page is built on:
     that skips the UI still cannot execute without it;
   * **execution is a separate privilege** — without the superadmin second factor
     the route refuses, which is what the page states before the click;
-  * **ownership is enforced** — one operator cannot approve or execute another's
-    task, and the list is scoped to its creator;
+  * **ownership is enforced** — one operator cannot execute another's task, and
+    the list is scoped to its creator;
+  * **approval is a second person** — the creator cannot approve their own task,
+    so `_approve` approves as a different admin;
   * **an eval that cannot run does not report a score** — the 503 is the honest
     answer, and a filed report is what the gate actually reads.
 
@@ -70,9 +72,7 @@ def _mutate_proposal(proposal_id: str, **changes: Any) -> None:
     for proposal in proposals:
         if proposal["id"] == proposal_id:
             proposal.update(changes)
-    safe_platform_state.mutate(
-        {safe_platform_state.KEY_PROPOSALS: proposals}, "pytest"
-    )
+    safe_platform_state.mutate({safe_platform_state.KEY_PROPOSALS: proposals}, "pytest")
 
 
 def _user(sub: str, role: str = "admin") -> Any:
@@ -132,7 +132,22 @@ async def _plan(client: httpx.AsyncClient, task_id: str, tools: list[str] | None
 
 
 async def _approve(client: httpx.AsyncClient, task_id: str) -> int:
-    response = await client.post(f"/api/safe-platform/supervisor/tasks/{task_id}/approve", json={})
+    """Approve as a SECOND admin, then hand the session back to the creator.
+
+    The creator may not approve their own task
+    (`test_supervisor_task_approval_needs_a_second_person.py`), so the review
+    step is a different person, as it is in production.
+    """
+    overrides = client.app.dependency_overrides  # type: ignore[attr-defined]
+    previous = overrides[sp._admin]
+    overrides[sp._admin] = lambda: _user(OTHER)
+    try:
+        # The reviewer approves the digest the review route showed them.
+        review = await client.get(f"/api/safe-platform/supervisor/reviews/{task_id}")
+        body = {"approval_digest": review.json()["approval_digest"]} if review.status_code == 200 else {}
+        response = await client.post(f"/api/safe-platform/supervisor/tasks/{task_id}/approve", json=body)
+    finally:
+        overrides[sp._admin] = previous
     return response.status_code
 
 
@@ -187,7 +202,7 @@ async def test_execution_refuses_without_a_current_approval(client: httpx.AsyncC
 async def test_the_confirmation_phrase_is_required_by_the_server(client: httpx.AsyncClient) -> None:
     task_id = await _create_task(client)
     await _plan(client, task_id)
-    await _approve(client, task_id)
+    assert await _approve(client, task_id) == 200
     client.app.dependency_overrides[sp._superadmin_2fa] = lambda: _user(OPERATOR, "superadmin")  # type: ignore[attr-defined]
     for phrase in ("", "yes", "execute approved plan"):
         response = await client.post(
@@ -204,7 +219,7 @@ async def test_execution_is_a_separate_privilege_from_administration(client: htt
     factor, which is the gate the page names before the click."""
     task_id = await _create_task(client)
     await _plan(client, task_id)
-    await _approve(client, task_id)
+    assert await _approve(client, task_id) == 200
     response = await client.post(
         "/api/safe-platform/supervisor/tasks/execute",
         json={"task_id": task_id, "confirmation": "EXECUTE APPROVED PLAN", "mode": "dry_run"},
@@ -230,22 +245,40 @@ async def test_a_plan_cannot_opt_out_of_human_approval(client: httpx.AsyncClient
 
 
 @pytest.mark.asyncio
-async def test_one_operator_cannot_see_or_approve_another_operators_task(client: httpx.AsyncClient) -> None:
+async def test_one_operator_cannot_see_or_run_another_operators_task_but_can_review_it(
+    client: httpx.AsyncClient,
+) -> None:
+    """The list and execution stay scoped to the creator; approval is the one
+    step that must be someone else (it used to be creator-only, which made a
+    second-person review impossible)."""
     task_id = await _create_task(client)
     await _plan(client, task_id)
     client.app.dependency_overrides[sp._admin] = lambda: _user(OTHER)  # type: ignore[attr-defined]
 
     listed = await client.get("/api/safe-platform/supervisor/tasks")
     assert listed.json()["items"] == []
-    approve = await client.post(f"/api/safe-platform/supervisor/tasks/{task_id}/approve", json={})
-    assert approve.status_code == 404
+    review = await client.get(f"/api/safe-platform/supervisor/reviews/{task_id}")
+    assert review.status_code == 200, review.text
+    approve = await client.post(
+        f"/api/safe-platform/supervisor/tasks/{task_id}/approve",
+        json={"approval_digest": review.json()["approval_digest"]},
+    )
+    assert approve.status_code == 200, approve.text
+    assert approve.json()["task"]["approved_by"] == OTHER
+
+    client.app.dependency_overrides[sp._superadmin_2fa] = lambda: _user(OTHER, "superadmin")  # type: ignore[attr-defined]
+    executed = await client.post(
+        "/api/safe-platform/supervisor/tasks/execute",
+        json={"task_id": task_id, "confirmation": "EXECUTE APPROVED PLAN", "mode": "dry_run"},
+    )
+    assert executed.status_code == 404
 
 
 @pytest.mark.asyncio
 async def test_cancelling_a_task_closes_the_path_to_execution(client: httpx.AsyncClient) -> None:
     task_id = await _create_task(client)
     await _plan(client, task_id)
-    await _approve(client, task_id)
+    assert await _approve(client, task_id) == 200
     assert (await client.post(f"/api/safe-platform/supervisor/tasks/{task_id}/cancel", json={})).status_code == 200
     client.app.dependency_overrides[sp._superadmin_2fa] = lambda: _user(OPERATOR, "superadmin")  # type: ignore[attr-defined]
     response = await client.post(
@@ -386,9 +419,7 @@ async def test_canary_validation_requires_a_checkpoint(client: httpx.AsyncClient
 @pytest.mark.asyncio
 async def test_an_expired_window_is_refused_rather_than_approved(client: httpx.AsyncClient) -> None:
     proposal_id = await _proposal(client)
-    _mutate_proposal(
-        proposal_id, expires_at=(datetime.now(UTC) - timedelta(minutes=1)).isoformat()
-    )
+    _mutate_proposal(proposal_id, expires_at=(datetime.now(UTC) - timedelta(minutes=1)).isoformat())
     response = await client.post(
         "/api/safe-platform/approvals",
         json={"proposal_id": proposal_id, "decision": "approve", "reason": "Too late."},

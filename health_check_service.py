@@ -61,7 +61,7 @@ import time
 from datetime import datetime, timezone
 from typing import Any
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 from api.error_details import safe_error
 
@@ -501,8 +501,20 @@ def _ledger_snapshot() -> dict[str, Any]:
         return {"status": "unavailable", "reason": safe_error(exc)}
 
 
+def _admin_only() -> Any:
+    """T0-02 (owner decision 2026-11-27): diagnostic health routes need an admin token.
+
+    Resolved at import through the canonical ``api.auth`` so tests that override
+    ``require_role("admin")`` see the same callable.
+    """
+    from api.auth import require_role
+
+    return require_role("admin")
+
+
 @health_router.get(
     "/health/ledger",
+    dependencies=[Depends(_admin_only())],
     summary="Treasury / ledger reconciliation",
     description=(
         "Read-only system capital-equation reconciliation "
@@ -566,6 +578,7 @@ async def readiness() -> dict[str, Any]:
 
 @health_router.get(
     "/health/detailed",
+    dependencies=[Depends(_admin_only())],
     response_model=HealthResponse,
     summary="Detailed health report",
     description=(

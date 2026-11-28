@@ -40,19 +40,54 @@ class TestDepartmentWiring:
     """Every declared department action has a real handler."""
 
     def test_all_actions_have_handlers(self):
-        """Zero actions with `handler=None`."""
-        unwired = [
-            f"{dept.key}/{action.name}"
+        """Every action has a handler, except 25 Cluster B skills that are
+        declared but not yet implemented (owner decision, AI-SCOPE a / ADR
+        0037): `test_business_ops_departments.py`'s WIRED set names the 11
+        that are, so SPEC_SKILLS - WIRED is this same 25. Of those, 9 also
+        carry `requires_approval=True` (its EXTERNAL set) because the skill
+        itself is irreversible once it has a real handler (e.g. sending a
+        drafted email); the other 16 are plain READ_ONLY and simply have no
+        handler yet. Neither group is "external" in any other sense."""
+        unwired_by_design = {
+            f"{dept}.{name}"
+            for dept, names in {
+                "design": ("frontend_design", "web_artifacts", "dashboard_builder", "algorithmic_art", "viz_generator"),
+                "marketing_content": (
+                    "ai_search_ranking",
+                    "ad_creative",
+                    "content_strategy",
+                    "email_sequences",
+                    "market_psychology",
+                ),
+                "social_comms": (
+                    "social_posts",
+                    "video_scripts",
+                    "copywriting",
+                    "pillar_content",
+                    "investor_updates",
+                    "press_response",
+                ),
+                "corporate_finance": ("pitch_deck",),
+                "legal": ("contract_review", "ip_protection", "regulatory_tracking", "docx_redline", "data_privacy"),
+                "client_operations": ("support_triage", "tenant_provisioning", "internal_comms"),
+            }.items()
+            for name in names
+        }
+        unwired = {
+            f"{dept.key}.{action.name.split('.', 1)[1]}"
             for dept in DEPARTMENTS.values()
             for action in dept.actions
             if action.handler is None
-        ]
-        assert unwired == [], f"Unwired actions: {unwired}"
+        }
+        assert unwired == unwired_by_design, (
+            f"Unexpectedly unwired or wired: {unwired.symmetric_difference(unwired_by_design)}"
+        )
 
     def test_all_actions_including_recall_have_handlers(self):
-        """All actions in all_actions() have handlers (including recall_memory)."""
-        unwired = [a.name for a in all_actions() if a.handler is None]
-        assert unwired == [], f"Unwired actions: {unwired}"
+        """All actions in all_actions() have handlers, except the 25 external
+        Cluster B skills (see `test_all_actions_have_handlers`)."""
+        unwired = {a.name for a in all_actions() if a.handler is None}
+        assert len(unwired) == 25, f"Unwired actions: {sorted(unwired)}"
 
     def test_declared_action_count(self):
         """291 declared actions across 19 departments (including Red Team)."""
@@ -79,8 +114,23 @@ class TestDepartmentWiring:
         assert dupes == [], f"Duplicate action names: {dupes}"
 
     def test_all_departments_are_running(self):
-        """Every department has a working loop for every action."""
+        """Cluster A, chat and Red Team have a working loop for every action.
+
+        The six Cluster B business-ops departments are deliberately not all
+        wired (owner decision, AI-SCOPE a / ADR 0037): see
+        `test_departments_say_which_are_running.py`.
+        """
+        business_ops_depts = {
+            "design",
+            "marketing_content",
+            "social_comms",
+            "corporate_finance",
+            "legal",
+            "client_operations",
+        }
         for key, dept in DEPARTMENTS.items():
+            if key in business_ops_depts:
+                continue
             assert dept.state == "running", f"Department {key} state: {dept.state}"
 
 
@@ -165,7 +215,7 @@ class TestToolBusBonding:
     def test_bus_registered_all_implemented_actions(self, bus):
         """The bus has a tool entry for every action with a handler."""
         implemented = list(implemented_actions())
-        assert len(implemented) == 323
+        assert len(implemented) == 298
         registered = set(bus._tools.keys())
         action_names = {a.name for a in implemented}
         missing = action_names - registered
@@ -174,8 +224,10 @@ class TestToolBusBonding:
     def test_read_only_action_is_callable(self, bus):
         """A representative READ_ONLY action returns a real result."""
         result = self._invoke(
-            bus, "design.brand_system",
-            foreground="#000000", background="#ffffff",
+            bus,
+            "design.brand_system",
+            foreground="#000000",
+            background="#ffffff",
         )
         assert result.allowed is True
         assert result.value is not None
@@ -183,7 +235,8 @@ class TestToolBusBonding:
     def test_research_action_is_callable(self, bus):
         """A research department action returns a real result."""
         result = self._invoke(
-            bus, "research_intelligence.score_regime",
+            bus,
+            "research_intelligence.score_regime",
             returns=(0.5, 0.6),
         )
         assert result.allowed is True
@@ -211,15 +264,18 @@ class TestToolBusBonding:
     def test_business_ops_action_is_callable(self, bus):
         """A business_ops department action returns a real result."""
         result = self._invoke(
-            bus, "client_operations.sop_builder",
-            title="Test SOP", steps=["Step one", "Step two"],
+            bus,
+            "client_operations.sop_builder",
+            title="Test SOP",
+            steps=["Step one", "Step two"],
         )
         assert result.allowed is True
 
     def test_risk_action_is_callable(self, bus):
         """A risk_compliance action returns a real result."""
         result = self._invoke(
-            bus, "risk_compliance.propose_derisk",
+            bus,
+            "risk_compliance.propose_derisk",
             reason="Market volatility exceeded threshold",
         )
         assert result.allowed is True
@@ -227,16 +283,21 @@ class TestToolBusBonding:
     def test_platform_action_is_callable(self, bus):
         """A platform_engineering action returns a real result."""
         result = self._invoke(
-            bus, "platform_engineering.propose_fix",
-            file_path="src/app.py", summary="Fix import path",
+            bus,
+            "platform_engineering.propose_fix",
+            file_path="src/app.py",
+            summary="Fix import path",
         )
         assert result.allowed is True
 
     def test_markets_shadow_action_is_callable(self, bus):
         """A markets_execution shadow action returns a real result."""
         result = self._invoke(
-            bus, "markets_execution.shadow_place_order",
-            symbol="EURUSD", side="buy", quantity=1.0,
+            bus,
+            "markets_execution.shadow_place_order",
+            symbol="EURUSD",
+            side="buy",
+            quantity=1.0,
         )
         assert result.allowed is True
 

@@ -49,6 +49,11 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Final
 
+try:
+    from scripts.git_env import scrubbed_env
+except ImportError:  # run as `python scripts/<name>.py`: sys.path[0] is scripts/, not the repo root
+    from git_env import scrubbed_env  # type: ignore[no-redef]
+
 REPO: Final = Path(__file__).resolve().parent.parent
 
 
@@ -299,7 +304,9 @@ def measure(repo: Path | None = None) -> dict[str, int]:
 def _git_in(repo: Path, *args: str) -> str | None:
     """Run git in *repo*; stdout on success, None on any non-zero exit."""
     try:
-        done = subprocess.run(["git", *args], cwd=repo, capture_output=True, text=True, timeout=30, check=False)
+        done = subprocess.run(
+            ["git", *args], cwd=repo, capture_output=True, text=True, timeout=30, check=False, env=scrubbed_env()
+        )
     except Exception:
         return None
     return done.stdout if done.returncode == 0 else None

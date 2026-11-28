@@ -63,6 +63,7 @@ from .financial import router as _financial_router
 from .security import router as _security_router
 from .logs import router as _logs_router
 from .feature_flags import router as _feature_flags_router
+from .fill_reconciliation import router as _fill_reconciliation_router
 from .audit import router as _audit_router
 from .infrastructure import router as _infrastructure_router  # contains all 23-section routes
 from .auto_healing import router as _auto_healing_router
@@ -134,4 +135,5 @@ router.include_router(_security_infra_router)
 router.include_router(_system_health_router)
 router.include_router(_trading_oversight_router)
 router.include_router(_trading_interventions_router)
+router.include_router(_fill_reconciliation_router)  # /trading/unknown-fills — RECONCILE-UNKNOWN-FILL-HAS-NO-ROUTE
 router.include_router(_whitelabel_router)

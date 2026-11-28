@@ -50,6 +50,7 @@ import hashlib
 import json
 import subprocess
 import sys
+from typing import Any
 from datetime import UTC, datetime
 from pathlib import Path
 
@@ -75,6 +76,34 @@ def _git_head() -> str:
     except (OSError, subprocess.TimeoutExpired):
         return ""
     return done.stdout.strip() if done.returncode == 0 else ""
+
+
+def _git_state() -> dict[str, Any]:
+    """HEAD plus whether the tree it was measured on matches that commit.
+
+    Without this, a sweep run against a MODIFIED tree writes an artifact that is
+    indistinguishable from one measured on the commit it names. The digest covers
+    the gate SOURCES, but nothing covered the application code a gate measures — so
+    "17/18 passed at eb8b13b" could have been produced by code that was never
+    committed, and a clean-clone re-run would disagree with it for reasons nobody
+    could reconstruct afterwards.
+    """
+    state: dict[str, Any] = {"git_head": _git_head(), "dirty": None, "dirty_paths": []}
+    try:
+        done = subprocess.run(
+            ["git", "status", "--porcelain"],
+            cwd=ROOT,
+            capture_output=True,
+            text=True,
+            timeout=60,
+        )
+        if done.returncode == 0:
+            changed = [line[3:].strip() for line in done.stdout.splitlines() if line.strip()]
+            state["dirty"] = bool(changed)
+            state["dirty_paths"] = changed[:50]
+    except (OSError, subprocess.TimeoutExpired):
+        pass
+    return state
 
 
 def _gates_digest(scripts: list[Path]) -> str:
@@ -132,7 +161,7 @@ def run_sweep(*, write: bool = True) -> dict:
 
     record = {
         "generated_at": datetime.now(UTC).isoformat(),
-        "git_head": _git_head(),
+        **_git_state(),
         "gates_digest": _gates_digest(scripts),
         "total": len(results),
         "passed": sum(1 for r in results if r["status"] == "passed"),

@@ -9,6 +9,7 @@
 from __future__ import annotations
 
 import argparse
+import json
 import subprocess
 import sys
 from pathlib import Path
@@ -20,6 +21,7 @@ from scripts.ci.model_bundle import (
     approved_daily_sources,
     validate_candidate_bundle,
 )
+from ml.experiment_tracker import DatasetRef, ExperimentStore
 
 _ROOT = Path(__file__).resolve().parents[1]
 _SERVING_MODEL_DIR = _ROOT / "ml" / "saved_models"
@@ -42,6 +44,8 @@ def train_candidates(
     max_age_days: int = 30,
     minimum_history_years: int = 6,
     runner: Runner = subprocess.run,
+    tracker: ExperimentStore | None = None,
+    git_commit: str | None = None,
 ) -> dict[str, Path]:
     """Train and validate one candidate per approved symbol without promoting."""
     if years <= 0 or oos_years <= 0 or oos_years >= years:
@@ -90,7 +94,68 @@ def train_candidates(
     valid, reason = validate_candidate_bundle(output_dir, expected_symbols, expected_hashes)
     if not valid:
         raise RuntimeError(f"trained candidate bundle is invalid: {reason}")
+    _record_candidates(
+        candidate_dirs,
+        sources,
+        years=years,
+        oos_years=oos_years,
+        stacking=stacking,
+        tracker=tracker,
+        git_commit=git_commit,
+    )
     return candidate_dirs
+
+
+def _record_candidates(
+    candidate_dirs: dict[str, Path],
+    sources: dict[str, ApprovedSource],
+    *,
+    years: int,
+    oos_years: float,
+    stacking: bool,
+    tracker: ExperimentStore | None,
+    git_commit: str | None,
+) -> None:
+    """Append-only: record each trained, provenance-verified candidate in the
+    experiment tracker. Never registers, promotes or activates anything -- a
+    candidate here has already been validated by ``validate_candidate_bundle``
+    above, but still needs a human approver and ``PromotionDesk`` before any
+    activation. Recording failures are logged and swallowed, never raised: a
+    tracker outage must not fail a successful, already-validated retrain.
+    """
+    store = tracker if tracker is not None else ExperimentStore()
+    revision = git_commit
+    if revision is None:
+        import subprocess as _subprocess
+
+        try:
+            revision = _subprocess.run(  # nosec B603 B607 - fixed argv, no shell
+                ["git", "rev-parse", "HEAD"], cwd=_ROOT, capture_output=True, text=True, check=True, timeout=10
+            ).stdout.strip()
+        except Exception:
+            revision = "0000000"
+    for symbol, candidate_dir in candidate_dirs.items():
+        try:
+            meta_path = candidate_dir / "advanced_oos_meta.json"
+            json.loads(meta_path.read_text(encoding="utf-8"))  # validate it parses before recording
+            source = sources[symbol]
+            run_id = store.start_run(
+                author="retrain_model_bundle",
+                git_commit=revision,
+                entrypoint="scripts.retrain_model_bundle:train_candidates",
+                datasets=[DatasetRef(f"{symbol}_candidate_source", source.sha256)],
+                feature_set_id="retrain_horizon5:v1",
+                hyperparameters={"years": years, "oos_years": oos_years, "stacking": stacking, "symbol": symbol},
+                seed=0,
+            )
+            artifact = candidate_dir / "advanced_oos.pkl"
+            store.finish_run(
+                run_id,
+                metrics={},
+                artifact_paths=[artifact] if artifact.is_file() else [],
+            )
+        except Exception as exc:  # recording must never fail a validated retrain
+            print(f"experiment-tracker recording skipped for {symbol}: {exc}", file=sys.stderr)
 
 
 def main(argv: list[str] | None = None) -> int:

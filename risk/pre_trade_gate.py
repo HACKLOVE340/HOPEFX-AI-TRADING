@@ -31,6 +31,7 @@ Usage:
 from __future__ import annotations
 
 import logging
+import math
 import os
 import traceback
 from dataclasses import dataclass, field
@@ -38,6 +39,7 @@ from datetime import datetime, timezone
 
 UTC = timezone.utc
 from collections.abc import Mapping
+from numbers import Real
 from typing import TYPE_CHECKING, Any
 
 from risk.currency_exposure import check_new_entry
@@ -127,6 +129,42 @@ class RiskManagerError(RuntimeError):
 # ---------------------------------------------------------------------------
 
 
+def _canonical_symbol(symbol: object) -> str:
+    """The symbol with separators removed and upper-cased: ``XAU_USD`` -> ``XAUUSD``.
+
+    The same rule as ``data_layer.quotes.canonical_symbol`` (a test holds the two
+    equal). It is restated here rather than imported because importing
+    ``data_layer.quotes`` executes ``data_layer/__init__``, which constructs the
+    market-data orchestrator — too much to load into the pre-trade gate.
+    """
+    return str(symbol).replace("/", "").replace("_", "").replace("-", "").upper()
+
+
+# The instrument ``RiskManager.get_current_gold_price()`` answers for. That
+# accessor takes no symbol, so its price may size a gold order and nothing else.
+_GOLD_SYMBOL = "XAUUSD"
+
+
+def _measured(value: object) -> float | None:
+    """*value* as a float if it is a real, finite number (not a bool), else None."""
+    if isinstance(value, bool) or not isinstance(value, Real):
+        return None
+    number = float(value)
+    return number if math.isfinite(number) else None
+
+
+def _positive_price(value: object) -> float | None:
+    """A finite, positive price from a number or a quote dict, else None."""
+    if isinstance(value, Mapping):
+        for key in ("mid", "price", "last"):
+            price = _measured(value.get(key))
+            if price is not None and price > 0:
+                return price
+        return None
+    price = _measured(value)
+    return price if price is not None and price > 0 else None
+
+
 def _position_attr(position: Any, name: str) -> Any:
     if isinstance(position, Mapping):
         return position.get(name)
@@ -168,8 +206,14 @@ class GateOrder:
     def __post_init__(self) -> None:
         if self.side not in ("BUY", "SELL"):
             raise ValueError(f"GateOrder.side must be 'BUY' or 'SELL', got {self.side!r}")
-        if self.quantity <= 0:
-            raise ValueError(f"GateOrder.quantity must be > 0, got {self.quantity}")
+        # NaN compares False with everything, so a NaN quantity, price or stop
+        # passed every size and risk comparison below it. Reject it here.
+        if _measured(self.quantity) is None or self.quantity <= 0:
+            raise ValueError(f"GateOrder.quantity must be a finite number > 0, got {self.quantity}")
+        for name in ("price", "stop_loss", "take_profit"):
+            value = getattr(self, name)
+            if value is not None and _measured(value) is None:
+                raise ValueError(f"GateOrder.{name} must be a finite number or None, got {value!r}")
 
 
 # ---------------------------------------------------------------------------
@@ -186,6 +230,25 @@ class GateResult:
     timestamp: datetime = field(default_factory=lambda: datetime.now(UTC))
     cvar: float | None = None
     drawdown_pct: float | None = None
+
+
+@dataclass(frozen=True)
+class QuantityLimit:
+    """The largest quantity the gate's size-bounding checks allow for an order.
+
+    Read-only: computing it changes nothing and authorizes nothing. A caller that
+    sizes down to ``quantity`` must still pass the reduced order through
+    ``PreTradeGate.check()``, which also runs every check this does not model.
+
+    ``quantity`` is ``math.inf`` only when no size-bounding limit is configured;
+    ``binding_check`` names the check whose limit is the smallest, or is None in
+    that case. An unmeasured balance is not "no limit": ``max_quantity`` returns
+    None for it, because ``check()`` refuses such an order.
+    """
+
+    quantity: float
+    binding_check: str | None
+    price: float
 
 
 # ---------------------------------------------------------------------------
@@ -410,26 +473,56 @@ class PreTradeGate:
     # ------------------------------------------------------------------
 
     def _check_kill_switch(self) -> None:
-        """Block if the system-wide kill switch is active."""
-        # KillSwitch may be wired via the risk manager; RiskManager does not
-        # currently set ``_kill_switch``, so without the fallback below this
-        # mandatory check would be a permanent no-op. Fall back to the
-        # process-wide module singleton so an activated kill switch always
-        # blocks the gate (fail closed).
-        ks = getattr(self._rm, "_kill_switch", None)
-        if ks is None:
-            try:
-                from kill_switch import kill_switch as ks
-            except Exception:  # pragma: no cover - import should never fail
-                ks = None
-        if ks is not None and ks.is_active():
-            reason = getattr(ks, "_reason", "kill switch active")
-            logger.warning("PRE-TRADE BLOCKED [KILL_SWITCH_ACTIVE] reason=%s", reason)
-            raise TradeBlockedError(
-                reason_code="KILL_SWITCH_ACTIVE",
-                detail=f"System kill switch is active: {reason}",
-                checks_failed=["kill_switch"],
+        """Block unless every kill switch the gate can see answers an explicit ``False``.
+
+        The process-wide switch (``kill_switch.get_kill_switch()``) is always
+        read; a switch wired onto the risk manager as ``_kill_switch`` is read as
+        well, never instead. A switch that cannot be imported, is missing,
+        raises, or answers anything but a bool refuses the order — the same rule
+        as ``execution.fix_router.FIXRouter._kill_switch_refusal`` and
+        ``api.trading._check_kill_switch``. This used to pass when the module
+        could not be imported, which made the first check of the gate the one
+        that failed open.
+        """
+
+        def _refuse(code: str, detail: str) -> None:
+            logger.warning("PRE-TRADE BLOCKED [%s] %s", code, detail)
+            raise TradeBlockedError(reason_code=code, detail=detail, checks_failed=["kill_switch"])
+
+        switches: list[Any] = []
+        wired = getattr(self._rm, "_kill_switch", None)
+        if wired is not None:
+            switches.append(wired)
+        try:
+            from kill_switch import get_kill_switch
+
+            process_switch = get_kill_switch()
+        except Exception as exc:
+            _refuse(
+                "KILL_SWITCH_UNAVAILABLE",
+                f"the kill switch could not be loaded ({type(exc).__name__}); trading is refused until it can be read",
             )
+        if process_switch is None:
+            _refuse("KILL_SWITCH_UNAVAILABLE", "no kill switch is available; trading is refused until one can be read")
+        if process_switch is not wired:
+            switches.append(process_switch)
+
+        for ks in switches:
+            try:
+                active = ks.is_active()
+            except Exception as exc:
+                _refuse(
+                    "KILL_SWITCH_UNREADABLE",
+                    f"the kill switch state could not be read ({type(exc).__name__}); trading is refused",
+                )
+            if not isinstance(active, bool):
+                _refuse(
+                    "KILL_SWITCH_UNREADABLE",
+                    f"the kill switch answered a {type(active).__name__}, not a bool; trading is refused",
+                )
+            if active:
+                reason = getattr(ks, "_reason", "kill switch active")
+                _refuse("KILL_SWITCH_ACTIVE", f"System kill switch is active: {reason}")
 
     def _check_trading_halted(self) -> None:
         """Block if the risk manager has halted trading."""
@@ -468,11 +561,25 @@ class PreTradeGate:
     def _check_daily_loss(self) -> None:
         """Block if daily loss limit is breached."""
         rm = self._rm
-        daily_pnl = getattr(rm, "daily_pnl", 0.0)
-        daily_start = getattr(rm, "daily_starting_equity", 0.0)
         config = getattr(rm, "config", None)
-        if config is None or daily_start <= 0:
-            return  # cannot check — pass (but log)
+        if config is None:
+            return  # no limits configured — reported for the owner, unchanged
+        # An unmeasured day-open equity or P&L used to pass ("cannot check"); a
+        # NaN P&L also passed, because ``NaN < 0`` is False. The loss limit that
+        # cannot be measured is not met.
+        daily_pnl = _measured(getattr(rm, "daily_pnl", 0.0))
+        daily_start = _measured(getattr(rm, "daily_starting_equity", None))
+        if daily_pnl is None or daily_start is None or daily_start <= 0:
+            detail = (
+                f"daily loss cannot be measured (daily_pnl={getattr(rm, 'daily_pnl', None)!r}, "
+                f"day-open equity={getattr(rm, 'daily_starting_equity', None)!r})"
+            )
+            logger.warning("PRE-TRADE BLOCKED [DAILY_LOSS_UNMEASURED] %s", detail)
+            raise TradeBlockedError(
+                reason_code="DAILY_LOSS_UNMEASURED",
+                detail=detail,
+                checks_failed=["daily_loss_limit"],
+            )
 
         daily_loss_pct = abs(daily_pnl) / daily_start if daily_pnl < 0 else 0.0
         limit = getattr(config, "daily_loss_limit_pct", 0.05)
@@ -489,10 +596,20 @@ class PreTradeGate:
     def _check_drawdown(self) -> float:
         """Block if max drawdown is breached. Returns current drawdown."""
         rm = self._rm
-        current_dd = getattr(rm, "current_drawdown", 0.0)
+        raw_dd = getattr(rm, "current_drawdown", 0.0)
+        current_dd = _measured(raw_dd)
         config = getattr(rm, "config", None)
         limit = getattr(config, "max_drawdown_pct", 0.10) if config else 0.10
 
+        # ``NaN >= limit`` is False, so an unmeasured drawdown used to pass.
+        if current_dd is None:
+            detail = f"drawdown cannot be measured (current_drawdown={raw_dd!r})"
+            logger.warning("PRE-TRADE BLOCKED [DRAWDOWN_UNMEASURED] %s", detail)
+            raise TradeBlockedError(
+                reason_code="DRAWDOWN_UNMEASURED",
+                detail=detail,
+                checks_failed=["max_drawdown"],
+            )
         if current_dd >= limit:
             detail = f"Drawdown {current_dd:.2%} >= limit {limit:.2%}"
             logger.warning("PRE-TRADE BLOCKED [MAX_DRAWDOWN] %s", detail)
@@ -529,32 +646,199 @@ class PreTradeGate:
                 return None
         return None
 
+    def _reference_price(self, symbol: str) -> float | None:
+        """A price to size an order by, or None when none is known.
+
+        A market order has no price of its own, but its notional is not therefore
+        unknown — it is `quantity x mark`. Sizing against the mark is what every
+        broker does. Returning None here is the honest answer when no mark exists,
+        and the callers above turn that into a block.
+
+        Sources are tried most-authoritative first. The risk manager's `prices`
+        mapping is what the position checks already read, so using it keeps this
+        gate consistent with them rather than inventing a second view of the market.
+
+        A price is used only when it is for *symbol* itself (compared after
+        ``_canonical_symbol``, so ``XAU_USD`` and ``XAUUSD`` are one instrument).
+        The no-argument gold accessor used to price ANY symbol — EURUSD at ~3,300
+        — and an accessor that rejected the symbol was retried without it, so it
+        answered for whatever instrument it knew. A price for another instrument
+        makes every notional and risk figure wrong; there is no price instead.
+        """
+        rm = self._rm
+        wanted = _canonical_symbol(symbol)
+        for attr in ("prices", "market_prices", "_prices"):
+            prices = getattr(rm, attr, None)
+            if isinstance(prices, dict):
+                for key, value in prices.items():
+                    if _canonical_symbol(key) != wanted:
+                        continue
+                    price = _positive_price(value)
+                    if price is not None:
+                        return price
+        for attr in ("get_price", "get_current_price", "last_price_for"):
+            fn = getattr(rm, attr, None)
+            if callable(fn):
+                try:
+                    value = fn(symbol)
+                except Exception as exc:  # a price lookup must not raise here
+                    logger.debug("reference price via %s(%s) failed: %s", attr, symbol, exc)
+                    continue
+                price = _positive_price(value)
+                if price is not None:
+                    return price
+        if wanted == _GOLD_SYMBOL:
+            fn = getattr(rm, "get_current_gold_price", None)
+            if callable(fn):
+                try:
+                    price = _positive_price(fn())
+                except Exception as exc:  # a price lookup must not raise here
+                    logger.debug("reference price via get_current_gold_price() failed: %s", exc)
+                    price = None
+                if price is not None:
+                    return price
+        return None
+
+    def _balance(self, *attrs: str) -> float | None:
+        """The first of *attrs* the risk manager reports as a real, finite number.
+
+        None when the balance is unmeasured: no such attribute, or the first one
+        present is not a finite number, or it is not positive. A measured balance
+        of zero is not replaced by the next attribute — that is how a blown
+        account used to be sized against its starting balance.
+        """
+        for attr in attrs:
+            raw = getattr(self._rm, attr, None)
+            if raw is None:
+                continue
+            value = _measured(raw)
+            if value is None:
+                # Present but not a number: MagicMock-style placeholders are
+                # skipped, anything numeric-looking but non-finite is unmeasured.
+                if isinstance(raw, Real):
+                    return None
+                continue
+            return value if value > 0 else None
+        return None
+
+    def _refuse_unmeasured_balance(self, check: str) -> None:
+        detail = (
+            "the account balance is not measured (missing, zero, negative or non-finite), so no "
+            "size limit can be computed; an order sized against an unknown balance is unbounded"
+        )
+        logger.warning("PRE-TRADE BLOCKED [BALANCE_UNMEASURED] check=%s %s", check, detail)
+        raise TradeBlockedError(reason_code="BALANCE_UNMEASURED", detail=detail, checks_failed=[check])
+
+    def _position_size_cap(self) -> tuple[float, float, float] | None:
+        """``(max_notional, max_position_size_pct, balance)`` for the position-size check.
+
+        None when the check does not apply (no config). Raises TradeBlockedError
+        when the balance is unmeasured: that used to return None too, and None
+        meant "no limit". One source for both ``_check_position_size`` and
+        ``max_quantity``, so the limit a caller sizes down to is the limit the
+        check enforces.
+        """
+        config = getattr(self._rm, "config", None)
+        if config is None:
+            return None
+        balance = self._balance("current_balance", "initial_balance")
+        if balance is None:
+            self._refuse_unmeasured_balance("position_size")
+        pct = getattr(config, "max_position_size_pct", 0.02)
+        return balance * pct, pct, balance
+
+    def _risk_per_trade_budget(self) -> tuple[float, float]:
+        """``(max_loss_dollars, equity)`` for the risk-per-trade check.
+
+        Raises TradeBlockedError when equity is unmeasured. This used to return
+        None there, and None meant the cap did not apply.
+        """
+        balance = self._balance("current_equity", "current_balance", "initial_balance")
+        if balance is None:
+            self._refuse_unmeasured_balance("risk_per_trade_cap")
+        return balance * _MAX_RISK_PCT_PER_TRADE, balance
+
+    def max_quantity(self, order: GateOrder) -> QuantityLimit | None:
+        """The largest quantity of *order* the size-bounding checks would allow.
+
+        Covers ``position_size`` (notional cap) and ``risk_per_trade_cap`` (loss
+        cap; full notional when there is no stop loss), using the same limits
+        those checks read. It does not loosen, change or replace either check,
+        and it is not an approval: the sized-down order must still pass
+        ``check()``, which also runs the checks not modelled here.
+
+        Returns None when the order cannot be priced, or when the balance the
+        limits are a fraction of is unmeasured — the checks refuse such an order,
+        so there is no size to offer.
+        """
+        price = order.price
+        if price is None or price <= 0:
+            price = self._reference_price(order.symbol)
+            if price is None:
+                return None
+
+        limits: list[tuple[float, str]] = []
+        try:
+            position_cap = self._position_size_cap()
+            budget = self._risk_per_trade_budget()
+        except TradeBlockedError:
+            return None
+        if position_cap is not None:
+            limits.append((position_cap[0] / price, "position_size"))
+
+        risk_per_unit = abs(price - order.stop_loss) if order.stop_loss is not None else price
+        if risk_per_unit > 0:
+            limits.append((budget[0] / risk_per_unit, "risk_per_trade_cap"))
+
+        if not limits:
+            return QuantityLimit(quantity=math.inf, binding_check=None, price=float(price))
+        quantity, binding = min(limits, key=lambda item: item[0])
+        return QuantityLimit(quantity=float(quantity), binding_check=binding, price=float(price))
+
     def _check_position_size(self, order: GateOrder) -> None:
         """Block if order quantity exceeds position size limits."""
-        rm = self._rm
-        config = getattr(rm, "config", None)
-        if config is None:
-            return
+        cap = self._position_size_cap()
+        if cap is None:
+            return  # no config — the risk-per-trade cap still bounds the order
+        max_notional, max_pct, balance = cap
 
-        def _rf(attr: str) -> float:
-            val = getattr(rm, attr, None)
-            if isinstance(val, int | float):
-                return float(val)
-            return 0.0
-
-        balance = _rf("current_balance") or _rf("initial_balance")
-        if balance <= 0:
-            return  # cannot check — pass
-
-        # Notional value check
-        price = order.price or 0.0
+        # Notional value check.
+        #
+        # THIS USED TO BE SKIPPED FOR EVERY MARKET ORDER. The check was guarded by
+        # `if price > 0`, and a market order carries `price=None` by definition — so
+        # the order type that fills IMMEDIATELY was the one type with no size limit.
+        # Measured: `PreTradeGate.check(GateOrder(symbol="XAUUSD", side="BUY",
+        # quantity=500.0))` PASSED all twelve checks on a 10,000-equity account, and
+        # the fill went through at 1,012,362 notional — 101x equity.
+        #
+        # When the order has no price we must not skip the check; we must supply the
+        # price. `_reference_price` asks the risk manager for the last known mark and
+        # REFUSES the order if none is available, because "I could not price it" is a
+        # reason to block, not a reason to proceed.
+        price = order.price
+        if price is None or price <= 0:
+            price = self._reference_price(order.symbol)
+            if price is None:
+                logger.warning(
+                    "PRE-TRADE BLOCKED [POSITION_SIZE] no reference price for %s, so the "
+                    "notional of a %s-unit order cannot be computed. An unpriceable order is "
+                    "an unbounded order.",
+                    order.symbol,
+                    order.quantity,
+                )
+                raise TradeBlockedError(
+                    reason_code="POSITION_SIZE",
+                    detail=(
+                        f"cannot price {order.symbol}: no market price is available, so the "
+                        f"notional of {order.quantity} units is unknown and cannot be bounded"
+                    ),
+                    checks_failed=["position_size"],
+                )
         if price > 0:
             notional = order.quantity * price
-            max_notional = balance * getattr(config, "max_position_size_pct", 0.02)
             if notional > max_notional:
                 detail = (
-                    f"Notional {notional:.2f} > max allowed {max_notional:.2f} "
-                    f"({getattr(config, 'max_position_size_pct', 0.02):.2%} of balance {balance:.2f})"
+                    f"Notional {notional:.2f} > max allowed {max_notional:.2f} ({max_pct:.2%} of balance {balance:.2f})"
                 )
                 logger.warning("PRE-TRADE BLOCKED [POSITION_SIZE] %s", detail)
                 raise TradeBlockedError(
@@ -580,15 +864,9 @@ class PreTradeGate:
 
     def _check_currency_exposure(self, order: GateOrder) -> None:
         """Refuse a new FX entry that would push its base-currency group over the limit."""
-        rm = self._rm
-
-        def _rf(attr: str) -> float | None:
-            val = getattr(rm, attr, None)
-            if isinstance(val, int | float) and not isinstance(val, bool):
-                return float(val)
-            return None
-
-        equity = _rf("current_balance") or _rf("initial_balance")
+        # A measured zero balance is not replaced by the starting balance; the
+        # exposure check refuses an unmeasured equity itself.
+        equity = self._balance("current_balance", "initial_balance")
         price = order.price
         if price is None:
             meta_price = order.metadata.get("reference_price") if isinstance(order.metadata, dict) else None
@@ -631,10 +909,18 @@ class PreTradeGate:
         if not hasattr(rm, "validate_trade"):
             return
 
+        # validate_trade's size limit is in dollars, so it needs the price the
+        # notional is computed from: the order's own, else the same reference
+        # mark check 6 uses. None reaches validate_trade only when no mark exists,
+        # and validate_trade refuses that.
+        price = order.price
+        if price is None or price <= 0:
+            price = self._reference_price(order.symbol)
         ok, reason = rm.validate_trade(
             symbol=order.symbol,
             size=order.quantity,
             side=order.side,
+            price=price,
         )
         if not ok:
             logger.warning("PRE-TRADE BLOCKED [VALIDATE_TRADE] %s", reason)
@@ -655,25 +941,14 @@ class PreTradeGate:
         This is a hard gate — the trade is blocked, not resized.  The caller
         (TradeExecutor) is responsible for sizing down before reaching the gate.
         """
-        rm = self._rm
+        max_loss_dollars, balance = self._risk_per_trade_budget()
 
-        def _real_float(attr: str) -> float:
-            """Return float only if the attribute is a real numeric value."""
-            val = getattr(rm, attr, None)
-            if val is None:
-                return 0.0
-            if isinstance(val, int | float):
-                return float(val)
-            return 0.0
-
-        balance = _real_float("current_equity") or _real_float("current_balance") or _real_float("initial_balance")
-
-        if not balance or balance <= 0:
-            return  # cannot check — pass (balance unavailable)
-
-        max_loss_dollars = balance * _MAX_RISK_PCT_PER_TRADE
-
+        # Same defect as `_check_position_size`: this returned early ("no price info —
+        # pass") for every market order, which is the only order type whose size is
+        # not bounded by a limit price the caller chose.
         entry_price = order.price or 0.0
+        if entry_price <= 0:
+            entry_price = self._reference_price(order.symbol) or 0.0
         stop_loss = order.stop_loss
 
         if entry_price > 0 and stop_loss is not None:
@@ -683,7 +958,20 @@ class PreTradeGate:
             # No SL — treat full notional as risk (conservative)
             notional_risk = order.quantity * entry_price
         else:
-            return  # no price info — pass (cannot compute)
+            logger.warning(
+                "PRE-TRADE BLOCKED [RISK_PER_TRADE_CAP] cannot price %s, so the risk of %s "
+                "units is unknown and cannot be capped.",
+                order.symbol,
+                order.quantity,
+            )
+            raise TradeBlockedError(
+                reason_code="RISK_PER_TRADE_CAP",
+                detail=(
+                    f"cannot price {order.symbol}: risk per unit is unknown, so no cap can be "
+                    "applied. An unpriceable trade is an uncapped trade."
+                ),
+                checks_failed=["risk_per_trade_cap"],
+            )
 
         if notional_risk > max_loss_dollars:
             detail = (

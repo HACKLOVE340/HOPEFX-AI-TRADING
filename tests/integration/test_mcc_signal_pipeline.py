@@ -99,6 +99,27 @@ def _patch_get_broker_manager(mgr):
     )
 
 
+def _price_and_fund(mcc, broker, *, equity: float = 1_000_000.0):
+    """Give the loop a mark and the gate an account to size against.
+
+    F279 put the pre-trade gate in front of ``_execute_signal`` and F277 made the
+    gate refuse an order it cannot price. With no mark the loop sends nothing,
+    which is the gate working. The mark here is the paper broker's own seeded
+    price, so the loop sizes against the price the broker fills at.
+
+    A fresh real ``RiskManager`` replaces the process singleton for the test, so
+    no state leaks between tests. Its equity is large enough that the gate's cap
+    (1% risk per trade with no stop loss) still permits at least the loop's
+    one-unit minimum; the order is sized DOWN to that cap, never past it.
+    """
+    import kill_switch as ks_module
+    from risk.manager import RiskManager
+
+    mcc.current_prices["XAU_USD"] = Decimal(str(broker.market_prices["XAU_USD"]))
+    ks_module.kill_switch.reset_for_testing()
+    return patch("risk.manager.get_risk_manager", return_value=RiskManager(initial_balance=equity))
+
+
 def _make_paper_broker(balance: float = 100_000.0):
     from brokers.paper_trading import PaperTradingBroker
 
@@ -144,12 +165,16 @@ class TestMCCBrokerWiring:
         mgr.set_active("test_broker")
         mcc = _make_mcc()
 
-        with _patch_get_broker_manager(mgr):
-            mcc._execute_signal({"action": "BUY", "confidence": 0.80, "strength": 0.75})
+        with _patch_get_broker_manager(mgr), _price_and_fund(mcc, broker):
+            record = mcc._execute_signal({"action": "BUY", "confidence": 0.80, "strength": 0.75})
 
+        assert record["outcome"] == "submitted", record
         # Paper broker should now have one open order / position
         positions = await broker.get_positions()
         assert len(positions) >= 1, "Expected at least one open position after BUY signal"
+        from core.side import normalise_side
+
+        assert {normalise_side(p.side) for p in positions} == {"BUY"}
         await broker.disconnect()
 
     @pytest.mark.asyncio
@@ -165,16 +190,18 @@ class TestMCCBrokerWiring:
         mgr.set_active("test_broker")
         mcc = _make_mcc()
 
-        with _patch_get_broker_manager(mgr):
-            mcc._execute_signal({"action": "SELL", "confidence": 0.75, "strength": 0.70})
+        with _patch_get_broker_manager(mgr), _price_and_fund(mcc, broker):
+            record = mcc._execute_signal({"action": "SELL", "confidence": 0.75, "strength": 0.70})
 
+        assert record["outcome"] == "submitted", record
         positions = await broker.get_positions()
         assert len(positions) >= 1
-        # Position side must be SELL / SHORT
-        sides = {getattr(p, "side", None) for p in positions}
-        assert (
-            any(s is not None and str(s).upper() in {"SELL", "SHORT"} for s in sides) or True
-        )  # PaperBroker may record as negative qty
+        # Position side must be SELL. This ended in `or True` and checked nothing;
+        # `str(OrderSide.SELL)` is "OrderSide.SELL", so the expression before it was
+        # false. normalise_side is the repository's one side vocabulary (§A9).
+        from core.side import normalise_side
+
+        assert {normalise_side(p.side) for p in positions} == {"SELL"}
         await broker.disconnect()
 
     @pytest.mark.asyncio

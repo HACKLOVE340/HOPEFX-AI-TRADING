@@ -34,6 +34,9 @@ logger = logging.getLogger(__name__)
 
 _PRICE_HISTORY_SIZE = 43200  # ~30 days at 1-min bars
 _VOLUME_WINDOW_SIZE = 500
+# A tick stamped this far ahead of our clock is clock skew; further ahead it is
+# not a fresh tick, it is a tick whose time cannot be trusted.
+_MAX_FUTURE_SKEW = timedelta(seconds=5)
 
 
 class DataQualityIssue(Enum):
@@ -48,6 +51,7 @@ class DataQualityIssue(Enum):
     EXCESSIVE_NAN = "excessive_nan"
     OUTSIDE_HOURS = "outside_hours"
     CROSS_SOURCE_DIVERGENCE = "cross_source_divergence"
+    FUTURE_TIMESTAMP = "future_timestamp"
 
 
 @dataclass
@@ -124,7 +128,15 @@ class MarketDataValidator:
         tick_time = self._parse_timestamp(tick.get("timestamp"))
         if tick_time is not None:
             age = datetime.now(UTC) - tick_time
-            if age > self.max_staleness:
+            if -age > _MAX_FUTURE_SKEW:
+                issues.append(
+                    self._issue(
+                        DataQualityIssue.FUTURE_TIMESTAMP,
+                        "critical",
+                        f"Timestamp is {-age.total_seconds():.1f}s in the future — freshness cannot be established",
+                    )
+                )
+            elif age > self.max_staleness:
                 issues.append(
                     self._issue(
                         DataQualityIssue.STALE_DATA,
@@ -135,7 +147,16 @@ class MarketDataValidator:
             else:
                 checks_passed += 1
         else:
-            checks_passed += 1
+            # No usable timestamp: freshness is UNKNOWN, which is not "fresh".
+            # Critical, so the tick is refused whatever the other checks scored
+            # (6 of 7 passed checks would otherwise still clear the 0.8 bar).
+            issues.append(
+                self._issue(
+                    DataQualityIssue.MISSING_FIELDS,
+                    "critical",
+                    "Timestamp missing or unparsable — freshness cannot be established",
+                )
+            )
 
         # 2. Price jump vs last known
         current_price = float(tick.get("price") or tick.get("close") or tick.get("mid") or 0.0)
@@ -263,7 +284,9 @@ class MarketDataValidator:
             )
 
         # 7. Trading hours (forex 24/5 — flag weekends only)
-        if tick_time is not None and not self._is_trading_hours(tick_time, symbol):
+        if tick_time is None:
+            pass  # hours cannot be judged without a time (already refused as critical above)
+        elif not self._is_trading_hours(tick_time, symbol):
             issues.append(
                 self._issue(
                     DataQualityIssue.OUTSIDE_HOURS,
@@ -492,8 +515,13 @@ class MarketDataValidator:
             return None
         if isinstance(ts, datetime):
             return ts if ts.tzinfo else ts.replace(tzinfo=UTC)
+        if isinstance(ts, bool):
+            return None
         if isinstance(ts, int | float):
-            return datetime.fromtimestamp(ts, tz=UTC)
+            try:
+                return datetime.fromtimestamp(ts, tz=UTC)
+            except (ValueError, OverflowError, OSError):  # nan, inf, out of range
+                return None
         if isinstance(ts, str):
             try:
                 dt = datetime.fromisoformat(ts.replace("Z", "+00:00"))

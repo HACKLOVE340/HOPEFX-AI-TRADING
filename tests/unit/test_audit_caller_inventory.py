@@ -31,6 +31,9 @@ EXPECTED_MODEL_CALLERS = {
     "api/ai_core_actions.py": "low",
     "api/admin_jobs.py": "low",
     "api/safe_agent_platform.py": "low",
+    # fb1c2747f: the unified provider gateway's text generation. No production
+    # caller constructs UnifiedGateway yet; it returns text and acts on nothing.
+    "ai/gateway/unified.py": "low",
 }
 
 

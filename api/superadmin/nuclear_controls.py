@@ -141,13 +141,20 @@ async def get_nuclear_status(
     user: TokenPayload = Depends(require_superadmin_2fa),
 ) -> dict[str, Any]:
     ks = _get_kill_switch()
-    kill_switch_active = False
+    # None = unknown: no switch found, or it could not be read. It used to be
+    # False, which shows "trading allowed" for a switch nobody could check.
+    kill_switch_active: bool | None = None
     kill_switch_reason = None
     if ks is not None:
         # is_active is a method: bool(bound method) is always True, so this
         # reported every kill switch as active once resolution started working.
         _is_active = getattr(ks, "is_active", None)
-        kill_switch_active = bool(_is_active()) if callable(_is_active) else bool(getattr(ks, "enabled", False))
+        try:
+            raw = _is_active() if callable(_is_active) else getattr(ks, "enabled", None)
+        except Exception as exc:
+            logger.error("nuclear status: kill switch unreadable: %s", type(exc).__name__)
+            raw = None
+        kill_switch_active = raw if isinstance(raw, bool) else None
         kill_switch_reason = getattr(ks, "reason", None)
 
     # The two flags below are the page an operator reads to confirm what the controls above did,
@@ -712,6 +719,14 @@ async def max_risk_override(
                 "`fraction` / `max_risk_fraction` as fractions of equity and `max_risk_pct` / "
                 "`risk_pct` as percents. Nothing was stored, so nothing changed."
             ),
+            # The same keys every other answer from this route carries. A refusal that omits
+            # `stored`/`enforced_live`/`warnings` is the shape defect this file had before: a
+            # caller reading `legs` off the response got a KeyError on the refusal path only.
+            "stored": False,
+            "enforced_live": False,
+            "warnings": [
+                "The request carried no usable `fraction`, so nothing was stored and the live ceiling is unchanged.",
+            ],
             "keys_seen": sorted(body),
         }
     rc = sync_store()
@@ -751,7 +766,16 @@ async def max_risk_override(
                 logger.error("max_risk_override: orchestrator apply FAILED: %s", exc, exc_info=True)
     elif orch is not None:
         legs["orchestrator"] = "no_set_max_risk"
-        warnings.append("The risk orchestrator exposes no `set_max_risk`. The live budget is unchanged.")
+        warnings.append(
+            "No live risk manager is wired: the orchestrator exposes no `set_max_risk`, so the "
+            "live budget is unchanged."
+        )
+    else:
+        # `_resolve_orchestrator` said why there is no orchestrator ("unavailable"), or the caller
+        # said the leg is not part of this call's contract ("skipped"). Either way the payload must
+        # carry the leg it was given: a response that omits it reads as "nothing to report", which
+        # is how a swallowed import failure used to look like a clean write.
+        legs["orchestrator"] = leg
 
     # `ex` follows the grant's own expiry. A Redis TTL shorter than `expires_at` silently turns a
     # four-hour grant into a one-hour grant, and the two halves of the platform would then disagree
@@ -765,11 +789,13 @@ async def max_risk_override(
     )
     if legs["state"] != "written":
         warnings.append("The override could not be stored, so it will not survive a restart of this pod.")
-    if legs.get("orchestrator") != "applied":
+    if legs.get("orchestrator") not in ("applied", "skipped"):
         # The trade path now reads the stored grant (see `risk/manager.py::risk_override`), so this
         # warning is about the *orchestrator's* budget, not about whether the override does anything.
         # Keeping the two apart is the point: the original text told operators the override enforced
-        # nothing, which was true then and would be a lie now.
+        # nothing, which was true then and would be a lie now. "skipped" is excluded because nothing
+        # was attempted: telling an operator the budget was not changed would be a claim about a
+        # leg this call never exercised.
         warnings.append(
             "The orchestrator's live risk budget was not changed. The stored grant is still read at "
             "sizing time until its expiry, but anything that consults the orchestrator only "
@@ -780,9 +806,17 @@ async def max_risk_override(
     _log_superadmin_action(user, "nuclear_risk_override", {"requested": body, "legs": legs})
 
     return {
-        "ok": legs.get("state") == "written",
+        # `ok` answers one question: did the legs this call owned all happen? The write is always
+        # in the contract; the orchestrator leg is in it whenever the call attempted it. So
+        # "applied" and "skipped" (the caller said that leg was not this route's to exercise) can
+        # accompany a success, while "no_set_max_risk", "no_fraction", "failed: *" and
+        # "unavailable" cannot — each of those is an attempt that did not land, and calling it a
+        # success is the defect this file was written against. `stored` and `enforced_live` say
+        # which half you mean, so tightening `ok` never hides the fact that the grant was written.
+        "ok": legs.get("state") == "written" and legs.get("orchestrator") in ("applied", "skipped"),
         "override": override,
         "max_risk_applied": enforced,
+        "stored": legs.get("state") == "written",
         "enforced_live": legs.get("orchestrator") == "applied",
         # Two different things, both worth saying: whether the orchestrator moved, and whether the
         # trade path will honour the grant. `ok` is now the write, because that is the leg this

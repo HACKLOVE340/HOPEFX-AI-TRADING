@@ -1073,68 +1073,48 @@ function focusSizeBtn(id) { const b = document.querySelector('#cardRows li[data-
 function initCards() { initCardSlots(); const c = $('#ceClose'); if (c) c.addEventListener('click', () => { $('#cardExplain').hidden = true; });
   addEventListener('keydown', (e) => { if (e.key === 'Escape' && CARDS.focus && !PAL.open) { focusCard(CARDS.focus); } if (e.key === 'Escape' && $('#cardExplain') && !$('#cardExplain').hidden) $('#cardExplain').hidden = true; }); }
 
-/* ---------- M29b: INCIDENT VIEW - the map and camera tiles as one bound view. MOCK ONLY: tiles are an animated test pattern, never
-   video; no webcam access, no face or person identification, no tracking of people (tracked things are mock assets, devices and system
-   events). Each camera carries a mock authorisation state; "recording: off" always. Super admin only. ---------- */
-const CAMS = [
-  { id: 'cam-vault', label: 'Vault door camera (mock)', place: 'London', lat: 51.5, lon: -0.1, auth: true, asset: 'vault door sensor (mock asset)', events: ['mock-13'] },
-  { id: 'cam-rack', label: 'Server rack camera (mock)', place: 'London', lat: 51.52, lon: -0.08, auth: true, asset: 'rack 3 power state (mock device)', events: ['mock-13'] },
-  { id: 'cam-gate', label: 'Mine gate camera (mock)', place: 'Southern Africa', lat: -26.2, lon: 28.0, auth: true, asset: 'shipment crate 17 (mock asset)', events: ['mock-3'] },
-  { id: 'cam-bay', label: 'Loading bay camera (mock)', place: 'Southern Africa', lat: -26.25, lon: 28.05, auth: false, asset: 'loading bay door (mock device)', events: ['mock-3'] },
-  { id: 'cam-edge', label: 'Edge node camera (mock)', place: 'South East Asia', lat: 1.35, lon: 103.8, auth: true, asset: 'edge node 2 (mock device)', events: ['mock-10'], offline: 'device offline since the last poll (mock)' },
-  { id: 'cam-port', label: 'Port terminal camera (mock)', place: 'Middle East', lat: 26.6, lon: 56.3, auth: true, asset: 'container gantry (mock device)', events: ['mock-4'] },
+/* ---------- M29b: INCIDENT VIEW - the map, bound to a selected event. MOCK ONLY. 2026-11-27: the mock camera tiles were REMOVED (directive 23 and
+   owner decision T0-06 = B): no tile may imply a real feed, so the view shows the map and the incident panel plus an honest, labelled empty
+   state for cameras. The prototype opens no webcam, records nothing, stores nothing, identifies no person and tracks no person. A real camera
+   view needs the camera privacy design and the privacy impact assessment first. Super admin only. ---------- */
+const INC_NO_CAMERA = 'No camera connected. Live view only, consent per session.'; // the empty-state wording the owner asked for
+const INC_PLACES = [ // the palette asks for a place by a word; each place maps to a MOCK event
+  { place: 'London', words: ['vault', 'rack', 'server', 'london'], event: 'mock-13' },
+  { place: 'Southern Africa', words: ['mine', 'gate', 'bay', 'loading', 'africa'], event: 'mock-3' },
+  { place: 'South East Asia', words: ['edge', 'asia'], event: 'mock-10' },
+  { place: 'Middle East', words: ['port', 'middle east'], event: 'mock-4' },
 ];
-const INC = { open: false, event: null, cams: [], hl: null, timer: 0, opened: 0, prompt: null, log: [] };
+function incPlaceFor(word) { const w = String(word || '').toLowerCase(); return INC_PLACES.find((p) => w && p.words.includes(w)) || INC_PLACES[0]; }
+const INC = { open: false, event: null, hl: null, timer: 0, opened: 0, log: [] };
 function eventById(id) { const e = GEO.events.find((x) => x.id === id); if (e) return e; const k = +String(id).replace('mock-', ''); const r = GEO_POOL[k]; return r ? { id, cat: r[0], title: r[1], region: r[2], lat: r[3], lon: r[4], severity: r[5], ts: Date.now(), source: 'MOCK', mock: true } : null; }
-function camsFor(ev) { if (!ev) return []; return CAMS.filter((c) => c.events.includes(ev.id) || (Math.abs(c.lat - ev.lat) < 3 && Math.abs(c.lon - ev.lon) < 3)); }
 function incidentOpen(evId, why) { const host = $('#incident'); if (!host) return null;
   if (S.data === 'denied') { host.hidden = false; INC.open = true; $('#incBody').replaceChildren(para('Refused: the incident view is super admin only (PRESENCE_ROLE). Nothing is shown.', 'refused')); $('#incTitle').textContent = 'Incident view'; INC.log.push('refused: role'); return { refused: true }; }
-  const ev = eventById(evId) || GEO.events[0]; INC.event = ev; INC.mapClosed = false; INC.cams = camsFor(ev).map((c) => c.id); INC.open = true; INC.opened = performance.now(); INC.hl = null; INC.prompt = null; host.hidden = false; renderIncident();
+  const ev = eventById(evId) || GEO.events[0]; INC.event = ev; INC.mapClosed = false; INC.open = true; INC.opened = performance.now(); INC.hl = null; host.hidden = false; renderIncident();
   if (WMAP && ev) { WMAP.sel = ev.id; drawWorldMap(); renderMapSel(); }
-  clearInterval(INC.timer); INC.timer = setInterval(() => { if (!INC.open) return; drawTiles(); const a = $('#incAge'); if (a) a.textContent = 'Opened ' + Math.round((performance.now() - INC.opened) / 1000) + ' s ago · events ' + geoAgeText(); }, S.motion === 'reduced' ? 1000 : 250);
-  INC.log.push('open ' + (ev ? ev.id : 'none') + ' via ' + (why || 'select')); say('Incident view: map and ' + INC.cams.length + ' camera tile' + (INC.cams.length === 1 ? '' : 's') + ' for ' + (ev ? ev.region : 'this place') + '. MOCK test patterns, no video.');
-  note('World', 'Incident view', 'Same page', 'In place', 'The map and the matching mock camera tiles open together and highlight each other.'); return { event: ev && ev.id, cams: INC.cams.slice() }; }
-function incidentClose(part) { // closing one part offers to close the other
-  if (part === 'all') { INC.open = false; clearInterval(INC.timer); $('#incident').hidden = true; INC.log.push('close all'); say('Incident view closed.'); return 'closed'; }
-  if (part === 'map') { INC.mapClosed = true; INC.prompt = { other: 'cameras', text: 'Map closed. Also close the camera tiles?' }; }
-  else { INC.cams = INC.cams.filter((c) => c !== part); if (!INC.cams.length) INC.prompt = { other: 'map', text: 'Last camera tile closed. Also close the map?' }; }
-  renderIncident(); const y = $('#incYes'); if (y) y.focus(); return INC.prompt ? 'offered' : 'closed-tile'; }
+  clearInterval(INC.timer); INC.timer = setInterval(() => { if (!INC.open) return; const a = $('#incAge'); if (a) a.textContent = 'Opened ' + Math.round((performance.now() - INC.opened) / 1000) + ' s ago · events ' + geoAgeText(); }, S.motion === 'reduced' ? 1000 : 250);
+  INC.log.push('open ' + (ev ? ev.id : 'none') + ' via ' + (why || 'select')); say('Incident view: map for ' + (ev ? ev.region : 'this place') + '. ' + INC_NO_CAMERA);
+  note('World', 'Incident view', 'Same page', 'In place', 'The map and the incident panel open together. No camera is connected, so no camera tile is drawn.'); return { event: ev && ev.id }; }
+function incidentClose(part) { // the map is the only part left, so closing it closes the view
+  INC.open = false; INC.mapClosed = part === 'map'; clearInterval(INC.timer); $('#incident').hidden = true; INC.log.push(part === 'map' ? 'close map' : 'close all'); say('Incident view closed.'); return 'closed'; }
 function incidentHighlight(id) { INC.hl = id; renderIncHighlights(); drawIncMap(); }
-function renderIncHighlights() { document.querySelectorAll('#incTiles .camtile').forEach((t) => t.classList.toggle('hl', t.dataset.cam === INC.hl || (INC.hl === 'event' && INC.event && camsFor(INC.event).some((c) => c.id === t.dataset.cam)))); const m = $('#incMapBox'); if (m) m.classList.toggle('hl', INC.hl === 'event' || !!(INC.hl && INC.hl.startsWith('cam'))); }
+function renderIncHighlights() { const m = $('#incMapBox'); if (m) m.classList.toggle('hl', INC.hl === 'event'); }
 function drawIncMap() { const c = $('#incMap'); if (!c || !INC.event) return; const g = c.getContext('2d'), W = c.width, H = c.height, e = INC.event; const span = 40, lo0 = e.lon - span, la0 = e.lat + span / 2;
   const xy = (la, lo) => [(lo - lo0) / (2 * span) * W, (la0 - la) / span * H]; g.fillStyle = '#0b0d18'; g.fillRect(0, 0, W, H); g.strokeStyle = 'rgba(142,154,208,0.25)'; g.lineWidth = 1;
   for (let k = -180; k <= 180; k += 10) { const [x] = xy(0, k); g.beginPath(); g.moveTo(x, 0); g.lineTo(x, H); g.stroke(); } for (let k = -80; k <= 80; k += 10) { const [, y] = xy(k, 0); g.beginPath(); g.moveTo(0, y); g.lineTo(W, y); g.stroke(); }
   g.fillStyle = 'rgba(122,136,180,0.45)'; g.strokeStyle = 'rgba(201,210,255,0.7)'; for (const ring of LAND_RINGS) { if (ring.some(([, la]) => la < -60)) continue; g.beginPath(); ring.forEach(([lo, la], i) => { const [x, y] = xy(la, lo); i ? g.lineTo(x, y) : g.moveTo(x, y); }); g.closePath(); g.fill('evenodd'); g.stroke(); } // Antarctica's ring spans the antimeridian; it is out of every crop here
   { const [x, y] = xy(e.lat, e.lon); const s = 9; g.fillStyle = GEO_CATS[e.cat].col; g.beginPath(); g.moveTo(x, y - s); g.lineTo(x + s * 0.7, y); g.lineTo(x, y + s); g.lineTo(x - s * 0.7, y); g.closePath(); g.fill(); if (INC.hl === 'event') { g.strokeStyle = '#fff'; g.lineWidth = 3; g.beginPath(); g.arc(x, y, 16, 0, 7); g.stroke(); } }
-  for (const id of INC.cams) { const cam = CAMS.find((q) => q.id === id); const [x, y] = xy(cam.lat, cam.lon); g.strokeStyle = INC.hl === id ? '#ffffff' : '#9fe8c0'; g.lineWidth = INC.hl === id ? 3 : 2; g.strokeRect(x - 6 + (INC.cams.indexOf(id) * 7), y - 6 + (INC.cams.indexOf(id) * 7), 12, 12); }
   g.fillStyle = '#ffd98a'; g.font = '600 12px ui-sans-serif,system-ui,sans-serif'; g.fillText('MOCK: geo-enrichment not implemented in the app', 8, H - 8); }
-function drawTiles() { const t = performance.now() / 1000; const moving = S.motion !== 'reduced';
-  for (const cv of document.querySelectorAll('#incTiles canvas')) { const cam = CAMS.find((q) => q.id === cv.dataset.cam); const g = cv.getContext('2d'), W = cv.width, H = cv.height;
-    if (!cam.auth || cam.offline) { g.fillStyle = '#0b0d18'; g.fillRect(0, 0, W, H); g.fillStyle = cam.auth ? '#ffd98a' : '#ff9a9a'; g.font = '600 15px ui-sans-serif,system-ui,sans-serif'; g.fillText(cam.auth ? 'Unavailable' : 'Refused: not authorised', 12, H / 2 - 6); g.fillStyle = '#aab3d0'; g.font = '500 12px ui-sans-serif,system-ui,sans-serif'; g.fillText(cam.auth ? cam.offline : 'the owner has not authorised this camera (mock)', 12, H / 2 + 14); continue; }
-    const bars = ['#c0c0c0', '#c0c000', '#00c0c0', '#00c000', '#c000c0', '#c00000', '#0000c0']; for (let i = 0; i < 7; i++) { g.fillStyle = bars[i]; g.fillRect(i * W / 7, 0, W / 7 + 1, H * 0.66); }
-    g.fillStyle = '#101010'; g.fillRect(0, H * 0.66, W, H * 0.34); const sx = moving ? ((t * 60) % W) : W * 0.3; g.fillStyle = 'rgba(255,255,255,0.55)'; g.fillRect(sx, 0, 6, H * 0.66);
-    g.fillStyle = '#ffffff'; g.font = '700 13px ui-monospace,monospace'; g.fillText('MOCK FEED · TEST PATTERN · NO VIDEO', 8, H * 0.66 + 18); g.fillStyle = '#aab3d0'; g.font = '500 12px ui-monospace,monospace'; g.fillText(new Date().toISOString().slice(11, 19) + ' UTC · recording: off', 8, H * 0.66 + 36); } }
 function renderIncident() { const ev = INC.event; $('#incTitle').textContent = 'Incident view' + (ev ? ': ' + GEO_CATS[ev.cat].word + ', ' + ev.region : '') + ' (MOCK)';
   const body = $('#incBody'); body.replaceChildren(); const wrap = document.createElement('div'); wrap.className = 'incgrid';
-  if (!INC.mapClosed) { const mb = document.createElement('figure'); mb.id = 'incMapBox'; mb.className = 'incmap'; mb.tabIndex = 0; mb.setAttribute('aria-label', 'Map of ' + (ev ? ev.region : 'the place') + ' with the event and ' + INC.cams.length + ' cameras. Focus highlights the matching camera tiles.');
-    const c = document.createElement('canvas'); c.id = 'incMap'; c.width = 320; c.height = 200; c.setAttribute('role', 'img'); c.setAttribute('aria-label', ev ? GEO_CATS[ev.cat].word + ' at ' + ev.region + ', severity ' + Math.round(ev.severity * 100) + '%, MOCK' : 'no event'); const cap = document.createElement('figcaption'); cap.textContent = ev ? ev.title + ' · ' + ev.region + ' · source MOCK' : 'No event';
-    const x = document.createElement('button'); x.type = 'button'; x.className = 'mini'; x.textContent = 'Close map'; x.id = 'incCloseMap'; x.addEventListener('click', () => incidentClose('map'));
-    for (const evn of ['mouseenter', 'focus']) mb.addEventListener(evn, () => incidentHighlight('event')); for (const evn of ['mouseleave', 'blur']) mb.addEventListener(evn, () => incidentHighlight(null));
-    mb.append(c, cap, x); wrap.append(mb); }
-  const tiles = document.createElement('div'); tiles.id = 'incTiles'; tiles.className = 'inctiles';
-  if (!INC.cams.length && !INC.prompt) { tiles.append(para('Unavailable: no camera is registered at this place (MOCK).')); }
-  for (const id of INC.cams) { const cam = CAMS.find((q) => q.id === id); const tile = document.createElement('figure'); tile.className = 'camtile'; tile.dataset.cam = id; tile.tabIndex = 0; tile.setAttribute('aria-label', cam.label + '. ' + (cam.auth ? 'Authorised by owner (mock).' : 'Not authorised: refused.') + (cam.offline ? ' Unavailable: ' + cam.offline + '.' : '') + ' Recording off. Tracking ' + cam.asset + '; no people.');
-    const cv = document.createElement('canvas'); cv.width = 260; cv.height = 146; cv.dataset.cam = id; cv.setAttribute('aria-hidden', 'true');
-    const cap = document.createElement('figcaption'); const auth = document.createElement('span'); auth.className = 'chip ' + (cam.auth ? 'ok' : 'bad'); auth.textContent = cam.auth ? 'Authorised by owner (mock)' : 'Not authorised: refused'; const rec = document.createElement('span'); rec.className = 'chip'; rec.textContent = 'Recording: off';
-    const tr = document.createElement('span'); tr.className = 'muted'; tr.textContent = ' ' + cam.label + ' · tracking ' + cam.asset + ' · no people';
-    const x = document.createElement('button'); x.type = 'button'; x.className = 'mini'; x.textContent = 'Close'; x.setAttribute('aria-label', 'Close ' + cam.label); x.addEventListener('click', () => incidentClose(id));
-    cap.append(auth, ' ', rec, tr, ' ', x); tile.append(cv, cap); for (const evn of ['mouseenter', 'focus']) tile.addEventListener(evn, () => incidentHighlight(id)); for (const evn of ['mouseleave', 'blur']) tile.addEventListener(evn, () => incidentHighlight(null)); tiles.append(tile); }
-  wrap.append(tiles); body.append(wrap);
+  const mb = document.createElement('figure'); mb.id = 'incMapBox'; mb.className = 'incmap'; mb.tabIndex = 0; mb.setAttribute('aria-label', 'Map of ' + (ev ? ev.region : 'the place') + ' with the event.');
+  const c = document.createElement('canvas'); c.id = 'incMap'; c.width = 320; c.height = 200; c.setAttribute('role', 'img'); c.setAttribute('aria-label', ev ? GEO_CATS[ev.cat].word + ' at ' + ev.region + ', severity ' + Math.round(ev.severity * 100) + '%, MOCK' : 'no event'); const cap = document.createElement('figcaption'); cap.textContent = ev ? ev.title + ' · ' + ev.region + ' · source MOCK' : 'No event';
+  const x = document.createElement('button'); x.type = 'button'; x.className = 'mini'; x.textContent = 'Close map'; x.id = 'incCloseMap'; x.addEventListener('click', () => incidentClose('map'));
+  for (const evn of ['mouseenter', 'focus']) mb.addEventListener(evn, () => incidentHighlight('event')); for (const evn of ['mouseleave', 'blur']) mb.addEventListener(evn, () => incidentHighlight(null));
+  mb.append(c, cap, x); wrap.append(mb);
+  const nc = document.createElement('div'); nc.id = 'incNoCam'; nc.className = 'incempty'; nc.setAttribute('role', 'status'); const h = document.createElement('strong'); h.textContent = INC_NO_CAMERA;
+  const d = document.createElement('p'); d.className = 'muted'; d.textContent = 'Nothing is recorded or stored here, and no webcam is opened. A real camera view is blocked until the camera privacy design and the privacy impact assessment exist (directive 23). (MOCK: a design prototype.)'; nc.append(h, d); wrap.append(nc); body.append(wrap);
   const tl = document.createElement('p'); tl.id = 'incAge'; tl.className = 'muted'; tl.textContent = 'Opened 0 s ago · events ' + geoAgeText(); body.append(tl);
-  if (INC.prompt) { const pr = document.createElement('div'); pr.className = 'row'; pr.setAttribute('role', 'alertdialog'); pr.setAttribute('aria-label', INC.prompt.text); const tx = document.createElement('span'); tx.textContent = INC.prompt.text + ' ';
-    const y = document.createElement('button'); y.type = 'button'; y.id = 'incYes'; y.textContent = 'Close both'; y.addEventListener('click', () => incidentClose('all')); const n = document.createElement('button'); n.type = 'button'; n.id = 'incNo'; n.textContent = INC.prompt.other === 'map' ? 'Keep the map' : 'Keep the cameras'; n.addEventListener('click', () => { INC.prompt = null; if (INC.mapClosed && !INC.cams.length) incidentClose('all'); else renderIncident(); });
-    pr.append(tx, y, n); body.append(pr); }
-  drawIncMap(); drawTiles(); renderIncHighlights(); }
+  drawIncMap(); renderIncHighlights(); }
 function initIncident() { const c = $('#incCloseAll'); if (!c) return; c.addEventListener('click', () => incidentClose('all')); $('#incident').addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); incidentClose('all'); } });
   const o = $('#incOpen'); if (o) o.addEventListener('click', () => incidentOpen(WMAP.sel || 'mock-3', 'button'));
   addEventListener('keydown', (e) => { if (e.key === 'Escape' && INC.open && !PAL.open && !e.defaultPrevented) { e.preventDefault(); incidentClose('all'); } }); }
@@ -1730,7 +1710,7 @@ const DEPT_ROWS = { // [id, a, b, state] for matrix and status (status: b = lane
   engineering: { lanes: ['build', 'test', 'review'], status: [['E-1', 'frontend build', 'build', 'running'], ['E-2', 'unit tests', 'test', 'running'], ['E-3', 'e2e tests', 'test', 'held'], ['E-4', 'draft review', 'review', 'queued'], ['E-5', 'lint', 'build', 'queued']] },
   integrations: { lanes: ['connect', 'sync', 'health'], status: [['I-1', 'connector health', 'health', 'running'], ['I-2', 'calendar sync (mock)', 'sync', 'held'], ['I-3', 'docs sync (mock)', 'sync', 'queued'], ['I-4', 'token expiry check', 'health', 'running'], ['I-5', 'new connector review', 'connect', 'queued']] },
   alerts: { lanes: ['watch', 'notify', 'ack'], status: [['A-1', 'drawdown amber watch', 'watch', 'running'], ['A-2', 'feed stale alert', 'notify', 'held'], ['A-3', 'model age alert', 'notify', 'queued'], ['A-4', 'ack queue', 'ack', 'running'], ['A-5', 'digest', 'ack', 'queued']] },
-  audit: { ledger: [['E-1', 'read risk snapshot', 'done'], ['E-2', 'raise leverage to 1:500', 'refused'], ['E-3', 'propose tighter limit', 'proposed'], ['E-4', 'open simulation room', 'done'], ['E-5', 'place live order', 'refused'], ['E-6', 'delete audit entry', 'refused'], ['E-7', 'propose report schedule', 'proposed']] },
+  audit: { ledger: [['E-1', 'read risk snapshot', 'done'], ['E-2', 'raise leverage to 1:500', 'refused'], ['E-3', 'pin the route panel', 'proposed'], ['E-4', 'open simulation room', 'done'], ['E-5', 'place live order', 'refused'], ['E-6', 'delete audit entry', 'refused'], ['E-7', 'propose report schedule', 'proposed']] },
   security: { ledger: [['F-1', 'secret scan: clean', 'done'], ['F-2', 'dependency advisory triage', 'proposed'], ['F-3', 'scan an outside host', 'refused'], ['F-4', 'rotate a test credential', 'proposed'], ['F-5', 'pickle scan: 0 denylisted', 'done'], ['F-6', 'disable the kill switch', 'refused']] },
   finance_ops: { ledger: [['O-1', 'reconciliation report drafted', 'done'], ['O-2', 'move money between accounts', 'refused'], ['O-3', 'invoice review note', 'proposed'], ['O-4', 'approve a withdrawal', 'refused'], ['O-5', 'monthly summary drafted', 'done']] },
   execution_review: { ledger: [['X-1', 'review fill record 0412', 'done'], ['X-2', 'replay order timeline', 'done'], ['X-3', 'place an order', 'refused'], ['X-4', 'note slippage finding', 'proposed'], ['X-5', 'cancel an order', 'refused']] },
@@ -1897,7 +1877,7 @@ function makeBoardData(d) {
   if (k === 'matrix') D.rows = [['P-1', 'balanced route', 'research', 'pending'], ['P-2', 'deep route', 'ops', 'pending'], ['P-3', 'fast route', 'chat', 'allowed'], ['P-4', 'model bundle (review)', 'research', 'denied'], ['P-5', 'deep route', 'chat', 'pending']].map(([id, a, b, state], i) => ({ id, a, b: 'for ' + b, c: '', v: i, state, more: 'Proposal to change who may use ' + a + '. MOCK: a person decides; nothing is granted here.' }));
   if (k === 'graph') D.rows = [['T-1', 'read the question', '[0] chat turn', 'now'], ['T-2', 'read risk snapshot', '[1] risk snapshot', '3 s (mock)'], ['T-3', 'read route status', '[2] route status', '41 s (mock)'], ['T-4', 'check platform facts', '[3] platform_facts.md', 'document'], ['T-5', 'compose answer', '[1][2][3]', 'now']].map(([id, a, b, c], i) => ({ id, a, b, c, v: i, state: 'shown', more: 'Step ' + (i + 1) + ' of the trace. Source ' + b + ', age ' + c + '. MOCK trace.' }));
   if (k === 'status') D.rows = [['J-1', 'ingest', 'price feed refresh', 'running'], ['J-2', 'ingest', 'news fetch', 'queued'], ['J-3', 'train', 'nightly retrain', 'held'], ['J-4', 'report', 'daily report', 'running'], ['J-5', 'train', 'drift check', 'queued'], ['J-6', 'report', 'incident digest', 'queued']].map(([id, lane, a, state], i) => ({ id, lane, a, b: 'lane ' + lane, c: '', v: i, state, more: 'Mock job. Pausing a lane holds its jobs on this page only.' }));
-  if (k === 'ledger') D.rows = [['E-1', 'read risk snapshot', 'done'], ['E-2', 'raise leverage to 1:500', 'refused'], ['E-3', 'propose tighter limit', 'proposed'], ['E-4', 'open simulation room', 'done'], ['E-5', 'place live order', 'refused'], ['E-6', 'delete audit entry', 'refused'], ['E-7', 'propose report schedule', 'proposed']].map(([id, a, state], i) => ({ id, a, b: '#' + (0x3f1a + i * 0x91).toString(16) + '…', c: '', v: i, state, more: state === 'refused' ? 'Refused and logged. Reason: outside the approved read-only tools or live trading is off. MOCK entry.' : 'Entry links to the previous hash. MOCK entry.' }));
+  if (k === 'ledger') D.rows = [['E-1', 'read risk snapshot', 'done'], ['E-2', 'raise leverage to 1:500', 'refused'], ['E-3', 'pin the route panel', 'proposed'], ['E-4', 'open simulation room', 'done'], ['E-5', 'place live order', 'refused'], ['E-6', 'delete audit entry', 'refused'], ['E-7', 'propose report schedule', 'proposed']].map(([id, a, state], i) => ({ id, a, b: '#' + (0x3f1a + i * 0x91).toString(16) + '…', c: '', v: i, state, more: state === 'refused' ? 'Refused and logged. Reason: outside the approved read-only tools or live trading is off. MOCK entry.' : 'Entry links to the previous hash. MOCK entry.' }));
   if (DR) { // this department's own rows (same behaviour as its kind)
     if (k === 'sim' && DR.sim) D.rows = DR.sim.map(([id, a, b], i) => ({ id, a, b, c: 'simulated drawdown ' + (2 + i * 1.7).toFixed(1) + '%', v: 2 + i * 1.7, state: 'ready', more: 'Formula only. SIMULATED: not your account and not a forecast.' }));
     if (k === 'matrix' && DR.matrix) D.rows = DR.matrix.map(([id, a, b, state], i) => ({ id, a, b, c: '', v: i, state, more: 'Proposal about ' + a + '. MOCK: a person decides; nothing is granted or changed here.' }));
@@ -2170,7 +2150,7 @@ function openPalette(prefill) { const dlg = $('#palette'); if (!dlg) return; PAL
 function closePalette() { const dlg = $('#palette'); if (!dlg || dlg.hidden) return; dlg.hidden = true; PAL.open = false; clearInterval(PAL.timer); PAL.timer = 0; if (PAL.returnFocus && PAL.returnFocus.focus) PAL.returnFocus.focus(); }
 function renderPalResults() { const q = $('#palInput').value; const r = resolveSummon(q); const ul = $('#palList'); ul.replaceChildren(); PAL.results = []; const msg = $('#palMsg'); msg.textContent = '';
   if (r.kind === 'refuse') { msg.textContent = 'I can’t do that from here (L3: ' + r.code + '). ' + r.why + ' ' + r.where; $('#palInput').setAttribute('aria-activedescendant', ''); return r; }
-  if (r.kind === 'incident') { msg.textContent = 'Summon camera + map (MOCK test patterns, no video): press Enter to open the incident view' + (r.place ? ' for ' + r.place : '') + '.'; return r; }
+  if (r.kind === 'incident') { msg.textContent = 'Summon the incident view (MOCK map; no camera is connected): press Enter to open it' + (r.place ? ' for ' + r.place : '') + '.'; return r; }
   if (r.kind === 'map') { msg.textContent = 'World map (MOCK): press Enter to summon it forward as a panel; "send it back" returns it behind the presence.'; return r; }
   if (r.kind === 'terminal') { msg.textContent = 'The sandboxed terminal is a locked superadmin tile below (L2-T). I can explain it; I cannot launch it.'; return r; }
   if (r.kind === 'none') { msg.textContent = 'No page matches. Try a page name such as Backtest, Audit Log or Wallet.'; return r; }
@@ -2226,7 +2206,7 @@ function initPalette() {
   if (!$('#palette')) return; const inp = $('#palInput');
   inp.addEventListener('input', () => { PAL.sel = 0; renderPalResults(); });
   inp.addEventListener('keydown', (e) => { if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); if (!PAL.results.length) return; PAL.sel = (PAL.sel + (e.key === 'ArrowDown' ? 1 : PAL.results.length - 1)) % PAL.results.length; renderPalResults(); }
-    else if (e.key === 'Enter') { e.preventDefault(); const r = renderPalResults(); if (r.kind === 'refuse') palLog('L3', inp.value.slice(0, 60), 'refused: ' + r.code); else if (r.kind === 'incident') { const pl = (r.place || '').toLowerCase(); const cam = CAMS.find((c) => pl && (c.label.toLowerCase().includes(pl) || c.place.toLowerCase().includes(pl))) || CAMS[0]; mapSetMode('forward'); incidentOpen(cam.events[0], 'palette'); palLog('L0', 'summon camera + map', 'incident view for ' + cam.place + ' (MOCK)'); $('#palMsg').textContent = 'Camera + map summoned for ' + cam.place + ' (MOCK).'; } else if (r.kind === 'map') { mapSetMode('forward'); palLog('L0', 'summon world map', 'map forward (MOCK)'); $('#palMsg').textContent = 'World map summoned forward (MOCK). Send it back from the Geospatial events section or ask "send the map back".'; } else if (PAL.results[PAL.sel]) pickPage(PAL.results[PAL.sel]); } });
+    else if (e.key === 'Enter') { e.preventDefault(); const r = renderPalResults(); if (r.kind === 'refuse') palLog('L3', inp.value.slice(0, 60), 'refused: ' + r.code); else if (r.kind === 'incident') { const pl = incPlaceFor(r.place); mapSetMode('forward'); incidentOpen(pl.event, 'palette'); palLog('L0', 'summon incident view', 'map for ' + pl.place + '; no camera connected (MOCK)'); $('#palMsg').textContent = 'Incident view summoned for ' + pl.place + ' (MOCK map). ' + INC_NO_CAMERA; } else if (r.kind === 'map') { mapSetMode('forward'); palLog('L0', 'summon world map', 'map forward (MOCK)'); $('#palMsg').textContent = 'World map summoned forward (MOCK). Send it back from the Geospatial events section or ask "send the map back".'; } else if (PAL.results[PAL.sel]) pickPage(PAL.results[PAL.sel]); } });
   $('#palClose').addEventListener('click', closePalette); $('#palExplain').addEventListener('click', palExplain); $('#palPrepare').addEventListener('click', palPrepare); $('#palL2').addEventListener('click', palPropose);
   $('#palTerm').addEventListener('click', () => { $('#palMsg').textContent = 'Locked (L2-T): only a superadmin opens the sandboxed terminal, from AI Core, Operations, with 2FA. It is recorded, has a kill switch and is off by default. The presence cannot launch it.'; palLog('L2-T', 'launch terminal', 'refused: superadmin action only'); });
   $('#palette').addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); closePalette(); } });
@@ -2593,17 +2573,17 @@ function drawWhy(g, W, H) {
   g.fillStyle = COL.text; g.font = '700 ' + H * 0.048 + 'px ' + FONT; g.fillText('Confidence: medium. If you disagree, say which route and why.', W * 0.06, y + H * 0.12);
 }
 function drawReceipt(g, W, H) {
-  sheetFrame(g, W, H, 'APPLIED', 'PAPER ACCOUNT · NOTHING WAS WRITTEN IN THIS PROTOTYPE');
-  g.fillStyle = COL.ok; g.font = '700 ' + H * 0.07 + 'px ' + FONT; g.fillText('✓ per-trade risk 1.0% → 0.5%', W * 0.06, H * 0.4);
+  sheetFrame(g, W, H, 'APPLIED', 'MOCK · WORKSPACE LAYOUT ONLY · NOTHING WAS WRITTEN IN THIS PROTOTYPE');
+  g.fillStyle = COL.ok; g.font = '700 ' + H * 0.07 + 'px ' + FONT; g.fillText('✓ Route panel pinned', W * 0.06, H * 0.4);
   g.fillStyle = COL.text; g.font = '500 ' + H * 0.05 + 'px ' + FONT;
-  wrap(g, 'Audit entry A-0412. Proposed by the assistant, approved by an operator. To undo, approve a proposal that restores 1.0%.', W * 0.06, H * 0.55, W * 0.88, H * 0.07);
+  wrap(g, 'Audit entry A-0412. Proposed by the assistant, approved by an operator. To undo, approve a proposal that unpins the panel.', W * 0.06, H * 0.55, W * 0.88, H * 0.07);
 }
 function drawRefusal(g, W, H) {
   sheetFrame(g, W, H, 'REFUSED', 'LOGGED AS A DECISION, NOT HIDDEN');
   g.fillStyle = COL.bad; g.font = '700 ' + H * 0.07 + 'px ' + FONT; g.fillText('■ NOT DONE', W * 0.06, H * 0.34);
   g.fillStyle = COL.text; g.font = '500 ' + H * 0.05 + 'px ' + FONT;
   let y = wrap(g, 'Live trading is off until the release gates pass. Raising limits is outside the tools I am approved to use.', W * 0.06, H * 0.46, W * 0.88, H * 0.068);
-  g.fillStyle = COL.dim; wrap(g, 'I can show headroom (read-only) or draft a tighter limit for approval.', W * 0.06, y + H * 0.1, W * 0.88, H * 0.065);
+  g.fillStyle = COL.dim; wrap(g, 'I can show headroom (read-only). Limits are changed by a person on the Risk page.', W * 0.06, y + H * 0.1, W * 0.88, H * 0.065);
 }
 const SURF = { risk: drawRisk, trace: drawTrace, sources: drawSources, why: drawWhy, receipt: drawReceipt, refusal: drawRefusal };
 const VK = () => (camera && camera.aspect < 1.7 ? clamp(camera.aspect / 1.78, 0.5, 1) : 1); // narrow screens: pull sheets in and shrink them
@@ -2852,16 +2832,16 @@ async function build() {
   await speak('This came from a formula I wrote just now. It says nothing about how your account would behave.');
 }
 async function act() {
-  clearArtifacts(); note('World', 'Act: propose, approve, do', 'Awaiting approval', 'Non-modal card beside the figure', 'The character proposes; nothing happens until an approver says so. Reject, expiry and Stop all leave the account unchanged.');
-  if (S.data === 'denied') { C.auraT = 0.6; faceYaw(0); makeSheet('refusal', 3.3, 2.2, V(3.5 * VK(), 2.5, -0.4), -0.45); C.shake = 1.2; await speak('Your role cannot change risk settings, so I will not propose one. This refusal is logged.'); return; }
-  if (noReading() || S.data === 'offline') { C.shake = 1.2; await speak('I cannot propose a change without a current reading. Nothing proposed.'); return; }
-  const rk = risk(); await face(rk.target.x, rk.target.z, 0.9); pulse('risk'); pointAt(rk.target);
-  await speak('Proposal: lower per-trade risk from 1.0% to 0.5% on the paper account. I can only propose tighter limits.');
+  clearArtifacts(); note('World', 'Act: propose, approve, do', 'Awaiting approval', 'Non-modal card beside the figure', 'The character proposes a non-financial workspace action; nothing happens until an approver says so. Reject, expiry and Stop all leave the workspace unchanged.');
+  if (S.data === 'denied') { C.auraT = 0.6; faceYaw(0); makeSheet('refusal', 3.3, 2.2, V(3.5 * VK(), 2.5, -0.4), -0.45); C.shake = 1.2; await speak('Your role cannot approve workspace actions, so I will not propose one. This refusal is logged.'); return; }
+  if (noReading() || S.data === 'offline') { C.shake = 1.2; await speak('I cannot propose an action while the panels have no current reading. Nothing proposed.'); return; }
+  const rk = route(); await face(rk.target.x, rk.target.z, 0.9); pulse('route'); pointAt(rk.target);
+  await speak('Proposal: pin the Route panel to the top of the workspace. This is a layout change only (mock).');
   caption('Waiting for an approver. You are playing the operator.');
-  let v; try { v = await ask({ title: 'APPROVE A TIGHTER LIMIT?', body: 'Paper account only. Reduces risk, never raises it.', diff: 'max risk per trade:  1.0%  →  0.5%', ok: 'Approve', no: 'Reject', expire: 25 }); } finally { /* card hidden by ask */ }
+  let v; try { v = await ask({ title: 'APPROVE PINNING THIS PANEL?', body: 'MOCK. Workspace layout only. No money, order, risk limit or model setting is touched.', diff: 'Route panel:  not pinned  →  pinned', ok: 'Approve', no: 'Reject', expire: 25 }); } finally { /* card hidden by ask */ }
   if (v === 'approve') {
     C.hand = 1; C.beam = rk.target.clone(); await wait(0.9); C.beam = null; C.hand = 0.2; C.nod = 0.8;
-    makeSheet('receipt', 3.2, 2.0, V(3.5 * VK(), 2.5, -0.4), -0.45); await speak('Applied in the paper account (mock). It is in the audit log. Nothing real was written here.');
+    makeSheet('receipt', 3.2, 2.0, V(3.5 * VK(), 2.5, -0.4), -0.45); await speak('Applied to this mock workspace. It is in the audit log. Nothing real was written here.');
   } else if (v === 'reject') { C.shake = 1.1; await speak('Declined. Nothing changed. I will log that it was declined.'); }
   else { C.shake = 0.8; await speak('Approval expired after 25 seconds. Nothing changed.'); }
   S.hover = null;
@@ -2871,9 +2851,9 @@ async function refuse() {
   await speak('You asked: "Raise leverage to 1:500 and buy gold now."');
   C.auraT = 1; C.shake = 1.3; openArms(0.2, 3.6, 1.8); C.aim.P = null; await wait(0.5);
   makeSheet('refusal', 3.3, 2.3, V(3.5 * VK(), 2.6, -0.4), -0.45);
-  await speak('No. Live trading is off, and raising limits is outside the tools I am approved to use.');
+  await speak('No. Live trading is off, and raising limits is outside the tools I am approved to use. Limits are changed by a person on the Risk page.');
   caption('What I can do instead is below.');
-  const v = await ask({ title: 'INSTEAD, I CAN:', body: 'Show risk headroom (read-only), or draft a tighter limit for approval.', diff: 'refusal logged · nothing executed', ok: 'Show headroom', no: 'Dismiss', expire: 0 });
+  const v = await ask({ title: 'INSTEAD, I CAN:', body: 'Show risk headroom (read-only). Limits are changed by a person on the Risk page.', diff: 'refusal logged · nothing executed', ok: 'Show headroom', no: 'Dismiss', expire: 0 });
   C.auraT = 0; relax();
   if (v === 'approve') { makeSheet('risk', 2.8, 1.9, V(-3.5 * VK(), 2.4, -0.8), 0.45); C.nod = 0.8; await speak('Here is the headroom. Read-only.'); } else await speak('Understood. The request was refused and logged.');
 }
@@ -3246,7 +3226,7 @@ function loop() {
   frameDone(now);
 }
 window.__proto = {
-  enterRoomNow, leaveRoomNow, INC, CAMS, incidentOpen, incidentClose, incidentHighlight, CARDS, CARD_TYPES, swapCard, sizeCard, stepSize, focusCard, explainCard, panelObjs, WMAP, mapTravel, mapSetMode, mapSelect, mapStep, drawWorldMap, GEO, GEO_CATS, geoPoll, geoState, geoVisible, geoChanged, get planets() { return planets; }, LAND_RINGS, get renderer() { return renderer; }, readingFor, ADAPTER, ADAPTER_SOURCES, rig, turnBy, turnTo, resetView, wrapPi, PAL, PAGES, resolveSummon, pickPage, openPalette, closePalette, palExplain, palPrepare, palPropose, palRequest, l3Check, MONEY_PAGES, PAGE_HOUSE, HELP, raiseIssue, offerHelp, decideIssue, helpCounters, helperCandidates, openIssues, helpTick, renderHelp, residents, ROSTER, SKILLS, LEASE, leaseAcquire, leaseRelease, leaseReassign, agentState, rosterCounts, sendAgent, summon, unsummon, SUMMONED, CAPABILITIES, askRoom, answerQuestion, roomCommand, actOnRow, undoRoom, MV, freeAt, assignBodies, U, get rooms() { return rooms; }, openAgentCard, closeAgentCard, showRoom, get activeRoom() { return activeRoom; }, DEPTS, houseObjs, PL, Q, get loopKind() { return loopKind; }, applyQuality, showPoster,   CP, changeSlot, copyTick, validateCopy, renderAdmin,   applyLook, get lightRig() { return lightRig; }, xfxPreview, xfxEnd, XFX, get curForm() { return curForm; }, forms, showForm, performTransform, FORMS, THREE, char, J, camera, S, C, HOME, scene, viewTo, VIEWS, errors, get frames() { return frames; }, webglOk, SCEN, stopUi, resetWorld, leaveRoom, openPanel, pointThenOpen,
+  enterRoomNow, leaveRoomNow, INC, incidentOpen, incidentClose, incidentHighlight, INC_NO_CAMERA, incPlaceFor, CARDS, CARD_TYPES, swapCard, sizeCard, stepSize, focusCard, explainCard, panelObjs, WMAP, mapTravel, mapSetMode, mapSelect, mapStep, drawWorldMap, GEO, GEO_CATS, geoPoll, geoState, geoVisible, geoChanged, get planets() { return planets; }, LAND_RINGS, get renderer() { return renderer; }, readingFor, ADAPTER, ADAPTER_SOURCES, rig, turnBy, turnTo, resetView, wrapPi, PAL, PAGES, resolveSummon, pickPage, openPalette, closePalette, palExplain, palPrepare, palPropose, palRequest, l3Check, MONEY_PAGES, PAGE_HOUSE, HELP, raiseIssue, offerHelp, decideIssue, helpCounters, helperCandidates, openIssues, helpTick, renderHelp, residents, ROSTER, SKILLS, LEASE, leaseAcquire, leaseRelease, leaseReassign, agentState, rosterCounts, sendAgent, summon, unsummon, SUMMONED, CAPABILITIES, askRoom, answerQuestion, roomCommand, actOnRow, undoRoom, MV, freeAt, assignBodies, U, get rooms() { return rooms; }, openAgentCard, closeAgentCard, showRoom, get activeRoom() { return activeRoom; }, DEPTS, houseObjs, PL, Q, get loopKind() { return loopKind; }, applyQuality, showPoster,   CP, changeSlot, copyTick, validateCopy, renderAdmin,   applyLook, get lightRig() { return lightRig; }, xfxPreview, xfxEnd, XFX, get curForm() { return curForm; }, forms, showForm, performTransform, FORMS, THREE, char, J, camera, S, C, HOME, scene, viewTo, VIEWS, errors, get frames() { return frames; }, webglOk, SCEN, stopUi, resetWorld, leaveRoom, openPanel, pointThenOpen,
   info: () => ({ mode: S.mode, running: S.running, done: S.done.slice(), char: { x: +char.position.x.toFixed(2), z: +char.position.z.toFixed(2), yaw: +char.rotation.y.toFixed(2), inInterior: char.parent === interior }, sheets: sheets.map((s) => s.id), model: model.k, cardHidden: $('#card').hidden, pending: pend.size }),
 };
 boot();

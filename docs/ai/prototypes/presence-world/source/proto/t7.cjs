@@ -1,3 +1,4 @@
+// EXPLORATORY driver (2026-11-27): it records observations and screenshots and asserts NOTHING. Same pixel comparison against the owner picture as t4: numbers are printed, no threshold exists. Listed in ../../DRIVERS.md; run_drivers.cjs reports it as RAN, never as PASS.
 // usage: node t7.cjs <tag> [walk]
 const { chromium } = require('playwright');
 const args=['--use-angle=swiftshader','--use-gl=angle','--enable-unsafe-swiftshader','--ignore-gpu-blocklist'];

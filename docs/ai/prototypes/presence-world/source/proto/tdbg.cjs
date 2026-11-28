@@ -1,3 +1,4 @@
+// EXPLORATORY driver (2026-11-27): it records observations and screenshots and asserts NOTHING. Prints form geometry numbers for debugging the rig; no expected values exist. Listed in ../../DRIVERS.md; run_drivers.cjs reports it as RAN, never as PASS.
 const { chromium } = require('playwright');
 const wait=(ms)=>new Promise(r=>setTimeout(r,ms));
 (async()=>{ const b=await chromium.launch({args:['--use-angle=swiftshader','--use-gl=angle','--enable-unsafe-swiftshader','--ignore-gpu-blocklist']}); const p=await b.newPage({viewport:{width:1700,height:1000}}); p.on('pageerror',e=>console.log('PAGEERROR',e.message.slice(0,200)));

@@ -164,16 +164,18 @@ class Row:
     def uncalled(self) -> bool:
         """No file outside tests names this symbol, other than its own definition.
 
-        A symbol that is called *within its own definition file* is still live:
-        the screen counts FILES, not call sites, so a same-file call leaves
-        ``production_files`` at 1 and the row would otherwise be flagged. The
-        call patterns the text search cannot see — a same-module call, a
-        FastAPI route handler dispatched by its decorator, a class used as a
-        return annotation or constructor in its own module, a TS function called
-        within its own module — are recognised by ``called_in_own_module`` so
-        they do not produce false positives.
+        The symbol count and nothing else. ``called_in_own_module`` (a same-file
+        call, a decorator-dispatched route handler, ...) is recorded beside it as
+        a SECOND signal, exactly as ``module_reached`` is, and never folded in.
+
+        97108ffcf folded it in (``... and not self.called_in_own_module``), and the
+        screen then flagged nothing at all (measured 2026-11-22), so the promise that the
+        screen can still fail stopped being true. That is the shape
+        `_module_is_reached` warns against; the two guard tests
+        (`test_capability_callers.py`, `test_capability_screen_triage.py`) caught
+        it.
         """
-        return self.production_files <= 1 and not self.called_in_own_module
+        return self.production_files <= 1
 
     @property
     def priority(self) -> str:
@@ -470,9 +472,7 @@ def assert_sweep_works(repo: Path | None = None) -> int:
 #: NAME-token occurrence — the `def` — because the router invokes it by the
 #: path in the decorator, never by the function name. This pattern is the live
 #: call path for route handlers and is invisible to a text search.
-_ROUTE_DECORATOR = re.compile(
-    r"@\w+(?:\.\w+)*\.(?:get|post|put|patch|delete|head|options|route)\s*\("
-)
+_ROUTE_DECORATOR = re.compile(r"@\w+(?:\.\w+)*\.(?:get|post|put|patch|delete|head|options|route)\s*\(")
 
 
 def _is_decorated_route_handler(file: str, symbol: str) -> bool:

@@ -41,7 +41,9 @@ is always today's. Everything below is the shape; that command is the state.
 | Where is the current AI/trading repair evidence? | `docs/audit/evidence/ai-trading-2026-10-06.json` and `ai-performance-2026-10-06.json`: durable memory, terminal jobs, canonical trading safety, measured acknowledgements, migration merge and preparation overhead; actual inference/live/device/hosted-CI proof remains open. |
 | Which spec capabilities are live, staged or planned? | `python scripts/backlog_report.py` · `ai/hub/capabilities.py` |
 | Which safety gates have been proven able to fail? | `python scripts/gate_evidence.py` · `docs/GATE_EVIDENCE.toml` |
+| Who may call each route, and is user A's data out of user B's reach? | `python scripts/route_auth_matrix.py --check` · `docs/ROUTE_AUTH_MATRIX.json` — every route `app.py` mounts at import (incl. the `/api/v1` mirror; routers added during lifespan by `core/startup_factories.py` and `mount_nuclear_routes` are not enumerated), measured by running its dependencies as anonymous / starter … superadmin, with and without 2FA, never its endpoint. `pytest tests/unit/test_route_authorization_matrix.py` sends real requests to each route's own handler: no credentials → 401, a superadmin token signed with the wrong key → 401, the role below / no second factor / free plan → 403, a forged webhook signature → refused; an unlisted route fails, and routes served without a token whose openness nobody decided (`UNDECIDED`; the count is `UNDECIDED_CEILING` in the test) may only fall. `tests/unit/test_cross_tenant_access_matrix.py` (orders, positions, balance, memory, chat history, backtest jobs) and `test_replay_sessions_are_owner_scoped.py` drive A-vs-B over HTTP. A new route: `--add-new`, then review its line |
 | How do we scan our own hosts, and what stops it being pointed elsewhere? | `docs/SECURITY_SCANS.md` · `security/authorized_scan/` — scope (registered + staging + deployment allowlist), two-person approval (expiring, single-use), a kill switch persisted to disk, and a hash-chained audit log. Mounted at `/api/superadmin/scans` behind `require_superadmin_2fa`. `pytest tests/unit/test_authorized_scan.py` · nine `authorized_scan_*` rows in `docs/GATE_EVIDENCE.toml` |
+| How is a broker-confirmed fill that arrived with no price cleared? | `api/superadmin/fill_reconciliation.py` — `GET /api/superadmin/trading/unknown-fills` and `POST .../unknown-fills/reconcile`, behind `require_superadmin_2fa`, calling `TradeExecutor.reconcile_unknown_fill`. The block it lifts guards `execute_signal` only (UNRECONCILED-FILL-BLOCK-BYPASSABLE). `pytest tests/unit/test_unknown_fill_reconcile_route.py` |
 | What does the AI OS specification require that this repo does not yet enforce? | `python scripts/aos_conformance.py` · `docs/ai/specs/AOS_INVARIANT_REGISTER.toml` |
 | What can the spatial/3D system claim, and what must it refuse to? | `docs/ai/specs/SPATIAL_INTELLIGENCE.md` · `ai/spatial/assurance.py` · `invariants/spatial.py` |
 | Which of the 60 AI domains in the HOPEFX framework exist, measured? | `python scripts/ai_domain_capabilities.py --check` · `docs/ai/specs/AI_60_DOMAINS.toml` — evidence is a path that must exist (code LOCATED, not proven running); `VERIFIED_EXISTING` is refused without `runtime_evidence`. Current 2026-11-08: 57 partial, 3 experimental, 0 not implemented, 0 verified. `pytest tests/unit/test_ai_domain_capabilities.py` |
@@ -54,13 +56,20 @@ is always today's. Everything below is the shape; that command is the state.
 | Can an AI drive a computer or browser, or replay a recorded task (RPA)? | `ai/automation/` — action-PLAN contracts only: `ActionPlan` (computer / browser / rpa vocabularies), `validate` (https-only domain allowlist, empty = none; trading/money words and `ToolBus.invoke` keywords refused), `GovernedActionRunner` (dry-run by default; execution needs approval by a non-proposer bound to the plan digest; every step through `ToolBus.invoke` with the plan's tools as scope and per-step bound `ApprovalRef`s), `Recording` → rpa plan. `ai/memory/procedural.py` stores versioned procedures (verified by a non-author before recall) that replay only as such plans. No desktop/browser handler is registered, so nothing acts on a host. `pytest --noconftest tests/unit/test_governed_automation.py` |
 | Few-shot / zero-shot, a graph database, GraphRAG, creative generation, shared editing? | `ai/fewshot/` (prototype classifier, example selection, fenced prompts, seeded N-way K-shot vs majority baseline; zero-shot from label descriptions with abstention) · `ai/graph/store.py` (SQLite property graph, recursive-CTE hops, shortest path, pattern match) · `ai/graph/graphrag.py` (community summaries → retrieval, `can_retrieve`-gated, fenced) · `ai/creative/` (seeded Markov text with moderation, SVG, MIDI; `kind="generated"`, no model) · `ai/collab/` (OT shared text; AI edits are proposals a human accepts). Lexical similarity throughout; synthetic data only; no production caller. `pytest --noconftest tests/unit/test_learning_graph_a2a_collab.py` |
 | Is there a big-data, warehouse or data-lake layer? | `ai/data_platform/` — `bigdata.py` (chunked streaming, disk hash-partitioned group-by; single host), `warehouse.py` (separate SQLite star schema, SCD2, idempotent batch ids, SELECT-only queries), `lake.py` (content-addressed raw zone, partitioned JSONL tables with a snapshot log, time travel, schema enforcement/add-column evolution). stdlib only (no duckdb/pyarrow here); nothing reads platform data. `pytest --noconftest tests/unit/test_data_platform.py` |
-| How is a task's context assembled within a token budget? | `ai/context/` — `assemble()`: trusted instructions first and never truncated (refuses if they alone exceed the budget), untrusted items through `ai.guardrails.untrusted.guard`, memories ranked by relevance x confidence x age decay, lowest-ranked dropped first with a record, instruction contradictions surfaced not resolved; `TaskSnapshot` JSON handoff/restore. Token count is a word-based estimate. No production caller. `pytest --noconftest tests/unit/test_context_assembler.py` |
-| May this source be searched, or trained on? | `ai/knowledge/` — `Source` purpose flags (all default False), asset lifecycle DISCOVERED→PRODUCTION, temporal fields, `can_retrieve` / `can_train`. Flag changes go through `update_source_flags(source_id, actor, reason, **flags)`, which records who/when/field/old/new/why. Durable form: `ai/knowledge/sql_registry.py::SqlKnowledgeRegistry` on four tables (migration `e7k1r2g3s4t5`) — content-hash dedup is a DB UNIQUE constraint, transitions and flag changes are append-only and commit atomically with the change. No production caller constructs it yet. `pytest tests/unit/test_knowledge_sources.py tests/unit/test_knowledge_registry_sql.py` |
+| How is a task's context assembled within a token budget? | `ai/context/` — `assemble()`: trusted instructions first and never truncated (refuses if they alone exceed the budget), untrusted items through `ai.guardrails.untrusted.guard`, memories ranked by relevance x confidence x age decay, lowest-ranked dropped first with a record, instruction contradictions surfaced not resolved; `TaskSnapshot` JSON handoff/restore. Token count is a word-based estimate. **One production caller (2026-11-24): the chat model's platform brief.** `ai/assistant/knowledge.py::platform_context` (behind `platform_brief`, which `brain/llm_agent.py::make_chat_agent` sends every turn) assembles the rules as the pinned trusted instruction, the page list / live routing / curated facts as trusted knowledge, and the documentation excerpts as UNTRUSTED items fenced by the guardrail; whatever does not fit `MAX_BRIEF_CHARS` is dropped lowest-ranked first and recorded in `context.dropped` (page descriptions go before any fact), and the text is never sliced. No memory items reach it, so the age-decay branch is not exercised in production. `pytest --noconftest tests/unit/test_context_assembler.py tests/unit/test_platform_brief_is_assembled.py` |
+| May this source be searched, or trained on? | `ai/knowledge/` — `Source` purpose flags (all default False), asset lifecycle DISCOVERED→PRODUCTION, temporal fields, `can_retrieve` / `can_train`. Flag changes go through `update_source_flags(source_id, actor, reason, **flags)`, which records who/when/field/old/new/why. Durable form: `ai/knowledge/sql_registry.py::SqlKnowledgeRegistry` on four tables (migration `e7k1r2g3s4t5`) — content-hash dedup is a DB UNIQUE constraint, transitions and flag changes are append-only and commit atomically with the change. **Production callers (2026-11-24):** `ai/assistant/corpus_sources.py` registers the assistant's reference corpus from a committed `MANIFEST` (facts, code-backed facts, page catalogue, each allow-listed guide, the document registry — retrieval allowed, training NOT allowed, each asset walked DISCOVERED→APPROVED with actor and reason) and `CorpusGate` admits a section only if its source's asset for the CURRENT text passes `can_retrieve`. Retrieval (`retrieval.corpus()`), the abstention page list and `knowledge.platform_brief` all read through it. The registry is a gate, never a content source, so a foreign source in it adds nothing. Three owner-chosen controls on top: **(1) content pins** — `ai/assistant/corpus_pins.toml` holds the sha256 of each source's approved text (with actor, reason, time); text that no longer matches is dropped from chat until `python scripts/corpus_pins.py --reapprove --actor <you> --reason "<why>"` runs, **in the same commit as the edit** (`tests/unit/test_corpus_pins_are_current.py` fails otherwise and prints that command; `--check` lists drift). **(2) a named, independent licence approver** — the first-party licence approval is recorded under `CHAT_CORPUS_LICENCE_APPROVER`, which may not be the registering actor (`platform:assistant-corpus-manifest`), a `platform:*`/`system` identity or blank, and the gate re-checks the latest licence decision in the registry; unset, outside `APP_ENV` development/dev/test/testing/local (unset `APP_ENV` and any live trading flag count as production), **nothing is retrievable** and `/api/chat/status` says so; in development/test the identity `dev:bootstrap-approver` keeps a fresh clone answering. **(3) durable registration** — `app.py` startup calls `corpus_sources.install_durable_registry` (idempotent registration into `SqlKnowledgeRegistry`; a licence flag that was ever changed, e.g. revoked, is never re-approved by a restart). A database or registry failure never empties chat: `ResilientGate` falls back to the in-memory gate built from the same bundled, pinned manifest (so still bound by pins and approver), logs at ERROR, and `GET /api/chat/status` → `fallback.corpus` reports `registry` (`durable` / `durable_degraded_using_bundled` / `bundled_fallback` / `bundled`), `degraded`, `licence_approver.mode`, pin drift. While degraded, a flag revoked in the database is not seen; a durable answer is cached up to 10 s. `pytest tests/unit/test_knowledge_sources.py tests/unit/test_knowledge_registry_sql.py` · `pytest --noconftest tests/unit/test_retrieval_corpus_is_gated.py tests/unit/test_corpus_pins_and_licence_approver.py tests/unit/test_corpus_pins_are_current.py tests/unit/test_corpus_durable_registration.py` |
 | How is retrieved or tool text kept from giving instructions? | `ai/guardrails/untrusted.py` — `guard()` fences, scans for injection indicators and marks high-severity content data-only, never dropping it. Wired into `ToolResult.as_prompt_data` and `ResultEnvelope.as_prompt_data` (invisible chars stripped, data-only notice prefixed). `pytest tests/unit/test_untrusted_content_guard.py tests/unit/test_tool_results_are_guarded.py` |
-| Can a long multi-step task survive a restart without repeating work? | `ai/jobs/durable.py` — `DurableTaskRunner` + `DurableTaskStore` (stdlib SQLite file, no ORM table/migration): states pending/running/checkpointed/succeeded/failed/cancelled/escalated, a checkpoint per step keyed by an idempotency key that is never re-executed, transient errors retried with exponential backoff and permanent ones not, `max_duration_s`/`max_cost` breaches ESCALATE to a human (`resolve_escalation`), durable cancel, dependency order, append-only `task_history`. Beside `ai/jobs/runner.py`, whose no-replay rule is unchanged. No production caller. `pytest tests/unit/test_durable_tasks.py` |
+| Can a long multi-step task survive a restart without repeating work? | `ai/jobs/durable.py` — `DurableTaskRunner` + `DurableTaskStore` (stdlib SQLite file, no ORM table/migration): states pending/running/checkpointed/succeeded/failed/cancelled/escalated, a checkpoint per step keyed by an idempotency key that is never re-executed, transient errors retried with exponential backoff and permanent ones not, `max_duration_s`/`max_cost` breaches ESCALATE to a human (`resolve_escalation`), durable cancel, dependency order, append-only `task_history`. Beside `ai/jobs/runner.py`, whose no-replay rule is unchanged. The runner has no production caller; `api/admin_jobs.py` uses the STORE alone as its run record (an interrupted admin run is failed, never resumed). `pytest tests/unit/test_durable_tasks.py` |
 | Can the AI turn experience into a reusable skill? | `ai/skills_learning/` — only VERIFIED experience (`payload.verification.status == "verified"` by someone other than the producing agent) can be a source; candidates are evaluated on held-out tasks that may not overlap the sources (pluggable evaluator), approved by someone other than the proposer, and get only declared permissions the approver grants — never the executing agent's. Rejected/failed candidates are kept with reasons. In memory, no production caller, not wired to trading. `pytest tests/unit/test_skills_learning.py` |
+| Does a model beat its baselines out of sample, across every symbol and horizon? | `python scripts/ml_benchmark.py --author "<name>"` · `ml/benchmark/` · `docs/ai/ML_BENCHMARK.md` — one declared trial family (vol, regime, adverse-move, direction) vs per-target baselines (persistence, HAR, previous bucket, majority), purged walk-forward over dates, date-block CIs, Holm over the whole family, UNMEASURED with its reason for missing history, one `ml/experiment_tracker.py` run per benchmark run. Reads development data only: `ml/benchmark/data.py` drops every bar on/after 2024-07-10 (frozen test split, Gate C not approved) and refuses a later read without an owner flag the runner cannot pass. Measured 2026-11-24 (`docs/audit/evidence/ml-benchmark-prior.json`, a second look at the same development data): 9 of 63 pass, all HAR vs persistence for volatility; no ridge/HGB beats HAR, no regime or adverse-move model beats its best baseline; direction is NOT_RUN (training approved for volatility, regime and risk only). Regression promotion gate: `ml/loop/regression_promotion.py` (records eligibility only; registers and activates nothing). `pytest --noconftest tests/unit/test_ml_benchmark_frozen_test_split.py tests/unit/test_ml_benchmark_harness.py tests/unit/test_regression_promotion_gate.py tests/unit/test_ml_multiple_testing.py` |
 | Is a backtest or model result real, or the best of many tries? | `ml/validation/` — `selection_bias.py` (PSR, DSR, expected max Sharpe, Newey–West effective sample size, CSCV PBO; `Unmeasured` instead of a number when input cannot support one), `purged_cv.py` (purged k-fold with embargo, `assert_no_leakage`), `trials.py` (DSR whose N is the count of finished runs of one entrypoint in `ml/experiment_tracker.py`). Stdlib only; no live caller; not yet read by `ml/loop/promotion.py`. research/validation/ (a directory), which `QUANT_VALIDATION_RESEARCH_2026-10-09.md` describes, never existed. `pytest --noconftest tests/unit/test_ml_selection_bias.py tests/unit/test_ml_purged_cv.py tests/unit/test_ml_trial_dsr.py` |
+| What does the out-of-sample benchmark harness measure, and how does it feed the deflated Sharpe ratio? | `ml/benchmark/` (owner decision 2026-11-24) — `data.py` is the only read boundary (never a frozen-test bar), `models.py` is the only place an estimator is fitted, `harness.py` runs the declared trial family, applies Holm correction and the base-rate skill rule, and writes the report; with a `store` it records the run in `ml/experiment_tracker.py` so `ml/validation/trials.py`'s DSR counts it. `python scripts/ml_benchmark.py --author "<name>"` · `docs/ai/ML_BENCHMARK.md` · `pytest tests/unit/test_benchmark.py` |
+| Can a regression forecast (not a classifier) be promoted, and what gates it? | `ml/loop/regression_promotion.py` (owner decision 2026-11-24) — the classifier desk's discipline (`ml.loop.promotion`) applied to a forecast such as HAR volatility: purged/embargoed OOS evidence, a moving-block-bootstrap CI on the paired loss differential against a named baseline, Holm-corrected multiple testing over a required trial family, and a margin over the incumbent. `RegressionPromotionDesk` records both runs in `ml/experiment_tracker.py`; approval is `ExperimentStore.approve` (a human who is not the proposer); `promote` only returns and logs an eligibility decision — no registry, skill ledger or model file is written. `pytest tests/unit/test_regression_promotion_gate.py` |
 | Which references does the AI actually use, and what is the next unused technique? | `docs/ai/REFERENCE_UTILIZATION.md` — every reference checked against code with file:line, ranked work packages. |
+| How do I measure whether a technique (voting, verifiers, retrieval) actually helps? | `ai/evals/hcb/` — HOPEFX Compound Benchmark (`hcb-2`, 360 items: reasoning 100, math 100, code 40, platform_qa 60, tool_use 60), separate from the saturated gate suite. Seeded generators (a pinned digest fails an unversioned change), exact scorers (constraint check, `Fraction` math in one format, code run in `ai/sandbox` on hidden inputs with expected outputs kept on the host, ADR-verified answers, real chat tool names), a sealed split from a gitignored host seed that never goes to an off-host answerer, canaries, n-gram overlap. `run_benchmark(answer, items, label=...)` scores any callable; answerer errors are not wrong answers, cost is UNMEASURED without a meter; `preregister` then `compare` (exact McNemar, paired bootstrap, Holm). `gateway_answerer()` asks as `eval-runner` inside the eval lane. **Baseline UNMEASURED: no local model runs here; no score is committed.** `pytest tests/unit/test_hcb_benchmark.py` |
+| Most HCB misses are format misses — where is that fixed without moving the benchmark? | (From an uncommitted scratch run of Qwen2.5-1.5B: 58/360, with 84/100 reasoning and 57/100 math items FORMAT misses; no evidence file in the repo.) `ai/inference/` — answering-layer wrappers over any `answer(prompt)`, each measurable alone: `formats.with_scaffold` (asks for a `FINAL ANSWER:` line), `extract.with_extraction` (takes only an explicitly marked answer or a reply already in format; conflicting, invalid or unmarked → passes the raw reply through; never guesses), `vote.self_consistency` (plurality over N extracted samples from a caller's `sampler(prompt, index)` — the gateway has no sampling controls here; a failing sample fails the item; exact early stop), `verify.best_of_n` with tri-state verifiers (`ArithmeticVerifier`, `ConstraintVerifier`, `SandboxExampleVerifier` on the visible example only, `CitationVerifier`; a raise/refusal/timeout is UNKNOWN, never accept) and `verifier_confusion` (precision/recall by the host scorer after the run), `compare.run_technique_comparison` (pre-registers every pair, then Holm across the whole technique family). `theory.py` reproduces the vote-correlation and verifier-precision limits. Wrappers forward `off_host` live (undeclared = off-host). The HCB scorer/item sources, three domain digests and the answer formats are pinned. `scripts/hcb_techniques.py` runs it against a loopback Ollama-compatible server only. **Every technique gain is UNMEASURED** (tests use a fake). `pytest --noconftest tests/unit/test_inference_techniques.py` |
+| Can an eval run go past the 120 calls/hour user cap? | Only through the eval lane, `ai/gateway/budget.py::eval_lane_session` (ADR 0064 item 4): OFF unless the owner sets `AI_EVAL_LANE_MAX_CALLS_PER_WINDOW`, `AI_EVAL_LANE_MONTHLY_USD` and `AI_EVAL_LANE_MAX_CALLS_PER_MONTH`; selected only when the operator is `eval-runner` AND the call runs inside a session that only `ai/evals/` opens; its own counters and audit (`eval_lane_status()`, `eval_lane_audit()`), never the real-user ones; the user cap stays 120. Counters are process-local (a restart resets the month), so paid lane attempts are refused in production/staging. `pytest tests/unit/test_eval_budget_lane.py` |
+| Can a gateway call set temperature or a seed, or draw N samples? | `ai/gateway/sampling.py` — optional `temperature`, `top_p`, `seed`, `max_tokens` (at most the 2,048 the paid-call budget hold assumes) and `sample_index` on `ModelRequest`; unset, every call is byte for byte what it was. A field reaches only an adapter that declares it in `sampling_support` (Ollama: all four, with `max_tokens` never raising `OLLAMA_NUM_PREDICT`; Anthropic, OpenAI, Google and the OpenAI-compatible table: `max_tokens` only, because a vendor 400 halts the chain and only claude-opus-5/claude-sonnet-5 are known to refuse sampling, the rest are not verified); anything else is reported `unsupported` in `ModelResponse.sampling` and the audit record. Sampling and sample index join the cache key; a sampled `stream_sync` call is buffered. `sample_n` makes N sequential `call_sync` calls with derived seeds, each metered in the caller's own lane (it never opens the eval lane), and the first answer-class failure stops it. Whether a server honours what it was sent is not measured (the local shim fixes its own sampling). `pytest tests/unit/test_gateway_sampling_controls.py` |
 | Are model calls traced? | `ai/gateway/genai_semconv.py` — one OpenTelemetry GenAI semantic-convention span per gateway call (inference, embedding, cache hit, failure), emitted from `GatewayClient._record_audit`; no prompt or completion content; best effort, never fails a call. Agent and tool spans are not emitted yet. `pytest --noconftest tests/unit/test_gateway_genai_semconv.py` |
 | Which CPU trainers feed the learning loop, and what did they measure? | `ml/trainers/` (WP-5) — `get_trainers()` is what `ml.loop.interfaces.discover_trainers` finds: `SklearnDirectionTrainer` (`hgb` / `logistic`, `ml_direction`) and `NumpyRewardCriticTrainer` (`rl_policy`); each fits on `dataset.train` only, writes a joblib artifact plus a sha256 manifest under `workdir`, registers nothing. `direction.py`: causal D1 features on `ml.cached_series` from `CLEAN_SINCE`, purged + embargoed expanding walk-forward, metrics from `ml.oos_skill.oos_skill_metrics`. `rl_policy.py`: numpy PPO (clipped, GAE) on `ml.rl_agent.ForexTradingEnv`, greedy OOS vs flat and buy-and-hold. `hardware.py`: CUDA used only if torch+CUDA exist; never required. Measured 2026-11-08 (WP-1): no direction model beats the base rate, so none was registered — see the stale-model gotcha. `pytest --noconftest tests/unit/test_loop_trainers.py` |
 | Does `SHARED_RL_ADVISORY_ENABLED` do anything? | Yes since WP-6: `core/startup_factories.py::init_shared_rl_advisory` (component `shared_rl_advisory`) calls `core/shared_rl_advisory_wiring.py::wire`, which assigns the two app_state hooks only when the flag AND `SHARED_RL_ADVISORY_TENANT_ID` are set. The sink buffers recommendation-only advisories in `app_state.shared_rl_advisories` and calls no order path; an engine position it cannot verify skips the advisory. Default off. `pytest --noconftest tests/unit/test_shared_rl_advisory_is_wired.py` |
@@ -90,13 +99,14 @@ is always today's. Everything below is the shape; that command is the state.
 | Can we pretrain, instruction-tune, QLoRA, RL-fine-tune, or generate images/video here? | `ml/governed_training/` — **contract only**: one `run_governed` path per capability (pretraining, instruction_tuning, qlora, reinforcement_finetuning, image_generation, video_generation, video_model) with capability-specific validation (4-bit for QLoRA, grader not the policy for RFT, watermark for generation), `can_train` datasets, `TrainerUnavailable` when packages/CUDA are missing (always, here) and runs recorded in `ml/experiment_tracker.py`. Nothing has been trained. Same test file as below |
 | Is there object detection, OCR, gesture, facial expression, video understanding, toxicity or tracking? | `ai/perception/` — `contract.py`: `PerceptionRegistry` (empty by default) refuses every task with `PerceptionUnavailable`; provider outputs validated; facial expression needs explicit consent and refuses identity fields. `tracking.py`: a real IoU + Kalman tracker over supplied boxes. `ai/compute/` — GPU bin-packing planner (executes nothing), measured batching/caching/early-exit, int8 edge packaging with budgets (ONNX export refuses: `onnx` not installed). `pytest --noconftest tests/unit/test_compute_planning_and_perception.py` |
 | Which perception models actually run, how good are they, and may we use them? | `ai/perception/providers.py` — rapidocr (OCR), yolox_nano ONNX (detection), mediapipe hands/face_mesh (gesture, expression heuristics), TF-IDF toxicity on Davidson 2017; registered by `register_available()` only when the optional package (`requirements-perception.txt`) and sha256-pinned weights are present, and a provider left out is recorded in `providers.SKIPPED` and logged, never dropped silently. `ai/perception/weights.py` pins each download and each wheel-bundled model with source URL, sha256 and licence; the cache is `<repo>/.cache/hopefx-models` (gitignored), `HOPEFX_MODEL_CACHE` overrides; `python scripts/fetch_perception_weights.py` downloads. Measured 2026-11-09 (`docs/audit/evidence/perception-providers-2026-11-09.json`): OCR 73% exact / 100% char recall on synthetic text; detection on two sample photos only (no mAP); toxic AUC 0.98 (F1 0.96 inflated by 83% toxic base rate), hate F1 0.41 (weak); hand and face accuracy UNMEASURED. Toxicity licence NEEDS REVIEW (tweets are third-party content). Weights and venvs are never committed. `pytest --noconftest tests/unit/test_perception_providers.py` |
-| Are our model/dataset artifacts authentic, and what is in our dependencies and pickles? | `ai/supply_chain/` — HMAC-signed manifests (`build_manifest` / `verify_manifest`; refuses without `AI_ARTIFACT_SIGNING_KEY`; reports tampered, missing and size-changed files, never repairs), a CycloneDX-1.5-shaped SBOM from `requirements*.txt` / `requirements.lock` (no network; ranged pins carry no invented version), and a pickle scanner using `pickletools` that never unpickles (inflates zlib joblib, flags os/subprocess/sys/socket/`builtins.eval`…). Recorded scan of `ml/` (2026-11-08): 22 files scanned, 0 denylisted callables; 3 joblib files with embedded raw arrays are only partly scannable and are reported as such, not as clean. Not called at load time or in CI; the runtime still relies on `model_checksums.json`. `pytest tests/unit/test_ai_supply_chain.py` |
+| Are our model/dataset artifacts authentic, and what is in our dependencies and pickles? | `ai/supply_chain/` — HMAC-signed manifests (`build_manifest` / `verify_manifest`; refuses without `AI_ARTIFACT_SIGNING_KEY`; reports tampered, missing and size-changed files, never repairs), a CycloneDX-1.5-shaped SBOM from `requirements*.txt` / `requirements.lock` (no network; ranged pins carry no invented version), and a pickle scanner using `pickletools` that never unpickles (inflates zlib joblib, flags os/subprocess/sys/socket/`builtins.eval`…). The scanner's implementation is `core/pickle_scan.py` (stdlib only; moved 2026-11-24 so `ml` can use it without an `ml -> ai` package edge — `ai` already imports `ml`); `ai/supply_chain/pickle_scan.py` re-exports it, so there is one denylist. Recorded scan of `ml/` (2026-11-08, re-measured 2026-11-22): 42 files scanned, 0 denylisted callables; 21 joblib files with embedded raw arrays are only partly scannable and are reported as such, not as clean. Wired into `scripts/model_provenance_report.py` (an additive supply-chain-scan section over `ml/saved_models/` + `ml/rl_models/`, 44 files once `.joblib` is included; `--check` fails only on an actual denylisted callable) and `scripts/local_ci.py` (its own `supply-chain-scan` job, UNMEASURED rather than passed if the scanner cannot even run or finds nothing to scan). **Enforced at model load time since 2026-11-24 (owner decision):** `ml/__init__.py::load_artifact` (and so `_try_load` and `_load_from_registry`) scans the artifact after `_verify_checksum` passes and before `joblib.load` / `pickle.load`, and returns `refused` (logged CRITICAL) ONLY on a denylisted callable — never on `unparseable` (partly scannable) or `unresolved`, and if the scan itself cannot run (the scanner raises) the load is REFUSED, fail closed, logged CRITICAL (owner decision 2026-11-24; malformed bytes do not raise, they are `unparseable`). Gated like the checksum-mismatch branch: every environment, every directory. All 44 committed artifacts load exactly as before. Not covered: `verify_artifact_bytes`, the research torch loader, and the 12 of 14 ML modules that reach no integrity check at all. `pytest tests/unit/test_ai_supply_chain.py tests/unit/test_model_provenance_supply_chain.py tests/unit/test_local_ci_supply_chain_job.py tests/unit/test_model_load_refuses_denylisted_pickle.py` |
 | How is an AI-originated improvement tracked, and what can it never do? | `ai/improvement/` — `ImprovementLedger` with DETECTED→…→MONITORED plus kept REJECTED/FAILED (no delete). A proposal cannot touch permissions, policies or approvals (vault floor + keyword check + intent check); APPROVED needs a human who is not the proposer; EVALUATED/APPROVED/RELEASED need evaluation evidence showing improvement. `detect()` opens DETECTED proposals from the 60-domain register and eval baselines, read-only. Records only; in memory; no caller. Distinct from `ai/improve/` (code-fix drafts). `pytest tests/unit/test_governed_improvement.py` |
 | How are newly discovered technologies reviewed? | `ai/discovery/` — `DiscoveryQueue`: name, source URL, kind, licence, maturity, overlap with 60-domain register titles, and a reviewer-set classification (already-supported / improvement / new / alternative / experimental / unsuitable). Suggestions are hints only; reviewer must differ from submitter and give a rationale. Installs and fetches nothing (an AST test bans network/process imports). `pytest tests/unit/test_technology_discovery.py` |
 | Which spatial capabilities actually exist, measured? | `python scripts/spatial_capabilities.py` · `docs/ai/specs/SPATIAL_CAPABILITIES.toml` |
 | Why does the light/dark toggle change nothing *yet*? | `frontend/src/index.css` now defines both themes and the document ground follows them; the 189 files that still paint their own literals do not (201 at the audit; 1,777 literals reached the token layer on 2026-09-14). `python scripts/frontend_colour_ratchet.py --check` · `docs/FRONTEND_COLOUR_DEBT.json` |
 | Why are there still emoji where icons belong? | `python scripts/frontend_emoji_ratchet.py --check` · `docs/FRONTEND_EMOJI_DEBT.json` — **0 across 0 files — F175 is closed (2026-09-24)**, down from 1,407 at the audit, 750 on 2026-09-18 and 58 earlier on 2026-09-24. Retire them with `python scripts/frontend_emoji_codemod.py --check` · `--apply`, which converts ONLY a glyph outside every string literal in a `.tsx` file — a bare glyph there can only be JSX children, and converting one inside a string yields `'<Zap /> Plan'` rendered to the user. It emits `size="1em"`, never a pixel count, so the icon follows `data-density` exactly as the glyph did. **The last 52 were inside strings and were converted by hand:** `label: '<glyph> Text'` arrays each gained an `icon:` field for the render site to draw, and new component names were picked to shadow nothing — `MapIcon` not `Map` (`new Map()` is 1,100 lines below the import in PlatformConfiguration), `Link2` not `Link` (react-router exports one) — with regional-indicator flags becoming plain country codes. **The final 6 went by owner decision:** `useNuclearWS.ts`'s tab-title flash is now the plain text `[!]`, because a tab title cannot render an SVG; `AdminPanel.tsx`'s `KpiCard.sub` and `AutoHealingSection.tsx`'s `showMsg` text were widened to `React.ReactNode`; and the `Affiliate.tsx` medals are a `RankBadge` — a Lucide `Medal` tinted by `--rank-gold` / `--rank-silver` / `--rank-bronze` plus the numeral and an `aria-label`, so rank is never colour alone. The gate is a RANGE SWEEP, not a presentation test — it also counts `✓ ✕ ✗`, text-presentation dingbats in the icon role. **Converting a glyph can delete an accessible name:** six controls had theirs only because the glyph was their text content — `npx vitest run src/test/controls_use_icons_not_glyphs.test.tsx` fails if an icon-only button has no name. The ratchet now holds 0: any new emoji fails pre-commit |
 | How can an Unsloth-trained local model answer in the AI Hub? | Export GGUF, run `python scripts/import_unsloth_gguf.py <file.gguf> --name hopefx-assistant:trial`, then select it with `OLLAMA_MODEL` or AI Core's `llm_local_model`. `docs/AI_PROVIDER.md` explains the optional import; it does not start training inside the API. |
+| Where is the chat UI, and why does the assistant's chat look brass? | `frontend/src/components/chat/core/` — one core (`useChatStream`, `ChatMessageList`, `ChatComposer`) behind `AIChat.tsx`, the widget, Ask AI and the Workbench; the superadmin assistant will reuse it (Admin assistant plan, Phase 1). Owner colour rule 2026-11-23: trading gold, AI Core and presence blue-indigo, assistant chat and Community champagne brass, each through its own scoped tokens — chat uses `--chat-*` in `index.css`, never `--accent`. `npx vitest run src/test/chat_core_contract.test.tsx src/test/chat_accent_is_scoped.test.ts` |
 | Which model answers an AI page, and does it know the platform? | `ai/assistant/` — `routing.py` asks the gateway's own chain (every AI page: assistant, support widget, strategy generator, status/health), `knowledge.py` builds the platform reference sent with every chat turn (curated `platform_facts.md`, the page catalogue derived from navConfig, live routing — names only), `service.py` is the one chat path, images included. `GET /api/chat/status` says who answers and why not — including that hosted vendors stay blocked until a superadmin saves the egress policy (§A22). `python scripts/ai_platform_catalogue.py --check` · `pytest tests/unit/test_every_ai_surface_routes_through_the_chain.py` |
 | How do OOF ML signals, PPO, market decisions and assistant feedback share learning evidence? | `docs/ai/SHARED_ML_RL_TRAINING.md`; `ml/shared_learning.py` (hash-bound OOF manifests and purged walk-forward); `ai/learning/experience_store.py` + `component_experience.py` (tenant-scoped append-only events and explicit labels); `ml/shared_candidate_serving.py` + `api/ml_ops.py` (reviewed, revocable suggestion serving). Shared datasets/provenance do not mean sharing optimizer weights or bypassing trading risk. `pytest tests/unit/test_shared_candidate_serving.py tests/unit/test_component_experience.py` |
 | Can model-written strategy code go live without running? | No. `backtesting/strategy_dry_run.py` (composed with the sandbox and security screen by `core/strategy_dry_run.py`, because of the package boundaries) runs inside `DynamicStrategyRegistry.register_strategy`, BEFORE the in-process compile, on every route that registers code — whatever `LLM_CODE_EXECUTION_ENABLED` says. Compiled through the registry's own namespace in `ai/sandbox`, backtested by `BacktestStrategyAdapter` + `backtesting.engine_config.BacktestEngine` on 500 held-out daily XAUUSD bars; refused if any bar raises, no order, net < 0% or DD > 25% (env tightens; floors −10% / 50%). `deploy-strategy` returns `status="dry_run_failed"` with the report. Until 2026-10-02 the registry could compile no class at all (`__build_class__` missing) — repaired only together with this gate (§A24). `pytest tests/unit/test_generated_strategy_must_pass_a_dry_run.py` |
@@ -104,9 +114,9 @@ is always today's. Everything below is the shape; that command is the state.
 | Why do hosted AI models work on my fresh clone but not on a fresh server? | By design (§A22): `scripts/bootstrap_dev.py` saves the egress policy (`llm_local_only: false`) on a development database with none saved; production generators never do, so a superadmin must save Platform Configuration. `pytest tests/unit/test_dev_bootstrap_seeds_the_egress_policy.py` |
 | Can the chat assistant act, and through what? | It can LOOK THINGS UP, not act: five READ-ONLY tools (chart, the user's risk snapshot, the user's balance, platform health, recent incidents), each an in-process `GET` to the route the UI reads, as the signed-in user (`ai/assistant/caller.py`) — same auth, plan gate and rate limit. A model-driven planner for `ai/agent/loop.py::run_loop` (`ai/assistant/agentic.py`), every call through `ToolBus.invoke`, results fenced, ≤3 lookups a turn, no mutating tool. `CHAT_TOOLS_ENABLED=false` turns it off. `pytest tests/unit/test_the_assistant_can_look_things_up.py` |
 | Does the AI ever speak first? | Yes, about one thing: when the account's drawdown crosses the risk manager's own amber warning (60% of the limit) or trading halts. `risk.manager.add_threshold_listener` → agent bus → enqueue-only trigger (`ai/bus/risk_threshold.py`) → `ai/assistant/proactive.py` → `GET /api/chat/notices` + live push on the `alerts` socket. Text composed from the figures, never generated. The amber warning had never fired in production — it lived in a function nothing called — and now runs in `update_equity`. `pytest tests/unit/test_risk_thresholds_reach_the_ai_unprompted.py` |
-| How does a superadmin run training, a big backtest or the reports — is there a terminal? | `api/admin_jobs.py` — no terminal *was* the decision until 2026-11-12 (ADR 0059 now allows a sandboxed one, not yet built; see the next row): a fixed set of jobs (`retrain_model`, `full_backtest`, `reports`, `monte_carlo`, `learning_resolve`, `doc_metrics`), each a constant argv with enumerated options only, `sys.executable`, a scrubbed environment (no DB URL, secrets or proxy), its own process group killed on timeout or cancel, `require_superadmin_2fa` on every route, start/finish audited. Run state is in-process memory. `pytest tests/unit/test_admin_jobs.py` · MASTER_OUTSTANDING §A26 |
+| How does a superadmin run training, a big backtest or the reports — is there a terminal? | `api/admin_jobs.py` — no terminal *was* the decision until 2026-11-12 (ADR 0059 now allows a sandboxed one, not yet built; see the next row): a fixed set of 17 jobs (`retrain_model`, `full_backtest`, `reports`, `monte_carlo`, `learning_resolve`, `doc_metrics`, `draft_improvement`, plus ten read-only check/verify jobs such as `correction_register_check`, `gate_evidence_check`, `ai_domain_check`, `component_skill_check`, `local_ci_verify`; full list in `tests/unit/test_admin_job_catalogue.py`), each a constant argv with enumerated options only, `sys.executable`, a scrubbed environment (no DB URL, secrets or proxy), its own process group killed on timeout or cancel, `require_superadmin_2fa` on every route, start/finish audited. Live run state is in process memory; each run is also recorded in a `DurableTaskStore` file (`HOPEFX_ADMIN_JOBS_STORE`, default `data/admin_jobs.sqlite3`, `/app/state/` in the deployment files) — the store only, never the resuming runner. A run whose owning API process died (its owner `flock` can be taken) is marked FAILED and reported `interrupted`; it is never resumed or re-run, a new explicit start is the only way. A start that cannot be recorded is refused 503. `pytest tests/unit/test_admin_jobs.py tests/unit/test_admin_job_runs_survive_restart.py tests/unit/test_admin_job_catalogue.py` · MASTER_OUTSTANDING §A26 |
 | Is there a superadmin terminal now? (owner decision 2026-11-12) | **Decided, not built, off by default; design only until the owner provides the separate VM it runs on (ADR 0060).** [ADR 0059](docs/decisions/0059-a-sandboxed-superadmin-terminal-presence-actions-and-owner-self-approval.md) allows a sandboxed terminal in an isolated runner container — never on the app host — for 2FA superadmins, fully recorded and hash-chained, with time limits, a persisted kill switch, no secrets, deny-by-default egress, and a per-deployment flag plus banner. Design and STRIDE model: `docs/security/TERMINAL_DESIGN.md`. The presence and agents may not drive it; ADR 0022 stands. Directive 14 in `docs/ai/OWNER_DIRECTIVES.md` |
-| May the presence act, and may the owner approve their own proposals? (owner decision 2026-11-12) | **Decided, not built.** The presence may submit NON-FINANCIAL mutating actions only through ToolBus, as an approved AgentSpec, digest-bound approval, outcome-carrying audit and a "what I am about to do" card; read-only stays the default (directive 15). Self-approval: the `superadmin` role plus a fresh TOTP at approval (ADR 0060 — so every superadmin can self-approve; one named account recommended, not confirmed), a `self_approved` marker and a weekly list + digest with acknowledgement; never at financial, model-promotion, trading-intervention, HRI, AI-code-quorum, authorized-scan or red-team-closure sites (directive 16). All 13 approver≠proposer sites and their verdicts: `docs/security/OWNER_SELF_APPROVAL.md` |
+| May the presence act, and may the owner approve their own proposals? (owner decision 2026-11-12) | **Decided, not built.** The presence may submit NON-FINANCIAL mutating actions only through ToolBus, as an approved AgentSpec, digest-bound approval, outcome-carrying audit and a "what I am about to do" card; read-only stays the default (directive 15). Self-approval: the `superadmin` role plus a fresh TOTP at approval (ADR 0060 — so every superadmin can self-approve; one named account recommended, not confirmed), a `self_approved` marker and a weekly list + digest with acknowledgement; never at financial, model-promotion, trading-intervention, HRI, AI-code-quorum, authorized-scan or red-team-closure sites (directive 16). All 14 approver≠proposer sites and their verdicts: `docs/security/OWNER_SELF_APPROVAL.md` |
 | Can the platform's AI improve its own code? | **Draft only — ADR 0022.** The `draft_improvement` admin job (`api/admin_jobs.py`, superadmin+2FA, required `prompt`) asks the gateway-routed model for a patch with file *paths* as context, writes the reply verbatim to `drafts/<run_id>.md` (gitignored) under a `NOT APPLIED` header and returns it. It never applies, runs, branches, commits or opens a PR; a human applies it, then tests/CI/review/merge as normal. Making any later step automatic needs a new ADR. `pytest tests/unit/test_admin_draft_improvement.py` |
 | Is there a way to run a Claude agent against this repo outside a Claude Code session? | `tooling/agent_sdk/` — a **personal developer tool**, not part of HOPEFX's runtime. `run_agent.py` runs a Claude Agent SDK agent with the repo as its working directory, using a key the owner exports as `AGENT_SDK_API_KEY` (no default). It asks before every write, edit and shell/git command. It is isolated from the running app: nothing in `app.py`, `core/`, `api/` or `ai/` references it, no router or AI Hub page reaches it, and `.dockerignore` excludes `tooling/` from the image. It can do anything a developer with repo access can, so review its diffs before merging |
 | How are the four specification groups organised? | `docs/ai/BACKLOG_GROUPS.md` |
@@ -148,10 +158,16 @@ is always today's. Everything below is the shape; that command is the state.
 | How much does each prediction component count, and why is it zero? | `ml/component_skill.py` — weight = measured OOS skill over the base rate, 0 until it passes, never a floor. `python scripts/measure_component_skill.py --check` · `ml/component_skill_ledger.json` · `docs/audit/2026-09-25-prediction-component-audit.md`. Nothing is deleted for having no skill; it is weighted 0 and its view is still reported |
 | Which committed price history is safe to train on? | `ml.cached_series.CLEAN_SINCE` — 2020+ for XAUUSD; `scripts/clamp_ohlc.py` for the rest |
 | Which documents are authoritative, and who owns them? | `docs/REGISTRY.toml` |
+| Where did the 2026-11 consolidation's plans, audits and design research go? | `docs/ai/handover/2026-11/INDEX.md` — dated snapshots (T3) of the master plan, inventory, verified claims, presence design and research, with a disposition per file; figures are as of 2026-11 and the scripts above are current |
 | A document states a figure — is it still true? | `python scripts/doc_metrics.py --check` · `--sync` (what `pre-commit` runs) maintains the two per-commit figures and checks the rest |
 | Why is it like this? Who decided, and what was rejected? | `python scripts/adr.py --list` · `docs/decisions/` |
 | How did that decision actually turn out? | `docs/decisions/outcomes/NNNN.md` — the ledger half of Chapter 9 (ADR 0020). `adr.py --check` refuses a missing outcome or an overdue review |
 | What did the platform decide today, and what did it refuse? | `ai/ledger/decisions.py::summary()` · refusals are first-class entries |
+| Is the Stripe webhook replay guard and the trial durable? | Yes since 2026-11-27 (T0-07): `monetization/durable_state.py` — `stripe_webhook_events` (composite PK consumer+event_id is the guard; the claim is released if processing raises so Stripe's retry is processed) and `users.trial_ends_at` (one trial per account; `_plan_of_record` grants `starter` only while it is in the future; `User.plan` stays the authority). Migration `v2s3t4r5i6p7` must run BEFORE this code deploys, or `_plan_of_record` fails closed to `free` for everyone. `pytest --noconftest tests/unit/test_subscription_state_survives_restart.py` |
+| Which anonymous routes were closed on 2026-11-27, and how is a token added to a router the `data` package owns? | T0-02: `docs/ROUTE_AUTH_MATRIX.json` (ceiling 27 in `tests/unit/test_route_authorization_matrix.py`); `core/router_registry.py::_require_on_every_route` attaches `Depends(get_current_user)` per route (an include-time dependency is refused by `scripts/route_auth_matrix.py`; `data` may not import `api`). `pytest tests/unit/test_route_policy_by_category.py` |
+| Where does a performance figure's provenance come from? | T0-05: `api/social_feed.py::_ranked_traders` emits `source` (`paper` for a paper account, else `None`); `frontend/src/lib/performanceProvenance.ts` and `frontend/src/components/PerformanceProvenance.tsx` render the label or "Not available"; the copy-trading interim notice is the existing text in `frontend/src/lib/riskDisclosure.ts` (pending counsel-approved wording). `npx vitest run src/test/performance_provenance.test.ts` |
+| Who is the pinned owner account? | `security/owner_account.py` — a root-owned file at `/etc/hopefx/owner_account` (fixed in code, never an env var); absent or malformed means nobody; no caller yet (ADR 0062 item 6, directive 35). `pytest --noconftest tests/unit/test_pinned_owner_account.py` |
+| What did the owner decide on 2026-11-27, and what is next? | `docs/ai/research/2026-11-27/OWNER_DECISIONS_ANSWERED.md` (directives 28 onwards) · `docs/ai/handover/2026-11/WORK_QUEUE_PLATFORM.md` · `docs/ai/handover/2026-11/NEXT_DISPATCH.md` |
 | What was this release *for*? | `python -m deployment.change_records --report` · trading-path commits should carry an `Expected-Effect:` trailer — a warning, not a block |
 
 **Every number in those documents is a snapshot; every number the scripts print
@@ -543,21 +559,20 @@ they are the ones most often skipped under time pressure:
   `ml/saved_models/model_checksums.json`. **The runtime does, though** — this
   bullet previously said nothing read it, which was wrong in the direction that
   matters: `ml/__init__.py::_verify_checksum` reads the manifest on every model
-  load and is fail-closed in production. That manifest **was** wrong from its
+  load and is fail-closed in production. (Precisely: a sha256 **mismatch** is
+  refused in every environment; only a **missing, unreadable or unlisted**
+  baseline is bootstrapped in development or for a non-packaged directory such
+  as `ML_MODEL_DIR`.) Since 2026-11-24 `load_artifact` also runs the
+  supply-chain pickle scan (`core/pickle_scan.py`) right after that check and
+  before unpickling, refusing — gated like a mismatch, in every environment —
+  an artifact whose pickle names a denylisted callable, or that the scanner
+  itself could not scan (fail closed); "partly scannable" is
+  never a refusal (`tests/unit/test_model_load_refuses_denylisted_pickle.py`).
+  That manifest **was** wrong from its
   first commit — 2 mismatches and 1 listed-but-absent, so two artifacts did not
   load in production while `python -m ml.verify_model` exited 0 because it was
-  not looking at them. **Resolved and re-measured 2026-11-18: 11 entries, 11 files, all verifying under
-  `APP_ENV=production`.** Two earlier sentences here claimed drops that the manifest
-  never received — the 2026-11-09 owner decision to remove the gitignored
-  `advanced_oos.<sha12>.pkl` row was recorded in prose while the row stayed (it names
-  a file that **does** ship, `advanced_oos.dc7454d8b0ca.pkl`, so it belongs there), and
-  §A8's 2026-09-14 "`lstm_signal.pt` … the entry went" described an edit that was never
-  made. The `lstm_signal.pt` row is the one genuinely removed now, and
-  `tests/unit/test_model_artifact_manifest_gate.py::test_the_manifest_describes_exactly_what_ships`
-  has been **red since before that sentence was written**, failing on
-  `['lstm_signal.pt'] are recorded … but do not ship` — a green-looking document, a
-  written test, and an unfixed tree, which is the failure mode this whole section keeps
-  hitting. Read the test, not the prose.
+  not looking at them. **Resolved: 11 entries, 11 files (`lstm_signal.pt` came back after its 2026-09-14 removal and was dropped again 2026-11-24 on the owner's earlier decision: it is a gitignored training target, absent on a clone; `advanced_oos.dc7454d8b0ca.pkl` is committed now and listed), all verifying under
+  `APP_ENV=production`** (§A8 has the evidence and what settled each side).
   `python scripts/correction_register.py --id A8` re-measures it; do not take
   this sentence's word for it.
   **And running the suite used to break it.**
@@ -619,7 +634,7 @@ they are the ones most often skipped under time pressure:
   Resume endpoint changes the pause flag; it does not start an idle engine.
   Paper broker settings consume the nested `/api/broker/status` contract and
   do not replace the saved user choice with the deployment's broker.
-- **The committed model is 167 days old and the freshness gate now blocks on
+- **The committed model is 151 days old (re-measured 2026-11-24 via `scripts/correction_register.py --id MODEL-166-DAYS-OLD`; this figure drifts daily) and the freshness gate now blocks on
   it.** `_check_model_staleness()` used to read the artifact's filesystem
   mtime, so deploying a stale model was how the staleness gate got cleared: the
   clone rewrites the timestamp, the gate read "0.69 days", and the check that
@@ -759,6 +774,19 @@ Verification and remaining limits are recorded in
 the alternative paper engine, multi-worker coherence, atomic recovery during
 a Redis outage, full CI, deployed browser behavior, or live trading.
 
+**The book states reach the client (2026-11-24).** `OrderResponse`,
+`ClosePositionResponse` and `CloseAllResponse` (`api/trading.py`) now declare
+`accounting_state` / `accounting_error` / `position_state` / `position_error`
+(and `accounting_unrecorded_positions` on close-all) as optional plain strings.
+`response_model` used to drop them, so a fill the ledger refused or a position
+the manager did not record reached the trader as an unqualified success, and
+`frontend/src/lib/utils.ts::describeOrderAcknowledgement`'s warnings for those
+states could never fire. It now types `position_state` `'closed'` and appends
+`position_error`. A partial reduce is `"unresolved"` by design, so it now
+visibly warns. `test_order_and_close_responses_carry_their_book_states.py`
+(over HTTP; calling a handler directly bypasses `response_model`),
+`frontend/src/test/order_ack_position_and_accounting_states.test.ts`.
+
 
 ## AI execution score boundary — 2026-10-05
 
@@ -863,6 +891,21 @@ the response but not blocked; the broker is not asked for the order's real
 state by client order ID (HFX-EXEC-006); the engine, SmartRouter, mobile and
 copy-trading routes have their own submit paths. No broker run.
 
+**2026-11-25 follow-up.** The route now sends a client order id with every order
+(`api/trading.py::_venue_client_order_id`: `hopefx-` + 24 hex of
+sha256(user, Idempotency-Key), random without a key, 31 characters because the
+OANDA adapters keep 32), journals that same id, and passes it to
+`place_market_order`; `brokers/oanda.py::OANDAConnector` (the BrokerFactory
+product) now always puts a `clientExtensions.id` on the wire, and an uncertain
+result reports the id it sent. A `_record_fill` answer of `"uncertain"` (an
+adapter's uncertain/unknown status, or a fill without id, price or with too much
+quantity) used to be stored as a COMPLETED key and returned 201; it is now a 502
+naming the client order id, with the key marked UNKNOWN. Still open:
+`OANDAConnector.get_order_by_client_id` (`GET /orders/@{id}`) exists but nothing
+calls it, so HFX-EXEC-006 is not closed; nothing is venue-verified.
+`tests/unit/test_order_route_client_id_and_uncertain_outcome.py` (12 of 13 failed
+on the pre-fix tree).
+
 
 ## Modify, partial close, close and close-all require broker confirmation — 2026-11-11
 
@@ -939,20 +982,111 @@ Already correct, unchanged: `execution/smart_router.py::_execute_with_fallback`
 (re-routes only on `"rejected"`, timeout/exception → `unknown`, fill needs id,
 price, quantity), the engine's router refusal/unknown handling, and
 `execution/fix_adapter.py::send_order`'s live-backend outcome typing.
-**Owner decisions, not changed:** (1) the hedge route bypasses the order route's
-risk checks, ledger and `Idempotency-Key`, and on a netting venue (OANDA) a "hedge"
-is a close — gate it like `POST /orders`, or redefine it per venue; (2)
+**Owner decisions, not changed:** (1) ~~the hedge route bypasses the order route's
+risk checks, ledger and `Idempotency-Key`~~ — **resolved 2026-11-24, commits
+`cc2d2e1a1` and `fcc6b5d10`**: `POST /positions/{id}/hedge` places its order
+through `api/trading.py::place_order_for_user`, the function `POST /orders` uses
+(pre-trade gates, decision ledger, `Idempotency-Key`, safety kernel, risk manager,
+intent journal), with the same `require_kyc` and order rate limit
+(`test_graphql_and_hedge_share_the_order_route.py`,
+`test_graphql_idempotency_and_hedge_checks.py`). The netting half is decided
+too (owner, 2026-11-24): on a venue the code proves nets per symbol — the paper
+broker and the OANDA adapters, `api/trading.py::_NETTING_VENUE_CLASSES` — the
+route answers 409 "close the position instead" before any broker call,
+idempotency claim or ledger posting
+(`test_hedge_is_refused_on_a_netting_venue.py`). MT5, IBKR, Alpaca and the
+crypto adapters are unclassified and hedge as before; (2)
 `RiskOrchestrator` calls `place_order(symbol=, units=, order_type=, label=)`, which no
-engine adapter accepts, so every real hedge activation fails (honestly) with
-TypeError — wire it to an adapter API or retire it; (3) `SmartRouter` wires
+engine adapter accepts (measured 2026-11-24: every `BrokerFactory` class and
+`OANDAStream` require a `side`, and `MT5Bridge` has no `place_order`). It used to
+call the adapter anyway and fail with a bare TypeError; since 2026-11-24
+`risk/orchestrator.py::hedge_order_problem` checks the adapter's declared signature
+first, and activation and the hedge close are refused before the broker is called,
+with a reason naming the adapter and the missing call shape, an `activate_hedge_failed`
+event and a critical alert (`test_hedge_orchestrator_refuses_an_adapter_that_cannot_take_the_order.py`).
+It was deliberately NOT translated to the adapters' signatures: `hedge_units=1000`
+would be 1000 oz on OANDA (the engine caps live orders at 1 oz) and the path runs no
+kill switch, risk manager, approval token or ledger. Still the owner's decision:
+gate and size it, then wire it to an adapter API, or retire it; (3) ~~`SmartRouter` wires
 `_submit_child_order(dict)` but `AlgoOrder` calls it with keywords, so large routed
-orders never send a child — fix the wiring or keep large orders refused;
+orders never send a child~~ — **resolved 2026-11-25**: refused unless fully wired,
+and every child is re-approved, priced and booked (section below);
 (4) ~~`FIXAdapter` with the `simplefix` or no backend answers `send_order` with a
 synthetic fill~~ — **resolved 2026-11-12, commit `0c688309e`**: refused in
 production/live, labelled in development/test (section below); (5) `execution/oms.py` maps a
 broker exception after submission to `REJECTED`, not an unknown state.
 `execution/order_algorithms.py` and `brokers/smart_router.py` have no production
 caller. No broker or practice-venue run.
+
+
+## SmartRouter runs a large order as an algo only when fully wired — 2026-11-25
+
+Owner decision 3 above. `SmartRouter.route_and_execute` used to hand every order at
+or above `ALGO_LARGE_ORDER_THRESHOLD` (10.0) to `AlgoOrderManager.submit_auto` and
+return `algo_submitted` at once. It never checked the parent's token (in enforce mode
+a missing or forged token was accepted), every TWAP child died with TypeError before
+reaching a broker, nothing booked a fill, a LONG parent would have sent SHORT children,
+the router re-bound the shared algo singleton, and `submit_auto` returning None fell
+through to a plain market order. Now:
+
+* **Refused unless fully wired.** `algo_submitted` needs an `AlgoExecutionContext`
+  with a risk manager, a data orchestrator and a fill sink (`PositionTracker`).
+  Otherwise the result is `{"status": "rejected", "reason":
+  "algo_delegation_disabled:large_order:qty=<q>", "broker": "none"}`, which is
+  terminal for both callers (`hopefx_engine._router_refusal_is_terminal`;
+  `execution/hopefx_engine.py` counts it as a rejection). `execution/execution.py`
+  builds `SmartRouter(lineage_store)` with no context, so its large orders (sized by
+  `RiskManager.size_order`, uncapped) stay refused. The root engine wires the context
+  (`_algo_context_for_router`), but its fallback path is live-only and capped at
+  `MAX_LIVE_POSITION_SIZE` = 1.0, so at defaults it never sends a large order.
+* **Parent token, every mode.** The token and `decision_id` are verified, and the
+  token is used up (`approval_tokens.consume`), before `submit_auto`. `None` or an
+  exception from `submit_auto` is a refusal.
+* **Every child is re-approved** (`_submit_child_order`, which now takes AlgoOrder's
+  keyword call). It must belong to a parent this router opened and match its side
+  (`core.side.normalise_side`) and symbol. Then it re-reads
+  `RiskManager._kill_switch_refusal()` and `_halt`/`_trading_halted`, takes a fresh
+  `get_latest_tick(symbol)` (refused if missing, older than `_MAX_TICK_STALENESS_S`
+  (default 5s) or more than 1s in the future), re-runs `_pre_route_gate` and the FIA
+  throttle, and is sized afresh by `size_order`. A zero size or a child above the
+  fresh size is refused. These refusals happen in every invariant mode. The child
+  sends its own fresh token, never the parent's.
+* **One position per parent.** The first fill opens it (parent SL/TP,
+  `notify_position_opened` once). Later fills `update_position` it, with
+  `entry_price` as the VWAP. If booking fails after a confirmed fill, the router
+  still returns the fill, logs CRITICAL and refuses every later child.
+* **A refusal stops the algo** (`execution/algo_orders.py`). TWAP, VWAP and Iceberg
+  stop with `AlgoStatus.PARTIAL` (some quantity filled) or `REFUSED` (none filled),
+  never `COMPLETED`, and the report carries `stop_reason`. The refused quantity is
+  never resent: not as the last slice's remainder, and not by an Iceberg refill.
+  Any exception from the submit fn is an unknown outcome (`ERROR`). `_run_order`
+  always stores a report.
+
+Not special-cased: once the algo's first fill opens a position, fresh sizing counts it
+against `RISK_MAX_OPEN_POSITIONS` (default 3), so later children can be refused.
+
+Evidence: `test_smart_router_refuses_large_orders_it_cannot_run.py`,
+`test_algo_children_are_risk_approved_one_by_one.py` (real `TWAPOrder.run()` and a
+real `RiskManager`: 3 of 10 slices sent, the 4th refused on measured data quality,
+status partial; kill switch after slice 2 of 10; risk halt),
+`test_algo_children_are_priced_from_a_fresh_tick.py`,
+`test_algo_fills_book_one_aggregated_position.py`,
+`test_algo_stops_on_a_refused_child.py`,
+`test_smart_router_runs_large_orders_only_when_wired.py`.
+
+**Not done:**
+* Algo fills bypass the root engine's `trade_logger.log_fill`, `notify_fill` and OMS
+  record.
+* Per-child sizing bounds each child, not the cumulative total. The parent token
+  bounds the total.
+* `ExecutionEngine._try_algo_routing` still uses the shared `get_algo_manager()`
+  singleton with its own submit fn.
+* The root engine calls `size_order(decision)`, and `brain.hopefx_brain.BrainDecision`
+  carries `action`, not `direction`, so `size_order`'s `getattr(signal, "direction",
+  "long")` sizes every decision as long and mints a long token. This comes from
+  reading the code, not from a run. A short large parent would therefore fail the
+  parent token check.
+* No broker or practice-venue run.
 
 
 ## The FIX adapter refuses synthetic fills outside development — 2026-11-12
@@ -1076,3 +1210,139 @@ test failed on the pre-fix tree, then passed). None needed an owner decision.
   (owner decision); the client-side `consented: true` is still there, now commented
   as the operator's explicit send rather than a grant, and its replacement waits on
   the consent design above. `npx vitest run src/test/vision_scanner_error_statuses.test.tsx`.
+
+
+## The trading service's order router refuses without a gate and obeys the kill switch — at default config it routes nothing — 2026-11-22
+
+`python -m core.main_loop` is the `trading` service in docker-compose.yml,
+`deployments/docker-compose.hostinger.yml` and the helm chart. `MainLoop.__init__`
+built `FIXRouter()` with no gate, and `FIXRouter` turned `gate=None` into
+`AlwaysAllowGate` (warns, then allows), so every `order_request` on
+`hopefx:order` was routed at the publisher's own `units` with no RiskManager —
+F142, fixed for `PaperRunner`, still open on the deployed entrypoint. The
+router's breach listener matched only on `reason`, but a real activation
+publishes `{"type": "kill_switch", "reason": "<operator text>"}`
+(`kill_switch.py::_publish_event`), so an ordinary activation did not halt it;
+it never read the switch's state at all.
+
+* `FIXRouter(gate=None)` now raises `execution.fix_router.MissingOrderGateError`
+  (owner decision OD-14). Allow-all exists only as an explicit `AlwaysAllowGate()`;
+  every test that built a bare `FIXRouter()` now passes one by name.
+* `MainLoop._build_router` injects `RiskManagerGate(RiskManager())`, as
+  `PaperRunner._build_router` does, with no fallback: if `RiskManager()` raises,
+  MainLoop does not start.
+* The breach listener also halts on `type == "kill_switch"`, whatever the reason.
+* `FIXRouter._route` reads `kill_switch.get_kill_switch().is_active()` after the
+  halt latch and before the gate, and refuses when the switch is active, missing,
+  raises or answers a non-bool (`metrics()["kill_switch_refused_count"]`). It
+  refuses per order and does not latch.
+* Follow-up after independent review: `_route` re-reads the halt latch and the
+  kill switch (`_stopped_mid_route`) after the awaited gate check and again
+  before the OANDA REST fallback. A breach that lands during the FIX attempt
+  (`FIXOrderNotSent`, zero-fill `FIXOrderRejected`) no longer lets REST send.
+
+**Measured consequence:** with no data orchestrator wired onto that RiskManager,
+`assess()` refuses every Gatekeeper-shaped order with `data_quality:unmeasured`,
+so the trading service now routes **no** orders by default. That is the gate
+failing closed; do not loosen it to get orders flowing. It is pinned through the
+real `assess()` by `test_the_default_trading_service_refuses_a_gatekeeper_order`.
+
+Evidence: `tests/unit/test_main_loop_router_is_gated.py` (of its first 15 tests, 13 failed on the
+pre-fix tree; the 2 that passed are positive controls), plus new cases in
+`test_fix_router_has_a_risk_gate.py` (its old test asserted the allow-all default
+and now asserts the refusal), `test_core_main_loop.py` and
+`test_no_order_route_skips_the_gate.py` (its `fix_router.py` exemption said
+"venue routing for an already-authorized order", which was false for MainLoop).
+Two rows in `docs/GATE_EVIDENCE.toml`.
+
+**Not done:** the order channel is unauthenticated, so anyone holding the Redis
+password can publish an `order_request`. Gatekeeper is not a chokepoint, and at
+default config it blocks all signals (data-quality input is 0.0 with no
+orchestrator; from the static trace, not re-measured here). `paper_runner` publishes `order_request`s onto the shared bus,
+where other routers can consume them. The helm chart does not set
+`PAPER_TRADING`. `run.py`'s `except ImportError` falls back to MainLoop. In the
+trading process nothing calls `kill_switch.start()`, so `is_active()` sees only
+the state restored at import plus activations in this process; other pods reach
+the router only through the breach message. `MainLoop._breach_watcher` still
+matches on `reason` alone, so a kill-switch activation does not shut the service
+down (the router halts instead). This finding is not yet in
+`docs/audit/CORRECTION_REGISTER.md`. No broker, Redis or venue run.
+
+Also not done, found by review and confirmed by reading the code; none of
+these was changed:
+
+* `RiskManager.assess` and `size_order` read the order with `getattr`
+  (`risk/manager.py` `_signal_symbol` / `_signal_direction`, and the first
+  lines of `size_order`). A dict has no such attributes, so a dict order is
+  assessed as `XAU_USD`, `long`, confidence 0.0, whatever its keys say. If data
+  quality were measured, this order would be refused as `zero_size` (a
+  scratch-copy mutation showed exactly that). The router's gate approves or
+  refuses without having read the order.
+* The router's `_on_fill` only publishes the fill on `hopefx:order`; nothing
+  feeds it back to the gate's private RiskManager. Open-position, exposure and
+  drawdown limits would not bind once orders start passing.
+* `risk/gatekeeper.py::_breach_listener` still matches the kill switch on
+  `reason` alone (`reason in ("kill_switch", "kill_event")`), the defect fixed
+  here in the router.
+* `kill_switch.start()` is not called in the trading process. A cross-pod
+  activation reaches this router only through the live breach message, and a
+  trading pod that restarts after an activation routes again unless the
+  persisted kill-switch state is shared with it.
+* Under `APP_ENV=production`, `RiskManager()` installs SIGTERM/SIGINT handlers;
+  `MainLoop.run`'s later `loop.add_signal_handler` replaces them.
+
+
+## GraphQL placeOrder takes an idempotency key; the hedge route checks KYC and the order rate limit — 2026-11-24
+
+Owner-approved follow-up to the shared order function
+(`api/trading.py::place_order_for_user`, which backs `POST /orders`,
+`POST /positions/{id}/hedge` and GraphQL `placeOrder`).
+
+* GraphQL `placeOrder` passed `idempotency_key=None`, so a retried mutation
+  could place a second order. It now takes `idempotencyKey` (at most 200
+  characters, as REST's `Idempotency-Key` header) and passes it to
+  `place_order_for_user`, so it uses the SAME `core.idempotency` claim /
+  replay / release / mark-unknown path as REST. No second mechanism was built.
+  A retry after an ambiguous broker outcome is refused with REST's "outcome
+  UNKNOWN — do not retry" message (GraphQL carries the message, not the 409).
+* `POST /positions/{id}/hedge` checked the trader role only. It now also
+  carries `Depends(require_kyc)` and `Depends(_order_rate_limit_dep)`, the
+  dependencies `POST /orders` uses, so it refuses with the same 403 / 429
+  (and `Retry-After`), and hedges count against the same per-user order budget.
+
+Evidence: `tests/unit/test_graphql_idempotency_and_hedge_checks.py` (14). On the
+pre-fix tree 11 failed. With the argument accepted but still passing `None`,
+the 6 GraphQL idempotency behaviour tests still failed (for example the retry
+reached the broker twice), and the 3 hedge tests failed with 503 from the
+safety kernel instead of 403/429: KYC and the rate limit were never consulted.
+`tests/unit/test_hedge_route_requires_confirmation.py` gained an autouse
+rate-limit reset, because all of its tests hedge as one user.
+
+Not changed: an `"uncertain"` fill from `_record_fill` is still stored as a
+completed response (REST and hedge too), so a GraphQL retry replays it and is
+reported as unknown again without reaching the broker; the key is not put in
+the UNKNOWN state. A GraphQL mutation without `idempotencyKey` still has no
+duplicate protection, as REST without the header. `RiskOrchestrator` hedges and
+SmartRouter algo children are out of scope by owner decision. No broker run.
+
+## A reversing fill is a close plus an open — 2026-11-24
+
+An order that flips a position in one fill (long 2.0, then SELL 3.0) was posted
+as one `trade_open` SELL 3.0 and recorded as SELL 3.0 in the position manager
+while the netting broker held SELL 1.0; the long's gross P&L and exit fee never
+reached the books. `api/trading.py::_record_fill` now treats an opposite-side
+fill LARGER than the pre-order position as a reversal when the broker's
+closed-trade record proves the close of the pre-order quantity at the fill
+price, and posts two legs, each its own transaction: a close of the pre-order
+quantity through `_post_rest_close_to_ledger` under the closed position's id,
+then a `trade_open` of the remainder under this order's id. The fill's fee is
+split by `_split_reversal_fee` in `Decimal`: the close leg takes the broker's
+measured exit fee (quantised to 1e-8, ROUND_HALF_UP), the open leg the exact
+remainder, so they sum to the fill fee exactly; unknown stays None. The
+manager closes the old entry (only if its id matches) and opens the remainder.
+REST and GraphQL share it. Evidence:
+`tests/unit/test_a_reversing_fill_posts_a_close_and_an_open.py` (one test
+through the real writer and a migrated SQLite database) and the reversal case
+in `test_graphql_reducing_fill_posts_a_close.py`. Without a matching
+closed-trade record the old `trade_open`-of-the-whole-fill fallback is
+unchanged (recorded, not fixed); a non-paper broker run was not made.

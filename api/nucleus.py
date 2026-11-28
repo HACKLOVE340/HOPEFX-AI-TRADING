@@ -18,6 +18,7 @@ endpoints require the appropriate authority level.
 
 from __future__ import annotations
 
+import contextlib
 import logging
 from typing import Any
 
@@ -72,26 +73,27 @@ try:
         verifier=_verifier,
         nucleus=_nucleus,
     )
-except Exception:
-    pass
+except Exception as _exc:
+    logger.warning("nucleus: orchestration pipeline handlers not registered: %s", _exc)
 
 # Durable approval token store: persisted to the ConfigStore (Redis
 # primary, DB fallback) so tokens survive application restarts and are
 # consistent across workers and containers. Each token is stored as a
 # serializable record; gates are rebuilt from the record on retrieval.
 #
-# Distributed consumption uses an atomic get-and-delete against the
-# ConfigStore. Redis operations are atomic per-key, so two workers
-# consuming the same token cannot both succeed: the first delete wins,
-# the second finds nothing. A distributed lock key provides additional
-# serialization for the store-wide operations (eviction, snapshot).
+# Distributed consumption takes the token with `ConfigStore.getdel`, which
+# lets the config database decide: the row is deleted and the DELETE's row
+# count picks the one caller that gets it. Until 2026-11-24 this was `get()`
+# then `delete()`, described here as "the first delete wins", and a second
+# worker arriving between the two read the token too. (`ConfigStore` has no
+# `acquire_lock`, so the lock branch in `_save_approval_store` does not run.)
 import json as _json
 import os as _os
 import tempfile as _tempfile
 import threading as _threading
 
 _APPROVAL_STORE_LOCK_KEY = "nucleus:approval_store:lock"
-_APPROVAL_TOKEN_PREFIX = "nucleus:approval:token:"
+_APPROVAL_TOKEN_PREFIX = "nucleus:approval:token:"  # noqa: S105 — a key prefix, not a secret
 _APPROVAL_STORE_INDEX_KEY = "nucleus:approval_store:index"
 _APPROVAL_STORE_MAX = 100
 
@@ -125,15 +127,15 @@ def _load_approval_store() -> dict[str, dict]:
                     if record_raw is not None:
                         store[token_str] = record_raw
                 return store
-        except Exception:
-            pass
+        except Exception as exc:
+            logger.warning("approval store: distributed read failed, using the file store: %s", exc)
     # Fallback: JSON file (single-process)
     try:
         with open(
             _os.path.join(
                 _os.path.dirname(_os.path.dirname(_os.path.abspath(__file__))),
                 ".approval_store.json",
-            ),
+            )
         ) as f:
             return _json.load(f)
     except (FileNotFoundError, _json.JSONDecodeError):
@@ -143,42 +145,47 @@ def _load_approval_store() -> dict[str, dict]:
 def _save_approval_store(store: dict[str, dict]) -> bool:
     """Persist the approval store. Returns True only when the write is durable.
 
-    The callers of this used to ignore its outcome entirely: ``except Exception:
-    pass`` swallowed the distributed-path failure, and ``ConfigStore.set``
-    answers a failed DB write with ``False`` rather than an exception, so an
-    approval that never reached storage read as a success at issue time and only
-    surfaced minutes later as "Approval token not found" — indistinguishable, to
-    the operator holding the token, from someone forging one. The return value is
-    now real, and the route that mints a token refuses to hand one out when it is
-    False.
+    ``ConfigStore.set`` answers a failed database write with ``False``, not an
+    exception, and it writes Redis only after the database succeeds. This used to
+    ignore that answer, so on a deployment whose config database was unreachable
+    every approval was minted, handed to the operator, and never stored: the
+    failure surfaced minutes later at execution as "Approval token not found",
+    indistinguishable from a forged token. Callers now get the real outcome.
+
+    A refused distributed write returns False rather than falling back to the
+    JSON file: the distributed consume path reads the ConfigStore, not the file,
+    so a token written only to the file could never be redeemed there either.
     """
     if _DISTRIBUTED_STORE and _config_store is not None:
         lock_acquired = False
         try:
+            # Acquire distributed lock for store-wide operations
+            lock_acquired = False
             if hasattr(_config_store, "acquire_lock"):
-                lock_acquired = bool(_config_store.acquire_lock(_APPROVAL_STORE_LOCK_KEY, ttl=30))
-            ok = True
-            for token_str, record in store.items():
-                if _config_store.set(f"{_APPROVAL_TOKEN_PREFIX}{token_str}", record) is False:
+                lock_acquired = _config_store.acquire_lock(_APPROVAL_STORE_LOCK_KEY, ttl=30)
+            try:
+                ok = True
+                for token_str, record in store.items():
+                    if _config_store.set(f"{_APPROVAL_TOKEN_PREFIX}{token_str}", record) is False:
+                        ok = False
+                if _config_store.set(_APPROVAL_STORE_INDEX_KEY, list(store.keys())) is False:
                     ok = False
-            if _config_store.set(_APPROVAL_STORE_INDEX_KEY, list(store.keys())) is False:
-                ok = False
+            finally:
+                if lock_acquired and hasattr(_config_store, "release_lock"):
+                    _config_store.release_lock(_APPROVAL_STORE_LOCK_KEY)
             if not ok:
                 logger.error(
                     "approval store: ConfigStore refused the write; %d token(s) are not durable",
                     len(store),
                 )
-                return False
-            return True
+            return ok
         except Exception as exc:
-            logger.error("approval store: distributed write failed (%s); falling back to the file store", exc)
-        finally:
-            if lock_acquired and hasattr(_config_store, "release_lock"):
-                try:
-                    _config_store.release_lock(_APPROVAL_STORE_LOCK_KEY)
-                except Exception as exc:
-                    logger.debug("approval store: lock release failed: %s", exc)
-    # Fallback: JSON file with atomic rename
+            logger.warning("approval store: distributed write failed, using the file store: %s", exc)
+    return _save_approval_file(store)
+
+
+def _save_approval_file(store: dict[str, dict]) -> bool:
+    """Single-process fallback: the JSON file, replaced atomically."""
     dir_name = _os.path.dirname(_os.path.abspath(__file__))
     fd, tmp_path = _tempfile.mkstemp(dir=dir_name, suffix=".tmp")
     try:
@@ -192,83 +199,112 @@ def _save_approval_store(store: dict[str, dict]) -> bool:
             ),
         )
     except Exception as exc:
-        try:
+        with contextlib.suppress(OSError):
             _os.unlink(tmp_path)
-        except OSError:
-            pass
-        logger.error("approval store: file write failed: %s", exc)
+        logger.error("approval store: file write failed; the approval is not durable: %s", exc)
         return False
     return True
 
 
 def _store_approval(user: TokenPayload, token: ApprovalToken) -> bool:
-    """Store an approval token in the durable store."""
+    """Store one approval token. Returns True only when it was durably written.
+
+    On the distributed store this writes the new token's own key and the index,
+    and deletes the key of any token it evicts. It never writes another token's
+    record back. It used to load every token and save every one, so a worker that
+    loaded its snapshot before another worker spent token T wrote T back
+    afterwards, and T could authorise a second execution.
+
+    The index is still a read-modify-write: two concurrent issuances can lose one
+    entry from the *index*. That costs eviction accounting, not redemption, because
+    consumption reads the token's own key.
+    """
+    record = {
+        "action": token.action,
+        "granted_level": str(token.granted_level),
+        "operator_id": token.operator_id,
+        "created_at": token.created_at,
+        "expires_at": token.expires_at,
+    }
     with _approval_store_lock:
+        if _DISTRIBUTED_STORE and _config_store is not None:
+            try:
+                return _store_one_distributed(token.token, record)
+            except Exception as exc:
+                logger.warning("approval store: distributed issue failed, using the file store: %s", exc)
         store = _load_approval_store()
         if len(store) >= _APPROVAL_STORE_MAX:
             # Evict oldest token (by created_at)
             oldest_key = min(store, key=lambda k: store[k].get("created_at", 0))
             del store[oldest_key]
-        store[token.token] = {
-            "action": token.action,
-            "granted_level": str(token.granted_level),
-            "operator_id": token.operator_id,
-            "created_at": token.created_at,
-            "expires_at": token.expires_at,
-        }
-        return _save_approval_store(store)
+        store[token.token] = record
+        return _save_approval_file(store)
 
 
-def _read_and_retire(key: str) -> dict | None:
-    """Read a durable record and make sure it cannot be read again.
+def _store_one_distributed(token_str: str, record: dict) -> bool:
+    if _config_store.set(f"{_APPROVAL_TOKEN_PREFIX}{token_str}", record) is False:
+        logger.error("approval store: ConfigStore refused token %s; it is not durable", token_str[:8])
+        return False
+    index_raw = _config_store.get(_APPROVAL_STORE_INDEX_KEY, default=[])
+    index = [t for t in index_raw if t != token_str] if isinstance(index_raw, list) else []
+    live: list[tuple[float, str]] = []
+    for existing in index:
+        rec = _config_store.get(f"{_APPROVAL_TOKEN_PREFIX}{existing}", default=None)
+        if isinstance(rec, dict):
+            live.append((float(rec.get("created_at", 0) or 0), existing))
+    # Keep room for the new token; evict oldest first and delete their keys, so an
+    # evicted token cannot be redeemed after it has left the index.
+    live.sort()
+    while len(live) >= _APPROVAL_STORE_MAX:
+        _created, evicted = live.pop(0)
+        _config_store.delete(f"{_APPROVAL_TOKEN_PREFIX}{evicted}")
+    new_index = [t for _c, t in live] + [token_str]
+    if _config_store.set(_APPROVAL_STORE_INDEX_KEY, new_index) is False:
+        logger.error("approval store: ConfigStore refused the index write for token %s", token_str[:8])
+        return False
+    return True
 
-    Prefers the store's atomic ``getdel``: one Redis ``GETDEL``, or, with no
-    Redis, a row-locked ``SELECT ... FOR UPDATE`` / ``DELETE ... RETURNING`` on
-    the config table. Either way the read and the removal are the database's
-    problem, not this process's, so two workers on two pods cannot both spend
-    the same approval.
 
-    When neither is available — a dialect with no row lock, a database this
-    store cannot reach — it degrades to ``get()`` + ``delete()`` under
-    ``_approval_store_lock``, which is safe *within this process* and not across
-    processes. That fallback is documented rather than advertised as atomic,
-    because the code used to claim the guarantee in a comment while doing two
-    statements, and a two-thread probe returned the record to both workers. A
-    deployment that can only offer the fallback should not be running
-    human-approval-gated execution across workers; that belongs in the readiness
-    gate, not in a lock here.
+def _take_token_record(key: str) -> Any:
+    """Take a token's record so no other caller can, or refuse.
+
+    Uses ``ConfigStore.getdel``: the config database deletes the row and only the
+    caller whose DELETE removed it gets the record. When the store cannot take
+    atomically (no ``getdel``, no database answering, or an error), this returns
+    None and logs at ERROR. The token is then not spent and stays valid for a retry.
+    It does not fall back to ``get()`` + ``delete()``: ``get`` reads the Redis cache
+    first, and with the database down ``delete`` removes only the cache copy, so
+    the row would survive and the same token could authorise a second execution
+    once the database returned.
     """
-    if _config_store is None:
-        return None
-    record: Any = None
     getdel = getattr(_config_store, "getdel", None)
-    if callable(getdel):
-        try:
-            atomic, record = getdel(key)
-        except Exception as exc:
-            logger.warning("approval store: getdel failed: %s", exc)
-            atomic, record = False, None
-        if atomic:
-            return record if isinstance(record, dict) else None
-    if not isinstance(record, dict):
-        record = _config_store.get(key, default=None)
-    if isinstance(record, dict):
-        try:
-            _config_store.delete(key)
-        except Exception as exc:
-            logger.error("approval store: token %s read but not retired: %s", key[-8:], exc)
-    return record if isinstance(record, dict) else None
+    if not callable(getdel):
+        logger.error("approval store: the store cannot take a token atomically; refusing %s", key[-8:])
+        return None
+    try:
+        handled, value = getdel(key)
+    except Exception as exc:
+        logger.error("approval store: getdel failed for %s; refusing: %s", key[-8:], exc)
+        return None
+    if handled is not True:
+        logger.error(
+            "approval store: no database answered the take for %s; refusing (the token is not spent)",
+            key[-8:],
+        )
+        return None
+    return value
 
 
 def _consume_approval(token_str: str, user: TokenPayload) -> dict | None:
-    """Retrieve an approval token and retire it, so it can authorise one execution.
+    """Retrieve an approval token and retire it, so it authorises one execution.
 
-    Retirement is atomic wherever the store can make it so: one Redis
-    ``GETDEL``, or, with no Redis, a row-locked ``SELECT ... FOR UPDATE`` /
-    ``DELETE ... RETURNING`` against the config table. Either way, two workers on
-    two pods cannot both spend the same approval, and the in-process
-    ``_approval_store_lock`` is belt-and-braces for the single-worker case rather
-    than the thing carrying the guarantee.
+    With the distributed ConfigStore the token is taken with ``getdel``
+    (`_take_token_record`): the config database deletes the row and only the
+    caller whose DELETE removed it gets the record, so two workers presenting the
+    same token cannot both succeed. If the database cannot decide, the token is
+    refused, not spent. This used to read with ``get()`` and remove
+    with ``delete()`` while claiming the same guarantee; a second worker between
+    the two read the token as well.
 
     What that does *not* cover is a deployment whose database offers no row lock
     and no ``RETURNING`` (an exotic dialect, or a store that cannot be reached at
@@ -279,27 +315,25 @@ def _consume_approval(token_str: str, user: TokenPayload) -> dict | None:
     this is a deployment error surfaced at readiness, not a lock here pretending;
     `_read_and_retire` logs when it falls back.
 
-    The lock is an ``RLock``, taken once around both paths, so the fall-through
-    from a store error cannot double-acquire or deadlock.
+    A token presented by a different operator is retired all the same, and None
+    is returned: it is destroyed rather than left live to be guessed at.
 
-    Returns the token record, or None if it is absent, expired-cleaned, or bound
-    to a different operator.
+    Returns the token record or None if not found or owned by a
+    different operator.
     """
-    with _approval_store_lock:
-        # ── Distributed path ──────────────────────────────────────────────
-        if _DISTRIBUTED_STORE and _config_store is not None:
+    # ── Distributed path: take the token via ConfigStore.getdel ───────────
+    if _DISTRIBUTED_STORE and _config_store is not None:
+        try:
             key = f"{_APPROVAL_TOKEN_PREFIX}{token_str}"
-            record = _read_and_retire(key)
-            if record is None:
-                return None
-            # Drop it from the enumeration index too, or a later sweep re-reads it.
-            try:
+            record = _take_token_record(key)
+            if record is not None:
+                # Remove from index
                 index_raw = _config_store.get(_APPROVAL_STORE_INDEX_KEY, default=[])
                 if isinstance(index_raw, list) and token_str in index_raw:
                     index_raw.remove(token_str)
                     _config_store.set(_APPROVAL_STORE_INDEX_KEY, index_raw)
-            except Exception as exc:
-                logger.warning("approval store: index cleanup failed: %s", exc)
+            if not isinstance(record, dict):
+                return None
             if record.get("operator_id") != user.sub:
                 # The token was already retired above. That is deliberate and
                 # worth stating: a token presented by the wrong operator is
@@ -314,6 +348,9 @@ def _consume_approval(token_str: str, user: TokenPayload) -> dict | None:
                 )
                 return None
             return record
+        except Exception as exc:
+            # Fall through to file-based path on ConfigStore error
+            logger.warning("approval store: distributed consume failed, using the file store: %s", exc)
 
         # ── Fallback: JSON file, same lock ────────────────────────────────
         store = _load_approval_store()
@@ -322,9 +359,6 @@ def _consume_approval(token_str: str, user: TokenPayload) -> dict | None:
             return None
         del store[token_str]
         if not _save_approval_store(store):
-            # The record is gone from our view either way; a save that fails now
-            # means the *next* request may still see it. Say so at error level,
-            # because the alternative is a second execution blamed on a ghost.
             logger.error("approval store: could not retire token %s; it may be replayable", token_str[:8])
         if record.get("operator_id") != user.sub:
             return None
@@ -469,19 +503,12 @@ async def workspace_list(
     return {
         "entries": [e.to_dict() for e in entries],
         "count": len(entries),
-        "stats": _workspace.stats(),
+        "stats": _operator_stats(user),
     }
 
 
-@router.get("/workspace/stats")
-async def workspace_stats(
-    user: TokenPayload = Depends(_superadmin),
-) -> dict[str, Any]:
-    """Return workspace statistics scoped to the authenticated operator.
-
-    Returns only this operator's entries and counts — never global
-    statistics that could leak another operator's activity.
-    """
+def _operator_stats(user: TokenPayload) -> dict[str, Any]:
+    """Workspace statistics for this operator only (never the global store stats)."""
     entries = _workspace.read(operator_id=user.sub, limit=10000)
     verified = sum(1 for e in entries if e.verified)
     divisions: dict[str, int] = {}
@@ -496,6 +523,18 @@ async def workspace_stats(
         "divisions": divisions,
         "operator_id": user.sub,
     }
+
+
+@router.get("/workspace/stats")
+async def workspace_stats(
+    user: TokenPayload = Depends(_superadmin),
+) -> dict[str, Any]:
+    """Return workspace statistics scoped to the authenticated operator.
+
+    Returns only this operator's entries and counts — never global
+    statistics that could leak another operator's activity.
+    """
+    return _operator_stats(user)
 
 
 @router.post("/workspace/deposit")
@@ -533,33 +572,54 @@ async def workspace_mark_verified(
 ) -> dict[str, Any]:
     """Mark a workspace entry as independently verified.
 
-    Requires the independent VerificationChecker to have passed the
-    entry. An entry cannot be marked verified unless the checker
-    returned PASSED or WARNING for it. This prevents an API caller
-    from marking an entry verified without the checker's review.
+    An entry may be marked verified ONLY by an independent reviewer (a caller
+    other than the entry's author), and only when the EvidenceVerifier's final
+    status is PASSED or WARNING. The author is refused 403, WARNING included.
+
+    Until 2026-11-24 this called ``_verifier.check_entry``, a method
+    ``EvidenceVerifier`` does not have, so every request for an existing
+    entry answered 500 and no entry could ever be marked verified.
     """
     verified = bool(body.get("verified", True))
-    entries = _workspace.read(operator_id=user.sub, limit=200)
-    entry = next((e for e in entries if e.entry_id == entry_id), None)
+    if not verified:
+        # Withdrawing a verification lowers trust; the entry's own operator may do it.
+        own = [e for e in _workspace.read(operator_id=user.sub, limit=10000) if e.entry_id == entry_id]
+        if not own:
+            raise HTTPException(status_code=404, detail="Entry not found for this operator")
+        if not _workspace.mark_verified(entry_id, False):
+            raise HTTPException(status_code=404, detail="Entry not found")
+        return {"entry_id": entry_id, "verified": False, "checker_status": "skipped"}
+
+    # Marking verified needs an independent review: a reviewer other than the entry's
+    # author (same rule as approver != proposer elsewhere). The reviewer therefore looks
+    # the entry up by id across operators; only the verdict is returned, never the text.
+    entry = next((e for e in _workspace.read(limit=10**6) if e.entry_id == entry_id), None)
     if entry is None:
-        raise HTTPException(status_code=404, detail="Entry not found for this operator")
-
-    if verified:
-        # Run the checker on this entry before marking verified
-        result = _verifier.check_entry(entry)
-        if result.status.value not in ("passed", "warning"):
-            raise HTTPException(
-                status_code=422,
-                detail=f"Cannot mark verified: checker returned {result.status.value}. Issues: {', '.join(result.issues)}",
-            )
-
-    success = _workspace.mark_verified(entry_id, verified)
-    if not success:
+        raise HTTPException(status_code=404, detail="Entry not found")
+    if entry.evidence.operator_id == user.sub:
+        raise HTTPException(
+            status_code=403,
+            detail="Cannot mark verified: an entry needs an independent review by someone other than its author",
+        )
+    # The reviewer's own confirmation (this call, by a different operator) is the
+    # independent review; the checker, sources and calculations still all apply.
+    reviewed = EvidenceVerifier(workspace=_workspace, reviewer=lambda _f: {"verdict": "confirm"})
+    result = reviewed.verify_entry(entry)
+    if result.final_status.value not in ("passed", "warning"):
+        raise HTTPException(
+            status_code=422,
+            detail=(
+                f"Cannot mark verified: checker returned {result.final_status.value}. "
+                f"Issues: {', '.join(result.final_issues)}"
+            ),
+        )
+    if not _workspace.mark_verified(entry_id, True):
         raise HTTPException(status_code=404, detail="Entry not found")
     return {
         "entry_id": entry_id,
-        "verified": verified,
-        "checker_status": result.status.value if verified else "skipped",
+        "verified": True,
+        "checker_status": result.final_status.value,
+        "reviewer": user.sub,
     }
 
 
@@ -572,10 +632,13 @@ async def verification_check(
     user: TokenPayload = Depends(_superadmin),
 ) -> dict[str, Any]:
     """Run a verification pass over workspace entries for the
-    authenticated operator's workspace."""
+    authenticated operator's workspace.
+
+    ``EvidenceVerifier.verify_all`` returns the report as a dict. This used to call
+    ``_verifier.verify``, which does not exist, so the route answered 500 every time.
+    """
     entries = _workspace.read(task_id=task_id, operator_id=user.sub, limit=100)
-    record = _verifier.verify(entries=entries)
-    return record.to_dict()
+    return _verifier.verify_all(entries=entries)
 
 
 # ── Authority Ladder ─────────────────────────────────────────────────────────
@@ -614,17 +677,19 @@ async def authority_issue_approval(
     try:
         level_enum = AuthorityLevel(level)
     except ValueError:
-        raise HTTPException(status_code=400, detail=f"Unknown level: {level}")
+        raise HTTPException(status_code=400, detail=f"Unknown level: {level}") from None
     # operator_id is ALWAYS the authenticated user
     token = issue_approval(action, level_enum, user.sub)
     # Store in the durable store so the token survives across requests
     if not _store_approval(user, token):
-        # Minting a token nobody can redeem would be the friendlier-looking bug:
-        # the operator would wait for the failure to appear at execution time,
-        # where it reads as a forged token. Nothing was authorised, so say so now.
+        # A token nobody can redeem would fail later, at execution, where it reads
+        # as a forged token. Nothing was authorised, so say so now.
         raise HTTPException(
             status_code=503,
-            detail="Approval store unavailable: this approval was not recorded and cannot be redeemed. Retry; if it persists, no execution is authorised.",
+            detail=(
+                "Approval store unavailable: this approval was not recorded and cannot be "
+                "redeemed. Retry; while this persists, no execution is authorised."
+            ),
         )
     return {
         "token": token.token,
@@ -807,7 +872,7 @@ async def authority_execute(
     try:
         level_enum = AuthorityLevel(level)
     except ValueError:
-        raise HTTPException(status_code=400, detail=f"Unknown level: {level}")
+        raise HTTPException(status_code=400, detail=f"Unknown level: {level}") from None
 
     # Atomically consume the token from the durable store
     record = _consume_approval(approval_token, user)
@@ -853,7 +918,7 @@ async def authority_execute(
             _2fa_verified=_2fa_verified,
         )
     except Exception as exc:
-        raise HTTPException(status_code=403, detail=str(exc))
+        raise HTTPException(status_code=403, detail=str(exc)) from exc
 
     # ── Actually dispatch the action through the registered handler ──────
     # Authorization without dispatch is not execution. The action must
@@ -870,7 +935,7 @@ async def authority_execute(
             correlation_id=approval_token,
         )
     except ActionDispatchError as exc:
-        raise HTTPException(status_code=500, detail=str(exc))
+        raise HTTPException(status_code=500, detail=str(exc)) from exc
 
     return {
         "action": action,

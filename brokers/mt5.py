@@ -351,8 +351,10 @@ class MT5Connector(BrokerConnector):
         try:
             positions = mt5.positions_get(symbol=symbol) if symbol else mt5.positions_get()
 
+            # positions_get() answers None on an error and an empty tuple when
+            # there are none; None used to become [] and read as "flat".
             if positions is None:
-                return []
+                raise BrokerUnavailableError(f"MT5 positions_get failed: {mt5.last_error()}")
 
             result = []
             for mt5_pos in positions:

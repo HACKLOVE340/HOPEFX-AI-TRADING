@@ -45,8 +45,10 @@ Usage
 
 Data source
 -----------
-Always the cached CSV named by ``--cached-csv`` (default: the file
-``ml/cached_series.py`` treats as clean, ``data/XAUUSD_40Y.csv``), and ONLY
+Always the cached CSV named by ``--cached-csv`` (default: the FROZEN cleaned
+artifact ``data/frozen/XAUUSD_40Y_frozen.csv``, which ``ml/cached_series.py``
+prefers for XAUUSD; ``data/XAUUSD_40Y.csv`` is only a fallback for checkouts
+without the frozen tree), and ONLY
 that file. ``--no-download`` is always passed to ``ml/train_advanced.py``, so
 the Yahoo Finance fallback — ``GC=F``, COMEX futures rather than XAUUSD spot —
 cannot be reached from here. ``--symbol`` is instrument provenance carried into
@@ -198,7 +200,8 @@ def parse_args() -> argparse.Namespace:
         default=None,
         help=(
             "OHLCV CSV to train on, and the only file tried "
-            "(default: data/XAUUSD_40Y.csv, the file ml/cached_series.py treats as clean)"
+            "(default: data/frozen/XAUUSD_40Y_frozen.csv, the cleaned artifact "
+            "ml/cached_series.py prefers for XAUUSD; the raw 40Y file is only a fallback)"
         ),
     )
     parser.add_argument(

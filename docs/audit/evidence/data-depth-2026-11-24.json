@@ -1,0 +1,618 @@
+{
+  "generated_utc": "2026-11-24T06:38:54+00:00",
+  "scope": "15 DEFAULT_ALLOWED_SYMBOLS (api/auth.py); H1 + D1 first; M1/M5 later for liquid symbols (owner decision)",
+  "egress_test": {
+    "result": "BLOCKED",
+    "detail": "HTTP CONNECT 403 from agent proxy for every host tried; nothing fetched",
+    "hosts_blocked": [
+      "datafeed.dukascopy.com",
+      "api.exchange.coinbase.com",
+      "fred.stlouisfed.org",
+      "query1.finance.yahoo.com",
+      "stooq.com"
+    ]
+  },
+  "gap_method": "expected bars = weekday hours (FX/metals/commodities: Mon 00:00 to Fri 21:59 UTC window approximated) or weekdays for D1; every hour/day for crypto. Gap fraction is a coverage estimate, not a holiday-aware calendar.",
+  "per_symbol": {
+    "XAUUSD": {
+      "H1": {
+        "bars": 70062,
+        "first": "2015-01-01 23:00:00+00:00",
+        "last": "2026-10-30 20:00:00+00:00",
+        "expected_bars": 74062,
+        "missing_bars": 4000,
+        "gap_fraction": 0.054,
+        "longest_gap_days": 3.21,
+        "gaps_over_5d": 0,
+        "quality": {
+          "non_finite": 0,
+          "non_positive": 0,
+          "high_below_low": 0,
+          "high_below_body": 0,
+          "low_above_body": 0,
+          "duplicate_ts": 0,
+          "non_monotonic": 0,
+          "zero_range_bars": 90,
+          "zero_volume_bars": 0
+        },
+        "source": "Dukascopy",
+        "source_url": "https://www.dukascopy.com/swiss/english/marketwatch/historical/",
+        "path": "data/approved_sources/ohlcv/XAUUSD_H1.csv.gz",
+        "sha_ok": true,
+        "manifest_valid": true,
+        "source_invalid_rows_dropped": 0,
+        "licence": "NOT RECORDED in manifest"
+      },
+      "D1": {
+        "bars": 8191,
+        "first": "1999-06-03 00:00:00+00:00",
+        "last": "2026-10-30 00:00:00+00:00",
+        "expected_bars": 7152,
+        "missing_bars": 175,
+        "gap_fraction": 0.0245,
+        "longest_gap_days": 13.0,
+        "gaps_over_5d": 5,
+        "quality": {
+          "non_finite": 0,
+          "non_positive": 0,
+          "high_below_low": 0,
+          "high_below_body": 0,
+          "low_above_body": 0,
+          "duplicate_ts": 0,
+          "non_monotonic": 0,
+          "zero_range_bars": 0,
+          "zero_volume_bars": 0
+        },
+        "source": "Dukascopy",
+        "source_url": "https://www.dukascopy.com/swiss/english/marketwatch/historical/",
+        "path": "data/approved_sources/ohlcv/XAUUSD_D1.csv.gz",
+        "sha_ok": true,
+        "manifest_valid": true,
+        "source_invalid_rows_dropped": 122,
+        "licence": "NOT RECORDED in manifest"
+      }
+    },
+    "XAGUSD": {
+      "H1": {
+        "status": "UNMEASURED",
+        "reason": "no OHLC; close-only series only"
+      },
+      "D1": {
+        "status": "UNMEASURED",
+        "reason": "no OHLC; close-only series only"
+      },
+      "close_only_series": {
+        "file": "data/real/multi/XAG_USD.csv",
+        "rows": 14707,
+        "valid_values": 14688,
+        "null_values": 19,
+        "first": "1968-01-02",
+        "last": "2026-02-25",
+        "missing_weekdays": 485,
+        "provenance": "LBMA silver via unbalancedparentheses/forex-centuries (per commit history/README of gold; silver provenance NOT recorded)",
+        "close_only": true
+      }
+    },
+    "XPTUSD": {
+      "H1": {
+        "status": "UNMEASURED",
+        "reason": "no bars exist in repo; fetch blocked by egress policy"
+      },
+      "D1": {
+        "status": "UNMEASURED",
+        "reason": "no bars exist in repo; fetch blocked by egress policy"
+      }
+    },
+    "EURUSD": {
+      "H1": {
+        "bars": 73758,
+        "first": "2015-01-01 22:00:00+00:00",
+        "last": "2026-10-30 20:00:00+00:00",
+        "expected_bars": 74063,
+        "missing_bars": 714,
+        "gap_fraction": 0.0096,
+        "longest_gap_days": 3.04,
+        "gaps_over_5d": 0,
+        "quality": {
+          "non_finite": 0,
+          "non_positive": 0,
+          "high_below_low": 0,
+          "high_below_body": 0,
+          "low_above_body": 0,
+          "duplicate_ts": 0,
+          "non_monotonic": 0,
+          "zero_range_bars": 1,
+          "zero_volume_bars": 0
+        },
+        "source": "Dukascopy",
+        "source_url": "https://www.dukascopy.com/swiss/english/marketwatch/historical/",
+        "path": "data/approved_sources/ohlcv/EURUSD_H1.csv.gz",
+        "sha_ok": true,
+        "manifest_valid": true,
+        "source_invalid_rows_dropped": 0,
+        "licence": "NOT RECORDED in manifest"
+      },
+      "D1": {
+        "bars": 14579,
+        "first": "1974-01-02 00:00:00+00:00",
+        "last": "2026-10-30 00:00:00+00:00",
+        "expected_bars": 13783,
+        "missing_bars": 428,
+        "gap_fraction": 0.0311,
+        "longest_gap_days": 7.0,
+        "gaps_over_5d": 8,
+        "quality": {
+          "non_finite": 0,
+          "non_positive": 0,
+          "high_below_low": 0,
+          "high_below_body": 0,
+          "low_above_body": 0,
+          "duplicate_ts": 0,
+          "non_monotonic": 0,
+          "zero_range_bars": 0,
+          "zero_volume_bars": 0
+        },
+        "source": "Dukascopy",
+        "source_url": "https://www.dukascopy.com/swiss/english/marketwatch/historical/",
+        "path": "data/approved_sources/ohlcv/EURUSD_D1.csv.gz",
+        "sha_ok": true,
+        "manifest_valid": true,
+        "source_invalid_rows_dropped": 22,
+        "licence": "NOT RECORDED in manifest"
+      }
+    },
+    "GBPUSD": {
+      "H1": {
+        "bars": 73755,
+        "first": "2015-01-01 22:00:00+00:00",
+        "last": "2026-10-30 20:00:00+00:00",
+        "expected_bars": 74063,
+        "missing_bars": 716,
+        "gap_fraction": 0.0097,
+        "longest_gap_days": 3.04,
+        "gaps_over_5d": 0,
+        "quality": {
+          "non_finite": 0,
+          "non_positive": 0,
+          "high_below_low": 0,
+          "high_below_body": 0,
+          "low_above_body": 0,
+          "duplicate_ts": 0,
+          "non_monotonic": 0,
+          "zero_range_bars": 1,
+          "zero_volume_bars": 0
+        },
+        "source": "Dukascopy",
+        "source_url": "https://www.dukascopy.com/swiss/english/marketwatch/historical/",
+        "path": "data/approved_sources/ohlcv/GBPUSD_H1.csv.gz",
+        "sha_ok": true,
+        "manifest_valid": true,
+        "source_invalid_rows_dropped": 0,
+        "licence": "NOT RECORDED in manifest"
+      },
+      "D1": {
+        "bars": 11493,
+        "first": "1986-02-10 00:00:00+00:00",
+        "last": "2026-10-30 00:00:00+00:00",
+        "expected_bars": 10625,
+        "missing_bars": 354,
+        "gap_fraction": 0.0333,
+        "longest_gap_days": 120.0,
+        "gaps_over_5d": 9,
+        "quality": {
+          "non_finite": 0,
+          "non_positive": 0,
+          "high_below_low": 0,
+          "high_below_body": 0,
+          "low_above_body": 0,
+          "duplicate_ts": 0,
+          "non_monotonic": 0,
+          "zero_range_bars": 0,
+          "zero_volume_bars": 0
+        },
+        "source": "Dukascopy",
+        "source_url": "https://www.dukascopy.com/swiss/english/marketwatch/historical/",
+        "path": "data/approved_sources/ohlcv/GBPUSD_D1.csv.gz",
+        "sha_ok": true,
+        "manifest_valid": true,
+        "source_invalid_rows_dropped": 51,
+        "licence": "NOT RECORDED in manifest"
+      }
+    },
+    "USDJPY": {
+      "H1": {
+        "bars": 73758,
+        "first": "2015-01-01 22:00:00+00:00",
+        "last": "2026-10-30 20:00:00+00:00",
+        "expected_bars": 74063,
+        "missing_bars": 714,
+        "gap_fraction": 0.0096,
+        "longest_gap_days": 3.04,
+        "gaps_over_5d": 0,
+        "quality": {
+          "non_finite": 0,
+          "non_positive": 0,
+          "high_below_low": 0,
+          "high_below_body": 0,
+          "low_above_body": 0,
+          "duplicate_ts": 0,
+          "non_monotonic": 0,
+          "zero_range_bars": 1,
+          "zero_volume_bars": 0
+        },
+        "source": "Dukascopy",
+        "source_url": "https://www.dukascopy.com/swiss/english/marketwatch/historical/",
+        "path": "data/approved_sources/ohlcv/USDJPY_H1.csv.gz",
+        "sha_ok": true,
+        "manifest_valid": true,
+        "source_invalid_rows_dropped": 0,
+        "licence": "NOT RECORDED in manifest"
+      },
+      "D1": {
+        "bars": 11792,
+        "first": "1986-02-10 00:00:00+00:00",
+        "last": "2026-10-30 00:00:00+00:00",
+        "expected_bars": 10625,
+        "missing_bars": 55,
+        "gap_fraction": 0.0052,
+        "longest_gap_days": 5.0,
+        "gaps_over_5d": 0,
+        "quality": {
+          "non_finite": 0,
+          "non_positive": 0,
+          "high_below_low": 0,
+          "high_below_body": 0,
+          "low_above_body": 0,
+          "duplicate_ts": 0,
+          "non_monotonic": 0,
+          "zero_range_bars": 0,
+          "zero_volume_bars": 0
+        },
+        "source": "Dukascopy",
+        "source_url": "https://www.dukascopy.com/swiss/english/marketwatch/historical/",
+        "path": "data/approved_sources/ohlcv/USDJPY_D1.csv.gz",
+        "sha_ok": true,
+        "manifest_valid": true,
+        "source_invalid_rows_dropped": 9,
+        "licence": "NOT RECORDED in manifest"
+      }
+    },
+    "USDCHF": {
+      "H1": {
+        "bars": 73750,
+        "first": "2015-01-01 22:00:00+00:00",
+        "last": "2026-10-30 20:00:00+00:00",
+        "expected_bars": 74063,
+        "missing_bars": 721,
+        "gap_fraction": 0.0097,
+        "longest_gap_days": 3.04,
+        "gaps_over_5d": 0,
+        "quality": {
+          "non_finite": 0,
+          "non_positive": 0,
+          "high_below_low": 0,
+          "high_below_body": 0,
+          "low_above_body": 0,
+          "duplicate_ts": 0,
+          "non_monotonic": 0,
+          "zero_range_bars": 2,
+          "zero_volume_bars": 0
+        },
+        "source": "Dukascopy",
+        "source_url": "https://www.dukascopy.com/swiss/english/marketwatch/historical/",
+        "path": "data/approved_sources/ohlcv/USDCHF_H1.csv.gz",
+        "sha_ok": true,
+        "manifest_valid": true,
+        "source_invalid_rows_dropped": 0,
+        "licence": "NOT RECORDED in manifest"
+      },
+      "D1": {
+        "bars": 11721,
+        "first": "1986-02-10 00:00:00+00:00",
+        "last": "2026-10-30 00:00:00+00:00",
+        "expected_bars": 10625,
+        "missing_bars": 128,
+        "gap_fraction": 0.012,
+        "longest_gap_days": 7.0,
+        "gaps_over_5d": 5,
+        "quality": {
+          "non_finite": 0,
+          "non_positive": 0,
+          "high_below_low": 0,
+          "high_below_body": 0,
+          "low_above_body": 0,
+          "duplicate_ts": 0,
+          "non_monotonic": 0,
+          "zero_range_bars": 0,
+          "zero_volume_bars": 0
+        },
+        "source": "Dukascopy",
+        "source_url": "https://www.dukascopy.com/swiss/english/marketwatch/historical/",
+        "path": "data/approved_sources/ohlcv/USDCHF_D1.csv.gz",
+        "sha_ok": true,
+        "manifest_valid": true,
+        "source_invalid_rows_dropped": 53,
+        "licence": "NOT RECORDED in manifest"
+      }
+    },
+    "AUDUSD": {
+      "H1": {
+        "bars": 73757,
+        "first": "2015-01-01 22:00:00+00:00",
+        "last": "2026-10-30 20:00:00+00:00",
+        "expected_bars": 74063,
+        "missing_bars": 714,
+        "gap_fraction": 0.0096,
+        "longest_gap_days": 3.04,
+        "gaps_over_5d": 0,
+        "quality": {
+          "non_finite": 0,
+          "non_positive": 0,
+          "high_below_low": 0,
+          "high_below_body": 0,
+          "low_above_body": 0,
+          "duplicate_ts": 0,
+          "non_monotonic": 0,
+          "zero_range_bars": 0,
+          "zero_volume_bars": 0
+        },
+        "source": "Dukascopy",
+        "source_url": "https://www.dukascopy.com/swiss/english/marketwatch/historical/",
+        "path": "data/approved_sources/ohlcv/AUDUSD_H1.csv.gz",
+        "sha_ok": true,
+        "manifest_valid": true,
+        "source_invalid_rows_dropped": 0,
+        "licence": "NOT RECORDED in manifest"
+      },
+      "D1": {
+        "bars": 9988,
+        "first": "1993-01-04 00:00:00+00:00",
+        "last": "2026-10-30 00:00:00+00:00",
+        "expected_bars": 8825,
+        "missing_bars": 46,
+        "gap_fraction": 0.0052,
+        "longest_gap_days": 5.0,
+        "gaps_over_5d": 0,
+        "quality": {
+          "non_finite": 0,
+          "non_positive": 0,
+          "high_below_low": 0,
+          "high_below_body": 0,
+          "low_above_body": 0,
+          "duplicate_ts": 0,
+          "non_monotonic": 0,
+          "zero_range_bars": 0,
+          "zero_volume_bars": 0
+        },
+        "source": "Dukascopy",
+        "source_url": "https://www.dukascopy.com/swiss/english/marketwatch/historical/",
+        "path": "data/approved_sources/ohlcv/AUDUSD_D1.csv.gz",
+        "sha_ok": true,
+        "manifest_valid": true,
+        "source_invalid_rows_dropped": 32,
+        "licence": "NOT RECORDED in manifest"
+      }
+    },
+    "USDCAD": {
+      "H1": {
+        "status": "UNMEASURED",
+        "reason": "no OHLC; close-only series only"
+      },
+      "D1": {
+        "status": "UNMEASURED",
+        "reason": "no OHLC; close-only series only"
+      },
+      "close_only_series": {
+        "file": "data/real/multi/USD_CAD.csv",
+        "rows": 14348,
+        "valid_values": 13797,
+        "null_values": 551,
+        "first": "1971-01-04",
+        "last": "2025-12-31",
+        "missing_weekdays": 551,
+        "provenance": "FRED DEXCAUS (Board of Governors H.10 noon buying rates)",
+        "close_only": true
+      }
+    },
+    "NZDUSD": {
+      "H1": {
+        "status": "UNMEASURED",
+        "reason": "no OHLC; close-only series only"
+      },
+      "D1": {
+        "status": "UNMEASURED",
+        "reason": "no OHLC; close-only series only"
+      },
+      "close_only_series": {
+        "file": "data/real/multi/NZD_USD.csv",
+        "rows": 14348,
+        "valid_values": 13775,
+        "null_values": 573,
+        "first": "1971-01-04",
+        "last": "2025-12-31",
+        "missing_weekdays": 573,
+        "provenance": "FRED DEXUSNZ (Board of Governors H.10)",
+        "close_only": true
+      }
+    },
+    "BTCUSD": {
+      "H1": {
+        "bars": 98876,
+        "first": "2015-07-20 21:00:00+00:00",
+        "last": "2026-11-01 23:00:00+00:00",
+        "expected_bars": 98931,
+        "missing_bars": 55,
+        "gap_fraction": 0.0006,
+        "longest_gap_days": 0.67,
+        "gaps_over_5d": 0,
+        "quality": {
+          "non_finite": 0,
+          "non_positive": 0,
+          "high_below_low": 0,
+          "high_below_body": 0,
+          "low_above_body": 0,
+          "duplicate_ts": 0,
+          "non_monotonic": 0,
+          "zero_range_bars": 4,
+          "zero_volume_bars": 0
+        },
+        "source": "Coinbase Exchange",
+        "source_url": "https://docs.cdp.coinbase.com/api-reference/exchange-api/rest-api/products/get-product-candles",
+        "path": "data/approved_sources/ohlcv/BTCUSD_H1.csv.gz",
+        "sha_ok": true,
+        "manifest_valid": true,
+        "source_invalid_rows_dropped": 0,
+        "licence": "NOT RECORDED in manifest"
+      },
+      "D1": {
+        "bars": 4123,
+        "first": "2015-07-20 00:00:00+00:00",
+        "last": "2026-11-01 00:00:00+00:00",
+        "expected_bars": 4123,
+        "missing_bars": 0,
+        "gap_fraction": 0.0,
+        "longest_gap_days": 1.0,
+        "gaps_over_5d": 0,
+        "quality": {
+          "non_finite": 0,
+          "non_positive": 0,
+          "high_below_low": 0,
+          "high_below_body": 0,
+          "low_above_body": 0,
+          "duplicate_ts": 0,
+          "non_monotonic": 0,
+          "zero_range_bars": 0,
+          "zero_volume_bars": 0
+        },
+        "source": "Coinbase Exchange",
+        "source_url": "https://docs.cdp.coinbase.com/api-reference/exchange-api/rest-api/products/get-product-candles",
+        "path": "data/approved_sources/ohlcv/BTCUSD_D1.csv.gz",
+        "sha_ok": true,
+        "manifest_valid": true,
+        "source_invalid_rows_dropped": 0,
+        "licence": "NOT RECORDED in manifest"
+      }
+    },
+    "ETHUSD": {
+      "H1": {
+        "bars": 91467,
+        "first": "2016-05-18 00:00:00+00:00",
+        "last": "2026-11-01 23:00:00+00:00",
+        "expected_bars": 91680,
+        "missing_bars": 213,
+        "gap_fraction": 0.0023,
+        "longest_gap_days": 2.75,
+        "gaps_over_5d": 0,
+        "quality": {
+          "non_finite": 0,
+          "non_positive": 0,
+          "high_below_low": 0,
+          "high_below_body": 0,
+          "low_above_body": 0,
+          "duplicate_ts": 0,
+          "non_monotonic": 0,
+          "zero_range_bars": 81,
+          "zero_volume_bars": 0
+        },
+        "source": "Coinbase Exchange",
+        "source_url": "https://docs.cdp.coinbase.com/api-reference/exchange-api/rest-api/products/get-product-candles",
+        "path": "data/approved_sources/ohlcv/ETHUSD_H1.csv.gz",
+        "sha_ok": true,
+        "manifest_valid": true,
+        "source_invalid_rows_dropped": 0,
+        "licence": "NOT RECORDED in manifest"
+      },
+      "D1": {
+        "bars": 3818,
+        "first": "2016-05-18 00:00:00+00:00",
+        "last": "2026-11-01 00:00:00+00:00",
+        "expected_bars": 3820,
+        "missing_bars": 2,
+        "gap_fraction": 0.0005,
+        "longest_gap_days": 3.0,
+        "gaps_over_5d": 0,
+        "quality": {
+          "non_finite": 0,
+          "non_positive": 0,
+          "high_below_low": 0,
+          "high_below_body": 0,
+          "low_above_body": 0,
+          "duplicate_ts": 0,
+          "non_monotonic": 0,
+          "zero_range_bars": 0,
+          "zero_volume_bars": 0
+        },
+        "source": "Coinbase Exchange",
+        "source_url": "https://docs.cdp.coinbase.com/api-reference/exchange-api/rest-api/products/get-product-candles",
+        "path": "data/approved_sources/ohlcv/ETHUSD_D1.csv.gz",
+        "sha_ok": true,
+        "manifest_valid": true,
+        "source_invalid_rows_dropped": 0,
+        "licence": "NOT RECORDED in manifest"
+      }
+    },
+    "USOIL": {
+      "H1": {
+        "status": "UNMEASURED",
+        "reason": "no bars exist in repo; fetch blocked by egress policy"
+      },
+      "D1": {
+        "status": "UNMEASURED",
+        "reason": "no bars exist in repo; fetch blocked by egress policy"
+      }
+    },
+    "NAS100": {
+      "H1": {
+        "status": "UNMEASURED",
+        "reason": "no bars exist in repo; fetch blocked by egress policy"
+      },
+      "D1": {
+        "status": "UNMEASURED",
+        "reason": "no bars exist in repo; fetch blocked by egress policy"
+      }
+    },
+    "US30": {
+      "H1": {
+        "status": "UNMEASURED",
+        "reason": "no bars exist in repo; fetch blocked by egress policy"
+      },
+      "D1": {
+        "status": "UNMEASURED",
+        "reason": "no bars exist in repo; fetch blocked by egress policy"
+      }
+    }
+  },
+  "note_hashes": "sha256 values are in data/approved_sources/manifest.json (and were re-verified: sha_ok); omitted here to keep detect-secrets quiet. Close-only files are hash-recorded by git.",
+  "followup_2026_11_24_dukascopy_egress": {
+    "summary": "Owner approved datafeed.dukascopy.com on this environment allowlist after the initial egress test above; re-tested with the repository client code, not a bare guess.",
+    "reachable_with_real_data": [
+      "XAUUSD",
+      "USDCAD",
+      "NZDUSD"
+    ],
+    "undetermined": {
+      "XAGUSD": "Every attempt (about a dozen, spaced out) returned Dukascopy own 429 {\"error\": \"Too Many Requests...\"} body, a real rate limit from Dukascopy itself, not the agent proxy. Not confirmed either way.",
+      "XPTUSD": "Two genuine nginx 404 responses at the same path pattern that worked for other symbols, on two different years (2024, 2025). Suggestive the symbol code is not served under this path, but not checked against an authoritative Dukascopy instrument list."
+    },
+    "not_probed": [
+      "USOIL",
+      "NAS100",
+      "US30"
+    ],
+    "not_probed_reason": "Dukascopy commodity/index CFD codes are known not to follow the plain currency-pair convention used by DUKA_SYMBOLS; guessing a code and reading a 404 as nonexistent would be unreliable. Stopped rather than guess.",
+    "fetched_into_repo": [],
+    "why_nothing_fetched": "scripts/fetch_approved_market_exports.py::run_dukascopy shells out to `npx --yes dukascopy-node`, which this session permission system refused to run ([Undermining Oversight]). Using data_layer.replay.dukascopy.DukascopyFetcher directly to hand-write files was deliberately not done: it bypasses the approved pipeline symbol table, decimal-factor and provenance conventions.",
+    "side_findings_reported_not_fixed": [
+      "DukascopyFetcher._get_session does not pass trust_env=True to aiohttp.ClientSession, so it silently bypasses this sandbox proxy by default (sandbox-specific, not a repo defect).",
+      "DukascopyFetcher._decode_bi5/fetch_ohlcv divides every instrument raw tick value by a single constant _PRICE_FACTOR=100000; XAUUSD 2024-01-02 mid came out ~20.6, about 100x below the real ~2060 price that day -- needs checking against the committed XAUUSD D1 row for the same date; not fixed here, outside this task scope.",
+      "DukascopyFetcher.fetch_ticks raises ValueError on a timezone-aware datetime input (Cannot pass a datetime or Timestamp with tzinfo with the tz parameter) -- a usage/API-contract rough edge worth tightening before this class produces committed data."
+    ],
+    "manifest_schema": "data/approved_sources/manifest.json records source, source symbol, raw sha256 and the source-reference page at the per-export level; no licence field exists anywhere in the schema (not only at top level). Adding one is a schema change, an owner decision, not done here.",
+    "owner_decisions_needed": [
+      "Permission for this session or a successor to run npx dukascopy-node (also currently unpinned to a version).",
+      "Whether Dukascopy documented rate-limit terms (429 body links https://wiki.dukascopy.com/en/development/data-export/) are compatible with how this platform intends to pull history -- a licensing/ToS question.",
+      "Real Dukascopy instrument codes, if any, for platinum, crude oil, NAS100 and US30 -- not established here.",
+      "CLEAN_SINCE boundaries for XAGUSD/USDCAD/NZDUSD once real OHLC history exists -- no evidence gathered here to set one."
+    ]
+  }
+}

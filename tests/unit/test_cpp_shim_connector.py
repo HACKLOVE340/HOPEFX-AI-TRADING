@@ -345,9 +345,13 @@ class TestPassthroughMethods:
         conn = _connected_connector()
         assert conn.get_market_data("GC") == []
 
-    def test_get_positions_returns_empty(self):
+    def test_get_positions_says_it_cannot_read(self):
+        # [] would claim a flat account the shim cannot see (Lane 1 item 8).
+        from brokers.base import BrokerUnavailableError
+
         conn = _connected_connector()
-        assert conn.get_positions() == []
+        with pytest.raises(BrokerUnavailableError):
+            conn.get_positions()
 
 
 # ---------------------------------------------------------------------------

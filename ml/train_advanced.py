@@ -85,6 +85,8 @@ import os as _os
 from typing import Any
 
 from ml.oos_skill import base_rate_baselines
+from math import isfinite as math_isfinite
+from collections.abc import Mapping
 
 # When HOPEFX_CI=1 (set by tests/conftest.py) use minimal model params so
 # every test that trains a model finishes well within the 20 s timeout.
@@ -145,7 +147,7 @@ def _assert_ohlc_integrity_for_training(df, source) -> None:
         ) from exc
 
 
-def _normalise_close_only_source(df, csv_path) -> tuple["pd.DataFrame", bool]:
+def _normalise_close_only_source(df, csv_path) -> tuple[pd.DataFrame, bool]:
     """Return ``(frame, close_only)`` with a usable OHLC shape.
 
     The LBMA gold PM fix is one official price per day: the published history
@@ -166,8 +168,7 @@ def _normalise_close_only_source(df, csv_path) -> tuple["pd.DataFrame", bool]:
                 break
     if "close" not in df.columns:
         raise ValueError(
-            f"{csv_path}: no close column (looked for close/gold_pm_usd/value/price); "
-            f"found {list(df.columns)}"
+            f"{csv_path}: no close column (looked for close/gold_pm_usd/value/price); found {list(df.columns)}"
         )
 
     close_only = not {"open", "high", "low"}.issubset(df.columns)
@@ -191,9 +192,7 @@ def _normalise_close_only_source(df, csv_path) -> tuple["pd.DataFrame", bool]:
     return df, close_only
 
 
-def _assert_price_history_is_plausible(
-    df, csv_path, *, close_only_source: bool = False
-) -> None:
+def _assert_price_history_is_plausible(df, csv_path, *, close_only_source: bool = False) -> None:
     """Refuse to train on a price series containing impossible moves or
     manufactured bars.
 
@@ -304,8 +303,7 @@ def _assert_price_history_is_plausible(
             # skip the refusal. The spike check above already tested the
             # close series for impossible moves.
             logger.info(
-                "Price history sanity: %s — close-only source, flat-bar gate "
-                "not applicable (%s)",
+                "Price history sanity: %s — close-only source, flat-bar gate not applicable (%s)",
                 csv_path,
                 detail,
             )
@@ -372,7 +370,37 @@ def fetch_gold_ohlcv(
     """
     # ── 1. Cached CSV (the default, broker-free data source) ───────────────────
     if use_cached:
-        candidates = [cached_csv] if cached_csv else [str(ROOT / "data" / "XAUUSD_40Y.csv")]
+        # Prefer the FROZEN dataset. The raw CSV carries 463 bars (7.01%) with
+        # impossible OHLC geometry and 31 weekend bars, so training directly on it
+        # means every accuracy figure is measured on bars that cannot have existed
+        # — and because the raw file can be repaired between runs, a result that
+        # moves may have moved because the BARS moved. `data/frozen/` is repaired
+        # once, carries a digest, and reproduces byte-for-byte; see
+        # `scripts/freeze_market_dataset.py`.
+        #
+        # The frozen file is preferred but not required: a checkout that predates
+        # it, or an operator who deliberately points `--cached-csv` elsewhere, must
+        # still work. When it is used, that is logged with its digest so a run can
+        # be tied to the exact bytes it saw.
+        _frozen = ROOT / "data" / "frozen" / "XAUUSD_40Y_frozen.csv"
+        if cached_csv:
+            candidates = [cached_csv]
+        elif _frozen.exists():
+            candidates = [str(_frozen)]
+            logger.info(
+                "Training data: using frozen dataset %s (preferred over the raw CSV; "
+                "the raw file fails 2 blocking dataset-audit checks)",
+                _frozen,
+            )
+        else:
+            candidates = [str(ROOT / "data" / "XAUUSD_40Y.csv")]
+            logger.warning(
+                "Training data: frozen dataset absent, falling back to the RAW CSV "
+                "(%s). That file carries 463 impossible OHLC bars and 31 weekend "
+                "bars; results measured on it are not comparable with frozen-dataset "
+                "results. Run scripts/freeze_market_dataset.py to create it.",
+                ROOT / "data" / "XAUUSD_40Y.csv",
+            )
         for csv_candidate in candidates:
             if not csv_candidate:
                 continue
@@ -393,9 +421,7 @@ def fetch_gold_ohlcv(
                         df.index[0].date(),
                         df.index[-1].date(),
                     )
-                    _assert_price_history_is_plausible(
-                        df, csv_path, close_only_source=close_only_source
-                    )
+                    _assert_price_history_is_plausible(df, csv_path, close_only_source=close_only_source)
                     return df
                 logger.warning("Cached CSV empty after date filter — trying next source")
 
@@ -1702,6 +1728,74 @@ def split_oos_by_date(
     }
 
 
+def _git_commit() -> str:
+    """Best-effort current revision; a constant fallback never breaks a run."""
+    import subprocess
+
+    try:
+        return subprocess.run(  # nosec B603 B607 - fixed argv, no shell
+            ["git", "rev-parse", "HEAD"], cwd=ROOT, capture_output=True, text=True, check=True, timeout=10
+        ).stdout.strip()
+    except Exception:
+        return "0000000"
+
+
+def record_training_run(
+    *,
+    report: Mapping[str, Any],
+    X: pd.DataFrame,
+    y: pd.Series,
+    args: Any,
+    report_path: Path,
+    store: Any | None = None,
+    git_commit: str | None = None,
+) -> str | None:
+    """Append-only record of this retrain in ``ml.experiment_tracker``.
+
+    Never registers, promotes or activates anything, and never consults
+    ``promotion_eligible`` -- it only gives ``ml.validation.trials``'s
+    deflated Sharpe ratio an honest count of how many configurations were
+    actually searched. Failures here are logged and swallowed: a tracker
+    outage must never fail the training run it is reporting on.
+    """
+    try:
+        from ml.experiment_tracker import DatasetRef, ExperimentStore
+
+        tracker = store if store is not None else ExperimentStore()
+        dataset_digest = hashlib.sha256(
+            pd.util.hash_pandas_object(X, index=True).values.tobytes()
+            + pd.util.hash_pandas_object(pd.Series(y), index=True).values.tobytes()
+        ).hexdigest()
+        run_id = tracker.start_run(
+            author="train_advanced",
+            git_commit=git_commit or _git_commit(),
+            entrypoint="ml.train_advanced:main",
+            datasets=[DatasetRef(f"{getattr(args, 'symbol', 'unknown')}_advanced_training", dataset_digest)],
+            feature_set_id=str(getattr(X, "attrs", {}).get("feature_set_version") or "advanced_features:v1"),
+            hyperparameters={
+                "years": getattr(args, "years", None),
+                "oos_years": getattr(args, "oos_years", None),
+                "horizon": getattr(args, "horizon", None),
+                "stacking": bool(getattr(args, "stacking", False)),
+                "symbol": getattr(args, "symbol", None),
+            },
+            seed=0,
+        )
+        metrics: dict[str, float] = {}
+        final_acc = report.get("final", {}).get("accuracy")
+        if isinstance(final_acc, (int, float)) and math_isfinite(final_acc):
+            metrics["final_accuracy"] = float(final_acc)
+        oos_acc = report.get("oos", {}).get("accuracy")
+        if isinstance(oos_acc, (int, float)) and math_isfinite(oos_acc):
+            metrics["oos_accuracy"] = float(oos_acc)
+        artifacts = [report_path] if Path(report_path).is_file() else []
+        tracker.finish_run(run_id, metrics=metrics, artifact_paths=artifacts)
+        return run_id
+    except Exception as exc:  # recording must never break a training run
+        logger.warning("experiment-tracker recording skipped: %s", exc)
+        return None
+
+
 def main(argv: list[str] | None = None):
     parser = argparse.ArgumentParser(
         description="Train advanced XAUUSD stacking ensemble",
@@ -1998,6 +2092,7 @@ def main(argv: list[str] | None = None):
     with Path(report_path).open("w", encoding="utf-8") as f:
         json.dump(report, f, indent=2)
     logger.info("Report saved → %s", report_path)
+    record_training_run(report=report, X=X, y=y, args=args, report_path=report_path)
 
     # ── Summary ───────────────────────────────────────────────────────────────
     logger.info("\n" + "=" * 65)
@@ -2066,10 +2161,57 @@ def main(argv: list[str] | None = None):
                 oos_metrics.get("oos_predicted_up_rate"),
                 oos_metrics.get("oos_base_rate"),
             )
-        logger.info("  OOS F1                : %.3f", oos_metrics["f1"])
-        logger.info("  OOS AUC               : %.3f", oos_metrics["auc"])
-        logger.info("  OOS p-value (binomial): %.4f  %s", oos_metrics["p_value_binomial"], sig)
-        logger.info("")
+        # Is this a classifier at all? Accuracy and AUC are computed correctly from
+        # a degenerate prediction vector and therefore cannot detect one — that is
+        # how sixty configurations were rejected as "no edge in the data" while the
+        # object in front of them emitted a single class. See
+        # docs/audit/RETRAIN-COLLAPSE-ROOT-CAUSE.md.
+        #
+        # This is now BLOCKING, not a warning. The earlier version logged
+        # "DEGENERATE" and then printed accuracy, AUC and a binomial p-value for an
+        # object that emitted one class — so the very run that should have been
+        # discarded produced the most confident-looking output in the sweep. A
+        # diagnostic that does not stop the thing it diagnoses is decoration.
+        #
+        # `record_degenerate` keeps the run in the results as a recorded
+        # non-result rather than a crash: the sweep exists to explore, and "this
+        # configuration cannot classify" is a finding. What must not happen is that
+        # it gets scored as if it were a model.
+        _health = None
+        try:
+            from ml.prediction_health import check_probabilities
+
+            _health = check_probabilities(oos_metrics.get("oos_probabilities") or [])
+        except Exception as _health_exc:  # never let the diagnostic break a run
+            logger.debug("prediction-health check skipped: %s", _health_exc)
+
+        if _health is not None and _health.n and not _health.healthy:
+            logger.error(
+                "  Prediction health     : DEGENERATE — %s\n"
+                "  REFUSING to report this configuration's metrics as a model result. "
+                "An object that emits one class scores the base rate by construction, "
+                "so its accuracy, AUC and p-value describe the target's prior and not "
+                "the model.",
+                _health.summary(),
+            )
+            oos_metrics["degenerate"] = True
+            oos_metrics["promotion_eligible"] = False
+            oos_metrics["promotion_blockers"] = [f"degenerate prediction distribution: {_health.summary()}"]
+            # Deliberately NOT raising and NOT returning early: this block lives in
+            # `main()`, so a bare `return` would abort the rest of the CLI run —
+            # including the summaries and the exit status — over one bad
+            # configuration. The metrics below are skipped instead.
+            _skip_metric_report = True
+        else:
+            _skip_metric_report = False
+            if _health is not None and _health.n:
+                logger.info("  Prediction health     : OK — %s", _health.summary())
+
+        if not _skip_metric_report:
+            logger.info("  OOS F1                : %.3f", oos_metrics["f1"])
+            logger.info("  OOS AUC               : %.3f", oos_metrics["auc"])
+            logger.info("  OOS p-value (binomial): %.4f  %s", oos_metrics["p_value_binomial"], sig)
+            logger.info("")
         # Sharpe SE gate — always shown when OOS is run
         sg = oos_metrics.get("sharpe_gate", {})
         gate_status = "PASSED ✓" if sg.get("gate_passed") else "BLOCKED ✗"
@@ -2089,7 +2231,9 @@ def main(argv: list[str] | None = None):
         logger.info("  ────────────────────────────────────────────────────────────")
 
     logger.info("")
-    # Evaluate against OOS target (68% validated) rather than in-sample target
+    # Evaluate against the OOS target rather than the in-sample target. (The
+    # "68% validated" this comment cited is the leakage-contaminated figure; the
+    # clean measurement is ~0.534 against a 0.5578 baseline.)
     oos_acc = oos_metrics.get("accuracy", 0) if oos_metrics else 0
     final_acc = final_metrics["accuracy"]
     if oos_acc >= 0.68:

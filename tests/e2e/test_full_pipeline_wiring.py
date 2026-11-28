@@ -255,9 +255,9 @@ def test_pre_trade_gate_approves_valid_order(pre_trade_gate):
         symbol="XAUUSD",
         side="BUY",
         quantity=0.01,
+        price=2050.0,
     )
 
-    # Small order within limits should pass and return GateResult
     result = pre_trade_gate.check(order)
     assert result is not None
     assert hasattr(result, "checks_passed")
@@ -747,14 +747,15 @@ def test_mt5_ex5_signal_exporter(tmp_path):
 
 @pytest.mark.asyncio
 async def test_ibkr_broker_not_connected_returns_safe_defaults():
-    """IBKR broker returns safe defaults when not connected to TWS."""
+    """A disconnected IBKR broker refuses to report positions; it never reports a flat book."""
+    from brokers.base import BrokerUnavailableError
     from brokers.ibkr import IBKRBroker
 
     broker = IBKRBroker(config={"host": "127.0.0.1", "client_id": 999, "server": "paper"})
 
     assert not broker.connected
-    positions = await broker.get_open_positions()
-    assert isinstance(positions, list)
+    with pytest.raises(BrokerUnavailableError):
+        await broker.get_open_positions()
 
 
 # ── 15. Execution engine start/stop lifecycle ─────────────────────────────────

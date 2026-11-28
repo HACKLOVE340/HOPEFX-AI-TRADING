@@ -25,7 +25,38 @@ class _AsyncRedis:
 async def test_versioned_advanced_model_uses_measured_advanced_oos_sidecar(tmp_path, monkeypatch):
     saved = tmp_path / "models"
     saved.mkdir()
-    (saved / "advanced_oos_meta.json").write_text(json.dumps({"oos_probabilities": [0.37] * dd._MIN_REFERENCE_SAMPLES}))
+    # This test is about ALIAS RESOLUTION (`advanced_oos_v1` -> the sidecar that
+    # belongs to `advanced_oos`), so the fixture must be a sidecar the detector
+    # would actually accept. A bare `{"oos_probabilities": [...]}` no longer is:
+    # the reference is now bound to the artifact at runtime, and a file that
+    # declares no digest cannot be bound to anything. Filling the identity in
+    # keeps this test about routing the alias rather than about the
+    # (separately tested) refusal of unbindable references.
+    import hashlib
+
+    from ml.drift_detector import DriftDetectorService as _Service
+
+    # The digest the detector binds against is the SERVED artifact's, resolved
+    # through the registry — not a file this fixture invents. Asking the service
+    # for it keeps the fixture honest: if the served model changes, this test
+    # follows it instead of asserting on a digest that stopped being true.
+    # The tracker under test is `advanced_oos_v1`; that is the name the alias
+    # table keys on, and the name the detector binds identity against.
+    service = _Service()
+    served_digest = service._serving_artifact_sha256("advanced_oos_v1")
+    served_features = service._serving_feature_count("advanced_oos_v1")
+    assert served_digest, "the alias target must have a servable artifact"
+    assert served_features, "the alias target must declare its feature count"
+
+    (saved / "advanced_oos_meta.json").write_text(
+        json.dumps(
+            {
+                "oos_probabilities": [0.37] * dd._MIN_REFERENCE_SAMPLES,
+                "model_sha256": served_digest,
+                "feature_count": served_features,
+            }
+        )
+    )
     detector = dd.DriftDetectorService(saved_model_dir=saved)
     monkeypatch.setattr(dd, "_detector", detector)
     redis = _AsyncRedis()

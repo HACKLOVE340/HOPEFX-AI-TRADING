@@ -120,6 +120,15 @@ from data_layer.validation import (  # noqa: F401 — public re-exports for call
     validate_features,
     validate_ohlcv,
 )
+# Re-exported so callers outside `data_layer` can audit a dataset without reaching
+# past the public surface: gate_g_import_discipline permits only
+# `data_layer.orchestrator`, `data_layer.tick_store` and `data_layer.feeds.*` from
+# outside this package, and both `ml` and `scripts` need the audit.
+from data_layer.dataset_audit import (  # noqa: F401 — public re-export
+    Check as DatasetCheck,
+    DatasetAudit,
+    audit as audit_dataset,
+)
 from data_layer.types import FeedSource, GoldTick, MicrostructureSnapshot, QualityReport, TickQuality
 from utils.redaction import redact_url
 from redis_url import redis_url_with_password

@@ -107,7 +107,7 @@ def test_the_table_says_which_state_each_department_is_in():
     rows = _table(SPEC.read_text(encoding="utf-8"))
     for key, dept in DEPARTMENTS.items():
         assert rows[key]["state"] == dept.state
-        assert {rows[key]["state"] for key in rows} == {"running"}
+    assert {rows[key]["state"] for key in rows} == {"running", "partial", "planned"}
 
 
 # ── the negative cases: the gate can see a lie ──────────────────────────────
@@ -144,7 +144,7 @@ def test_a_dropped_row_is_caught():
 def test_the_parser_refuses_a_row_it_cannot_read():
     """Silently skipping an unparseable row would make the table unfalsifiable."""
     text = SPEC.read_text(encoding="utf-8").replace(
-        "| `legal` | Legal | draft-only: deterministic skills wired, the rest declared | **running** | 6/6 |",
+        "| `legal` | Legal | draft-only: deterministic skills wired, the rest declared | **partial** | 1/6 |",
         "| `legal` | Legal | draft-only | partial | one of six |",
     )
     with pytest.raises(AssertionError):

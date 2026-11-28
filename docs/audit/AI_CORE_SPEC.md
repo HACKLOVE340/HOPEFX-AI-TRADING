@@ -300,17 +300,17 @@ wired" and is `partial 5/6`, `social_comms` says "draft-only" and is `planned 0/
 | `vision_ops` | Vision | reading: images it is given, never images it goes and takes | **running** | 2/2 |
 | `memory_ops` | Memory | recalling: tiers, workspaces, channels, retention — read side only | **running** | 4/4 |
 | `assistant` | Assistant (chat tools) | active | **running** | 6/6 |
-| `design` | Design | draft-only: deterministic skills wired, the rest declared | **running** | 6/6 |
-| `marketing_content` | Marketing & Content | draft-only: deterministic skills wired, the rest declared | **running** | 6/6 |
-| `social_comms` | Social & Comms | draft-only: deterministic skills wired, the rest declared | **running** | 6/6 |
-| `corporate_finance` | Corporate Finance | mostly wired: five of six actions handled, pitch_deck declared | **running** | 6/6 |
-| `legal` | Legal | draft-only: deterministic skills wired, the rest declared | **running** | 6/6 |
-| `client_operations` | Client & Operations | draft-only: deterministic skills wired, the rest declared | **running** | 6/6 |
+| `design` | Design | draft-only: deterministic skills wired, the rest declared | **partial** | 1/6 |
+| `marketing_content` | Marketing & Content | draft-only: deterministic skills wired, the rest declared | **partial** | 1/6 |
+| `social_comms` | Social & Comms | draft-only: deterministic skills wired, the rest declared | **planned** | 0/6 |
+| `corporate_finance` | Corporate Finance | mostly wired: five of six actions handled, pitch_deck declared | **partial** | 5/6 |
+| `legal` | Legal | draft-only: deterministic skills wired, the rest declared | **partial** | 1/6 |
+| `client_operations` | Client & Operations | draft-only: deterministic skills wired, the rest declared | **partial** | 3/6 |
 | `redteam` | Red Team — Adversary Simulation & Security Testing | running: 40 divisions, intelligence core, policy gateway, purple team, council, release assurance, adaptive executor, council pipeline, self-assessment, independent challenge, scenario library, security metrics, framework mapping, data model records, acceptance gates | **running** | 224/224 |
 
-**19 departments · 304 declared actions · 304
-implemented · 19 running.** `running_departments()` returns exactly
-the nine in bold, and `GET /api/ai-core/departments` serves them as `drawable`.
+**19 departments · 304 declared actions · 279
+implemented · 13 running.** `running_departments()` returns exactly
+the thirteen in bold, and `GET /api/ai-core/departments` serves them as `drawable`.
 `tests/unit/test_ai_core_spec_department_table_matches_the_code.py` re-derives
 every row from `DEPARTMENTS` and fails on a one-character difference, so this
 table cannot go stale quietly. (It also caught `corporate_finance`'s status

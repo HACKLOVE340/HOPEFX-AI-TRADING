@@ -66,22 +66,30 @@ async def test_a_clean_scan_reports_no_actions():
 
     result = await _scan_wrapper(_Healer(drift_events=[]))
 
-    assert result == {"actions_taken": []}
+    assert result == {"actions_taken": [], "scan_failed": False}
 
 
-async def test_a_crashing_scan_is_swallowed_and_looks_clean():
-    """Documents a real weakness rather than asserting it is fine.
+async def test_a_crashing_scan_is_REPORTED_not_swallowed():
+    """This test used to document the weakness; F250 fixed it.
 
-    The shim cannot distinguish "scanned, found nothing" from "scanner threw",
-    so a permanently broken integrity check reports a permanently clean system.
-    Pinned here so the behaviour is visible and a future fix has a test to
-    change rather than a silence to discover.
+    The previous version asserted the crash was swallowed and the result looked
+    clean, with a docstring explaining that the shim could not distinguish
+    "scanned, found nothing" from "scanner threw" — *"pinned here so the behaviour
+    is visible and a future fix has a test to change rather than a silence to
+    discover."* This is that change.
+
+    The shim now reports the failure, and `_SelfHealerProxy.scan` refuses to
+    advance its watermark when it sees it, so a broken integrity check neither
+    reports a clean system nor skips the window it could not examine.
     """
     from core.self_healer import _scan_wrapper
 
     healer = _Healer(drift_events=[{"ts": "z", "path": "p", "type": "t"}], raises=True)
 
-    assert await _scan_wrapper(healer) == {"actions_taken": []}
+    result = await _scan_wrapper(healer)
+    assert result["actions_taken"] == []
+    assert result["scan_failed"] is True
+    assert "exploded" in result["error"]
 
 
 async def test_only_the_last_ten_drift_events_are_considered():

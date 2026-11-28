@@ -1,0 +1,56 @@
+[Unit]
+# HOPEFX forward paper campaign
+#
+# Why this is a service and not a `nohup`: the campaign's output is a function of
+# elapsed TIME, so the thing that matters most about it is that it keeps running.
+# A 5-bar horizon with one position at a time yields roughly 6 closed trades a
+# month, so reaching Gate D's 600-trade bar is a multi-year process. Anything that
+# has to stay up for years needs a supervisor, a restart policy and a state file
+# that survives a crash — not a shell background job.
+#
+# The state file is the campaign. `--forever` saves it atomically after every
+# tick, so a restart resumes with every observation intact.
+
+Description=HOPEFX forward paper campaign (prospective evidence collection)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=hopefx
+WorkingDirectory=/opt/hopefx-ai-trading
+
+# The feed key lives here. It must contain at least one of GOLDAPI_IO_KEY,
+# METALS_DEV_KEY, METALPRICEAPI_KEY, METALS_API_KEY, COMMODITY_PRICE_API_KEY.
+EnvironmentFile=/opt/hopefx-ai-trading/.env
+Environment="PATH=/opt/hopefx-ai-trading/venv/bin:/usr/local/bin:/usr/bin:/bin"
+
+# --forever, not a loop: the process keeps the model and feature builder loaded.
+# 900s = look for a newly closed bar every 15 minutes.
+ExecStart=/opt/hopefx-ai-trading/venv/bin/python \
+    scripts/run_forward_paper_campaign.py \
+    --symbol XAUUSD \
+    --forever \
+    --interval-seconds 900 \
+    --state /opt/hopefx-ai-trading/instance/forward_paper_state.json
+
+# SIGTERM is handled: the campaign saves state and exits cleanly, because the
+# loops sleep in short slices rather than one long one.
+KillSignal=SIGTERM
+TimeoutStopSec=30
+
+Restart=always
+RestartSec=30
+
+StandardOutput=append:/var/log/hopefx/forward-paper.log
+StandardError=append:/var/log/hopefx/forward-paper.log
+
+# The state file is the only thing that must be writable.
+ReadWritePaths=/opt/hopefx-ai-trading/instance /var/log/hopefx
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+
+[Install]
+WantedBy=multi-user.target

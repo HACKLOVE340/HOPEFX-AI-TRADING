@@ -1,3 +1,4 @@
+// EXPLORATORY driver (2026-11-27): it records observations and screenshots and asserts NOTHING. Generic screenshot tool: arguments are an output file, a script to evaluate and a wait; there is nothing to assert in general. Listed in ../../DRIVERS.md; run_drivers.cjs reports it as RAN, never as PASS.
 // usage: node tshot.cjs <outfile.png> "<js evaluated in page after load>" [waitMs] [viewportW] [viewportH]
 const { chromium } = require('playwright');
 const wait=(ms)=>new Promise(r=>setTimeout(r,ms)); const [out,js,wms,vw,vh]=process.argv.slice(2);

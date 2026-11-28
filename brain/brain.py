@@ -77,6 +77,9 @@ class BrainState:
     daily_pnl: float = 0.0
     total_pnl: float = 0.0
     open_trades_count: int = 0
+    # False when the last position read failed: active_positions is then the last
+    # book actually read, not a current one (Lane 1 item 8).
+    positions_known: bool = False
     geo_risk: str = "low"
 
     # Performance metrics
@@ -438,6 +441,45 @@ class HOPEFXBrain:
             float(getattr(account, "margin_available", getattr(account, "free_margin", 0)) or 0),
         )
 
+    async def _refresh_positions(self) -> None:
+        """Read the broker's positions into state; a failed read is not a flat book.
+
+        A timeout or error used to set active_positions to {} and the count to 0,
+        so _reduce_exposure closed nothing under high margin and the state showed
+        no open trades for an account nobody could see. The last book actually
+        read is kept and positions_known says it is not current. Caller holds
+        _state_lock.
+        """
+        if not self.broker:
+            return
+        try:
+            raw = self.broker.get_positions()
+            positions = await asyncio.wait_for(self._await_or_return(raw), timeout=5.0)
+        except Exception as e:  # TimeoutError included: unknown, not flat
+            self.state.positions_known = False
+            logger.error(
+                "Positions could not be read (%s); keeping the last %d known positions, marked stale",
+                type(e).__name__,
+                len(self.state.active_positions),
+            )
+            return
+        self.state.active_positions = {
+            p.id: {
+                "id": p.id,
+                "symbol": p.symbol,
+                # Position.side is a plain str ("LONG"/"SHORT"),
+                # not an Enum — use getattr to handle both forms.
+                "side": p.side.value if hasattr(p.side, "value") else p.side,
+                "quantity": p.quantity,
+                "entry_price": p.entry_price,
+                "current_price": p.current_price,
+                "unrealized_pnl": p.unrealized_pnl,
+            }
+            for p in (positions or [])
+        }
+        self.state.open_trades_count = len(positions or [])
+        self.state.positions_known = True
+
     async def _update_state(self):
         """Gather state from all components - THREAD SAFE"""
         async with self._state_lock:
@@ -462,32 +504,7 @@ class HOPEFXBrain:
                         logger.warning("Error getting account info: %s", e)
 
                 # Get positions (with timeout)
-                if self.broker:
-                    try:
-                        raw = self.broker.get_positions()
-                        positions = await asyncio.wait_for(self._await_or_return(raw), timeout=5.0)
-                        self.state.active_positions = {
-                            p.id: {
-                                "id": p.id,
-                                "symbol": p.symbol,
-                                # Position.side is a plain str ("LONG"/"SHORT"),
-                                # not an Enum — use getattr to handle both forms.
-                                "side": p.side.value if hasattr(p.side, "value") else p.side,
-                                "quantity": p.quantity,
-                                "entry_price": p.entry_price,
-                                "current_price": p.current_price,
-                                "unrealized_pnl": p.unrealized_pnl,
-                            }
-                            for p in (positions or [])
-                        }
-                        self.state.open_trades_count = len(positions or [])
-                    except TimeoutError:
-                        logger.warning("Broker timeout getting positions")
-                        self.state.active_positions = {}
-                        self.state.open_trades_count = 0
-                    except Exception as e:
-                        logger.warning("Error getting positions: %s", e)
-                        self.state.active_positions = {}
+                await self._refresh_positions()
 
                 # Get pending orders (with timeout; broker may not support this)
                 if self.broker and hasattr(self.broker, "get_pending_orders"):
@@ -761,25 +778,33 @@ class HOPEFXBrain:
         async with self._state_lock:
             self.state.system_state = SystemState.EMERGENCY_STOP
 
-        # Close all positions (with retries)
-        # Broker implementations vary: the abstract base returns list[str],
-        # but some concrete brokers (e.g. PaperTradingBroker) return int.
-        # Normalise to a count so len() is never called on a non-sequence.
+        # Close all positions (with retries). The broker's answer is not proof:
+        # an empty list, 0 or False, or a close-all that swallows per-position
+        # errors, all leave positions open. Only a position read that succeeds
+        # and shows an empty book ends the loop.
+        verified_flat = False
         if self.broker:
             for attempt in range(3):
                 try:
                     result = self.broker.close_all_positions()
-                    # Await if the broker returns a coroutine.
                     if asyncio.iscoroutine(result):
                         result = await asyncio.wait_for(result, timeout=10.0)
-                    closed_count = (
-                        result if isinstance(result, int) else len(result) if hasattr(result, "__len__") else 0
-                    )
-                    logger.info("Closed %s positions", closed_count)
-                    break
+                    logger.info("Close-all attempt %s answered %r", attempt + 1, result)
                 except Exception as e:
                     logger.error("Attempt %s failed to close positions: %s", attempt + 1, e)
-                    await asyncio.sleep(1)
+                await self._refresh_positions()
+                if self.state.positions_known and self.state.open_trades_count == 0:
+                    verified_flat = True
+                    logger.info("Emergency close-all verified: no open positions")
+                    break
+                await asyncio.sleep(1)
+            if not verified_flat:
+                logger.critical(
+                    "Emergency close-all NOT verified flat after 3 attempts "
+                    "(positions readable: %s, last known open: %s)",
+                    self.state.positions_known,
+                    self.state.open_trades_count,
+                )
 
         # Cancel all orders
         # Same normalisation: some brokers return bool (sync), others return
@@ -807,6 +832,7 @@ class HOPEFXBrain:
             {
                 "equity": self.state.equity,
                 "open_positions": self.state.open_trades_count,
+                "positions_verified_flat": verified_flat,
                 "timestamp": datetime.now(UTC).isoformat(),
             },
         )
@@ -834,9 +860,19 @@ class HOPEFXBrain:
 
             for pos in to_close:
                 try:
-                    success = await asyncio.wait_for(self.broker.close_position(pos["id"]), timeout=5.0)
-                    if success:
+                    from execution.broker_answers import close_ack_outcome
+
+                    answer = await asyncio.wait_for(self.broker.close_position(pos["id"]), timeout=5.0)
+                    outcome = close_ack_outcome(answer)
+                    if outcome == "confirmed":
                         logger.info("Reduced exposure: closed position %s", pos["id"])
+                    else:
+                        logger.error(
+                            "Exposure reduction: close of %s NOT confirmed (%s, answer %r)",
+                            pos["id"],
+                            outcome,
+                            answer,
+                        )
 
                 except Exception as e:
                     logger.error("Error reducing position %s: %s", pos["id"], e)
@@ -951,7 +987,7 @@ class HOPEFXBrain:
         except Exception as exc:
             logger.debug("Signal service publish failed (non-fatal): %s", exc)
 
-    def _risk_permits(self, symbol: str, size: float, action: str) -> tuple[bool, str]:
+    def _risk_permits(self, symbol: str, size: float, action: str, price: float | None = None) -> tuple[bool, str]:
         """Whether the risk manager permits this order. Fail closed.
 
         Three refusals, and each one used to be an approval:
@@ -980,6 +1016,7 @@ class HOPEFXBrain:
                 symbol=symbol,
                 quantity=float(size),
                 direction=action,
+                price=price,
             )
         except Exception as exc:
             return False, f"risk_check_failed: {exc}"
@@ -989,6 +1026,34 @@ class HOPEFXBrain:
 
         allowed, reason = verdict
         return bool(allowed), str(reason or ("" if allowed else "refused"))
+
+    def _signal_price(self, signal: dict, symbol: str) -> float | None:
+        """The price the risk check bounds the notional with, or None.
+
+        The signal's own entry/price first, else the price engine's last tick for
+        *symbol*. None makes validate_trade refuse: its size limit is in dollars.
+        """
+        for key in ("entry_price", "price"):
+            value = signal.get(key)
+            if isinstance(value, int | float) and not isinstance(value, bool) and math.isfinite(value) and value > 0:
+                return float(value)
+        engine = self.price_engine
+        getter = getattr(engine, "get_last_price", None) if engine is not None else None
+        if callable(getter):
+            try:
+                tick = getter(symbol)
+            except Exception:  # a price lookup must not raise into the order path
+                return None
+            for attr in ("mid", "price", "last"):
+                value = getattr(tick, attr, None)
+                if (
+                    isinstance(value, int | float)
+                    and not isinstance(value, bool)
+                    and math.isfinite(value)
+                    and value > 0
+                ):
+                    return float(value)
+        return None
 
     async def _execute_signal(self, signal: dict):
         """Execute a trading signal - SAFE VERSION"""
@@ -1019,7 +1084,9 @@ class HOPEFXBrain:
                         logger.error("No broker is available; refusing %s signal for %s", action, symbol)
                         return
 
-                    permitted, reason = self._risk_permits(symbol, float(size), action)
+                    permitted, reason = self._risk_permits(
+                        symbol, float(size), action, self._signal_price(signal, symbol)
+                    )
                     if not permitted:
                         logger.error(
                             "Brain: risk gate refused %s %s %s — %s. No order placed.",

@@ -10,11 +10,11 @@ on:
       - "tests/unit/test_chart_shared_scaling.py"
       - ".github/workflows/scale-concurrency.yml"
   push:
-    # The `arena/ba94b376-hopefx-ai-trading` entry that used to sit here named a session branch that
-    # no longer exists. This proof is path-scoped on `pull_request` and deliberately narrow on push, so
-    # the honest repair is to delete the dead trigger rather than substitute `arena/**` and have an
-    # unrelated session pay for a concurrency experiment.
-    branches: ["codex/scale-concurrency-*"]
+    # Globbed like every other workflow. This named one arena branch that no
+    # longer exists, so this proof ran only on `codex/scale-concurrency-*` — i.e.
+    # effectively never. `pull_request` above still covers review, but a branch
+    # push is what catches a break before it is proposed.
+    branches: ["codex/scale-concurrency-*", "arena/**", "agent/**"]
     paths:
       - "ai/jobs/**"
       - "support/**"

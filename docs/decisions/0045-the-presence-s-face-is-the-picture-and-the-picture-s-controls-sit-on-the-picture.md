@@ -1,6 +1,6 @@
 # 0045. The presence's face is the picture, and the picture's controls sit on the picture
 
-- Status: accepted
+- Status: superseded by 0066
 - Date: 2026-11-06
 
 ## Context

@@ -41,51 +41,31 @@ def require_superadmin_2fa(
     access token without the ``two_factor_verified`` claim is rejected here
     before it reaches any nuclear control endpoint.
     """
-    if not getattr(user, "two_factor_verified", False):
-        if _superadmin_without_2fa_allowed(user):
-            return user
-        raise HTTPException(
-            status_code=status.HTTP_403_FORBIDDEN,
-            detail=(
-                "Superadmin nuclear operations require 2FA verification. Enable 2FA on this "
-                "account and log in again with a valid TOTP code."
-            ),
-        )
+    # No environment, flag or configuration lets a token without a proved factor through
+    # (owner decision 2026-11-23). The development exception that 4d4a8c651 added
+    # (`APP_ENV=development` plus `AUTH_ALLOW_SUPERADMIN_WITHOUT_2FA=true`) is gone, and
+    # nothing reads that variable any more: a developer enrols TOTP like anyone else
+    # (`scripts/bootstrap_dev.py` enrols the seeded development superadmin and prints the
+    # secret once). `is not True`, so only a real boolean claim counts.
+    if getattr(user, "two_factor_verified", False) is not True:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail=_second_factor_refusal(user))
     return user
 
 
-def _superadmin_without_2fa_allowed(user: TokenPayload) -> bool:
-    """The only way a token without a proved factor reaches a nuclear control, said out loud.
+def _second_factor_refusal(user: TokenPayload) -> str:
+    """Say what to do next, which differs for "never enrolled" and "enrolled, not proved".
 
-    Until 2026-11-18 the auth service handed `two_factor_verified=true` to superadmin
-    accounts that had never enrolled TOTP, which made this gate decorative for exactly the
-    accounts it guards — a stolen password was a nuclear credential. The claim is truthful
-    now, and what the old behaviour was *really* for (a single operator developing locally
-    with no authenticator) is available here instead, under two conditions that both have to
-    hold and neither of which is the default:
-
-    * `APP_ENV` is exactly `development`; and
-    * `AUTH_ALLOW_SUPERADMIN_WITHOUT_2FA=true`.
-
-    And even then only for an account that genuinely has no factor configured
-    (`second_factor_required` false) — someone who enrolled TOTP and skipped it is refused,
-    because that is the case the gate exists for.
+    Owner decision 2026-11-23, "No TOTP, no claim": an account with no TOTP enrolled can
+    sign in and reach the enrolment routes, but never receives the claim. Enrolling does
+    not promote the session it was done from, so the instruction includes signing in again.
     """
-    import os
-
-    if os.getenv("APP_ENV", "").strip().lower() != "development":
-        return False
-    if os.getenv("AUTH_ALLOW_SUPERADMIN_WITHOUT_2FA", "false").strip().lower() != "true":
-        return False
-    if bool(getattr(user, "second_factor_required", True)):
-        # A factor exists and was not proved. Nothing about the environment changes that.
-        return False
-    logger.warning(
-        "SUPERADMIN NUCLEAR ACCESS WITHOUT A PROVED SECOND FACTOR: %s — permitted only because "
-        "APP_ENV=development and AUTH_ALLOW_SUPERADMIN_WITHOUT_2FA=true",
-        getattr(user, "sub", "?"),
-    )
-    return True
+    if not bool(getattr(user, "second_factor_required", True)):
+        return (
+            "Superadmin nuclear operations require 2FA verification, and this account has no "
+            "second factor enrolled. Enrol TOTP (POST /api/auth/2fa/setup, then "
+            "POST /api/auth/2fa/confirm with a code), then sign in again with a valid TOTP code."
+        )
+    return "Superadmin nuclear operations require 2FA verification. Sign in again with a valid TOTP code."
 
 
 # D5 (docs/ai/AI_HUB_DECISIONS.md, owner decision 2026-10-18): every existing

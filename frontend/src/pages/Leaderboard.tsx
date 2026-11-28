@@ -12,6 +12,8 @@ import { AlertTriangle, BadgeCheck, BarChart3, BookOpen, Handshake, LineChart, M
 import { api } from '../hooks/useApi';
 import { extractApiError, fmtPctRaw, fmtRatio } from '../lib/utils';
 import { PageShell } from '../components/system/PageShell';
+import { provenanceOf } from '../lib/performanceProvenance';
+import { FigureUnavailable, ProvenanceTag } from '../components/PerformanceProvenance';
 
 /** Guarded sort value / integer formatter for possibly missing trader fields. */
 const sv = (v: number | null | undefined) => (Number.isFinite(v as number) ? (v as number) : 0);
@@ -38,6 +40,8 @@ interface Trader {
   verified?: boolean;
   country?: string;
   strategy_tag?: string;
+  /** T0-05: provenance of the figures ('paper' today), or absent when not known. */
+  source?: string | null;
 }
 
 // Rank badges. Emoji medals render differently on every OS and cannot inherit
@@ -61,10 +65,19 @@ const PodiumCard: React.FC<{ trader: Trader; tall?: boolean }> = ({ trader, tall
       </div>
       <div className="text-base font-bold text-[var(--text-strong)] text-center">{trader.name}</div>
       {trader.country && <div className="text-xs text-[var(--text-muted)]">{trader.country}</div>}
-      <div className="text-2xl font-black text-green-400">{fmtPctRaw(trader.return_3m, 1)}</div>
-      <div className="text-xs text-[var(--text-muted)] text-center">
-        Sharpe {fmtRatio(trader.sharpe)} · {fInt(trader.followers)} followers
-      </div>
+      {provenanceOf(trader.source) ? (
+        <>
+          <div className="text-2xl font-black text-green-400">{fmtPctRaw(trader.return_3m, 1)}</div>
+          <ProvenanceTag source={provenanceOf(trader.source)!} />
+          <div className="text-xs text-[var(--text-muted)] text-center">
+            Sharpe {fmtRatio(trader.sharpe)} · {fInt(trader.followers)} followers
+          </div>
+        </>
+      ) : (
+        <div className="text-xs text-[var(--text-muted)] text-center">
+          <FigureUnavailable /> · {fInt(trader.followers)} followers
+        </div>
+      )}
       {trader.strategy_tag && (
         <span className="text-2xs px-2 py-0.5 rounded-full border border-[var(--ai-model)] text-[var(--ai-model)] bg-[var(--raised)]">
           {trader.strategy_tag}
@@ -246,6 +259,8 @@ const Leaderboard: React.FC = () => {
                 {sorted.map((trader) => {
                   const copyTo = trader.id ? `/copy-trading?trader=${encodeURIComponent(trader.id)}` : '/copy-trading';
                   const profileTo = trader.id ? `/profile/${encodeURIComponent(trader.id)}` : null;
+                  // T0-05: figures render only with their stated source.
+                  const source = provenanceOf(trader.source);
                   return (
                     <tr key={trader.rank} className="border-t border-terminal-border/60 hover:bg-terminal-raised/40 transition-colors">
                       <td className="px-3 sm:px-4 py-3">
@@ -280,19 +295,26 @@ const Leaderboard: React.FC = () => {
                           )}
                           {trader.rank === 1 && <span className="text-2xs px-1.5 py-0.5 bg-[var(--raised)] border border-[var(--warn)] rounded text-[var(--warn)] font-bold">TOP</span>}
                           {trader.strategy_tag && <span className="text-2xs px-1.5 py-0.5 bg-[var(--raised)] border border-[var(--ai-model)] rounded text-[var(--ai-model)] hidden sm:inline">{trader.strategy_tag}</span>}
+                          {source && <ProvenanceTag source={source} />}
                         </div>
                         {trader.country && <div className="text-2xs text-[var(--text-muted)] mt-0.5">{trader.country}</div>}
                       </td>
-                      <td className={`px-3 sm:px-4 py-3 font-semibold text-sm tabular-nums whitespace-nowrap ${trader.return_3m >= 0 ? 'text-green-400' : 'text-red-400'}`}>
-                        {fmtPctRaw(trader.return_3m, 1)}
-                      </td>
-                      <td className="px-3 sm:px-4 py-3 text-[var(--text)] text-sm tabular-nums">{fmtRatio(trader.sharpe)}</td>
-                      <td className={`px-3 sm:px-4 py-3 text-sm tabular-nums ${(trader.win_rate ?? 0) >= 60 ? 'text-green-400' : 'text-[var(--text-dim)]'}`}>
-                        {fPctPlain(trader.win_rate)}
-                      </td>
-                      <td className="px-3 sm:px-4 py-3 text-red-400 text-sm tabular-nums">
-                        {fPctPlain(trader.max_drawdown)}
-                      </td>
+                      {source ? (
+                        <>
+                          <td className={`px-3 sm:px-4 py-3 font-semibold text-sm tabular-nums whitespace-nowrap ${trader.return_3m >= 0 ? 'text-green-400' : 'text-red-400'}`}>
+                            {fmtPctRaw(trader.return_3m, 1)}
+                          </td>
+                          <td className="px-3 sm:px-4 py-3 text-[var(--text)] text-sm tabular-nums">{fmtRatio(trader.sharpe)}</td>
+                          <td className={`px-3 sm:px-4 py-3 text-sm tabular-nums ${(trader.win_rate ?? 0) >= 60 ? 'text-green-400' : 'text-[var(--text-dim)]'}`}>
+                            {fPctPlain(trader.win_rate)}
+                          </td>
+                          <td className="px-3 sm:px-4 py-3 text-red-400 text-sm tabular-nums">
+                            {fPctPlain(trader.max_drawdown)}
+                          </td>
+                        </>
+                      ) : (
+                        <td colSpan={4} className="px-3 sm:px-4 py-3"><FigureUnavailable /></td>
+                      )}
                       <td className="px-3 sm:px-4 py-3 text-[var(--text-dim)] text-sm tabular-nums">{fInt(trader.trades)}</td>
                       <td className="px-3 sm:px-4 py-3 text-[var(--text-dim)] text-sm tabular-nums">{fInt(trader.followers)}</td>
                       <td className="px-3 sm:px-4 py-3 text-amber-400 font-semibold text-sm whitespace-nowrap">{trader.prize}</td>

@@ -168,6 +168,13 @@ class TestMT5BrokerAccount:
 
     def test_get_positions_not_connected(self, mt5_broker):
         """A broker that never answered is not a flat account.
+        broker, mod, mt5 = mt5_broker
+        broker.connected = False
+        # "Could not read" is not "flat" (97108ffcf; Lane 1 item 8).
+        from brokers.base import BrokerUnavailableError
+
+        with pytest.raises(BrokerUnavailableError):
+            asyncio.run(broker.get_positions())
 
         The old expectation was ``result == []``, which is exactly the confusion
         ``brokers/oanda.py::get_open_positions`` documents as P0-A: an empty list
@@ -175,7 +182,6 @@ class TestMT5BrokerAccount:
         as "closed while the process was down". The connector raises, so the test
         has to want the raise — thirteen other connectors' tests already do.
         """
-        import pytest
 
         from brokers.base import BrokerUnavailableError
 
@@ -194,6 +200,7 @@ class TestMT5BrokerAccount:
         broker.connected = True
         mt5.positions_get.return_value = []
         assert asyncio.run(broker.get_positions()) == []
+
     def test_get_positions_success(self, mt5_broker):
         broker, mod, mt5 = mt5_broker
         broker.connected = True
@@ -691,11 +698,13 @@ class TestOandaBrokerAccount:
         raises ``BrokerUnavailableError`` so a caller cannot confuse the two. This
         test used to assert the confusion.
         """
-        import pytest
 
         from brokers.base import BrokerUnavailableError
 
         broker = _make_oanda_broker()
+        # The union left both sides' `with` here and a `with` with no body is a syntax error,
+        # which silently removed all 232 tests in this file from the run. Keep the stricter
+        # statement: it pins the message, not just the exception type.
         with pytest.raises(BrokerUnavailableError, match="not connected"):
             await broker.get_positions()
 
@@ -728,7 +737,6 @@ class TestOandaBrokerAccount:
         ``BrokerUnavailableError`` keeps it distinct from the empty case, which
         the success test above covers with a genuinely empty payload.
         """
-        import pytest
 
         from brokers.base import BrokerUnavailableError
 
@@ -742,6 +750,11 @@ class TestOandaBrokerAccount:
         # message of just "unavailable" would leave an operator unable to tell a
         # 500 (retry) from a 401 (fix the credentials) from a 404 (wrong account).
         assert "500" in str(excinfo.value), str(excinfo.value)
+        from brokers.base import BrokerUnavailableError
+
+        with pytest.raises(BrokerUnavailableError):
+            await broker.get_positions()
+
     @pytest.mark.asyncio
     async def test_get_orders_not_connected(self):
         broker = _make_oanda_broker()
@@ -2216,7 +2229,11 @@ class TestMT5ConnectorOther:
 
     def test_get_positions_not_connected(self, mt5_connector):
         """Refuse rather than report a flat account — see the MT5Broker test above."""
-        import pytest
+        conn, mod, mt5 = mt5_connector
+        from brokers.base import BrokerUnavailableError
+
+        with pytest.raises(BrokerUnavailableError):
+            conn.get_positions()
 
         from brokers.base import BrokerUnavailableError
 
@@ -2230,6 +2247,7 @@ class TestMT5ConnectorOther:
         conn.connected = True
         mt5.positions_get.return_value = ()
         assert conn.get_positions() == []
+
     def test_get_positions_success(self, mt5_connector):
         conn, mod, mt5 = mt5_connector
         conn.connected = True
@@ -2256,18 +2274,27 @@ class TestMT5ConnectorOther:
         conn, mod, mt5 = mt5_connector
         conn.connected = True
         mt5.positions_get.return_value = None
-        result = conn.get_positions()
-        assert result == []
+        # positions_get() answers None on an error; it is not "flat" (Lane 1 item 8).
+        from brokers.base import BrokerUnavailableError
+
+        with pytest.raises(BrokerUnavailableError):
+            conn.get_positions()
 
     def test_get_positions_exception(self, mt5_connector):
         """Never ``[]`` after an exception, and the original error stays reachable.
+        conn, mod, mt5 = mt5_connector
+        conn.connected = True
+        mt5.positions_get.side_effect = Exception("crash")
+        from brokers.base import BrokerUnavailableError
+
+        with pytest.raises(BrokerUnavailableError):
+            conn.get_positions()
 
         Three states, and only the middle one is allowed to be empty:
         connected-with-nothing-open -> ``[]``; disconnected -> raise;
         raised underneath -> raise *chained*, because a caller that has to decide
         between "flat" and "unreachable" needs the cause, not a log line.
         """
-        import pytest
 
         from brokers.base import BrokerUnavailableError
 
@@ -2281,6 +2308,7 @@ class TestMT5ConnectorOther:
             "the underlying failure was swallowed; the refusal no longer says why, which is the "
             "difference between an operator retrying and an operator calling it a flat account"
         )
+
     def test_close_position_not_connected(self, mt5_connector):
         conn, mod, mt5 = mt5_connector
         result = conn.close_position("XAUUSD")

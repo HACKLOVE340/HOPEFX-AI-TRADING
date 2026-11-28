@@ -296,7 +296,6 @@ api/professional_control_plane.py
 api/profiles.py
 api/prop_firm.py
 api/risk_calculator.py
-api/safe_agent_platform.py
 api/schemas.py
 api/security/fixes.py
 api/security_dashboard.py
@@ -317,7 +316,6 @@ api/superadmin/health_engine_api.py
 api/superadmin/infrastructure.py
 api/superadmin/logs.py
 api/superadmin/ml_ai.py
-api/superadmin/nuclear_controls.py
 api/superadmin/overview.py
 api/superadmin/rate_limiting.py
 api/superadmin/reliability.py
@@ -357,7 +355,6 @@ brokers/binance.py
 brokers/cme_comex.py
 brokers/interactive_brokers.py
 brokers/mt5_broker.py
-brokers/oanda.py
 brokers/oanda_stream.py
 cache/redis_client.py
 cache/redis_manager.py
@@ -374,7 +371,6 @@ core/background_tasks.py
 core/decision/HOPEFXDecisionEngine.py
 core/idempotency.py
 core/middleware.py
-core/page_routes.py
 core/regime_router.py
 core/startup_factories.py
 core/startup_helpers.py
@@ -422,7 +418,6 @@ payments/compliance.py
 payments/payment_gateway.py
 payments/security.py
 payments/transaction_manager.py
-payments/wallet.py
 portfolio/__init__.py
 portfolio/pms.py
 portfolio/rebalancer.py

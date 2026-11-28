@@ -39,6 +39,8 @@ from __future__ import annotations
 import hashlib
 import json
 import math
+
+from ml.sharpe_uncertainty import sharpe_standard_error
 import os
 import sys
 from pathlib import Path
@@ -88,11 +90,35 @@ def _sidecar_for(artifact: Path | None) -> Path:
     return candidate
 
 
+#: What a ledger's `evidence_kind` must say for it to be a record of REALISED
+#: trades. Anything else is a derivation from the model's own evaluation.
+#:
+#: This exists because nothing checked it. A ledger reconstructed from the served
+#: model's out-of-sample probabilities — no order ever placed — altered only by
+#: adding 0.0005 to every return, verified at Sharpe 1.046 and PASSED this gate.
+#: Reconciliation checks that the arithmetic is self-consistent, which a
+#: derivation is; the multiplication and shifting that fabricates a passing
+#: Sharpe preserves self-consistency perfectly. So the gate could be satisfied by
+#: evidence that proves nothing about execution, which is the one thing it is for.
+REALIZED_EVIDENCE_KINDS = frozenset({"realized_trades", "realized_paper_trades"})
+
+#: Which plane produced a ledger's fills. `paper_broker` fills are the platform's
+#: own simulated broker; `venue_practice` fills came from a real venue's practice
+#: account. Both are realised paper evidence, and they are NOT the same strength.
+EVIDENCE_PLANES = frozenset({"paper_broker", "venue_practice"})
+
+#: A ledger claiming venue fills must carry this proof. Enforced HERE, at the gate,
+#: and not only in the exporter that writes the label.
+VENUE_PROOF_ACCOUNT_TYPE = "practice"
+
+
 def validate_trade_evidence(
     path: Path,
     model_sha256: str,
     *,
     expected_symbol: str | None = None,
+    require_realized: bool = True,
+    expected_horizon: int | None = None,
 ) -> tuple[bool, str, dict]:
     """Recompute the trade gate from an artifact-bound, cost-adjusted ledger.
 
@@ -100,6 +126,11 @@ def validate_trade_evidence(
     evidence. Each trade carries its gross and cost fractions so the net P&L
     can be reconciled independently. The schema is intentionally small enough
     to inspect and archive alongside each promoted model.
+
+    ``require_realized`` (default True) additionally demands that the ledger
+    declares itself a record of executed trades. Pass False only to check the
+    INTEGRITY of a derived ledger — a reconstruction for drift measurement or an
+    audit — never to qualify a model. See ``REALIZED_EVIDENCE_KINDS``.
     """
     empty: dict = {}
     try:
@@ -118,6 +149,103 @@ def validate_trade_evidence(
         # binds — and an unknown or self-contradicting one is refused.
         detail = f" ({bind_why})" if bind_why else ""
         return False, f"trade evidence does not bind the active artifact{detail}", empty
+
+    if require_realized:
+        kind = data.get("evidence_kind")
+        if kind is None:
+            # Absence is not permission. An unlabelled ledger is exactly the
+            # shape a hand-written one takes, and the default must not be the
+            # permissive one.
+            return (
+                False,
+                "trade evidence declares no evidence_kind, so it cannot be shown to "
+                f"record realised fills (expected one of {sorted(REALIZED_EVIDENCE_KINDS)})",
+                empty,
+            )
+        if str(kind) not in REALIZED_EVIDENCE_KINDS:
+            return (
+                False,
+                f"trade evidence is a {kind!r}, not a record of realised trades. A "
+                "derivation from the model's own evaluation cannot qualify it for "
+                "live trading, however well its arithmetic reconciles — "
+                "reconciliation proves the ledger is self-consistent, not that "
+                "anything was executed.",
+                empty,
+            )
+
+    # EVIDENCE-PLANE VALIDATION AT THE GATE BOUNDARY.
+    #
+    # The campaign validates its own plane before exporting, which stops the
+    # campaign from lying. It stops nobody else. `trade_evidence.json` is a file on
+    # disk that a human can edit, and a ledger whose rows were produced by the
+    # internal paper broker could have its label changed to `venue_practice` — an
+    # upgrade from "our simulator says so" to "a venue confirmed it" — and the gate
+    # would have accepted it, because it did not know the field existed.
+    #
+    # Validation that only runs in the producer is not validation of the artifact.
+    #
+    # This lives INSIDE the `require_realized` branch on purpose. The plane answers
+    # "whose fills were these?", which is only a question worth asking when the
+    # answer is being used to qualify a model. An audit (`require_realized=False`)
+    # explicitly claims nothing about provenance — it asks whether the arithmetic
+    # reconciles — and demanding a plane there would refuse to audit a
+    # reconstruction for not being something it never said it was. A test caught
+    # this: `test_but_its_integrity_can_still_be_checked` is the only way to correct
+    # a registry number honestly, and the plane check had closed it.
+    if require_realized:
+        # EVIDENCE-PLANE VALIDATION AT THE GATE BOUNDARY.
+        #
+        # The campaign validates its own plane before exporting, which stops the
+        # campaign from lying. It stops nobody else. `trade_evidence.json` is a file on
+        # disk that a human can edit, and a ledger whose rows were produced by the
+        # internal paper broker could have its label changed to `venue_practice` — an
+        # upgrade from "our simulator says so" to "a venue confirmed it" — and the gate
+        # would have accepted it, because it did not know the field existed.
+        #
+        # Validation that only runs in the producer is not validation of the artifact.
+        plane = data.get("evidence_plane")
+        if plane is None:
+            return (
+                False,
+                "trade evidence declares no evidence_plane, so it cannot be shown to record "
+                f"fills from a known source (expected one of {sorted(EVIDENCE_PLANES)})",
+                empty,
+            )
+        if str(plane) not in EVIDENCE_PLANES:
+            return (
+                False,
+                f"trade evidence declares evidence_plane {plane!r}, which is not one of "
+                f"{sorted(EVIDENCE_PLANES)}",
+                empty,
+            )
+        if str(plane) == "venue_practice":
+            proof = data.get("venue_evidence")
+            if not isinstance(proof, dict):
+                return (
+                    False,
+                    "trade evidence claims venue_practice fills but carries no venue_evidence "
+                    "block. A plane label that can be set by editing the file is not evidence "
+                    "of anything.",
+                    empty,
+                )
+            if proof.get("account_type") != VENUE_PROOF_ACCOUNT_TYPE:
+                return (
+                    False,
+                    "trade evidence claims venue_practice fills but its venue_evidence "
+                    f"account_type is {proof.get('account_type')!r}, not "
+                    f"{VENUE_PROOF_ACCOUNT_TYPE!r}. A live account's fills are not practice "
+                    "evidence.",
+                    empty,
+                )
+            order_ids = proof.get("order_ids")
+            if not isinstance(order_ids, list) or not order_ids:
+                return (
+                    False,
+                    "trade evidence claims venue_practice fills but venue_evidence carries no "
+                    "order_ids, so no fill can be traced to a venue order",
+                    empty,
+                )
+
     symbols = data.get("symbols")
     if not isinstance(symbols, list) or not symbols:
         return False, "trade evidence has no symbols with realized trades", empty
@@ -155,6 +283,33 @@ def validate_trade_evidence(
                 return False, "trade evidence net return does not reconcile with raw return minus cost", empty
             returns.append(net)
     n = len(returns)
+    # The ledger must measure the horizon the model predicts. Absent from the
+    # file entirely until 2026-11-14, which is how a 1-bar ledger for a 5-bar
+    # model went unnoticed: nothing recorded what the rows meant.
+    #
+    # Optional rather than required, because requiring it invalidates every
+    # historical ledger and the Sharpe is measurably insensitive to the horizon
+    # (0.6841 at 1 bar vs 0.6822 at 5). If present it must agree, and a
+    # disagreement is a refusal — a label that can be wrong is worse than none.
+    ledger_horizon = data.get("horizon")
+    if ledger_horizon is not None:
+        try:
+            ledger_horizon_int = int(ledger_horizon)
+        except (TypeError, ValueError):
+            return (
+                False,
+                f"trade evidence declares a non-numeric horizon {ledger_horizon!r}",
+                {"n_trades": n},
+            )
+        if expected_horizon is not None and ledger_horizon_int != int(expected_horizon):
+            return (
+                False,
+                f"trade evidence measures a {ledger_horizon_int}-bar horizon but the "
+                f"model predicts {int(expected_horizon)} bars; the ledger is not "
+                "measuring what the model does",
+                {"n_trades": n},
+            )
+
     if n < _REQUIRED_N:
         return False, f"trade evidence n_trades={n} < required {_REQUIRED_N}", {"n_trades": n}
     volatility = stdev(returns)
@@ -163,13 +318,30 @@ def validate_trade_evidence(
     # A caller-supplied multiplier could manufacture a high Sharpe from weak
     # returns. The current trade-gate convention is fixed at 100 periods/year
     # (factor 10), so a report cannot choose a larger factor to pass.
+    #
+    # OD-06 (owner decision, 2026-11-14): KEEP factor 10. Recorded here because
+    # the factor decides the verdict and that must not be invisible:
+    #
+    #     the same ledger, mean/std = 0.0682
+    #       factor 10          -> Sharpe 0.6822  -> FAILS the 1.0 gate
+    #       factor sqrt(252)   -> Sharpe 1.0830  -> PASSES it
+    #
+    # The convention alone flips this model from unpromotable to promotable, so
+    # any change to it is a change to what "passing" means — and would
+    # retroactively alter every historical gate result at once. Factor 10 is
+    # arbitrary in the sense that it is not derived from the data; it is not
+    # arbitrary in that the 1.0 threshold was calibrated against it. Changing
+    # one without the other is how a gate gets quietly loosened.
     factor = data.get("annualization_factor")
     if isinstance(factor, bool) or not isinstance(factor, (int, float)) or not math.isfinite(factor):
         return False, "trade evidence requires a finite annualization_factor", {"n_trades": n}
     if factor != 10:
         return False, "trade evidence annualization_factor must equal the gate's fixed factor 10", {"n_trades": n}
     sharpe = mean(returns) / volatility * factor
-    se = math.sqrt((1 + 0.5 * sharpe**2) / n)
+    # One definition of the Sharpe standard error, shared with the recorder that
+    # writes the ledger. These disagreed by 4.41x on the same file (1.1043 vs
+    # 0.2506) until they were unified — see ml/sharpe_uncertainty.py.
+    se = sharpe_standard_error(sharpe, n)
     metrics = {"n_trades": n, "sharpe": sharpe, "sharpe_se": se}
     if sharpe < _REQUIRED_SHARPE or se > 0.10:
         return False, f"verified trade Sharpe={sharpe:.4f}, SE={se:.4f} does not meet gate", metrics
@@ -257,16 +429,31 @@ def verify(*, ci_quarantine: bool = False) -> list[str]:
     gate_passed = entry.get("sharpe_gate_passed", False)
     n_trades = entry.get("n_trades")
 
-    if not gate_passed:
-        failures.append(
-            f"active model '{active_key}' has sharpe_gate_passed=False (sharpe={sharpe}, n_trades={n_trades})"
-        )
-    if sharpe < _REQUIRED_SHARPE:
-        failures.append(f"active model '{active_key}' Sharpe={sharpe} < required {_REQUIRED_SHARPE}")
-    if not isinstance(n_trades, int) or isinstance(n_trades, bool) or n_trades < _REQUIRED_N:
-        failures.append(
-            f"active model '{active_key}' n_trades={n_trades} < required {_REQUIRED_N} (Sharpe not credible)"
-        )
+    # `--ci-quarantine` validates IDENTITY for paper builds and nothing else —
+    # that is this function's own contract, stated in its first line. The Sharpe
+    # checks below were nevertheless enforced in quarantine mode, which went
+    # unnoticed while the shipped entry advertised sharpe=1.52 /
+    # sharpe_gate_passed=true. Correcting that entry to its verified 0.6841
+    # exposed it: paper CI would have started failing for a QUALITY reason while
+    # claiming to be a quarantine, and the obvious "fix" would have been to stop
+    # correcting the number.
+    #
+    # So the contract is now the behaviour: quarantine checks that the bytes are
+    # the bytes the registry names, and says nothing about whether the model is
+    # good enough to trade. The strict form — the real gate — still enforces both,
+    # and a paper-quarantine pass is not evidence of quality. It is printed as
+    # `PAPER QUARANTINE (no live evidence)` for exactly that reason.
+    if not ci_quarantine:
+        if not gate_passed:
+            failures.append(
+                f"active model '{active_key}' has sharpe_gate_passed=False (sharpe={sharpe}, n_trades={n_trades})"
+            )
+        if sharpe < _REQUIRED_SHARPE:
+            failures.append(f"active model '{active_key}' Sharpe={sharpe} < required {_REQUIRED_SHARPE}")
+        if not isinstance(n_trades, int) or isinstance(n_trades, bool) or n_trades < _REQUIRED_N:
+            failures.append(
+                f"active model '{active_key}' n_trades={n_trades} < required {_REQUIRED_N} (Sharpe not credible)"
+            )
 
     # ── Check 5: state == "active" or explicitly quarantined ────────────────
     state = entry.get("state", "unknown")
@@ -329,15 +516,32 @@ def verify(*, ci_quarantine: bool = False) -> list[str]:
 
     evidence_path = meta_path.parent / "trade_evidence.json"
     if ci_quarantine and evidence_path.exists():
-        passed, reason, _metrics = validate_trade_evidence(evidence_path, entry.get("sha256", ""))
-        if not passed:
+        # Integrity, not quality. A ledger that exists must RECONCILE and must
+        # bind the artifact — a fabricated one is a failure in any mode. Whether
+        # its Sharpe clears the gate is a quality judgement, and quarantine mode
+        # does not make quality judgements (see the Sharpe block above).
+        #
+        # `metrics` is empty only when validation never got as far as computing a
+        # Sharpe: unreadable, unbound, a non-reconciling row, a missing
+        # annualisation factor. That is the integrity test.
+        _passed, reason, metrics = validate_trade_evidence(
+            evidence_path,
+            entry.get("sha256", ""),
+            require_realized=False,
+            expected_horizon=entry.get("horizon"),
+        )
+        if not metrics:
             failures.append(reason)
     if not ci_quarantine and _SYMLINK.is_symlink() and _SYMLINK.exists():
         passed, reason = verify_live_evidence(_SYMLINK.resolve(), meta_path, _SYMLINK)
         if not passed:
             failures.append(reason)
         else:
-            _ok, _reason, metrics = validate_trade_evidence(evidence_path, entry.get("sha256", ""))
+            _ok, _reason, metrics = validate_trade_evidence(
+                evidence_path,
+                entry.get("sha256", ""),
+                expected_horizon=entry.get("horizon"),
+            )
             if _ok and (
                 n_trades != metrics["n_trades"]
                 or not isinstance(sharpe, (int, float))

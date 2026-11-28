@@ -1004,18 +1004,68 @@ class LedgerTransaction(Base):
     reversed_by = Column(String(36), nullable=True, index=True)  # transaction_id of reversing entry
 
 
+#: The ledger's chart of accounts.
+#:
+#: `account_id` on a ledger row identifies WHOSE book the row belongs to (a
+#: trading account, a customer). It never identified WHICH PART of the book, so
+#: a debit and its matching credit sat side by side under one key and any
+#: balance summed to zero by construction. These are the parts.
+#:
+#: A double-entry transaction moves value BETWEEN two of these, which is what
+#: makes a per-account balance computable at all.
+LEDGER_ACCOUNTS: tuple[str, ...] = (
+    "trading_capital",  # the money committed to trading
+    "position_margin",  # margin reserved while a position is open
+    "realized_pnl",  # closed profit and loss
+    "commission",  # fees paid to the venue
+    "fees",  # platform and other fees
+    "deposits",  # external money in
+    "withdrawals",  # external money out
+    "suspense",  # an entry we cannot classify — never silently guessed
+)
+
+#: Rows written before the ledger had an account dimension.
+#:
+#: The backfill cannot know which side of the old pair was capital and which was
+#: margin: both were stamped with the same `account_id` and the distinction lived
+#: only in the memo text. Guessing from a memo would manufacture an audit trail
+#: that looks reconciled and is not. These rows are therefore marked
+#: `unclassified`, they are excluded from per-account balances, and reconciliation
+#: reports them as an explicit gap.
+UNCLASSIFIED_LEDGER_ACCOUNT = "unclassified"
+
+
 class LedgerEntry(Base):
     """Double-entry line within a LedgerTransaction.
 
     Each transaction has at least two entries: one debit, one credit,
     in the same currency. The sum of debit amounts must equal the sum
     of credit amounts for every transaction.
+
+    An entry names two things, and conflating them was a defect
+    ----------------------------------------------------------
+    ``account_id``  — whose book this belongs to.
+    ``ledger_account`` — which part of that book moved.
+
+    Before ``ledger_account`` existed, every entry in a balanced pair carried the
+    same ``account_id`` and there was no second dimension, so
+    ``get_account_balance`` summed credits-minus-debits over both sides and got
+    exactly zero for every real transaction. The balance was not merely wrong; it
+    was structurally incapable of being right.
     """
 
     __tablename__ = "ledger_entries"
     __table_args__ = (
         CheckConstraint("entry_type IN ('debit', 'credit')", name="ck_ledger_entry_type"),
         CheckConstraint("amount >= 0", name="ck_ledger_entry_amount_nonneg"),
+        # Enforced in the database, not only in Python: a balance is only
+        # meaningful if every row names its part of the book.
+        CheckConstraint(
+            "ledger_account IN ("
+            + ", ".join(f"'{a}'" for a in LEDGER_ACCOUNTS)
+            + f", '{UNCLASSIFIED_LEDGER_ACCOUNT}')",
+            name="ck_ledger_entry_ledger_account",
+        ),
     )
 
     id = Column(PKBigInt, primary_key=True, autoincrement=True)
@@ -1027,11 +1077,45 @@ class LedgerEntry(Base):
         index=True,
     )
     account_id = Column(String(50), nullable=False, index=True)
+    #: Which part of ``account_id``'s book this line moves. See LEDGER_ACCOUNTS.
+    ledger_account = Column(
+        String(32),
+        nullable=False,
+        default="suspense",
+        server_default="suspense",
+        index=True,
+    )
     entry_type = Column(String(10), nullable=False)  # 'debit' or 'credit'
     amount = Column(Numeric(20, 8), nullable=False)  # exact decimal, never float
     currency = Column(String(10), nullable=False, default="USD")
     memo = Column(String(200), nullable=True)
     created_at = Column(DateTime(timezone=True), default=_utcnow, nullable=False)
+
+
+class UnconfirmedFillTrace(Base):
+    """A fill the venue executed and the books could not record.
+
+    The database copy of `finance.fill_posting`'s JSONL trace, so reconciliation
+    on any host sees it. The JSONL is written first and remains the trace that
+    survives a database that cannot be written; this row is best effort.
+    `resolved_at` is set when the fill is later posted; nothing is deleted.
+    """
+
+    __tablename__ = "unconfirmed_fill_traces"
+
+    id = Column(PKBigInt, primary_key=True, autoincrement=True)
+    trace_id = Column(String(32), unique=True, nullable=False, index=True)
+    account_id = Column(String(50), nullable=False, index=True)
+    order_ref = Column(String(120), nullable=False, default="")
+    symbol = Column(String(32), nullable=True)
+    side = Column(String(8), nullable=True)
+    quantity = Column(String(40), nullable=True)  # exact text as traced, never a float
+    price = Column(String(40), nullable=True)
+    reason = Column(Text, nullable=True)
+    recorded_at = Column(DateTime(timezone=True), default=_utcnow, nullable=False)
+    resolved_at = Column(DateTime(timezone=True), nullable=True)
+    resolved_by = Column(String(120), nullable=True)
+    resolution_source = Column(String(200), nullable=True)
 
 
 class BrokerSnapshot(Base):
@@ -1223,11 +1307,7 @@ class LifecycleState(Base):
     updated_at = Column(DateTime(timezone=True), default=_utcnow, onupdate=_utcnow, nullable=False)
     created_at = Column(DateTime(timezone=True), default=_utcnow, nullable=False, index=True)
 
-    __table_args__ = (
-        UniqueConstraint(
-            "component_type", "component_id", name="uq_lifecycle_component"
-        ),
-    )
+    __table_args__ = (UniqueConstraint("component_type", "component_id", name="uq_lifecycle_component"),)
 
 
 class EventConsumerState(Base):
@@ -1246,9 +1326,7 @@ class EventConsumerState(Base):
     event_id = Column(String(36), nullable=False, index=True)
     consumed_at = Column(DateTime(timezone=True), default=_utcnow, nullable=False)
 
-    __table_args__ = (
-        UniqueConstraint("scope", "event_id", name="uq_event_consumer_scope_event"),
-    )
+    __table_args__ = (UniqueConstraint("scope", "event_id", name="uq_event_consumer_scope_event"),)
 
 
 class MemoryCategoryEntry(Base):

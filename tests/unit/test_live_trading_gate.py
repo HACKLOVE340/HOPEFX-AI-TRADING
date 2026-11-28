@@ -53,6 +53,15 @@ def _all_pass_gate(tmp_path: Path) -> LiveTradingGate:
     Return a gate whose every check passes by patching external dependencies.
     """
     gate = _gate()
+    # Stub EVERY check the gate defines, discovered from the instance rather than
+    # listed by hand. This fixture used to name seven checks; `config_consistency`,
+    # `venue_evidence` and `redteam_release_gate` were added later, so "all pass"
+    # had silently stopped meaning all pass and four aggregate tests broke against
+    # a gate that was working correctly. Deriving the list means adding a check
+    # cannot rot this fixture again.
+    for name in [n for n in dir(gate) if n.startswith("_check_")]:
+        setattr(gate, name, lambda _n=name: (True, f"stubbed pass: {_n}"))
+    # Named messages, kept explicit for the checks the assertions read.
     gate._check_kill_switch = lambda: (True, "Kill-switch inactive")
     gate._check_paper_clock = lambda: (True, "Paper clock complete: 35.0 days elapsed")
     gate._check_oos_accuracy = lambda: (True, "OOS accuracy 0.65 (p=0.01, n=300)")
@@ -403,10 +412,21 @@ class TestCheckMaster:
         gate._check_paper_clock = lambda: (False, "clock incomplete")
         result = gate.check()
         # The evidence check is independent of summary Sharpe metrics.
-        # 9 checks as of 2026-10-09 (was 7 before the active-model and
-        # realized-trade evidence checks were added). The count is the point:
-        # a check that silently stops running changes it.
-        assert len(result.checks) == 9
+        #
+        # This asserted `len(result.checks) == 9`, with a comment explaining that
+        # the count was the point because "a check that silently stops running
+        # changes it". The intent was right and the literal was wrong: when
+        # `config_consistency`, `venue_evidence` and `redteam_release_gate` were
+        # added, the gate grew to 10 and this test failed against a gate that was
+        # working. A pin on a number tells you the number changed; it does not
+        # tell you which check vanished. Asserting set equality against the checks
+        # the class actually defines states the same invariant and names the
+        # missing check when it breaks.
+        defined = {n[len("_check_"):] for n in dir(gate) if n.startswith("_check_")}
+        assert defined, "no checks discovered — the naming convention changed"
+        missing = defined - set(result.checks)
+        assert not missing, f"these checks did not run: {sorted(missing)}"
+        assert set(result.checks) == defined
 
     def test_check_exception_handled_gracefully(self, tmp_path):
         gate = _all_pass_gate(tmp_path)

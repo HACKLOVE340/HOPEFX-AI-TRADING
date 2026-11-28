@@ -16,6 +16,7 @@ Auth is enforced via Depends(require_role(...)) from api.auth.
 
 import asyncio
 import csv
+import hashlib
 import io
 import importlib
 import json as _json
@@ -26,6 +27,7 @@ import math
 import os
 import time
 from datetime import datetime, timezone
+from decimal import ROUND_HALF_UP, Decimal, InvalidOperation
 from functools import lru_cache
 
 UTC = timezone.utc
@@ -720,16 +722,38 @@ class OrderResponse(BaseModel):
     # a filled order with stop_loss_placed=False is an UNPROTECTED position.
     # Null when no bracket was requested. See F151.
     stop_loss_placed: bool | None = None
+    # Whether the BOOKS recorded the fill ("posted" / "unconfirmed") and whether
+    # the position manager did ("recorded" / "closed" / "unresolved"), each with
+    # its reason. `_record_fill` always computed these, but undeclared keys are
+    # dropped by `response_model`, so no client ever saw a fill the ledger
+    # refused or a position the platform did not record. Plain optional strings
+    # on purpose: response validation runs AFTER the fill, and an unexpected
+    # value must never turn a filled order into a 500.
+    accounting_state: str | None = None
+    accounting_error: str | None = None
+    position_state: str | None = None
+    position_error: str | None = None
 
 
-class ClosePositionResponse(BaseModel):
+class _BookStates(BaseModel):
+    """The same two independent facts, for the close responses."""
+
+    accounting_state: str | None = None
+    accounting_error: str | None = None
+    position_state: str | None = None
+    position_error: str | None = None
+
+
+class ClosePositionResponse(_BookStates):
     status: str
     position_id: str
 
 
-class CloseAllResponse(BaseModel):
+class CloseAllResponse(_BookStates):
     status: str
     closed_positions: int
+    # The positions the broker closed but the ledger did not record.
+    accounting_unrecorded_positions: list[str] | None = None
 
 
 class PriceQuote(BaseModel):
@@ -837,10 +861,10 @@ def _journal_write_order_intent(user_id: str, intent: dict[str, Any]) -> None:
         if _inspect.iscoroutinefunction(save):
             from core.task_handles import spawn
 
-            # `spawn`, not `ensure_future`, because this is the record that makes a
-            # crash recoverable. An unreferenced task can be garbage collected before
-            # the store write happens, and the intent — the ONLY evidence the order
-            # existed — would then be gone with no exception raised anywhere.
+            # `spawn`, not `ensure_future`: the loop holds only a weak reference to a
+            # task, so an unreferenced write could be collected before it finished,
+            # and a failed one logged nothing here. This record is the only evidence
+            # the order existed if the process dies before the position is tracked.
             spawn(save(intent), name=f"journal_intent_{intent.get('client_order_id')}")
         else:
             save(intent)
@@ -1334,9 +1358,7 @@ async def _risk_authority_for(resolution: Any, gates: list[dict[str, Any]]) -> A
         broker = resolution.broker
         personal_risk = getattr(broker, "_personal_risk_manager", None)
         if personal_risk is None:
-            personal_risk = RiskManager(
-                config=deepcopy(risk_manager._config), initial_balance=broker.initial_balance
-            )
+            personal_risk = RiskManager(config=deepcopy(risk_manager._config), initial_balance=broker.initial_balance)
             broker._personal_risk_manager = personal_risk
         personal_risk._config = deepcopy(risk_manager._config)
         risk_manager = personal_risk
@@ -1579,9 +1601,38 @@ class OrderOutcomeUnknown(HTTPException):
         super().__init__(status_code=status.HTTP_502_BAD_GATEWAY, detail=detail)
 
 
-async def _route_to_broker(order: "OrderRequest", user_id: str) -> Any:
+#: The OANDA adapters keep the first 32 characters of a client order id
+#: (``clientExtensions.id``), so the id the route sends must fit in 32 or the
+#: venue would hold a different string from the one the journal records.
+_VENUE_CLIENT_ORDER_ID_PREFIX = "hopefx-"
+_VENUE_CLIENT_ORDER_ID_HEX = 24
+
+
+def _venue_client_order_id(user_sub: str, idempotency_key: str | None) -> str:
+    """The client order id sent to the broker for one order: at most 32 characters.
+
+    With an Idempotency-Key it is derived from (user, key), so it is stable for
+    that request and an operator can recompute it; the user is part of the hash
+    because a live venue is one shared account, where two users' identical keys
+    must not name the same order. Without a key it is random, one per order.
+    The raw key is not sent: the header allows 200 characters and the adapters
+    keep 32.
+    """
+    if idempotency_key:
+        digest = hashlib.sha256(f"{user_sub}\x00{idempotency_key}".encode()).hexdigest()
+    else:
+        digest = _uuid.uuid4().hex
+    return _VENUE_CLIENT_ORDER_ID_PREFIX + digest[:_VENUE_CLIENT_ORDER_ID_HEX]
+
+
+async def _route_to_broker(order: "OrderRequest", user_id: str, *, client_order_id: str | None = None) -> Any:
     """
     Submit the order to the broker and return the fill result.
+
+    *client_order_id*, when given, is passed to ``place_market_order`` so the
+    venue holds the id the route journals (OANDA: ``clientExtensions.id``) and an
+    ambiguous outcome can be looked up by it. Every ``place_market_order`` in
+    ``brokers/`` accepts it (named or through ``**kwargs``).
 
     Raises HTTP 409 when the broker refuses because it has no current price for
     the symbol (`error: stale_price`), and HTTP 400 on an unexpected error.
@@ -1597,6 +1648,8 @@ async def _route_to_broker(order: "OrderRequest", user_id: str) -> Any:
             kwargs["stop_loss"] = order.stop_loss
         if order.take_profit is not None:
             kwargs["take_profit"] = order.take_profit
+        if client_order_id is not None:
+            kwargs["client_order_id"] = client_order_id
         result = await _user_broker_call(
             user_id,
             "place_market_order",
@@ -1791,10 +1844,127 @@ def _notify_paper_gate_and_online_learner(order: "OrderRequest", result: Any) ->
     )
 
 
+async def _record_close_in_position_manager(
+    symbol: str,
+    *,
+    closing_side: str | None,
+    closed_side: str | None,
+    filled_quantity: float,
+    pre_order_quantity: float | None,
+    fill_price: float,
+    closed_position_id: str | None,
+) -> tuple[str, str | None]:
+    """Reflect a broker-PROVEN close or reduce in the position manager.
+
+    Returns ``(position_state, error|None)``. Never opens a position: the fill
+    closed one. A full close closes the manager's entry (or finds none to
+    close) and is ``"closed"``. A partial reduce is ``"unresolved"``: the
+    manager has no operation that lowers a quantity, so the broker now holds
+    less than the manager says (or a remainder the manager never tracked), and
+    the response says so rather than claiming a state it cannot record.
+
+    The manager is ONE process-wide map keyed by symbol, with no user: an entry
+    for this symbol may belong to another user's book or the engine's. It is
+    closed only when its id is the closed position's id; any other entry is
+    left untouched and reported, never closed on a guess.
+    """
+    full_close = pre_order_quantity is not None and filled_quantity >= pre_order_quantity - 1e-9
+    try:
+        from core.side import UnknownSideError, normalise_side
+        from execution.position_manager import position_manager as _pm
+
+        held = _pm.get_position(symbol)
+        if not full_close:
+            held_text = (
+                f"it holds {held.side} {held.quantity}" if held is not None else "it holds no position for this symbol"
+            )
+            return (
+                "unresolved",
+                f"reduce of {filled_quantity} by {closing_side} was posted, but the position manager cannot "
+                f"lower a position's quantity ({held_text}; the broker holds the remainder of "
+                f"{pre_order_quantity}) — reconcile against the broker",
+            )
+        if held is None:
+            return "closed", None
+        try:
+            held_side = normalise_side(held.side)
+        except UnknownSideError:
+            held_side = None
+        if not closed_position_id or str(held.position_id) != str(closed_position_id):
+            return (
+                "unresolved",
+                f"the broker closed position {closed_position_id!r} but the position manager's "
+                f"{symbol} entry is {held.position_id!r} ({held.side} {held.quantity}), which was left "
+                "untouched — reconcile against the broker",
+            )
+        if held_side is None or held_side != closed_side:
+            return (
+                "unresolved",
+                f"the broker closed a {closed_side} position but the position manager holds "
+                f"{held.side} {held.quantity}, which was left untouched — reconcile against the broker",
+            )
+        await _pm.close_position(symbol, fill_price, metadata={"source": "rest_order_close"})
+        import contextlib
+
+        with contextlib.suppress(Exception):
+            _rm = getattr(_pm, "risk_manager", None)
+            if _rm is not None:
+                _rm.notify_position_closed(symbol)
+        return "closed", None
+    except Exception as exc:
+        error = f"{type(exc).__name__}: {exc}"
+        logger.error("REST path: broker-proven close of %s NOT reflected in the position manager (%s)", symbol, error)
+        return "unresolved", error
+
+
+_FEE_QUANTUM = Decimal("0.00000001")
+
+
+def _money_decimal(value: Any) -> Decimal | None:
+    """A finite non-negative monetary figure as an exact Decimal, else None.
+
+    Through ``str`` (never ``Decimal(float)``, which inherits the binary error).
+    """
+    if value is None or isinstance(value, (bool, bytes)):
+        return None
+    try:
+        number = Decimal(str(value))
+    except (InvalidOperation, ValueError, TypeError):
+        return None
+    return number if number.is_finite() and number >= 0 else None
+
+
+def _split_reversal_fee(
+    fill_fee: Any, measured_close_fee: Any, close_quantity: Decimal, fill_quantity: Decimal
+) -> tuple[float | None, float | None]:
+    """Split one reversing fill's fee into (close leg, open leg).
+
+    The close leg carries the broker's MEASURED exit fee for the closed part
+    when it reported one, otherwise the pro-rata share; it is quantised to
+    ``_FEE_QUANTUM`` (ROUND_HALF_UP). The open leg is the exact Decimal
+    remainder, so the two sum to the fill's fee exactly. Unknown stays None and
+    is never turned into 0.0; a remainder below zero is unknown, not posted.
+    """
+    total = _money_decimal(fill_fee)
+    close = _money_decimal(measured_close_fee)
+    if close is None and total is not None and fill_quantity > 0:
+        close = total * close_quantity / fill_quantity
+    if close is not None:
+        close = close.quantize(_FEE_QUANTUM, rounding=ROUND_HALF_UP)
+    if total is None or close is None:
+        return (float(close) if close is not None else None), None
+    remainder = total - close
+    if remainder < 0:
+        return float(close), None
+    return float(close), float(remainder)
+
+
 async def _record_fill(
     order: "OrderRequest",
     result: Any,
     user_id: str,
+    *,
+    pre_order_position: Any | None = None,
 ) -> dict[str, Any]:
     """
     Post-fill notifications and response construction.
@@ -1806,6 +1976,14 @@ async def _record_fill(
       3. Email notification
       4. Prometheus metric increment
       5. Paper-trading gate + online learner feedback
+
+    *pre_order_position* is the broker's open position for this symbol, read
+    BEFORE this order was routed (Lane 2 item 9). When this order's side is
+    opposite that position's side, and its filled quantity does not exceed
+    that position's quantity, the fill REDUCED or CLOSED that position rather
+    than opening a new one, and must be posted to the ledger as a close --
+    with the broker's measured gross P&L and exit fee -- never as a fresh
+    `trade_open`.
     """
 
     # Requested quantity and an order acknowledgement cannot establish a fill.
@@ -1892,6 +2070,73 @@ async def _record_fill(
         order_id,
     )
 
+    # ── Classify this fill as an open or a close for the ledger (Lane 2 item 9) ──
+    # A market order whose side is opposite an existing position does not open
+    # a new one -- the broker reduces, or (filled quantity consuming the whole
+    # position) closes, the position that was already there. Posting every
+    # such fill as `trade_open` invented a fresh position in the books while
+    # the broker's own measured gross P&L and exit fee for the reduce/close
+    # went unposted.
+    from core.side import UnknownSideError, normalise_side
+
+    _pre_qty = (
+        _positive_number(getattr(pre_order_position, "quantity", None)) if pre_order_position is not None else None
+    )
+    _pre_side: str | None = None
+    if pre_order_position is not None:
+        try:
+            _pre_side = normalise_side(getattr(pre_order_position, "side", None))
+        except UnknownSideError:
+            _pre_side = None
+    try:
+        _order_side: str | None = normalise_side(order.side)
+    except UnknownSideError:
+        _order_side = None
+    _is_close_fill = (
+        pre_order_position is not None
+        and _pre_side is not None
+        and _order_side is not None
+        and _pre_side != _order_side
+        and _pre_qty is not None
+        and filled_qty <= _pre_qty + 1e-9
+    )
+
+    # The broker's own closed-trade record is what PROVES the fill was a close.
+    # Read before the position-manager step, which must not open a position
+    # for a fill that closed one.
+    _close_rec = None
+    if _is_close_fill:
+        _close_rec = await _closed_trade_record_for_symbol(
+            user_id, order.symbol, expected_quantity=filled_qty, expected_price=fill_price
+        )
+
+    # A REVERSAL: opposite side and MORE than the pre-order position (long 2.0,
+    # sell 3.0). A netting venue closes the 2.0 and opens 1.0 the other way.
+    # This fell through to the opening branch and was posted as one trade_open
+    # SELL 3.0 -- the close's P&L and exit fee never reached the books, and the
+    # manager recorded SELL 3.0 while the broker held SELL 1.0. Proven by the
+    # broker's closed-trade record for the PRE-ORDER quantity at this price; it
+    # is then split into a close of that quantity and an open of the remainder.
+    _reversal_rec = None
+    _reversal_open_qty: float | None = None
+    if (
+        not _is_close_fill
+        and pre_order_position is not None
+        and _pre_side is not None
+        and _order_side is not None
+        and _pre_side != _order_side
+        and _pre_qty is not None
+        and filled_qty > _pre_qty + 1e-9
+    ):
+        _reversal_rec = await _closed_trade_record_for_symbol(
+            user_id, order.symbol, expected_quantity=_pre_qty, expected_price=fill_price
+        )
+        if _reversal_rec is not None:
+            _open_dec = Decimal(str(filled_qty)) - Decimal(str(_pre_qty))
+            _reversal_open_qty = float(_open_dec) if _open_dec > 0 else None
+            if _reversal_open_qty is None:
+                _reversal_rec = None
+
     # ── Record the fill in the position manager (P0 partial-fill) ───────────
     # The REST order path previously returned the fill result to the caller
     # without recording the position in PositionManager. A filled or
@@ -1899,46 +2144,217 @@ async def _record_fill(
     # stop-loss/take-profit, risk exposure, and the dashboard. The
     # TradeExecutor path records positions; the REST path must do the same.
     is_partial = result_status in ("partial", "partially_filled", "partial_fill")
-    try:
-        from execution.position_manager import position_manager as _pm
-
-        await _pm.open_position(
-            symbol=order.symbol,
-            side=order.side.upper() if order.side.upper() in ("BUY", "SELL") else "BUY",
-            quantity=filled_qty,
-            entry_price=fill_price,
-            stop_loss=order.stop_loss,
-            take_profit=order.take_profit,
-            position_id=order_id,
+    position_recorded = False
+    position_state: str | None = None
+    position_error: str | None = None
+    _reversal_close_state: str | None = None
+    _reversal_close_error: str | None = None
+    if _reversal_rec is not None:
+        # First leg: the broker-proven FULL close of the pre-order position.
+        _reversal_close_state, _reversal_close_error = await _record_close_in_position_manager(
+            order.symbol,
+            closing_side=_order_side,
+            closed_side=_pre_side,
+            filled_quantity=float(_pre_qty),
+            pre_order_quantity=_pre_qty,
+            fill_price=fill_price,
+            closed_position_id=str(getattr(pre_order_position, "id", "") or "") or None,
         )
-        # Notify risk manager so the open-position count is accurate (S1-04).
-        # PositionManager may not hold a risk_manager reference directly;
-        # the TradeExecutor does. Best-effort: skip if not wired.
-        import contextlib
+    if _close_rec is not None:
+        # A broker-proven close or reduce (Lane 2 item 9). This step used to
+        # call `open_position` for it regardless: with the position already
+        # tracked (the manager is keyed by symbol) that raised
+        # PositionAlreadyOpenError and the response said "unresolved" for a
+        # close the ledger had just posted; with it untracked, it SUCCEEDED and
+        # recorded a phantom position on the closing side.
+        position_state, position_error = await _record_close_in_position_manager(
+            order.symbol,
+            closing_side=_order_side,
+            closed_side=_pre_side,
+            filled_quantity=filled_qty,
+            pre_order_quantity=_pre_qty,
+            fill_price=fill_price,
+            closed_position_id=str(getattr(pre_order_position, "id", "") or "") or None,
+        )
+    else:
+        try:
+            from execution.position_manager import position_manager as _pm
 
-        with contextlib.suppress(Exception):
-            _rm = getattr(_pm, "risk_manager", None)
-            if _rm is not None:
-                _rm.notify_position_opened(order.symbol)
-        if is_partial:
-            _remainder = order.quantity - filled_qty
-            logger.warning(
-                "REST partial fill: user=%s symbol=%s requested=%s filled=%s "
-                "remainder=%s order_id=%s — remainder NOT resubmitted; "
-                "reconcile against the broker for the unfilled portion",
-                user_id,
-                order.symbol,
-                order.quantity,
-                filled_qty,
-                _remainder,
-                order_id,
+            await _pm.open_position(
+                symbol=order.symbol,
+                side=order.side.upper() if order.side.upper() in ("BUY", "SELL") else "BUY",
+                # A reversal opens only what is left after the close it began with.
+                quantity=_reversal_open_qty if _reversal_rec is not None else filled_qty,
+                entry_price=fill_price,
+                stop_loss=order.stop_loss,
+                take_profit=order.take_profit,
+                position_id=order_id,
             )
-    except Exception as exc:
+            # Notify risk manager so the open-position count is accurate (S1-04).
+            # PositionManager may not hold a risk_manager reference directly;
+            # the TradeExecutor does. Best-effort: skip if not wired.
+            import contextlib
+
+            with contextlib.suppress(Exception):
+                _rm = getattr(_pm, "risk_manager", None)
+                if _rm is not None:
+                    _rm.notify_position_opened(order.symbol)
+            if is_partial:
+                _remainder = order.quantity - filled_qty
+                logger.warning(
+                    "REST partial fill: user=%s symbol=%s requested=%s filled=%s "
+                    "remainder=%s order_id=%s — remainder NOT resubmitted; "
+                    "reconcile against the broker for the unfilled portion",
+                    user_id,
+                    order.symbol,
+                    order.quantity,
+                    filled_qty,
+                    _remainder,
+                    order_id,
+                )
+            position_recorded = True
+        except Exception as exc:
+            # NOT silent. The broker filled; the platform did not record the position.
+            # That leaves a live position with no stop armed, no risk exposure and no
+            # dashboard row — invisible until something goes wrong at the venue. The
+            # fix is not to fail the response (the fill is real and the caller must
+            # know about it) but to say the position state is UNRESOLVED, so the
+            # operator looks and reconciliation has something to chase.
+            position_recorded = False
+            position_error = f"{type(exc).__name__}: {exc}"
+            logger.error(
+                "REST path: position NOT recorded for user=%s order=%s (%s) — the broker holds an "
+                "open position this platform does not: no stop, no exposure count, no dashboard row",
+                user_id,
+                order_id,
+                position_error,
+            )
+        position_state = "recorded" if position_recorded else "unresolved"
+        if _reversal_rec is not None and _reversal_close_state != "closed":
+            # The open leg cannot make up for a close leg the manager did not
+            # reflect: report the first failure, never overwrite it.
+            position_state = "unresolved"
+            position_error = "; ".join(
+                part
+                for part in (
+                    f"close leg: {_reversal_close_error or _reversal_close_state}",
+                    f"open leg: {position_error}" if position_error else None,
+                )
+                if part
+            )
+
+    # ── Post the fill to the authoritative ledger ───────────────────────────
+    # This route placed orders, recorded positions, broadcast fills, sent
+    # push and email, incremented metrics and returned `status: success` —
+    # and never wrote a single ledger entry. Not "wrote and swallowed the
+    # error": never wrote. Every order placed through REST therefore produced
+    # a position the dashboard could see and a book that did not contain it.
+    #
+    # The posting itself is shared with TradeExecutor so the two routes cannot
+    # describe different books.
+    # The ATOMIC writer, not the bare posting spec: it records the local trade
+    # row and the ledger postings together, so a fill cannot end up in one and
+    # not the other.
+    from finance.fill_posting import record_fill_in_one_transaction
+
+    if _close_rec is not None:
+        # Proven by the broker's own matching closed-trade record (Lane 2
+        # item 9) -- post the close it actually measured, never a guess.
+        # Without that evidence (a broker with no `get_closed_trades`, a
+        # record that does not match this fill, a stop-loss race between the
+        # pre-order read and this fill), this falls through to the ordinary
+        # `trade_open` posting below, unchanged from before this fix: a
+        # fill this route cannot PROVE was a close must not be posted as one
+        # on a guess, and must not go unposted either.
+        _pre_position_id = str(getattr(pre_order_position, "id", "") or "") or None
+        accounting_state, accounting_error = await _post_rest_close_to_ledger(
+            user_id,
+            position_id=_pre_position_id or order_id,
+            closed_quantity=_close_rec.get("closed_quantity", filled_qty),
+            realized_pnl=_close_rec.get("gross_pnl"),
+            exit_price=_close_rec.get("exit_price", fill_price),
+            entry_price=getattr(pre_order_position, "entry_price", None),
+            symbol=order.symbol,
+            side=_pre_side,
+            fill_ref=_close_rec.get("fill_ref"),
+            exit_fee=_close_rec.get("exit_fee"),
+            # The WHOLE position's outstanding entry fee before this close
+            # (read from the pre-order snapshot), never the closed
+            # portion's share that the trade record itself carries.
+            position_entry_fee=getattr(pre_order_position, "entry_commission", None),
+        )
+    elif _reversal_rec is not None:
+        # Two postings, in this order, each its own transaction: the CLOSE of the
+        # pre-order position (the same writer the close path uses, under the
+        # closed position's id -- never this order's id, which the open leg
+        # takes as its UNIQUE client_order_id), then the OPEN of the remainder.
+        # The fill's one fee is split in Decimal so the legs sum to it exactly.
+        _close_fee, _open_fee = _split_reversal_fee(
+            _get("commission"),
+            _reversal_rec.get("exit_fee"),
+            Decimal(str(_pre_qty)),
+            Decimal(str(filled_qty)),
+        )
+        _pre_position_id = str(getattr(pre_order_position, "id", "") or "")
+        if _pre_position_id:
+            _close_state, _close_error = await _post_rest_close_to_ledger(
+                user_id,
+                position_id=_pre_position_id,
+                closed_quantity=_reversal_rec.get("closed_quantity", _pre_qty),
+                realized_pnl=_reversal_rec.get("gross_pnl"),
+                exit_price=_reversal_rec.get("exit_price", fill_price),
+                entry_price=getattr(pre_order_position, "entry_price", None),
+                symbol=order.symbol,
+                side=_pre_side,
+                fill_ref=_reversal_rec.get("fill_ref"),
+                exit_fee=_close_fee,
+                position_entry_fee=getattr(pre_order_position, "entry_commission", None),
+            )
+        else:
+            _close_state, _close_error = (
+                "unconfirmed",
+                "the reversed position has no id at the broker, so its close cannot be posted "
+                "against its open -- reconcile this position",
+            )
+        _open_state, _open_error = record_fill_in_one_transaction(
+            order_ref=order_id,
+            account_id=str(user_id),
+            symbol=order.symbol,
+            side=order.side.upper(),
+            quantity=_reversal_open_qty,
+            price=fill_price,
+            commission=_open_fee,
+            entry_type="trade_open",
+        )
+        if _close_state == "posted" and _open_state == "posted":
+            accounting_state, accounting_error = "posted", None
+        else:
+            accounting_state = "unconfirmed"
+            accounting_error = "; ".join(
+                f"{leg} leg: {err or state}"
+                for leg, state, err in (("close", _close_state, _close_error), ("open", _open_state, _open_error))
+                if state != "posted"
+            )
+    else:
+        accounting_state, accounting_error = record_fill_in_one_transaction(
+            order_ref=order_id,
+            # Ledger account identity: the user's id. The route has no account object
+            # here, and inventing one (a broker account number read from elsewhere)
+            # would let two different callers post to one book.
+            account_id=str(user_id),
+            symbol=order.symbol,
+            side=order.side.upper(),
+            quantity=filled_qty,
+            price=fill_price,
+            commission=_get("commission"),
+            entry_type="trade_open",
+        )
+    if accounting_state != "posted":
         logger.error(
-            "REST path: could not record fill position for user=%s order=%s: %s",
+            "REST path: fill NOT recorded in the authoritative ledger for user=%s order=%s: %s",
             user_id,
             order_id,
-            exc,
+            accounting_error,
         )
 
     await _broadcast_fill_ws(executed_order, executed_result, user_id)
@@ -1951,11 +2367,28 @@ async def _record_fill(
     brackets_requested = bool(_get("brackets_requested"))
     sl_placed = bool(_get("brackets_applied")) if brackets_requested else None
     return {
+        # `status` still describes the BROKER's outcome, because that is what it
+        # has always meant and callers size their next order from it. The
+        # accounting outcome is reported separately rather than folded in: a fill
+        # that the books did not record is still a fill, and pretending otherwise
+        # would be its own lie. What must never happen again is a response that
+        # gives the caller no way to tell the two apart.
         "status": ("success" if result_status == "filled" and filled_qty == order.quantity else "partial"),
         "order_id": order_id,
         "filled_price": fill_price,
         "filled_quantity": filled_qty,
         "stop_loss_placed": sl_placed,
+        "accounting_state": ("posted" if accounting_state == "posted" else "unconfirmed"),
+        "accounting_error": None if accounting_state == "posted" else accounting_error,
+        # Separate from the accounting state on purpose: these are two different
+        # failures. The books can be right while the position manager is wrong
+        # (a ledger post with no tracked position), and vice versa. Collapsing
+        # them would hide one behind the other.
+        # "recorded" (an opening fill the manager now tracks), "closed" (a
+        # broker-proven full close, reflected in the manager) or "unresolved"
+        # (the manager does not match the broker; `position_error` says why).
+        "position_state": position_state,
+        "position_error": position_error,
     }
 
 
@@ -2060,6 +2493,37 @@ async def place_order(
     # before the broker is called, so an order that exists always has a readable
     # decision behind it, and a ledger that cannot be written stops the order:
     # a trade nobody can evidence is not one this platform places.
+    return await place_order_for_user(
+        order,
+        user,
+        idempotency_key=idempotency_key,
+        source="api.trading.place_order",
+        response=response,
+    )
+
+
+async def place_order_for_user(
+    order: "OrderRequest",
+    user: TokenPayload,
+    *,
+    idempotency_key: str | None,
+    source: str,
+    response: Any = None,
+) -> dict[str, Any]:
+    """The pre-trade gates and the order lifecycle, for every route that opens exposure.
+
+    ``POST /orders``, ``POST /positions/{id}/hedge`` and GraphQL ``placeOrder``
+    call this. Each used to list the gates by hand, and the copies drifted:
+    GraphQL ran no synthetic-data-source or authority-ladder gate and skipped
+    the idempotency claim, the safety kernel, the decision ledger and the
+    durable intent journal. The caller authenticates and authorises (role, KYC,
+    rate limit); everything from here on is shared.
+
+    The gates, recorded as they decide (F-77): every gate appends what it
+    decided to ``gates``, and the run is written to the decision ledger before
+    anything reaches a broker. A refusal is kept, a permit is kept, and a ledger
+    that cannot be written stops the order.
+    """
     gates: list[dict[str, Any]] = []
     try:
         _run_gate(gates, "subscription_gate", lambda: _check_subscription_gate(user.sub, user.role))
@@ -2074,20 +2538,48 @@ async def place_order(
         )  # RESTRICTED + approval token
     except HTTPException as refuse:
         raise _with_decision_header(refuse, _record_refusal(user.sub, order, gates, idempotency_key)) from None
-    # Rate limit enforced via Depends(_order_rate_limit_dep) above.
 
-    # ── Idempotency ───────────────────────────────────────────────────────────
-    # Claimed before any side effect, so a retry cannot slip past the checks and
-    # reach the broker a second time. This guards client→API, which nothing
-    # covered.
-    #
-    # This block used to add that "UNIQUE(client_order_id) from migration
-    # b2c3d4e5f6a7 guards the engine→broker hop". It does not — see the column
-    # comment in database/models.py: no production writer sets it, so the
-    # constraint never fires. That hop is guarded by the write-ahead intent
-    # journal in execution/trade_executor.py::_journal_intent (S7-02). Naming a
-    # control that does not run is worse than recording the gap, because it
-    # closes the question.
+    # Idempotency is claimed inside the lifecycle, before any side effect, so a
+    # retry cannot slip past the checks and reach the broker a second time.
+    # (The engine→broker hop is guarded by the write-ahead intent journal in
+    # execution/trade_executor.py::_journal_intent (S7-02), not by the unused
+    # UNIQUE(client_order_id) column.)
+    return await _run_order_lifecycle(
+        order,
+        user,
+        idempotency_key=idempotency_key,
+        source=source,
+        response=response,
+        gates=gates,
+    )
+
+
+async def _run_order_lifecycle(
+    order: "OrderRequest",
+    user: TokenPayload,
+    *,
+    idempotency_key: str | None,
+    source: str,
+    response: Any = None,
+    gates: list[dict[str, Any]] | None = None,
+) -> dict[str, Any]:
+    """Everything that must happen between the pre-trade gates and a returned fill.
+
+    This body used to live inline in `place_order`, and that was the defect the
+    external review found in the hedge route: `POST /positions/{id}/hedge` called
+    `_route_to_broker()` directly, so a hedge skipped idempotency claiming, the
+    safety kernel, order validation, the risk manager, the CVaR gate, the compliance
+    log, the durable order-intent journal and the decision ledger. A hedge is a new
+    exposure and must clear the same gates as any other order; "hedging" is not a
+    reason to be trusted.
+
+    The caller is responsible for running the PRE-trade gates first (`gates`), since
+    those decide whether this function is reached at all.
+
+    *source* labels the intent journal so an operator can tell a hedge from an
+    ordinary order when reconciling.
+    """
+    gates = [] if gates is None else gates
     body = order.model_dump()
     if idempotency_key:
         # P0-D: Live execution must not proceed with a per-worker idempotency
@@ -2122,7 +2614,8 @@ async def place_order(
         if replayed is not None:
             # The order already exists. Return the original response rather than
             # placing a second one.
-            response.headers["Idempotency-Replayed"] = "true"
+            if response is not None:
+                response.headers["Idempotency-Replayed"] = "true"
             logger.info("order replay served from idempotency store for user %s", user.sub)
             return replayed
 
@@ -2179,26 +2672,39 @@ async def place_order(
     # crash between broker ack and position tracking leaves an untracked live
     # order with no durable intent record. Mirror the executor's write-ahead
     # pattern here so every execution route has the same guarantee.
-    client_order_id = idempotency_key or _uuid.uuid4().hex
+    # One id, journalled here and sent to the broker as its client order id, so
+    # an ambiguous outcome can be looked up at the venue by the id it was sent
+    # with. It used to be the raw Idempotency-Key, which the broker never saw.
+    client_order_id = _venue_client_order_id(user.sub, idempotency_key)
     journal_intent = {
         "id": client_order_id,
         "client_order_id": client_order_id,
+        "idempotency_key": idempotency_key,
         "symbol": order.symbol,
         "side": order.side,
         "quantity": float(order.quantity),
         "status": "intent",
         "stop_loss": order.stop_loss,
         "take_profit": order.take_profit,
-        "source": "api.trading.place_order",
+        "source": source,
     }
     _journal_write_order_intent(user.sub, journal_intent)
 
+    # Read the pre-order position BEFORE the broker is asked (Lane 2 item 9):
+    # once the broker fills an order whose side is opposite an existing
+    # position, that position is already reduced or merged away, and there
+    # is nothing left to read to tell a close from an open. Best-effort -- an
+    # unreadable pre-order position just means this fill is posted as an
+    # open, same as before.
+    pre_order_position = await _find_open_position_by_symbol(user.sub, order.symbol)
+
+    reconcile_by = f" Reconcile it at the broker by client order id {client_order_id}."
     try:
-        result = await _route_to_broker(order, user.sub)
-    except OrderOutcomeUnknown:
+        result = await _route_to_broker(order, user.sub, client_order_id=client_order_id)
+    except OrderOutcomeUnknown as exc:
         if idempotency_key:
             _idem.mark_unknown(user.sub, idempotency_key, body)
-        raise
+        raise OrderOutcomeUnknown(detail=f"{exc.detail}{reconcile_by}") from exc
     except HTTPException:
         # A refusal raised before the venue was asked: nothing was submitted.
         if idempotency_key:
@@ -2210,12 +2716,12 @@ async def place_order(
         raise OrderOutcomeUnknown(
             detail=(
                 "The broker was asked and the order's outcome is unknown: do not resubmit it, with "
-                "this Idempotency-Key or a new one, until its status has been checked."
+                "this Idempotency-Key or a new one, until its status has been checked." + reconcile_by
             ),
         ) from exc
 
     try:
-        placed = await _record_fill(order, result, user.sub)
+        placed = await _record_fill(order, result, user.sub, pre_order_position=pre_order_position)
     except HTTPException:
         # `_record_fill` raises 400 for a DEFINITIVE broker rejection
         # (status rejected/error/cancelled): the broker answered "no", so the
@@ -2231,9 +2737,36 @@ async def place_order(
         raise OrderOutcomeUnknown(
             detail=(
                 "The broker answered but the order could not be recorded, so it may exist: do not "
-                "resubmit it, with this Idempotency-Key or a new one, until its status has been checked."
+                "resubmit it, with this Idempotency-Key or a new one, until its status has been checked." + reconcile_by
             ),
         ) from exc
+
+    # `_record_fill` answers "uncertain" when the broker's reply does not prove a
+    # fill: an adapter's "uncertain"/"unknown" status (a timeout or reset after
+    # the POST), or a "filled" with no id, price or a quantity above the order.
+    # The order may exist. It used to be stored as a COMPLETED request and
+    # returned as a success-shaped body, so the key looked settled; it is now
+    # reserved as UNKNOWN until an operator has checked the venue, and the
+    # caller gets a 502 naming the id to check.
+    if str(placed.get("status") or "") == "uncertain":
+        if idempotency_key:
+            _idem.mark_unknown(user.sub, idempotency_key, body)
+        logger.error(
+            "Order outcome UNKNOWN: user=%s client_order_id=%s symbol=%s side=%s qty=%s — %s",
+            user.sub,
+            client_order_id,
+            order.symbol,
+            order.side,
+            order.quantity,
+            placed.get("reason"),
+        )
+        raise OrderOutcomeUnknown(
+            detail=(
+                "The broker was asked but its answer does not prove a fill, so the order's outcome is "
+                "unknown: do not resubmit it, with this Idempotency-Key or a new one, until its status "
+                "has been checked." + reconcile_by
+            ),
+        )
 
     # Bind the order to the decision that permitted it. Insert-once: a second
     # permit for the same order id does not replace the first. A link failure
@@ -2255,7 +2788,8 @@ async def place_order(
                 placed_order_id,
             )
 
-    response.headers["X-Risk-Decision"] = decision_id
+    if response is not None:
+        response.headers["X-Risk-Decision"] = decision_id
     if idempotency_key:
         _idem.complete(user.sub, idempotency_key, body, jsonable_encoder(placed))
     return placed
@@ -2818,6 +3352,320 @@ async def get_positions(
     return result
 
 
+async def _find_open_position(user_id: str, position_id: str) -> Any | None:
+    """The broker's own record for *position_id*, or None.
+
+    Read through the same ownership-scoped path as `GET /positions`, so the close
+    accounting cannot see a position the user is not allowed to close. Returns
+    None rather than raising: the close has already been confirmed by the venue at
+    the point this is called, and failing here must not turn a completed close
+    into an error response. The caller reports unconfirmed accounting instead.
+    """
+    try:
+        resolution = await _resolve_account(user_id)
+        broker = getattr(resolution, "broker", None) if resolution is not None else None
+        if broker is None and app_state is not None:
+            broker = getattr(app_state, "broker", None)
+        if broker is None:
+            return None
+        import copy
+
+        from execution.broker_call import call_broker
+
+        # `get_positions` is `async def` on every adapter here, the paper broker
+        # included. This used to call it without awaiting, iterate the coroutine,
+        # raise "'coroutine' object is not iterable" into the except below and
+        # return None for EVERY position, so each caller posted its close as
+        # unconfirmed ("entry price is unavailable").
+        positions = await call_broker(broker.get_positions)
+        for position in positions or []:
+            if str(getattr(position, "id", "")) == str(position_id):
+                # A copy, not the broker's own object: the paper broker mutates
+                # its Position in place on a partial close, and this is read as
+                # the PRE-close record. All attributes are kept, unlike the
+                # fixed-field snapshot in `_find_open_position_by_symbol`,
+                # because callers read fields beyond those.
+                return copy.copy(position)
+        return None
+    except Exception as exc:
+        logger.warning("Could not read position %s for close accounting: %s", position_id, exc)
+        return None
+
+
+async def _find_open_position_by_symbol(user_id: str, symbol: str) -> Any | None:
+    """The broker's own open-position record for *symbol* (any side), or None.
+
+    Read BEFORE an order is routed to the broker (Lane 2 item 9). A market
+    order whose side is opposite an existing position does not open a fresh
+    position -- the broker reduces or closes the existing one -- but the
+    order route had no record of what stood there before the fill, so it
+    could not tell a close from an open and posted every fill as
+    `trade_open`. Capturing the pre-order position here, by symbol rather
+    than by id (the route has no position id yet when the order is placed),
+    is what lets the caller tell the two apart afterwards.
+
+    Only called when the broker can later produce matching evidence of the
+    close (see `_closed_trade_record_for_symbol`); a broker without
+    `get_closed_trades` returns None immediately rather than paying for a
+    read nothing downstream could use.
+    """
+    try:
+        resolution = await _resolve_account(user_id)
+        broker = getattr(resolution, "broker", None) if resolution is not None else None
+        if broker is None and app_state is not None:
+            broker = getattr(app_state, "broker", None)
+        if broker is None:
+            return None
+        if not callable(getattr(broker, "get_closed_trades", None)):
+            return None
+        from types import SimpleNamespace
+
+        from execution.broker_call import call_broker
+
+        positions = await call_broker(broker.get_positions)
+        for position in positions or []:
+            if str(getattr(position, "symbol", "")).upper() == str(symbol).upper():
+                # Snapshot the fields this caller needs as plain values. The
+                # broker's own position objects are mutated in place by the
+                # very order this read is meant to compare against -- e.g. a
+                # reduce updates `position.quantity` on the SAME object
+                # already returned here -- so holding a live reference would
+                # silently compare the post-fill state to itself.
+                return SimpleNamespace(
+                    id=getattr(position, "id", None),
+                    symbol=getattr(position, "symbol", None),
+                    side=getattr(position, "side", None),
+                    quantity=getattr(position, "quantity", None),
+                    entry_price=getattr(position, "entry_price", None),
+                    entry_commission=getattr(position, "entry_commission", None),
+                )
+        return None
+    except Exception as exc:
+        logger.warning("Could not read pre-order position for %s: %s", symbol, exc)
+        return None
+
+
+async def _post_rest_close_to_ledger(
+    user_id: str,
+    *,
+    position_id: str,
+    closed_quantity: Any,
+    realized_pnl: Any,
+    exit_price: Any,
+    entry_price: Any,
+    symbol: Any,
+    side: Any,
+    fill_ref: str | None = None,
+    exit_fee: Any = None,
+    position_entry_fee: Any = None,
+    pnl_basis: str = "gross",
+) -> tuple[str, str | None]:
+    """Record a CONFIRMED close through REST in the book and in the trade row.
+
+    FEES (owner decision 2026-11-23): *realized_pnl* is GROSS and *exit_fee* is
+    posted as its own line; *position_entry_fee* is the position's outstanding
+    entry fee, posted once only if its open never posted one. A fee of None is
+    unknown and posts nothing. Where the venue reports only a P&L net of fees,
+    the caller passes ``pnl_basis="net"`` and the ledger lines say so.
+
+    Why this exists
+    ---------------
+    The REST open path posts; the REST close, partial-close and close-all routes
+    did not. A position closed through REST therefore left its margin reserved in
+    the ledger for ever, and its realised P&L never reached the books — while the
+    executor's identical operation released both. The same trade, depending only
+    on which button the trader pressed, produced two different books.
+
+    Everything here is measured, not assumed. The quantity, the exit price and
+    the realised P&L come from the broker's own close acknowledgement or from the
+    position record; nothing is derived from the request. When a figure is
+    absent the close is NOT posted, because a close posted with a guessed exit
+    price is worse than an unposted one: it looks settled, so nobody looks again.
+
+    Returns (accounting_state, error|None). Callers must surface the state; a
+    broker-confirmed close with accounting_state != "posted" means the venue is
+    flat and the books are not.
+    """
+
+    def _positive(value: Any) -> float | None:
+        if value is None or isinstance(value, (bool, str, bytes)):
+            return None
+        try:
+            number = float(value)
+        except (TypeError, ValueError, OverflowError):
+            return None
+        return number if math.isfinite(number) else None
+
+    def _finite(value: Any) -> float | None:
+        if value is None or isinstance(value, (bool, str, bytes)):
+            return None
+        try:
+            number = float(value)
+        except (TypeError, ValueError, OverflowError):
+            return None
+        return number if math.isfinite(number) else None
+
+    def _fee(value: Any) -> float | None:
+        # A fee is measured or unknown. Unknown stays None so nothing is posted
+        # for it; it is never turned into 0.0.
+        number = _finite(value)
+        return number if number is not None and number >= 0 else None
+
+    qty = _positive(closed_quantity)
+    exit_px = _positive(exit_price)
+    pnl = _finite(realized_pnl)
+    entry_px = _positive(entry_price)
+
+    if qty is None or exit_px is None:
+        return (
+            "unconfirmed",
+            "close confirmed by the broker but its measured quantity/exit price is missing, "
+            "so it cannot be posted — reconcile this position against the broker",
+        )
+    if pnl is None:
+        # A confirmed close with no measured P&L is UNKNOWN, not zero. Posting a
+        # zero would make a losing trade look flat in the books.
+        return (
+            "unconfirmed",
+            "close confirmed by the broker but its realized P&L was not reported, so the "
+            "books would record a different result than the venue — reconcile this position",
+        )
+    if entry_px is None:
+        return (
+            "unconfirmed",
+            "entry price is unavailable, so the margin reserved at open cannot be released "
+            "at the right notional — reconcile this position",
+        )
+
+    # The CLOSED position's side, through the one side vocabulary. This read
+    # `str(side).upper() in ("BUY", "LONG")`, and a broker `Position.side` is
+    # `OrderSide.BUY`, whose str() is "ORDERSIDE.BUY" -- so every long closed
+    # from a broker Position record was posted as a BUY, the same side as its
+    # open. An unrecognisable side is not guessed.
+    from core.side import UnknownSideError, normalise_side
+
+    try:
+        position_side = normalise_side(side)
+    except UnknownSideError:
+        return (
+            "unconfirmed",
+            f"the closed position's side ({side!r}) is not recognisable, so the closing "
+            "side cannot be posted — reconcile this position",
+        )
+
+    from finance.fill_posting import record_fill_in_one_transaction
+
+    return record_fill_in_one_transaction(
+        order_ref=str(position_id),
+        account_id=str(user_id),
+        symbol=str(symbol or ""),
+        side="SELL" if position_side == "BUY" else "BUY",
+        quantity=qty,
+        price=exit_px,
+        realized_pnl=pnl,
+        entry_type="trade_close",
+        entry_price=entry_px,
+        fill_ref=fill_ref,
+        commission=_fee(exit_fee),
+        entry_commission=_fee(position_entry_fee),
+        pnl_basis=pnl_basis,
+    )
+
+
+async def _closed_trade_record_for_symbol(
+    user_id: str, symbol: str, *, expected_quantity: float | None = None, expected_price: float | None = None
+) -> dict | None:
+    """The most recent CLOSED trade for *symbol* at the broker, or None.
+
+    `_last_close_record` only reflects a close recorded through the broker's
+    own `close_position()` / `partial_close_position()` methods (Lane 2 item
+    9). A plain opposite-side `place_order()` call -- how the normal REST
+    order route reduces or closes an existing position -- merges into the
+    position and appends a closed-trade record without going through either
+    of those, so `_last_close_record` never sees it. This reads the broker's
+    closed-trade history directly instead, which both paths append to.
+
+    *expected_quantity* / *expected_price* tie the match to THIS fill rather
+    than merely the newest closed trade for the symbol, so a stale record
+    (e.g. a close raced by another caller) falls through to the caller's
+    `trade_open` fallback instead of posting the wrong trade's P&L.
+    """
+    try:
+        resolution = await _resolve_account(user_id)
+        broker = getattr(resolution, "broker", None) if resolution is not None else None
+        if broker is None and app_state is not None:
+            broker = getattr(app_state, "broker", None)
+        if broker is None:
+            return None
+        getter = getattr(broker, "get_closed_trades", None)
+        if not callable(getter):
+            return None
+        from execution.broker_call import call_broker
+
+        trades = await call_broker(getter)
+    except Exception as exc:
+        logger.warning("closed-trade record for %s could not be read: %s", symbol, exc)
+        return None
+    for trade in trades or []:
+        if str(getattr(trade, "symbol", "")).upper() != str(symbol).upper():
+            continue
+        gross = getattr(trade, "gross_pnl", None)
+        if gross is None:
+            continue
+        if expected_quantity is not None:
+            trade_qty = getattr(trade, "exit_quantity", None)
+            if trade_qty is None or abs(float(trade_qty) - expected_quantity) > 1e-6:
+                continue
+        if expected_price is not None:
+            trade_price = getattr(trade, "exit_price", None)
+            if trade_price is None or abs(float(trade_price) - expected_price) > 1e-6:
+                continue
+        return {
+            "gross_pnl": gross,
+            "exit_fee": getattr(trade, "exit_commission", None),
+            # NOT the position's whole outstanding entry fee -- this is only
+            # the CLOSED PORTION's share of it. The caller must pass the
+            # position's full pre-close entry fee separately (it is read from
+            # the pre-order position snapshot, before this trade record ever
+            # existed); see `_close_summary` in brokers/paper_trading.py for
+            # the same distinction made on the broker's own close paths.
+            "closed_portion_entry_fee": getattr(trade, "entry_commission", None),
+            "closed_quantity": getattr(trade, "exit_quantity", None),
+            "exit_price": getattr(trade, "exit_price", None),
+            "fill_ref": getattr(trade, "trade_id", None),
+        }
+    return None
+
+
+async def _last_close_record(user_id: str, position_ref: Any) -> dict | None:
+    """The broker's measured record of the close it just confirmed, or None.
+
+    A full close answers with a bare acknowledgement, so the figures the books
+    need — gross P&L, the exit fee, the outstanding entry fee, the exit price and
+    the fill id — are read from the broker that measured them. A broker without
+    the accessor gives None, and the caller falls back to what it has.
+    """
+    if not position_ref:
+        return None
+    try:
+        broker = (await _resolve_account(user_id)).broker
+    except Exception:  # absence of the record is handled by the caller
+        return None
+    getter = getattr(broker, "get_last_close_record", None)
+    if not callable(getter):
+        return None
+    try:
+        from execution.broker_call import call_broker
+
+        record = await call_broker(getter, str(position_ref))
+    except Exception as exc:
+        logger.warning("close record for %s could not be read: %s", position_ref, exc)
+        return None
+    if not isinstance(record, dict) or record.get("gross_pnl") is None:
+        return None
+    return record
+
+
 @router.delete(
     "/positions/{position_id}",
     response_model=ClosePositionResponse,
@@ -2845,6 +3693,17 @@ async def close_position(
         )
 
     from brokers.cancel_outcome import CLOSE_CONFIRMED, CLOSE_REFUSED
+
+    # CAPTURE THE POSITION BEFORE THE CLOSE, not after.
+    # This read used to sit below, next to the ledger call, which meant it ran
+    # after the venue had already been told to close. The broker no longer holds
+    # the position at that point, so the lookup returned None and the close was
+    # posted with symbol/entry_price/side all missing — and
+    # `_post_rest_close_to_ledger` refuses to post a close it cannot attribute.
+    # The practical effect was that EVERY REST close left its margin reserved and
+    # its realised P&L unbooked, while the executor's identical operation released
+    # both. The pre-close record is the only place those figures exist.
+    _pos_before_close = await _find_open_position(user.sub, position_id)
 
     success = await _user_broker_call(user.sub, "close_position", position_id)
     if success is False:
@@ -2932,7 +3791,70 @@ async def close_position(
         except Exception as ws_exc:
             logger.warning("WebSocket broadcast failed: %s", ws_exc)
 
-    return {"status": "success", "position_id": position_id}
+    # ── Record the confirmed close in the ledger and the trade row ──────────
+    # The position record is read for its entry price, quantity and direction;
+    # the exit price and P&L come from the broker's acknowledgement. Nothing here
+    # is inferred from the request.
+    # The pre-close record, read above. Re-reading here would return None by
+    # construction, which is exactly the defect this call site used to have.
+    _pos = _pos_before_close
+    # The broker's own record of this close, where it keeps one (the paper
+    # broker answers a bare True): GROSS P&L and each fee apart. Without it the
+    # route has only the venue's single P&L figure, which is posted marked NET —
+    # nothing here can split it into gross and fees.
+    _rec = await _last_close_record(user.sub, position_id)
+    if _rec is not None:
+        accounting_state, accounting_error = await _post_rest_close_to_ledger(
+            user.sub,
+            position_id=position_id,
+            closed_quantity=_rec.get("closed_quantity"),
+            realized_pnl=_rec.get("gross_pnl"),
+            exit_price=_rec.get("exit_price"),
+            entry_price=getattr(_pos, "entry_price", None) or getattr(_pos, "open_price", None),
+            symbol=getattr(_pos, "symbol", None),
+            side=getattr(_pos, "side", None),
+            fill_ref=_rec.get("fill_ref"),
+            exit_fee=_rec.get("exit_fee"),
+            position_entry_fee=_rec.get("position_entry_fee"),
+        )
+    else:
+        accounting_state, accounting_error = await _post_rest_close_to_ledger(
+            user.sub,
+            position_id=position_id,
+            closed_quantity=getattr(_pos, "quantity", None)
+            or (success.get("filled_quantity") if isinstance(success, dict) else None),
+            realized_pnl=_realized,
+            # The venue's exit price or nothing. The pre-close record's
+            # `current_price` is the last MARK before the close, not the price it
+            # filled at; it was reachable only once `_find_open_position` started
+            # returning the record, and a close posted at a guessed exit price
+            # looks settled, so nobody looks again.
+            exit_price=(
+                success.get("exit_price") if isinstance(success, dict) else getattr(success, "exit_price", None)
+            ),
+            entry_price=getattr(_pos, "entry_price", None) or getattr(_pos, "open_price", None),
+            symbol=getattr(_pos, "symbol", None),
+            side=getattr(_pos, "side", None),
+            exit_fee=(success.get("exit_fee") if isinstance(success, dict) else None),
+            pnl_basis="net",
+        )
+    if accounting_state != "posted":
+        logger.error(
+            "REST close NOT recorded in the authoritative ledger for user=%s position=%s: %s",
+            user.sub,
+            position_id,
+            accounting_error,
+        )
+
+    return {
+        "status": "success",
+        "position_id": position_id,
+        # The broker DID close it; that is what `status` means and the caller
+        # acts on it. Whether the books record it is a separate fact and must not
+        # be left for the reader to assume.
+        "accounting_state": "posted" if accounting_state == "posted" else "unconfirmed",
+        "accounting_error": None if accounting_state == "posted" else accounting_error,
+    }
 
 
 @router.delete(
@@ -2958,6 +3880,10 @@ async def close_all_positions(
         # BaseBroker.close_all_positions swallows per-position failures and
         # returns only what it closed, so "done" is measured, not assumed: the
         # account is read back and anything still open is reported (CLOSE-001).
+        # Snapshot the positions BEFORE the close: afterwards the broker no longer
+        # holds them, and the entry price needed to release the right margin is
+        # gone with them.
+        _pre_positions = await _call_on(resolution.broker, "get_positions")
         closed = await _call_on(resolution.broker, "close_all_positions")
         count = len(closed) if isinstance(closed, list) else closed
         try:
@@ -2982,7 +3908,59 @@ async def close_all_positions(
                 ),
             )
         logger.info("All own positions closed: user=%s count=%s", user.sub, count)
-        return {"status": "success", "closed_positions": count}
+
+        # Every confirmed close gets its accounting. close_all_positions returns
+        # what it closed; each of those is posted individually so a partial
+        # accounting failure is visible per position rather than as one opaque
+        # total.
+        _acct_states: dict[str, str] = {}
+        for _p in _pre_positions or []:
+            _pid = str(getattr(_p, "id", "") or "")
+            if not _pid:
+                continue
+            # close_all_positions closes by symbol, so the broker's record of each
+            # close is keyed by symbol: gross P&L, exit fee and outstanding entry
+            # fee, measured. Without one, the pre-close snapshot is all there is.
+            _rec = await _last_close_record(user.sub, getattr(_p, "symbol", None))
+            if _rec is not None:
+                _st, _err = await _post_rest_close_to_ledger(
+                    user.sub,
+                    position_id=_pid,
+                    closed_quantity=_rec.get("closed_quantity"),
+                    realized_pnl=_rec.get("gross_pnl"),
+                    exit_price=_rec.get("exit_price"),
+                    entry_price=getattr(_p, "entry_price", None),
+                    symbol=getattr(_p, "symbol", None),
+                    side=getattr(_p, "side", None),
+                    fill_ref=_rec.get("fill_ref"),
+                    exit_fee=_rec.get("exit_fee"),
+                    position_entry_fee=_rec.get("position_entry_fee"),
+                )
+            else:
+                _st, _err = await _post_rest_close_to_ledger(
+                    user.sub,
+                    position_id=_pid,
+                    closed_quantity=getattr(_p, "quantity", None),
+                    realized_pnl=getattr(_p, "realized_pnl", None),
+                    exit_price=getattr(_p, "current_price", None) or getattr(_p, "exit_price", None),
+                    entry_price=getattr(_p, "entry_price", None),
+                    symbol=getattr(_p, "symbol", None),
+                    side=getattr(_p, "side", None),
+                )
+            _acct_states[_pid] = _st
+            if _st != "posted":
+                logger.error(
+                    "close_all: position %s closed at the broker but NOT recorded in the ledger: %s",
+                    _pid,
+                    _err,
+                )
+        _unposted = sorted(k for k, v in _acct_states.items() if v != "posted")
+        return {
+            "status": "success",
+            "closed_positions": count,
+            "accounting_state": "posted" if not _unposted else "unconfirmed",
+            "accounting_unrecorded_positions": _unposted,
+        }
 
     # Live single-account venue: the broker's own close_all_positions() would
     # liquidate every other trader's book as well — a destructive cross-user
@@ -2994,9 +3972,23 @@ async def close_all_positions(
     if not owned:
         return {"status": "success", "closed_positions": 0}
 
+    # Snapshot each position BEFORE closing it. The broker stops holding a
+    # position once the close is confirmed, so the entry price, quantity and
+    # direction needed to release margin and book realised P&L exist only here.
+    # The paper branch below has done this all along; this branch did not do it
+    # AND never called `_post_rest_close_to_ledger` at all, so every live
+    # close-all left the books untouched — same action, two different accounting
+    # outcomes, depending only on which broker was behind it.
+    _pre_close: dict[str, Any] = {}
+    for pos_id in owned:
+        _snapshot = await _find_open_position(user.sub, pos_id)
+        if _snapshot is not None:
+            _pre_close[pos_id] = _snapshot
+
     closed = 0
     refused: list[str] = []
     unknown: list[str] = []
+    _close_answers: dict[str, Any] = {}
     for pos_id in owned:
         try:
             raw = await _user_broker_call(user.sub, "close_position", pos_id)
@@ -3007,6 +3999,7 @@ async def close_all_positions(
         outcome = interpret_broker_ack(raw, CLOSE_CONFIRMED, CLOSE_REFUSED)
         if outcome is CancelOutcome.CONFIRMED:
             closed += 1
+            _close_answers[pos_id] = raw
         elif outcome is CancelOutcome.REFUSED:
             refused.append(pos_id)
         else:
@@ -3030,7 +4023,65 @@ async def close_all_positions(
             detail=" ".join(parts),
         )
     logger.info("Own positions closed: user=%s count=%d", user.sub, closed)
-    return {"status": "success", "closed_positions": closed}
+
+    # Record every CONFIRMED close. A broker-confirmed close that is not posted
+    # leaves the venue flat and the books still holding the position — the exact
+    # divergence reconciliation exists to catch, and one we can avoid here.
+    _acct_states: dict[str, str] = {}
+    for pos_id in owned:
+        _p = _pre_close.get(pos_id)
+        if _p is None:
+            _acct_states[pos_id] = "unconfirmed"
+            logger.error(
+                "close_all(live): position %s was closed but no pre-close record was captured, "
+                "so it cannot be attributed in the ledger",
+                pos_id,
+            )
+            continue
+        # P&L and exit price come from the venue's close answer, never from the
+        # pre-close record: an OPEN position's `realized_pnl` defaults to 0.0 and
+        # its `current_price` is the last mark, so posting them books every
+        # close as flat at a guessed price. They were reachable only once
+        # `_find_open_position` started returning the record; before that every
+        # close here was unconfirmed. A bare acknowledgement reports neither, and
+        # stays unconfirmed.
+        _answer = _close_answers.get(pos_id)
+
+        def _answered(name: str, answer: Any = _answer) -> Any:
+            if isinstance(answer, dict):
+                return answer.get(name)
+            if answer is None or isinstance(answer, (bool, str, int, float)):
+                return None
+            return getattr(answer, name, None)
+
+        _st, _err = await _post_rest_close_to_ledger(
+            user.sub,
+            position_id=pos_id,
+            closed_quantity=_answered("closed_quantity") or getattr(_p, "quantity", None),
+            realized_pnl=_answered("realized_pnl"),
+            exit_price=_answered("exit_price"),
+            entry_price=getattr(_p, "entry_price", None),
+            symbol=getattr(_p, "symbol", None),
+            side=getattr(_p, "side", None),
+            exit_fee=_answered("exit_fee"),
+            # The venue's one P&L figure: nothing here splits it into gross and
+            # fees, so it is posted marked NET, as the single close does.
+            pnl_basis="net",
+        )
+        _acct_states[pos_id] = _st
+        if _st != "posted":
+            logger.error(
+                "close_all(live): position %s closed at the broker but NOT recorded in the ledger: %s",
+                pos_id,
+                _err,
+            )
+    _unposted = sorted(k for k, v in _acct_states.items() if v != "posted")
+    return {
+        "status": "success",
+        "closed_positions": closed,
+        "accounting_state": "posted" if not _unposted else "unconfirmed",
+        "accounting_unrecorded_positions": _unposted,
+    }
 
 
 # ---------------------------------------------------------------------------
@@ -3093,6 +4144,44 @@ def _timeout_unknown(action: str) -> HTTPException:
 # Position modify / partial-close / hedge
 # ---------------------------------------------------------------------------
 
+#: Adapters the code PROVES net positions per symbol, as (module, class name).
+#: ``PaperTradingBroker`` keys ``positions`` by symbol and its
+#: ``_update_position`` reduces, closes or reverses on an opposite-side fill;
+#: the OANDA adapters sum an instrument's long and short legs into one net
+#: position (``brokers/oanda.py::OANDABroker.get_positions``: "Hedged accounts
+#: are netted"). ``brokers.oanda.AsyncOANDAConnector`` is ``OANDABroker``.
+#: Any other adapter is unclassified here and its hedge behaviour is unchanged.
+_NETTING_VENUE_CLASSES: tuple[tuple[str, str], ...] = (
+    ("brokers.paper_trading", "PaperTradingBroker"),
+    ("brokers.oanda", "OANDABroker"),
+    ("brokers.oanda", "OANDAConnector"),
+    ("brokers.oanda_broker", "OandaBroker"),
+    ("brokers", "OANDABroker"),
+)
+
+
+def _venue_nets_positions(broker: Any) -> bool:
+    """True when *broker* is an adapter that nets positions per symbol.
+
+    On such a venue an equal-and-opposite "hedge" order opens no second leg:
+    it closes the position it was meant to protect. Classified by type only —
+    never by probing an attribute, which a mock or a partial adapter answers
+    truthily.
+    """
+    if broker is None:
+        return False
+    import importlib
+
+    for module_name, class_name in _NETTING_VENUE_CLASSES:
+        try:
+            cls = getattr(importlib.import_module(module_name), class_name, None)
+        except Exception as exc:  # an adapter whose dependency is absent cannot be the broker
+            logger.debug("netting-venue class %s.%s not importable: %s", module_name, class_name, exc)
+            continue
+        if isinstance(cls, type) and isinstance(broker, cls):
+            return True
+    return False
+
 
 @router.patch(
     "/positions/{position_id}",
@@ -3138,7 +4227,9 @@ async def modify_position(
     }
     position_gates: list[dict[str, Any]] = []
     if position_changes:
-        await _run_modify_risk_check(user.sub, position_id, position_changes, position_gates, broker)
+        await _run_modify_risk_check(
+            user.sub, position_id, position_changes, position_gates, broker, position_route=True
+        )
 
     try:
         result = await asyncio.wait_for(
@@ -3221,6 +4312,10 @@ async def partial_close_position(
             detail="Connected broker does not support partial position close.",
         )
 
+    # Read the position BEFORE the broker mutates it: afterwards the original
+    # entry price and full size needed for the accounting are gone.
+    _pre_target = await _find_open_position(user.sub, position_id)
+
     try:
         result = await asyncio.wait_for(
             _call_on(broker, "partial_close_position", position_id, req.quantity),
@@ -3261,9 +4356,71 @@ async def partial_close_position(
         position_id,
         req.quantity,
     )
+
+    # ── Record the partial close ────────────────────────────────────────────
+    # A partial close releases only the margin of the quantity closed, and books
+    # only that portion's realised P&L. The position record was captured ABOVE,
+    # before the broker mutated it, so the full size and entry price are still
+    # available here; the closed quantity is the request it was given and the
+    # exit price is the position's current mark at the moment of the fill.
+    #
+    # Everything posted here must be MEASURED. The previous version posted
+    # `req.quantity` — the amount the caller asked to close — and fell back to the
+    # position's MARK when the broker reported no exit price. Two invented figures
+    # in the authoritative books: a size nobody confirmed as filled and a price
+    # nobody traded at. Where the broker does not report them the close is now
+    # reported `unconfirmed` and reconciled, which is the honest outcome; a
+    # plausible-looking guess is worse, because it settles.
+    _measured_qty = (
+        result.get("closed_quantity", result.get("filled_quantity"))
+        if isinstance(result, dict)
+        else getattr(result, "closed_quantity", None)
+    )
+    _measured_exit = result.get("exit_price") if isinstance(result, dict) else getattr(result, "exit_price", None)
+    _measured_pnl = result.get("realized_pnl") if isinstance(result, dict) else getattr(result, "realized_pnl", None)
+
+    def _field(name: str) -> Any:
+        return result.get(name) if isinstance(result, dict) else getattr(result, name, None)
+
+    # GROSS P&L and each fee, where the broker reports them apart (the paper
+    # broker does). Its `realized_pnl` is NET of both fees; posting it with no fee
+    # line hid the fees inside the P&L. A broker that reports only that one
+    # figure is posted marked NET.
+    _gross = _field("gross_pnl")
+    _basis = "gross" if _gross is not None else "net"
+    _pst, _perr = await _post_rest_close_to_ledger(
+        user.sub,
+        position_id=position_id,
+        closed_quantity=_measured_qty,
+        realized_pnl=_gross if _gross is not None else _measured_pnl,
+        exit_price=_measured_exit,
+        exit_fee=_field("exit_fee"),
+        position_entry_fee=_field("position_entry_fee"),
+        pnl_basis=_basis,
+        entry_price=getattr(_pre_target, "entry_price", None),
+        symbol=getattr(_pre_target, "symbol", None),
+        side=getattr(_pre_target, "side", None),
+        # Two equal-sized partial closes on one position share an order_ref AND a
+        # quantity, so the ledger used to deduplicate the second against the
+        # first and drop its release. The broker's own per-fill id is what makes
+        # them distinct.
+        fill_ref=(result.get("fill_ref") if isinstance(result, dict) else getattr(result, "fill_ref", None)),
+    )
+    if _pst != "posted":
+        logger.error(
+            "Partial close NOT recorded in the ledger for user=%s position=%s: %s",
+            user.sub,
+            position_id,
+            _perr,
+        )
+
     if isinstance(result, dict):
-        return result
-    return {"status": "ok", "position_id": position_id, "closed_quantity": req.quantity}
+        result = dict(result)
+    else:
+        result = {"status": "ok", "position_id": position_id, "closed_quantity": req.quantity}
+    result["accounting_state"] = "posted" if _pst == "posted" else "unconfirmed"
+    result["accounting_error"] = None if _pst == "posted" else _perr
+    return result
 
 
 @router.post(
@@ -3273,8 +4430,26 @@ async def partial_close_position(
 async def hedge_position(
     position_id: str,
     user: TokenPayload = Depends(require_role("trader")),
+    # The same KYC and order rate limit as POST /orders: a hedge is a new order,
+    # and it counts against the same per-user order budget.
+    _kyc: TokenPayload = Depends(require_kyc),
+    _rl: None = Depends(_order_rate_limit_dep),
+    idempotency_key: str | None = Header(
+        None,
+        alias="Idempotency-Key",
+        max_length=200,
+        description=(
+            "Optional but REQUIRED for live execution by the safety kernel. A hedge "
+            "is a new order and is claimed, admitted and journalled exactly like one; "
+            "send a unique value per intended hedge so a retry cannot double the book."
+        ),
+    ),
 ) -> Any:
-    """Place an equal-and-opposite order to hedge an open position. Requires: role >= 'trader'.
+    """Place an equal-and-opposite order to hedge an open position.
+
+    Requires: role >= 'trader', KYC (``require_kyc``) and the order rate limit
+    (``_order_rate_limit_dep``) -- the same dependencies as ``POST /orders``, so
+    a caller refused there with 403/429 is refused here with the same answer.
 
     The side comes from ``core.side.normalise_side``: ``brokers.base.Position``
     stores ``OrderSide.BUY``, whose ``str()`` is ``"OrderSide.BUY"``, and the
@@ -3293,6 +4468,23 @@ async def hedge_position(
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail="Broker not initialised.",
+        )
+
+    # On a NETTING venue an opposite-side order closes the position instead of
+    # hedging it, and this route reported the close as "ok" -- the caller
+    # believed they held two offsetting legs while the venue held none (owner
+    # decision 2026-11-24). Refused here, before any broker call (the position
+    # read included), the idempotency claim or a ledger posting. Classified on
+    # the account the order would execute on, not the shared broker.
+    _resolution = await _resolve_account(user.sub)
+    if _venue_nets_positions(getattr(_resolution, "broker", None)):
+        logger.warning("Hedge refused on a netting venue: user=%s position_id=%s", user.sub, position_id)
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail=(
+                "Hedging is not available on a netting venue: an opposite order would close the "
+                "position, not hedge it. Close the position instead."
+            ),
         )
 
     # Fetch the position to mirror
@@ -3331,8 +4523,22 @@ async def hedge_position(
         trailing_distance=None,
         comment=None,
     )
-    result = await _route_to_broker(hedge_order, user.sub)
-    placed = await _record_fill(hedge_order, result, user.sub)
+    # ── The same pre-trade gates as any other order ──────────────────────────
+    # This route used to call `_route_to_broker()` and `_record_fill()` directly,
+    # skipping the subscription, kill-switch, pause, synthetic-source, live
+    # deployment and authority gates, the idempotency claim, the safety kernel,
+    # order validation, the risk manager, the CVaR gate, the compliance log, the
+    # durable order-intent journal and the decision ledger. A hedge is a NEW
+    # exposure: doubling a book on the opposite side is a trade, and treating it
+    # as an afterthought on an existing position let it reach a live venue with
+    # none of the controls an ordinary order must clear. It now shares the exact
+    # lifecycle, so the two routes cannot drift again.
+    placed = await place_order_for_user(
+        hedge_order,
+        user,
+        idempotency_key=idempotency_key,
+        source=f"api.trading.hedge_position:{position_id}",
+    )
     placed_status = str(placed.get("status") or "")
     if placed_status == "uncertain":
         raise OrderOutcomeUnknown(
@@ -3560,8 +4766,39 @@ def _latch_on_unreadable_ack(resolution: Any, ref: str, ack_exc: HTTPException, 
     _latch_exposure_unknown(resolution, ref, f"the broker's {action} answer was not a confirmation: {ack_exc.detail}")
 
 
+async def _position_is_not_the_callers(broker: Any, position_id: str) -> bool:
+    """True only when the venue's own book says *position_id* is not there.
+
+    Conservative by design: an unreadable book, or one where the id matches nothing but the exposure
+    could still be the symbol-keyed fallback the gate itself accepts, is not an ownership answer —
+    and a wrong 404 ("that is not yours") sent to someone looking at their own position teaches them
+    to re-send a request that would have moved real risk. So every uncertainty returns False and the
+    caller keeps the refusal the gate already produced.
+    """
+    if not hasattr(broker, "get_positions"):
+        return False
+    try:
+        positions = list(await _call_on(broker, "get_positions") or [])
+    except HTTPException:
+        return False
+    except Exception as exc:  # a failed read says nothing about ownership
+        logger.debug("modify ownership probe: get_positions failed: %s", exc)
+        return False
+    if any(str(getattr(posit, "id", "") or "") == str(position_id) for posit in positions):
+        return False
+    # One position on the account is the fallback the gate accepts as "this is the exposure";
+    # refusing with 404 there would contradict the check we are standing in front of.
+    return len(positions) != 1
+
+
 async def _run_modify_risk_check(
-    user_sub: str, order_id: str, changes: dict[str, Any], gates: list[dict[str, Any]], broker: Any
+    user_sub: str,
+    order_id: str,
+    changes: dict[str, Any],
+    gates: list[dict[str, Any]],
+    broker: Any,
+    *,
+    position_route: bool = False,
 ) -> None:
     """Measure the POST-MODIFY shape against the same limits that sized it on the way in.
 
@@ -3591,7 +4828,31 @@ async def _run_modify_risk_check(
     import math
 
     resolution = await _resolve_account(user_sub)
-    risk_manager = await _risk_authority_for(resolution, gates)
+    try:
+        risk_manager = await _risk_authority_for(resolution, gates)
+    except HTTPException as exc:
+        if (
+            position_route
+            and exc.status_code == status.HTTP_503_SERVICE_UNAVAILABLE
+            and await _position_is_not_the_callers(broker, order_id)
+        ):
+            # Ownership outranks "the platform cannot measure this": a 503 to somebody probing
+            # another account's position id confirms that the request reached a risk gate and hides
+            # the one true fact — the id is not in their book. `DELETE /positions/{id}` and the
+            # partial-close route answer 404 for exactly that case, so this is the module's existing
+            # convention applied to the route that had not had it yet. The refusal is still recorded
+            # in `gates`, with both reasons, because the audit trail is read by the person who has to
+            # decide whether the gate worked.
+            reason = "Position not found in your account."
+            gates.append(
+                {
+                    "gate": "modify_position_lookup",
+                    "decision": "refuse",
+                    "reason": f"{reason} (the risk authority also refused: {exc.detail})",
+                }
+            )
+            raise HTTPException(status_code=404, detail=reason) from None
+        raise
 
     # The ceiling comes from the account's own manager; the *certainty* about positions does not.
     # `core/position_reconciler.py` and `execution/trade_executor.py` latch
@@ -3689,6 +4950,17 @@ async def _run_modify_risk_check(
             raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=reason)
     if position is not None:
         symbol = symbol or str(getattr(position, "symbol", "") or "")
+    elif position_route:
+        # The exposure this request names is not in the caller's book, so the honest answer is the
+        # ownership answer. Left unstated, the next gate produces 503 "no entry price for this
+        # exposure, so the new stop's risk cannot be measured" — an accurate description of the
+        # platform's difficulty, offered to a person who is not entitled to the position at all, and
+        # it tells them the id reached a risk gate. `DELETE /positions/{id}` and the partial-close
+        # route answer 404 here; the order route keeps 503, where an unidentified exposure really is
+        # a measurement problem rather than an ownership claim.
+        reason = "Position not found in your account."
+        gates.append({"gate": "modify_position_lookup", "decision": "refuse", "reason": reason})
+        raise HTTPException(status_code=404, detail=reason) from None
 
     # The size gate answers one question only: is *this modify* changing the size, and if so does the
     # new size still fit? Inferring a quantity from the position and re-checking it would refuse a
@@ -4937,15 +6209,24 @@ def _load_gold_history_csv(timeframe: str, limit: int) -> list[dict]:
     import pandas as pd
 
     repo_root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-    # Prefer the clean 40Y file (daily, back to 2000, no corrupted bars).
-    # XAUUSD_50Y.csv is intentionally NOT used as the primary source: its
-    # pre-2000 bars are corrupted (isolated bad prints, e.g. $43 when gold was
-    # ~$270), which would feed bad data into charts. 40Y covers 2000→today
-    # cleanly, which is the supported chart range.
+    # THE FROZEN ARTIFACT FIRST, and the raw file only as a fallback.
+    #
+    # The comment here used to call 40Y "clean" and say so confidently. It is not:
+    # measured on the committed file, 441 bars have `high` below `max(open, close)`
+    # or `low` above `min(open, close)`, and 31 bars are dated Saturday or Sunday.
+    # training and the paper campaign read `data/frozen/XAUUSD_40Y_frozen.csv`,
+    # which has zero of both, so the chart and the backtester were drawing bars the
+    # model was never trained on — the same defect the freeze exists to remove,
+    # still present on the two paths that were not switched over.
+    #
+    # XAUUSD_50Y.csv remains excluded: its pre-2000 bars carry isolated bad prints
+    # (e.g. $43 when gold traded near $270) and 37% of its 2016+ bars are
+    # manufactured flat prints.
     path = next(
         (
             p
             for p in (
+                os.path.join(repo_root, "data", "frozen", "XAUUSD_40Y_frozen.csv"),
                 os.path.join(repo_root, "data", "XAUUSD_40Y.csv"),
                 os.path.join(repo_root, "data", "XAUUSD_5Y.csv"),
             )
@@ -5067,6 +6348,31 @@ def _yf_ticker_map() -> dict[str, str]:
     return mapping
 
 
+#: Timeframes that can only come from live ticks. The bundled exports hold H1 and
+#: coarser, and the configured gold provider serves daily and coarser, so anything
+#: finer has no other possible source.
+_INTRADAY_ONLY = frozenset({"1m", "3m", "5m", "15m", "30m"})
+
+
+def _live_tick_bars(symbol: str, timeframe: str, limit: int) -> list[dict[str, Any]]:
+    """Bars aggregated from live ticks, or [] when there are none yet.
+
+    Extracted from the endpoint so it can be tested directly. The first version of
+    this was three inline statements, and a test that asserted the source mentioned
+    the collector still passed after the call was replaced with `[]` — a check on
+    text, not on behaviour.
+    """
+    if timeframe not in _INTRADAY_ONLY:
+        return []
+    try:
+        from data_layer import get_tick_bar_collector
+
+        return get_tick_bar_collector().bars(symbol, timeframe, limit) or []
+    except Exception as exc:  # the export is a valid fallback
+        logger.debug("tick-bar read failed for %s %s: %s", symbol, timeframe, exc)
+        return []
+
+
 @router.get(
     "/ohlcv/{symbol:path}",
     response_model=list[OHLCVBar],
@@ -5124,6 +6430,20 @@ async def get_ohlcv(
             logger.warning("Price engine OHLCV timed out for %s — falling back to yfinance", symbol)
         except Exception as exc:
             logger.debug("Price engine OHLCV failed for %s: %s — falling back to yfinance", symbol, exc)
+
+    # ── Intraday bars aggregated from LIVE TICKS ──────────────────────────────
+    # This is the only source that can MOVE. The bundled exports are frozen and
+    # gold is deliberately absent from yfinance, so without this the chart is a
+    # photograph of an export and a 60-second refetch returns the same last bar —
+    # which is exactly the "candles don't move" report. Placed before the bundled
+    # history because fresh tick bars beat a week-old export for the same symbol.
+    #
+    # Only for intraday timeframes: the exports serve 1h and coarser with years of
+    # history, and tick bars start empty at process start. Serving a two-minute-old
+    # "1d" bar in preference to twenty years of dailies would be the wrong trade.
+    tick_bars = _live_tick_bars(symbol, timeframe, limit)
+    if tick_bars:
+        return tick_bars
 
     # ── Bundled history (every symbol, local, years deep) ─────────────────────
     # Before yfinance: these files are in the tree, need no network, and carry

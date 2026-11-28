@@ -25,9 +25,23 @@ def create_replay_router(engine: "ChartReplayEngine"):
     """
     from fastapi import APIRouter, Depends, HTTPException
     from pydantic import BaseModel
-    from api.auth import get_current_user
+    from api.auth import TokenPayload, get_current_user
 
     router = APIRouter(prefix="/api/replay", tags=["Replay"], dependencies=[Depends(get_current_user)])
+
+    # Session id -> the `sub` of the token that created it. Every route that
+    # names a session resolves it through `_owned`, which answers 404 for an id
+    # that is not the caller's — the same answer as an id that does not exist,
+    # so ids (`replay_<n>_<unix seconds>`, a counter away from each other) cannot
+    # be confirmed. A session created behind the router's back has no entry and
+    # is nobody's. tests/unit/test_replay_sessions_are_owner_scoped.py.
+    _owners: dict[str, str] = {}
+
+    def _owned(session_id: str, user: TokenPayload):
+        session = engine.sessions.get(session_id)
+        if session is None or _owners.get(session_id) != user.sub:
+            raise HTTPException(status_code=404, detail=f"Session {session_id} not found")
+        return session
 
     class CreateSessionRequest(BaseModel):
         symbol: str = "XAUUSD"
@@ -48,10 +62,12 @@ def create_replay_router(engine: "ChartReplayEngine"):
         take_profit: float | None = None
 
     @router.get("/sessions")
-    async def list_sessions():
-        """List all active replay sessions."""
+    async def list_sessions(user: TokenPayload = Depends(get_current_user)):
+        """List the caller's replay sessions."""
         sessions = []
         for session in engine.sessions.values():
+            if _owners.get(session.session_id) != user.sub:
+                continue
             sessions.append(
                 {
                     "session_id": session.session_id,
@@ -69,7 +85,7 @@ def create_replay_router(engine: "ChartReplayEngine"):
         return sessions
 
     @router.post("/sessions")
-    async def create_session(req: CreateSessionRequest):
+    async def create_session(req: CreateSessionRequest, user: TokenPayload = Depends(get_current_user)):
         """Create a new replay session."""
         from datetime import datetime
 
@@ -88,6 +104,7 @@ def create_replay_router(engine: "ChartReplayEngine"):
             end_date=end,
             initial_balance=req.initial_balance,
         )
+        _owners[session.session_id] = user.sub
         return {
             "session_id": session.session_id,
             "symbol": session.symbol,
@@ -98,36 +115,40 @@ def create_replay_router(engine: "ChartReplayEngine"):
         }
 
     @router.post("/sessions/{session_id}/play")
-    async def play(session_id: str):
+    async def play(session_id: str, user: TokenPayload = Depends(get_current_user)):
         """Start or resume a replay session."""
+        _owned(session_id, user)
         success = engine.play(session_id)
         if not success:
             raise HTTPException(status_code=404, detail=f"Session {session_id} not found")
         return {"session_id": session_id, "status": "playing"}
 
     @router.post("/sessions/{session_id}/pause")
-    async def pause(session_id: str):
+    async def pause(session_id: str, user: TokenPayload = Depends(get_current_user)):
         """Pause a replay session."""
+        _owned(session_id, user)
         success = engine.pause(session_id)
         if not success:
             raise HTTPException(status_code=404, detail=f"Session {session_id} not found")
         return {"session_id": session_id, "status": "paused"}
 
     @router.post("/sessions/{session_id}/resume")
-    async def resume(session_id: str):
+    async def resume(session_id: str, user: TokenPayload = Depends(get_current_user)):
         """Resume a paused replay session (or start it if not yet started).
 
         Delegates to engine.play() which handles both initial start and
         resume-from-pause transitions.
         """
+        _owned(session_id, user)
         success = engine.play(session_id)
         if not success:
             raise HTTPException(status_code=404, detail=f"Session {session_id} not found")
         return {"session_id": session_id, "status": "playing"}
 
     @router.post("/sessions/{session_id}/stop")
-    async def stop(session_id: str):
+    async def stop(session_id: str, user: TokenPayload = Depends(get_current_user)):
         """Stop and reset a replay session."""
+        _owned(session_id, user)
         success = engine.stop(session_id)
         if not success:
             raise HTTPException(status_code=404, detail=f"Session {session_id} not found")
@@ -135,8 +156,9 @@ def create_replay_router(engine: "ChartReplayEngine"):
 
     @router.put("/sessions/{session_id}/speed")
     @router.post("/sessions/{session_id}/speed")
-    async def set_speed(session_id: str, req: SetSpeedRequest):
+    async def set_speed(session_id: str, req: SetSpeedRequest, user: TokenPayload = Depends(get_current_user)):
         """Set replay speed (1x, 2x, 5x, 10x, 50x, 100x)."""
+        _owned(session_id, user)
         valid_speeds = {s.value: s for s in ReplaySpeed if s != ReplaySpeed.PAUSED}
         if req.speed not in valid_speeds:
             raise HTTPException(
@@ -149,19 +171,18 @@ def create_replay_router(engine: "ChartReplayEngine"):
         return {"session_id": session_id, "speed": req.speed}
 
     @router.get("/sessions/{session_id}/summary")
-    async def get_summary(session_id: str):
+    async def get_summary(session_id: str, user: TokenPayload = Depends(get_current_user)):
         """Get current session summary (P&L, state, positions)."""
+        _owned(session_id, user)
         summary = engine.get_session_summary(session_id)
         if not summary:
             raise HTTPException(status_code=404, detail=f"Session {session_id} not found")
         return summary
 
     @router.get("/sessions/{session_id}")
-    async def get_session(session_id: str):
+    async def get_session(session_id: str, user: TokenPayload = Depends(get_current_user)):
         """Return full session state including bars and trades."""
-        session = engine.sessions.get(session_id)
-        if session is None:
-            raise HTTPException(status_code=404, detail=f"Session {session_id} not found")
+        session = _owned(session_id, user)
         data_key = f"{session.symbol}_{session.timeframe}"
         bars_raw = engine.data_cache.get(data_key, [])
         bar_idx = getattr(session, "current_bar_index", 0)
@@ -195,11 +216,9 @@ def create_replay_router(engine: "ChartReplayEngine"):
         }
 
     @router.post("/sessions/{session_id}/step")
-    async def step_session(session_id: str):
+    async def step_session(session_id: str, user: TokenPayload = Depends(get_current_user)):
         """Advance the replay session by exactly one bar."""
-        session = engine.sessions.get(session_id)
-        if session is None:
-            raise HTTPException(status_code=404, detail=f"Session {session_id} not found")
+        session = _owned(session_id, user)
         data_key = f"{session.symbol}_{session.timeframe}"
         bars = engine.data_cache.get(data_key, [])
         bar_idx = getattr(session, "current_bar_index", 0)
@@ -227,11 +246,9 @@ def create_replay_router(engine: "ChartReplayEngine"):
         }
 
     @router.post("/sessions/{session_id}/run")
-    async def run_session(session_id: str, bars: int = 10):
+    async def run_session(session_id: str, bars: int = 10, user: TokenPayload = Depends(get_current_user)):
         """Advance the replay session by N bars at once."""
-        session = engine.sessions.get(session_id)
-        if session is None:
-            raise HTTPException(status_code=404, detail=f"Session {session_id} not found")
+        session = _owned(session_id, user)
         data_key = f"{session.symbol}_{session.timeframe}"
         all_bars = engine.data_cache.get(data_key, [])
         bar_idx = getattr(session, "current_bar_index", 0)
@@ -251,14 +268,14 @@ def create_replay_router(engine: "ChartReplayEngine"):
         }
 
     @router.delete("/sessions/{session_id}", status_code=204)
-    async def delete_session(session_id: str):
-        """Delete a replay session."""
-        if session_id not in engine.sessions:
-            raise HTTPException(status_code=404, detail=f"Session {session_id} not found")
+    async def delete_session(session_id: str, user: TokenPayload = Depends(get_current_user)):
+        """Delete one of the caller's replay sessions."""
+        _owned(session_id, user)
         del engine.sessions[session_id]
+        _owners.pop(session_id, None)
 
     @router.post("/sessions/{session_id}/orders")
-    async def place_order(session_id: str, req: PlaceOrderRequest):
+    async def place_order(session_id: str, req: PlaceOrderRequest, user: TokenPayload = Depends(get_current_user)):
         """Place a practice order in the replay session.
 
         The order type is derived from the request rather than assumed. It used
@@ -267,6 +284,7 @@ def create_replay_router(engine: "ChartReplayEngine"):
         contradictions below were unanswerable: a MARKET order that names a limit
         price, and a LIMIT order with no price. Each is now refused by name.
         """
+        _owned(session_id, user)
         order_type = req.order_type.upper()
         if order_type not in {"MARKET", "LIMIT"}:
             raise HTTPException(

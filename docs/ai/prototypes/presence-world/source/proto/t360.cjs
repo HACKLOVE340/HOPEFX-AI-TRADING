@@ -1,5 +1,7 @@
+const A=require('./assert_helper.cjs'); process.on('beforeExit', () => A.finish());
+// 2026-11-27: assertions added (see ../../DRIVERS.md). Expected values come from m23b_results.txt final3 (yaw 0/90/180/270, front wall open only at 0). The fps lines are NOT asserted (software GL).
 // M23b free look 360: world + rooms at yaw 0/90/180/270, wrap, touch drag, reduced snap, fps. usage: node t360.cjs [tag]
-const { chromium } = require('playwright'); const fs=require('fs'); const tag=process.argv[2]||'a'; const out=(o)=>{fs.appendFileSync('m23b_results.txt',JSON.stringify(o)+'\n'); console.log(JSON.stringify(o).slice(0,400));};
+const { chromium } = require('playwright'); const fs=require('fs'); const tag=process.argv[2]||'a'; const out=(o)=>{ (globalThis.__R=globalThis.__R||[]).push(JSON.parse(JSON.stringify(o)));fs.appendFileSync('m23b_results.txt',JSON.stringify(o)+'\n'); console.log(JSON.stringify(o).slice(0,400));};
 (async()=>{ const b=await chromium.launch({args:['--use-angle=swiftshader','--use-gl=angle','--enable-unsafe-swiftshader','--ignore-gpu-blocklist']});
 for (const reduced of [false,true]) {
 const ctx=await b.newContext({viewport:{width:1700,height:1000},reducedMotion:reduced?'reduce':'no-preference',hasTouch:true}); const p=await ctx.newPage(); p.setDefaultTimeout(180000); const logs=[]; p.on('pageerror',e=>logs.push(e.message.slice(0,200)));
@@ -31,4 +33,9 @@ const rshots=[]; for (const id of ['audit','operations']) { await p.evaluate((id
 const after=await p.evaluate(()=>({yawDeg:window.__proto.S.yawDeg, mode:window.__proto.S.mode}));
 out({test:'rooms-360',tag,reduced,rshots,afterLeave:after,errors:logs.concat(await p.evaluate(()=>window.__proto.errors.filter(e=>!/watchdog/.test(e))))});
 await ctx.close(); }
+const R=globalThis.__R||[]; const T=(n)=>R.find(x=>x.test===n); const noErr=(o)=>!o||!o.errors||o.errors.length===0;
+
+for(const w of R.filter(x=>x.test==='world-360')){ A.check(`t360[world,reduced=${w.reduced}]: the four directions are reached and named front/left/back/right`, JSON.stringify(w.shots.map(s=>s[1].yawDeg))==='[0,90,180,270]' && JSON.stringify(w.shots.map(s=>s[1].facing))==='["Facing: front","Facing: left","Facing: back","Facing: right"]', w.shots); if(w.reduced) A.check('t360[world,reduced]: reduced motion snaps exactly to the requested direction', [0,1.571,3.142,4.712].every((v,i)=>Math.abs(w.shots[i][1].yaw-v)<0.01), w.shots.map(s=>s[1].yaw)); A.check(`t360[world,reduced=${w.reduced}]: touch drag moves the view`, w.touch && typeof w.touch.yawDeg==='number', w.touch); }
+for(const w of R.filter(x=>x.test==='rooms-360')){ A.check(`t360[rooms,reduced=${w.reduced}]: inside a room the front wall is open at 0 degrees and closed at 90, 180 and 270; leaving resets to the world`, w.rshots.every(([id,deg,o])=>o.yawDeg===deg && o.frontWall===(deg!==0)) && w.afterLeave.yawDeg===0 && w.afterLeave.mode==='world' && noErr(w), w); }
+A.check('t360: at least one world and one room result', R.some(x=>x.test==='world-360') && R.some(x=>x.test==='rooms-360'), R.map(x=>x.test));
 await b.close(); })();

@@ -341,13 +341,15 @@ class TestDailyLossCheck:
         result = gate.check(_make_order())
         assert result is not None
 
-    def test_zero_starting_equity_skips_check(self):
-        from risk.pre_trade_gate import PreTradeGate
+    def test_zero_starting_equity_refuses(self):
+        # A 5,000 loss against an unmeasured day-open equity used to pass.
+        from risk.pre_trade_gate import PreTradeGate, TradeBlockedError
 
         rm = _make_rm(daily_pnl=-5000.0, daily_starting_equity=0.0)
         gate = PreTradeGate(rm)
-        result = gate.check(_make_order())
-        assert result is not None
+        with pytest.raises(TradeBlockedError) as exc_info:
+            gate.check(_make_order())
+        assert exc_info.value.reason_code == "DAILY_LOSS_UNMEASURED"
 
 
 # ---------------------------------------------------------------------------
@@ -450,22 +452,51 @@ class TestPositionSizeCheck:
         result = gate.check(order)
         assert "position_size" in result.checks_passed
 
-    def test_market_order_no_price_skips_notional_check(self):
-        from risk.pre_trade_gate import PreTradeGate
+    def test_a_market_order_with_no_price_is_refused_not_skipped(self):
+        """This test used to assert the DEFECT.
+
+        It was named `test_market_order_no_price_skips_notional_check` and
+        asserted that a 100-unit market order with no price PASSED the gate —
+        which is right for an order that could be priced and wrong for one that
+        cannot. A market order has no price of its own by definition, so the
+        notional check skipped for every one of them: the order type that fills
+        immediately was the only type with no size limit. Measured: 500 units on a
+        10,000-equity account passed all twelve checks and filled at 1,012,362
+        notional, 101x equity.
+
+        The rule now is that an unpriceable order is an unbounded one and is
+        refused. A gate that cannot price an order has not checked it.
+        """
+        from risk.pre_trade_gate import PreTradeGate, TradeBlockedError
 
         rm = _make_rm(current_balance=100_000.0)
         gate = PreTradeGate(rm)
-        order = _make_order(quantity=100.0, price=None)  # no price → skip
-        result = gate.check(order)
-        assert result is not None
+        order = _make_order(quantity=100.0, price=None)
+        with pytest.raises(TradeBlockedError, match="cannot price|POSITION_SIZE"):
+            gate.check(order)
 
-    def test_zero_balance_skips_check(self):
-        from risk.pre_trade_gate import PreTradeGate
+    def test_a_market_order_with_a_known_mark_is_sized_against_it(self):
+        """And when a price IS available, the notional check must actually run."""
+        from risk.pre_trade_gate import PreTradeGate, TradeBlockedError
+
+        rm = _make_rm(current_balance=100_000.0)
+        rm.get_current_gold_price = lambda *a, **k: 2020.0
+        gate = PreTradeGate(rm)
+
+        # 100 units x 2020 = 202,000 notional on a 100,000 balance: over the 5% cap.
+        with pytest.raises(TradeBlockedError) as caught:
+            gate.check(_make_order(quantity=100.0, price=None))
+        assert caught.value.reason_code in ("POSITION_SIZE", "RISK_PER_TRADE_CAP")
+
+    def test_zero_balance_refuses(self):
+        # A zero balance used to switch the size check off.
+        from risk.pre_trade_gate import PreTradeGate, TradeBlockedError
 
         rm = _make_rm(current_balance=0.0, initial_balance=0.0)
         gate = PreTradeGate(rm)
-        result = gate.check(_make_order())
-        assert result is not None
+        with pytest.raises(TradeBlockedError) as exc_info:
+            gate.check(_make_order())
+        assert exc_info.value.reason_code == "BALANCE_UNMEASURED"
 
 
 # ---------------------------------------------------------------------------
@@ -611,12 +642,22 @@ class TestRiskManagerError:
     def test_unexpected_exception_raises_risk_manager_error(self):
         from risk.pre_trade_gate import PreTradeGate, RiskManagerError
 
+        from risk.pre_trade_gate import TradeBlockedError
+
         rm = _make_rm()
-        # Make kill switch raise an unexpected exception
-        rm._kill_switch.is_active.side_effect = RuntimeError("unexpected!")
+        # A check that raises is a RiskManagerError (and a block).
+        rm.validate_trade.side_effect = RuntimeError("unexpected!")
         gate = PreTradeGate(rm)
         with pytest.raises(RiskManagerError):
             gate.check(_make_order())
+
+        # A kill switch that raises used to be the vehicle for this test; it is
+        # now its own named refusal, which is still a block.
+        rm = _make_rm()
+        rm._kill_switch.is_active.side_effect = RuntimeError("unexpected!")
+        with pytest.raises(TradeBlockedError) as exc_info:
+            PreTradeGate(rm).check(_make_order())
+        assert exc_info.value.reason_code == "KILL_SWITCH_UNREADABLE"
 
     def test_risk_manager_error_blocks_trade(self):
         """RiskManagerError must propagate — no silent pass."""

@@ -300,8 +300,27 @@ class TestBuildSequence:
             result = layer._build_sequence(ohlcv)
         assert result is None
 
+    @staticmethod
+    def _identity_predictor():
+        """A predictor whose preprocessing is the identity.
+
+        These tests are about SHAPE and NaN handling in `_build_sequence`, not
+        about scaling. Since the checkpoint became responsible for its own
+        transform, `_build_sequence` calls `predictor.transform(...)` and refuses
+        when there is none — correctly, because scoring raw features against
+        weights trained on scaled ones is the defect that change fixed. A mock
+        that transforms nothing keeps these assertions about the thing they name.
+        """
+        from unittest.mock import MagicMock
+
+        predictor = MagicMock()
+        predictor.transform.side_effect = lambda f: np.asarray(f, dtype=np.float32)
+        predictor.feature_names = None
+        return predictor
+
     def test_returns_array_with_correct_shape(self):
         layer = _fresh_layer(seq_len=5)
+        layer._predictor = self._identity_predictor()
         ohlcv = _make_ohlcv(50)
 
         mock_X = pd.DataFrame(np.random.randn(20, 8))
@@ -316,6 +335,7 @@ class TestBuildSequence:
 
     def test_replaces_nan_with_zero(self):
         layer = _fresh_layer(seq_len=3)
+        layer._predictor = self._identity_predictor()
         ohlcv = _make_ohlcv(20)
 
         data = np.full((10, 4), np.nan)

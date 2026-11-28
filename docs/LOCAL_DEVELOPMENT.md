@@ -136,6 +136,20 @@ Two defects fixed on 2026-10-01, in case an older `.env` shows them:
 <http://localhost:8000/login> — `superadmin@hopefx.io`, `admin@hopefx.io` or
 `trader@hopefx.io`, with the matching password from `.env`.
 
+**The superadmin also needs a TOTP code.** Every Super Admin route requires a
+login that proved a second factor, and no setting turns that off — the
+development exception (`AUTH_ALLOW_SUPERADMIN_WITHOUT_2FA`) was removed on
+2026-11-23 by owner decision. When `python scripts/bootstrap_dev.py` runs in a
+terminal (the launchers run it), it enrols TOTP for the seeded development
+superadmin and prints the secret and an `otpauth://` URI **once**. Add it to an
+authenticator app, then sign in with the password plus the current 6-digit
+code. It does this only under `APP_ENV=development`/`dev`/`local`, never for an
+account that already has TOTP, and never when `app.py` runs the bootstrap on
+first start (that output is the server log). Lost the code? Delete the
+development database and re-run the script. Without a code the superadmin can
+still sign in and enrol by hand: `POST /api/auth/2fa/setup`, then
+`POST /api/auth/2fa/confirm` with `{"code": "<6 digits>"}`, then sign in again.
+
 ## When it does not start
 
 | Symptom | Cause |

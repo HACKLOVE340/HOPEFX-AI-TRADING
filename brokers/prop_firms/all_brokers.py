@@ -1043,6 +1043,34 @@ class MyForexFundsBroker(BasePropFirmBroker):
 # ============ TOPSTEP BROKER IMPLEMENTATION ============
 
 
+def _whole_contracts(quantity: float) -> int:
+    """Whole contracts, rounded toward zero; refuse a size that truncates to zero.
+
+    ``int(quantity)`` sent 0 contracts for 0.4. Same shape as
+    ``brokers.oanda._units`` (ca7769831): Decimal from ``str()``, ROUND_DOWN,
+    ValueError for zero, non-numbers and non-finite values.
+    """
+    from decimal import ROUND_DOWN, Decimal, InvalidOperation
+
+    if isinstance(quantity, bool) or not isinstance(quantity, int | float | Decimal):
+        raise ValueError(f"Quantity {quantity!r} is not a number; refusing to send it")
+    try:
+        requested = Decimal(str(quantity))
+    except InvalidOperation as exc:
+        raise ValueError(f"Quantity {quantity!r} is not a number") from exc
+    if not requested.is_finite():
+        raise ValueError(f"Quantity {quantity!r} is not finite; refusing to send it")
+    if requested < 0:
+        raise ValueError(f"Quantity {quantity!r} is negative; the side is the order's action, not its sign")
+    whole = int(requested.quantize(Decimal(1), rounding=ROUND_DOWN))
+    if whole == 0:
+        raise ValueError(
+            f"Quantity {quantity} rounds to 0 contracts (rounded toward zero, never up); "
+            "the order is refused rather than sent at a size it was not sized for."
+        )
+    return whole
+
+
 class TopStepBroker(BasePropFirmBroker):
     """TopStep Trader Proprietary Firm Integration"""
 
@@ -1154,7 +1182,7 @@ class TopStepBroker(BasePropFirmBroker):
         payload = {
             "symbol": symbol,
             "action": side,
-            "quantity": int(quantity),
+            "quantity": _whole_contracts(quantity),
             "orderType": order_type,
             "limitPrice": price,
             "stopPrice": stop_loss,

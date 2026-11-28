@@ -484,12 +484,16 @@ class OrderLifecycleManager:
             # Any broker failure, not only the expected transport errors, must
             # reach a terminal state. An order left in PENDING_NEW has no
             # recorded outcome and cannot be reconciled.
-            logger.error("OMS broker submit failed for %s: %s", order.id, exc, exc_info=True)
-            self._transition(
+            # The exception may have come after the venue accepted the order
+            # (OMS-AUD-04): that is not a rejection. SUBMISSION_UNKNOWN keeps it
+            # active and reconcilable instead of terminal.
+            logger.error("OMS broker submit outcome UNKNOWN for %s: %s", order.id, exc, exc_info=True)
+            if self._transition(
                 order,
-                OrderStatus.REJECTED,
+                OrderStatus.SUBMISSION_UNKNOWN,
                 reason=f"BROKER_EXCEPTION:{type(exc).__name__}:{exc}",
-            )
+            ):
+                self.active_orders.add(order.id)
 
     def fill_order(self, order_id: str, fill_qty: Decimal, fill_price: Decimal) -> bool:
         """Process order fill"""

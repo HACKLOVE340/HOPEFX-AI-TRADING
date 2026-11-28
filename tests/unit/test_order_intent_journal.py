@@ -81,6 +81,9 @@ def _passing_risk_manager():
     rm.current_drawdown = 0.0
     rm.daily_pnl = 0.0
     rm.daily_starting_equity = 100_000.0
+    # The gate refuses an order sized against an unmeasured balance; this
+    # fixture had none, which used to switch both size checks off.
+    rm.current_balance = 100_000.0
     rm.open_positions = {}
     # RiskManager.validate_trade is sync (risk/manager.py:2199) and the gate
     # calls it without await — an AsyncMock here fails to unpack.

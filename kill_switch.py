@@ -159,6 +159,10 @@ class KillSwitch:
                    KILL_SWITCH events from other system components.
     """
 
+    #: The broker's answer to the last mass cancel: "cancelled" (confirmed),
+    #: "not_cancelled", "unknown", or None when none was attempted.
+    last_broker_cancel_outcome: str | None = None
+
     def __init__(
         self,
         flag_file: Path | None = None,
@@ -782,12 +786,10 @@ class KillSwitch:
                 )
                 if inspect.isawaitable(result):
                     result = asyncio.run(asyncio.wait_for(result, timeout=10))
-                if result is False:
-                    logger.error("KillSwitch._broker_cancel_all: cancel_all_orders on %s returned false", broker_name)
-                else:
-                    logger.warning("KillSwitch._broker_cancel_all: cancel_all_orders completed on %s", broker_name)
+                self._record_cancel_answer(broker_name, result)
             except Exception as exc:
-                logger.error("KillSwitch._broker_cancel_all: broker cancellation failed: %s", exc)
+                self.last_broker_cancel_outcome = "unknown"
+                logger.error("KillSwitch._broker_cancel_all: broker cancellation outcome UNKNOWN: %s", exc)
             return
 
         # A synchronous caller already on the loop cannot await broker I/O.
@@ -824,14 +826,35 @@ class KillSwitch:
                 result = cancel_fn()
                 if inspect.isawaitable(result):
                     result = await asyncio.wait_for(result, timeout=10)
-            if result is False:
-                logger.error("KillSwitch._broker_cancel_all: cancel_all_orders on %s returned false", broker_name)
-                return False
-            logger.warning("KillSwitch._broker_cancel_all: cancel_all_orders completed on %s", broker_name)
-            return True
+            return self._record_cancel_answer(broker_name, result)
         except Exception as exc:
-            logger.error("KillSwitch._broker_cancel_all: broker cancellation failed: %s", exc)
+            # A timeout or reset may follow a cancel the venue applied: unknown.
+            self.last_broker_cancel_outcome = "unknown"
+            logger.error("KillSwitch._broker_cancel_all: broker cancellation outcome UNKNOWN: %s", exc)
             return False
+
+    def _record_cancel_answer(self, broker_name: str, result: object) -> bool:
+        """Read the broker's mass-cancel answer; True only for an explicit confirmation.
+
+        RISK-AUD-03 / H-09: only ``False`` used to count as a failure, so ``None``,
+        ``{}``, ``{"status": "rejected"}`` and ``{"success": False}`` were logged as
+        completed. The same rule as order cancels (``interpret_cancel_result``).
+        """
+        from brokers.cancel_outcome import CancelOutcome, interpret_cancel_result
+
+        outcome = interpret_cancel_result(result)
+        self.last_broker_cancel_outcome = outcome.value
+        if outcome is CancelOutcome.CONFIRMED:
+            logger.warning("KillSwitch._broker_cancel_all: cancel_all_orders CONFIRMED by %s", broker_name)
+            return True
+        logger.critical(
+            "KillSwitch._broker_cancel_all: cancel_all_orders on %s NOT confirmed (%s, answer %r); "
+            "orders may still be working at the broker",
+            broker_name,
+            outcome.value,
+            result,
+        )
+        return False
 
     def _persist_state(self) -> None:
         """

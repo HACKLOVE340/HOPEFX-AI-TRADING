@@ -14,6 +14,9 @@ import { copyTradingApi } from '../hooks/useApi';
 import { extractApiError, fmtPrice, fmtPnl, fmtPctRaw } from '../lib/utils';
 import { ActionBanner } from '../components/ActionBanner';
 import { AlertTriangle, ClipboardList, Search, Square, Trophy, Users } from 'lucide-react';
+import { provenanceOf } from '../lib/performanceProvenance';
+import { GENERAL_RISK_WARNING } from '../lib/riskDisclosure';
+import { FigureUnavailable, ProvenanceTag } from '../components/PerformanceProvenance';
 // ── Types ─────────────────────────────────────────────────────────────────────
 
 interface Leader {
@@ -21,7 +24,8 @@ interface Leader {
   name: string;
   return_3m: number;
   sharpe: number;
-  max_dd: number;
+  /** `null` when the API sent none: an absent drawdown is not a 0% drawdown. */
+  max_dd: number | null;
   followers: number;
   // These are not yet returned by GET /leaderboard — normalized with safe
   // defaults on load so cards and allocation math never render NaN/undefined.
@@ -33,6 +37,8 @@ interface Leader {
   win_rate: number;
   trades_per_week: number;
   avg_trade_duration: string;
+  /** T0-05: provenance of the figures ('paper' today), or null when not known. */
+  source: string | null;
 }
 
 const MIN_ALLOCATION = 1000;
@@ -48,13 +54,14 @@ function normalizeLeader(l: Partial<Leader> & { id: string; name: string }): Lea
     name: l.name,
     return_3m: l.return_3m ?? 0,
     sharpe: l.sharpe ?? 0,
-    max_dd: l.max_dd ?? 0,
+    max_dd: l.max_dd ?? null,
     followers: l.followers ?? 0,
     aum: l.aum ?? 0,
     fee: l.fee ?? null,
     win_rate: l.win_rate ?? 0,
     trades_per_week: l.trades_per_week ?? 0,
     avg_trade_duration: l.avg_trade_duration ?? '—',
+    source: l.source ?? null,
   };
 }
 
@@ -96,27 +103,34 @@ const LeaderCard: React.FC<{
       <div style={{ textAlign: 'right' }}>
         {/* Sign and colour both from the number: a trader down 12% used to be
             shown as a green "+-12%" at the top of their card. */}
-        <div style={{ fontSize: 'var(--fs-head)', fontWeight: 700, color: leader.return_3m >= 0 ? 'var(--gain)' : 'var(--loss)' }}>
-          {fmtPctRaw(leader.return_3m, 1)}
-        </div>
-        <div style={{ fontSize: 'var(--fs-label)', color: 'var(--text-faint)' }}>3M Return</div>
+        {provenanceOf(leader.source) ? (
+          <>
+            <div style={{ fontSize: 'var(--fs-head)', fontWeight: 700, color: leader.return_3m >= 0 ? 'var(--gain)' : 'var(--loss)' }}>
+              {fmtPctRaw(leader.return_3m, 1)}
+            </div>
+            <div style={{ fontSize: 'var(--fs-label)', color: 'var(--text-faint)' }}>3M Return</div>
+            <ProvenanceTag source={provenanceOf(leader.source)!} />
+          </>
+        ) : (
+          <FigureUnavailable />
+        )}
       </div>
     </div>
 
-    <div style={s.metricsRow}>
+    {provenanceOf(leader.source) && <div style={s.metricsRow}>
       <div style={s.metric}>
         <div style={s.metricVal}>{leader.sharpe}</div>
         <div style={s.metricLbl}>Sharpe</div>
       </div>
       <div style={s.metric}>
-        <div style={{ ...s.metricVal, color: 'var(--loss)' }}>-{Math.abs(leader.max_dd)}%</div>
+        <div style={{ ...s.metricVal, color: 'var(--loss)' }}>{leader.max_dd != null ? `-${Math.abs(leader.max_dd)}%` : '—'}</div>
         <div style={s.metricLbl}>Max DD</div>
       </div>
       <div style={s.metric}>
         <div style={s.metricVal}>{leader.win_rate}%</div>
         <div style={s.metricLbl}>Win Rate</div>
       </div>
-    </div>
+    </div>}
 
     <div style={s.leaderFooter}>
       <span style={{ fontSize: 'var(--fs-body)', color: 'var(--text-dim)' }}>
@@ -202,14 +216,17 @@ const CopyTrading: React.FC = () => {
 
     // Allocating capital to another trader is not an undoable click. Name the
     // amount, the trader, and the drawdown they have historically taken.
-    const ddPct = selectedLeader ? Math.abs(selectedLeader.max_dd) : 0;
+    // T0-05: a drawdown is quoted only when its source is stated and the API sent one.
+    const ddKnown = selectedLeader != null && provenanceOf(selectedLeader.source) != null && selectedLeader.max_dd != null;
+    const ddPct = ddKnown ? Math.abs(selectedLeader!.max_dd as number) : 0;
     const worstCase = Number.isFinite(allocation * ddPct / 100)
       ? `$${(allocation * ddPct / 100).toFixed(0)}`
       : 'an unknown amount';
     const ok = window.confirm(
       `Allocate $${allocation.toLocaleString()} to ${selectedLeader?.name ?? 'this trader'}?\n\n` +
-      `Their worst historical drawdown is ${ddPct.toFixed(1)}%, which on this ` +
-      `allocation would be ${worstCase}.\n\n` +
+      (ddKnown
+        ? `Their worst historical drawdown is ${ddPct.toFixed(1)}%, which on this allocation would be ${worstCase}.\n\n`
+        : 'Their historical drawdown is not available: its source is not recorded.\n\n') +
       'Your account will begin mirroring their trades immediately.'
     );
     if (!ok) return;
@@ -293,6 +310,16 @@ const CopyTrading: React.FC = () => {
           </button>
         </div></>}
     >
+      {/* T0-05 (owner decision 2026-11-27): capital-at-risk notice. INTERIM: this is
+          the existing general risk warning from the Terms and Risk Disclosure page,
+          shown until counsel approves wording for this page. Do not write new legal
+          wording here. */}
+      <div role="note" aria-label="Capital at risk" style={{ border: '1px solid var(--border-strong)', borderRadius: 'var(--radius-sm, 4px)', padding: 'var(--space-12)', marginBottom: 'var(--space-16)', fontSize: 'var(--fs-body)', color: 'var(--text-dim)', whiteSpace: 'pre-line' }}>
+        <AlertTriangle size="1em" aria-hidden /> {GENERAL_RISK_WARNING}
+        <div style={{ fontSize: 'var(--fs-label)', color: 'var(--text-muted)', marginTop: 'var(--space-8)' }}>
+          Interim notice, pending counsel-approved wording.
+        </div>
+      </div>
 
 
       {/* ── Active Sessions Tab ── */}
@@ -462,7 +489,8 @@ const CopyTrading: React.FC = () => {
               <div style={s.summaryRow}>
                 <span style={s.summaryLabel}>Max Drawdown Stop</span>
                 <span style={{ ...s.summaryVal, color: 'var(--loss)' }}>
-                  ${Number.isFinite(allocation * Math.abs(selectedLeader.max_dd) / 100) ? (allocation * Math.abs(selectedLeader.max_dd) / 100).toFixed(0) : '—'}
+                  {/* T0-05: no figure from an absent or unlabelled drawdown */}
+                  {selectedLeader.max_dd != null && provenanceOf(selectedLeader.source) ? `$${(allocation * Math.abs(selectedLeader.max_dd) / 100).toFixed(0)}` : 'Not available'}
                 </span>
               </div>
               <div style={s.summaryRow}>

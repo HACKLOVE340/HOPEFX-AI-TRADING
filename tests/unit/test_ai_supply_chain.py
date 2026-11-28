@@ -174,16 +174,38 @@ def test_recorded_scan_of_the_committed_model_artifacts():
       bytes between pickle segments, which pickletools cannot cross: they are
       PARTIALLY scanned (opcodes before the first raw array only) and reported as
       unparseable. Unmeasured is not clean, so they are named here.
+    * Re-measured 2026-11-22: 701102f6c (2026-11-16) committed nine per-symbol
+      directories, each with an `rf.pkl` and an `xgb.pkl`. All 18 have the same
+      shape (raw arrays between segments), so they are partially scanned too and
+      join the list; none references a denylisted callable. 42 files scanned.
     """
     results = scan_directory(REPO / "ml")
     assert len(results) >= 20  # the scan actually found the artifacts
     assert [r.path for r in results if r.dangerous] == []
     partial = sorted(Path(r.path).relative_to(REPO).as_posix() for r in results if not r.clean)
-    assert partial == [
-        "ml/saved_models/GCF/random_forest_model.pkl",
-        "ml/saved_models/XAU_USD/random_forest_model.pkl",
-        "ml/saved_models/rf_xauusd.pkl",
+    per_symbol = [
+        f"ml/saved_models/{symbol}/{name}.pkl"
+        for symbol in (
+            "AUD_USD",
+            "BTC_USD",
+            "EUR_USD",
+            "GBP_USD",
+            "NZD_USD",
+            "USD_CAD",
+            "USD_CHF",
+            "USD_JPY",
+            "XAG_USD",
+        )
+        for name in ("rf", "xgb")
     ]
+    assert partial == sorted(
+        per_symbol
+        + [
+            "ml/saved_models/GCF/random_forest_model.pkl",
+            "ml/saved_models/XAU_USD/random_forest_model.pkl",
+            "ml/saved_models/rf_xauusd.pkl",
+        ]
+    )
     for r in results:
         if not r.clean:
             assert r.stopped_at is not None and r.stopped_at < r.bytes_scanned

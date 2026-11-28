@@ -11,6 +11,8 @@
 
 This register documents every change made to implement the 24-section directive. No existing functionality was deleted, no previous fixes were discarded, no security controls were weakened, and live trading was not activated.
 
+**Correction (2026-11-22, found by `scripts/docs_freshness.py`).** Two files this register names, api/chat_server.py and ai/assistant/memory.py, do not exist in this repository and appear in no commit reachable from the branches present in this clone (the register's own branch, `arena/baccd4c0-hopefx-ai-trading`, is not among them, so the history of that branch was not examined). Commit `ba49761`, listed under "Memory & context", changed `ollama_server.py` and `tests/unit/test_memory_session.py` only. In `ollama_server.py` of this tree `ConversationSession`, `SENSITIVE_PATTERNS` and `retrieve_relevant` exist; `SentenceStore`, `ConversationMemory`, `build_history`, `append_message` and `get_owner_sessions`, as named below, were not found there. Rows naming those files are kept as the register recorded them, without code formatting, and must not be read as pointing at live paths.
+
 ---
 
 ## 2. Source Files Changed
@@ -21,7 +23,7 @@ This register documents every change made to implement the 24-section directive.
 |------|--------|---------|
 | `ollama_server.py` | Added `OllamaConfig`, `_check_synthetic_data_source()`, bearer-token auth, rate limiting, prompt-injection patterns, streaming generator, NDJSON endpoints | §3, §10, §11, §12 |
 | `api/trading.py` | Added `data_source` parameter, `source_type`/`synthetic_indicator`/`environment`/`data_quality` metadata, server-side guard `_assert_no_live_execution()` | §10 |
-| `api/chat_server.py` | Added streaming to chat, message caps, injection-pattern stripping | §12 |
+| api/chat_server.py (not present in this repository or its git history — see correction note in §1) | Added streaming to chat, message caps, injection-pattern stripping | §12 |
 | `data_layer/types.py` | Added `GoldTick` provenance fields (`source_type`, `synthetic_indicator`, `environment`, `data_quality`, `lineage_id`) | §10 |
 | `ai/assistant/semantic.py` | New: TF-IDF vectorizer, cosine similarity, `SemanticRetriever`, combined scoring, `classify_intent()` | §3 |
 
@@ -43,7 +45,7 @@ This register documents every change made to implement the 24-section directive.
 
 | File | Change | Section |
 |------|--------|---------|
-| `ai/assistant/memory.py` | New: `ConversationSession`, `SentenceStore`, `ConversationMemory`, `SENSITIVE_PATTERNS` masking, `build_history()`, `append_message()`, `retrieve_relevant()`, `reset()`, `get_owner_sessions()`, `clear_all_sessions()` | §6 |
+| ai/assistant/memory.py (not present in this repository or its git history — see correction note in §1) | New: `ConversationSession`, `SentenceStore`, `ConversationMemory`, `SENSITIVE_PATTERNS` masking, `build_history()`, `append_message()`, `retrieve_relevant()`, `reset()`, `get_owner_sessions()`, `clear_all_sessions()` | §6 |
 | `ollama_server.py` | Imported `build_history`, `append_message`, `get_owner_sessions`; wired into generate, chat, completions | §6 |
 
 ### Commit `de764a3` — Governed tool-calling
@@ -147,7 +149,7 @@ This register documents every change made to implement the 24-section directive.
 | `ai/assistant/semantic.py` | TF-IDF semantic retrieval, intent classification | §3 |
 | `ai/gateway/unified.py` | Unified model-provider gateway | §4 |
 | `ai/evaluation/harness.py` | Evaluation engine, data-leakage detection, champion/challenger | §5 |
-| `ai/assistant/memory.py` | Conversation memory, semantic retrieval, isolation, masking | §6 |
+| ai/assistant/memory.py (not present; see correction note in §1) | Conversation memory, semantic retrieval, isolation, masking | §6 |
 | `ai/assistant/operational.py` | Operational context from authoritative services | §8 |
 | `ai/assistant/toolcalling.py` | Governed tool-calling with schemas, auth, audit | §9 |
 | `data_layer/mixed_source.py` | Mixed-source feed manager, simulator profiles, isolation | §10 |

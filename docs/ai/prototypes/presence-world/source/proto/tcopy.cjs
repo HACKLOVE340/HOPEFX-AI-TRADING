@@ -1,3 +1,5 @@
+const A=require('./assert_helper.cjs'); process.on('beforeExit', () => A.finish());
+// 2026-11-27: assertions added (see ../../DRIVERS.md). Expected values come from m30_results.txt [copy] (rejection wording, audit line, pause state).
 const { chromium } = require('playwright');
 const wait=(ms)=>new Promise(r=>setTimeout(r,ms));
 (async()=>{ const b=await chromium.launch({args:['--use-angle=swiftshader','--use-gl=angle','--enable-unsafe-swiftshader','--ignore-gpu-blocklist']}); const ctx=await b.newContext({viewport:{width:1500,height:900}}); const p=await ctx.newPage(); p.setDefaultTimeout(180000); const logs=[]; p.on('pageerror',e=>logs.push('PAGEERROR '+e.message.slice(0,200)));
@@ -21,4 +23,18 @@ await p.locator('#frame').screenshot({path:'copy_desktop.png',timeout:180000});
 await p.click('#segMotion button[data-v=reduced]'); await wait(600); out.reducedPauseBtn=await p.evaluate(()=>document.querySelector('#copyPause').textContent+'|'+document.querySelector('#copyPause').disabled);
 // phone
 await p.setViewportSize({width:430,height:900}); await p.click('#segVp button[data-v=phone]'); await wait(1200); await p.locator('#frame').screenshot({path:'copy_phone.png',timeout:180000}); out.phoneOverflow=await p.evaluate(()=>document.documentElement.scrollWidth>window.innerWidth+2);
-console.log(JSON.stringify(out)); console.log(JSON.stringify(await p.evaluate(()=>window.__proto.errors)),logs.join('|')||'no page errors'); await b.close(); })();
+console.log(JSON.stringify(out)); console.log(JSON.stringify(await p.evaluate(()=>window.__proto.errors)),logs.join('|')||'no page errors');
+const ERRC=(await p.evaluate(()=>window.__proto.errors)).filter(e=>!/watchdog/.test(e));
+A.check('tcopy: four slots each show text before any change', out.before.length===4 && out.before.every(t=>t.length>0), out.before);
+A.check('tcopy: changing the top-right slot shows a different sentence', out.afterTR.length>0 && out.afterTR!==out.before[1], [out.before[1],out.afterTR]);
+A.check('tcopy: the copy list names all four slots', /Top left/.test(out.listText) && /Top right/.test(out.listText) && /Bottom left/.test(out.listText) && /Bottom right/.test(out.listText), out.listText);
+A.check('tcopy: Enter on the pause button toggles it (aria-pressed true)', out.paused==='true', out.paused);
+A.check('tcopy: return and profit claims are rejected in site copy', /Rejected: return, profit or guarantee claims/.test(out.rejectMsg), out.rejectMsg);
+A.check('tcopy: HTML in site copy is rejected', /Rejected: HTML is not allowed/.test(out.htmlMsg), out.htmlMsg);
+A.check('tcopy: saving writes an audit line naming the actor and the keys', /Audit \(mock\): changed by/.test(out.audit) && /keys only/.test(out.audit), out.audit);
+A.check('tcopy: a failed save says so and offers retry', out.failMsg===true && out.retry===true, [out.failMsg,out.retry]);
+A.check('tcopy: denied and loading admin states say so', /./.test(out.denied) && /./.test(out.loading), [out.denied,out.loading]);
+A.check('tcopy: reduced motion disables the pause control (static copy, no timer)', /\|true$/.test(out.reducedPauseBtn), out.reducedPauseBtn);
+A.check('tcopy: the phone layout does not scroll sideways', out.phoneOverflow===false, out.phoneOverflow);
+A.check('tcopy: no page errors', ERRC.length===0 && !logs.some(l=>/PAGEERROR/.test(l)), [ERRC,logs.slice(0,3)]);
+await b.close(); })();

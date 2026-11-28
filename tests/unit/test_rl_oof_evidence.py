@@ -47,6 +47,7 @@ def _event(i: int, *, fold: int | None = None, p: float = 0.6, reward_hours: int
         "occurred_at": (decision - timedelta(hours=1)).isoformat(),
         "available_at": (decision - timedelta(hours=1)).isoformat(),
         "model_sha256": MODEL,
+        "evidence_kind": "realized_trades",
         "fold_id": fold if fold is not None else (i % 5) + 1,
         "payload": {
             "role": "oof",

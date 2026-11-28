@@ -458,13 +458,23 @@ class OANDABroker(BaseBroker):
         # Convert symbol to OANDA format
         instrument = symbol.replace("/", "_")
 
-        # OANDA uses units (positive for buy, negative for sell)
-        units = quantity if side == "buy" else -quantity
+        # OANDA uses units (positive for buy, negative for sell). The side is read
+        # through the one side vocabulary: `side == "buy"` sent an OrderSide enum,
+        # or "BUY", as a SELL. Units round toward zero and a size that truncates to
+        # zero is refused (brokers.oanda._units, ca7769831) -- int() sent "0".
+        from brokers.oanda import _units
+        from core.side import UnknownSideError, normalise_side
+
+        try:
+            canonical = normalise_side(side)
+        except UnknownSideError as exc:
+            raise ValueError(f"OANDA order refused: {exc}") from exc
+        units = _units(canonical, quantity)
 
         order_payload: dict[str, Any] = {
             "type": "MARKET",
             "instrument": instrument,
-            "units": str(int(units)),
+            "units": str(units),
         }
         if stop_loss is not None:
             order_payload["stopLossOnFill"] = {"price": str(stop_loss)}
@@ -487,7 +497,7 @@ class OANDABroker(BaseBroker):
         return Order(
             id=order_fill.get("id", ""),
             symbol=symbol,
-            side=OrderSide(side),
+            side=OrderSide.BUY if canonical == "BUY" else OrderSide.SELL,
             type=OrderType.MARKET,
             quantity=quantity,
             price=float(order_fill.get("price", 0)),

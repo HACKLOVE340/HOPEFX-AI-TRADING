@@ -37,12 +37,11 @@ python3 -c "import secrets; print('REDIS_PASSWORD=' + secrets.token_urlsafe(24))
 ### 3.2 Create .env
 
 ```bash
-# Generate one. Do NOT copy the template: `.env.example` ships fourteen
-# `CHANGE_ME_*` placeholders, the startup validator rejects them, and the
-# container comes up unhealthy with no pointer to the variable you missed.
-bash deployments/gen_env.sh <your-domain>        # production: generate + verify + paste files
-python scripts/bootstrap_env.py                  # the same generator, without the wrapper
-python scripts/bootstrap_dev.py                  # local development only
+# Generate it -- do not copy .env.example: its placeholders are refused by the
+# startup validator in every mode (DEPLOYMENT.md). On a server:
+python scripts/bootstrap_env.py      # or: deployments/gen_env.sh
+# For a local development checkout:
+python scripts/bootstrap_dev.py
 ```
 
 `gen_env.sh` refuses to overwrite an existing `.env` (use `--force`, which backs the

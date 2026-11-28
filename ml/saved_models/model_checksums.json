@@ -1,6 +1,5 @@
 {
   "advanced_oos.dc7454d8b0ca.pkl": "dc7454d8b0cae44e34d2d6b2f2882021e24a01062500cf30792447b546c87ed4",
-  "advanced_oos.pkl": "900b33a9ccd031c094f0e511f3ddf50aff7a076410c2c59ada8d441581be6079",
   "current.pkl": "dc7454d8b0cae44e34d2d6b2f2882021e24a01062500cf30792447b546c87ed4",
   "feature_scaler.pkl": "3227693dd8bbefc95f67f897bd64d57142db2ae078bba611cc62680b59f86cfb",
   "hybrid_meta.pkl": "e205dc4f13d94837040f5f25455570efc56280c58a90790cffb620f04c39df7f",
@@ -8,6 +7,7 @@
   "rf_macro_oos.pkl": "ffa48fef7db5695346df8cb7b4314bef6fdc8e9ecbc999bf0894dbd7a0d61d3f",
   "rf_xauusd.pkl": "4ccc279ef64135a73b45a646ad802caebac82ab61872e150ce9383e6213cbf71",
   "stacking_ensemble.pkl": "4e57e5b9e4161c85c0bd68b92d9f618c283f2f68179d11360987a4508b1983b4",
+  "xgb_horizon5_fs2.pkl": "cb49df1d13aec621c942691253d7570ac3d382f08f10c6de91a948f15920f8ad",
   "xgb_macro.pkl": "2d70702f0874670d0ffe33517043b5a267484b8c1926d997b36a767b8585461a",
   "xgb_macro_oos.pkl": "99395ee8e47a6e5eb3e9d8ddb77472a27441d19d175a5b44bccfbb3dbd673bb3"
 }

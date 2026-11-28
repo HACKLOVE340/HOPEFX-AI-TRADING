@@ -4,10 +4,9 @@
 for all project workstreams, findings, invariants, and completion status.
 
 **Repository:** `HACKLOVE340/HOPEFX-AI-TRADING`
-**Branch:** `arena/366e09af-hopefx-ai-trading` (previous session: `arena/baccd4c0-hopefx-ai-trading`)
-**Last updated:** 2026-11-17
-**Base commit:** `2381710ec92db65cd55d47ea03cae1e5b79d15e2`
-**This session branched from:** `7d452648fe82f84c735329ab56fc146ab4572b15`
+**Branch:** `claude/brave-hamilton-f9ih9s`
+**Last updated:** 2026-11-24
+**Code review baseline:** `eef49ca4d5bc083e698ca2d20fd23a6ee15c4df7` (2026-11-24 source-path review; see §12)
 
 ---
 
@@ -453,3 +452,120 @@ not the test.
 
 *This register is the canonical project reference. Update it after every
 milestone, audit, or structural change.*
+
+
+---
+
+## 10. Research Integrity Follow-up — 2026-11-17
+
+### REGIME-THRESHOLD-FUTURE-LEAKAGE
+
+**Status: REMEDIATED IN CODE · EXECUTION UNVERIFIED · RESEARCH RESULT REQUIRES RE-RUN**
+
+The regime analysis used rolling indicators shifted to prior bars, but its tercile classification thresholds were calculated over the complete feature history. Earlier fold labels could therefore depend on observations after their evaluation window. This was future-distribution leakage and invalidated the prior claim that all regime labels were strictly prior-only.
+
+Remediation on the Arena branch:
+- `scripts/regime_analysis.py`: `_label()` accepts a calibration reference; `_attach_regimes()` fits thresholds separately from each fold's training prefix, ending at `train_end`.
+- `tests/unit/test_regime_thresholds_are_prior_only.py`: causal perturbation tests assert that observations after a fold cannot change that fold's labels.
+- Full evidence and commands: `docs/audit/REGIME-THRESHOLD-FUTURE-LEAKAGE.md`.
+
+Commits:
+- Remediation: `c1d5a8e3f99a20fc50699d06a201f9d56e670279`.
+- Regression tests: `91b4b17bb4394ad104bc01c79fdd691416a7299e`.
+- Follow-up evidence document: `8326b53f0deb58a248a7e8396e50bd7e592cb088`.
+
+GitHub Actions run `44179410825` was created, but Python 3.11 and 3.12 jobs failed before executing any steps; step lists were empty. This is not a test pass. Re-run the focused tests and the 20-fold study on a functioning runner, then bind the new report to the exact commit and dataset digest.
+
+**Disposition:** Preserve previous results as historical evidence, do not treat them as ex-ante regime evidence, and do not promote regime-conditioned trading. No risk control or live-execution setting was changed. Live trading remains **NO-GO**.
+
+
+---
+
+## 11. Whole-Platform Integration Gap Audit — 2026-11-18
+
+### ARENA-INTEGRATION-GAP-REGISTER-2026-11-18
+
+**Status: AUDIT RECORDED · P0 FINANCIAL/OMS FINDINGS CLOSED IN CODE · RUNTIME VERIFICATION UNAVAILABLE · LIVE NO-GO**
+
+A source-path review of Arena baseline `53a643fc3514f08b133a05315514c131efe1a952` found material gaps that superseded earlier assumptions of complete ledger, position-event and reconciliation integration. Each is now dispositioned below. **Read the disposition column as "what a reader of the current branch can verify", not as a completion claim** — closing a source-level gap is not the same as observing the system work.
+
+| Audit finding | Disposition on this branch | Evidence |
+|---|---|---|
+| REST order/close/partial-close/close-all routes do not share the `TradeExecutor` lifecycle; REST fills swallow a PositionManager failure and never post to the ledger | **CLOSED.** All four REST routes post through `record_fill_in_one_transaction`; `_record_fill` reports `position_state`/`position_error` separately from `accounting_state` and no longer swallows the failure. | `tests/unit/test_production_routes_use_the_atomic_writer.py` (23, including route-mounting assertions), `test_rest_fills_reach_the_ledger.py` (14) |
+| `TradeExecutor._execute_close()` does not call the ledger helpers; tests call the helpers directly | **CLOSED.** `_execute_close` posts via `_post_trade_to_ledger` → the atomic writer, on the same session as its fill row. | `test_a_fill_and_its_ledger_post_are_one_transaction.py` (11), `test_trade_executor_comprehensive.py` (64) |
+| The ledger has no ledger-account dimension; its net-balance query sums balanced debits and credits and returns zero on failure | **CLOSED** under owner decision #1 (`full_coa`). `ledger_account` is required on every entry, `UNCLASSIFIED` marks backfilled history without inferring sides, and `get_account_balance(..., ledger_account=...)` returns a real sub-account balance. | `test_ledger_balance_is_meaningful.py` (13) |
+| Reconciliation compares broker snapshots against in-memory risk-manager values, not the durable ledger, and defaults missing values to zero | **CLOSED.** It reads the book; a match computed from process memory is reported `matched_unverified_source`, never `matched`. `_to_decimal` raises on unmeasurable input and `run_forever` skips a cycle with no broker figures rather than comparing against 0.0. | `test_reconciliation_compares_the_book_not_memory.py` (19), `test_balance_reconciliation_is_automatic.py` (17), `test_reconciliation_integration.py` (9) |
+| `ml/train_advanced.py` still defaults to the raw `data/XAUUSD_40Y.csv` | **STALE CLAIM — corrected 2026-11-14.** Measured, the trainer prefers `data/frozen/XAUUSD_40Y_frozen.csv` and logs the choice: `fetch_gold_ohlcv('GC=F', years=8, use_cached=True, allow_download=False)` loads the frozen file and returns 2,001 bars to 2026-10-30. The raw CSV is retained deliberately as the unmodified source of record so the freeze reproduces byte-for-byte, and the frozen artifact passes every blocking check. The raw file's defects are real but historical. `DATASET-FAILS-ITS-OWN-AUDIT` stays OPEN about the raw source, and it is now CORROBORATED: on 5,255 overlapping bars the frozen series agrees with a pinned independent spot-gold feed to a 0.22% mean relative difference (97.8% within 1%, 99.98% within 5%) — geometry and calendar defects in observed prices, not fabricated ones. | `scripts/cross_validate_dataset_against_external.py`; `tests/unit/test_dataset_corroboration_can_fail.py` |
+| Prediction-health is diagnostic, not a candidate-acceptance condition | **CLOSED.** It is blocking: a degenerate distribution sets `promotion_eligible = False` with a stated blocker and the run is recorded as a non-result rather than scored. Gate M still measures the shipped model as DEGENERATE — the gate is doing its job. | `ml/train_advanced.py`; `test_training_reads_frozen_and_refuses_degenerate.py` |
+| `MIN_FEED_QUORUM` defaults to 1; the production quorum path is not demonstrated at runtime | **CLOSED in source, 2026-11-18 (F237); the RUNTIME half stays open.** The default is now derived from live intent: paper keeps 1, `FEATURE_LIVE_TRADING=true` gets 2 with no configuration, an explicit value is honoured, an unreadable value falls back to the intent default rather than to 1, and a live run on one source logs CRITICAL. What is still not demonstrated is the quorum path *running against real independent providers* — no authorized provider runtime has been observed, so the code is correct and unexercised. | `tests/unit/test_feed_quorum_defaults_to_safety.py` (6) |
+| AI capability status remains 57/60 PARTIALLY_IMPLEMENTED, 3/60 EXPERIMENTAL, 0 VERIFIED_EXISTING; all 320 crosswalk rows PARTIALLY_IMPLEMENTED | **OPEN, unchanged.** No AI capability was verified in this cycle; the figures stand as stated. | AI registers |
+
+**What this table does not claim.** Every "CLOSED" above is a source-level and unit-test-level disposition run on the branch. No database, Redis/Celery worker, broker, staging deployment or browser acceptance run was executed, and GitHub Actions has never assigned a runner (see `F95`, `CI-GATES-NEVER-RAN`). A capability with a passing unit test and no production observation is integrated in code and unproven in operation. Live trading remains **NO-GO**.
+
+Evidence, source paths, test-quality gaps, acceptance criteria, branch/PR reconciliation and the ordered remediation programme are recorded in:
+
+`docs/audit/ARENA-INTEGRATION-GAP-REGISTER-2026-11-18.md`.
+
+**Verification boundary:** this was a static source and repository-evidence review. No test suite, database, Redis/Celery worker, broker, staging deployment or browser/mobile acceptance run was executed. GitHub Actions tests/CI runs `44179410825` and `44179410868` failed with zero steps; the latest self-hosted gate run `44179674406` remained queued with zero steps at review. The release-gate document remains NO-GO and is dated 2026-11-14.
+
+**Owner approval required:** the ledger chart-of-accounts/subledger design and any schema migration are material financial changes. Do not implement them by assumption. Do not merge PR #414/#415 wholesale; review only their five file-level differences against current Arena. Preserve all prior history and keep live trading **NO-GO**.
+
+
+---
+
+## 12. Execution-path deep-dive — 2026-11-24
+
+**Review baseline:** `claude/brave-hamilton-f9ih9s` at `eef49ca4d5bc083e698ca2d20fd23a6ee15c4df7`.
+**Method:** GitHub source inspection of execution, OMS, risk-enforcement, finance posting, startup and unit-test files. No test suite or live infrastructure was run in this review. These are source findings, not production runtime claims.
+
+### 12.1 P0 — main live route does not have one enforced durable execution contract
+
+| Finding | Evidence | Required disposition |
+|---|---|---|
+| Live direct-broker fallback remains reachable | `HopeFXEngine._execution_binding_is_safe()` returns true for live mode. `HopeFXEngine.start()` catches ExecutionEngine initialization failure and sets `_execution_engine=None`; `_execute_decision()` then enters the SmartRouter/direct-broker fallback. | Live execution must fail closed when the canonical engine is unavailable. Do not route around the canonical authorization, intent, reconciliation and accounting contract. |
+| Durable risk approval is optional | `ExecutionEngine._require_durable_authorisation()` is bypassed unless `EXECUTION_REQUIRE_RISK_DECISION` is enabled. Main `HopeFXEngine` request construction does not supply decision_id, approval_token or account_id. | Before any live authorization, make the approval contract mandatory and mint/bind a real decision for the exact account, symbol, side, quantity and order. |
+| Approval token is carried but not verified | `ExecutionRequest` defines `approval_token`; the verifier reads the decision by ID and checks approved status, TTL and order fields, but the inspected verifier does not compare the request token with a persisted token. | Bind and verify token cryptographically or by exact persisted token comparison; reject missing, mismatched, expired and revoked approvals. |
+| Price enrichment drops approval identity | `_clone_request_with_price()` rebuilds an ExecutionRequest while omitting `decision_id`, `approval_token` and `account_id`. | Preserve every authorization/account field through all request transformations and test the enriched path. |
+| Durable intent is not part of the main ExecutionEngine route | `TradeExecutor` has `_journal_intent()`; the inspected main `ExecutionEngine` submit path has no equivalent pre-broker write-ahead intent. | Add a durable, idempotent pre-submit record and restart-safe reconciliation before any live order. |
+
+### 12.2 P0 — broker acknowledgement, fill and accounting are not one transaction
+
+- `TradeExecutor` invokes `finance.fill_posting.record_fill_in_one_transaction()` for its confirmed open/close fills and returns an explicit `AccountingState`. This is a stronger accounting contract than the main `HopeFXEngine → ExecutionEngine` route, which logs the fill, updates in-memory position/OMS state and emits events but does not call the finance fill-posting boundary.
+- `ExecutionEngine._handle_fill_success()` treats Redis, TCA and callbacks as individually non-fatal post-fill side effects. Its Redis persistence can be absent entirely when no client is injected; `HopeFXEngine.start()` constructs it without `redis_client`.
+- The execution engine's unknown-submission latch is process-local. A process restart does not, by itself, restore the unknown order and block new orders.
+- The durable risk decision verifier only checks account equality when the request supplies an account ID; missing account binding is not rejected in the inspected implementation.
+
+**Required disposition:** one canonical execution service must own pre-submit intent, venue acknowledgement, fill observation, idempotent ledger posting, position state, and restart recovery. A confirmed venue fill whose ledger post fails must remain an explicit unresolved financial exception until reconciled; it must not be represented as fully booked.
+
+### 12.3 P1 — separate AsyncExecutionEngine has unsafe failure and lifecycle semantics
+
+`execution/async_engine.py` is re-exported by `execution/__init__.py`. Repository search on the default branch found its package export and tests, but did not establish a production call site. Treat it as a latent/legacy execution surface until the active branch's complete call graph proves otherwise; do not assume it is harmless merely because its production reachability is unproven.
+
+| Finding | Evidence | Required disposition |
+|---|---|---|
+| Timeout triggers backup-venue resubmission | `submit_order()` wraps submission in `asyncio.wait_for(..., timeout=2.0)`, marks the order REJECTED and submits to a backup venue. | Timeout is UNKNOWN, not REJECTED. Never fail over until the primary venue is queried/reconciled or a broker-enforced idempotency key proves deduplication. |
+| Modify can deadlock | `modify_order()` acquires `order_locks[order_id]` then awaits `cancel_order(order_id)`, which attempts to acquire the same non-reentrant asyncio lock. | Refactor to a single lock owner/private unlocked cancellation helper; add a timeout-bounded regression test using the real methods, not mocks. |
+| Cancel response is treated as final confirmation | `cancel_order()` marks CANCELLED after `_rate_limited_request()` returns, without inspecting a normalized broker cancel outcome or reconciling fills racing the cancel. | Use explicit CONFIRMED / REFUSED / UNKNOWN cancel outcomes and query final cumulative fills/status before terminalizing. |
+| Fill polling may reapply old fills | `_monitor_fills()` repeatedly requests `get_fills` and passes every returned row to `_apply_fill()`; the inspected code has no execution-ID dedupe or cursor. | Persist broker execution IDs/cursors and enforce idempotent fill ingestion. Confirm the provider endpoint's incremental-vs-cumulative semantics before relying on polling. |
+| Partial fill monitoring continues | Monitor exits on FILLED/CANCELLED/REJECTED, but not PARTIAL_FILL. | Keep monitoring only with idempotent incremental ingestion and explicit remainder/cancel state. |
+| Position snapshot can be incomplete but cached | `get_positions()` logs per-venue failures, then updates the shared cache timestamp and returns the positions fetched from the remaining venues. | An unavailable venue must make the aggregate snapshot UNKNOWN/DEGRADED; never cache a partial multi-venue book as a complete account view. |
+| Unit tests mask lifecycle defects | Existing modify test patches both `cancel_order` and `submit_order`; cancellation test treats a mocked `None` response as success. No inspected test exercises ambiguous timeout failover or duplicate fill polling. | Add behavioral tests against real methods and realistic broker responses; test crash/restart and multi-venue failure. |
+
+### 12.4 Positive controls retained
+
+- `OrderLifecycleManager.record_execution_fill()` validates confirmed cumulative fill measurements, rejects identity/status/quantity regressions, detects overfills, and makes duplicate identical cumulative observations side-effect free.
+- Its observed-execution records cannot be locally cancelled or expired as though that were broker evidence.
+- `TradeExecutor` distinguishes broker fill success from ledger posting through `AccountingState`; unresolved accounting is surfaced rather than silently called fully recorded.
+- The finance fill-posting helper provides an atomic trade/ledger boundary and a separate unconfirmed-fill trace.
+
+These controls should be reused and integrated, not replaced with another parallel OMS or accounting implementation.
+
+### 12.5 Release disposition
+
+- **P0 execution authorization and accounting:** OPEN — source gaps remain.
+- **P1 AsyncExecutionEngine lifecycle:** OPEN — latent surface; production call-site status not established.
+- **Restart-safe broker reconciliation:** NOT VERIFIED — no PostgreSQL/Redis/broker runtime was available in this review.
+- **Tests:** NOT RUN in this review. Existing test source was inspected; mocks do not prove the missing lifecycle behaviors.
+- **Live trading:** **NO-GO**. No live enablement, production order, schema migration or deployment was performed.
+
+The prior sections are retained as historical evidence. This section supersedes their branch/baseline metadata for the 2026-11-24 review only; it does not mark any release gate as passed.

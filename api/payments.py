@@ -58,7 +58,7 @@ except Exception:  # pragma: no cover — rate limiting optional in dev
         )
 
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 
 logger = logging.getLogger(__name__)
@@ -486,9 +486,7 @@ def _verify_webhook_hmac(body: bytes, signature: str) -> bool:
                 "rejecting webhook. Set CRYPTO_WEBHOOK_VERIFY=false to bypass in dev."
             )
             return False
-        logger.warning(
-            "CRYPTO_WEBHOOK_SECRET not set — HMAC check bypassed (dev only, CRYPTO_WEBHOOK_VERIFY=false)"
-        )
+        logger.warning("CRYPTO_WEBHOOK_SECRET not set — HMAC check bypassed (dev only, CRYPTO_WEBHOOK_VERIFY=false)")
         return True
 
     expected = hmac.new(_WEBHOOK_SECRET.encode(), body, hashlib.sha256).hexdigest()
@@ -666,6 +664,24 @@ class FiatWithdrawRequest(BaseModel):
     amount: float = Field(..., gt=0, le=MAX_FIAT_AMOUNT_USD, description="Amount in USD to withdraw")
     destination: str = Field("bank_account", description="Destination: bank_account | card")
     bank_reference: str = Field("", description="Optional bank reference / account last-4")
+    # Owner decision 2026-11-24: an admin-initiated withdrawal names the user it is
+    # for. Only admins reach the route; AML, the balance check and the debit then
+    # apply to THIS user, and an audit record names the admin who initiated it.
+    for_user_id: str | None = Field(
+        None,
+        min_length=1,
+        max_length=100,
+        description="The user whose wallet is debited. Omitted: the initiating admin's own wallet.",
+    )
+
+    @field_validator("for_user_id")
+    @classmethod
+    def _for_user_id_is_an_identity(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        if not value.strip() or value != value.strip():
+            raise ValueError("for_user_id must be a user id, without surrounding whitespace")
+        return value
 
 
 @router.post(
@@ -984,6 +1000,38 @@ def _debit_wallet_for_withdrawal(user: TokenPayload, amount: float, reference: s
         raise HTTPException(status_code=status, detail=f"Withdrawal refused: {message}")
 
 
+#: Roles that may initiate a withdrawal. Owner rule (D-04/D-06): withdrawals are
+#: admin/superadmin initiated only. Matched exactly: no case folding, no prefix.
+_WITHDRAWAL_OPERATOR_ROLES = frozenset({"admin", "superadmin"})
+
+
+def _refuse_non_operator(user: Any) -> None:
+    role = getattr(user, "role", None)
+    if role not in _WITHDRAWAL_OPERATOR_ROLES:
+        logger.warning(
+            "Withdrawal refused: caller %s has role %r, not admin/superadmin", getattr(user, "sub", "?"), role
+        )
+        raise HTTPException(status_code=403, detail="Withdrawals are initiated by an administrator only")
+
+
+def _audit_withdrawal_on_behalf(operator: Any, action: str, detail: Any = "") -> None:
+    """Persist the audit record of an admin withdrawing for a user, or raise.
+
+    The hash-chained superadmin audit table (`require_superadmin_audit`): a
+    withdrawal whose justification is "the audit chain says who did it" must not
+    run when the chain did not accept the row.
+    """
+    from api.superadmin._shared import require_superadmin_audit
+
+    require_superadmin_audit(operator, action, detail)
+
+
+def _require_withdrawal_operator(user: TokenPayload = Depends(require_kyc)) -> TokenPayload:
+    """Route dependency: KYC as before, and the caller must be admin or superadmin."""
+    _refuse_non_operator(user)
+    return user
+
+
 @router.post(
     "/withdraw",
     response_model=None,
@@ -992,11 +1040,15 @@ def _debit_wallet_for_withdrawal(user: TokenPayload, amount: float, reference: s
 )
 async def fiat_withdraw(
     req: FiatWithdrawRequest,
-    user: TokenPayload = Depends(require_kyc),
+    user: TokenPayload = Depends(_require_withdrawal_operator),
     _rl: None = Depends(_withdraw_rate_limit),
 ) -> Any:
     """
     Initiate a fiat (USD) withdrawal to bank account or card.
+
+    ADMIN/SUPERADMIN ONLY (owner rule D-04/D-06). An ordinary KYC-verified user
+    is refused 403 before screening, the balance check or any debit; the check
+    is repeated in the body so a direct call cannot skip the route dependency.
 
     Minimum withdrawal, KYC verification and AML screening are enforced
     server-side. Screening covers the single-transaction cap, the daily
@@ -1012,6 +1064,7 @@ async def fiat_withdraw(
     Neither mode queues a payout. FIAT_PROVIDER is not configured, and the
     displayed balance still differs from the ledger (BALANCE-SOURCE-SPLIT).
     """
+    _refuse_non_operator(user)
     min_withdrawal = float(os.getenv("FIAT_MIN_WITHDRAWAL_USD", "10.0"))
     if req.amount < min_withdrawal:
         raise HTTPException(
@@ -1019,13 +1072,44 @@ async def fiat_withdraw(
             detail=f"Minimum withdrawal is ${min_withdrawal:.2f}",
         )
 
-    _screen_withdrawal_for_aml(user, req.amount)
-    _refuse_withdrawal_above_ledger_balance(user, req.amount)
+    # WHOSE money: the named user when an admin withdraws on their behalf, else the
+    # initiating admin. Every check below runs against that account.
+    operator = user
+    subject: Any = user
+    if req.for_user_id is not None:
+        subject = TokenPayload(sub=req.for_user_id, role="user")
+
+    _screen_withdrawal_for_aml(subject, req.amount)
+    _refuse_withdrawal_above_ledger_balance(subject, req.amount)
 
     reference = f"WDR-{uuid.uuid4().hex[:16].upper()}"
+    if req.for_user_id is not None:
+        # The audit record BEFORE the debit, and no debit without it.
+        try:
+            _audit_withdrawal_on_behalf(
+                operator,
+                "withdrawal_on_behalf",
+                {
+                    "for_user_id": req.for_user_id,
+                    "amount_usd": req.amount,
+                    "destination": req.destination,
+                    "reference": reference,
+                },
+            )
+        except Exception as exc:
+            logger.error(
+                "Withdrawal for user=%s by admin=%s REFUSED: its audit record was not persisted (%s)",
+                req.for_user_id,
+                getattr(operator, "sub", "?"),
+                type(exc).__name__,
+            )
+            raise HTTPException(
+                status_code=503,
+                detail="Withdrawal refused: the audit record of who initiated it could not be written",
+            ) from exc
     # Record it BEFORE reporting success. A reference returned to a caller for a
     # movement the ledger refused is a receipt for something that did not happen.
-    _debit_wallet_for_withdrawal(user, req.amount, reference)
+    _debit_wallet_for_withdrawal(subject, req.amount, reference)
     logger.info(
         "Fiat withdrawal request accepted (payout NOT QUEUED): amount=%.2f dest=%s ref=%s",
         req.amount,
@@ -1034,15 +1118,17 @@ async def fiat_withdraw(
     )
     # Resolved once, after the debit attempt, so the receipt describes this
     # request rather than the process's opinion of the flag.
-    deducted, deducted_why = resolve_withdrawal_mode(_wallet_manager(), user.sub)
+    deducted, deducted_why = resolve_withdrawal_mode(_wallet_manager(), subject.sub)
     return {
         "status": "pending",
         "reference": reference,
+        "for_user_id": req.for_user_id,
+        "initiated_by": getattr(operator, "sub", None),
         "destination": req.destination,
         "amount_usd": req.amount,
         # No payout is sent by this endpoint, so no arrival time is promised. Whether the
         # balance was reduced is stated explicitly, so a client need not infer it.
         "balance_deducted": deducted,
         "balance_deducted_reason": deducted_why,
-        "message": _withdrawal_received_message(req.amount, reference, user),
+        "message": _withdrawal_received_message(req.amount, reference, subject),
     }

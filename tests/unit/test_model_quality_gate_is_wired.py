@@ -130,7 +130,7 @@ class TestPredictActuallyRunsIt:
 
 
 class TestTheScoresComeFromRealSignals:
-    def test_no_recorded_calibration_is_unmeasured_not_zero(self) -> None:
+    def test_no_recorded_calibration_is_unmeasured_not_zero(self, tmp_path) -> None:
         """No calibration_report.json -> score is None, and the gate fails closed.
 
         These two tests used to assert the presence semantics:
@@ -143,11 +143,21 @@ class TestTheScoresComeFromRealSignals:
         Training now records a real 1 - ECE (ml/calibration_metrics.py) and the
         engine reads it. Absence is absence: None, not 0.0 and not 1.0.
         """
+        # The comparison below needs the ABSENCE it is named for, so it creates
+        # that absence instead of hoping for it. This test previously called the
+        # engine with no patching at all and read whatever `ml/saved_models/
+        # calibration_report.json` happened to contain — so it passed only while
+        # that file did not exist, and flipped to a false failure the moment a
+        # real report was committed with calibration_score 0.949. Nothing caught
+        # it because CI never runs (F-CI-GATES-NEVER-RAN, owner-blocked).
+        from unittest.mock import patch
+
         engine = _engine()
         engine._calibrator = None
-        assert engine._recorded_calibration_score() is None
+        with patch("ml.inference_engine._saved", return_value=tmp_path / "absent.json"):
+            assert engine._recorded_calibration_score() is None
 
-        snapshot = engine._evaluate_model_quality(drift_z=0.0, data_quality=1.0)
+            snapshot = engine._evaluate_model_quality(drift_z=0.0, data_quality=1.0)
         assert snapshot is not None
         assert snapshot.calibration_score is None
         assert snapshot.calibration_ok is False, "an unmeasured gate is not a passed gate"
@@ -300,7 +310,7 @@ class TestBlockingIsOptOutAndFailsClosed:
         assert snapshot is not None and snapshot.passed
         engine._enforce_model_quality(snapshot)
 
-    def test_an_unmeasured_calibration_is_reported_and_does_not_block(self, monkeypatch) -> None:
+    def test_an_unmeasured_calibration_is_reported_and_does_not_block(self, monkeypatch, tmp_path) -> None:
         """Unmeasured is neither a pass nor a measured failure.
 
         This test used to assert the opposite — that blocking against an
@@ -313,11 +323,24 @@ class TestBlockingIsOptOutAndFailsClosed:
         claims it passed), `unmeasured` names the signal, and only a *measured*
         failure raises.
         """
+        import json
+
         import ml.inference_engine as ie
 
+        # Absence must be CONSTRUCTED, not assumed. This test asserted
+        # `unmeasured == ("calibration",)` while reading whatever
+        # `ml/saved_models/calibration_report.json` happened to hold, so it passed
+        # only while that file was absent and flipped to a false failure when a
+        # real report (score 0.949) was committed. The labelled failure below is
+        # measured, so the present-report path still has to work: the engine is
+        # pointed at a missing file for the absence case and at the real report
+        # for the drift case, which is the point — one of two states, not
+        # whichever state the tree is in today.
         monkeypatch.setattr(ie, "_MODEL_QUALITY_BLOCK", True)
         engine = _engine()
         engine._calibrator = None
+        absent = tmp_path / "absent.json"
+        monkeypatch.setattr(ie, "_saved", lambda _name: absent)
         snapshot = engine._evaluate_model_quality(drift_z=0.0, data_quality=1.0)
         assert snapshot is not None and not snapshot.passed
         assert snapshot.unmeasured == ("calibration",)
@@ -326,6 +349,9 @@ class TestBlockingIsOptOutAndFailsClosed:
 
         # A *measured* failure does raise — otherwise the flag would be
         # "report only" and the separation would have removed the gate.
+        real_report = tmp_path / "calibration_report.json"
+        real_report.write_text(json.dumps({"calibration_score": 0.95, "single_class": False}))
+        monkeypatch.setattr(ie, "_saved", lambda _name: real_report)
         failing = engine._evaluate_model_quality(drift_z=10.0, data_quality=1.0)
         assert failing is not None and failing.blocking_reasons == ("DRIFT_ABOVE_THRESHOLD",)
         with pytest.raises(RuntimeError, match="model quality gate failed"):

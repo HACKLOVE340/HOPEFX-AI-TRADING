@@ -282,6 +282,10 @@ def test_the_verdict_does_not_depend_on_pythonpath():
     # if either environment went blind, the verdict agreed for the wrong reason.
     _ie = ROOT / "ml" / "inference_engine.py"
     if _ie.exists() and "_model_training_time" in _ie.read_text(encoding="utf-8"):
+        # Witness adopted from origin/arena/366e09af-hopefx-ai-trading a7df9228e: read the
+        # degradation REASON, not the UNVERIFIED count. A count of 0 conflated "the probes
+        # went blind (ml could not be imported)" with "a probe measured honestly and the
+        # answer is UNVERIFIED" — e.g. a gitignored model sidecar absent from this checkout.
         for label, proc in (("without PYTHONPATH", bare), ("with PYTHONPATH", rooted)):
             assert "the ML runtime could not be imported" not in proc.stdout, (
                 f"the model probes degraded in the {label} run — `ml/` is on this "
@@ -596,6 +600,11 @@ def _starved(cr):
     import pathlib
 
     cr._model_path = lambda name: pathlib.Path("/nonexistent/starved-model-dir") / name
+    # Probes added later read through `_read_source` and `ROOT / ...` directly, so the
+    # five readers above never reached them: 18 probes measured the REAL tree while this
+    # harness claimed it was starved. Starve those paths too.
+    cr._read_source = lambda rel: None
+    cr.ROOT = pathlib.Path("/nonexistent/starved-root")
     return cr
 
 
@@ -630,6 +639,20 @@ def test_no_probe_reports_fixed_when_it_scanned_nothing(monkeypatch):
     )
 
 
+def test_an_absent_directory_is_not_an_absent_artifact(tmp_path):
+    """`_p_no_rejected_evidence_artifact` wants the file ABSENT; absence needs a scan.
+
+    Positive control first: a real `ml/saved_models` with no evidence file is FIXED.
+    Then the injection: no such directory means nothing was scanned, so UNVERIFIED.
+    """
+    cr = _register_module()
+    (tmp_path / "ml" / "saved_models").mkdir(parents=True)
+    cr.ROOT = tmp_path
+    assert cr._p_no_rejected_evidence_artifact()[0] == cr.FIXED
+    cr.ROOT = tmp_path / "moved"
+    assert cr._p_no_rejected_evidence_artifact()[0] == cr.UNVERIFIED
+
+
 def test_the_starvation_harness_actually_starves():
     """The positive control.
 
@@ -641,6 +664,8 @@ def test_the_starvation_harness_actually_starves():
     assert cr._tracked("**/*.py") == []
     assert cr._code("scripts/correction_register.py") == ""
     assert cr._grep("anything", "some/file.py") == []
+    assert cr._read_source("api/trading.py") is None
+    assert not cr.ROOT.exists()
 
 
 def test_section_four_lists_exactly_the_owner_findings():
@@ -784,6 +809,12 @@ def _provenance_dir(tmp_path, monkeypatch, meta: dict, *, selected_trained: str 
     model = b"isolated provenance fixture"
     (tmp_path / "advanced_oos.pkl").write_bytes(model)
     sha = hashlib.sha256(model).hexdigest()
+    # The probe resolves the active artifact through `current.pkl` — the pointer
+    # the runtime actually loads — not through a hardcoded filename. The fixture
+    # has to provide that pointer, or it is describing a tree the platform never
+    # serves. (It used to write only `advanced_oos.pkl`, which matched the old
+    # hardcode and so pinned the bug the probe had.)
+    (tmp_path / "current.pkl").symlink_to("advanced_oos.pkl")
     registry = {
         "active_version": "v3",
         "authoritative_version": "v3",
@@ -791,15 +822,21 @@ def _provenance_dir(tmp_path, monkeypatch, meta: dict, *, selected_trained: str 
             # The selected entry: the one the engine checks.
             "v3": {
                 "sha256": sha,
+                "file": "advanced_oos.pkl",
                 "trained_at": selected_trained,
                 "registered_at": selected_trained,
                 "authoritative": True,
             },
             # A historical entry with the same bytes and an older date. It must not decide.
-            "v1": {"sha256": sha, "trained_at": _PROV_OLD, "registered_at": _PROV_OLD},
+            "v1": {"sha256": sha, "file": "advanced_oos.pkl", "trained_at": _PROV_OLD, "registered_at": _PROV_OLD},
         },
     }
     (tmp_path / "registry.json").write_text(json.dumps(registry))
+    # A sidecar must BIND the artifact by digest to be eligible for comparison.
+    # Without this the probe correctly refuses to compare timestamps across two
+    # different artifacts — which is the defect it was fixed to catch — so a
+    # fixture that omitted the digest was pinning the looser old behaviour.
+    meta = {**meta, "model_sha256": meta.get("model_sha256", sha)}
     (tmp_path / "advanced_oos_meta.json").write_text(json.dumps(meta))
     ie, why = cr._ml_runtime()
     assert ie is not None, why
@@ -882,22 +919,21 @@ def test_the_balance_probe_needs_both_the_display_path_and_the_reconciliation():
     assert "one side only" in evidence, f"one half present read as the whole fix: {evidence!r}"
 
 
-def test_the_balance_probe_closes_only_when_the_operator_step_is_gone():
-    """It reported PARTIAL while seeding needed an operator; it must not now.
+def test_the_balance_probe_stays_partial_until_the_operator_has_seeded_production():
+    """A balance read no longer seeds, so the finding cannot close by itself.
 
-    The old assertion pinned the PARTIAL sentence. The owner removed the queue —
-    the read seeds the ledger from whatever broker answered, and the withdrawal
-    gate follows the rows — so the probe measures three separate facts: the read
-    path seeds and attributes, the ledger path is authoritative, and the money
-    path resolves per account rather than reading a global flag.
+    Owner decision 2026-11-24 replaced the read-path seeding of 2026-11-04: seeding
+    is the audited admin action `POST /api/billing/wallet/seed`. The probe's FIXED
+    branch required the read path to seed, so it is unreachable on purpose; the
+    honest status is PARTIAL, and the evidence must say what remains.
     """
     cr = _register_module()
     status, evidence = cr._p_balance_source_split()
 
-    assert status == cr.FIXED, evidence
+    assert status == cr.PARTIAL, evidence
     assert "idempotent" in evidence
-    assert "broker" in evidence and "class" in evidence, "the attribution is not reported"
-    assert "resolve" in evidence or "follows the rows" in evidence, "the per-account gate is not reported"
+    assert "wallet_reconciliation.py --readiness" in evidence, "the readiness gate is not named"
+    assert "WITHDRAWAL_DEBITS_LEDGER" in evidence, "the remaining operator step is not named"
 
 
 def test_the_balance_probe_still_reports_partial_when_the_second_half_is_missing():

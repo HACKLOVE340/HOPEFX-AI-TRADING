@@ -1714,7 +1714,17 @@ class InferenceEngine:
         """
         t0 = time.perf_counter()
         self._predict_count += 1
-        sym_label = symbol or "unknown"
+        # `symbol or "unknown"` raises `ValueError: The truth value of a DataFrame
+        # is ambiguous` when the caller passes arguments in the other order —
+        # `predict("XAUUSD", df)` is a plausible mistake given the signature is
+        # `(ohlcv, symbol)`, and the error names pandas rather than the swap. A
+        # wrong-order call is a programming error worth reporting as one.
+        if not isinstance(symbol, str) or not symbol.strip():
+            raise TypeError(
+                f"predict(ohlcv, symbol) received symbol={type(symbol).__name__}; the signature is "
+                "predict(ohlcv, symbol), so check the argument order"
+            )
+        sym_label = symbol.strip()
 
         def _abstain(result: dict, reason: str, detail: str = "") -> dict:
             """Record an abstention once, where every consumer can see it.

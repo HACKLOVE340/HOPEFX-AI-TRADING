@@ -48,6 +48,7 @@ from __future__ import annotations
 
 import functools
 import json
+import math
 import logging
 import os
 from collections.abc import Callable
@@ -85,6 +86,12 @@ _OOS_MIN_ACC = float(os.getenv("LIVE_GATE_OOS_MIN_ACC", "0.60"))
 _OOS_MAX_PVAL = float(os.getenv("LIVE_GATE_OOS_MAX_PVAL", "0.05"))
 _MIN_TRADES = int(os.getenv("LIVE_GATE_MIN_TRADES", "600"))
 _PAPER_DAYS = int(os.getenv("LIVE_GATE_PAPER_DAYS", "30"))
+#: Minimum OOS observations before an accuracy/p-value pair means anything.
+#: Chosen as the point below which a binomial p-value cannot reach 0.05 at
+#: all: with fewer than ~30 observations even a perfect record is not
+#: significant at that level. Configurable, because a venue with a genuine
+#: reason may differ — but the default must not admit an empty sample.
+_MIN_OOS_BARS = int(os.getenv("LIVE_GATE_MIN_OOS_BARS", "30"))
 
 
 def validate_trading_mode_config() -> tuple[bool, list[str]]:
@@ -150,6 +157,36 @@ def validate_trading_mode_config() -> tuple[bool, list[str]]:
     return (len(blocking) == 0), (blocking + advisory)
 
 
+
+def _as_gate_flag(value: Any, *, field: str, source: str) -> tuple[bool | None, str]:
+    """Read a `gate_passed`-style flag, refusing anything that is not a bool.
+
+    `bool(...)` on a JSON value is the whole defect: `bool("false")` and
+    `bool("no")` are **True**, so a report that recorded a FAILURE as the string
+    "false" certified the Sharpe gate. Measured 2026-11-14 across all three
+    fallback paths — authoritative, extended backtest, and the primary
+    `sharpe_gate` block all passed with `gate_passed: "false"` and with
+    `gate_passed: "no"`.
+
+    Returns `(flag, reason)` where `flag is None` means the value was not
+    readable as a boolean and the caller must refuse.
+    """
+    if isinstance(value, bool):
+        return value, ""
+    if isinstance(value, str):
+        folded = value.strip().lower()
+        if folded in ("true", "yes", "1"):
+            return True, ""
+        if folded in ("false", "no", "0"):
+            return False, ""
+    elif isinstance(value, int) and value in (0, 1):
+        return bool(value), ""
+    return None, (
+        f"{source} recorded {field}={value!r} ({type(value).__name__}), which is not a "
+        "boolean; a flag that cannot be read as pass or fail is not a pass"
+    )
+
+
 @dataclass
 class GateResult:
     """Result of a live trading gate check."""
@@ -211,8 +248,23 @@ class LiveTradingGate:
             if status.get("unmeasured"):
                 reason = status.get("refusal_reason", "qualification state is unavailable")
                 return False, f"Paper clock unavailable: {reason}"
-            elapsed = status.get("elapsed_days", 0.0)
+            elapsed = float(status.get("elapsed_days", 0.0))
             complete = status.get("complete", False)
+            # `complete` is a FLAG from the clock, and a flag can be wrong. The
+            # 30-day requirement is a number in this file, so it is enforced
+            # here against the number the clock actually reports. Measured
+            # 2026-11-14: a clock returning complete=True passed this check with
+            # elapsed_days of 0.0, of 3.0, and of -5.0 — the requirement was
+            # decorative, and a negative elapsed time was accepted as a
+            # completed run.
+            if not math.isfinite(elapsed):
+                return False, f"Paper clock reports a non-finite elapsed time ({elapsed})"
+            if complete and elapsed < _PAPER_DAYS:
+                return False, (
+                    f"Paper clock claims complete but reports {elapsed:.1f} days elapsed, "
+                    f"below the {_PAPER_DAYS}-day requirement. The flag and the measurement "
+                    "disagree, so neither is trusted."
+                )
             if not complete:
                 remaining = status.get("remaining_days", _PAPER_DAYS)
                 # Fire Sentry alert
@@ -251,7 +303,40 @@ class LiveTradingGate:
                 oos = meta.get("oos", meta)
                 acc = float(oos.get("oos_accuracy", oos.get("accuracy", 0.0)))
                 pval = float(oos.get("oos_p_value", oos.get("p_value_binomial", 1.0)))
-                n_oos = int(oos.get("oos_n", oos.get("oos_size", 0)))
+                n_raw = oos.get("oos_n", oos.get("oos_size"))
+                # A MISSING n is not zero observations to be waved through; it is
+                # an unmeasured sample size. `int(None or 0)` produced 0 and 0 was
+                # never compared to anything, so a metadata file with no `oos_n`
+                # at all passed this gate on an accuracy and a p-value that no
+                # sample backed.
+                n_oos = 0 if n_raw is None else int(n_raw)
+
+                # Measured 2026-11-14: every one of the following passed this gate
+                # before these checks existed — n=0, n omitted, n=-100,
+                # accuracy=1.5 and p=-3.0. This is the single authoritative check
+                # before real capital, and it was accepting claims that cannot be
+                # true of any measurement.
+                if n_raw is None:
+                    return False, (
+                        f"OOS metadata records no sample size (oos_n/oos_size absent) in {path.name}. "
+                        "An accuracy and a p-value with no n behind them are not a measurement."
+                    )
+                if n_oos < _MIN_OOS_BARS:
+                    return False, (
+                        f"OOS sample size {n_oos} < required {_MIN_OOS_BARS} (in {path.name}). "
+                        "An accuracy computed on fewer observations than this cannot support a "
+                        "statistical claim, whatever its value."
+                    )
+                if not (0.0 <= acc <= 1.0):
+                    return False, (
+                        f"OOS accuracy {acc} is outside [0, 1], so it is not an accuracy "
+                        f"(in {path.name})."
+                    )
+                if not (0.0 <= pval <= 1.0):
+                    return False, (
+                        f"OOS p-value {pval} is outside [0, 1], so it is not a p-value "
+                        f"(in {path.name})."
+                    )
 
                 if acc < _OOS_MIN_ACC:
                     return False, (
@@ -309,7 +394,13 @@ class LiveTradingGate:
                         "Re-run: python backtest/multi_symbol_backtest.py --years 10"
                     )
                 n_total = pooled.get("n_total_trades")
-                gate_passed = bool(pooled.get("sharpe_gate_passed", False))
+                gate_passed, flag_problem = _as_gate_flag(
+                    pooled.get("sharpe_gate_passed", False),
+                    field="sharpe_gate_passed",
+                    source="backtest/results/multi_symbol_report.json",
+                )
+                if gate_passed is None:
+                    return False, f"Sharpe gate BLOCKED: {flag_problem}"
                 se = pooled.get("pooled_sharpe_se")
                 sharpe = pooled.get("pooled_sharpe")
                 if n_total is None or se is None:
@@ -341,7 +432,11 @@ class LiveTradingGate:
                 # 2. Top-level authoritative field (set by fix script / training)
                 auth = meta.get("sharpe_gate_authoritative")
                 if auth and isinstance(auth, dict):
-                    gate_passed = bool(auth.get("gate_passed", False))
+                    gate_passed, flag_problem = _as_gate_flag(
+                        auth.get("gate_passed", False), field="gate_passed", source="sharpe_gate_authoritative"
+                    )
+                    if gate_passed is None:
+                        return False, f"Sharpe gate BLOCKED (authoritative): {flag_problem}"
                     n = auth.get("pooled_n_trades")
                     se = auth.get("pooled_sharpe_se")
                     msg = auth.get("message", "")
@@ -355,7 +450,13 @@ class LiveTradingGate:
                 # 3. Extended 7-symbol backtest block
                 mse = meta.get("multi_symbol_backtest_extended", {})
                 if mse and isinstance(mse, dict):
-                    gate_passed = bool(mse.get("sharpe_gate_passed", False))
+                    gate_passed, flag_problem = _as_gate_flag(
+                        mse.get("sharpe_gate_passed", False),
+                        field="sharpe_gate_passed",
+                        source="multi_symbol_backtest_extended",
+                    )
+                    if gate_passed is None:
+                        return False, f"Sharpe gate BLOCKED (extended backtest): {flag_problem}"
                     n = mse.get("pooled_n_trades")
                     se = mse.get("pooled_sharpe_se")
                     if n is None or se is None:
@@ -370,7 +471,11 @@ class LiveTradingGate:
                 # 4. Only measured trade evidence from the primary Sharpe gate.
                 sg = meta.get("sharpe_gate", {})
                 n = sg.get("n_trades")
-                gate_passed = bool(sg.get("gate_passed", False))
+                gate_passed, flag_problem = _as_gate_flag(
+                    sg.get("gate_passed", False), field="gate_passed", source="sharpe_gate"
+                )
+                if gate_passed is None:
+                    return False, f"Sharpe gate BLOCKED: {flag_problem}"
                 se = sg.get("se")
                 if n is None or se is None:
                     return (
@@ -434,9 +539,27 @@ class LiveTradingGate:
         try:
             from core.venue_evidence import check_oanda_practice_evidence
 
-            return check_oanda_practice_evidence()
+            result = check_oanda_practice_evidence()
         except Exception as exc:
             return False, f"OANDA practice venue evidence unavailable: {exc}"
+
+        # Validate the shape. Measured 2026-11-14: this returned whatever the
+        # helper returned, with no check, and `check()` decides with
+        # `if not passed:` — so a helper answering `("false", "no evidence")`
+        # opened the gate on a truthy non-empty STRING while recording
+        # `passed: 'false'` and the message "no evidence". The verdict and the
+        # evidence that produced it disagreed, and the gate believed the string.
+        # Any non-bool is a contract violation, and the safe reading of an
+        # unreadable verdict on a real-money check is refusal.
+        if not isinstance(result, tuple) or len(result) != 2:
+            return False, f"OANDA practice venue evidence returned an unreadable verdict: {result!r}"
+        allowed, reason = result
+        if not isinstance(allowed, bool):
+            return False, (
+                f"OANDA practice venue evidence returned {allowed!r} for its verdict, which is "
+                f"not a boolean, so it cannot be read as approval (message was {reason!r})"
+            )
+        return allowed, str(reason)
 
     def _check_feature_flag(self) -> tuple[bool, str]:
         """Check 5: FEATURE_LIVE_TRADING=true must be set."""
@@ -459,8 +582,19 @@ class LiveTradingGate:
             from ml.verify_model import verify
 
             failures = verify()
+            # `verify()` is contracted to return `list[str]` — the refusals, empty
+            # when everything checks out. Measured 2026-11-14: `None`, `""` and
+            # `0` all certified the model, because the only test was `if failures`
+            # and every falsy non-list is falsy. A verifier that returns nothing at
+            # all is not a verifier that found nothing; it is one whose contract
+            # was broken, and "no answer" must not clear a real-money check.
+            if not isinstance(failures, list):
+                return False, (
+                    f"Model evidence verifier returned {type(failures).__name__} instead of a "
+                    "list of refusals — an absent answer is not a clean bill of health"
+                )
             if failures:
-                return False, "Model evidence BLOCKED: " + "; ".join(failures)
+                return False, "Model evidence BLOCKED: " + "; ".join(str(f) for f in failures)
             return True, "Active model and realized trade evidence verified"
         except Exception as exc:
             logger.warning("Live model evidence verification unavailable: %s", exc)
@@ -547,6 +681,15 @@ class LiveTradingGate:
                 passed, msg = fn()
             except Exception as exc:
                 passed, msg = False, f"Check error: {exc}"
+            # Every check must answer with a bool. `if not passed:` below reads any
+            # truthy value as approval, so a check that leaked a non-bool could
+            # open the gate while its own message said otherwise. With each check
+            # validating its own inputs this should never fire; it is here because
+            # this is the one place where the decision is actually made, and a
+            # verdict that is not a boolean is not a pass.
+            if not isinstance(passed, bool):
+                msg = f"Check returned {passed!r} ({type(passed).__name__}) instead of a boolean: {msg}"
+                passed = False
             checks[name] = {"passed": passed, "message": msg}
             if not passed:
                 all_passed = False

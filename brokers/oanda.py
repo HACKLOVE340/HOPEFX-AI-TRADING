@@ -45,6 +45,7 @@ import os
 import time
 import uuid
 from dataclasses import dataclass
+from decimal import ROUND_DOWN, Decimal, InvalidOperation
 from datetime import datetime, timezone
 
 UTC = timezone.utc
@@ -146,34 +147,60 @@ def _resolve_env(value: Any) -> str:
     return value
 
 
+#: The adapter's unit precision: whole units. OANDA v20 takes ``units`` as a
+#: signed integer string and this adapter has always sent whole units. This is
+#: the adapter's convention, not a precision read from the venue — no instrument
+#: specification (``tradeUnitsPrecision``) is fetched anywhere in this module.
+_UNIT_STEP = Decimal("1")
+
+
+#: Both adapters keep the first 32 characters of a client id in
+#: ``clientExtensions.id``; a minted one fits.
+_CLIENT_ID_MAX = 32
+
+
+def _mint_client_order_id() -> str:
+    """A client order id for an order whose caller supplied none (31 characters)."""
+    return f"hopefx-{uuid.uuid4().hex[:24]}"
+
+
 def _units(direction: str, quantity: float) -> int:
     """Return signed integer units for the OANDA v20 API.
 
     OANDA requires units as a signed integer string: positive = buy,
-    negative = sell.  Fractional quantities are rounded to the nearest
-    integer.
+    negative = sell. A fractional quantity is rounded TOWARD ZERO to whole
+    units — never up. This used to round to the nearest unit, so a size
+    reduced to fit the pre-trade gate's cap (1.51) was sent as 2 units, past
+    the cap the gate approved. The arithmetic is ``Decimal`` from
+    ``str(quantity)``, so a float a hair under an integer is not nudged over it.
 
-    Raises ValueError when rounding would produce 0 units (e.g. quantity=0.3),
-    which OANDA rejects with UNITS_INVALID.  Callers must validate that
-    quantity >= 1 before calling this function, or catch ValueError and
-    reject the order upstream.
+    Raises ValueError when the quantity is not a finite number, or when
+    truncation produces 0 units (e.g. 0.4): a minimum is never sent in place of
+    a size that does not fit. Callers catch ValueError and reject upstream.
     """
-    qty = abs(quantity)
-    rounded = round(qty)
-    if rounded == 0:
+    if isinstance(quantity, bool) or not isinstance(quantity, int | float | Decimal):
+        raise ValueError(f"Quantity {quantity!r} is not a number; refusing to size an OANDA order from it")
+    try:
+        requested = abs(Decimal(str(quantity)))
+    except InvalidOperation as exc:
+        raise ValueError(f"Quantity {quantity!r} is not a number") from exc
+    if not requested.is_finite():
+        raise ValueError(f"Quantity {quantity!r} is not finite; refusing to send it")
+    whole = int(requested.quantize(_UNIT_STEP, rounding=ROUND_DOWN))
+    if whole == 0:
         raise ValueError(
-            f"Quantity {quantity} rounds to 0 units — OANDA requires at least 1 unit. "
-            "Minimum order size is 1 unit of the base currency."
+            f"Quantity {quantity} rounds to 0 units (rounded toward zero, never up) — OANDA requires at "
+            "least 1 unit. The order is refused rather than sent at a minimum it was not sized for."
         )
-    if abs(rounded - qty) > 0.01:
+    if Decimal(whole) != requested:
         logger.warning(
-            "Quantity rounded from %.4f to %d units (%.4f lost) for %s order",
-            qty,
-            rounded,
-            abs(qty - rounded),
+            "Quantity rounded DOWN from %s to %d units (%s not sent) for %s order",
+            requested,
+            whole,
+            requested - Decimal(whole),
             direction,
         )
-    return rounded if direction.lower() in ("long", "buy") else -rounded
+    return whole if direction.lower() in ("long", "buy") else -whole
 
 
 def _normalise_side_value(side: Any, buy_sides: frozenset[str], sell_sides: frozenset[str]) -> str:
@@ -357,7 +384,9 @@ class OANDABroker:
         direction = order_request.get("direction", "long")
         quantity = float(order_request.get("quantity", 0))
         order_type = order_request.get("order_type", "MARKET").upper()
-        client_ref = order_request.get("order_id", str(uuid.uuid4()))
+        # Cut to what goes on the wire, so the client_ref an "unknown" result
+        # reports is the id the venue holds (a bare uuid4 is 36 characters).
+        client_ref = str(order_request.get("order_id") or _mint_client_order_id())[:_CLIENT_ID_MAX]
 
         if quantity <= 0:
             return {"status": "rejected", "reason": "zero_quantity", "broker": "oanda"}
@@ -405,6 +434,10 @@ class OANDABroker:
         self._total_orders += 1
         result = await self._post_order_with_retry(payload, client_ref)
         result["latency_ms"] = round((time.monotonic() - t0) * 1000, 2)
+        # The size actually posted (signed), which can be below the size asked for:
+        # `_units` truncates toward zero. A fill's own `quantity` comes from the
+        # venue's transaction; this is what was sent.
+        result["units_sent"] = units
 
         if result.get("status") == "filled":
             self._total_fills += 1
@@ -480,6 +513,15 @@ class OANDABroker:
         result = await self.place_order(request)
 
         status = str(result.get("status", "rejected"))
+        if status == "unknown":
+            # The MarketOrderResult word for "the venue may hold this order":
+            # brokers.base.MarketOrderResult.from_order uses it, and
+            # TradeExecutor's OrderStatus, the order route's _record_fill and
+            # the executor's unresolved-intent check all read it as
+            # "reconcile before any replacement". "unknown" is not in
+            # TradeExecutor's OrderStatus enum, so passing it through would
+            # turn an ambiguous outcome into a ValueError there.
+            status = "uncertain"
         filled = status == "filled"
         return MarketOrderResult(
             order_id=str(result.get("order_id", "") or ""),
@@ -497,16 +539,36 @@ class OANDABroker:
         if self._session is None:
             return {"status": "rejected", "reason": "not_connected", "broker": "oanda"}
         last_error = "unknown"
+        # True once any attempt failed in a way that does not prove the venue
+        # did not accept the order (a timeout, a reset, an unreadable answer).
+        ambiguous = False
         for attempt in range(1, _MAX_RETRIES + 1):
             try:
                 async with self._session.post(
                     f"{self._base_url}/v3/accounts/{self._account_id}/orders",
                     json=payload,
                 ) as resp:
-                    data = await resp.json()
+                    http_status = resp.status
+                    # A 4xx (other than 429) is the venue telling us the
+                    # request was wrong: the same request sent again cannot
+                    # get a different answer, so it is sent exactly once.
+                    # Only 5xx, 429 and transport failures are retried.
+                    client_error = 400 <= http_status < 500 and http_status != 429
+                    try:
+                        data = await resp.json()
+                    except Exception:  # pylint: disable=broad-exception-caught
+                        if not client_error:
+                            raise
+                        logger.warning(
+                            "OANDABroker: order refused with HTTP %d and an unreadable body — not resent",
+                            http_status,
+                        )
+                        return self._client_error_outcome(f"HTTP_{http_status}:unreadable_body", client_ref, ambiguous)
 
-                    if resp.status in (200, 201):
+                    if http_status in (200, 201):
                         return self._parse_fill(data, client_ref)
+                    if not isinstance(data, dict):
+                        data = {"errorMessage": str(data)}
 
                     # OANDA error response
                     error_code = data.get("errorCode", "")
@@ -548,11 +610,19 @@ class OANDABroker:
                             "broker": "oanda",
                         }
 
+                    # Checked after the duplicate-id branch on purpose: that
+                    # 400 means the order EXISTS, and reporting it "rejected"
+                    # would free the caller's idempotency key.
+                    if client_error:
+                        return self._client_error_outcome(last_error, client_ref, ambiguous)
+
             except TimeoutError:
                 last_error = "timeout"
+                ambiguous = True
                 logger.warning("OANDABroker: order timeout (attempt %d/%d)", attempt, _MAX_RETRIES)
             except Exception:  # pylint: disable=broad-exception-caught
                 last_error = "order_error"
+                ambiguous = True
                 logger.exception(
                     "OANDABroker: order error (attempt %d/%d)",
                     attempt,
@@ -562,11 +632,50 @@ class OANDABroker:
             if attempt < _MAX_RETRIES:
                 await asyncio.sleep(_RETRY_BACKOFF * attempt)
 
+        if ambiguous:
+            # At least one POST may have been accepted by the venue. "rejected"
+            # would tell every caller nothing was placed: SmartRouter would fail
+            # over to another venue and the order route would free the
+            # Idempotency-Key (HFX-EXEC-005). "unknown" is what
+            # brokers.cancel_outcome.interpret_broker_ack and SmartRouter read as
+            # "outcome unknown: do not resubmit, reconcile by client_ref".
+            logger.error(
+                "OANDABroker: order outcome UNKNOWN for client_ref=%s after %d attempts (%s) — "
+                "reconcile against the venue before any resubmission",
+                client_ref,
+                _MAX_RETRIES,
+                last_error,
+            )
+            return {
+                "status": "unknown",
+                "reason": f"max_retries:{last_error}",
+                "client_ref": client_ref,
+                "broker": "oanda",
+            }
         return {
             "status": "rejected",
             "reason": f"max_retries:{last_error}",
             "broker": "oanda",
         }
+
+    @staticmethod
+    def _client_error_outcome(reason: str, client_ref: str, ambiguous: bool) -> dict[str, Any]:
+        """The answer to a 4xx (not 429): never resent, but not always "rejected".
+
+        A 4xx refuses THIS attempt. When an earlier attempt of the same order
+        timed out or reset, that one may already have been accepted, so the
+        order's outcome is still unknown — "rejected" would free the caller's
+        idempotency key and let SmartRouter fail over to another venue.
+        """
+        if ambiguous:
+            logger.error(
+                "OANDABroker: order outcome UNKNOWN for client_ref=%s — a later attempt was refused (%s) "
+                "but an earlier one may have been accepted; reconcile before any resubmission",
+                client_ref,
+                reason,
+            )
+            return {"status": "unknown", "reason": reason, "client_ref": client_ref, "broker": "oanda"}
+        return {"status": "rejected", "reason": reason, "broker": "oanda"}
 
     @staticmethod
     def _parse_fill(data: dict[str, Any], client_ref: str) -> dict[str, Any]:
@@ -672,9 +781,7 @@ class OANDABroker:
         except BrokerUnavailableError:
             raise
         except Exception as exc:  # pylint: disable=broad-exception-caught
-            raise BrokerUnavailableError(
-                f"OANDA get_open_positions failed: {exc}"
-            ) from exc
+            raise BrokerUnavailableError(f"OANDA get_open_positions failed: {exc}") from exc
 
     async def get_positions(self) -> list[Position]:
         """Open positions in the shared :class:`brokers.base.Position` contract.
@@ -945,20 +1052,55 @@ class OANDAConnector(_BrokerConnector):
         ``take_profit`` become ``stopLossOnFill``/``takeProfitOnFill`` — the
         same wire fields the async broker sends, so both paths place the same
         order (F61/F107). Keyword-only, so existing positional callers are
-        untouched.
+        untouched. Without one a client id is minted, so every order on the
+        wire carries an id it can be looked up by.
+        """
+        client_reference = client_reference or _mint_client_order_id()
+        order, _outcome = self._submit_order(
+            symbol,
+            side,
+            quantity,
+            order_type,
+            price,
+            client_reference=client_reference,
+            stop_loss=stop_loss,
+            take_profit=take_profit,
+        )
+        return order
+
+    def _submit_order(
+        self,
+        symbol: str,
+        side: _OrderSide,
+        quantity: float,
+        order_type: _OrderType,
+        price: float | None,
+        *,
+        client_reference: str | None,
+        stop_loss: float | None,
+        take_profit: float | None,
+    ) -> tuple[_Order | None, str]:
+        """POST one order; return ``(order, outcome)``.
+
+        ``outcome`` says why ``order`` is None, because "nothing came back" is
+        two different facts: ``"not_connected"``, ``"no_fill_transaction"`` and
+        ``"http_<code>"`` mean the venue was not asked or answered without an
+        order; ``"outcome_unknown"`` means the POST may have reached OANDA and
+        been accepted (a timeout, a reset, an unreadable 2xx body).
         """
         if not self.connected or not self.session:
-            return None
+            return None, "not_connected"
         try:
-            # Use _units() for consistent rounding, zero-guard, and sign logic.
-            # OANDAConnector.place_order() previously used int(quantity) which
-            # truncates (not rounds) and silently sends 0 units for fractional
-            # quantities like 0.9, causing OANDA to reject with UNITS_INVALID.
+            # Use _units() for one conversion rule: truncate toward zero (never
+            # up past the size the gate approved), refuse a size that truncates to
+            # zero, sign from the side. The fallback quantities below are the
+            # units SENT, not the float requested.
             raw_units = _units(side.value if hasattr(side, "value") else str(side), quantity)
         except ValueError as exc:
             logger.error("OANDAConnector.place_order: %s", exc)
-            return None
+            return None, "no_fill_transaction"
         units = str(raw_units)
+        units_sent = float(abs(raw_units))
         body: dict[str, Any] = {"order": {"units": units, "instrument": symbol, "timeInForce": "FOK"}}
         if order_type == _OrderType.MARKET:
             body["order"]["type"] = "MARKET"
@@ -966,8 +1108,9 @@ class OANDAConnector(_BrokerConnector):
             body["order"]["type"] = "LIMIT"
             body["order"]["price"] = str(price or 0)
             body["order"]["timeInForce"] = "GTC"
-        if client_reference:
-            body["order"]["clientExtensions"] = {"id": client_reference[:32]}
+        # Always on the wire: an order sent without a client id cannot be looked
+        # up by one after an ambiguous outcome (``get_order_by_client_id``).
+        body["order"]["clientExtensions"] = {"id": (client_reference or _mint_client_order_id())[:32]}
         if stop_loss is not None:
             body["order"]["stopLossOnFill"] = {"price": f"{float(stop_loss):.5f}", "timeInForce": "GTC"}
         if take_profit is not None:
@@ -975,7 +1118,14 @@ class OANDAConnector(_BrokerConnector):
         try:
             url = f"{self.base_url}/v3/accounts/{self._account_id}/orders"
             resp = self.session.post(url, json=body, timeout=self._timeout)
-            resp.raise_for_status()
+            try:
+                resp.raise_for_status()
+            except requests.exceptions.HTTPError as exc:
+                # The venue answered with an error status: a refusal, not an
+                # ambiguity.
+                code = getattr(getattr(exc, "response", None), "status_code", None) or getattr(resp, "status_code", "?")
+                logger.error("OANDAConnector.place_order refused: HTTP %s", code)
+                return None, f"http_{code}"
             data = resp.json()
             if "orderFillTransaction" in data:
                 txn = data["orderFillTransaction"]
@@ -984,12 +1134,12 @@ class OANDAConnector(_BrokerConnector):
                     symbol=symbol,
                     side=side,
                     type=order_type,
-                    quantity=abs(float(txn.get("units", quantity))),
+                    quantity=abs(float(txn.get("units", units_sent))),
                     price=float(txn.get("price", price or 0)),
                     status=_OrderStatus.FILLED,
                     average_price=float(txn.get("price", price or 0)),
                     timestamp=datetime.now(UTC),
-                )
+                ), "filled"
             if "orderCreateTransaction" in data:
                 txn = data["orderCreateTransaction"]
                 return _Order(
@@ -997,15 +1147,22 @@ class OANDAConnector(_BrokerConnector):
                     symbol=symbol,
                     side=side,
                     type=order_type,
-                    quantity=abs(float(txn.get("units", quantity))),
+                    quantity=abs(float(txn.get("units", units_sent))),
                     price=float(txn.get("price", price or 0)),
                     status=_OrderStatus.OPEN,
                     timestamp=datetime.now(UTC),
-                )
-            return None
+                ), "pending"
+            return None, "no_fill_transaction"
         except Exception as exc:  # pylint: disable=broad-exception-caught
-            logger.error("OANDAConnector.place_order failed: %s", exc)
-            return None
+            # Raised after the POST was issued (timeout, reset, unreadable or
+            # malformed 2xx body): OANDA may have accepted the order. Not a
+            # refusal — the caller must reconcile by client reference.
+            logger.error(
+                "OANDAConnector.place_order outcome UNKNOWN (client_ref=%s): %s — reconcile before resubmitting",
+                client_reference,
+                exc,
+            )
+            return None, "outcome_unknown"
 
     #: Same refusal table as the async broker — the module function, so the
     #: two connectors cannot drift.
@@ -1041,6 +1198,19 @@ class OANDAConnector(_BrokerConnector):
             logger.error("OANDAConnector.get_order failed: %s", exc)
             raise BrokerUnavailableError(f"OANDAConnector.get_order failed: {exc}") from exc
 
+    async def get_order_by_client_id(self, client_order_id: str) -> _Order | None:
+        """Fetch the order sent with *client_order_id* (v20 ``GET /orders/@{clientID}``).
+
+        The reconciliation half of an ambiguous outcome: the order route and
+        ``place_market_order`` report the client id they sent, and this asks
+        the venue for it. **No production caller yet and not venue-verified**:
+        tested against a stubbed session only.
+        """
+        cid = str(client_order_id or "").strip()
+        if not cid or not cid.replace("-", "").replace("_", "").isalnum():
+            raise ValueError(f"Unusable client order id {client_order_id!r}")
+        return await self.get_order(f"@{cid[:32]}")
+
     async def place_market_order(  # type: ignore[override]
         self,
         symbol: str,
@@ -1073,23 +1243,45 @@ class OANDAConnector(_BrokerConnector):
         if not qty > 0:
             raise ValueError(f"Order quantity must be positive, got {quantity!r}")
 
-        order = self.place_order(
+        # Minted here, not inside _submit_order, so an uncertain result below
+        # can name the id that went on the wire.
+        client_order_id = (client_order_id or _mint_client_order_id())[:_CLIENT_ID_MAX]
+        order, outcome = self._submit_order(
             symbol,
             _OrderSide.BUY if direction == "buy" else _OrderSide.SELL,
             qty,
             _OrderType.MARKET,
+            None,
             client_reference=client_order_id,
             stop_loss=stop_loss,
             take_profit=take_profit,
         )
 
+        if order is None and outcome == "outcome_unknown":
+            # "uncertain" is the MarketOrderResult word for "the venue may hold
+            # this order" (brokers.base.MarketOrderResult.from_order, and a
+            # member of TradeExecutor's OrderStatus); the raw dict carries the
+            # "unknown" status interpret_broker_ack reads as UNKNOWN.
+            return _MarketOrderResult(
+                order_id="",
+                average_fill_price=0.0,
+                filled_quantity=0.0,
+                status="uncertain",
+                raw={
+                    "status": "unknown",
+                    "reason": "outcome_unknown",
+                    "client_ref": client_order_id,
+                    "broker": "oanda",
+                },
+                brackets_applied=False,
+            )
         if order is None:
             return _MarketOrderResult(
                 order_id="",
                 average_fill_price=0.0,
                 filled_quantity=0.0,
                 status="rejected",
-                raw={"reason": "not_connected" if not self.connected else "no_fill_transaction", "broker": "oanda"},
+                raw={"reason": outcome, "broker": "oanda"},
                 brackets_applied=False,
             )
 
@@ -1169,9 +1361,7 @@ class OANDAConnector(_BrokerConnector):
         except BrokerUnavailableError:
             raise
         except Exception as exc:  # pylint: disable=broad-exception-caught
-            raise BrokerUnavailableError(
-                f"OANDAConnector.get_positions failed: {exc}"
-            ) from exc
+            raise BrokerUnavailableError(f"OANDAConnector.get_positions failed: {exc}") from exc
 
     def close_position(self, symbol: str) -> bool:  # type: ignore[override]
         """Close all units of a position by instrument name."""

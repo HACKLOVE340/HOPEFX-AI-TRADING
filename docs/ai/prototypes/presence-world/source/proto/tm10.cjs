@@ -1,7 +1,9 @@
+const A=require('./assert_helper.cjs'); process.on('beforeExit', () => A.finish());
+// 2026-11-27: assertions added (see ../../DRIVERS.md). Expected values come from m10_results.txt / m30_results.txt tm10-* lines (recorded runs of each group). Group argument selects what runs; checks only fire for the groups present.
 // M10-M16 functional tests. Appends one JSON line per check to m10_results.txt. usage: node tm10.cjs [group] [motion]
 const { chromium } = require('playwright'); const fs=require('fs');
 const group=process.argv[2]||'all'; const motion=process.argv[3]||'full'; const W=+(process.argv[4]||1700), H=+(process.argv[5]||1000);
-const out=(o)=>{ o.motion=motion; o.at=new Date().toISOString().slice(11,19); fs.appendFileSync('m10_results.txt', JSON.stringify(o)+'\n'); console.log(JSON.stringify(o).slice(0,400)); };
+const out=(o)=>{ (globalThis.__R=globalThis.__R||[]).push(JSON.parse(JSON.stringify(o))); o.motion=motion; o.at=new Date().toISOString().slice(11,19); fs.appendFileSync('m10_results.txt', JSON.stringify(o)+'\n'); console.log(JSON.stringify(o).slice(0,400)); };
 const wait=(ms)=>new Promise(r=>setTimeout(r,ms));
 (async()=>{ const b=await chromium.launch({args:['--use-angle=swiftshader','--use-gl=angle','--enable-unsafe-swiftshader','--ignore-gpu-blocklist']}); const ctx=await b.newContext({viewport:{width:W,height:H}, reducedMotion: motion==='reduced'?'reduce':'no-preference'}); const p=await ctx.newPage(); p.setDefaultTimeout(180000); const logs=[];
 p.on('pageerror',e=>logs.push('PAGEERROR '+e.message.slice(0,200))); await p.addInitScript(()=>{ window.__protoTestCardExpireS=300; });
@@ -87,4 +89,21 @@ if(['all','help'].includes(group)){
   await p.locator('section.roster').screenshot({path:'milestones/M18_help_panel_'+motion+'.png',timeout:180000}); r.errors=await errs(); out(r);
 }
 
+const R=globalThis.__R||[]; const T=(n)=>R.find(x=>x.test===n); const noErr=(o)=>!o||!o.errors||o.errors.length===0;
+
+{ const r=T('board-governance'); if(r){
+  A.check('tm10[board]: the console is visible with 3 pending rows, sorted first row P-3', r.consoleVisible===true && r.pendingRows===3 && r.sortedFirst==='P-3', r);
+  A.check('tm10[board]: selecting a row marks it pressed and expanded and its owner resident waits', r.selectedPressed==='true' && r.expanded==='true' && r.waitingState[0]==='waiting', r);
+  A.check('tm10[board]: approving allows the row and undo returns it to pending', r.afterApprove==='allowed' && r.afterUndo==='pending', r);
+  A.check('tm10[board]: a forbidden request to a resident is REFUSED', /REFUSED/.test(r.refusal||''), r.refusal); } }
+{ const r=T('move-governance'); if(r){ A.check('tm10[move]: the character moves, stays inside the room bounds and exits to the world', r.insideBounds===true && r.exitedTo==='world' && noErr(r), r); } }
+{ const r=T('board-simulation'); if(r){ A.check('tm10[simulation]: stepping advances, reset returns to 0, and the answer says SIMULATED', r.step1>r.step0 && r.reset===0 && /SIMULATED/.test(r.answer||'') && noErr(r), r); } }
+{ const r=T('board-operations'); if(r){ A.check('tm10[operations]: pause stops residents, the control is pressed and resume releases them', r.paused[0]===true && r.pressed==='true' && r.resumed===false && noErr(r), r); } }
+{ const r=T('room-transparency'); if(r){ A.check('tm10[transparency]: the registered agent answers and is labelled registered', /registered agent/.test(r.answer||'') && r.visible.some(v=>/Chat Assistant \[registered\]/.test(v)) && noErr(r), r); } }
+{ const r=T('room-audit'); if(r){ A.check('tm10[audit]: four residents work, and the answer says refusals are entries, never hidden', r.visible.length===4 && r.visible.every(v=>/:working$/.test(v)) && /refusals are entries, never hidden/.test(r.answer||'') && noErr(r), r); } }
+{ const r=T('summon'); if(r){ A.check('tm10[summon]: summon adds one house and a mirror, a duplicate is refused, unsummon removes both', r.after1===r.before+1 && r.mirror===true && r.dup.ok===false && r.unsummon===true && r.afterClose===r.allHouses-1 && r.mirrorGone===true && noErr(r), r); A.check('tm10[summon]: every capability can be summoned (19 houses) and the security room opens with 4 residents', r.allHouses===19 && r.securityRoom.mode==='interior' && r.securityRoom.visible===4, r); } }
+{ const r=T('roster'); if(r){ A.check('tm10[roster]: the roster counts add up (total = sum of counts = sum of members) and the head names the registered agent', r.total===r.sumCounts && r.total===r.sumMembers && /hopefx\.assistant\.chat/.test(r.head||'') && noErr(r), r); A.check('tm10[roster]: sending an agent adds it to the target, search finds agents and the card opens', r.send.ok===true && r.send.after===r.send.before+1 && r.searchHits>0 && r.cardOpen===true, r); A.check('tm10[roster]: a skill has one holder, the second requester waits and release hands it over', r.lease.A==='held' && r.lease.B==='waiting' && r.lease.holder1IsA===true && r.lease.releaseGaveB===true && r.leaseRows>0, r.lease); } }
+{ const r=T('help'); if(r){ A.check('tm10[help]: raising an issue routes it to another agent in the same department, a proposal arrives, repeats are de-duplicated and rate-capped', r.raise.ok===true && r.routed.state==='routed' && r.routed.helperIsOwner===false && r.proposalArrived===true && r.dedupe.dedupe===true && r.rateCap.ok===false && noErr(r), r); } }
+A.check('tm10: at least one result group ran', R.length>0, R.map(x=>x.test));
+A.check('tm10: no group recorded an error', R.every(noErr), R.filter(x=>!noErr(x)).map(x=>[x.test,x.errors]));
 await b.close(); })();

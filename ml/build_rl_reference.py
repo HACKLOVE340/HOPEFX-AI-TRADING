@@ -60,37 +60,53 @@ def _load_agent():
             "No reference is written without a trained agent."
         )
     # The RL reference is built from this agent's behaviour, so an unverified
-    # artifact produces an unverified reference. Check the bytes are the ones
-    # the shipped baseline records before handing them to a deserialiser.
-    from ml import _try_load
+    # artifact produces an unverified reference. Check the DIGEST before handing
+    # the bytes to a deserialiser.
+    #
+    # It used to call `_try_load`, which integrity-checks and then tries
+    # joblib/pickle. `nuclear_decision_ppo.zip` is a Stable-Baselines3 ZIP, so it
+    # passed integrity and then failed to unpickle ("A load persistent id
+    # instruction was encountered") — and `_try_load` returned None, which this
+    # function read as "refused". A valid agent was therefore refused for being
+    # in the wrong format. `verify_artifact_bytes` asks only the integrity
+    # question; the format-specific loader below is then free to do its job.
+    from ml import verify_artifact_bytes
 
-    verified = _try_load(RL_MODEL)
-    if verified is None:
+    verified = verify_artifact_bytes(RL_MODEL)
+    if verified.status != "loaded":
         raise RuntimeError(
-            f"{RL_MODEL.name} was refused or could not be read by the integrity "
-            "gate; refusing to build a drift reference from unverified bytes. "
-            "An unverified agent measures unverified behaviour."
+            f"{RL_MODEL.name} was {verified.status} at the integrity gate "
+            f"({verified.reason}); refusing to build a drift reference from "
+            "unverified bytes. An unverified agent measures unverified behaviour."
         )
-    agent = PPO.load(str(RL_MODEL), device="cpu")
-    vecnorm = None
-    if RL_VECNORM.exists():
-        try:
-            # Also a raw deserialisation. The provenance gate flags an
-            # ungated one for the same reason it flags the sklearn loader: these
-            # bytes become arbitrary objects, not merely a wrong number.
-            from ml import load_artifact
 
-            loaded = load_artifact(RL_VECNORM)
-            if loaded.value is None:
-                logger.warning(
-                    "VecNormalize stats refused by the integrity gate (%s): %s",
-                    loaded.status,
-                    loaded.reason,
-                )
-            else:
-                vecnorm = loaded.value
-        except Exception as exc:
-            logger.warning("VecNormalize stats could not be loaded: %s", exc)
+    agent = PPO.load(str(RL_MODEL), device="cpu")
+
+    # VecNormalize is REQUIRED, not optional.
+    #
+    # train_rl_nuclear.py trains this agent on normalised observations. Scoring
+    # it on raw ones feeds the policy a distribution it never saw, and the
+    # resulting reference would measure a different function than the one that
+    # runs in production — while looking like a valid measurement. The first
+    # version logged a warning and continued with raw observations, which is the
+    # silent-substitution pattern this codebase keeps finding: a missing
+    # dependency becomes a plausible number.
+    from ml import load_artifact
+
+    if not RL_VECNORM.exists():
+        raise RuntimeError(
+            f"{RL_VECNORM.name} is missing. The agent was trained on normalised "
+            "observations, so a reference scored on raw ones would not describe "
+            "the model that serves. Refusing to write it."
+        )
+    loaded = load_artifact(RL_VECNORM)
+    if loaded.value is None:
+        raise RuntimeError(
+            f"{RL_VECNORM.name} was {loaded.status} at the integrity gate "
+            f"({loaded.reason}); refusing to write a reference without the "
+            "normalisation the agent was trained under."
+        )
+    vecnorm = loaded.value
     return agent, vecnorm
 
 
@@ -168,13 +184,17 @@ def build(csv_path: str, oos_years: float = 3.0) -> dict:
     # is refused rather than silently substituted.
     normal_probs: list[float] = []
     action_counts = {0: 0, 1: 0, 2: 0, 3: 0}
-    batch = obs_oos
-    if vecnorm is not None:
-        try:
-            batch = vecnorm.normalize_obs(batch)
-        except Exception as exc:
-            logger.warning("VecNormalize could not transform observations: %s", exc)
-            batch = obs_oos
+    # No fallback. If the transform fails, the reference cannot be built: the
+    # alternative is a number that looks measured and describes a different
+    # input distribution.
+    try:
+        batch = vecnorm.normalize_obs(obs_oos)
+    except Exception as exc:
+        raise RuntimeError(
+            f"VecNormalize could not transform the observations ({exc}). The agent "
+            "was trained on normalised inputs, so scoring it on raw ones would "
+            "produce a reference for a different function. Refusing to write it."
+        ) from exc
 
     for i in range(len(batch)):
         row = batch[i : i + 1]
@@ -235,7 +255,10 @@ def build(csv_path: str, oos_years: float = 3.0) -> dict:
         "p_normal_std": round(float(probs_arr.std()), 6),
         "action_counts": {str(k): int(v) for k, v in sorted(action_counts.items())},
         "observation_source": "real daily bars; flat-book exposure, no escalation",
-        "vecnormalize_applied": bool(vecnorm is not None),
+        # Always true now: the builder refuses to write a reference without
+        # the normalisation the agent was trained under, so a false here
+        # would describe a path this function can no longer take.
+        "vecnormalize_applied": True,
         "model_file": str(RL_MODEL.relative_to(_ROOT)),
         "source": "ml/build_rl_reference.py",
     }

@@ -1822,10 +1822,11 @@ class TestOandaUnits:
     def test_short_alias(self):
         assert self._units("short", 5.0) == -5
 
-    def test_rounds_to_nearest(self):
-        # round(2.4) = 2, round(2.6) = 3
+    def test_rounds_toward_zero_never_up(self):
+        # Truncation toward zero: rounding 2.6 to 3 would send more than the gate
+        # approved (owner rule: the size sent never exceeds the size sized).
         assert self._units("buy", 2.4) == 2
-        assert self._units("buy", 2.6) == 3
+        assert self._units("buy", 2.6) == 2
 
     def test_zero_quantity_raises(self):
         """quantity=0.3 rounds to 0 — must raise ValueError, not silently send 0."""
@@ -1860,7 +1861,7 @@ class TestOandaUnits:
         import logging
 
         with caplog.at_level(logging.WARNING, logger="brokers.oanda"):
-            self._units("buy", 1.6)  # rounds to 2, diff=0.4 > 0.01
+            self._units("buy", 1.6)  # rounds down to 1, 0.6 not sent
         assert any("rounded" in r.message.lower() for r in caplog.records)
 
     def test_no_warning_on_exact_integer(self, caplog):

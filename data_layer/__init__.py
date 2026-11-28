@@ -40,6 +40,7 @@ the MarketDataOrchestrator singleton.
 from __future__ import annotations
 
 from data_layer.orchestrator import MarketDataOrchestrator, orchestrator
+from data_layer.tick_bars import TickBarCollector, get_tick_bar_collector
 from data_layer.types import (
     Direction,
     FeedHealth,
@@ -68,6 +69,8 @@ __all__ = [
     "NewsSource",
     "OHLCVBar",
     "QualityReport",
+    "TickBarCollector",
     "TickQuality",
+    "get_tick_bar_collector",
     "orchestrator",
 ]

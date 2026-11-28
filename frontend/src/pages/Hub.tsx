@@ -25,10 +25,13 @@ import { PageShell } from '../components/system/PageShell';
 import { Surface, SurfaceBody } from '../components/system/Surface';
 import { SubPageGrid, type SubPage } from '../components/system/SubPageGrid';
 import { Tag } from '../components/system/Data';
-import { hubByPath, itemsInHub, NAV_GROUPS } from '../components/sidebar/navConfig';
+import {
+  hubByPath, itemsInHub, NAV_GROUPS,
+  ANALYTICS_SUBGROUPS, ANALYTICS_SUBGROUP_LABELS, analyticsSubgroupOf,
+} from '../components/sidebar/navConfig';
 import { NAV_DESCRIPTIONS } from '../components/sidebar/navDescriptions';
 import { useStore, selectUser } from '../store';
-import { hasFeatureAccess, isAdmin, normalisePlan } from '../lib/subscription';
+import { hasFeatureAccess, isAdmin, isSuperAdmin, normalisePlan } from '../lib/subscription';
 import { hubChatContext } from '../hub/chatContext';
 
 /**
@@ -38,9 +41,11 @@ import { hubChatContext } from '../hub/chatContext';
  * have not bought cannot tell you what buying would give you, and the
  * sidebar's own lock badges have always taken the opposite view.
  */
-function toCards(items: ReturnType<typeof itemsInHub>): SubPage[] {
+function toCards(items: ReturnType<typeof itemsInHub>, locked = false): SubPage[] {
+  // A locked card goes to the one upgrade page (Volume 01, V1-06), not into
+  // the page only to land on its gate wall.
   return items.map((item) => ({
-    to: item.path,
+    to: locked ? '/upgrade' : item.path,
     title: item.label,
     description: NAV_DESCRIPTIONS[item.path] ?? 'Open this page.',
     icon: item.icon,
@@ -54,7 +59,16 @@ const Hub: React.FC = () => {
   const user = useStore(selectUser);
   const hub = hubByPath(pathname);
 
-  const items = useMemo(() => (hub ? itemsInHub(hub.id) : []), [hub]);
+  // Cards follow the role, as the sidebar's rows do (Volume 01, V1-04): an
+  // admin was shown superadmin-only cards that each opened into a guard.
+  const items = useMemo(() => {
+    if (!hub) return [];
+    const role = user?.role ?? 'user';
+    const admin = isAdmin(role);
+    const superAdmin = isSuperAdmin(role);
+    return itemsInHub(hub.id).filter((item) =>
+      (!item.superAdminOnly || superAdmin) && (!item.adminOnly || admin));
+  }, [hub, user]);
   const assistantContext = useMemo(() => hub && hubChatContext({
     known: true,
     path: pathname,
@@ -111,7 +125,24 @@ const Hub: React.FC = () => {
         Ask Assistant about this Hub
       </button>
 
-      {open.length > 0 && (
+      {hub.id === 'analytics' ? (
+        // V1-02 split: three labelled sections instead of one flat grid of
+        // 20 cards. Each section only renders what this account can open;
+        // a section with nothing open (everything in it is gated) is skipped
+        // rather than shown empty.
+        (Object.keys(ANALYTICS_SUBGROUPS) as (keyof typeof ANALYTICS_SUBGROUPS)[]).map((key) => {
+          const sectionOpen = open.filter((i) => analyticsSubgroupOf(i.path) === key);
+          if (sectionOpen.length === 0) return null;
+          return (
+            <section key={key} style={{ marginBottom: 'var(--space-20)' }}>
+              <h2 style={{ fontSize: 'var(--fs-title)', fontWeight: 700, color: 'var(--text-strong)', marginBottom: 'var(--space-8)' }}>
+                {ANALYTICS_SUBGROUP_LABELS[key]}
+              </h2>
+              <SubPageGrid items={toCards(sectionOpen)} label={`${ANALYTICS_SUBGROUP_LABELS[key]} pages`} />
+            </section>
+          );
+        })
+      ) : open.length > 0 && (
         <SubPageGrid items={toCards(open)} label={`${groupLabel} pages`} />
       )}
 
@@ -126,10 +157,10 @@ const Hub: React.FC = () => {
             {/* Shown, not hidden. A product that hides what you have not
                 bought cannot tell you what buying would give you — and the
                 sidebar's lock badges have always taken this view. */}
-            <SubPageGrid items={toCards(locked)} label={`${groupLabel} pages on a higher plan`} />
+            <SubPageGrid items={toCards(locked, true)} label={`${groupLabel} pages on a higher plan`} />
 
       <div style={{ display: 'flex', gap: 'var(--space-14)', flexWrap: 'wrap', marginTop: 'var(--space-14)' }}>
-        <Link to="/pricing" style={{ fontSize: 'var(--fs-label)', color: 'var(--link)', textDecoration: 'none', fontWeight: 700 }}>
+        <Link to="/upgrade" style={{ fontSize: 'var(--fs-label)', color: 'var(--link)', textDecoration: 'none', fontWeight: 700 }}>
           What the locked cards unlock — plans →
         </Link>
         <Link to="/docs" style={{ fontSize: 'var(--fs-label)', color: 'var(--text-muted)', textDecoration: 'none' }}>

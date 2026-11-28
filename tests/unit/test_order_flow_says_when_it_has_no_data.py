@@ -58,6 +58,15 @@ pytestmark = pytest.mark.unit
 SYMBOL = "XAUUSD"
 
 
+def _sign_in(app: FastAPI) -> None:
+    """T0-02 (owner decision 2026-11-27): order-flow routes require a token."""
+    from types import SimpleNamespace
+
+    from api.auth import get_current_user
+
+    app.dependency_overrides[get_current_user] = lambda: SimpleNamespace(sub="flow-reader", role="trader")
+
+
 @pytest.fixture
 def analyzer() -> OrderFlowAnalyzer:
     return OrderFlowAnalyzer()
@@ -67,6 +76,7 @@ def analyzer() -> OrderFlowAnalyzer:
 def client(analyzer: OrderFlowAnalyzer) -> TestClient:
     app = FastAPI()
     app.include_router(create_order_flow_router(analyzer))
+    _sign_in(app)
     return TestClient(app)
 
 
@@ -153,6 +163,7 @@ def test_the_startup_service_is_the_analyzer_that_serves_requests():
     app = FastAPI()
     # The registry mounts the module-level router first, as it does in production.
     app.include_router(of.router)
+    _sign_in(app)
 
     import asyncio
 
@@ -187,6 +198,7 @@ def dashboard_client():
     dash = create_dashboard()
     app = FastAPI()
     app.include_router(create_dashboard_router(dash))
+    _sign_in(app)
     return TestClient(app), analyzer
 
 

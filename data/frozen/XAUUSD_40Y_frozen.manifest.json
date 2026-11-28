@@ -1,0 +1,40 @@
+{
+  "frozen_dataset": "data/frozen/XAUUSD_40Y_frozen.csv",
+  "sha256": "c102c2e1852b98265d23f7e4375de513746f91971d368783b8dfe021c24d4a4e",
+  "source": "data/XAUUSD_40Y.csv",
+  "source_sha256": "e9ebf9f10202a9607a3105c9f2971251ff55f83f02a111f7f7224891f10ca1a1",
+  "rows_source": 6602,
+  "rows_frozen": 6571,
+  "rows_removed": 31,
+  "steps": [
+    {
+      "name": "drop_weekend_bars",
+      "description": "Remove bars dated Saturday/Sunday; gold does not trade then.",
+      "rows_in": 6602,
+      "rows_out": 6571,
+      "rows_removed": 31,
+      "bars_touched": 31
+    },
+    {
+      "name": "widen_impossible_ohlc",
+      "description": "high = max(open, high, close) and low = min(open, low, close). open and close are never altered, so the direction target is unchanged.",
+      "rows_in": 6571,
+      "rows_out": 6571,
+      "rows_removed": 0,
+      "bars_touched": 441
+    },
+    {
+      "name": "keep_flat_bars",
+      "description": "Flat bars are retained: they may be genuine quiet sessions, and removing them would move the base rate as a side effect of cleaning.",
+      "rows_in": 6571,
+      "rows_out": 6571,
+      "rows_removed": 0,
+      "bars_touched": 813
+    }
+  ],
+  "residual_warnings": [
+    "WARN flat_bars_are_rare: 813 bar(s) with open==high==low==close (12.37%); limit 5%. 80 of them (1.22% of all bars) sit within 0.2% of their own month mean close -- the manufactured gap-fill signature. A high value here supports the registry caveat; a value near zero would not"
+  ],
+  "generated_at": "2026-11-17T15:39:20.653393+00:00",
+  "note": "The sha256 covers the CSV only. Re-running the freeze on the same source reproduces it byte for byte; generated_at is metadata and is deliberately outside the digest."
+}

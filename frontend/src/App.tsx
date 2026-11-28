@@ -28,7 +28,9 @@ import AdminGuard from './components/AdminGuard';
 import SuperAdminGuard from './components/SuperAdminGuard';
 import SubscriptionGate from './components/SubscriptionGate';
 import TrialBanner from './components/TrialBanner';
+import MobileDrawer from './components/sidebar/MobileDrawer';
 import Sidebar from './components/sidebar/Sidebar';
+import TopBar from './components/sidebar/TopBar';
 import AISupportWidget from './components/ai/AISupportWidget';
 import { PresenceAnywhereMount } from './hub/PresenceAnywhereMount';
 import { ThemeToggle } from './components/ThemeToggle';
@@ -551,35 +553,23 @@ const AppShell: React.FC = () => {
         )}
 
         {/* ── Mobile drawer overlay ── */}
+        {/* Drawer — a modal dialog: Escape and the backdrop close it, focus
+            moves in, stays in, and returns to the menu button (V1-11). */}
         {isMobile && drawerOpen && (
-          <>
-            {/* Backdrop */}
-            <div
-              className="sidebar-backdrop"
-              onClick={closeDrawer}
-              aria-hidden="true"
+          <MobileDrawer onClose={closeDrawer}>
+            <Sidebar
+              collapsed={false}
+              onToggle={closeDrawer}
+              onNavigate={closeDrawer}
             />
-            {/* Drawer — full sidebar in expanded mode, slides in from left */}
-            <div
-              className="sidebar-slide-in"
-              style={{
-                position: 'fixed', top: 0, left: 0, bottom: 0,
-                width: 'min(280px, 85vw)',
-                zIndex: 35,
-                overflowY: 'auto',
-                overflowX: 'hidden',
-              }}
-            >
-              <Sidebar
-                collapsed={false}
-                onToggle={closeDrawer}
-                onNavigate={closeDrawer}
-              />
-            </div>
-          </>
+          </MobileDrawer>
         )}
 
       <main className="app-shell-main" style={{ background: 'transparent' }}>
+        {/* Desktop top bar: trading mode, search, notifications, user menu
+            (Volume 01, owner 2026-11-23). Mobile keeps its own hamburger bar
+            above, so this is desktop-only. */}
+        {!isMobile && <TopBar />}
         {/* PageScroller: scrollable wrapper for all non-terminal pages.
             Terminal pages (TradingDashboard, ChartDashboard) manage their own
             overflow internally and use flex:1 to fill this container. */}
@@ -744,7 +734,7 @@ const AppShell: React.FC = () => {
             <Route path="/support-console" element={wrap(adminOnly(<SupportConsole />))} />
             <Route path="/strategy-builder" element={wrap(gated('strategy-builder', <StrategyBuilder />))} />
             <Route path="/transparency"  element={wrap(<Transparency />)} />
-            <Route path="/news"          element={wrap(<NewsSentiment />)} />
+            <Route path="/news"          element={wrap(<AuthGuard><NewsSentiment /></AuthGuard>)} />
             <Route path="/whitelabel"   element={wrap(adminOnly(<WhitelabelAdmin />))} />
 
             {/* Superadmin-only — /master-control canonical; /superadmin kept as alias */}

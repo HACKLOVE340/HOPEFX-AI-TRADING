@@ -1,0 +1,270 @@
+{
+ "_provenance": [
+  "presence_route_fixtures.json: REAL output, not invented shapes (PRIVATE REVIEW ONLY prototype; no secrets). Produced on 2026-11-27 by running the",
+  "routes in the repo with the set-up of the routes' own tests:",
+  "- signals_empty_process, signals_one_refusal: GET /api/ai/presence/signals through FastAPI TestClient with the fixtures of",
+  "  tests/unit/test_ai_presence_signals.py (empty ledger; one risk.manager refusal by daily_loss_limit; risk stubbed absent).",
+  "- vision_available_block, risk_measured_block, risk_absent_block: api.ai_presence_signals.read_vision/read_risk with the stubs of",
+  "  tests/unit/test_ai_presence_signals_degraded.py (provider \"ocr\"; headroom 0.4 status ok; headroom None with reason \"no equity\").",
+  "- chat_notices_one_amber: GET /api/chat/notices after ai.assistant.proactive.post of one amber event (as tests/unit/test_risk_thresholds_reach_the_ai_unprompted.py does).",
+  "- chat_status_default_environment: GET /api/chat/status in the sandbox default environment (no model reachable). A model-ready body was not captured: UNVERIFIED.",
+  "Not captured (no fixture, no adapter): learning_loop measured block (shape read from ai/learning/decision_capture.py::learning_loop_status), agents, attacks, geopolitical, geospatial.",
+  "The 32-hex notice and refusal ids were replaced by 000...001 style placeholders (random uuids; keeps detect-secrets quiet). Shapes and all other values are the route output."
+ ],
+ "signals_empty_process": {
+  "observed_at": "2026-11-27T05:16:50.327257+00:00",
+  "visible_to_role": "superadmin",
+  "refusals": {
+   "status": "measured",
+   "value": [],
+   "source": "ai.ledger.decisions",
+   "at": null,
+   "age_ms": null,
+   "durable": false,
+   "reason": "no refusal recorded in this process's ledger window"
+  },
+  "unrecorded_refusal_sources": [
+   {
+    "source": "ai.guardrails",
+    "status": "absent",
+    "reason": "guardrail refusals are returned to the caller and not recorded in any store"
+   },
+   {
+    "source": "ai.redteam",
+    "status": "absent",
+    "reason": "red-team detections are not wired into the chat path and record nothing"
+   }
+  ],
+  "latest_event": {
+   "status": "absent",
+   "value": null,
+   "source": "ai.ledger.decisions",
+   "at": null,
+   "reason": "no decision or refusal has been recorded in this process"
+  },
+  "vision": {
+   "status": "measured",
+   "value": {
+    "available": false,
+    "providers": []
+   },
+   "source": "ai.perception.contract.process_registry",
+   "at": null,
+   "reason": "no perception provider is registered; nothing can be seen"
+  },
+  "learning_loop": {
+   "status": "absent",
+   "value": null,
+   "source": "ai.learning.decision_capture",
+   "at": null,
+   "reason": "no signal-engine decision has been captured yet"
+  },
+  "risk": {
+   "status": "absent",
+   "value": null,
+   "source": "test",
+   "at": null,
+   "reason": "stubbed"
+  }
+ },
+ "signals_one_refusal": {
+  "observed_at": "2026-11-27T05:16:53.197771+00:00",
+  "visible_to_role": "superadmin",
+  "refusals": {
+   "status": "measured",
+   "value": [
+    {
+     "id": "00000000000000000000000000000001",
+     "at": "2026-11-27T05:16:53.193421+00:00",
+     "actor": "risk.manager",
+     "refused_by": "daily_loss_limit",
+     "context": "size a long position in XAUUSD"
+    }
+   ],
+   "source": "ai.ledger.decisions",
+   "at": "2026-11-27T05:16:53.193421+00:00",
+   "age_ms": 4,
+   "durable": false,
+   "reason": ""
+  },
+  "unrecorded_refusal_sources": [
+   {
+    "source": "ai.guardrails",
+    "status": "absent",
+    "reason": "guardrail refusals are returned to the caller and not recorded in any store"
+   },
+   {
+    "source": "ai.redteam",
+    "status": "absent",
+    "reason": "red-team detections are not wired into the chat path and record nothing"
+   }
+  ],
+  "latest_event": {
+   "status": "measured",
+   "value": {
+    "kind": "refusal",
+    "actor": "risk.manager"
+   },
+   "source": "ai.ledger.decisions",
+   "at": "2026-11-27T05:16:53.193421+00:00",
+   "age_ms": 4,
+   "reason": ""
+  },
+  "vision": {
+   "status": "measured",
+   "value": {
+    "available": false,
+    "providers": []
+   },
+   "source": "ai.perception.contract.process_registry",
+   "at": null,
+   "reason": "no perception provider is registered; nothing can be seen"
+  },
+  "learning_loop": {
+   "status": "absent",
+   "value": null,
+   "source": "ai.learning.decision_capture",
+   "at": null,
+   "reason": "no signal-engine decision has been captured yet"
+  },
+  "risk": {
+   "status": "absent",
+   "value": null,
+   "source": "test",
+   "at": null,
+   "reason": "stubbed"
+  }
+ },
+ "vision_available_block": {
+  "status": "measured",
+  "value": {
+   "available": true,
+   "providers": [
+    "ocr"
+   ]
+  },
+  "source": "ai.perception.contract.process_registry",
+  "at": null,
+  "reason": ""
+ },
+ "risk_measured_block": {
+  "status": "measured",
+  "value": {
+   "headroom": 0.4,
+   "status": "ok"
+  },
+  "source": "src",
+  "at": "2026-11-27T05:16:53.199541+00:00",
+  "reason": ""
+ },
+ "risk_absent_block": {
+  "status": "absent",
+  "value": null,
+  "source": "src",
+  "at": null,
+  "reason": "no equity"
+ },
+ "chat_notices_one_amber": {
+  "notices": [
+   {
+    "id": "00000000000000000000000000000002",
+    "at": "2026-11-27T05:16:53.214896+00:00",
+    "source": "risk_manager",
+    "level": "amber",
+    "title": "Drawdown passed the early-warning level",
+    "text": "Heads up: the account's drawdown has reached 3.1%, past the 3.0% early-warning level (60% of the 5.0% limit). If it reaches 5.0%, trading halts automatically. Nothing has been changed \u2014 this is a warning, not an action. Ask me for your risk snapshot for details.",
+    "figures": {
+     "drawdown_pct": 3.1,
+     "limit_pct": 5.0,
+     "threshold_pct": 3.0
+    }
+   }
+  ]
+ },
+ "chat_status_default_environment": {
+  "ready": false,
+  "api_key_configured": false,
+  "llm_available": true,
+  "model": null,
+  "backend": null,
+  "vision": {
+   "available": false,
+   "provider": null,
+   "model": null
+  },
+  "local": {
+   "ready": false
+  },
+  "egress": {
+   "state": "local_only_unsaved",
+   "hosted_allowed": false,
+   "detail": "Hosted AI vendors are blocked: config read unavailable. Only a local model may answer until a superadmin saves the platform configuration with 'local only' switched off."
+  },
+  "chain": [
+   {
+    "provider": "ollama",
+    "model": "llama3",
+    "ready": false,
+    "retention": "zero",
+    "retention_permitted": true
+   }
+  ],
+  "detail": "No AI model is reachable on this deployment. Any one of these fixes it: run a local model with Ollama (set LOCAL_MODEL_AUTOSTART=true and LOCAL_MODEL_NAMES=llama3, or point OLLAMA_BASE_URL at a running server); or set a vendor key such as ANTHROPIC_API_KEY, OPENAI_API_KEY or GOOGLE_API_KEY \u2014 hosted vendors also need a superadmin to save the platform configuration with 'local only' switched off.",
+  "active_sessions": 0,
+  "max_history_turns": 20,
+  "streaming": true,
+  "fallback": {
+   "mode": "retrieval",
+   "is_language_model": false,
+   "label": "Answered by local retrieval, not a language model.",
+   "min_confidence": 0.5,
+   "lookups": "read-only, as the signed-in user, under the approved chat agent",
+   "reranker": {
+    "usable": false,
+    "reason": "too little feedback: 0 labelled answers, need 40",
+    "n_events": 0,
+    "n_train": 0,
+    "n_holdout": 0,
+    "baseline_mrr": null,
+    "reranked_mrr": null,
+    "baseline_recall_at_1": null,
+    "reranked_recall_at_1": null
+   },
+   "corpus": {
+    "registry": "bundled",
+    "degraded": false,
+    "degraded_reason": null,
+    "licence_approver": {
+     "mode": "missing",
+     "problem": "CHAT_CORPUS_LICENCE_APPROVER is not set; no first-party text is retrievable"
+    },
+    "pins": {
+     "current": [
+      "hopefx.assistant:code_backed_facts",
+      "hopefx.assistant:docs/AI_PROVIDER.md",
+      "hopefx.assistant:docs/BACKTESTING_GUIDE.md",
+      "hopefx.assistant:docs/FAQ.md",
+      "hopefx.assistant:docs/ML_GUIDE.md",
+      "hopefx.assistant:docs/MOBILE_GUIDE.md",
+      "hopefx.assistant:docs/ONBOARDING.md",
+      "hopefx.assistant:docs/ORDER_FLOW_GUIDE.md",
+      "hopefx.assistant:docs/PROP_FIRM_GUIDE.md",
+      "hopefx.assistant:docs/QUICKSTART.md",
+      "hopefx.assistant:docs/RISK_MANAGEMENT.md",
+      "hopefx.assistant:docs/TROUBLESHOOTING.md",
+      "hopefx.assistant:page_catalogue",
+      "hopefx.assistant:platform_facts"
+     ],
+     "drifted": [
+      "hopefx.assistant:document_registry"
+     ],
+     "unpinned": []
+    },
+    "admitted_sources": 0,
+    "manifest_sources": 15
+   }
+  },
+  "error": null,
+  "checked_at": "2026-11-27T05:16:53.580352+00:00"
+ }
+}

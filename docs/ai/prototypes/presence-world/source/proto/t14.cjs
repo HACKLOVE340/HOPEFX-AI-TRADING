@@ -1,3 +1,4 @@
+// EXPLORATORY driver (2026-11-27): it records observations and screenshots and asserts NOTHING. Face, hands and torso close-up screenshots for visual review. Listed in ../../DRIVERS.md; run_drivers.cjs reports it as RAN, never as PASS.
 // 2x close-ups of the figure alone via the reviewer buttons: node t14.cjs <tag>
 const { chromium } = require('playwright');
 const args=['--use-angle=swiftshader','--use-gl=angle','--enable-unsafe-swiftshader','--ignore-gpu-blocklist'];

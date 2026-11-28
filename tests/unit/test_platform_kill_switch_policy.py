@@ -5,6 +5,7 @@ from __future__ import annotations
 from types import SimpleNamespace
 
 import pytest
+from fastapi import HTTPException
 
 from api.superadmin import platform
 
@@ -70,7 +71,10 @@ async def test_emergency_deactivation_refusal_is_reported(switch_environment):
         raise PermissionError("token required")
 
     switch.deactivate = refuse
-    result = await platform.toggle_kill_switch(platform.KillSwitchBody(enabled=False), user="owner")
+    # A refusal or failure is an error status now, not 200 {"ok": false} (item 9).
+    with pytest.raises(HTTPException) as caught:
+        await platform.toggle_kill_switch(platform.KillSwitchBody(enabled=False), user="owner")
+    result = caught.value.detail
     assert result["ok"] is False
     assert result["kill_switch_active"] is True
     assert flags == []
@@ -84,7 +88,10 @@ async def test_deactivation_refusal_does_not_publish_running_config(switch_envir
         raise PermissionError("token required")
 
     switch.deactivate = refuse
-    result = await platform.toggle_kill_switch(platform.KillSwitchBody(enabled=False), user="owner")
+    # A refusal or failure is an error status now, not 200 {"ok": false} (item 9).
+    with pytest.raises(HTTPException) as caught:
+        await platform.toggle_kill_switch(platform.KillSwitchBody(enabled=False), user="owner")
+    result = caught.value.detail
 
     assert result["ok"] is False
     assert saved == [], "a refused resume must not persist engine_status=running"
@@ -100,7 +107,10 @@ async def test_engine_state_write_failure_reactivates_the_switch(switch_environm
         raise OSError("injected state-store failure")
 
     monkeypatch.setattr(platform, "_save_engine_config", fail_save)
-    result = await platform.toggle_kill_switch(platform.KillSwitchBody(enabled=False), user="owner")
+    # A refusal or failure is an error status now, not 200 {"ok": false} (item 9).
+    with pytest.raises(HTTPException) as caught:
+        await platform.toggle_kill_switch(platform.KillSwitchBody(enabled=False), user="owner")
+    result = caught.value.detail
 
     assert result["ok"] is False
     assert switch.is_active() is True

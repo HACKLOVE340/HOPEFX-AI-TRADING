@@ -26,6 +26,7 @@ itself is under test:
 from __future__ import annotations
 
 import ast
+import pathlib
 import os
 from pathlib import Path
 
@@ -71,7 +72,7 @@ def _handler_client(router, *, role: str = "admin", who: str = USER):
 # ══════════════════════════════════════ password reset ══════════════════════════════════════
 @pytest.fixture
 def platform_client(monkeypatch):
-    import api.platform as platform
+    from api import platform
 
     sent: list[str] = []
     audits: list[tuple] = []
@@ -112,7 +113,7 @@ def test_a_failed_mailer_is_a_503_and_not_a_confirmed_reset(platform_client, mon
     An admin who believes a reset went out does not retry, and the user whose password needs
     resetting is the one who pays for the difference.
     """
-    import api.platform as platform
+    from api import platform
 
     c, _sent, _audits = platform_client
     monkeypatch.setattr(platform, "_get_users_from_subscriptions", lambda: {USER: {"email": "boom@example.test"}})
@@ -154,8 +155,8 @@ class _Manager:
 
 
 def _performance_client(monkeypatch, manager):
-    import api.profiles as profiles
-    import api.social_feed as social_feed
+    from api import profiles
+    from api import social_feed
 
     monkeypatch.setattr(profiles, "_manager", manager)
     # `_copy_alias_router`, which is where `/{trader_id}/performance` is declared (line 1071);
@@ -278,7 +279,7 @@ async def test_the_equity_curve_route_hands_back_what_the_source_produced(monkey
     point — a curve that never existed — which is why the assertion is equality with the exact
     list, not `len(points) > 0`.
     """
-    import api.performance as performance
+    from api import performance
 
     points = [{"t": "2026-11-17", "equity": 10_000.0}, {"t": "2026-11-18", "equity": 10_250.5}]
 
@@ -299,7 +300,7 @@ async def test_the_equity_curve_route_does_not_convert_an_outage_into_a_flat_lin
     route has no try/except to protect it — this test exists so that adding one is a decision
     someone has to make in the open.
     """
-    import api.performance as performance
+    from api import performance
 
     async def _boom(_sub):
         raise RuntimeError("broker session gone")
@@ -323,7 +324,7 @@ class _Tracker:
 
 @pytest.fixture
 def rebalancer(monkeypatch):
-    import api.portfolio as portfolio
+    from api import portfolio
 
     tracker = _Tracker()
     return portfolio, tracker, monkeypatch
@@ -394,7 +395,7 @@ class _Resolution:
 
 @pytest.fixture
 def position_routes(monkeypatch):
-    import api.trading as trading
+    from api import trading
 
     monkeypatch.setattr(trading, "_check_kill_switch", lambda: None)
 
@@ -420,7 +421,12 @@ async def test_partial_close_without_broker_support_is_501_not_a_silent_full_clo
     monkeypatch.setattr(trading, "_call_on", lambda *a, **k: pytest.fail("the broker was called anyway"))
 
     with pytest.raises(HTTPException) as exc:
-        await partial_close_position("p-1", PartialCloseRequest(quantity=0.5), user=TokenPayload(sub=USER, role="trader"))
+        await partial_close_position(
+            "p-1", PartialCloseRequest(quantity=0.5), user=TokenPayload(sub=USER, role="trader")
+        )
+        await partial_close_position(
+            "p-1", PartialCloseRequest(quantity=0.5), user=TokenPayload(sub=USER, role="trader")
+        )
 
     assert exc.value.status_code == 501, exc.value.detail
 
@@ -523,7 +529,7 @@ def test_the_hedge_route_is_declared_where_the_broker_side_fix_lives(monkeypatch
     can lose without any change to the side-handling code. The behaviour is `F-102`-adjacent
     territory and belongs to whoever has room for the broker double.
     """
-    import api.trading as trading
+    from api import trading
 
     # The route list carries the *template*, so the template is what is compared; formatting the
     # expected URL made a correct route look absent.
@@ -535,12 +541,18 @@ def test_the_hedge_route_is_declared_where_the_broker_side_fix_lives(monkeypatch
     # routes with other placeholders (`/orders/{order_id}/risk-decision`, `/positions/{id}/stop`),
     # and `.format()`-ing every one of them raised KeyError for the *neighbours*, which is how
     # this test learned to select before it asserts.
-    assert ("POST", expected) in {(m, p) for m, p in paths if p.count("{") == 1 and "position_id" in p}, sorted(paths)[:8]
+    assert ("POST", expected) in {(m, p) for m, p in paths if p.count("{") == 1 and "position_id" in p}, sorted(paths)[
+        :8
+    ]
 
-    src = ast.parse(Path(trading.__file__).read_text(encoding='utf-8'))
-    hedge = next(
-        n for n in ast.walk(src) if isinstance(n, ast.AsyncFunctionDef) and n.name == "hedge_position"
-    )
+    src = ast.parse(Path(trading.__file__).read_text(encoding="utf-8"))
+    hedge = next(n for n in ast.walk(src) if isinstance(n, ast.AsyncFunctionDef) and n.name == "hedge_position")
+    assert ("POST", expected) in {(m, p) for m, p in paths if p.count("{") == 1 and "position_id" in p}, sorted(paths)[
+        :8
+    ]
+
+    src = ast.parse(pathlib.Path(trading.__file__).read_text())
+    hedge = next(n for n in ast.walk(src) if isinstance(n, ast.AsyncFunctionDef) and n.name == "hedge_position")
     body = ast.unparse(hedge)
     assert "_check_kill_switch()" in body, "the halt is no longer checked on this route"
     assert body.index("_check_kill_switch()") < body.index("app_state"), "the halt is checked too late"

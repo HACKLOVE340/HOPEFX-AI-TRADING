@@ -132,7 +132,10 @@ async def test_executor_tracks_measured_exposure_with_unconfirmed_price():
     assert result.success is True
     position = executor.position_tracker.add_position.await_args.args[0]
     assert position.quantity == pytest.approx(0.5, abs=1e-9)
-    assert position.entry_price == pytest.approx(2000, abs=0.01)
+    # Owner policy 2026-11-20: no provisional price (this asserted the 2000
+    # reference before). The exposure is measured; the price is explicitly unknown.
+    assert position.entry_price is None
+    assert position.price_unknown is True
     assert position.price_unconfirmed is True
     executor._clear_intent.assert_awaited_once()
 

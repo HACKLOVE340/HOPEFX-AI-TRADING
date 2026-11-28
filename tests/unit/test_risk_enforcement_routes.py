@@ -22,7 +22,9 @@ Tests cover:
 from __future__ import annotations
 
 import contextlib
+import inspect
 import unittest
+from pathlib import Path
 from unittest.mock import MagicMock, patch
 
 from fastapi import HTTPException
@@ -190,6 +192,20 @@ class TestRiskEnforcementModule(unittest.TestCase):
 class TestGatewayOrderRiskEnforcement(unittest.TestCase):
     """Verify the gateway /api/v1/orders route enforces fail-closed gates."""
 
+    def setUp(self) -> None:
+        """Token revocation fails closed without Redis (owner decision), so with no
+        store every request here was answered 503 "token-revocation store cannot be
+        reached" before the order route ran, and these tests measured Redis
+        availability instead of the kill switch and the gate. The same in-process
+        stand-in the other auth-dependent tests use (`tests/support/revocation_store`)
+        answers the two Redis calls; the fail-closed outage path stays covered by
+        `tests/unit/test_token_revocation_survives_redis.py`.
+        """
+        from auth.service import _blacklist
+        from tests.support.revocation_store import revocation_store_installed
+
+        self.enterContext(revocation_store_installed(_blacklist))
+
     def _make_gateway_app(self):
         """Build a minimal gateway with the order route registered."""
         from fastapi.testclient import TestClient
@@ -272,8 +288,8 @@ class TestGatewayOrderRiskEnforcement(unittest.TestCase):
 
     def test_gateway_enforcement_wired_in_source(self) -> None:
         """Static check: gateway.py calls enforce_pre_trade_gates."""
-        import inspect
         import api.gateway as gw
+
         source = inspect.getsource(gw)
         self.assertIn("enforce_pre_trade_gates", source)
         self.assertIn("risk.enforcement", source)
@@ -291,12 +307,10 @@ class TestGatewayOrderRiskEnforcement(unittest.TestCase):
         """
         from fastapi import HTTPException
 
-        from api.gateway import APIGateway
-
         _gateway, client = self._make_gateway_app()
         headers = self._trader_headers()
 
-        import risk.enforcement as enforcement
+        from risk import enforcement
 
         original = enforcement.enforce_pre_trade_gates
 
@@ -322,7 +336,7 @@ class TestGatewayOrderRiskEnforcement(unittest.TestCase):
         _gateway, client = self._make_gateway_app()
         headers = self._trader_headers()
 
-        import risk.enforcement as enforcement
+        from risk import enforcement
 
         original = enforcement.enforce_pre_trade_gates
 
@@ -348,15 +362,15 @@ class TestAdvancedOrdersRiskEnforcement(unittest.TestCase):
     """Verify advanced_orders routes enforce fail-closed gates."""
 
     def test_oco_enforcement_wired(self) -> None:
-        import inspect
         import api.advanced_orders as ao
+
         source = inspect.getsource(ao)
         self.assertIn("enforce_pre_trade_gates", source)
 
     def test_all_three_advanced_orders_have_enforcement(self) -> None:
         """Each of OCO, trailing-stop, stop-limit calls the gates."""
-        import inspect
         import api.advanced_orders as ao
+
         source = inspect.getsource(ao)
 
         # Count enforcement calls — should be at least 3 (one per route)
@@ -369,7 +383,6 @@ class TestRiskEnforcementCrossRouteConsistency(unittest.TestCase):
 
     def test_all_route_modules_import_enforcement(self) -> None:
         """Every module that places orders imports risk.enforcement."""
-        import inspect
 
         route_modules = [
             "api.gateway",
@@ -388,22 +401,18 @@ class TestRiskEnforcementCrossRouteConsistency(unittest.TestCase):
     def test_trading_py_has_equivalent_gates(self) -> None:
         """api/trading.py has its own gates (not using the shared module,
         but must have equivalent fail-closed checks)."""
-        import inspect
-        import api.trading as trading
+        from api import trading
+
         source = inspect.getsource(trading)
         self.assertIn("_check_kill_switch", source)
         self.assertIn("_check_trading_paused", source)
 
     def test_graphql_has_equivalent_gates(self) -> None:
         """api/graphql_schema.py has its own gates (read source, no import)."""
-        import inspect
         # Read the source file directly to avoid importing strawberry
-        source = open("api/graphql_schema.py").read()
+        source = Path("api/graphql_schema.py").read_text()
         self.assertIn("_check_kill_switch", source)
         self.assertIn("_apply_risk_checks", source)
-
-
-import inspect  # noqa: E402 — used by tests above
 
 
 if __name__ == "__main__":

@@ -54,7 +54,13 @@ from typing import Any
 import pandas as pd
 
 REPO = Path(__file__).resolve().parents[1]
-PRICE_FILE = REPO / "data" / "XAUUSD_40Y.csv"
+# The FROZEN cleaned artifact. The holdout boundary is defined in terms of the
+# bars a model could have seen, so it must be measured against the same series
+# training reads — pointing it at the raw file (441 impossible bars, 31 weekend
+# bars) meant the sealed count was computed on rows no clean run ever touches.
+# Falls back to the raw file only if the frozen tree is absent.
+_FROZEN = REPO / "data" / "frozen" / "XAUUSD_40Y_frozen.csv"
+PRICE_FILE = _FROZEN if _FROZEN.exists() else REPO / "data" / "XAUUSD_40Y.csv"
 DEFAULT_LEDGER = REPO / "artifacts" / "holdout_ledger.json"
 
 # The last date present in the committed price file. Sealing here means no

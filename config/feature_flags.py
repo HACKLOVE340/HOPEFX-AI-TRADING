@@ -371,9 +371,12 @@ class FeatureFlags:
         default=True,
         status=FeatureStatus.STABLE,
         description="ML ensemble price-direction predictions (XGBoost/LightGBM/RF). "
-        "Requires ml/saved_models/advanced_oos.pkl (68% OOS accuracy, p=0.0000, "
-        "122 stationary features). Falls back to rule-based signal when model file "
-        "is absent.",
+        "Requires the served advanced artifact (193 stationary features). Measured "
+        "clean-OOS directional accuracy is 0.534 against an always-up baseline of "
+        "0.5578 — BELOW the base rate, not the 68% this description used to claim. "
+        "That figure came from a leakage-contaminated window the registry's own "
+        "metrics_caveat disowns. Falls back to rule-based signal when the model "
+        "file is absent.",
     )
     ML_FEATURE_ENGINEERING = _FeatureDef(
         "FEATURE_ML_FEATURE_ENGINEERING",

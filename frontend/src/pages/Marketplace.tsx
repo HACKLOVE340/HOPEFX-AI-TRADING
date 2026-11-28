@@ -9,12 +9,14 @@ import { useNavigate } from 'react-router-dom';
 import { marketplaceApi } from '../hooks/useApi';
 import { useStore, selectUser } from '../store';
 import { extractApiError, fmtPctRaw } from '../lib/utils';
+import { provenanceOf } from '../lib/performanceProvenance';
+import { FigureUnavailable, ProvenanceTag } from '../components/PerformanceProvenance';
 
 interface Strategy {
   strategy_id: string; name: string; description: string; creator_id: string;
   category: string; price: number; license_type: string; rating: number;
   review_count: number; subscriber_count: number; status: string; tags: string[];
-  performance?: { total_return_pct?: number; sharpe_ratio?: number; max_drawdown_pct?: number; win_rate_pct?: number; };
+  performance?: { source?: string; total_return_pct?: number; sharpe_ratio?: number; max_drawdown_pct?: number; win_rate_pct?: number; };
 }
 interface Review { review_id: string; user_id: string; rating: number; title: string; content: string; created_at: string; }
 type SortOption = 'popular'|'rating'|'newest'|'price_low'|'price_high';
@@ -55,7 +57,7 @@ const StrategyCard: React.FC<{strategy:Strategy;onSelect:(s:Strategy)=>void}> = 
       </div>
       <h3 style={st.cardTitle}>{strategy.name}</h3>
       <p style={st.cardDesc}>{strategy.description}</p>
-      {p&&<div style={st.perfRow}>{p.total_return_pct!=null&&<PerfBadge label="Return" value={fmtPctRaw(p.total_return_pct, 1)} positive={p.total_return_pct>=0}/>}{p.sharpe_ratio!=null&&<PerfBadge label="Sharpe" value={fmt(p.sharpe_ratio)} positive={p.sharpe_ratio>=0}/>}{p.max_drawdown_pct!=null&&<PerfBadge label="Max DD" value={`-${fmt(Math.abs(p.max_drawdown_pct))}%`} positive={false}/>}{p.win_rate_pct!=null&&<PerfBadge label="Win rate" value={`${fmt(p.win_rate_pct,0)}%`}/>}</div>}
+      {p&&(provenanceOf(p.source)?<div style={st.perfRow}><ProvenanceTag source={provenanceOf(p.source)!}/>{p.total_return_pct!=null&&<PerfBadge label="Return" value={fmtPctRaw(p.total_return_pct, 1)} positive={p.total_return_pct>=0}/>}{p.sharpe_ratio!=null&&<PerfBadge label="Sharpe" value={fmt(p.sharpe_ratio)} positive={p.sharpe_ratio>=0}/>}{p.max_drawdown_pct!=null&&<PerfBadge label="Max DD" value={`-${fmt(Math.abs(p.max_drawdown_pct))}%`} positive={false}/>}{p.win_rate_pct!=null&&<PerfBadge label="Win rate" value={`${fmt(p.win_rate_pct,0)}%`}/>}</div>:<div style={st.perfRow}><FigureUnavailable/></div>)}
       <div style={st.cardFooter}><div style={{display:'flex',alignItems:'center',gap: 'var(--space-6)'}}><Stars rating={strategy.rating}/><span style={{fontSize: 'var(--fs-body)',color:'var(--text-dim)'}}>{fmt(strategy.rating)} ({strategy.review_count})</span></div><span style={{fontSize: 'var(--fs-body)',color:'var(--text-muted)'}}>{strategy.subscriber_count} subscribers</span></div>
     </div>
   );
@@ -99,7 +101,7 @@ const DetailModal: React.FC<{strategy:Strategy;reviews:Review[];onClose:()=>void
           <div style={st.modalPrice}>{strategy.price===0?<span style={{color:'var(--gain)',fontSize: 'var(--fs-hero)',fontWeight:800}}>Free</span>:<><span style={{fontSize:'var(--fs-display-sm)',fontWeight:800,color:'var(--text-strong)'}}>${strategy.price}</span><span style={{color:'var(--text-muted)',fontSize: 'var(--fs-body)'}}>/{strategy.license_type==='one_time'?'one-time':'mo'}</span></>}</div>
         </div>
         <p style={{color:'var(--text-dim)',fontSize: 'var(--fs-value)',lineHeight:1.7,marginBottom: 'var(--space-20)'}}>{strategy.description}</p>
-        {p&&<div style={{...st.perfRow,marginBottom: 'var(--space-24)'}}>{p.total_return_pct!=null&&<PerfBadge label="Total return" value={fmtPctRaw(p.total_return_pct, 1)} positive={p.total_return_pct>=0}/>}{p.sharpe_ratio!=null&&<PerfBadge label="Sharpe ratio" value={fmt(p.sharpe_ratio)} positive={p.sharpe_ratio>=0}/>}{p.max_drawdown_pct!=null&&<PerfBadge label="Max drawdown" value={`-${fmt(Math.abs(p.max_drawdown_pct))}%`} positive={false}/>}{p.win_rate_pct!=null&&<PerfBadge label="Win rate" value={`${fmt(p.win_rate_pct,0)}%`}/>}</div>}
+        {p&&(provenanceOf(p.source)?<div style={{...st.perfRow,marginBottom: 'var(--space-24)'}}><ProvenanceTag source={provenanceOf(p.source)!}/>{p.total_return_pct!=null&&<PerfBadge label="Total return" value={fmtPctRaw(p.total_return_pct, 1)} positive={p.total_return_pct>=0}/>}{p.sharpe_ratio!=null&&<PerfBadge label="Sharpe ratio" value={fmt(p.sharpe_ratio)} positive={p.sharpe_ratio>=0}/>}{p.max_drawdown_pct!=null&&<PerfBadge label="Max drawdown" value={`-${fmt(Math.abs(p.max_drawdown_pct))}%`} positive={false}/>}{p.win_rate_pct!=null&&<PerfBadge label="Win rate" value={`${fmt(p.win_rate_pct,0)}%`}/>}</div>:<div style={{...st.perfRow,marginBottom: 'var(--space-24)'}}><FigureUnavailable/></div>)}
         <div style={{display:'flex',gap: 'var(--space-10)',marginBottom: 'var(--space-16)'}}>
           <button onClick={()=>onSubscribe(strategy)} disabled={subscribed} style={{...st.subscribeBtn,flex:1,opacity:subscribed?0.6:1}}>{subscribed?<><CheckCircle2 size="1em" aria-hidden="true" /> Subscribed</>:strategy.price===0?'Add to my strategies':`Subscribe — $${strategy.price}/${strategy.license_type==='one_time'?'one-time':'mo'}`}</button>
           {subscribed&&<button onClick={onReview} style={{...st.subscribeBtn,background:'var(--surface-hover)',flex:'0 0 auto',padding:'14px 16px'}}><PenLine size="1em" aria-hidden /> Review</button>}

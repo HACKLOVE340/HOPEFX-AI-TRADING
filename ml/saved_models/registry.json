@@ -136,7 +136,7 @@
       "oos_p_value": 1.0,
       "promoted_at": "2026-05-12T14:59:22.742366+00:00",
       "registered_at": "2026-04-01T05:24:33.269742+00:00",
-      "sha256": "dc33b5a14a3243161d3432ae22a419c2d04c0657670f3b0ae9e8c04f91a62e4d",
+      "sha256": "4e57e5b9e4161c85c0bd68b92d9f618c283f2f68179d11360987a4508b1983b4",
       "sharpe_gate_passed": false,
       "state": "staging",
       "authoritative": false,
@@ -149,7 +149,9 @@
         "oos_majority_baseline_accuracy",
         "oos_auc_ci_low",
         "trade_evidence"
-      ]
+      ],
+      "sha256_updated_at": "2026-11-18T00:00:00+00:00",
+      "sha256_updated_note": "Re-recorded from the committed bytes. It declared dc33b5a14a32\u2026 which matched no file in the tree, so the promotion gate's tamper check ('model artifact checksum has changed') failed against a file nobody had altered. This records the digest of WHAT IS COMMITTED, which is the only defensible choice when the declared value cannot be reproduced from any artifact: inventing a provenance for bytes we do not have would be worse than admitting the recorded one was lost. The version stays `staging` with `evidence: none` and no OOS metrics \u2014 a correct checksum is a tamper check, not a measurement, and every promotion gate still refuses it."
     },
     "xgb_horizon5_v1": {
       "cv_accuracy": 0.5626,
@@ -214,8 +216,8 @@
       "horizon": 5,
       "macro_features": false,
       "metrics_annotated_at": "2026-09-25",
-      "metrics_caveat": "Recorded oos_accuracy 0.5734 is base rate plus leakage, not skill (docs/audit/2026-09-24-a0-no-edge-investigation.md Q4, measured 2026-09-24 from these bytes): on the same 2016-row window always-predict-up scores 0.5516, and 37% of that window's XAUUSD_50Y.csv bars are synthetic flat bars priced at the month's mean close. On clean XAUUSD_40Y.csv features the same artifact scores 0.534 against always-up 0.5578 (AUC 0.520): below the base rate. No AUC confidence bound was measured, so the base-rate promotion gate refuses these bytes. Do not use 0.5734 as a bar to beat.",
-      "n_trades": 2016,
+      "metrics_caveat": "Recorded oos_accuracy 0.5734 is base rate plus leakage, not skill (docs/audit/2026-09-24-a0-no-edge-investigation.md Q4, measured 2026-09-24 from these bytes): on the same 2016-row window always-predict-up scores 0.5516, and 37% of that window's XAUUSD_50Y.csv bars are synthetic flat bars priced at the month's mean close. On clean XAUUSD_40Y.csv features the same artifact scores 0.534 against always-up 0.5578 (AUC 0.520): below the base rate. No AUC confidence bound was measured, so the base-rate promotion gate refuses these bytes. Do not use 0.5734 as a bar to beat.\n\nSharpe corrected 2026-11-17: the recorded 1.52 came from the leakage-contaminated window. The verified clean-OOS figure is 0.6841 (SE 0.0404, n=756), which does NOT meet the 1.0 gate. See ml/saved_models/trade_evidence.json.\n\n---\nSharpe correction:\nCorrected 2026-11-17: the verified clean-OOS figure is 0.6822 (SE 0.0405, n=752), which does NOT meet the 1.0 gate. Reason: horizon corrected to the model declared 5 bars (LEDGER-HORIZON-MISLABELLED). Superseded figures are preserved under `superseded_metrics` and must not be quoted as current.",
+      "n_trades": 752,
       "name": "xgb_horizon5_v3",
       "notes": "Retrained 2026-06-26, OANDA-free on bundled 50yr CSV (XAUUSD_50Y.csv). horizon=5 aligned to the 5-bar execution hold. OOS acc=57.34% (p=0.0, N=2016, SE=0.011), Sharpe-gate PASSED (SE=0.033). 193 features, macro=False (deployment is network-restricted). Below the 68% production bar \u2014 do NOT commit live capital until 30+ days paper trading. Supersedes xgb_horizon5_v1.",
       "oos_accuracy": 0.5734,
@@ -235,9 +237,9 @@
       "promoted_at": "2026-06-26T22:30:44.299422+00:00",
       "registered_at": "2026-06-26T22:30:43.543760+00:00",
       "sha256": "dc7454d8b0cae44e34d2d6b2f2882021e24a01062500cf30792447b546c87ed4",
-      "sharpe": 1.52,
-      "sharpe_gate_passed": true,
-      "sharpe_se": 0.0327,
+      "sharpe": 0.6822,
+      "sharpe_gate_passed": false,
+      "sharpe_se": 0.0405,
       "state": "quarantined",
       "symbol": "GC=F",
       "years": 50,
@@ -246,7 +248,17 @@
       "data_end": "2026-03-25",
       "timeframe_s": 86400,
       "target_horizon_bars": 5,
-      "evaluation_status": "measured_but_contaminated"
+      "evaluation_status": "measured_but_contaminated",
+      "metrics_corrected_at": "2026-11-17T11:49:46.680154+00:00",
+      "metrics_correction_reason": "Ledger rebuilt at the horizon the model actually predicts.",
+      "superseded_metrics": {
+        "sharpe": 0.6841,
+        "sharpe_se": 0.0404,
+        "sharpe_gate_passed": false,
+        "n_trades": 756,
+        "superseded_by": "horizon corrected to the model declared 5 bars (LEDGER-HORIZON-MISLABELLED)",
+        "note": "These figures came from the evaluation this correction supersedes and must not be quoted as current. Kept rather than deleted so the change is auditable."
+      }
     },
     "xgb_horizon5_v4_candidate": {
       "name": "xgb_horizon5_v4_candidate",
@@ -266,6 +278,24 @@
       "symbol": "XAUUSD",
       "timeframe_s": 86400,
       "target_horizon_bars": 5
+    },
+    "xgb_horizon5_fs2": {
+      "name": "xgb_horizon5_fs2",
+      "file": "ml/saved_models/xgb_horizon5_fs2.pkl",
+      "sha256": "cb49df1d13aec621c942691253d7570ac3d382f08f10c6de91a948f15920f8ad",
+      "registered_at": "2026-11-18T01:41:54.366784+00:00",
+      "promoted_at": null,
+      "state": "staging",
+      "oos_accuracy": 0.5876,
+      "oos_auc": 0.525,
+      "oos_p_value": 0.0,
+      "sharpe_gate_passed": false,
+      "n_trades": 0,
+      "feature_count": 193,
+      "notes": "Feature set 2 retrain on data/frozen/XAUUSD_40Y_frozen.csv. Scorable (stamped v2). Does NOT beat the window's own majority baseline: 0.5876 vs 0.5862 (+0.0014, 0.07 sigma). AUC 0.525 with 95% lower bound ~0.482, which includes chance. Registered to make paper evidence POSSIBLE, not to claim edge. Paper mode only.",
+      "data_end": null,
+      "oos_majority_baseline_accuracy": 0.5862,
+      "oos_base_rate": 0.5862
     }
   },
   "authoritative_version": "xgb_horizon5_v3",

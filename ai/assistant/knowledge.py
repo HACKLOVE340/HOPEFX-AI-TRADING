@@ -32,8 +32,12 @@ a live section supplies them. A grounded model that still fills gaps with
 fiction is worse than an ungrounded one, because it is now believed.
 
 **Bounded.** A local 8B model has an 8k-token window. The brief is capped
-(``MAX_BRIEF_CHARS``) and degrades by dropping documentation excerpts first,
-then trimming page descriptions — never the rules.
+(``MAX_BRIEF_CHARS``) and assembled by ``ai.context.assemble``: the rules are
+the pinned trusted instruction, documentation excerpts enter only fenced by
+``ai.guardrails.untrusted.guard``, and what does not fit is dropped
+lowest-ranked first (excerpts, then the least relevant facts; the page list
+loses its descriptions before it is dropped) with every drop recorded —
+never the rules, and never a cut mid-item.
 """
 
 from __future__ import annotations
@@ -46,7 +50,7 @@ from collections.abc import Iterable
 from dataclasses import dataclass
 from functools import lru_cache
 from pathlib import Path
-from typing import Final
+from typing import Any, Final
 
 logger = logging.getLogger(__name__)
 
@@ -271,6 +275,39 @@ def reset_caches() -> None:
     curated_facts.cache_clear()
     page_catalogue.cache_clear()
     _doc_sections.cache_clear()
+    from ai.assistant.corpus_sources import refresh_gate
+
+    refresh_gate()
+
+
+# ── the can_retrieve gate (ai.assistant.corpus_sources) ──────────────────────
+
+
+def _admitted() -> frozenset[str]:
+    from ai.assistant.corpus_sources import admitted_now
+
+    return admitted_now()
+
+
+def gated_facts() -> tuple[Section, ...]:
+    """The curated facts whose source currently passes ``can_retrieve``."""
+    from ai.assistant.corpus_sources import source_id_for
+
+    ok = _admitted()
+    return tuple(s for s in curated_facts() if source_id_for("fact", s) in ok)
+
+
+def _gated_doc_sections() -> tuple[Section, ...]:
+    from ai.assistant.corpus_sources import source_id_for
+
+    ok = _admitted()
+    return tuple(s for s in _doc_sections() if source_id_for("doc", s) in ok)
+
+
+def _pages_admitted() -> bool:
+    from ai.assistant.corpus_sources import PAGES_SOURCE_ID
+
+    return PAGES_SOURCE_ID in _admitted()
 
 
 # ── retrieval ────────────────────────────────────────────────────────────────
@@ -387,52 +424,164 @@ def _render_pages(*, with_descriptions: bool) -> str:
     return "\n".join(lines)
 
 
-def platform_brief(question: str = "", *, max_chars: int = MAX_BRIEF_CHARS) -> str:
-    """The full context block for one question.
+@dataclass(frozen=True)
+class Brief:
+    """One question's platform reference and the record of how it was assembled."""
 
-    Always contains the rules, the curated facts and the page list. Adds the
-    live routing and the documentation excerpts most relevant to `question`.
-    Degrades to fit `max_chars` by shedding excerpts, then page descriptions,
-    then facts least relevant to the question — the rules always survive.
-    """
-    facts = list(curated_facts())
+    text: str
+    context: Any  # ai.context.AssembledContext
+    page_detail: str  # "full" | "compact" | "none"
+    considered: tuple[str, ...]
+
+
+#: Assembly ranks (``ai.context`` drops the lowest first). The page list and
+#: the live routing outrank every fact; every fact outranks every excerpt.
+_REL_PAGES: Final = 1.0
+_REL_ROUTING: Final = 0.99
+_REL_FACTS_HEADER: Final = 0.98
+_REL_FACT_TOP: Final = 0.97
+_REL_FACT_FLOOR: Final = 0.2
+_REL_EXCERPT_TOP: Final = 0.1
+_EXCERPT_HEADER: Final = "Documentation excerpt (may be out of date — the facts above take precedence)"
+
+
+def _excerpt_text(s: Section) -> str:
+    return f"{_EXCERPT_HEADER}\n[{s.source}] {s.heading}\n{s.body[:_DOC_EXCERPT_CHARS]}".strip()
+
+
+def _brief_items(question: str, *, page_detail: str) -> list[Any]:
+    from ai.context import ContextItem
+
+    facts = list(gated_facts())
     relevant_facts = rank(question, facts, limit=len(facts)) if question else []
-    # Most relevant first, then the rest in file order, so trimming drops the
-    # least relevant facts.
+    # Most relevant first, then the rest in file order.
     ordered_facts = relevant_facts + [f for f in facts if f not in relevant_facts]
-    excerpts = rank(question, _doc_sections(), limit=_DOC_EXCERPTS) if question else []
+    excerpts = rank(question, _gated_doc_sections(), limit=_DOC_EXCERPTS) if question else []
     routing = routing_facts()
 
-    def assemble(n_facts: int, with_descriptions: bool, n_excerpts: int) -> str:
-        parts = [
-            "# HOPEFX platform reference",
-            RULES,
-            "## Platform facts\n" + "\n\n".join(s.text() for s in ordered_facts[:n_facts]),
-            _render_pages(with_descriptions=with_descriptions),
-        ]
-        if routing:
-            parts.append(routing)
-        if n_excerpts:
-            parts.append(
-                "## Documentation excerpts (may be out of date — the facts above take precedence)\n"
-                + "\n\n".join(
-                    f"[{s.source}] {s.heading}\n{s.body[:_DOC_EXCERPT_CHARS]}".strip() for s in excerpts[:n_excerpts]
-                )
+    items = [
+        ContextItem(
+            "rules",
+            "instruction",
+            "# HOPEFX platform reference\n\n" + RULES,
+            source="ai/assistant/knowledge.py#RULES",
+            trusted=True,
+        )
+    ]
+    if page_detail != "none" and _pages_admitted():
+        items.append(
+            ContextItem(
+                "pages",
+                "knowledge",
+                _render_pages(with_descriptions=page_detail == "full"),
+                source="ai/assistant/platform_pages.json",
+                trusted=True,
+                relevance=_REL_PAGES,
             )
-        return "\n\n".join(p for p in parts if p.strip())
+        )
+    if routing:
+        items.append(
+            ContextItem(
+                "routing", "knowledge", routing, source="live:ai.gateway.chain", trusted=True, relevance=_REL_ROUTING
+            )
+        )
+    if ordered_facts:
+        items.append(
+            ContextItem(
+                "facts:header",
+                "knowledge",
+                "## Platform facts",
+                source="ai/assistant/platform_facts.md",
+                trusted=True,
+                relevance=_REL_FACTS_HEADER,
+            )
+        )
+    n = len(ordered_facts)
+    for i, fact in enumerate(ordered_facts):
+        rel = _REL_FACT_TOP - (_REL_FACT_TOP - _REL_FACT_FLOOR) * i / max(1, n)
+        items.append(
+            ContextItem(
+                f"fact:{i:03d}", "knowledge", fact.text(), source=fact.source[:120], trusted=True, relevance=rel
+            )
+        )
+    for i, ex in enumerate(excerpts):
+        items.append(
+            ContextItem(
+                f"excerpt:{i:02d}",
+                "knowledge",
+                _excerpt_text(ex),
+                source=ex.source,
+                trusted=False,
+                relevance=_REL_EXCERPT_TOP * (1 - i / (len(excerpts) + 1)),
+            )
+        )
+    return items
 
-    n_facts, describe, n_ex = len(ordered_facts), True, len(excerpts)
-    brief = assemble(n_facts, describe, n_ex)
-    while len(brief) > max_chars and n_ex:
-        n_ex -= 1
-        brief = assemble(n_facts, describe, n_ex)
-    if len(brief) > max_chars:
-        describe = False
-        brief = assemble(n_facts, describe, n_ex)
-    while len(brief) > max_chars and n_facts > 1:
-        n_facts -= 1
-        brief = assemble(n_facts, describe, n_ex)
-    return brief[:max_chars]
+
+def _assemble_within(items: list[Any], max_chars: int) -> Any:
+    """Largest token budget whose rendering fits ``max_chars``. Never slices text."""
+    from ai.context import ContextBudgetError, assemble
+
+    budget = max(1, max_chars)  # a token is never shorter than one character
+    for _ in range(64):
+        ctx = assemble(items, budget_tokens=budget)
+        size = len(ctx.render())
+        if size <= max_chars:
+            return ctx
+        shrunk = int(budget * max_chars / size * 0.98)
+        budget = shrunk if shrunk < budget else budget - 1
+        if budget <= 0:
+            break
+    raise ContextBudgetError(f"the trusted rules alone do not fit {max_chars} characters")
+
+
+def platform_context(question: str = "", *, max_chars: int = MAX_BRIEF_CHARS) -> Brief:
+    """The platform reference for one question, assembled by ``ai.context.assemble``.
+
+    * The rules are the one trusted INSTRUCTION: first, verbatim, never
+      trimmed. If they alone do not fit, ``ContextBudgetError`` is raised.
+    * The page list, live routing and curated facts are trusted knowledge,
+      ranked page list > routing > facts (most relevant first).
+    * Documentation excerpts are UNTRUSTED: they reach the model only fenced by
+      ``ai.guardrails.untrusted.guard`` (data-only when they carry injection
+      indicators), ranked below every fact.
+    * What does not fit is dropped lowest-ranked first, each drop recorded in
+      ``context.dropped``. The page list is tried with descriptions, then
+      without; nothing is ever cut mid-item.
+    """
+    ctx = None
+    items: list[Any] = []
+    detail = "full"
+    for detail in ("full", "compact"):
+        items = _brief_items(question, page_detail=detail)
+        ctx = _assemble_within(items, max_chars)
+        # Page descriptions go before any fact or the page list itself does,
+        # as they always have: only excerpts may be shed with full detail.
+        if all(d.item_id.startswith("excerpt:") for d in ctx.dropped):
+            break
+    if not any(r.item_id == "pages" for r in ctx.items):
+        detail = "none"
+    if ctx.dropped:
+        logger.debug(
+            "assistant brief: dropped %s within %d chars", [(d.item_id, d.score) for d in ctx.dropped], max_chars
+        )
+    return Brief(ctx.render(), ctx, detail, tuple(i.item_id for i in items))
+
+
+def platform_brief(question: str = "", *, max_chars: int = MAX_BRIEF_CHARS) -> str:
+    """The full context block for one question (``platform_context(...).text``).
+
+    Always carries the rules; adds the page list, live routing, the facts and
+    the documentation excerpts most relevant to `question` as the budget
+    allows, dropping the lowest-ranked first.
+    """
+    from ai.context import ContextBudgetError
+
+    try:
+        return platform_context(question, max_chars=max_chars).text
+    except ContextBudgetError:
+        logger.error("assistant brief: %d characters cannot hold the rules; sending the rules cut short", max_chars)
+        return ("# HOPEFX platform reference\n\n" + RULES)[:max_chars]
 
 
 def pages_matching(question: str, *, limit: int = 4) -> list[dict]:
@@ -441,6 +590,8 @@ def pages_matching(question: str, *, limit: int = 4) -> list[dict]:
     Used by the keyless assistant, which has no model and so cannot read the
     brief — it can still point at real pages instead of invented ones.
     """
+    if not _pages_admitted():
+        return []
     pages = page_catalogue().get("pages", [])
     as_sections = [Section("pages", p["label"], f"{p['path']} {p.get('description', '')}") for p in pages]
     ranked = rank(question, as_sections, limit=limit)
@@ -450,19 +601,22 @@ def pages_matching(question: str, *, limit: int = 4) -> list[dict]:
 
 def facts_matching(question: str, *, limit: int = 1) -> list[Section]:
     """The curated facts most relevant to `question`."""
-    return rank(question, curated_facts(), limit=limit)
+    return rank(question, gated_facts(), limit=limit)
 
 
 __all__ = [
     "DOC_SOURCES",
     "MAX_BRIEF_CHARS",
+    "Brief",
     "RULES",
     "Section",
     "curated_facts",
     "facts_matching",
+    "gated_facts",
     "page_catalogue",
     "pages_matching",
     "platform_brief",
+    "platform_context",
     "rank",
     "reset_caches",
     "routing_facts",

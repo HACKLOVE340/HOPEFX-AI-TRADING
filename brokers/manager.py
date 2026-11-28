@@ -31,6 +31,7 @@ Environment variables:
 
 from __future__ import annotations
 
+import inspect
 import logging
 import threading
 import traceback
@@ -395,6 +396,38 @@ class BrokerManager:
         except Exception as exc:
             self._record_failure(exc)
             raise
+
+    def carries_protective_stop(self) -> bool:
+        """Whether ``place_order(..., stop_loss=x)`` reaches the active adapter as a stop.
+
+        ``place_order`` forwards ``**kwargs`` to the adapter, so a ``stop_loss``
+        keyword is only a protective stop if the adapter's own ``place_order``
+        names that parameter: an adapter whose signature ends in a bare
+        ``**kwargs`` accepts it and drops it, and the order goes out naked while
+        the caller believes it is protected. An ``async def place_order`` cannot
+        run through this synchronous manager at all (the call returns a coroutine
+        nothing awaits), so it carries nothing either.
+
+        True only when the active adapter's ``place_order`` is synchronous and
+        declares ``stop_loss`` as a named parameter. Everything else is False.
+        This is a statement about the call path, not about the venue: whether the
+        venue applied the stop is read from the order it returns.
+        """
+        broker = self._get_active_broker()
+        if broker is None:
+            return False
+        place = getattr(broker, "place_order", None)
+        if not callable(place) or inspect.iscoroutinefunction(place):
+            return False
+        try:
+            parameters = inspect.signature(place).parameters
+        except (TypeError, ValueError):
+            return False
+        stop = parameters.get("stop_loss")
+        return stop is not None and stop.kind in (
+            inspect.Parameter.POSITIONAL_OR_KEYWORD,
+            inspect.Parameter.KEYWORD_ONLY,
+        )
 
     def cancel_order(self, order_id: str) -> bool:
         """Cancel an order by ID."""

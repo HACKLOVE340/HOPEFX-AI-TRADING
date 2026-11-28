@@ -29,6 +29,29 @@ class RiskDecisionError(Exception):
     """Raised when a risk decision operation fails."""
 
 
+class RiskDecisionStoreUnreadable(RiskDecisionError):
+    """The decision store could not be read, so no answer is known.
+
+    Distinct from "unknown decision" on purpose. ``is_decision_valid`` answers
+    ``False`` only when the store was read and the decision is absent, not
+    approved or expired. A missing table, a lost connection or a refused query
+    is not that answer: returning ``False`` would make an outage look like an
+    unknown id, and returning ``True`` would make it an approval. Callers that
+    authorise execution must refuse on this and say the store was unreadable.
+    """
+
+
+def _as_utc(moment: datetime) -> datetime:
+    """An expiry read back from the store, made comparable with an aware now.
+
+    ``record_decision`` writes ``datetime.now(UTC) + ttl``. PostgreSQL returns it
+    aware; SQLite drops the offset and returns it naive, and comparing that with
+    ``datetime.now(UTC)`` raises ``TypeError``. The value was written as UTC, so a
+    naive one is read as UTC rather than as local time.
+    """
+    return moment if moment.tzinfo is not None else moment.replace(tzinfo=UTC)
+
+
 class RiskDecisionService:
     """Persist and query risk authorization decisions."""
 
@@ -143,57 +166,77 @@ class RiskDecisionService:
         finally:
             session.close()
 
-    def is_decision_valid(self, decision_id: str) -> bool:
-        """Check whether a risk decision is still valid (not expired)."""
-        session = self._session()
-        try:
-            from database.models import RiskDecision
+    def _read(self, decision_id: str) -> Any:
+        """The stored record for ``decision_id``, or ``None`` when the store has none.
 
-            record = (
-                session.query(RiskDecision)
-                .filter(RiskDecision.decision_id == decision_id)
-                .first()
-            )
-            if not record:
-                return False
-            if record.decision != "approved":
-                return False
-            if record.decision_expires_at is None:
-                return True
-            return record.decision_expires_at > datetime.now(UTC)
+        Raises :class:`RiskDecisionStoreUnreadable` when the store cannot answer
+        (cannot be opened, table missing, query refused). ``SQLAlchemyError`` is
+        caught rather than ``OperationalError`` alone because PostgreSQL reports a
+        missing table as ``ProgrammingError``.
+        """
+        from sqlalchemy.exc import SQLAlchemyError
+
+        from database.models import RiskDecision
+
+        try:
+            session = self._session()
+        except Exception as exc:
+            raise RiskDecisionStoreUnreadable(
+                f"risk decision store could not be opened: {type(exc).__name__}: {exc}"
+            ) from exc
+        try:
+            return session.query(RiskDecision).filter(RiskDecision.decision_id == decision_id).first()
+        except SQLAlchemyError as exc:
+            raise RiskDecisionStoreUnreadable(
+                f"risk decision store could not be read: {type(exc).__name__}: {exc}"
+            ) from exc
         finally:
             session.close()
+
+    def is_decision_valid(self, decision_id: str) -> bool:
+        """Check whether a risk decision is still valid (not expired).
+
+        ``False`` means the store answered and the decision is unknown, not
+        approved, or expired. An unreadable store raises
+        :class:`RiskDecisionStoreUnreadable`; it never reads as ``False`` or ``True``.
+        """
+        record = self._read(decision_id)
+        if not record:
+            return False
+        if record.decision != "approved":
+            return False
+        if record.decision_expires_at is None:
+            return True
+        return _as_utc(record.decision_expires_at) > datetime.now(UTC)
 
     def get_decision(self, decision_id: str) -> dict[str, Any] | None:
-        """Retrieve a risk decision record."""
-        session = self._session()
-        try:
-            from database.models import RiskDecision
+        """Retrieve a risk decision record, including what it approved.
 
-            record = (
-                session.query(RiskDecision)
-                .filter(RiskDecision.decision_id == decision_id)
-                .first()
-            )
-            if not record:
-                return None
-            return {
-                "decision_id": record.decision_id,
-                "account_id": record.account_id,
-                "order_id": record.order_id,
-                "decision": record.decision,
-                "policy_version": record.policy_version,
-                "reason_codes": json.loads(record.reason_codes or "[]"),
-                "inputs": json.loads(record.inputs_json or "{}"),
-                "limits_evaluated": json.loads(record.limits_evaluated or "{}"),
-                "decision_expires_at": record.decision_expires_at.isoformat()
-                if record.decision_expires_at
-                else None,
-                "decided_by": record.decided_by,
-                "decided_at": record.decided_at.isoformat() if record.decided_at else None,
-            }
-        finally:
-            session.close()
+        ``None`` means the store answered and has no such decision. An unreadable
+        store raises :class:`RiskDecisionStoreUnreadable`.
+        """
+        record = self._read(decision_id)
+        if not record:
+            return None
+        return {
+            "decision_id": record.decision_id,
+            "account_id": record.account_id,
+            "order_id": record.order_id,
+            # What the decision approved. ``ExecutionEngine`` binds an order to
+            # these and refuses when any is missing, so a read that left them out
+            # made every real decision unable to authorise anything.
+            "symbol": record.symbol,
+            "side": record.side,
+            "quantity": record.quantity,
+            "decision": record.decision,
+            "policy_version": record.policy_version,
+            "reason_codes": json.loads(record.reason_codes or "[]"),
+            "inputs": json.loads(record.inputs_json or "{}"),
+            "limits_evaluated": json.loads(record.limits_evaluated or "{}"),
+            "decision_expires_at": record.decision_expires_at.isoformat() if record.decision_expires_at else None,
+            "decided_by": record.decided_by,
+            "decided_at": record.decided_at.isoformat() if record.decided_at else None,
+        }
 
 
 #: Module-level singleton

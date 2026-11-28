@@ -1,3 +1,4 @@
+// EXPLORATORY driver (2026-11-27): it records observations and screenshots and asserts NOTHING. Lists point/sprite objects and toggles them for visual review; no expected values exist. Listed in ../../DRIVERS.md; run_drivers.cjs reports it as RAN, never as PASS.
 const { chromium } = require('playwright');
 const args=['--use-angle=swiftshader','--use-gl=angle','--enable-unsafe-swiftshader','--ignore-gpu-blocklist'];
 (async()=>{ const b=await chromium.launch({args}); const p=await (await b.newContext({viewport:{width:1500,height:900},deviceScaleFactor:1})).newPage();

@@ -109,6 +109,14 @@ class AlgoChildOutcomeUnknown(RuntimeError):
     """A child order may or may not have executed; the algo must stop."""
 
 
+class AlgoChildRefused(RuntimeError):
+    """A child order was refused (nothing executed); the algo must stop.
+
+    Carrying on would resend the refused quantity: the next slice, TWAP's and
+    VWAP's last-slice ``remaining_quantity`` and Iceberg's refill all include it.
+    """
+
+
 def _positive_finite(value: Any) -> float | None:
     if isinstance(value, bool):
         return None
@@ -143,6 +151,10 @@ class AlgoStatus(Enum):
     COMPLETED = "completed"
     CANCELLED = "cancelled"
     ERROR = "error"
+    # Stopped because a child was refused: PARTIAL when some quantity had
+    # already filled, REFUSED when none had. Never reported as COMPLETED.
+    PARTIAL = "partial"
+    REFUSED = "refused"
 
 
 @dataclass
@@ -176,6 +188,8 @@ class AlgoFillReport:
     duration_seconds: float
     status: AlgoStatus
     child_orders: list[ChildOrder] = field(default_factory=list)
+    # Why the algo stopped early (a refusal or an unknown child outcome); "" otherwise.
+    stop_reason: str = ""
 
 
 class AlgoOrder(ABC):
@@ -204,6 +218,8 @@ class AlgoOrder(ABC):
         # Set when a child's outcome is unknown; run() loops stop on it so the
         # child's quantity (still in remaining_quantity) is never sent again.
         self._outcome_unknown: str | None = None
+        # Set when a child is refused; run() loops stop on it (AlgoChildRefused).
+        self._refused: str | None = None
         self._completed_at: float | None = None
         self._task: asyncio.Task[AlgoFillReport] | None = None
 
@@ -251,7 +267,36 @@ class AlgoOrder(ABC):
             duration_seconds=duration,
             status=self.status,
             child_orders=self.child_orders,
+            stop_reason=self._refused or self._outcome_unknown or "",
         )
+
+    def _finish_run(self, exc: BaseException | None) -> None:
+        """Set the final status from how ``run()``'s loop ended.
+
+        One rule for TWAP, VWAP and Iceberg. A refused child gives PARTIAL or
+        REFUSED, never COMPLETED. An unknown child outcome or any other
+        exception gives ERROR and is logged. Cancellation gives CANCELLED.
+        """
+        if exc is None:
+            if self.status != AlgoStatus.CANCELLED:
+                self.status = AlgoStatus.COMPLETED
+        elif isinstance(exc, asyncio.CancelledError):
+            self.status = AlgoStatus.CANCELLED
+        elif isinstance(exc, AlgoChildRefused):
+            self.status = AlgoStatus.PARTIAL if self.filled_quantity > 0 else AlgoStatus.REFUSED
+            logger.error(
+                "%s %s stopped on a refused child: filled %.4f/%.4f, %.4f not sent (%s)",
+                type(self).__name__,
+                self.algo_id,
+                self.filled_quantity,
+                self.total_quantity,
+                self.remaining_quantity,
+                self._refused,
+            )
+        else:
+            self.status = AlgoStatus.ERROR
+            logger.error("%s %s error: %s: %s", type(self).__name__, self.algo_id, type(exc).__name__, exc)
+        self._completed_at = time.monotonic()
 
     @abstractmethod
     async def run(self) -> AlgoFillReport:
@@ -278,7 +323,11 @@ class AlgoOrder(ABC):
         self.child_orders.append(child)
 
         if self._broker_submit is None:
-            logger.warning("AlgoOrder %s: no broker_submit_fn — child order not sent", self.algo_id)
+            # Nothing can be sent. Carrying on "sent" every slice to nowhere,
+            # and Iceberg's refill loop never ended (remaining never fell).
+            child.status = "rejected"
+            self._refused = "no_broker_submit_fn"
+            logger.error("AlgoOrder %s: no broker_submit_fn — child not sent, algo stops", self.algo_id)
             return child
 
         try:
@@ -294,8 +343,10 @@ class AlgoOrder(ABC):
                     "strategy_id": self.strategy_id,
                 },
             )
-        except (TimeoutError, RuntimeError, ConnectionError, ValueError) as exc:
-            # The child was handed to the venue path; it may have filled.
+        except Exception as exc:
+            # The child was handed to the venue path; it may have filled. Any
+            # exception, not only the expected ones: an uncaught one used to
+            # escape run() and leave the algo with no recorded outcome.
             return self._child_outcome_unknown(child, f"{type(exc).__name__}: {exc}", status="error")
 
         from brokers.cancel_outcome import CancelOutcome, interpret_broker_ack
@@ -303,7 +354,9 @@ class AlgoOrder(ABC):
         outcome = interpret_broker_ack(result, _CHILD_FILLED, _CHILD_REFUSED)
         if outcome is CancelOutcome.REFUSED:
             child.status = "rejected"
-            logger.warning("AlgoOrder %s: child order rejected: %s", self.algo_id, result)
+            reason = result.get("reason") if isinstance(result, dict) else None
+            self._refused = str(reason) if reason else f"refused:{result!r}"
+            logger.warning("AlgoOrder %s: child order rejected, algo stops: %s", self.algo_id, result)
             return child
         if outcome is not CancelOutcome.CONFIRMED:
             return self._child_outcome_unknown(child, f"unrecognised answer {result!r}", status="unknown")
@@ -353,8 +406,16 @@ class AlgoOrder(ABC):
         return child
 
     def _stop_if_outcome_unknown(self) -> None:
+        """Stop the loop after a child that was not a clean fill.
+
+        An unknown outcome raises AlgoChildOutcomeUnknown (status ERROR). A
+        refusal raises AlgoChildRefused (status PARTIAL or REFUSED). Either way
+        the child's quantity is never sent again.
+        """
         if self._outcome_unknown is not None:
             raise AlgoChildOutcomeUnknown(f"{self.algo_id}: {self._outcome_unknown}")
+        if self._refused is not None:
+            raise AlgoChildRefused(f"{self.algo_id}: {self._refused}")
 
 
 class TWAPOrder(AlgoOrder):
@@ -417,14 +478,10 @@ class TWAPOrder(AlgoOrder):
                     sleep_time = max(0.1, self._interval + jitter)
                     await asyncio.sleep(sleep_time)
 
-            self.status = AlgoStatus.COMPLETED
-        except asyncio.CancelledError:
-            self.status = AlgoStatus.CANCELLED
-        except (TimeoutError, RuntimeError, ConnectionError, ValueError) as exc:
-            self.status = AlgoStatus.ERROR
-            logger.error("TWAP %s error: %s", self.algo_id, exc)
-        finally:
-            self._completed_at = time.monotonic()
+            self._finish_run(None)
+        except (Exception, asyncio.CancelledError) as exc:
+            # Every exit is reported: refusal, unknown outcome, bug or cancel.
+            self._finish_run(exc)
 
         report = self.get_report()
         logger.info(
@@ -568,14 +625,9 @@ class VWAPOrder(AlgoOrder):
                     jitter = self._interval * ALGO_TWAP_JITTER * (_JITTER_RNG.random() - 0.5)
                     await asyncio.sleep(max(0.1, self._interval + jitter))
 
-            self.status = AlgoStatus.COMPLETED
-        except asyncio.CancelledError:
-            self.status = AlgoStatus.CANCELLED
-        except (TimeoutError, RuntimeError, ConnectionError, ValueError) as exc:
-            self.status = AlgoStatus.ERROR
-            logger.error("VWAP %s error: %s", self.algo_id, exc)
-        finally:
-            self._completed_at = time.monotonic()
+            self._finish_run(None)
+        except (Exception, asyncio.CancelledError) as exc:
+            self._finish_run(exc)
 
         report = self.get_report()
         logger.info(
@@ -643,14 +695,9 @@ class IcebergOrder(AlgoOrder):
                 if self.remaining_quantity >= ALGO_MIN_CHILD_SIZE:
                     await asyncio.sleep(self.refill_delay)
 
-            self.status = AlgoStatus.COMPLETED
-        except asyncio.CancelledError:
-            self.status = AlgoStatus.CANCELLED
-        except (TimeoutError, RuntimeError, ConnectionError, ValueError) as exc:
-            self.status = AlgoStatus.ERROR
-            logger.error("Iceberg %s error: %s", self.algo_id, exc)
-        finally:
-            self._completed_at = time.monotonic()
+            self._finish_run(None)
+        except (Exception, asyncio.CancelledError) as exc:
+            self._finish_run(exc)
 
         report = self.get_report()
         logger.info(
@@ -692,10 +739,15 @@ class AlgoOrderManager:
         self._active: dict[str, AlgoOrder] = {}
         self._completed: dict[str, AlgoFillReport] = {}
         self._tasks: dict[str, asyncio.Task[None]] = {}
+        self._on_done: Callable[[AlgoFillReport], None] | None = None
 
     def set_broker_submit_fn(self, fn: BrokerSubmitFn) -> None:
         """Wire in the broker submission function after construction."""
         self._broker_submit = fn
+
+    def set_completion_listener(self, fn: Callable[[AlgoFillReport], None] | None) -> None:
+        """Call *fn* with the final report of every algo, however it ended."""
+        self._on_done = fn
 
     async def submit_twap(
         self,
@@ -867,9 +919,22 @@ class AlgoOrderManager:
         """Run an algo order and move it to completed on finish."""
         try:
             report = await order.run()
+        except Exception as exc:
+            # Caught only Timeout/Runtime/ValueError: anything else escaped as
+            # "Task exception was never retrieved" and left no report at all.
+            logger.exception("AlgoOrderManager: order %s failed: %s", order.algo_id, type(exc).__name__)
+            if order.status not in (AlgoStatus.PARTIAL, AlgoStatus.REFUSED, AlgoStatus.CANCELLED):
+                order.status = AlgoStatus.ERROR
+            if order._completed_at is None:
+                order._completed_at = time.monotonic()
+            report = order.get_report()
+        try:
             self._completed[order.algo_id] = report
-        except (TimeoutError, RuntimeError, ValueError) as exc:
-            logger.error("AlgoOrderManager: order %s failed: %s", order.algo_id, exc)
+            on_done = self._on_done
+            if on_done is not None:
+                on_done(report)
+        except Exception as exc:
+            logger.error("AlgoOrderManager: completion listener for %s failed: %s", order.algo_id, exc)
         finally:
             self._active.pop(order.algo_id, None)
             self._tasks.pop(order.algo_id, None)

@@ -42,7 +42,8 @@ def _request(amount: float = 50.0):
 def _user(sub: str = "user-wd-1"):
     from types import SimpleNamespace
 
-    return SimpleNamespace(sub=sub)
+    # Withdrawals are admin/superadmin initiated only (owner rule D-04/D-06).
+    return SimpleNamespace(sub=sub, role="admin")
 
 
 async def _withdraw(amount: float = 50.0, sub: str = "user-wd-1"):

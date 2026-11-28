@@ -190,6 +190,37 @@ export function hubByPath(path: string): HubMeta | undefined {
   return HUBS.find((h) => h.path === path);
 }
 
+/**
+ * The Analytics hub page is split into three sections instead of one flat
+ * grid of 20 cards (Volume 01, V1-02, owner 2026-11-23: "Analytics holds 20
+ * destinations across 5 unrelated jobs... Split into Research, Strategy lab
+ * (backtest, walk-forward, A/B, indicators, builder) and Risk tools.").
+ *
+ * This is NOT three new sidebar hubs — `nav_hub_reachability.test.ts` caps
+ * the column at `topLevelItems().length + HUBS.length <= 20`, and HUBS is
+ * already at 5. The route, the sidebar's single "Analytics" entry and every
+ * child page stay exactly as they are; only the hub PAGE groups its cards.
+ */
+export const ANALYTICS_SUBGROUPS: Record<'research' | 'strategyLab' | 'riskTools', readonly string[]> = {
+  research: ['/calendar', '/news', '/geopolitical', '/research', '/transparency', '/performance', '/pnl', '/nuclear', '/replay'],
+  strategyLab: ['/backtest', '/walk-forward', '/ab-testing', '/indicators', '/strategy-builder', '/pattern-detector', '/intelligence'],
+  riskTools: ['/risk-calculator', '/prop-firm', '/correlation', '/tca'],
+};
+
+export const ANALYTICS_SUBGROUP_LABELS: Record<keyof typeof ANALYTICS_SUBGROUPS, string> = {
+  research: 'Research',
+  strategyLab: 'Strategy lab',
+  riskTools: 'Risk tools',
+};
+
+export function analyticsSubgroupOf(path: string): keyof typeof ANALYTICS_SUBGROUPS | null {
+  for (const key of Object.keys(ANALYTICS_SUBGROUPS) as (keyof typeof ANALYTICS_SUBGROUPS)[]) {
+    if (ANALYTICS_SUBGROUPS[key].includes(path)) return key;
+  }
+  return null;
+}
+
+
 export const NAV_GROUPS: { id: NavGroup; label: string }[] = [
   { id: 'core',       label: 'Overview'    },
   { id: 'trading',    label: 'Trading'     },
@@ -212,11 +243,11 @@ export const NAV_ITEMS: NavItem[] = [
   { path: '/calendar',     label: 'Economic Calendar', icon: Calendar, group: 'core',      plan: 'free',    featureKey: 'calendar', hub: 'analytics' },
   { path: '/ai-workspace', label: 'AI Workspace', icon: Bot, group: 'core',      plan: 'free',    featureKey: 'dashboard' },
   { path: '/alerts',       label: 'Price Alerts',   icon: Bell, group: 'core',      plan: 'starter', featureKey: 'alerts'       },
-  { path: '/system-status', label: 'System Status',  icon: Activity, group: 'core',      plan: 'free',    featureKey: 'status', hub: 'operations' },
+  { path: '/system-status', label: 'System Status',  icon: Activity, group: 'core',      plan: 'free',    featureKey: 'status' },  // in the Core column for every member (Volume 01, V1-03)
   { path: '/docs',         label: 'Documentation',  icon: BookOpen, group: 'core',      plan: 'free',    featureKey: 'dashboard', hub: 'account' },
 
   // ── Trading ───────────────────────────────────────────────────────────────
-  { path: '/terminal',           label: 'Terminal',          icon: Terminal, group: 'trading', plan: 'starter',      featureKey: 'terminal'          },
+  { path: '/terminal',           label: 'Terminal',          icon: Terminal, group: 'trading', plan: 'professional',      featureKey: 'terminal'          },
   { path: '/nuclear',            label: 'Nuclear AI',        icon: Radiation, group: 'trading', plan: 'professional', featureKey: 'nuclear', hub: 'analytics' },
   { path: '/bot',                label: 'Bot Operations',    icon: Power, group: 'trading', plan: 'free', featureKey: 'trade' },
 
@@ -230,7 +261,7 @@ export const NAV_ITEMS: NavItem[] = [
   // ── Analytics ─────────────────────────────────────────────────────────────
   { path: '/intelligence', label: 'AI Intelligence', icon: Sparkles, group: 'analytics', plan: 'professional', featureKey: 'ai-strategy', hub: 'analytics' },
   { path: '/performance',  label: 'Performance',    icon: Trophy, group: 'analytics', plan: 'free',         featureKey: 'performance', hub: 'analytics' },
-  { path: '/pnl',          label: 'P&L Dashboard',  icon: DollarSign, group: 'analytics', plan: 'starter',      featureKey: 'performance', hub: 'analytics' },
+  { path: '/pnl',          label: 'P&L Dashboard',  icon: DollarSign, group: 'analytics', plan: 'free',      featureKey: 'performance', hub: 'analytics' },
   { path: '/transparency', label: 'Transparency',   icon: ScanSearch, group: 'analytics', plan: 'free', hub: 'analytics' },
   { path: '/news',         label: 'News & Sentiment', icon: Newspaper, group: 'analytics', plan: 'free', hub: 'analytics' },
   { path: '/backtest',     label: 'Backtest',       icon: FlaskConical, group: 'analytics', plan: 'professional', featureKey: 'backtest', hub: 'analytics' },

@@ -214,7 +214,25 @@ class HistoricalDataLoader:
             # daily request; never substitute it for an intraday timeframe.
             normalised_symbol = "".join(ch for ch in symbol.upper() if ch.isalnum())
             if normalised_symbol == "XAUUSD" and timeframe.lower() in {"1d", "d", "daily"}:
-                csv_path = Path(__file__).resolve().parent.parent / "data" / "XAUUSD_40Y.csv"
+                # FROZEN FIRST. The raw 40Y file has 441 bars whose high/low
+                # contradict their open/close and 31 weekend bars; the frozen
+                # artifact beside it has zero of both and is what training and the
+                # paper campaign read. A backtest on the raw file measures a
+                # strategy against bars the model never saw and that cannot have
+                # traded — the two are not interchangeable, and preferring the
+                # frozen one here is what makes a backtest comparable to training.
+                _data = Path(__file__).resolve().parent.parent / "data"
+                csv_path = next(
+                    (
+                        candidate
+                        for candidate in (
+                            _data / "frozen" / "XAUUSD_40Y_frozen.csv",
+                            _data / "XAUUSD_40Y.csv",
+                        )
+                        if candidate.exists()
+                    ),
+                    _data / "XAUUSD_40Y.csv",
+                )
                 if csv_path.exists():
                     df = pd.read_csv(csv_path)
                     date_col = "Date" if "Date" in df.columns else "timestamp"

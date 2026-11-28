@@ -13,6 +13,15 @@ import logging
 import os
 import tempfile
 
+# git exports GIT_DIR / GIT_INDEX_FILE (and friends) to a hook, and `scripts/pre_commit_coverage.py`
+# starts pytest from one. GIT_DIR wins over `cwd`, so a test that runs `git init` / `git add -A` /
+# `git commit` in a temp directory would act on the REAL repository (a worktree index was emptied this
+# way). Scrub them now, before any test module or fixture is imported, so subprocesses inherit a clean
+# environment too. The list comes from `git rev-parse --local-env-vars`; see scripts/git_env.py.
+from scripts.git_env import scrub_os_environ as _scrub_git_environ
+
+_scrub_git_environ()
+
 # Set test environment before any app module is imported.
 # APP_ENV=test makes startup_validator skip production-only checks
 # (DB_HOST, REDIS_URL, CONFIG_ENCRYPTION_KEY, etc.) so the app can
@@ -64,6 +73,13 @@ from strategies.manager import StrategyManager
 # automatically when asyncio_mode = "auto" is set in pytest.ini.
 # Defining a custom event_loop fixture here caused DeprecationWarnings and
 # could interfere with loop teardown between async tests.
+
+
+@pytest.fixture(scope="session", autouse=True)
+def _git_environment_is_scrubbed():
+    """Re-scrub for the session: a plugin or an earlier import may have set a locator again."""
+    _scrub_git_environ()
+    yield
 
 
 _CANONICAL_JWT_SECRET = os.environ.get(
@@ -813,3 +829,246 @@ def _refuse_to_rewrite_committed_models():
     finally:
         joblib.dump = _orig_dump
         _pathlib.Path.open = _orig_open
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# A test must never write the repository's unconfirmed-fill trace
+# ─────────────────────────────────────────────────────────────────────────────
+#
+# `finance.fill_posting.unconfirmed_fill_path()` defaults to the cwd-relative
+# `var/state/unconfirmed_fills.jsonl`: the repository's own file when pytest runs
+# from the root. That file is the one durable record of a fill the venue executed
+# and the books could not record, and reconciliation (`read_unconfirmed_fills`,
+# `ReconciliationService.find_unresolved_fills`) reads every line of it as a REAL
+# unrecorded fill. Several suites reach the writer's failure path; each one that
+# did not redirect the path appended a line there, so running the tests planted
+# fills an operator would then chase against a venue statement.
+#
+# So every test gets its own trace file, set through the environment so that a
+# subprocess the test starts inherits it too. The guard below compares the
+# repository's file before and after each test, rather than wrapping the writer:
+# the writer swallows every exception from its own write (it must, because it
+# runs after the venue filled), so an error raised at the write would be logged
+# and lost, and the test would pass.
+
+
+def _hopefx_real_unconfirmed_trace_paths() -> list:
+    """The trace files a test must not change: the repository's, and the cwd default."""
+    import pathlib
+
+    relative = pathlib.Path("var") / "state" / "unconfirmed_fills.jsonl"
+    repo = pathlib.Path(__file__).resolve().parent.parent
+    return sorted({(repo / relative).resolve(), (pathlib.Path.cwd() / relative).resolve()})
+
+
+def _hopefx_trace_fingerprints(paths) -> dict:
+    out = {}
+    for path in paths:
+        try:
+            st = os.stat(path)
+        except FileNotFoundError:
+            out[str(path)] = None
+            continue
+        out[str(path)] = (st.st_size, st.st_mtime_ns)
+    return out
+
+
+def _hopefx_check_unconfirmed_trace_unchanged(before: dict) -> None:
+    after = _hopefx_trace_fingerprints(before)
+    changed = [path for path, fingerprint in before.items() if after[path] != fingerprint]
+    if changed:
+        pytest.fail(
+            "this test changed the real unconfirmed-fill trace "
+            + ", ".join(changed)
+            + ".\nReconciliation reads every line of that file as a fill the venue executed "
+            "and the books did not record, so a test line there is a planted discrepancy.\n"
+            "Leave HOPEFX_UNCONFIRMED_FILLS_PATH as tests/conftest.py set it, or point it at "
+            "tmp_path; do not delete it or point HOPEFX_STATE_DIR at the repository.",
+            pytrace=False,
+        )
+
+
+@pytest.fixture(scope="session")
+def _hopefx_unconfirmed_trace_dir(tmp_path_factory):
+    return tmp_path_factory.mktemp("unconfirmed_fills")
+
+
+@pytest.fixture(autouse=True)
+def _redirect_the_unconfirmed_fill_trace(monkeypatch, _hopefx_unconfirmed_trace_dir):
+    """One trace file per test, outside the repository; fail a test that writes the real one."""
+    import uuid
+
+    before = _hopefx_trace_fingerprints(_hopefx_real_unconfirmed_trace_paths())
+    monkeypatch.setenv(
+        "HOPEFX_UNCONFIRMED_FILLS_PATH",
+        str(_hopefx_unconfirmed_trace_dir / f"{uuid.uuid4().hex}.jsonl"),
+    )
+    yield
+    _hopefx_check_unconfirmed_trace_unchanged(before)
+
+
+# Same env-var redirect, ahead of the durable SUBMISSION_UNKNOWN latch (F0-04J
+# follow-up) another lane is landing.
+#
+# fdebdc0d1 made an exception after order submission a recorded SUBMISSION_UNKNOWN
+# state, but the latch is per-process only ("Not covered" in that commit). The
+# writer that makes it durable across a restart does not exist yet, so there is
+# no real default path to fingerprint and guard the way
+# HOPEFX_UNCONFIRMED_FILLS_PATH is guarded above -- that guard belongs with the
+# writer, once it exists, not here. This just reserves the env var so a test run
+# never has two tests, or a test and the real process, racing on one path once
+# that writer lands.
+
+
+@pytest.fixture(scope="session")
+def _hopefx_submission_unknown_dir(tmp_path_factory):
+    return tmp_path_factory.mktemp("submission_unknown")
+
+
+@pytest.fixture(autouse=True)
+def _redirect_the_submission_unknown_latch(monkeypatch, _hopefx_submission_unknown_dir):
+    """One latch file per test, outside the repository."""
+    import uuid
+
+    monkeypatch.setenv(
+        "HOPEFX_SUBMISSION_UNKNOWN_PATH",
+        str(_hopefx_submission_unknown_dir / f"{uuid.uuid4().hex}.jsonl"),
+    )
+
+
+# Opt-in: refuse ANY write into runtime state a test has no business creating
+# ─────────────────────────────────────────────────────────────────────────────
+#
+# The guard above protects the manifest files. It does not stop a test from
+# starting a real training job: until 2026-11-23, `tests/unit/test_superadmin.py`
+# POSTed `/api/superadmin/ml/retrain/xgboost` with the real
+# `ops/training_job_runner` behind it (commit d1b9458ab wired the route), so a
+# run created `instance/training_jobs.sqlite3`, a job directory under
+# `instance/training_jobs/` and a background thread running
+# `scripts/retrain_horizon5.py`. The two tests failed on the status code, but
+# the job had already been started by then.
+#
+# Same mechanism as `_refuse_to_rewrite_committed_models`, widened from the
+# manifest files to two path PREFIXES, and wider in what it wraps, because the
+# job runner writes through calls the manifest guard does not see:
+# `sqlite3.connect`, `Path.mkdir` (via `os.mkdir`) and the `open` builtin. A
+# refused write raises AND is recorded and failed again at teardown: the retrain
+# route catches `Exception` from the runner and answers 503, and the job thread
+# logs and swallows, so an exception alone would be absorbed exactly where it
+# matters.
+#
+# Opt in by requesting the fixture (or `pytest.mark.usefixtures`). It is not
+# autouse: `test_ml_online_learner.py` legitimately writes a new file into
+# `ml/saved_models/` and removes it.
+#
+# SCOPE: it does not wrap `np.save`, `shutil`, `torch.save` or a child process's
+# own writes. A process started by a test is outside it, which is why the
+# retrain tests also fake `start_job_thread` rather than rely on this alone.
+
+_HOPEFX_REPO_ROOT = __import__("pathlib").Path(__file__).resolve().parent.parent
+
+#: String prefixes, so `instance/training_jobs` also covers the sibling
+#: `instance/training_jobs.sqlite3` (and its `-wal`/`-shm` files) that the
+#: runner keeps beside the artifact directory.
+HOPEFX_RUNTIME_STATE_PREFIXES = (
+    str(_HOPEFX_REPO_ROOT / "instance" / "training_jobs"),
+    str(_HOPEFX_REPO_ROOT / "ml" / "saved_models"),
+)
+
+
+def _hopefx_runtime_state_target(target) -> str | None:
+    """The resolved path if `target` is under a guarded prefix, else None."""
+    import pathlib as _pathlib
+
+    if target is None or isinstance(target, int):
+        return None
+    try:
+        raw = os.fspath(target)
+    except TypeError:
+        return None
+    if isinstance(raw, bytes):
+        raw = raw.decode(errors="replace")
+    if not raw or raw == ":memory:" or raw.startswith("file:"):
+        return None
+    try:
+        resolved = str(_pathlib.Path(raw).resolve())
+    except Exception:
+        return None
+    for prefix in HOPEFX_RUNTIME_STATE_PREFIXES:
+        if resolved.startswith(prefix):
+            return resolved
+    return None
+
+
+@pytest.fixture
+def refuse_runtime_state_writes():
+    """Fail the test if it writes under `instance/training_jobs*` or `ml/saved_models/`."""
+    import builtins
+    import pathlib as _pathlib
+    import sqlite3
+
+    violations: list[str] = []
+
+    def _refuse(target, how: str) -> None:
+        resolved = _hopefx_runtime_state_target(target)
+        if resolved is None:
+            return
+        violations.append(f"{how}: {resolved}")
+        raise AssertionError(
+            f"a test tried to write runtime state ({how} {resolved}). Point the writer at "
+            "tmp_path, or fake it: a test must not create a training job or write into "
+            "ml/saved_models/."
+        )
+
+    def _writes(mode) -> bool:
+        return isinstance(mode, str) and any(flag in mode for flag in ("w", "a", "x", "+"))
+
+    joblib = importlib.import_module("joblib")
+    orig = {
+        "open": builtins.open,
+        "path_open": _pathlib.Path.open,
+        "mkdir": os.mkdir,
+        "connect": sqlite3.connect,
+        "dump": joblib.dump,
+    }
+
+    def _open(file, mode="r", *args, **kwargs):
+        if _writes(mode):
+            _refuse(file, "open")
+        return orig["open"](file, mode, *args, **kwargs)
+
+    def _path_open(self, mode="r", *args, **kwargs):
+        if _writes(mode):
+            _refuse(self, "Path.open")
+        return orig["path_open"](self, mode, *args, **kwargs)
+
+    def _mkdir(path, *args, **kwargs):
+        # `mkdir(exist_ok=True)` on a directory that is already there creates
+        # nothing (os.mkdir raises FileExistsError, which Path.mkdir absorbs), so
+        # only a directory that would be NEW is a write.
+        if not os.path.isdir(path):
+            _refuse(path, "mkdir")
+        return orig["mkdir"](path, *args, **kwargs)
+
+    def _connect(database, *args, **kwargs):
+        _refuse(database, "sqlite3.connect")
+        return orig["connect"](database, *args, **kwargs)
+
+    def _dump(value, filename, *args, **kwargs):
+        _refuse(filename, "joblib.dump")
+        return orig["dump"](value, filename, *args, **kwargs)
+
+    builtins.open = _open
+    _pathlib.Path.open = _path_open
+    os.mkdir = _mkdir
+    sqlite3.connect = _connect
+    joblib.dump = _dump
+    try:
+        yield violations
+    finally:
+        builtins.open = orig["open"]
+        _pathlib.Path.open = orig["path_open"]
+        os.mkdir = orig["mkdir"]
+        sqlite3.connect = orig["connect"]
+        joblib.dump = orig["dump"]
+    assert not violations, "writes into runtime state were attempted: " + "; ".join(violations)

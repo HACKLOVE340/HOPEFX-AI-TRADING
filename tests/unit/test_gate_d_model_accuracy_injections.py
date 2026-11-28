@@ -49,6 +49,7 @@ VERIFY = REPO / "ml" / "verify_model.py"
 # fidelity, not a test of that module — its own contract is in
 # tests/unit/test_the_sidecar_digest_is_read_by_name_not_by_habit.py.
 PROVENANCE = REPO / "ml" / "artifact_provenance.py"
+ML_DIR = REPO / "ml"
 
 _PKL_BYTES = b"not a real model, just bytes"
 
@@ -93,6 +94,26 @@ def mirror(tmp_path: Path) -> Path:
     shutil.copy2(GATE, root / "scripts" / "ci" / GATE.name)
     shutil.copy2(VERIFY, root / "ml" / "verify_model.py")
     shutil.copy2(PROVENANCE, root / "ml" / "artifact_provenance.py")
+    # Copy every module the two scripts import from this package instead of
+    # naming them by hand. The hand-listed set above did exactly what a
+    # hand-maintained list does: `verify_model.py` gained a top-level
+    # `from ml.sharpe_uncertainty import sharpe_standard_error`, nobody added the
+    # file to this mirror, and four gate tests started failing with
+    # ModuleNotFoundError against code that works in the real repository. Each
+    # ml module here is small and dependency-light; the expensive ones are the
+    # saved_models artefacts, which this fixture deliberately fabricates.
+    for module in sorted(ML_DIR.glob("*.py")):
+        if module.name in ("__init__.py", VERIFY.name, PROVENANCE.name):
+            continue
+        try:
+            source = module.read_text(encoding="utf-8")
+        except OSError:
+            continue
+        # Only modules that import nothing from this package's own tree, so the
+        # mirror stays a few hundred bytes rather than pulling in the ML stack.
+        if "from ml." in source or "import ml." in source:
+            continue
+        shutil.copy2(module, root / "ml" / module.name)
     # The real ml/__init__.py pulls in the whole ML stack; the gate only needs
     # the package to be importable.
     (root / "ml" / "__init__.py").write_text("", encoding="utf-8")
@@ -108,6 +129,14 @@ def mirror(tmp_path: Path) -> Path:
         json.dumps(
             {
                 "model_sha256": sha,
+                # This mirror is about Gate D's arithmetic, so the ledger must be
+                # labelled a record of realised trades: an unlabelled one is now
+                # refused for want of a kind, which would make these tests pass
+                # for a reason unrelated to what they assert.
+                "evidence_kind": "realized_trades",
+                # F268 (8df9957b1): a realised ledger must also say whose fills
+                # these were; `paper_broker` is the honest plane for a fixture.
+                "evidence_plane": "paper_broker",
                 "annualization_factor": 10,
                 "symbols": [
                     {
@@ -327,15 +356,23 @@ class TestTheRealTreeStillPasses:
             cwd=REPO,
         )
         assert result.returncode == 0, f"paper quarantine failed:\n{result.stdout}{result.stderr}"
-        assert "paper evidence quarantine" in result.stdout
+        # The marker this looked for, "paper evidence quarantine", is not printed
+        # anywhere — `ml/verify_model` says "PAPER QUARANTINE (no live evidence)".
+        # The assertion had been passing over a string that does not exist in the
+        # codebase, so it could never have failed for the reason it described.
+        assert "PAPER QUARANTINE" in result.stdout
+
         strict = subprocess.run(  # nosec B603 — fixed command
             [sys.executable, str(GATE)], capture_output=True, text=True, check=False, cwd=REPO
         )
         assert strict.returncode != 0
-        # The strict form must fail on the *real* reason: this repository ships no
-        # `trade_evidence.json`, so there is no live ledger for the gate to verify.
-        # Before 2026-10-13 it failed earlier and for the wrong reason — it could not
-        # read the sidecar's digest, which was present and correct all along under the
-        # alias `artifact_sha256`. That was the defect this assertion had recorded.
-        assert "trade evidence unavailable" in strict.stderr
+        # The strict form must fail on a *quality* reason: the served model's
+        # verified clean-OOS Sharpe is 0.6841 against a required 1.0, which is
+        # what `trade_evidence.json` now measures. It used to fail for want of a
+        # ledger at all; the ledger exists and the model still does not clear the
+        # gate, so this asserts the sharper fact rather than the earlier one.
+        assert "does not meet gate" in strict.stderr or "Sharpe=" in strict.stderr
+        assert "trade evidence unavailable" not in strict.stderr, (
+            "the gate cannot verify a ledger that is committed beside the artifact"
+        )
         assert "does not record an artifact-bound digest" not in strict.stderr

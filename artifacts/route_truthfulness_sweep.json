@@ -3,6 +3,7 @@
   "api.advanced_trading::get_cot_gold",
   "api.billing::get_balance",
   "api.billing::get_transactions",
+  "api.billing::seed_wallet",
   "api.brain::generate_strategy",
   "api.journal::get_stats",
   "api.ml::get_feature_importances",

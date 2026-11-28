@@ -135,11 +135,21 @@ async def test_a_refusal_is_counted():
     assert router.metrics()["gate_refused_count"] == 2
 
 
-def test_a_router_built_with_no_gate_gets_the_loud_one():
-    """Defaulting to no gate silently would be F142 again, in the fix."""
-    from execution.fix_router import FIXRouter
+def test_a_router_built_with_no_gate_is_refused():
+    """A router with no gate must not exist (OD-14).
 
-    assert isinstance(FIXRouter()._gate, AlwaysAllowGate)
+    This test used to assert that ``FIXRouter()`` silently got
+    ``AlwaysAllowGate`` — a gate that warns on every order and allows it. That
+    default is what the deployed ``trading`` service (core/main_loop.py) ran
+    with, so the assertion described the defect. Allow-all is now available
+    only by passing ``AlwaysAllowGate()`` by name.
+    """
+    from execution.fix_router import FIXRouter, MissingOrderGateError
+
+    with pytest.raises(MissingOrderGateError):
+        FIXRouter()
+    explicit = AlwaysAllowGate()
+    assert FIXRouter(gate=explicit)._gate is explicit
 
 
 @pytest.mark.asyncio

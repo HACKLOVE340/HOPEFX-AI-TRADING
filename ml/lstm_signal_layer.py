@@ -105,6 +105,32 @@ _THRESHOLD_SHORT: float = float(os.getenv("SIGNAL_ABSTAIN_LOW", "0.46"))
 # ─────────────────────────────────────────────────────────────────────────────
 
 
+def _serving_feature_width(ohlcv, macro_df, seq_len: int) -> int | None:
+    """Feature width the serving layer would present for this frame, or None.
+
+    Extracted so a trainer can check its own width against the serving path
+    WITHOUT loading a checkpoint. `_build_sequence` is a method on the live
+    layer and (since the preprocessing contract) refuses to run without a loaded
+    scaler — correct for inference, wrong for a pre-flight shape check.
+    """
+    try:
+        from ml.advanced_features import build_advanced_features
+
+        X, _ = build_advanced_features(
+            ohlcv,
+            macro_df=macro_df,
+            horizon=1,
+            use_filtered_target=False,
+            drop_unlabelled=False,
+            min_move_atr=0.0,
+        )
+        if X is None or X.empty or len(X) < seq_len:
+            return None
+        return int(X.shape[1])
+    except Exception:
+        return None
+
+
 class LSTMSignalLayer:
     """
     Wraps DeepPredictor (LSTM) into the AdvancedPredictor.predict() interface.
@@ -126,6 +152,9 @@ class LSTMSignalLayer:
         self._loaded: bool = False
         self._load_attempted: bool = False
         self._n_features: int = 0
+        #: Feature order the checkpoint was trained with; None when it does not
+        #: declare one (format-1), which `_load` refuses for serving.
+        self._feature_names: list[str] | None = None
         self._predict_count: int = 0
         self._abstain_count: int = 0
 
@@ -153,6 +182,21 @@ class LSTMSignalLayer:
 
             self._predictor = DeepPredictor.load(str(self._model_path))
             self._n_features = self._predictor.n_features
+            self._feature_names = getattr(self._predictor, "feature_names", None)
+            if getattr(self._predictor, "scaler", None) is None:
+                # Format-1 checkpoint: weights without the transform they were
+                # trained under. Loading it would produce confidently wrong
+                # probabilities, so the layer stays inactive and says why.
+                logger.error(
+                    "LSTMSignalLayer: %s records no preprocessing scaler "
+                    "(checkpoint format %s). Serving it would feed the network "
+                    "raw features while it was trained on scaled ones. Layer "
+                    "inactive — retrain to emit checkpoint format 2.",
+                    self._model_path.name,
+                    getattr(self._predictor, "checkpoint_format", 1),
+                )
+                self._load_attempted = True
+                return False
             self._loaded = True
             logger.info(
                 "LSTMSignalLayer loaded ← %s  (seq_len=%d n_features=%d)",
@@ -195,14 +239,51 @@ class LSTMSignalLayer:
             if X is None or X.empty or len(X) < self._seq_len:
                 return None
 
-            # Take the last seq_len rows
-            X_window = X.iloc[-self._seq_len :].values.astype(np.float32)
+            # Column order must match the scaler and the network.
+            if self._feature_names is not None:
+                missing = [c for c in self._feature_names if c not in X.columns]
+                if missing:
+                    logger.error(
+                        "LSTMSignalLayer[%s]: the checkpoint was trained on %d features "
+                        "and %d are absent from this frame (%s…). Refusing to invent "
+                        "them: a zero-filled column is a different input, not a missing one.",
+                        symbol,
+                        len(self._feature_names),
+                        len(missing),
+                        ", ".join(missing[:5]),
+                    )
+                    return None
+                X = X[self._feature_names]
 
-            # Replace inf/nan with 0
+            # Take the last seq_len rows
+            X_window = X.iloc[-self._seq_len :].values.astype(np.float64)
+
+            # Replace inf/nan with 0 BEFORE scaling: StandardScaler propagates
+            # non-finite values rather than neutralising them.
+            X_window = np.where(np.isfinite(X_window), X_window, 0.0)
+
+            # ── the fix that this method exists for ──
+            # The network was trained on scaler.transform(features). This layer
+            # fed it RAW features, so it loaded fine and answered confidently
+            # about inputs on a different scale. `DeepPredictor.transform` is the
+            # same method the trainer calls, so train and serve cannot diverge
+            # here again.
+            try:
+                X_window = self._predictor.transform(X_window)
+            except Exception as exc:
+                logger.error(
+                    "LSTMSignalLayer[%s]: preprocessing failed (%s). The checkpoint "
+                    "records no usable scaler, so scoring it would feed the network "
+                    "inputs it was not trained to read. Abstaining.",
+                    symbol,
+                    exc,
+                )
+                return None
+
             X_window = np.where(np.isfinite(X_window), X_window, 0.0)
 
             # Shape: (1, seq_len, n_features)
-            return X_window[np.newaxis, :, :]
+            return X_window[np.newaxis, :, :].astype(np.float32)
 
         except Exception as exc:
             logger.warning("LSTMSignalLayer feature build failed for %s: %s", symbol, exc)

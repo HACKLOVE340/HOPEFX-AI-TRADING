@@ -71,8 +71,13 @@ def _get_redis() -> Any:
         return None
 
 
-def _uptime_get(date_iso: str) -> float:
-    """Read uptime percentage for a date from Redis → DB → cache → default 100."""
+def _uptime_get(date_iso: str) -> float | None:
+    """Read uptime percentage for a date from cache → Redis → DB.
+
+    Returns ``None`` when no store holds a value for that day: a day nobody
+    measured is "no data", not 100%.  (It used to return 100.0, so a deployment
+    that never called :func:`record_uptime` displayed a perfect record.)
+    """
     if date_iso in _uptime_cache:
         return _uptime_cache[date_iso]
 
@@ -100,7 +105,7 @@ def _uptime_get(date_iso: str) -> float:
     except Exception as exc:
         logger.debug("DB uptime read failed: %s", exc)
 
-    return 100.0
+    return None
 
 
 def _uptime_set(date_iso: str, pct: float) -> None:
@@ -134,18 +139,21 @@ def record_uptime(date_iso: str, pct: float) -> None:
 class _UptimeHistoryProxy:
     """Dict-like proxy that reads/writes through the persistent store."""
 
-    def get(self, key: str, default: float = 100.0) -> float:
+    def get(self, key: str, default: float | None = None) -> float | None:
         val = _uptime_get(key)
-        return val if val != 100.0 or key in _uptime_cache else default
+        return default if val is None else val
 
     def __setitem__(self, key: str, value: float) -> None:
         _uptime_set(key, value)
 
     def __getitem__(self, key: str) -> float:
-        return _uptime_get(key)
+        val = _uptime_get(key)
+        if val is None:
+            raise KeyError(key)
+        return val
 
     def __contains__(self, key: object) -> bool:
-        return _uptime_get(str(key)) != 100.0 or str(key) in _uptime_cache
+        return _uptime_get(str(key)) is not None
 
 
 _uptime_history = _UptimeHistoryProxy()
@@ -164,7 +172,8 @@ class StatusJsonResponse(BaseModel):
 
 class UptimeDay(BaseModel):
     date: str
-    uptime_pct: float
+    # None = no measurement recorded for that day ("no data"), never an implied 100.
+    uptime_pct: float | None
 
 
 class StatusHistoryResponse(BaseModel):
@@ -228,7 +237,8 @@ async def status_json() -> Any:
 async def status_history() -> Any:
     """Return daily uptime percentages for the last 90 days.
 
-    Reads from in-process cache first; days not in cache default to 100%.
+    Reads from the in-process cache only; days not in cache are reported as
+    ``uptime_pct: null`` (no data), never as 100%.
     This avoids 90 individual DB/Redis round-trips per request.
     """
     today = datetime.now(UTC).date()
@@ -238,7 +248,7 @@ async def status_history() -> Any:
         history.append(
             {
                 "date": day,
-                "uptime_pct": _uptime_cache.get(day, 100.0),
+                "uptime_pct": _uptime_cache.get(day),
             },
         )
     return {"history": history}
@@ -261,9 +271,10 @@ async def status_incidents(limit: int = 20) -> Any:
     for i in range(89, -1, -1):
         day = (today - timedelta(days=i)).isoformat()
         # Read from in-process cache only — avoids 90 DB/Redis round-trips.
-        # Days not in cache are assumed 100% uptime (no incident).
-        pct = _uptime_cache.get(day, 100.0)
-        if pct < 100.0:
+        # Days not in cache have no measurement: they are neither an incident nor
+        # evidence of a clean day, so they are skipped rather than read as 100%.
+        pct = _uptime_cache.get(day)
+        if pct is not None and pct < 100.0:
             severity = "major" if pct < 90 else "minor"
             incidents.append(
                 {
@@ -318,6 +329,17 @@ async def status_page() -> Any:
           </div>
           <div class="component-msg">{message}</div>
         </div>"""
+
+    uptime_days = [(datetime.now(UTC).date() - timedelta(days=i)).isoformat() for i in range(89, -1, -1)]
+    uptime_values = [_uptime_history.get(day) for day in uptime_days]
+    uptime_bars_html = _uptime_bars_html(uptime_days, uptime_values)
+    measured_30d = [v for v in uptime_values[-30:] if v is not None]
+    if measured_30d:
+        uptime_30d_text = f"{sum(measured_30d) / len(measured_30d):.1f}%"
+        uptime_value_style = ""
+    else:
+        uptime_30d_text = "No data"
+        uptime_value_style = "color:#64748b"
 
     banner_color = {
         "healthy": "#14532d",
@@ -460,10 +482,10 @@ async def status_page() -> Any:
 
     <div class="section-title">Uptime</div>
     <div class="uptime-card">
-      <div class="uptime-value">99.9%</div>
+      <div class="uptime-value" style="{uptime_value_style}">{uptime_30d_text}</div>
       <div class="uptime-label">30-day uptime</div>
       <div class="history-bar-row" title="90-day uptime history">
-        {"".join(f'<div class="history-bar" style="height:{max(4, int(32 * _uptime_history.get((datetime.now(UTC).date() - timedelta(days=i)).isoformat(), 100.0) / 100))}px;background:{"#22c55e" if _uptime_history.get((datetime.now(UTC).date() - timedelta(days=i)).isoformat(), 100.0) >= _UPTIME_GOOD else "#f59e0b" if _uptime_history.get((datetime.now(UTC).date() - timedelta(days=i)).isoformat(), 100.0) >= _UPTIME_WARN else "#ef4444"}" title="{(datetime.now(UTC).date() - timedelta(days=i)).isoformat()}: {_uptime_history.get((datetime.now(UTC).date() - timedelta(days=i)).isoformat(), 100.0):.1f}%"></div>' for i in range(89, -1, -1))}
+        {uptime_bars_html}
       </div>
       <div style="display:flex;justify-content:space-between;font-size:11px;color:#475569;margin-top:6px;">
         <span>90 days ago</span><span>Today</span>
@@ -614,14 +636,22 @@ async def _run_checks() -> dict[str, Any]:
         try:
             from app import kill_switch as _ks
 
-            active = getattr(_ks, "_active", False) or getattr(_ks, "is_active", False)
-            if callable(active):
-                active = active()
-            if active:
-                return {"status": "unhealthy", "message": "Kill switch ACTIVE — trading halted"}
-            return {"status": "healthy", "message": "Kill switch inactive"}
-        except Exception:
-            return {"status": "healthy", "message": "Kill switch inactive"}
+            reader = getattr(_ks, "is_active", None)
+            if callable(reader):
+                active = reader()
+            else:
+                active = getattr(_ks, "_active", None)
+                if not isinstance(active, bool):
+                    return _unknown_probe("Kill switch state could not be read", "NoStateReader")
+        except Exception as exc:
+            # Unreadable control != inactive control.  Exception TYPE only.
+            logger.warning("Kill switch probe could not read state: %s", type(exc).__name__)
+            return _unknown_probe("Kill switch state could not be read", type(exc).__name__)
+        if not isinstance(active, bool):
+            return _unknown_probe("Kill switch state could not be determined", "NonBoolState")
+        if active:
+            return {"status": "unhealthy", "message": "Kill switch ACTIVE — trading halted"}
+        return {"status": "healthy", "message": "Kill switch inactive"}
 
     async def _check_websocket() -> dict:
         try:
@@ -631,8 +661,9 @@ async def _run_checks() -> dict[str, Any]:
             if connected is False:
                 return {"status": "degraded", "message": "EventBus disconnected"}
             return {"status": "healthy", "message": "WebSocket / EventBus ready"}
-        except Exception:
-            return {"status": "healthy", "message": "WebSocket ready (local mode)"}
+        except Exception as exc:
+            logger.warning("WebSocket probe could not read the event bus: %s", type(exc).__name__)
+            return _unknown_probe("Event bus state could not be read", type(exc).__name__)
 
     async def _check_system_resources() -> dict:
         try:
@@ -702,6 +733,31 @@ def _overall(checks: dict[str, Any]) -> str:
     if all(s == "healthy" for s in statuses):
         return "healthy"
     return "degraded"
+
+
+def _unknown_probe(message: str, reason: str) -> dict[str, Any]:
+    """A probe that could not read its component: UNKNOWN, with an exception-TYPE reason code.
+
+    Never the exception message (it can carry secrets) and never "healthy": an
+    unreadable control is not a passing one.  ``_overall`` keeps the page off
+    "healthy" while any component is unknown.
+    """
+    return {"status": "unknown", "message": message, "reason": reason}
+
+
+def _uptime_bars_html(days: list[str], values: list[float | None]) -> str:
+    """90-day bar row; a day with no measurement is a short grey bar labelled "no data"."""
+    bars = []
+    for day, pct in zip(days, values, strict=True):
+        if pct is None:
+            bars.append(f'<div class="history-bar" style="height:4px;background:#334155" title="{day}: no data"></div>')
+            continue
+        colour = "#22c55e" if pct >= _UPTIME_GOOD else "#f59e0b" if pct >= _UPTIME_WARN else "#ef4444"
+        bars.append(
+            f'<div class="history-bar" style="height:{max(4, int(32 * pct / 100))}px;'
+            f'background:{colour}" title="{day}: {pct:.1f}%"></div>'
+        )
+    return "".join(bars)
 
 
 def _fmt_uptime(seconds: float) -> str:

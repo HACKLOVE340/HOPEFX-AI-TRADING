@@ -169,6 +169,7 @@ def test_approval_is_hash_bound_idempotent_and_prediction_is_only_a_suggestion(t
     signal = {
         "source_dataset_id": source["manifest_id"],
         "model_sha256": "4" * 64,
+        "evidence_kind": "realized_trades",
         "sample_id": "3" * 64,
         "source_bar_at": source_at,
         "decision_bar_at": decision_at,
@@ -283,6 +284,7 @@ def test_signal_rejects_missing_causal_freshness_and_mismatched_identity(tmp_pat
     base = {
         "source_dataset_id": source["manifest_id"],
         "model_sha256": "4" * 64,
+        "evidence_kind": "realized_trades",
         "sample_id": "3" * 64,
         "source_bar_at": "2026-01-01T01:00:00+00:00",
         "decision_bar_at": "2026-01-01T02:00:00+00:00",
@@ -326,6 +328,7 @@ def test_live_signal_rejects_timestamp_provenance_probability_and_uncertainty_er
     base = {
         "source_dataset_id": source["manifest_id"],
         "model_sha256": "4" * 64,
+        "evidence_kind": "realized_trades",
         "sample_id": "3" * 64,
         "source_bar_at": "2026-01-01T01:00:00+00:00",
         "decision_bar_at": "2026-01-01T02:00:00+00:00",

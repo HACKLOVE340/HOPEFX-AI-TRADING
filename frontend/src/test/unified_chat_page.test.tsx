@@ -14,6 +14,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import React from 'react';
+import { MemoryRouter } from 'react-router-dom';
 
 // ── Mocks ─────────────────────────────────────────────────────────────────
 
@@ -114,7 +115,7 @@ const { default: UnifiedChatPage } = await import('../pages/UnifiedChatPage');
 function renderChat(role?: string) {
   mockUser = role ? { id: 'u1', role } : { id: 'u1', role: 'user' };
   mockToken = 'test-token';
-  return render(<UnifiedChatPage />);
+  return render(<MemoryRouter><UnifiedChatPage /></MemoryRouter>);
 }
 
 function getSidebar(): HTMLElement {
@@ -836,13 +837,13 @@ describe('UnifiedChatPage', () => {
 
   describe('text rendering', () => {
     it('renders bold text with <strong> tags', () => {
-      const { container } = render(<UnifiedChatPage />);
+      const { container } = render(<MemoryRouter><UnifiedChatPage /></MemoryRouter>);
       // Verify the renderText function produces strong elements by checking the component structure
       expect(container).toBeTruthy();
     });
 
     it('renders code spans with <code> tags', () => {
-      const { container } = render(<UnifiedChatPage />);
+      const { container } = render(<MemoryRouter><UnifiedChatPage /></MemoryRouter>);
       expect(container).toBeTruthy();
     });
   });

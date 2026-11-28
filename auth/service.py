@@ -24,6 +24,7 @@ from __future__ import annotations
 import hashlib
 import logging
 import os
+import re
 import secrets
 import threading
 import time
@@ -83,12 +84,25 @@ class _TokenBlacklist:
     def _redacted(target: str) -> str:
         """*target* with any credential in it replaced, for logs and errors.
 
-        A Redis URL may carry the password (`redis://:secret@host:6379/0`) or an
-        ACL user's, and this string reaches log lines and readiness messages.
+        A Redis URL may carry the password four ways, and this string reaches log lines and the
+        readiness payload: `redis://:secret@host:6379/0`, the ACL user's `redis://user:secret@host`,
+        `redis://host:6379?password=secret` and `?auth=secret` (both accepted by redis-py, both
+        emitted by managed providers), or the secret under a key no grammar names at all.
+
+        The query-string forms are the ones this helper used to miss, so a deployment that pastes a
+        managed connection string into `REDIS_URL` printed its credential to the application log
+        while every `user:pass@` test passed. The final pass replaces any surviving occurrence of
+        the configured `REDIS_PASSWORD` by value: it is the only one that can catch an unfamiliar
+        parameter name, and it is exact — a substring of the secret in a host name is not a secret.
         """
         password = os.getenv("REDIS_PASSWORD")
         if password:
             target = target.replace(f":{password}@", ":***@")
+        # A parameter, not userinfo: mask only the value, and only for the keys that mean
+        # "credential", so `?password_policy=strict` keeps its readable value.
+        target = re.sub(r"([?&](?:password|auth|token|secret)=)[^&\s]*", r"\1***", target)
+        if password:
+            target = target.replace(password, "***")
         if "://" in target and "@" in target.split("://", 1)[1]:
             scheme, _, rest = target.partition("://")
             creds, _, host = rest.rpartition("@")
@@ -431,7 +445,32 @@ try:
         return _pyotp.totp.TOTP(secret).provisioning_uri(name=email, issuer_name="HOPEFX")
 
     def verify_totp(secret: str, code: str) -> bool:
-        return _pyotp.TOTP(secret).verify(code, valid_window=1)
+        """Verify a TOTP code, refusing rather than raising on a broken secret.
+
+        Measured 2026-11-14: `pyotp.TOTP(secret)` raises for a secret that is not
+        decodable base32 — `Error: Non-base32 digit found` for `'   '` or
+        `'!!!!'`, `ValueError: Secrets must be at least 80 bits` for `''` — and
+        `AuthService.login` calls this with no try/except around it. A corrupt or
+        truncated `totp_secret` column therefore escaped `login()` as an
+        exception: a 500 carrying a library error message, instead of a refusal
+        and an audit row. It also meant the failure was neither counted against
+        the lockout nor recorded as `invalid_2fa`.
+
+        A secret that cannot be decoded cannot verify anything, so the honest
+        answer is False — the same answer a wrong code gets. The distinction
+        that matters is between "this code is wrong" and "this account's 2FA is
+        broken", and both are refusals; logging at warning level preserves the
+        second without turning it into a crash.
+        """
+        try:
+            return bool(_pyotp.TOTP(secret).verify(code, valid_window=1))
+        except Exception as exc:  # pyotp raises Error/ValueError/TypeError here
+            logger.warning(
+                "auth: TOTP secret unusable (%s) — refusing the code rather than raising: %s",
+                type(exc).__name__,
+                exc,
+            )
+            return False
 
 except ImportError:
 
@@ -855,7 +894,19 @@ class AuthService:
             if user.totp_enabled:
                 if not totp_code:
                     return False, "2FA code required", None
-                plain_secret = decrypt_totp_secret(user.totp_secret)
+                try:
+                    plain_secret = decrypt_totp_secret(user.totp_secret)
+                except Exception as _secret_exc:
+                    # A secret that cannot be decrypted is not a wrong code; it
+                    # is an account whose 2FA cannot be evaluated. Refuse, record
+                    # it, and do not leak the codec's error to the client.
+                    logger.error(
+                        "auth: cannot decrypt TOTP secret for user=%s (%s) — refusing login",
+                        user.id,
+                        type(_secret_exc).__name__,
+                    )
+                    _record(False, "totp_secret_unreadable")
+                    return False, "Two-factor authentication is unavailable for this account. Contact support.", None
                 if not verify_totp(plain_secret, totp_code):
                     _record(False, "invalid_2fa")
                     return False, "Invalid 2FA code", None

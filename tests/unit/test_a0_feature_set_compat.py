@@ -67,8 +67,13 @@ ROOT = Path(__file__).resolve().parents[2]
 # = 2`, so it is compliant and is correctly allowed.
 PAPER_SERVING_ARTIFACT = ROOT / "ml" / "saved_models" / "advanced_oos.dc7454d8b0ca.pkl"
 
-# The measured artifact the `advanced_oos_meta.json` sidecar describes.
-ACTIVE_ARTIFACT = ROOT / "ml" / "saved_models" / "advanced_oos.pkl"
+# A committed artifact that declares feature set 2 -- the real-file positive
+# control for the rule. This was `advanced_oos.pkl`, the artifact the old
+# `advanced_oos_meta.json` sidecar described; both were removed by owner decision
+# OD-07 (30d097c28, tombstone `ml/saved_models/README_RETIRED_ARTIFACTS.md`), so
+# the control now points at `xgb_horizon5_fs2.pkl`, which is tracked, registered
+# and pinned in `model_checksums.json`.
+COMPLIANT_ARTIFACT = ROOT / "ml" / "saved_models" / "xgb_horizon5_fs2.pkl"
 
 
 class _FakeModel:
@@ -121,23 +126,24 @@ def test_the_model_that_actually_serves_is_refused(tmp_path):
 
 
 def test_the_measured_artifact_is_compliant_and_allowed(tmp_path):
-    """And the file the sidecar describes must not be refused.
+    """And a real artifact built on feature set 2 must not be refused.
 
-    `advanced_oos.pkl` declares feature set 2 and consumes none of the removed
-    features. Pinning this keeps the two artifacts distinct: they are not
-    interchangeable, which is the parity gap at the centre of P0-2.
+    Without a real compliant file, the refusal above could be a wall that
+    refuses every artifact. `advanced_oos.pkl` played this role until OD-07
+    retired it (it scored 0.4927), so the control moves to the committed
+    feature-set-2 artifact.
     """
     import importlib
 
     joblib = importlib.import_module("joblib")
     from ml.feature_set import MODEL_ATTR, assert_feature_set_compatible
 
-    copy = tmp_path / "advanced_oos_measured_copy.pkl"
-    shutil.copyfile(ACTIVE_ARTIFACT, copy)
+    copy = tmp_path / "xgb_horizon5_fs2_copy.pkl"
+    shutil.copyfile(COMPLIANT_ARTIFACT, copy)
     model = joblib.load(copy)  # nosec B301 - test only
 
     assert getattr(model, MODEL_ATTR, None) == 2, (
-        f"the measured artifact no longer declares feature set 2 (got "
+        f"the compliant artifact no longer declares feature set 2 (got "
         f"{getattr(model, MODEL_ATTR, 'ABSENT')!r}); re-measure before trusting its sidecar"
     )
     assert_feature_set_compatible(model)  # must not raise
