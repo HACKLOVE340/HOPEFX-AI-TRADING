@@ -22,6 +22,7 @@ from pydantic import BaseModel, Field
 from api.auth import TokenPayload, get_current_user
 from mobile.push_notifications import push_manager
 from api.error_details import safe_error
+from api.error_details import unavailable_read
 from typing import Any
 
 logger = logging.getLogger(__name__)
@@ -293,8 +294,12 @@ async def list_mobile_sessions(user: TokenPayload = Depends(get_current_user)) -
         finally:
             db.close()
     except Exception as exc:
-        logger.debug("Mobile sessions DB query failed: %s", exc)
-        return []
+        # This is the list a user opens when they suspect someone else has their account. `[]` on a
+        # failed query is the one answer that must never be invented, and `logger.debug` was below
+        # production's level, so the person checking for an intruder and the operator who could have
+        # helped them were both told nothing.
+        logger.error("mobile sessions unreadable: %s", exc, exc_info=True)
+        raise unavailable_read("the mobile session list", exc, control="list_mobile_sessions") from exc
 
 
 @router.delete("/sessions/{session_id}", summary="Revoke a mobile session")

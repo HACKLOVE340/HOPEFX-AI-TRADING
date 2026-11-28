@@ -449,7 +449,16 @@ class TestBrokerConnector:
         assert "ConcreteBroker" in r
         assert "connected=False" in r
 
-    def test_rate_limiter_uses_config_rps(self):
+    async def test_rate_limiter_uses_config_rps(self):
+        """The key still sizes the bucket; it no longer pretends to be a control.
+
+        This test used to assert that constructing a connector produced a limiter with
+        `_rate == 25.0`. That much was true and worthless: nothing in the repository awaited
+        it, so the number described no behaviour at all (`acquire()` had zero call sites
+        outside this file). The contract is now two assertions instead of one — a connector
+        that has not opted in holds no limiter, and `enable_rate_limiting()` honours the
+        configured rate — which is what a reader of the old line believed they were being told.
+        """
         class ConcreteBroker(BrokerConnector):
             def connect(self):
                 return True
@@ -479,4 +488,56 @@ class TestBrokerConnector:
                 return []
 
         broker = ConcreteBroker({"rate_limit_rps": 25.0})
-        assert broker.rate_limiter._rate == 25.0
+        # Opt-in, so that holding a limiter means a path awaits one.
+        assert broker.rate_limiter is None
+        # A no-op, not an AttributeError: no existing connector breaks by not opting in.
+        await broker.throttle()
+        # The configured key still sizes the bucket when a connector does ask for it.
+        assert broker.enable_rate_limiting()._rate == 25.0
+        await broker.throttle()  # 25 req/s — the first token is immediate
+
+    async def test_rate_limit_rps_without_a_throttle_warns(self, caplog):
+        """The warning is the point of making it opt-in.
+
+        Someone wrote that config key wanting a limit. Silence would put them back where
+        the old code left them — holding an object that looks armed — so the base class says
+        so at construction, once, naming the fix.
+        """
+        import logging
+
+        class Plain(BrokerConnector):
+            def connect(self):
+                return True
+
+            def disconnect(self):
+                return True
+
+            def place_order(self, *a, **kw):
+                return None
+
+            def cancel_order(self, order_id):
+                return True
+
+            def get_order(self, order_id):
+                return None
+
+            def get_positions(self):
+                return []
+
+            def close_position(self, symbol):
+                return True
+
+            def get_account_info(self):
+                return AccountInfo(0, 0, 0, 0, 0)
+
+            def get_market_data(self, symbol, timeframe="1h", limit=100):
+                return []
+
+        with caplog.at_level(logging.WARNING, logger="brokers.base"):
+            Plain({"rate_limit_rps": 10.0})
+        assert any("no request path in this connector" in r.getMessage() for r in caplog.records), caplog.text
+        # and no warning for a connector that never mentioned the key
+        caplog.clear()
+        with caplog.at_level(logging.WARNING, logger="brokers.base"):
+            Plain({})
+        assert not [r for r in caplog.records if r.levelno >= logging.WARNING], caplog.text

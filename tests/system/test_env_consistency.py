@@ -236,6 +236,11 @@ CI_SECRET_EXEMPTIONS: frozenset[str] = frozenset(
         "FORTIFY_REMEDIATION_WEBINSPECT_PROXY_BYPASS_HOSTS_AND_PORTS_AND_ADDRESSES",
         # CI test-runner variables (set inline in workflow steps, not app secrets)
         "DB_URL",  # SQLite/Postgres URL used only during CI test runs
+        # Points the two-worker job-ownership proof at an isolated Redis database. Deliberately not
+        # `REDIS_URL`, and deliberately not in `.env.example`: the test refuses a shared service
+        # because a real deployment's Redis holds live positions and order journals, and an entry in
+        # the shipped example is an invitation to aim a production run at one.
+        "HOPEFX_TEST_REDIS_URL",
         "ML_CI_MODE",  # disables GPU-heavy ML paths in CI
         "PLAYWRIGHT_BASE_URL",  # base URL for Playwright e2e tests in CI
         "COVERAGE_TOTAL",  # coverage threshold checked by tests.yml

@@ -755,7 +755,7 @@ FIXED_FILES = [
     "core/strategy_orchestra.py",
     "core/main_loop.py",
     "core/middleware.py",
-    "core/background_tasks.py",
+    "core/task_handles.py",
     "core/live_trading_gate.py",
     "core/regime_router.py",
     "brokers/oanda.py",

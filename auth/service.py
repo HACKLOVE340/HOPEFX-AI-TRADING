@@ -422,7 +422,13 @@ try:
         return _pyotp.random_base32()
 
     def get_totp_uri(secret: str, email: str) -> str:
-        return _pyotp.totp.TOTP(secret).provisioning_uri(email, issuer_name="HOPEFX")
+        # `name` became keyword-only in pyotp 2.10, and the declared range
+        # (`pyotp>=2.9.0,<3.0.0`) installs 2.12 — so the positional form raised
+        # `TypeError: TOTP.provisioning_uri() takes 1 positional argument but 2
+        # positional arguments (and 1 keyword-only argument) were given` on every
+        # 2FA enrolment. Keyword form works on both sides of that line, which is why
+        # the fix is here rather than a pin change.
+        return _pyotp.totp.TOTP(secret).provisioning_uri(name=email, issuer_name="HOPEFX")
 
     def verify_totp(secret: str, code: str) -> bool:
         """Verify a TOTP code, refusing rather than raising on a broken secret.
@@ -892,12 +898,21 @@ class AuthService:
                     return False, "Invalid 2FA code", None
                 _totp_verified = True
             else:
-                # No 2FA configured on this account — there is nothing to
-                # verify, so the login is 2FA-verified by virtue of having
-                # no 2FA requirement. This allows superadmin nuclear-operation
-                # endpoints to be reachable for accounts that never enabled
-                # TOTP, which is the development and single-operator case.
-                _totp_verified = True
+                # 2026-11-18: this branch used to set `_totp_verified = True`, reasoned that
+                # an account with no factor has nothing to verify, and noted that this is
+                # what keeps superadmin nuclear endpoints reachable for a single operator.
+                # Both halves were load-bearing and they were tangled: the claim is read by
+                # `require_superadmin_2fa` and `api/ml_ops.py` as *"this token was issued
+                # after a TOTP check"* (owner decision D5), so granting it to an account that
+                # never enrolled TOTP made a password-only login nuclear-capable — and no
+                # consumer could tell the difference. The claim now means exactly one thing.
+                #
+                # "This account has no second factor configured" is still a fact worth
+                # carrying, so it is its own claim below (`second_factor_required`), and the
+                # gates that needed the old behaviour get it honestly: see
+                # `api.auth.factor_policy_satisfied` for the trader-level authority ladder and
+                # `api.superadmin._shared` for the development-only escape hatch.
+                _totp_verified = False
 
             # Issue tokens
             access_token = self._create_access_token(user, two_factor_verified=_totp_verified)
@@ -1262,6 +1277,9 @@ class AuthService:
     # ── Helpers ───────────────────────────────────────────────────────────────
 
     def _create_access_token(self, user, two_factor_verified: bool = False) -> str:
+        # `second_factor_required` is deliberately separate from `two_factor_verified`.
+        # Collapsing them is what made "no factor configured" indistinguishable from "factor
+        # proved", and a consumer cannot be stricter than a token that does not distinguish.
         from auth.jwt import JWT_AUDIENCE, JWT_ISSUER
 
         now = _now()
@@ -1279,6 +1297,7 @@ class AuthService:
             "iss": JWT_ISSUER,
             "aud": JWT_AUDIENCE,
             "two_factor_verified": two_factor_verified,
+            "second_factor_required": bool(getattr(user, "totp_enabled", False)),
         }
         return jwt.encode(payload, _get_secret(), algorithm=ALGORITHM)
 

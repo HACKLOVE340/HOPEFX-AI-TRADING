@@ -135,24 +135,132 @@ async def get_broker_health(
     return {"brokers": brokers, "total": len(brokers)}
 
 
+def _broker_leg(broker_id: str, *, verb: str) -> tuple[str, str, str]:
+    """Resolve the process's broker and say which outcome applies, without acting.
+
+    Returns ``(status, broker_id_or_empty, message)``.
+
+    Two things are reported here that the handler used to collapse into `{"ok": true}`: whether
+    there is a broker object at all, and whether it exposes the verb being claimed. The second is
+    not hypothetical — `disconnect` is not implemented on every adapter in this repository, and the
+    route used to answer ok for an adapter that had nothing to disconnect.
+
+    `broker_id` is carried back rather than trusted: these routes act on the single broker the
+    process holds, so a request for `broker-7` that reconnected a differently-named session must
+    say which one it touched. That is the honest half of "one broker per process" — renaming the
+    route would be a larger API change than the lie is worth.
+    """
+    try:
+        from api.admin import app_state
+    except Exception as exc:  # the admin module is what holds the session
+        return "no_app_state", "", f"the broker session could not be reached ({exc.__class__.__name__})"
+
+    broker = getattr(app_state, "broker", None)
+    if broker is None:
+        return "no_broker", "", "no broker is initialised in this process"
+
+    actual = str(getattr(broker, "broker_id", "") or getattr(broker, "name", "") or "")
+    method = getattr(broker, verb, None)
+    if not callable(method):
+        return "no_verb", actual, f"the connected broker exposes no {verb}()"
+    return "resolved", actual, ""
+
+
+async def _run_broker_verb(broker_id: str, verb: str, *, control: str) -> dict:
+    """Act, and report the venue's answer. A refusal says which leg failed.
+
+    503 for "nothing was done", 502 for "it was attempted and the answer is unknown", because an
+    operator's retry decision differs between those two.
+    """
+    from fastapi import HTTPException
+
+    state, actual, message = _broker_leg(broker_id, verb=verb)
+    if state != "resolved":
+        raise HTTPException(
+            status_code=503,
+            detail={
+                "error": "broker_action_not_performed",
+                "control": control,
+                "reason": state,
+                "requested_broker_id": broker_id,
+                "detail": (
+                    f"{control} did NOT happen: {message}. Nothing was changed — do not read this as a reconnect."
+                ),
+            },
+        )
+
+    try:
+        from api.admin import app_state
+
+        result = await getattr(app_state.broker, verb)()
+    except Exception as exc:
+        from api.error_details import safe_error
+
+        raise HTTPException(
+            status_code=502,
+            detail={
+                "error": "broker_action_failed",
+                "control": control,
+                "requested_broker_id": broker_id,
+                "broker_id": actual,
+                "detail": (
+                    f"{control} was attempted and the broker raised: {safe_error(exc)}. "
+                    "The connection state is unknown — verify it before trading."
+                ),
+            },
+        ) from exc
+
+    # `result is False` is a refusal by the adapter, not a success: some `connect()` implementations
+    # return a bool rather than raising, and reporting ok for a False return would re-open the exact
+    # finding this helper exists to close.
+    if result is False:
+        raise HTTPException(
+            status_code=502,
+            detail={
+                "error": "broker_action_refused",
+                "control": control,
+                "broker_id": actual,
+                "detail": f"The broker declined the {verb}() call and returned False. No connection was changed.",
+            },
+        )
+
+    out = {"ok": True, "broker_id": actual or broker_id}
+    if actual and broker_id and actual != broker_id:
+        out["warning"] = (
+            f"The process holds one broker session, named {actual!r}; the request named {broker_id!r}. "
+            f"That session was {'reconnected' if verb in ('reconnect', 'connect') else 'disconnected'} "
+            "— not the one asked for by id."
+        )
+    return out
+
+
 @router.post("/brokers/{broker_id}/reconnect")
 async def reconnect_broker(
     broker_id: str,
     user: TokenPayload = Depends(_require_superadmin),
 ) -> dict:
-    try:
-        from api.admin import app_state
+    """Reconnect the live broker session, or say why nothing was reconnected.
 
-        if app_state and hasattr(app_state, "broker"):
-            broker = app_state.broker
-            if hasattr(broker, "reconnect"):
-                await broker.reconnect()
-            elif hasattr(broker, "connect"):
-                await broker.connect()
-    except Exception as exc:
-        logger.warning("Broker reconnect: %s", exc)
-    _log_superadmin_action(user, "broker_reconnect", {"broker_id": broker_id})
-    return {"ok": True, "broker_id": broker_id}
+    The handler used to read `try: if app_state and hasattr(...): ... except Exception: warning`,
+    then return `{"ok": true, "broker_id": broker_id}` from every path — including the one where
+    `app_state` had no broker at all. `connect` is tried as the fallback verb, as before, because
+    an adapter that can only connect fresh is still a reconnect from the operator's side.
+    """
+    from fastapi import HTTPException
+
+    try:
+        out = await _run_broker_verb(broker_id, "reconnect", control="reconnect_broker")
+    except HTTPException as exc:
+        # `connect` as a second chance, and only for the missing-verb case. A missing broker or an
+        # app_state that could not be imported must not be papered over by trying again.
+        detail = exc.detail if isinstance(exc.detail, dict) else {}
+        if detail.get("reason") != "no_verb":
+            _log_superadmin_action(user, "broker_reconnect", {"broker_id": broker_id, "refused": detail.get("reason")})
+            raise
+        out = await _run_broker_verb(broker_id, "connect", control="reconnect_broker")
+        out["via"] = "connect"
+    _log_superadmin_action(user, "broker_reconnect", {"broker_id": broker_id, "ok": out.get("ok")})
+    return out
 
 
 @router.post("/brokers/{broker_id}/disconnect")
@@ -160,17 +268,15 @@ async def disconnect_broker(
     broker_id: str,
     user: TokenPayload = Depends(_require_superadmin),
 ) -> dict:
-    try:
-        from api.admin import app_state
+    """No `connect` fallback here: a failed disconnect leaves the account trading.
 
-        if app_state and hasattr(app_state, "broker"):
-            broker = app_state.broker
-            if hasattr(broker, "disconnect"):
-                await broker.disconnect()
-    except Exception as exc:
-        logger.warning("Broker disconnect: %s", exc)
-    _log_superadmin_action(user, "broker_disconnect", {"broker_id": broker_id})
-    return {"ok": True, "broker_id": broker_id}
+    That is why this route gets a refusal rather than a warning — an operator who believes a broker
+    was disconnected while positions stay open is not looking at the account at all, and 502 with
+    "the connection state is unknown" is what tells them to go and check.
+    """
+    out = await _run_broker_verb(broker_id, "disconnect", control="disconnect_broker")
+    _log_superadmin_action(user, "broker_disconnect", {"broker_id": broker_id, "ok": out.get("ok")})
+    return out
 
 
 @router.get("/brokers/tca")

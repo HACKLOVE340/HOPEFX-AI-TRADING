@@ -684,7 +684,21 @@ class HopeFXEngine:
         name = self.broker_name if self.broker_name not in ("oanda", "mt5") else "paper"
         self._broker = BrokerFactory.create_broker(name)
         if self._broker is None:
+            # Say the fallback out loud, and at a level above the success line it replaces.
+            # Measured 2026-11-17: this function logged `Broker ready: <requested venue>`
+            # whether or not the requested venue existed, because `create_broker` answers an
+            # unloadable name with a bare `None` and the paper fallback then filled in. An
+            # operator reading that line of a paper-only process sees a live venue connected.
+            reason = BrokerFactory.availability_report()["unavailable"].get(name)
+            logger.error(
+                "broker %r is not available — %s. The engine is running on `paper` instead: "
+                "no order from this process will reach %r",
+                name,
+                reason or "unknown broker name",
+                name,
+            )
             self._broker = BrokerFactory.create_broker("paper")
+            name = "paper"
         logger.info("Broker ready: %s", name)
 
     # ── main loop ─────────────────────────────────────────────────────────────

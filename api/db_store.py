@@ -139,6 +139,41 @@ def db_set(key: str, value: Any, changed_by: str = "system") -> bool:
         return False
 
 
+def db_set_or_refuse(key: str, value, *, what: str, changed_by: str = "system") -> None:
+    """Write a money- or security-bearing record, or refuse to claim it happened.
+
+    `db_set` cannot raise — it catches everything and reports failure by returning
+    `False`. A caller that ignores that return value is not "best effort", it is
+    reporting success on a write that never landed, and for these keys the record *is*
+    the entitlement: a subscription row, a KYC submission, a copy-trading allocation.
+
+    Two rules keep the helper honest:
+
+    * Callers whose write genuinely is best effort — the leaderboard snapshot, a feed
+      opt-in flag, a denormalised index — must keep calling `db_set` and ignoring `False`.
+      Turning those into 503s trades a working page for a stale number nobody acts on.
+    * A refusal says the write could not be recorded, not that nothing happened, because
+      some callers have already written a file or issued an address by this point. The
+      wording below carries that distinction; a caller that has *not* touched an external
+      side effect can say more, and the crypto-order cancel route does.
+
+    The `HTTPException` is raised rather than returned so the handler's own
+    `except Exception` cannot swallow it into a success body.
+    """
+    # Imported here rather than at module scope so the store stays importable from
+    # scripts and `core/` without pulling in FastAPI; it is only needed on the refusal
+    # path, which is by definition not a hot path.
+    from fastapi import HTTPException
+
+    if db_set(key, value, changed_by=changed_by):
+        return
+    logger.warning("db: refusing a %s update because %s could not be persisted", changed_by, key)
+    raise HTTPException(
+        status_code=503,
+        detail=f"{what} could not be recorded, so it is not in effect. Try again shortly.",
+    )
+
+
 def db_delete(key: str) -> bool:
     """Delete a key from the configurations table."""
     try:

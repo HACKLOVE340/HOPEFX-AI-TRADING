@@ -18,6 +18,8 @@ from __future__ import annotations
 
 from unittest.mock import MagicMock, patch
 
+import re
+
 import pytest
 
 
@@ -680,9 +682,11 @@ class TestAssessRisk:
 
 @pytest.mark.unit
 class TestCheckModifyOrder:
-    def test_allowed_within_limits(self):
+    @pytest.mark.parametrize("tracker", [True, False], ids=["with-tracker (production)", "fallback"])
+    def test_allowed_within_limits(self, tracker: bool):
         rm = _make_rm(initial_balance=100_000.0)
-        rm._dd_tracker = None  # force fallback path
+        if not tracker:
+            rm._dd_tracker = None
         allowed, reason = rm.check_modify_order(
             current_equity=100_000.0,
             new_stop_loss_distance=10.0,
@@ -690,11 +694,21 @@ class TestCheckModifyOrder:
             account_balance=100_000.0,
             pip_value=10.0,
         )
-        assert allowed is True
+        assert allowed is True, reason
 
-    def test_blocked_exceeds_limit(self):
+    @pytest.mark.parametrize("tracker", [True, False], ids=["with-tracker (production)", "fallback"])
+    def test_blocked_exceeds_limit(self, tracker: bool):
+        """Both bodies must refuse, and cite the same ceiling to do it.
+
+        Nulling `_dd_tracker` "to force the fallback path" described the degenerate branch while
+        `RiskManager.__init__` builds a tracker in production — so a modify path that consulted its
+        own environment-derived limit sat behind a green assertion. The class name of the refusal
+        message is checked rather than its wording, because the two bodies phrase it differently and
+        the thing that must agree is the number.
+        """
         rm = _make_rm(initial_balance=100_000.0)
-        rm._dd_tracker = None
+        if not tracker:
+            rm._dd_tracker = None
         allowed, reason = rm.check_modify_order(
             current_equity=100_000.0,
             new_stop_loss_distance=1000.0,
@@ -702,7 +716,8 @@ class TestCheckModifyOrder:
             account_balance=100_000.0,
             pip_value=10.0,
         )
-        assert allowed is False
+        assert allowed is False, "1000 % of the account at the new stop cannot be within any ceiling"
+        assert re.search(r"(?:max|limit)\s+\d+(?:\.\d+)?\s*%?", reason), reason
 
 
 # ---------------------------------------------------------------------------

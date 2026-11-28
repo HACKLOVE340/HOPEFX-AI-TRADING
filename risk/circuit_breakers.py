@@ -10,6 +10,8 @@ drawdown monitoring, and automated trading halts.
 """
 
 import asyncio
+
+from core.task_handles import spawn
 import json
 import itertools
 import logging
@@ -67,11 +69,12 @@ def _send_circuit_breaker_telegram(reason: str, message: str) -> None:
         async def _send() -> None:
             await engine.send_alert("critical", alert_text)
 
-        try:
-            loop = asyncio.get_running_loop()
-            loop.create_task(_send())
-        except RuntimeError:
-            asyncio.run(_send())
+        # `spawn`, not a bare create_task: an unreferenced task can be collected
+        # before the alert is sent, and a `logger.debug` on failure means a tripped
+        # circuit breaker announced itself to nobody. spawn() holds the task, logs at
+        # ERROR, and keeps the no-loop fallback this path needs (a breaker can trip
+        # from a sync risk check during startup, before the server loop exists).
+        spawn(_send(), name=f"cb_alert_{reason}")
     except Exception as exc:  # nosec B110 — notification must never crash risk
         logger.debug("Circuit-breaker Telegram alert suppressed: %s", exc)
 

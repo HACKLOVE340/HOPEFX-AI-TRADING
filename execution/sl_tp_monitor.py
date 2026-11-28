@@ -34,6 +34,8 @@ SLTP_RETRY_DELAY_S      Seconds between retries (default: 1.0)
 from __future__ import annotations
 
 import asyncio
+
+from core.task_handles import spawn
 import contextlib
 import logging
 import os
@@ -225,7 +227,12 @@ class SLTPMonitor:
                 # duplicate close (double market order). The add() inside
                 # _close_position is now redundant but kept as defense-in-depth.
                 self._closing.add(pos_id)
-                asyncio.create_task(
+                # The dedup was already right; the lifetime was not. A task that is
+                # collected before its first step runs neither closes the position nor
+                # reaches the `finally` at the end of _close_position that discards
+                # pos_id — so the stop-loss stops being checked for that position as
+                # well as failing to fire. `spawn` holds the reference to completion.
+                spawn(
                     self._close_position(pos, reason, mid),
                     name=f"sltp_close_{pos_id}",
                 )

@@ -139,18 +139,16 @@ def db_engine():
 
     yield engine
 
-    import asyncio
-
     async def _dispose():
         await engine.dispose()
 
-    try:
-        loop = asyncio.get_running_loop()
-        # Inside an async context (e.g. pytest-asyncio) — schedule disposal
-        loop.create_task(_dispose())
-    except RuntimeError:
-        # No running loop — run synchronously
-        asyncio.run(_dispose())
+    # One call for both shapes: scheduled-and-held inside a running loop, run to
+    # completion when there is none. `spawn` exists because a disposal task with no
+    # reference can be collected before it disposes anything, and the symptom is a
+    # leaked connection pool in the next test — attributed to the fixture, not to GC.
+    from core.task_handles import spawn
+
+    spawn(_dispose(), name="test_engine_dispose")
 
 
 @pytest.fixture(scope="session")

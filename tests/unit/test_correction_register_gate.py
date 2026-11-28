@@ -37,6 +37,20 @@ ROOT = Path(__file__).resolve().parents[2]
 SCRIPT = ROOT / "scripts" / "correction_register.py"
 REGISTER = ROOT / "docs" / "audit" / "CORRECTION_REGISTER.md"
 
+# One measured number driving both budgets, because the failure mode here is a timeout being read as a
+# verdict about the register. Measured 2026-11-19, 159 findings, this sandbox: a full `--check` takes
+# 157 s (173 s before the register memoized its witness runs), and most of that is pytest startup
+# inside the probes — so a loaded CI box stretches it further. `pytest.ini`'s global per-test budget is
+# 120 s, which is SHORTER than one honest `--check`, and that is how this file reported two red tests on
+# a tree where `--check` exited 0 three times in a row. The subprocess gets 4x the measurement and each
+# test's own marker gets that plus a minute, so the subprocess limit is what binds and its expiry is
+# what gets reported. Raising the number buys nothing if `--check` keeps growing; the pairing is what
+# `REGISTER-CHECK-BUDGET-MUST-TRACK-ITS-MEASURED-RUNTIME` holds, and only that — the growth itself is
+# recorded there as unbounded, because a probe cannot time the run it is part of.
+CHECK_SECONDS_MEASURED = 157
+CHECK_SUBPROCESS_TIMEOUT = 4 * CHECK_SECONDS_MEASURED
+CHECK_TEST_TIMEOUT = CHECK_SUBPROCESS_TIMEOUT + 60
+
 
 def _check(register: Path | None = None) -> subprocess.CompletedProcess[str]:
     """Run the gate, optionally against a register held somewhere else."""
@@ -48,7 +62,7 @@ def _check(register: Path | None = None) -> subprocess.CompletedProcess[str]:
         cwd=ROOT,
         capture_output=True,
         text=True,
-        timeout=120,
+        timeout=CHECK_SUBPROCESS_TIMEOUT,
         check=False,
         env=env,
     )
@@ -72,6 +86,7 @@ def register_copy(tmp_path: Path) -> tuple[Path, str]:
     return copy, original
 
 
+@pytest.mark.timeout(CHECK_TEST_TIMEOUT)
 def test_the_gate_passes_on_the_committed_register():
     """The positive control.
 
@@ -83,6 +98,7 @@ def test_the_gate_passes_on_the_committed_register():
     assert "document agrees" in r.stdout
 
 
+@pytest.mark.timeout(CHECK_TEST_TIMEOUT)
 def test_a_wrong_headline_count_is_refused(register_copy):
     """The drift that made fifteen separate fix lists untrustworthy.
 
@@ -100,6 +116,7 @@ def test_a_wrong_headline_count_is_refused(register_copy):
     assert "STALE" in r.stdout
 
 
+@pytest.mark.timeout(CHECK_TEST_TIMEOUT)
 def test_a_changed_status_count_is_refused(register_copy):
     """Not just the total — the OPEN/FIXED split is the part people read.
 
@@ -116,6 +133,7 @@ def test_a_changed_status_count_is_refused(register_copy):
     assert "STALE" in r.stdout
 
 
+@pytest.mark.timeout(CHECK_TEST_TIMEOUT)
 def test_a_dropped_finding_is_refused(register_copy):
     """Deleting an entry must not be a way to make the register agree.
 
@@ -133,6 +151,7 @@ def test_a_dropped_finding_is_refused(register_copy):
     assert "absent from the register" in r.stdout
 
 
+@pytest.mark.timeout(CHECK_TEST_TIMEOUT)
 def test_a_missing_register_is_refused(register_copy):
     """Fail closed. Deleting the document must not read as 'nothing outstanding'."""
     copy, _ = register_copy
@@ -142,6 +161,11 @@ def test_a_missing_register_is_refused(register_copy):
     assert "MISSING" in r.stdout
 
 
+# `--selftest` runs `--check` internally, so this test is subject to the same measurement as the
+# five above — and its own subprocess budget (300 s) was set before `--check` cost what it does. It
+# was the one `_check`-shaped test left unmarked in the first pass at this fix, and it failed on
+# exactly the timeout it was supposed to be immune to.
+@pytest.mark.timeout(2 * CHECK_SUBPROCESS_TIMEOUT + 60)
 def test_selftest_proves_the_gate_can_fail_without_touching_the_committed_register():
     """`--selftest` must not vandalise the document to demonstrate the gate.
 
@@ -169,7 +193,7 @@ def test_selftest_proves_the_gate_can_fail_without_touching_the_committed_regist
         cwd=ROOT,
         capture_output=True,
         text=True,
-        timeout=300,
+        timeout=2 * CHECK_SUBPROCESS_TIMEOUT,
         check=False,
     )
 
@@ -182,6 +206,7 @@ def test_selftest_proves_the_gate_can_fail_without_touching_the_committed_regist
     )
 
 
+@pytest.mark.timeout(2 * CHECK_SUBPROCESS_TIMEOUT + 60)
 def test_the_verdict_does_not_depend_on_pythonpath():
     """The same tree must measure the same way however the script is invoked.
 
@@ -241,15 +266,37 @@ def test_the_verdict_does_not_depend_on_pythonpath():
     # UNVERIFIED for an honest reason. Read from source rather than imported,
     # so this stays a question about the tree and not about sys.path — which is
     # the very thing under test.
+    # The witness reads the degradation REASON, not the UNVERIFIED count. The
+    # first draft asserted `UNVERIFIED 0`, which conflated two different things:
+    # "the probes went blind because `ml.inference_engine` could not be imported"
+    # and "a probe measured honestly and the answer is UNVERIFIED". The second is
+    # a legitimate state of this tree — MODEL-PROVENANCE-DISAGREES and
+    # MODEL-166-DAYS-OLD both measure UNVERIFIED because the registry's selected
+    # entry does not describe the shipped artifact, which is an owner finding, not
+    # a blindness. A control that fails whenever an owner finding is honestly
+    # unmeasurable cannot distinguish the defect it watches from the work it is
+    # supposed to report, so it fails red on a correct tree (verified at `7d45264`
+    # and at `50a1c3c` with the register otherwise agreeing with itself).
+    # `_ml_runtime()` names its own failure mode in the reason string it prints,
+    # so the negative case is checkable directly, and it is checked in BOTH runs:
+    # if either environment went blind, the verdict agreed for the wrong reason.
     _ie = ROOT / "ml" / "inference_engine.py"
     if _ie.exists() and "_model_training_time" in _ie.read_text(encoding="utf-8"):
-        assert "UNVERIFIED 0" in bare.stdout, (
-            "the model probes must measure rather than degrade — `ml/` is on "
-            "this tree, so UNVERIFIED means the import is failing again, in "
-            "both environments this time"
-        )
+        for label, proc in (("without PYTHONPATH", bare), ("with PYTHONPATH", rooted)):
+            assert "the ML runtime could not be imported" not in proc.stdout, (
+                f"the model probes degraded in the {label} run — `ml/` is on this "
+                "tree, so the import is failing again and the two verdicts agree "
+                "only because both went blind"
+            )
 
 
+# The nested run declares `timeout=600` for its own subprocess, so the outer test needs at least
+# that much wall clock or the inner run is killed before its result can be checked. Measured here:
+# the inner selection takes 197 s on this sandbox — mostly collection, which imports the platform —
+# and the file's `pytest.ini` budget is 120 s, so the assertion never got to run. Raising only this
+# test's ceiling costs nothing in strictness (the assertion is about the register's mtime, and it
+# holds) and stops the gate reporting a timeout as if it had found a write.
+@pytest.mark.timeout(900)
 def test_the_suite_leaves_the_committed_register_untouched():
     """The tests above must not write to the document they are about.
 

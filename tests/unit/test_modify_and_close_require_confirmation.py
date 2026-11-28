@@ -32,6 +32,7 @@ from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
 from api.auth import TokenPayload, get_current_user, require_role
+from tests.unit._risk_harness import measurable_venue
 
 
 def _client() -> TestClient:
@@ -45,11 +46,28 @@ def _client() -> TestClient:
     return TestClient(app, raise_server_exceptions=False)
 
 
-def _send(broker, method: str, url: str, *, isolated: bool = True, owned=None, **kwargs):
+def _send(
+    broker,
+    method: str,
+    url: str,
+    *,
+    isolated: bool = True,
+    owned=None,
+    gated: bool = False,
+    ref: str = "ord-1",
+    **kwargs,
+):
     import api.trading as trading_mod
 
+    if gated:
+        # `gated=True` marks the routes that run the modify risk check; the others are unchanged, and
+        # leaving their broker untouched is deliberate — `close_all` reads `get_positions` itself.
+        state = SimpleNamespace(broker=broker, risk_manager=measurable_venue(broker, ref))
+    else:
+        state = SimpleNamespace(broker=broker)
+
     patches = [
-        patch.object(trading_mod, "app_state", SimpleNamespace(broker=broker)),
+        patch.object(trading_mod, "app_state", state),
         patch.object(
             trading_mod,
             "_resolve_account",
@@ -122,7 +140,7 @@ class TestInterpretBrokerAck:
 @pytest.mark.unit
 class TestModifyOrderNeverFabricatesSuccess:
     def _patch(self, broker):
-        return _send(broker, "patch", "/api/trading/orders/ord-1", json={"stop_loss": 1900.0})
+        return _send(broker, "patch", "/api/trading/orders/ord-1", json={"stop_loss": 1900.0}, gated=True)
 
     @pytest.mark.parametrize("is_async", [True, False])
     def test_false_is_not_modified(self, is_async):
@@ -174,7 +192,12 @@ class TestModifyOrderNeverFabricatesSuccess:
 @pytest.mark.unit
 class TestModifyPositionNeverFabricatesSuccess:
     def _patch(self, broker):
-        return _send(broker, "patch", "/api/trading/positions/XAUUSD", json={"stop_loss": 1900.0})
+        # `gated=True` because PATCH /positions/{id} now runs the same risk check as the order route:
+        # a stop widened on an open position is the identical exposure question, and leaving this
+        # route ungated would have made the order-route fix a relocation rather than a closure.
+        return _send(
+            broker, "patch", "/api/trading/positions/XAUUSD", json={"stop_loss": 1900.0}, gated=True, ref="XAUUSD"
+        )
 
     @pytest.mark.parametrize(
         ("raw", "code"),
@@ -357,7 +380,10 @@ def _gql(monkeypatch):
             import api.graphql_schema as gql_mod
             import api.trading as trading_mod
 
-            state = SimpleNamespace(broker=shared or broker)
+            # The mutation resolves the caller's isolated account, so the account's broker is the one
+            # that has to be measurable; `shared` stays untouched, which is what keeps the
+            # "the process-wide broker was not asked" assertion below a real assertion.
+            state = SimpleNamespace(broker=shared or broker, risk_manager=measurable_venue(broker, "abc"))
             with (
                 patch.object(trading_mod, "app_state", state),
                 patch.object(gql_mod, "_broker_or_none", return_value=shared or broker),

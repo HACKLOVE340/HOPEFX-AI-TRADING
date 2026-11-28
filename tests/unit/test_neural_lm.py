@@ -15,6 +15,20 @@ from pathlib import Path
 
 import pytest
 
+# `neural_text_model` imports `torch` at module scope, and torch is not installed in this
+# repository's CI (`tests/unit/test_core_acceleration_engines.py` states it; `test_finetune_pipeline.py`
+# asserts it). So collecting this one file raised `ModuleNotFoundError` and **aborted the whole
+# `tests/unit` tier** — one optional dependency turning ~5,000 tests into an unreportable run, which is
+# why no verified unit total existed. A collection error is loud, which is the right direction, but it is
+# loud about the wrong thing: it says the suite is broken when one module's GPU dependency is absent.
+# `pytest.importorskip` is the convention the rest of the suite already uses
+# (`test_close_only_series_training.py`, and `_skip_no_torch` in `test_deep_ensemble.py`).
+#
+# The production import path stays guarded and honest: `ai/assistant/inference.py` imports this module
+# inside a `try` and reports `BackendHealth(available=False)` when it fails, so nothing here hides a
+# missing capability — only the test of it is skipped, and the skip says why.
+pytest.importorskip("torch", reason="LSTM text model requires torch; it is not a CI dependency")
+
 # Import the module
 from neural_text_model import (
     LanguageModel,

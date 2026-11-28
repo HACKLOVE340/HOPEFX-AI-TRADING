@@ -424,13 +424,73 @@ class TestBillingFlow:
         assert res.status_code in (401, 403)
 
     @pytest.mark.asyncio
-    async def test_payment_methods_returns_list(self, client: AsyncClient):
+    async def test_payment_methods_refuses_when_stripe_did_not_answer(self, client: AsyncClient):
+        """The contract `bec0ee7` set, asserted through the real HTTP stack.
+
+        This asserted ``200`` with a list for a month and passed, because nothing ran it: the
+        route had already been changed to refuse, and a green suite that no runner executes keeps
+        the old contract alive as a memory. In this environment Stripe has no API key, so the
+        honest answer is a 503 that says *unmeasured* -- never ``{"methods": []}``, which would
+        tell a user with a saved card that they have none while they decide whether their next
+        payment will work.
+        """
         token, _ = await _register_and_login(client)
         res = await client.get("/api/billing/payment-methods", headers=_auth(token))
-        assert res.status_code == 200
+        assert res.status_code == 503, (res.status_code, res.text[:200])
         body = res.json()
-        assert "methods" in body
-        assert isinstance(body["methods"], list)
+        detail = body.get("detail", body)
+        assert isinstance(detail, dict), f"a bare-string 503 is a silence, not a refusal: {detail!r}"
+        assert detail["availability"] == "unavailable", detail
+        assert detail["measurement_status"] == "unmeasured", detail
+        assert detail["unavailable_reason"], detail
+        assert "list_payment_methods" in detail["control"], detail
+        # The fabricated answer this route exists to stop returning:
+        assert body.get("methods") is None, f"the refusal leaked a methods list: {body!r}"
+
+    @pytest.mark.asyncio
+    async def test_payment_methods_still_answers_when_stripe_answers(
+        self, client: AsyncClient, monkeypatch: pytest.MonkeyPatch
+    ):
+        """Non-vacuity for the refusal above: the endpoint must not be able to pass by 503ing always.
+
+        ``list_payment_methods`` imports its client inside the function body, so patching the
+        module attribute is the seam the route itself offers -- the same seam the function-level
+        witness uses. Stubbed here to reach the transport, auth, and response-model layers a
+        direct call skips: an empty list must still be deliverable, and it must arrive only when
+        Stripe said "no cards".
+        """
+
+        class _Answering:
+            def get_or_create_customer(self, *a, **k):
+                return "cus_test"
+
+            def list_payment_methods(self, customer_id):
+                assert customer_id == "cus_test"
+                return [{"id": "pm_visa", "brand": "visa", "last4": "4242"}]
+
+        from monetization import stripe_live
+
+        monkeypatch.setattr(stripe_live, "get_stripe_client", lambda: _Answering())
+
+        token, _ = await _register_and_login(client)
+        res = await client.get("/api/billing/payment-methods", headers=_auth(token))
+        assert res.status_code == 200, (res.status_code, res.text[:200])
+        methods = res.json()["methods"]
+        assert isinstance(methods, list) and methods, methods
+        assert methods[0]["id"] == "pm_visa", methods
+
+        # And the empty list is still expressible when it is the truth, not a stand-in.
+        class _Empty:
+            def get_or_create_customer(self, *a, **k):
+                return "cus_test"
+
+            def list_payment_methods(self, customer_id):
+                return []
+
+        monkeypatch.setattr(stripe_live, "get_stripe_client", lambda: _Empty())
+        res = await client.get("/api/billing/payment-methods", headers=_auth(token))
+        assert res.status_code == 200, (res.status_code, res.text[:200])
+        assert res.json() == {"methods": []}
 
 
 # ═══════════════════════════════════════════════════════════════════════════════

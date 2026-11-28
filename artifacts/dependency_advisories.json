@@ -1,0 +1,108 @@
+{
+  "measured_at": "2026-11-19",
+  "sandbox_note": "produced in the Arena sandbox; the advisory services reachable from it are pypi.org and registry.npmjs.org. api.osv.dev is not reachable, so the Python half is a LOWER BOUND.",
+  "python": {
+    "tool": "pip-audit 2.10.1",
+    "command": ".venv/bin/pip-audit -r requirements.txt --no-deps -s pypi -f json",
+    "service": "pypi",
+    "packages_resolved": 303,
+    "requirement_lines_in_file": 119,
+    "advisories": [
+      {
+        "id": "PYSEC-2026-311",
+        "package": "chromadb",
+        "installed": "1.5.9",
+        "fix_versions": [],
+        "aliases": [
+          "CVE-2026-45829",
+          "GHSA-f4j7-r4q5-qw2c"
+        ]
+      },
+      {
+        "id": "PYSEC-2026-3813",
+        "package": "chromadb",
+        "installed": "1.5.9",
+        "fix_versions": [],
+        "aliases": [
+          "CVE-2026-45830",
+          "GHSA-2wm9-hf6c-p5cr"
+        ]
+      },
+      {
+        "id": "PYSEC-2026-3814",
+        "package": "chromadb",
+        "installed": "1.5.9",
+        "fix_versions": [],
+        "aliases": [
+          "CVE-2026-45833",
+          "GHSA-36p7-vc44-83pf"
+        ]
+      },
+      {
+        "id": "PYSEC-2026-3815",
+        "package": "chromadb",
+        "installed": "1.5.9",
+        "fix_versions": [],
+        "aliases": [
+          "CVE-2026-45831",
+          "GHSA-xph7-9rjv-w5fr"
+        ]
+      },
+      {
+        "id": "PYSEC-2026-1325",
+        "package": "ecdsa",
+        "installed": "0.19.2",
+        "fix_versions": [],
+        "aliases": [
+          "CVE-2024-23342",
+          "GHSA-wj6h-64fc-37mp"
+        ]
+      },
+      {
+        "id": "CVE-2026-126190",
+        "package": "soupsieve",
+        "installed": "2.10",
+        "fix_versions": [
+          "4.0.0"
+        ],
+        "aliases": [
+          "GHSA-mmhr-3c5m-f64f"
+        ]
+      },
+      {
+        "id": "CVE-2026-126191",
+        "package": "soupsieve",
+        "installed": "2.10",
+        "fix_versions": [
+          "3.0.2"
+        ],
+        "aliases": [
+          "GHSA-6655-6qjp-jx7x"
+        ]
+      },
+      {
+        "id": "CVE-2026-126193",
+        "package": "soupsieve",
+        "installed": "2.10",
+        "fix_versions": [
+          "3.0.2"
+        ],
+        "aliases": [
+          "GHSA-7g44-g9rc-x53w"
+        ]
+      }
+    ]
+  },
+  "node": {
+    "command": "npm audit --omit=dev  /  npm audit  (in frontend/)",
+    "production_vulnerabilities": 0,
+    "all_vulnerabilities_including_dev": 10,
+    "all_severity": "moderate",
+    "note": "measured against registry.npmjs.org with the committed `frontend/package-lock.json`; `node_modules` is not populated in the sandbox, which does not affect `npm audit`."
+  },
+  "github_dependabot": {
+    "reported_by_the_push_banner": "144 open alerts on the default branch: 10 critical, 67 high, 62 moderate, 5 low",
+    "enumerable_from_this_sandbox": false,
+    "why": "`gh api repos/.../dependabot/alerts` returns 403 \"Resource not accessible by integration\" for the token provided here, so the per-alert detail could not be recorded or cross-checked. The count is GitHub's own message, not a measurement made here."
+  }
+}

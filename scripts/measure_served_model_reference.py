@@ -48,6 +48,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import math
 import sys
 from datetime import UTC, datetime
 from pathlib import Path
@@ -146,8 +147,7 @@ def _build_frames(oos_years: float):
     X_oos, y_oos = X.iloc[cut:], y.iloc[cut:]
     if len(X_oos) < MIN_REFERENCE_SAMPLES:
         raise SystemExit(
-            f"REFUSING: OOS window has {len(X_oos)} rows, below the drift "
-            f"detector's minimum of {MIN_REFERENCE_SAMPLES}"
+            f"REFUSING: OOS window has {len(X_oos)} rows, below the drift detector's minimum of {MIN_REFERENCE_SAMPLES}"
         )
     return X_train, y_train, X_oos, y_oos, np
 
@@ -169,7 +169,9 @@ def _stats(proba, y_true, np) -> dict:
     y_true = np.asarray(y_true).ravel()
     pred = (proba >= 0.5).astype(int)
 
-    accuracy = float((pred == y_true).mean())  # noqa: nan-ok — bool-mask count, NaN cannot survive a comparison
+    accuracy = float(
+        (pred == y_true).mean()
+    )  # not a lint suppression — bool-mask count, NaN cannot survive a comparison
     n = int(len(y_true))
     up_rate = float(y_true.mean())
     majority = float(max(up_rate, 1.0 - up_rate))
@@ -179,7 +181,7 @@ def _stats(proba, y_true, np) -> dict:
     # only the first would present "beats a coin flip" as "has edge".
     from scipy import stats as _stats
 
-    correct = int((pred == y_true).sum())  # noqa: nan-ok — bool-mask count, NaN cannot survive a comparison
+    correct = int((pred == y_true).sum())  # not a lint suppression — bool-mask count, NaN cannot survive a comparison
     p_vs_half = float(_stats.binomtest(correct, n, 0.5, alternative="greater").pvalue)
     p_vs_majority = float(_stats.binomtest(correct, n, majority, alternative="greater").pvalue)
 
@@ -208,8 +210,13 @@ def _stats(proba, y_true, np) -> dict:
         "oos_significant": bool(p_vs_half < 0.05),
         "oos_significant_vs_majority": bool(p_vs_majority < 0.05),
         "beats_majority": bool(accuracy > majority),
-        "oos_auc": round(auc, 4) if auc == auc else None,
-        "oos_predicted_up_rate": round(float((proba >= 0.5).mean()), 4),  # noqa: nan-ok — bool-mask count, NaN cannot survive a comparison
+        # `auc` is this file's own NaN sentinel when `roc_auc_score` could not run (one class inside
+        # the window). `auc == auc` was the NaN test; `math.isnan` says what it means, so the reader
+        # does not have to know IEEE 754 to see that a value is absent rather than zero.
+        "oos_auc": round(auc, 4) if not math.isnan(auc) else None,
+        "oos_predicted_up_rate": round(
+            float((proba >= 0.5).mean()), 4
+        ),  # not a lint suppression — bool-mask count, NaN cannot survive a comparison
     }
 
 
@@ -221,9 +228,7 @@ def measure() -> dict:
     frame = _align(model, X_oos, np)
     width = getattr(model, "n_features_in_", None)
     if width is not None and frame.shape[1] != width:
-        raise SystemExit(
-            f"REFUSING: aligned frame is {frame.shape[1]} wide, model expects {width}"
-        )
+        raise SystemExit(f"REFUSING: aligned frame is {frame.shape[1]} wide, model expects {width}")
 
     proba = model.predict_proba(frame)
     proba = np.asarray(proba)

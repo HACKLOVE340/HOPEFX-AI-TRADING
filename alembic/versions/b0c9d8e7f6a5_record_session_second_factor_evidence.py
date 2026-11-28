@@ -67,9 +67,16 @@ def upgrade() -> None:
     present = _existing_columns()
     if not present or _COLUMN in present:
         return
+    # `false()`, not `sa.text("0")`: PostgreSQL refuses `DEFAULT 0` on a boolean column
+    # ("column is of type boolean but default expression is of type integer"), so this ADD
+    # COLUMN could not run on a deployment that reached it without the column. The sibling
+    # migration e2f3a4b5c6d7 already used sa.false(); the two had drifted apart in the one
+    # place that matters. Existing databases are untouched either way — the `_COLUMN in
+    # present` guard above returns early, so correcting the default cannot change a schema
+    # that already has it.
     op.add_column(
         _TABLE,
-        sa.Column(_COLUMN, sa.Boolean(), nullable=False, server_default=sa.text("0")),
+        sa.Column(_COLUMN, sa.Boolean(), nullable=False, server_default=sa.false()),
     )
 
 

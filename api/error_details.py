@@ -52,7 +52,7 @@ import uuid
 
 logger = logging.getLogger(__name__)
 
-__all__ = ["safe_error"]
+__all__ = ["safe_error", "unavailable_read"]
 
 
 def safe_error(exc: BaseException, context: str = "") -> str:
@@ -82,3 +82,43 @@ def safe_error(exc: BaseException, context: str = "") -> str:
         exc_info=exc,
     )
     return f"{type(exc).__name__} [ref:{ref}]"
+
+
+def unavailable_read(what: str, exc: BaseException, *, control: str, status_code: int = 503) -> Exception:
+    """The refusal a read route returns when its source did not answer.
+
+    ``{"events": []}``, ``{"sessions": []}`` and ``{"masters": [], "total": 0}`` are all answers a
+    page can render, and all of them are *measurements* — they say the audit log is empty, that no
+    other device is signed in, that nobody is worth copying. A database that raised says none of
+    those things. This is the write-side rule in ``api/db_store.py`` (a record that could not be
+    stored is a 503, not a success) turned around to face reads, and the same three-key shape the
+    alert, audit and whitelabel readers already use, so a frontend has one thing to branch on:
+
+        {"error": "..._unreadable", "control": "...", "note": "...", "availability": "unavailable",
+         "measurement_status": "unmeasured", "unavailable_reason": "DatabaseError [ref:…]"}
+
+    ``what`` is the noun in the operator's vocabulary ("the audit log"), ``control`` the endpoint's
+    own name; the exception is reduced to ``safe_error`` because the class name and a log reference
+    are what a caller needs, and the message of a driver exception is not (see
+    :func:`safe_error` for the credentials that used to reach the wire from those strings).
+
+    Returned, not raised — ``raise unavailable_read(...)`` — so the route keeps the decision in
+    plain sight, and so this helper stays usable from a function that is not an HTTP handler.
+    """
+    from fastapi import HTTPException
+
+    reason = safe_error(exc, f"{control}: {what} unreadable")
+    return HTTPException(
+        status_code=status_code,
+        detail={
+            "error": f"{what.replace(' ', '_')}_unreadable",
+            "control": control,
+            "availability": "unavailable",
+            "measurement_status": "unmeasured",
+            "unavailable_reason": reason,
+            "note": (
+                f"{what} could not be read — this is not a claim that it is empty. "
+                "Do not retry on a schedule; treat the page as unavailable."
+            ),
+        },
+    )

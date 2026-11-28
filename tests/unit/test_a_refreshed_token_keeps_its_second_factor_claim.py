@@ -52,6 +52,26 @@ EMAIL = "second-factor@example.test"
 TRADER_EMAIL = "no-second-factor@example.test"
 
 
+@pytest.fixture(autouse=True)
+def _revocation_store():
+    """An in-process token-revocation store, for the lifetime of this file.
+
+    `auth.service` fails closed when it cannot ask whether a token was revoked, which is
+    right in production and made this file depend on the rest of the suite: alone it raised
+    `TokenRevocationUnavailable` in seven tests, and in company it inherited some other
+    test's store and reported five failures — neither number said anything about the code
+    under test. `tests/support/revocation_store.py` exists for exactly this, and restores
+    the blacklist afterwards so
+    `tests/unit/test_token_revocation_survives_redis.py` still sees the outage path.
+    """
+    import auth.service as _svc
+    from tests.support.revocation_store import revocation_store_installed
+
+    with revocation_store_installed(_svc._blacklist):
+        yield
+
+
+
 @pytest.fixture
 def session_factory():
     from sqlalchemy import create_engine
