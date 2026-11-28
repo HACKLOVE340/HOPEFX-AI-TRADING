@@ -183,17 +183,32 @@ class TestTheApiAnswersWithCustody:
 
     @staticmethod
     def _install(manager):
-        """Point both the application state and the singleton at `manager`."""
+        """Point the application state and the singleton at `manager`, and satisfy the pre-trade gates.
+
+        The install used to touch only the advanced-order manager, which made every test in this
+        class depend on *some other test in the session* having happened to put a `RiskManager` on
+        `app_state`: the route calls `enforce_pre_trade_gates()` before it ever consults custody, and
+        that guard refuses with 503 "risk manager not initialised" when the attribute is missing. Run
+        alone, `test_a_submission_nothing_holds_is_refused_by_name` therefore answered 503 where it
+        asserts 409 -- a failure that vanished the instant the full suite ran first. The dependency was
+        real and undeclared; here it is declared, saved, and restored, so this class proves the
+        custody answer *and* leaves nothing behind for the next file to lean on.
+        """
         from core.app_state import app_state
         from execution import advanced_orders as module
+        from risk.manager import RiskManager
 
         previous = (
             getattr(app_state, "advanced_order_manager", None),
             hasattr(app_state, "advanced_order_manager"),
             module._manager,
+            getattr(app_state, "risk_manager", None),
+            hasattr(app_state, "risk_manager"),
         )
         app_state.advanced_order_manager = manager
         module._manager = manager
+        if getattr(app_state, "risk_manager", None) is None:
+            app_state.risk_manager = RiskManager()
         return previous
 
     @staticmethod
@@ -201,7 +216,7 @@ class TestTheApiAnswersWithCustody:
         from core.app_state import app_state
         from execution import advanced_orders as module
 
-        state, had_state, singleton = previous
+        state, had_state, singleton, risk_state, had_risk = previous
         module._manager = singleton
         if had_state:
             app_state.advanced_order_manager = state
@@ -210,6 +225,40 @@ class TestTheApiAnswersWithCustody:
                 del app_state.advanced_order_manager
             except AttributeError:
                 pass
+        # Restored, not merely re-added: leaving the stand-in `RiskManager` in place is how the next
+        # file in the process learns to rely on this one.
+        if had_risk:
+            app_state.risk_manager = risk_state
+        else:
+            try:
+                del app_state.risk_manager
+            except AttributeError:
+                pass
+
+    def test_the_pre_trade_gate_answers_before_custody_when_risk_state_is_missing(self):
+        """Order of refusals, asserted rather than assumed.
+
+        Custody is the caller's question and the gate is the platform's, and when both have an
+        answer the gate's must arrive first: an order nobody can measure risk on should not be told
+        "no custodian, but otherwise fine". This is also the case the sibling test used to land in by
+        accident, so it is pinned here with the risk manager explicitly absent instead of inherited
+        from whatever ran earlier in the process.
+        """
+        from core.app_state import app_state
+        from execution.advanced_orders import AdvancedOrderManager
+
+        previous = self._install(AdvancedOrderManager())
+        try:
+            del app_state.risk_manager  # the precondition the accidental case had
+            response = self._call(self._app(), "POST", "/api/orders/advanced/oco", json=_OCO)
+            assert response.status_code == 503, response.text
+            detail = str(response.json()["detail"])
+            assert "risk manager not initialised" in detail, detail
+            # Not a custody answer, and not a claim that somebody pulled a lever: the guard fired
+            # because the risk state is unavailable, which is a different fact from a halt.
+            assert "no_custodian" not in detail, detail
+        finally:
+            self._restore(previous)
 
     def test_a_submission_nothing_holds_is_refused_by_name(self):
         """No manager on app_state and nothing started: the route must refuse."""

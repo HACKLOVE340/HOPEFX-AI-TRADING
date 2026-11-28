@@ -227,8 +227,20 @@ class APIGateway:
         @self.app.post("/api/v1/emergency/kill-switch")
         async def trigger_kill_switch(reason: str, credentials: HTTPAuthorizationCredentials = Depends(self.security)) -> Any:
             self._verify_token(credentials.credentials, required_role="superadmin")
-            if hasattr(self.mcc, "_trigger_kill_switch"):
-                self.mcc._trigger_kill_switch(f"API: {reason}")
+            # `hasattr` here was a way of saying "no idea whether anything stopped" in the
+            # vocabulary of success: without the attribute the route skipped the halt entirely
+            # and answered `{"success": true}` to the one call whose whole purpose is stopping
+            # the bleeding. A halt endpoint either halts or refuses.
+            trigger = getattr(self.mcc, "_trigger_kill_switch", None)
+            if not callable(trigger):
+                raise HTTPException(
+                    status_code=503,
+                    detail=(
+                        "The risk controller exposes no kill switch, so nothing was halted. "
+                        f"Reason recorded for the operator: {reason}"
+                    ),
+                )
+            trigger(f"API: {reason}")
             return {"success": True, "action": "kill_switch_triggered", "reason": reason}
 
     def _setup_order_routes(self) -> None:

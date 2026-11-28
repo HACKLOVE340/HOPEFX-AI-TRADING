@@ -23,6 +23,7 @@ from ._shared import (
     _require_superadmin,
 )
 from api.error_details import safe_error
+from api.error_details import unavailable_read
 
 logger = logging.getLogger(__name__)
 
@@ -611,5 +612,8 @@ async def get_user_activity(user_id: str, user: TokenPayload = Depends(_require_
         finally:
             db.close()
     except Exception as exc:
-        logger.debug("user_activity: %s", exc)
-        return {"activity": []}
+        # Same class as the audit log two routes over, and it is read by whoever is investigating a
+        # specific account: "no activity recorded" and "the activity feed is down" have to be
+        # different answers, or an admin clears an account on the strength of a failed query.
+        logger.error("user_activity: unreadable: %s", exc, exc_info=True)
+        raise unavailable_read("the user activity feed", exc, control="get_user_activity") from exc

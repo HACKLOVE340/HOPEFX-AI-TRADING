@@ -13,8 +13,14 @@ must be *read out of the report the run wrote* and the verdict must be *computed
 by the gate the registry calls*. A digest, an accuracy and a verdict typed into a
 document by someone describing a run cannot be told apart from one describing a
 different run, and this repository keeps writing tests against exactly that
-failure mode (see ``scripts/build_kit_catalog.py``, which computes its digests for
-the same reason).
+failure mode. An earlier draft of this line named a catalogue script as that kind of
+precedent; no such file exists, and the real one — named below, since this line is a
+citation and a citation is an instruction — derives a committed snapshot and
+``--check``s it against its source rather than hashing anything. The harness test that
+walks every script path the documentation names had been red on the phantom since the
+day it was written: prose is read by a machine here, and it passed no verdict.
+
+    python scripts/ai_platform_catalogue.py --check
 
 So the whole record is derived:
 

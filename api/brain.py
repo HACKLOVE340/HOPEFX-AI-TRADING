@@ -1452,5 +1452,12 @@ async def get_insights(
         "generated_at": datetime.now(_tz.utc).isoformat(),
         "llm_enhanced": backend is not None,
     }
-    db_set(_INSIGHTS_KEY.format(uid=user.sub), result)
+    # Best-effort on purpose, and stated here rather than assumed: `result` is the thing this route
+    # just generated, not a reading of stored state, so a cache write that fails costs a recompute on
+    # the next request and misrepresents nothing to the caller. Converting this to a 503 would take a
+    # working page down to protect a cache entry — the standing rule from the money-path sweep. What
+    # was missing is the record of that reasoning, which is why `db_set`'s bool was ignored in
+    # silence: it now says so where the log can also show it.
+    if not db_set(_INSIGHTS_KEY.format(uid=user.sub), result):
+        logger.warning("brain insights cache write failed for user=%s; the next request will regenerate them", user.sub)
     return result

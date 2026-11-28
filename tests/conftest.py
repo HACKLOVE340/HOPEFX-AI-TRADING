@@ -13,6 +13,27 @@ import logging
 import os
 import tempfile
 
+# A test never acts on the repository that is being COMMITTED. `git commit`
+# exports GIT_INDEX_FILE (and may export GIT_DIR / GIT_WORK_TREE) to its hooks,
+# and the pre-commit coverage hook runs pytest. Inherited, any test that builds a
+# throwaway repository in tmp_path and runs `git add` / `git rm --cached` there
+# writes into the REAL index instead: measured 2026-11-21 during a merge commit,
+# files from tests/unit/test_check_secrets_injections.py were staged into the
+# real index and a tracked file was un-staged. tests/unit/test_change_records.py
+# (a4f5a6161) fixed one such file; this removes the inheritance for every test.
+# git still finds this checkout from the working directory, so tests that read
+# the real repository are unaffected.
+for _git_var in (
+    "GIT_INDEX_FILE",
+    "GIT_DIR",
+    "GIT_WORK_TREE",
+    "GIT_COMMON_DIR",
+    "GIT_OBJECT_DIRECTORY",
+    "GIT_ALTERNATE_OBJECT_DIRECTORIES",
+    "GIT_PREFIX",
+):
+    os.environ.pop(_git_var, None)
+
 # Set test environment before any app module is imported.
 # APP_ENV=test makes startup_validator skip production-only checks
 # (DB_HOST, REDIS_URL, CONFIG_ENCRYPTION_KEY, etc.) so the app can
@@ -482,6 +503,47 @@ def _reset_ws_limiter_state():
         lim = _wsl.get_ws_limiter()
         lim._open_conns.clear()
         lim._rate_window.clear()
+    except Exception:
+        pass
+
+
+# ── HTTP rate-limiter isolation ───────────────────────────────────────────────
+
+
+@pytest.fixture(autouse=True)
+def _reset_http_rate_limiter_state():
+    """Clear the in-process HTTP rate-limit windows before and after every test.
+
+    Same hazard the WebSocket fixture above already handles, for the other half of
+    the limiter: with Redis unreachable — CI, and any contributor without a local
+    Redis — `advanced.is_allowed` falls back to `_fallback_limiter`, whose counters
+    are process-global and keyed by client IP. `TestClient` is always the same IP,
+    so the whole session shares one 120-per-minute bucket, and whichever test file
+    happens to be the one that fills it does not merely fail itself: every later
+    request in the run is answered 429.
+
+    Measured, not theorised. Adding three route test files (~130 requests) turned
+    `tests/integration` from 598 passed into 21 failed: 18 of my own tests, and 3
+    in `test_record_routes_resolve.py`, which asserts that an anonymous reader is
+    refused and was getting 429 instead of 401. One file's request volume was
+    deciding the verdict of the whole directory — and only in one direction, since
+    a suite that passes while the previous file stays under a budget is a stopwatch,
+    not a check.
+
+    Clearing per test cannot hide a real limit: a test that wants to see the
+    limiter trip still accumulates its own 121 requests inside its own run.
+    """
+    try:
+        from rate_limiting.advanced import _fallback_limiter
+
+        _fallback_limiter._windows.clear()
+    except Exception:  # pragma: no cover - the limiter is optional in a slim install
+        pass
+    yield
+    try:
+        from rate_limiting.advanced import _fallback_limiter
+
+        _fallback_limiter._windows.clear()
     except Exception:
         pass
 

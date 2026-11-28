@@ -19,6 +19,8 @@ Keeping factories here reduces startup_event() from ~428 lines to ~60 lines.
 from __future__ import annotations
 
 import asyncio
+
+from core.task_handles import spawn
 import importlib
 import logging
 import math
@@ -315,14 +317,11 @@ async def init_model_registry(s: Any) -> Any | None:
             except Exception:
                 return False
 
-        register_drift_hooks(
-            detector_source=get_drift_detector, serves_symbol=_serves_symbol
-        )
+        register_drift_hooks(detector_source=get_drift_detector, serves_symbol=_serves_symbol)
         logger.info("Drift gate wired into RiskManager.validate_trade")
     except Exception as exc:
         logger.warning(
-            "Drift gate NOT wired (%s): validate_trade will trade on an unmeasured "
-            "drift state and say so",
+            "Drift gate NOT wired (%s): validate_trade will trade on an unmeasured drift state and say so",
             exc,
         )
 
@@ -2004,6 +2003,26 @@ async def init_risk_manager(s: Any) -> Any:
     except Exception as _orch_exc:
         logger.debug("init_risk_manager: orchestrator unavailable: %s", _orch_exc)
 
+    # The superadmin risk grant lives in Redis, and `risk/` is not allowed to import `cache/`
+    # (`package_register.toml`; the ownership gate fails an unregistered edge). So the store is
+    # handed to the risk layer here, where both are legal, rather than reached for from inside a
+    # decision. Without this line the override is inert and *says so* — `risk_override()` answers
+    # `unwired` — but inert is not the same as working, and the grant is meant to be usable during
+    # an incident, when nobody is reading logs about wiring.
+    try:
+        from risk.manager import set_risk_override_provider
+
+        def _risk_override_store() -> Any:
+            from cache.redis_client import get_sync_redis_client
+
+            return get_sync_redis_client()
+
+        set_risk_override_provider(_risk_override_store)
+    # A missing seam must not stop the risk manager from starting. The consequence is reported by
+    # the reader itself, which answers `unwired` and leaves the configured ceiling in force.
+    except Exception as _ov_exc:
+        logger.warning("init_risk_manager: risk-override provider not registered: %s", _ov_exc)
+
     rm = RiskManager(config=rc, orchestrator=orchestrator)
     # Also update the module-level singleton so callers that import
     # risk_manager directly get the same wired instance.
@@ -3076,7 +3095,11 @@ async def init_hopefx_brain(s: Any) -> Any:
     start_brain: Any = b.start
     await start_brain()
     dominate: Any = b.dominate
-    asyncio.create_task(dominate(), name="hopefx-brain")
+    # The trading brain used to be a fire-and-forget task with no reference: the one
+    # loop that makes every decision in the app could be garbage collected — or die of
+    # any exception — with nothing logged and `logger.info("dominate() loop running")`
+    # already printed above it. spawn() holds it and reports the death at ERROR.
+    spawn(dominate(), name="hopefx-brain", require_loop=True)
     logger.info("HOPEFXBrain: started — dominate() loop running")
     return b
 
@@ -3573,7 +3596,7 @@ async def init_signal_engine(s: Any) -> Any:
 
         broker_type = os.getenv("BROKER_TYPE", "paper")
         env_label = os.getenv("APP_ENV", "development")
-        asyncio.create_task(
+        spawn(
             discord_signal_bot.post_alert(
                 message=(
                     f"**HOPEFX Signal Engine Online** — `{env_label}` environment\n"
@@ -3588,6 +3611,7 @@ async def init_signal_engine(s: Any) -> Any:
                     "below the 0.5578 always-up baseline; Sharpe gate NOT met)",
                 },
             ),
+            name="discord_startup_alert",
         )
     except Exception as _disc_exc:
         logger.debug("Discord startup alert skipped: %s", _disc_exc)

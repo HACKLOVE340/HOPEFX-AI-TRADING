@@ -75,17 +75,34 @@ def _totp_not_completed(sa_client):
         app.dependency_overrides.update(saved)
 
 
-def _ensure_db_tables() -> None:
-    """Drop and recreate all SQLAlchemy tables for a clean test schema.
+_MISSING = object()
 
-    Uses an isolated in-memory SQLite DB so this module never touches the
-    shared hopefx.db file used by other test modules.
 
-    Resets the database.connection._db_manager singleton so that any prior
-    test that initialised the manager against a different DB (e.g.
-    test_api_exception_leak_fixes.py sets DATABASE_URL=sqlite:///./test_leak_fixes.db)
-    does not pollute this module's sessions.
+@contextmanager
+def _isolated_db():
+    """An isolated in-memory schema, and the module globals put back afterwards.
+
+    Two things this module needs that the shared `hopefx.db` cannot give it: a clean schema, and a
+    `database.connection._db_manager` bound to *this* engine rather than to whatever DB a previous
+    test module initialised (`test_api_exception_leak_fixes.py` points it at
+    `sqlite:///./test_leak_fixes.db`). So the singleton is re-pointed here.
+
+    It used to be re-pointed and left. That made this file a polluter of everything scheduled after
+    it in the same pytest process: the stand-in is built with `DatabaseManager.__new__`, which skips
+    `__init__`, so it has no `_circuit_open` — and `DatabaseManager.session()` reads that attribute
+    on every call. Running the two files together produced 8 fixture errors in
+    `tests/integration/test_money_and_access_boundaries.py`
+    (`AttributeError: 'DatabaseManager' object has no attribute '_circuit_open'`) that disappeared
+    when either file ran alone, so no per-tier run in this repository had ever seen them. Restoring
+    what a fixture replaces is the fix; the stand-in also carries the circuit attributes now, so an
+    object claiming to be a `DatabaseManager` answers the messages `DatabaseManager` sends itself.
     """
+    saved: list[tuple[object, str, object]] = []
+
+    def _replace(module: object, attr: str, value: object) -> None:
+        saved.append((module, attr, getattr(module, attr, _MISSING)))
+        setattr(module, attr, value)
+
     try:
         from sqlalchemy import create_engine
         from sqlalchemy.orm import sessionmaker
@@ -104,37 +121,31 @@ def _ensure_db_tables() -> None:
             Base.metadata.drop_all(mem_engine)
             Base.metadata.create_all(mem_engine)
 
-        # Reset the global _db_manager singleton so SessionLocal binds to our
-        # isolated in-memory DB, not whatever DB a prior test module initialised.
-        import database.connection as _db_conn
-
-        _db_conn.__dict__["_db_manager"] = None
-
-        # Re-initialise the manager with our isolated engine
         from database.connection import DatabaseManager
+
+        import database.connection as _db_conn
 
         new_manager = DatabaseManager.__new__(DatabaseManager)
         new_manager._engine = mem_engine
         new_manager._session_factory = sessionmaker(bind=mem_engine)
         new_manager.__dict__["_metrics"] = None
-        _db_conn._db_manager = new_manager
+        # The three attributes `__init__` would have set that `session()` consults. Set explicitly
+        # because `__new__` skipped the constructor, not because the class changed.
+        new_manager._circuit_open = False
+        new_manager._circuit_half_open = False
+        new_manager._circuit_failure_count = 0
 
-        # Also patch the module-level engine proxy
-        try:
-            _db_conn.__dict__["engine"] = mem_engine
-        except Exception:
-            pass
+        _replace(_db_conn, "_db_manager", new_manager)
+        _replace(_db_conn, "engine", mem_engine)  # the module-level proxy `session()` may read
 
-        # Patch SessionLocal in api.superadmin.users directly so it uses our engine
         try:
             import api.superadmin.users as _users_mod
 
-            _users_mod.SessionLocal = sessionmaker(bind=mem_engine)
+            _replace(_users_mod, "SessionLocal", sessionmaker(bind=mem_engine))
         except Exception:
             pass
-
     except Exception:
-        # Fall back to the shared file DB — drop/recreate for a clean schema
+        # Fall back to the shared file DB - drop/recreate for a clean schema
         try:
             from database.connection import engine
             from database.models import Base
@@ -147,6 +158,18 @@ def _ensure_db_tables() -> None:
                 Base.metadata.create_all(cast(Engine, engine))
         except Exception:
             pass
+
+    try:
+        yield
+    finally:
+        for module, attr, previous in reversed(saved):
+            try:
+                if previous is _MISSING:
+                    delattr(module, attr)
+                else:
+                    setattr(module, attr, previous)
+            except Exception:  # a failed restore is reported by the next test that needs the global
+                pass
 
 
 @pytest.fixture(autouse=True)
@@ -172,9 +195,11 @@ def _training_runner_is_isolated(tmp_path, monkeypatch):
 
 @pytest.fixture(scope="module")
 def sa_client():
-    _ensure_db_tables()
-    app = _make_superadmin_app()
-    return TestClient(app, raise_server_exceptions=True)
+    # The `with` is the point: the isolation has to end when the module's tests do, so the fixture
+    # yields instead of returning and the globals are handed back on teardown.
+    with _isolated_db():
+        app = _make_superadmin_app()
+        yield TestClient(app, raise_server_exceptions=True)
 
 
 @pytest.fixture(scope="module")

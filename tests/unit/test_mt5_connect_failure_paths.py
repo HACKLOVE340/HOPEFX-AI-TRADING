@@ -26,7 +26,6 @@ from pathlib import Path
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
-from brokers.base import BrokerUnavailableError
 
 # ── PART 1: mt5_broker.py ─────────────────────────────────────────────────────
 
@@ -168,10 +167,33 @@ class TestMT5BrokerAccount:
         assert result is None
 
     def test_get_positions_not_connected(self, mt5_broker):
-        broker, mod, mt5 = mt5_broker
+        """A broker that never answered is not a flat account.
+
+        The old expectation was ``result == []``, which is exactly the confusion
+        ``brokers/oanda.py::get_open_positions`` documents as P0-A: an empty list
+        on a broker error let the position manager drop every persisted position
+        as "closed while the process was down". The connector raises, so the test
+        has to want the raise — thirteen other connectors' tests already do.
+        """
+        import pytest
+
+        from brokers.base import BrokerUnavailableError
+
+        broker, _mod, _mt5 = mt5_broker
         broker.connected = False
-        with pytest.raises(BrokerUnavailableError):
+        with pytest.raises(BrokerUnavailableError, match="not connected"):
             asyncio.run(broker.get_positions())
+
+    def test_a_connected_broker_with_nothing_open_still_answers_empty(self, mt5_broker):
+        """The positive control, and the reason the test above is not "always raises".
+
+        ``[]`` is a meaningful answer only while it is distinguishable from a
+        failure, so the connected-and-empty path has to keep returning it.
+        """
+        broker, _mod, mt5 = mt5_broker
+        broker.connected = True
+        mt5.positions_get.return_value = []
+        assert asyncio.run(broker.get_positions()) == []
 
     def test_get_positions_success(self, mt5_broker):
         broker, mod, mt5 = mt5_broker
@@ -664,8 +686,18 @@ class TestOandaBrokerAccount:
 
     @pytest.mark.asyncio
     async def test_get_positions_not_connected(self):
+        """``[]`` means "flat", and the docstring on ``get_open_positions`` says so.
+
+        P0-A in brokers/oanda.py: a disconnected broker or a failed request
+        raises ``BrokerUnavailableError`` so a caller cannot confuse the two. This
+        test used to assert the confusion.
+        """
+        import pytest
+
+        from brokers.base import BrokerUnavailableError
+
         broker = _make_oanda_broker()
-        with pytest.raises(BrokerUnavailableError):
+        with pytest.raises(BrokerUnavailableError, match="not connected"):
             await broker.get_positions()
 
     @pytest.mark.asyncio
@@ -690,11 +722,27 @@ class TestOandaBrokerAccount:
 
     @pytest.mark.asyncio
     async def test_get_positions_non_200(self):
+        """A 500 from the venue must not be read as "no open positions".
+
+        The response is a real HTTP failure this time — ``raise_for_status()``
+        inside ``get_open_positions`` — and the conversion to
+        ``BrokerUnavailableError`` keeps it distinct from the empty case, which
+        the success test above covers with a genuinely empty payload.
+        """
+        import pytest
+
+        from brokers.base import BrokerUnavailableError
+
         broker = self._connected_broker()
         resp = _mock_response(500, {})
         broker._session.get.return_value = resp
-        with pytest.raises(BrokerUnavailableError):
+        with pytest.raises(BrokerUnavailableError, match="HTTP 500") as excinfo:
             await broker.get_positions()
+        # The refusal has to carry the status itself: this branch raises straight
+        # from `resp.status`, so there is no underlying exception to chain, and a
+        # message of just "unavailable" would leave an operator unable to tell a
+        # 500 (retry) from a 401 (fix the credentials) from a 404 (wrong account).
+        assert "500" in str(excinfo.value), str(excinfo.value)
 
     @pytest.mark.asyncio
     async def test_get_orders_not_connected(self):
@@ -1215,10 +1263,24 @@ def _ftmo_metrics(**overrides):
     return FTMOMetrics(**defaults)
 
 
-def _ftmo_resp(status=200, json_data=None):
+def _ftmo_resp(status=200, json_data=None, *, url="https://api.ftmo.com/v1/orders", method="POST"):
+    """A response shaped the way the connectors read responses.
+
+    The fields named here are not decoration. `brokers/prop_firms/http_errors.venue_error()` builds a
+    refusal's message from `resp.text()` (parsed only to pull out a reason), `resp.status`, `resp.url`
+    and `resp.request_info.method.value`. A bare `AsyncMock` answers all four with auto-created child
+    mocks, so the exception the test then inspects is a sentence about mocks — and any assertion on
+    its content is a green nobody earned. Modelling them makes the assertion mean what it says.
+    """
+    payload = json_data or {}
     resp = AsyncMock()
     resp.status = status
-    resp.json = AsyncMock(return_value=json_data or {})
+    resp.json = AsyncMock(return_value=payload)
+    resp.text = AsyncMock(return_value=json.dumps(payload))
+    resp.url = url
+    resp.request_info = MagicMock()
+    resp.request_info.method = MagicMock()
+    resp.request_info.method.value = method
     resp.headers = {"X-RateLimit-Remaining": "999", "X-RateLimit-Reset": "0"}
     resp.__aenter__ = AsyncMock(return_value=resp)
     resp.__aexit__ = AsyncMock(return_value=False)
@@ -1293,13 +1355,29 @@ class TestFTMOBrokerGetMetrics:
 
     @pytest.mark.asyncio
     async def test_get_metrics_non_200_raises(self):
+        """A 401 from the venue reaches the caller as the venue's answer, not as a decoding complaint.
+
+        `match="FTMO API Error"` named the sentence this connector used to hardcode. `venue_error()`
+        replaced it, so the assertion is restated as the promise the replacement made: status, method,
+        URL and the reason the prop firm gave. A test matching the old phrase would now pass only if
+        someone re-added a wrapper that buries the reason again.
+        """
         b = FTMOBroker("key", "secret", "acct123")
-        resp = _ftmo_resp(401, {"error": "Unauthorized"})
+        resp = _ftmo_resp(
+            401, {"error": "Unauthorized"}, url="https://api.ftmo.com/v1/accounts/acct123/metrics", method="GET"
+        )
         session = MagicMock()
         session.get.return_value = resp
         b.session = session
-        with pytest.raises(RuntimeError, match="FTMO API Error"):
+        with pytest.raises(RuntimeError) as raised:
             await b.get_account_metrics()
+        message = str(raised.value)
+        assert "Unauthorized" in message, f"the venue's reason was lost: {message}"
+        assert "HTTP 401" in message, f"the status was lost: {message}"
+        assert "GET" in message and "/metrics" in message, f"where the call went was lost: {message}"
+        assert "AsyncMock" not in message and "MagicMock" not in message, (
+            f"the message is built from mock reprs, so the fixture is not modelling the response: {message}"
+        )
 
     @pytest.mark.asyncio
     async def test_get_metrics_timeout_raises(self):
@@ -1375,13 +1453,28 @@ class TestFTMOBrokerPlaceOrder:
 
     @pytest.mark.asyncio
     async def test_place_order_non_200_raises(self):
+        """A venue refusal arrives with the venue's reason, the status, and where it came from.
+
+        The assertion used to be `match="Order placement failed"` — the phrase the connector hardcoded
+        before `venue_error()` existed. Keeping it would test a sentence nobody writes any more; what
+        has to hold is the promise the rewrite made, so the reason string, the status and the method
+        and URL are each asserted. This is the half that catches a connector that swallows the venue's
+        answer and reports only that something failed.
+        """
         b = FTMOBroker("key", "secret", "acct123")
         b.session = MagicMock()
         order_resp = _ftmo_resp(400, {"error": "Bad request"})
         b.session.post.return_value = order_resp
         with patch.object(b, "get_account_metrics", return_value=_ftmo_metrics()):
-            with pytest.raises(RuntimeError, match="Order placement failed"):
+            with pytest.raises(RuntimeError) as raised:
                 await b.place_order("EURUSD", "MARKET", "BUY", 0.01)
+        message = str(raised.value)
+        assert "Bad request" in message, f"the venue's reason was lost: {message}"
+        assert "HTTP 400" in message, f"the status was lost: {message}"
+        assert "POST" in message and "/v1/orders" in message, f"where the call went was lost: {message}"
+        assert "AsyncMock" not in message and "MagicMock" not in message, (
+            f"the message is built from mock reprs, so the fixture is not modelling the response: {message}"
+        )
 
 
 class TestFTMOBrokerOther:
@@ -2124,9 +2217,21 @@ class TestMT5ConnectorOther:
         assert result is None
 
     def test_get_positions_not_connected(self, mt5_connector):
-        conn, mod, mt5 = mt5_connector
-        with pytest.raises(BrokerUnavailableError):
+        """Refuse rather than report a flat account — see the MT5Broker test above."""
+        import pytest
+
+        from brokers.base import BrokerUnavailableError
+
+        conn, _mod, _mt5 = mt5_connector
+        assert conn.connected is False, "the fixture is expected to hand out a disconnected connector"
+        with pytest.raises(BrokerUnavailableError, match="MT5 get_positions: broker is not connected"):
             conn.get_positions()
+
+    def test_a_connected_connector_with_nothing_open_answers_empty(self, mt5_connector):
+        conn, _mod, mt5 = mt5_connector
+        conn.connected = True
+        mt5.positions_get.return_value = ()
+        assert conn.get_positions() == []
 
     def test_get_positions_success(self, mt5_connector):
         conn, mod, mt5 = mt5_connector
@@ -2158,11 +2263,27 @@ class TestMT5ConnectorOther:
         assert result == []
 
     def test_get_positions_exception(self, mt5_connector):
-        conn, mod, mt5 = mt5_connector
+        """Never ``[]`` after an exception, and the original error stays reachable.
+
+        Three states, and only the middle one is allowed to be empty:
+        connected-with-nothing-open -> ``[]``; disconnected -> raise;
+        raised underneath -> raise *chained*, because a caller that has to decide
+        between "flat" and "unreachable" needs the cause, not a log line.
+        """
+        import pytest
+
+        from brokers.base import BrokerUnavailableError
+
+        conn, _mod, mt5 = mt5_connector
         conn.connected = True
-        mt5.positions_get.side_effect = Exception("crash")
-        with pytest.raises(BrokerUnavailableError):
+        boom = RuntimeError("crash")
+        mt5.positions_get.side_effect = boom
+        with pytest.raises(BrokerUnavailableError, match="get_positions failed") as excinfo:
             conn.get_positions()
+        assert excinfo.value.__cause__ is boom, (
+            "the underlying failure was swallowed; the refusal no longer says why, which is the "
+            "difference between an operator retrying and an operator calling it a flat account"
+        )
 
     def test_close_position_not_connected(self, mt5_connector):
         conn, mod, mt5 = mt5_connector

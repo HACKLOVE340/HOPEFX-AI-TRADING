@@ -36,7 +36,7 @@ import subprocess  # nosec B404 — used only for pg_dump with a fixed arg list,
 import tempfile
 import time
 from pathlib import Path
-from urllib.parse import urlparse
+from urllib.parse import parse_qs, urlparse
 
 logger = logging.getLogger(__name__)
 
@@ -67,6 +67,47 @@ def _rotate(backup_dir: Path, prefix: str, keep: int) -> None:
             logger.warning("Could not remove old backup %s: %s", old.name, exc)
 
 
+_PROVENANCE_HEAD_BYTES = 64 * 1024
+_CONNECT_RE = re.compile(r"\\connect\s+(?:-\S+\s+)*\"?([A-Za-z0-9_.\-]+)\"?")
+_DATABASE_COMMENT_RE = re.compile(r"^--\s*Database:\s*(.+)$", re.MULTILINE)
+
+
+def _assert_dump_provenance(head: bytes, dbname: str, out_path: Path) -> None:
+    r"""Refuse a dump that says it came from a different database.
+
+    `pg_dump` exits 0 for "I dumped a database", not for "I dumped the one you
+    meant", and `verify_backup` can only ask whether the artefact contains
+    statements — a wrong cluster full of tables answers yes. So the one piece of
+    provenance the plain format carries in its first kilobytes is read here, while
+    the answer is still actionable: a `\connect "<name>"` line (or, on some
+    versions, a `-- Database: <name>` header line) names the source database.
+
+    A *mismatch* is fatal and the artefact is deleted, because a restore that
+    succeeds from the wrong database is worse than a failed backup: it looks like
+    recovery. *Absence* of a marker only warns — refusing on it would break valid
+    dumps from pg_dump versions that omit the line, and a backup tool that fails
+    closed on its own format differences stops being used.
+    """
+    text = head.decode("utf-8", errors="replace")
+    found = _CONNECT_RE.findall(text) or [m.strip() for m in _DATABASE_COMMENT_RE.findall(text)]
+    names = [name.strip('"') for name in found]
+    if not names:
+        logger.warning(
+            "pg_dump output for '%s' carries no \\connect marker; provenance not verified for %s",
+            dbname,
+            out_path.name,
+        )
+        return
+    unexpected = sorted({name for name in names if name != dbname})
+    if unexpected:
+        out_path.unlink(missing_ok=True)
+        raise RuntimeError(
+            f"pg_dump connected to {unexpected[0]!r} while the URL named {dbname!r}: the artefact "
+            "was deleted rather than kept. A dump of a different cluster verifies clean and "
+            "restores the wrong data, which is the failure this check exists to make loud."
+        )
+
+
 def _backup_postgres(database_url: str, backup_dir: Path) -> Path:
     """Run pg_dump and gzip the output."""
     parsed = urlparse(database_url)
@@ -83,11 +124,28 @@ def _backup_postgres(database_url: str, backup_dir: Path) -> Path:
     if parsed.password:
         env["PGPASSWORD"] = parsed.password
 
+    # Where the server actually is, in the order libpq itself would resolve it.
+    # A URL like `postgresql://user@/db?host=/cloudsql/<instance>` has an EMPTY
+    # authority and carries the location in the query — the usual spelling for
+    # Cloud Run/Cloud SQL and for any deployment that talks to a socket. Reading
+    # only `parsed.hostname` dropped it, so pg_dump fell back to
+    # /var/run/postgresql:5432 and dumped whatever the default socket held. If
+    # nothing was listening, the failure was loud; if something was, the backup
+    # succeeded, `verify_backup` found statements in it, and the artefact was the
+    # wrong cluster. That asymmetry is why this fix is not only "-h from the
+    # query" — the provenance check below is what makes a wrong-cluster dump fail.
+    params = parse_qs(parsed.query)
+    host = parsed.hostname or (params.get("host") or [""])[0]
+    port = parsed.port or (params.get("port") or [""])[0]
+    dropped = sorted(k for k in params if k not in {"host", "port"})
+    if dropped:
+        logger.debug("pg_dump ignores connection parameter(s) in the database URL: %s", ", ".join(dropped))
+
     cmd = ["pg_dump", "--no-password", "--format=plain"]
-    if parsed.hostname:
-        cmd += ["-h", parsed.hostname]
-    if parsed.port:
-        cmd += ["-p", str(parsed.port)]
+    if host:
+        cmd += ["-h", str(host)]
+    if port:
+        cmd += ["-p", str(port)]
     if parsed.username:
         cmd += ["-U", parsed.username]
     cmd.append(dbname)
@@ -97,6 +155,7 @@ def _backup_postgres(database_url: str, backup_dir: Path) -> Path:
     # memory before a byte is written, so a production-sized database would
     # exhaust the worker rather than back itself up — and the failure would
     # arrive during an incident, which is the worst possible time to discover it.
+    head = bytearray()  # first kilobytes of PLAINTEXT, for the provenance check
     try:
         with gzip.open(out_path, "wb") as gz:
             proc = subprocess.Popen(  # nosec B603 — fixed arg list from env, no shell
@@ -108,11 +167,14 @@ def _backup_postgres(database_url: str, backup_dir: Path) -> Path:
             assert proc.stdout is not None  # nosec B101 — guaranteed by stdout=PIPE
             while chunk := proc.stdout.read(1024 * 1024):
                 gz.write(chunk)
+                if len(head) < _PROVENANCE_HEAD_BYTES:
+                    head.extend(chunk[: _PROVENANCE_HEAD_BYTES - len(head)])
             stderr = proc.stderr.read() if proc.stderr else b""
             returncode = proc.wait()
         if returncode != 0:
             out_path.unlink(missing_ok=True)
             raise RuntimeError(f"pg_dump failed (exit {returncode}): {stderr.decode(errors='replace')[:500]}")
+        _assert_dump_provenance(bytes(head), dbname, out_path)
     except OSError as exc:
         out_path.unlink(missing_ok=True)
         raise RuntimeError(f"pg_dump could not be run: {exc}") from exc

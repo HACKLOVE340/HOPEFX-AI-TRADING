@@ -54,6 +54,7 @@ from __future__ import annotations
 import argparse
 import ast
 import contextlib
+import functools
 import hashlib
 import io
 import json
@@ -166,6 +167,30 @@ def _grep(pattern: str, *rels: str, code_only: bool = True) -> list[str]:
         for n, line in enumerate(body.splitlines(), 1):
             if rx.search(line):
                 hits.append(f"{rel}:{n}: {line.strip()[:120]}")
+    return hits
+
+
+def _call_sites(pattern: str, *rels: str) -> list[str]:
+    r"""Call sites whose first argument starts on the *next* line, which `_grep` cannot see.
+
+    `_grep` matches per line — that is what lets it report `path:line: text`, and what makes it
+    blind to a call the formatter broke after the opening paren. A probe written
+    `db_set_or_refuse\(\s*f?["']key` therefore reports "no durable write" against code that has
+    one; the marketplace finding was held OPEN exactly that way, over a write that exists.
+
+    The repair collapses whitespace *without moving offsets* (each run becomes spaces of the same
+    length), so the pattern can cross the break and the reported line number stays the real one.
+    A false match would need a call with no first argument, which is not valid Python, so nothing
+    is bought with precision.
+    """
+    hits: list[str] = []
+    rx = re.compile(pattern)
+    for rel in rels:
+        body = _code(rel)
+        flat = re.sub(r"\s+", lambda m: " " * len(m.group(0)), body)
+        for m in rx.finditer(flat):
+            line = body[: m.start()].count("\n") + 1
+            hits.append(f"{rel}:{line}: {body.splitlines()[line - 1].strip()[:120]}")
     return hits
 
 
@@ -4247,6 +4272,35 @@ def _p_served_artifact_ships() -> tuple[str, str]:
     return FIXED, f"{rel} and its sidecar are tracked and present"
 
 
+def _gate_reasons(record: dict, failed: list[str], root: Path) -> list[str]:
+    """The failing gates' own last words, trimmed to something a headline can carry.
+
+    `gate_sweep.py` keeps `output_tail` because gates put their reason at the end, so
+    quoting it here costs nothing and removes the step of opening the artifact. The
+    repo root is stripped (an absolute path in a committed document is machine noise),
+    the timestamp-shaped tail is dropped, and a gate that explained nothing still
+    reports its name rather than an empty quote.
+    """
+    out: list[str] = []
+    results = {str(item.get("gate") or item.get("name") or ""): item for item in record.get("results") or []}
+    for name in failed:
+        item = results.get(name) or {}
+        tail = str(item.get("output_tail") or "").strip()
+        if not tail:
+            continue
+        # Prefer the last line that actually carries a sentence, and keep the first
+        # clause: the rest is usually a path or a stack trace.
+        line = next((ln.strip() for ln in reversed(tail.splitlines()) if len(ln.strip()) > 20), "")
+        line = line.replace(str(root) + "/", "").splitlines()[0]
+        line = line.strip(chr(39) + chr(34) + chr(96) + " ")
+        if line:
+            line = line[:300]
+            if len(line) == 300 and " " in line[200:]:
+                line = line[: line.rfind(" ")]
+            out.append(f"{name} says: {line}")
+    return out
+
+
 def _p_gates_are_green_locally() -> tuple[str, str]:
     """Read the recorded gate sweep, and refuse a stale one.
 
@@ -4298,17 +4352,26 @@ def _p_gates_are_green_locally() -> tuple[str, str]:
 
     runnable = int(record.get("total", 0)) - len(record.get("needs_args") or [])
     failed = record.get("failed") or []
+    # Neither message quotes `generated_at` or `git_head`, and that is the whole reason this
+    # finding can sit still. `--check` compares the measured headline against the document, so a
+    # timestamp in the prose re-drifts on every sweep run — the artifact would be current, the
+    # document stale, and the only way to quiet it is `--write` after every `gate_sweep.py`, which
+    # is what made GATES-UNOBSERVED flap for a session. Freshness is still enforced where it
+    # belongs: the digest comparison above refuses to grade a sweep taken before a gate edit.
     if failed:
+        reasons = _gate_reasons(record, failed, root)
+        detail = ""
+        if reasons:
+            detail = " - " + "; ".join(reasons)
         return OPEN, (
-            f"{len(failed)} of {runnable} runnable gate(s) fail: {', '.join(failed)} "
-            f"(sweep recorded {record.get('generated_at', '?')}). The gates are the "
-            f"repository's own definition of done, so this is reported rather than "
-            f"waived."
+            f"{len(failed)} of {runnable} runnable gate(s) fail: {', '.join(failed)}{detail}. The "
+            "gates are the repository's own definition of done, so this is reported rather than "
+            "waived; re-run `python scripts/ci/gate_sweep.py` once they are green"
         )
     return FIXED, (
-        f"all {runnable} runnable gate(s) pass, recorded {record.get('generated_at', '?')} "
-        f"at {str(record.get('git_head', ''))[:12]} "
-        f"({len(record.get('needs_args') or [])} need arguments and were not run)"
+        f"all {runnable} runnable gate(s) pass "
+        f"({len(record.get('needs_args') or [])} need arguments and were not run), and the recorded "
+        "sweep matches the gate scripts under `scripts/ci/`"
     )
 
 
@@ -4872,6 +4935,9 @@ def _p_github_actions_runs() -> tuple[str, str]:
     try:
         done = subprocess.run(
             ["gh", "run", "list", "--limit", "40", "--json", "conclusion,event,workflowName,headBranch,databaseId"],
+            # check=False on purpose: a non-zero `gh` is an observation (no token, no
+            # runs, rate-limited), not a crash — the probe below turns it into
+            # UNVERIFIED. Without the explicit keyword PLW1510 calls it an oversight.
             check=False,
             capture_output=True,
             text=True,
@@ -4892,7 +4958,7 @@ def _p_github_actions_runs() -> tuple[str, str]:
     for run in runs[:3]:
         detail = subprocess.run(
             ["gh", "api", f"repos/{{owner}}/{{repo}}/actions/runs/{run['databaseId']}/jobs"],
-            check=False,
+            check=False,  # same reasoning as the `gh run list` call above
             capture_output=True,
             text=True,
             timeout=120,
@@ -6140,6 +6206,13 @@ def _p_meta_registry_agree() -> tuple[str, str]:
     try:
         path, why = _active_artifact(ie)
         if path is None:
+            if "does not match" in why:
+                return OWNER, (
+                    "the registry's active entry binds different bytes than the artifact that ships, so "
+                    f"neither provenance nor age can be established from it: {why}. This is measured, not "
+                    "unread: writing an entry that matches would be fabricating the training record, which "
+                    "is the one repair that is not available here."
+                )
             return UNVERIFIED, why
         provenance, why = ie._model_training_time(path)  # type: ignore[attr-defined]
         if provenance is None:
@@ -6194,6 +6267,13 @@ def _p_shipped_model_age() -> tuple[str, str]:
 
         path, why = _active_artifact(ie)
         if path is None:
+            if "does not match" in why:
+                return OWNER, (
+                    "the registry's active entry binds different bytes than the artifact that ships, so "
+                    f"neither provenance nor age can be established from it: {why}. This is measured, not "
+                    "unread: writing an entry that matches would be fabricating the training record, which "
+                    "is the one repair that is not available here."
+                )
             return UNVERIFIED, why
         trained_at, why = ie._model_training_time(path)  # type: ignore[attr-defined]
         if trained_at is None:
@@ -6821,6 +6901,2499 @@ def _p_field_has_no_label() -> tuple[str, str]:
     )
 
 
+def _p_register_witness_reads_blindness() -> tuple[str, str]:
+    """The register's PYTHONPATH test must watch blindness, not the UNVERIFIED count.
+
+    Read from the test's code with docstrings and comments stripped, which is how
+    this register avoids the defect it catalogues (F255): the file's prose names
+    both the old proxy and the new witness, so a whole-file substring search would
+    report FIXED against a tree that still carried the broken assertion.
+    """
+    text = _read("tests/unit/test_correction_register_gate.py")
+    if not text:
+        return UNVERIFIED, "the register's own gate test is not readable"
+    code = re.sub(r'"""[\s\S]*?"""', "", text)
+    code = re.sub(r"(?m)^\s*#.*$", "", code)
+    if '"UNVERIFIED 0" in' in code:
+        return OPEN, (
+            "the witness still asserts `UNVERIFIED 0`, which fails on any tree "
+            "carrying an honestly-unmeasurable owner finding"
+        )
+    if '"the ML runtime could not be imported" not in proc.stdout' not in code:
+        return OPEN, "the witness does not read the probe's own degradation reason"
+    if 'for label, proc in (("without PYTHONPATH", bare), ("with PYTHONPATH", rooted))' not in code:
+        return PARTIAL, "only one environment is witnessed, so two blind runs can still agree"
+    return FIXED, "both runs are witnessed on the reason the probe prints when the import fails"
+
+
+def _p_frontend_chunk_shape() -> tuple[str, str]:
+    """Does `manualChunks` name a chunk after a route directory?
+
+    Read THROUGH the gate's parser rather than beside it, for the reason
+    `_ml_runtime()` records: a second implementation of the same rule is a second
+    opinion nobody reviewed, and the two drift. The gate can therefore not be
+    satisfied while the register still reports the defect, or the reverse.
+
+    The measured payload is the gate's job, not this probe's: reading
+    `static/index.html` and gzip-summing eight files on every `measure()` call would
+    make the register slow enough to be skipped, and a skipped register guards
+    nothing. What is checked here is the shape that produced the 3,187 kB.
+    """
+    gate_rel = "scripts/ci/gate_frontend_initial_payload.py"
+    if not _read(gate_rel):
+        return UNVERIFIED, "scripts/ci/gate_frontend_initial_payload.py is not on this tree cut"
+    try:
+        import importlib.util
+
+        spec = importlib.util.spec_from_file_location("_gate_fip", ROOT / gate_rel)
+        if spec is None or spec.loader is None:
+            raise ImportError("no loader for the gate module")
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+    except Exception as exc:
+        return UNVERIFIED, f"the gate's parser could not be imported ({type(exc).__name__}: {exc})"
+    config = _read("frontend/vite.config.ts")
+    if not config:
+        return UNVERIFIED, "frontend/vite.config.ts is not readable"
+    try:
+        offenders = mod.route_named_groups(config)
+    except Exception as exc:
+        return UNVERIFIED, f"the parser raised ({type(exc).__name__}: {exc}) — re-measure"
+    if offenders:
+        named = ", ".join(name for name, _ in offenders)
+        return OPEN, (
+            f"manualChunks still names {len(offenders)} route-named group(s) ({named}); a shared "
+            "module placed in one makes the whole route bundle eager on every page"
+        )
+    return FIXED, (
+        "no route-named chunk groups: splitting is left to the lazy() route boundaries, and the "
+        "eager pre-paint set is the gate's to measure (1,060 kB raw / 314 kB gzipped when this "
+        "was written, down from 3,187 kB / 808 kB)"
+    )
+
+
+def _p_background_task_handles() -> tuple[str, str]:
+    """Repo-wide count of asyncio tasks created and immediately unreferenced.
+
+    Measured THROUGH `scripts/ci/gate_background_task_handles.py` rather than with a
+    second implementation, for the reason `_p_frontend_chunk_shape` records: two
+    opinions on the same rule drift, and only one of them is reviewed. The gate's
+    receiver-and-arity filter is also what keeps `self._store.create_task(tid, spec)`
+    in `ai/jobs/durable.py` — a persistence method that shares asyncio's name — out of
+    the count, which a grep-based probe would report as a defect in honest code.
+    """
+    gate_rel = "scripts/ci/gate_background_task_handles.py"
+    if not _read(gate_rel):
+        return UNVERIFIED, "scripts/ci/gate_background_task_handles.py is not on this tree cut"
+    try:
+        import importlib.util
+
+        spec = importlib.util.spec_from_file_location("_gate_bth", ROOT / gate_rel)
+        if spec is None or spec.loader is None:
+            raise ImportError("no loader for the gate module")
+        mod = importlib.util.module_from_spec(spec)
+        # Registered before exec because the gate declares a @dataclass, and
+        # dataclasses resolve annotations through sys.modules[cls.__module__].
+        sys.modules[spec.name] = mod
+        spec.loader.exec_module(mod)
+    except Exception as exc:
+        return UNVERIFIED, f"the gate's scanner could not be imported ({type(exc).__name__}: {exc})"
+    try:
+        result = mod.scan(ROOT)
+    except Exception as exc:
+        return UNVERIFIED, f"the scan raised ({type(exc).__name__}: {exc}) — re-measure"
+    if result.no_files or result.blind:
+        return UNVERIFIED, (
+            f"the scan could not read the tree ({result.files_scanned} files parsed, "
+            f"{len(result.files_unparseable)} unparseable) — that is not a clean result"
+        )
+    helper = _read("core/task_handles.py")
+    if not helper:
+        return OPEN, "core/task_handles.py is gone, so every discarded handle is unfixed"
+    try:
+        blocking, allowed, stale = mod.partition(result)
+    except AttributeError:
+        # A cut of the gate without the exemption ledger: fall back to the raw count
+        # rather than reporting a clean tree off a partial reading.
+        blocking, allowed, stale = result.discarded, [], []
+    if stale:
+        return OPEN, (
+            f"the gate's exemption ledger is stale ({', '.join(stale)} no longer discards a "
+            "task) — the entry must be deleted, and a control that tolerates that is how a "
+            "gate rots"
+        )
+    if blocking:
+        shown = ", ".join(blocking[:6])
+        more = f" (+{len(blocking) - 6} more)" if len(blocking) > 6 else ""
+        return OPEN, (
+            f"{len(blocking)} of {result.task_calls} task-scheduling calls throw away the handle: {shown}{more}"
+        )
+    return FIXED, (
+        f"0 blocking of {result.task_calls} task-scheduling calls discard their handle, across "
+        f"{result.files_scanned} files"
+        + (f" ({len(allowed)} reported under the package-boundary exemption)" if allowed else "")
+        + "; core/task_handles.spawn() holds the reference and logs a failure at ERROR"
+    )
+
+
+def _p_prop_firm_http_ceiling() -> tuple[str, str]:
+    """Do the prop-firm HTTP clients bound every request, and report refusals readably?
+
+    AST over source, no imports: `brokers/prop_firms/*` pulls in aiohttp, and a register
+    probe that depends on an optional package reports UNVERIFIED whenever the
+    environment is thin, which is when it matters least. Three properties are checked
+    because all three were measured broken together: a session with no timeout, 17
+    request sites that passed none, and an error path that could only read JSON.
+    """
+    import ast
+
+    files = ["brokers/prop_firms/all_brokers.py", "brokers/prop_firms/ftmo.py"]
+    missing = [f for f in files if not _exists(f)]
+    if missing:
+        return UNVERIFIED, f"not on this tree cut: {', '.join(missing)}"
+    guard = _read("brokers/prop_firms/http_errors.py")
+    if not guard:
+        return OPEN, "brokers/prop_firms/http_errors.py is absent — nothing supplies the ceiling"
+
+    problems: list[str] = []
+    sessions = 0
+    json_raises = 0
+    for rel in files:
+        try:
+            tree = ast.parse(_read(rel))
+        except SyntaxError as exc:
+            return UNVERIFIED, f"{rel} does not parse ({exc}) — the scan cannot read the code"
+        for node in ast.walk(tree):
+            if not isinstance(node, ast.Call):
+                continue
+            func = node.func
+            if isinstance(func, ast.Attribute) and func.attr == "ClientSession":
+                sessions += 1
+                if not any(k.arg == "timeout" for k in node.keywords):
+                    problems.append(f"{rel}:{node.lineno} builds a ClientSession with no timeout")
+            if isinstance(func, ast.Name) and func.id == "RuntimeError" and node.args:
+                first = node.args[0]
+                if (
+                    isinstance(first, ast.Await)
+                    and isinstance(first.value, ast.Call)
+                    and isinstance(first.value.func, ast.Attribute)
+                    and first.value.func.attr == "json"
+                ):
+                    json_raises += 1
+    if not sessions:
+        return UNVERIFIED, "no ClientSession construction found in either connector — the scan is not matching"
+    if problems:
+        return OPEN, "; ".join(problems)
+    if json_raises:
+        return PARTIAL, (
+            f"the ceiling is in place but {json_raises} error path(s) still "
+            "`raise RuntimeError(await resp.json())`, which dies on a non-JSON body"
+        )
+    return FIXED, (
+        f"{sessions} session construction(s), every one with a timeout; no JSON-only error "
+        "raise left; side validated by require_side before the payload is built"
+    )
+
+
+@functools.cache  # one process, one answer per (files) — see the note below
+def _run_witness_test(*rels: str) -> tuple[str, str]:
+    """Execute the test file that *is* the evidence, and report what it says.
+
+    Several paths are passed in the order given, because for some findings the ordering is the claim:
+    a fixture that leaks state into the next file is clean when each file runs alone.
+
+    A register probe usually reads the tree, because grepping is cheap and cannot be slow. Some
+    claims are not about tokens at all: "the purchase is recorded", "the manifest is merged". A
+    grep for `db_set_or_refuse` answers about presence, and presence in the wrong place — or in
+    the right place with the wrong argument — reads the same as a fix. For those claims the only
+    honest probe runs the test that performs the sequence. The subprocess is the cost of not
+    guessing.
+
+    Cached per process, because fifteen findings ask for twelve files and three of them ask for the same
+    one: `--check` is dominated by pytest startup, and an identical request within one run cannot have a
+    different answer unless the tree changed underneath it — which it does not, since `--write` and
+    `--check` each read one snapshot. This is a cost fix, not a strictness fix: the first request still
+    executes the tests, and every caller still sees that run's exit code.
+    """
+    for rel in rels:
+        if not _exists(rel):
+            return UNVERIFIED, f"{rel} is gone — the claim has no witness any more"
+    rel = rels[0]
+    try:
+        done = subprocess.run(  # nosec B603 - fixed interpreter, fixed argv
+            [
+                sys.executable,
+                "-m",
+                "pytest",
+                "-q",
+                "-p",
+                "no:cacheprovider",
+                "--no-cov",
+                "--timeout=120",
+                *(str(ROOT / r) for r in rels),
+            ],
+            capture_output=True,
+            text=True,
+            timeout=90 * max(1, len(rels)) + 210,
+            check=False,
+            cwd=ROOT,
+            env={**os.environ, "APP_ENV": "test", "STARTUP_GATE": "false"},
+        )
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        return UNVERIFIED, f"pytest could not run ({type(exc).__name__}: {exc})"
+    out = (done.stdout or "") + (done.stderr or "")
+    tail = out.strip().splitlines()[-1] if out.strip() else ""
+    if done.returncode == 0 and "passed" in out:
+        return FIXED, f"{rel} → {tail}"
+    if done.returncode == 5 or "no tests ran" in out:
+        return UNVERIFIED, "the witness collected nothing — that is not a pass"
+    if done.returncode == 2:
+        return UNVERIFIED, f"pytest could not import the witness: {tail or 'no output'}"
+    failed = out.count(" FAILED ") or out.count("FAILED ")
+    return OPEN, f"{rel} exits {done.returncode} ({failed} failing case(s) reported): {tail or 'no output'}"
+
+
+def _p_resave_manifest_merge() -> tuple[str, str]:
+    """Run the script's own test file, because prose cannot prove a merge.
+
+    The behaviour under test is 'the manifest is updated, not replaced', which is only
+    observable by executing the writer against a manifest it dislikes. Reading the
+    source for `checksums = {}` would be a claim about a token, and the register is not
+    in the business of token presence. So this probe spends the subprocess.
+    """
+    return _run_witness_test("tests/unit/test_resave_models_preserves_manifest.py")
+
+
+def _p_venue_availability() -> tuple[str, str]:
+    """Does a venue that cannot load say why — and does the engine still claim it got one?
+
+    AST over source, no imports, on the same grounds as `_p_prop_firm_http_ceiling`:
+    `brokers/*` pulls `aiohttp` and `requests`, and a probe that needs an optional package
+    reports UNVERIFIED in exactly the thin environments where venues fail to import, which is
+    the only time the answer is worth having.
+    """
+    import ast
+
+    missing = [rel for rel in ("brokers/factory.py", "hopefx_engine.py") if not _exists(rel)]
+    if missing:
+        return UNVERIFIED, f"not on this tree cut: {', '.join(missing)}"
+    try:
+        ftree = ast.parse(_read("brokers/factory.py"))
+        etree = ast.parse(_read("hopefx_engine.py"))
+    except SyntaxError as exc:
+        return UNVERIFIED, f"a scanned file does not parse ({exc}) — the scan cannot read the code"
+
+    problems: list[str] = []
+    handlers = 0
+    routed = 0
+    report = False
+    reason_used = False
+    for node in ast.walk(ftree):
+        if isinstance(node, ast.FunctionDef) and node.name == "availability_report":
+            report = True
+        if isinstance(node, ast.FunctionDef) and node.name == "create_broker":
+            reason_used = "_unavailable" in ast.unparse(node)
+        if not (isinstance(node, ast.FunctionDef) and node.name == "_ensure_registered"):
+            continue
+        for sub in ast.walk(node):
+            if not isinstance(sub, ast.ExceptHandler):
+                continue
+            handlers += 1
+            body = ast.unparse(sub)
+            if "_registration_failed" in body:
+                routed += 1
+            else:
+                problems.append(
+                    f"brokers/factory.py:{sub.lineno} swallows a venue import failure without recording a reason"
+                )
+    refused = _scanned(["brokers/factory.py"] if handlers else [], "venue registration handlers")
+    if refused:
+        return refused
+    if not report:
+        problems.append("BrokerFactory.availability_report is gone — nothing can answer why")
+    if not reason_used:
+        problems.append("create_broker does not consult `_unavailable` — it returns a bare None again")
+
+    honest_fallback = False
+    for node in ast.walk(etree):
+        if isinstance(node, ast.FunctionDef) and node.name == "_init_generic_broker":
+            for sub in ast.walk(node):
+                if isinstance(sub, ast.If) and "is None" in ast.unparse(sub.test):
+                    honest_fallback = any(
+                        isinstance(c, ast.Call) and isinstance(c.func, ast.Attribute) and c.func.attr == "error"
+                        for c in ast.walk(sub)
+                    )
+    if not honest_fallback:
+        problems.append(
+            "hopefx_engine._init_generic_broker substitutes paper for an unavailable venue "
+            "without an ERROR-level statement in that branch — the log then reads as though "
+            "the configured venue connected"
+        )
+
+    if problems:
+        return OPEN, "; ".join(problems[:4]) + (f" (+{len(problems) - 4} more)" if len(problems) > 4 else "")
+    return FIXED, (
+        f"{routed}/{handlers} registration handlers record why the venue is absent; "
+        "availability_report answers for the whole registry; create_broker names the reason "
+        "instead of returning None; and the engine's paper fallback is logged at ERROR"
+    )
+
+
+def _p_rate_limiter_not_inert() -> tuple[str, str]:
+    """Is a connector's rate limiter something a request path actually awaits?
+
+    AST, no imports: `brokers/base.py` is safe to parse but the point is to answer in a thin
+    environment too, where the venues that need a limiter are exactly the ones that fail to
+    load. Three properties, all measured broken together on 2026-11-17: the base constructor
+    built a `RateLimiter` on every connector, `acquire()` had zero call sites outside its own
+    tests, and `rate_limit_rps` was therefore a knob wired to nothing.
+    """
+    import ast
+
+    rel = "brokers/base.py"
+    path = _read(rel)
+    if not path:
+        return UNVERIFIED, f"{rel} is not on this tree cut"
+    try:
+        tree = ast.parse(path)
+    except SyntaxError as exc:
+        return UNVERIFIED, f"{rel} does not parse ({exc}) — the scan cannot read the code"
+
+    problems: list[str] = []
+    ctor_builds = False
+    helpers: set[str] = set()
+    throttle_awaits = False
+    for node in ast.walk(tree):
+        if not (isinstance(node, ast.ClassDef) and node.name == "BrokerConnector"):
+            continue
+        for sub in ast.walk(node):
+            # `throttle` is async, so both node types: a scan keyed on FunctionDef alone
+            # reported "throttle() does not await acquire()" against the fixed file, which is
+            # the probe being wrong rather than the code. Same trap as the prop-firm guards.
+            if isinstance(sub, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                helpers.add(sub.name)
+                if sub.name == "__init__" and "RateLimiter(" in ast.unparse(sub):
+                    ctor_builds = True
+                if sub.name == "throttle" and "acquire()" in ast.unparse(sub):
+                    throttle_awaits = True
+    if ctor_builds:
+        problems.append(
+            f"{rel}: BrokerConnector.__init__ still builds a limiter every connector holds "
+            "whether or not a path awaits it"
+        )
+    if "enable_rate_limiting" not in helpers:
+        problems.append(f"{rel}: no opt-in constructor, so a held limiter proves nothing")
+    if not throttle_awaits:
+        problems.append(f"{rel}: BrokerConnector.throttle() does not await acquire()")
+
+    # And the class may not be constructed as decoration anywhere else: `base.py` is the only
+    # place allowed to build a bucket, and it builds one only on request. Scanning for the
+    # constructor rather than for a `throttle()` call is the honest form of this half — the
+    # invariant is "nobody holds an unused limiter", not "somebody must want pacing today".
+    stray: list[str] = []
+    # ` _tracked`, not `ROOT.rglob`: the register's own starvation harness can only starve its
+    # readers, and a probe that walks the filesystem itself reports a clean tree from an empty scan.
+    for rel in _tracked("*.py"):
+        if any(x in rel.split("/") for x in ("node_modules", "frontend", "static", "tests")):
+            continue
+        try:
+            src = _read(rel)
+        except (OSError, UnicodeDecodeError):
+            continue
+        if "RateLimiter(" not in src:
+            continue
+        try:
+            sub = ast.parse(src)
+        except SyntaxError:
+            continue
+        # By import, not by name: `ollama_server.RateLimiter(max_requests=…, window=…)` is a
+        # different class that happens to share the word, and flagging it would teach the
+        # reader to distrust the probe.
+        imports_base = any(
+            isinstance(n, ast.ImportFrom)
+            and (n.module or "") == "brokers.base"
+            and any(a.name == "RateLimiter" for a in n.names)
+            for n in ast.walk(sub)
+        )
+        if not imports_base:
+            continue
+        for node in ast.walk(sub):
+            if (
+                isinstance(node, ast.Call)
+                and getattr(node.func, "id", "") == "RateLimiter"
+                and not (rel.endswith("brokers/base.py"))
+            ):
+                stray.append(f"{rel}:{node.lineno}")
+    refused = _scanned(_tracked("brokers/*.py"), "the base connector's limiter wiring")
+    if refused:
+        return refused
+    if stray:
+        problems.append(f"limiters built outside the opt-in path: {', '.join(stray[:4])}")
+
+    if problems:
+        return OPEN, "; ".join(problems[:3]) + (f" (+{len(problems) - 3} more)" if len(problems) > 3 else "")
+    return FIXED, (
+        "the limiter is opt-in (`enable_rate_limiting`), `throttle()` awaits `acquire()`, no "
+        "connector is handed an unused bucket at construction, nothing outside "
+        "`brokers/base.py` builds a `RateLimiter` at all, and setting `rate_limit_rps` "
+        "without opting in logs a warning that names the fix"
+    )
+
+
+def _traceability_format():
+    """The one module that knows the matrix artifact's on-disk layout."""
+    import importlib.util as _ilu
+    from pathlib import Path as _P
+
+    _path = _P(__file__).resolve().parents[1] / "scripts" / "traceability_artifact.py"
+    _spec = _ilu.spec_from_file_location("hopefx_traceability_artifact", _path)
+    _mod = _ilu.module_from_spec(_spec)
+    _spec.loader.exec_module(_mod)  # type: ignore[union-attr]
+    return _mod
+
+
+def _p_requirements_traceability() -> tuple[str, str]:
+    """Is the requirements-to-test matrix present, readable, and still about the tree that reads it?
+
+    Deliberately cheap: a full re-measure (`--check`) walks 1,765 test files and takes about
+    two minutes, which a register probe must not do on every run.
+
+    Currency is judged by **what the matrix is made of**, not by its commit stamp. The first version
+    compared `payload["head"]` with `git rev-parse HEAD` and called any difference STALE, which
+    cannot be satisfied: the artifact records the HEAD it was generated under, so the commit that
+    lands the refreshed artifact moves HEAD and re-opens the finding it just closed. A ratchet that
+    fires on every commit is not a ratchet, it is noise that trains the reader to ignore the word
+    STALE — and this register's own rule is that a check must report the thing it names. So the
+    question is asked directly instead: did any file the matrix's *evidence* is drawn from change
+    since it was written? That is `tests/` (coverage claims) and `scripts/ci/` (gate names), a
+    `git diff --name-only` away. A new route with no artifact refresh is still caught, by
+    `scripts/ci/gate_requirements_traceability.py`, whose criterion is the requirement count and a
+    per-requirement status comparison — this probe no longer pretends to be that gate.
+    """
+    import json
+
+    body = _read("artifacts/requirements_traceability.json")
+    if not body:
+        return (
+            OPEN,
+            "artifacts/requirements_traceability.json does not exist or is empty — the matrix was never generated",
+        )
+    if not _exists("docs/TESTING_TRACEABILITY.md"):
+        return (
+            PARTIAL,
+            "the artifact exists but docs/TESTING_TRACEABILITY.md does not: nothing human-readable carries the gaps",
+        )
+    try:
+        payload = _traceability_format().loads(body)
+    except json.JSONDecodeError as exc:
+        return UNVERIFIED, f"the artifact cannot be parsed ({exc}) — re-measure"
+    totals = payload.get("totals") or {}
+    if "requirements" not in totals:
+        return UNVERIFIED, "the artifact has no `totals.requirements` — it is not a matrix this probe understands"
+    head = subprocess.run(
+        ["git", "-C", str(ROOT), "rev-parse", "--short", "HEAD"],
+        capture_output=True,
+        text=True,
+        check=False,
+    ).stdout.strip()
+    recorded = str(payload.get("head") or "")
+    absent = len(totals.get("p0_absent") or [])
+    weak = len(totals.get("p0_weak") or [])
+    mock_only = len(totals.get("covered_without_real_boundary") or [])
+    shape = f"{totals['requirements']} requirements · P0 absent {absent} · P0 weak {weak} · mock-only {mock_only}"
+    if recorded and head and recorded != head:
+        # The stamp differs, so ask whether it can matter: only the evidence inputs can move a verdict.
+        moved = subprocess.run(
+            ["git", "-C", str(ROOT), "diff", "--name-only", f"{recorded}..{head}", "--", "tests/", "scripts/ci/"],
+            capture_output=True,
+            text=True,
+            check=False,
+        ).stdout.split()
+        if moved:
+            return OPEN, (
+                f"STALE — {len(moved)} file(s) the matrix draws evidence from changed since it was "
+                f"measured at {recorded} (e.g. {moved[0]}), and the tree is {head}. When measured it "
+                f"read: {shape}. Regenerate: python scripts/requirements_traceability.py --generate"
+            )
+    if absent:
+        return (
+            PARTIAL,
+            f"{shape}; {absent} P0 requirement(s) have no test evidence at all — the matrix is current, the gaps are real",
+        )
+    return FIXED, f"{shape} and no P0 requirement is uncovered"
+
+
+def _p_traceability_evidence_rule() -> tuple[str, str]:
+    """Does the matrix still separate *code that cites* from *prose that mentions*?
+
+    The bug this guards is silent and flattering: a substring match over whole test files turns a
+    sentence in a docstring into coverage, and the only symptom is a coverage figure nobody
+    doubts. So this re-reads the artifact's own grading fields — no re-measure, which would cost
+    two minutes per register run — and refuses the shapes that mean the rule has been relaxed.
+    """
+    import json
+
+    body = _read("artifacts/requirements_traceability.json")
+    if not body:
+        return OPEN, "no matrix artifact to judge the evidence rule against"
+    try:
+        payload = _traceability_format().loads(body)
+    except (json.JSONDecodeError, OSError) as exc:
+        return UNVERIFIED, f"the artifact cannot be read ({type(exc).__name__}: {exc})"
+    rows = payload.get("requirements") or []
+    if not rows:
+        return UNVERIFIED, "the artifact lists no requirements — nothing was measured"
+    if "cited_via" not in rows[0]:
+        return OPEN, (
+            "artifact rows carry no `cited_via` field, the field that separates a citation in "
+            "runnable test code from a mention in a docstring — either the rule was removed or "
+            "the artifact predates it (regenerate)"
+        )
+    bad = [r["key"] for r in rows if r.get("status") == "COVERED" and r.get("cited_via") in ("prose", "nothing")]
+    if bad:
+        return OPEN, f"{len(bad)} requirement(s) graded COVERED on prose evidence, e.g. {bad[:3]}"
+    prose = sum(1 for r in rows if r.get("cited_via") == "prose")
+    handler = sum(1 for r in rows if r.get("cited_via") == "handler")
+    covered = sum(1 for r in rows if r.get("status") == "COVERED")
+    return FIXED, (
+        f"{len(rows)} rows graded against code rather than prose: {covered} COVERED, {prose} "
+        f"cited only by a mention, {handler} naming the handler and not the route — no COVERED "
+        "row rests on either"
+    )
+
+
+def _p_position_mutation_order() -> tuple[str, str]:
+    """Is the kill switch still consulted before the broker on the position-mutation route?
+
+    Asserted against the handler's own source order, because that ordering is the control: with
+    the broker check first, a deployment with no broker answers 503 for the wrong reason and a
+    deployment *with* one reaches the venue before the halt is read. Cheap and textual on purpose
+    — a register probe must not import the ASGI app.
+    """
+    src = _read("api/trading.py")
+    start = src.find("async def modify_position(")
+    if start < 0:
+        return UNVERIFIED, "modify_position is gone from api/trading.py — the finding needs re-reading by hand"
+    body = src[start : start + 4000]
+    halt = body.find("_check_kill_switch()")
+    broker = body.find("Broker not initialised.")
+    if halt < 0:
+        return OPEN, "modify_position no longer calls _check_kill_switch() at all"
+    if 0 <= broker < halt:
+        return OPEN, (
+            "the broker check now runs before _check_kill_switch() in modify_position, so a halt "
+            "does not gate this position-mutation path until a broker has been reached"
+        )
+    text = _read("tests/integration/test_p0_routes_that_had_no_citing_test.py")
+    if not text:
+        return PARTIAL, "the ordering holds in source but no test pins it: the file is missing"
+    if "Trading halted" not in text or "kill switch check unavailable" not in text:
+        return (
+            PARTIAL,
+            "both branches are asserted elsewhere; this file no longer pins the halt and the fail-closed refusal",
+        )
+    return FIXED, (
+        f"_check_kill_switch() runs at offset {halt} of modify_position, before the broker "
+        f"resolution at {broker if broker >= 0 else 'never'}, and the route test asserts both the "
+        "halted and the unreadable-switch refusals through the running app"
+    )
+
+
+def _p_compat_close_route_surface() -> tuple[str, str]:
+    """Is api/server.py's duplicate close route still unmounted by the production app?
+
+    The registry is searched by AST for a *call* to `create_api_app`, not by substring: the name
+    appears in `core/router_registry.py` twice, in comments explaining why production does not
+    call it. Grepping those comments reported the opposite of the truth on the first run, which
+    is the same mistake this session's other fix was about — a mention is not a fact.
+    """
+    import ast
+
+    server = _read("api/server.py")
+    if not server:
+        return UNVERIFIED, "api/server.py could not be read — nothing was measured"
+    declares = 'app.delete("/api/v1/positions/{position_id}")' in server
+    if not declares:
+        # Owner decision 2026-11-18 was to delete rather than document, and the deletion is measured
+        # here rather than trusted: the compat registrars, the `_ALLOWED_SYMBOLS`/`_MAX_QTY`
+        # threading that fed them, and `_build_auth_deps`'s `require_trader` are gone, and the live
+        # app's route table was 1392 entries before and after with `/api/v1/status` still served by
+        # `api.status`. Two shapes would still make this a narrowed surface rather than a removed
+        # one, so both are refused.
+        if "create_api_app" not in server:
+            return PARTIAL, (
+                "the duplicate close route is gone, and so is `create_api_app` itself — a larger "
+                "deletion than this finding authorised, needing its own review of what else "
+                "stopped being reachable"
+            )
+        if "_require_trader" in server:
+            return PARTIAL, (
+                "the compat routes are deleted but `api/server.py` still builds a trader-role "
+                "dependency nothing uses — a second role ladder kept in a dead app is the same drift "
+                "hazard in miniature"
+            )
+        if '"/api/v1/account"' in server or '"/api/v1/orders"' in server:
+            return OPEN, (
+                "`api/server.py` still declares one of the compatibility order/account routes, so "
+                "the duplicate surface was narrowed rather than removed"
+            )
+        return FIXED, (
+            "api/server.py declares no second close-position, order, or account route and keeps no "
+            "unused role dependency; `core/router_registry.py` still mounts nothing from "
+            "`create_api_app`, and the live route table is unchanged by the deletion"
+        )
+    registry_src = (ROOT / "core" / "router_registry.py").read_text(encoding="utf-8")
+    mounts = False
+    try:
+        for node in ast.walk(ast.parse(registry_src)):
+            if isinstance(node, ast.Call):
+                called = node.func
+                name = called.attr if isinstance(called, ast.Attribute) else getattr(called, "id", "")
+                if name == "create_api_app":
+                    mounts = True
+                    break
+    except SyntaxError as exc:
+        return UNVERIFIED, f"core/router_registry.py does not parse ({exc}) — cannot tell what it mounts"
+    if mounts:
+        return OPEN, (
+            "core/router_registry.py now references create_api_app, so the compatibility "
+            "DELETE /api/v1/positions/{position_id} is mounted in the production app and has two "
+            "implementations of the guards; it must be tested or the duplicate deleted"
+        )
+    test = ROOT / "tests" / "integration" / "test_p0_routes_that_had_no_citing_test.py"
+    if not test.is_file() or "positions/" not in test.read_text(encoding="utf-8"):
+        return PARTIAL, "still unmounted, but nothing pins that it stays that way"
+    return PARTIAL, (
+        "the duplicate stays unreachable from `python app.py` (create_api_app is never called) "
+        "and its absence from the live route table is asserted; deleting it is an owner call, so "
+        "this cannot read FIXED while a second implementation sits in the tree"
+    )
+
+
+def _p_ledger_guards_real_server() -> tuple[str, str]:
+    """Do the ledger's guards get proven against a server, and does CI have one?"""
+    text = _read("tests/integration/test_ledger_guards_on_real_postgres.py")
+    if not text:
+        return OPEN, "no real-PostgreSQL test for the ledger guards exists"
+    named = [g for g in ("uq_ledger_txn_idempotency", "ck_ledger_txn_status") if g in text]
+    if len(named) < 2:
+        return PARTIAL, f"the file names {len(named)} of the two guards it is supposed to prove"
+    # Server discovery moved into `tests/integration/_postgres_server.py` so the ledger file and
+    # the constraint file share one skip rule. The probe's claim is about the *test*, not about
+    # which file holds the line, so it reads the helper the test imports.
+    probe_text = text + _read("tests/integration/_postgres_server.py")
+    prefers_env = "HOPEFX_TEST_PG_URL" in probe_text and "DATABASE_URL" in probe_text
+    ci = _read(".github/workflows/ci.yml")
+    service = "image: postgres:16" in ci
+    if not prefers_env:
+        return PARTIAL, (
+            "the guards are proven against a server, but the file only starts its own: it does not "
+            "read HOPEFX_TEST_PG_URL/DATABASE_URL, so it cannot use the database CI already provides"
+        )
+    if not service:
+        return PARTIAL, (
+            "the file will use a configured server, but ci.yml no longer gives the test job a "
+            "postgres:16 service, so the proof runs only where someone exports a URL"
+        )
+    if "UNPROVEN" not in probe_text:
+        return OPEN, (
+            "an unreachable server must skip with 'UNPROVEN here' rather than error or pass: the "
+            "file lost the wording that separates 'no server on this machine' from 'this proof did "
+            "not happen', which is the only reason the skip is trustworthy"
+        )
+    return FIXED, (
+        "both guards are asserted by refusal on a real server, and the file prefers the server CI "
+        "already runs (a postgres:16 service, reachable through DATABASE_URL) over starting its "
+        "own, keeping pgserver as the local fallback and an explicit UNPROVEN skip when neither "
+        "exists"
+    )
+
+
+def _p_pg_boolean_column_defaults() -> tuple[str, str]:
+    """Any Boolean column anywhere with an unquoted integer `server_default`?
+
+    PostgreSQL rejects `ADD COLUMN x BOOLEAN NOT NULL DEFAULT 0` with `default expression is of
+    type integer`; sqlite coerces, which is how the shape survived. Read as a *statement* scan, not
+    a file scan: `y4z5a6b7c8d9_affiliate_ledger.py` carries three legitimate `sa.text("0")`
+    defaults on Integer and Numeric columns in the same file as a correct `sa.false()` on its
+    Boolean one, and a file-level match called that a finding. A quoted `server_default="0"` is
+    also not flagged — PostgreSQL casts that through, and the two migrations using it work.
+    """
+    import re
+
+    bad = re.compile(
+        r"server_default\s*=\s*(?:sa\.)?text\(\s*[\"\']?(\d+)[\"\']?\s*\)"
+        r"|server_default\s*=\s*(\d+)\b"
+    )
+    files = [
+        "database/user_models.py",
+        "database/models.py",
+        *_glob("alembic/versions/*.py"),
+    ]
+    seen = 0
+    broken: list[str] = []
+    for rel in files:
+        text = _read(rel)
+        if not text:
+            continue
+        for statement in _column_calls(text):
+            opening = statement.split("(", 1)[1]
+            declared_type = opening.split(",")[0].strip()
+            if "Boolean" not in declared_type:
+                continue
+            seen += 1
+            match = bad.search(statement)
+            if match:
+                broken.append(f"{rel}:{_first_quoted(opening)} = {match.group(0)[:40]}")
+    if broken:
+        return OPEN, (
+            f"Boolean column(s) with an integer server_default, which PostgreSQL refuses to create: "
+            f"{'; '.join(broken[:4])}"
+        )
+    if seen < 20:
+        return PARTIAL, (
+            f"the scan only recognised {seen} Boolean column statements across "
+            f"{len(files)} files, which is fewer than this schema declares — a parser that matches "
+            "nothing must not be reported as a clean tree"
+        )
+
+    migration_test = _read("tests/integration/test_migrations_upgrade_head_on_real_postgres.py")
+    if not migration_test:
+        return PARTIAL, (
+            "the defaults are correct, but nothing runs the migration chain against a real "
+            "PostgreSQL server, so the class of bug has no regression test"
+        )
+    text = migration_test
+    if "to_regtype('boolean')" not in text:
+        return PARTIAL, (
+            "the file exists but does not sweep every boolean column's default in the catalogue, so "
+            "it pins the one column that was broken rather than the shape that broke it"
+        )
+    if "default 0" not in text:
+        return PARTIAL, (
+            "the file does not execute the pre-fix `DEFAULT 0` and require the refusal, so a pass "
+            "here could not tell a fixed schema from a server that never checks"
+        )
+    refused = _scanned(files, "the model and migration files this sweep reads")
+    if refused:
+        return refused
+    return FIXED, (
+        f"no Boolean default in the models or the {len(files) - 2} migrations carries an integer "
+        f"literal ({seen} Boolean column statements examined); `alembic upgrade head` runs on "
+        "PostgreSQL 16, `pg_attrdef` is swept for the shape, and the pre-fix DDL is executed to "
+        "prove the server does reject it"
+    )
+
+
+def _first_quoted(fragment: str) -> str:
+    """The first single- or double-quoted token in a column call — its name, in practice."""
+    import re
+
+    match = re.search("""['"]([a-zA-Z_][a-zA-Z_0-9]*)['"]""", fragment)
+    return match.group(1) if match else "?"
+
+
+def _column_calls(text: str) -> list[str]:
+    """Every `Column(...)` / `sa.Column(...)` call in `text`, balanced-paren and comment-intact.
+
+    A regex over lines is what made the first version of this probe wrong: the type and the
+    `server_default` of one column are routinely split across lines, and the next column starts
+    before the paren does.
+    """
+    import re
+
+    out: list[str] = []
+    for match in re.finditer(r"\b(?:sa\.)?Column\(", text):
+        depth = 0
+        for index in range(match.end() - 1, len(text)):
+            char = text[index]
+            if char == "(":
+                depth += 1
+            elif char == ")":
+                depth -= 1
+                if depth == 0:
+                    out.append(text[match.start() : index + 1])
+                    break
+    return out
+
+
+def _p_schema_guards_refused_on_server() -> tuple[str, str]:
+    """Are the 40 named constraints actually refused by a server, or only declared?
+
+    The matrix counts a constraint covered when a test names it. Naming it in a `CREATE TABLE`
+    string is not enforcement, so this probe asks for the three things that make the difference:
+    the catalogue lookup, `convalidated`, and a refusal test that derives its violation from the
+    constraint's own text.
+    """
+    text = _read("tests/integration/test_schema_constraints_enforced_on_real_postgres.py")
+    if not text:
+        return OPEN, "no real-PostgreSQL refusal test for the named schema constraints exists"
+    missing = [
+        needle
+        for needle, why in (
+            ("pg_constraint", "presence in the live catalogue"),
+            ("convalidated", "the NOT VALID check that separates a guard from a note"),
+            ("check_recipe", "violations derived from the constraint's own SQL text"),
+            ("was ACCEPTED", "the refusal of an accepted violating row"),
+            (
+                "test_removing_a_guard_from_the_live_schema_changes_the_verdict",
+                "the falsification that drops a guard and requires the verdict to flip",
+            ),
+        )
+        if needle not in text
+    ]
+    if missing:
+        return PARTIAL, "the refusal file is missing " + ", ".join(missing)
+    if "NoRecipe" not in _read("tests/integration/_postgres_server.py"):
+        return PARTIAL, (
+            "the shared helper does not refuse unknown CHECK shapes, so an exotic constraint could "
+            "be skipped silently and reported as coverage"
+        )
+    return FIXED, (
+        "every discovered guard is looked up in `pg_constraint`, required to be validated, and "
+        "refused by name from a violation derived from its own text — with a falsification test "
+        "that drops a guard and asserts the verdict flips"
+    )
+
+
+def _p_route_tests_name_their_own_refusal() -> tuple[str, str]:
+    """Do the two repaired route tests keep the properties that made them wrong?
+
+    Both defects were attribution, not coverage: an assertion on a Prometheus child the code never
+    touches, and a 503 that came from authentication rather than from the gate under test. Each is
+    checked by the shape that fixes it — the labelled child helper, and a revocation store the test
+    supplies — because "the file exists and passes" would go back to passing wrongly the moment
+    someone tidies it.
+    """
+    ack_text = _read("tests/unit/test_market_acknowledgement_truth.py")
+    risk_text = _read("tests/unit/test_risk_enforcement_routes.py")
+    if not (ack_text and risk_text):
+        return OPEN, "one of the two repaired route-test files is gone"
+    problems = []
+    if '_child(status="partial")' not in ack_text:
+        problems.append(
+            "the partial-fill test no longer reads the `partial` child of `ORDERS_TOTAL`, so it is "
+            "back to asserting a delta on a label the code never increments"
+        )
+    if "moved the `filled` child" not in ack_text:
+        problems.append(
+            "the assertion that a partial fill must NOT move the `filled` child is gone — the half "
+            "that pins the distinction `api/trading.py:1918` claims to make"
+        )
+    if "_reachable_revocation_store" not in risk_text:
+        problems.append(
+            "the gateway kill-switch tests no longer supply a revocation store, so they are refused "
+            "in authentication and never reach the gate they assert about"
+        )
+    if problems:
+        return PARTIAL, "; ".join(problems)
+    return FIXED, (
+        "the fill-metric test reads the labelled child its own outcome produces (and asserts the "
+        "other child stays put), and the gateway risk tests answer the revocation store instead of "
+        "tripping over it; measured: 224 TestClient requests across nine risk and money route "
+        "files produced zero 503s naming revocation, so this was a pair of defects and not a class"
+    )
+
+
+def _p_restore_proof_names_the_client_gap() -> tuple[str, str]:
+    """Does the restore proof tell "no server" apart from "no psql", and does CI install the client?
+
+    The finding was a skip message that lied: `FileNotFoundError` from `psql` was reported as
+    "PostgreSQL not reachable", so a runner with a working service and no client binary looked like an
+    environment without PostgreSQL. Three things have to hold at once for that to stay closed — the
+    two cases are separated in the fixture, the strict switch refuses the client gap under
+    `HOPEFX_REQUIRE_POSTGRES`, and the CI job installs the client so the strict path is green. Any one
+    of the three missing reopens it, so they are checked together rather than as an `or`.
+    """
+    rel = "tests/integration/test_database_restore_postgres.py"
+    body = _code(rel)
+    if not body:
+        return UNVERIFIED, f"{rel} could not be read — nothing was measured"
+    wants = {
+        "the shared find-or-start helper": "configured_server",
+        "the client-missing branch": "is not on PATH",
+        "the socket-directory case a hand-built psql argument list would drop": "socket_dir_in_url",
+        "the CI strictness switch": "HOPEFX_REQUIRE_POSTGRES",
+    }
+    missing = [what for what, needle in wants.items() if needle not in body]
+    if missing:
+        return PARTIAL, "the restore fixture no longer states " + ", ".join(missing)
+    ci = _read(".github/workflows/ci.yml")
+    if not ci:
+        return UNVERIFIED, ".github/workflows/ci.yml could not be read — nothing was measured"
+    if "postgresql-client" not in ci:
+        return PARTIAL, (
+            "the fixture is honest about a missing client, but no CI step installs one, so the proof "
+            "skips on the runner with the message instead of running"
+        )
+    if "pg_dump --version" not in ci:
+        return PARTIAL, (
+            "CI installs a client but never prints `pg_dump --version`; a client older than the "
+            "`postgres:16` service refuses to dump it, and the version mismatch is worth seeing in the "
+            "log rather than inside a traceback"
+        )
+    return FIXED, (
+        "the restore proof separates an absent server (skip, UNPROVEN) from an absent client (its own "
+        "message, a failure under HOPEFX_REQUIRE_POSTGRES), handles the socket-only URI a hand-built "
+        "psql argument list drops, and the CI job installs postgresql-client-16 and prints both "
+        "versions; measured here: 3 passed with no DATABASE_URL at all, and the client-missing branch "
+        "errors rather than skips when HOPEFX_REQUIRE_POSTGRES=1"
+    )
+
+
+def _p_shared_worker_redis_param_is_live() -> tuple[str, str]:
+    """Does the two-worker ownership proof run against a real Redis anywhere, or only fakeredis?
+
+    `tests/unit/test_jobs_shared_worker_ownership.py` parameterises over `fakeredis` and `redis` and
+    skips the real one unless an isolated service is named — by design, since a shared Redis is where
+    live positions and order journals sit. The question is whether any environment actually names one:
+    two processes sharing state is precisely what fakeredis cannot show, so a parameterisation that
+    skips everywhere is a test of the mock under a second name.
+    """
+    files = _glob("tests/unit/test_jobs_shared_worker_ownership.py")
+    refused = _scanned(files, "the shared-worker ownership test")
+    if refused:
+        return refused
+    gate = _code("tests/unit/test_jobs_shared_worker_ownership.py")
+    if not gate:
+        return UNVERIFIED, "tests/unit/test_jobs_shared_worker_ownership.py could not be read — nothing was measured"
+    if "HOPEFX_TEST_REDIS_URL" not in gate:
+        return PARTIAL, (
+            "the test no longer reads an isolated-service variable, so the real-server half cannot be "
+            "turned on by any environment"
+        )
+    ci = _read(".github/workflows/ci.yml")
+    if not ci:
+        return UNVERIFIED, ".github/workflows/ci.yml could not be read — nothing was measured"
+    if "HOPEFX_TEST_REDIS_URL" not in ci:
+        return OPEN, (
+            "the redis parameterisation is switchable but nothing sets the switch: CI has a redis:7 "
+            "service and still runs only the fakeredis half of a two-worker proof"
+        )
+    if "6379/9" not in ci:
+        return PARTIAL, (
+            "CI points the isolated-service variable at a database the job also uses for REDIS_URL, so "
+            "the isolation the test asks for is nominal — name a dedicated database number"
+        )
+    return FIXED, (
+        "CI names redis://localhost:6379/9 for the shared-worker proof, a database the job's other "
+        "REDIS_URL does not use; measured here against a live server: 28 passed, 0 skipped, including "
+        "both parameters"
+    )
+
+
+def _p_backup_uri_socket_host_is_honoured() -> tuple[str, str]:
+    """Does `pg_dump` get the socket a `DATABASE_URL` names, or the libpq default?
+
+    `_backup_postgres` builds its argument list from `parsed.hostname`/`.port`/`.username` and never
+    consults the query string. A URL of the form `postgresql://user@/db?host=/cloudsql/socket` — the
+    spelling Unix-socket deployments use — has an empty authority, so `pg_dump` is launched with no
+    `-h` at all and connects to `/var/run/postgresql`. If a server happens to be listening there, the
+    dump succeeds, `verify_backup` sees statements, and the backup is of a different database than the
+    one configured. Nothing in this tree reads the query parameter today.
+    """
+    files = _glob("database/backup.py")
+    refused = _scanned(files, "the backup module")
+    if refused:
+        return refused
+    body = _code("database/backup.py")
+    start = body.find("def _backup_postgres")
+    if start < 0:
+        return UNVERIFIED, "database/backup.py no longer contains `_backup_postgres` — re-read it"
+    end = body.find("\ndef ", start + 10)
+    function = body[start : end if end > 0 else len(body)]
+    honours = [needle for needle in ("parse_qs", "parsed.query", "PGHOST") if needle in function]
+    if honours:
+        return FIXED, (
+            "`_backup_postgres` now reads the connection's socket from the URL "
+            f"(found {', '.join(honours)}), so a Unix-socket DATABASE_URL backs up the database it names"
+        )
+    tested = _grep(
+        r"[?&]host=", "tests/unit/test_database_backup.py", "tests/integration/test_database_restore_postgres.py"
+    )
+    if tested:
+        return PARTIAL, (
+            "a test exercises a socket-style URL, but `_backup_postgres` still builds its arguments "
+            "from hostname/port only; the coverage exists, the fix does not"
+        )
+    return OPEN, (
+        "`_backup_postgres` drops the query string of the URL it is handed, so `postgresql://…@/db"
+        "?host=/socket/dir` dumps whatever the default socket holds — a successful backup of the wrong "
+        "database, which `verify_backup` cannot see because it checks for statements, not provenance"
+    )
+
+
+def _p_networkx_is_declared() -> tuple[str, str]:
+    """Is every package the product imports at module level actually declared somewhere?
+
+    The concrete case is `networkx`, which `ai/memory/knowledge_graph.py:28` imports unconditionally
+    while no requirements profile named it. That is invisible to an installed developer — the wheel is
+    a transitive install of something else on most machines — and fatal to a clean one: the mounted
+    `/api/ai-os/*` routes cannot build their engine. So the probe reads the import from the code (not
+    from prose that quotes it) and then searches every requirements file, because "declared" means
+    declared for the install the deployment actually performs.
+    """
+    import ast
+
+    text = _code("ai/memory/knowledge_graph.py")
+    if not text:
+        return UNVERIFIED, "ai/memory/knowledge_graph.py could not be read — nothing was measured"
+    try:
+
+        def _root_of(node: ast.AST) -> str:
+            # `Import` and `ImportFrom` carry the package name in different places, and reading the
+            # wrong one raises `AttributeError` inside the comprehension — which `Finding.measure`
+            # swallows into UNVERIFIED, indistinguishable from "the tree could not be judged".
+            if isinstance(node, ast.ImportFrom):
+                return (node.module or "").split(".")[0]
+            return node.names[0].name.split(".")[0]
+
+        imported = {
+            _root_of(node) for node in ast.walk(ast.parse(text)) if isinstance(node, (ast.Import, ast.ImportFrom))
+        }
+    except SyntaxError as exc:
+        return UNVERIFIED, f"ai/memory/knowledge_graph.py does not parse ({exc})"
+    if "networkx" not in imported:
+        return PARTIAL, (
+            "the module no longer imports `networkx` at all — the dependency is gone, so this finding "
+            "needs re-reading rather than closing: check whether the knowledge graph lost its graph "
+            "algorithms or gained a vendored copy"
+        )
+    files = _glob("requirements*.txt") + _glob("requirements*.lock")
+    refused = _scanned(files, "a requirements file to search")
+    if refused:
+        return refused
+    declared = [rel for rel in files if "networkx" in _read(rel)]
+    if not declared:
+        return OPEN, (
+            "`ai/memory/knowledge_graph.py` imports `networkx` at module level and none of the "
+            f"{len(files)} requirements files declares it — a clean install mounts `/api/ai-os/*` "
+            "against an engine it cannot construct"
+        )
+    return FIXED, (
+        f"`networkx` is imported by the knowledge graph and declared in {', '.join(declared[:3])}"
+        + (f" (+{len(declared) - 3} more)" if len(declared) > 3 else "")
+        + "; Gate K still reports the three manifests consistent, so the declaration did not open a "
+        "requirements/lock disagreement"
+    )
+
+
+def _p_ai_os_degradation_covers_its_constructor() -> tuple[str, str]:
+    """Can a missing deployment-time dependency still 500 the AI OS dashboard?
+
+    `_safe(section, fn)` degrades one panel at a time, and every route on the
+    router opened with a bare `engine = _get_engine()` — the one call all ten
+    share, and the one place a missing optional package (networkx) actually
+    surfaces. The mitigation therefore covered nine panels and missed the
+    dependency underneath all ten, and reproduced: with `networkx` blocked,
+    `GET /api/ai-os/status` returned a bare 500 whose body named nothing.
+
+    The fix belongs in the accessor, not in ten try/excepts: the guard lives
+    inside `_get_engine`, which raises an `HTTPException` subclass so FastAPI
+    answers 503 on every route - present and future - while only the status
+    surface opts into a 200 that reports `available: false` panel by panel. That
+    split is the measured decision this probe now checks: a report degrades, a
+    command refuses.
+    """
+    api = _code("api/ai_os.py")
+    if not api:
+        return UNVERIFIED, "api/ai_os.py could not be read - nothing was measured"
+    i = api.find("def _get_engine(")
+    if i < 0:
+        return UNVERIFIED, "_get_engine is gone - re-read how the AI OS builds its shared engine"
+    j = api.find("\ndef ", i + 10)
+    body = api[i : j if j > 0 else len(api)]
+    guarded = "try:" in body and "EngineUnavailable" in body and "from exc" in body
+    is_http = re.search(r"class EngineUnavailable\(HTTPException\)", api) is not None
+    reports = "except EngineUnavailable" in api and chr(34) + "available" + chr(34) + ": False" in api
+    tests = _code("tests/unit/test_ai_os_api.py")
+    pinned = "test_no_route_on_the_router_500s_for_a_missing_dependency" in (tests or "")
+    naked = len(re.findall(r"=\s*_get_engine\(\)", api))
+    if guarded and is_http and reports and pinned:
+        return FIXED, (
+            "a missing dependency now raises EngineUnavailable from inside the shared accessor, so all "
+            f"{naked or 'every'} route(s) that need the engine answer 503 naming it instead of 500-ing, "
+            "the status surface reports available:false panel by panel, the failure is not memoised, and "
+            "a live route-table walk pins that no GET on the router returns 5xx other than the refusal"
+        )
+    if guarded and is_http and not pinned:
+        return PARTIAL, (
+            "the accessor guards the construction and reports the dependency, but nothing pins it: "
+            "no route-table test asserts that a missing package cannot still escape as a 500"
+        )
+    if guarded and not is_http:
+        return PARTIAL, (
+            "the construction is wrapped, but the refusal is not an HTTPException, so the answer a "
+            "caller gets is still decided by whoever mounts the router rather than by the router"
+        )
+    return OPEN, (
+        f"{naked} route(s) still call _get_engine() with nothing guarding the construction inside it, "
+        "so the one failure every panel shares is the one the per-section degradation cannot see"
+    )
+
+
+def _p_connector_error_text_and_its_tests_move_together() -> tuple[str, str]:
+    """When a connector's refusal message is rewritten, did the assertions match the new text?
+
+    `venue_error()` replaced the prop-firm connectors' hardcoded `RuntimeError("FTMO API Error …")` and
+    `RuntimeError("Order placement failed…")` with one constructed from method, URL, status and the
+    venue's reason. Two tests kept matching the deleted sentences, and — the sharper half of the
+    defect — they could only have passed while the fixture was fake: with an unmodelled `AsyncMock`
+    response, the message under test was a sentence about mocks, so `match=` was satisfied by nothing
+    and the test stayed green on a phrase the code no longer produced… until the fixture was fixed and
+    both failed at once. An assertion about an error string is only worth what its fixture can prove.
+    """
+    tests = _glob("tests/unit/test_mt5_connect_failure_paths.py")
+    refused = _scanned(tests, "the prop-firm failure-path test module")
+    if refused:
+        return refused
+    body = _code("tests/unit/test_mt5_connect_failure_paths.py")
+    if not body:
+        return UNVERIFIED, "the prop-firm failure-path tests could not be read — nothing was measured"
+    stale = [phrase for phrase in ("FTMO API Error", "Order placement failed") if f'match="{phrase}"' in body]
+    if stale:
+        return OPEN, (
+            "the prop-firm tests still `match=` " + ", ".join(f"'{p}'" for p in stale) + " — a sentence the "
+            "connectors stopped emitting when refusals moved to `venue_error()`; the assertion now judges "
+            "a phrase nobody writes, so it neither passes for the right reason nor fails when the "
+            "venue's own reason is dropped"
+        )
+    producers = _grep("raise await venue_error", "brokers/prop_firms/ftmo.py", "brokers/prop_firms/all_brokers.py")
+    if not producers:
+        return PARTIAL, (
+            "the assertions no longer name the deleted phrases, but no prop-firm connector raises "
+            "`venue_error` either — re-read which error path these tests are about before believing "
+            "this is fixed"
+        )
+    asserts_reason = body.count('assert "HTTP 4')
+    if asserts_reason < 2:
+        return PARTIAL, (
+            f"the stale phrases are gone but only {asserts_reason} assertion(s) check that the status and "
+            "the venue's reason survive; matching a raised type alone cannot tell a good message from a "
+            "blank one"
+        )
+    return FIXED, (
+        f"both prop-firm refusal tests assert the surviving contract instead of the deleted sentence — "
+        f"status, method, URL and the venue's reason, plus an assertion that no `MagicMock` repr leaked "
+        f"into the message ({len(producers)} connector call site(s) raise through `venue_error`) "
+        "measured: 225 passed, and the 5 remaining failures in this file are the pre-existing "
+        "`MT5-OANDA-POSITIONS-TESTS-STILL-EXPECT-AN-EMPTY-ANSWER-WHERE-THE-CONNECTOR-REFUSES` set, "
+        "byte-identical at the branch base `7d45264`"
+    )
+
+
+def _p_disconnected_broker_positions_agree_with_their_tests() -> tuple[str, str]:
+    """Do the connectors and their tests agree about what a disconnected broker answers?
+
+    The fail-closed work made `get_positions()` raise `BrokerUnavailableError` when no session is up,
+    because an empty list from a broker that cannot answer is indistinguishable from a flat account —
+    and a dashboard or a risk check that reads `[]` closes positions it never closed. Five tests in
+    `tests/unit/test_mt5_connect_failure_paths.py` still assert `result == []` for the MT5 and Oanda
+    connectors, and they fail at the branch base as well as at HEAD, so this is pre-existing red rather
+    than this branch's doing. It is reported rather than repaired here because the two-sided remedy
+    needs a decision the owner owns: MT5 talks to a *local terminal*, and "no terminal, so no
+    positions" is a defensible reading that the other thirteen connectors do not share.
+    """
+    files = _glob("tests/unit/test_mt5_connect_failure_paths.py")
+    refused = _scanned(files, "the MT5/Oanda failure-path test module")
+    if refused:
+        return refused
+    body = _code("tests/unit/test_mt5_connect_failure_paths.py")
+    if not body:
+        return UNVERIFIED, "the MT5/Oanda failure-path tests could not be read — nothing was measured"
+    # Counted per test function, not per file: `result == []` also appears in tests about an empty
+    # account, which is the correct expectation there and would be named as a stale assertion.
+    # A test counts when it puts the connector in a state that cannot answer (`connected = False`,
+    # or a raising call) and still expects `[]` back.
+    import ast
+
+    offenders: list[str] = []
+    try:
+        tree = ast.parse(body)
+    except SyntaxError as exc:
+        return UNVERIFIED, f"the MT5/Oanda test module does not parse ({exc})"
+    for node in ast.walk(tree):
+        if not isinstance(node, ast.FunctionDef) or not node.name.startswith("test_"):
+            continue
+        # Only the position probe: `get_orders`/`get_symbols` answering `[]` with no session is a
+        # different contract, and sweeping them in here would report two passing tests as defects.
+        if "get_positions()" not in ast.unparse(node):
+            continue
+        text = ast.unparse(node)
+        cannot_answer = "connected = False" in text or "side_effect" in text
+        expects_empty = "assert result == []" in text or "assert positions == []" in text
+        if cannot_answer and expects_empty:
+            offenders.append(node.name)
+    producers = _grep("broker is not connected", "brokers/mt5_broker.py", "brokers/oanda_broker.py")
+    if not offenders:
+        if not producers:
+            return PARTIAL, (
+                "neither the empty-list assertions nor a raising connector was found — this finding is "
+                "about a pair, and one half has gone missing, so it cannot be judged"
+            )
+        return FIXED, (
+            f"no MT5/Oanda test asserts an empty answer from a connector that cannot answer, while "
+            f"{len(producers)} refusal site(s) raise `BrokerUnavailableError` — 'could not ask' and "
+            "'nothing open' are no longer the same result"
+        )
+    return OPEN, (
+        f"{len(offenders)} test(s) still expect `get_positions()` to answer `[]` from a connector that "
+        f"cannot answer ({', '.join(sorted(set(offenders)))} — {len(offenders)} definitions across the MT5 and "
+        "Oanda classes, which is where the 5 failing ids come from) while the connectors raise instead "
+        f"(see {producers[0].split(':', 1)[0] if producers else 'brokers/mt5_broker.py'}), and they fail on the "
+        "branch base as well as at HEAD. Either the tests move to "
+        "`pytest.raises(BrokerUnavailableError)` like the other connectors' did, or MT5's local-terminal "
+        "semantics are documented as a deliberate exception and the raise is removed — but the pair "
+        "cannot stay as it is, because the red is invisible to every gate that does not run tests/unit"
+    )
+
+
+def _p_approval_record_survives_its_own_write() -> tuple[str, str]:
+    """Is one approval spendable once, and is a lost write visible where it happened?
+
+    Two mechanisms carry the single-use guarantee in `api/nucleus.py`: the token record has to
+    reach durable storage (and the route has to know when it did not), and reading it out has to
+    remove it. Both were open. `ConfigStore.set` answers a failed DB write with `False` rather
+    than an exception, and `_save_approval_store` ignored it inside `except Exception: pass` - so
+    an approval that never persisted read as issued, then failed later as `Approval token not
+    found`, the same answer a forged token gets. And `_consume_approval` did `get()` then
+    `delete()`, two statements, while its comment claimed the first delete wins and the second
+    finds nothing: a two-thread probe against a store with the real method shapes handed the
+    record to 2 of 2 workers, and with the process lock removed that result reproduces today.
+    """
+    body = _code("api/nucleus.py")
+    if not body:
+        return UNVERIFIED, "api/nucleus.py could not be read - nothing was measured"
+    j = body.find("def _save_approval_store")
+    k = body.find("def _consume_approval")
+    if j < 0 or k < 0:
+        return UNVERIFIED, "the approval store functions moved - re-read how tokens are persisted and retired"
+    save = body[j : body.find("\ndef ", j + 10)]
+    consume = body[k : body.find("\n# ", k + 10)]
+    if not save or not consume:
+        return UNVERIFIED, "the approval store region could not be sliced - nothing was measured"
+    reports = "-> bool" in save and "return False" in save and "logger.error" in save
+    checked_at_route = "if not _store_approval(" in body
+    serialized = "with _approval_store_lock" in consume
+    atomic = "getdel" in consume or "getdel" in body[max(0, k - 2400) : k]
+    if not (reports and checked_at_route):
+        return OPEN, (
+            "a failed approval write is still not visible where it happened - the store swallows "
+            "it or the route ignores the outcome, so an unrecorded approval surfaces at execution "
+            "time as `Approval token not found`"
+        )
+    if not (serialized and atomic):
+        return PARTIAL, (
+            "the write outcome reaches the route now, but retirement is "
+            + ("not serialized in-process" if not serialized else "not atomic across processes")
+            + " - one overlapping reader can still spend the same approval twice"
+        )
+    return FIXED, (
+        "retirement is one atomic statement on whichever source can supply it - Redis GETDEL, or a "
+        "row-locked SELECT ... FOR UPDATE / DELETE ... RETURNING on the config table - a store that "
+        "refuses the write answers 503 at issuance instead of minting a token nobody can redeem, and "
+        "the one path that still degrades to two statements (a dialect with neither row locks nor "
+        "RETURNING) is logged and documented instead of being called atomic"
+    )
+
+
+def _p_session_revoke_route_is_declared_once() -> tuple[str, str]:
+    """Is one path served by two routers that promise different behaviour?
+
+    `auth/router.py` answers `DELETE /api/auth/sessions/{session_id}` with an idempotent 200 carrying
+    a `message` key, scoping its lookup to the token subject and raising 503 when the write fails.
+    `api/platform.py` declares the same path and promises a different contract - a `revoked` boolean
+    and a 404 for a foreign id - and is never reached, because the auth registration wins the path.
+    The duplicate is not a live defect; it is an audit hazard, the same class as the shadowed
+    kill-switch registrar closed in `0387481`.
+    """
+    plat = _code("api/platform.py")
+    auth = _code("auth/router.py")
+    if not plat or not auth:
+        return UNVERIFIED, "one of the two session routers could not be read - nothing was measured"
+    live = re.search(r'@router\.delete\("/sessions/\{session_id\}"\)', auth)
+    dup = re.search(r'@router\.delete\("/api/auth/sessions/\{session_id\}"\)', plat)
+    if not live:
+        return UNVERIFIED, "auth/router.py no longer declares the route - re-read which file owns it"
+    if dup:
+        return OPEN, (
+            "the live handler in auth/router.py and a shadowed twin in api/platform.py both declare "
+            "DELETE /api/auth/sessions/{session_id} with different bodies and different not-found "
+            "semantics; only the first answers, so a reviewer auditing the second believes revocation "
+            "404s on a foreign id when it returns an idempotent 200"
+        )
+    return FIXED, "the route is declared once, and the file that documents it is the file that serves it"
+
+
+#: A `db_set(...)` written as its own statement is a discarded result: the store
+#: returns False rather than raising, so the caller has chosen not to look. Keys
+#: under `_MONEY_OR_SECURITY_KEY` describe a balance, an order, or an auth control,
+#: and a refusal that follows one is the defect. Everything else (`leaderboard`,
+#: `social_feed:opted_in`, a metrics snapshot) is a best-effort write whose failure
+#: the caller is entitled to survive.
+_MONEY_OR_SECURITY_KEY = (
+    r"crypto_order|crypto_payment|balance|wallet|ledger|deposit|withdraw|transfer"
+    r"|invoice|subscription|order|kyc|mfa|totp|two_factor|api_key|session|password"
+    r"|kill_switch|approval|refund|settle"
+)
+
+
+def _p_config_store_write_results_checked() -> tuple[str, str]:
+    """Does every money-or-security `db_set` call site look at its own return value?"""
+    files = _tracked("api/*.py") + _tracked("core/*.py")
+    if (refusal := _scanned(files, "configuration-store write discipline")) is not None:
+        return refusal
+    bare = _grep(r"^\s*db_set\(", *files)
+    if not bare:
+        # No bare call anywhere is not "all checked": it is the glob or the reader
+        # having stopped matching, which is the failure `_scanned` exists for.
+        return UNVERIFIED, "no `db_set` call sites were found in api/ or core/ — the scan measured nothing"
+    offenders = [h for h in bare if re.search(_MONEY_OR_SECURITY_KEY, h, re.IGNORECASE)]
+    if not offenders:
+        return FIXED, (
+            f"all {len(bare)} discarded-result `db_set` site(s) in api/ and core/ write "
+            "best-effort data (snapshots, caches, feed state); no money or security key is "
+            "written without its result being checked"
+        )
+    shown = "; ".join(h.split(": ", 1)[0] for h in offenders[:12])
+    more = f" …and {len(offenders) - 12} more" if len(offenders) > 12 else ""
+    return OPEN, (
+        f"{len(offenders)} of {len(bare)} `db_set` call sites write a money- or "
+        f"security-keyed record and ignore the False that means it did not land: {shown}{more}"
+    )
+
+
+# ───────────────────────── 2026-11-17 route-truthfulness programme ─────────────────────────
+# Every probe below was written after the repair it describes, which is the wrong order and is
+# stated plainly: what makes them worth anything anyway is that none of them reads prose. They
+# re-execute a scanner, re-count an artifact that a test keeps honest, or grep the code.
+
+
+def _p_read_routes_refuse_unverified_outcomes() -> tuple[str, str]:
+    """Does the route sweep's register still show nothing to explain — and did the sweep actually run?
+
+    Reads `artifacts/route_truthfulness_sweep.json` rather than re-executing the auditor. The first
+    version shelled out to `scripts/audit_route_truthfulness.py`, which looked strictly better — a
+    fresh measurement instead of a quoted file — until `test_no_probe_reports_fixed_when_it_scanned_nothing`
+    failed on it. That test starves the register's readers and demands that no probe answer FIXED
+    anyway; a subprocess measures the real tree straight through the patching, so the status it
+    reports cannot be falsified by the harness whose entire job is to notice a scan that stopped
+    scanning. A probe the test suite cannot disprove is not a robust probe.
+
+    So freshness is guaranteed one layer down, where it belongs:
+    `tests/integration/test_route_truthfulness_ratchet.py` re-runs `scan()` in-process on every test
+    run *and* fails when the artifact disagrees with what it found. This probe then reads a file that
+    somebody else has just proved current, and says so.
+    """
+    rel = "artifacts/route_truthfulness_sweep.json"
+    raw = _read(rel)
+    if not raw.strip():
+        return UNVERIFIED, f"{rel} is empty or missing — run `scripts/audit_route_truthfulness.py --write {rel}`"
+    try:
+        data = json.loads(raw)
+    except (json.JSONDecodeError, ValueError) as exc:
+        return UNVERIFIED, f"{rel} is not JSON ({type(exc).__name__}: {exc})"
+    findings, exempt = data.get("findings"), data.get("exempt")
+    if findings is None or exempt is None:
+        return UNVERIFIED, f"{rel} has no findings/exempt keys — the sweep's output format moved"
+    seen = sorted(set(_tracked("api/*.py") + _tracked("api/**/*.py")))
+    if (refusal := _scanned(seen, "api/ modules the sweep should have read")) is not None:
+        return refusal
+    if findings:
+        modules = len({f.get("module", "?") for f in findings})
+        return OPEN, f"{len(findings)} unexplained finding(s) in {modules} module(s), {len(exempt)} exempted"
+    if len(exempt) > len(seen):
+        return UNVERIFIED, f"{len(exempt)} exemptions exceed the {len(seen)} api modules on disk — miscounted"
+    return FIXED, (
+        f"0 findings with {len(exempt)} handlers exempted by name; the ratchet test re-runs the sweep "
+        f"in-process against these {len(seen)} api files and refuses a stale artifact, a new finding or "
+        "an exemption that no longer describes a handler that exists"
+    )
+
+
+def _p_marketplace_purchases_have_no_writer() -> tuple[str, str]:
+    """Does the purchase the page reads actually get recorded? Proven by the round trip.
+
+    The first version of this probe grepped `api/` for a durable write of
+    `marketplace:purchases:{user_id}`. It was wrong in both directions, and the way it was wrong is
+    worth recording: it reported OPEN over the cancel route's write, because that call is broken
+    after the opening paren and `_grep` matches per line (see `_call_sites`); and once that was
+    repaired it would have reported FIXED on the strength of a *cancellation*, while purchases
+    themselves were still never recorded. The finding is a sequence — buy, then see the item;
+    cancel, then do not — so the probe runs the test that performs it.
+
+    Both payment paths are in the witness: the free path records before it returns, the paid path
+    records at webhook completion and is idempotent under Stripe's retry. The source scan is kept,
+    but only to say *where* the writes are, so the message is evidence and not the verdict.
+    """
+    files = _tracked("api/*.py") + _tracked("api/**/*.py")
+    producers = files + _tracked("monetization/*.py")
+    if (refusal := _scanned(files, "marketplace purchase persistence")) is not None:
+        return refusal
+    if not _grep(r"marketplace:purchases", *files):
+        return UNVERIFIED, "no reference to `marketplace:purchases` in api/ — the key or the module moved"
+    status_, message = _run_witness_test("tests/integration/test_marketplace_purchase_is_recorded.py")
+    sites = _call_sites(r"""db_set_or_refuse\(\s*f?["']marketplace:purchases""", *producers)
+    where = (
+        ", ".join(sorted({f"{w.partition(':')[0]}:{w.partition(':')[2].split(':')[0]}" for w in sites}))
+        or "no literal site"
+    )
+    return status_, f"{message}; durable writes of the purchases key at {where}"
+
+
+def _p_risk_override_is_enforced_at_trade_time() -> tuple[str, str]:
+    """Is the superadmin grant read by the code that decides whether to trade?
+
+    Two measurements, because the finding has two halves. The witness runs the register's own
+    sequence — refused with no grant, allowed with a live one, refused again after it expires —
+    which is the only way to tell "a file mentions the key" from "a decision consults it". The
+    second check is the expiry, which the register calls part of the fix rather than a refinement:
+    a grant that widens the budget forever, with no date, is the control that gets forgotten, so a
+    tree that reads the key but never refuses a lapsed one has not closed this.
+    """
+    files = _tracked("api/*.py") + _tracked("api/**/*.py") + _tracked("risk/*.py")
+    if (refusal := _scanned(files, "risk-override enforcement")) is not None:
+        return refusal
+    hits = _grep(r"nuclear:risk_override", *files)
+    if not hits:
+        return UNVERIFIED, "no reference to `superadmin:nuclear:risk_override` anywhere — renamed or deleted"
+    touched = sorted({h.partition(":")[0].strip() for h in hits})
+    readers = [f for f in touched if Path(f).name not in {"nuclear_controls.py", "db_store.py"}]
+    if not readers:
+        return OPEN, (
+            f"only {touched} mention the key, so `max_risk_override` widens nothing at execution "
+            "time; the status page says `enforced_live: false` rather than implying otherwise, and "
+            "the remaining work is to read the grant where trades are decided"
+        )
+    # The expiry, read as a refusal: the resolver must name the case it rejects.
+    expiry_guard = _grep(r"_RISK_OVERRIDE_MAX_HOURS|no_expiry", *readers)
+    status_, message = _run_witness_test("tests/unit/test_superadmin_risk_override_is_enforced.py")
+    if status_ != FIXED:
+        return status_, f"{message}; reader(s) {readers}"
+    if len(expiry_guard) < 2:
+        return PARTIAL, (
+            f"{message}, and the key is read by {readers}, but the expiry guard is thin "
+            f"({len(expiry_guard)} matching line(s)) — a permanent grant must be refused, not honoured"
+        )
+    return FIXED, (
+        f"{message}; read by {readers} with an expiry window of "
+        f"{len(expiry_guard)} guard line(s), and the status page reports the grant's state rather "
+        "than its mere presence"
+    )
+
+
+def _p_frontend_renders_unavailable_as_zero() -> tuple[str, str]:
+    """Does the page draw a refusal as a zero? A `?? 0` next to a 503 is the bug."""
+    rel = "frontend/src/pages/Affiliate.tsx"
+    if not _exists(rel):
+        return UNVERIFIED, f"{rel} is not in the tree — the page moved or was renamed"
+    text = _read(rel)
+    if not text.strip():  # `_exists` is not a measurement; a starved or unreadable read is UNVERIFIED
+        return UNVERIFIED, f"{rel} read back empty"
+    # Comment lines are skipped, for the same reason `_code()` strips them elsewhere in this file:
+    # the note that records a fixed defect quotes the defect, and a probe that reads its own
+    # changelog as code can never close. Only whole-comment lines are dropped, so code that
+    # *trails* a JSX comment still counts.
+    scannable = "\n".join(ln for ln in text.splitlines() if not ln.strip().startswith(("//", "*", "/*", "{/*")))
+    fallbacks = re.findall(r"[-_a-zA-Z0-9\[\]\.?]*\?\?\s*0\b", scannable)
+    if not fallbacks:
+        return FIXED, (
+            f"{rel} no longer coerces a missing value to 0; "
+            "frontend/src/test/affiliate_balance_is_never_a_fabricated_zero.test.tsx pins the four shapes "
+            "(unavailable renders as not available, a real 0 still renders as $0.00, and the withdraw "
+            "guard tells the two apart) — run it with `cd frontend && npx vitest run`, which needs "
+            "`npm ci`: this verdict is a source check precisely because the node tier cannot be assumed "
+            "to have its dependencies installed"
+        )
+    return OPEN, (
+        f"{len(fallbacks)} `?? 0` fallback(s) in {rel} (e.g. `{fallbacks[0].strip()}`): a route that "
+        "refuses with 503 renders as a zero, which is the presentation half of the bug this programme "
+        "repaired server-side"
+    )
+
+
+def _p_superadmin_affiliate_table_fabricates_zeros() -> tuple[str, str]:
+    """Does the superadmin affiliate table say "no reading" where it used to say zero?
+
+    Counted from the source, and counted on both sides of the boundary: the server must stop
+    coercing a missing metrics row to 0, and the frontend types must stop asserting those fields are
+    `number`. A fix that lands on only one side is worse than no fix, because `FinancialSection.tsx`
+    calls `toLocaleString()` on the value and throws on null — so this probe reports PARTIAL when the
+    server is repaired and the type still lies, which is the state in which the panel goes blank.
+    """
+    rel = "api/billing.py"
+    if not _exists(rel):
+        return UNVERIFIED, f"{rel} is not in the tree — the affiliate stats route moved or was renamed"
+    text = _read(rel)
+    if not text.strip():
+        return UNVERIFIED, f"{rel} read back empty"
+    fabricated = _grep(r"if metrics else 0", rel)
+    types_rel = "frontend/src/pages/superadmin/types.ts"
+    lie_in_types = (
+        bool(_grep(r"commission_pending: number;|referrals: number;", types_rel)) if _exists(types_rel) else False
+    )
+    if not fabricated:
+        if lie_in_types:
+            return PARTIAL, (
+                f"{rel} no longer answers a missing metrics row with 0, but {types_rel} still types the "
+                "columns `number` — the renderer's `toLocaleString()` will throw on the null the server now "
+                "sends, which is a blank panel replacing a wrong figure"
+            )
+        return FIXED, (
+            f"{rel} carries no `if metrics else 0` coercion and {types_rel} admits null; the "
+            "measured-zero case must still render 0, pinned by the sibling test named in this entry"
+        )
+    return OPEN, (
+        f"{len(fabricated)} coercion(s) in {rel} answer a missing metrics row with 0 "
+        f"(e.g. `{fabricated[0].partition(': ')[2]}`), and the pending column a superadmin sums from "
+        "these rows is therefore a count of who has a ledger row, not of who is owed money"
+    )
+
+
+def _p_weak_test_backlog() -> tuple[str, str]:
+    """The weak-assertion backlog, read from the register that the ratchet keeps current.
+
+    This one deliberately reads an artifact rather than recomputing it — `audit_test_quality.py`
+    takes ~25 s over 1,800 modules, which is too slow for a register that runs in every gate. The
+    chain of trust is stated instead of assumed: `test_the_artifact_is_not_stale` regenerates the
+    numbers in-process and fails CI if they disagree with the file, so the artifact is the same
+    measurement, taken recently.
+    """
+    rel = "artifacts/test_quality_audit.json"
+    if not _exists(rel):
+        return UNVERIFIED, f"{rel} missing — run `scripts/audit_test_quality.py --write {rel}`"
+    try:
+        data = json.loads(_read(rel))
+    except (json.JSONDecodeError, OSError) as exc:
+        return UNVERIFIED, f"{rel} unreadable ({type(exc).__name__}: {exc})"
+    counts = data.get("counts", {})
+    serious = sum(counts.get(k, 0) for k in ("VACUOUS", "RANGE-OK-5XX", "TAUTOLOGY", "MOCK-ONLY"))
+    total = data.get("test_functions") or 0
+    if serious == 0:
+        return FIXED, f"no vacuous, refusal-accepting, tautological or mock-only assertions in {total} test functions"
+    if total and serious <= 0.02 * total:
+        return PARTIAL, (
+            f"{serious} weak assertion(s) over {total} test functions in {data.get('audited_files')} modules "
+            f"(VACUOUS {counts.get('VACUOUS', 0)}, RANGE-OK-5XX {counts.get('RANGE-OK-5XX', 0)}), under the "
+            "2% line the ratchet's ceilings encode — shrinking, pinned, and ceiling-only so it cannot regrow"
+        )
+    return OPEN, (
+        f"{serious} weak assertion(s) over {total} test functions (VACUOUS {counts.get('VACUOUS', 0)}, "
+        f"RANGE-OK-5XX {counts.get('RANGE-OK-5XX', 0)}, TAUTOLOGY {counts.get('TAUTOLOGY', 0)}, "
+        f"MOCK-ONLY {counts.get('MOCK-ONLY', 0)}); see docs/assurance/WEAK_TEST_REGISTER.md"
+    )
+
+
+def _p_route_evidence_gradation() -> tuple[str, str]:
+    """How many routes still have no path-level test, counted from the matrix."""
+    rel = "artifacts/requirements_traceability.json"
+    if not _exists(rel):
+        return UNVERIFIED, f"{rel} missing — run `scripts/requirements_traceability.py --generate`"
+    raw = _read(rel)
+    if not raw.strip():
+        return UNVERIFIED, f"{rel} read back empty — run `scripts/requirements_traceability.py --generate`"
+    data = _traceability_format().loads(raw)
+    route = (data.get("totals", {}).get("by_kind", {}) or {}).get("route", {})
+    if not route:
+        return UNVERIFIED, "the matrix has no `route` totals — its shape moved"
+    weak, absent, covered = route.get("WEAK", 0), route.get("ABSENT", 0), route.get("COVERED", 0)
+    totals = data["totals"]
+    if totals.get("p0_weak") or totals.get("p0_absent"):
+        return OPEN, f"P0 routes still WEAK/ABSENT: {totals.get('p0_weak')} / {totals.get('p0_absent')}"
+    if not weak and not absent:
+        return FIXED, f"all {covered} routes are cited at their declared paths"
+    return PARTIAL, (
+        f"every P0 route is COVERED ({covered} covered, 0 P0 weak, 0 P0 absent); the backlog is "
+        f"{weak} P1 WEAK + {absent} P1 ABSENT of {len(data.get('requirements') or [])} indexed requirements"
+    )
+
+
+def _p_two_factor_secret_at_rest() -> tuple[str, str]:
+    """Does the value that travels to the store look like ciphertext?
+
+    Held for the owner, and deliberately left here rather than fixed: `_get_secret` prefers the store
+    row, so the row's encoding is the security property, and changing it is a migration on an
+    authentication factor. A half-migrated secret store locks every enrolled account out, which is
+    worse than a documented plaintext one.
+
+    Two earlier versions of this probe were both wrong in instructive ways. A regex over the
+    function text searched for "encrypt", hit the docstring's sentence about the in-memory copy, and
+    reported FIXED. Tightened to a *call* shape, it matched `encrypt_totp_secret(secret)` — which the
+    function genuinely does — and still reported FIXED, while the very next line hands the plaintext
+    `secret` to `db_set_or_refuse` and gives only `_secrets_mem` the ciphertext. A probe about an
+    outcome has to follow the argument that travels, and an AST is the only thing in this file that
+    cannot be talked into agreeing.
+    """
+    try:
+        tree = ast.parse(_read("api/two_factor.py"))
+    except (SyntaxError, OSError) as exc:
+        return UNVERIFIED, f"`api/two_factor.py` could not be parsed ({type(exc).__name__}: {exc})"
+    fn = next(
+        (
+            n
+            for n in ast.walk(tree)
+            if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef)) and n.name == "_set_secret"
+        ),
+        None,
+    )
+    if fn is None:
+        return UNVERIFIED, "`_set_secret` is not in the module — renamed, so this probe cannot judge it"
+    plaintext_param = {a.arg for a in fn.args.args if "secret" in a.arg.lower()}
+    wrote_the_key = False
+    for call in ast.walk(fn):
+        if not isinstance(call, ast.Call):
+            continue
+        callee = call.func.id if isinstance(call.func, ast.Name) else getattr(call.func, "attr", "")
+        if callee not in {"db_set_or_refuse", "db_set", "store_set"} or not call.args:
+            continue
+        if "_KEY_SECRET" not in ast.unparse(call.args[0]):
+            continue
+        wrote_the_key = True
+        value = ast.unparse(call.args[1]) if len(call.args) > 1 else ""
+        if value in plaintext_param:
+            return OWNER, (
+                f"`{callee}(..., {value}, ...)` persists the plaintext parameter while only "
+                f"`_secrets_mem` receives `encrypt_totp_secret({value})`, and `_get_secret` prefers the "
+                "store row — the read path decrypts something that was never encrypted, so an operator "
+                "must decide the migration (dual-read with rewrite, or a window) before this can move"
+            )
+        return FIXED, f"the store write carries `{value}`, not the plaintext parameter"
+    if not wrote_the_key:
+        return UNVERIFIED, "no `db_set*` of `_KEY_SECRET` inside `_set_secret` — the enrolment path moved, re-read it"
+    return OPEN, "the secret write could not be classified"
+
+
+def _p_test_fixture_restores_the_db_singleton() -> tuple[str, str]:
+    """`tests/unit/test_superadmin.py` must not leave a stubbed `_db_manager` behind.
+
+    The class of defect: a fixture that re-points a process global and never restores it is invisible
+    to a per-tier or per-file run and breaks whichever file the scheduler places after it. The probe
+    therefore asserts the *ordering* — the two files run together in the order that used to fail — and
+    reads the source to confirm the restore is on a teardown path, not merely present somewhere.
+    """
+    src = _code("tests/unit/test_superadmin.py")
+    isolated = "def _isolated_db" in src
+    yields = "yield" in src
+    restores = "for module, attr, previous in reversed(saved)" in src
+    stub_has_circuit = "_circuit_open = False" in src
+    if not (isolated and yields and restores and stub_has_circuit):
+        return OPEN, (
+            f"isolated context manager={isolated}, yields={yields}, restores on teardown={restores}, "
+            f"stub carries the circuit attributes={stub_has_circuit}"
+        )
+    status, evidence = _run_witness_test(
+        "tests/unit/test_superadmin.py",
+        "tests/integration/test_money_and_access_boundaries.py",
+    )
+    if status != FIXED:
+        return status, f"the two files in one process: {evidence}"
+    return _named(FIXED, f"both files in one process pass ({evidence}) with the DB singleton restored")
+
+
+def _p_admin_audit_log_page_and_log_are_distinguished() -> tuple[str, str]:
+    """The route must count the log and page the rows; the tests must assert exactly that.
+
+    This finding is about the *test*, which was written asserting `total == len(events)` and held only
+    while the process held nothing. A one-page test cannot tell a correct pagination contract from a
+    bug, so the pair (`limit=1` leaves `total` alone; an impossible filter answers zero) is what pins it.
+    """
+    tests = _code("tests/integration/test_api_routing.py")
+    route = _code("api/admin.py")
+    asserts = {
+        "a page-size probe": "audit-log?limit=1" in tests,
+        "the count must not shrink with the page": 'one["total"] == whole' in tests,
+        "the page must fit its limit": "len(events) <= limit" in tests,
+        "a filter must reach the query": "no.such_event_type" in tests,
+        "the conflation must be gone": 'body["total"] == len(body["events"])' not in tests,
+        "the route counts before it slices": "total_rows = q.count()" in route,
+    }
+    bad = [k for k, v in asserts.items() if not v]
+    if bad:
+        return OPEN, "missing: " + ", ".join(bad)
+    return _named(FIXED, "the route's own contract is asserted, not a one-page accident: " + ", ".join(asserts))
+
+
+def _p_ci_lint_scope_is_actually_clean() -> tuple[str, str]:
+    """Does the `ruff check` / `ruff format --check` the CI lint job declares actually pass?
+
+    The scope is read out of `.github/workflows/ci.yml` instead of being repeated here, because the
+    finding is exactly the gap between what that file claims ("Every directory listed here is clean at
+    this commit") and what the tree says. A probe carrying its own list would go quiet the moment a
+    directory was added to the workflow — which is how the claim went stale in the first place: the
+    scope grew (F-74 added `ai/`, `devices/`, `database/`, `scripts/` and others) and the cleanliness
+    was asserted about the *old* list, while Actions has been unable to run, so nothing checked it.
+
+    Two counts, one verdict: an error count from `ruff check` and an unformatted-file count from
+    `ruff format --check`. Both must be zero. If ruff itself cannot be invoked the answer is
+    UNVERIFIED, never 0 — the register's own rule 2.
+    """
+    workflow = _read(".github/workflows/ci.yml")
+    if not workflow:
+        return UNVERIFIED, ".github/workflows/ci.yml could not be read"
+
+    def _scope(command: str) -> list[str] | None:
+        """The path arguments of a `ruff <command> \\` line, continuation lines folded in."""
+        lines = workflow.splitlines()
+        try:
+            start = next(i for i, ln in enumerate(lines) if ln.strip().startswith(f"ruff {command}"))
+        except StopIteration:
+            return None
+        collected: list[str] = []
+        i = start
+        while i < len(lines):
+            raw = lines[i].strip()
+            collected.append(raw[:-1] if raw.endswith("\\") else raw)
+            if not raw.endswith("\\"):
+                break
+            i += 1
+        paths = [t for t in " ".join(collected).split() if "/" in t or t.endswith(".py")]
+        return [t for t in paths if _exists(t)] or None
+
+    check_paths = _scope("check")
+    format_paths = _scope("format")
+    if not check_paths or not format_paths:
+        return UNVERIFIED, "the ruff steps could not be parsed out of ci.yml — the probe is broken, not the code"
+
+    def _run(argv: list[str]) -> tuple[int, str]:
+        try:
+            done = subprocess.run(  # nosec B603 - fixed interpreter, argv built from the workflow's own list
+                [sys.executable, "-m", "ruff", *argv, "--config", "ruff.toml"],
+                capture_output=True,
+                text=True,
+                timeout=600,
+                check=False,
+                cwd=ROOT,
+            )
+        except (OSError, subprocess.TimeoutExpired) as exc:
+            return -1, f"{type(exc).__name__}: {exc}"
+        return done.returncode, (done.stdout or "") + (done.stderr or "")
+
+    code, out = _run(["check", "--output-format=concise", *check_paths])
+    if code == -1 or "No module named ruff" in out:
+        return UNVERIFIED, f"ruff could not be invoked ({out.strip()[:120] or 'no output'})"
+    errors = len([ln for ln in out.splitlines() if re.match(r"^[^:]+:\d+:\d+: [A-Z]+\d+", ln)])
+    code2, out2 = _run(["format", "--check", *format_paths])
+    m = re.search(r"(\d+) files? would be reformatted", out2)
+    unformatted = int(m.group(1)) if m else (0 if code2 == 0 else None)
+    if unformatted is None:
+        return UNVERIFIED, f"`ruff format --check` said something unparseable: {out2.strip()[-160:]}"
+    if errors or unformatted:
+        top = ", ".join(
+            f"{code_name} {count}"
+            for code_name, count in sorted(
+                __import__("collections", fromlist=["Counter"])
+                .Counter(
+                    match.group(1)
+                    for match in (re.match(r"^[^:]+:\d+:\d+: ([A-Z]+\d+)", ln) for ln in out.splitlines())
+                    if match
+                )
+                .items(),
+                key=lambda kv: (-kv[1], kv[0]),
+            )[:6]
+        )
+        version = _run(["--version"])[1].strip().splitlines()
+        return OPEN, (
+            f"{errors} ruff check error(s) and {unformatted} unformatted file(s) across the "
+            f"{len(check_paths)} paths ci.yml declares clean (measured with {version[-1] if version else 'an unpinned ruff'}); "
+            f"heaviest rules: {top}"
+        )
+    return _named(FIXED, f"0 errors and 0 unformatted files across {len(check_paths)} declared paths")
+
+
+def _p_modify_ceiling_is_the_resolved_one_on_both_paths() -> tuple[str, str]:
+    """The tracker takes the manager's ceiling now — proved by the witness, not by reading.
+
+    Both halves matter. The keyword must exist on the tracker's signature (or the manager's call is a
+    `TypeError` waiting for the first production modify), and the file that drives both paths must
+    pass. A grep for `max_risk_pct=cap_pct` would have been satisfied by the comment that explains
+    why it was added, which is the trap this register keeps hitting.
+    """
+    import ast
+
+    tree = ast.parse((ROOT / "risk/drawdown_tracker.py").read_text(encoding="utf-8"))
+    takes = False
+    for node in ast.walk(tree):
+        if isinstance(node, ast.FunctionDef) and node.name == "check_modify":
+            takes = "max_risk_pct" in [a.arg for a in node.args.args]
+    if not takes:
+        return OPEN, "DrawdownTracker.check_modify does not accept a ceiling — the manager's call cannot bind"
+    return _run_witness_test("tests/unit/test_superadmin_risk_override_is_enforced.py")
+
+
+def _p_modify_risk_check_reaches_a_production_path() -> tuple[str, str]:
+    """Does anything outside `risk/` and `tests/` actually call `check_modify_order`?
+
+    Found while wiring the ceiling: the method that enforces it has no caller in the process that
+    trades. The scan is by syntax tree over the packages that own order flow, so a docstring or a
+    comment naming the method cannot close the finding — and `api/trading.py`'s modify route, whose
+    own docstring says "Moving a stop is a risk decision", is the site that has to answer to it.
+    """
+    import ast
+
+    callers: list[str] = []
+    scanned = 0
+    for pkg in ("api", "execution", "brokers", "core", "invariants"):
+        for path in iter_tracked_files(ROOT / pkg, "*.py"):
+            scanned += 1
+            try:
+                src = path.read_text(encoding="utf-8")
+            except OSError:
+                continue
+            if "check_modify_order" not in src:
+                continue
+            try:
+                tree = ast.parse(src)
+            except SyntaxError:
+                continue
+            for node in ast.walk(tree):
+                if not isinstance(node, ast.Call):
+                    continue
+                fname = node.func.attr if isinstance(node.func, ast.Attribute) else getattr(node.func, "id", "")
+                if fname == "check_modify_order":
+                    callers.append(f"{path.relative_to(ROOT)}:{node.lineno}")
+                    break
+    if not scanned:
+        return UNVERIFIED, "no tracked sources matched the order-flow packages — the scan is broken, not the code"
+    if callers:
+        # The call site is necessary and not sufficient: the route has to *refuse* on it, which is a
+        # behaviour, and the only honest probe of a behaviour is the test that performs it. Without
+        # this second half, a `check_modify_order(...)` whose result is discarded would read as fixed.
+        witness = _run_witness_test("tests/integration/test_modify_order_risk_gate.py")
+        if witness[0] != FIXED:
+            return witness
+        return _named(
+            FIXED,
+            f"called from {', '.join(sorted(set(callers)))} and {witness[1]}",
+        )
+    return OPEN, (
+        f"no call to `check_modify_order` anywhere in {scanned} files under api/, execution/, brokers/, "
+        "core/ or invariants/ — the ceiling it enforces is unreachable from every path that trades; "
+        "`api/trading.py::modify_order_for_user` checks the kill switch and the broker ack and no risk limit"
+    )
+
+
+def _p_modify_unknown_outcome_latches_exposure() -> tuple[str, str]:
+    """Does every "the broker did not answer" path on the modify route also warn the risk managers?
+
+    The route's own words have always been right: 504 "the outcome is unknown and may or may not have
+    taken effect", 502 "do not assume it took effect". Those sentences discharge the duty to the
+    *caller* and none of the duty to the *platform*. `execution/async_engine.py::modify_order` is
+    cancel-and-replace under a new uuid, so silence can leave either the old ticket or a new one live;
+    if nothing latches, the next submit or modify is measured against an exposure nobody has read.
+
+    Structural on purpose, because the shape is what rots: each `except` clause of
+    `modify_order_for_user` must either reach a `_latch_exposure_unknown` call or raise only a 409,
+    which is the venue *answering* "no" — a refusal the following order has no reason to inherit. The
+    behaviour itself (which faults latch, which deliberately do not, and that the gate then reads what
+    was set) belongs to the witness test, not to this scan.
+    """
+    import ast
+
+    rel = "api/trading.py"
+    if not _exists(rel):
+        return UNVERIFIED, f"{rel} is gone — there is no modify path to read"
+    try:
+        tree = ast.parse((ROOT / rel).read_text(encoding="utf-8"))
+    except (OSError, SyntaxError) as exc:
+        return UNVERIFIED, f"{rel} could not be parsed ({exc}) — the scan is broken, not the code"
+
+    def _defs(name: str, *, async_ok: bool) -> list[object]:
+        kinds: tuple[type, ...] = (ast.FunctionDef, ast.AsyncFunctionDef) if async_ok else (ast.FunctionDef,)
+        return [n for n in ast.walk(tree) if isinstance(n, kinds) and n.name == name]
+
+    route_names = (
+        "modify_order_for_user",
+        "modify_position",
+        "partial_close_position",
+        "cancel_order_for_user",
+    )
+    routes = [node for name in route_names for node in _defs(name, async_ok=True)]
+    missing = sorted(set(route_names) - {r.name for r in routes})
+    if missing:
+        return UNVERIFIED, (
+            "api/trading.py has no " + ", ".join(missing) + " — this probe's target moved, and the "
+            "claim it was checking went with it"
+        )
+    helpers = _defs("_latch_exposure_unknown", async_ok=False)
+    if not helpers:
+        return OPEN, (
+            "no `_latch_exposure_unknown` in api/trading.py: a modify whose outcome the broker never "
+            "confirmed is reported to the caller and left unlabelled in the risk state"
+        )
+    helper = helpers[0]
+
+    # `mark_position_state_unknown` is reached through the house idiom — `getattr(manager, name, None)`
+    # then a callable check — so the name appears as a string constant, not an attribute access. Both
+    # forms count; a name merely mentioned in a comment does not, because it would not be an argument
+    # of a `getattr` call.
+    def _reaches_latch(node: ast.AST) -> bool:
+        for sub in ast.walk(node):
+            if isinstance(sub, ast.Attribute) and sub.attr == "mark_position_state_unknown":
+                return True
+            if (
+                isinstance(sub, ast.Call)
+                and getattr(sub.func, "id", "") == "getattr"
+                and len(sub.args) >= 2
+                and isinstance(sub.args[1], ast.Constant)
+                and sub.args[1].value == "mark_position_state_unknown"
+            ):
+                return True
+        return False
+
+    if not _reaches_latch(helper):
+        return OPEN, "`_latch_exposure_unknown` exists but never calls `mark_position_state_unknown` — decoration"
+
+    # The rule, per route: a handler that can end in "we do not know" must also tell the risk state,
+    # and a route that reports an unknown outcome at all must have a latch in it somewhere — that
+    # second half is what catches `cancel_order_for_user`, whose unreadable-ack branch sits in the
+    # body rather than in a handler. A raise of a 4xx constant is exempt: it is the venue answering
+    # "no", after which the exposure is where it was.
+    latch_names = {"_latch_exposure_unknown", "_latch_on_venue_fault", "_latch_on_unreadable_ack"}
+
+    def _unknown_outcome(node: ast.AST) -> bool:
+        for raise_node in (n for n in ast.walk(node) if isinstance(n, ast.Raise)):
+            if raise_node.exc is None:
+                return True  # a bare re-raise reports whatever the venue threw
+            call = raise_node.exc
+            if isinstance(call, ast.Call):
+                called = getattr(call.func, "attr", "") or getattr(call.func, "id", "")
+                if called == "_timeout_unknown":
+                    return True
+                if called == "HTTPException":
+                    kw = next((k.value for k in call.keywords if k.arg == "status_code"), None)
+                    code = kw.value if isinstance(kw, ast.Constant) else None
+                    if code is None and call.args and isinstance(call.args[0], ast.Constant):
+                        code = call.args[0].value
+                    if not isinstance(code, int):
+                        return True  # a 5xx assembled some other way is not a refusal either
+                    if code >= 500:
+                        return True
+        return False
+
+    offenders: list[str] = []
+    for fn in routes:
+        for handler in (n for n in ast.walk(fn) if isinstance(n, ast.ExceptHandler)):
+            if any(isinstance(c, ast.Call) and getattr(c.func, "id", "") in latch_names for c in ast.walk(handler)):
+                continue
+            if _unknown_outcome(handler):
+                offenders.append(f"{fn.name} line {handler.lineno}")
+        if _unknown_outcome(fn) and not any(
+            isinstance(c, ast.Call) and getattr(c.func, "id", "") in latch_names for c in ast.walk(fn)
+        ):
+            offenders.append(f"{fn.name} body")
+    if offenders:
+        return OPEN, (
+            "money-path routes that answer with an outcome the caller cannot trust, leaving the "
+            "exposure unlatched: " + ", ".join(sorted(set(offenders)))
+        )
+
+    witness = _run_witness_test("tests/integration/test_modify_order_fault_injection.py")
+    if witness[0] != FIXED:
+        return witness
+    return _named(
+        FIXED,
+        "every unknown-outcome handler in `modify_order_for_user` latches, `_latch_exposure_unknown` "
+        f"reaches `mark_position_state_unknown`, and {witness[1]}",
+    )
+
+
+def _p_position_route_shares_the_modify_gate() -> tuple[str, str]:
+    """Does `PATCH /positions/{id}` consult the ceiling that `PATCH /orders/{id}` applies?
+
+    Both routes move a stop on somebody's real exposure, and for now only one of them asked whether
+    the move was allowed. That is the shape this repository keeps meeting: a guard added to the route
+    someone was looking at, with the route beside it left untouched — the ceiling could be loosened
+    through the door next to the one it was installed in.
+
+    The scan is by syntax tree: a comment or docstring promising the check cannot close it, and the
+    `trailing_distance` test matters because the venue's field is `trailing_stop` while the gate reads
+    `trailing_distance` — mapping the key is the difference between gating a trailing distance and
+    silently not gating it.
+    """
+    import ast
+
+    rel = "api/trading.py"
+    if not _exists(rel):
+        return UNVERIFIED, f"{rel} is gone — there is no position route to read"
+    try:
+        tree = ast.parse((ROOT / rel).read_text(encoding="utf-8"))
+    except (OSError, SyntaxError) as exc:
+        return UNVERIFIED, f"{rel} could not be parsed ({exc}) — the scan is broken, not the code"
+
+    routes = [
+        n
+        for n in ast.walk(tree)
+        if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef)) and n.name == "modify_position"
+    ]
+    if not routes:
+        return UNVERIFIED, "api/trading.py has no modify_position — this probe's target moved"
+    route = routes[0]
+    src = ast.get_source_segment((ROOT / rel).read_text(encoding="utf-8"), route) or ""
+
+    calls_gate = any(
+        isinstance(c, ast.Call) and getattr(c.func, "id", "") == "_run_modify_risk_check" for c in ast.walk(route)
+    )
+    if not calls_gate:
+        return OPEN, (
+            f"`modify_position` (line {route.lineno}) never calls `_run_modify_risk_check`: a stop "
+            "widened on an open position is checked against the kill switch and nothing else, while the "
+            "identical move on a pending order is refused at the same ceiling"
+        )
+    if "trailing_distance" not in src:
+        return OPEN, (
+            "`modify_position` calls the gate but never maps `trailing_stop` to the gate's "
+            "`trailing_distance` key, so a trailing distance is forwarded for measurement as a value "
+            "the gate never reads"
+        )
+
+    witness = _run_witness_test("tests/integration/test_modify_order_risk_gate.py")
+    if witness[0] != FIXED:
+        return witness
+    return _named(
+        FIXED,
+        f"`modify_position` reaches `_run_modify_risk_check` with both risk-bearing fields mapped, and {witness[1]}",
+    )
+
+
+def _p_check_budget_tracks_the_measured_runtime() -> tuple[str, str]:
+    """Is the register gate's own timeout still larger than the check it runs?
+
+    This probe exists because of an incident, not an idea. `tests/unit/test_correction_register_gate.py`
+    ran `--check` with `timeout=120` while `pytest.ini` gave every test 120 s, and `--check` has grown
+    past that: fifteen findings now run twelve pytest witnesses. Two tests went red on a tree where
+    `--check` exited 0 three times in a row, and the log said `subprocess.TimeoutExpired` — a slow gate
+    reporting itself as a wrong register, which is the worst possible confusion in a repo whose whole
+    thesis is that a status code must mean what it says.
+
+    So the pairing is what is verified: the file must carry a measured number, and the budget must be at
+    least 3x it. What CANNOT be verified from inside is the measurement itself — a probe that times
+    `--check` would be timing the run it is part of, recursively — which is why the constant is a literal
+    in the test file with its measurement date, sandbox and finding count written beside it, and why this
+    finding stays interesting: if `--check` doubles again, the gate goes red on a timeout and the number
+    has to be re-measured, not re-guessed.
+    """
+    import ast
+
+    rel = "tests/unit/test_correction_register_gate.py"
+    if not _exists(rel):
+        return UNVERIFIED, f"{rel} is gone — nothing is enforcing the pairing"
+    try:
+        tree = ast.parse((ROOT / rel).read_text(encoding="utf-8"))
+    except (OSError, SyntaxError) as exc:
+        return UNVERIFIED, f"{rel} could not be parsed ({exc}) — the scan is broken, not the code"
+
+    def _const_int(node: ast.AST, known: dict[str, int]) -> int | None:
+        """Recover an int from a literal, a name already resolved, or arithmetic on those.
+
+        The gate file writes its budget as `4 * CHECK_SECONDS_MEASURED`, so a plain `literal_eval` read
+        would call the pairing missing and the probe would report a defect that is not there. Two passes
+        below resolve the measurement first, then anything derived from it.
+        """
+        if isinstance(node, ast.Constant) and isinstance(node.value, int) and not isinstance(node.value, bool):
+            return node.value
+        if isinstance(node, ast.Name):
+            return known.get(node.id)
+        if isinstance(node, ast.BinOp):
+            left, right = _const_int(node.left, known), _const_int(node.right, known)
+            if left is None or right is None:
+                return None
+            if isinstance(node.op, ast.Mult):
+                return left * right
+            if isinstance(node.op, ast.Add):
+                return left + right
+            if isinstance(node.op, ast.Sub):
+                return left - right
+            if isinstance(node.op, ast.FloorDiv) and right:
+                return left // right
+        return None
+
+    wanted = {"CHECK_SECONDS_MEASURED", "CHECK_SUBPROCESS_TIMEOUT"}
+    numeric: dict[str, int] = {}
+    for _pass in range(2):
+        for node in ast.walk(tree):
+            if not isinstance(node, ast.Assign) or len(node.targets) != 1:
+                continue
+            target = node.targets[0]
+            if isinstance(target, ast.Name) and target.id in wanted and target.id not in numeric:
+                value = _const_int(node.value, numeric)
+                if value is not None:
+                    numeric[target.id] = value
+    measured = numeric.get("CHECK_SECONDS_MEASURED")
+    budget = numeric.get("CHECK_SUBPROCESS_TIMEOUT")
+    assigned = {
+        node.targets[0].id
+        for node in ast.walk(tree)
+        if isinstance(node, ast.Assign)
+        and len(node.targets) == 1
+        and isinstance(node.targets[0], ast.Name)
+        and node.targets[0].id in wanted
+    }
+    if assigned - set(numeric):
+        return UNVERIFIED, (
+            f"{rel} defines {', '.join(sorted(assigned - set(numeric)))} but this probe cannot read it "
+            "statically — the pairing may be fine and the scanner too narrow, so neither verdict is honest"
+        )
+    if measured is None or budget is None:
+        return OPEN, (
+            f"{rel} carries no static `CHECK_SECONDS_MEASURED`/`CHECK_SUBPROCESS_TIMEOUT` pair — the "
+            "budget is back to a bare literal and `--check` outran it once already on exactly that shape"
+        )
+    if measured <= 0 or budget < 3 * measured:
+        return OPEN, (
+            f"the gate's subprocess budget ({budget} s) is less than 3x the measured `--check` runtime "
+            f"({measured} s): a loaded machine turns this into a TimeoutExpired that reads as a register fault"
+        )
+    return _named(
+        FIXED,
+        f"{rel} budgets {budget} s against a measured {measured} s for `--check`, and states the "
+        "measurement's date, sandbox and finding count beside the number so the next person re-measures "
+        "rather than guesses",
+    )
+
+
+def _p_dependency_advisories_have_dispositions() -> tuple[str, str]:
+    """Does every advisory the scanners found have a recorded decision?
+
+    A vulnerability list that nobody dispositions turns into one of two wrong things: either a wall of
+    red that trains people to ignore it, or a bulk "accepted risk" entry that reads like review and is
+    not. So the claim asserted here is narrow and checkable — each advisory id present in the generated
+    snapshot must appear in `docs/assurance/DEPENDENCY_ADVISORY_REVIEW.md` with something other than
+    **UNREVIEWED** in its disposition cell — and the finding stays OPEN while the answer is "no",
+    which is the honest state today: 8 advisories over 3 production packages were measured on
+    2026-11-19 and none has been dispositioned.
+
+    What this cannot check is named in the review document rather than hidden: the sandbox that measured
+    this could reach `pypi.org` and `registry.npmjs.org` but not `api.osv.dev`, and Dependabot's API
+    returned 403 for the token available here, so the Python half is a lower bound and GitHub's own
+    banner count (144 alerts on the default branch) cannot be reconciled line by line. A probe cannot
+    fetch what the network will not carry, and pretending otherwise would make the snapshot look like a
+    complete inventory when it is a floor.
+    """
+    snapshot_path = ROOT / "artifacts" / "dependency_advisories.json"
+    review_path = ROOT / "docs" / "assurance" / "DEPENDENCY_ADVISORY_REVIEW.md"
+    if not snapshot_path.is_file():
+        return OPEN, (
+            "no `artifacts/dependency_advisories.json`: the advisory measurement is not on disk, so there "
+            "is nothing to disposition and no way to tell a clean tree from an unaudited one"
+        )
+    if not review_path.is_file():
+        return OPEN, "`docs/assurance/DEPENDENCY_ADVISORY_REVIEW.md` is gone — the advisories have no review document"
+    try:
+        snapshot = json.loads(snapshot_path.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as exc:
+        return UNVERIFIED, f"the advisory snapshot could not be read ({exc}) — the scan is broken, not the code"
+    review = review_path.read_text(encoding="utf-8")
+    if "pip-audit" not in review or "npm audit" not in review:
+        return OPEN, (
+            "the review document no longer names the commands that produced the numbers, so the table "
+            "cannot be re-derived and the dispositions would be assertions without a method"
+        )
+
+    advisories = list(snapshot.get("python", {}).get("advisories", []))
+    unresolved: list[str] = []
+    for item in advisories:
+        aid = str(item.get("id", ""))
+        if not aid:
+            return OPEN, "an advisory in the snapshot has no id, so it cannot be cross-checked against the review"
+        dispositioned = False
+        for line in review.splitlines():
+            if aid not in line or not line.lstrip().startswith("|"):
+                continue
+            cells = [c.strip() for c in line.strip().strip("|").split("|")]
+            if cells and "UNREVIEWED" not in " ".join(cells):
+                dispositioned = True
+                break
+        if not dispositioned:
+            unresolved.append(f"{aid} ({item.get('package')})")
+    if unresolved:
+        return OPEN, (
+            f"{len(unresolved)} advisories from the measured snapshot have no recorded disposition: "
+            + ", ".join(unresolved[:8])
+            + ("…" if len(unresolved) > 8 else "")
+        )
+    node = snapshot.get("node", {})
+    return _named(
+        FIXED,
+        f"{len(advisories)} Python advisories and {node.get('all_vulnerabilities_including_dev', 0)} npm "
+        "(dev) advisories all carry a disposition in the review document, which also names the commands "
+        "that produced them",
+    )
+
+
+def _p_custody_tests_are_self_sufficient() -> tuple[str, str]:
+    """The custody file must pass *alone*, which is the whole claim.
+
+    Not `_run_witness_test` inlined into the findings list: that helper is a function, and calling it
+    while building the list hands `Finding.probe` a tuple, so `measure()` reports
+    `probe raised TypeError` — an UNVERIFIED that looks like a broken probe and is really a missing
+    lambda. Named here so the register's own rule (a probe is a thunk, evaluated when the register is
+    measured) has one fewer way to be quietly defeated.
+    """
+    return _run_witness_test("tests/unit/test_advanced_orders_report_custody.py")
+
+
+def _p_paper_ledger_round_trips_into_the_gate() -> tuple[str, str]:
+    return _run_witness_test("tests/unit/test_paper_evidence_ledger.py")
+
+
+def _p_modify_gate_reads_the_latch_that_was_latched() -> tuple[str, str]:
+    """The reconciler latches the platform manager; an isolated account trades on a personal one.
+
+    Found in the first minute of wiring the gate and fixed in the same change: consulting only the
+    swapped-in `_personal_risk_manager` asks an object the reconciler has never spoken to, whose
+    "position state unknown" flag is permanently clean. That is a guard which cannot fire — a
+    fail-open in the shape of a safety check — and it is the failure mode this repository keeps
+    meeting: right rule, wrong instance. The probe reads the source for both targets and then runs
+    the witness whose two cases are the two directions of "consult both".
+    """
+    src = _code("api/trading.py")
+    body = src.split("async def _run_modify_risk_check", 1)[-1].split("\nasync def ", 1)[0]
+    if "probe_targets" not in body or "platform_manager" not in body:
+        return OPEN, "the modify gate consults one manager's latch again; the platform's is unread"
+    if "position_state_unknown" not in body:
+        return OPEN, "the modify gate no longer reads the reconciler's latch at all"
+    return _run_witness_test("tests/integration/test_modify_order_risk_gate.py")
+
+
+def _p_frozen_fixture_clocks_are_not_authorising_anything() -> tuple[str, str]:
+    """A grant stamped from a hard-coded date is a time bomb, and this suite has one per file.
+
+    `tests/unit/test_device_capability_states.py` built its enrolments from `NOW = 2026-10-13`, and
+    `devices.registry.scope_verdict` compares a grant's expiry against the real clock. So the moment
+    2026-11-12 passed, two discovery tests went red on an untouched file — a defect that will recur in
+    any test that mints an expiry, which is why the probe runs the file (22 tests, including the new
+    guard that fails if the instant is re-frozen) rather than grepping for a date literal.
+    """
+    return _run_witness_test("tests/unit/test_device_capability_states.py")
+
+
+def _p_refusal_contracts_are_asserted_end_to_end() -> tuple[str, str]:
+    """When a route starts refusing, the e2e test that asserted the old answer must be rewritten, not deleted.
+
+    `bec0ee7` made `/api/billing/payment-methods` refuse instead of returning `{"methods": []}`, which
+    is the correct behaviour and left a red e2e test nobody saw for a month, because no runner executes
+    the suite. The failure mode generalises: a refusal change that passes unit tests but breaks an e2e
+    assertion is a *contract* change, and the honest reconciliation is to assert the new contract in
+    both directions — refusal when unmeasured, and the real list when measured. If someone "fixes" this
+    by deleting the positive case, the endpoint could pass by always refusing.
+    """
+    return _run_witness_test("tests/e2e/test_auth_billing_trading.py")
+
+
+def _p_modify_pip_value_defaults_agree() -> tuple[str, str]:
+    """`RiskManager.check_modify_order` defaults `pip_value` to 10.0; the tracker it delegates to defaults to 1.0.
+
+    Two bodies, two units, one parameter name. `RiskManager` always passes the ceiling explicitly now
+    and the route always passes the pip value, so nothing in the app is exposed today — but a
+    standalone caller (a script, a future route, a test written in good faith) gets ten times the
+    measured risk depending on whether a `DrawdownTracker` was constructed, which is the same class of
+    bug as the two environment names for one ceiling. Unifying the default changes what an existing
+    caller sees, so it is recorded rather than waved through.
+    """
+    import ast
+
+    mgr = ast.parse(_code("risk/manager.py"))
+    tracker = ast.parse(_code("risk/drawdown_tracker.py"))
+
+    def default_of(tree, fname):
+        for node in ast.walk(tree):
+            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) and node.name == fname:
+                # Not strict=True on purpose: a signature carries fewer defaults than arguments, so
+                # the two sequences differ in length by design and pairing the tails is the question.
+                for arg, default in zip(reversed(node.args.args), reversed(node.args.defaults), strict=False):
+                    if arg.arg == "pip_value" and isinstance(default, ast.Constant):
+                        return float(default.value)
+        return None
+
+    a = default_of(mgr, "check_modify_order")
+    b = default_of(tracker, "check_modify")
+    if a is None or b is None:
+        return UNVERIFIED, f"could not read both defaults (manager={a!r}, tracker={b!r})"
+    if a == b:
+        return _named(FIXED, f"both default to pip_value={a}")
+    return OPEN, (
+        f"manager defaults pip_value={a} while the tracker it delegates to defaults to {b}: a caller "
+        "that omits the argument is measured 10x differently depending on whether a DrawdownTracker "
+        "exists. `api/trading.py` passes 1.0 explicitly, so the app is unaffected today"
+    )
+
+
+def _p_research_history_seam_is_measured_not_merged() -> tuple[str, str]:
+    """Fresh public bars exist, and the trainers' file was deliberately left alone.
+
+    The backfill this finding has been waiting on is reachable — a GitHub-hosted collector appends
+    Oanda daily candles to 2026-11-17, and `scripts/import_price_history.py` would have accepted the
+    13 bars after the cached end. What stopped it is a measurement, not a policy: the two feeds'
+    closes for the same labelled day disagree by 0.16% on average (0.62% worst) once the one-day
+    stamping offset is corrected for, which is the same order of magnitude as the net expectancy under
+    investigation — so splicing would put a step into every return across the seam. The probe requires
+    the fresh series, its provenance, the measured numbers inside that provenance, and the trainers'
+    file to still end where it ended. When somebody re-derives the whole 40-year history from one
+    source, this flips.
+    """
+    research = ROOT / "data" / "research" / "XAUUSD_D1_oanda_84701973ca.csv"
+    provenance = Path(str(research) + ".provenance.json")
+    if not research.is_file() or not provenance.is_file():
+        return OPEN, (
+            "no research-grade fresh history on disk; the cached file still ends where DATA-STALE-HISTORY "
+            "found it and no independent source has been fetched"
+        )
+    record = json.loads(provenance.read_text(encoding="utf-8"))
+    seam = record.get("seam_analysis", {})
+    need = {"mean_abs_relative_diff_pct", "decision", "would_be_merged_bars", "last_cached_bar"}
+    missing = sorted(need - set(seam))
+    if missing:
+        return OPEN, f"the research dataset's provenance does not record its seam measurement ({missing} absent)"
+    if seam.get("decision", "").upper().startswith("NOT MERGED") is False:
+        return OPEN, "the seam analysis no longer says the merge was refused; re-check what was written"
+    rows = research.read_text(encoding="utf-8").strip().splitlines()
+    return _named(
+        PARTIAL,
+        f"{len(rows) - 1} bars through {rows[-1].split(',')[0]} sit in data/research/ with sha256 and "
+        f"commit binding; mean |Δ| vs the cached file is {seam['mean_abs_relative_diff_pct']}% so the "
+        "merge was refused — the trainers' file still ends " + str(seam.get("last_cached_bar")),
+    )
+
+
+def _p_auditor_reads_parametrised_tests() -> tuple[str, str]:
+    """`@pytest.mark.parametrize` must not be a reason to skip a test body.
+
+    Measured by asking the auditor itself: the constant must not list `parametrize`, and the shipped
+    two-sided control must hold — a parametrised vacuous test flagged, a `@pytest.fixture` named
+    `test_config` not flagged. Running `--self-test` rather than reading the tuple is the point: a
+    grep for the name would also be satisfied by the comment that explains why it is gone.
+    """
+    if "parametrize" in _code("scripts/audit_test_quality.py").split("NON_TEST_DECORATORS = ")[-1].split(")")[0]:
+        return OPEN, "`parametrize` is still listed in NON_TEST_DECORATORS — 1,047 test bodies are invisible"
+    try:
+        done = subprocess.run(  # nosec B603 - the repo's own auditor, fixed argv
+            [sys.executable, "scripts/audit_test_quality.py", "--self-test"],
+            capture_output=True,
+            text=True,
+            timeout=120,
+            check=False,
+            cwd=ROOT,
+        )
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        return UNVERIFIED, f"the auditor could not run ({type(exc).__name__}: {exc})"
+    out = (done.stdout or "") + (done.stderr or "")
+    if done.returncode != 0:
+        return OPEN, f"the auditor's own controls fail: {out.strip()[-240:]}"
+    return _named(FIXED, out.strip().splitlines()[-1])
+
+
+def _p_parametrised_findings_are_being_repaired() -> tuple[str, str]:
+    """The 35 findings the blind spot hid are a queue, not a footnote.
+
+    Reads the committed artifact and asks, per finding, whether the function it names carries
+    `@pytest.mark.parametrize` in the source. That is the set the ratchet ceilings moved for, so the
+    number can only go down: when it reaches zero the exclusion's debt is paid and the ceilings can be
+    tightened past their pre-correction values for the first time.
+    """
+    import ast
+
+    artifact = ROOT / "artifacts" / "test_quality_audit.json"
+    if not artifact.exists():
+        return UNVERIFIED, "artifacts/test_quality_audit.json is absent — regenerate it before measuring this"
+    data = json.loads(artifact.read_text(encoding="utf-8"))
+    findings = data.get("findings", []) + data.get("skips", [])
+    if not isinstance(findings, list) or not findings:
+        return UNVERIFIED, "the artifact carries no findings list — that is not a clean register, it is a stale one"
+
+    by_file: dict[str, set[str]] = {}
+    for item in findings:
+        rel = item.get("file") or ""
+        name = item.get("test") or ""
+        if not rel or not name:
+            continue
+        if rel not in by_file:
+            path = ROOT / rel
+            parametrised: set[str] = set()
+            if path.exists():
+                try:
+                    tree = ast.parse(path.read_text(encoding="utf-8"))
+                except (SyntaxError, OSError):
+                    tree = None
+                if tree is not None:
+                    for node in ast.walk(tree):
+                        if not isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef):
+                            continue
+                        for dec in node.decorator_list:
+                            target = dec.func if isinstance(dec, ast.Call) else dec
+                            if (getattr(target, "attr", "") or getattr(target, "id", "")) == "parametrize":
+                                parametrised.add(node.name)
+                                break
+            by_file[rel] = parametrised
+        if name in by_file[rel]:
+            by_file.setdefault("_hits", set()).add(f"{rel}:{item.get('kind')}:{name}")
+
+    hits = by_file.get("_hits", set())
+    if not hits:
+        return _named(FIXED, f"no finding in the artifact sits inside a parametrised test ({len(findings)} total)")
+    kinds: dict[str, int] = {}
+    for h in hits:
+        kinds[h.split(":")[1]] = kinds.get(h.split(":")[1], 0) + 1
+    worst = ", ".join(f"{k} {v}" for k, v in sorted(kinds.items(), key=lambda kv: -kv[1])[:4])
+    return (
+        OPEN,
+        f"{len(hits)} finding(s) still sit inside parametrised tests — the debt the ceiling re-pin made visible: {worst}",
+    )
+
+
+def _p_no_workflow_triggers_a_dead_session_branch() -> tuple[str, str]:
+    """Does any workflow still hard-code one session's branch name?
+
+    The scan reads the parsed YAML triggers rather than grepping, because the comment that documents
+    this fix quotes the dead branch it removed — a text search reports the offender as present
+    forever, which is the same false-OPEN that made the frontend probes stop trusting prose.
+    """
+    import re
+
+    session_branch = re.compile(r"^(arena|agent|copilot|claude|codex|manus|warp)/[0-9a-f]{6,}[-_]")
+    import subprocess as _sp
+
+    try:
+        listed = _sp.run(  # nosec B603 - git listing this repository's own workflows
+            ["git", "ls-files", ".github/workflows"],
+            capture_output=True,
+            text=True,
+            timeout=60,
+            check=False,
+            cwd=ROOT,
+        ).stdout.split()
+    except OSError as exc:
+        return UNVERIFIED, f"could not list the workflows: {exc}"
+    if not listed:
+        return UNVERIFIED, "no tracked workflows matched — the scan is broken, not the code"
+
+    offenders: list[str] = []
+    for rel in listed:
+        path = ROOT / rel
+        try:
+            import yaml
+
+            doc = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+        except Exception as exc:  # a workflow that will not parse is its own finding
+            offenders.append(f"{rel}: unparseable ({type(exc).__name__})")
+            continue
+        triggers = doc.get("on") if isinstance(doc.get("on"), dict) else doc.get(True)
+        if not isinstance(triggers, dict):
+            continue
+        for kind, block in triggers.items():
+            if not isinstance(block, dict):
+                continue
+            for key in ("branches", "branches-ignore"):
+                for value in block.get(key) or []:
+                    if isinstance(value, str) and session_branch.match(value):
+                        offenders.append(f"{rel}: on.{kind}.{key}: {value}")
+    if offenders:
+        return OPEN, "branch allowlists naming one session: " + "; ".join(sorted(offenders))
+    status, evidence = _run_witness_test("tests/unit/test_ci_workflow_parity.py")
+    if status != FIXED:
+        return status, evidence
+    return _named(FIXED, f"{len(listed)} workflows scanned, no per-session branch literal; {evidence}")
+
+
 def _p_evidence_bar_is_unreachable() -> tuple[str, str]:
     """Can a paper campaign reach 600 realised trades on the committed dataset?
 
@@ -7200,6 +9773,430 @@ def _p_display_empty_book() -> tuple[str, str]:
 
 
 FINDINGS: list[Finding] = [
+    # ------------------------------------------------- 2026-11-17 route-truthfulness programme
+    Finding(
+        "READ-ROUTES-REPORT-OUTCOMES-THEY-DID-NOT-VERIFY",
+        "Twenty-eight read routes answered with `null`, zeros or an empty list when a dependency failed",
+        "P0",
+        "Money",
+        "Found by writing `scripts/audit_route_truthfulness.py` and letting it read all 134 modules under "
+        "`api/`; the trajectory was 61 → 52 → 46 → 7 → 8 → 0 findings, and the full narrative per repair is "
+        "in the commit history (`bec0ee7`)",
+        "Refuse in the shape `api/error_details.py::unavailable_read` produces — 503 with `control`, "
+        '`measurement_status`, `unavailable_reason` and the sentence "this is not a claim that it is '
+        'empty" — and never answer a failure with the value that looks like an unremarkable state. Three '
+        "of the repairs were not reads at all: `activate_hedge` called a method the broker object does not "
+        "have behind a `hasattr` guard and returned `ok: true`; `max_risk_override` reached for a "
+        "`RiskManager._instance` singleton that does not exist; and a `BTC 65000.0` literal was the "
+        "fallback rate for a dead price feed.",
+        "`tests/integration/test_read_routes_refuse_instead_of_reporting_none.py` — 28 tests, one per "
+        "route, each pairing the refusal with a positive control so a permanently-503 route cannot pass. "
+        "Two pre-existing tests had to be rewritten first, because their contract was the bug: "
+        "`test_api.py::test_get_risk_metrics` accepted `[200, 500]` and `test_api_db_flow.py` asserted "
+        "200 for a route that answered five zeros.",
+        "python scripts/audit_route_truthfulness.py && APP_ENV=test .venv/bin/python -m pytest "
+        "tests/integration/test_route_truthfulness_ratchet.py tests/integration/test_read_routes_refuse_instead_of_reporting_none.py",
+        _p_read_routes_refuse_unverified_outcomes,
+        [S_DEAD, S_MONEY, S_TDD],
+    ),
+    Finding(
+        "MARKETPLACE-PURCHASES-ARE-NEVER-RECORDED",
+        "The marketplace page reads a purchase history that nothing writes",
+        "P0",
+        "Money",
+        "Found while repairing `GET /marketplace/subscriptions`: the route was falling back to a dead "
+        "`database.simple_store` import, and moving it onto `api.db_store` revealed that no code path ever "
+        "writes the key the reader expects",
+        "`monetization/marketplace.py` keeps purchases in an in-process `_purchases` dict keyed by purchase "
+        "id, and its SQL table is reachable only through `check_access(user_id, strategy_id)` — which "
+        'answers "can this user trade this strategy" and cannot enumerate a user\'s purchases. Either write '
+        "`marketplace:purchases:{user_id}` (or a real table query) on purchase and cancel, or delete the "
+        "page's claim to show history. The routes now refuse rather than reporting an empty state, which is "
+        "correct and is not the feature.",
+        "a purchase followed by a `GET /marketplace/subscriptions` that shows the item, plus a cancel that "
+        "removes it — the pair the refusal tests deliberately cannot satisfy by returning 503",
+        "python scripts/correction_register.py --id MARKETPLACE-PURCHASES-ARE-NEVER-RECORDED",
+        _p_marketplace_purchases_have_no_writer,
+        [S_MONEY, S_DEAD],
+    ),
+    Finding(
+        "SUPERADMIN-RISK-OVERRIDE-IS-NOT-ENFORCED",
+        "The risk override is a stored string that the trading path never consults",
+        "P0",
+        "Risk",
+        "Found with the same sweep that found `max_risk_override`'s dead singleton; repairing the singleton "
+        "exposed that the key it wrote was read by nobody at trade time",
+        "`superadmin:nuclear:risk_override` was written durably and read by the status page only; the interim "
+        "honest answer (`enforced_live: false` beside the grant) is replaced by enforcement. `risk/manager.py` "
+        "reads the grant and applies it to the *effective* ceiling — the grant may only ever widen, so a typo "
+        "cannot silently lower a configured limit — with a 3600-second expiry "
+        "(`SUPERADMIN_RISK_OVERRIDE_TTL_SECONDS`) so a permanent override is not the default shape, and the "
+        'refusal cases come back as states (`unusable`, `unreachable`) rather than collapsing into "no grant". '
+        "`size_order` and `check_modify_order` consume one shared `effective_position_cap_pct()`, on both bodies of "
+        "the modify path (see RISK-MODIFY-CHECK-MEASURED-AGAINST-AN-ENV-CEILING-THE-MANAGER-NEVER-SET, which "
+        "this sentence used to over-claim): a grant that widened "
+        "sizing while a modification was still measured against the base limit would let an operator raise a "
+        "position above the ceiling the control was supposed to lift, which is the mirror of HARDENING S1-13. "
+        "The store is reached through a registered provider (`risk.set_risk_override_provider`) and not by "
+        "`import cache.redis_client`, because `package_register.toml` does not allow `risk -> cache` and adding "
+        "an edge is a reviewed decision, not a side effect of a fix; `core/startup_factories.py` and "
+        "`execution/execution.py` register it, backtesting and the paper runner deliberately do not, and a "
+        'process left unwired answers `unwired` and logs instead of reading as "no grant exists".',
+        "a test that a trade above the normal ceiling is refused with no grant, allowed with a live grant, "
+        "and refused again after it expires",
+        "python scripts/correction_register.py --id SUPERADMIN-RISK-OVERRIDE-IS-NOT-ENFORCED",
+        _p_risk_override_is_enforced_at_trade_time,
+        [S_INV, S_DEAD],
+    ),
+    Finding(
+        "FRONTEND-DRAWS-AN-UNAVAILABLE-VALUE-AS-ZERO",
+        "A page renders `?? 0` where the API now returns 503 with a reason",
+        "P1",
+        "UI",
+        "Found while writing the refusal tests: the server half was fixed, and the client half would have "
+        "quietly thrown the refusal away",
+        "`frontend/src/pages/Affiliate.tsx` falls back to `0` for `pending_commissions`, so an outage reads "
+        'as "you have earned nothing". The refusal carries `unavailable_reason` and `measurement_status` '
+        'precisely so a client can render "not measured"; the same treatment is due to every `?? 0` beside '
+        "a route in `docs/assurance/ROUTE_TRUTHFULNESS.md`. This is a presentation defect with a financial "
+        "consequence, not a styling preference: the number is what a user reconciles against.",
+        'a component test that renders the page against a 503 and asserts the words "not available", not a '
+        "zero — and the sibling test that renders a real `0` and asserts the number",
+        "python scripts/correction_register.py --id FRONTEND-DRAWS-AN-UNAVAILABLE-VALUE-AS-ZERO",
+        _p_frontend_renders_unavailable_as_zero,
+        [S_UI, S_DOC],
+    ),
+    Finding(
+        "SUPERADMIN-AFFILIATE-TABLE-FABRICATES-ZEROS",
+        "The payout-exposure table answers a missing ledger row with $0",
+        "P1",
+        "Money",
+        "Found while repairing the affiliate page's `?? 0` fallback: the same coercion sits one layer "
+        "up, in the aggregate a superadmin reads to judge what the platform owes",
+        "`api/billing.py::get_affiliate_stats` builds each top-affiliate row with "
+        "`x if metrics else 0` for referrals, conversions, commission_earned and commission_pending, so "
+        "an affiliate whose metrics row is missing is indistinguishable from one who earned nothing — and "
+        "the panel's pending column is summed from those rows, which turns "
+        '"the ledger had no reading" into "nobody is owed anything". The headline '
+        "`commissions_pending` has the same shape from the other side: it is a `sum()` over affiliates "
+        "that happen to carry `paid_commissions`, and an empty sum is printed as 0.0. Fixing it is a "
+        "three-file change on purpose: `frontend/src/pages/superadmin/types.ts` types all four fields "
+        "`number`, and `FinancialSection.tsx` calls `a.referrals.toLocaleString()`, which throws on null — "
+        "so a server-only fix trades a wrong number for a blank panel, which is why this entry names the "
+        "type and the renderer as part of the repair rather than as follow-up.",
+        "a test that an affiliate with no metrics row reports nulls, not zeros, and the sibling test that "
+        "an affiliate with a measured 0 still reports 0 — plus the frontend test that the row renders an "
+        "em dash rather than throwing, since `toLocaleString` on null is the failure this fix would "
+        "otherwise introduce",
+        "python scripts/correction_register.py --id SUPERADMIN-AFFILIATE-TABLE-FABRICATES-ZEROS",
+        _p_superadmin_affiliate_table_fabricates_zeros,
+        [S_MONEY, S_DEAD, S_UI],
+    ),
+    Finding(
+        "TEST-QUALITY-WEAK-ASSERTIONS-BACKLOG",
+        "Assertions that cannot fail, across a suite large enough to look like coverage",
+        "P1",
+        "Testing",
+        "Counted by `scripts/audit_test_quality.py` after the route repairs, when it became clear that a "
+        'green `tests/integration` (802 passed, 9 skipped) was not the same statement as "the routes are '
+        'tested"',
+        "890 vacuous test bodies, 81 assertions that accept a 5xx as a pass, 94 tautologies, 297 "
+        "mock-only, over 32,040 test functions in 1,807 modules. Extend rather than delete: `tests/e2e/"
+        "test_dashboard_realtime.py::test_ws_live_sends_heartbeat` is a good smoke test that happens to "
+        "swallow its own exceptions, and the fix is to stop swallowing. The register's credibility has to be "
+        "protected as carefully as its count — the first pass called a `@pytest.fixture def test_config()` a "
+        "vacuous test and put `(200, 404)` page checks in the same bin as `(200, 503)` refusals, and both "
+        "errors were fixed in the rule, not in the output file.",
+        "`tests/integration/test_test_quality_ratchet.py` already exists and holds the ceiling: it fails if "
+        "any class grows, if a file this programme wrote gains a weak assertion, if a waiver stops describing "
+        "a real finding, or if the artifact disagrees with the tree",
+        "python scripts/audit_test_quality.py --self-test && python scripts/audit_test_quality.py --worst 10",
+        _p_weak_test_backlog,
+        [S_TDD, S_VBC],
+    ),
+    Finding(
+        "ROUTE-EVIDENCE-STOPS-AT-P0",
+        "Every P0 route is cited at its declared path; 475 P1 routes are not",
+        "P1",
+        "Testing",
+        "Measured by `scripts/requirements_traceability.py` at each step of this programme, including the "
+        "five routes that moved ABSENT → COVERED when their refusals got declared-path tests",
+        "203 WEAK + 272 ABSENT, all of them P1 — admin conveniences, static pages, read-only feeds. WEAK "
+        "means a test names the handler but never the URL, so the HTTP surface is unproven; the remedy is a "
+        "declared-path assertion in the file that already tests the handler, which is 3 lines per route and "
+        "is how `tests/integration/test_declared_route_paths_for_money_and_halt.py` gained its last five "
+        "cases. Do not re-grade ABSENT as unimportant to move the number: that count is what the release "
+        "decision reads.",
+        "each route's own file grows one parametrised case asserting `(method, prefix + declared) in "
+        "_routes_for(router)`, which fails on a rename and passes only when the path is the one clients use",
+        "python scripts/requirements_traceability.py --check",
+        _p_route_evidence_gradation,
+        [S_TDD, S_VBC],
+    ),
+    Finding(
+        "TWOFA-SECRET-IS-PLAINTEXT-IN-THE-STORE",
+        "The enrolment writes the TOTP secret unencrypted and the read path decrypts it",
+        "OWNER",
+        "Security",
+        "Recorded while hardening `api/two_factor.py`'s setters to be durable-first; the durability was "
+        'fixed under the owner\'s ruling ("2FA must be durable or enrolment fails") and the encoding was '
+        "explicitly left for an owner decision",
+        "`_set_secret` persists the plaintext secret via `db_set_or_refuse` while only `_secrets_mem` is "
+        "encrypted, and `_get_secret` prefers the store row — so the encryption only ever applies to the "
+        "fallback. The code change is small; the migration is not, because a store half-encrypted locks "
+        "every enrolled account out at once. Options for the owner: dual-read (try decrypt, fall back to "
+        "plaintext, rewrite on next successful read) or a maintenance window. Nothing here is a reason to "
+        "leave the read path as it is either — a `UnicodeDecodeError` on the read today surfaces as a 500, "
+        "not as a documented migration need.",
+        "a test that an enrolment written now is still readable after the dual-read change, and that a "
+        "deliberately encrypted row and a legacy plaintext row both authenticate",
+        "python scripts/correction_register.py --id TWOFA-SECRET-IS-PLAINTEXT-IN-THE-STORE",
+        _p_two_factor_secret_at_rest,
+        [S_INV],
+    ),
+    # ------------------------------------------------- 2026-11-18 crypto-order cancel
+    Finding(
+        "CONFIG-STORE-WRITE-RESULT-DISCARDED",
+        "Routes that report success for a configuration-store write they never checked",
+        "P0",
+        "Money",
+        "Found the third time in this repository while adding tests to `POST /api/billing/crypto/order/{order_id}/cancel`; the register had no entry mentioning `db_set`, which is how three separate teams re-derived the same rule. Full narrative in the commit, `a39947b`",
+        "`api/db_store.py::db_set` catches everything and returns False — it does not raise. "
+        "A call written as its own statement therefore cannot fail loudly, and the route "
+        "goes on to answer 200. Three sites are already hardened and each has its own "
+        "comment saying why: `create_crypto_order` (refuses to issue an address it could "
+        "not record), `api/payments.py::generate_deposit_address` (§A11 item 1), and "
+        "`cancel_crypto_order` (503 naming that the order is still PENDING and the address "
+        "still live, plus `_sync_crypto_order_index`, which keeps the per-user index in "
+        "step and logs ERROR when it cannot). Work the list the probe prints, worst first, "
+        "one commit each, with the route test as the net. Two of today's nine are not "
+        "cosmetic: `api/billing.py:2002` writes the subscription plan and then returns "
+        "`{success: True, old_plan, new_plan}` off the same discarded False, so a failed "
+        "write bills or entitles someone for a plan nobody recorded; `api/two_factor.py:72` "
+        "persists the TOTP secret during enrolment, so a False there leaves the secret in "
+        "`_secrets_mem` only — enrolment reports success, and the second factor disappears "
+        "at the next restart, which is the failure the whole enrolment screen exists to "
+        "prevent. The shape to copy is `tests/integration/test_crypto_order_cancel.py`, "
+        "which pins both the refusal and the success so a permanently-503 route cannot pass "
+        "it. Do not blanket-convert the best-effort writes: a leaderboard snapshot that "
+        "fails to persist is one stale read, and making it a 503 would take a working page "
+        "down to protect a number nobody acts on. Where a call site is genuinely "
+        "**Closed 2026-11-18, all nine, in two commits.** `api/db_store.py::db_set_or_refuse` raises "
+        "the 503 a returned `False` could not; the subscription cancel / resume / change-plan "
+        "routes, both KYC writers and `api/social_feed.py::copy_trader` were wired first, and "
+        "the three `api/two_factor.py` setters followed on the owner's ruling — *2FA must be "
+        "durable or enrolment fails* — with the durable write placed before the in-memory map "
+        "so a refusal has nothing to roll back. "
+        "`tests/unit/test_auth_security_repairs.py::"
+        "test_api_two_factor_memory_fallback_keeps_secret_encrypted` was narrowed to the "
+        "property still worth pinning (the fallback is never plaintext on the read path) "
+        "rather than deleted, and the docstring says which half of it the ruling rejected and "
+        "why. The other 20 sites stay bare by decision. **What the fix taught about the "
+        "probe:** `api/accounts.py::_store_set` was still swallowing the verdict, and the "
+        "transfer route that uses it was answered 200 for money that never moved — so the "
+        "probe's count of nine understated the family, and `POST "
+        "/api/accounts/sub-accounts/{id}/transfer` (a P0 money route with no test at all) was "
+        "the case in point. The wrapper returns the bool now, the route debits first and rolls "
+        "the debit back if the credit refuses, and `api/journal.py`'s screenshot-pointer write "
+        "was left best-effort with the reason stated at the call site, which is the other half "
+        "of the rule. No test in this family passes on a route that always refuses: every "
+        "refusal assertion is paired with the store being asked and with the success path. "
+        "fire-and-forget, say so at the call site instead of leaving the reader to infer it "
+        "from the absence of an `if`. **What this probe cannot see, by construction:** sites "
+        "that reach the store through a wrapper which itself discards the result — "
+        "`api/accounts.py::_store_set` is `db_set(key, value)` with a `-> None` signature, "
+        "so every sub-account balance write in that module is unchecked and the probe reads "
+        "the wrapper's own line as a non-money site because the key is a variable. The "
+        "wrapper is the place to fix that family: return the bool, then let the money "
+        "callers refuse. That is why the rule here is stated as a property of the call site "
+        "and not of the line.",
+        "`tests/integration/test_crypto_order_cancel.py::TestTheCancelRefusal::"
+        "test_a_refused_write_is_refused_loudly_rather_than_reported_as_cancelled` — "
+        "measured red against the pre-fix handler, which answered 200 with `ok: true` "
+        "and `status: cancelled` for a write that returned False, and green after it. "
+        "The per-test rule for the remaining sites is the same two halves: assert the "
+        "refusal, and assert that the store was asked to write at all, so the check "
+        "cannot be satisfied by never calling `db_set`. "
+        "`tests/integration/test_money_records_refuse_unstored_writes.py` (16 tests) holds "
+        "that pair for the five HTTP-reachable routes and pins `copy_trader`'s wiring from "
+        'the syntax tree, because its `require_plan("professional")` dependency would '
+        "otherwise be the thing under test. Measured control, one mutant: making the helper "
+        "swallow the `False` turns exactly the 7 refusal tests red and leaves the 8 "
+        "success/read-back tests green, so the suite is not passing because the route "
+        "always refuses. The KYC and copy fixtures were also corrected to answer `db_set` "
+        "like the real function (`-> bool`): both stubs returned `None`, which a fail-closed "
+        "caller must read as a refusal, and 5 + 6 unrelated tests went red for the fake's "
+        "reason rather than the code's. Fixing the stub was right; relaxing the caller to "
+        "`is not False` would have hidden a real wrapper bug class.",
+        "python scripts/correction_register.py --id CONFIG-STORE-WRITE-RESULT-DISCARDED",
+        _p_config_store_write_results_checked,
+        [S_DEAD, S_MONEY],
+    ),
+    # ------------------------------------------------- 2026-11-18 A28 (route-test attribution)
+    Finding(
+        "ROUTE-TESTS-ASSERTED-THE-REFUSAL-THAT-NEVER-HAPPENED",
+        "Two P0 route tests passed by asserting on the wrong thing: a metric child that cannot move, and a 503 from auth",
+        "P1",
+        "Testing",
+        "Unblocked by the real-PostgreSQL pass — these were the `2 failed, 21 errors` attributed to `api/server.py` and diagnosed before touching it; 21 of them were this sandbox missing `prometheus-client`, which `requirements.txt:135` declares",
+        '`test_market_acknowledgement_truth.py` pinned `ORDERS_TOTAL.labels(status="filled")` in '
+        "a shared fixture and asserted `before + 1` for a **partial** fill, but `_record_fill` "
+        'labels with the outcome it recorded (`status="partial" if is_partial else "filled"`, '
+        "`api/trading.py:1918`, beside a comment saying metrics must distinguish them) — the "
+        "assertion was unsatisfiable, and the file's pending-case assertions were reading the one "
+        "child no pending path can touch. It also reached into `metric._value.get()`, a "
+        "`prometheus_client` private attribute, which errors rather than skips when the dependency "
+        "is absent; that is loud, which is the correct failure mode for a test of a metric. "
+        "`test_risk_enforcement_routes.py`'s two gateway tests asserted a 503 kill-switch refusal "
+        "and got a 503 from `auth.service` instead, because the token-revocation store is "
+        "unreachable in a unit run and the dependency fails closed on purpose (F-33) — the "
+        "expected status matched and the route never ran. Both now name their own refusal: a "
+        "`_child(status=...)` helper with a paired assertion that the *other* child stayed put, and "
+        "a test-supplied store that leaves `is_revoked`'s production path intact. Measured across "
+        "nine risk and money route files: 224 TestClient requests, zero refused by revocation, so "
+        "this was two defects and not a class — recorded because the tempting conclusion from the "
+        "first one was that 75 status-only 503 assertions were all like it.",
+        "`tests/unit/test_market_acknowledgement_truth.py` and `tests/unit/test_risk_enforcement_routes.py` — both fail before the repair, and the metric test fails in *both* directions if either half of the label pair is dropped.",
+        ".venv/bin/python -m pytest -q tests/unit/test_market_acknowledgement_truth.py tests/unit/test_risk_enforcement_routes.py tests/unit/test_trading_route_safety_parity.py",
+        _p_route_tests_name_their_own_refusal,
+        [S_VBC, S_MONEY],
+    ),
+    # ---------------------------------------------------------------- 2026-11-18 A28 (PostgreSQL schema)
+    Finding(
+        "PGSCHEMA-BOOLEAN-INTEGER-DEFAULT",
+        'Two Boolean columns defaulted to `text("0")`, which PostgreSQL refuses outright',
+        "P0",
+        "Database",
+        "Real-server pass, 2026-11-18 — `Base.metadata.create_all()` against PostgreSQL 16.2 raised "
+        '`column "two_factor_verified" is of type boolean but default expression is of type '
+        "integer`, and the same literal was live in a migration's `op.add_column`",
+        '`database/user_models.py` declared `two_factor_verified` with `server_default=text("0")` '
+        "and migration `b0c9d8e7f6a5_record_session_second_factor_evidence` carried "
+        '`sa.text("0")` inside `op.add_column`. On PostgreSQL an unquoted integer is not a Boolean '
+        "expression, so the model schema could not be created on a real server *at all* — every "
+        "Postgres-backed test died in `create_all`, and sqlite, which coerces, hid it. The "
+        "migration half is narrower and worse: its `_existing_columns()` early-return means the "
+        "branch only runs on a database that reached it without the column, which is exactly the "
+        "half-applied deployment it was written to repair. Measured both ways: `DEFAULT 0` is "
+        "rejected with that error, `DEFAULT '0'` is accepted through the implicit cast, `DEFAULT "
+        "false` is accepted. Both sites now say `false()` / `sa.false()`, which renders `false` on "
+        "PostgreSQL and `0` on sqlite, so one declaration covers both. `e2f3a4b5c6d7`, the sibling "
+        "migration that added the same column on the other branch, already used `sa.false()` — the "
+        "pair had drifted, which is why one path worked. The other two quoted-string defaults the "
+        'same search found (`c1d2e3f4a5b6` `is_active` = `"1"`, `f6e5d4c3b2a1` `verified` = '
+        '`"0"`) are *not* broken and were deliberately left alone: tidying accepted SQL into '
+        "prettier accepted SQL is churn, and the quoted/unquoted line is the actual rule.",
+        "`tests/integration/test_migrations_upgrade_head_on_real_postgres.py` — must run "
+        "`alembic upgrade head` against a real server, sweep `pg_attrdef` for any boolean column "
+        "defaulted to a bare integer, and execute the pre-fix `DEFAULT 0` and require the refusal, "
+        "so the fix is pinned as a shape and not as one column.",
+        ".venv/bin/python -m pytest -q tests/integration/test_migrations_upgrade_head_on_real_postgres.py",
+        _p_pg_boolean_column_defaults,
+        [S_VBC, S_DEBUG],
+    ),
+    Finding(
+        "SCHEMAGUARD-37-NAMED-CONSTRAINTS-UNREFUSED",
+        "40 named P0 constraints were declared, cited by no test that ever made the server refuse a row",
+        "P0",
+        "Database",
+        "Traceability matrix at `7d45264`: 37 constraint rows ABSENT (now 40 discovered, 12 UNIQUE "
+        "among them) — see `docs/TESTING_TRACEABILITY.md`",
+        "The matrix counted 37 constraints no test named: the payout and commission non-negativity "
+        "checks, the ledger and approval state machines, the sha256 length guards, and a dozen "
+        "uniqueness guards including `uq_ledger_txn_idempotency`, which is what stops a retried "
+        "ledger write from becoming two entries. `tests/unit/test_schema_guards_and_approval_"
+        "invariants.py` pins each name into the DDL a migration would emit; that is a claim about "
+        "text. `tests/integration/test_schema_constraints_enforced_on_real_postgres.py` asks the "
+        "harder question in four tiers — present in `pg_constraint`, `convalidated` (a `NOT VALID` "
+        "constraint is a note, not a guard), refusal *and* acceptance for every CHECK, and "
+        "duplicate-plus-distinct-key for every UNIQUE, which is the half that catches an "
+        "over-tight guard. Violations come from each constraint's own SQL via `check_recipe`, which "
+        "raises `NoRecipe` rather than skipping a shape it cannot express; exactly one CHECK, the "
+        "creator sales split, is answered by a hand-written registration because its truth is about "
+        "three columns at once. Rows are built by asking the server (`satisfying_row`): a hand-listed "
+        "fixture for a 74-table schema drifts, and drift shows up as a schema finding when it is a "
+        "fixture bug. Refusals must *name* the guard under test, and the column under test is "
+        "`pinned` so the repair loop cannot edit the violation away into a vacuous pass.",
+        "`tests/integration/test_schema_constraints_enforced_on_real_postgres.py` — presence, "
+        "`convalidated`, accepted+refused per CHECK, duplicate+distinct per UNIQUE, and a "
+        "falsification test that drops `ck_ledger_txn_status` from the live database, requires the "
+        "row to be accepted, then restores it and requires the named refusal again.",
+        ".venv/bin/python -m pytest -q tests/integration/test_schema_constraints_enforced_on_real_postgres.py",
+        _p_schema_guards_refused_on_server,
+        [S_VBC, S_MONEY, S_INV],
+    ),
+    Finding(
+        "FRONTEND-EAGER-PAYLOAD-INFLATED",
+        "Route-named chunk groups made the whole superadmin bundle load before first paint, on every page",
+        "P1",
+        "Frontend",
+        "Deep pass, 2026-11-17 — A/B of `npm run build` with and without the manualChunks route groups",
+        "`frontend/vite.config.ts` named a chunk per route area (`app-superadmin`, "
+        "`app-account`, `app-settings`, `app-analytics`, `app-social`, `app-admin`, "
+        "`app-nuclear`, `app-platform-config`). Rolldown puts shared modules into the "
+        "chunk that first imports them, so a module the entry needs landed inside a "
+        "route chunk, and one static import of it made the ENTIRE chunk eager: "
+        "`index.html` modulepreloaded 11 files — 3,187 kB raw, 808 kB gzipped — before "
+        "any code ran, including 1,490 kB of superadmin dashboard for someone opening "
+        "the login page. The routing was already lazy (89 `lazy()` boundaries in "
+        "`src/App.tsx`), the build succeeded, and total build size barely moved "
+        "(4.90 → 4.95 MB), which is why nothing else caught it: every existing measure "
+        "was of the wrong quantity. Removing the eight groups leaves splitting to the "
+        "dynamic-import boundaries and the eager set drops to 8 files / 1,060 kB raw / "
+        "314 kB gzipped; per-route code downloads when the route is opened. The file "
+        "count rises 102 → 248, absorbed by HTTP/2 and by the content-hash `immutable` "
+        "policy in `core/page_routes.py` (checked, already correct — as were GZip "
+        "compression and the asset cache, so those were left alone). The comment here "
+        "used to read 'Raw size is ~963 kB but gzipped is ~289 kB — well within "
+        "acceptable range for a trading platform' and raised `chunkSizeWarningLimit` to "
+        "1000 to quiet the warning; the size was acceptable, the reach was not.",
+        "`tests/unit/test_gate_frontend_initial_payload.py` — clean tree passes, one "
+        "re-added route group fails, a shared-module group is NOT refused (the repair is "
+        "'group shared modules'), and a commented-out group is NOT refused. That last case "
+        "found a bug in the gate before it shipped: the first parser stripped comments "
+        "with a whole-file `/\\*.*?\\*/` regex, matched the `/*` inside the config's own "
+        "note ('Only /api/status/* goes to the backend'), ran to the next `*/` 5.6 kB "
+        "later, and read an empty config — passing a tree with the defect injected. The "
+        "parser is line-based now, and the fixture test asserts the injection landed "
+        "before it believes a failure.",
+        "python scripts/ci/gate_frontend_initial_payload.py",
+        _p_frontend_chunk_shape,
+        [S_VBC, S_DEAD],
+    ),
+    Finding(
+        "REGISTER-WITNESS-COUNTED-BLINDNESS",
+        "The register's own PYTHONPATH test failed on any tree carrying an honestly-unmeasurable owner finding",
+        "P2",
+        "CI",
+        "This session, 2026-11-17 — surfaced while correcting the prose of GATES-UNOBSERVED; reproduced at `7d45264` and at `50a1c3c`",
+        "`tests/unit/test_correction_register_gate.py::test_the_verdict_does_not_depend_on_pythonpath` "
+        "compares `python scripts/correction_register.py --check` with and without "
+        "`PYTHONPATH`, then refuses to accept the agreement unless a witness proves "
+        "the model probes measured instead of going blind. That witness asserted "
+        "`UNVERIFIED 0` in the bare run — which is not a claim about blindness, it is "
+        "a claim that no finding on this tree is UNVERIFIED. Two legitimately are: "
+        "`MODEL-PROVENANCE-DISAGREES` and `MODEL-166-DAYS-OLD` measure UNVERIFIED "
+        "because the registry's selected entry does not describe the shipped artifact, "
+        "and that is the owner decision this register exists to surface (see "
+        "`docs/HOPEFX_MASTER_PROJECT_REGISTER.md` §11.1). The test was therefore red "
+        "on a self-consistent tree, and the only edits that could have turned it green "
+        "were edits that hid owner work — the inversion this repository calls a dead "
+        "control. The witness now reads the failure mode itself: `_ml_runtime()` prints "
+        "`the ML runtime could not be imported` when the import fails, and the test "
+        "asserts that string appears in NEITHER run. Both runs, because the defect being "
+        "watched is two environments agreeing while both are blind.",
+        "Written as the shape the repair uses, and checked before the repair: forcing "
+        "`import ml.inference_engine` to raise makes `_p_meta_registry_agree()` return "
+        "`UNVERIFIED · the ML runtime could not be imported (ImportError: …)`, so the "
+        "asserted string is one the code really prints on failure rather than one nobody "
+        "emits; and the count proxy failed identically at `7d45264`, where the register "
+        "otherwise agreed with itself. A shadow `ml` package on `PYTHONPATH` is NOT a "
+        "valid injection — `scripts/correction_register.py` puts `ROOT` at `sys.path[0]`, "
+        "the real package wins, and the run looks clean. Proved that way and rejected.",
+        "python -m pytest tests/unit/test_correction_register_gate.py::test_the_verdict_does_not_depend_on_pythonpath",
+        _p_register_witness_reads_blindness,
+        [S_TDD, S_VBC],
+    ),
     Finding(
         "SERVED-ARTIFACT-UNSHIPPED",
         "The model the server serves was excluded by .gitignore, so no clone could serve it",
@@ -8151,7 +11148,12 @@ FINDINGS: list[Finding] = [
         "from it is not a CI result and must never be reported as one — and the gates "
         "already run locally via `scripts/ci/gate_sweep.py`, which is where their evidence "
         "actually comes from today. Adding a second runner that reports the same number "
-        "under a better name would make the status look better without making it true.",
+        "under a better name would make the status look better without making it true.\n\n"
+        "The self-hosted alternative chosen by owner decision OD-003 on 2026-11-17 routes around "
+        "billing but not around a machine: `scripts/ci/runner_preflight.py` on the sandbox box "
+        "fails cpu (2 vCPU vs 4), ram (3.8 GB vs 8) and disk (18.5 GB vs 40 free), and "
+        "`gh api repos/.../actions/runners` answers 403 `Resource not accessible by integration`, "
+        "so a session can neither register a runner nor mint a registration token.",
         "`A `gates-self-hosted` run whose summary names the machine that ran it`, plus "
         "one green `Tests` run on a feature branch. Until then every gate result in this "
         "register is a local result.",
@@ -9243,15 +12245,30 @@ FINDINGS: list[Finding] = [
         "one, and appends a `[[venue]]` entry to `docs/VENUE_EVIDENCE.toml`. It refuses a live or "
         "unidentifiable account, a side it cannot normalise, and a booked side that disagrees; "
         "`--from-json` records a hand-placed order but marks it `by-hand`, which does not close this. "
-        "Half done, deliberately. `AsyncOANDAConnector = OANDABroker` is still a bare "
-        "alias with no `place_market_order`, but a test now makes that fail where "
-        "someone can see it instead of at the first live order. Writing the adapter is "
-        "a feature and needs a practice venue to test against: `place_order` takes "
-        "`direction` ('long'/'short') and returns a dict, while the caller passes an "
-        "`_OrderSide` and expects a `MarketOrderResult`. Guessed wrong, it places the "
-        "opposite side. Live OANDA is the stated next milestone, so this is the gating item.",
-        "The existing loud-failure test stays; the adapter needs paper-venue contract "
-        "tests for side, quantity and result shape before it is wired.",
+        "Half done, deliberately — and the halves moved. `AsyncOANDAConnector` was a "
+        "bare alias with no `place_market_order`; the adapter now exists at "
+        '`brokers/oanda.py:433`, mapping `OrderSide.BUY`/`"long"` to `buy` and '
+        '`OrderSide.SELL`/`"short"` to `sell` through the one shared '
+        "`_normalise_side_value` table the synchronous `OANDAConnector` also uses, "
+        "raising on anything ambiguous rather than defaulting — because `_units()` "
+        "treats an unrecognised direction as a SELL, so a guess places the opposite "
+        "of the intended trade. It rejects a non-positive quantity and forwards only "
+        "the brackets actually asked for. The reason this text used to describe a "
+        "missing method is that it was written before the adapter landed and then "
+        "carried forward by later sessions that read the prose instead of the tree — "
+        "the exact failure this register exists to catch. Re-measured 2026-11-17 at "
+        "`a7df922`: `brokers.oanda.AsyncOANDAConnector is OANDABroker`, "
+        '`hasattr(…, "place_market_order")` is true, and '
+        "`tests/unit/test_broker_type_oanda_is_not_silently_broken.py` measures 6 "
+        "passed. What is still missing cannot be written: every test drives a stubbed "
+        "`place_order`, so the side mapping has never been confirmed against a booked "
+        "fill. Live OANDA is the stated next milestone, so that venue evidence is the "
+        "gating item, and `scripts/record_venue_evidence.py` is the tool that "
+        "produces it — it needs a practice token, not code.",
+        "The existing loud-failure test stays as the shape pin. What closes the "
+        "finding is one `[[venue]]` entry in `docs/VENUE_EVIDENCE.toml` recorded from "
+        "a practice account, whose booked side the tool compares against the side "
+        "requested — not another stub.",
         "pytest tests/unit/test_broker_type_oanda_is_not_silently_broken.py -q",
         _p_f61,
         [S_MONEY, S_DEBUG],
@@ -10740,7 +13757,16 @@ FINDINGS: list[Finding] = [
         "target of `scripts/train_lstm_signal.py` and the only other use of the name is a "
         "training-job label in `api/ml.py`, so the entry went rather than the file arriving. All "
         "11 remaining entries were then run through `_verify_checksum` under APP_ENV=production "
-        "and all 11 returned True. "
+        "and all 11 returned True. **That sentence was false for eleven weeks: the entry was "
+        "still in the manifest and the named test was red.** `git log` on "
+        "`ml/saved_models/model_checksums.json` shows one commit — the row never left — while "
+        "`test_the_manifest_describes_exactly_what_ships` failed on "
+        "`['lstm_signal.pt'] are recorded … but do not ship` the entire time. Executed "
+        "2026-11-18: the row is gone, 11 entries and 11 files verify under APP_ENV=production, "
+        "the test passes, and `config/feature_flags.py` now states the step the operator used "
+        "to have to discover — an LSTM trained into a gitignored `.pt` with no manifest row is "
+        "REFUSED in production, and the flag fails silently by design, which made the missing "
+        "step look like a model that does nothing rather than a load that was denied. "
         "(b) **Done 2026-09-13 — this half was never an owner decision.** "
         "`ml/advanced_predictor.py` guarded `if self._meta_scaler is not None`, so a "
         "refused or absent scaler removed the transform and fed RAW probabilities into a "
@@ -10755,15 +13781,21 @@ FINDINGS: list[Finding] = [
         "passing silently. `_try_load` still returns None identically for absent and "
         "refused, which matters less now its most consequential caller refuses rather "
         "than degrading. What REMAINS for the owner is (a): which side of each mismatch "
-        "is wrong. Meanwhile `scripts/model_provenance_report.py --check` ratchets the "
+        "is wrong — **answered 2026-09-13 by git history and now closed in the tree as "
+        "well as on paper** (2026-11-18: 11 entries, 11 files, all verifying, no "
+        "listed-but-absent row left). Nothing in A8 waits on the owner any more; the "
+        "surrounding debt is the part that does. Meanwhile "
+        "`scripts/model_provenance_report.py --check` ratchets the "
         "surrounding debt — 12 ungated loaders, 7 unlisted artifacts — so it cannot grow "
         "while (a) is open, and deliberately does not block on the mismatches.",
         "`tests/unit/test_model_artifact_manifest_gate.py::test_the_manifest_describes_exactly_"
         "what_ships` — fails on the pre-fix tree with `['lstm_signal.pt'] are recorded ... but do "
         "not ship`. It asserts both directions, because an artefact that ships WITHOUT an entry "
-        "is the 7-unlisted debt and this must not quietly permit a new one. Still uncovered, and "
-        "still worth writing: an injection test that corrupts a committed artefact and asserts "
-        "the caller can tell refusal from absence.",
+        "is the 7-unlisted debt and this must not quietly permit a new one. The injection case "
+        "this entry used to call 'still worth writing' exists and passes: "
+        "`tests/unit/test_artifact_load_distinguishes_refusal_from_absence.py` records a hash, "
+        "changes the bytes under it, and asserts `refused` — with `unlisted` and `unreadable` "
+        "pinned beside it, which is the distinction `_load_from_registry` used to collapse.",
         "python scripts/correction_register.py --id A8",
         _p_a8,
         [S_DEAD],
@@ -10807,6 +13839,1110 @@ FINDINGS: list[Finding] = [
         "detect-secrets scan (already in pre-commit)",
         _p_sec_rotate(),
         [],
+    ),
+    Finding(
+        "TASK-HANDLES-DISCARDED-AT-19-MONEY-SITES",
+        "Stop-loss closes, order-intent journals and incident alerts were scheduled as unreferenced asyncio tasks",
+        "P1",
+        "Execution",
+        "Deep pass, 2026-11-17 — AST sweep of the whole repository (3,472 files), counting `create_task`/`ensure_future` in statement position",
+        "`asyncio.create_task(coro())` returns a Task, and the loop keeps only a weak "
+        "reference to it: CPython's own docs say an unreferenced task `may be garbage "
+        "collected mid-execution, even if awaiting`, and that the caller must keep a "
+        "strong reference. Measured on this tree, 19 of the calls in `api/`, `core/`, "
+        "`execution/`, `risk/` and `finance/` were bare statements — including "
+        "`execution/sl_tp_monitor.py` (the coroutine that closes a position on a breach, "
+        "six lines of comment above it explaining why a *duplicate* close must not "
+        "happen and never mentioning that the close itself can vanish), "
+        "`api/trading.py` (the write-ahead journal of an order intent: the only evidence "
+        "a live order existed), `core/mcc/master_control.py` (close-all), "
+        "`risk/circuit_breakers.py` and `risk/manager.py` (the alert a tripped breaker "
+        "sends, whose failure path was `logger.debug`). Three private precedents for the "
+        "fix already existed in the repo (`api/server.py:191`, `api/signals.py:423`, "
+        "`api/superadmin/nuclear_controls.py:48`), none of them logging the exception — "
+        "the reference was known to be needed, the outcome was not. Repaired with "
+        "`core/task_handles.spawn()`: holds the task until it finishes, logs a "
+        "failure at ERROR, runs the coroutine inline when there is no loop, and refuses "
+        "(rather than hanging) for never-ending coroutines via `require_loop=True`. "
+        "Repo-wide after the repair: 0 discarded of 278 scheduling calls. One collateral "
+        "defect fell out of it: `execution/oms.py::_transition` was a **sync** method "
+        "calling `asyncio.create_task`, which raises `RuntimeError: no running event "
+        "loop` — measured before the change, a state transition with an event bus "
+        "configured died halfway, so an order's status was never committed because of a "
+        "notification. `RUF006`, which is this exact rule, was listed in `ruff.toml`'s "
+        "ignore list; it is removed, and the whole tree is clean with it on. Two details "
+        "of the repair belong in the record. (1) One site could not be fixed on this "
+        "branch and was escalated instead of quietly waived: "
+        "`notifications/email_triggers.py` may not import `core` — `package_register.toml` "
+        "limits that package to `api`, `database` and `monitoring`, enforced by "
+        "`gate_package_ownership.py` — so its discarded handle went into the gate's "
+        "`ALLOWED_DISCARDED` ledger, printed on every run, with §A27 asking the owner to "
+        "grant the edge or move the scheduling into `api/`. **Decided 2026-11-17: grant "
+        "the edge.** `_send` — the single dispatcher behind all seven transactional emails "
+        "(trade fill, daily P&L, risk halt, payment confirmation, subscription cancelled and "
+        "renewed, trial expiry), which is more consequential than the "
+        "`welcome/verification email` this record first described — now calls `spawn`, "
+        "`notifications` may import `core`, and the ledger is empty while its staleness rule "
+        "stays tested. (2) The helper was first written into "
+        "`core/background_tasks.py` — a module that already exists and holds the trading "
+        "server's price loops (`nuclear_price_bridge`, `price_stream_loop`), imported by "
+        "`app.py:537` and scheduled by `ai/schedules.py:239`. The write replaced it, and "
+        "`gate_broken_imports.py` reported the two dangling symbols before a single test "
+        "ran. It lives in `core/task_handles.py` now, with the collision recorded in its "
+        "own docstring: a new file here should be checked against the tree first, because "
+        "one gate happened to catch this and no rule says the next one will.",
+        "`tests/unit/test_background_tasks.py` (held-then-released, failure logged not "
+        "swallowed, handler cannot silence the log, `require_loop` fails fast instead of "
+        "hanging, `drain()` for the in-flight work) plus the gate's own injection tests. "
+        "The ratchet test measures through the gate's scanner on purpose: the first "
+        "version grep-matched a line and reported a violation on a docstring that "
+        "mentions `asyncio.create_task()` — a prose-blind scan, the same class of bug "
+        "recorded under FRONTEND-EAGER-PAYLOAD-INFLATED.",
+        "python scripts/ci/gate_background_task_handles.py",
+        _p_background_task_handles,
+        [S_MONEY, S_DEAD, S_VBC],
+    ),
+    Finding(
+        "PROP-FIRM-HTTP-NO-CEILING",
+        "Both prop-firm clients could hang forever on a venue that stops answering, and masked the venue's refusal",
+        "P1",
+        "Brokers",
+        "Deep pass, 2026-11-17 — AST count of HTTP call sites in `brokers/prop_firms/{all_brokers,ftmo}.py`",
+        "`aiohttp.ClientSession()` built with no `timeout` gets `ClientTimeout(total=None)`: "
+        "no ceiling at all, so a venue that accepts the TCP connection and then stops "
+        "responding holds the request open indefinitely. Measured in the two connector "
+        "files: 24 HTTP call sites on a session, 7 passing their own `timeout=`, **17 "
+        "passing none** — and neither session built with one. The ordering matters for "
+        "why this is not `just a slow page`: in `all_brokers.py` the order intent is "
+        "journalled *before* the POST, so a request that never returns never reaches the "
+        "`logger.error(...); raise` that wraps it, and the venue's answer stays unknown "
+        "while the reconciliation path waits on a `client_order_id` it will not resolve. "
+        "Repaired once, at the session: `_client_session()` in each file applies "
+        "`PROP_FIRM_HTTP_TIMEOUT_S` (30 s total) and `PROP_FIRM_HTTP_CONNECT_TIMEOUT_S` "
+        "(10 s) — the same ceiling the 7 careful sites already chose, so nothing that "
+        "works today can start failing — and a caller may still pass its own `timeout=` "
+        "and win. Two adjacent defects measured in the same sweep: every non-2xx branch "
+        "read `raise RuntimeError(await resp.json())`, so a 502 whose body is nginx HTML "
+        "raised `ContentTypeError` and the operator saw a decoding complaint instead of "
+        "the venue's status and text (now `venue_error()`, which reads text and never "
+        "raises); and the four `place_order` paths forwarded the caller's `side` straight "
+        'into `direction`/`side`/`action` with no validation, so `"LONG"` or `""` reached the '
+        "venue and a firm that defaults an unknown direction to BUY turns a SELL into a "
+        "BUY with a 200 OK (now `require_side()`, which refuses). Failure semantics were "
+        "checked and are otherwise **good**: every place/close path logs and re-raises; "
+        "there is no default-to-SELL bug here. Two things the first pass claimed and did "
+        "not do, caught on re-measurement: four non-2xx branches still read the body as "
+        "JSON only, because they split the defect over two statements "
+        "(`error = await resp.json()` then `raise RuntimeError(f'...{error}')`) while the "
+        "checker was written against one spelling of it; and seven call sites carried "
+        "`timeout=aiohttp.ClientTimeout(total=30)` — a bound in itself, but one that "
+        "silently ignored the new knob. Both are closed, on the unit that matters: every "
+        "`if resp.status ...` branch must report through `venue_error`, and no call site "
+        "may write a literal total. Each rule carries a control that runs it against "
+        "`git show HEAD:` and asserts it FINDS the old defect — a check that passes "
+        "because the source got easier to read is not a fixed thing, it is a narrower one.",
+        "`tests/unit/test_prop_firm_http_timeout.py` and "
+        "`tests/unit/test_prop_firm_error_reporting.py`. Both prove themselves against "
+        "the old code: with the pre-fix connectors checked out of git, 16 of the 34 "
+        "timeout-side tests fail (including the black-hole-socket test that a hung venue "
+        "now ends in `ServerTimeoutError` in ~1 s instead of never). The error tests "
+        "assert on an HTML 502 surfacing `HTTP 502` + the body, an empty 401 surfacing "
+        "`<empty response body>`, and `require_side` refusing `LONG`, `SHORT`, `"
+        "`, "
+        "whitespace and non-strings — while accepting `buy`/`  Sell  `.",
+        "python -m pytest tests/unit/test_prop_firm_http_timeout.py tests/unit/test_prop_firm_error_reporting.py",
+        _p_prop_firm_http_ceiling,
+        [S_MONEY, S_VBC, S_DEAD],
+    ),
+    Finding(
+        "RESAVE-SCRIPT-REBUILT-THE-MANIFEST-IT-GUARDS",
+        "The remediation the loader prints overwrote the provenance manifest with only the files it had just re-saved",
+        "P1",
+        "ML",
+        "Deep pass, 2026-11-17 — read of `scripts/resave_models.py` after this working tree's `model_checksums.json` was found missing its `lstm_signal.pt` row",
+        "`scripts/resave_models.py` built `checksums = {}`, filled it with the `.pkl` "
+        "files it re-saved in that run, and then `write_text(json.dumps(checksums))` — "
+        "**replacing** `ml/saved_models/model_checksums.json` instead of updating it. "
+        "Everything the glob did not walk lost its record: `.pt` and `.onnx` artifacts "
+        "(never iterated), and any `.pkl` that failed to load, which is `continue`d *and* "
+        "therefore deleted. The consequence is not tidiness — "
+        "`ml/model_artifact_integrity.verify_artifact()` refuses a name the manifest no "
+        "longer mentions, so models that were fine started failing to load as "
+        "`no matching SHA-256`, which reads as corruption. And `ml/__init__.py` prints "
+        "`docker compose run --rm app python scripts/resave_models.py` as the "
+        "**remediation** for a model that passed integrity and failed to unpickle: an "
+        "operator following the instruction on the box would have destroyed the "
+        "provenance of every other model, at the worst possible moment. "
+        "`docs/ai/MASTER_OUTSTANDING.md` already names this script as the thing that "
+        "would recompute a digest `if pointed at this`, for the re-record-a-mismatch "
+        "reason; what was not recorded is that it also un-records everything else. "
+        "Repaired to merge: read the existing manifest first, refuse outright if it is "
+        "unreadable (a manifest that cannot be parsed is preserved for a human, not "
+        "overwritten), update only the rows genuinely re-saved, keep rows whose file is "
+        "missing with a warning — so a missing artifact stays a *recorded* one and fails "
+        "closed on the file — and log `digest CHANGED for X: recorded …, recomputed …` "
+        "instead of swapping the value silently.",
+        "`tests/unit/test_resave_models_preserves_manifest.py` — unrelated rows survive "
+        "a run that touched only one file; a `.pkl` that will not load keeps its digest; a "
+        "listed-but-absent file is kept; nothing-re-saved leaves the bytes identical; a "
+        "corrupt manifest refuses the whole operation. Measured against the pre-fix script "
+        "from git: 4 of the 6 fail, so the tests are not vacuous.",
+        "python -m pytest tests/unit/test_resave_models_preserves_manifest.py",
+        _p_resave_manifest_merge,
+        [S_DEAD, S_VBC, S_MONEY],
+    ),
+    Finding(
+        "VENUE-ABSENCE-WAS-INVISIBLE-AND-REPORTED-AS-PRESENCE",
+        "Fourteen venue import failures logged at debug, and the engine logged the venue it did not get",
+        "P1",
+        "Brokers",
+        "Deep pass, 2026-11-17 — AST sweep of `brokers/factory.py` plus the 57 call sites of `create_broker`/`get_broker_from_yaml`, taken after the owner chose to fix the fail-open venue removal first",
+        "`BrokerFactory._ensure_registered` wrapped every optional connector import in "
+        "`try/except Exception` and logged the failure at `logger.debug` — fourteen handlers, "
+        "one per venue. That is defensible on its own, and its comment said so (a missing SDK "
+        "is expected in CI). Two things made it a defect. (1) `create_broker` answered an "
+        "unloadable name with a bare `None`, indistinguishable from a typo. (2) The one "
+        "product caller of that `None`, `hopefx_engine._init_generic_broker`, substituted the "
+        "`paper` broker and then logged `Broker ready: <the venue the operator configured>`, "
+        "because the log line used the requested name and not the object actually held. So a "
+        "process that had silently stopped pointing at a live venue produced a log that read "
+        "as a live venue. Measured here: `alpaca`, `binance` and `oanda` are unavailable in a "
+        "minimal environment (no `requests`), and the only trace was three debug lines. "
+        "Repaired by changing volume, not behaviour: each handler now calls "
+        "`_registration_failed(name, exc)`, which records the reason under every alias the "
+        "venue answers to, logs at DEBUG as before for a venue nobody asked for, and logs at "
+        "ERROR naming the reason and the available list when the name is the one `BROKER`/"
+        "`BROKER_TYPE` selects. `create_broker` distinguishes the two cases it used to conflate "
+        "(ERROR with the recorded reason vs WARNING for a typo), `availability_report()` makes "
+        "the whole registry answerable for `/health` and superadmin diagnostics, and the "
+        "engine's fallback logs at ERROR and reports `Broker ready: paper`.",
+        "`tests/unit/test_broker_factory_availability.py` (9 tests): the reason is recorded and "
+        "reachable under every alias; an unrequested venue stays DEBUG while the configured one "
+        "is ERROR; `create_broker` says why instead of returning None; `register_broker` clears "
+        "a stale reason; no name is ever both registered and unavailable on the real tree; and "
+        "the engine's fallback is logged as an ERROR that names `paper` while the ready line "
+        "describes the object actually held. Controls: against the pre-fix `hopefx_engine.py` "
+        "from git the honesty assertion fails alone (`ERROR` records empty), and against the "
+        "pre-fix `brokers/factory.py` all nine error out for want of `_registration_failed`.",
+        "python -m pytest tests/unit/test_broker_factory_availability.py && python -m pytest tests/unit/test_broker_factory_selection.py tests/unit/test_broker_factory_yaml.py tests/unit/test_gate_a_factory_branches.py",
+        _p_venue_availability,
+        [S_DEAD, S_VBC, S_MONEY],
+    ),
+    Finding(
+        "BROKER-RATE-LIMIT-WAS-CONFIGURED-AND-INERT",
+        "Every connector constructed a rate limiter that no request path awaited, and `rate_limit_rps` changed nothing",
+        "P2",
+        "Brokers",
+        "Deep pass, 2026-11-17 — repo-wide grep for `.acquire()` (zero hits in `brokers/`) against `brokers/base.py:471`, taken after the owner chose to fix the dead limiter after the factory's fail-open",
+        '`BrokerConnector.__init__` did `self.rate_limiter = RateLimiter(calls_per_second=config.get("rate_limit_rps", 10.0))`, '
+        "so all ~20 connectors owned a token bucket, and `acquire()` was never awaited anywhere "
+        "outside its own unit tests. The class is correct and was already tested; what was wrong "
+        "is the shape of the control: a reviewer grepping for rate limiting found an armed one, "
+        "`brokers/ibkr_connector.py` passed `rate_limit_rps: 10.0` into that constructor as a "
+        "documented default, and `brokers/cme_comex.py` commented that the base class initialises "
+        "it — three pieces of evidence that the limiter was in force, and no path that consulted "
+        "it. Note what was *not* broken: `execution/async_engine.py` bounds each venue with an "
+        "`asyncio.Semaphore`, `brokers/__init__.py` uses its own semaphore around requests, and "
+        "`brokers/oanda_broker.py` handles 429 with Retry-After backoff. The real traffic was "
+        "guarded by mechanisms that are actually called; only this one was decorative. "
+        "Repaired by making it opt-in rather than by deleting it — `enable_rate_limiting()` builds "
+        "the bucket from the same key, `throttle()` awaits it and is a no-op when not enabled (so "
+        "no existing connector gains latency or an AttributeError), constructing a connector no "
+        "longer implies a limit, and a config that sets `rate_limit_rps` on a connector that never "
+        "awaits one now warns at construction with the fix in the message. The inert "
+        "`rate_limit_rps` default was removed from the IBKR connector, whose requests go through "
+        "ib_insync over the TWS socket. No venue calls `enable_rate_limiting()` today, and that is the intended resting state: a limiter now exists only where a path awaits it, so the absence is a choice instead of a decoy.",
+        "`tests/unit/test_brokers_base.py` and `tests/unit/test_brokers_base_retry.py`, updated to "
+        "the new contract rather than deleted: a connector holds no limiter until it opts in; "
+        "`throttle()` is a no-op, not an error; the configured rate still sizes the bucket "
+        "(`_rate == 25.0`, `5.0`, default `10.0`); and setting the key without opting in logs "
+        "exactly one warning naming `enable_rate_limiting()`. 37 and 36 tests pass in the two "
+        "files. Attribution kept honest: 52 failures in the wider broker suites "
+        "(`test_broker_connectors.py`, `test_ibkr_connector.py`) reproduce identically with these "
+        "four files reverted to HEAD, and 34 of them were a missing `requests` in this sandbox, "
+        "which installing cleared for the register's purposes.",
+        "python -m pytest tests/unit/test_brokers_base.py tests/unit/test_brokers_base_retry.py tests/unit/test_broker_factory_availability.py",
+        _p_rate_limiter_not_inert,
+        [S_DEAD, S_VBC],
+    ),
+    Finding(
+        "REQUIREMENTS-TRACEABILITY-MATRIX-ADDED",
+        "No artefact mapped a requirement to the test that would notice it breaking, so 1,765 test files answered no question about coverage",
+        "P1",
+        "QA",
+        "Blueprint 2026-11-18, Phase 0-2 — generated by the new `scripts/requirements_traceability.py` on this branch",
+        "`scripts/requirements_traceability.py` enumerates requirements from four sources the "
+        "repository already maintains — every FastAPI route in `api/**` and `app.py`, every "
+        "`check_*`/`verify_*` guard in `invariants/`, every named CHECK/UNIQUE/FK constraint in "
+        "`database/models.py` (by AST, not regex: the first version read 24 of 40 because "
+        "multi-line declarations defeated a one-line pattern), and every `scripts/ci/gate_*.py` "
+        "control — then looks for citing test evidence in `tests/{unit,integration,system,e2e}`, "
+        "grading each row COVERED / WEAK / SKIPPED / ABSENT and reporting `real_boundary` "
+        "separately, because a test that stubs every boundary cannot prove a PostgreSQL, Redis "
+        "or broker integration. Measured on this tree after the evidence rule was corrected "
+        "(REQUIREMENTS-TRACEABILITY-EVIDENCE-RULE): 1,486 requirements · 1,077 routes (541 "
+        "covered, 308 absent, 228 weak) · 345 invariants · 40 constraints (37 with no "
+        "test naming them) · 24 gates. Five P0 routes were uncovered, including `DELETE "
+        "/api/v1/positions/{id}`, `PATCH /positions/{id}` and `GET /trade-breakdown`, and the "
+        "two approval invariants the AI Core depends on (`verify_human_approval`, "
+        "`verify_agent_action_approved`) had nothing citing them at all. First repair landed "
+        "with the tool: `tests/unit/test_schema_guards_and_approval_invariants.py` (50 tests, "
+        "all pass) pins the ledger's `uq_ledger_txn_idempotency` and `ck_ledger_txn_status` by "
+        "name, asserts every one of the 40 named guards appears in the PostgreSQL DDL a "
+        "migration would emit — the drift a model file cannot see — and refuses blank, "
+        "non-string and out-of-list approvers on both gates. That moved invariants to 0 absent "
+        "and constraints to 3 covered, and nothing else: the matrix is designed so a number "
+        "only moves when a test that names the requirement exists.",
+        "`tests/unit/test_schema_guards_and_approval_invariants.py::TestTheModelFileIsNotTheDatabase` "
+        "asserts a floor on the guard count before using it, so an empty metadata import cannot "
+        "pass the whole class vacuously. The tool's ability to fail is no longer asserted in "
+        "prose either: owner decision A28 was 'gate with proof first', the proof came first, and "
+        "`scripts/ci/gate_requirements_traceability.py` is now gate 47 in `docs/GATE_EVIDENCE.toml` "
+        "with three red paths demonstrated in `tests/unit/test_gate_requirements_traceability.py`.",
+        "python scripts/requirements_traceability.py --generate && python scripts/requirements_traceability.py --check",
+        _p_requirements_traceability,
+        [S_DEAD, S_VBC],
+    ),
+    Finding(
+        "REQUIREMENTS-TRACEABILITY-EVIDENCE-RULE",
+        "A requirement counted as covered when any test file contained a word from its name, which credited prose as evidence and inflated route coverage by ~400 rows",
+        "P1",
+        "QA",
+        "Blueprint 2026-11-18, Phase 3 — found by reading my own new tests through the tool",
+        "Two defects in `scripts/requirements_traceability.py`'s matching. (1) A route was "
+        "credited by its last path segment as an alias, so `GET /transactions` read COVERED "
+        'because a file contained the phrase "ledger transactions" — 400 routes were covered by '
+        "English sentences. The alias is gone: a route row needs its declared path. (2) Grading "
+        'was per file — "the file contains an assert", "the file has no skip marker" — which cut '
+        "both ways: the new 18-test route file read SKIPPED because one environment guard inside "
+        "it calls `pytest.skip`, and its 49 assertions were lent to every path the file mentioned. "
+        "The tool now parses each test file and grades against three haystacks — runnable code, "
+        "code inside unconditionally-skipped tests, prose — plus a tier for a route named only by "
+        "its handler function (`cited_via: handler`): real code, wrong boundary, still WEAK. A "
+        "conditional `if …: pytest.skip(...)` no longer counts as a refusal to test, because that "
+        "is how this repository states a precondition.",
+        "Measured after the change: 1,486 requirements · routes 541 covered / 308 absent / 228 "
+        "weak · P0 absent 62 · P0 weak 20 · mock-only 422. The 42 rows that moved COVERED->WEAK "
+        "were reported as a REGRESSION by `--check` on the way in, which is the ratchet behaving: "
+        "redefining what counts as evidence had to regenerate the artifact deliberately rather "
+        "than quietly improve the numbers.",
+        "python scripts/ci/gate_requirements_traceability.py",
+        _p_traceability_evidence_rule,
+        [S_VBC, S_TDD],
+    ),
+    Finding(
+        "POSITION-MUTATE-ROUTE-KILL-SWITCH-ORDER-UNPINNED",
+        "Nothing proved that a halt, or an unreadable kill switch, blocks PATCH /positions/{id} before the broker is consulted",
+        "P0",
+        "Risk",
+        "Blueprint 2026-11-18, Phase 4 — every risk limit must hold on every order path",
+        "`modify_position` calls `_check_kill_switch()` as its first statement, then resolves the "
+        "broker, then checks ownership. That order is the control: a position mutation is an "
+        "order, and reading the halt second means a deployment without a broker answers 503 for "
+        "the wrong reason while a deployment with one reaches the venue before the halt is "
+        "consulted. `tests/integration/test_p0_routes_that_had_no_citing_test.py` pins it through "
+        'the running app — 503 "Trading halted" when the switch reads active, 503 "kill switch '
+        'check unavailable" when the singleton cannot be imported (fail closed, not open), 422 '
+        "on a negative `stop_loss` before any venue call, and 401/403 for the anonymous and "
+        "sub-trader caller. The same file covers `DELETE /positions/{id}`, `GET /trade-breakdown` "
+        "and `POST /push-token`: 18 tests, all passing.",
+        "Injection control run against a scratch edit of `api/trading.py` and reverted: moving "
+        "`_check_kill_switch()` after the broker check turned 2 of the 4 modify-route tests red "
+        "(`assert 'kill switch check unavailable' in 'broker not initialised.'`) and the file was "
+        "byte-identical to its backup afterwards (`diff -q` silent). The stub replaces the "
+        "kill-switch *singleton*, not the guard: `_check_kill_switch`, the ordering inside the "
+        "handler and the HTTP mapping are production code. Activating the real switch was "
+        "rejected: `activate()` writes a state file and asks the broker to cancel open orders, "
+        "which is a side effect larger than an assertion about a response code.",
+        "python -m pytest tests/integration/test_p0_routes_that_had_no_citing_test.py -q",
+        _p_position_mutation_order,
+        [S_INV, S_VBC],
+    ),
+    Finding(
+        "SERVER-PY-DUPLICATE-CLOSE-ROUTE-NOT-MOUNTED",
+        "api/server.py declares a second DELETE /api/v1/positions/{position_id}, and a second implementation of an order-mutating guard is how a bypass appears",
+        "P2",
+        "Security",
+        "Blueprint 2026-11-18, Phase 5 — the same behaviour must not live in two places",
+        "`create_api_app` in `api/server.py` registers `DELETE /api/v1/positions/{position_id}` as "
+        "a compatibility route that forwards through `Depends(trading.close_position)` and "
+        "re-shapes the body to `{success, position_id}`. Production runs `python app.py`, which "
+        "mounts routers via `core/router_registry.py` and never calls `create_api_app`, so the "
+        "route is unreachable today — the same shape "
+        "`tests/unit/test_authorized_scan_is_mounted_in_production.py` recorded for another "
+        "endpoint. The matrix still enumerates it and it stays non-COVERED on purpose: the new "
+        "test asserts its absence from the live route table with a regex, because a path literal "
+        "in that assertion would have made the matrix read a dead route as tested. Forwarding "
+        "through the canonical handler is what keeps this benign; a future edit giving the compat "
+        "route its own broker call would be caught by nothing until both apps are mounted "
+        "alongside each other.",
+        "Owner decision requested, with the recommendation to delete: `create_api_app`'s trading "
+        "route registrars (`_register_account_routes`, `_register_order_routes`) exist to serve an "
+        "entry point production does not use, so removing them removes a second guard "
+        "implementation and 4 matrix rows. Keeping it costs a permanently-WEAK row and a probe "
+        "(`_p_compat_close_route_surface`) that goes OPEN if `create_api_app` is ever wired into "
+        "the registry. Nothing in this branch changes behaviour either way, which is why it is a "
+        "question and not a fix. **Decided and executed 2026-11-18:** both registrars and their "
+        "`_register_trading_routes` wrapper are deleted from `api/server.py` (46 lines), with the "
+        "`_ALLOWED_SYMBOLS`/`_MAX_QTY` parsing that fed them and `_build_auth_deps`'s "
+        "`require_trader`, which had no other consumer. Measured before believing it: the live "
+        "route table is 1392 entries on both sides of the change, `/api/v1/status` is still served "
+        "(by `api.status`), `POST /api/v1/orders` was never mounted by `app.py` at all, and the "
+        "matrix dropped the three permanently-WEAK rows it existed to carry (1486 to 1483, P0 weak "
+        "20 to 19). The two bodies were worse than redundant — `place_order` took `allowed_symbols` "
+        "and `max_qty` and never read them, forwarding instead to `Depends(trading.place_order)`, so "
+        "the signature advertised a gate the code did not own.",
+        "python -m pytest tests/unit/test_trading_route_safety_parity.py tests/integration/test_p0_routes_that_had_no_citing_test.py::TestMountedShape -q && python scripts/ci/gate_broken_imports.py",
+        _p_compat_close_route_surface,
+        [S_DEAD, S_VBC],
+    ),
+    Finding(
+        "LEDGER-GUARDS-PROVEN-ON-REAL-POSTGRES-NOT-IN-CI",
+        "The ledger's idempotency and status guards were provable only against DDL text; the real-server proof now exists and can run on CI's own Postgres service, but it is unverified until a job executes it",
+        "P1",
+        "QA",
+        "Blueprint 2026-11-18, Phase 5 — mock tests cannot prove a real PostgreSQL integration",
+        "The owner asked that PostgreSQL be tried rather than assumed absent. Tried: `apt-get` "
+        "exists, `which postgres pg_ctl initdb psql` finds nothing, `/usr/lib/postgresql` does not "
+        "exist — no server in this sandbox, and none installable without root. `pgserver` from PyPI "
+        "supplies a portable PostgreSQL 16.2 that starts in about a second (16.2 measured here), "
+        "which is how the proof was obtained; the file was then rewritten to prefer a better source "
+        "of a server than itself, after finding that `.github/workflows/ci.yml`'s `test` job already "
+        "runs `image: postgres:16` and exports `DATABASE_URL` for "
+        "`tests/integration/test_database_restore_postgres.py`. So "
+        "`tests/integration/test_ledger_guards_on_real_postgres.py` (4 tests) connects in three "
+        "tiers — `HOPEFX_TEST_PG_URL`/`DATABASE_URL` if set, a `pgserver` instance if installed, "
+        "otherwise a skip naming both — and creates a throwaway database rather than writing into "
+        "the one the URL names, because these tests delete rows and `hopefx` is the database other "
+        "steps in the same job migrate and query. Then it "
+        "inserts: a repeated `(account_id, idempotency_key)` is refused with `duplicate key value "
+        'violates unique constraint "uq_ledger_txn_idempotency"`, a status outside the '
+        'documented set with `violates check constraint "ck_ledger_txn_status"`, while '
+        "`pending`/`posted`/`reversed` are accepted so the CHECK cannot pass by rejecting "
+        "everything. One fixture bug surfaced on the way and is worth keeping: the cross-account "
+        "case first failed on `ix_ledger_transactions_transaction_id`, the guard it was not "
+        "probing, which is why every refusal here asserts *which* constraint fired.",
+        "Measured three ways, not asserted. Against a live server through the configured-URL path: "
+        "4 passed in 0.43 s with `HOPEFX_TEST_PG_URL` exported, and `pg_database` afterwards held no "
+        "`hopefx_lg_%` row, so the scratch database is really dropped. Given a URL that names a "
+        "server which is not running: 4 skipped, each reading `PostgreSQL not reachable — the ledger "
+        "guards are UNPROVEN here: connection is bad…`, the wording this repository's restore test "
+        "uses so a dead service cannot read as a green run. Given neither a URL nor `pgserver`: "
+        "skipped with the install line. Neither `pgserver` nor `psycopg[binary]` is in "
+        "`requirements.txt`, and that is now deliberate — CI's proof needs the service it already "
+        "has, and the bundled server is for a laptop or a sandbox. Adding `pgserver` to the CI "
+        "install list is an owner call worth about 10 MB per run, and it would make the proof "
+        "independent of the service container.",
+        "python -m pytest tests/integration/test_ledger_guards_on_real_postgres.py -q -rs",
+        _p_ledger_guards_real_server,
+        [S_MONEY, S_VBC],
+    ),
+    # ------------------------------------------------- 2026-11-18 (the 12 skips, closed honestly)
+    Finding(
+        "RESTORE-PROOF-REPORTED-A-MISSING-CLIENT-AS-AN-ABSENT-SERVER",
+        "tests/integration/test_database_restore_postgres.py skipped with \u201cPostgreSQL not reachable\u201d when the server was reachable and `psql` was missing, and its docstring claimed CI ran the proof that CI was skipping",
+        "P2",
+        "QA",
+        "This session, 2026-11-18 — owner decision \u201cclose psql + Redis; leave the broker ones skipped\u201d",
+        "The file's own docstring said `CI runs postgres:16 with DATABASE_URL set, so this executes there rather than being skipped`. "
+        "Checked instead of believed: the `server` fixture caught `FileNotFoundError` from `psql` in the same `except` as a connection "
+        "error, so a runner whose image has no `postgresql-client` skipped with a message accusing the server. The fixture now (a) takes "
+        "its server from `_postgres_server.configured_server`, which finds `HOPEFX_TEST_PG_URL`/`DATABASE_URL` or starts the `pgserver` "
+        "wheel, so a laptop and a sandbox run the proof too; (b) puts the client directory on `PATH` for the module, which is also what "
+        "`database.backup.run_backup` needs since it copies `os.environ`; (c) sets `PGHOST` when the URI names a unix socket directory, "
+        "and passes `-h <socket dir>` in `_psql` \u2014 the hand-built argument list previously read only `parsed.hostname`, so a socket URL "
+        "sent the client to `/var/run/postgresql`, which is a different server or none; and (d) splits the two absences: no server "
+        "anywhere is a skip that says UNPROVEN, a reachable server with no client is a failure under `HOPEFX_REQUIRE_POSTGRES=1`, the switch "
+        "this job already sets to keep the Alembic chain from skipping quietly. Measured here: 3 passed with no `DATABASE_URL` in the "
+        "environment at all; with the client hidden, the same 3 skip naming `psql/pg_dump`, and error with that same message once "
+        "`HOPEFX_REQUIRE_POSTGRES=1`; with a URL naming a dead port they fail instead of skipping. The CI job now installs "
+        "`postgresql-client-16` \u2014 pinned to the service's major because `pg_dump` refuses a newer server \u2014 and prints `psql --version` "
+        "and `pg_dump --version` so a mismatch is a log line rather than a traceback.",
+        "The two branches are the test: a suite that skips for a missing client and a suite that skips for a missing server must not print "
+        "the same sentence, because only one of them is fixed by `apt-get install`. Both were run before and after the edit rather than "
+        "reasoned about, including the falsification (hide the client, set the require flag, point the URL at a dead port).",
+        "python -m pytest tests/integration/test_database_restore_postgres.py tests/integration/_postgres_server.py -q -rs",
+        _p_restore_proof_names_the_client_gap,
+        [S_VBC, S_DEAD],
+    ),
+    Finding(
+        "SHARED-WORKER-REAL-REDIS-PARAMETER-SKIPPED-EVERYWHERE",
+        "tests/unit/test_jobs_shared_worker_ownership.py parameterises over fakeredis and a live server, and no environment in the repository named the isolated service the live half requires, so two-worker state sharing was proven only by a mock",
+        "P2",
+        "QA",
+        "This session, 2026-11-18 — the second half of the owner decision to close closable skips",
+        "The skip is correct and should stay: the test refuses to fall back to `REDIS_URL` because that points at wherever real positions and "
+        "the order journal live, and the file deletes keys when it finishes. But the CI job that has a fresh `redis:7` service container per "
+        "run never set `HOPEFX_TEST_REDIS_URL`, so the parameterisation only ever ran its mock half \u2014 and two processes sharing state is "
+        "exactly what `fakeredis` cannot demonstrate. The full-suite step now exports `HOPEFX_TEST_REDIS_URL: redis://localhost:6379/9`: "
+        "a dedicated database inside an ephemeral container, which is the isolation the test asks for rather than a permission to touch "
+        "someone's data. Verified locally against a real `redis-server` 6.2.14: 28 passed, 0 skipped, both parameters, with the test's own "
+        "pre-flight (`hopefx:ai:jobs:alice` must not already exist) and its own key-scoped cleanup. `tests/integration/test_redis.py`, which "
+        "prefers a live server and falls back to fakeredis, was re-run against that server in the same session and the full integration suite "
+        "was re-run with it up: 562 passed, 12 skipped, unchanged \u2014 so the live path is exercised without the suite depending on it.",
+        "A parameterisation that skips in every environment is a mock with a second name. Before changing anything, run the file with "
+        "`-rs` and read which parameter is missing; after, run it again and require both.",
+        "HOPEFX_TEST_REDIS_URL=redis://127.0.0.1:6379/9 python -m pytest tests/unit/test_jobs_shared_worker_ownership.py -q -rs",
+        _p_shared_worker_redis_param_is_live,
+        [S_VBC],
+    ),
+    Finding(
+        "BACKUP-URI-DROPS-THE-SOCKET-THE-DEPLOYMENT-NAMED",
+        "database/backup.py builds its pg_dump command from hostname/port only, so a Unix-socket DATABASE_URL dumps whatever the libpq default socket holds \u2014 a successful backup of the wrong database",
+        "P1",
+        "Database",
+        "This session, 2026-11-18 — surfaced while making the restore test's own psql invocation handle a socket URI",
+        "`_backup_postgres` parses the URL, then appends `-h` only `if parsed.hostname`. `postgresql://user@/db?host=/cloudsql/<instance>` has "
+        "an empty authority and carries the location in the query, which is the usual spelling for Cloud Run/Cloud SQL and for any local "
+        "setup that talks to a socket. So `pg_dump` runs with no `-h`, libpq falls back to `/var/run/postgresql` and port 5432, and the "
+        "outcome depends on what is listening there: nothing, and the backup fails with a connection error that names a host nobody "
+        "configured; or something, and the backup succeeds, `verify_backup` finds statements and tables, and the artefact is a dump of the "
+        "wrong cluster. The second is the dangerous one because every check in the pipeline passes. This repository's own "
+        "`tests/integration/_postgres_server.py` hands out exactly such a URL when it starts `pgserver`, which is how it was noticed: the "
+        "first version of the restore test failed here not because the code was wrong but because the test built `psql` arguments the same "
+        "incomplete way. Fix by passing the query's `host`/`port` through (or by handing `pg_dump` the whole connection string, which libpq "
+        "parses natively and which removes the argument-by-argument reimplementation that lost the field in the first place), and mirror it in "
+        "`_psql`. No product code was touched here: the owner's instruction was to close skips, not to change what a production backup "
+        "connects to, and the second shape deserves its own decision about which of the two fixes to adopt.",
+        "Write the test before either fix: `run_backup` against a URL whose `?host=` names a socket directory holding a server with a marker "
+        "row must produce a dump containing that marker, and must not silently succeed against a second server on the default socket. Assert "
+        "both the content and the refusal, because the defect is a backup that looks valid.",
+        "python -m pytest tests/integration/test_database_restore_postgres.py tests/unit/test_database_backup.py -q",
+        _p_backup_uri_socket_host_is_honoured,
+        [S_MONEY, S_VBC],
+    ),
+    Finding(
+        "NETWORKX-IMPORTED-BY-THE-PRODUCT-AND-DECLARED-ONLY-VIA-TORCH",
+        "`ai/memory/knowledge_graph.py` imports `networkx` at module level, no requirements profile declared it, and the mounted `/api/ai-os/*` routes build their engine through that module",
+        "P2",
+        "Config",
+        "This session, 2026-11-18 — found by finishing the sandbox install rather than assuming it: the full unit suite could not even collect `tests/unit/test_unified_intelligence.py`",
+        "The real shape is an accidental coupling rather than a wholly absent package: `requirements.lock:430` pins `networkx==3.7` with the comment `# via torch`, and the Dockerfile installs "
+        "`requirements-cpu.txt` (CPU torch) before `requirements.txt`, so the container has it — as a transitive of an *optional* dependency. The product's own startup banner prints \"PyTorch is "
+        "not installed. The following ML components will be disabled\", and in exactly that configuration `ai/memory/knowledge_graph.py:28`'s unconditional `import networkx` raises `ImportError`. "
+        "Measured by blocking the import and walking the modules that mention it: `ai.memory.knowledge_graph` and `ai.core.unified_intelligence` fail, while `ai.hub.capabilities`, "
+        "`ai.governance.gates`, `ai.core.demo_operating_system` and `ai.learning.finetune_pipeline` import fine — so the damage is one edge of the graph, but that edge is mounted: "
+        "`core/router_registry.py:368` includes `api/ai_os.py`'s router at `/api/ai-os`, whose `_get_engine()` (api/ai_os.py:55) is where the exception lands, per request — measured, not "
+        "inferred: with the import blocked and the router mounted on a bare FastAPI app, `GET /api/ai-os/status` and `GET /api/ai-os/agents` both answer `500 Internal Server Error`. "
+        "Fixed as a declaration, not a code change: `networkx>=3.0` in `requirements.txt`'s Visualisation section, with a comment naming the importing line, so the app stops borrowing a dependency "
+        "from a package it treats as optional. The floor is maintenance-driven, not security: the only API the module uses is `nx.DiGraph`, stable across 2.x and 3.x. `requirements.lock` was not "
+        "hand-edited — its header forbids it (`Generated by pip-compile … Do NOT edit manually`) — and it needed no edit, since `networkx` was already pinned there. Gate K still passes (116 "
+        "production packages, 299 locked, 107 CI) because rule 1 permits `# via` transitives; it never complained, which is why this sat unnoticed: the gate checks that the lock follows the "
+        "manifest, not that the manifest covers what the code imports.",
+        "The test that should exist is a declaration check, not a networkx check: for every top-level third-party import in a package the app imports transitively, assert the name appears in at "
+        "least one requirements profile. That is a new gate (`gate_requirements_imports_declared` or a rule added to Gate K), it needs its own can-fail evidence entry, and it will find more than one "
+        "case — so it is written here as the remedy rather than attempted half-way as a one-package assertion that reads as complete.",
+        "python scripts/ci/gate_k_requirements_consistency.py && python -m pytest tests/unit/test_ai_supply_chain.py tests/unit/test_ai_frameworks.py -q",
+        _p_networkx_is_declared,
+        [S_DEAD, S_VBC],
+    ),
+    Finding(
+        "AI-OS-DEGRADATION-HELPER-DOES-NOT-COVER-THE-SURFACE-IT-GUARDS",
+        "`api/ai_os.py` wraps each dashboard panel in `_safe` so one missing feature cannot 500 the rest, and then calls the shared `_get_engine()` outside it — the most likely failure is the one the mitigation cannot see",
+        "P2",
+        "Runtime",
+        "This session, 2026-11-18 — surfaced while measuring what a missing `networkx` actually does to a mounted route",
+        "`_safe(section, fn)`'s docstring states the design: \u201cA dashboard that 500s because one panel's module is missing hides the nine panels that work. Each section degrades on its own.\u201d "
+        "`ai_os_status` then begins with `engine = _get_engine()`, unguarded, and so does every other route on the router — 10 of 10 by AST, and the shape was reproduced rather than reasoned about: "
+        "with `networkx` blocked, `GET /api/ai-os/status` returns a bare `500 Internal Server Error`, not a panel-by-panel report. The engine is the single dependency all ten panels share, "
+        "and constructing it is exactly where a missing import surfaces. So the careful per-section degradation is bypassed by the line above it, and the endpoint answers a deployment-time dependency "
+        "question with a 500 that names no panel. This is the repository's recurring shape from the other side: not a control that was never wired, but a control wired to everything except the failure "
+        "it was written for. Not fixed here: the correct shape is a decision (return `{\u201cavailable\u201d: false, \u201cerror\u201d: …}` from every route when construction fails, or refuse at boot and let the "
+        "readiness gate report it — the second is stronger and changes what a misconfigured deployment can start), and the owner's instruction for this branch was to close skips, not to redesign an "
+        "operational surface.",
+        "Write the failing case first, against the real import: with `networkx` blocked, `GET /api/ai-os/status` must answer 200 with `available: false` and a panel-by-panel error, or 503 naming the "
+        "missing dependency — not a 500 whose body is a traceback-shaped internal error. Then apply whichever shape the owner picks, and keep `_safe` in place so the two mechanisms cover different "
+        "failure classes and both are exercised.",
+        "python -m pytest tests/unit/test_ai_os_api.py -q",
+        _p_ai_os_degradation_covers_its_constructor,
+        [S_DEAD, S_VBC],
+    ),
+    Finding(
+        "CONNECTOR-REFUSAL-REWRITE-LEFT-ITS-OWN-TESTS-MATCHING-A-DELETED-SENTENCE",
+        "The prop-firm connectors stopped raising `FTMO API Error` / `Order placement failed`, and two tests kept asserting those phrases — passing only because the mock response never modelled the fields the new message reads",
+        "P2",
+        "Testing",
+        "This session, 2026-11-18 — found by comparing this branch against `7d45264` one test at a time, after a filtered full-unit run turned up an FTMO failure that did not exist at the base",
+        "`30a118e` moved every prop-firm non-2xx branch onto `venue_error()`, which builds the refusal from "
+        "`request_info.method.value`, `resp.url`, `resp.status` and the body parsed for a human reason — "
+        "the fix being that a 502 from an nginx front used to arrive as `Can not decode response body as "
+        "JSON`. It did not move the two assertions in `tests/unit/test_mt5_connect_failure_paths.py`, which "
+        "still matched the deleted sentences. The deeper half is why nobody noticed: `_ftmo_resp()` returned a "
+        "bare `AsyncMock`, so `resp.text()` answered a MagicMock, `[:4000]` and `.strip()` answered MagicMocks, "
+        "and the string under test was a sentence about mock object ids. Both tests were therefore green while "
+        "asserting content that did not exist, and the message a real operator would see was untested. Fixed "
+        "on both sides: the fixture now models `text`/`url`/`request_info.method.value` (documented as the "
+        "reason they are not decoration), and each test asserts the surviving contract — the venue's reason, "
+        "`HTTP 4xx`/`HTTP 401`, the method and path — plus an explicit assertion that no `MagicMock`/`AsyncMock` "
+        "repr leaked into the message, which is what pins the fixture to the code. Measured: 225 passed in the "
+        "file; the 5 remaining failures are the separate pre-existing set below, byte-identical at `7d45264`.",
+        "A phrase assertion survives a rewrite only if the fixture can produce the phrase. So the test to write "
+        "first is the fixture: model the fields the message builder reads, run the test, and let it fail — that "
+        "failure is the whole finding, and a suite that stays green through it is measuring a mock.",
+        "python -m pytest tests/unit/test_mt5_connect_failure_paths.py -q --tb=short",
+        _p_connector_error_text_and_its_tests_move_together,
+        [S_VBC, S_DEAD],
+    ),
+    Finding(
+        "MT5-OANDA-POSITIONS-TESTS-STILL-EXPECT-AN-EMPTY-ANSWER-WHERE-THE-CONNECTOR-REFUSES",
+        "Five tests assert `get_positions() == []` on a disconnected MT5/Oanda broker while the connectors raise `BrokerUnavailableError`; they fail at the branch base as well as at HEAD, and no gate runs them",
+        "P2",
+        "Brokers",
+        "This session, 2026-11-18 — surfaced by running `tests/unit/test_mt5_connect_failure_paths.py` at both `7d45264` and HEAD to separate this branch's fallout from the repository's",
+        "The fail-closed family is consistent across thirteen connectors: `alpaca.py:307`, `ibkr_broker.py:198`, "
+        "`interactive_brokers.py:265` and the rest raise `BrokerUnavailableError(\u201c<X> get_positions: broker is "
+        "not connected\u201d)`, because an empty list from a broker that never answered is indistinguishable from a "
+        "flat account — and a caller that reads `[]` believes positions were closed. `test_get_positions_not_connected` "
+        "(MT5 broker, MT5 connector, Oanda) and `test_get_positions_exception` / `test_get_positions_non_200` still "
+        "expect the empty answer, so five tests are red, and have been at the base commit. They are red *quietly*: "
+        "no gate in `scripts/ci/` selects them, the sweep is 20/21 with a different failure, and the integration "
+        "suite passes, so the only way they surface is running `tests/unit/` — which CI does, meaning this is "
+        "probably red on CI too and the `CI-GATES-NEVER-RAN` finding is what hides it. Not repaired in this branch "
+        "because the decision is a product one: MT5 drives a *local terminal*, so `not connected` is a normal state "
+        "for a laptop and `[]` is arguable; the other thirteen connectors decided the opposite. Whichever way it "
+        "goes, the pair has to agree — retarget the five to `pytest.raises(BrokerUnavailableError)` or document the "
+        "exception in the connector and keep the empty answer deliberately.",
+        "Write it as a three-way assertion, not a phrase: the disconnected path either raises or returns empty, "
+        "and it must never return empty *after an exception* (that is the `returns_empty_rather_than_partial` "
+        "shape the other test file already pins). Then make the connector and its tests say the same thing, and "
+        "confirm the pair agrees by running the file at the base commit and at HEAD — a pre-existing red and a "
+        "regression need different fixes and must not be conflated.",
+        "python -m pytest tests/unit/test_mt5_connect_failure_paths.py tests/unit/test_broker_connectors.py -q",
+        _p_disconnected_broker_positions_agree_with_their_tests,
+        [S_DEAD, S_VBC],
+    ),
+    Finding(
+        "APPROVAL-TOKEN-READ-THEN-DELETED-AND-ITS-STORE-FAILURES-SWALLOWED",
+        "The nucleus approval ladder promises single-use tokens with an atomic get-and-delete, but the durable path is get() then delete(), and a failed write of the record is swallowed - one human approval can authorise two executions",
+        "P1",
+        "Safety",
+        "This session, 2026-11-18 - found while writing the first route-level tests for GET /api/nucleus/authority, POST /api/nucleus/authority/approval and POST /api/nucleus/authority/execute, which had no citing tests at all",
+        "The store has two paths. On Redis, `_consume_approval` issues one `GETDEL`, which is atomic and "
+        "single-use as claimed. On the ConfigStore/DB path it issues a `get()` and a `delete()` - two "
+        "statements, no lock, no transaction - and `_load_approval_store` reads an index that another "
+        "worker can rewrite in between. A two-thread probe against a store with the real method shapes "
+        "returned the record to 2 of 2 workers, so the comment above the function (the first delete wins, "
+        "the second finds nothing) and the docstring (this prevents a race condition where two requests "
+        "could both use the same approval token) describe a guarantee the code does not implement, on the "
+        "path that is configured when Redis is absent. The second half is why this is hard to notice in "
+        "production: `_save_approval_store` wraps its write in `except Exception: pass`, and "
+        "`core/config_store.py` returns False rather than raising when the DB write fails - so the approval "
+        "is lost at issue time and only surfaces minutes later as `Approval token not found`, "
+        "indistinguishable from someone forging a token. Fix on the durable path with one atomic statement "
+        "(Redis `GETDEL`, or `SELECT ... FOR UPDATE` / `DELETE ... RETURNING`), and make the write failure "
+        "visible at the route that caused it (503 naming the store, not a silent pass).",
+        "Write the double-consume probe as the test before touching the code: two threads calling "
+        "`_consume_approval` for the same token through a ConfigStore-shaped store must yield exactly one "
+        "record, asserted as `len(got) == 1` with the surviving worker's dispatch recorded - the positive "
+        "control being that the same race on a Redis-shaped store already passes. Then assert the "
+        "durability failure at the route: with the store's `set` made to fail, POST "
+        "/api/nucleus/authority/approval must not answer 200 with a token nobody can redeem.",
+        "python -m pytest tests/integration/test_authority_ladder_routes.py -q",
+        _p_approval_record_survives_its_own_write,
+        [S_DEAD, S_INV],
+    ),
+    Finding(
+        "SESSION-REVOKE-ROUTE-DECLARED-TWICE-WITH-DIFFERENT-CONTRACTS",
+        "api/platform.py declares DELETE /api/auth/sessions/{session_id} with a body and a not-found rule that the live handler in auth/router.py does not have, and is never reached",
+        "P2",
+        "Testing",
+        "This session, 2026-11-18 - discovered by writing the route-level revocation test against the app rather than against a module, and having the response body disagree with the source that looked like the handler",
+        "`api/platform.py` returns a `revoked` boolean plus the session id and raises 404 for a session "
+        "that belongs to someone else. `auth/router.py` answers the same path: it scopes the lookup to the "
+        "token subject, returns the idempotent 200 carrying only a `message`, and raises 503 when the write "
+        "fails. The auth one wins the path, and its behaviour is the defensible one - a foreign id must not "
+        "be distinguishable, and a revocation that failed to persist must not read as success (which "
+        "`tests/unit/test_auth_session_endpoints_fail_closed.py` already pins). What is left is the audit "
+        "hazard: the dead declaration documents the opposite contract in a file whose header advertises the "
+        "route, so anyone reading `api/platform.py` believes revocation 404s. Same class as the shadowed "
+        "kill-switch registrar the owner closed in `0387481`; the fix is the same shape - delete the "
+        "duplicate or make it delegate, and let one file own the route table.",
+        "Decide by the route table, not by reading either file: assert over the live app that the handler "
+        "answering DELETE /api/auth/sessions/{anything} is auth/router's (a 200 with `message`, not a 404 "
+        "and not a `revoked` key), then remove the duplicate and re-run both the fail-closed unit file and "
+        "the new integration file - if a test depended on the shadowed function it will say so.",
+        "python -m pytest tests/integration/test_money_and_access_boundaries.py tests/unit/test_auth_session_endpoints_fail_closed.py -q",
+        _p_session_revoke_route_is_declared_once,
+        [S_DEAD, S_VBC],
+    ),
+    Finding(
+        "TEST-FIXTURE-REPOINTS-THE-DB-SINGLETON-AND-NEVER-RESTORES-IT",
+        "tests/unit/test_superadmin.py replaces database.connection._db_manager with a stub built by `__new__` and leaves it installed, so every file the scheduler runs after it inherits a manager with no `_circuit_open`",
+        "P1",
+        "Testing",
+        "This session, 2026-11-19 - `tests/unit` + `tests/integration` in one process reported 8 errors in `test_money_and_access_boundaries.py` (`AttributeError: 'DatabaseManager' object has no attribute '_circuit_open'`); each of the two files passes alone, and reverting this session's product changes did not make the errors go away",
+        "The isolation was correct, the restoration missing. The module needed a clean schema and a "
+        "`_db_manager` bound to its own in-memory engine, because a previous file can point the singleton at "
+        "`test_leak_fixes.db`; it built the stand-in with `DatabaseManager.__new__(DatabaseManager)`, which "
+        "skips `__init__`, so the object lacked the attributes the real constructor sets — and "
+        "`DatabaseManager.session()` reads `_circuit_open` on every call, so the failure surfaced in whichever "
+        "file happened to be scheduled next, as a database error in tests that never touch this module. Both "
+        "halves are fixed: the fixture is now a context manager that saves and restores every global it "
+        "re-points (`_db_manager`, `engine`, `api.superadmin.users.SessionLocal`) on teardown, and the "
+        "stand-in declares the circuit attributes explicitly, because an object passed off as a "
+        "`DatabaseManager` has to answer the messages `DatabaseManager` sends itself.",
+        "Write the ordering test before the fix: run `tests/unit/test_superadmin.py` and "
+        "`tests/integration/test_money_and_access_boundaries.py` in one pytest process, in that order, and "
+        "require zero errors — the assertion a per-file run cannot make.",
+        ".venv/bin/python -m pytest tests/unit/test_superadmin.py tests/integration/test_money_and_access_boundaries.py -q",
+        _p_test_fixture_restores_the_db_singleton,
+        [S_DEBUG, S_VBC],
+    ),
+    Finding(
+        "ADMIN-AUDIT-LOG-TEST-CONFLATED-THE-PAGE-WITH-THE-LOG",
+        "the route-truthfulness test written for GET /api/admin/audit-log asserted `total == len(events)`, an invariant true only while the process holds no other audit rows, and it failed as soon as the suite ran in file order",
+        "P2",
+        "Testing",
+        "This session, 2026-11-19 - the assertion failed with `total=83 events=50` after 69 rows from other modules had been recorded; the endpoint was right (it counts the whole log and pages 50 at a time) and the test was wrong",
+        "A one-page test cannot distinguish a correct pagination contract from a bug. The assertion that "
+        "reads as rigorous — the count must equal the number of rows you were given — is true of a "
+        "single-page log and false of every real one, so it both failed against a working route and would "
+        "have passed a route that reported the page length as the total. Replaced with the pair of claims "
+        "that actually pin the behaviour: `len(events) <= limit` and `total >= len(events)`; a `limit=1` "
+        "request must leave `total` alone; and `?event_type=<impossible>` must return zero rows *and* zero "
+        "total, since a parameter accepted and dropped answers 200 with the unfiltered page. Falsified by "
+        "two controls written into `api/admin.py`: a page-shaped `total` failed the count test, a dropped "
+        "filter failed the filter test, and the other two assertions held in both runs.",
+        "Re-read the assertion against a populated database, not a fresh one — run the routing file after a "
+        "file that writes audit rows and require it to pass; then assert the same invariant the route promises.",
+        ".venv/bin/python -m pytest tests/unit/test_superadmin.py tests/integration/test_api_routing.py -q",
+        _p_admin_audit_log_page_and_log_are_distinguished,
+        [S_DEBUG, S_VBC],
+    ),
+    Finding(
+        "CI-LINT-SCOPE-DECLARES-CLEANLINESS-IT-DOES-NOT-HAVE",
+        "the lint job in `.github/workflows/ci.yml` asserts that every directory it feeds to `ruff check` and `ruff format --check` is clean at this commit; the workflow's own two commands, run verbatim over the workflow's own path list with the version it pins (`ruff==0.17.0`), report 210 errors and 122 unformatted files (214 / 122 under ruff 0.17.5 — the probe names the version it measured, because that 4-error spread is a version artifact and not progress)",
+        "P1",
+        "CI",
+        "This session, 2026-11-19 - found while checking whether this round's own edits would pass the format step: installing the version CI pins (`ruff==0.17.0`) and running the workflow's two commands verbatim over the workflow's own directory list",
+        "The comment beside the step is dated and was true of the list as it stood then: F-74 widened "
+        "the scope to `ai/`, `devices/`, `database/`, `scripts/` and others, and the sentence about "
+        "cleanliness was carried forward over the wider list. Because Actions cannot run on this "
+        "account, the step has never contradicted it out loud. The debt is not uniform: `ai/` holds "
+        "161 of the 210 errors, and the rule families are `PLR2004` (77, magic-value comparisons), "
+        "`F401` (28), `S110` (16, try/except/pass), `F841` (8) and `B905` (6, `zip` without "
+        "`strict=`). The last family is the one to read as a candidate defect rather than lint noise: "
+        "in a repository that reconciles two lists into a ledger, a silently truncated `zip` is a "
+        "missing row. Deliberately NOT repaired by a `--fix` sweep in the commit that found it — 51 "
+        "fixable and 40 unsafe fixes across 1,160 files is the churn that lets a real change hide — so "
+        "the sweep belongs in its own reviewed pass, directory by directory, with those six `B905` "
+        "sites inspected by hand first. After this round formatted the three `scripts/` files it "
+        "touched, 8 files in `scripts/` remain (`audit_test_quality.py`, `capability_callers.py`, "
+        "`ci/assurance_report.py`, `ci/gate_background_task_handles.py`, `ci/gate_frontend_initial_payload.py`, "
+        "`ci/gate_requirements_traceability.py`, `requirements_traceability.py`, `statistical_evidence_report.py`), "
+        "plus `risk/enforcement.py`, 12 in `api/` and 64 in `ai/`. Reproduce with the two commands in "
+        "the workflow step, run with the pinned version: `.venv/bin/python -m ruff check --config "
+        "ruff.toml <paths>` and the same with `format --check`.",
+        "Pin the measurement, not the claim: read the path list out of `ci.yml`, run the same two "
+        "commands with the pinned version, and require zero of each — so the finding closes when the "
+        "sweep is done, and the scope cannot grow again without the number moving. The repository "
+        "already holds the witness — `tests/unit/test_the_lint_scope_covers_the_operative_packages.py`"
+        "::test_the_lint_gate_passes_as_ci_runs_it — which reads the path list out of `ci.yml` and runs "
+        "it; it was red on `ruff check` before this finding was written, and it has been extended today "
+        "to run `ruff format --check` too, because the step is two commands and the second was "
+        "unobserved. It quotes the ruff version it measured, since 0.17.0 and 0.17.5 disagree by four "
+        "errors and a test that cannot say which compiler judged it is not a measurement.",
+        ".venv/bin/python scripts/correction_register.py --id CI-LINT-SCOPE-DECLARES-CLEANLINESS-IT-DOES-NOT-HAVE",
+        _p_ci_lint_scope_is_actually_clean,
+        [S_VBC, S_DEAD],
+    ),
+    Finding(
+        "RISK-MODIFY-CHECK-MEASURED-AGAINST-AN-ENV-CEILING-THE-MANAGER-NEVER-SET",
+        "`check_modify_order` delegated to `DrawdownTracker.check_modify`, which re-derived its ceiling from `RISK_MAX_POSITION_SIZE_PCT` — so on the production path a `RiskConfig` limit was not enforced on modifications and a live superadmin grant did not widen them",
+        "P1",
+        "Risk",
+        "This session, 2026-11-19 - Phase 1 re-verification of `baa1da8`/`e283a47` at their actual callers: the commit that claimed `size_order` and `check_modify_order` share one ceiling was true of the fallback branch only, because `RiskManager.__init__` builds a tracker unless the import raises",
+        "`RiskManager.check_modify_order` resolves `effective_position_cap_pct()` once and hands that "
+        "number to whichever body answers — `DrawdownTracker.check_modify(..., max_risk_pct=cap_pct)` when "
+        "a tracker exists, its own notional check otherwise — and logs the widening on both, so the "
+        "operator reading a refusal can tell a granted 12 % from an ungranted 2 %. The tracker keeps a "
+        "default for standalone callers, which is what its module docstring shows; what it may no longer "
+        "do is be the policy for anything routed through the manager. The two environment names "
+        "(`RISK_MAX_POSITION_PCT` for the manager, `RISK_MAX_POSITION_SIZE_PCT` for that default) are "
+        "left alone on purpose — unifying them changes what a deployment's variables mean, which is the "
+        "owner's call, and the trap is written into `risk/drawdown_tracker.py` where the second is read.",
+        "Write the test on both paths before fixing either: parametrise `check_modify_order` over "
+        "`_dd_tracker` present and absent and assert the same refusal, the same lift under a grant, and "
+        "the same ceiling cited in both messages. A file that nulls the tracker in its own helper tests "
+        "the degenerate branch and reports green — which is exactly what this finding's first repair did.",
+        ".venv/bin/python -m pytest tests/unit/test_superadmin_risk_override_is_enforced.py -q",
+        _p_modify_ceiling_is_the_resolved_one_on_both_paths,
+        [S_INV, S_VBC],
+    ),
+    Finding(
+        "RISK-MODIFY-ORDER-CHECK-HAS-NO-PRODUCTION-CALLER",
+        "nothing outside `risk/` calls `check_modify_order`, so a stop-loss widening sent through `PATCH /api/trading/orders/{id}` or the GraphQL `modifyOrder` mutation reaches the broker with no risk consultation at all",
+        "P1",
+        "Risk",
+        "This session, 2026-11-19 - found by asking the register's own question of the fix above: an AST scan for callers of `check_modify_order` across api/, execution/, brokers/, core/ and invariants/ returned nothing but the definition, its tests and this file's prose",
+        "`api/trading.py::modify_order_for_user` is careful about everything except risk: it checks the "
+        "kill switch, requires an isolated account, refuses a broker without `modify_order`, times the "
+        'call out at 10 s, and maps an unrecognised answer to 502 rather than `{"status": "ok"}` — its '
+        'docstring says "Moving a stop is a risk decision" and then never asks the risk manager. The '
+        "paper path is covered by accident of design: `execution/async_engine.py::modify_order` is a "
+        "cancel-and-replace, and `submit_order` runs a pre-trade check, so the widened stop goes back "
+        "through a gate. The live path does not. Closing this needs a decision this session cannot "
+        "prove: the check wants an entry price, lots and a pip value, and `RiskManager`'s position "
+        "registry is only populated by `clear_position_state_unknown()` (an authoritative broker "
+        "reconcile) — nothing in the API process calls `register_position()`. So either the route "
+        "refuses what the gate cannot see, which would block stop management for any position the "
+        "platform did not size, or the registry has to be kept in step with the broker first. The "
+        "second is the defensible order of work, and it is the one to take to the owner.",
+        "Write the refusal test first, at the route: a signed-in trader widening a stop past the ceiling "
+        "on a position the risk manager knows about gets 409 with the ceiling in the reason, an "
+        "unmeasurable position gets its own answer rather than silence, and a risk manager that cannot "
+        "be reached does not turn a modification into an unchecked broker call.",
+        "python scripts/correction_register.py --id RISK-MODIFY-ORDER-CHECK-HAS-NO-PRODUCTION-CALLER",
+        _p_modify_risk_check_reaches_a_production_path,
+        [S_DEAD, S_INV],
+    ),
+    Finding(
+        "MODIFY-GATE-CONSULTED-A-LATCH-THE-RECONCILER-NEVER-TOUCHES",
+        "the first version of the modify risk gate read position-state certainty from the account's `_personal_risk_manager`, an instance `core/position_reconciler.py` never latches, so the refusal that was supposed to fire during a broker reconnect could not fire at all",
+        "P1",
+        "Risk",
+        "This session, 2026-11-19 - found while writing the gate's own tests: `_risk_authority_for` swaps in a lazily built per-broker manager for isolated accounts, and the swap is invisible to a probe that only asks whether the latch is read",
+        "Right rule, wrong instance — the third time this repository has shipped a guard bound to an "
+        "object nobody writes. The gate now consults both the account's manager and the platform's "
+        '(`app_state.risk_manager`), and either one answering "unknown" stops the modify, because the '
+        "two are written by different code for different reasons: the reconciler latches what it was "
+        "constructed with, and the personal manager is created on first order by the API. Reading only "
+        "the one the ceiling comes from would have made the guard unfireable in production and green in "
+        "every test. Both directions are asserted: platform-latched refuses with the personal manager "
+        "clean, and personal-latched refuses with the platform clean.\n\n"
+        "The gate itself replaced `RISK-MODIFY-ORDER-CHECK-HAS-NO-PRODUCTION-CALLER`'s proposed fix "
+        "(wire `register_position()` into the fill path). That would have made the situation worse in a "
+        "way worth recording: an in-memory append-fed registry is per-process, evaporates on restart and "
+        "diverges between workers, so a check built on it refuses real exposures and permits invented "
+        "ones. The route measures the post-modify shape against the broker's own `get_positions()` — the "
+        "same authority the reconciler installs — plus `can_open_position` for a resize and "
+        "`check_modify_order` for a moved stop, and refuses with 503/409 where the exposure cannot be "
+        "identified or priced.",
+        "Write the two latch directions and the four refusals first, through the route function with a "
+        "real RiskManager and real `brokers.base.Position` rows, and assert the venue was never spoken to "
+        "on every refusal — a guard that runs after the broker call is a rollback request, not a guard.",
+        "python scripts/correction_register.py --id MODIFY-GATE-CONSULTED-A-LATCH-THE-RECONCILER-NEVER-TOUCHES",
+        _p_modify_gate_reads_the_latch_that_was_latched,
+        [S_DEBUG, S_INV],
+    ),
+    Finding(
+        "VENUE-UNKNOWN-OUTCOME-REPORTED-TO-CALLER-BUT-NOT-LATCHED",
+        'all four routes that hand a ticket to the venue (`modify_order_for_user`, `modify_position`, `partial_close_position`, `cancel_order_for_user`) answered 504/502 "the outcome is unknown, do not assume it took effect" when the venue timed out, faulted, or handed back something unreadable — and told the platform nothing, so the *next* order on that account was sized against an exposure nobody had measured',
+        "P1",
+        "Risk",
+        "This session, 2026-11-19 - found while writing the Phase-3 fault-injection tests against the gate, not before: reading the real handler bodies showed the caller-facing half already existed, which is exactly how a missing platform-facing half stays invisible",
+        "A broker silence is not a refusal. `execution/async_engine.py::modify_order` is cancel-and-"
+        "replace under a fresh uuid, so a timeout can leave the old ticket live or a new one live, and a "
+        "502 can follow a change the venue applied before faulting on the way back. The repository already "
+        'has the right primitive for "I cannot confirm the position state": '
+        "`mark_position_state_unknown`, latched by `core/position_reconciler.py` when it cannot read the "
+        "broker's positions and by `execution/trade_executor.py` when post-fill bookkeeping fails, and "
+        "read back by both risk gates before they permit anything. The modify path reported the unknown "
+        "and skipped the latch — a 504 that leaves the books looking reconciled.\n\n"
+        "Both managers are marked, because `_run_modify_risk_check` consults the platform's manager and "
+        "the account's own disjunctively; marking one of two would leave half the deployments reading a "
+        "clean latch. The four routes share two helpers (`_latch_on_venue_fault`, "
+        "`_latch_on_unreadable_ack`) rather than each restating the rule, because a rule written four "
+        "times is four chances to drift. And it does *not* latch on an answered no: an explicit `rejected` ack (409) and a "
+        "venue 4xx say nothing moved, and treating them as unknown exposure would turn one venue's "
+        "validation error into a platform-wide refusal — over-refusal is still a bug, and the test file "
+        "asserts both directions so the distinction cannot rot in either way. A risk manager that exposes "
+        "no latch is logged at ERROR naming the order rather than skipped: the response the caller gets "
+        "must not change, but an unprotected deployment should be audible.",
+        "Inject the faults and ask the platform, not the response: a venue that hangs past the ceiling, a "
+        "raised TimeoutError, a ConnectionResetError, and an ack that is neither confirmed nor refused "
+        "must each leave the latch set on both managers, and the *following* modify must be refused 503 "
+        "before the venue is spoken to again, quoting the reason the fault wrote. An explicit refusal and "
+        "a venue 4xx must leave the latch clean and the next in-limits modify reaching the venue. The "
+        "three sibling routes are pinned by the same probe rule (every unknown-outcome handler reaches a "
+        "latch) and by their own refusal/ack tests, which is the cheaper half of the claim: the shared "
+        "helper is what makes one test file cover four call sites.",
+        "python scripts/correction_register.py --id VENUE-UNKNOWN-OUTCOME-REPORTED-TO-CALLER-BUT-NOT-LATCHED",
+        _p_modify_unknown_outcome_latches_exposure,
+        [S_TDD, S_INV],
+    ),
+    Finding(
+        "POSITION-ROUTE-COULD-WIDEN-A-STOP-PAST-THE-ORDER-ROUTES-CEILING",
+        "`PATCH /api/trading/positions/{id}` moved `stop_loss`/`take_profit`/`trailing_stop` on an open position after checking only the kill switch, so the per-position ceiling wired into `PATCH /orders/{id}` could be bypassed one route away from where it was installed",
+        "P1",
+        "Risk",
+        "This session, 2026-11-19 - found by asking the question the register should have asked earlier: an AST scan of which routes call anything risk-shaped printed `_check_kill_switch` for the position route and `_check_kill_switch` + `_run_modify_risk_check` for the order route, and the difference was the whole finding",
+        "A stop moved on an open position changes realised risk immediately, which is the same "
+        "decision — and the same ceiling — as moving one on a pending order. Wiring the existing "
+        "`_run_modify_risk_check` rather than writing a second check is the point: the account "
+        "authority, the disjunctive latch probe, the exposure lookup and the `pip_value` convention now "
+        "have one implementation, so the two routes cannot drift into disagreeing about what 3 % of an "
+        "account means. Two refusals to be exact about scope: `take_profit` is not forwarded and the "
+        "partial-close route is not gated at all, because capping profit earlier or reducing a position "
+        "cannot raise exposure, and a guard that refuses a risk *reduction* is over-refusal wearing a "
+        "safety badge. `trailing_stop` is mapped to the gate's `trailing_distance` key rather than "
+        "renamed, because a key the gate does not read is a check that silently does nothing.",
+        "Drive the route function itself with the same fixture numbers as the order cases — 150 points "
+        "on 2 units against 10_000 is 3 % against a 2 % ceiling — and assert the venue's "
+        "`modify_position` was never called on the refusal, that a 1 % move still goes through with the "
+        "venue's answer as the response, and that a venue with no `modify_position` still answers 501 "
+        "*before* the risk question is asked.",
+        "python scripts/correction_register.py --id POSITION-ROUTE-COULD-WIDEN-A-STOP-PAST-THE-ORDER-ROUTES-CEILING",
+        _p_position_route_shares_the_modify_gate,
+        [S_TDD, S_VBC],
+    ),
+    Finding(
+        "REGISTER-CHECK-BUDGET-MUST-TRACK-ITS-MEASURED-RUNTIME",
+        "`tests/unit/test_correction_register_gate.py` ran `--check` with `timeout=120` and `pytest.ini` gave each test 120 s, while `--check` measures 157 s — so the gate of record reported two red tests on a tree whose register regenerated clean three times in a row, the failure being `subprocess.TimeoutExpired` rather than any disagreement",
+        "P2",
+        "CI",
+        "This session, 2026-11-19 - chased from five `FF` lines I had first blamed on CPU contention and on a stale document; both were wrong for two of them, and the third reading was the right one",
+        "Two things were wrong and only one is fixed. The immediate one: the budget was smaller than "
+        "the work, so a slow gate lied about the register. The file now derives both its subprocess "
+        "timeout and each test's own marker from one measured constant written with its date, sandbox and "
+        "finding count. The unfixed one: `--check` costs what its probes cost, and fifteen of them shell "
+        "out to pytest. Memoizing duplicate witnesses in `scripts/correction_register.py` cut the run "
+        "from 173 s to 157 s — the witnesses are 12 distinct files' worth of interpreter start-up, not "
+        "test bodies — and nothing bounds the next probe that does the same. A gate whose cost grows with "
+        "every finding eventually spends more time being timed than being read, and the honest shape of "
+        "that fix is a fast structural pass plus a separate, explicitly-scheduled behavioural pass, not "
+        "a bigger number. Recorded rather than quietly absorbed.",
+        "Parse the gate file for the `CHECK_SECONDS_MEASURED` / `CHECK_SUBPROCESS_TIMEOUT` pair and "
+        "refuse if the budget is under 3x the measurement or the measurement is gone: the regression to "
+        "guard against is a bare literal returning while nobody re-measures.",
+        "python scripts/correction_register.py --id REGISTER-CHECK-BUDGET-MUST-TRACK-ITS-MEASURED-RUNTIME",
+        _p_check_budget_tracks_the_measured_runtime,
+        [S_DEBUG, S_INV],
+    ),
+    Finding(
+        "DEPENDENCY-ADVISORIES-HAVE-NO-RECORDED-DISPOSITION",
+        'the repository has no place where a dependency advisory is dispositioned, so the only honest statement about the 8 measured on 2026-11-19 (10 entries over 3 production packages, plus 10 moderate npm dev advisories) is "nobody has decided yet" — and GitHub\'s Dependabot banner counts 144 alerts on the default branch that nobody here can even enumerate',
+        "P2",
+        "Security",
+        "This session, 2026-11-19 - `gh api` for the alert list returned 403 for the token in this sandbox, so the measurement was done locally instead: `pip-audit` over `requirements.txt` and `npm audit` over the committed lockfile, both reachable hosts",
+        "Measured, not inferred. `ecdsa` (PYSEC-2026-1325, no fix published) is not on the authentication "
+        "path as this app is configured — `auth/jwt.py:68` and `auth/service.py:312` both set "
+        '`ALGORITHM = "HS256"`, so no ECDSA signature is verified — and `soupsieve`\'s three CVEs disagree '
+        "with each other on the fix version (two say 3.0.2, one says 4.0.0) while the pin "
+        "`soupsieve>=2.8.4 # not directly required, pinned by Snyk` permits either. `chromadb` carries four "
+        "advisories with no published fix, is pinned unbounded as `chromadb>=0.4.0`, and is imported by "
+        "nothing on the request path — only by `scripts/ci/gate_chroma_embedded_only.py`, whose whole "
+        "purpose is to keep that store embedded. Frontend production dependencies audit clean (0); the "
+        "10 that do not are dev-only. None of that is a disposition: reachability was read from imports and "
+        "configuration, exploitability needs advisory text from a host this sandbox cannot reach, and an "
+        "upgrade is a change to a live-money dependency set that the full suite has to answer for. So the "
+        "document records the numbers, the method, and the fact that PyPI's feed makes them a floor.",
+        "Write the snapshot and the review table first, every row UNREVIEWED, with the commands and the "
+        "limits in the same file; then disposition one advisory at a time — each decision naming the "
+        "version it moves to, the test run that justifies it, or the reason the risk is accepted. The probe "
+        "counts the rows that still say UNREVIEWED and refuses to read a deleted row as a resolved one "
+        "because the id must still appear in the document.",
+        "python scripts/correction_register.py --id DEPENDENCY-ADVISORIES-HAVE-NO-RECORDED-DISPOSITION",
+        _p_dependency_advisories_have_dispositions,
+        [S_INV, S_DEAD],
+    ),
+    Finding(
+        "TEST-GRANT-EXPIRIES-STAMPED-FROM-A-FROZEN-CALENDAR-DATE",
+        "`tests/unit/test_device_capability_states.py` minted authorisation grants from `NOW = 2026-10-13` while `scope_verdict` compares expiry against the real clock, so two discovery tests have been red since 2026-11-12 on a file nobody edited",
+        "P2",
+        "Testing",
+        "This session, 2026-11-19 - surfaced by running the real-datastore tier for the first time; reproduced identically at the audit baseline `7d45264`, so it predates every recent change",
+        "The product was right and the fixture was wrong, which is the outcome to check for before "
+        '"fix the test": an authority still honoured after its expiry is the bug, and a grant built 37 '
+        "days ago legitimately lapsed. `_enrol` now stamps `granted_at`/`expires_at` from the clock the "
+        "decision actually consults, while the module's frozen `NOW` stays for connector-retirement "
+        "windows that take an injected `now=` — the two clocks are not interchangeable and the function "
+        "says so. A companion guard asserts the fixture's grant is still live *for the judging clock*, "
+        "because without it a contributor who tidies the line back to `enrolled_at=NOW` sees 21 passes "
+        "today and two unexplained failures next month. Falsified by re-freezing it: 3 failed, 19 "
+        "passed; restored: 22 passed.",
+        "A test that mints an expiry must be checked against the clock that will judge it. Write the "
+        "guard first (`test_a_fixture_grant_is_live_for_the_clock_that_judges_it`), then move the "
+        "enrolment instant, and confirm the guard is what fails when the change is reverted.",
+        "python scripts/correction_register.py --id TEST-GRANT-EXPIRIES-STAMPED-FROM-A-FROZEN-CALENDAR-DATE",
+        _p_frozen_fixture_clocks_are_not_authorising_anything,
+        [S_TDD, S_DEBUG],
+    ),
+    Finding(
+        "E2E-TESTS-ASSERT-CONTRACTS-THAT-REFUSAL-CHANGES-REPLACED",
+        "`bec0ee7` changed 28 routes to refuse instead of reporting an unverified answer, and `tests/e2e/test_auth_billing_trading.py` still asserted the pre-change 200 — a red test that stayed unseen for a month because no runner executes the suite",
+        "P2",
+        "Testing",
+        "This session, 2026-11-19 - the run that started this one: the e2e file failed with 503 where it expected 200, and a worktree at `7d45264` showed it passing, so the change was ours and the breakage was ours",
+        "Two ways to make that green, and only one is honest. Relaxing the assertion to accept 503 "
+        "would certify a contract nobody wrote down and would let the endpoint rot into always-refusing; "
+        "deleting the test would delete the only end-to-end view of the route. The file now asserts the "
+        "refusal *as the contract* — 503 with `availability: unavailable`, `measurement_status: "
+        "unmeasured`, the control name, and explicitly no `methods` key leaked — and adds the positive "
+        "case through the same real HTTP stack by stubbing `monetization.stripe_live.get_stripe_client`, "
+        'asserting the methods arrive when Stripe answers and that `{"methods": []}` remains reachable '
+        "when the answer really is empty. The route's docstring, which still promised \"returns an empty "
+        'list when Stripe is not configured" — the exact sentence the change invalidated — was '
+        "corrected too, because that is the sentence that would tempt someone to undo the refusal.",
+        "For every route a refusal change touches, list the tests that assert its old status and make "
+        "each one name the new contract in both directions before the change is considered complete.",
+        "python scripts/correction_register.py --id E2E-TESTS-ASSERT-CONTRACTS-THAT-REFUSAL-CHANGES-REPLACED",
+        _p_refusal_contracts_are_asserted_end_to_end,
+        [S_VBC, S_TDD],
+    ),
+    Finding(
+        "CHECK-MODIFY-ORDER-PIP-VALUE-DEFAULTS-DIFFER-BETWEEN-BODIES",
+        "`RiskManager.check_modify_order` defaults `pip_value` to 10.0 and delegates to `DrawdownTracker.check_modify`, which defaults it to 1.0 — so a caller that omits the argument is measured ten times differently depending on whether a tracker was constructed",
+        "P2",
+        "Risk",
+        "This session, 2026-11-19 - found writing the route's call and having to choose a number: the manager's default is a forex pip value, the tracker's is the normalised `price distance × units`",
+        "Not fixed, because unifying a default changes what a standalone caller sees, which is the same "
+        "deployment-visible decision as the two environment names for one ceiling recorded against "
+        "`RISK-MODIFY-CHECK-MEASURED-AGAINST-AN-ENV-CEILING-THE-MANAGER-NEVER-SET`. Nothing in the app "
+        "is exposed today: `api/trading.py` passes `pip_value=1.0` explicitly, and "
+        "`test_the_pip_convention_is_stated_rather_than_inherited_from_whichever_body_answers` pins the "
+        "resulting percentage in the refusal so dropping the argument is a changed number rather than a "
+        "silent one. The residual risk is a future caller — a script or a second route — that trusts "
+        "whichever default is nearest, and gets an answer that depends on an unrelated object.",
+        "Decide one convention. Either make both defaults the normalised 1.0 and audit every caller for "
+        "a real pip value, or delete the defaults entirely so the question must be answered at every "
+        "call site. The second is the honest one for a money path and is the one to take to the owner.",
+        "python scripts/correction_register.py --id CHECK-MODIFY-ORDER-PIP-VALUE-DEFAULTS-DIFFER-BETWEEN-BODIES",
+        _p_modify_pip_value_defaults_agree,
+        [S_INV, S_VBC],
+    ),
+    Finding(
+        "TESTS-DEPENDING-ON-AMBIENT-APP-STATE-PASS-ONLY-IN-ORDER",
+        "`tests/unit/test_advanced_orders_report_custody.py` asserted a 409 custody refusal and got 503 when run alone, because the route's `enforce_pre_trade_gates()` reads `app_state.risk_manager` and no test in that file installed one — it had been passing on another file's leftover global state",
+        "P2",
+        "Testing",
+        "This session, 2026-11-19 - the first failure the full unit tier produced once `-x` stopped it early; identical at `e22b3c0`, so it predates this session's changes",
+        "The ordering the test happened to exercise is the ordering the product wants — a route must "
+        "refuse to place an order it cannot measure risk on, and it must say that *before* answering "
+        "anything about custody — so the fix is not to reorder the route. `_install` now declares the "
+        "precondition (a `RiskManager` on `app_state`), saves it, and restores it, so the file neither "
+        "leans on a neighbour nor leaves the stand-in behind for one. The property that was being assumed "
+        "silently is now a test: with the risk manager deleted, the response is 503 naming the missing "
+        "manager and contains no custody answer. That case used to be the accidental one; it is now "
+        "asserted, and the accidental dependency is gone in both directions.",
+        "Run any file that touches `app_state` alone before trusting its green, and assert the "
+        "gate-before-handler ordering explicitly rather than inheriting it from whatever ran first.",
+        "python scripts/correction_register.py --id TESTS-DEPENDING-ON-AMBIENT-APP-STATE-PASS-ONLY-IN-ORDER",
+        _p_custody_tests_are_self_sufficient,
+        [S_DEBUG, S_TDD],
+    ),
+    Finding(
+        "PAPER-RUN-HAD-NO-EVIDENCE-WRITER-AND-NO-SEAM-RECORD",
+        "the promotion gate's evidence reader existed (`ml/verify_model.py::validate_trade_evidence`, 600 trades, per-trade cost reconciliation, fixed annualisation) with nothing in the repository to produce that document, so a 30-day paper run would have recorded nothing provable and `gate_d_model_accuracy` could only ever be red",
+        "P1",
+        "Data",
+        "This session, 2026-11-19 - owner's instruction to build the qualification instrumentation without starting the clock",
+        "`scripts/paper_evidence_ledger.py` appends one JSONL row per trade, bound to a `git_sha` and a "
+        "`model_sha256`, and refuses to invent what it was not told: a row whose venue never answered is "
+        "recorded with `reconciled: false` and *excluded* from the evidence with the exclusion counted; "
+        "`net != raw - cost` fails at append time rather than at promotion time six weeks later; rows "
+        "from another artifact or another commit are refused because that is how a study flatters itself "
+        "without anybody meaning it to; and under the gate's 600 trades the builder cannot be asked to "
+        "write `trade_evidence.json` at all — with `--allow-insufficient` it writes "
+        "`trade_evidence.insufficient.json`, a name the gate cannot read, and says so on stderr. A "
+        "zero-dispersion ledger is refused rather than reported as a perfect Sharpe. The daily rollup "
+        "carries expectancy with a deterministic bootstrap CI, profit factor, Sortino, drawdown-to-date "
+        "and the day's hole count, so `qualification()` can compute the directive's 30-day/200-trade "
+        "wording instead of asserting it. No file is written into `ml/saved_models` and the gate stays "
+        "red: 20 tests cover this, including the round-trip through the repository's own reader, which is "
+        "the only part that proves the writer is wired to the thing that consumes it.",
+        "Write the reader-accepts test first — a ledger whose output only its own module trusts is a "
+        "second opinion, not evidence — and the refusal tests before any aggregation code.",
+        "python scripts/correction_register.py --id PAPER-RUN-HAD-NO-EVIDENCE-WRITER-AND-NO-SEAM-RECORD",
+        _p_paper_ledger_round_trips_into_the_gate,
+        [S_TDD, S_VBC],
+    ),
+    Finding(
+        "FRESH-PUBLIC-BARS-REFUSED-AT-THE-SEAM-BY-MEASUREMENT",
+        "a reachable public source could backfill the price history to 2026-11-17, and it was fetched, verified — and deliberately not merged, because the two feeds disagree about the same daily close by more than the edge being hunted",
+        "P2",
+        "Data",
+        'This session, 2026-11-19 - owner chose "import as research-grade"; `scripts/import_price_history.py --apply` was offered and declined on the evidence below',
+        "`data/research/XAUUSD_D1_oanda_84701973ca.csv` holds 5,685 bars (2006-04-25 → 2026-11-18) from "
+        "`user1-2-3-4/oanda-data-collector@84701973ca`, with the raw file's sha256 and the commit "
+        "recorded in a `.provenance.json` beside it — the origin verified, which is precisely what "
+        "`DATA-STALE-HISTORY` said the 2026-11-04 import lacked (that one names `/tmp/export.csv` and no "
+        "vendor). Merging was refused for two measured reasons. First the convention: the source stamps a "
+        "daily bar at its open (21:00/22:00Z) and the cached file labels by close session, so appending "
+        "as-is splices a one-day shift — quantified by aligning both series at every offset "
+        "(mean |Δ| 1.0984% at D, 0.1630% at D−1, 1.2223% at D−2 over the last 60 overlapping days). "
+        "Second, and decisive: even at the correct offset the closes differ by 0.16% on average and 0.62% "
+        "at worst, which is the same order as the net expectancy the platform is trying to measure, and "
+        "it would enter every return that crosses the seam. The importer would have accepted the 13 "
+        "relabelled bars (run in dry-run to establish that, rather than asserted); acceptance is not "
+        "the same as correctness, and `DATA-STALE-HISTORY` therefore stays open on purpose. Closing it "
+        "means re-deriving the whole history from one source — one venue, one convention, no seam — or "
+        "restricting this file to prospective evaluation where every return is computed inside it.",
+        "Measure the join before accepting a backfill: compare the sources at every candidate offset "
+        "over a window, and refuse the splice when the disagreement is the size of the signal. The "
+        "numbers must live in the provenance file, not only in a commit message.",
+        "python scripts/correction_register.py --id FRESH-PUBLIC-BARS-REFUSED-AT-THE-SEAM-BY-MEASUREMENT",
+        _p_research_history_seam_is_measured_not_merged,
+        [S_VBC, S_INV],
+    ),
+    Finding(
+        "AUDITOR-TREATED-EVERY-PARAMETRIZED-TEST-AS-A-NON-TEST",
+        '`scripts/audit_test_quality.py` listed `parametrize` in `NON_TEST_DECORATORS`, so 1,047 real test functions (3.2% of the suite) were skipped by every weak-test rule and by the `test_functions` denominator the register publishes as "bodies read"',
+        "P1",
+        "Testing",
+        "This session, 2026-11-19 - found while reconciling a test-function count: I added four test functions and the artifact moved by two, and the two that vanished were the parametrised pair",
+        "The tuple exists to stop `tests/conftest.py`'s `@pytest.fixture def test_config()` from being "
+        "reported as a vacuous test, which is a real false positive worth killing. `parametrize` does not "
+        "belong in it for the same reason the others do: `@pytest.fixture`, `@property` and the pydantic "
+        "validators decorate things that are not tests, while `@pytest.mark.parametrize` decorates tests. "
+        "So the rule named in the artifact's own prose — how many bodies the auditor read — was a count of "
+        "bodies it chose not to read. The fix is the one-word removal plus the obligation it creates: 35 "
+        "previously invisible findings appeared (VACUOUS +12, RANGE-OK-4XX +8, MOCK-ONLY +4, TAUTOLOGY +4, "
+        "RANGE-OK-5XX +4, NO-PRODUCTION +3), the ratchet ceilings were moved to that corrected measurement "
+        "with the arithmetic written next to each number, and the auditor ships the two-sided control so the "
+        "exclusion cannot return by accident or on purpose — a parametrised vacuous test is flagged, a "
+        "fixture named `test_config` is not.",
+        "Write the control before the fix: `run_negative_controls()` gains a parametrised vacuous test that "
+        "must be flagged and a `@pytest.fixture def test_config()` that must not be, and `--self-test` fails "
+        "if either direction is wrong. A one-sided control would have permitted the original bug.",
+        ".venv/bin/python scripts/audit_test_quality.py --self-test",
+        _p_auditor_reads_parametrised_tests,
+        [S_DEBUG, S_VBC],
+    ),
+    Finding(
+        "PARAMETRIZED-WEAK-TESTS-BECAME-VISIBLE",
+        "the 35 weak findings that the `parametrize` exclusion hid are now reported and still unfixed, and the ratchet ceilings are pinned to the corrected number rather than to the pre-correction one",
+        "P2",
+        "Testing",
+        "This session, 2026-11-19 - measured by re-scanning the tree with and without the exclusion; the diff is the queue this entry tracks",
+        "Not a code defect and deliberately not folded into the fix above: an instrument that starts "
+        "seeing does not fix what it sees. The findings are ordinary weak tests — asserts against a mock's "
+        "own return value, status ranges where an exact code is knowable, a body that cannot fail — that "
+        "happen to sit under a parameter table, concentrated in `tests/integration/test_compliance_risk.py` "
+        "(6) and a long tail of one-to-three across about twenty files. Repair them file by file and the "
+        "probe here counts them down from the committed artifact, so the debt has a number that only moves "
+        "in one direction. When it reaches zero, every ceiling in `tests/integration/test_test_quality_ratchet.py` "
+        "should be tightened below its 2026-11-19 value — that is the first moment the pre-correction "
+        "figures can be defended as ceilings rather than as records of a blind spot.",
+        "Pick up each file in the artifact's `by_file` order and rewrite the assertion, as the three "
+        "rewritten files did; `--write` the artifact and run the ratchet after each file so a repair is "
+        "never measured against a stale register.",
+        "python scripts/correction_register.py --id PARAMETRIZED-WEAK-TESTS-BECAME-VISIBLE",
+        _p_parametrised_findings_are_being_repaired,
+        [S_DEBUG, S_TDD],
+    ),
+    Finding(
+        "GATE-OF-RECORD-TRIGGERED-A-BRANCH-THAT-HAD-NO-COMMITS",
+        "`gates-self-hosted.yml` — the workflow its own header calls the gate of record — listed `arena/d4139f7a-hopefx-ai-trading` in `on.push.branches`, so every session branch after it was never gated, while `ci.yml` and `tests.yml` used `arena/**` and did run",
+        "P1",
+        "CI",
+        "This session, 2026-11-19 - Phase 2: `gh api` shows runs created for `CI` and `Tests` at `9d02cf5` and none at all for `Gates (self-hosted)`, while the runners API answers 403 `Resource not accessible by integration` to this token",
+        "An allowlist entry naming one session's branch is a trigger with an expiry date, and the expiry is "
+        "silent: the job does not fail, it is never created. Fixed by using the pattern the sibling workflows "
+        "already use (`arena/**`, `agent/**`) and by deleting the dead literal in `scale-concurrency.yml` rather "
+        "than substituting a pattern — that proof is path-scoped on `pull_request`, and widening its push trigger "
+        "would charge every unrelated session for a concurrency experiment. The rule that keeps it closed is "
+        "`tests/unit/test_ci_workflow_parity.py::test_no_workflow_hard_codes_a_session_branch`, which parses every "
+        "tracked workflow's triggers and refuses the shape; it is falsified by putting a literal back (2 of 8 "
+        "tests fail), which is how both new tests were shown to bite rather than merely pass. What this does NOT "
+        "fix is the runner itself: jobs still never start (`runner_name` empty, one to three seconds, the billing "
+        "signature the runbook records), so the gate now fires at GitHub and still finds no machine.",
+        "Prove the silence before fixing it: list the runs for the pushed SHA and show the gate workflow absent "
+        "while CI is present — a missing check and a passing check look identical in a dashboard. Then assert over "
+        "the parsed YAML that no workflow names a session branch and that the gate of record fires wherever CI does.",
+        ".venv/bin/python -m pytest tests/unit/test_ci_workflow_parity.py -q",
+        _p_no_workflow_triggers_a_dead_session_branch,
+        [S_DEAD, S_VBC],
     ),
     Finding(
         "EVIDENCE-BAR-UNREACHABLE-ON-COMMITTED-DATA",

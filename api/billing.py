@@ -24,6 +24,8 @@ Wires together Tasks 25–29 plus payment-method management:
 
 import hashlib
 import logging
+
+from api.error_details import unavailable_read
 import os
 from datetime import datetime, timezone
 from decimal import Decimal
@@ -1479,8 +1481,15 @@ async def list_payment_methods(user: TokenPayload = Depends(get_current_user)) -
     Return the authenticated user's saved Stripe payment methods.
 
     Resolves the Stripe customer ID from the subscription manager, then
-    calls the Stripe API to list attached cards.  Returns an empty list
-    when Stripe is not configured or the user has no saved methods.
+    calls the Stripe API to list attached cards.
+
+    An empty list means one thing only: Stripe answered, and the user has no saved methods. A
+    Stripe that did not answer -- not configured, unreachable, or raising -- is a 503 refusal with
+    ``availability: "unavailable"``, not ``{"methods": []}``. That split is what
+    ``tests/integration/test_read_routes_refuse_instead_of_reporting_none.py`` witnesses at the
+    function level and what ``tests/e2e/test_auth_billing_trading.py::TestBillingFlow`` now asserts
+    through the real HTTP stack; this sentence used to promise the empty list for both cases, which
+    is how a later reader would have "restored" the fabrication this route was changed to refuse.
     """
     try:
         from monetization.stripe_live import get_stripe_client
@@ -1489,9 +1498,17 @@ async def list_payment_methods(user: TokenPayload = Depends(get_current_user)) -
         customer_id = client.get_or_create_customer(user.sub, getattr(user, "email", None))
         methods = client.list_payment_methods(customer_id)
         return {"methods": methods}
+    except HTTPException:
+        raise
     except Exception as exc:
-        logger.warning("list_payment_methods: %s", exc)
-        return {"methods": []}
+        # `{"methods": []}` on a Stripe failure is not an empty wallet — it is a page telling the
+        # user they have no cards, to the person deciding whether their next payment will work. The
+        # `except HTTPException: raise` above matters for a specific reason: `get_stripe_client()`
+        # refuses with its own status when payments are not configured, and redrawing that as "no
+        # methods" throws away the difference between "Stripe is switched off" and "you saved
+        # nothing".
+        logger.error("list_payment_methods: Stripe read failed: %s", exc, exc_info=True)
+        raise unavailable_read("the saved payment methods", exc, control="list_payment_methods") from exc
 
 
 class AttachPaymentMethodBody(BaseModel):
@@ -1955,29 +1972,27 @@ async def list_custom_dev_requests(
 
 @router.post("/subscription/cancel", summary="Cancel active subscription")
 async def cancel_subscription(user: TokenPayload = Depends(get_current_user)) -> Any:
-    try:
-        from api.db_store import db_get, db_set
+    # No try/except around this. There used to be one, logging a warning and falling
+    # through to `{"success": true}` — which was unreachable in the way that mattered,
+    # because `db_set` never raises: the failure that had to be caught was the one that
+    # returns False quietly. `db_set_or_refuse` raises exactly that case.
+    from api.db_store import db_get, db_set_or_refuse
 
-        sub = db_get(f"subscription:{user.sub}") or {}
-        sub["cancel_at_period_end"] = True
-        sub["cancelled_at"] = datetime.now(UTC).isoformat()
-        db_set(f"subscription:{user.sub}", sub, changed_by=user.sub)
-    except Exception as exc:
-        logger.warning("cancel_subscription: %s", exc)
+    sub = db_get(f"subscription:{user.sub}") or {}
+    sub["cancel_at_period_end"] = True
+    sub["cancelled_at"] = datetime.now(UTC).isoformat()
+    db_set_or_refuse(f"subscription:{user.sub}", sub, what="The cancellation request", changed_by=user.sub)
     return {"success": True, "cancel_at_period_end": True, "message": "Subscription will cancel at period end"}
 
 
 @router.post("/subscription/resume", summary="Resume cancelled subscription")
 async def resume_subscription(user: TokenPayload = Depends(get_current_user)) -> Any:
-    try:
-        from api.db_store import db_get, db_set
+    from api.db_store import db_get, db_set_or_refuse
 
-        sub = db_get(f"subscription:{user.sub}") or {}
-        sub["cancel_at_period_end"] = False
-        sub["resumed_at"] = datetime.now(UTC).isoformat()
-        db_set(f"subscription:{user.sub}", sub, changed_by=user.sub)
-    except Exception as exc:
-        logger.warning("resume_subscription: %s", exc)
+    sub = db_get(f"subscription:{user.sub}") or {}
+    sub["cancel_at_period_end"] = False
+    sub["resumed_at"] = datetime.now(UTC).isoformat()
+    db_set_or_refuse(f"subscription:{user.sub}", sub, what="The resumption", changed_by=user.sub)
     return {"success": True, "cancel_at_period_end": False, "message": "Subscription resumed"}
 
 
@@ -1992,18 +2007,20 @@ async def change_subscription_plan(body: dict, user: TokenPayload = Depends(get_
     valid_plans = {t.value for t in SubscriptionTier}
     if plan not in valid_plans:
         raise HTTPException(status_code=400, detail=f"Invalid plan. Must be one of: {', '.join(sorted(valid_plans))}")
-    try:
-        from api.db_store import db_get, db_set
+    from api.db_store import db_get, db_set_or_refuse
 
-        sub = db_get(f"subscription:{user.sub}") or {}
-        old_plan = sub.get("plan", "free")
-        sub["plan"] = plan
-        sub["plan_changed_at"] = datetime.now(UTC).isoformat()
-        db_set(f"subscription:{user.sub}", sub, changed_by=user.sub)
-        return {"success": True, "old_plan": old_plan, "new_plan": plan}
-    except Exception as exc:
-        logger.warning("change_subscription_plan: %s", exc)
-        return {"success": True, "old_plan": "unknown", "new_plan": plan}
+    sub = db_get(f"subscription:{user.sub}") or {}
+    old_plan = sub.get("plan", "free")
+    sub["plan"] = plan
+    sub["plan_changed_at"] = datetime.now(UTC).isoformat()
+    # The plan is both the entitlement and the price. A failed write used to land in the
+    # `except` below and return `{"success": true, "old_plan": "unknown", ...}`, so a
+    # database error was indistinguishable from a plan change that had happened — and the
+    # caller went on billing or granting for a tier this deployment never recorded.
+    # There is now no fallback path and no second `return`: either the stored record says
+    # the new plan, or the caller is told the change is not in effect.
+    db_set_or_refuse(f"subscription:{user.sub}", sub, what="The plan change", changed_by=user.sub)
+    return {"success": True, "old_plan": old_plan, "new_plan": plan}
 
 
 @router.post("/payment-methods/{payment_method_id}/default", summary="Set default payment method")
@@ -2036,8 +2053,12 @@ async def list_invoices(
         invoices.sort(key=lambda x: x.get("created_at", ""), reverse=True)
         page = invoices[offset : offset + limit]
         return {"invoices": page, "total": len(invoices), "limit": limit, "offset": offset}
-    except Exception:
-        return {"invoices": [], "total": 0, "limit": limit, "offset": offset}
+    except Exception as exc:
+        # A bare `except Exception:` with no log line at all, answering an empty invoice list. A
+        # missing invoice is how someone pays twice, or assumes a bill was never issued and does
+        # not pay at all.
+        logger.error("list_invoices: unreadable: %s", exc, exc_info=True)
+        raise unavailable_read("the invoice list", exc, control="list_invoices") from exc
 
 
 @router.get("/invoices/{invoice_id}", summary="Get invoice detail")
@@ -2059,6 +2080,26 @@ async def get_invoice(invoice_id: str, user: TokenPayload = Depends(get_current_
 # ── Crypto checkout (/api/billing/crypto/*) ───────────────────────────────────
 # Delegates to /api/payments/crypto/* under the hood; exposed here so the
 # frontend cryptoCheckoutApi can use a single /billing prefix.
+
+
+def _crypto_rates_unavailable(exc: BaseException) -> Exception:
+    """The refusal both rate routes share, so the second one cannot drift back to a made-up price.
+
+    Returned rather than raised, in the house style (`api/superadmin/_store.py::store_unreadable`),
+    so the decision sits on the route's own line.
+    """
+    logger.error("crypto rate feed unavailable: %s", exc, exc_info=True)
+    return HTTPException(
+        status_code=503,
+        detail={
+            "error": "rate_feed_unavailable",
+            "note": (
+                "No exchange rate could be read, so no price is being quoted. This is not a zero "
+                "and not a stale estimate — retry, or use card checkout."
+            ),
+            "reason": type(exc).__name__,
+        },
+    )
 
 
 @router.get(
@@ -2087,15 +2128,14 @@ async def crypto_rates(user: TokenPayload = Depends(get_current_user)) -> Any:
                 "timestamp": datetime.now(UTC).isoformat(),
             }
     except Exception as exc:
-        logger.debug("crypto rates fetch error: %s", exc)
-        # Fallback approximate rates
-        return {
-            "BTC": {"rate": 65000.0, "symbol": "BTC"},
-            "ETH": {"rate": 3500.0, "symbol": "ETH"},
-            "USDT": {"rate": 1.0, "symbol": "USDT"},
-            "timestamp": datetime.now(UTC).isoformat(),
-            "source": "fallback",
-        }
+        # A hardcoded BTC price is a number this route makes up. The payload was labelled
+        # `"source": "fallback"`, which a caller may or may not honour — and quoting 65000 for a
+        # coin trading at 118000 is not a degraded display, it is a wrong payment amount on a
+        # checkout page. `api/payments.py::get_rates_endpoint`, which the crypto checkout calls,
+        # already answers **503** when the feed fails; this is the platform's only remaining route
+        # that invents a price, and the blueprint rule "unavailable values never masquerade as
+        # zero" covers a stale value masquerading as a live one.
+        raise _crypto_rates_unavailable(exc) from exc
 
 
 @router.post(
@@ -2261,7 +2301,14 @@ async def get_crypto_order(order_id: str, user: TokenPayload = Depends(get_curre
 
 @router.post("/crypto/order/{order_id}/cancel", summary="Cancel a pending crypto order")
 async def cancel_crypto_order(order_id: str, user: TokenPayload = Depends(get_current_user)) -> Any:
-    """Cancel a pending crypto payment order."""
+    """Cancel a pending crypto payment order.
+
+    Refuses unless the write happened. `db_set` returns False rather than raising,
+    so the return value is the only thing that can tell a cancelled order from an
+    order this deployment *tried* to cancel — and an operator who believes the
+    second one is the first will stop watching a deposit address that is still
+    live. Same reasoning `create_crypto_order` above already applies to issuance.
+    """
     try:
         from api.db_store import db_get, db_set
 
@@ -2271,9 +2318,60 @@ async def cancel_crypto_order(order_id: str, user: TokenPayload = Depends(get_cu
         if order.get("status") != "pending":
             raise HTTPException(status_code=400, detail="Only pending orders can be cancelled") from None
         order["status"] = "cancelled"
-        db_set(f"crypto_order:{order_id}", order)
+        if not db_set(f"crypto_order:{order_id}", order):
+            raise HTTPException(
+                status_code=503,
+                detail=(
+                    f"Order {order_id} could not be marked cancelled — it is still PENDING and its "
+                    "deposit address is still live. Do not treat it as cancelled; retry shortly."
+                ),
+            ) from None
+        _sync_crypto_order_index(user.sub, order)
         return {"ok": True, "order_id": order_id, "status": "cancelled"}
     except HTTPException:
         raise
     except Exception:
         raise HTTPException(status_code=500, detail="Failed to cancel order") from None
+
+
+def _sync_crypto_order_index(user_id: str, order: dict) -> None:
+    """Keep the per-user order index in step with the record that just changed.
+
+    Best-effort on purpose, and loud when it fails. The authoritative key is
+    `crypto_order:{id}` — every reader in the API goes there, which is why a bad
+    index write must not turn a completed cancellation into a 500 (the caller's
+    order really is cancelled, and telling them otherwise would be its own wrong
+    answer). What it must not do is fail quietly: an index that drifts is a future
+    "my orders" page showing a cancelled order as awaiting payment, and the only
+    trace of how that started would be this line.
+    """
+    from api.db_store import db_get, db_set
+
+    key = f"crypto_orders:{user_id}"
+    try:
+        orders = db_get(key)
+    except Exception as exc:  # corrupt stored value — nothing safe to write back
+        logger.error("crypto order %s cancelled but %s could not be read: %s", order.get("order_id"), key, exc)
+        return
+    if not isinstance(orders, list):
+        logger.error(
+            "crypto order %s cancelled but %s is not a list (%r); index left stale",
+            order.get("order_id"),
+            key,
+            type(orders).__name__,
+        )
+        return
+    changed = False
+    for i, row in enumerate(orders):
+        if isinstance(row, dict) and row.get("order_id") == order.get("order_id"):
+            orders[i] = order
+            changed = True
+            break
+    if not changed:
+        # Not an error: an order can be absent from its index (created before the
+        # index existed, or a write that failed then). Say so once, at debug, since
+        # there is nothing to correct.
+        logger.debug("crypto order %s is not in %s; nothing to sync", order.get("order_id"), key)
+        return
+    if not db_set(key, orders, changed_by="billing"):
+        logger.error("crypto order %s cancelled; %s could not be rewritten and is stale", order.get("order_id"), key)

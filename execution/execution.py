@@ -222,6 +222,29 @@ class ExecutionSystem:
         logger.info("Step 3/9: Instantiating RiskManager...")
         from risk.manager import RiskManager
 
+        # The superadmin risk grant is read through a provider registered by whoever owns the
+        # process, because `risk/` may not import `cache/` (see `package_register.toml`; the
+        # ownership gate fails an unregistered edge). `core/startup_factories.py::init_risk_manager`
+        # registers it for the API, and this engine runs in its own process, so it registers it too —
+        # the setter is a module global and idempotent, which is what lets every RiskManager in the
+        # process see one store.
+        #
+        # Not registered on purpose: backtesting and the paper runner. An override granted during an
+        # incident is a statement about live risk at a venue, and letting it widen a simulated sizing
+        # path would make a replay look like the deployment. Those paths answer `unwired` and keep
+        # the configured ceiling.
+        try:
+            from risk.manager import set_risk_override_provider
+
+            def _risk_override_store():
+                from cache.redis_client import get_sync_redis_client
+
+                return get_sync_redis_client()
+
+            set_risk_override_provider(_risk_override_store)
+        except Exception as _ov_exc:  # a missing seam must not stop the engine from starting
+            logger.warning("RiskManager: risk-override provider not registered: %s", _ov_exc)
+
         self._risk = RiskManager(
             orchestrator=self._orchestrator,
             lineage_store=self._lineage,

@@ -26,7 +26,7 @@ from fastapi import APIRouter, Depends, HTTPException, Query
 from ai.authority.ladder import AuthorityGate, AuthorityLevel, ApprovalToken, issue_approval
 from ai.instances.scaler import InstanceScaler
 from ai.nucleus.planner import CentralNucleus, classify_complexity, select_agents
-from ai.orchestration.dispatcher import EventDispatcher, EventType
+from ai.orchestration.dispatcher import EventDispatcher
 from ai.verification.checker import VerificationChecker
 from ai.verification.evidence import EvidenceVerifier
 from ai.workspace.store import WorkspaceStore
@@ -51,6 +51,7 @@ _verifier = EvidenceVerifier(workspace=_workspace)
 # that cannot be started until approval is verified.
 try:
     from ai.agent.registry import get_agent_registry
+
     _scaler = InstanceScaler(registry=get_agent_registry())
 except Exception:
     _scaler = InstanceScaler()
@@ -64,6 +65,7 @@ _nucleus = CentralNucleus(workspace=_workspace)
 # nucleus instances.
 try:
     from ai.orchestration.handlers import register_pipeline_handlers
+
     register_pipeline_handlers(
         _dispatcher,
         workspace=_workspace,
@@ -127,62 +129,79 @@ def _load_approval_store() -> dict[str, dict]:
             pass
     # Fallback: JSON file (single-process)
     try:
-        with open(_os.path.join(
-            _os.path.dirname(_os.path.dirname(_os.path.abspath(__file__))),
-            ".approval_store.json",
-        ), 'r') as f:
+        with open(
+            _os.path.join(
+                _os.path.dirname(_os.path.dirname(_os.path.abspath(__file__))),
+                ".approval_store.json",
+            ),
+        ) as f:
             return _json.load(f)
     except (FileNotFoundError, _json.JSONDecodeError):
         return {}
 
 
-def _save_approval_store(store: dict[str, dict]) -> None:
-    """Persist the approval store to the ConfigStore.
+def _save_approval_store(store: dict[str, dict]) -> bool:
+    """Persist the approval store. Returns True only when the write is durable.
 
-    Uses the distributed store when available. Each token is stored
-    under its own key, and the index key holds the list of token IDs
-    for efficient enumeration. The local lock prevents in-process
-    races; the distributed store's per-key atomicity prevents
-    cross-process races.
+    The callers of this used to ignore its outcome entirely: ``except Exception:
+    pass`` swallowed the distributed-path failure, and ``ConfigStore.set``
+    answers a failed DB write with ``False`` rather than an exception, so an
+    approval that never reached storage read as a success at issue time and only
+    surfaced minutes later as "Approval token not found" — indistinguishable, to
+    the operator holding the token, from someone forging one. The return value is
+    now real, and the route that mints a token refuses to hand one out when it is
+    False.
     """
     if _DISTRIBUTED_STORE and _config_store is not None:
+        lock_acquired = False
         try:
-            # Acquire distributed lock for store-wide operations
-            lock_acquired = False
-            if hasattr(_config_store, 'acquire_lock'):
-                lock_acquired = _config_store.acquire_lock(_APPROVAL_STORE_LOCK_KEY, ttl=30)
-            try:
-                token_ids = list(store.keys())
-                # Write each token
-                for token_str, record in store.items():
-                    _config_store.set(f"{_APPROVAL_TOKEN_PREFIX}{token_str}", record)
-                # Write the index
-                _config_store.set(_APPROVAL_STORE_INDEX_KEY, token_ids)
-            finally:
-                if lock_acquired and hasattr(_config_store, 'release_lock'):
+            if hasattr(_config_store, "acquire_lock"):
+                lock_acquired = bool(_config_store.acquire_lock(_APPROVAL_STORE_LOCK_KEY, ttl=30))
+            ok = True
+            for token_str, record in store.items():
+                if _config_store.set(f"{_APPROVAL_TOKEN_PREFIX}{token_str}", record) is False:
+                    ok = False
+            if _config_store.set(_APPROVAL_STORE_INDEX_KEY, list(store.keys())) is False:
+                ok = False
+            if not ok:
+                logger.error(
+                    "approval store: ConfigStore refused the write; %d token(s) are not durable",
+                    len(store),
+                )
+                return False
+            return True
+        except Exception as exc:
+            logger.error("approval store: distributed write failed (%s); falling back to the file store", exc)
+        finally:
+            if lock_acquired and hasattr(_config_store, "release_lock"):
+                try:
                     _config_store.release_lock(_APPROVAL_STORE_LOCK_KEY)
-            return
-        except Exception:
-            pass
+                except Exception as exc:
+                    logger.debug("approval store: lock release failed: %s", exc)
     # Fallback: JSON file with atomic rename
     dir_name = _os.path.dirname(_os.path.abspath(__file__))
-    fd, tmp_path = _tempfile.mkstemp(dir=dir_name, suffix='.tmp')
+    fd, tmp_path = _tempfile.mkstemp(dir=dir_name, suffix=".tmp")
     try:
-        with _os.fdopen(fd, 'w') as f:
+        with _os.fdopen(fd, "w") as f:
             _json.dump(store, f)
-        _os.replace(tmp_path, _os.path.join(
-            _os.path.dirname(_os.path.dirname(_os.path.abspath(__file__))),
-            ".approval_store.json",
-        ))
-    except Exception:
+        _os.replace(
+            tmp_path,
+            _os.path.join(
+                _os.path.dirname(_os.path.dirname(_os.path.abspath(__file__))),
+                ".approval_store.json",
+            ),
+        )
+    except Exception as exc:
         try:
             _os.unlink(tmp_path)
         except OSError:
             pass
-        raise
+        logger.error("approval store: file write failed: %s", exc)
+        return False
+    return True
 
 
-def _store_approval(user: TokenPayload, token: ApprovalToken) -> None:
+def _store_approval(user: TokenPayload, token: ApprovalToken) -> bool:
     """Store an approval token in the durable store."""
     with _approval_store_lock:
         store = _load_approval_store()
@@ -197,59 +216,120 @@ def _store_approval(user: TokenPayload, token: ApprovalToken) -> None:
             "created_at": token.created_at,
             "expires_at": token.expires_at,
         }
-        _save_approval_store(store)
+        return _save_approval_store(store)
+
+
+def _read_and_retire(key: str) -> dict | None:
+    """Read a durable record and make sure it cannot be read again.
+
+    Prefers the store's atomic ``getdel``: one Redis ``GETDEL``, or, with no
+    Redis, a row-locked ``SELECT ... FOR UPDATE`` / ``DELETE ... RETURNING`` on
+    the config table. Either way the read and the removal are the database's
+    problem, not this process's, so two workers on two pods cannot both spend
+    the same approval.
+
+    When neither is available — a dialect with no row lock, a database this
+    store cannot reach — it degrades to ``get()`` + ``delete()`` under
+    ``_approval_store_lock``, which is safe *within this process* and not across
+    processes. That fallback is documented rather than advertised as atomic,
+    because the code used to claim the guarantee in a comment while doing two
+    statements, and a two-thread probe returned the record to both workers. A
+    deployment that can only offer the fallback should not be running
+    human-approval-gated execution across workers; that belongs in the readiness
+    gate, not in a lock here.
+    """
+    if _config_store is None:
+        return None
+    record: Any = None
+    getdel = getattr(_config_store, "getdel", None)
+    if callable(getdel):
+        try:
+            atomic, record = getdel(key)
+        except Exception as exc:
+            logger.warning("approval store: getdel failed: %s", exc)
+            atomic, record = False, None
+        if atomic:
+            return record if isinstance(record, dict) else None
+    if not isinstance(record, dict):
+        record = _config_store.get(key, default=None)
+    if isinstance(record, dict):
+        try:
+            _config_store.delete(key)
+        except Exception as exc:
+            logger.error("approval store: token %s read but not retired: %s", key[-8:], exc)
+    return record if isinstance(record, dict) else None
 
 
 def _consume_approval(token_str: str, user: TokenPayload) -> dict | None:
-    """Atomically retrieve and remove a token from the store.
+    """Retrieve an approval token and retire it, so it can authorise one execution.
 
-    When the distributed ConfigStore is available, consumption is done
-    via an atomic get-and-delete: the token key is read and deleted in
-    a single operation. Two workers consuming the same token cannot
-    both succeed — the first delete wins, the second finds nothing.
+    Retirement is atomic wherever the store can make it so: one Redis
+    ``GETDEL``, or, with no Redis, a row-locked ``SELECT ... FOR UPDATE`` /
+    ``DELETE ... RETURNING`` against the config table. Either way, two workers on
+    two pods cannot both spend the same approval, and the in-process
+    ``_approval_store_lock`` is belt-and-braces for the single-worker case rather
+    than the thing carrying the guarantee.
 
-    When only the JSON file fallback is available, the local lock
-    provides in-process atomicity (not distributed).
+    What that does *not* cover is a deployment whose database offers no row lock
+    and no ``RETURNING`` (an exotic dialect, or a store that cannot be reached at
+    all): there the read and the delete are two statements, protected only within
+    this process. That used to be the normal path, and the code described it as
+    "the first delete wins, the second finds nothing" — a two-thread probe handed
+    the record to 2 of 2 workers. The honest response to a store that cannot do
+    this is a deployment error surfaced at readiness, not a lock here pretending;
+    `_read_and_retire` logs when it falls back.
 
-    Returns the token record or None if not found or owned by a
-    different operator.
+    The lock is an ``RLock``, taken once around both paths, so the fall-through
+    from a store error cannot double-acquire or deadlock.
+
+    Returns the token record, or None if it is absent, expired-cleaned, or bound
+    to a different operator.
     """
-    # ── Distributed path: atomic get-and-delete via ConfigStore ───────────
-    if _DISTRIBUTED_STORE and _config_store is not None:
-        try:
+    with _approval_store_lock:
+        # ── Distributed path ──────────────────────────────────────────────
+        if _DISTRIBUTED_STORE and _config_store is not None:
             key = f"{_APPROVAL_TOKEN_PREFIX}{token_str}"
-            # Read and delete in a single atomic operation
-            record = _config_store.get(key, default=None)
-            if record is not None:
-                # Atomically delete the token key
-                if hasattr(_config_store, 'delete'):
-                    _config_store.delete(key)
-                # Remove from index
+            record = _read_and_retire(key)
+            if record is None:
+                return None
+            # Drop it from the enumeration index too, or a later sweep re-reads it.
+            try:
                 index_raw = _config_store.get(_APPROVAL_STORE_INDEX_KEY, default=[])
                 if isinstance(index_raw, list) and token_str in index_raw:
                     index_raw.remove(token_str)
                     _config_store.set(_APPROVAL_STORE_INDEX_KEY, index_raw)
-            if record is None:
-                return None
+            except Exception as exc:
+                logger.warning("approval store: index cleanup failed: %s", exc)
             if record.get("operator_id") != user.sub:
+                # The token was already retired above. That is deliberate and
+                # worth stating: a token presented by the wrong operator is
+                # destroyed rather than left live for someone to keep guessing
+                # at, so this path costs the legitimate holder their approval and
+                # forces a fresh one. Fail-closed, loudly enough to be noticed.
+                logger.error(
+                    "approval token %s was bound to %s, not %s; it has been retired",
+                    token_str[:8],
+                    record.get("operator_id"),
+                    user.sub,
+                )
                 return None
             return record
-        except Exception:
-            # Fall through to file-based path on ConfigStore error
-            pass
 
-    # ── Fallback: JSON file with local lock ──────────────────────────────
-    with _approval_store_lock:
+        # ── Fallback: JSON file, same lock ────────────────────────────────
         store = _load_approval_store()
         record = store.get(token_str)
         if record is None:
             return None
-        # Remove atomically before validation (single-use guarantee)
         del store[token_str]
-        _save_approval_store(store)
+        if not _save_approval_store(store):
+            # The record is gone from our view either way; a save that fails now
+            # means the *next* request may still see it. Say so at error level,
+            # because the alternative is a second execution blamed on a ghost.
+            logger.error("approval store: could not retire token %s; it may be replayable", token_str[:8])
         if record.get("operator_id") != user.sub:
             return None
         return record
+
 
 # Authority gate: per-request context, never process-wide.
 # The superadmin's operator_id is bound at request time, not from
@@ -476,7 +556,11 @@ async def workspace_mark_verified(
     success = _workspace.mark_verified(entry_id, verified)
     if not success:
         raise HTTPException(status_code=404, detail="Entry not found")
-    return {"entry_id": entry_id, "verified": verified, "checker_status": result.status.value if verified else "skipped"}
+    return {
+        "entry_id": entry_id,
+        "verified": verified,
+        "checker_status": result.status.value if verified else "skipped",
+    }
 
 
 # ── Verification ─────────────────────────────────────────────────────────────
@@ -534,7 +618,14 @@ async def authority_issue_approval(
     # operator_id is ALWAYS the authenticated user
     token = issue_approval(action, level_enum, user.sub)
     # Store in the durable store so the token survives across requests
-    _store_approval(user, token)
+    if not _store_approval(user, token):
+        # Minting a token nobody can redeem would be the friendlier-looking bug:
+        # the operator would wait for the failure to appear at execution time,
+        # where it reads as a forged token. Nothing was authorised, so say so now.
+        raise HTTPException(
+            status_code=503,
+            detail="Approval store unavailable: this approval was not recorded and cannot be redeemed. Retry; if it persists, no execution is authorised.",
+        )
     return {
         "token": token.token,
         "action": token.action,
@@ -729,20 +820,17 @@ async def authority_execute(
     # Validate the consumed token record
     if record.get("action") != action:
         raise HTTPException(
-            status_code=403,
-            detail=f"Token action mismatch: token is for '{record.get('action')}', not '{action}'"
+            status_code=403, detail=f"Token action mismatch: token is for '{record.get('action')}', not '{action}'"
         )
     if record.get("granted_level") != str(level_enum):
         raise HTTPException(
             status_code=403,
-            detail=f"Token level mismatch: token grants '{record.get('granted_level')}', not '{level_enum}'"
+            detail=f"Token level mismatch: token grants '{record.get('granted_level')}', not '{level_enum}'",
         )
     import time as _time
+
     if _time.time() > record.get("expires_at", 0):
-        raise HTTPException(
-            status_code=403,
-            detail="Approval token has expired"
-        )
+        raise HTTPException(status_code=403, detail="Approval token has expired")
 
     # Enforce through the AuthorityGate (rebuilt from the record)
     gate = _get_authority_gate(user)
@@ -793,8 +881,5 @@ async def authority_execute(
         "dispatch_id": dispatch_result["dispatch_id"],
         "dispatch_status": dispatch_result["status"],
         "result": dispatch_result["result"],
-        "message": (
-            f"Action '{action}' authorized and dispatched at {level_enum} "
-            f"level for operator {user.sub}"
-        ),
+        "message": (f"Action '{action}' authorized and dispatched at {level_enum} level for operator {user.sub}"),
     }

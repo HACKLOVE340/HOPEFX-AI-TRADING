@@ -546,8 +546,18 @@ they are the ones most often skipped under time pressure:
   load and is fail-closed in production. That manifest **was** wrong from its
   first commit — 2 mismatches and 1 listed-but-absent, so two artifacts did not
   load in production while `python -m ml.verify_model` exited 0 because it was
-  not looking at them. **Resolved: 10 entries, 10 files (11 until 2026-11-09, when the entry for the gitignored `advanced_oos.<sha12>.pkl` retrain archive was dropped by owner decision — same reasoning as `lstm_signal.pt`), all verifying under
-  `APP_ENV=production`** (§A8 has the evidence and what settled each side).
+  not looking at them. **Resolved and re-measured 2026-11-18: 11 entries, 11 files, all verifying under
+  `APP_ENV=production`.** Two earlier sentences here claimed drops that the manifest
+  never received — the 2026-11-09 owner decision to remove the gitignored
+  `advanced_oos.<sha12>.pkl` row was recorded in prose while the row stayed (it names
+  a file that **does** ship, `advanced_oos.dc7454d8b0ca.pkl`, so it belongs there), and
+  §A8's 2026-09-14 "`lstm_signal.pt` … the entry went" described an edit that was never
+  made. The `lstm_signal.pt` row is the one genuinely removed now, and
+  `tests/unit/test_model_artifact_manifest_gate.py::test_the_manifest_describes_exactly_what_ships`
+  has been **red since before that sentence was written**, failing on
+  `['lstm_signal.pt'] are recorded … but do not ship` — a green-looking document, a
+  written test, and an unfixed tree, which is the failure mode this whole section keeps
+  hitting. Read the test, not the prose.
   `python scripts/correction_register.py --id A8` re-measures it; do not take
   this sentence's word for it.
   **And running the suite used to break it.**

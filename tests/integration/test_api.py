@@ -129,10 +129,22 @@ class TestTradingEndpoints:
         assert response.status_code in [200, 201, 422, 500]
 
     def test_get_risk_metrics(self, client):
-        """Test getting risk metrics — requires auth token."""
+        """Risk metrics are either measurements or a refusal — never a 500, never invented zeros.
+
+        This used to assert `[200, 500]`, "may fail without full setup", which accepted a crash and
+        said nothing about the body. The route answers 200 with numbers when a broker is wired up, and
+        since the truthfulness sweep it answers **503** when it is not; 500 was never an honest answer
+        here, and zeros were worse than a 500 because they looked like a healthy account.
+        """
         response = client.get("/api/trading/risk-metrics", headers=_admin_headers())
 
-        assert response.status_code in [200, 500]  # May fail without full setup
+        assert response.status_code in (200, 503), response.text
+        if response.status_code == 503:
+            detail = response.json()["detail"]
+            assert detail["measurement_status"] == "unmeasured", detail
+            assert "not a claim that it is empty" in detail["note"], detail
+        else:
+            assert "risk_score" in response.json(), response.json()
 
     def test_calculate_position_size(self, client):
         """Test position size calculation — requires auth token."""

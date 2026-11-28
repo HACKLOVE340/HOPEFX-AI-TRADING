@@ -67,7 +67,7 @@ CONFIG = REPO / ".coveragerc"
 DELIBERATE: frozenset[str] = frozenset(
     {
         "core/acceleration/gpu_engine.py",
-        "core/background_tasks.py",
+        "core/task_handles.py",
     }
 )
 

@@ -4,9 +4,12 @@
 """SuperAdmin audit sub-router."""
 
 import logging
+
+from api.error_details import unavailable_read
 import math
 
 from fastapi import APIRouter, Depends, Query
+from fastapi import HTTPException
 from fastapi.responses import StreamingResponse
 
 from api.auth import TokenPayload
@@ -76,9 +79,15 @@ async def get_audit_log(
             }
         finally:
             db.close()
+    except HTTPException:
+        raise
     except Exception as exc:
-        logger.debug("audit_log: %s", exc)
-        return {"events": [], "total": 0, "page": 1, "pages": 1}
+        # An empty audit page is how an incident review concludes nothing happened. The `except
+        # HTTPException: raise` above is not decoration: this route reads through helpers that
+        # refuse on their own, and swallowing one of those refusals would replace a precise error
+        # with a plausible blank page.
+        logger.error("audit_log: unreadable: %s", exc, exc_info=True)
+        raise unavailable_read("the audit log", exc, control="get_audit_log") from exc
 
 
 @router.get("/audit/export")

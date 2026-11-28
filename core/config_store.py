@@ -306,6 +306,120 @@ class ConfigStore:
 
         return self._db_delete(key)
 
+    @staticmethod
+    def _getdel_statement(dialect: str, model: Any, key: str) -> Any:
+        """Build the one-statement read-and-remove for the session's dialect.
+
+        Two shapes, because the dialects differ, and picking wrong silently
+        downgrades the guarantee:
+
+        * PostgreSQL and MySQL get ``SELECT ... FOR UPDATE`` — a row lock held
+          until the transaction commits, so the second taker blocks, then reads
+          nothing.
+        * SQLite gets ``DELETE ... RETURNING`` (SQLite 3.35+), which is a single
+          statement and therefore needs no lock mode — SQLite's own writer
+          serialization is what keeps two takers apart, and returning the deleted
+          value is the only way to read and remove at once there.
+
+        Anything else returns None, and the caller degrades visibly instead of
+        pretending a get-then-delete is atomic.
+        """
+        from sqlalchemy import delete as sa_delete
+        from sqlalchemy import select as sa_select
+
+        if dialect in {"postgresql", "mysql", "mariadb", "oracle"}:
+            return sa_select(model).where(model.key == key).with_for_update()
+        if dialect == "sqlite":
+            return sa_delete(model).where(model.key == key).returning(model.value_json)
+        return None
+
+    def _db_getdel(self, key: str) -> tuple[bool, Any]:
+        """Atomically read and remove a row: ``(handled, value)``.
+
+        ``handled`` is True only when the database itself made the read and the
+        removal one transaction. That distinction is the whole point: a caller
+        spending a single-use approval token has to know whether the answer came
+        from a row lock or from two statements, because on the two-statement path
+        the guarantee is only as good as there being one process — which is
+        exactly what ``api/nucleus.py`` asserted while running ``get()`` and
+        ``delete()`` back to back.
+        """
+        session = self._db_session()
+        if session is None:
+            return False, None
+        try:
+            from database.models import ConfigStore as ConfigStoreModel
+
+            bind = session.get_bind()
+            dialect = bind.dialect.name if bind is not None else ""
+            stmt = self._getdel_statement(dialect, ConfigStoreModel, key)
+            if stmt is None:
+                return False, None
+            if dialect == "sqlite":
+                row = session.execute(stmt).first()
+                session.commit()
+                return True, (json.loads(row[0]) if row is not None else None)
+            record = session.execute(stmt).scalars().first()
+            if record is None:
+                session.commit()
+                return True, None
+            value = json.loads(record.value_json)
+            session.delete(record)
+            session.commit()
+            return True, value
+        except Exception as exc:
+            session.rollback()
+            logger.debug("ConfigStore._db_getdel(%s) failed: %s", key, exc)
+            return False, None
+        finally:
+            session.close()
+
+    def getdel(self, key: str) -> tuple[bool, Any]:
+        """Read a key and remove it, reporting whether that was actually atomic.
+
+        Returns ``(True, value)`` when Redis served a ``GETDEL`` — one command,
+        so no second caller anywhere can observe the key as still present. That
+        is the property a single-use approval token needs: two workers
+        consuming the same token cannot both succeed.
+
+        Returns ``(False, value)`` when Redis is unavailable, in which case the
+        key is **left in place** and ``value`` is what ``get()`` would have
+        returned. Refusing to fake it here is the point: a ``get()`` followed by
+        a ``delete()`` is two statements, and a caller that receives it from a
+        method named ``getdel`` will assume it was one. Callers that must still
+        work on a DB-only deployment have to bring their own serialization and
+        say so — which is exactly the mistake `api/nucleus.py` made while
+        claiming cross-process single-use.
+
+        The DB row is removed alongside the Redis key on the atomic path, so a
+        later ``get()`` cannot warm Redis from a stale row and hand back a token
+        that was already spent.
+        """
+        r = self._redis()
+        if r is not None:
+            try:
+                raw = r.getdel(self._redis_key(key))
+                value = json.loads(raw) if raw is not None else None
+                if value is not None:
+                    self._db_delete(key)
+                    try:
+                        r.publish(
+                            _REDIS_PUBSUB_CHANNEL,
+                            json.dumps({"key": key, "deleted": True}),
+                        )
+                    except Exception as exc:  # a cache invalidation is not worth failing the read
+                        logger.debug("ConfigStore.getdel publish failed: %s", exc)
+                return True, value
+            except Exception as exc:
+                logger.debug("ConfigStore.getdel Redis failed: %s", exc)
+        # No Redis: ask the database for a row-locked read-and-remove. Only if the
+        # dialect cannot do it in one statement do we fall back to a plain read,
+        # and the caller is told — `False` here means "serialize yourself".
+        handled, db_value = self._db_getdel(key)
+        if handled:
+            return True, db_value
+        return False, self.get(key)
+
 
 # Module-level singleton
 config_store = ConfigStore()

@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import json
 import logging
+from datetime import timedelta
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException
@@ -149,42 +150,85 @@ async def get_nuclear_status(
         kill_switch_active = bool(_is_active()) if callable(_is_active) else bool(getattr(ks, "enabled", False))
         kill_switch_reason = getattr(ks, "reason", None)
 
-    # Hedge state
+    # The two flags below are the page an operator reads to confirm what the controls above did,
+    # and both used to answer `False` / `{}` from `except Exception: pass`. "The store did not
+    # answer" and "no hedge is active" were the same screen — which, next to a halt button, is the
+    # dangerous direction: a trading dashboard can afford a stale number, an incident dashboard
+    # cannot afford an invented all-clear.
+    #
+    # They now share one reader, and an unreadable flag carries `unavailable_reason`. The booleans
+    # stay `False` when the store is silent — this response has no way to say "unknown" in a bool,
+    # so the honest field is the reason next to it and the `state_availability` the caller checks.
     hedge_active = False
     hedge_params: dict = {}
-    try:
-        from cache.redis_client import get_sync_redis_client
-
-        rc = get_sync_redis_client()
-        if rc:
-            raw = rc.get(_HEDGE_STATE_KEY)
-            if raw:
-                hedge_data = json.loads(raw)
-                hedge_active = hedge_data.get("active", False)
-                hedge_params = hedge_data.get("params", {})
-    except Exception:  # nosec B110  # noqa: S110
-        pass
-
-    # Risk override state
     risk_override: dict = {}
-    try:
-        from cache.redis_client import get_sync_redis_client
+    reasons: list[str] = []
 
-        rc = get_sync_redis_client()
-        if rc:
-            raw = rc.get("superadmin:nuclear:risk_override")
-            if raw:
-                risk_override = json.loads(raw)
-    except Exception:  # nosec B110  # noqa: S110
-        pass
+    def _read_flag(key: str, *, what: str) -> tuple[dict | None, str | None]:
+        try:
+            from cache.redis_client import get_sync_redis_client
+
+            rc = get_sync_redis_client()
+            if rc is None:
+                return None, f"{what}_store_unreachable"
+            raw = rc.get(key)
+        except Exception as exc:
+            logger.warning("%s flag unreadable: %s", what, exc)
+            return None, f"{what}_store_unreadable"
+        if raw is None:
+            return {}, None
+        try:
+            parsed = json.loads(raw)
+        except Exception as exc:
+            logger.warning("%s flag holds unreadable JSON: %s", what, exc)
+            return None, f"{what}_flag_unreadable"
+        return (parsed if isinstance(parsed, dict) else {}), None
+
+    hedge_flag, hedge_reason = _read_flag(_HEDGE_STATE_KEY, what="hedge")
+    if hedge_reason:
+        reasons.append(hedge_reason)
+    else:
+        hedge_active = bool((hedge_flag or {}).get("active", False))
+        hedge_params = (hedge_flag or {}).get("params", {})
+
+    override_flag, override_reason = _read_flag("superadmin:nuclear:risk_override", what="risk_override")
+    if override_reason:
+        reasons.append(override_reason)
+    else:
+        risk_override = override_flag or {}
+
+    # "Active" here has to mean "and honoured by the trade path right now", not "a payload is
+    # stored under the key" — the gap between those two sentences is the finding this page used to
+    # paper over. So the verdict comes from `risk.manager`'s own resolver, which is the code that
+    # decides, rather than from a second expiry check that could disagree with it.
+    risk_override_state = "unreachable" if override_reason else "none"
+    if risk_override:
+        try:
+            from risk.manager import get_risk_manager
+
+            risk_override_state = get_risk_manager().risk_override()["state"]
+        except Exception as exc:
+            logger.warning("risk_override: the deciding resolver could not be consulted: %s", exc)
+            risk_override_state = "unverifiable"
+            if "risk_override_resolver_unavailable" not in reasons:
+                reasons.append("risk_override_resolver_unavailable")
 
     return {
         "kill_switch_active": kill_switch_active,
         "kill_switch_reason": kill_switch_reason,
         "hedge_active": hedge_active,
         "hedge_params": hedge_params,
-        "risk_override_active": bool(risk_override),
+        # Three fields because two are not enough to be honest: a stored grant that has expired,
+        # and a stored grant that is malformed, both read as `False` with no way to tell them
+        # apart. `state` is the resolver's own word for it.
+        "risk_override_active": risk_override_state == "live",
+        "risk_override_state": risk_override_state,
+        "risk_override_expired": risk_override_state == "expired",
         "risk_override": risk_override,
+        # `measured` when the store answered, `unavailable` when it did not — the same two words the
+        # alert and whitelabel readers in this package use, so a dashboard reads one vocabulary.
+        "state_availability": "unavailable" if reasons else "measured",
+        "unavailable_reason": reasons[0] if reasons else None,
         "checked_at": _utcnow().isoformat(),
     }
 
@@ -376,64 +420,220 @@ async def nuclear_resume(
     }
 
 
+def _write_state(rc: Any, key: str, payload: dict, *, control: str, ex: int = 86400) -> str:
+    """Store the control's state and say which of the outcomes actually happened.
+
+    These three controls each ended in `except Exception: pass` around their `rc.set`, which made
+    the bookkeeping failure invisible in exactly the way that matters: the flag is what
+    `GET /nuclear/status` reads back, so a control that could not write shows the operator "never
+    set" while it had already answered `{"ok": true}`, and the two halves of the platform disagree
+    about the risk posture during the incident. A leg status is returned instead of swallowed and
+    the caller decides what it means.
+    """
+    try:
+        rc.set(key, json.dumps(payload), ex=ex)
+        return "written"
+    except Exception as exc:
+        logger.error("%s: nuclear state write FAILED: %s", control, exc, exc_info=True)
+        return f"failed: {exc.__class__.__name__}"
+
+
+def _rollback_state(rc: Any, key: str, *, control: str) -> str:
+    """Undo a flag write when the effect it records did not happen.
+
+    Leaving `{"active": true}` behind would be the mirror image of the original bug: a stored claim
+    of a hedge that no longer exists. A failed rollback is therefore its own warning, because now
+    the store and the account disagree and somebody has to be told which is right.
+    """
+    try:
+        rc.delete(key)
+        return "rolled_back"
+    except Exception as exc:
+        logger.error("%s: nuclear state ROLLBACK FAILED: %s", control, exc, exc_info=True)
+        return f"rollback_failed: {exc.__class__.__name__}"
+
+
+def _resolve_orchestrator(control: str) -> tuple[Any | None, str, list[str]]:
+    """The orchestrator that can actually place a hedge, or why there is none.
+
+    Returns ``(orchestrator, leg, warnings)``. `api/nuclear.py` already imports it this way and
+    refuses with 503 when the import fails; the superadmin copy swallowed the same failure.
+    """
+    warnings: list[str] = []
+    try:
+        from risk.orchestrator import risk_orchestrator
+    except Exception as exc:
+        logger.error("%s: risk orchestrator unavailable: %s", control, exc, exc_info=True)
+        return (
+            None,
+            "unavailable",
+            [
+                f"The risk orchestrator could not be loaded ({safe_error(exc)}). {control} did NOT change the account's risk."
+            ],
+        )
+    return risk_orchestrator, "resolved", warnings
+
+
 @router.post("/nuclear/hedge/activate")
 async def activate_hedge(
     body: dict,
     user: TokenPayload = Depends(require_superadmin_2fa),
 ) -> dict:
-    rc = sync_store()
-    if rc is None:
-        return store_unavailable("activate_hedge")
-    try:
-        if rc:
-            rc.set(
-                _HEDGE_STATE_KEY,
-                json.dumps(
-                    {"active": True, "params": body, "activated_at": _utcnow().isoformat(), "activated_by": user.sub}
-                ),
-                ex=86400,
-            )
-    except Exception:  # nosec B110  # noqa: S110
-        pass
+    """Place the emergency hedge, and report whether the venue took it.
 
-    # Attempt to place hedge via risk orchestrator
-    try:
-        from risk.orchestrator import risk_orchestrator
+    Until now this handler never placed anything. It called::
 
         if hasattr(risk_orchestrator, "activate_hedge"):
             await risk_orchestrator.activate_hedge(**body)
-    except Exception as exc:
-        logger.warning("Hedge activate via orchestrator: %s", exc)
 
-    _append_nuclear_log("HEDGE_ACTIVATE", body, user.sub)
-    _log_superadmin_action(user, "nuclear_hedge_activate", body)
-    return {"ok": True, "hedge_active": True}
+    and the orchestrator's method is named `activate_hedge_mode(symbol=...)`
+    (`risk/orchestrator.py:304`). The `hasattr` was therefore never true, the `try` had nothing to
+    raise, and the route fell through to `{"ok": true, "hedge_active": true}` having written a flag
+    that no risk code reads. An operator who pressed this during a blow-up believed the account was
+    hedged while it carried naked exposure — the one control whose entire job is to reduce it.
+
+    `api/nuclear.py::activate_hedge` is the sibling that was already correct ("ok only when the
+    venue took the order", F81); this is that contract, with the cross-pod flag and its legs added.
+    """
+    rc = sync_store()
+    if rc is None:
+        return store_unavailable("activate_hedge")
+
+    legs: dict[str, str] = {}
+    warnings: list[str] = []
+
+    orch, leg, warn = _resolve_orchestrator("activate_hedge")
+    warnings += warn
+    placed: Any = False
+    if orch is not None:
+        activate = getattr(orch, "activate_hedge_mode", None)
+        if not callable(activate):
+            # Kept as a refusal rather than a fallback: the point of this branch is that a name
+            # drift is what created the lie, so the code now says so out loud instead of skipping.
+            legs["orchestrator"] = "no_such_method"
+            warnings.append("The risk orchestrator exposes no `activate_hedge_mode`. No hedge was placed.")
+            logger.error("activate_hedge: risk orchestrator has no activate_hedge_mode; NOTHING was placed")
+        else:
+            symbol = str(body.get("symbol") or body.get("instrument") or "XAU_USD")
+            try:
+                # The orchestrator returns True only when the venue accepted the order and gave
+                # back an id; a rejected order leaves `_hedge_active` false by design (F81).
+                placed = bool(await activate(symbol))
+                legs["orchestrator"] = "hedged" if placed else "refused"
+            except Exception as exc:
+                legs["orchestrator"] = f"failed: {exc.__class__.__name__}"
+                warnings.append(f"The hedge order raised: {safe_error(exc)}")
+                logger.error("activate_hedge FAILED: %s", exc, exc_info=True)
+
+    # The flag is written only when a hedge exists, so /nuclear/status cannot disagree with the
+    # account. Writing it first and refusing afterwards is how the old code produced that split.
+    if placed:
+        legs["state"] = _write_state(
+            rc,
+            _HEDGE_STATE_KEY,
+            {"active": True, "params": body, "activated_at": _utcnow().isoformat(), "activated_by": user.sub},
+            control="activate_hedge",
+        )
+        if legs["state"] != "written":
+            warnings.append(
+                "The hedge is live at the venue but its state could not be stored — other pods and "
+                "this page will not show it. Do not rely on the fleet seeing this hedge."
+            )
+    else:
+        legs["state"] = "not_written"
+        if "no_such_method" not in legs.values() and legs.get("orchestrator") != "unavailable":
+            # A refusal from the venue is a real answer about the account; a missing collaborator is
+            # a broken deployment. Both mean "unhedged", and both refuse below.
+            warnings.append("The venue did not accept the hedge order — the account is UNHEDGED.")
+
+    _append_nuclear_log("HEDGE_ACTIVATE", {"legs": legs, "requested": body}, user.sub)
+    _log_superadmin_action(user, "nuclear_hedge_activate", {"legs": legs, **body})
+
+    if not placed:
+        raise HTTPException(
+            status_code=503,
+            detail={
+                "message": "The emergency hedge was NOT placed — the account is unhedged.",
+                "legs": legs,
+                "warnings": warnings,
+            },
+        )
+
+    return {
+        "ok": legs.get("state") == "written",
+        "hedge_active": True,
+        "legs": legs,
+        "warnings": warnings,
+    }
 
 
 @router.post("/nuclear/hedge/deactivate")
 async def deactivate_hedge(
     user: TokenPayload = Depends(require_superadmin_2fa),
 ) -> dict:
+    """Close the hedge, and only clear the flag once the venue let the positions go.
+
+    The mirror of activate: `deactivate_hedge_mode()` returns True only when every hedge closed
+    (F81's other half — clearing the position list on a rejected close left a live, untracked
+    short). Here the old code skipped the call for the same `hasattr` reason and answered
+    `{"ok": true, "hedge_active": false}`, which is the *less* safe direction to be wrong in: a
+    superadmin who believes the hedge was closed stops watching a position that is still open.
+    """
     rc = sync_store()
     if rc is None:
         return store_unavailable("deactivate_hedge")
-    try:
-        if rc:
-            rc.set(_HEDGE_STATE_KEY, json.dumps({"active": False}), ex=86400)
-    except Exception:  # nosec B110  # noqa: S110
-        pass
 
-    try:
-        from risk.orchestrator import risk_orchestrator
+    legs: dict[str, str] = {}
+    warnings: list[str] = []
 
-        if hasattr(risk_orchestrator, "deactivate_hedge"):
-            await risk_orchestrator.deactivate_hedge()
-    except Exception as exc:
-        logger.warning("Hedge deactivate via orchestrator: %s", exc)
+    orch, leg, warn = _resolve_orchestrator("deactivate_hedge")
+    warnings += warn
+    closed = False
+    if orch is not None:
+        deactivate = getattr(orch, "deactivate_hedge_mode", None)
+        if not callable(deactivate):
+            legs["orchestrator"] = "no_such_method"
+            warnings.append("The risk orchestrator exposes no `deactivate_hedge_mode`. Nothing was closed.")
+        else:
+            try:
+                closed = bool(await deactivate())
+                legs["orchestrator"] = "closed" if closed else "refused"
+            except Exception as exc:
+                legs["orchestrator"] = f"failed: {exc.__class__.__name__}"
+                warnings.append(f"Closing the hedge raised: {safe_error(exc)}")
+                logger.error("deactivate_hedge FAILED: %s", exc, exc_info=True)
 
-    _append_nuclear_log("HEDGE_DEACTIVATE", {}, user.sub)
-    _log_superadmin_action(user, "nuclear_hedge_deactivate", {})
-    return {"ok": True, "hedge_active": False}
+    if closed:
+        legs["state"] = _write_state(
+            rc,
+            _HEDGE_STATE_KEY,
+            {"active": False, "deactivated_at": _utcnow().isoformat(), "deactivated_by": user.sub},
+            control="deactivate_hedge",
+        )
+        if legs["state"] != "written":
+            warnings.append(
+                "The hedge is closed but the stored flag could not be updated — /nuclear/status may still read 'hedged'."
+            )
+    else:
+        # Positions are still open, so the flag must stay set. This is the case where refusing
+        # without touching anything is the correct behaviour, unlike activate.
+        legs["state"] = "left_active"
+        warnings.append("The hedge could not be fully closed — the positions may still be open.")
+
+    _append_nuclear_log("HEDGE_DEACTIVATE", {"legs": legs}, user.sub)
+    _log_superadmin_action(user, "nuclear_hedge_deactivate", {"legs": legs})
+
+    if not closed:
+        raise HTTPException(
+            status_code=503,
+            detail={
+                "message": "The hedge was NOT closed — treat these positions as still open.",
+                "legs": legs,
+                "warnings": warnings,
+            },
+        )
+
+    return {"ok": legs.get("state") == "written", "hedge_active": False, "legs": legs, "warnings": warnings}
 
 
 @router.post("/nuclear/risk-override")
@@ -441,31 +641,160 @@ async def max_risk_override(
     body: dict,
     user: TokenPayload = Depends(require_superadmin_2fa),
 ) -> dict:
-    override = {**body, "set_by": user.sub, "set_at": _utcnow().isoformat()}
+    """Set the global max-risk budget, and say who received it.
+
+    Two dead ends here were reported as one success:
+
+    * `hasattr(RiskManager, "_instance")` — `risk/manager.py` has no `_instance` attribute; it
+      exposes `get_risk_manager()`. The live manager therefore never received the override, and the
+      `hasattr(rm.config, k)` guard inside it silently skipped any key the config did not carry.
+    * the stored key `superadmin:nuclear:risk_override` is read back only by `GET /nuclear/status`
+      on this page — no risk code consults it. So "override applied" was a statement about a
+      display value.
+
+    The budget now goes where `api/nuclear.py::set_max_risk` puts it, through
+    `risk_orchestrator.set_max_risk()`, and the response carries both legs plus the value the
+    orchestrator actually holds, read back after the call rather than echoed from the request.
+    """
+    # An override without an expiry is a new default that nobody re-reads, so the route will not
+    # store one. The window is `risk.manager`'s own constant rather than a second number that
+    # could drift out of agreement with the code enforcing it.
+    from risk.manager import _RISK_OVERRIDE_MAX_HOURS, RiskManager
+
+    now = _utcnow()
+    requested_hours = body.get("expires_in_hours")
+    if requested_hours is None:
+        hours = _RISK_OVERRIDE_MAX_HOURS  # a body that says nothing still expires
+    else:
+        try:
+            hours = float(requested_hours)
+        except (TypeError, ValueError):
+            return {
+                "ok": False,
+                "error": "risk_override_expiry_unparseable",
+                "detail": f"`expires_in_hours` must be a number of hours, got {requested_hours!r}.",
+            }
+        if hours <= 0:
+            return {
+                "ok": False,
+                "error": "risk_override_expiry_not_in_the_future",
+                "detail": "the grant would already be expired when stored, so it is refused.",
+            }
+    if hours > _RISK_OVERRIDE_MAX_HOURS:
+        # Refused rather than clamped: silently shortening a grant changes what two people agreed
+        # to, and the person who asked for 12 hours must be told they have 4.
+        return {
+            "ok": False,
+            "error": "risk_override_expiry_too_long",
+            "detail": (
+                f"the emergency window is {_RISK_OVERRIDE_MAX_HOURS:g} h; ask for a shorter grant "
+                "or change `RISK_MAX_POSITION_PCT` / the risk config, which is the reviewed path."
+            ),
+            "max_hours": _RISK_OVERRIDE_MAX_HOURS,
+            "requested_hours": hours,
+        }
+    expires_at = now + timedelta(hours=hours)
+    override = {
+        **body,
+        "set_by": user.sub,
+        "set_at": now.isoformat(),
+        "expires_at": expires_at.isoformat(),
+    }
+    # Resolved through the same function the trade path uses, so a grant that would be refused at
+    # sizing time is refused here instead of being stored and displayed as if it worked.
+    trade_cap = RiskManager._override_cap(override)
+    if trade_cap is None:
+        return {
+            "ok": False,
+            "error": "risk_override_has_no_widening",
+            "detail": (
+                "no usable ceiling in the body; the trade path reads `max_position_size_pct` / "
+                "`fraction` / `max_risk_fraction` as fractions of equity and `max_risk_pct` / "
+                "`risk_pct` as percents. Nothing was stored, so nothing changed."
+            ),
+            "keys_seen": sorted(body),
+        }
     rc = sync_store()
     if rc is None:
         return store_unavailable("max_risk_override")
-    try:
-        if rc:
-            rc.set("superadmin:nuclear:risk_override", json.dumps(override), ex=3600)
-    except Exception:  # nosec B110  # noqa: S110
-        pass
 
-    # Apply to live risk manager
-    try:
-        from risk.manager import RiskManager
+    legs: dict[str, str] = {}
+    warnings: list[str] = []
 
-        if hasattr(RiskManager, "_instance") and RiskManager._instance:
-            rm = RiskManager._instance
-            for k, v in body.items():
-                if hasattr(rm.config, k):
-                    setattr(rm.config, k, v)
-    except Exception as exc:
-        logger.warning("Risk override apply: %s", exc)
+    orch, leg, warn = _resolve_orchestrator("max_risk_override")
+    warnings += warn
+    enforced = None
+    if orch is not None and hasattr(orch, "set_max_risk"):
+        fraction = body.get("fraction", body.get("max_risk_pct", body.get("max_risk_fraction")))
+        try:
+            fraction_f = float(fraction)
+        except (TypeError, ValueError):
+            fraction_f = None
+        if fraction_f is None:
+            legs["orchestrator"] = "no_fraction"
+            warnings.append(
+                "The request carried no usable `fraction`, so the live risk budget is unchanged. "
+                f"Keys seen: {sorted(body)}."
+            )
+        else:
+            try:
+                await orch.set_max_risk(fraction_f)
+                # Read back, because `{"override": body}` was the request quoted at its sender.
+                enforced = getattr(orch, "max_risk_fraction", None)
+                if enforced is None:
+                    getter = getattr(orch, "get_max_risk", None)
+                    enforced = getter() if callable(getter) else None
+                legs["orchestrator"] = "applied"
+            except Exception as exc:
+                legs["orchestrator"] = f"failed: {exc.__class__.__name__}"
+                warnings.append(f"The live risk budget could not be changed: {safe_error(exc)}")
+                logger.error("max_risk_override: orchestrator apply FAILED: %s", exc, exc_info=True)
+    elif orch is not None:
+        legs["orchestrator"] = "no_set_max_risk"
+        warnings.append("The risk orchestrator exposes no `set_max_risk`. The live budget is unchanged.")
 
-    _append_nuclear_log("RISK_OVERRIDE", body, user.sub)
-    _log_superadmin_action(user, "nuclear_risk_override", body)
-    return {"ok": True, "override": override}
+    # `ex` follows the grant's own expiry. A Redis TTL shorter than `expires_at` silently turns a
+    # four-hour grant into a one-hour grant, and the two halves of the platform would then disagree
+    # about the risk posture at the moment an operator least expects it.
+    legs["state"] = _write_state(
+        rc,
+        "superadmin:nuclear:risk_override",
+        override,
+        control="max_risk_override",
+        ex=max(60, int((expires_at - _utcnow()).total_seconds())),
+    )
+    if legs["state"] != "written":
+        warnings.append("The override could not be stored, so it will not survive a restart of this pod.")
+    if legs.get("orchestrator") != "applied":
+        # The trade path now reads the stored grant (see `risk/manager.py::risk_override`), so this
+        # warning is about the *orchestrator's* budget, not about whether the override does anything.
+        # Keeping the two apart is the point: the original text told operators the override enforced
+        # nothing, which was true then and would be a lie now.
+        warnings.append(
+            "The orchestrator's live risk budget was not changed. The stored grant is still read at "
+            "sizing time until its expiry, but anything that consults the orchestrator only "
+            "(pre-trade checks outside `risk/manager.py`) will keep the previous budget."
+        )
+
+    _append_nuclear_log("RISK_OVERRIDE", {"requested": body, "legs": legs, "max_risk": enforced}, user.sub)
+    _log_superadmin_action(user, "nuclear_risk_override", {"requested": body, "legs": legs})
+
+    return {
+        "ok": legs.get("state") == "written",
+        "override": override,
+        "max_risk_applied": enforced,
+        "enforced_live": legs.get("orchestrator") == "applied",
+        # Two different things, both worth saying: whether the orchestrator moved, and whether the
+        # trade path will honour the grant. `ok` is now the write, because that is the leg this
+        # route is responsible for; a stored-but-unconfirmed orchestrator change is a warning, not
+        # a success or a failure of the store.
+        "read_at_trade_time": legs.get("state") == "written",
+        "trade_path_cap_pct": trade_cap,
+        "expires_at": override["expires_at"],
+        "window_hours": _RISK_OVERRIDE_MAX_HOURS if requested_hours is None else hours,
+        "legs": legs,
+        "warnings": warnings,
+    }
 
 
 @router.get("/nuclear/log")

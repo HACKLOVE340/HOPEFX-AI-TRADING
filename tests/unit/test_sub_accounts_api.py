@@ -59,7 +59,11 @@ def client(db_store: dict[str, Any]) -> Generator[TestClient, None, None]:
         return db_store.get(key)
 
     def _db_set(key: str, value: Any, *args, **kwargs):
+        # Returns True because that is `db_set`'s contract: a verdict. The transfer route
+        # now reads it, and a stub returning None would make every money write look refused
+        # — which is a defect in the fake, not in the code under test.
         db_store[key] = value
+        return True
 
     def _db_delete(key: str, *args, **kwargs):
         db_store.pop(key, None)

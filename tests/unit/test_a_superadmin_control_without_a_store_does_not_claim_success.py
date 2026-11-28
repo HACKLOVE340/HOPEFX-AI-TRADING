@@ -33,6 +33,7 @@ from types import SimpleNamespace
 
 import fakeredis
 import pytest
+from fastapi import HTTPException
 
 from api.superadmin import (
     broker_management,
@@ -150,11 +151,19 @@ SUCCEEDS_OUTRIGHT = {
     "add_waf_rule",
     "rotate_hsm_key",
     "max_risk_override",
-    "activate_hedge",
-    "deactivate_hedge",
+    "deactivate_hedge",  # with nothing active, closing "succeeded" truthfully
     "reset_rate_limit_counter",
     "broadcast_message",
 }
+
+#: Controls whose `ok` depends on something beyond the store, so "a store is present" is not yet a
+#: reason to expect success. `activate_hedge` is here because it was taken out of the set above on
+#: purpose: its `ok` now means **the venue took the hedge order** (`risk_orchestrator.activate_hedge_mode`
+#: returned True), which no unit test can arrange without a broker. The old expectation — `ok: true`
+#: whenever a Redis answered — was only ever true because the route had stopped looking at the
+#: venue at all; see `tests/unit/test_nuclear_controls_report_the_venue_not_the_flag.py`.
+#: This is not the test being relaxed: the same call must now refuse, and does.
+NEEDS_MORE_THAN_A_STORE = {"activate_hedge"}
 
 
 def _call(endpoint: object, kwargs: dict) -> dict:
@@ -228,6 +237,21 @@ def test_with_a_store_present_nothing_refuses(
     label: str, endpoint: object, kwargs: dict, claim: str, the_store: object
 ) -> None:
     """A repair that breaks the path that worked is not a repair."""
+    if label in NEEDS_MORE_THAN_A_STORE:
+        # The call has to be made inside the guard: this endpoint now raises where it used to
+        # return, and `answer = _call(...)` above would have propagated the refusal out of the
+        # test before any assertion ran.
+        #
+        # A refusal is allowed here, but only in the specific shape that says why: the store is
+        # not the problem, the collaborator is. Anything else is the old silent success.
+        with pytest.raises(HTTPException) as exc:
+            _call(endpoint, kwargs)
+        assert exc.value.status_code == 503, exc.value.detail
+        detail = exc.value.detail
+        assert "redis_unavailable" not in json.dumps(detail, default=str), detail
+        assert detail["legs"]["state"] == "not_written", f"{label} wrote its flag without acting: {detail}"
+        return
+
     answer = _call(endpoint, kwargs)
 
     assert "redis_unavailable" not in json.dumps(answer), f"{label}: {answer}"

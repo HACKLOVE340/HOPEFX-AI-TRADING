@@ -1412,10 +1412,16 @@ class ExecutionEngine:
                 "latency_ms": report.latency_ms,
             }
             try:
-                import asyncio as _asyncio
+                from core.task_handles import spawn
 
-                _loop = _asyncio.get_running_loop()
-                _loop.create_task(_event_bus.publish_order(_order_payload))
+                # require_loop keeps the old semantics exactly — a sync caller skips the
+                # publish rather than blocking on it — and the running-loop case now
+                # holds the task until the event is actually out.
+                spawn(
+                    _event_bus.publish_order(_order_payload),
+                    name="engine_order_event",
+                    require_loop=True,
+                )
             except RuntimeError:  # nosec B110 — no running loop in sync context; publish is non-fatal
                 pass  # no running loop — skip non-critical publish
         except Exception as _bus_exc:

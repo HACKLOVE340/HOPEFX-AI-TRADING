@@ -46,43 +46,96 @@ class BrokerFactory:
 
     _brokers: ClassVar[dict[str, type]] = {}
 
+    #: Why each optional venue could not be loaded, keyed by every name it answers to.
+    #: A missing SDK is normal; a *configured* venue that silently is not there is not, and
+    #: both looked identical while each handler printed one debug line. This map is what lets
+    #: `create_broker` say why, and lets a diagnostics endpoint say that.
+    _unavailable: ClassVar[dict[str, str]] = {}
+
+    @classmethod
+    def _registration_failed(
+        cls,
+        name: str,
+        exc: BaseException,
+        *,
+        aliases: tuple[str, ...] = (),
+    ) -> None:
+        """Record why *name* is absent, and say it at the volume the situation deserves.
+
+        Measured here 2026-11-17: fourteen `except Exception` handlers in
+        `_ensure_registered` each logged at DEBUG and carried on; `create_broker` answered any
+        name that failed to load with a bare `None`; and `hopefx_engine._init_generic_broker`
+        turned that `None` into `paper` while logging `Broker ready: <the venue the operator
+        configured>`. Nothing in the log contradicted a trading engine that had stopped
+        pointing at the venue it was told to use.
+
+        DEBUG stays correct for a venue nobody asked for — that was the original comment's
+        concern, and missing SDKs in CI are expected. The configured name is the exception:
+        then it is ERROR, with the reason and the list of what *is* available, because the
+        failure changes what the process will do with money.
+        """
+        reason = f"{type(exc).__name__}: {exc}"
+        for key in (name, *aliases):
+            cls._unavailable[key] = reason
+        configured = _configured_broker()
+        if configured and configured in (name, *aliases):
+            logger.error(
+                "configured broker %s could not be registered — %s. Available now: %s",
+                name,
+                reason,
+                sorted(cls._brokers) or ["(none)"],
+            )
+        else:
+            logger.debug("%s broker unavailable: %s", name, reason)
+
+    @classmethod
+    def availability_report(cls) -> dict:
+        """Registered venues, plus the reason for every one that is missing.
+
+        For `/health`, superadmin diagnostics, and the operator who asks why `BROKER=mt5`
+        produced a paper fill: the answer is one call instead of a debug-level search.
+        """
+        cls._ensure_registered()
+        return {"registered": sorted(cls._brokers), "unavailable": dict(cls._unavailable)}
+
     @classmethod
     def _ensure_registered(cls) -> None:
         """Lazy-register all built-in brokers on first use."""
         if cls._brokers:
             return
-        # Each broker is optional — missing SDK or credentials are expected in CI.
-        # Log at debug so the absence is traceable without polluting startup logs.
+        # Each broker is optional — a missing SDK is expected in CI. Absence is logged at
+        # debug, EXCEPT for the venue the configuration names, which is an ERROR with the
+        # reason: see `_registration_failed`.
         try:
             from brokers.paper_trading import PaperTradingBroker
 
             cls._brokers["paper"] = PaperTradingBroker
         except Exception as exc:
-            logger.debug("paper broker unavailable: %s", exc)
+            cls._registration_failed("paper", exc)
         try:
             from brokers.alpaca import AlpacaConnector
 
             cls._brokers["alpaca"] = AlpacaConnector
         except Exception as exc:
-            logger.debug("alpaca broker unavailable: %s", exc)
+            cls._registration_failed("alpaca", exc)
         try:
             from brokers.binance import BinanceConnector
 
             cls._brokers["binance"] = BinanceConnector
         except Exception as exc:
-            logger.debug("binance broker unavailable: %s", exc)
+            cls._registration_failed("binance", exc)
         try:
             from brokers.oanda import OANDAConnector
 
             cls._brokers["oanda"] = OANDAConnector
         except Exception as exc:
-            logger.debug("oanda broker unavailable: %s", exc)
+            cls._registration_failed("oanda", exc)
         try:
             from brokers.mt5 import MT5Connector
 
             cls._brokers["mt5"] = MT5Connector
         except Exception as exc:
-            logger.debug("mt5 broker unavailable: %s", exc)
+            cls._registration_failed("mt5", exc)
         try:
             from brokers.ibkr_connector import IBKRConnector
 
@@ -90,7 +143,7 @@ class BrokerFactory:
             cls._brokers["ib"] = IBKRConnector
             cls._brokers["interactive_brokers"] = IBKRConnector
         except Exception as exc:
-            logger.debug("IBKRConnector unavailable: %s", exc)
+            cls._registration_failed("ibkr", exc, aliases=("ibkr", "ib", "interactive_brokers"))
             # Legacy fallback
             try:
                 from brokers.interactive_brokers import InteractiveBrokersConnector
@@ -98,40 +151,40 @@ class BrokerFactory:
                 cls._brokers["ib"] = InteractiveBrokersConnector
                 cls._brokers["interactive_brokers"] = InteractiveBrokersConnector
             except Exception as exc2:
-                logger.debug("interactive_brokers legacy connector unavailable: %s", exc2)
+                cls._registration_failed("interactive_brokers", exc2, aliases=("interactive_brokers", "ib"))
         try:
             from brokers.bybit_connector import ByBitConnector
 
             cls._brokers["bybit"] = ByBitConnector
             cls._brokers["bybit_futures"] = ByBitConnector
         except Exception as exc:
-            logger.debug("bybit broker unavailable: %s", exc)
+            cls._registration_failed("bybit", exc)
         try:
             from brokers.prop_firms.ftmo import FTMOConnector
 
             cls._brokers["ftmo"] = FTMOConnector
         except Exception as exc:
-            logger.debug("ftmo broker unavailable: %s", exc)
+            cls._registration_failed("ftmo", exc)
         try:
             from brokers.prop_firms.topstep import TopstepTraderConnector
 
             cls._brokers["topstep"] = TopstepTraderConnector
             cls._brokers["topsteptrader"] = TopstepTraderConnector
         except Exception as exc:
-            logger.debug("topstep broker unavailable: %s", exc)
+            cls._registration_failed("topstep", exc)
         try:
             from brokers.prop_firms.the5ers import The5ersConnector
 
             cls._brokers["the5ers"] = The5ersConnector
         except Exception as exc:
-            logger.debug("the5ers broker unavailable: %s", exc)
+            cls._registration_failed("the5ers", exc)
         try:
             from brokers.prop_firms.myforexfunds import MyForexFundsConnector
 
             cls._brokers["myforexfunds"] = MyForexFundsConnector
             cls._brokers["mff"] = MyForexFundsConnector
         except Exception as exc:
-            logger.debug("myforexfunds broker unavailable: %s", exc)
+            cls._registration_failed("myforexfunds", exc)
         try:
             from brokers.cme_comex import CMEComexConnector
 
@@ -140,7 +193,7 @@ class BrokerFactory:
             cls._brokers["comex"] = CMEComexConnector
             cls._brokers["gc"] = CMEComexConnector  # GC futures shorthand
         except Exception as exc:
-            logger.debug("cme_comex broker unavailable: %s", exc)
+            cls._registration_failed("cme_comex", exc)
         try:
             from brokers.cpp_shim_connector import CPPShimConnector
 
@@ -151,7 +204,7 @@ class BrokerFactory:
             cls._brokers["cpp_shim"] = CPPShimConnector
             cls._brokers["shim"] = CPPShimConnector
         except Exception as exc:
-            logger.debug("cpp_shim broker unavailable: %s", exc)
+            cls._registration_failed("cpp_shim", exc)
 
     @classmethod
     def register_broker(cls, name: str, broker_class: type) -> None:
@@ -167,6 +220,7 @@ class BrokerFactory:
                 exc,
             )
         cls._brokers[name.lower()] = broker_class
+        cls._unavailable.pop(name.lower(), None)  # a later registration clears the old reason
         logger.info("Broker registered: %s", name)
 
     @classmethod
@@ -184,11 +238,24 @@ class BrokerFactory:
         resolved = (name or _configured_broker()).lower()
         broker_class = cls._brokers.get(resolved)
         if broker_class is None:
-            logger.warning(
-                "Unknown broker: %s (available: %s)",
-                resolved,
-                list(cls._brokers.keys()),
-            )
+            # Two situations used to print one message. "no such venue" is a typo in a
+            # config file; "the venue you configured could not be loaded" is a broken
+            # deployment, and an operator told the first about the second goes looking in
+            # the wrong file while the engine trades somewhere else.
+            reason = cls._unavailable.get(resolved)
+            if reason:
+                logger.error(
+                    "broker %r is configured but could not be loaded — %s. Registered venues: %s",
+                    resolved,
+                    reason,
+                    list(cls._brokers.keys()),
+                )
+            else:
+                logger.warning(
+                    "Unknown broker: %s (available: %s)",
+                    resolved,
+                    list(cls._brokers.keys()),
+                )
             return None
         logger.info("Creating broker: %s (%s)", resolved, broker_class.__name__)
         return broker_class(config or {})

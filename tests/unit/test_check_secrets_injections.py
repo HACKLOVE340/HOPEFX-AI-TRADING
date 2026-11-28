@@ -62,10 +62,61 @@ def sandbox(tmp_path: Path) -> Path:
     return root
 
 
+#: Variables through which git names a repository other than the one in `cwd`.
+#: `git commit` exports GIT_INDEX_FILE to its hooks, and this file runs under the
+#: pre-commit coverage hook. Inherited, the sandbox's `git add` / `git rm --cached`
+#: and the scanner's own `git diff --cached` acted on the REAL repository's index:
+#: measured 2026-11-21 during a merge commit, README, late.yaml and removed.yaml
+#: were staged into the real index and deploy.sh was un-staged from it, and the
+#: scanner then blocked the commit on this file's own test secret. Same defect
+#: class as tests/unit/test_change_records.py (a4f5a6161); tests/conftest.py now
+#: also strips these for every test, and this file does not rely on that.
+_GIT_LOCATION_VARS = (
+    "GIT_INDEX_FILE",
+    "GIT_DIR",
+    "GIT_WORK_TREE",
+    "GIT_COMMON_DIR",
+    "GIT_OBJECT_DIRECTORY",
+    "GIT_ALTERNATE_OBJECT_DIRECTORIES",
+    "GIT_PREFIX",
+)
+
+
+def _isolated_env() -> dict[str, str]:
+    import os
+
+    return {k: v for k, v in os.environ.items() if k not in _GIT_LOCATION_VARS}
+
+
 def _git(root: Path, *args: str) -> subprocess.CompletedProcess[str]:
     return subprocess.run(  # nosec B603 — fixed argument list, no shell
-        ["git", *args], cwd=root, capture_output=True, text=True, check=False
+        ["git", *args], cwd=root, capture_output=True, text=True, check=False, env=_isolated_env()
     )
+
+
+def _scan(root: Path, **kwargs) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(  # nosec B603 — fixed argument list, no shell
+        ["bash", "scripts/check_secrets.sh"],
+        cwd=root,
+        capture_output=True,
+        text=True,
+        check=False,
+        env=_isolated_env(),
+        **kwargs,
+    )
+
+
+def test_the_sandbox_cannot_write_into_an_inherited_index(tmp_path: Path, monkeypatch) -> None:
+    """Regression: an exported GIT_INDEX_FILE must not receive the sandbox's staging."""
+    outer = tmp_path / "outer-index"
+    monkeypatch.setenv("GIT_INDEX_FILE", str(outer))
+    root = tmp_path / "inner"
+    root.mkdir()
+    _git(root, "init", "-q", ".")
+    (root / "f.yaml").write_text("a: 1\n", encoding="utf-8")
+    assert _git(root, "add", "f.yaml").returncode == 0
+    assert not outer.exists(), "the sandbox staged into the inherited index"
+    assert (root / ".git" / "index").exists()
 
 
 def _blocks(root: Path, filename: str, line: str) -> bool:
@@ -74,9 +125,7 @@ def _blocks(root: Path, filename: str, line: str) -> bool:
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(line + "\n", encoding="utf-8")
     _git(root, "add", filename)
-    result = subprocess.run(  # nosec B603 — fixed argument list, no shell
-        ["bash", "scripts/check_secrets.sh"], cwd=root, capture_output=True, text=True, check=False
-    )
+    result = _scan(root)
     _git(root, "rm", "-q", "--cached", filename)
     path.unlink()
     return result.returncode != 0
@@ -196,9 +245,7 @@ def test_the_staged_blob_is_scanned_even_when_the_worktree_file_is_removed(sandb
     path.write_text(f'API_KEY: "{SECRET}"\n')
     _git(sandbox, "add", path.name)
     path.unlink()
-    result = subprocess.run(
-        ["bash", "scripts/check_secrets.sh"], cwd=sandbox, capture_output=True, text=True, check=False
-    )
+    result = _scan(sandbox)
     assert result.returncode == 1, "a missing worktree file concealed the committed index blob"
     assert SECRET not in result.stdout, "a secret guard must not print the blocked value into logs"
 
@@ -207,9 +254,7 @@ def test_candidate_filter_preserves_the_original_line_number(sandbox: Path) -> N
     path = sandbox / "late.yaml"
     path.write_text("timeout: 1\n" * 2000 + f'API_KEY: "{SECRET}"\n')
     _git(sandbox, "add", path.name)
-    result = subprocess.run(
-        ["bash", "scripts/check_secrets.sh"], cwd=sandbox, capture_output=True, text=True, timeout=10, check=False
-    )
+    result = _scan(sandbox, timeout=10)
     assert result.returncode == 1
     assert "late.yaml:2001" in result.stdout
     assert SECRET not in result.stdout

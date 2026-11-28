@@ -10,10 +10,12 @@ on:
       - "tests/unit/test_chart_shared_scaling.py"
       - ".github/workflows/scale-concurrency.yml"
   push:
-    # Globbed like every other workflow. This named one arena branch that no
-    # longer exists, so this proof ran only on `codex/scale-concurrency-*` — i.e.
-    # effectively never. `pull_request` above still covers review, but a branch
-    # push is what catches a break before it is proposed.
+    # Globbed like every other workflow. This named arena session branches that
+    # no longer exist, so this proof ran only on `codex/scale-concurrency-*` —
+    # i.e. effectively never. `pull_request` above still covers review, but a
+    # branch push is what catches a break before it is proposed. The `paths`
+    # filter below applies to push as well, so an unrelated session branch does
+    # not pay for this experiment unless it touches these files.
     branches: ["codex/scale-concurrency-*", "arena/**", "agent/**"]
     paths:
       - "ai/jobs/**"

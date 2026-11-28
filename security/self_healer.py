@@ -40,6 +40,7 @@ from __future__ import annotations
 
 import ast
 import asyncio
+from core.task_handles import spawn
 import contextlib
 import difflib
 import hashlib
@@ -907,7 +908,10 @@ class SelfHealer:
             await self._persist_drift_to_redis()
             # Trigger tests if strategy includes on_drift
             if self._tests_enabled and "on_drift" in self._test_execution_strategy:
-                asyncio.create_task(self._run_tests(trigger="on_drift"))
+                # `spawn`: the drift path is the one that catches a bad deploy, and a
+                # test run scheduled on a dropped handle neither runs nor reports that
+                # it did not.
+                spawn(self._run_tests(trigger="on_drift"), name="self_heal_tests_on_drift")
 
     async def _push_drift_alerts(self, drift: list[dict[str, Any]]) -> None:
         """Push drift events to alerts:critical.
@@ -1135,7 +1139,7 @@ class SelfHealer:
 
             interval_sec = getattr(self, "_test_schedule_interval_min", 60) * 60
             if (time.time() - self._last_test_run_ts) >= interval_sec:
-                asyncio.create_task(self._run_tests(trigger="on_schedule"))
+                spawn(self._run_tests(trigger="on_schedule"), name="self_heal_tests_on_schedule")
 
     # ── Deep code analysis loop ───────────────────────────────────────────────
 

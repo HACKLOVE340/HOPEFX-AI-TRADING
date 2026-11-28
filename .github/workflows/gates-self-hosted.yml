@@ -23,7 +23,11 @@ on:
     # gate of record was skipped on every branch except main and develop. The
     # one workflow that proves the gates ran had the narrowest allowlist in the
     # repository, and a workflow that does not trigger reports nothing at all,
-    # which reads as "no news" rather than "not run".
+    # which reads as "no news" rather than "not run". An allowlist that
+    # enumerates per-session names is a trigger that expires on its own;
+    # tests/unit/test_ci_workflow_parity.py and
+    # tests/unit/test_workflows_trigger_on_any_feature_branch.py fail if a
+    # session branch is hard-coded again.
     branches: [main, develop, "arena/**", "agent/**"]
   pull_request:
   workflow_dispatch:

@@ -41,6 +41,7 @@ from sqlalchemy import (
     Integer,
     String,
     Text,
+    false,
     text,
 )
 from sqlalchemy.orm import Mapped, mapped_column, relationship
@@ -184,9 +185,13 @@ class UserSession(Base):
     # deployment during a rolling upgrade — reads as *not verified* rather than
     # as null-means-verified (fail closed, and unmeasured is not a yes).
     # (One declaration: a duplicate class attribute silently overwrote this
-    # column definition; server_default "0" matches migration
-    # b0c9d8e7f6a5, which is the default the deployed schema actually has.)
-    two_factor_verified = Column(Boolean, nullable=False, default=False, server_default=text("0"))
+    # column definition. The default is `false()` rather than `text("0")` because
+    # PostgreSQL refuses `DEFAULT 0` on a boolean column — measured: "column is of
+    # type boolean but default expression is of type integer" — and `false()` renders
+    # `false` there and `0` on sqlite, so one declaration works on both. Same shape as
+    # migration e2f3a4b5c6d7, which already used sa.false(); the b0c9d8e7f6a5 copy of this
+    # column carried the broken form and is fixed alongside this.)
+    two_factor_verified = Column(Boolean, nullable=False, default=False, server_default=false())
 
     user = relationship("User", back_populates="sessions")
 

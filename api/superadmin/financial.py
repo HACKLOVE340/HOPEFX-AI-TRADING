@@ -4,6 +4,8 @@
 """SuperAdmin financial sub-router (revenue, subscriptions, payments, chargebacks, tax reports, reconciliation)."""
 
 import logging
+
+from api.error_details import unavailable_read
 import uuid as _uuid
 from datetime import datetime, timezone
 
@@ -148,9 +150,14 @@ async def get_payment_history(
         from api.billing import list_payments
 
         return await list_payments(period=period, page=page, user=user)
+    except HTTPException:
+        # The delegate is itself a route, so it raises refusals with meanings: a 403 from
+        # `list_payments` used to be swallowed here and redrawn as "no payments", which both hides
+        # an authorisation problem and invents a financial state.
+        raise
     except Exception as exc:
-        logger.warning("get_payment_history error: %s", exc)
-        return {"payments": [], "total": 0, "page": page, "page_size": 50}
+        logger.error("get_payment_history: unreadable: %s", exc, exc_info=True)
+        raise unavailable_read("the payment history", exc, control="get_payment_history") from exc
 
 
 @router.post("/financial/payments/{payment_id}/refund")

@@ -14,6 +14,7 @@ Regression tests for idempotency / double-charge fixes in:
 from __future__ import annotations
 
 import hashlib
+import hmac
 import json
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
@@ -264,6 +265,11 @@ class TestFlutterwaveVerifyIdempotency:
 # ─────────────────────────────────────────────────────────────────────────────
 
 
+#: Any fixed value: it is the *agreement* between what the test signs and what the handler
+#: is configured with that the signature check verifies, not the secrecy of a test constant.
+WEBHOOK_SECRET = "unit-test-crypto-webhook-secret"
+
+
 class TestCryptoWebhookIdempotency:
     def _make_payment(self, status: str = "confirming") -> dict:
         return {
@@ -309,9 +315,16 @@ class TestCryptoWebhookIdempotency:
         with (
             patch("api.payments._load_payment", _load),
             patch("api.payments._update_payment", _update),
-            patch("api.payments.os.getenv", side_effect=lambda k, d="": "false" if k == "CRYPTO_WEBHOOK_VERIFY" else d),
+            patch("api.payments._WEBHOOK_SECRET", WEBHOOK_SECRET),
         ):
-            result = await payment_webhook(request, x_webhook_signature=None)
+            # Signed, not exempted. This pair of tests used to switch verification off
+            # through `CRYPTO_WEBHOOK_VERIFY=false`, which the handler honours *only* when
+            # `APP_ENV` is exactly "development" — so under the suite's `APP_ENV=test` the
+            # bypass the test assumed was the one thing production refuses to grant, and the
+            # 403 arrived where an idempotency answer was expected. A real signature keeps
+            # the guard live and lets the test ask the question it is about.
+            signature = hmac.new(WEBHOOK_SECRET.encode(), payload, hashlib.sha256).hexdigest()
+            result = await payment_webhook(request, x_webhook_signature=signature)
 
         assert result["idempotent"] is True
         assert update_calls[0] == 0, "_update_payment must not be called for duplicate complete webhook"
@@ -345,9 +358,16 @@ class TestCryptoWebhookIdempotency:
         with (
             patch("api.payments._load_payment", _load),
             patch("api.payments._update_payment", _update),
-            patch("api.payments.os.getenv", side_effect=lambda k, d="": "false" if k == "CRYPTO_WEBHOOK_VERIFY" else d),
+            patch("api.payments._WEBHOOK_SECRET", WEBHOOK_SECRET),
         ):
-            result = await payment_webhook(request, x_webhook_signature=None)
+            # Signed, not exempted. This pair of tests used to switch verification off
+            # through `CRYPTO_WEBHOOK_VERIFY=false`, which the handler honours *only* when
+            # `APP_ENV` is exactly "development" — so under the suite's `APP_ENV=test` the
+            # bypass the test assumed was the one thing production refuses to grant, and the
+            # 403 arrived where an idempotency answer was expected. A real signature keeps
+            # the guard live and lets the test ask the question it is about.
+            signature = hmac.new(WEBHOOK_SECRET.encode(), payload, hashlib.sha256).hexdigest()
+            result = await payment_webhook(request, x_webhook_signature=signature)
 
         assert result.get("idempotent") is not True
         assert update_calls[0] == 1
