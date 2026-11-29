@@ -1096,7 +1096,12 @@ class ExecutionEngine:
         silently permit an order that could blow the account.
         """
         if self._broker is None:
-            return None
+            # HFX-MARGIN-013: no broker means the account cannot be measured.
+            # An unmeasured gate refuses; it never answers "pass".
+            msg = "[MARGIN_CHECK_FAILED] No broker attached — account not measurable, blocking order (fail-closed)"
+            logger.error(msg)
+            await self._inc_blocks()
+            return self._blocked_report(request, msg, t0)
         try:
             account = await call_broker(self._broker.get_account_info)
             if account is None:
@@ -1167,7 +1172,12 @@ class ExecutionEngine:
         trade rather than allowing it through.
         """
         if self._broker is None:
-            return None
+            # HFX-MARGIN-013: no broker means the account cannot be measured.
+            # An unmeasured gate refuses; it never answers "pass".
+            msg = "[LEVERAGE_CHECK_FAILED] No broker attached — account not measurable, blocking order (fail-closed)"
+            logger.error(msg)
+            await self._inc_blocks()
+            return self._blocked_report(request, msg, t0)
         price = float(request.price or 0)
         if price <= 0:
             # A14 (owner decision): leverage of an unpriced order is unknown — refuse.

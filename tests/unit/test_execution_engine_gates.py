@@ -216,8 +216,10 @@ class TestMarginGate:
         assert "Malformed account data" in report.message
 
     @pytest.mark.asyncio
-    async def test_with_no_broker_there_is_nothing_to_check(self) -> None:
-        assert await _engine(None)._check_margin(_request(), time.monotonic()) is None
+    async def test_with_no_broker_the_order_is_refused(self) -> None:
+        # Re-pinned (HFX-MARGIN-013): "nothing to check" was the gate passing an
+        # order it could not measure.
+        assert await _engine(None)._check_margin(_request(), time.monotonic()) is not None
 
     @pytest.mark.asyncio
     async def test_a_blocked_order_is_counted(self) -> None:
@@ -407,8 +409,10 @@ class TestLeverageGate:
         assert "Malformed account data" in report.message
 
     @pytest.mark.asyncio
-    async def test_with_no_broker_there_is_nothing_to_check(self) -> None:
-        assert await _engine(None)._check_leverage(_request(), time.monotonic()) is None
+    async def test_with_no_broker_the_order_is_refused(self) -> None:
+        # Re-pinned (HFX-MARGIN-013): "nothing to check" was the gate passing an
+        # order it could not measure.
+        assert await _engine(None)._check_leverage(_request(), time.monotonic()) is not None
 
 
 # ---------------------------------------------------------------------------
