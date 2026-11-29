@@ -6972,3 +6972,59 @@ subject = "component_skill_per_symbol_2026_11_29"
 owner = "hacklove340"
 state = "draft"
 note = "Dated evidence (2026-11-29): 11 strategies measured on 7 non-XAUUSD symbols, development rows only; 0 of 77 pass. scripts/measure_component_skill.py --symbol regenerates it."
+
+[[document]]
+path = "docs/ai/presence/GATE_A_REPORT.md"
+tier = "T3"
+subject = "presence_gate_a_report_2026_11_29"
+owner = "hacklove340"
+state = "draft"
+note = "Dated Gate A record (2026-11-29): presence repository audit, external research, architecture proposal, ADR 0061 evidence, Gate B/C plan and owner decisions. Snapshot; tests and scripts are the source of truth."
+
+[[document]]
+path = "docs/ai/presence/REFERENCE_MATRIX_91.md"
+tier = "T3"
+subject = "presence_reference_matrix_91_2026_11_29"
+owner = "hacklove340"
+state = "draft"
+note = "Dated Gate A matrix (2026-11-29) of R-01..R-91 for the presence: original record, recommendation, licence, prior status and Gate A decision. Highest status is Decision recorded."
+
+[[document]]
+path = "docs/ai/presence/research/R01-R23.md"
+tier = "T3"
+subject = "presence_gate_a_reference_research_r01_r23"
+owner = "hacklove340"
+state = "draft"
+note = "Dated per-row research (2026-11-29) for presence references R-01-R-23: retrieval status, licence, native equivalent, decision. Snapshot; the matrix and the code are the source of truth."
+
+[[document]]
+path = "docs/ai/presence/research/R24-R46.md"
+tier = "T3"
+subject = "presence_gate_a_reference_research_r24_r46"
+owner = "hacklove340"
+state = "draft"
+note = "Dated per-row research (2026-11-29) for presence references R-24-R-46: retrieval status, licence, native equivalent, decision. Snapshot; the matrix and the code are the source of truth."
+
+[[document]]
+path = "docs/ai/presence/research/R47-R69.md"
+tier = "T3"
+subject = "presence_gate_a_reference_research_r47_r69"
+owner = "hacklove340"
+state = "draft"
+note = "Dated per-row research (2026-11-29) for presence references R-47-R-69: retrieval status, licence, native equivalent, decision. Snapshot; the matrix and the code are the source of truth."
+
+[[document]]
+path = "docs/ai/presence/research/R70-R91.md"
+tier = "T3"
+subject = "presence_gate_a_reference_research_r70_r91"
+owner = "hacklove340"
+state = "draft"
+note = "Dated per-row research (2026-11-29) for presence references R-70-R-91: retrieval status, licence, native equivalent, decision. Snapshot; the matrix and the code are the source of truth."
+
+[[document]]
+path = "docs/ai/presence/research/R92-R99.md"
+tier = "T3"
+subject = "presence_gate_a_reference_research_r92_r99"
+owner = "hacklove340"
+state = "draft"
+note = "Dated research (2026-11-29) for R-92..R-99: the owner's Nuance Labs brief and full-duplex references (Moshi, PersonaPlex, LiveKit turn detection, backchannel timing, CANDOR, sycophancy, expression variability). Snapshot."
