@@ -127,6 +127,14 @@ Mapped → Decision recorded → (Gate B/C: Adoption requirements complete → I
 | R-89 | 74 — Rive WASM runtime | `docs/ai/research/2026-10-17/items/74-rive.md` | ADAPT | MIT | static-only | Reference-only; not adopted | none found | high | **learn-only** | Decision recorded; per-row review 2026-11-29 in [`research/R70-R91.md`](research/R70-R91.md) |
 | R-90 | 75 — Lottie web player (lottie-web) | `docs/ai/research/2026-10-17/items/75-lottie.md` | Adapt.** Use for bounded, decorative or explanatory 2D motion when a compatible Bodymovin export exists and the animation is materially better than CSS or a static asset. Prefer a static fallback/poster, provide pause/stop for nonessential motion, and test target browsers/devices with the actual exported JSON. Select SVG/Canvas/HTML based on required feature compatibility and measured behavior. Reject it as a generation/editing system, trading execution engine, general 3D renderer, or substitute for accessible textual information. | MIT | static-only | Reference-only; not adopted | none found | high | **learn-only** | Decision recorded; per-row review 2026-11-29 in [`research/R70-R91.md`](research/R70-R91.md) |
 | R-91 | Voice playback ownership — 2026-10-17 | `docs/ai/research/2026-10-17/voice-playback-ownership.md` | see record (no single recommendation sentence) | n/a | static-only | Partial native capability; unit/component test-verified | frontend/src/hub/voicePlayback.ts + useVoice.ts + hub/speechBus.ts | high | **adopt** | Decision recorded; per-row review 2026-11-29 in [`research/R70-R91.md`](research/R70-R91.md) |
+| R-92 | Nuance Labs Emma / Nuplex (owner brief NL-INVESTIGATION-001, 2026-11-29) | `research/R92-R99.md` | owner: interact the way Emma/Nuplex does (full-duplex, human-timed turns, persona that may disagree, disclosed as AI) | hosted closed beta; no reuse | new | none | speechBus, voicePlayback lease, head modes | high | **learn-only** | Decision recorded; vendor site blocked here, owner brief only |
+| R-93 | Kyutai Moshi (open full-duplex model) | `research/R92-R99.md` | reference design for open full-duplex | code MIT/Apache; weights CC-BY 4.0 | new | GATE_A §2 named it | none (needs GPU) | high | **learn-only** | Decision recorded; GitHub retrieved |
+| R-94 | NVIDIA PersonaPlex | `research/R92-R99.md` | full-duplex persona control on Moshi | code MIT; weights NVIDIA Open Model licence | new | none | none | high | **learn-only** | Decision recorded; GitHub retrieved |
+| R-95 | LiveKit Agents turn detection and barge-in | `research/R92-R99.md` | semantic turn detection | framework Apache-2.0; models LiveKit Model License | new | R-09/R-30 adopt-optional | useVoice push-to-talk | high | **learn-only** | Decision recorded; GitHub retrieved, docs blocked |
+| R-96 | Poppe, Truong & Heylen 2011, backchannel timing | `research/R92-R99.md` | timing of listener backchannels | paper | new | none | `listening` mode | high | **adopt** (evaluation reference) | Decision recorded; training knowledge |
+| R-97 | CANDOR corpus (Reece et al. 2023) | `research/R92-R99.md` | human turn-timing distributions | terms not read | new | none | none | medium | **learn-only** | Decision recorded; training knowledge |
+| R-98 | Sharma et al. 2024, sycophancy | `research/R92-R99.md` | measure agreement with wrong user claims | paper | new | none | chat persona | high | **adopt** (evaluation baseline) | Decision recorded; training knowledge |
+| R-99 | Expression variability (Le Mau 2021; Kramer 2026) | `research/R92-R99.md` | fixed emotion-to-face maps are unreliable | paper | new | none | headModes (measurement-driven) | medium | **learn-only** | Decision recorded; training knowledge |
 
 ## Pass 2 — per-row review (2026-11-29)
 
@@ -162,3 +170,12 @@ adopt-optional (VoiceOver audit as a device-gated acceptance test).
 kept R-15 at adopt-optional. The tally above records each batch's decision as made.
 
 Nothing in pass 2 was installed or run: no browser, device, screen reader or provider.
+
+
+## R-92 to R-99 — full-duplex interaction (added 2026-11-29)
+
+Added from the owner's Nuance Labs brief. Decisions use the owner's two-value
+vocabulary for this batch: **adopt 2** (R-96, R-98, as evaluation baselines) and
+**learn-only 6**. Tavus is already R-25. The 91-row tally above is unchanged; with
+these rows the matrix holds 99 references: adopt 17, adopt-optional 12, learn-only 52,
+do-not-adopt 18. Evidence: [`research/R92-R99.md`](research/R92-R99.md).

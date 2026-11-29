@@ -6934,3 +6934,11 @@ subject = "presence_gate_a_reference_research_r70_r91"
 owner = "hacklove340"
 state = "draft"
 note = "Dated per-row research (2026-11-29) for presence references R-70-R-91: retrieval status, licence, native equivalent, decision. Snapshot; the matrix and the code are the source of truth."
+
+[[document]]
+path = "docs/ai/presence/research/R92-R99.md"
+tier = "T3"
+subject = "presence_gate_a_reference_research_r92_r99"
+owner = "hacklove340"
+state = "draft"
+note = "Dated research (2026-11-29) for R-92..R-99: the owner's Nuance Labs brief and full-duplex references (Moshi, PersonaPlex, LiveKit turn detection, backchannel timing, CANDOR, sycophancy, expression variability). Snapshot."

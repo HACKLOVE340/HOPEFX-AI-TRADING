@@ -300,6 +300,66 @@ for the owner to accept):
 2. *Optional realtime voice transport* (which provider, server-minted tokens, flag).
 3. *Camera consent store* (stored, revocable, per-user, with retention).
 
+## 5b. Full-duplex interaction target (owner brief NL-INVESTIGATION-001, 2026-11-29)
+
+The owner wants the presence to interact the way Nuance Labs' Emma / Nuplex does
+(R-92): listen while speaking, react while the user is still talking, take turns
+with human timing, keep one persona that may disagree, and always be disclosed as
+AI. **Documents only; no presence code until the owner approves Gate A.**
+
+**We build on our own stack, not Nuance's API.** Nigeria is not in Nuance's
+availability list; the service is a hosted closed beta whose routes and events can
+change; and the user's audio and face would leave our boundary as biometric data,
+which §A22 egress and the consent design (P-08) do not permit. What we take is the
+interaction model and its evaluation. Nuance's own figures are company-reported
+and unreplicated (brief; vendor pages not reachable from this sandbox).
+
+### Behaviour map
+
+| Nuplex behaviour (R-92) | Our mechanism | State today | Gap to close (Gate B/C) |
+|---|---|---|---|
+| Listens while it speaks (full duplex) | `useVoice` push-to-talk; R-91 lease in `hub/voicePlayback.ts` | half duplex: the mic and playback are separate turns | a duplex mode needs VAD while speaking (Gate C, R-93/R-95 patterns) |
+| Reacts while the user talks (nods, blinks, gaze) | head mode `listening` (`headModes.ts`), driven by `micOpen` | one static listening face | backchannel events timed from the user's pauses (R-96), never more often than measured humans do |
+| Barge-in: the user interrupts, the presence stops | R-91 lease: `stopVoicePlayback(owner)`; `publishSpeech` on `hub/speechBus.ts` | **missing**: opening the mic does not stop playback; `voiceApi.tts` has no `AbortSignal`; `publishSpeech` takes no owner | Gate B items 0–2: owner token on `publishSpeech`, mic-start stops the lease, the lease's `AbortController` cancels the TTS fetch |
+| "Interrupted" state | owner state list (§4) | not built | set only on a real preemption event from the lease |
+| Floor hold (presence keeps the turn through a short user noise) | none | not built | an explicit `floorHold` flag on the lease: while set, a VAD blip below a measured length does not barge in; recorded in the event log |
+| End of reply = audio actually finished (`output_audio.done`) | `speechBus` frame `speaking=false` from the playing element's `ended` | partly: the bus follows the media element, not the backend response | name it: the presence leaves `speaking` only on the lease's media end (or stop), never on the chat response completing |
+| Persona that may disagree | chat AgentSpec (`ai/agent/specs/chat.py`), platform brief | no persona rule; sycophancy unmeasured | a sycophancy evaluation (R-98) before and after any persona change |
+| Always disclosed as AI, watermark | presence is superadmin-only; head is a stylised hologram | no explicit "AI" label on the presence | a permanent visible "AI" label on every presence surface; never a photoreal human (ADR 0066 CC0 VRM) |
+| No cloned face or voice | ADR 0066 CC0 VRM; R-31 OpenVoice learn-only | holds | keep: licensed likeness and voice only |
+| No financial advice | read-only chat tools; directive 15 non-financial actions | holds | keep |
+| Thinking / tool running / error / disconnected | §4 owner-state mapping onto the 11 head modes | as mapped in §4 | unchanged |
+
+Head modes used: `listening`, `speaking`, `reaction`, `refusing`, `concerned`,
+`awareness`, `dormant`. No new mode is set by a model; every mode stays chosen by
+`chooseHeadMode` from measurements (R-99: no emotion read from the user's face).
+
+### Turn-taking timing evaluation (proposed, measured)
+
+Modelled on Nuance's "89% overlap with human reply timing" metric:
+
+1. **Reference:** human reply-onset gaps (end of a user turn to start of the reply)
+   from recorded conversations: the owner's own consented sessions first; CANDOR
+   (R-97) once its terms are read.
+2. **Measured on us:** for N recorded test turns, gap = first audible frame of the
+   presence's reply (lease start) minus end of the user's speech (VAD end). Also
+   count false barge-ins (stopped on noise) and missed barge-ins (talked over the
+   user), and backchannel timing against R-96.
+3. **Score:** overlap = the share of our gaps that fall inside the central 80% band
+   of the human gap distribution, with a bootstrap CI; report the early (interrupted
+   too soon) and late (waited too long) tails separately, as Nuance's own failure
+   list names both.
+4. **Baseline: UNMEASURED.** No browser, microphone or device run exists for the
+   presence. Push-to-talk today has no automatic turn end, so the first measurement
+   is the baseline that any duplex mode must beat.
+
+### Owner standing rule (2026-11-29)
+
+For all AI, ML and RL work: never delete or weaken anything that is weak. Replace
+or enhance it with something stronger and measured, and keep the old version until
+the new one beats it. Gates stay as they are. Applied here: push-to-talk stays the
+default and the fallback until a duplex mode beats it on the evaluation above.
+
 ## 6. Gate B / C plan (each step: failing test first)
 
 Gate B — harden what exists (no new providers):
