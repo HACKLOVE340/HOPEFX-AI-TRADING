@@ -150,7 +150,6 @@ async def test_bob_cannot_see_or_touch_alices_orders_positions_or_balance(tradin
         assert bob_balance_after.get(field) == bob_balance_before.get(field), f"alice's trade moved bob's {field}"
 
     # control: the very requests bob was refused succeed for the owner.
-    # control: the very requests bob was refused succeed for the owner.
     #
     # The stop is 3200.0 rather than the 1.0 bob probes with, and writing it this way is the point.
     # This fixture wires a real risk manager (see `trading` above), so the owner's request is
@@ -165,10 +164,6 @@ async def test_bob_cannot_see_or_touch_alices_orders_positions_or_balance(tradin
         served = client.patch(f"/api/trading/positions/{position_id}", json={"stop_loss": 3200.0}, headers=_as(ALICE))
         assert served.status_code == 200, (
             "the owner's own in-ceiling stop move must be served — 403 here means the gate is "
-            f"refusing the account it exists to protect: {served.text}"
-        )
-        assert served.status_code == 200, (
-            "the owner's own risk-reducing stop move must be served — 403 here means the gate is "
             f"refusing the account it exists to protect: {served.text}"
         )
         assert (

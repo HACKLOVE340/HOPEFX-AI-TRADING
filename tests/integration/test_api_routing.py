@@ -111,7 +111,9 @@ def _answer(r, status, *keys):
     if not keys:
         return r.json() if "json" in r.headers.get("content-type", "") else r.text
     body = r.json()
-    assert isinstance(body, dict), f"{r.request.url.path} returned {type(body).__name__}, expected an object with {keys}"
+    assert isinstance(body, dict), (
+        f"{r.request.url.path} returned {type(body).__name__}, expected an object with {keys}"
+    )
     missing = [k for k in keys if k not in body]
     assert not missing, f"{r.request.url.path} answered {status} without {missing}: {r.text[:220]}"
     return body
@@ -286,7 +288,14 @@ class TestTradingEndpoints:
     def test_account_with_trader_token(self, client):
         # The paper account is real state in this environment, so the fields are asserted rather than
         # the status range: a 200 with no `equity` is not an account.
-        _answer(client.get("/api/trading/account", headers=_trader_headers()), 200, "account_id", "balance", "equity", "margin_used")
+        _answer(
+            client.get("/api/trading/account", headers=_trader_headers()),
+            200,
+            "account_id",
+            "balance",
+            "equity",
+            "margin_used",
+        )
 
     def test_positions_requires_auth(self, client):
         _refused(client.get("/api/trading/positions"), 401, says="not authenticated")
@@ -297,7 +306,9 @@ class TestTradingEndpoints:
         # be satisfied by the other's status code.
         body = _answer(client.get("/api/trading/positions", headers=_trader_headers()), 200)
         assert isinstance(body, list), f"/api/trading/positions must return a list, got {type(body).__name__}"
-        assert body == [], f"no position was opened by this suite before here, so a non-empty list means leaked state: {body}"
+        assert body == [], (
+            f"no position was opened by this suite before here, so a non-empty list means leaked state: {body}"
+        )
 
     def test_place_order_requires_trader_role(self, client):
         r = client.post(
@@ -338,7 +349,13 @@ class TestTradingEndpoints:
         _answer(client.get("/api/trading/signals", headers=_trader_headers()), 200, "signals")
 
     def test_risk_metrics_endpoint(self, client):
-        _answer(client.get("/api/trading/risk", headers=_trader_headers()), 200, "daily_pnl", "max_drawdown", "open_positions")
+        _answer(
+            client.get("/api/trading/risk", headers=_trader_headers()),
+            200,
+            "daily_pnl",
+            "max_drawdown",
+            "open_positions",
+        )
 
     def test_emergency_stop_requires_trader_role(self, client):
         _refused(client.post("/api/trading/emergency-stop", headers=_headers("user")), 403, says="'admin' required")
@@ -354,11 +371,19 @@ class TestTradingEndpoints:
         _refused(client.post("/api/trading/emergency-stop", headers=_trader_headers()), 403, says="'admin' required")
 
     def test_trades_history_endpoint(self, client):
-        body = _answer(client.get("/api/trading/trades", headers=_trader_headers()), 200, "trades", "count", "limit", "offset")
+        body = _answer(
+            client.get("/api/trading/trades", headers=_trader_headers()), 200, "trades", "count", "limit", "offset"
+        )
         assert body["count"] == len(body["trades"]), f"count must describe the page it is attached to: {body}"
 
     def test_brain_state_endpoint(self, client):
-        body = _answer(client.get("/api/trading/brain-state", headers=_trader_headers()), 200, "status", "mode", "active_strategies")
+        body = _answer(
+            client.get("/api/trading/brain-state", headers=_trader_headers()),
+            200,
+            "status",
+            "mode",
+            "active_strategies",
+        )
         assert body["mode"] in ("paper", "live"), f"the brain must name the venue it thinks it is in: {body['mode']}"
 
     def test_regime_endpoint(self, client):
@@ -456,7 +481,9 @@ class TestAdminEndpoints:
         "50 events" when the log holds 83 is a filtered view presented as a complete one, which is
         the same class of lie as the empty columns this route used to render.
         """
-        body = _answer(client.get("/api/admin/audit-log", headers=_admin_headers()), 200, "events", "total", "page", "limit")
+        body = _answer(
+            client.get("/api/admin/audit-log", headers=_admin_headers()), 200, "events", "total", "page", "limit"
+        )
         events, total, limit = body["events"], body["total"], body["limit"]
         assert isinstance(events, list), body
         assert body["page"] == 1 and limit > 0, body
@@ -501,7 +528,9 @@ class TestAdminEndpoints:
 
     def test_admin_feature_flags_with_admin_token(self, client):
         body = _answer(client.get("/api/admin/feature-flags", headers=_admin_headers()), 200, "flags", "total")
-        assert body["total"] == len(body["flags"]), f"the count must match the page: {body['total']} vs {len(body['flags'])}"
+        assert body["total"] == len(body["flags"]), (
+            f"the count must match the page: {body['total']} vs {len(body['flags'])}"
+        )
         names = [f["name"] for f in body["flags"]]
         assert len(names) == len(set(names)), f"two flags with one name is a flag nobody can set: {names}"
 
@@ -530,8 +559,15 @@ class TestGraphQLEndpoints:
         and the `in (200, 404, 403, 405)` range recorded it as a pass. A test suite that queries fields
         the schema does not have is testing the error formatter, not the API.
         """
-        body = _answer(client.post("/graphql", json={"query": "{ __schema { queryType { name fields { name } } } }"},
-                                  headers={"Content-Type": "application/json"}), 200, "data")
+        body = _answer(
+            client.post(
+                "/graphql",
+                json={"query": "{ __schema { queryType { name fields { name } } } }"},
+                headers={"Content-Type": "application/json"},
+            ),
+            200,
+            "data",
+        )
         assert body["data"]["__schema"]["queryType"]["name"] == "Query"
         fields = {f["name"] for f in body["data"]["__schema"]["queryType"]["fields"]}
         assert {"positions", "trades", "signals", "account", "mlMetrics", "riskStatus"} <= fields, fields
@@ -601,8 +637,16 @@ class TestGraphQLEndpoints:
             "data",
         )["data"]["__schema"]
         mutation = next(f for f in schema["mutationType"]["fields"] if f["name"] == "placeOrder")
+        # `idempotencyKey` is the GraphQL form of REST's `Idempotency-Key` (api/graphql_schema.py),
+        # added on trunk after this list was measured; the merged schema carries it, so it is pinned.
         assert {a["name"] for a in mutation["args"]} == {
-            "symbol", "side", "lots", "orderType", "stopLoss", "takeProfit",
+            "symbol",
+            "side",
+            "lots",
+            "orderType",
+            "stopLoss",
+            "takeProfit",
+            "idempotencyKey",
         }, mutation["args"]
         result_name = mutation["type"]["ofType"]["name"]
         assert result_name == "OrderResult", mutation["type"]
@@ -624,10 +668,15 @@ class TestGraphQLEndpoints:
 @pytest.mark.integration
 class TestWebSocketStatsEndpoint:
     def test_ws_live_stats_endpoint(self, client):
-        body = _answer(client.get("/ws/live/stats"), 200, "connections", "symbols", "timestamp")
+        # Re-pinned on the merged tree: this asserted the gauge was public, which the owner's
+        # anonymous-route decision T0-02 (2026-11-27, `api/ws_live.py::_stats_caller`) reversed.
+        # So both halves are pinned: no token is refused, and a signed-in caller reads the gauge.
+        _refused(client.get("/ws/live/stats"), 401, says="not authenticated")
+        body = _answer(
+            client.get("/ws/live/stats", headers=_trader_headers()), 200, "connections", "symbols", "timestamp"
+        )
         assert body["connections"] == 0, (
-            f"`/ws/live/stats` is public precisely so an operator can read the gauge; a leaked "
-            f"connection from this file's own tests making that number non-zero is a real bug: {body}"
+            f"a leaked connection from this file's own tests making the gauge non-zero is a real bug: {body}"
         )
         assert isinstance(body["symbols"], list) and "XAU/USD" in body["symbols"], body["symbols"]
 
@@ -682,7 +731,15 @@ class TestPortfolioEndpoints:
         list read as "flat" — so null is correct here, and the test is that a null never travels
         without its explanation. If the note is ever dropped while the nulls remain, this fails.
         """
-        body = _answer(client.get("/api/performance/public", headers=_trader_headers()), 200, "total_trades", "win_rate", "sharpe", "note", "start_date")
+        body = _answer(
+            client.get("/api/performance/public", headers=_trader_headers()),
+            200,
+            "total_trades",
+            "win_rate",
+            "sharpe",
+            "note",
+            "start_date",
+        )
         nulls = [k for k in ("total_trades", "win_rate", "sharpe") if body.get(k) is None]
         if nulls:
             assert isinstance(body["note"], str) and len(body["note"]) > 20, (
@@ -755,12 +812,16 @@ class TestSignalsRouter:
         # The disclaimer is asserted because it is the compliance surface of the route: a caller that
         # renders `signals` renders `disclaimer` beside it. "Empty list, no warning" was one of the
         # statuses the old range allowed, and it is the one that would have shipped.
-        body = _answer(client.get("/api/signals/active", headers=_trader_headers()), 200, "signals", "count", "disclaimer")
+        body = _answer(
+            client.get("/api/signals/active", headers=_trader_headers()), 200, "signals", "count", "disclaimer"
+        )
         assert body["count"] == len(body["signals"]), f"count must describe the list beside it: {body}"
         assert "RISK WARNING" in body["disclaimer"], body["disclaimer"][:90]
 
     def test_signals_latest_endpoint(self, client):
-        body = _answer(client.get("/api/signals/latest", headers=_trader_headers()), 200, "signals", "count", "symbol_filter")
+        body = _answer(
+            client.get("/api/signals/latest", headers=_trader_headers()), 200, "signals", "count", "symbol_filter"
+        )
         assert body["count"] == len(body["signals"]), body
         assert body["symbol_filter"] is None, (
             f"no symbol was requested, so no symbol may be reported as the filter: {body['symbol_filter']!r}"
@@ -795,7 +856,12 @@ class TestMLEndpoints:
         # pinned and `oos_accuracy` — out-of-sample, named — is required to be a probability.
         body = _answer(
             client.get("/api/ml/health", headers=_trader_headers()),
-            200, "status", "model_loaded", "model_id", "feature_count", "oos_accuracy",
+            200,
+            "status",
+            "model_loaded",
+            "model_id",
+            "feature_count",
+            "oos_accuracy",
         )
         assert body["status"] in ("ok", "degraded"), body
         if body["status"] == "degraded":
@@ -806,7 +872,13 @@ class TestMLEndpoints:
     def test_ml_accuracy_endpoint(self, client):
         body = _answer(
             client.get("/api/ml/accuracy", headers=_trader_headers()),
-            200, "model_id", "accuracy", "precision", "recall", "f1", "total_signals",
+            200,
+            "model_id",
+            "accuracy",
+            "precision",
+            "recall",
+            "f1",
+            "total_signals",
         )
         for key in ("accuracy", "precision", "recall", "f1"):
             assert body[key] is None or 0.0 <= float(body[key]) <= 1.0, f"{key}={body[key]!r} is not a probability"
@@ -828,7 +900,15 @@ class TestMLEndpoints:
         assert len(ids) == len(set(ids)), f"two models sharing an id cannot be selected by id: {ids}"
 
     def test_ml_predict_endpoint(self, client):
-        body = _answer(client.post("/api/ml/predict/XAUUSD", json={}, headers=_admin_headers()), 200, "symbol", "direction", "confidence", "model_id", "entry_price")
+        body = _answer(
+            client.post("/api/ml/predict/XAUUSD", json={}, headers=_admin_headers()),
+            200,
+            "symbol",
+            "direction",
+            "confidence",
+            "model_id",
+            "entry_price",
+        )
         assert body["direction"] in ("BUY", "SELL", "HOLD"), body
         # The fallback must decline, not guess: measured `model_id: "fallback"`, `direction: "HOLD"`,
         # `confidence: 0.0`, `entry_price: null`. That self-identification is the whole difference
@@ -858,7 +938,11 @@ class TestPortfolioEndpoints2:
         # list is a loop over nothing, which is the shape of most P1 findings in this programme.
         body = _answer(
             client.get("/api/portfolio/rebalancer/status", headers=_trader_headers()),
-            200, "available", "method", "strategies", "current_weights",
+            200,
+            "available",
+            "method",
+            "strategies",
+            "current_weights",
         )
         assert body["method"] == "risk_parity", body["method"]
         assert set(body["current_weights"]) <= set(body["strategies"]), (
@@ -869,14 +953,31 @@ class TestPortfolioEndpoints2:
         # Per-source detail, because "the feed is down" is not actionable and this is: which source,
         # how many failures, is the breaker open. Measured `OandaTickSource` and `FinnhubTickSource`,
         # each with its own counters. An aggregated boolean here would be a regression.
-        body = _answer(client.get("/api/portfolio/tick-feed/status", headers=_trader_headers()), 200, "available", "symbol", "running", "sources")
-        assert isinstance(body["sources"], list) and body["sources"], f"a feed with no sources listed is unauditable: {body}"
+        body = _answer(
+            client.get("/api/portfolio/tick-feed/status", headers=_trader_headers()),
+            200,
+            "available",
+            "symbol",
+            "running",
+            "sources",
+        )
+        assert isinstance(body["sources"], list) and body["sources"], (
+            f"a feed with no sources listed is unauditable: {body}"
+        )
         for src in body["sources"]:
             assert {"source", "running", "fail_count", "circuit_open"} <= set(src), src
             assert int(src["fail_count"]) >= 0, src
 
     def test_portfolio_factor_status(self, client):
-        body = _answer(client.get("/api/portfolio/factor/status", headers=_trader_headers()), 200, "available", "running", "last_fit", "symbols_fitted", "interval_s")
+        body = _answer(
+            client.get("/api/portfolio/factor/status", headers=_trader_headers()),
+            200,
+            "available",
+            "running",
+            "last_fit",
+            "symbols_fitted",
+            "interval_s",
+        )
         if body["last_fit"] is None:
             assert body["symbols_fitted"] == [], (
                 f"never fitted, yet {len(body['symbols_fitted'])} symbols report a fit: {body}"
@@ -906,7 +1007,9 @@ class TestRoleBasedAccess:
         range assertion never looked at it: two callers reading the same `account_id` would be a
         cross-account leak that the old test could not see.
         """
-        body = _answer(client.get("/api/trading/account", headers=_trader_headers()), 200, "account_id", "balance", "equity")
+        body = _answer(
+            client.get("/api/trading/account", headers=_trader_headers()), 200, "account_id", "balance", "equity"
+        )
         assert body["account_id"] == "test-user", f"the account must be the caller's own: {body['account_id']!r}"
 
     def test_admin_role_can_access_admin_routes(self, client):
@@ -943,7 +1046,9 @@ class TestRoleBasedAccess:
             _get_jwt_secret(),
             algorithm="HS256",
         )
-        body = _answer(client.get("/api/trading/account", headers={"Authorization": f"Bearer {token}"}), 200, "account_id")
+        body = _answer(
+            client.get("/api/trading/account", headers={"Authorization": f"Bearer {token}"}), 200, "account_id"
+        )
         assert body["account_id"] == "superadmin", body
         # `/api/auth/me` decodes with the same lax helper, so it *accepts* this token and then fails
         # one layer down with 503 "Auth service not initialised" — measured, and the proof that the
@@ -1029,7 +1134,9 @@ def _reset_ws_limiter():
 
 @pytest.mark.integration
 class TestWebSocketConnectivity:
-    def test_ws_live_opens_with_an_authenticated_handshake_then_closes_on_the_first_wrong_frame(self, client, _reset_ws_limiter):
+    def test_ws_live_opens_with_an_authenticated_handshake_then_closes_on_the_first_wrong_frame(
+        self, client, _reset_ws_limiter
+    ):
         """Rewritten: these three websocket tests had never asserted anything, and here is what the socket does.
 
         `ws.receive_text(timeout=5)` is not a thing — `WebSocketTestSession.receive_text()` takes no
@@ -1048,7 +1155,9 @@ class TestWebSocketConnectivity:
             greeting = json.loads(ws.receive_text())
             assert greeting["type"] == "connected", greeting
             assert greeting["auth_required"] is True, greeting
-            assert greeting["connection_id"], f"a socket an operator cannot name is a socket nobody can trace: {greeting}"
+            assert greeting["connection_id"], (
+                f"a socket an operator cannot name is a socket nobody can trace: {greeting}"
+            )
             ws.send_text(json.dumps({"type": "ping"}))
             refusal = json.loads(ws.receive_text())
             assert refusal["type"] == "error" and refusal["code"] == "AUTH_REQUIRED", refusal

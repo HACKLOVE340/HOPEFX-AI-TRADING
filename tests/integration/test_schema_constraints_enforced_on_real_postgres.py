@@ -117,48 +117,55 @@ def engine(tmp_path_factory):
 #: `database/models.py` fails this assertion, where before the loop would simply iterate one time
 #: fewer and the run would stay green. The list is sorted and complete by construction; declaring a
 #: new constraint means adding it here, which is the intended friction.
-EXPECTED_GUARD_NAMES: frozenset[str] = frozenset({
-    "ck_affiliate_payouts_amount_non_negative",
-    "ck_affiliate_referrals_paid_non_negative",
-    "ck_affiliates_commissions_non_negative",
-    "ck_affiliates_referrals_non_negative",
-    "ck_affiliates_revenue_non_negative",
-    "ck_approval_records_state",
-    "ck_creator_balances_earned_non_negative",
-    "ck_creator_balances_paid_non_negative",
-    "ck_creator_balances_recoverable_non_negative",
-    "ck_creator_payouts_amount_non_negative",
-    "ck_creator_payouts_status",
-    "ck_creator_sales_split_sums_to_gross",
-    "ck_creator_sales_type",
-    "ck_event_outbox_status",
-    "ck_learning_event_id_uuid_len",
-    "ck_learning_event_payload_sha256_len",
-    "ck_learning_event_sha256_len",
-    "ck_ledger_entry_amount_nonneg",
-    "ck_ledger_entry_type",
-    "ck_ledger_txn_status",
-    "ck_position_event_type",
-    "ck_reconciliation_status",
-    "ck_risk_decision_decision",
-    "ck_shared_rl_pointer_revision_nonnegative",
-    "ck_shared_rl_pointer_symbol_len",
-    "ck_shared_rl_pointer_timeframe_len",
-    "ck_training_manifest_id_sha256_len",
-    "ck_training_manifest_sha256_len",
-    "uq_approval_revocations_approval_id",
-    "uq_calibration_agent_key",
-    "uq_event_consumer_scope_event",
-    "uq_follows_pair",
-    "uq_knowledge_assets_sha256",
-    "uq_learning_event_tenant_idempotency",
-    "uq_ledger_txn_idempotency",
-    "uq_lifecycle_component",
-    "uq_recon_period_provider",
-    "uq_tax_report_period_jurisdiction",
-    "uq_wallet_txn_user_reference",
-    "uq_watchlist_user_symbol",
-})
+EXPECTED_GUARD_NAMES: frozenset[str] = frozenset(
+    {
+        "ck_affiliate_payouts_amount_non_negative",
+        "ck_affiliate_referrals_paid_non_negative",
+        "ck_affiliates_commissions_non_negative",
+        "ck_affiliates_referrals_non_negative",
+        "ck_affiliates_revenue_non_negative",
+        "ck_approval_records_state",
+        "ck_creator_balances_earned_non_negative",
+        "ck_creator_balances_paid_non_negative",
+        "ck_creator_balances_recoverable_non_negative",
+        "ck_creator_payouts_amount_non_negative",
+        "ck_creator_payouts_status",
+        "ck_creator_sales_split_sums_to_gross",
+        "ck_creator_sales_type",
+        "ck_event_outbox_status",
+        "ck_learning_event_id_uuid_len",
+        "ck_learning_event_payload_sha256_len",
+        "ck_learning_event_sha256_len",
+        "ck_ledger_entry_amount_nonneg",
+        # Trunk's ledger-account dimension (alembic g1h2i3j4k5l6), absent from the lineage this list was
+        # measured on.
+        "ck_ledger_entry_ledger_account",
+        "ck_ledger_entry_type",
+        "ck_ledger_txn_status",
+        "ck_position_event_type",
+        "ck_reconciliation_status",
+        "ck_risk_decision_decision",
+        "ck_shared_rl_pointer_revision_nonnegative",
+        "ck_shared_rl_pointer_symbol_len",
+        "ck_shared_rl_pointer_timeframe_len",
+        "ck_training_manifest_id_sha256_len",
+        "ck_training_manifest_sha256_len",
+        # Trunk's Stripe webhook de-duplication key (alembic v2s3t4r5i6p7), likewise absent there.
+        "pk_stripe_webhook_events",
+        "uq_approval_revocations_approval_id",
+        "uq_calibration_agent_key",
+        "uq_event_consumer_scope_event",
+        "uq_follows_pair",
+        "uq_knowledge_assets_sha256",
+        "uq_learning_event_tenant_idempotency",
+        "uq_ledger_txn_idempotency",
+        "uq_lifecycle_component",
+        "uq_recon_period_provider",
+        "uq_tax_report_period_jurisdiction",
+        "uq_wallet_txn_user_reference",
+        "uq_watchlist_user_symbol",
+    }
+)
 
 
 def test_the_guard_inventory_is_exactly_the_names_this_file_cites() -> None:
@@ -205,10 +212,7 @@ class TestTheSchemaTheServerHasMatchesTheSchemaTheModelsDeclare:
             live = {
                 row[0]
                 for row in conn.execute(
-                    text(
-                        "select conname from pg_constraint where connamespace = "
-                        "current_schema()::regnamespace"
-                    )
+                    text("select conname from pg_constraint where connamespace = current_schema()::regnamespace")
                 )
             }
         missing = sorted(set(guards) - live)
@@ -265,9 +269,7 @@ def test_the_check_constraint_refuses_the_row_it_describes(engine, name: str) ->
     apply_recipe(violating, refused, column)
     assert violating != values, f"{name}: the refused row is identical to the accepted row — the recipe is vacuous"
     try:
-        outcome = insert_stepping_around(
-            engine, table, violating, want_guard=name, pinned=pinned
-        )
+        outcome = insert_stepping_around(engine, table, violating, want_guard=name, pinned=pinned)
     except _SAID_DATA_ERROR:
         # `length(symbol) <= 40` on `VARCHAR(40)`: PostgreSQL refuses the too-long string on the
         # column's own type before the CHECK is consulted, so no row can ever reach the guard by
@@ -296,9 +298,7 @@ def test_the_check_constraint_refuses_the_row_it_describes(engine, name: str) ->
 
 
 @pytest.mark.parametrize("name", _UNIQUE)
-def test_the_unique_constraint_refuses_the_duplicate_and_allows_the_distinct_key(
-    engine, name: str
-) -> None:
+def test_the_unique_constraint_refuses_the_duplicate_and_allows_the_distinct_key(engine, name: str) -> None:
     """The uniqueness guards that keep a retried write from becoming a second record.
 
     Three inserts, because the middle two are the ones a wrong guard can survive: a duplicate of
@@ -321,9 +321,7 @@ def test_the_unique_constraint_refuses_the_duplicate_and_allows_the_distinct_key
     # concerned, so a refusal can only have come from the guard under test.
     duplicate = _vary_one_non_key_column(table, first, keyed)
     try:
-        outcome = insert_stepping_around(
-            engine, table, duplicate, want_guard=name, pinned=set(keyed)
-        )
+        outcome = insert_stepping_around(engine, table, duplicate, want_guard=name, pinned=set(keyed))
     except Refusal as refusal:
         pytest.fail(
             f"{table.name} refused the duplicate via {refusal.guard!r}, not {name!r}: "
@@ -342,9 +340,7 @@ def test_the_unique_constraint_refuses_the_duplicate_and_allows_the_distinct_key
     # repair loop cannot quietly re-point the value this probe is about.
     differing = {columns[0]: fresh_value(table.columns[columns[0]])}
     try:
-        satisfying_row(
-            engine, table, pinned=set(keyed) | set(differing), overrides={**keyed, **differing}
-        )
+        satisfying_row(engine, table, pinned=set(keyed) | set(differing), overrides={**keyed, **differing})
     except AssertionError as exc:
         if name in str(exc):
             pytest.fail(
@@ -385,13 +381,13 @@ def test_removing_a_guard_from_the_live_schema_changes_the_verdict(engine) -> No
 
     column, accepted, refused = check_recipe(guard["sqltext"], name)
     pinned = set(accepted) if isinstance(accepted, dict) else {column}
-    values = satisfying_row(engine, table, pinned=pinned, overrides=(
-        accepted if isinstance(accepted, dict) else {column: accepted}
-    ))
+    values = satisfying_row(
+        engine, table, pinned=pinned, overrides=(accepted if isinstance(accepted, dict) else {column: accepted})
+    )
     violating = dict(values)
     apply_recipe(violating, refused, column)
 
-    predicate = definition.strip()[len("CHECK"):].strip()
+    predicate = definition.strip()[len("CHECK") :].strip()
     try:
         with engine.begin() as conn:
             conn.execute(text(f'ALTER TABLE "{table.name}" DROP CONSTRAINT "{name}"'))
@@ -410,9 +406,7 @@ def test_removing_a_guard_from_the_live_schema_changes_the_verdict(engine) -> No
                 f"the falsification swept {deleted} rows, which means the guard being absent had "
                 "already let unrelated traffic in — this test's blast radius is not one row"
             )
-            conn.execute(
-                text(f'ALTER TABLE "{table.name}" ADD CONSTRAINT "{name}" {definition}')
-            )
+            conn.execute(text(f'ALTER TABLE "{table.name}" ADD CONSTRAINT "{name}" {definition}'))
     # And with it restored, the same row is refused by name again — otherwise the drop above could
     # have "passed" because the row was rejected by something unrelated to this guard.
     outcome = insert_stepping_around(engine, table, dict(violating), want_guard=name, pinned=pinned)

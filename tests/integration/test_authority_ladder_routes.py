@@ -93,9 +93,12 @@ def durable_store(monkeypatch):
     `tests/unit/test_approval_store_durability_contract.py` rather than being quietly inherited.
     """
 
+    import threading
+
     class _Store:
         def __init__(self) -> None:
             self.data: dict[str, Any] = {}
+            self._lock = threading.Lock()
 
         def get(self, key, default=None):
             return self.data.get(key, default)
@@ -106,6 +109,18 @@ def durable_store(monkeypatch):
 
         def delete(self, key):
             return self.data.pop(key, None) is not None
+
+        def getdel(self, key):
+            """`ConfigStore.getdel`'s contract: an atomic take, answered `(handled, value)`.
+
+            `api/nucleus.py::_take_token_record` refuses any store without it (owner
+            ruling 2026-11-23: no atomic take, no execution), so a stand-in lacking it
+            made every approval answer 403 and left the ladder unmeasured. The lock is
+            what makes the pop a single decision; without it the concurrency test below
+            would be measuring this fake, not the route.
+            """
+            with self._lock:
+                return True, self.data.pop(key, None)
 
     store = _Store()
     monkeypatch.setattr(nucleus, "_config_store", store)
