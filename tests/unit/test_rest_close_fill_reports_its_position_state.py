@@ -165,22 +165,21 @@ async def test_a_reduce_never_opens_a_phantom_position(harness):
 
 
 @pytest.mark.asyncio
-async def test_a_reduce_of_a_rest_opened_position_says_why_it_is_unresolved(harness):
-    """The manager cannot lower a quantity, so 'unresolved' is the truth -- but it
-    must say that, not report the PositionAlreadyOpenError of an open it should
-    never have attempted."""
+async def test_a_reduce_of_a_rest_opened_position_lowers_the_managers_quantity(harness):
+    """Re-pinned (D4): this asserted "unresolved ... cannot lower a quantity".
+
+    The manager now follows a broker-proven reduce of the entry it tracks.
+    """
     await harness.place("buy", 2.0)
     harness.broker.update_market_price("XAUUSD", 2010.0)
 
     reduced = await harness.place("sell", 0.5)
 
     assert len(_closes(harness.posted)) == 1
-    assert reduced["position_state"] == "unresolved"
-    error = reduced["position_error"] or ""
-    assert "PositionAlreadyOpenError" not in error, error
-    assert "reduce" in error.lower()
+    assert reduced["position_state"] == "reduced", reduced.get("position_error")
     held = _pm_position()
-    assert held is not None and held.side == "BUY", "the manager's long is left as it was, not replaced"
+    assert held is not None and held.side == "BUY"
+    assert held.quantity == pytest.approx(1.5)
 
 
 @pytest.mark.asyncio

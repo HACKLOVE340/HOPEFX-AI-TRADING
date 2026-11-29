@@ -1904,14 +1904,27 @@ async def _record_close_in_position_manager(
 
         held = _pm.get_position(symbol)
         if not full_close:
+            # D4: a proven reduce of the tracked entry lowers its quantity; any
+            # other shape is left untouched and reported, never guessed.
+            if held is not None and closed_position_id and str(held.position_id) == str(closed_position_id):
+                try:
+                    held_side = normalise_side(held.side)
+                except UnknownSideError:
+                    held_side = None
+                if held_side is not None and held_side == closed_side:
+                    try:
+                        await _pm.reduce_position(symbol, filled_quantity, position_id=str(closed_position_id))
+                        return "reduced", None
+                    except (LookupError, ValueError) as exc:
+                        return "unresolved", f"reduce of {filled_quantity} not recorded: {exc} — reconcile"
             held_text = (
                 f"it holds {held.side} {held.quantity}" if held is not None else "it holds no position for this symbol"
             )
             return (
                 "unresolved",
-                f"reduce of {filled_quantity} by {closing_side} was posted, but the position manager cannot "
-                f"lower a position's quantity ({held_text}; the broker holds the remainder of "
-                f"{pre_order_quantity}) — reconcile against the broker",
+                f"reduce of {filled_quantity} by {closing_side} was posted, but the position manager's entry "
+                f"could not be proven to be the reduced position ({held_text}; the broker holds the remainder "
+                f"of {pre_order_quantity}) — reconcile against the broker",
             )
         if held is None:
             return "closed", None

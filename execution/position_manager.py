@@ -415,6 +415,34 @@ class PositionManager:
     # Close
     # ------------------------------------------------------------------
 
+    async def reduce_position(self, symbol: str, quantity: float, *, position_id: str) -> Position:
+        """Lower the tracked quantity of ``symbol`` by a broker-proven reduce (D4).
+
+        Refuses (nothing changed) unless the tracked entry is ``position_id`` and
+        ``0 < quantity < tracked quantity``: a full close is ``close_position``,
+        and an entry this reduce cannot be proven to belong to is left alone.
+        """
+        _require_positive_finite(quantity, "quantity")
+        async with self._lock:
+            pos = self._positions.get(symbol)
+            if pos is None:
+                raise PositionNotFoundError(symbol)
+            if str(pos.position_id) != str(position_id):
+                raise LookupError(f"{symbol} entry is {pos.position_id!r}, not {position_id!r}")
+            if quantity >= pos.quantity - 1e-12:
+                raise ValueError(f"reduce of {quantity} is not below the tracked {pos.quantity}; close instead")
+            before = pos.quantity
+            pos.quantity = before - quantity
+            if self._redis_store is not None:
+                try:
+                    await self._redis_store.save_position(pos.to_dict())
+                except (RuntimeError, OSError) as exc:
+                    pos.quantity = before
+                    raise RuntimeError(
+                        f"PositionManager: could not persist the reduce of {symbol!r}; rolled back: {exc}"
+                    ) from exc
+            return pos
+
     async def close_position(
         self,
         symbol: str,

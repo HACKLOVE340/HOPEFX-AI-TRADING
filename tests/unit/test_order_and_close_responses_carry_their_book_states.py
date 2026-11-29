@@ -137,14 +137,15 @@ def test_a_broker_proven_close_reaches_the_client_as_closed(api):
     assert body["position_error"] is None
 
 
-def test_a_reduce_reaches_the_client_as_unresolved_with_its_reason(api):
+def test_a_reduce_reaches_the_client_as_reduced(api):
+    # Re-pinned (D4): was "unresolved ... cannot lower"; the manager now follows it.
     _order(api, "buy", 2.0)
     api.broker.update_market_price("XAUUSD", 2010.0)
 
     body = _order(api, "sell", 0.5)
 
-    assert body["position_state"] == "unresolved"
-    assert "cannot lower" in body["position_error"]
+    assert body["position_state"] == "reduced"
+    assert body.get("position_error") in (None, "")
 
 
 def test_a_single_close_reports_its_accounting_state(api):
