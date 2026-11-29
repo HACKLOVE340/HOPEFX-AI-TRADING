@@ -895,6 +895,13 @@ class FIXRouter:
             fill.get("source"),
         )
 
+        # D5: the gate's risk manager learns of the fill, so open-position,
+        # exposure and drawdown limits can bind. A gate with no record_fill
+        # (a stub, AlwaysAllowGate) has nothing to update.
+        record = getattr(getattr(self, "_gate", None), "record_fill", None)
+        if callable(record):
+            record(fill)
+
         # One delivery path only. EventBus.publish() already falls back to the
         # in-process bus when Redis is unavailable/uninitialised. Publishing
         # locally first delivered the same fill twice in degraded mode.

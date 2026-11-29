@@ -69,6 +69,25 @@ class RiskManagerGate:
     def __init__(self, risk_manager: Any) -> None:
         self._rm = risk_manager
 
+    def record_fill(self, fill: dict[str, Any]) -> None:
+        """Feed a confirmed fill back to the risk manager (D5).
+
+        An opening fill counts against open-position limits; an unwind fill
+        releases one. If the risk manager cannot record it, its position state
+        is marked unknown, which refuses new entries until reconciled.
+        """
+        symbol = str(fill.get("symbol") or "")
+        try:
+            if fill.get("is_unwind"):
+                self._rm.notify_position_closed(symbol)
+            else:
+                self._rm.notify_position_opened(symbol)
+        except Exception as exc:
+            logger.critical("Risk gate could not record fill for %s: %s -- position state UNKNOWN", symbol, exc)
+            mark = getattr(self._rm, "mark_position_state_unknown", None)
+            if callable(mark):
+                mark(f"fill for {symbol} not recorded by the risk manager: {type(exc).__name__}")
+
     async def check(self, order_request: dict[str, Any]) -> GateDecision:
         symbol = order_request.get("symbol")
         try:
