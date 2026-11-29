@@ -6956,3 +6956,11 @@ tier = "T2"
 subject = "tooling-agent-sdk-readme"
 owner = "hacklove340"
 state = "draft"
+
+[[document]]
+path = "docs/ai/DATA_PLAN_MULTI_SYMBOL.md"
+tier = "T2"
+subject = "ml_data_plan_multi_symbol"
+owner = "hacklove340"
+state = "draft"
+note = "Multi-symbol data plan (2026-11-29): universe, sources, per-symbol quality contract, storage, retrain cadence. Figures from scripts/measure_symbol_data.py and its evidence JSON, which are the source of truth."

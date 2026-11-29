@@ -208,9 +208,11 @@ def test_unsafe_code_never_reaches_a_process():
 
 
 def test_no_held_out_history_means_not_run_and_refused():
+    # NZDUSD: no daily OHLC on disk (close-only series only). EURUSD gained real
+    # history on 2026-11-29 (multi-symbol loader), so it is no longer a "no data" case.
     from core.strategy_dry_run import dry_run_strategy
 
-    report = dry_run_strategy(SANE, name="Gen", symbol="EURUSD", timeframe="D1")
+    report = dry_run_strategy(SANE, name="Gen", symbol="NZDUSD", timeframe="D1")
     assert not report.passed
     assert report.reason_code == "NO_DATA"
 

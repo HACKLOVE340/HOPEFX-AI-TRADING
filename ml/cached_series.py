@@ -47,9 +47,13 @@ import pandas as pd
 
 __all__ = [
     "CLEAN_SINCE",
+    "CLOSE_ONLY",
     "CachedSeries",
+    "SEVEN_DAY_MARKETS",
     "DEFAULT_FILES",
     "IntegrityReport",
+    "canonical_symbol",
+    "clean_since",
     "load_cached_daily",
     "load_series_file",
 ]
@@ -75,6 +79,31 @@ _DATA = _ROOT / "data"
 #: beside the raw one.
 DEFAULT_FILES: dict[str, tuple[str, ...]] = {
     "XAUUSD": ("frozen/XAUUSD_40Y_frozen.csv", "XAUUSD_40Y.csv", "XAUUSD_5Y.csv", "XAUUSD_2Y.csv"),
+    # Multi-symbol (owner rule 2026-11-29). The approved-source daily exports
+    # (data/approved_sources/manifest.json: Dukascopy FX, Coinbase crypto) carry
+    # their own sha256 and validation record. Measured per symbol by
+    # scripts/measure_symbol_data.py; see docs/ai/DATA_PLAN_MULTI_SYMBOL.md.
+    "EURUSD": ("approved_sources/ohlcv/EURUSD_D1.csv.gz",),
+    "GBPUSD": ("approved_sources/ohlcv/GBPUSD_D1.csv.gz",),
+    "USDJPY": ("approved_sources/ohlcv/USDJPY_D1.csv.gz",),
+    "USDCHF": ("approved_sources/ohlcv/USDCHF_D1.csv.gz",),
+    "AUDUSD": ("approved_sources/ohlcv/AUDUSD_D1.csv.gz",),
+    "BTCUSD": ("approved_sources/ohlcv/BTCUSD_D1.csv.gz",),
+    "ETHUSD": ("approved_sources/ohlcv/ETHUSD_D1.csv.gz",),
+}
+
+#: Markets that trade every day. Every other registered market trades on
+#: weekdays, and a Saturday/Sunday bar in its daily file is an off-session stub
+#: (Dukascopy writes a short Sunday-open bar every week from 2003). They are
+#: dropped and counted, the rule the frozen XAUUSD file applied
+#: (data/frozen/XAUUSD_40Y_frozen.manifest.json, step drop_weekend_bars).
+SEVEN_DAY_MARKETS: frozenset[str] = frozenset({"BTCUSD", "ETHUSD"})
+
+#: Symbols that have a daily series on disk but no open/high/low: one price a
+#: day (data/real/multi/, LBMA fix). They are refused, never given invented OHLC.
+CLOSE_ONLY: dict[str, str] = {
+    "XAGUSD": "data/real/multi/XAG_USD.csv is the LBMA silver fix, close-only; "
+    "an OHLC feed (OANDA practice XAG_USD) is needed",
 }
 
 _COLUMNS = ["open", "high", "low", "close", "volume"]
@@ -86,9 +115,39 @@ _COLUMNS = ["open", "high", "low", "close", "volume"]
 #: them into a separate file with recorded provenance, but a clamped high is the
 #: lowest high consistent with the body, not what the market reached. Training
 #: and backtests should default to this window, where the bars are simply real.
+#:
+#: Every other symbol's date is measured, not chosen: scripts/measure_symbol_data.py
+#: applies one stated rule and writes
+#: docs/audit/evidence/symbol-data-quality-2026-11-29.json, and
+#: tests/unit/test_cached_series_is_multi_symbol.py holds these equal to it.
 CLEAN_SINCE: dict[str, dt.date] = {
     "XAUUSD": dt.date(2020, 1, 1),
+    "EURUSD": dt.date(2001, 1, 1),
+    "GBPUSD": dt.date(2001, 1, 1),
+    "USDJPY": dt.date(1990, 1, 1),
+    "USDCHF": dt.date(2001, 1, 1),
+    "AUDUSD": dt.date(2003, 1, 1),
+    "BTCUSD": dt.date(2016, 1, 1),
+    "ETHUSD": dt.date(2017, 1, 1),
 }
+
+
+def canonical_symbol(symbol: str) -> str:
+    """``XAU_USD``, ``xau/usd`` and ``XAUUSD`` are one key."""
+    return symbol.upper().replace("_", "").replace("/", "")
+
+
+def clean_since(symbol: str) -> dt.date:
+    """The clean window's first date for *symbol*. Raises ``KeyError`` for an unknown one.
+
+    Never falls back to another symbol's date: a window measured on gold says
+    nothing about the history of a currency pair.
+    """
+    key = canonical_symbol(symbol)
+    if key not in CLEAN_SINCE:
+        raise KeyError(f"no clean window is recorded for {symbol!r}; known: {sorted(CLEAN_SINCE)}")
+    return CLEAN_SINCE[key]
+
 
 #: Daily bars older than this are stale for any purpose that implies "recent".
 #: Three days rather than one, so an ordinary weekend is not an alarm.
@@ -191,6 +250,8 @@ class CachedSeries:
     symbol: str
     frame: pd.DataFrame
     source: Path
+    #: Saturday/Sunday bars removed from a weekday market's file (see SEVEN_DAY_MARKETS).
+    off_session_dropped: int = 0
 
     @property
     def repaired(self) -> bool:
@@ -286,6 +347,9 @@ def _read(path: Path) -> pd.DataFrame:
     """
     frame = pd.read_csv(path)
     frame.columns = [str(c).strip().lower() for c in frame.columns]
+    if "date" not in frame.columns and "timestamp_utc" in frame.columns:
+        # The approved-source exports (data/approved_sources/ohlcv/*.csv.gz).
+        frame = frame.rename(columns={"timestamp_utc": "date"})
 
     if "date" not in frame.columns:
         raise ValueError(f"{path.name}: no date column (found {list(frame.columns)})")
@@ -332,6 +396,8 @@ def load_cached_daily(symbol: str, *, filename: str | None = None, since: dt.dat
         return load_series_file(path, symbol=key, since=since)
 
     candidates = DEFAULT_FILES.get(key)
+    if not candidates and key in CLOSE_ONLY:
+        raise FileNotFoundError(f"{key}: no daily OHLC series; {CLOSE_ONLY[key]}")
     if not candidates:
         raise FileNotFoundError(
             f"no cached series is registered for {symbol!r}. Known symbols: {sorted(DEFAULT_FILES)}"
@@ -340,7 +406,15 @@ def load_cached_daily(symbol: str, *, filename: str | None = None, since: dt.dat
     for name in candidates:
         path = _DATA / name
         if path.exists():
-            return load_series_file(path, symbol=key, since=since)
+            series = load_series_file(path, symbol=key, since=since)
+            if key in SEVEN_DAY_MARKETS:
+                return series
+            off = series.frame.index.dayofweek >= 5
+            if not off.any():
+                return series
+            return CachedSeries(
+                symbol=key, frame=series.frame[~off], source=series.source, off_session_dropped=int(off.sum())
+            )
     # Every registered candidate was missing. Say which ones, so the failure names
     # the frozen artifact a caller was supposed to have rather than only the raw
     # file it fell back to.

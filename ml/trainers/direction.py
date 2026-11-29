@@ -115,9 +115,23 @@ class DirectionDataset:
 
     @classmethod
     def from_cached(cls, symbol: str = "XAUUSD", *, horizon: int = 1) -> DirectionDataset:
-        from ml.cached_series import CLEAN_SINCE, load_cached_daily
+        from ml.cached_series import canonical_symbol, clean_since, load_cached_daily
 
-        series = load_cached_daily(symbol, since=CLEAN_SINCE[symbol.upper()])
+        key = canonical_symbol(symbol)
+        series = load_cached_daily(key, since=clean_since(key))
+        if key != "XAUUSD":
+            # Gate C is not approved: the frozen test split (ml.benchmark.data)
+            # never reaches a trainer for the multi-symbol universe. XAUUSD's
+            # window is left as it was recorded (WP-1); whether it should take
+            # the same cutoff is an open owner question.
+            from ml.benchmark.data import FROZEN_TEST_START_TS
+
+            series = type(series)(
+                symbol=series.symbol,
+                frame=series.frame[series.frame.index < FROZEN_TEST_START_TS],
+                source=series.source,
+                off_session_dropped=series.off_session_dropped,
+            )
         if not series.integrity.clean:
             raise ValueError(f"refusing to train on a series with OHLC violations: {series.integrity.summary()}")
         return cls.from_frame(series.frame, horizon=horizon)

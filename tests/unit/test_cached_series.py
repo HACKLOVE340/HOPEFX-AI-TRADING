@@ -177,7 +177,12 @@ class TestItCarriesItsProvenance:
         three-day budget, so `is_stale` stays True — and it says *why* it is as
         new as it is, from the import record rather than from its mtime.
         """
-        assert raw_series.age_days < 30, "the import on 2026-11-05 should have brought this file inside a month"
+        # Was `age_days < 30`, a fact about the calendar that expired on 2026-11-29.
+        # The property under test is that the age comes from the data, not the clock alone.
+        import datetime as _dt
+
+        assert raw_series.as_of.date() >= _dt.date(2026, 10, 30), "the 2026-11-05 import must stay in the file"
+        assert raw_series.age_days == (_dt.datetime.now(_dt.UTC) - raw_series.as_of).days
         assert raw_series.is_stale is True, "six days old is stale under a three-day budget"
         described = raw_series.describe()
         assert "imported:" in described, "a file whose bars were appended must say so"

@@ -1,0 +1,2072 @@
+{
+ "schema": 1,
+ "generated_by": "scripts/measure_symbol_data.py",
+ "measured_at": "2026-11-29T21:34:34+00:00",
+ "rule": {
+  "max_open_eq_close_share": 0.05,
+  "min_bars_per_year": {
+   "weekday": 240,
+   "seven_day": 360
+  },
+  "max_gap_days": {
+   "weekday": 4,
+   "seven_day": 2
+  },
+  "floors": {
+   "EURUSD": 1999
+  },
+  "off_session": "Saturday/Sunday bars dropped for weekday markets"
+ },
+ "symbols": {
+  "AUDUSD": {
+   "source": "data/approved_sources/ohlcv/AUDUSD_D1.csv.gz",
+   "source_manifest": {
+    "manifest": "data/approved_sources/manifest.json",
+    "sha256_matches": true
+   },
+   "session": "weekday",
+   "bars": 8779,
+   "first_bar": "1993-01-04",
+   "last_bar": "2026-10-30",
+   "off_session_dropped": 1209,
+   "malformed": 0,
+   "non_finite": 0,
+   "rule_clean_since": "2003-01-01",
+   "clean_since": "2003-01-01",
+   "years_failing_rule": [
+    2000,
+    2002
+   ],
+   "per_year": {
+    "1993": {
+     "bars": 260,
+     "open_eq_close_share": 0.0077,
+     "max_gap_days": 3,
+     "malformed": 0,
+     "non_finite": 0
+    },
+    "1994": {
+     "bars": 260,
+     "open_eq_close_share": 0.0192,
+     "max_gap_days": 3,
+     "malformed": 0,
+     "non_finite": 0
+    },
+    "1995": {
+     "bars": 258,
+     "open_eq_close_share": 0.0155,
+     "max_gap_days": 4,
+     "malformed": 0,
+     "non_finite": 0
+    },
+    "1996": {
+     "bars": 261,
+     "open_eq_close_share": 0.0192,
+     "max_gap_days": 3,
+     "malformed": 0,
+     "non_finite": 0
+    },
+    "1997": {
+     "bars": 259,
+     "open_eq_close_share": 0.0232,
+     "max_gap_days": 3,
+     "malformed": 0,
+     "non_finite": 0
+    },
+    "1998": {
+     "bars": 259,
+     "open_eq_close_share": 0.0154,
+     "max_gap_days": 4,
+     "malformed": 0,
+     "non_finite": 0
+    },
+    "1999": {
+     "bars": 260,
+     "open_eq_close_share": 0.0077,
+     "max_gap_days": 3,
+     "malformed": 0,
+     "non_finite": 0
+    },
+    "2000": {
+     "bars": 249,
+     "open_eq_close_share": 0.0161,
+     "max_gap_days": 5,
+     "malformed": 0,
+     "non_finite": 0
+    },
+    "2001": {
+     "bars": 248,
+     "open_eq_close_share": 0.004,
+     "max_gap_days": 4,
+     "malformed": 0,
+     "non_finite": 0
+    },
+    "2002": {
+     "bars": 257,
+     "open_eq_close_share": 0.0272,
+     "max_gap_days": 5,
+     "malformed": 0,
+     "non_finite": 0
+    },
+    "2003": {
+     "bars": 256,
+     "open_eq_close_share": 0.0039,
+     "max_gap_days": 4,
+     "malformed": 0,
+     "non_finite": 0
+    },
+    "2004": {
+     "bars": 262,
+     "open_eq_close_share": 0.0,
+     "max_gap_days": 3,
+     "malformed": 0,
+     "non_finite": 0
+    },
+    "2005": {
+     "bars": 260,
+     "open_eq_close_share": 0.0,
+     "max_gap_days": 3,
+     "malformed": 0,
+     "non_finite": 0
+    },
+    "2006": {
+     "bars": 260,
+     "open_eq_close_share": 0.0038,
+     "max_gap_days": 3,
+     "malformed": 0,
+     "non_finite": 0
+    },
+    "2007": {
+     "bars": 260,
+     "open_eq_close_share": 0.0,
+     "max_gap_days": 3,
+     "malformed": 0,
+     "non_finite": 0
+    },
+    "2008": {
+     "bars": 261,
+     "open_eq_close_share": 0.0,
+     "max_gap_days": 3,
+     "malformed": 0,
+     "non_finite": 0
+    },
+    "2009": {
+     "bars": 260,
+     "open_eq_close_share": 0.0077,
+     "max_gap_days": 4,
+     "malformed": 0,
+     "non_finite": 0
+    },
+    "2010": {
+     "bars": 261,
+     "open_eq_close_share": 0.0038,
+     "max_gap_days": 3,
+     "malformed": 0,
+     "non_finite": 0
+    },
+    "2011": {
+     "bars": 260,
+     "open_eq_close_share": 0.0,
+     "max_gap_days": 3,
+     "malformed": 0,
+     "non_finite": 0
+    },
+    "2012": {
+     "bars": 261,
+     "open_eq_close_share": 0.0,
+     "max_gap_days": 3,
+     "malformed": 0,
+     "non_finite": 0
+    },
+    "2013": {
+     "bars": 261,
+     "open_eq_close_share": 0.0,
+     "max_gap_days": 3,
+     "malformed": 0,
+     "non_finite": 0
+    },
+    "2014": {
+     "bars": 261,
+     "open_eq_close_share": 0.0,
+     "max_gap_days": 3,
+     "malformed": 0,
+     "non_finite": 0
+    },
+    "2015": {
+     "bars": 261,
+     "open_eq_close_share": 0.0038,
+     "max_gap_days": 3,
+     "malformed": 0,
+     "non_finite": 0
+    },
+    "2016": {
+     "bars": 260,
+     "open_eq_close_share": 0.0,
+     "max_gap_days": 3,
+     "malformed": 0,
+     "non_finite": 0
+    },
+    "2017": {
+     "bars": 260,
+     "open_eq_close_share": 0.0,
+     "max_gap_days": 3,
+     "malformed": 0,
+     "non_finite": 0
+    },
+    "2018": {
+     "bars": 261,
+     "open_eq_close_share": 0.0,
+     "max_gap_days": 3,
+     "malformed": 0,
+     "non_finite": 0
+    },
+    "2019": {
+     "bars": 261,
+     "open_eq_close_share": 0.0,
+     "max_gap_days": 3,
+     "malformed": 0,
+     "non_finite": 0
+    },
+    "2020": {
+     "bars": 262,
+     "open_eq_close_share": 0.0,
+     "max_gap_days": 3,
+     "malformed": 0,
+     "non_finite": 0
+    },
+    "2021": {
+     "bars": 260,
+     "open_eq_close_share": 0.0,
+     "max_gap_days": 3,
+     "malformed": 0,
+     "non_finite": 0
+    },
+    "2022": {
+     "bars": 260,
+     "open_eq_close_share": 0.0,
+     "max_gap_days": 3,
+     "malformed": 0,
+     "non_finite": 0
+    },
+    "2023": {
+     "bars": 260,
+     "open_eq_close_share": 0.0038,
+     "max_gap_days": 3,
+     "malformed": 0,
+     "non_finite": 0
+    },
+    "2024": {
+     "bars": 262,
+     "open_eq_close_share": 0.0,
+     "max_gap_days": 3,
+     "malformed": 0,
+     "non_finite": 0
+    },
+    "2025": {
+     "bars": 261,
+     "open_eq_close_share": 0.0,
+     "max_gap_days": 3,
+     "malformed": 0,
+     "non_finite": 0
+    },
+    "2026": {
+     "bars": 217,
+     "open_eq_close_share": 0.0046,
+     "max_gap_days": 3,
+     "malformed": 0,
+     "non_finite": 0
+    }
+   }
+  },
+  "BTCUSD": {
+   "source": "data/approved_sources/ohlcv/BTCUSD_D1.csv.gz",
+   "source_manifest": {
+    "manifest": "data/approved_sources/manifest.json",
+    "sha256_matches": true
+   },
+   "session": "seven_day",
+   "bars": 4123,
+   "first_bar": "2015-07-20",
+   "last_bar": "2026-11-01",
+   "off_session_dropped": 0,
+   "malformed": 0,
+   "non_finite": 0,
+   "rule_clean_since": "2016-01-01",
+   "clean_since": "2016-01-01",
+   "years_failing_rule": [
+    2015
+   ],
+   "per_year": {
+    "2015": {
+     "bars": 165,
+     "open_eq_close_share": 0.0,
+     "max_gap_days": 1,
+     "malformed": 0,
+     "non_finite": 0
+    },
+    "2016": {
+     "bars": 366,
+     "open_eq_close_share": 0.0,
+     "max_gap_days": 1,
+     "malformed": 0,
+     "non_finite": 0
+    },
+    "2017": {
+     "bars": 365,
+     "open_eq_close_share": 0.0,
+     "max_gap_days": 1,
+     "malformed": 0,
+     "non_finite": 0
+    },
+    "2018": {
+     "bars": 365,
+     "open_eq_close_share": 0.0,
+     "max_gap_days": 1,
+     "malformed": 0,
+     "non_finite": 0
+    },
+    "2019": {
+     "bars": 365,
+     "open_eq_close_share": 0.0,
+     "max_gap_days": 1,
+     "malformed": 0,
+     "non_finite": 0
+    },
+    "2020": {
+     "bars": 366,
+     "open_eq_close_share": 0.0,
+     "max_gap_days": 1,
+     "malformed": 0,
+     "non_finite": 0
+    },
+    "2021": {
+     "bars": 365,
+     "open_eq_close_share": 0.0,
+     "max_gap_days": 1,
+     "malformed": 0,
+     "non_finite": 0
+    },
+    "2022": {
+     "bars": 365,
+     "open_eq_close_share": 0.0,
+     "max_gap_days": 1,
+     "malformed": 0,
+     "non_finite": 0
+    },
+    "2023": {
+     "bars": 365,
+     "open_eq_close_share": 0.0,
+     "max_gap_days": 1,
+     "malformed": 0,
+     "non_finite": 0
+    },
+    "2024": {
+     "bars": 366,
+     "open_eq_close_share": 0.0,
+     "max_gap_days": 1,
+     "malformed": 0,
+     "non_finite": 0
+    },
+    "2025": {
+     "bars": 365,
+     "open_eq_close_share": 0.0,
+     "max_gap_days": 1,
+     "malformed": 0,
+     "non_finite": 0
+    },
+    "2026": {
+     "bars": 305,
+     "open_eq_close_share": 0.0,
+     "max_gap_days": 1,
+     "malformed": 0,
+     "non_finite": 0
+    }
+   }
+  },
+  "ETHUSD": {
+   "source": "data/approved_sources/ohlcv/ETHUSD_D1.csv.gz",
+   "source_manifest": {
+    "manifest": "data/approved_sources/manifest.json",
+    "sha256_matches": true
+   },
+   "session": "seven_day",
+   "bars": 3818,
+   "first_bar": "2016-05-18",
+   "last_bar": "2026-11-01",
+   "off_session_dropped": 0,
+   "malformed": 0,
+   "non_finite": 0,
+   "rule_clean_since": "2017-01-01",
+   "clean_since": "2017-01-01",
+   "years_failing_rule": [
+    2016
+   ],
+   "per_year": {
+    "2016": {
+     "bars": 226,
+     "open_eq_close_share": 0.0133,
+     "max_gap_days": 3,
+     "malformed": 0,
+     "non_finite": 0
+    },
+    "2017": {
+     "bars": 365,
+     "open_eq_close_share": 0.0027,
+     "max_gap_days": 1,
+     "malformed": 0,
+     "non_finite": 0
+    },
+    "2018": {
+     "bars": 365,
+     "open_eq_close_share": 0.0,
+     "max_gap_days": 1,
+     "malformed": 0,
+     "non_finite": 0
+    },
+    "2019": {
+     "bars": 365,
+     "open_eq_close_share": 0.0027,
+     "max_gap_days": 1,
+     "malformed": 0,
+     "non_finite": 0
+    },
+    "2020": {
+     "bars": 366,
+     "open_eq_close_share": 0.0,
+     "max_gap_days": 1,
+     "malformed": 0,
+     "non_finite": 0
+    },
+    "2021": {
+     "bars": 365,
+     "open_eq_close_share": 0.0,
+     "max_gap_days": 1,
+     "malformed": 0,
+     "non_finite": 0
+    },
+    "2022": {
+     "bars": 365,
+     "open_eq_close_share": 0.0,
+     "max_gap_days": 1,
+     "malformed": 0,
+     "non_finite": 0
+    },
+    "2023": {
+     "bars": 365,
+     "open_eq_close_share": 0.0,
+     "max_gap_days": 1,
+     "malformed": 0,
+     "non_finite": 0
+    },
+    "2024": {
+     "bars": 366,
+     "open_eq_close_share": 0.0,
+     "max_gap_days": 1,
+     "malformed": 0,
+     "non_finite": 0
+    },
+    "2025": {
+     "bars": 365,
+     "open_eq_close_share": 0.0,
+     "max_gap_days": 1,
+     "malformed": 0,
+     "non_finite": 0
+    },
+    "2026": {
+     "bars": 305,
+     "open_eq_close_share": 0.0,
+     "max_gap_days": 1,
+     "malformed": 0,
+     "non_finite": 0
+    }
+   }
+  },
+  "EURUSD": {
+   "source": "data/approved_sources/ohlcv/EURUSD_D1.csv.gz",
+   "source_manifest": {
+    "manifest": "data/approved_sources/manifest.json",
+    "sha256_matches": true
+   },
+   "session": "weekday",
+   "bars": 13355,
+   "first_bar": "1974-01-02",
+   "last_bar": "2026-10-30",
+   "off_session_dropped": 1224,
+   "malformed": 0,
+   "non_finite": 0,
+   "rule_clean_since": "2001-01-01",
+   "clean_since": "2001-01-01",
+   "years_failing_rule": [
+    1974,
+    1975,
+    1976,
+    1977,
+    1978,
+    1979,
+    1980,
+    1981,
+    1982,
+    1983,
+    1984,
+    1985,
+    1986,
+    1999,
+    2000
+   ],
+   "per_year": {
+    "1974": {
+     "bars": 235,
+     "open_eq_close_share": 1.0,
+     "max_gap_days": 5,
+     "malformed": 0,
+     "non_finite": 0
+    },
+    "1975": {
+     "bars": 233,
+     "open_eq_close_share": 1.0,
+     "max_gap_days": 5,
+     "malformed": 0,
+     "non_finite": 0
+    },
+    "1976": {
+     "bars": 204,
+     "open_eq_close_share": 1.0,
+     "max_gap_days": 7,
+     "malformed": 0,
+     "non_finite": 0
+    },
+    "1977": {
+     "bars": 197,
+     "open_eq_close_share": 1.0,
+     "max_gap_days": 7,
+     "malformed": 0,
+     "non_finite": 0
+    },
+    "1978": {
+     "bars": 228,
+     "open_eq_close_share": 1.0,
+     "max_gap_days": 4,
+     "malformed": 0,
+     "non_finite": 0
+    },
+    "1979": {
+     "bars": 225,
+     "open_eq_close_share": 1.0,
+     "max_gap_days": 6,
+     "malformed": 0,
+     "non_finite": 0
+    },
+    "1980": {
+     "bars": 242,
+     "open_eq_close_share": 1.0,
+     "max_gap_days": 4,
+     "malformed": 0,
+     "non_finite": 0
+    },
+    "1981": {
+     "bars": 237,
+     "open_eq_close_share": 1.0,
+     "max_gap_days": 5,
+     "malformed": 0,
+     "non_finite": 0
+    },
+    "1982": {
+     "bars": 248,
+     "open_eq_close_share": 1.0,
+     "max_gap_days": 5,
+     "malformed": 0,
+     "non_finite": 0
+    },
+    "1983": {
+     "bars": 245,
+     "open_eq_close_share": 1.0,
+     "max_gap_days": 5,
+     "malformed": 0,
+     "non_finite": 0
+    },
+    "1984": {
+     "bars": 242,
+     "open_eq_close_share": 1.0,
+     "max_gap_days": 4,
+     "malformed": 0,
+     "non_finite": 0
+    },
+    "1985": {
+     "bars": 246,
+     "open_eq_close_share": 1.0,
+     "max_gap_days": 5,
+     "malformed": 0,
+     "non_finite": 0
+    },
+    "1986": {
+     "bars": 254,
+     "open_eq_close_share": 0.1299,
+     "max_gap_days": 5,
+     "malformed": 0,
+     "non_finite": 0
+    },
+    "1987": {
+     "bars": 258,
+     "open_eq_close_share": 0.0116,
+     "max_gap_days": 4,
+     "malformed": 0,
+     "non_finite": 0
+    },
+    "1988": {
+     "bars": 258,
+     "open_eq_close_share": 0.0194,
+     "max_gap_days": 4,
+     "malformed": 0,
+     "non_finite": 0
+    },
+    "1989": {
+     "bars": 258,
+     "open_eq_close_share": 0.0194,
+     "max_gap_days": 4,
+     "malformed": 0,
+     "non_finite": 0
+    },
+    "1990": {
+     "bars": 257,
+     "open_eq_close_share": 0.0117,
+     "max_gap_days": 4,
+     "malformed": 0,
+     "non_finite": 0
+    },
+    "1991": {
+     "bars": 259,
+     "open_eq_close_share": 0.0193,
+     "max_gap_days": 3,
+     "malformed": 0,
+     "non_finite": 0
+    },
+    "1992": {
+     "bars": 260,
+     "open_eq_close_share": 0.0077,
+     "max_gap_days": 4,
+     "malformed": 0,
+     "non_finite": 0
+    },
+    "1993": {
+     "bars": 259,
+     "open_eq_close_share": 0.0154,
+     "max_gap_days": 4,
+     "malformed": 0,
+     "non_finite": 0
+    },
+    "1994": {
+     "bars": 259,
+     "open_eq_close_share": 0.0077,
+     "max_gap_days": 4,
+     "malformed": 0,
+     "non_finite": 0
+    },
+    "1995": {
+     "bars": 258,
+     "open_eq_close_share": 0.0155,
+     "max_gap_days": 4,
+     "malformed": 0,
+     "non_finite": 0
+    },
+    "1996": {
+     "bars": 260,
+     "open_eq_close_share": 0.0269,
+     "max_gap_days": 3,
+     "malformed": 0,
+     "non_finite": 0
+    },
+    "1997": {
+     "bars": 260,
+     "open_eq_close_share": 0.0192,
+     "max_gap_days": 3,
+     "malformed": 0,
+     "non_finite": 0
+    },
+    "1998": {
+     "bars": 259,
+     "open_eq_close_share": 0.0039,
+     "max_gap_days": 4,
+     "malformed": 0,
+     "non_finite": 0
+    },
+    "1999": {
+     "bars": 253,
+     "open_eq_close_share": 0.0079,
+     "max_gap_days": 5,
+     "malformed": 0,
+     "non_finite": 0
+    },
+    "2000": {
+     "bars": 245,
+     "open_eq_close_share": 0.0122,
+     "max_gap_days": 5,
+     "malformed": 0,
+     "non_finite": 0
+    },
+    "2001": {
+     "bars": 245,
+     "open_eq_close_share": 0.0082,
+     "max_gap_days": 4,
+     "malformed": 0,
+     "non_finite": 0
+    },
+    "2002": {
+     "bars": 255,
+     "open_eq_close_share": 0.0157,
+     "max_gap_days": 4,
+     "malformed": 0,
+     "non_finite": 0
+    },
+    "2003": {
+     "bars": 261,
+     "open_eq_close_share": 0.0077,
+     "max_gap_days": 3,
+     "malformed": 0,
+     "non_finite": 0
+    },
+    "2004": {
+     "bars": 262,
+     "open_eq_close_share": 0.0,
+     "max_gap_days": 3,
+     "malformed": 0,
+     "non_finite": 0
+    },
+    "2005": {
+     "bars": 260,
+     "open_eq_close_share": 0.0,
+     "max_gap_days": 3,
+     "malformed": 0,
+     "non_finite": 0
+    },
+    "2006": {
+     "bars": 260,
+     "open_eq_close_share": 0.0,
+     "max_gap_days": 3,
+     "malformed": 0,
+     "non_finite": 0
+    },
+    "2007": {
+     "bars": 261,
+     "open_eq_close_share": 0.0,
+     "max_gap_days": 3,
+     "malformed": 0,
+     "non_finite": 0
+    },
+    "2008": {
+     "bars": 262,
+     "open_eq_close_share": 0.0,
+     "max_gap_days": 3,
+     "malformed": 0,
+     "non_finite": 0
+    },
+    "2009": {
+     "bars": 261,
+     "open_eq_close_share": 0.0,
+     "max_gap_days": 3,
+     "malformed": 0,
+     "non_finite": 0
+    },
+    "2010": {
+     "bars": 261,
+     "open_eq_close_share": 0.0,
+     "max_gap_days": 3,
+     "malformed": 0,
+     "non_finite": 0
+    },
+    "2011": {
+     "bars": 260,
+     "open_eq_close_share": 0.0,
+     "max_gap_days": 3,
+     "malformed": 0,
+     "non_finite": 0
+    },
+    "2012": {
+     "bars": 261,
+     "open_eq_close_share": 0.0038,
+     "max_gap_days": 3,
+     "malformed": 0,
+     "non_finite": 0
+    },
+    "2013": {
+     "bars": 261,
+     "open_eq_close_share": 0.0,
+     "max_gap_days": 3,
+     "malformed": 0,
+     "non_finite": 0
+    },
+    "2014": {
+     "bars": 261,
+     "open_eq_close_share": 0.0,
+     "max_gap_days": 3,
+     "malformed": 0,
+     "non_finite": 0
+    },
+    "2015": {
+     "bars": 261,
+     "open_eq_close_share": 0.0,
+     "max_gap_days": 3,
+     "malformed": 0,
+     "non_finite": 0
+    },
+    "2016": {
+     "bars": 260,
+     "open_eq_close_share": 0.0,
+     "max_gap_days": 3,
+     "malformed": 0,
+     "non_finite": 0
+    },
+    "2017": {
+     "bars": 260,
+     "open_eq_close_share": 0.0,
+     "max_gap_days": 3,
+     "malformed": 0,
+     "non_finite": 0
+    },
+    "2018": {
+     "bars": 261,
+     "open_eq_close_share": 0.0038,
+     "max_gap_days": 3,
+     "malformed": 0,
+     "non_finite": 0
+    },
+    "2019": {
+     "bars": 261,
+     "open_eq_close_share": 0.0,
+     "max_gap_days": 3,
+     "malformed": 0,
+     "non_finite": 0
+    },
+    "2020": {
+     "bars": 262,
+     "open_eq_close_share": 0.0,
+     "max_gap_days": 3,
+     "malformed": 0,
+     "non_finite": 0
+    },
+    "2021": {
+     "bars": 260,
+     "open_eq_close_share": 0.0038,
+     "max_gap_days": 3,
+     "malformed": 0,
+     "non_finite": 0
+    },
+    "2022": {
+     "bars": 260,
+     "open_eq_close_share": 0.0038,
+     "max_gap_days": 3,
+     "malformed": 0,
+     "non_finite": 0
+    },
+    "2023": {
+     "bars": 260,
+     "open_eq_close_share": 0.0077,
+     "max_gap_days": 3,
+     "malformed": 0,
+     "non_finite": 0
+    },
+    "2024": {
+     "bars": 262,
+     "open_eq_close_share": 0.0,
+     "max_gap_days": 3,
+     "malformed": 0,
+     "non_finite": 0
+    },
+    "2025": {
+     "bars": 261,
+     "open_eq_close_share": 0.0038,
+     "max_gap_days": 3,
+     "malformed": 0,
+     "non_finite": 0
+    },
+    "2026": {
+     "bars": 217,
+     "open_eq_close_share": 0.0,
+     "max_gap_days": 3,
+     "malformed": 0,
+     "non_finite": 0
+    }
+   }
+  },
+  "GBPUSD": {
+   "source": "data/approved_sources/ohlcv/GBPUSD_D1.csv.gz",
+   "source_manifest": {
+    "manifest": "data/approved_sources/manifest.json",
+    "sha256_matches": true
+   },
+   "session": "weekday",
+   "bars": 10271,
+   "first_bar": "1986-02-10",
+   "last_bar": "2026-10-30",
+   "off_session_dropped": 1222,
+   "malformed": 0,
+   "non_finite": 0,
+   "rule_clean_since": "2001-01-01",
+   "clean_since": "2001-01-01",
+   "years_failing_rule": [
+    1986,
+    1989,
+    1998,
+    1999,
+    2000
+   ],
+   "per_year": {
+    "1986": {
+     "bars": 232,
+     "open_eq_close_share": 0.0388,
+     "max_gap_days": 3,
+     "malformed": 0,
+     "non_finite": 0
+    },
+    "1987": {
+     "bars": 258,
+     "open_eq_close_share": 0.0233,
+     "max_gap_days": 4,
+     "malformed": 0,
+     "non_finite": 0
+    },
+    "1988": {
+     "bars": 259,
+     "open_eq_close_share": 0.0154,
+     "max_gap_days": 4,
+     "malformed": 0,
+     "non_finite": 0
+    },
+    "1989": {
+     "bars": 258,
+     "open_eq_close_share": 0.0155,
+     "max_gap_days": 5,
+     "malformed": 0,
+     "non_finite": 0
+    },
+    "1990": {
+     "bars": 258,
+     "open_eq_close_share": 0.0116,
+     "max_gap_days": 4,
+     "malformed": 0,
+     "non_finite": 0
+    },
+    "1991": {
+     "bars": 257,
+     "open_eq_close_share": 0.0195,
+     "max_gap_days": 4,
+     "malformed": 0,
+     "non_finite": 0
+    },
+    "1992": {
+     "bars": 260,
+     "open_eq_close_share": 0.0038,
+     "max_gap_days": 4,
+     "malformed": 0,
+     "non_finite": 0
+    },
+    "1993": {
+     "bars": 259,
+     "open_eq_close_share": 0.0039,
+     "max_gap_days": 4,
+     "malformed": 0,
+     "non_finite": 0
+    },
+    "1994": {
+     "bars": 259,
+     "open_eq_close_share": 0.0039,
+     "max_gap_days": 4,
+     "malformed": 0,
+     "non_finite": 0
+    },
+    "1995": {
+     "bars": 258,
+     "open_eq_close_share": 0.0116,
+     "max_gap_days": 4,
+     "malformed": 0,
+     "non_finite": 0
+    },
+    "1996": {
+     "bars": 260,
+     "open_eq_close_share": 0.0154,
+     "max_gap_days": 3,
+     "malformed": 0,
+     "non_finite": 0
+    },
+    "1997": {
+     "bars": 252,
+     "open_eq_close_share": 0.0119,
+     "max_gap_days": 3,
+     "malformed": 0,
+     "non_finite": 0
+    },
+    "1998": {
+     "bars": 35,
+     "open_eq_close_share": 0.0571,
+     "max_gap_days": 120,
+     "malformed": 0,
+     "non_finite": 0
+    },
+    "1999": {
+     "bars": 207,
+     "open_eq_close_share": 0.0338,
+     "max_gap_days": 8,
+     "malformed": 0,
+     "non_finite": 0
+    },
+    "2000": {
+     "bars": 241,
+     "open_eq_close_share": 0.0041,
+     "max_gap_days": 5,
+     "malformed": 0,
+     "non_finite": 0
+    },
+    "2001": {
+     "bars": 245,
+     "open_eq_close_share": 0.0,
+     "max_gap_days": 4,
+     "malformed": 0,
+     "non_finite": 0
+    },
+    "2002": {
+     "bars": 257,
+     "open_eq_close_share": 0.0,
+     "max_gap_days": 4,
+     "malformed": 0,
+     "non_finite": 0
+    },
+    "2003": {
+     "bars": 261,
+     "open_eq_close_share": 0.0077,
+     "max_gap_days": 3,
+     "malformed": 0,
+     "non_finite": 0
+    },
+    "2004": {
+     "bars": 262,
+     "open_eq_close_share": 0.0,
+     "max_gap_days": 3,
+     "malformed": 0,
+     "non_finite": 0
+    },
+    "2005": {
+     "bars": 260,
+     "open_eq_close_share": 0.0038,
+     "max_gap_days": 3,
+     "malformed": 0,
+     "non_finite": 0
+    },
+    "2006": {
+     "bars": 260,
+     "open_eq_close_share": 0.0,
+     "max_gap_days": 3,
+     "malformed": 0,
+     "non_finite": 0
+    },
+    "2007": {
+     "bars": 261,
+     "open_eq_close_share": 0.0,
+     "max_gap_days": 3,
+     "malformed": 0,
+     "non_finite": 0
+    },
+    "2008": {
+     "bars": 262,
+     "open_eq_close_share": 0.0,
+     "max_gap_days": 3,
+     "malformed": 0,
+     "non_finite": 0
+    },
+    "2009": {
+     "bars": 261,
+     "open_eq_close_share": 0.0,
+     "max_gap_days": 3,
+     "malformed": 0,
+     "non_finite": 0
+    },
+    "2010": {
+     "bars": 261,
+     "open_eq_close_share": 0.0038,
+     "max_gap_days": 3,
+     "malformed": 0,
+     "non_finite": 0
+    },
+    "2011": {
+     "bars": 260,
+     "open_eq_close_share": 0.0,
+     "max_gap_days": 3,
+     "malformed": 0,
+     "non_finite": 0
+    },
+    "2012": {
+     "bars": 261,
+     "open_eq_close_share": 0.0,
+     "max_gap_days": 3,
+     "malformed": 0,
+     "non_finite": 0
+    },
+    "2013": {
+     "bars": 261,
+     "open_eq_close_share": 0.0,
+     "max_gap_days": 3,
+     "malformed": 0,
+     "non_finite": 0
+    },
+    "2014": {
+     "bars": 261,
+     "open_eq_close_share": 0.0,
+     "max_gap_days": 3,
+     "malformed": 0,
+     "non_finite": 0
+    },
+    "2015": {
+     "bars": 261,
+     "open_eq_close_share": 0.0,
+     "max_gap_days": 3,
+     "malformed": 0,
+     "non_finite": 0
+    },
+    "2016": {
+     "bars": 260,
+     "open_eq_close_share": 0.0,
+     "max_gap_days": 3,
+     "malformed": 0,
+     "non_finite": 0
+    },
+    "2017": {
+     "bars": 260,
+     "open_eq_close_share": 0.0,
+     "max_gap_days": 3,
+     "malformed": 0,
+     "non_finite": 0
+    },
+    "2018": {
+     "bars": 261,
+     "open_eq_close_share": 0.0,
+     "max_gap_days": 3,
+     "malformed": 0,
+     "non_finite": 0
+    },
+    "2019": {
+     "bars": 261,
+     "open_eq_close_share": 0.0,
+     "max_gap_days": 3,
+     "malformed": 0,
+     "non_finite": 0
+    },
+    "2020": {
+     "bars": 262,
+     "open_eq_close_share": 0.0,
+     "max_gap_days": 3,
+     "malformed": 0,
+     "non_finite": 0
+    },
+    "2021": {
+     "bars": 260,
+     "open_eq_close_share": 0.0,
+     "max_gap_days": 3,
+     "malformed": 0,
+     "non_finite": 0
+    },
+    "2022": {
+     "bars": 260,
+     "open_eq_close_share": 0.0,
+     "max_gap_days": 3,
+     "malformed": 0,
+     "non_finite": 0
+    },
+    "2023": {
+     "bars": 260,
+     "open_eq_close_share": 0.0,
+     "max_gap_days": 3,
+     "malformed": 0,
+     "non_finite": 0
+    },
+    "2024": {
+     "bars": 262,
+     "open_eq_close_share": 0.0038,
+     "max_gap_days": 3,
+     "malformed": 0,
+     "non_finite": 0
+    },
+    "2025": {
+     "bars": 261,
+     "open_eq_close_share": 0.0,
+     "max_gap_days": 3,
+     "malformed": 0,
+     "non_finite": 0
+    },
+    "2026": {
+     "bars": 217,
+     "open_eq_close_share": 0.0,
+     "max_gap_days": 3,
+     "malformed": 0,
+     "non_finite": 0
+    }
+   }
+  },
+  "USDCHF": {
+   "source": "data/approved_sources/ohlcv/USDCHF_D1.csv.gz",
+   "source_manifest": {
+    "manifest": "data/approved_sources/manifest.json",
+    "sha256_matches": true
+   },
+   "session": "weekday",
+   "bars": 10497,
+   "first_bar": "1986-02-10",
+   "last_bar": "2026-10-30",
+   "off_session_dropped": 1224,
+   "malformed": 0,
+   "non_finite": 0,
+   "rule_clean_since": "2001-01-01",
+   "clean_since": "2001-01-01",
+   "years_failing_rule": [
+    1986,
+    1998,
+    1999,
+    2000
+   ],
+   "per_year": {
+    "1986": {
+     "bars": 232,
+     "open_eq_close_share": 0.0388,
+     "max_gap_days": 3,
+     "malformed": 0,
+     "non_finite": 0
+    },
+    "1987": {
+     "bars": 259,
+     "open_eq_close_share": 0.0232,
+     "max_gap_days": 4,
+     "malformed": 0,
+     "non_finite": 0
+    },
+    "1988": {
+     "bars": 259,
+     "open_eq_close_share": 0.0386,
+     "max_gap_days": 4,
+     "malformed": 0,
+     "non_finite": 0
+    },
+    "1989": {
+     "bars": 258,
+     "open_eq_close_share": 0.031,
+     "max_gap_days": 4,
+     "malformed": 0,
+     "non_finite": 0
+    },
+    "1990": {
+     "bars": 259,
+     "open_eq_close_share": 0.027,
+     "max_gap_days": 4,
+     "malformed": 0,
+     "non_finite": 0
+    },
+    "1991": {
+     "bars": 258,
+     "open_eq_close_share": 0.0155,
+     "max_gap_days": 4,
+     "malformed": 0,
+     "non_finite": 0
+    },
+    "1992": {
+     "bars": 261,
+     "open_eq_close_share": 0.0115,
+     "max_gap_days": 3,
+     "malformed": 0,
+     "non_finite": 0
+    },
+    "1993": {
+     "bars": 260,
+     "open_eq_close_share": 0.0077,
+     "max_gap_days": 3,
+     "malformed": 0,
+     "non_finite": 0
+    },
+    "1994": {
+     "bars": 260,
+     "open_eq_close_share": 0.0115,
+     "max_gap_days": 3,
+     "malformed": 0,
+     "non_finite": 0
+    },
+    "1995": {
+     "bars": 258,
+     "open_eq_close_share": 0.0155,
+     "max_gap_days": 4,
+     "malformed": 0,
+     "non_finite": 0
+    },
+    "1996": {
+     "bars": 261,
+     "open_eq_close_share": 0.0038,
+     "max_gap_days": 3,
+     "malformed": 0,
+     "non_finite": 0
+    },
+    "1997": {
+     "bars": 259,
+     "open_eq_close_share": 0.0116,
+     "max_gap_days": 3,
+     "malformed": 0,
+     "non_finite": 0
+    },
+    "1998": {
+     "bars": 244,
+     "open_eq_close_share": 0.0082,
+     "max_gap_days": 7,
+     "malformed": 0,
+     "non_finite": 0
+    },
+    "1999": {
+     "bars": 205,
+     "open_eq_close_share": 0.0146,
+     "max_gap_days": 7,
+     "malformed": 0,
+     "non_finite": 0
+    },
+    "2000": {
+     "bars": 246,
+     "open_eq_close_share": 0.0041,
+     "max_gap_days": 5,
+     "malformed": 0,
+     "non_finite": 0
+    },
+    "2001": {
+     "bars": 244,
+     "open_eq_close_share": 0.0041,
+     "max_gap_days": 4,
+     "malformed": 0,
+     "non_finite": 0
+    },
+    "2002": {
+     "bars": 258,
+     "open_eq_close_share": 0.0,
+     "max_gap_days": 4,
+     "malformed": 0,
+     "non_finite": 0
+    },
+    "2003": {
+     "bars": 261,
+     "open_eq_close_share": 0.0115,
+     "max_gap_days": 3,
+     "malformed": 0,
+     "non_finite": 0
+    },
+    "2004": {
+     "bars": 262,
+     "open_eq_close_share": 0.0038,
+     "max_gap_days": 3,
+     "malformed": 0,
+     "non_finite": 0
+    },
+    "2005": {
+     "bars": 260,
+     "open_eq_close_share": 0.0,
+     "max_gap_days": 3,
+     "malformed": 0,
+     "non_finite": 0
+    },
+    "2006": {
+     "bars": 260,
+     "open_eq_close_share": 0.0,
+     "max_gap_days": 3,
+     "malformed": 0,
+     "non_finite": 0
+    },
+    "2007": {
+     "bars": 261,
+     "open_eq_close_share": 0.0153,
+     "max_gap_days": 3,
+     "malformed": 0,
+     "non_finite": 0
+    },
+    "2008": {
+     "bars": 262,
+     "open_eq_close_share": 0.0076,
+     "max_gap_days": 3,
+     "malformed": 0,
+     "non_finite": 0
+    },
+    "2009": {
+     "bars": 261,
+     "open_eq_close_share": 0.0038,
+     "max_gap_days": 3,
+     "malformed": 0,
+     "non_finite": 0
+    },
+    "2010": {
+     "bars": 261,
+     "open_eq_close_share": 0.0038,
+     "max_gap_days": 3,
+     "malformed": 0,
+     "non_finite": 0
+    },
+    "2011": {
+     "bars": 260,
+     "open_eq_close_share": 0.0,
+     "max_gap_days": 3,
+     "malformed": 0,
+     "non_finite": 0
+    },
+    "2012": {
+     "bars": 261,
+     "open_eq_close_share": 0.0,
+     "max_gap_days": 3,
+     "malformed": 0,
+     "non_finite": 0
+    },
+    "2013": {
+     "bars": 261,
+     "open_eq_close_share": 0.0,
+     "max_gap_days": 3,
+     "malformed": 0,
+     "non_finite": 0
+    },
+    "2014": {
+     "bars": 261,
+     "open_eq_close_share": 0.0,
+     "max_gap_days": 3,
+     "malformed": 0,
+     "non_finite": 0
+    },
+    "2015": {
+     "bars": 261,
+     "open_eq_close_share": 0.0,
+     "max_gap_days": 3,
+     "malformed": 0,
+     "non_finite": 0
+    },
+    "2016": {
+     "bars": 260,
+     "open_eq_close_share": 0.0038,
+     "max_gap_days": 3,
+     "malformed": 0,
+     "non_finite": 0
+    },
+    "2017": {
+     "bars": 260,
+     "open_eq_close_share": 0.0,
+     "max_gap_days": 3,
+     "malformed": 0,
+     "non_finite": 0
+    },
+    "2018": {
+     "bars": 261,
+     "open_eq_close_share": 0.0,
+     "max_gap_days": 3,
+     "malformed": 0,
+     "non_finite": 0
+    },
+    "2019": {
+     "bars": 261,
+     "open_eq_close_share": 0.0,
+     "max_gap_days": 3,
+     "malformed": 0,
+     "non_finite": 0
+    },
+    "2020": {
+     "bars": 262,
+     "open_eq_close_share": 0.0,
+     "max_gap_days": 3,
+     "malformed": 0,
+     "non_finite": 0
+    },
+    "2021": {
+     "bars": 260,
+     "open_eq_close_share": 0.0038,
+     "max_gap_days": 3,
+     "malformed": 0,
+     "non_finite": 0
+    },
+    "2022": {
+     "bars": 260,
+     "open_eq_close_share": 0.0,
+     "max_gap_days": 3,
+     "malformed": 0,
+     "non_finite": 0
+    },
+    "2023": {
+     "bars": 260,
+     "open_eq_close_share": 0.0,
+     "max_gap_days": 3,
+     "malformed": 0,
+     "non_finite": 0
+    },
+    "2024": {
+     "bars": 262,
+     "open_eq_close_share": 0.0038,
+     "max_gap_days": 3,
+     "malformed": 0,
+     "non_finite": 0
+    },
+    "2025": {
+     "bars": 261,
+     "open_eq_close_share": 0.0,
+     "max_gap_days": 3,
+     "malformed": 0,
+     "non_finite": 0
+    },
+    "2026": {
+     "bars": 217,
+     "open_eq_close_share": 0.0,
+     "max_gap_days": 3,
+     "malformed": 0,
+     "non_finite": 0
+    }
+   }
+  },
+  "USDJPY": {
+   "source": "data/approved_sources/ohlcv/USDJPY_D1.csv.gz",
+   "source_manifest": {
+    "manifest": "data/approved_sources/manifest.json",
+    "sha256_matches": true
+   },
+   "session": "weekday",
+   "bars": 10570,
+   "first_bar": "1986-02-10",
+   "last_bar": "2026-10-30",
+   "off_session_dropped": 1222,
+   "malformed": 0,
+   "non_finite": 0,
+   "rule_clean_since": "1990-01-01",
+   "clean_since": "1990-01-01",
+   "years_failing_rule": [
+    1986,
+    1989
+   ],
+   "per_year": {
+    "1986": {
+     "bars": 232,
+     "open_eq_close_share": 0.0216,
+     "max_gap_days": 3,
+     "malformed": 0,
+     "non_finite": 0
+    },
+    "1987": {
+     "bars": 259,
+     "open_eq_close_share": 0.0116,
+     "max_gap_days": 4,
+     "malformed": 0,
+     "non_finite": 0
+    },
+    "1988": {
+     "bars": 259,
+     "open_eq_close_share": 0.0232,
+     "max_gap_days": 4,
+     "malformed": 0,
+     "non_finite": 0
+    },
+    "1989": {
+     "bars": 258,
+     "open_eq_close_share": 0.0388,
+     "max_gap_days": 5,
+     "malformed": 0,
+     "non_finite": 0
+    },
+    "1990": {
+     "bars": 257,
+     "open_eq_close_share": 0.0195,
+     "max_gap_days": 4,
+     "malformed": 0,
+     "non_finite": 0
+    },
+    "1991": {
+     "bars": 258,
+     "open_eq_close_share": 0.0388,
+     "max_gap_days": 4,
+     "malformed": 0,
+     "non_finite": 0
+    },
+    "1992": {
+     "bars": 260,
+     "open_eq_close_share": 0.0038,
+     "max_gap_days": 4,
+     "malformed": 0,
+     "non_finite": 0
+    },
+    "1993": {
+     "bars": 259,
+     "open_eq_close_share": 0.0193,
+     "max_gap_days": 4,
+     "malformed": 0,
+     "non_finite": 0
+    },
+    "1994": {
+     "bars": 259,
+     "open_eq_close_share": 0.0116,
+     "max_gap_days": 4,
+     "malformed": 0,
+     "non_finite": 0
+    },
+    "1995": {
+     "bars": 258,
+     "open_eq_close_share": 0.0078,
+     "max_gap_days": 4,
+     "malformed": 0,
+     "non_finite": 0
+    },
+    "1996": {
+     "bars": 260,
+     "open_eq_close_share": 0.0077,
+     "max_gap_days": 3,
+     "malformed": 0,
+     "non_finite": 0
+    },
+    "1997": {
+     "bars": 259,
+     "open_eq_close_share": 0.0039,
+     "max_gap_days": 3,
+     "malformed": 0,
+     "non_finite": 0
+    },
+    "1998": {
+     "bars": 259,
+     "open_eq_close_share": 0.0,
+     "max_gap_days": 4,
+     "malformed": 0,
+     "non_finite": 0
+    },
+    "1999": {
+     "bars": 260,
+     "open_eq_close_share": 0.0038,
+     "max_gap_days": 3,
+     "malformed": 0,
+     "non_finite": 0
+    },
+    "2000": {
+     "bars": 249,
+     "open_eq_close_share": 0.0,
+     "max_gap_days": 4,
+     "malformed": 0,
+     "non_finite": 0
+    },
+    "2001": {
+     "bars": 250,
+     "open_eq_close_share": 0.0,
+     "max_gap_days": 4,
+     "malformed": 0,
+     "non_finite": 0
+    },
+    "2002": {
+     "bars": 258,
+     "open_eq_close_share": 0.0078,
+     "max_gap_days": 4,
+     "malformed": 0,
+     "non_finite": 0
+    },
+    "2003": {
+     "bars": 261,
+     "open_eq_close_share": 0.0077,
+     "max_gap_days": 3,
+     "malformed": 0,
+     "non_finite": 0
+    },
+    "2004": {
+     "bars": 262,
+     "open_eq_close_share": 0.0038,
+     "max_gap_days": 3,
+     "malformed": 0,
+     "non_finite": 0
+    },
+    "2005": {
+     "bars": 260,
+     "open_eq_close_share": 0.0038,
+     "max_gap_days": 3,
+     "malformed": 0,
+     "non_finite": 0
+    },
+    "2006": {
+     "bars": 260,
+     "open_eq_close_share": 0.0,
+     "max_gap_days": 3,
+     "malformed": 0,
+     "non_finite": 0
+    },
+    "2007": {
+     "bars": 261,
+     "open_eq_close_share": 0.0,
+     "max_gap_days": 3,
+     "malformed": 0,
+     "non_finite": 0
+    },
+    "2008": {
+     "bars": 262,
+     "open_eq_close_share": 0.0,
+     "max_gap_days": 3,
+     "malformed": 0,
+     "non_finite": 0
+    },
+    "2009": {
+     "bars": 261,
+     "open_eq_close_share": 0.0,
+     "max_gap_days": 3,
+     "malformed": 0,
+     "non_finite": 0
+    },
+    "2010": {
+     "bars": 261,
+     "open_eq_close_share": 0.0077,
+     "max_gap_days": 3,
+     "malformed": 0,
+     "non_finite": 0
+    },
+    "2011": {
+     "bars": 260,
+     "open_eq_close_share": 0.0,
+     "max_gap_days": 3,
+     "malformed": 0,
+     "non_finite": 0
+    },
+    "2012": {
+     "bars": 261,
+     "open_eq_close_share": 0.0038,
+     "max_gap_days": 3,
+     "malformed": 0,
+     "non_finite": 0
+    },
+    "2013": {
+     "bars": 261,
+     "open_eq_close_share": 0.0,
+     "max_gap_days": 3,
+     "malformed": 0,
+     "non_finite": 0
+    },
+    "2014": {
+     "bars": 261,
+     "open_eq_close_share": 0.0038,
+     "max_gap_days": 3,
+     "malformed": 0,
+     "non_finite": 0
+    },
+    "2015": {
+     "bars": 261,
+     "open_eq_close_share": 0.0,
+     "max_gap_days": 3,
+     "malformed": 0,
+     "non_finite": 0
+    },
+    "2016": {
+     "bars": 260,
+     "open_eq_close_share": 0.0,
+     "max_gap_days": 3,
+     "malformed": 0,
+     "non_finite": 0
+    },
+    "2017": {
+     "bars": 260,
+     "open_eq_close_share": 0.0,
+     "max_gap_days": 3,
+     "malformed": 0,
+     "non_finite": 0
+    },
+    "2018": {
+     "bars": 261,
+     "open_eq_close_share": 0.0,
+     "max_gap_days": 3,
+     "malformed": 0,
+     "non_finite": 0
+    },
+    "2019": {
+     "bars": 261,
+     "open_eq_close_share": 0.0,
+     "max_gap_days": 3,
+     "malformed": 0,
+     "non_finite": 0
+    },
+    "2020": {
+     "bars": 262,
+     "open_eq_close_share": 0.0,
+     "max_gap_days": 3,
+     "malformed": 0,
+     "non_finite": 0
+    },
+    "2021": {
+     "bars": 260,
+     "open_eq_close_share": 0.0,
+     "max_gap_days": 3,
+     "malformed": 0,
+     "non_finite": 0
+    },
+    "2022": {
+     "bars": 260,
+     "open_eq_close_share": 0.0,
+     "max_gap_days": 3,
+     "malformed": 0,
+     "non_finite": 0
+    },
+    "2023": {
+     "bars": 260,
+     "open_eq_close_share": 0.0,
+     "max_gap_days": 3,
+     "malformed": 0,
+     "non_finite": 0
+    },
+    "2024": {
+     "bars": 262,
+     "open_eq_close_share": 0.0038,
+     "max_gap_days": 3,
+     "malformed": 0,
+     "non_finite": 0
+    },
+    "2025": {
+     "bars": 261,
+     "open_eq_close_share": 0.0,
+     "max_gap_days": 3,
+     "malformed": 0,
+     "non_finite": 0
+    },
+    "2026": {
+     "bars": 217,
+     "open_eq_close_share": 0.0,
+     "max_gap_days": 3,
+     "malformed": 0,
+     "non_finite": 0
+    }
+   }
+  },
+  "XAUUSD": {
+   "source": "data/frozen/XAUUSD_40Y_frozen.csv",
+   "source_manifest": {
+    "manifest": "data/frozen/XAUUSD_40Y_frozen.manifest.json",
+    "sha256_matches": true
+   },
+   "session": "weekday",
+   "bars": 6571,
+   "first_bar": "2000-08-30",
+   "last_bar": "2026-10-30",
+   "off_session_dropped": 0,
+   "malformed": 0,
+   "non_finite": 0,
+   "rule_clean_since": "2025-01-01",
+   "clean_since": "2020-01-01",
+   "years_failing_rule": [
+    2000,
+    2001,
+    2002,
+    2003,
+    2004,
+    2005,
+    2006,
+    2007,
+    2009,
+    2010,
+    2012,
+    2014,
+    2017,
+    2018,
+    2019,
+    2021,
+    2022,
+    2023,
+    2024
+   ],
+   "per_year": {
+    "2000": {
+     "bars": 84,
+     "open_eq_close_share": 0.5833,
+     "max_gap_days": 5,
+     "malformed": 0,
+     "non_finite": 0
+    },
+    "2001": {
+     "bars": 247,
+     "open_eq_close_share": 0.5142,
+     "max_gap_days": 5,
+     "malformed": 0,
+     "non_finite": 0
+    },
+    "2002": {
+     "bars": 250,
+     "open_eq_close_share": 0.42,
+     "max_gap_days": 5,
+     "malformed": 0,
+     "non_finite": 0
+    },
+    "2003": {
+     "bars": 250,
+     "open_eq_close_share": 0.292,
+     "max_gap_days": 5,
+     "malformed": 0,
+     "non_finite": 0
+    },
+    "2004": {
+     "bars": 249,
+     "open_eq_close_share": 0.2289,
+     "max_gap_days": 5,
+     "malformed": 0,
+     "non_finite": 0
+    },
+    "2005": {
+     "bars": 248,
+     "open_eq_close_share": 0.3306,
+     "max_gap_days": 5,
+     "malformed": 0,
+     "non_finite": 0
+    },
+    "2006": {
+     "bars": 250,
+     "open_eq_close_share": 0.3,
+     "max_gap_days": 5,
+     "malformed": 0,
+     "non_finite": 0
+    },
+    "2007": {
+     "bars": 252,
+     "open_eq_close_share": 0.2698,
+     "max_gap_days": 4,
+     "malformed": 0,
+     "non_finite": 0
+    },
+    "2008": {
+     "bars": 253,
+     "open_eq_close_share": 0.0356,
+     "max_gap_days": 4,
+     "malformed": 0,
+     "non_finite": 0
+    },
+    "2009": {
+     "bars": 252,
+     "open_eq_close_share": 0.123,
+     "max_gap_days": 4,
+     "malformed": 0,
+     "non_finite": 0
+    },
+    "2010": {
+     "bars": 252,
+     "open_eq_close_share": 0.5595,
+     "max_gap_days": 4,
+     "malformed": 0,
+     "non_finite": 0
+    },
+    "2011": {
+     "bars": 252,
+     "open_eq_close_share": 0.0159,
+     "max_gap_days": 4,
+     "malformed": 0,
+     "non_finite": 0
+    },
+    "2012": {
+     "bars": 250,
+     "open_eq_close_share": 0.008,
+     "max_gap_days": 5,
+     "malformed": 0,
+     "non_finite": 0
+    },
+    "2013": {
+     "bars": 252,
+     "open_eq_close_share": 0.0238,
+     "max_gap_days": 4,
+     "malformed": 0,
+     "non_finite": 0
+    },
+    "2014": {
+     "bars": 252,
+     "open_eq_close_share": 0.0714,
+     "max_gap_days": 4,
+     "malformed": 0,
+     "non_finite": 0
+    },
+    "2015": {
+     "bars": 252,
+     "open_eq_close_share": 0.0079,
+     "max_gap_days": 4,
+     "malformed": 0,
+     "non_finite": 0
+    },
+    "2016": {
+     "bars": 250,
+     "open_eq_close_share": 0.024,
+     "max_gap_days": 4,
+     "malformed": 0,
+     "non_finite": 0
+    },
+    "2017": {
+     "bars": 251,
+     "open_eq_close_share": 0.0637,
+     "max_gap_days": 4,
+     "malformed": 0,
+     "non_finite": 0
+    },
+    "2018": {
+     "bars": 250,
+     "open_eq_close_share": 0.164,
+     "max_gap_days": 4,
+     "malformed": 0,
+     "non_finite": 0
+    },
+    "2019": {
+     "bars": 252,
+     "open_eq_close_share": 0.131,
+     "max_gap_days": 4,
+     "malformed": 0,
+     "non_finite": 0
+    },
+    "2020": {
+     "bars": 253,
+     "open_eq_close_share": 0.0237,
+     "max_gap_days": 4,
+     "malformed": 0,
+     "non_finite": 0
+    },
+    "2021": {
+     "bars": 252,
+     "open_eq_close_share": 0.0556,
+     "max_gap_days": 4,
+     "malformed": 0,
+     "non_finite": 0
+    },
+    "2022": {
+     "bars": 251,
+     "open_eq_close_share": 0.0518,
+     "max_gap_days": 4,
+     "malformed": 0,
+     "non_finite": 0
+    },
+    "2023": {
+     "bars": 250,
+     "open_eq_close_share": 0.08,
+     "max_gap_days": 4,
+     "malformed": 0,
+     "non_finite": 0
+    },
+    "2024": {
+     "bars": 252,
+     "open_eq_close_share": 0.0754,
+     "max_gap_days": 4,
+     "malformed": 0,
+     "non_finite": 0
+    },
+    "2025": {
+     "bars": 252,
+     "open_eq_close_share": 0.0238,
+     "max_gap_days": 4,
+     "malformed": 0,
+     "non_finite": 0
+    },
+    "2026": {
+     "bars": 213,
+     "open_eq_close_share": 0.0094,
+     "max_gap_days": 4,
+     "malformed": 0,
+     "non_finite": 0
+    }
+   },
+   "clean_since_note": "2020-01-01 (owner record; frozen artifact repaired before 2020)"
+  },
+  "XAGUSD": {
+   "clean_since": null,
+   "status": "UNMEASURED",
+   "reason": "data/real/multi/XAG_USD.csv is the LBMA silver fix, close-only; an OHLC feed (OANDA practice XAG_USD) is needed"
+  },
+  "NZDUSD": {
+   "clean_since": null,
+   "status": "UNMEASURED",
+   "reason": "data/real/multi/NZD_USD.csv is a close-only FRED-style series; no OHLC on disk"
+  },
+  "USDCAD": {
+   "clean_since": null,
+   "status": "UNMEASURED",
+   "reason": "data/real/multi/USD_CAD.csv is a close-only FRED-style series; no OHLC on disk"
+  },
+  "INDICES": {
+   "clean_since": null,
+   "status": "UNMEASURED",
+   "reason": "no index history on disk (US500/NAS100/DE40); needs a licensed feed"
+  }
+ }
+}
