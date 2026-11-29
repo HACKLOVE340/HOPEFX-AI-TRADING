@@ -180,7 +180,10 @@ class IBKRConnector(BrokerConnector):
                 "host": self._cfg.host,
                 "port": self._cfg.port,
                 "client_id": self._cfg.client_id,
-                "rate_limit_rps": 10.0,
+                # `rate_limit_rps` was here and did nothing: this connector speaks the TWS
+                # socket through ib_insync, which paces its own requests, and no path here
+                # awaits `throttle()`. `BrokerConnector.__init__` now warns when the key is
+                # set without a limiter in use, which is how the decoration was found.
             }
         )
 

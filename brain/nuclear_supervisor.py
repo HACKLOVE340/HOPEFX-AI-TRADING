@@ -50,6 +50,7 @@ Event dict schema:
 from __future__ import annotations
 
 import asyncio
+from core.task_handles import spawn
 import hashlib
 import importlib
 import json
@@ -639,9 +640,12 @@ class NuclearHopeFXSupervisor:
         # callers see it immediately — the coroutine's finally block resets it.
         if not getattr(self, "_monitoring_task_running", False):
             self._monitoring_task_running = True
-            asyncio.create_task(
+            # require_loop: this coroutine is the monitor itself, so the no-loop
+            # fallback that suits a one-shot send would be a hang.
+            spawn(
                 self._nuclear_monitoring_loop(),
                 name="nuclear_monitoring_loop",
+                require_loop=True,
             )
 
     async def _nuclear_monitoring_loop(self) -> None:

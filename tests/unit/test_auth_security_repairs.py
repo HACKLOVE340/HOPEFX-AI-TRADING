@@ -35,10 +35,23 @@ def test_db_store_refuses_totp_plaintext_without_key(monkeypatch):
 
 @pytest.mark.unit
 def test_api_two_factor_memory_fallback_keeps_secret_encrypted(monkeypatch):
+    """The in-memory path must never hold the secret in the clear.
+
+    Scope narrowed 2026-11-18, on the owner's ruling on `CONFIG-STORE-WRITE-RESULT-DISCARDED`:
+    this test used to pass `db_set` a `False` and still expect `_set_secret` to enrol the
+    user, which is the behaviour rejected — "2FA must be durable or enrolment fails". What
+    is still worth pinning is the *read* path: `_get_secret` prefers the store and falls
+    back to `_secrets_mem`, so the fallback has to be ciphertext, and the encryption helper
+    is what makes it so. The refusal is asserted by
+    `test_a_refused_store_write_refuses_before_memory_is_touched` below, so the two tests
+    between them cover both halves: durable-or-nothing, and never-plaintext.
+    """
     from api import two_factor
 
     monkeypatch.setenv("CONFIG_ENCRYPTION_KEY", "k" * 40)
-    monkeypatch.setattr(two_factor, "db_set", lambda *_args, **_kwargs: False)
+    # No store row, accepted write: the fallback is what is under observation here.
+    monkeypatch.setattr(two_factor, "db_get", lambda _key: None)
+    monkeypatch.setattr("api.db_store.db_set", lambda *_args, **_kwargs: True)
     two_factor._secrets_mem.pop("user-1", None)
     try:
         two_factor._set_secret("user-1", "JBSWY3DPEHPK3PXP")
@@ -46,6 +59,67 @@ def test_api_two_factor_memory_fallback_keeps_secret_encrypted(monkeypatch):
         assert two_factor._get_secret("user-1") == "JBSWY3DPEHPK3PXP"
     finally:
         two_factor._secrets_mem.pop("user-1", None)
+
+
+@pytest.mark.unit
+def test_a_refused_store_write_refuses_before_memory_is_touched(monkeypatch):
+    """All three setters: durable write first, so a refusal leaves nothing behind.
+
+    Each helper gets its own case because they fail differently. A secret left only in
+    memory is an enrolment that silently expires at the next restart; an `_enabled_mem`
+    entry is a user told 2FA is on who is not protected; a backup-code list is a set of
+    recovery codes handed to the caller in the response body that will never be honoured.
+    """
+    from fastapi import HTTPException
+
+    from api import two_factor
+
+    monkeypatch.setenv("CONFIG_ENCRYPTION_KEY", "k" * 40)
+    asked: list[str] = []
+    monkeypatch.setattr(two_factor, "db_get", lambda _key: None)
+
+    def _refuse(key, _value, **_kw):
+        asked.append(key)
+        return False
+
+    monkeypatch.setattr("api.db_store.db_set", _refuse)
+    for attr in ("_secrets_mem", "_enabled_mem", "_backup_codes_mem"):
+        getattr(two_factor, attr).pop("user-1", None)
+
+    try:
+        with pytest.raises(HTTPException) as secret:
+            two_factor._set_secret("user-1", "JBSWY3DPEHPK3PXP")
+        assert secret.value.status_code == 503
+        assert "2FA secret" in secret.value.detail
+        assert "user-1" not in two_factor._secrets_mem, "the secret was kept in memory anyway"
+
+        with pytest.raises(HTTPException) as enabled:
+            two_factor._set_enabled("user-1", True)
+        assert enabled.value.status_code == 503
+        assert "2FA activation" in enabled.value.detail
+        assert "user-1" not in two_factor._enabled_mem
+
+        # Removal is refused too, and says what it refused: a user who is told "disabled"
+        # and then challenged at the next login has no way to know the write never landed.
+        with pytest.raises(HTTPException) as removed:
+            two_factor._set_enabled("user-1", False)
+        assert "2FA removal" in removed.value.detail
+
+        with pytest.raises(HTTPException) as codes:
+            two_factor._set_backup_codes("user-1", ["AAAA-BBBB"])
+        assert "backup codes" in codes.value.detail
+        assert "user-1" not in two_factor._backup_codes_mem
+
+        # Anti-vacuity: the refusals came from the store's verdict, not from an early bail.
+        assert asked == [
+            two_factor._KEY_SECRET.format("user-1"),
+            two_factor._KEY_ENABLED.format("user-1"),
+            two_factor._KEY_ENABLED.format("user-1"),
+            two_factor._KEY_BACKUP.format("user-1"),
+        ]
+    finally:
+        for attr in ("_secrets_mem", "_enabled_mem", "_backup_codes_mem"):
+            getattr(two_factor, attr).pop("user-1", None)
 
 
 @pytest.mark.unit

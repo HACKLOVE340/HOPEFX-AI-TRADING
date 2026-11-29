@@ -10,7 +10,16 @@ import { affiliateApi } from '../hooks/useApi';
 import { useStore } from '../store';
 import { extractApiError } from '../lib/utils';
 
-interface AffiliateMetrics { total_referrals: number; converted_referrals: number; total_revenue: number; total_commissions: number; pending_commissions: number; conversion_rate: number; }
+/**
+ * `pending_commissions` is optional and nullable on purpose: the commission ledger can
+ * refuse (503 with `unavailable_reason`) while the account itself loads, and the page must be
+ * able to say so. A `number` here would be a type that lies, and the nullish-to-zero fallback
+ * that used to sit on the read path was the lie's runtime form: an outage became "$0.00 available to withdraw",
+ * a number the user reconciles against their statement. Observability already refuses to draw
+ * unavailable telemetry as a healthy zero (`src/lib/telemetry.ts`); a financial tile is the same
+ * case with a sharper edge.
+ */
+interface AffiliateMetrics { total_referrals: number; converted_referrals: number; total_revenue: number; total_commissions: number; pending_commissions?: number | null; conversion_rate: number; }
 interface AffiliateAccount { affiliate_id: string; code: string; level: 'bronze'|'silver'|'gold'|'platinum'; commission_rate: number; status: string; }
 interface Referral { referral_id: string; referred_user_id: string; status: 'pending'|'converted'|'paid'|'expired'; created_at: string; converted_at?: string; commission_amount?: number; }
 interface Commission { commission_id: string; referral_id: string; amount: number; status: 'pending'|'paid'|'cancelled'; period: string; paid_at?: string; }
@@ -121,7 +130,15 @@ const Affiliate:React.FC=()=>{
       setWithdrawMsg(`Minimum withdrawal is ${fmtUSD(MIN_WITHDRAWAL)}.`);
       return;
     }
-    const available=metrics?.pending_commissions??0;
+    const available=metrics?.pending_commissions;
+    if(available==null||!Number.isFinite(available)){
+      // Not "0". The distinction is the whole point: a balance that could not be read does not
+      // license the platform to refuse the user's money by quoting them a figure it never
+      // measured, and it must not be reported as a failure of *their* request either.
+      setWithdrawOk(false);
+      setWithdrawMsg('Your pending balance is not available, so nothing was submitted. This is not a zero — retry once the ledger answers.');
+      return;
+    }
     if(amount>available){
       setWithdrawOk(false);
       setWithdrawMsg(`You have ${fmtUSD(available)} available to withdraw.`);
@@ -206,13 +223,33 @@ const Affiliate:React.FC=()=>{
         ))}
       </div>
 
+      {/* The `?? 0` that used to sit on the withdraw path made an unreadable ledger look like an
+          empty one. With the fallback gone, `!metrics` has to be *said* rather than rendered as an
+          absent panel: the server answers `metrics_available: false` when the commissions ledger has
+          no row, and silence in the middle of an enrolled dashboard reads as "nothing to show". */}
+      {activeTab==='overview'&&!metrics&&(
+        <div style={st.card}>
+          <h3 style={st.cardTitle}>Overview</h3>
+          <p style={{color:'var(--text-muted)',fontSize: 'var(--fs-body)'}}>
+            Your balance is <strong>not available</strong> — the commissions ledger returned no reading for
+            this account. This is not a zero: nothing here says you are owed nothing. Withdrawals are
+            closed while the balance cannot be read, because a request cannot be checked against a figure
+            the platform does not have.
+          </p>
+          <button onClick={loadData} style={st.retryBtn}>Retry</button>
+        </div>
+      )}
+
       {activeTab==='overview'&&metrics&&(
         <>
           <div style={st.metricsGrid}>
             <MetricCard label="Total referrals" value={String(metrics.total_referrals)}/>
             <MetricCard label="Converted" value={String(metrics.converted_referrals)} sub={`${fmt(metrics.conversion_rate,1)}% rate`}/>
             <MetricCard label="Total earned" value={fmtUSD(metrics.total_commissions)}/>
-            <MetricCard label="Pending payout" value={fmtUSD(metrics.pending_commissions)} sub="Next payout: 1st of month"/>
+            {/* A null field says "Not available", not "—" and not "$0.00": an em dash is close
+                enough to a zero that a user reads it as one, and this is the number they
+                reconcile against. */}
+            <MetricCard label="Pending payout" value={metrics.pending_commissions==null||!Number.isFinite(metrics.pending_commissions)?'Not available':fmtUSD(metrics.pending_commissions)} sub={metrics.pending_commissions==null||!Number.isFinite(metrics.pending_commissions)?'The commission ledger did not answer — this is not a zero':'Next payout: 1st of month'}/>
           </div>
           <div style={st.card}>
             <h3 style={st.cardTitle}>Request Commission Withdrawal</h3>

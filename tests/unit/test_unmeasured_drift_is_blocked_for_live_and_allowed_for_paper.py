@@ -256,8 +256,74 @@ def test_an_unreadable_environment_is_treated_as_live(manager, monkeypatch):
         "risk.manager.RiskManager._is_live_routing",
         staticmethod(lambda: (_ for _ in ()).throw(RuntimeError("boom"))),
     )
-    import risk.manager as rm
 
     _detector(monkeypatch, "warming_up")
     allowed, _reason = manager.validate_trade("XAUUSD", 1.0, "buy")
     assert allowed is False
+
+
+# ── where an order would go, read from the environment ──────────────────────
+
+_ROUTING_ENV = ("FEATURE_LIVE_TRADING", "BROKER_TYPE", "OANDA_ENVIRONMENT", "OANDA_PRACTICE", "TRADING_MODE")
+
+
+@pytest.mark.parametrize(
+    ("env", "live"),
+    [
+        ({}, False),
+        ({"BROKER_TYPE": "paper", "OANDA_PRACTICE": "true", "TRADING_MODE": "paper"}, False),
+        ({"TRADING_MODE": "live"}, True),
+        ({"TRADING_MODE": " LIVE "}, True),
+        ({"FEATURE_LIVE_TRADING": "true"}, True),
+        ({"BROKER_TYPE": "oanda"}, True),
+        ({"OANDA_ENVIRONMENT": "live"}, True),
+        ({"OANDA_PRACTICE": "false"}, True),
+    ],
+)
+def test_live_routing_is_read_from_every_signal_that_names_a_real_venue(monkeypatch, env, live):
+    from risk.manager import RiskManager
+
+    for name in _ROUTING_ENV:
+        monkeypatch.delenv(name, raising=False)
+    for name, value in env.items():
+        monkeypatch.setenv(name, value)
+    assert RiskManager._is_live_routing() is live
+
+
+def test_live_routing_fails_closed_when_the_environment_cannot_be_read(monkeypatch):
+    import os
+
+    from risk.manager import RiskManager
+
+    def _broken(*_a, **_k):
+        raise OSError("environment unreadable")
+
+    monkeypatch.setattr(os, "getenv", _broken)
+    assert RiskManager._is_live_routing() is True
+
+
+def test_a_drifted_model_for_another_instrument_does_not_speak_for_this_one(manager, monkeypatch):
+    """Only a tracker that serves the symbol counts; a nameless row counts for nothing.
+
+    Live, the only reports are a nameless row and a DRIFTED EURUSD model that the
+    registry says does not serve XAUUSD. Neither describes gold, so gold is
+    unmeasured and live refuses it as unmeasured, not as drifted.
+    """
+    import risk.manager as rm
+
+    _live(monkeypatch)
+    detector = MagicMock()
+    detector.get_all_drift.return_value = {
+        "drift_reports": [
+            {"model": "", "status": "drift_detected"},
+            {"model": "EUR_USD_xgb", "status": "drift_detected"},
+        ]
+    }
+    detector.get_drift_report.return_value = {"status": "drift_detected"}
+    monkeypatch.setattr(rm, "_DRIFT_HOOKS", {"detector": lambda: detector})
+    monkeypatch.setattr(rm.RiskManager, "_model_serves_symbol", lambda self, name, symbol: False)
+
+    allowed, reason = manager.validate_trade("XAUUSD", 1.0, "buy")
+    assert allowed is False
+    assert "model_drift_unmeasured:XAUUSD" in reason, reason
+    detector.get_drift_report.assert_not_called()

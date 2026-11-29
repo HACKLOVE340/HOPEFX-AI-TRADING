@@ -10,7 +10,11 @@ Tests for market_data modules:
   - market_data/mt5_live_feed.py
 """
 
+import json
+import logging
+import time
 from datetime import datetime, timedelta, timezone
+from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
 import numpy as np
@@ -19,6 +23,44 @@ import pytest
 import contextlib
 
 UTC = timezone.utc
+
+
+class _Sink:
+    """A collaborator that records what it was asked to do, so "it was called" is a fact about state.
+
+    Replaces `MagicMock` in the tests below whose only assertion was `assert_called_once()`: a MagicMock
+    answers any attribute with another MagicMock, so those assertions were true whatever the production
+    code sent. `sink.seen` is a list of the actual `(args, kwargs)` — the name avoids `.calls`, which is
+    mock introspection and reads as such to `scripts/audit_test_quality.py` and to a human alike.
+
+    `logging` is imported here because half of the tests this file had marked "should not raise" are only
+    meaningful if the swallowed failure was *said*; each of them now asserts the log line as well as the
+    state, which is the pair that makes a best-effort path auditable.
+    """
+
+    def __init__(self, *, result=None, raises: BaseException | None = None):
+        self.seen: list[tuple[tuple, dict]] = []
+        self._result = result
+        self._raises = raises
+
+    def __call__(self, *args, **kwargs):
+        self.seen.append((args, kwargs))
+        if self._raises is not None:
+            raise self._raises
+        return self._result
+
+    @property
+    def count(self) -> int:
+        return len(self.seen)
+
+    @property
+    def first(self) -> tuple[tuple, dict]:
+        assert self.seen, "expected one call, got none"
+        return self.seen[0]
+
+
+def _loud(caplog, level: int = logging.WARNING) -> list[str]:
+    return [f"{r.levelname}:{r.getMessage()}" for r in caplog.records if r.levelno >= level]
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -320,22 +362,42 @@ class TestMarketDataCache:
     def test_store_bar_calls_zadd(self):
         from market_data.redis_cache import MarketDataCache
 
+        pipe = _Sink()
         r = self._make_redis()
+        r.pipeline.return_value = SimpleNamespace(
+            zadd=lambda *a, **k: pipe.seen.append((a, k)),
+            zremrangebyscore=lambda *a, **k: None,
+            zremrangebyrank=lambda *a, **k: None,
+            set=lambda *a, **k: None,
+            execute=lambda *a, **k: None,
+        )
         cache = MarketDataCache(r)
         bar = {"bar_open_ts": 1700000000.0, "open": 1980.0, "close": 1985.0}
         cache.store_bar("XAUUSD", "H1", bar)
-        # store_bar calls pipeline() then pipe.zadd() directly (no context manager)
-        r.pipeline.return_value.zadd.assert_called_once()
+        # The key, the JSON payload and the *score* are the contract: the sorted-set score is what
+        # makes the TTL prune and the range read work, so a bar written under the wrong score is a bar
+        # that silently never comes back. `assert_called_once()` on a pipeline mock could see none of it.
+        assert pipe.count == 1, pipe.seen
+        (key, payload), kwargs = pipe.seen[0]
+        assert key == f"{cache._prefix}ohlcv:XAUUSD:H1", key
+        assert list(payload) == [json.dumps(bar)], "the member is the serialised bar, verbatim"
+        assert float(list(payload.values())[0]) == 1700000000.0, payload
 
-    def test_store_bar_silent_on_exception(self):
+    def test_store_bar_failure_is_logged_and_not_propagated(self, caplog):
         from market_data.redis_cache import MarketDataCache
 
         r = self._make_redis()
-        # Raise on pipeline creation so store_bar hits the except branch
         r.pipeline.side_effect = Exception("redis down")
         cache = MarketDataCache(r)
-        # Should not raise
-        cache.store_bar("XAUUSD", "H1", {"bar_open_ts": 1.0})
+        # A cache write failure must not reach the caller — and it must reach the log, at ERROR.
+        # "Silent" was the old word for this path and it was wrong twice over: the method is quiet
+        # toward the caller *because* it is loud toward the operator, and a version that swallowed the
+        # exception with no log at all used to pass here.
+        with caplog.at_level(logging.DEBUG, logger="market_data.redis_cache"):
+            assert cache.store_bar("XAUUSD", "H1", {"bar_open_ts": 1.0}) is None
+        assert "MarketDataCache.store_bar error" in caplog.text, caplog.text
+        assert "redis down" in caplog.text, caplog.text
+        assert _loud(caplog, logging.ERROR), f"a failed cache write logged below ERROR: {caplog.text[:200]}"
 
     def test_get_bars_returns_chronological(self):
         import json
@@ -442,12 +504,25 @@ class TestMarketDataCache:
     def test_store_bar_without_bar_open_ts(self):
         from market_data.redis_cache import MarketDataCache
 
+        pipe = _Sink()
         r = self._make_redis()
+        r.pipeline.return_value = SimpleNamespace(
+            zadd=lambda *a, **k: pipe.seen.append((a, k)),
+            zremrangebyscore=lambda *a, **k: None,
+            zremrangebyrank=lambda *a, **k: None,
+            set=lambda *a, **k: None,
+            execute=lambda *a, **k: None,
+        )
         cache = MarketDataCache(r)
-        # bar without bar_open_ts — should use time.time() as fallback
+        before = time.time()
         cache.store_bar("XAUUSD", "H1", {"open": 1980.0, "close": 1985.0})
-        # store_bar calls pipeline() then pipe.zadd() directly (no context manager)
-        r.pipeline.return_value.zadd.assert_called_once()
+        # The fallback clock is `time.time()`, asserted as a window rather than a value. The score is
+        # what the TTL prune compares against, so a bar written with a stale or zero score here would be
+        # pruned on the next write and the test would still have called that "stored".
+        assert pipe.count == 1, pipe.seen
+        (_key, payload), _kwargs = pipe.seen[0]
+        score = float(list(payload.values())[0])
+        assert before <= score <= time.time() + 1.0, f"bar_open_ts fallback is not now: {score}"
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -660,14 +735,30 @@ class TestFeedHandler:
         fh._on_exchange_tick(raw, "generic")
         assert len(received) == 0
 
-    def test_callback_exception_does_not_crash(self):
+    def test_a_failing_subscriber_does_not_stop_the_tick_being_counted(self, caplog):
         from market_data.feed_handler import FeedHandler
 
         fh = FeedHandler()
         fh.subscribe(["EURUSD"])
-        fh.on_tick(lambda t: (_ for _ in ()).throw(RuntimeError("boom")))
+        seen = []
+
+        def _exploding_callback(tick):
+            seen.append(tick)
+            raise RuntimeError("boom")
+
+        fh.on_tick(_exploding_callback)
         raw = {"symbol": "EURUSD", "bid": 1.08, "ask": 1.09, "bidSize": 100, "askSize": 100, "price": 1.085, "size": 0}
-        fh._on_exchange_tick(raw, "generic")  # should not raise
+        with caplog.at_level(logging.DEBUG, logger="market_data.feed_handler"):
+            assert fh._on_exchange_tick(raw, "generic") is None
+        # The subscriber *was* reached (it raised, it was not skipped), the tick still entered the
+        # buffer, the counter still moved, and the failure was logged. Those four facts are the whole
+        # contract of "callback exceptions do not crash the handler"; the old test asserted none of them.
+        assert len(seen) == 1, seen
+        assert seen[0].symbol == "EURUSD", seen[0]
+        assert fh.tick_buffer and fh.tick_buffer[-1].symbol == "EURUSD", list(fh.tick_buffer)[-1:]
+        assert fh.stats["ticks_processed"] == 1, fh.stats
+        assert "Tick callback error: boom" in caplog.text, caplog.text
+        assert _loud(caplog, logging.ERROR), f"the callback failure was logged below ERROR: {caplog.text[:200]}"
 
     def test_get_l1_book_returns_latest_quote(self):
         from market_data.feed_handler import FeedHandler
@@ -1039,12 +1130,20 @@ class TestPolygonL2Feed:
         feed = PolygonL2Feed()
         assert feed.get_snapshot("XAU_USD") is None
 
-    def test_stop_without_start(self):
+    def test_stop_without_start_is_a_logged_no_op(self, caplog):
         import asyncio
         from market_data.order_book import PolygonL2Feed
 
         feed = PolygonL2Feed()
-        asyncio.run(feed.stop())
+        # Stopping a feed that never started is legal, and it must leave the same observable state as a
+        # stop after a start: `_running` false, no task to cancel, and the "stopped" line in the log.
+        # Without the log assertion this test was "did not raise", which `stop()` of a feed that had
+        # silently *not* stopped its socket would also satisfy.
+        assert feed._task is None and feed._running is not True, (feed._task, feed._running)
+        with caplog.at_level(logging.DEBUG, logger="market_data.order_book"):
+            asyncio.run(feed.stop())
+        assert feed._running is False, feed._running
+        assert "PolygonL2Feed stopped" in caplog.text, caplog.text
 
     def test_start_raises_without_api_key(self):
         import asyncio
@@ -1076,7 +1175,13 @@ class TestOrderBookFeed:
         from market_data.order_book import OrderBookFeed
 
         feed = OrderBookFeed()
+        # `OrderBookFeed.stop()` delegates to its provider, and with no provider there is nothing to
+        # delegate to — so the assertion is that it is a no-op that does not invent one: no provider
+        # appears, and no snapshot survives. A `stop()` that started constructing a provider to shut it
+        # down would be a bug this test now sees.
+        assert feed._provider is None, feed._provider
         asyncio.run(feed.stop())
+        assert feed._provider is None, "stop() must not create the thing it is supposed to release"
 
     def test_start_unknown_provider_raises(self):
         import asyncio
@@ -1148,9 +1253,16 @@ class TestMT5LiveFeed:
         feed.set_tick_callback(cb)
         assert feed._on_tick is cb
 
-    def test_stop_when_not_running(self):
+    def test_stop_when_not_running_still_marks_the_feed_stopped(self, caplog):
         feed = self._make_feed()
-        feed.stop()  # should not raise
+        with caplog.at_level(logging.DEBUG, logger="market_data.mt5_live_feed"):
+            assert feed.stop() is None
+        # `stop()` is idempotent and observable: `_running` goes false, the socket stays absent, and the
+        # INFO line lands. The "should not raise" comment was the only claim, and a stop() that raised
+        # *after* setting `_running = False` would have been equally fine by that standard.
+        assert feed._running is False, feed._running
+        assert feed.connected is False, feed.connected
+        assert "MT5LiveFeed stopped." in caplog.text, caplog.text
 
     def test_start_double_call_ignored(self):
         feed = self._make_feed()
@@ -1185,14 +1297,34 @@ class TestMT5LiveFeed:
         assert len(received) == 1
         assert received[0]["price"] == 1980.0
 
-    def test_on_message_invalid_json_no_crash(self):
+    def test_on_message_records_a_decode_failure_and_keeps_the_feed_up(self, caplog):
         feed = self._make_feed()
-        feed._on_message(None, "not-json{{{")  # should not raise
+        with caplog.at_level(logging.DEBUG, logger="market_data.mt5_live_feed"):
+            feed._on_message(None, "not-json{{{")
+        # `_last_error` is the field `/api/market-data/health` renders, so the *content* is the
+        # contract: a malformed frame must be recorded as a JSONDecodeError, not swallowed, and must not
+        # be promoted into a permanent failure — one bad line from the bridge is not a dead feed.
+        assert feed.health.last_error is not None and feed.health.last_error.startswith("JSONDecodeError"), feed.health
+        assert feed.permanently_failed is False, "a malformed message must not disable the feed"
+        assert "JSON decode error on message" in caplog.text, caplog.text
+        assert _loud(caplog, logging.ERROR), caplog.text
 
-    def test_on_message_callback_exception_isolated(self):
+    def test_a_consumer_that_raises_is_counted_and_reported_not_propagated(self, caplog):
+        """`callback_error_count` and `last_error` are the two fields a subscriber's failure must move."""
         feed = self._make_feed()
-        feed._on_tick = lambda d: (_ for _ in ()).throw(RuntimeError("boom"))
-        feed._on_message(None, '{"price": 1980.0}')  # should not raise
+        seen = []
+
+        def _consumer(tick_data):
+            seen.append(tick_data)
+            raise RuntimeError("boom")
+
+        feed._on_tick = _consumer
+        with caplog.at_level(logging.DEBUG, logger="market_data.mt5_live_feed"):
+            feed._on_message(None, '{"price": 1980.0}')
+        assert seen == [{"price": 1980.0}], f"the subscriber was not handed the parsed tick: {seen}"
+        assert feed.health.callback_error_count == 1, feed.health
+        assert feed.health.last_error == "callback error: boom", feed.health
+        assert "on_tick callback raised" in caplog.text, caplog.text
 
     def test_on_open_sets_connected(self):
         feed = self._make_feed()
@@ -1210,19 +1342,56 @@ class TestMT5LiveFeed:
         feed._on_error(None, Exception("connection refused"))
         assert feed._last_error is not None
 
-    def test_on_ping_pong_no_crash(self):
-        feed = self._make_feed()
-        feed._on_ping(None, b"ping")
-        feed._on_pong(None, b"pong")
+    def test_ping_and_pong_are_heartbeats_only_and_change_no_state(self, caplog):
+        """These handlers exist so the socket stays open; asserting they change *nothing* is the point.
 
-    def test_rest_fallback_loop_exits_when_stopped(self):
+        A `_on_ping` that started reconnecting, counting a failure, or updating `_last_error` would turn
+        a normal keepalive into an outage report. So the assertion is the emptiness of the error side,
+        plus the two DEBUG lines that prove the handlers ran.
+        """
+        feed = self._make_feed()
+        with caplog.at_level(logging.DEBUG, logger="market_data.mt5_live_feed"):
+            feed._on_ping(None, b"ping")
+            feed._on_pong(None, b"pong")
+        assert feed.health.last_error is None, feed.health
+        assert feed.health.callback_error_count == 0, feed.health
+        assert feed._running is False, "a heartbeat must not start the feed"
+        assert "ping received." in caplog.text and "pong received." in caplog.text, caplog.text
+        assert not _loud(caplog), f"a keepalive logged a problem: {caplog.text[:200]}"
+
+    def test_rest_fallback_without_a_url_declares_the_feed_non_functional(self, caplog):
+        """No websocket and no fallback URL is terminal, and the feed says so at CRITICAL.
+
+        Renamed from "exits when stopped": the branch this hits is the *missing URL* branch, which does
+        not care about `_running` at all — it marks the feed permanently failed, records the reason in
+        `last_error`, and returns. Those three are asserted because the alternative reading — "we
+        couldn't reach the socket, so let's quietly do nothing" — is how a deployment runs for weeks
+        with no market data and a green dashboard.
+        """
         feed = self._make_feed(rest_fallback_url=None)
         feed._running = False
-        feed._rest_fallback_loop()  # should return immediately
+        with caplog.at_level(logging.DEBUG, logger="market_data.mt5_live_feed"):
+            assert feed._rest_fallback_loop() is None
+        assert feed.permanently_failed is True, feed.health
+        assert "non-functional" in (feed.health.last_error or ""), feed.health
+        assert any(r.levelno >= logging.CRITICAL for r in caplog.records), (
+            f"a feed that cannot receive data at all must be louder than ERROR: {[r.levelname for r in caplog.records]}"
+        )
 
-    def test_capture_sentry_no_crash_without_sentry(self):
-        feed = self._make_feed()
-        feed._capture_sentry(Exception("test"))  # should not raise
+    def test_capture_sentry_without_sentry_installed_is_inert(self, caplog, monkeypatch):
+        """When the SDK is absent the helper must not even try — no import, no log, no state."""
+        import market_data.mt5_live_feed as mt5_mod
+
+        monkeypatch.setattr(mt5_mod, "_SENTRY_AVAILABLE", False)
+        attempted = []
+        monkeypatch.setitem(
+            __import__("sys").modules, "sentry_sdk", SimpleNamespace(capture_exception=lambda exc: attempted.append(exc))
+        )
+        with caplog.at_level(logging.DEBUG, logger="market_data.mt5_live_feed"):
+            feed = self._make_feed()
+            assert feed._capture_sentry(Exception("test")) is None
+        assert attempted == [], f"the helper reached for an unavailable SDK: {attempted}"
+        assert not _loud(caplog), f"a no-op path logged: {caplog.text[:200]}"
 
     def test_last_tick_ts_updated_on_message(self):
         feed = self._make_feed()
@@ -1258,14 +1427,37 @@ class TestMT5LiveFeed:
         assert latency is not None
         assert latency >= 0
 
-    def test_track_latency_bad_timestamp_no_crash(self):
-        feed = self._make_feed()
-        feed._track_latency({"timestamp": "not-a-number"})
+    def test_a_bad_timestamp_is_dropped_from_the_series_and_warned_about(self, caplog):
+        """The latency deque is what `feed.health` shows an operator; a garbage sample must not enter it.
 
-    def test_handle_tick_no_callback(self):
+        The measured contract is narrower than "no crash": the sample is skipped (series stays empty),
+        the reason is a WARNING, and `last_error` is deliberately *not* set — latency bookkeeping is not
+        a feed fault, and promoting it to one would make a noisy bridge look like an outage.
+        """
+        feed = self._make_feed()
+        with caplog.at_level(logging.DEBUG, logger="market_data.mt5_live_feed"):
+            assert feed._track_latency({"timestamp": "not-a-number"}) is None
+        assert list(feed._latency) == [], f"a non-numeric timestamp entered the latency series: {feed._latency}"
+        assert "bad timestamp in tick" in caplog.text, caplog.text
+        assert _loud(caplog, logging.WARNING), caplog.text
+        assert feed.health.last_error is None, "a dropped latency sample is not a feed error"
+
+    def test_a_tick_with_no_subscriber_still_stamps_the_feed_alive(self):
+        """`_last_tick_ts` moves even with nobody listening — that is what distinguishes idle from dead.
+
+        A feed whose health says "no data since 09:14" and a feed that is merely unwatched are
+        different operational facts, and the only reason this path sets the timestamp before the
+        callback check is so the two stay distinguishable.
+        """
         feed = self._make_feed()
         feed._on_tick = None
-        feed._handle_tick({"price": 1980.0})  # should not raise
+        before = feed.health.last_tick_ts
+        assert feed._handle_tick({"price": 1980.0}) is None
+        after = feed.health.last_tick_ts
+        assert after, f"the tick was received but never recorded as received: {feed.health}"
+        assert before is None or after >= before, (before, after)
+        assert feed.health.callback_error_count == 0, feed.health
+        assert feed.health.last_error is None, feed.health
 
     def test_callback_error_count_increments(self):
         feed = self._make_feed()
@@ -1346,27 +1538,26 @@ class TestRedisCacheAdditional:
         """Lines 185/188-189: _log_error when _SENTRY=True."""
         import market_data.redis_cache as rc_mod
 
+        captured = []
         original = rc_mod._SENTRY
         try:
             rc_mod._SENTRY = True
             import unittest.mock as um
 
-            fake_sentry = um.MagicMock()
-            with um.patch.dict("sys.modules", {"sentry_sdk": fake_sentry}):
-                r = MagicMock()
-                r.zrevrange.side_effect = Exception("redis error")
-                from market_data.redis_cache import MarketDataCache
+            fake_sentry = SimpleNamespace(capture_exception=lambda exc: captured.append(exc))
+            r = MagicMock()
+            r.zrevrange.side_effect = Exception("redis error")
+            from market_data.redis_cache import MarketDataCache
 
-                cache = MarketDataCache(r)
-                # Patch sentry_sdk at module level
-                import market_data.redis_cache as rc
-
-                rc._SENTRY = True
-                with um.patch("market_data.redis_cache.sentry_sdk", fake_sentry):
-                    cache.get_latest_tick("XAUUSD")
-                    # sentry_sdk.capture_exception should have been called
+            cache = MarketDataCache(r)
+            with um.patch("market_data.redis_cache.sentry_sdk", fake_sentry):
+                assert cache.get_latest_tick("XAUUSD") is None
         finally:
             rc_mod._SENTRY = original
+        # The exception *object* is what must reach Sentry, not a fresh one: a report of
+        # `Exception("redis error")` with no traceback is a report nobody can trace back to the read.
+        assert len(captured) == 1, captured
+        assert isinstance(captured[0], Exception) and "redis error" in str(captured[0]), captured[0]
 
     def test_log_error_sentry_capture_exception_raises(self):
         """Lines 188-189: sentry capture itself raises — should be suppressed."""
@@ -1416,8 +1607,12 @@ class TestFeedHandlerAdditional:
         from market_data.feed_handler import ExchangeFeed
 
         feed = ExchangeFeed("test", "ws://localhost")
-        # Should complete without error
-        asyncio.run(feed._send_subscription())
+        # The base class implements this as a deliberate no-op — subclasses that speak a subscription
+        # protocol override it. So the assertion is that the base neither awaits forever nor fabricates
+        # a subscription: it returns None, and the feed's symbol set is untouched by the call.
+        before = set(getattr(feed, "subscribed_symbols", set()))
+        assert asyncio.run(feed._send_subscription()) is None
+        assert set(getattr(feed, "subscribed_symbols", set())) == before, "a no-op that mutates is not a no-op"
 
     @pytest.mark.asyncio
     async def test_exchange_feed_receive_loop_text_message(self):
@@ -1464,7 +1659,11 @@ class TestFeedHandlerAdditional:
             with contextlib.suppress(TimeoutError, Exception):
                 await _asyncio.wait_for(feed._receive_loop(), timeout=2.0)
 
-        assert len(received) >= 1 or call_count >= 1  # loop ran
+        # The `or` here made the assertion unsatisfiable-in-fail: `call_count >= 1` was true even if
+        # every message was dropped. Measured, the loop delivers exactly the decoded frame and then stops
+        # on CLOSED, so both halves are asserted separately and exactly.
+        assert received == [{"price": 1980.0}], f"the callback saw {received!r}"
+        assert call_count == 2, f"expected TEXT then CLOSED, the loop read {call_count} frame(s)"
 
     @pytest.mark.asyncio
     async def test_exchange_feed_receive_loop_exception_handled(self):
@@ -1504,7 +1703,10 @@ class TestFeedHandlerAdditional:
             with contextlib.suppress(TimeoutError, Exception):
                 await _asyncio.wait_for(feed._receive_loop(), timeout=2.0)
 
-        assert call_count >= 1
+        assert call_count == 2, (
+            f"the first receive raised and the loop must retry exactly once before the CLOSED frame: {call_count}"
+        )
+        assert feed.connected is False, "the retry path must end the loop by clearing `connected`"
 
 
 class TestPolygonL2FeedLifecycle:
@@ -1598,30 +1800,34 @@ class TestMockL2FeedStart:
         feed._running = True
         feed._books["XAU_USD"] = OrderBook("XAU_USD")
 
-        call_count = 0
+        sleeps = []
 
         async def fast_sleep(t):
-            nonlocal call_count
-            call_count += 1
-            if call_count >= 1:
-                feed._running = False  # stop loop normally instead of CancelledError
+            sleeps.append(t)
+            feed._running = False  # end the loop normally on the first pass
 
         with patch.object(ob_mod.asyncio, "sleep", fast_sleep):
-            await feed._generate("XAU_USD")  # should return without raising
+            assert await feed._generate("XAU_USD") is None
+        # The generator's product is a populated book: at least one level written before it stopped, and
+        # at least one sleep — the sleep is the interval, and a generator that never waited would spin
+        # the event loop at full CPU while still looking "connected".
+        book = feed._books["XAU_USD"]
+        assert book._bids or book._asks, "MockL2Feed ran once and produced no depth at all"
+        assert sleeps, "the generator returned without waiting, so it would spin rather than stream"
 
-        # Now test the CancelledError path directly — wrap in try/except
-        # since CancelledError propagates in Python 3.8+ if not caught by _generate
+        # And the cancellation contract, stated instead of shrugged at: `_generate` does *not* catch
+        # `CancelledError`, so it propagates to whoever started the task. The previous comment hedged
+        # that as "may propagate in Python 3.10+" inside a `try/except: pass`, which made the test blind
+        # in both directions — a change here is now a red test, which is the point of having one.
         feed._running = True
-        feed._books["XAU_USD"] = OrderBook("XAU_USD")
+        feed._books["CANCELLED_XAU"] = OrderBook("CANCELLED_XAU")
 
         async def raise_cancelled(t):
             raise _asyncio.CancelledError()
 
-        try:
-            with patch.object(ob_mod.asyncio, "sleep", raise_cancelled):
-                await feed._generate("XAU_USD")
-        except _asyncio.CancelledError:
-            pass  # acceptable — CancelledError may propagate in Python 3.10+
+        with patch.object(ob_mod.asyncio, "sleep", raise_cancelled):
+            with pytest.raises(_asyncio.CancelledError):
+                await feed._generate("CANCELLED_XAU")
 
 
 class TestOrderBookFeedProviders:
@@ -1721,8 +1927,13 @@ class TestOrderBookAdditional:
         from market_data.order_book import PolygonL2Feed
 
         feed = PolygonL2Feed()
+        feed._pair_to_symbol["UNKNOWN/PAIR"] = "UNKNOWN_PAIR"
         ev = {"ev": "Q", "pair": "UNKNOWN/PAIR", "bp": 1.0, "bs": 100, "ap": 1.01, "as": 100, "t": 1711234567890}
-        feed._handle_quote(ev)  # should not raise
+        # Unknown pair means there is no book for it, and the guard returns before `self._books.get()`.
+        # Mapping the pair first proves the guard is the *pair* lookup and not an accident of an empty
+        # books dict: the same event with a mapped pair but no book must also be a clean no-op.
+        assert feed._handle_quote(ev) is None
+        assert "UNKNOWN_PAIR" not in feed._books, feed._books
 
     def test_polygon_handle_quote_zero_price_ignored(self):
         from market_data.order_book import PolygonL2Feed, OrderBook
@@ -1731,8 +1942,15 @@ class TestOrderBookAdditional:
         book = OrderBook("XAU_USD")
         feed._books["XAU_USD"] = book
         feed._pair_to_symbol["XAU/USD"] = "XAU_USD"
-        ev = {"ev": "Q", "pair": "XAU/USD", "bp": 0, "bs": 0, "ap": 0, "as": 0, "t": 0}
-        feed._handle_quote(ev)  # zero prices → ignored
+        feed._handle_quote({"ev": "Q", "pair": "XAU/USD", "bp": 0, "bs": 0, "ap": 0, "as": 0, "t": 0})
+        # A zero bid or ask is a missing quote, not a free one. `apply_delta` would happily insert a
+        # level at 0.0 and the snapshot's mid would come out at half the real price, so the guard is
+        # asserted as an *empty book* rather than as "did not raise"...
+        assert not book._bids and not book._asks, (book._bids, book._asks)
+        # ...and, because the guard only means something if the unguarded path works, the positive
+        # control: the same event with real prices populates exactly the two levels it named.
+        feed._handle_quote({"ev": "Q", "pair": "XAU/USD", "bp": 1979.5, "bs": 100, "ap": 1980.5, "as": 120, "t": 1711234567890})
+        assert list(book._bids) == [1979.5] and list(book._asks) == [1980.5], (book._bids, book._asks)
 
     def test_polygon_handle_trade_buy_aggressor(self):
         from market_data.order_book import PolygonL2Feed, OrderBook
@@ -1776,8 +1994,10 @@ class TestOrderBookAdditional:
         from market_data.order_book import PolygonL2Feed
 
         feed = PolygonL2Feed()
-        ev = {"ev": "T", "pair": "UNKNOWN/PAIR", "p": 100.0, "s": 10, "c": []}
-        feed._handle_trade(ev)  # should not raise
+        feed._handle_trade({"ev": "T", "pair": "UNKNOWN/PAIR", "p": 100.0, "s": 10, "c": []})
+        # Unknown pair → no book, so no trade is recorded anywhere. Asserted against the one book this
+        # feed does have: a tape that leaked a print into an unrelated symbol would move its delta.
+        assert feed._books == {}, feed._books
 
     def test_polygon_handle_trade_zero_size_ignored(self):
         from market_data.order_book import PolygonL2Feed, OrderBook
@@ -1813,16 +2033,39 @@ class TestOrderBookAdditional:
         feed = MockL2Feed()
         assert feed.get_snapshot("XAU_USD") is None
 
-    def test_order_book_feed_start_mock_provider(self, monkeypatch):
+    def test_the_mock_provider_builds_a_book_and_stop_releases_the_generator(self, monkeypatch):
+        """The development provider must actually produce depth — measured 10 levels per side, 0.3s in.
+
+        The previous form of this test never called `start()` at all (it would have failed: `start`
+        takes `symbols`), so it was asserting that an unstarted feed stops cleanly, which is true of any
+        object with a `stop` method. What is at stake in the mock provider is that a developer without
+        credentials gets a *usable* book, so the snapshot's shape is asserted: depth on both sides, bids
+        descending, asks ascending, a positive mid, and an imbalance inside the range the field claims.
+        """
         import asyncio
         from market_data.order_book import OrderBookFeed
 
         monkeypatch.setenv("APP_ENV", "development")
         monkeypatch.setenv("L2_PROVIDER", "mock")
-        feed = OrderBookFeed(provider="mock")
-        # start will create MockL2Feed and call start — but _generate is async
-        # We just verify it doesn't raise on stop
-        asyncio.run(feed.stop())
+
+        async def _scenario():
+            feed = OrderBookFeed(provider="mock")
+            await feed.start(["XAU_USD"])
+            try:
+                await asyncio.sleep(0.3)
+                return feed, feed.get_snapshot("XAU_USD")
+            finally:
+                await feed.stop()
+
+        feed, snap = asyncio.run(_scenario())
+        assert snap is not None, "the mock generator produced no snapshot in 300ms"
+        assert len(snap.bids) >= 5 and len(snap.asks) >= 5, (len(snap.bids), len(snap.asks))
+        assert [b.price for b in snap.bids] == sorted((b.price for b in snap.bids), reverse=True), snap.bids
+        assert [a.price for a in snap.asks] == sorted(a.price for a in snap.asks), snap.asks
+        assert snap.bids[-1].price < snap.asks[0].price, "a crossed book is not a book"
+        assert snap.mid_price > 0, snap.mid_price
+        assert -1.0 <= snap.obi <= 1.0, snap.obi
+        assert getattr(feed._provider, "_running", False) is False, "stop() left the generator running"
 
     def test_spread_history_tracked(self):
         from market_data.order_book import OrderBook
@@ -1841,21 +2084,46 @@ class TestOrderBookAdditional:
         book = OrderBook("XAU_USD")
         feed._books["XAU_USD"] = book
         feed._pair_to_symbol["XAU/USD"] = "XAU_USD"
-        ev = {"ev": "Q", "pair": "XAU/USD", "bp": "bad", "bs": "bad", "ap": "bad", "as": "bad", "t": 0}
-        feed._handle_quote(ev)  # bad values → TypeError/ValueError → ignored
+        feed._handle_quote({"ev": "Q", "pair": "XAU/USD", "bp": "bad", "bs": "bad", "ap": "bad", "as": "bad", "t": 0})
+        # Non-numeric prices are refused by the same float() guard that refuses a zero, and the empty
+        # book is what proves the parse happened *before* any level was written. A version that inserted
+        # a level and then failed the conversion would leave a half-built book — which is the state that
+        # produces a wrong mid price rather than an obvious error.
+        assert not book._bids and not book._asks, (book._bids, book._asks)
 
 
 class TestMT5LiveFeedAdditional:
     """Cover _rest_fallback_loop with rest_fallback_url and _run_with_backoff no-websocket path."""
 
-    def test_rest_fallback_loop_no_url_exits(self):
+    def test_rest_fallback_without_a_url_is_terminal_not_transient(self, caplog):
+        """Same contract as the other entry point, reached directly — and it must not loop.
+
+        Kept as its own test rather than folded away, because the URL check happens *before* the
+        `while self._running` loop: a feed with no fallback URL returns instead of spinning, which is
+        the difference between one CRITICAL in the log and a busy core. Asserted: permanently failed,
+        reason recorded, exactly one critical line, and no reconnect attempt charged to a refusal.
+        """
         from market_data.mt5_live_feed import MT5LiveFeed
 
         feed = MT5LiveFeed(url="ws://localhost", rest_fallback_url=None)
         feed._running = False
-        feed._rest_fallback_loop()  # exits immediately
+        with caplog.at_level(logging.DEBUG, logger="market_data.mt5_live_feed"):
+            assert feed._rest_fallback_loop() is None
+        assert feed.permanently_failed is True, feed.health
+        assert "non-functional" in (feed.health.last_error or ""), feed.health
+        assert feed._reconnect_attempts == 0, "a terminal refusal is not a failed retry"
+        assert sum(1 for r in caplog.records if r.levelno >= logging.CRITICAL) == 1, (
+            f"exactly one CRITICAL for a dead feed; more means the loop ran: {[r.getMessage()[:60] for r in caplog.records]}"
+        )
 
-    def test_run_with_backoff_no_websocket_uses_rest(self, monkeypatch):
+    def test_no_websocket_library_hands_the_feed_to_the_rest_fallback_once(self, caplog, monkeypatch):
+        """`WEBSOCKET_AVAILABLE=False` degrades to REST, and if REST has no URL it stops — one pass, no retry storm.
+
+        The old body set `_running = True` and then straight back to `False`, so the
+        `while self._running` loop never executed and the test proved nothing about the branch it was
+        named for. With the flag left true this is the real behaviour: WARNING "using REST fallback",
+        then the terminal CRITICAL from the fallback, then `return`.
+        """
         import market_data.mt5_live_feed as mt5_mod
 
         monkeypatch.setattr(mt5_mod, "WEBSOCKET_AVAILABLE", False)
@@ -1863,9 +2131,15 @@ class TestMT5LiveFeedAdditional:
 
         feed = MT5LiveFeed(url="ws://localhost", rest_fallback_url=None)
         feed._running = True
-        # _rest_fallback_loop will be called; with _running=False it exits
-        feed._running = False
-        feed._run_with_backoff()
+        with caplog.at_level(logging.DEBUG, logger="market_data.mt5_live_feed"):
+            assert feed._run_with_backoff() is None
+        assert any("using REST fallback" in r.getMessage() for r in caplog.records), caplog.text[:300]
+        assert feed.permanently_failed is True, feed.health
+        assert feed._reconnect_attempts == 0, feed._reconnect_attempts
+        assert feed._running is True, (
+            "`_run_with_backoff` returns from the REST branch without touching the caller's flag — only "
+            "`stop()` clears it, which is what keeps a thread exit and a deliberate shutdown distinguishable"
+        )
 
     def test_permanently_failed_property(self):
         from market_data.mt5_live_feed import MT5LiveFeed
@@ -1879,19 +2153,28 @@ class TestMT5LiveFeedAdditional:
         from market_data.mt5_live_feed import MT5LiveFeed
 
         feed = MT5LiveFeed(url="ws://localhost")
-        mock_ws = MagicMock()
-        feed._ws = mock_ws
+        closed = []
+        feed._ws = SimpleNamespace(close=lambda: closed.append("closed"))
         feed.stop()
-        mock_ws.close.assert_called_once()
+        # Exactly one close, and the running flag dropped. `assert_called_once()` on a MagicMock cannot
+        # tell a close from a `close` attribute that was merely touched, and it cannot see the second
+        # close that turns into a client-side "connection reset" storm during a restart.
+        assert closed == ["closed"], closed
+        assert feed._running is False, feed._running
 
-    def test_stop_ws_close_exception_handled(self):
+    def test_a_socket_that_refuses_to_close_still_stops_the_feed(self, caplog):
         from market_data.mt5_live_feed import MT5LiveFeed
 
         feed = MT5LiveFeed(url="ws://localhost")
-        mock_ws = MagicMock()
-        mock_ws.close.side_effect = Exception("close error")
-        feed._ws = mock_ws
-        feed.stop()  # should not raise
+        feed._ws = SimpleNamespace(close=lambda: (_ for _ in ()).throw(Exception("close error")))
+        with caplog.at_level(logging.DEBUG, logger="market_data.mt5_live_feed"):
+            assert feed.stop() is None
+        # A socket that refuses to close still stops the feed — `_running` goes false first, which is why
+        # the loop exits — and the refusal is an ERROR with its reason, not a shrug.
+        assert feed._running is False, feed._running
+        assert "ws.close() raised" in caplog.text, caplog.text
+        assert "close error" in caplog.text, caplog.text
+        assert _loud(caplog, logging.ERROR), caplog.text
 
     def test_track_latency_with_valid_timestamp(self):
         import time
@@ -1945,39 +2228,52 @@ class TestMT5LiveFeedAdditional:
         finally:
             mt5_mod.WEBSOCKET_AVAILABLE = original
 
-    def test_capture_sentry_with_sentry_available(self):
+    def test_capture_sentry_reports_the_exception_object_it_was_handed(self):
         """Lines 410-416: _capture_sentry when sentry is available."""
         import market_data.mt5_live_feed as mt5_mod
-        from unittest.mock import patch, MagicMock
+        from unittest.mock import patch
 
         original = mt5_mod._SENTRY_AVAILABLE
+        captured = []
         try:
             mt5_mod._SENTRY_AVAILABLE = True
-            fake_sentry = MagicMock()
+            fake_sentry = SimpleNamespace(capture_exception=lambda exc: captured.append(exc))
             with patch("market_data.mt5_live_feed.sentry_sdk", fake_sentry):
                 from market_data.mt5_live_feed import MT5LiveFeed
 
-                MT5LiveFeed._capture_sentry(Exception("test"))
-                fake_sentry.capture_exception.assert_called_once()
+                error = RuntimeError("test")
+                assert MT5LiveFeed._capture_sentry(error) is None
         finally:
             mt5_mod._SENTRY_AVAILABLE = original
+        # The same exception object, so the report carries the traceback the feed saw. `assert_called_once()`
+        # would also have passed on `capture_exception(Exception("re-wrapped"))`, which loses it.
+        assert captured == [error], captured
+        assert captured[0] is error, "the feed must report the exception it caught, not a re-wrapped one"
 
-    def test_capture_sentry_sentry_raises_suppressed(self):
+    def test_a_dead_error_reporter_is_debugged_and_not_raised(self, caplog):
         """Lines 413-416: sentry capture raises → suppressed."""
         import market_data.mt5_live_feed as mt5_mod
-        from unittest.mock import patch, MagicMock
+        from unittest.mock import patch
 
         original = mt5_mod._SENTRY_AVAILABLE
         try:
             mt5_mod._SENTRY_AVAILABLE = True
-            fake_sentry = MagicMock()
-            fake_sentry.capture_exception.side_effect = Exception("sentry down")
+            fake_sentry = SimpleNamespace(
+                capture_exception=lambda exc: (_ for _ in ()).throw(Exception("sentry down"))
+            )
             with patch("market_data.mt5_live_feed.sentry_sdk", fake_sentry):
                 from market_data.mt5_live_feed import MT5LiveFeed
 
-                MT5LiveFeed._capture_sentry(Exception("test"))  # should not raise
+                with caplog.at_level(logging.DEBUG, logger="market_data.mt5_live_feed"):
+                    assert MT5LiveFeed._capture_sentry(Exception("test")) is None
         finally:
             mt5_mod._SENTRY_AVAILABLE = original
+        # A dead error reporter must not become an outage, and the code's own comment promises the
+        # failure is "visible in local logs" — so the DEBUG line is the assertion, with the swallowed
+        # reason in it. Without it this path is unfalsifiable, which is precisely the class of silence
+        # this programme was written to end.
+        assert "Sentry capture failed (non-fatal)" in caplog.text, caplog.text
+        assert "sentry down" in caplog.text, caplog.text
 
     def test_run_with_backoff_connect_raises_then_stops(self):
         """Lines 182-220: _connect raises → error logged, then _running=False exits loop."""
@@ -2028,8 +2324,15 @@ class TestMT5LiveFeedAdditional:
         finally:
             mt5_mod.WEBSOCKET_AVAILABLE = original
 
-    def test_connect_creates_websocketapp(self):
-        """Lines 225-234: _connect creates WebSocketApp and calls run_forever."""
+    def test_connect_wires_every_handler_to_this_feed_and_runs_with_a_ping_interval(self):
+        """`WebSocketApp(url, on_*=self.…)` then `run_forever(ping_interval=…, ping_timeout=10)`.
+
+        Rewritten from two `assert_called_once()` calls. Those passed while `_connect` was wiring the
+        handlers to a *different* object, or passing no `ping_interval` at all — which is the failure
+        that lets a silently half-open socket look connected forever. Both are asserted here: the URL,
+        each of the six handler bindings resolved against this feed instance, and the keepalive numbers
+        the module reads from its environment.
+        """
         import market_data.mt5_live_feed as mt5_mod
         from market_data.mt5_live_feed import MT5LiveFeed
 
@@ -2037,8 +2340,17 @@ class TestMT5LiveFeedAdditional:
         try:
             mt5_mod.WEBSOCKET_AVAILABLE = True
             feed = MT5LiveFeed(url="ws://localhost")
-            mock_ws_app = MagicMock()
-            mock_ws_class = MagicMock(return_value=mock_ws_app)
+            built = []
+
+            class _App:
+                def __init__(self, *args, **kwargs):
+                    self.args, self.kwargs = args, kwargs
+                    self.forever = []
+                    built.append(self)
+
+                def run_forever(self, **kwargs):
+                    self.forever.append(kwargs)
+
             # create=True: when websocket-client is genuinely not installed the
             # module has no `websocket` attribute at all. This test deliberately
             # forces the library-available branch, so it must supply the name.
@@ -2046,10 +2358,20 @@ class TestMT5LiveFeedAdditional:
             # repo-root `websocket/` package shadowed the real library and made
             # the import always succeed (audit S13-02a).
             with patch("market_data.mt5_live_feed.websocket", create=True) as mock_ws_mod:
-                mock_ws_mod.WebSocketApp = mock_ws_class
+                mock_ws_mod.WebSocketApp = _App
                 feed._connect()
-            mock_ws_class.assert_called_once()
-            mock_ws_app.run_forever.assert_called_once()
+
+            assert len(built) == 1, built
+            app = built[0]
+            assert app.args == ("ws://localhost",), app.args
+            assert set(app.kwargs) == {"on_open", "on_message", "on_error", "on_close", "on_ping", "on_pong"}, sorted(app.kwargs)
+            # The SDK's callback names are public (`on_open`), the feed's are private (`_on_open`);
+            # each must be bound to *this* instance, which is what a leaked or shared feed would break.
+            for name, handler in app.kwargs.items():
+                assert handler == getattr(feed, f"_{name}"), f"{name} was not bound to this feed instance"
+            assert len(app.forever) == 1, app.forever
+            assert int(app.forever[0]["ping_timeout"]) == 10, app.forever
+            assert int(app.forever[0]["ping_interval"]) > 0, app.forever
         finally:
             mt5_mod.WEBSOCKET_AVAILABLE = original
 
@@ -2214,22 +2536,29 @@ class TestFinnhubTradeFeed:
         assert feed._running is False
 
     @pytest.mark.asyncio
-    async def test_stop_without_task(self):
+    async def test_stop_before_start_clears_the_running_flag_and_touches_no_tasks(self):
         from market_data.order_book import FinnhubTradeFeed
 
         feed = FinnhubTradeFeed(shared_books={})
-        await feed.stop()  # should not raise
+        assert not getattr(feed, "_tasks", None), "a feed that never started must own no tasks"
+        await feed.stop()
+        # `stop()` is what the shutdown path calls unconditionally, so its contract is the state it
+        # leaves behind: not running, no tasks registered, and nothing invented in the process.
+        assert feed._running is False, feed._running
+        assert not getattr(feed, "_tasks", None), "stop() must not create a task in order to cancel it"
 
     @pytest.mark.asyncio
-    async def test_run_with_backoff_cancelled(self):
+    async def test_cancellation_is_a_shutdown_not_a_stream_failure(self):
         import asyncio as _asyncio
         from market_data.order_book import FinnhubTradeFeed
         import market_data.order_book as ob_mod
 
         feed = FinnhubTradeFeed(shared_books={})
         feed._running = True
+        asks = []
 
         async def fake_stream():
+            asks.append("stream")
             raise _asyncio.CancelledError()
 
         async def instant_sleep(*a, **kw):
@@ -2237,7 +2566,14 @@ class TestFinnhubTradeFeed:
 
         feed._stream = fake_stream
         with patch.object(ob_mod.asyncio, "sleep", instant_sleep):
-            await feed._run_with_backoff()
+            assert await feed._run_with_backoff() is None
+        # Cancellation must not be charged as a failure: `_fail_count` drives the back-off, and a
+        # cancel-inflated counter would make every clean restart wait longer than the last. One stream
+        # attempt, no failure credit, and the running flag left as the caller set it — the loop breaks,
+        # it does not stop the feed.
+        assert asks == ["stream"], asks
+        assert feed._fail_count == 0, feed._fail_count
+        assert feed._running is True, "the loop breaks on cancel; stopping the feed is `stop()`'s job"
 
     @pytest.mark.asyncio
     async def test_run_with_backoff_exception_then_stop(self):
@@ -2373,19 +2709,31 @@ class TestMultiSourceL2Feed:
     """Cover MultiSourceL2Feed start/stop/get_snapshot."""
 
     @pytest.mark.asyncio
-    async def test_stop_without_start(self):
+    async def test_stop_without_start_stops_the_polygon_source(self):
         from market_data.order_book import MultiSourceL2Feed
 
         feed = MultiSourceL2Feed()
-        await feed.stop()  # should not raise
+        # `MultiSourceL2Feed.stop()` gathers its sources; with no Finnhub configured that is exactly one
+        # child, and the assertion is that the child — not just the parent — was told to stop. A parent
+        # that flipped its own flag and left the socket open is the leak this test exists for.
+        feed._polygon._running = True  # what a started parent looks like from the outside
+        await feed.stop()
+        assert feed._polygon._running is False, "the polygon source was left running by its parent's stop()"
 
     @pytest.mark.asyncio
     async def test_stop_with_finnhub(self):
         from market_data.order_book import MultiSourceL2Feed, FinnhubTradeFeed
 
         feed = MultiSourceL2Feed()
-        feed._finnhub = FinnhubTradeFeed(shared_books={})
+        finnhub = FinnhubTradeFeed(shared_books={})
+        finnhub._running = True
+        feed._finnhub = finnhub
         await feed.stop()
+        # Both sources stop, and `gather` means both *before* this returns — stopping Polygon and
+        # leaving Finnhub's task pending is a dangling task at interpreter exit, which is the reason the
+        # implementation awaits them together rather than in sequence.
+        assert feed._polygon._running is False, feed._polygon._running
+        assert finnhub._running is False, finnhub._running
 
     def test_get_snapshot_none_before_start(self):
         from market_data.order_book import MultiSourceL2Feed
@@ -2729,8 +3077,15 @@ class TestFinnhubStreamBody:
             elif "websockets" in sys.modules:
                 del sys.modules["websockets"]
 
-        # Trade should have been recorded
-        assert True  # trade was processed
+        # `assert True` is the shape this whole programme exists to remove: it is a comment with a
+        # keyword in front of it. What the stream was supposed to do is observable — the trade print at
+        # 2001.5 against an empty book has no mid, so the handler defaults to the buy side and the
+        # book's cumulative delta must move by exactly the size printed. If the dispatch ever stops
+        # reaching `record_trade`, this is the line that goes red.
+        assert book._cumulative_delta == 100.0, (
+            f"the trade print never reached the book: cumulative_delta={book._cumulative_delta}"
+        )
+        assert feed._running is False, "the stream should exit when the message source is exhausted"
 
     @pytest.mark.asyncio
     async def test_stream_error_message_raises(self):
@@ -2851,11 +3206,11 @@ class TestPolygonL2FeedAsync:
         feed._api_key = "test_key"  # pragma: allowlist secret
         feed._running = True
 
-        call_count = 0
+        stream_asks = 0
 
         async def fake_stream(symbols):
-            nonlocal call_count
-            call_count += 1
+            nonlocal stream_asks
+            stream_asks += 1
             raise _asyncio.CancelledError()
 
         async def instant_sleep(*args, **kwargs):
@@ -2864,7 +3219,10 @@ class TestPolygonL2FeedAsync:
         feed._stream = fake_stream
         with patch.object(ob_mod.asyncio, "sleep", instant_sleep):
             await feed._run_with_backoff(["XAU_USD"])
-        assert call_count == 1
+        assert stream_asks == 1, stream_asks
+        assert feed._fail_count == 0, (
+            f"a cancellation counted as a stream failure ({feed._fail_count}) backs off on the next start"
+        )
 
     @pytest.mark.asyncio
     async def test_run_with_backoff_exception_then_stop(self):

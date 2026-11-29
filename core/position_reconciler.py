@@ -20,6 +20,8 @@ unintended trades in production.
 from __future__ import annotations
 
 import asyncio
+
+from core.task_handles import spawn
 import logging
 import os
 from collections.abc import Callable
@@ -592,8 +594,10 @@ def start_reconciler(
         ws_manager=ws_manager,
         interval_seconds=interval_seconds,
     )
-    # Schedule start — must be called from within a running event loop
-    asyncio.get_running_loop().create_task(_start(rec))
+    # require_loop: `_start(rec)` only returns when the reconciler stops. Scheduling
+    # it is right; running it synchronously would hang whoever called the factory, so
+    # `spawn` refuses rather than falling back, and the reference is held either way.
+    spawn(_start(rec), name="position_reconciler", require_loop=True)
     return rec
 
 

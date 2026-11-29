@@ -341,7 +341,11 @@ forbidden_importers = []
 domain = "platform"
 status = "canonical"
 tier = "supporting"
-imports = ["api", "database", "monitoring"]
+# `core` added 2026-11-17 by owner decision (§A27), for `core.task_handles.spawn()` in
+# `_send` — the one place all seven transactional emails are scheduled. The dependency is
+# stdlib-only in the direction it matters: `core/task_handles.py` imports `asyncio`,
+# `logging` and `typing`, and nothing from this repository, so no cycle is reachable.
+imports = ["api", "core", "database", "monitoring"]
 forbidden_importers = []
 
 [package.nuclear]

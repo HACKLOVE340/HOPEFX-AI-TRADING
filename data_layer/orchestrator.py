@@ -62,6 +62,7 @@ ML features produced (26 total)
 from __future__ import annotations
 
 import asyncio
+from core.task_handles import spawn
 import logging
 import os
 import time
@@ -119,6 +120,7 @@ from data_layer.validation import (  # noqa: F401 — public re-exports for call
     validate_features,
     validate_ohlcv,
 )
+
 # Re-exported so callers outside `data_layer` can audit a dataset without reaching
 # past the public surface: gate_g_import_discipline permits only
 # `data_layer.orchestrator`, `data_layer.tick_store` and `data_layer.feeds.*` from
@@ -1068,7 +1070,10 @@ class MarketDataOrchestrator:
                 except RuntimeError:
                     loop = None
                 if loop is not None:
-                    asyncio.create_task(_coro_fn(tick), name=f"tick_cb_{_name}")
+                    # Held reference: a per-tick callback scheduled with a dropped
+                    # handle is skipped at the collector's discretion, which reads as
+                    # a flaky feed rather than as a bug in the dispatcher.
+                    spawn(_coro_fn(tick), name=f"tick_cb_{_name}")
             except Exception as _exc:
                 logger.debug("Orchestrator: async tick callback %s error: %s", _name, _exc)
 

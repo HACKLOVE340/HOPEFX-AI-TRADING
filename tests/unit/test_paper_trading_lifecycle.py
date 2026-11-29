@@ -564,11 +564,27 @@ async def test_nonmarket_request_is_not_silently_executed_at_market(http_app):
 
 
 @pytest.mark.asyncio
-async def test_position_modification_uses_owner_account(http_app):
+async def test_position_modification_uses_owner_account(http_app, monkeypatch):
+    from core.app_state import app_state as shared_state
+    from risk.manager import RiskConfig, RiskManager
+
     _, trading, user = http_app
+    # PATCH /positions/{id} runs the modify risk gate now, and the gate refuses (503) while no risk
+    # manager is in force — which is right, and is why this fixture needs one. Production installs it
+    # at startup; the test app_state has never been through startup. The ceiling is wide on purpose:
+    # this test is about whose account gets modified, and a refusal here would be about sizing instead.
+    monkeypatch.setattr(
+        shared_state,
+        "risk_manager",
+        RiskManager(config=RiskConfig(max_position_size_pct=0.99), initial_balance=10_000.0),
+        raising=False,
+    )
     broker = (await get_account_registry().resolve(user.sub)).broker
     await broker.place_market_order("XAUUSD", "buy", 2)
-    await trading.modify_position("XAUUSD", trading.ModifyPositionRequest(stop_loss=1900), user=user)
-    assert broker.positions["XAUUSD"].stop_loss == pytest.approx(1900)
+    # 3150 rather than a round 1900: the paper fill is ~3300 per ounce, so a stop at 1900 on two lots
+    # is 28 % of the account and the risk gate refuses it (403) — correctly, and for reasons that have
+    # nothing to do with what this test asserts. Inside the ceiling, the assertion stays about scoping.
+    await trading.modify_position("XAUUSD", trading.ModifyPositionRequest(stop_loss=3150), user=user)
+    assert broker.positions["XAUUSD"].stop_loss == pytest.approx(3150)
     bob = (await get_account_registry().resolve("bob")).broker
     assert not bob.positions

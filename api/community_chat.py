@@ -355,9 +355,16 @@ async def send_message(
     _save_room(room)
     # Push to WebSocket subscribers in this room (non-blocking)
     try:
-        import asyncio
+        from core.task_handles import spawn
 
-        asyncio.ensure_future(_ws_broadcast(room_id, {"type": "message", "message": msg}))
+        # `spawn`, not `ensure_future`: the push is genuinely non-blocking and may fail,
+        # but "may fail" was implemented as "may never have been scheduled" — an
+        # unreferenced task is fair game for the collector between the DB write and the
+        # first step of the broadcast, and the sender had no way to know.
+        spawn(
+            _ws_broadcast(room_id, {"type": "message", "message": msg}),
+            name=f"chat_broadcast_{room_id}",
+        )
     except Exception:  # nosec B110  # noqa: S110
         pass
     return msg

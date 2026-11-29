@@ -216,10 +216,42 @@ class TestTradingEndpoints:
         body = resp.json()
         assert "size" in body
 
-    def test_get_risk_metrics(self):
+    def test_get_risk_metrics_without_a_broker_is_unmeasured_not_zero(self, monkeypatch):
+        """No broker is a 503 that says the figures are unmeasured.
+
+        This asserted 200 because the route used to answer a missing broker with
+        daily_pnl/max_drawdown/risk_score all 0.0 -- a reading of a flat, riskless
+        account that nothing had measured. The route now refuses
+        (`unavailable_read`), and the refusal must not carry those zeros.
+        """
+        from api import trading
+
+        monkeypatch.setattr(trading, "app_state", None)
         resp = self.client.get("/api/trading/risk-metrics")
-        assert resp.status_code == 200
-        assert isinstance(resp.json(), dict)
+        assert resp.status_code == 503, resp.text[:300]
+        detail = resp.json()["detail"]
+        assert detail["control"] == "get_risk_metrics"
+        assert detail["measurement_status"] == "unmeasured"
+        for fabricated in ("daily_pnl", "max_drawdown", "risk_score", "open_positions", "margin_used"):
+            assert fabricated not in resp.text, f"the refusal carries a {fabricated} figure"
+
+    def test_get_risk_metrics_reads_the_broker_it_has(self, monkeypatch):
+        import types
+
+        from api import trading
+
+        broker = types.SimpleNamespace(
+            _get_account_info_sync=lambda: types.SimpleNamespace(margin_used=125.5),
+            _get_positions_sync=lambda: [types.SimpleNamespace(unrealized_pnl=10.0)],
+        )
+        monkeypatch.setattr(trading, "app_state", types.SimpleNamespace(broker=broker))
+        resp = self.client.get("/api/trading/risk-metrics")
+        assert resp.status_code == 200, resp.text[:300]
+        body = resp.json()
+        assert body["daily_pnl"] == 10.0
+        assert body["open_positions"] == 1
+        assert body["margin_used"] == 125.5
+        assert body["drawdown_measured"] is False, "no equity history means drawdown was not measured"
 
     def test_get_performance_summary(self):
         resp = self.client.get("/api/trading/performance/summary")

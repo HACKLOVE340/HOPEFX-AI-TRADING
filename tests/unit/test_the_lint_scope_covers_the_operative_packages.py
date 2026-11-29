@@ -122,24 +122,54 @@ def test_the_ruff_version_is_pinned():
     reason="ruff is not installed in this environment",
 )
 def test_the_lint_gate_passes_as_ci_runs_it():
-    """Run the gate's own command. A list that cannot pass is not a gate."""
+    """Run the gate's own commands. A list that cannot pass is not a gate.
+
+    Both commands, not just the first: the workflow step is `ruff check` *and* `ruff format --check`
+    over the same scope, and a witness that runs one of them leaves the other unobserved — the exact
+    pattern this repository keeps having to name (a gate half-wired is a gate nobody reads).
+
+    RED AS RECORDED, not red by accident: as of 2026-11-19 the scope holds 210 `ruff check` errors and
+    122 unformatted files under the version CI pins (214 / 122 under 0.17.5, which is why the failure
+    quotes the version it measured). The debt is overwhelmingly in `ai/` — 161 of the 210 — and in two
+    families that must not be mass-fixed: `PLR2004` magic-value comparisons, and `B905` zips without
+    `strict=`, the latter a truncation bug in a ledger-reconciling codebase rather than a style smell.
+    The repair is a reviewed sweep, directory by directory; `CI-LINT-SCOPE-DECLARES-CLEANLINESS-IT-DOES-
+    NOT-HAVE` in `docs/audit/CORRECTION_REGISTER.md` carries the live measurement until it lands.
+    """
     ruff = REPO / ".venv/bin/ruff"
     if not ruff.exists():  # pragma: no cover - environment dependent
         ruff = Path(shutil.which("ruff") or "ruff")
 
-    script = _commands_only(_ruff_step_script())
-    check_block = script.split("ruff check", 1)[1].split("ruff format --check", 1)[0]
-    paths = [tok for tok in check_block.replace("\\", " ").split() if tok.endswith("/") or tok.endswith(".py")]
-    assert paths, "could not read the path list out of the workflow"
+    def _paths_after(marker: str, *, stop_at_next_command: bool) -> list[str]:
+        """The path tokens of one ruff invocation in the step's script, comments excluded."""
+        script = _commands_only(_ruff_step_script())
+        block = script.split(marker, 1)[1]
+        if stop_at_next_command and "ruff " in block:
+            block = block.split("ruff ", 1)[0]
+        return [tok for tok in block.replace("\\", " ").split() if tok.endswith("/") or tok.endswith(".py")]
 
-    result = subprocess.run(
-        [str(ruff), "check", *paths],
-        check=False,
-        cwd=REPO,
-        capture_output=True,
-        text=True,
-        timeout=600,
+    def _run(argv: list[str]) -> subprocess.CompletedProcess[str]:
+        return subprocess.run(  # nosec B603 - the environment's own ruff, argv built from the workflow
+            [str(ruff), *argv],
+            check=False,
+            cwd=REPO,
+            capture_output=True,
+            text=True,
+            timeout=600,
+        )
+
+    version = _run(["--version"]).stdout.strip()
+    check_paths = _paths_after("ruff check", stop_at_next_command=True)
+    format_paths = _paths_after("ruff format --check", stop_at_next_command=False)
+    assert check_paths and format_paths, "could not read both path lists out of the workflow"
+
+    check = _run(["check", *check_paths])
+    assert check.returncode == 0, (
+        f"the lint gate CI runs does not pass on this tree ({version}):\n{check.stdout[-4000:]}{check.stderr[-1000:]}"
     )
-    assert result.returncode == 0, (
-        f"the lint gate CI runs does not pass on this tree:\n{result.stdout[-4000:]}{result.stderr[-1000:]}"
+
+    fmt = _run(["format", "--check", *format_paths])
+    assert fmt.returncode == 0, (
+        f"the same scope is not `ruff format --check` clean ({version}), so the step CI runs "
+        f"fails on the second command:\n{fmt.stdout[-4000:]}{fmt.stderr[-1000:]}"
     )

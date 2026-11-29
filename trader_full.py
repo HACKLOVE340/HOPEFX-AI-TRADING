@@ -620,12 +620,21 @@ class ForwardTestHarness:
                 return
 
             size = approval.get("size", 0.01)
-            asyncio.create_task(
+            from core.task_handles import spawn
+
+            # `spawn`, and it matters more here than anywhere else in the file: the
+            # alert two lines below announces the trade as placed, while this task was
+            # the only thing that could still decide whether it reached the broker. An
+            # unreferenced task can be collected before its first step, so the log said
+            # "BUY 0.01 sent" about an order that was never submitted — a phantom fill
+            # by omission. The reference plus the ERROR log closes that gap.
+            spawn(
                 self._gateway.place_market_order(
                     symbol=oanda_symbol,
                     side=signal["direction"].upper(),
                     quantity=size,
-                )
+                ),
+                name="forward_test_order",
             )
             self._alerts.send(
                 f"Signal: {signal['direction'].upper()} {size} "

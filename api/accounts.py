@@ -36,6 +36,7 @@ an in-memory dict without requiring a live database.
 from __future__ import annotations
 
 import asyncio
+import copy
 import logging
 import os
 import uuid
@@ -119,10 +120,19 @@ def _store_get(key: str) -> Any | None:
     return db_get(key)
 
 
-def _store_set(key: str, value: Any) -> None:
+def _store_set(key: str, value: Any) -> bool:
+    """Write through to the config store and hand the caller the verdict.
+
+    This wrapper used to swallow it: `db_set` reports failure by returning `False` and
+    never raises, so every money-bearing write in this module was unchecked *two* layers
+    deep — and the register's probe cannot see it, because the key here is a variable and
+    the discarded result is on a line that looks like a non-money site. The rule for the
+    family is fixed at the wrapper (return the bool) and applied by the money callers,
+    which is why `_save_account` now refuses while `_save_index` stays quiet.
+    """
     from api.db_store import db_set
 
-    db_set(key, value)
+    return db_set(key, value)
 
 
 def _store_delete(key: str) -> None:
@@ -279,7 +289,15 @@ def _get_index(owner_id: str) -> list[str]:
 
 
 def _save_index(owner_id: str, ids: list[str]) -> None:
-    _store_set(_index_key(owner_id), ids)
+    """Best-effort by decision, and said at the call site so no reader has to infer it.
+
+    The index is a listing, not an entitlement: a lost write means one sub-account does not
+    appear in a list until the next write, while `_get_account` still resolves it by id.
+    Making it fatal would take the account's page down to protect a number nobody acts on,
+    which is the trade this project has already refused once for the leaderboard.
+    """
+    if not _store_set(_index_key(owner_id), ids):
+        logger.warning("accounts: sub-account index for %s could not be recorded", owner_id)
 
 
 def _get_account(owner_id: str, account_id: str) -> dict | None:
@@ -313,8 +331,9 @@ def _get_account_any(owner_id: str, account_id: str) -> dict | None:
     return _store_get(_account_key(owner_id, account_id))
 
 
-def _save_account(owner_id: str, account: dict) -> None:
-    _store_set(_account_key(owner_id, account["account_id"]), account)
+def _save_account(owner_id: str, account: dict) -> bool:
+    """Persist one sub-account, or report that its balances are not what they claim to be."""
+    return _store_set(_account_key(owner_id, account["account_id"]), account)
 
 
 def _delete_account(owner_id: str, account_id: str) -> None:
@@ -574,6 +593,12 @@ async def transfer_between_sub_accounts(
         if dst is None:
             raise HTTPException(status_code=404, detail="Destination sub-account not found")
 
+        # The rollback snapshot has to be taken here, while `src` is still what the store
+        # returned. Capturing it next to the write — which is where it was first — copied a
+        # dict the arithmetic above had already mutated, so "roll the debit back" restored
+        # the post-transfer balance and the test caught it: 600 written back over 600.
+        src_before = copy.deepcopy(src)
+
         # Exact decimals from here to the write. This used to be:
         #
         #     new_src_bal = round(src_bal - req.amount, 2)
@@ -642,8 +667,40 @@ async def transfer_between_sub_accounts(
         dst["current_balance"] = new_dst_bal
         dst["updated_at"] = datetime.now(UTC).isoformat()
 
-        _save_account(user.sub, src)
-        _save_account(user.sub, dst)
+        # A transfer is two writes with no transaction between them, so the failure mode
+        # worth engineering for is "exactly one landed". The debit is written first: if the
+        # credit then fails, the worst case is a shortfall that a rollback erases, whereas
+        # crediting first could leave money created from nothing if the debit failed — and
+        # an invented balance is a number someone will trade. `dst` is never written unless
+        # `src` landed, so no path here both deducts and skips the credit. If the rollback
+        # itself fails the record is wrong in a way no caller can see, so that is logged at
+        # ERROR with the amounts rather than folded into the reply text.
+        ok_src = _save_account(user.sub, src)
+        ok_dst = _save_account(user.sub, dst) if ok_src else False
+        if not (ok_src and ok_dst):
+            restored = _save_account(user.sub, src_before) if ok_src else True
+            if not restored:
+                logger.error(
+                    "accounts: transfer of %s from %s to %s for %s could not be recorded and "
+                    "the debit could not be rolled back — %s may show a missing deduction",
+                    req.amount,
+                    account_id,
+                    req.to_account_id,
+                    user.sub,
+                    account_id,
+                )
+            raise HTTPException(
+                status_code=503,
+                detail=(
+                    "The transfer could not be recorded, so it is not in effect. "
+                    + (
+                        "The debit was put back."
+                        if restored
+                        else f"The debit on {account_id} could not be put back — check that balance."
+                    )
+                    + " Try again shortly."
+                ),
+            ) from None
         # Capture balances inside the lock so the return values are always
         # defined even if an exception is raised before this point.
         _result_src_bal = new_src_bal

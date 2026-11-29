@@ -471,6 +471,22 @@ jobs:
           sudo apt-get install -y --no-install-recommends ripgrep
           rg --version
 
+      # The backup/restore proof shells out to the real `pg_dump` and `psql`; the `postgres:16`
+      # service above is a container with a server in it, which puts no client on this runner's PATH.
+      # Without the client, that test skipped here while a comment in this file claimed it ran — the
+      # `server` fixture caught `FileNotFoundError` and reported "PostgreSQL not reachable", which was
+      # false: the server was reachable, the tool was missing. It is pinned to the service's major
+      # because `pg_dump` refuses to dump a server newer than itself; the unpinned fallback keeps the
+      # step working if the image has no `postgresql-client-16`, and if that fallback is older than
+      # the service the test now fails with the client's own message instead of skipping quietly.
+      - name: Install PostgreSQL client (for the backup/restore proof)
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends postgresql-client-16 \
+            || sudo apt-get install -y --no-install-recommends postgresql-client
+          psql --version
+          pg_dump --version
+
       # ── Dead-file gate ────────────────────────────────────────────────────
       # Scan root-level *.py files for STATUS: SUPERSEDED or
       # TODO: Either wire ... or delete markers.  Fails the build immediately
@@ -624,6 +640,14 @@ jobs:
           # PostgreSQL migration proof into a silent green (2026-09-25: the
           # chain had not reached head on PostgreSQL since x3y4z5a6b7c8).
           HOPEFX_REQUIRE_POSTGRES: "1"
+          # tests/unit/test_jobs_shared_worker_ownership.py parameterises over fakeredis and a real
+          # server, and the real-server case skips unless an ISOLATED service is named — it refuses to
+          # reuse REDIS_URL on purpose, because a shared Redis is where real positions live and this
+          # test writes and deletes job keys. The job's own `redis:7` service is a fresh container per
+          # run and db 9 of it is empty, which is exactly the isolation the test asks for. Without this
+          # line CI only ever ran the fakeredis half of a two-worker ownership proof — the one thing
+          # fakeredis cannot demonstrate is two processes.
+          HOPEFX_TEST_REDIS_URL: redis://localhost:6379/9
         run: |
           pytest tests/ \
             -m "not slow and not e2e" \

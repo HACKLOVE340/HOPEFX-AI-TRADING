@@ -1,0 +1,32 @@
+{
+  "dataset": "data/research/XAUUSD_D1_oanda_84701973ca.csv",
+  "imported_at": "2026-11-19T10:40:00+00:00",
+  "mode": "research_only_do_not_merge",
+  "source": {
+    "repo": "user1-2-3-4/oanda-data-collector",
+    "path": "data/metals/XAUUSD_D.csv",
+    "commit": "84701973ca6d78d224c90e0596fcd9c4af1dfb88",
+    "commit_date": "2026-11-19T04:12:28Z",
+    "upstream": "Oanda v20 candles, collected by that repo's daily GitHub Action",
+    "raw_sha256": "71d997e41088130c795b9d584aa485ee0a64781d87c94160125282afc46cef11",
+    "rows": 5685,
+    "first": "2006-04-25",
+    "last": "2026-11-18"
+  },
+  "convention": {
+    "source_stamp": "bar open, 21:00Z or 22:00Z",
+    "date_column": "bar open + 1 day = the close session date used by data/XAUUSD_40Y.csv",
+    "why": "measured, not assumed: aligning cached[D] to oanda[D-1] cut mean |\u0394| from 1.0984% to 0.1630% over 60 overlapping days; aligning at D or D-2 left ~1.1-1.2%"
+  },
+  "seam_analysis": {
+    "compared": "data/XAUUSD_40Y.csv closes vs this file's closes on the same `date`, last 400 cached bars, window 60",
+    "mean_abs_relative_diff_pct": 0.163,
+    "max_abs_relative_diff_pct": 0.6171,
+    "fraction_within_0_15_pct": 0.57,
+    "decision": "NOT MERGED into data/XAUUSD_40Y.csv. scripts/import_price_history.py would have accepted the 13 relabelled bars after 2026-10-30, and was run in dry-run to prove that. The two feeds disagree about the same daily close by 0.16% on average -- the same order of magnitude as the net expectancy the platform is trying to measure -- so splicing would put a step of that size into every return that crosses the seam. A second opinion is worth having and is not worth silently becoming the same series.",
+    "follow_up": "to fold this in, either re-derive the whole 40Y file from one source (one convention, one venue, no seam) or restrict its use to prospective evaluation on bars after 2026-11-02, where every return is computed within this file",
+    "would_be_merged_bars": 13,
+    "last_cached_bar": "2026-10-30"
+  },
+  "status_of_the_finding": "DATA-STALE-HISTORY stays OPEN: the trainers read data/XAUUSD_40Y.csv (last bar 2026-10-30) and nothing else, and this file is deliberately not that file."
+}

@@ -71,6 +71,10 @@ class Hit:
     line: int
     metric: str
     stated: int
+    #: True when the line carries `_HISTORICAL` and a date. A dated figure in a
+    #: pass record is evidence, not a claim about today; the checker may not
+    #: rewrite it, and the author must not be forced to.
+    historical: bool = False
 
 
 @dataclass(frozen=True)
@@ -204,6 +208,20 @@ CLAIMS: Final[tuple[Claim, ...]] = (
         "docs/ai/MASTER_OUTSTANDING.md",
     ),
 )
+
+#: An explicitly dated historical marker, the prose counterpart of the struck-
+#: through table row (`| ~~`) that `scan()` has always skipped. Both exist for the
+#: same reason: `MASTER_OUTSTANDING.md` carries pass records — "Verification after
+#: this pass: 44 gates, 44 proven" — whose numbers were measured then, and a checker
+#: that calls them drift teaches the reader to *edit the record to match today*.
+#: That is falsification wearing the costume of a green check.
+#:
+#: The marker is only honoured when it names the date, and — the part that makes
+#: this an exemption rather than a mute button — only for a document that ALSO states
+#: the currently measured value for that metric somewhere unexempted (see `check()`).
+#: A living table cannot hide behind it, and neither can a document that has stopped
+#: recording the present anywhere.
+_HISTORICAL: Final = re.compile(r"<!--\s*doc-metrics:\s*historical,\s*measured\s+(\d{4}-\d{2}-\d{2})\s*-->")
 
 #: §A's entries, the thing `owner_decisions` counts.
 _OWNER_HEADING: Final = re.compile(r"(?m)^###\s+A\d+\.")
@@ -412,12 +430,21 @@ def scan(repo: Path | None = None, extra_documents: list[Path] | None = None) ->
             # A struck-through row is a historical record of what *was* true.
             if line.lstrip().startswith("| ~~"):
                 continue
+            historical = _HISTORICAL.search(line) is not None
             for claim in CLAIMS:
                 for match in claim.pattern.finditer(line):
                     # `1,246`, as both documents write it. int() rejects the comma, and a
                     # pattern that stopped at it would read 1 — drift for the wrong
                     # reason on every run, until someone deleted the check.
-                    hits.append(Hit(path, number, claim.metric, int(match.group(1).replace(",", ""))))
+                    hits.append(
+                        Hit(
+                            path,
+                            number,
+                            claim.metric,
+                            int(match.group(1).replace(",", "")),
+                            historical,
+                        )
+                    )
     return hits
 
 
@@ -440,15 +467,33 @@ def check(
     repo = repo or REPO
     measured = measure(repo)
     hits = scan(repo, extra_documents)
-    report = Report(checked=len(hits), documents=len(_documents(repo, extra_documents)))
+    report = Report(
+        checked=sum(1 for h in hits if not h.historical),
+        documents=len(_documents(repo, extra_documents)),
+    )
+    # A metric counts as "recorded for today" only when an *unexempted* line states
+    # the measured value. That is what stops the marker from becoming a way to make a
+    # document agree with itself about nothing.
+    current: set[tuple[str, str]] = set()
+    for hit in hits:
+        if hit.metric not in measured or hit.historical:
+            continue
+        accepted = {measured[hit.metric]} if exact else _accepted(hit.metric, measured[hit.metric], repo)
+        if hit.stated in accepted:
+            current.add((str(hit.path), hit.metric))
+
     for hit in hits:
         if hit.metric not in measured:
             report.unmeasured.append(hit)
             continue
         expected = measured[hit.metric]
         accepted = {expected} if exact else _accepted(hit.metric, expected, repo)
-        if hit.stated not in accepted:
-            report.drift.append(Drift(hit.path, hit.line, hit.metric, hit.stated, expected))
+        if hit.stated in accepted:
+            continue
+        if hit.historical and (str(hit.path), hit.metric) in current:
+            # Dated, and the document says what is true now elsewhere: history stands.
+            continue
+        report.drift.append(Drift(hit.path, hit.line, hit.metric, hit.stated, expected))
     return report
 
 
@@ -456,7 +501,10 @@ def refresh(repo: Path | None = None, only: frozenset[str] | None = None) -> lis
     """Rewrite every drifted figure to what the code measures. Returns what changed.
 
     Most claims here move rarely — a gate is added, a document is registered —
-    so hand-editing the number is proportionate. `commits_ahead` and
+    so hand-editing the number is proportionate. `check()` already keeps a dated
+    `<!-- doc-metrics: historical -->` line out of the drift set, so this never
+    rewrites a pass record; a living claim and a historical sentence sitting on the
+    same line is not a shape that exists here. `commits_ahead` and
     `files_ahead` are different in kind: they change with *every commit*, and a
     check that demands a hand-edit on every commit is the check this module's
     own docstring warns about, the one people answer with `--no-verify`.

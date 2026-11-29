@@ -41,7 +41,15 @@ def client(monkeypatch):
     from api import db_store
 
     monkeypatch.setattr(db_store, "db_get", lambda k: store.get(k))
-    monkeypatch.setattr(db_store, "db_set", lambda k, v, **kw: store.__setitem__(k, v), raising=False)
+
+    # The stub has to answer like the real `db_set`, which returns a bool: submit now
+    # refuses when the write reports failure, and `dict.__setitem__` returns None, which
+    # would read as a refusal in every test in this file.
+    def _set(k, v, **kw):
+        store[k] = v
+        return True
+
+    monkeypatch.setattr(db_store, "db_set", _set, raising=False)
 
     from api import kyc
 

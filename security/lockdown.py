@@ -12,8 +12,8 @@ Delegates to HOPEFXBrain when available; maintains independent state otherwise.
 
 from __future__ import annotations
 
-import asyncio
 import logging
+from core.task_handles import spawn
 import threading
 from datetime import datetime, timezone
 from typing import Any
@@ -63,7 +63,16 @@ class LockdownManager:
             from security.global_fortress import _brain_instance
 
             if _brain_instance is not None:
-                asyncio.ensure_future(_brain_instance.trigger_full_lockdown(f"manual:{reason}"))
+                # `spawn`, not `ensure_future`: this is the delegation that makes the
+                # lockdown reach the trading brain at all. `self._active` is already
+                # True and this function returns `status()` saying "locked" — so a task
+                # collected before it runs leaves the flag set and the book still
+                # trading, with the whole difference visible only in a traceback nobody
+                # reads.
+                spawn(
+                    _brain_instance.trigger_full_lockdown(f"manual:{reason}"),
+                    name=f"lockdown_{reason}",
+                )
         except Exception as exc:
             logger.debug("HOPEFXBrain lockdown delegation error: %s", exc)
 

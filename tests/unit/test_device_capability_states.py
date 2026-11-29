@@ -56,13 +56,35 @@ from datetime import datetime, timedelta, timezone
 NOW = datetime(2026, 10, 13, 12, 0, tzinfo=timezone.utc)
 
 
-def _enrol(registry: PlatformRegistry, device_id: str, cls: DeviceClass, firmware: str | None, owner: str = "alice"):
+def _enrol(
+    registry: PlatformRegistry,
+    device_id: str,
+    cls: DeviceClass,
+    firmware: str | None,
+    owner: str = "alice",
+    *,
+    now: datetime | None = None,
+):
+    """Enrol a device and hand `owner` a live grant over it.
+
+    The two clocks here are not interchangeable, and confusing them cost this file two green-to-red
+    flips with no code change: ``NOW`` is a *frozen* fixture instant (used for connector retirement
+    windows, which the product reads back through an injected ``now=``), while a grant's
+    ``expires_at`` is compared against the **real** wall clock inside
+    ``devices.registry.scope_verdict``, which accepts no clock argument. Stamping the expiry from
+    ``NOW`` therefore meant every discovery test silently expired 30 days after that date -- and
+    did, on 2026-11-12, which is why ``test_two_devices_sharing_a_name_are_reported_ambiguous`` and
+    ``test_discovery_excludes_other_owners_and_says_how_many`` were red at the audit baseline while
+    nothing in CI ran to say so. The product was right to refuse: an authority that is still being
+    honoured past its expiry is the bug this fixture was creating.
+    """
+    instant = now or datetime.now(timezone.utc)
     enrollment = Enrollment(
         device_id=device_id,
         adapter_id=cls.adapter_id,
         owner=owner,
         fingerprint=f"fp-{device_id}",
-        enrolled_at=NOW,
+        enrolled_at=instant,
         model=cls.model,
         firmware=firmware,
     )
@@ -73,11 +95,35 @@ def _enrol(registry: PlatformRegistry, device_id: str, cls: DeviceClass, firmwar
             owner=owner,
             device_ids=(device_id,),
             permissions=frozenset({Authority.READ, Authority.CONTROL, Authority.SENSITIVE, Authority.MOTION}),
-            granted_at=NOW,
-            expires_at=default_expiry(NOW),
+            granted_at=instant,
+            expires_at=default_expiry(instant),
         )
     )
     return enrollment
+
+
+def test_a_fixture_grant_is_live_for_the_clock_that_judges_it() -> None:
+    """Guard against re-freezing the enrolment instant.
+
+    The rot this prevents is invisible in review: the assertion below fails only after the constant
+    passes, so a contributor who "tidies" ``_enrol`` back to ``enrolled_at=NOW`` sees 21 tests pass
+    today and two unexplained failures next month. Checking the expiry against the clock
+    ``scope_verdict`` actually consults is the cheapest statement of that dependency.
+    """
+    registry = default_registry()
+    _enrol(registry, "kitchen:light-a", documented_light(), firmware="1.0")
+    grant = registry.grants["grant-kitchen:light-a"]
+    real_now = datetime.now(timezone.utc)
+    assert grant.expires_at > real_now, (
+        f"the fixture's grant expired at {grant.expires_at} (now {real_now}); discovery would be "
+        "refused for staleness and the test would look like a product defect. Stamp grants from the "
+        "real clock, as `_enrol` does."
+    )
+    assert registry.discover("kitchen", owner="alice")["matches"], (
+        "a live grant must actually authorise discovery -- if this fails while the expiry assert "
+        "passed, the refusal is a scope bug, not a clock artefact"
+    )
+
 
 
 # ── 1. Documented is not implemented ─────────────────────────────────────────

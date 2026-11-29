@@ -18,12 +18,12 @@ this, ``superadmin`` today, matching the AI Hub; widening it is an owner decisio
 
 from __future__ import annotations
 
-import asyncio
 import logging
 import time
 from datetime import datetime
 from typing import Any, Final
 
+from core.task_handles import spawn
 from fastapi import APIRouter, Depends
 
 from api.auth import TokenPayload, require_role
@@ -197,13 +197,17 @@ def _on_ledger_entry(entry: Any) -> None:
     if not getattr(entry, "refused", False):
         return
     try:
-        loop = asyncio.get_running_loop()
-    except RuntimeError:
-        return  # no event loop (a script or a sync test): nothing to push to
-    try:
         from api.ws_live import _manager
 
-        loop.create_task(_manager.broadcast("alerts", dict(CHANGED_FRAME)))
+        # `spawn` instead of `loop.create_task` on a loop we had to look up first: the
+        # helper already returns quietly when no loop exists (a script, a sync test),
+        # and it keeps the reference while the broadcast is in flight — a websocket
+        # push nobody holds on to is a push that may never happen.
+        spawn(
+            _manager.broadcast("alerts", dict(CHANGED_FRAME)),
+            name="presence_push",
+            require_loop=False,
+        )
     except Exception as exc:
         logger.info("presence push unavailable: %s", type(exc).__name__)
 

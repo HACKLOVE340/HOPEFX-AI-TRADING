@@ -1067,6 +1067,16 @@ class StrategyMarketplace:
         self._licenses.setdefault(buyer_id, set()).add(strategy_id)
         return p
 
+    def get_purchase(self, purchase_id: str) -> _Purchase | None:
+        """The purchase record for ``purchase_id``, or None.
+
+        Public because the Stripe webhook needs it to complete a purchase: the durable
+        subscription record is written from the purchase's own fields (amount, licence
+        key, revenue split), and reaching into ``_purchases`` from ``api/`` would make an
+        in-process dict a cross-layer contract.
+        """
+        return self._purchases.get(purchase_id)
+
     def complete_purchase(self, purchase_id: str) -> bool:
         p = self._purchases.get(purchase_id)
         if not p:

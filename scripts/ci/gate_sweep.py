@@ -65,8 +65,13 @@ GATE_TIMEOUT_S = 600
 
 def _git_head() -> str:
     try:
-        done = subprocess.run(
-            ["git", "rev-parse", "HEAD"], cwd=ROOT, capture_output=True, text=True, timeout=30
+        done = subprocess.run(  # a non-zero `git rev-parse` is a state to record, not an exception
+            ["git", "rev-parse", "HEAD"],
+            cwd=ROOT,
+            capture_output=True,
+            text=True,
+            timeout=30,
+            check=False,
         )
     except (OSError, subprocess.TimeoutExpired):
         return ""
@@ -91,6 +96,7 @@ def _git_state() -> dict[str, Any]:
             capture_output=True,
             text=True,
             timeout=60,
+            check=False,  # the return code is inspected below
         )
         if done.returncode == 0:
             changed = [line[3:].strip() for line in done.stdout.splitlines() if line.strip()]
@@ -124,11 +130,13 @@ def run_sweep(*, write: bool = True) -> dict:
     for script in scripts:
         try:
             done = subprocess.run(
+                # Every exit code is the finding here: 0 passes, 1 fails, 2 needs arguments.
                 [sys.executable, str(script)],
                 cwd=ROOT,
                 capture_output=True,
                 text=True,
                 timeout=GATE_TIMEOUT_S,
+                check=False,
             )
             code, out, err = done.returncode, done.stdout, done.stderr
         except subprocess.TimeoutExpired:
@@ -192,8 +200,7 @@ def main(argv: list[str] | None = None) -> int:
     record = run_sweep(write=True)
     runnable = record["total"] - len(record["needs_args"])
     print(
-        f"gate sweep: {record['passed']}/{runnable} runnable gates passed "
-        f"({len(record['needs_args'])} need arguments)"
+        f"gate sweep: {record['passed']}/{runnable} runnable gates passed ({len(record['needs_args'])} need arguments)"
     )
     for name in record["failed"]:
         print(f"  FAILED {name}")

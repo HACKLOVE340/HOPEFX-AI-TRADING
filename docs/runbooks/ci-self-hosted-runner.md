@@ -149,3 +149,101 @@ which is not the same claim as "CI passed", and is not written as one.
 - **The suite is slower than 90 minutes.** The timeout is deliberate — a partial
   suite that reports success is the failure mode this repository keeps finding.
   Raise the runner's CPU before raising the timeout.
+
+## Local execution of the same steps — 2026-11-19, commit `9d02cf5`
+
+The point of this section is the difference between *run* and *gated*. A runner still does not exist on
+this account, so nothing here is a CI pass; it is the same commands, executed locally, with the results
+written down so the next reader knows what a machine would find. Commands and order are copied from
+`.github/workflows/ci.yml` (`frontend` job: `npm ci` → `npm run typecheck` → `npm run test`).
+
+| Step | Command | Result at `9d02cf5` |
+|---|---|---|
+| Install | `npm ci` (758 packages) | ok — previously measured at 14 s; re-run per session, not cached |
+| Type check | `npm run typecheck` (`tsc --noEmit`) | **1 error, now fixed**: `src/test/affiliate_balance_is_never_a_fabricated_zero.test.tsx` built a `User` literal without the required `role` field. Clean on re-run (exit 0) |
+| Unit tests | `npm run test` (vitest, whole project) | **329 files, 4,971 tests passed** in 616 s |
+| Production build | `npm run build` | ok — `✓ built in 4.56s`, PWA `generateSW`, 261 precached entries; two `INEFFECTIVE_DYNAMIC_IMPORT` notices (`pages/NotFound.tsx`, `hub/handRuntime.ts`) are bundle-shape observations, not failures — the files are both statically and dynamically imported, so the dynamic import buys nothing |
+| Python lint | `ruff check` + `ruff format --check` over the scope `ci.yml` lists, at the pinned `ruff==0.17.0` | **fails**: 210 errors / 122 unformatted files, 161 of the errors in `ai/`. Tracked as `CI-LINT-SCOPE-DECLARES-CLEANLINESS-IT-DOES-NOT-HAVE` |
+| Gates | `python scripts/ci/gate_sweep.py` | 20/21; the only failure is `gate_d_model_accuracy`, red by design (no `trade_evidence.json` ships) |
+
+Two things that section is doing, stated plainly:
+
+**A scoped check is not the CI check.** The typecheck error above was introduced by a commit whose author
+had run `tsc --noEmit -p tsconfig.json` and read the output for *their* file, rather than the exit code of
+the whole project. `npm run typecheck` is one command and one exit code; reading a subset of its output is
+how a broken step reaches `main` in a repository where the machine that would have caught it never starts.
+
+**The trigger, not just the runner, was broken.** Until 2026-11-19 `gates-self-hosted.yml` — the gate of
+record — fired on `main`, `develop` and `arena/d4139f7a-hopefx-ai-trading`, a branch that no longer carries
+commits, so work on any later session branch was never gated at all, and nothing reported that: an
+uncreated job is silent in a way an unrun job is not. It now uses `arena/**` / `agent/**`, and
+`tests/unit/test_ci_workflow_parity.py` fails if a workflow hard-codes a session branch again.
+
+## Provisioning the machine — `scripts/ci/provision_self_hosted_runner.sh`
+
+Added 2026-11-19 after the owner chose "write the runner bootstrap for me to run". Nothing here was
+executed against GitHub: this sandbox cannot reach the registration endpoint with its token (403
+`Resource not accessible by integration`, re-measured), so the script was tested the only way it can be
+tested from here — `--dry-run` end to end, plus `bash -n`, plus the rendered `jq` program executed
+against a sample payload to prove the verification line the operator copy-pastes actually runs.
+
+```bash
+# on the machine that will become the runner, from a clone of this repository
+HOPEFX_RUNNER_TOKEN=*** sudo -E bash scripts/ci/provision_self_hosted_runner.sh --dry-run
+sudo -E bash scripts/ci/provision_self_hosted_runner.sh
+```
+
+Design decisions worth having written down, because they are the parts a later editor is tempted to
+"improve":
+
+- **The minimums are not duplicated.** The script runs `scripts/ci/runner_preflight.py` and aborts on
+  its answer. CPU/RAM/disk live there, in one place; a second copy of a number is a second copy that
+  can disagree.
+- **The runner version is pinned** (`2.321.1`, overridable with `HOPEFX_RUNNER_VERSION`) and the
+  download is checked against the published `.sha`. The checksum is served by the same host over the
+  same TLS session, so it is not a defence against a compromised `github.com` — it is a defence against
+  a truncated download, a substituting proxy, and a pin that quietly stopped matching. Absent
+  verification is a refusal (`exit 2`), not a warning.
+- **The token comes from the environment, never argv**, and is written to a 0600 file that is unlinked
+  before `config.sh` returns. It still reaches `config.sh` as an argument, because that is the only
+  interface the runner offers; a registration token is single-use with an hour-long life, so the
+  residual `ps` exposure is documented rather than claimed away. Do not paste a long-lived PAT here.
+- **The last thing it prints is not "done".** It prints the two commands that tell you whether GitHub
+  sees a machine, because `config.sh` exiting 0 only means a directory was configured. The job-level
+  check is the one that matters: `runner_name` empty in
+  `gh api repos/HACKLOVE340/HOPEFX-AI-TRADING/actions/jobs/<id> --jq .runner_name` means no machine ran
+  it — which is the state of every "green" recorded in this repository so far.
+
+## Running the tiers that skip for want of a server
+
+`tests/integration/_postgres_server.py` prefers a configured URL, then a `pgserver` instance, then skips
+with `UNPROVEN` in the reason. That last branch is where a laptop — and this sandbox — spends its life,
+and it is 98 tests wide: they were skipping here this morning not for want of a dependency but for want
+of one exported variable while the dependency sat installed in `.venv`. The hand-off is now a script:
+
+```bash
+.venv/bin/python scripts/dev/start_local_datastores.py     # starts both, prints the exports, stays resident
+eval "$(.venv/bin/python scripts/dev/start_local_datastores.py | grep '^export')"
+.venv/bin/python -m pytest tests/integration tests/unit -q -rs   # the UNPROVEN skips are gone
+.venv/bin/python scripts/dev/start_local_datastores.py --stop
+```
+
+Measured at `e22b3c0`, same four files, same command, only the exports differing:
+
+| Files | without the servers | with them |
+|---|---|---|
+| `test_redis.py`, `test_jobs_shared_worker_ownership.py`, `test_ledger_guards_on_real_postgres.py`, `test_trade_side_is_one_vocabulary.py` | 76 passed, **16 skipped** | **92 passed, 0 skipped** |
+| `test_schema_constraints_enforced_on_real_postgres.py` | skipped | 45 passed, incl. its falsification control |
+| `test_migration_chain_runs_on_postgres.py`, `test_failed_migration_refuses_to_start.py`, `test_tick_data_timestamp_is_utc_aware.py` | 9 skipped | 35 passed |
+
+Two properties the script has that a hand-rolled `export` does not: it refuses to start if
+`DATABASE_URL` names a remote host (a scratch instance and the ledger must never share a socket), and
+it holds the servers in a detached process, because `redislite` terminates its server when the process
+that started it exits — a script that printed exports from a short-lived process would hand out URLs to
+a dead port, and a test would report that as a connection error in the code under test.
+
+`pgserver==0.1.4` and `redislite==6.2.912183` are pinned in `requirements-dev.txt` and the `dev` extra,
+and deliberately **not** in `requirements.txt`: production does not get its database from a wheel, and
+CI's `test` job already runs `postgres:16` as a service. Installed sizes are 33 MB and 7.8 MB — the
+earlier register note guessing "about 10 MB" was wrong by 3×, which is why the number is now measured in
+the comment instead of estimated in prose.

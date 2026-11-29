@@ -533,7 +533,7 @@ def get_db() -> Generator[Session, None, None]:
 # Middleware helpers extracted to core/middleware.py
 
 
-# Background task implementations extracted to core/background_tasks.py
+# Background task implementations extracted to core/task_handles.py
 from core.background_tasks import nuclear_price_bridge as _nuclear_price_bridge
 
 # Startup helpers extracted to core/startup_helpers.py
@@ -955,10 +955,8 @@ async def startup_event():
             from data_layer import get_tick_bar_collector
 
             _attached = get_tick_bar_collector().attach()
-            _tasks_done.append(
-                "tick_bars" if _attached else "tick_bars (no feed to aggregate)"
-            )
-        except Exception as exc:  # noqa: BLE001 - the chart must not stop the app booting
+            _tasks_done.append("tick_bars" if _attached else "tick_bars (no feed to aggregate)")
+        except Exception as exc:
             logger.warning("tick-bar aggregation could not be started: %s", exc)
             _tasks_done.append("tick_bars (failed)")
 

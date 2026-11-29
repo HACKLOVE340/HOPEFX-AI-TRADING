@@ -30,6 +30,7 @@ import hashlib
 import hmac
 import json
 import logging
+import os
 from abc import ABC, abstractmethod
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
@@ -37,9 +38,10 @@ from datetime import datetime, timezone
 UTC = timezone.utc
 from enum import Enum
 from collections.abc import Callable
-from typing import Any
+from typing import Any, Final
 
 import aiohttp
+from brokers.prop_firms.http_errors import require_side, venue_error
 
 logger = logging.getLogger(__name__)
 
@@ -62,6 +64,45 @@ def _parse_dt(ts: str) -> datetime:
 
 # ============ ENUMS & DATA CLASSES ============
 
+
+#: A wall-clock ceiling on every prop-firm HTTP call, set once on the session.
+#:
+#: Both clients built their `aiohttp.ClientSession()` with no timeout, and most of their
+#: request sites passed no per-call `timeout=` either: measured by parsing the two files,
+#: 24 HTTP call sites in total, 7 with their own timeout, 17 with none. Under aiohttp's
+#: default `ClientTimeout(total=None)`, a prop
+#: firm's API that accepts the TCP connection and then stops responding holds the
+#: request open forever. That is not a slow page: an order POST that never returns
+#: never reaches its own error handling, so the caller keeps no answer about whether the
+#: venue took the trade, and in `all_brokers.py` the intent has already been journalled
+#: with a client_order_id the reconciliation path will not resolve for a hung request.
+#:
+#: 30 s total, 10 s to connect — the same ceiling the 7 sites that did set a timeout
+#: chose, so nothing that works today can start failing, and the ones that could hang
+#: now fail into the `logger.error(...); raise` that already wraps them.
+#: Override with PROP_FIRM_HTTP_TIMEOUT_S if a venue needs longer for a bulk endpoint.
+_REQUEST_TIMEOUT_S = float(os.getenv("PROP_FIRM_HTTP_TIMEOUT_S", "30"))
+_CONNECT_TIMEOUT_S = float(os.getenv("PROP_FIRM_HTTP_CONNECT_TIMEOUT_S", "10"))
+
+
+#: One object for both the session and the per-request overrides, so a bulk endpoint
+#: that needs its own ceiling says so at the call site and nothing else silently keeps
+#: the 30 s literal this replaces.
+_REQUEST_TIMEOUT: Final = aiohttp.ClientTimeout(total=_REQUEST_TIMEOUT_S, connect=_CONNECT_TIMEOUT_S)
+
+
+def _client_session(**kwargs: Any) -> aiohttp.ClientSession:
+    """An `aiohttp.ClientSession` that cannot hang; a caller may still pick its own ceiling.
+
+    `timeout=` is passed as an explicit keyword — not injected into **kwargs — so the
+    check in `tests/unit/test_prop_firm_http_timeout.py` can see it in the parse tree
+    instead of having to trust a `setdefault` three lines up. A request that genuinely
+    needs longer (a bulk export) passes its own `timeout=` and is respected.
+    """
+    timeout = kwargs.pop("timeout", None) or aiohttp.ClientTimeout(
+        total=_REQUEST_TIMEOUT_S, connect=_CONNECT_TIMEOUT_S
+    )
+    return aiohttp.ClientSession(timeout=timeout, **kwargs)
 
 class PropFirmType(Enum):
     """Prop firm type"""
@@ -180,7 +221,7 @@ class BasePropFirmBroker(ABC):
         self.session: aiohttp.ClientSession | None = None
 
     async def __aenter__(self) -> BasePropFirmBroker:
-        self.session = aiohttp.ClientSession()
+        self.session = _client_session()
         return self
 
     async def __aexit__(self, *args: Any) -> None:
@@ -295,11 +336,10 @@ class FTMOBroker(BasePropFirmBroker):
             async with self.session.get(
                 f"{self.base_url}{endpoint}",
                 headers=headers,
-                timeout=aiohttp.ClientTimeout(total=30),
+                timeout=_REQUEST_TIMEOUT,
             ) as resp:
                 if resp.status != 200:
-                    error = await resp.json()
-                    raise RuntimeError(f"FTMO API error: {error}")
+                    raise await venue_error(resp)
 
                 data = await resp.json()
 
@@ -362,6 +402,10 @@ class FTMOBroker(BasePropFirmBroker):
         take_profit: float | None = None,
     ) -> dict[str, Any]:
         """Place order on FTMO with risk checks"""
+        # The venue's own direction token, checked before the request exists.
+        # See brokers/prop_firms/http_errors.require_side — an unrecognised direction
+        # must be a refusal here, not a field the API decides what to do with.
+        side = require_side(side, venue="FTMO")
 
         if not self.session:
             raise RuntimeError("Session not initialized")
@@ -398,11 +442,10 @@ class FTMOBroker(BasePropFirmBroker):
                 f"{self.base_url}{endpoint}",
                 headers=headers,
                 json=payload,
-                timeout=aiohttp.ClientTimeout(total=30),
+                timeout=_REQUEST_TIMEOUT,
             ) as resp:
                 if resp.status not in [200, 201]:
-                    error = await resp.json()
-                    raise RuntimeError(f"Order placement failed: {error}")
+                    raise await venue_error(resp)
 
                 return _require_json_object(await resp.json())
 
@@ -425,7 +468,7 @@ class FTMOBroker(BasePropFirmBroker):
                 headers=headers,
             ) as resp:
                 if resp.status != 200:
-                    raise RuntimeError(await resp.json())
+                    raise await venue_error(resp)
 
                 data = await resp.json()
                 trades = []
@@ -463,7 +506,7 @@ class FTMOBroker(BasePropFirmBroker):
                 headers=headers,
             ) as resp:
                 if resp.status not in [200, 201]:
-                    raise RuntimeError(await resp.json())
+                    raise await venue_error(resp)
 
                 return _require_json_object(await resp.json())
 
@@ -487,7 +530,7 @@ class FTMOBroker(BasePropFirmBroker):
                 params={"limit": limit},
             ) as resp:
                 if resp.status != 200:
-                    raise RuntimeError(await resp.json())
+                    raise await venue_error(resp)
 
                 data = await resp.json()
                 trades = []
@@ -550,7 +593,7 @@ class The5ersBroker(BasePropFirmBroker):
             async with self.session.get(
                 f"{self.base_url}{endpoint}",
                 headers=headers,
-                timeout=aiohttp.ClientTimeout(total=30),
+                timeout=_REQUEST_TIMEOUT,
             ) as resp:
                 if resp.status != 200:
                     raise RuntimeError(f"The5ers API error: {await resp.text()}")
@@ -601,6 +644,10 @@ class The5ersBroker(BasePropFirmBroker):
         take_profit: float | None = None,
     ) -> dict[str, Any]:
         """Place order on The5ers"""
+        # The venue's own direction token, checked before the request exists.
+        # See brokers/prop_firms/http_errors.require_side — an unrecognised direction
+        # must be a refusal here, not a field the API decides what to do with.
+        side = require_side(side, venue="The5ers")
 
         if not self.session:
             raise RuntimeError("Session not initialized")
@@ -632,7 +679,7 @@ class The5ersBroker(BasePropFirmBroker):
                 json=payload,
             ) as resp:
                 if resp.status not in [200, 201]:
-                    raise RuntimeError(await resp.json())
+                    raise await venue_error(resp)
 
                 return _require_json_object(await resp.json())
 
@@ -658,7 +705,7 @@ class The5ersBroker(BasePropFirmBroker):
                 headers=headers,
             ) as resp:
                 if resp.status != 200:
-                    raise RuntimeError(await resp.json())
+                    raise await venue_error(resp)
 
                 data = await resp.json()
                 trades = []
@@ -699,7 +746,7 @@ class The5ersBroker(BasePropFirmBroker):
                 headers=headers,
             ) as resp:
                 if resp.status not in [200, 201]:
-                    raise RuntimeError(await resp.json())
+                    raise await venue_error(resp)
 
                 return _require_json_object(await resp.json())
 
@@ -726,7 +773,7 @@ class The5ersBroker(BasePropFirmBroker):
                 params={"limit": limit},
             ) as resp:
                 if resp.status != 200:
-                    raise RuntimeError(await resp.json())
+                    raise await venue_error(resp)
 
                 data = await resp.json()
                 trades = []
@@ -794,7 +841,7 @@ class MyForexFundsBroker(BasePropFirmBroker):
             async with self.session.get(
                 f"{self.base_url}{endpoint}",
                 headers=headers,
-                timeout=aiohttp.ClientTimeout(total=30),
+                timeout=_REQUEST_TIMEOUT,
             ) as resp:
                 if resp.status != 200:
                     raise RuntimeError(f"MyForexFunds API error: {await resp.text()}")
@@ -847,6 +894,10 @@ class MyForexFundsBroker(BasePropFirmBroker):
         take_profit: float | None = None,
     ) -> dict[str, Any]:
         """Place order on MyForexFunds"""
+        # The venue's own direction token, checked before the request exists.
+        # See brokers/prop_firms/http_errors.require_side — an unrecognised direction
+        # must be a refusal here, not a field the API decides what to do with.
+        side = require_side(side, venue="MyForexFunds")
 
         if not self.session:
             raise RuntimeError("Session not initialized")
@@ -875,7 +926,7 @@ class MyForexFundsBroker(BasePropFirmBroker):
                 json=payload,
             ) as resp:
                 if resp.status not in [200, 201]:
-                    raise RuntimeError(await resp.json())
+                    raise await venue_error(resp)
 
                 return _require_json_object(await resp.json())
 
@@ -898,7 +949,7 @@ class MyForexFundsBroker(BasePropFirmBroker):
                 headers=headers,
             ) as resp:
                 if resp.status != 200:
-                    raise RuntimeError(await resp.json())
+                    raise await venue_error(resp)
 
                 data = await resp.json()
                 trades = []
@@ -936,7 +987,7 @@ class MyForexFundsBroker(BasePropFirmBroker):
                 headers=headers,
             ) as resp:
                 if resp.status not in [200, 201]:
-                    raise RuntimeError(await resp.json())
+                    raise await venue_error(resp)
 
                 return _require_json_object(await resp.json())
 
@@ -960,7 +1011,7 @@ class MyForexFundsBroker(BasePropFirmBroker):
                 params={"limit": limit},
             ) as resp:
                 if resp.status != 200:
-                    raise RuntimeError(await resp.json())
+                    raise await venue_error(resp)
 
                 data = await resp.json()
                 trades = []
@@ -1030,7 +1081,7 @@ class TopStepBroker(BasePropFirmBroker):
             async with self.session.get(
                 f"{self.base_url}{endpoint}",
                 headers=headers,
-                timeout=aiohttp.ClientTimeout(total=30),
+                timeout=_REQUEST_TIMEOUT,
             ) as resp:
                 if resp.status != 200:
                     raise RuntimeError(f"TopStep API error: {await resp.text()}")
@@ -1085,6 +1136,10 @@ class TopStepBroker(BasePropFirmBroker):
         take_profit: float | None = None,
     ) -> dict[str, Any]:
         """Place order on TopStep"""
+        # The venue's own direction token, checked before the request exists.
+        # See brokers/prop_firms/http_errors.require_side — an unrecognised direction
+        # must be a refusal here, not a field the API decides what to do with.
+        side = require_side(side, venue="TopStep")
 
         if not self.session:
             raise RuntimeError("Session not initialized")
@@ -1113,7 +1168,7 @@ class TopStepBroker(BasePropFirmBroker):
                 json=payload,
             ) as resp:
                 if resp.status not in [200, 201]:
-                    raise RuntimeError(await resp.json())
+                    raise await venue_error(resp)
 
                 return _require_json_object(await resp.json())
 
@@ -1136,7 +1191,7 @@ class TopStepBroker(BasePropFirmBroker):
                 headers=headers,
             ) as resp:
                 if resp.status != 200:
-                    raise RuntimeError(await resp.json())
+                    raise await venue_error(resp)
 
                 data = await resp.json()
                 trades = []
@@ -1174,7 +1229,7 @@ class TopStepBroker(BasePropFirmBroker):
                 headers=headers,
             ) as resp:
                 if resp.status not in [200, 201]:
-                    raise RuntimeError(await resp.json())
+                    raise await venue_error(resp)
 
                 return _require_json_object(await resp.json())
 
@@ -1198,7 +1253,7 @@ class TopStepBroker(BasePropFirmBroker):
                 params={"limit": limit, "status": "closed"},
             ) as resp:
                 if resp.status != 200:
-                    raise RuntimeError(await resp.json())
+                    raise await venue_error(resp)
 
                 data = await resp.json()
                 trades = []

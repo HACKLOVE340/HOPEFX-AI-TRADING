@@ -10,6 +10,7 @@ WebSocket and REST hybrid data feed with automatic failover
 
 import abc
 import asyncio
+from core.task_handles import spawn
 import contextlib
 import json
 import logging
@@ -770,11 +771,14 @@ class RealTimePriceEngine:
         """
         self._last_sim_tick_at = time.time()
         self._fan_out_tick(tick)
-        try:
-            loop = asyncio.get_running_loop()
-            loop.create_task(self._publish_tick_to_bus(tick))
-        except RuntimeError:
-            pass  # no running loop (unit tests) — the fan-out above still ran
+        # `spawn(require_loop=True)` is this pair of lines with the reference added: a
+        # tick published to the bus on a loop nobody holds on to is a tick that may not
+        # reach it, and the per-tick path is exactly where a dropped task turns into a
+        # silent gap rather than one missing event. No loop (unit tests) is expected and
+        # says nothing — the fan-out above already ran; a per-tick log line here would be
+        # the only thing some test runs print.
+        with contextlib.suppress(RuntimeError):
+            spawn(self._publish_tick_to_bus(tick), name="tick_publish", require_loop=True)
 
     async def _publish_tick_to_bus(self, tick: Tick) -> None:
         """Publish a tick to the EventBus CH_TICK channel (fire-and-forget)."""

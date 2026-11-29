@@ -33,11 +33,12 @@ POST /superadmin/diagnostics/checks/{check_name}/run
 
 from __future__ import annotations
 
-import asyncio
 import json
 import logging
 from datetime import timezone
 from typing import TYPE_CHECKING, Any
+
+from core.task_handles import spawn
 
 if TYPE_CHECKING:
     from security.diagnostics import DiagnosticsEngine
@@ -185,7 +186,9 @@ async def run_diagnostics(
         except Exception as exc:
             logger.warning("diagnostics: background run failed (job=%s): %s", job_id, exc)
 
-    asyncio.create_task(_run_bg())
+    # The endpoint answers "running" and returns, so nothing else in the process keeps
+    # a reference to this task — precisely the shape the CPython docs warn about.
+    spawn(_run_bg(), name=f"diag_run_{job_id}")
 
     return DiagnosticRunResponse(
         job_id=job_id,
@@ -438,6 +441,12 @@ async def get_diagnostics_summary(
 
     return {
         "health_score": health_pct,
+        # `health_pct` is `0` both when every check failed and when **no check ran** (`total_checks`
+        # is 0, so the division is skipped by the `if`). On a fresh boot or a diagnostics bundle
+        # that threw before recording anything, that renders as a platform at zero per cent health
+        # next to one that is genuinely broken. The field stays a float for the page's sake; the
+        # flag is what makes the two states distinguishable to a caller that branches on numbers.
+        "measured": bool(total_checks),
         "total_checks": total_checks,
         "counts": counts,
         "has_critical": diag_report.get("has_critical", False),

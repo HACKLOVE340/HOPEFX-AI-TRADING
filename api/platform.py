@@ -8,7 +8,7 @@ Platform Quality API — Tasks 35–41
 
 Task 35 — Session Management (Multi-Device Logout)
   GET    /api/auth/sessions          — list active sessions
-  DELETE /api/auth/sessions/{id}     — revoke specific session
+  DELETE /api/auth/sessions/{id}     — served by auth/router.py, not here
   DELETE /api/auth/sessions          — revoke all sessions (logout everywhere)
 
 Task 36 — User Admin Panel
@@ -285,21 +285,19 @@ async def list_sessions(user: TokenPayload = Depends(get_current_user)) -> Any:
     return {"sessions": user_sessions, "total": len(user_sessions)}
 
 
-@router.delete("/api/auth/sessions/{session_id}")
-async def revoke_session(
-    session_id: str,
-    request: Request,
-    user: TokenPayload = Depends(get_current_user),
-) -> Any:
-    """Revoke a specific session (log out that device)."""
-    session = _session_get(session_id)
-    if not session or session["user_id"] != user.sub:
-        raise HTTPException(status_code=404, detail="Session not found")
-    session["revoked"] = True
-    session["revoked_at"] = datetime.now(UTC).isoformat()
-    _session_set(session_id, session)
-    _log_audit(user.sub, "session.revoked", f"Session {session_id[:8]} revoked", ip=_client_ip(request))
-    return {"revoked": True, "session_id": session_id}
+# ── DELETE /api/auth/sessions/{session_id} lives in auth/router.py ─────────
+# It used to be declared here too, with a different contract: this file returned
+# `{"revoked": true, "session_id": …}` and a 404 for a session belonging to
+# somebody else, while the live handler scopes its lookup to the token subject
+# and answers an id it cannot revoke with the same idempotent 200 a nonexistent
+# id gets — so the call stays idempotent and does not become an enumeration
+# oracle — and raises 503 when the write fails, because "Session revoked" over a
+# failed revocation is the one answer that costs an operator their account. Two
+# declarations of one path meant anyone auditing this file believed the wrong
+# semantics; the duplicate is gone rather than reconciled (owner ruling,
+# 2026-11-18, the same call made for the shadowed kill-switch registrar).
+# `tests/integration/test_money_and_access_boundaries.py` pins what the live
+# route does, so if this file ever re-declares the path, a test says so.
 
 
 @router.delete("/api/auth/sessions")
@@ -419,6 +417,17 @@ async def unban_user(user_id: str, request: Request, admin: TokenPayload = Depen
 @router.post("/api/admin/users/{user_id}/reset-password")
 async def reset_password(user_id: str, request: Request, admin: TokenPayload = Depends(_require_admin_dep)) -> Any:
     """Trigger a password reset email for a user. Admin only."""
+    # The `except` used to be the last thing between the admin and a lie: the handler logged a
+    # warning and fell through to `{"reset_triggered": true}` below, so "the reset email went
+    # out" and "the mailer is down" were the same response, to the person who would not try a
+    # second time. An unknown recipient is still answered uniformly on purpose — that is what
+    # keeps this route from being an existence oracle — but a failure to *send* is not a
+    # nothing-to-learn-about case, so it refuses.
+    #
+    # (The template it sends is `send_risk_halt_email`, a risk-halt mail reusing its `reason`
+    # field for reset wording. Left alone: retargeting an email template is a product call
+    # about what users receive, not part of making the answer honest.)
+    sent = False
     try:
         from notifications.email_triggers import send_risk_halt_email
 
@@ -432,10 +441,27 @@ async def reset_password(user_id: str, request: Request, admin: TokenPayload = D
                 limit_pct=0.0,
                 to=recipient,
             )
+            sent = True
     except Exception as exc:
-        logger.warning("reset_password.email_failed: %s", exc)
-    _log_audit(admin.sub, "user.password_reset", f"Password reset triggered for {user_id}", ip=_client_ip(request))
-    return {"reset_triggered": True, "user_id": user_id}
+        logger.error("reset_password.email_failed: %s", exc, exc_info=True)
+        raise HTTPException(
+            status_code=503,
+            detail=(
+                "The reset email could not be sent, so no reset was triggered. This is not a "
+                "claim that the user is unaffected — set a temporary password instead."
+            ),
+        ) from exc
+    _log_audit(
+        admin.sub,
+        "user.password_reset",
+        f"Password reset email {'sent' if sent else 'not sent: no address on file'} for {user_id}",
+        ip=_client_ip(request),
+    )
+    # `reset_triggered` keeps its meaning for the unknown-user case (the request was accepted,
+    # and the answer must not distinguish a missing account from an account with no address),
+    # but the audit line above now says which of the two happened, because that is the record
+    # an operator reads afterwards.
+    return {"reset_triggered": True, "email_delivered": sent, "user_id": user_id}
 
 
 @router.get("/api/admin/users/{user_id}/trades")
@@ -468,7 +494,23 @@ async def get_user_trades(
         finally:
             db.close()
     except Exception as exc:
-        logger.debug("get_user_trades.db_unavailable: %s — returning empty list", exc)
+        # Not an empty list. This handler used to log at DEBUG and return
+        # `{"trades": [], "total": 0}`, which is the exact response a user with no trades
+        # gets, shown to the one caller with the authority to act on it — an admin could
+        # read an outage as "this account never traded" and close the case on that.
+        #
+        # Not a 404 either, and the shape is deliberately the one this repository already
+        # uses for the distinction (`GET /api/trading/orders/{order_id}/risk-decision`,
+        # `api/nucleus.py`): the answer names what it is *not* claiming, so nobody has to
+        # infer the difference between "none" and "unknown" from a status code.
+        logger.error("get_user_trades.db_unavailable: %s — refusing to report an empty history", exc)
+        raise HTTPException(
+            status_code=503,
+            detail=(
+                f"Trade history for {user_id} could not be read — this is not a claim that the "
+                "user has no trades. Retry shortly."
+            ),
+        ) from exc
     return {"trades": trades, "user_id": user_id, "total": len(trades)}
 
 
@@ -688,12 +730,7 @@ def install_state_unavailable_handler(app: Any) -> Any:
         logger.error("Shared platform state write failed: %s", exc)
         return JSONResponse(
             status_code=503,
-            content={
-                "detail": (
-                    "Shared platform state is unavailable. The change was not "
-                    "recorded. Retry later."
-                )
-            },
+            content={"detail": ("Shared platform state is unavailable. The change was not recorded. Retry later.")},
             headers={"Retry-After": "1"},
         )
 
