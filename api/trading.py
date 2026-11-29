@@ -1080,9 +1080,6 @@ async def get_risk_limits(user: TokenPayload = Depends(get_current_user)) -> dic
             "note": note,
         }
 
-    # Paper margin requirement — the same constant the /account handler uses.
-    _MARGIN_RATE = 0.02
-
     limits: list[dict[str, Any]] = []
     used: dict[str, Any] = {}
 
@@ -1282,9 +1279,10 @@ async def get_risk_limits(user: TokenPayload = Depends(get_current_user)) -> dic
 
     # Display basis, not a new enforcement policy: paper margin here matches
     # /account. Missing inputs never produce zero; a confirmed empty list does.
-    used["margin_used"] = round(gross * _MARGIN_RATE, 2) if gross is not None else None
-    used["margin_rate"] = _MARGIN_RATE
-    used["margin_basis"] = "2% of open notional — same basis as GET /api/trading/account"
+    _bm_used, _ = await _broker_margin(user.sub)
+    used["margin_used"] = round(_bm_used, 2) if _bm_used is not None else None
+    used["margin_rate"] = None
+    used["margin_basis"] = "as reported by the account's broker (paper: core.contract_spec) — unknown if not reported"
     risk_pct = _equity_pct(gross)
     used["open_risk_pct"] = round(risk_pct, 2) if risk_pct is not None else None
     used["open_risk_basis"] = "gross notional / equity — same basis as GET /api/trading/account"
@@ -2553,6 +2551,34 @@ async def place_mobile_order(
     return await place_order_for_user(
         request, user, idempotency_key=idempotency_key, source="mobile.api_v2.place_order"
     )
+
+
+async def _broker_margin(user_id: str) -> tuple[float | None, float | None]:
+    """(margin_used, margin_available) as the user's broker reports them, else unknown (WP-H).
+
+    Replaces a flat 2%-of-notional figure computed here for every instrument
+    and every broker. The paper broker now reports the margin its positions use
+    (core.contract_spec); a live broker reports its venue's. Anything missing
+    or non-finite is (None, None): unknown is shown as unknown, never as 0.
+    """
+    try:
+        info = await _user_broker_call(user_id, "get_account_info")
+    except Exception as exc:
+        logger.debug("Broker margin unavailable: %s", exc)
+        return None, None
+    if info is None:
+        return None, None
+    used = getattr(info, "margin_used", None)
+    avail = getattr(info, "margin_available", None)
+    if isinstance(info, dict):
+        used, avail = info.get("margin_used"), info.get("margin_available")
+    try:
+        used_f, avail_f = float(used), float(avail)
+    except (TypeError, ValueError):
+        return None, None
+    if not (math.isfinite(used_f) and math.isfinite(avail_f)):
+        return None, None
+    return used_f, avail_f
 
 
 def _register_mobile_order_handler() -> None:
@@ -5842,21 +5868,14 @@ async def get_account(
         # the DB), so open_trades / unrealized / margin must come from there to
         # match /positions. Without this the summary reported 0 open trades and
         # $0 margin while positions were actually open.
-        _margin_used: float | None = 0.0
-        _MARGIN_RATE = 0.02  # 2% paper margin requirement (matches PaperTradingBroker)
+        _margin_used: float | None = None
         try:
             _bpos = await _user_broker_call(user.sub, "get_positions")
             _open_trades = len(_bpos or [])
             _unrealized = round(sum(float(getattr(p, "unrealized_pnl", 0) or 0.0) for p in (_bpos or [])), 2)
-            _margin_used = round(
-                sum(
-                    abs(float(getattr(p, "quantity", 0) or 0.0))
-                    * float(getattr(p, "current_price", 0) or getattr(p, "entry_price", 0) or 0.0)
-                    * _MARGIN_RATE
-                    for p in (_bpos or [])
-                ),
-                2,
-            )
+            # WP-H: the broker's own margin figure, or unknown -- not 2% of notional.
+            _bm_used, _ = await _broker_margin(user.sub)
+            _margin_used = round(_bm_used, 2) if _bm_used is not None else None
         except Exception as _exc:
             logger.debug("Broker position reconciliation failed: %s", _exc)
             _degraded_reasons.append("positions_unavailable")
@@ -6049,7 +6068,6 @@ async def get_account(
     try:
         _bpos = await _user_broker_call(user.sub, "get_positions")
         if _bpos:
-            _MARGIN_RATE = 0.02  # matches PaperTradingBroker paper margin
             open_trades = len(_bpos)
             unrealized = round(sum(float(getattr(p, "unrealized_pnl", 0) or 0.0) for p in _bpos), 2)
             _bnotional = sum(
@@ -6057,10 +6075,12 @@ async def get_account(
                 * float(getattr(p, "current_price", 0) or getattr(p, "entry_price", 0) or 0.0)
                 for p in _bpos
             )
-            margin_used = round(_bnotional * _MARGIN_RATE, 2)
             equity = round(balance + unrealized, 2)
-            margin_free = round(max(equity - margin_used, 0.0), 2)
-            margin_level = _margin_level(equity, margin_used)
+            # WP-H: the broker's margin, or unknown -- not a flat 2% of notional.
+            _bm_used, _bm_avail = await _broker_margin(user.sub)
+            margin_used = round(_bm_used, 2) if _bm_used is not None else None
+            margin_free = round(max(_bm_avail, 0.0), 2) if _bm_avail is not None else None
+            margin_level = _margin_level(equity, margin_used) if margin_used is not None else None
             open_risk_pct = round((_bnotional / equity * 100) if equity > 0 else 0.0, 2)
     except Exception as _exc:
         logger.debug("Broker position reconciliation (live branch) failed: %s", _exc)
@@ -6088,8 +6108,8 @@ async def get_account(
         "account_id": _s(raw, "account_id", "id", "accountId", default=user.sub),
         "balance": round(balance, 2),
         "equity": round(equity, 2),
-        "margin_used": round(margin_used, 2),
-        "margin_free": round(margin_free, 2),
+        "margin_used": round(margin_used, 2) if margin_used is not None else None,
+        "margin_free": round(margin_free, 2) if margin_free is not None else None,
         "margin_level": margin_level,
         "daily_pnl": round(daily_pnl, 2),
         "daily_pnl_pct": daily_pnl_pct,

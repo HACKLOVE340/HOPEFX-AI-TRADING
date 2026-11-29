@@ -26,11 +26,12 @@ __all__ = [
     "UnknownInstrumentError",
     "contract_spec",
     "lots_to_units",
+    "margin_required",
     "units_per_lot",
     "units_to_lots",
 ]
 
-CONTRACT_SPEC_VERSION = "2026-11-29.1"
+CONTRACT_SPEC_VERSION = "2026-11-29.2"  # .2: paper_margin_rate per row (WP-H)
 
 
 class UnknownInstrumentError(KeyError):
@@ -42,6 +43,10 @@ class ContractSpec:
     symbol: str
     units_per_lot: int
     unit: str  # what one quantity unit is: "oz" or the FX base currency
+    #: Initial margin as a fraction of notional for the PAPER account. 0.02 is
+    #: the platform's existing paper basis (it was a flat constant in
+    #: api/trading.py); now per instrument so the owner can set each.
+    paper_margin_rate: Decimal = Decimal("0.02")
 
 
 _FX = ("EURUSD", "GBPUSD", "USDJPY", "USDCHF", "AUDUSD", "NZDUSD", "USDCAD", "EURGBP", "EURJPY", "GBPJPY")
@@ -82,3 +87,10 @@ def units_to_lots(symbol: str, units: float) -> float:
 
 def lots_to_units(symbol: str, lots: float) -> float:
     return float(Decimal(repr(float(lots))) * Decimal(units_per_lot(symbol)))
+
+
+def margin_required(symbol: str, units: float, price: float) -> float:
+    """Paper initial margin for ``units`` at ``price``: |units| x price x rate."""
+    spec = contract_spec(symbol)
+    notional = abs(Decimal(repr(float(units)))) * Decimal(repr(float(price)))
+    return float(notional * spec.paper_margin_rate)

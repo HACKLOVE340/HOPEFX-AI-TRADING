@@ -1971,16 +1971,38 @@ class PaperTradingBroker(BrokerConnector):
             )
             return False
 
+    @staticmethod
+    def _margin_snapshot(positions: list, equity: float) -> tuple[float, float]:
+        """Margin the open positions use, from the contract spec (WP-H).
+
+        It was ``margin_used=0.0, margin_available=equity`` whatever was open.
+        A position the spec cannot price leaves no free margin (fail closed):
+        new risk is refused until it is priced, rather than measured as free.
+        """
+        from core.contract_spec import UnknownInstrumentError, margin_required
+
+        used = 0.0
+        for p in positions:
+            price = getattr(p, "current_price", None) or getattr(p, "entry_price", None)
+            try:
+                used += margin_required(p.symbol, float(p.quantity), float(price))
+            except (UnknownInstrumentError, TypeError, ValueError):
+                logger.error("Paper margin: cannot price %s -- free margin reported as 0", getattr(p, "symbol", "?"))
+                return equity, 0.0
+        return used, equity - used
+
     @_consistent_account
     def _get_account_info_sync(self) -> AccountInfo:
         """Sync helper — returns AccountInfo dataclass."""
-        total_unrealized = sum(p.unrealized_pnl for p in self._get_positions_sync())
+        positions = self._get_positions_sync()
+        total_unrealized = sum(p.unrealized_pnl for p in positions)
         equity = self.balance + total_unrealized
+        margin_used, margin_available = self._margin_snapshot(positions, equity)
         return AccountInfo(
             balance=self.balance,
             equity=equity,
-            margin_used=0.0,
-            margin_available=equity,
+            margin_used=margin_used,
+            margin_available=margin_available,
             positions_count=len(self.positions),
             account_id=self._user_id,
             unrealized_pnl=total_unrealized,
