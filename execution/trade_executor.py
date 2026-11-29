@@ -141,6 +141,9 @@ class ExecutionResult:
     timestamp: datetime = field(default_factory=lambda: datetime.now(UTC))
     accounting_state: AccountingState = AccountingState.UNKNOWN
     accounting_error: str | None = None
+    #: For a partial fill: "terminal" (venue says the remainder is done),
+    #: "cancelled" (cancel confirmed) or "unknown" (position state marked unknown).
+    remainder_state: str | None = None
 
     @property
     def fully_recorded(self) -> bool:
@@ -655,6 +658,7 @@ class TradeExecutor:
         # already filled the order, and `order.id` did the same below.
         _raw_status = getattr(order, "status", "")
         order_status = str(getattr(_raw_status, "value", _raw_status)).lower()
+        _remainder_state: str | None = None
         # Native connectors can bypass the base adapter. These known aliases
         # describe actual partial exposure and must enter the same tracking path.
         if order_status in ("partially_filled", "partial_fill"):
@@ -834,23 +838,17 @@ class TradeExecutor:
                 entry_price=reported_fill_price,
             )
 
-            # A market order that only partially filled leaves an unfilled
-            # remainder that is NOT resubmitted here. Surface it explicitly so
-            # the shortfall is observable rather than silently dropped.
+            # EXEC-011: a partial market fill leaves a remainder that may still be
+            # working at the venue. It is never resubmitted here; it is
+            # terminated (or proven terminal), else the book is marked unknown.
             if order_status == "partial":
-                _remainder = size - measured_quantity  # type: ignore[operator]
-                logger.warning(
-                    "TradeExecutor: PARTIAL fill on %s — requested=%s filled=%s "
-                    "remainder=%s NOT resubmitted (order_id=%s)",
-                    symbol,
-                    size,
-                    measured_quantity,
-                    _remainder,
-                    order_ref,
+                _remainder_state = await self._terminate_partial_remainder(
+                    order_ref, symbol, requested=size, filled=measured_quantity
                 )
 
         _broker_filled = order_status in ("filled", "partial")
         return ExecutionResult(
+            remainder_state=_remainder_state,
             success=_broker_filled,
             order_id=order_ref,
             filled_quantity=measured_quantity,
@@ -1838,6 +1836,66 @@ class TradeExecutor:
             logger.debug("InferenceEngine fill notify failed (non-fatal): %s", exc)
 
     # ── Utilities ─────────────────────────────────────────────────────────────
+
+    _TERMINAL_ORDER_STATES = frozenset({"cancelled", "canceled", "expired", "filled", "rejected"})
+
+    async def _terminate_partial_remainder(
+        self, order_ref: str | None, symbol: str, *, requested: float, filled: float
+    ) -> str:
+        """Make sure a partial fill's unfilled remainder cannot fill later.
+
+        Returns "terminal", "cancelled" or "unknown". "unknown" also calls the
+        risk manager's ``mark_position_state_unknown``, which blocks new entries
+        until the venue is reconciled.
+        """
+        from brokers.cancel_outcome import CancelOutcome, interpret_cancel_result
+
+        remainder = requested - filled
+        get_order = getattr(self.broker, "get_order", None)
+        if order_ref and callable(get_order):
+            try:
+                order = get_order(order_ref)
+                if inspect.isawaitable(order):
+                    order = await order
+                raw = getattr(order, "status", None) if order is not None else None
+                status = str(getattr(raw, "value", raw) or "").strip().lower()
+                if status in self._TERMINAL_ORDER_STATES:
+                    logger.warning(
+                        "TradeExecutor: PARTIAL fill on %s filled=%s of %s; remainder %s is %s at the venue",
+                        symbol,
+                        filled,
+                        requested,
+                        remainder,
+                        status,
+                    )
+                    return "terminal"
+            except Exception as exc:  # a failed lookup is not a terminal answer
+                logger.error("TradeExecutor: get_order(%s) raised %s", order_ref, type(exc).__name__)
+        cancel = getattr(self.broker, "cancel_order", None)
+        if order_ref and callable(cancel):
+            try:
+                answer = cancel(order_ref)
+                if inspect.isawaitable(answer):
+                    answer = await answer
+                if interpret_cancel_result(answer) is CancelOutcome.CONFIRMED:
+                    logger.warning(
+                        "TradeExecutor: PARTIAL fill on %s; remainder %s cancelled (order_id=%s)",
+                        symbol,
+                        remainder,
+                        order_ref,
+                    )
+                    return "cancelled"
+            except Exception as exc:
+                logger.error("TradeExecutor: cancel_order(%s) raised %s", order_ref, type(exc).__name__)
+        reason = (
+            f"partial fill {order_ref} on {symbol}: remainder {remainder} of {requested} "
+            "could not be proven terminal or cancelled"
+        )
+        logger.critical("TradeExecutor: %s -- position state marked UNKNOWN", reason)
+        mark_unknown = getattr(self.risk_manager, "mark_position_state_unknown", None)
+        if callable(mark_unknown):
+            mark_unknown(reason)
+        return "unknown"
 
     async def cancel_all_pending(self) -> list[str]:
         """Cancel all pending orders."""
