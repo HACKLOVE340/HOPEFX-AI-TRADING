@@ -1379,9 +1379,19 @@ async def _risk_authority_for(resolution: Any, gates: list[dict[str, Any]]) -> A
         broker = resolution.broker
         personal_risk = getattr(broker, "_personal_risk_manager", None)
         if personal_risk is None:
-            personal_risk = RiskManager(config=deepcopy(risk_manager._config), initial_balance=broker.initial_balance)
+            personal_risk = RiskManager(
+                config=deepcopy(risk_manager._config),
+                initial_balance=broker.initial_balance,
+                account_scope=str(getattr(resolution, "user_id", "") or "isolated-account"),
+            )
             broker._personal_risk_manager = personal_risk
         personal_risk._config = deepcopy(risk_manager._config)
+        # D2: the account's own halt is scoped to it (no global kill switch),
+        # so it must be refused here, or it would refuse nothing.
+        if personal_risk._halt:
+            gate_reason = f"Risk check failed: account halted: {personal_risk._halt_reason}"
+            gates.append({"gate": "risk_manager_halt", "decision": "refuse", "reason": gate_reason})
+            raise HTTPException(status_code=403, detail=gate_reason)
         risk_manager = personal_risk
     gates.append({"gate": "risk_manager_halt", "decision": "permit", "reason": "the risk manager is not halted"})
     return risk_manager

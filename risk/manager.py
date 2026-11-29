@@ -675,7 +675,11 @@ class RiskManager:
         lineage_store=None,
         initial_balance: float | None = None,
         halt_state_file: Any | None = None,
+        account_scope: str | None = None,
     ) -> None:
+        # D2: a manager scoped to one account (a personal paper account) halts
+        # that account only; it never activates the process-wide kill switch.
+        self._account_scope = account_scope
         self._orch = orchestrator
         self._lineage = lineage_store
         self._config = config or RiskConfig()
@@ -2281,6 +2285,13 @@ class RiskManager:
                 "reason": reason,
             }
         )
+        if getattr(self, "_account_scope", None):
+            logger.critical(
+                "RiskManager: account %s halted (%s) -- scoped halt, global kill switch NOT activated",
+                self._account_scope,
+                reason,
+            )
+            return
         # Fire the app-level kill switch so all subsystems see the halt.
         try:
             from kill_switch import get_kill_switch
