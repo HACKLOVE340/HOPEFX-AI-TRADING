@@ -702,10 +702,16 @@ export function useVoice(
               lease.release();
             };
             audio.onerror = fallBackToBrowser;
-            setSpeaking(true);
-            setSpokenText(spoken);
-            setSpeechProgress(null);
-            publishSpeech({ utterance: spoken, progress: null, speaking: true }, lease);
+            // Speaking starts when sound starts (the element's `playing`
+            // event), not when the reply arrived: an autoplay refusal or a
+            // slow decode must not show a talking face over silence.
+            audio.onplaying = () => {
+              if (!lease.isCurrent()) return;
+              setSpeaking(true);
+              setSpokenText(spoken);
+              setSpeechProgress(null);
+              publishSpeech({ utterance: spoken, progress: null, speaking: true }, lease);
+            };
             void audio.play().catch(fallBackToBrowser);
           } catch {
             fallBackToBrowser();
