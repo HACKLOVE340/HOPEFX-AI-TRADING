@@ -29,6 +29,14 @@ logger = logging.getLogger(__name__)
 _F = TypeVar("_F", bound=Callable[..., Any])
 
 
+class OrderOutcomeUnknownError(RuntimeError):
+    """The order may have reached the venue and its outcome is not known.
+
+    Never a rejection: a caller must not resend or re-route it, only
+    reconcile it at the venue (by client order id where one was sent).
+    """
+
+
 class BrokerUnavailableError(RuntimeError):
     """The broker is disconnected or a broker request failed.
 

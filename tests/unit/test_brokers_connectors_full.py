@@ -535,7 +535,11 @@ class TestBinanceConnector:
     def test_place_order_exception(self):
         c = self._make(connected=True)
         c.session.post.side_effect = RuntimeError("fail")
-        assert c.place_order("BTCUSDT", OrderSide.BUY, quantity=0.001) is None
+        # Re-pinned (WP-D): a failed POST is outcome UNKNOWN, not a refusal.
+        from brokers.base import OrderOutcomeUnknownError
+
+        with pytest.raises(OrderOutcomeUnknownError):
+            c.place_order("BTCUSDT", OrderSide.BUY, quantity=0.001)
 
     def test_cancel_order_not_connected(self):
         c = self._make(connected=False)
