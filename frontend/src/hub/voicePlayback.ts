@@ -17,12 +17,42 @@ export interface VoicePlaybackLease {
   readonly owner: VoicePlaybackOwner;
   isCurrent(): boolean;
   release(): void;
+  /**
+   * Floor hold (R-92): while held, a short voice-activity burst does not barge
+   * in; sustained speech, or the user opening the microphone, still does. A
+   * stale lease cannot hold the floor for the next owner.
+   */
+  holdFloor(on: boolean): void;
 }
 
 interface ActivePlayback {
   owner: VoicePlaybackOwner;
   token: number;
   cancel: () => void;
+  floorHeld: boolean;
+}
+
+/** Sustained VAD speech this long (ms) interrupts even a held floor. A starting value for the timing evaluation to calibrate. */
+export const FLOOR_HOLD_MIN_SPEECH_MS = 600;
+
+export interface VoicePlaybackEvent {
+  kind: 'barge_in' | 'barge_in_held';
+  cause: 'user' | 'vad';
+  speechMs: number | null;
+  at: number;
+}
+
+const EVENT_LIMIT = 200;
+const events: VoicePlaybackEvent[] = [];
+
+function record(event: Omit<VoicePlaybackEvent, 'at'>): void {
+  events.push({ ...event, at: typeof performance !== 'undefined' ? performance.now() : Date.now() });
+  if (events.length > EVENT_LIMIT) events.splice(0, events.length - EVENT_LIMIT);
+}
+
+/** Barge-in decisions, newest last, for the reply-timing evaluation. */
+export function voicePlaybackEvents(): readonly VoicePlaybackEvent[] {
+  return [...events];
 }
 
 let active: ActivePlayback | null = null;
@@ -71,7 +101,7 @@ export function claimVoicePlayback(
   if (previous) safelyCancel(previous);
 
   const token = ++nextToken;
-  active = { owner, token, cancel };
+  active = { owner, token, cancel, floorHeld: false };
   notifyPlaybackChange();
   return {
     owner,
@@ -81,6 +111,10 @@ export function claimVoicePlayback(
       active = null;
       nextToken += 1;
       notifyPlaybackChange();
+    },
+    holdFloor: (on: boolean) => {
+      if (active?.token !== token) return;
+      active.floorHeld = on === true;
     },
   };
 }
@@ -101,12 +135,21 @@ export function stopVoicePlayback(owner: VoicePlaybackOwner): boolean {
  * whoever owns it. Only a user act (opening the microphone) may call this; a
  * component that merely wants silence uses `stopVoicePlayback(owner)`.
  */
-export function interruptVoicePlayback(): boolean {
+export function interruptVoicePlayback(
+  trigger: { cause: 'user' | 'vad'; speechMs?: number } = { cause: 'user' },
+): boolean {
   if (!active) return false;
+  const cause = trigger.cause === 'vad' ? 'vad' : 'user';
+  const speechMs = typeof trigger.speechMs === 'number' && Number.isFinite(trigger.speechMs) ? trigger.speechMs : null;
+  if (cause === 'vad' && active.floorHeld && (speechMs === null || speechMs < FLOOR_HOLD_MIN_SPEECH_MS)) {
+    record({ kind: 'barge_in_held', cause, speechMs });
+    return false;
+  }
   const previous = active;
   active = null;
   nextToken += 1;
   safelyCancel(previous);
+  record({ kind: 'barge_in', cause, speechMs });
   notifyPlaybackChange();
   return true;
 }
@@ -118,6 +161,7 @@ export function ownsVoicePlayback(owner: VoicePlaybackOwner): boolean {
 
 /** Reset the module singleton between isolated tests. */
 export function resetVoicePlayback(): void {
+  events.length = 0;
   const previous = active;
   active = null;
   nextToken += 1;
