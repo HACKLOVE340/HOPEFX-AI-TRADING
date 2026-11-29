@@ -182,7 +182,12 @@ async def test_real_score_to_outcome_reaches_registry_gate_but_cannot_bypass_it(
 
     registry = _Registry()
     gate = cl.ChampionChallenger(registry)
-    assert await gate.promote_if_ready(pipe._shadow, "candidate") is False
+    from types import SimpleNamespace
+
+    approved = SimpleNamespace(
+        finished_at="x", hyperparameters={"version_id": "candidate"}, author="alice", approvals=("bob",)
+    )
+    assert await gate.promote_if_ready(pipe._shadow, "candidate", approved_run=approved) is False
     assert registry.calls == ["candidate"]
     assert pipe._shadow.get_shadow_results()["candidate"].state is cl.ShadowState.RUNNING
 

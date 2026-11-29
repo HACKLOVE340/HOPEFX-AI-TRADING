@@ -71,11 +71,26 @@ def test_promote_route_refuses_superadmin_without_totp_and_never_touches_pipelin
     pipeline._champion_challenger.promote_if_ready.assert_not_called()
 
 
-def test_promote_route_reaches_pipeline_only_with_superadmin_and_totp():
+def test_promote_route_reaches_pipeline_only_with_superadmin_and_totp(tmp_path, monkeypatch):
+    # M-04: the route also needs the challenger's tracker run, approved by the caller.
+    from ml.experiment_tracker import DatasetRef, ExperimentStore
+
+    store = ExperimentStore(tmp_path / "runs.jsonl")
+    rid = store.start_run(
+        author="alice",
+        git_commit="abcdef1",
+        entrypoint="ml/continuous_learning.py",
+        datasets=[DatasetRef("d", "0" * 64)],
+        feature_set_id="fs",
+        hyperparameters={"version_id": "v-test"},
+        seed=0,
+    )
+    store.finish_run(rid, metrics={"oos_accuracy": 0.6})
+    monkeypatch.setenv("HOPEFX_EXPERIMENT_STORE", str(tmp_path / "runs.jsonl"))
     pipeline = _pipeline()
     app = _app(TokenPayload(sub="superadmin-1", role="superadmin", two_factor_verified=True))
     with patch(_PIPELINE_TARGET, return_value=pipeline):
-        resp = TestClient(app).post(f"{router.prefix}/promote/v-test")
+        resp = TestClient(app).post(f"{router.prefix}/promote/v-test", params={"run_id": rid})
     assert resp.status_code == 200, resp.text[:200]
     pipeline._champion_challenger.promote_if_ready.assert_awaited_once()
 

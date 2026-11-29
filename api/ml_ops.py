@@ -29,7 +29,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Any
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query
 from api.auth import TokenPayload, require_role
 from pydantic import BaseModel, Field
 
@@ -138,7 +138,9 @@ async def get_drift_status() -> dict[str, Any]:
 
 
 @router.post("/retrain", response_model=dict)
-async def trigger_retraining(request: ManualRetrainRequest, user: TokenPayload = Depends(require_role("admin"))) -> dict[str, Any]:
+async def trigger_retraining(
+    request: ManualRetrainRequest, user: TokenPayload = Depends(require_role("admin"))
+) -> dict[str, Any]:
     """
     Trigger a manual retraining run.
 
@@ -356,13 +358,34 @@ async def deactivate_shared_rl_policy(
 
 
 @router.post("/promote/{version_id}", response_model=dict)
-async def promote_model(version_id: str, user: TokenPayload = Depends(require_admin_2fa)) -> dict[str, Any]:
+async def promote_model(
+    version_id: str,
+    run_id: str = Query(..., min_length=1, description="experiment-tracker run of the challenger"),
+    user: TokenPayload = Depends(require_admin_2fa),
+) -> dict[str, Any]:
     """
     Promote a shadow model to production.
 
-    The model must be in shadow mode and meet all promotion criteria.
+    The model must be in shadow mode and meet all promotion criteria, and the
+    caller's approval of the challenger's training run is recorded first with
+    ``ExperimentStore.approve`` -- which refuses the run's own author, so a
+    proposer cannot promote their own model (M-04, directive 16).
     """
+    import os
+
     from ml.continuous_learning import get_continuous_learning_pipeline
+    from ml.experiment_tracker import DEFAULT_STORE_PATH, ExperimentStore, TrackerError
+
+    store = ExperimentStore(os.getenv("HOPEFX_EXPERIMENT_STORE") or DEFAULT_STORE_PATH)
+    try:
+        store.get(run_id)
+    except (KeyError, TrackerError) as exc:
+        raise HTTPException(status_code=404, detail=f"run {run_id!r} not found") from exc
+    try:
+        store.approve(run_id, str(getattr(user, "sub", "") or ""))
+    except TrackerError as exc:
+        raise HTTPException(status_code=403, detail=f"approval refused: {exc}") from exc
+    approved_run = store.get(run_id)
 
     pipeline = get_continuous_learning_pipeline()
 
@@ -372,7 +395,9 @@ async def promote_model(version_id: str, user: TokenPayload = Depends(require_ad
             detail="Champion/Challenger system not initialized.",
         )
 
-    promoted = await pipeline._champion_challenger.promote_if_ready(pipeline._shadow, version_id)
+    promoted = await pipeline._champion_challenger.promote_if_ready(
+        pipeline._shadow, version_id, approved_run=approved_run
+    )
 
     if promoted:
         return {

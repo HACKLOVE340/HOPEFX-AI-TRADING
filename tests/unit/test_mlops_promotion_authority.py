@@ -12,7 +12,7 @@ class _ChampionChallenger:
         self.result = result
         self.calls: list[tuple[object, str]] = []
 
-    async def promote_if_ready(self, shadow: object, version_id: str) -> bool:
+    async def promote_if_ready(self, shadow: object, version_id: str, *, approved_run: object = None) -> bool:
         self.calls.append((shadow, version_id))
         return self.result
 
@@ -54,13 +54,28 @@ def test_superadmin_without_verified_2fa_cannot_promote_a_model(monkeypatch) -> 
     assert challenger.calls == []
 
 
-def test_verified_superadmin_can_request_a_ready_model_promotion(monkeypatch) -> None:
+def test_verified_superadmin_can_request_a_ready_model_promotion(monkeypatch, tmp_path) -> None:
+    # M-04: the caller approves the challenger's tracker run (proposed by someone else).
+    from ml.experiment_tracker import DatasetRef, ExperimentStore
+
+    store = ExperimentStore(tmp_path / "runs.jsonl")
+    rid = store.start_run(
+        author="alice",
+        git_commit="abcdef1",
+        entrypoint="ml/continuous_learning.py",
+        datasets=[DatasetRef("d", "0" * 64)],
+        feature_set_id="fs",
+        hyperparameters={"version_id": "candidate-v2"},
+        seed=0,
+    )
+    store.finish_run(rid, metrics={"oos_accuracy": 0.6})
+    monkeypatch.setenv("HOPEFX_EXPERIMENT_STORE", str(tmp_path / "runs.jsonl"))
     challenger = _ChampionChallenger(result=True)
     pipeline = _Pipeline(challenger)
     monkeypatch.setattr("ml.continuous_learning.get_continuous_learning_pipeline", lambda: pipeline)
     client = _client_for(TokenPayload(sub="superadmin-1", role="superadmin", two_factor_verified=True))
 
-    response = client.post("/api/mlops/promote/candidate-v2")
+    response = client.post("/api/mlops/promote/candidate-v2", params={"run_id": rid})
 
     assert response.status_code == 200
     assert response.json()["status"] == "success"
