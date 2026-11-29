@@ -10,8 +10,12 @@
 ## Instructions read
 
 - `AGENTS.md` and the engineering instructions at the repository root and in `docs/`.
-- `docs/RELEASE_GATES.md`, `docs/BLOCKER_LEDGER.md`, `docs/OUTSTANDING_ENGINEERING.md`,
-  `docs/CORRECTION_REGISTER.md`, `docs/TESTING_TRACEABILITY.md`.
+- `docs/audit/CORRECTION_REGISTER.md`, `docs/TESTING_TRACEABILITY.md`.
+- Corrected 2026-11-29: this list also named RELEASE_GATES, BLOCKER_LEDGER and
+  OUTSTANDING_ENGINEERING documents under `docs/`, and the register under `docs/` rather than
+  `docs/audit/`. No such documents exist in this repository at any commit, so they were not
+  read. The outstanding-work list is `docs/ai/MASTER_OUTSTANDING.md`; gate evidence is
+  `docs/GATE_EVIDENCE.toml`.
 
 ## Reproduce the environment
 
@@ -24,4 +28,3 @@ APP_ENV=test STARTUP_GATE=false .venv/bin/python -m pytest tests/integration -q
 
 No claim in `docs/assurance/` is accepted without a command that produces it, and every
 document here is generated from an artifact rather than typed.
-

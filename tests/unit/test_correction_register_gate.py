@@ -604,6 +604,7 @@ def _starved(cr):
     # five readers above never reached them: 18 probes measured the REAL tree while this
     # harness claimed it was starved. Starve those paths too.
     cr._read_source = lambda rel: None
+    cr._read_committed = lambda rel: None
     cr.ROOT = pathlib.Path("/nonexistent/starved-root")
     return cr
 
@@ -960,3 +961,111 @@ def test_the_balance_probe_says_unverified_when_it_cannot_read_the_route():
     finally:
         cr._read = real_read
     assert status == cr.UNVERIFIED, evidence
+
+
+# ── The register must measure what a clean checkout holds ────────────────────
+#
+# F246 read `ml/saved_models/ab_baseline_report.json`, which `.gitignore` excludes.
+# A tree that held an untracked copy measured FIXED; every clean checkout measured
+# OPEN. The arena merge regenerated the document in such a tree, so the committed
+# register said FIXED while `--check` on a clean clone said STALE. A status that
+# depends on a file nobody can commit is not a measurement of the repository.
+
+
+def _ignored_by_git(paths: list[str]) -> list[str] | None:
+    """The subset of `paths` git would ignore, or None when git cannot answer."""
+    try:
+        r = subprocess.run(
+            ["git", "check-ignore", "--stdin"],
+            input="\n".join(paths),
+            cwd=ROOT,
+            capture_output=True,
+            text=True,
+            timeout=60,
+            check=False,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return None
+    if r.returncode not in (0, 1):  # 0 = some ignored, 1 = none ignored
+        return None
+    return sorted(set(r.stdout.split()))
+
+
+def test_no_probe_reads_a_file_git_ignores():
+    """Every literal path a probe reads must be one a commit can carry."""
+    src = SCRIPT.read_text(encoding="utf-8")
+    paths = sorted(set(re.findall(r'_read(?:_source)?\(\s*"([^"]+)"', src)))
+    assert len(paths) > 50, f"the path scan found only {len(paths)} reads; the pattern no longer matches the script"
+    ignored = _ignored_by_git(paths)
+    if ignored is None:
+        pytest.skip("git check-ignore is unavailable here")
+    assert not ignored, (
+        "these probes read files .gitignore excludes, so the register measures the "
+        f"author's working tree rather than the repository: {ignored}. Read them with "
+        "_read_committed, which answers only from tracked files."
+    )
+
+
+def test_f246_ignores_an_untracked_ab_report(tmp_path, monkeypatch):
+    """A healthy report sitting untracked in the tree must not close F246."""
+    import json
+    import shutil
+
+    cr = _register_module()
+    for rel in ("ml/temporal_calibration.py", "ml/ab_baseline.py"):
+        (tmp_path / rel).parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy(ROOT / rel, tmp_path / rel)
+    report = tmp_path / "ml" / "saved_models" / "ab_baseline_report.json"
+    report.parent.mkdir(parents=True, exist_ok=True)
+    report.write_text(
+        json.dumps(
+            {
+                "prediction_health": {"healthy": True, "up_share": 0.55, "distinct": 756, "summary": "ok"},
+                "calibration": {"branch": "raw"},
+            }
+        ),
+        encoding="utf-8",
+    )
+    # tmp_path is not a git work tree, so nothing in it is committed.
+    monkeypatch.setattr(cr, "ROOT", tmp_path)
+
+    status, evidence = cr._p_f246()
+
+    assert status != cr.FIXED, (
+        f"F246 closed on a report git does not track: {status} — {evidence}. A clean "
+        "checkout would measure it OPEN, so the committed register would be stale there."
+    )
+
+
+def test_the_ordering_witness_does_not_read_a_database_left_by_an_earlier_run(monkeypatch):
+    """TEST-FIXTURE-REPOINTS-... must measure the same on a fresh tree and on one a run left behind.
+
+    Its witness runs tests/unit/test_superadmin.py then tests/integration/test_money_and_access_boundaries.py
+    in one process. With no `hopefx.db` in the work tree that pair gives 8 errors (`no such table:
+    users`); with the `hopefx.db` an earlier run created, it passes. Two `--check` runs back to back
+    therefore disagreed (OPEN 27 vs 26), and the arena merge committed the second answer. The
+    witness gets its own empty database, so the answer is the clean checkout's every time.
+    """
+    cr = _register_module()
+    seen: list[dict[str, str]] = []
+
+    class _Done:
+        returncode = 0
+        stdout = "1 passed"
+        stderr = ""
+
+    def _fake_run(argv, **kwargs):
+        seen.append(dict(kwargs.get("env") or {}))
+        return _Done()
+
+    monkeypatch.setattr(cr.subprocess, "run", _fake_run)
+    monkeypatch.setenv("DATABASE_URL", "sqlite:///hopefx.db")
+    cr._p_test_fixture_restores_the_db_singleton()
+
+    assert seen, "the probe never ran its witness"
+    url = seen[-1].get("DATABASE_URL", "")
+    assert url.startswith("sqlite:///"), f"the witness inherited {url!r}, a database an earlier run may have filled"
+    db_path = Path(url.removeprefix("sqlite:///"))
+    assert db_path.is_absolute() and ROOT not in db_path.parents, (
+        f"the witness database {db_path} sits in the work tree, where a previous run's tables survive"
+    )

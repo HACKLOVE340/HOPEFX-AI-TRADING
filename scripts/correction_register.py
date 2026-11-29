@@ -109,6 +109,33 @@ def _read(rel: str) -> str:
     return p.read_text(encoding="utf-8", errors="replace") if p.exists() else ""
 
 
+def _read_committed(rel: str) -> str | None:
+    """Read `rel` only if git tracks it; otherwise None, as if it were absent.
+
+    For evidence that lives where `.gitignore` excludes it (generated ML reports
+    and sidecars). Reading such a file with `_read` made the register measure the
+    author's working tree: F246 measured FIXED in a tree holding an untracked
+    `ml/saved_models/ab_baseline_report.json` and OPEN on every clean checkout,
+    and the arena merge committed the FIXED one. When git cannot answer, the file
+    is treated as not committed, so the probe fails toward "unmeasured".
+    """
+    try:
+        r = subprocess.run(
+            ["git", "ls-files", "--error-unmatch", "--", rel],
+            cwd=ROOT,
+            capture_output=True,
+            text=True,
+            timeout=60,
+            check=False,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return None
+    if r.returncode != 0:
+        return None
+    path = ROOT / rel
+    return path.read_text(encoding="utf-8") if path.is_file() else None
+
+
 def _blank(match: re.Match[str]) -> str:
     """Replace a stripped region with its own newlines, so lines do not move.
 
@@ -2697,7 +2724,7 @@ def _p_f246() -> tuple[str, str]:
     code = "\n".join(line.split("#", 1)[0] for line in ab.splitlines())
     if 'CalibratedClassifierCV(base, method="isotonic"' in code:
         return OPEN, "the construction that produced the collapse is back in ab_baseline as code"
-    report = _read("ml/saved_models/ab_baseline_report.json")
+    report = _read_committed("ml/saved_models/ab_baseline_report.json")
     if not report:
         return OPEN, "no A/B report is committed, so the outcome is unmeasured"
     data = json.loads(report)
@@ -6894,7 +6921,7 @@ def _p_evidence_bar_is_unreachable() -> tuple[str, str]:
     # records both. Read the sidecar first — it is the artifact's own account of
     # the window it was evaluated on — and fall back to the registry. Measuring the
     # registry alone silently picked a different model's 2016-bar window.
-    sidecar = _read_source("ml/saved_models/xgb_horizon5_fs2_meta.json")
+    sidecar = _read_committed("ml/saved_models/xgb_horizon5_fs2_meta.json")
     if sidecar is not None:
         try:
             meta = _json.loads(sidecar)
@@ -7069,7 +7096,7 @@ def _p_ml_verdict_published() -> tuple[str, str]:
     except ValueError:
         return UNVERIFIED, "registry.json is not valid JSON"
 
-    sidecar_raw = _read_source("ml/saved_models/xgb_horizon5_fs2_meta.json")
+    sidecar_raw = _read_committed("ml/saved_models/xgb_horizon5_fs2_meta.json")
     if sidecar_raw is None:
         return UNVERIFIED, "the scorable model's sidecar is absent"
     try:
@@ -7077,7 +7104,7 @@ def _p_ml_verdict_published() -> tuple[str, str]:
     except ValueError:
         return UNVERIFIED, "the scorable model's sidecar is not valid JSON"
 
-    gate_m = _read_source("ml/saved_models/ab_baseline_report.json")
+    gate_m = _read_committed("ml/saved_models/ab_baseline_report.json")
     if gate_m is None:
         return UNVERIFIED, "the Gate M report is absent"
     try:
@@ -9901,9 +9928,13 @@ def _p_test_fixture_restores_the_db_singleton() -> tuple[str, str]:
             f"isolated context manager={isolated}, yields={yields}, restores on teardown={restores}, "
             f"stub carries the circuit attributes={stub_has_circuit}"
         )
+    # A fresh database: on a work tree holding a `hopefx.db` from an earlier run this pair passes,
+    # and on a clean checkout it fails with `no such table: users`, so the answer has to be the
+    # clean checkout's rather than whichever tree `--check` last ran in.
     status, evidence = _run_witness_test(
         "tests/unit/test_superadmin.py",
         "tests/integration/test_money_and_access_boundaries.py",
+        fresh_database=True,
     )
     if status != FIXED:
         return status, f"the two files in one process: {evidence}"
@@ -10113,7 +10144,7 @@ def _p_weak_test_backlog() -> tuple[str, str]:
     )
 
 
-def _run_witness_test(*rels: str) -> tuple[str, str]:
+def _run_witness_test(*rels: str, fresh_database: bool = False) -> tuple[str, str]:
     """Execute the test file that *is* the evidence, and report what it says.
 
     Several paths are passed in the order given, because for some findings the ordering is the claim:
@@ -10131,11 +10162,29 @@ def _run_witness_test(*rels: str) -> tuple[str, str]:
     different answer unless the tree changed underneath it — which it does not, since `--write` and
     `--check` each read one snapshot. This is a cost fix, not a strictness fix: the first request still
     executes the tests, and every caller still sees that run's exit code.
+
+    ``fresh_database`` points ``DATABASE_URL`` at an empty SQLite file outside the work tree. It
+    exists for witnesses whose answer otherwise depends on the ``hopefx.db`` a previous run left in
+    the tree: such a witness passed on a used tree and failed on a clean checkout, so two runs of
+    ``--check`` disagreed and the register recorded whichever ran last.
     """
     for rel in rels:
         if not _exists(rel):
             return UNVERIFIED, f"{rel} is gone — the claim has no witness any more"
     rel = rels[0]
+    env = {**os.environ, "APP_ENV": "test", "STARTUP_GATE": "false"}
+    scratch = tempfile.TemporaryDirectory(prefix="register-witness-") if fresh_database else None
+    if scratch is not None:
+        env["DATABASE_URL"] = f"sqlite:///{Path(scratch.name) / 'witness.db'}"
+    try:
+        return _witness_outcome(rel, rels, env)
+    finally:
+        if scratch is not None:
+            scratch.cleanup()
+
+
+def _witness_outcome(rel: str, rels: tuple[str, ...], env: dict[str, str]) -> tuple[str, str]:
+    """Run the witness files once and translate pytest's exit into a register status."""
     try:
         done = subprocess.run(  # nosec B603 - fixed interpreter, fixed argv
             [
@@ -10154,7 +10203,7 @@ def _run_witness_test(*rels: str) -> tuple[str, str]:
             timeout=90 * max(1, len(rels)) + 210,
             check=False,
             cwd=ROOT,
-            env={**os.environ, "APP_ENV": "test", "STARTUP_GATE": "false"},
+            env=env,
         )
     except (OSError, subprocess.TimeoutExpired) as exc:
         return UNVERIFIED, f"pytest could not run ({type(exc).__name__}: {exc})"
@@ -10393,7 +10442,7 @@ FINDINGS: list[Finding] = [
         "P0",
         "Money",
         "Found the third time in this repository while adding tests to `POST /api/billing/crypto/order/{order_id}/cancel`; the register had no entry mentioning `db_set`, which is how three separate teams re-derived the same rule. Full narrative in the commit, `a39947b`",
-        "`api/db_store.db_set` catches everything and returns False — it does not raise. "
+        "`api/db_store.py::db_set` catches everything and returns False — it does not raise. "
         "A call written as its own statement therefore cannot fail loudly, and the route "
         "goes on to answer 200. Three sites are already hardened and each has its own "
         "comment saying why: `create_crypto_order` (refuses to issue an address it could "
@@ -10413,7 +10462,7 @@ FINDINGS: list[Finding] = [
         "it. Do not blanket-convert the best-effort writes: a leaderboard snapshot that "
         "fails to persist is one stale read, and making it a 503 would take a working page "
         "down to protect a number nobody acts on. Where a call site is genuinely "
-        "**Closed 2026-11-18, all nine, in two commits.** `api/db_store.db_set_or_refuse` raises "
+        "**Closed 2026-11-18, all nine, in two commits.** `api/db_store.py::db_set_or_refuse` raises "
         "the 503 a returned `False` could not; the subscription cancel / resume / change-plan "
         "routes, both KYC writers and `api/social_feed.py::copy_trader` were wired first, and "
         "the three `api/two_factor.py` setters followed on the owner's ruling — *2FA must be "
@@ -10791,7 +10840,7 @@ FINDINGS: list[Finding] = [
     ),
     Finding(
         "PAPER-RUN-HAD-NO-EVIDENCE-WRITER-AND-NO-SEAM-RECORD",
-        "the promotion gate's evidence reader existed (`ml/verify_model.validate_trade_evidence`, 600 trades, per-trade cost reconciliation, fixed annualisation) with nothing in the repository to produce that document, so a 30-day paper run would have recorded nothing provable and `gate_d_model_accuracy` could only ever be red",
+        "the promotion gate's evidence reader existed (`ml/verify_model.py::validate_trade_evidence`, 600 trades, per-trade cost reconciliation, fixed annualisation) with nothing in the repository to produce that document, so a 30-day paper run would have recorded nothing provable and `gate_d_model_accuracy` could only ever be red",
         "P1",
         "Data",
         "This session, 2026-11-19 - owner's instruction to build the qualification instrumentation without starting the clock",

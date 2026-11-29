@@ -2648,7 +2648,7 @@ state = "draft"
 path = "docs/TESTING_TRACEABILITY.md"
 tier = "T2"
 subject = "testing_traceability"
-owner = ""
+owner = "hacklove340"
 state = "draft"
 
 [[document]]
@@ -4847,63 +4847,63 @@ state = "archived"
 path = "docs/assurance/DEPENDENCY_ADVISORY_REVIEW.md"
 tier = "T2"
 subject = "dependency_advisory_review"
-owner = ""
+owner = "hacklove340"
 state = "draft"
 
 [[document]]
 path = "docs/assurance/GO_NOGO_ASSESSMENT.md"
 tier = "T2"
 subject = "go_nogo_assessment"
-owner = ""
+owner = "hacklove340"
 state = "draft"
 
 [[document]]
 path = "docs/assurance/MASTER_TESTING_INVENTORY.md"
 tier = "T2"
 subject = "master_testing_inventory"
-owner = ""
+owner = "hacklove340"
 state = "draft"
 
 [[document]]
 path = "docs/assurance/MISSING_TEST_REGISTER.md"
 tier = "T2"
 subject = "missing_test_register"
-owner = ""
+owner = "hacklove340"
 state = "draft"
 
 [[document]]
 path = "docs/assurance/PHASE0_BASELINE.md"
 tier = "T2"
 subject = "phase0_baseline"
-owner = ""
+owner = "hacklove340"
 state = "draft"
 
 [[document]]
 path = "docs/assurance/PRODUCTION_READINESS_EVIDENCE_MATRIX.md"
 tier = "T2"
 subject = "production_readiness_evidence_matrix"
-owner = ""
+owner = "hacklove340"
 state = "draft"
 
 [[document]]
 path = "docs/assurance/README.md"
 tier = "T2"
-subject = "readme"
-owner = ""
+subject = "assurance_readme"
+owner = "hacklove340"
 state = "draft"
 
 [[document]]
 path = "docs/assurance/ROUTE_TRUTHFULNESS.md"
 tier = "T2"
 subject = "route_truthfulness"
-owner = ""
+owner = "hacklove340"
 state = "draft"
 
 [[document]]
 path = "docs/assurance/WEAK_TEST_REGISTER.md"
 tier = "T2"
 subject = "weak_test_register"
-owner = ""
+owner = "hacklove340"
 state = "draft"
 
 [[document]]

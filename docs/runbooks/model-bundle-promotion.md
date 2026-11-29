@@ -62,7 +62,7 @@ not promotion, and neither state enables live trading.
 
 ## Where the realized-trade evidence would come from
 
-`ml/verify_model.validate_trade_evidence` is a strict reader that has never had a writer. It
+`ml/verify_model.py::validate_trade_evidence` is a strict reader that has never had a writer. It
 recomputes Sharpe from per-trade returns, requires at least 600 trades, an annualization factor of
 exactly 10, `net_return == raw_return - cost_return` to 1e-9, unique trade ids, non-zero dispersion,
 and a `model_sha256` matching the artifact being promoted. `ml/model_registry.py` adds that the file

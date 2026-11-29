@@ -57,7 +57,30 @@ def _headers(sub: str, role: str = "user") -> dict:
 @pytest.fixture(scope="module")
 def client():
     with TestClient(app, raise_server_exceptions=False) as c:
+        _ensure_user_schema()
         yield c
+
+
+def _ensure_user_schema() -> None:
+    """Create the tables this file inserts into, on the manager the routes read.
+
+    The rows go in through `get_db_manager()`, whose default database is the work tree's
+    `hopefx.db`, and nothing on that path guaranteed a `users` table there: app startup's
+    migrations do not build it. So the file passed only on a tree where an earlier run had left a
+    populated `hopefx.db`. On a clean checkout, and after `tests/unit/test_superadmin.py`, it failed
+    with 8 `no such table: users` setup errors. Measured 2026-11-29. That made
+    TEST-FIXTURE-REPOINTS-THE-DB-SINGLETON-AND-NEVER-RESTORES-IT read FIXED or OPEN depending on
+    which run went last. `checkfirst` leaves an existing schema alone.
+    """
+    from database.connection import get_db_manager
+    from database.models import Base
+
+    import database.user_models  # noqa: F401  (registers User/Session on Base)
+
+    mgr = get_db_manager()
+    engine = getattr(mgr, "_engine", None)
+    if engine is not None:
+        Base.metadata.create_all(engine, checkfirst=True)
 
 
 def _insert_user(mgr, sub: str) -> None:
