@@ -93,6 +93,8 @@ def _passing_risk_manager():
     rm.get_account_equity = AsyncMock(return_value=100_000.0)
     rm.get_current_drawdown = MagicMock(return_value=0.0)
     rm.check_cvar_pre_trade = MagicMock(return_value=(True, "ok"))
+    # Position state — measured and known (the gate resolves it on the class).
+    type(rm).position_state_unknown = lambda self: (False, "")
     return rm
 
 

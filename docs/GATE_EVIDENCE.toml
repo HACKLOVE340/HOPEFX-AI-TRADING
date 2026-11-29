@@ -1756,3 +1756,17 @@ runs = "scripts/ci/gate_requirements_traceability.py"
 evidence = "tests/unit/test_gate_requirements_traceability.py::TestTheGateScriptItself::test_the_gate_passes_on_the_real_repository; tests/unit/test_gate_requirements_traceability.py::TestTheCheckerCanFail::test_a_route_that_lost_its_test_is_a_regression; tests/unit/test_gate_requirements_traceability.py::TestTheCheckerCanFail::test_a_matrix_copied_from_a_smaller_tree_is_stale; tests/unit/test_gate_requirements_traceability.py::TestTheGateScriptItself::test_the_gate_reports_unmeasured_as_two; scripts/requirements_traceability.py"
 injected = "Three red paths, each run against a miniature tree rather than asserted in prose. (1) Generate a matrix for a fixture with one P0 route, rewrite the citing test so it cites nothing, and `--check` exits 1 naming `POST /orders` — the case no test run can see, because a deleted test passes by not existing. (2) Hand the bigger tree a matrix measured on a smaller one: exit 1 STALE, proving the requirement count and not the recorded `head` is what makes what current means. (3) Make `database/models.py` unparseable after generating: exit 2 UNMEASURED, never 0 — the tempting fallback (no constraints found) would report the whole schema's guards as though they had never been enumerated. The control that keeps these from passing on a broken checker is the same file's `test_the_gate_passes_on_the_real_repository`, which runs the shipped gate against this repository's real matrix and requires exit 0."
 
+
+[[gate]]
+id = "risk_manager_invalid_equity_halts"
+kind = "runtime_guard"
+runs = "risk/manager.py:RiskManager.update_equity"
+evidence = "tests/unit/test_invalid_equity_halts_trading.py"
+injected = "RISKSTATE-001b. On the pre-fix tree update_equity discarded DrawdownTracker.update's total_breach=True for NaN/inf/-inf/negative/zero equity and never halted (13 of 15 cases failed, both with and without a tracker; NaN/inf also reached the peak). Now invalid equity halts with reason invalid_equity:<value> before state is touched, and a tracker breach on valid equity halts with drawdown_tracker_breach after the manager's own auto_halt checks."
+
+[[gate]]
+id = "pre_trade_gate_unmeasured_checks_refuse"
+kind = "runtime_guard"
+runs = "risk/pre_trade_gate.py:PreTradeGate._check_cvar; PreTradeGate._check_position_state"
+evidence = "tests/unit/test_pre_trade_gate_refuses_unmeasured_checks.py"
+injected = "RISK-GATE-001. A risk manager without check_cvar_pre_trade or position_state_unknown formerly passed both checks; on the pre-fix tree both tests failed with DID NOT RAISE. Now they refuse with CVAR_UNMEASURED / POSITION_STATE_UNMEASURED. RiskManager implements both, so its behaviour is unchanged."

@@ -1859,11 +1859,24 @@ class RiskManager:
             self._pnl_history.append(pnl)
 
     def update_equity(self, equity: float) -> None:
+        # Fail CLOSED on an equity reading that cannot be measured (RISKSTATE-001b).
+        # NaN defeats every `dd >= limit` comparison and max() would carry it into
+        # the peak, so it must never reach the state; it halts instead.
+        try:
+            valid = equity is not None and math.isfinite(float(equity)) and float(equity) > 0
+        except (TypeError, ValueError):
+            valid = False
+        if not valid:
+            logger.critical("RiskManager.update_equity: invalid equity=%r — halting.", equity)
+            self._halt_trading(f"invalid_equity:{equity!r}")
+            return
         with self._state_lock:
             self._state.update_equity(equity)
-        # Keep precise DrawdownTracker in sync (thread-safe internally)
+        # Keep precise DrawdownTracker in sync (thread-safe internally). Its result
+        # is read: a breach it reports halts trading here (only tightens).
+        dd_result = None
         if self._dd_tracker is not None:
-            self._dd_tracker.update(equity=equity)
+            dd_result = self._dd_tracker.update(equity=equity)
         # Auto-halt when drawdown limits are breached.
         if not self._halt:
             with self._state_lock:
@@ -1882,6 +1895,17 @@ class RiskManager:
                 # the 60%-of-limit warning had never fired outside a test.
                 # A warning only: it changes no state the gates read.
                 self._evaluate_amber(dd)
+        # The tracker's own breach verdict, read after the manager's checks so a
+        # more specific auto_halt reason is kept when both fire (only tightens).
+        if (
+            not self._halt
+            and dd_result is not None
+            and (getattr(dd_result, "total_breach", False) is True or getattr(dd_result, "daily_breach", False) is True)
+        ):
+            self._halt_trading(
+                "drawdown_tracker_breach:"
+                f"total={getattr(dd_result, 'total_breach', None)},daily={getattr(dd_result, 'daily_breach', None)}"
+            )
 
     @property
     def current_drawdown(self) -> float:

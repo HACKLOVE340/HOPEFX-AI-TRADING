@@ -62,8 +62,11 @@ def _make_rm(**kwargs) -> MagicMock:
     # Drawdown — none
     rm.current_drawdown = 0.0
 
-    # CVaR — not implemented (gate skips)
-    del rm.check_cvar_pre_trade  # remove so hasattr returns False
+    # CVaR — measured and inside its limit. An unimplemented CVaR check now
+    # refuses (RISK-GATE-001), so "all checks pass" must implement it.
+    rm.check_cvar_pre_trade = MagicMock(return_value=(True, ""))
+    # Position state — measured and known (resolved on the class by the gate).
+    type(rm).position_state_unknown = lambda self: (False, "")
 
     # Balance
     rm.current_balance = 100_000.0
@@ -392,17 +395,16 @@ class TestDrawdownCheck:
 
 
 class TestCVaRCheck:
-    def test_no_cvar_method_passes(self):
-        """Risk manager without check_cvar_pre_trade passes the CVaR check."""
-        from risk.pre_trade_gate import PreTradeGate
+    def test_no_cvar_method_refuses(self):
+        """Risk manager without check_cvar_pre_trade is refused, not passed (RISK-GATE-001)."""
+        from risk.pre_trade_gate import PreTradeGate, TradeBlockedError
 
         rm = _make_rm()
-        # Ensure check_cvar_pre_trade is absent
-        if hasattr(rm, "check_cvar_pre_trade"):
-            del rm.check_cvar_pre_trade
+        del rm.check_cvar_pre_trade
         gate = PreTradeGate(rm)
-        result = gate.check(_make_order())
-        assert "cvar_pre_trade" in result.checks_passed
+        with pytest.raises(TradeBlockedError) as exc:
+            gate.check(_make_order())
+        assert exc.value.reason_code == "CVAR_UNMEASURED"
 
     def test_cvar_blocked_raises(self):
         from risk.pre_trade_gate import PreTradeGate, TradeBlockedError

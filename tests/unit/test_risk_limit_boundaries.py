@@ -174,6 +174,11 @@ def _assess_risk(rm, equity, day_open, peak):
     rm._state.day_open_equity = float(day_open)
     rm._state.peak_equity = float(peak)
     rm._state.account_equity = float(equity)
+    # update_equity() now also acts on the DrawdownTracker's breach verdict, so the
+    # tracker must describe the same day: same day-open anchor and the same peak.
+    if rm._dd_tracker is not None:
+        rm._dd_tracker._daily_open = float(day_open)
+        rm._dd_tracker._total_hwm = float(peak)
     # assess_risk() calls update_equity(); keep the same trade day so day_open holds.
     return rm.assess_risk({"equity": float(equity)}, [])
 

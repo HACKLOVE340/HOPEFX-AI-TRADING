@@ -1346,3 +1346,24 @@ through the real writer and a migrated SQLite database) and the reversal case
 in `test_graphql_reducing_fill_posts_a_close.py`. Without a matching
 closed-trade record the old `trade_open`-of-the-whole-fill fallback is
 unchanged (recorded, not fixed); a non-paper broker run was not made.
+
+
+## Invalid equity halts the RiskManager; an unmeasured pre-trade check refuses — 2026-11-29
+
+`risk/manager.py::RiskManager.update_equity` discarded `DrawdownTracker.update`'s
+result, so NaN/inf/negative/zero equity — which the tracker logs as "failing CLOSED
+(breach)" — never halted trading (RISKSTATE-001b). It now halts through
+`_halt_trading("invalid_equity:<value>")` before the reading reaches the state
+(with or without a tracker), and a tracker breach on valid equity halts with
+`drawdown_tracker_breach:...` after the manager's own `auto_halt` checks, so the
+more specific reason is kept when both fire. `risk/pre_trade_gate.py` passed CVaR
+and position state when the risk manager did not implement
+`check_cvar_pre_trade` / `position_state_unknown` (RISK-GATE-001); both now refuse
+with `CVAR_UNMEASURED` / `POSITION_STATE_UNMEASURED`. `RiskManager` implements
+both, so its path is unchanged; test doubles in five files now implement them
+explicitly, and `test_no_cvar_method_passes` became `..._refuses`.
+Evidence: `tests/unit/test_invalid_equity_halts_trading.py`,
+`tests/unit/test_pre_trade_gate_refuses_unmeasured_checks.py` (15 of 17 failed on
+the pre-fix tree); two rows in `docs/GATE_EVIDENCE.toml`. Not done: the halt is a
+latch like every other `_halt_trading` reason — a transient bad equity read needs
+an operator resume; no broker or venue run.

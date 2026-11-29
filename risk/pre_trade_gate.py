@@ -547,7 +547,15 @@ class PreTradeGate:
         # would otherwise turn unrelated tests/callers into a type error.
         status = getattr(type(self._rm), "position_state_unknown", None)
         if not callable(status):
-            return
+            # Unmeasured is not passed (RISK-GATE-001): a risk manager that cannot
+            # report broker position state cannot authorise new exposure.
+            detail = f"{type(self._rm).__name__} does not implement position_state_unknown"
+            logger.warning("PRE-TRADE BLOCKED [POSITION_STATE_UNMEASURED] %s", detail)
+            raise TradeBlockedError(
+                reason_code="POSITION_STATE_UNMEASURED",
+                detail=detail,
+                checks_failed=["position_state"],
+            )
         unknown, reason = status(self._rm)
         if unknown:
             detail = reason or "authoritative broker position reconciliation is required"
@@ -627,7 +635,14 @@ class PreTradeGate:
         """
         rm = self._rm
         if not hasattr(rm, "check_cvar_pre_trade"):
-            return None  # risk manager doesn't implement CVaR — pass
+            # Unmeasured is not passed (RISK-GATE-001).
+            detail = f"{type(rm).__name__} does not implement check_cvar_pre_trade"
+            logger.warning("PRE-TRADE BLOCKED [CVAR_UNMEASURED] %s", detail)
+            raise TradeBlockedError(
+                reason_code="CVAR_UNMEASURED",
+                detail=detail,
+                checks_failed=["cvar_pre_trade"],
+            )
 
         allowed, reason = rm.check_cvar_pre_trade()
         if not allowed:

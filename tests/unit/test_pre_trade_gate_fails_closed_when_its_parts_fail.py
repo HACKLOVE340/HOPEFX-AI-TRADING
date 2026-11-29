@@ -222,6 +222,13 @@ class _PricedRM:
         for key, value in kw.items():
             setattr(self, key, value)
 
+    # Measured and clean: an unimplemented check now refuses (RISK-GATE-001).
+    def position_state_unknown(self):
+        return False, ""
+
+    def check_cvar_pre_trade(self):
+        return True, ""
+
 
 @pytest.mark.unit
 class TestTheReferencePriceIsForTheOrdersOwnSymbol:

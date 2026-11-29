@@ -56,6 +56,9 @@ def _make_risk_manager(**overrides):
     # validate_trade — passes by default
     rm.validate_trade = MagicMock(return_value=(True, "OK"))
 
+    # Position state — measured and known (the gate resolves it on the class).
+    type(rm).position_state_unknown = lambda self: (False, "")
+
     return rm
 
 
