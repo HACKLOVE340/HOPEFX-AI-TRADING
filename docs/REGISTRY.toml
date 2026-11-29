@@ -7028,3 +7028,11 @@ subject = "presence_gate_a_reference_research_r92_r99"
 owner = "hacklove340"
 state = "draft"
 note = "Dated research (2026-11-29) for R-92..R-99: the owner's Nuance Labs brief and full-duplex references (Moshi, PersonaPlex, LiveKit turn detection, backchannel timing, CANDOR, sycophancy, expression variability). Snapshot."
+
+[[document]]
+path = "docs/audit/evidence/presence-turn-timing-baseline-2026-11-29.md"
+tier = "T3"
+subject = "presence_turn_timing_baseline_2026_11_29"
+owner = "hacklove340"
+state = "draft"
+note = "Dated record (2026-11-29): the presence reply-timing baseline is UNMEASURED (no recorded turns, no cleared human reference). ai/evals/turn_timing.py is the harness."
