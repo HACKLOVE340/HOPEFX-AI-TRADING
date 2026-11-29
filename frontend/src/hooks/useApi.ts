@@ -2149,8 +2149,8 @@ export const voiceApi = {
   /** Which cloud providers (if any) are configured. */
   status: () => api.get<{ tts_available: boolean; stt_available: boolean; tts_provider?: string | null; stt_provider?: string | null }>('/voice/status'),
   /** Synthesize text to speech; returns an audio blob (audio/mpeg). */
-  tts:    (text: string, voice?: string) =>
-            api.post('/voice/tts', { text, voice }, { responseType: 'blob', timeout: 35_000 }),
+  tts:    (text: string, voice?: string, opts: { signal?: AbortSignal } = {}) =>
+            api.post('/voice/tts', { text, voice }, { responseType: 'blob', timeout: 35_000, signal: opts.signal }),
   /** Transcribe an audio clip to text. */
   stt:    (audio: Blob, filename = 'audio.webm') => {
             const form = new FormData();

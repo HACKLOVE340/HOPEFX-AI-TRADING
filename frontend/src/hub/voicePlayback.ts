@@ -96,6 +96,21 @@ export function stopVoicePlayback(owner: VoicePlaybackOwner): boolean {
   return true;
 }
 
+/**
+ * Barge-in: the user started to speak, so whatever voice is playing stops,
+ * whoever owns it. Only a user act (opening the microphone) may call this; a
+ * component that merely wants silence uses `stopVoicePlayback(owner)`.
+ */
+export function interruptVoicePlayback(): boolean {
+  if (!active) return false;
+  const previous = active;
+  active = null;
+  nextToken += 1;
+  safelyCancel(previous);
+  notifyPlaybackChange();
+  return true;
+}
+
 /** Whether a particular caller currently owns the one audible playback slot. */
 export function ownsVoicePlayback(owner: VoicePlaybackOwner): boolean {
   return active?.owner === owner;

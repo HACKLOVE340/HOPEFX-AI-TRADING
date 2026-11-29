@@ -17,7 +17,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { voiceApi } from './useApi';
 import { publishSpeech, SILENT } from '../hub/speechBus';
 import { attachVoiceLevel, detachVoiceLevel } from '../hub/voiceLevel';
-import { claimVoicePlayback, stopVoicePlayback, type VoicePlaybackLease } from '../hub/voicePlayback';
+import { claimVoicePlayback, interruptVoicePlayback, stopVoicePlayback, type VoicePlaybackLease } from '../hub/voicePlayback';
 import { pronounce } from '../hub/pronunciation';
 
 // ── Cloud TTS availability (cached once per page load) ────────────────────────
@@ -194,6 +194,7 @@ export function useVoice(lang = 'en-US', options: { filteredInput?: boolean } = 
   const [microphoneStatus, setMicrophoneStatus] = useState('');
   const recRef = useRef<SpeechRecognitionLike | null>(null);
   const audioRef = useRef<HTMLAudioElement | null>(null);
+  const ttsAbortRef = useRef<AbortController | null>(null);
   const playbackOwnerRef = useRef<symbol>(Symbol('useVoice'));
   const recorderRef = useRef<MediaRecorder | null>(null);
   const mediaStreamRef = useRef<MediaStream | null>(null);
@@ -408,6 +409,8 @@ export function useVoice(lang = 'en-US', options: { filteredInput?: boolean } = 
 
   const startListening = useCallback((onFinal?: (text: string) => void) => {
     if (transcribing) return;
+    // Barge-in: the user is starting to speak, so the voice stops now.
+    interruptVoicePlayback();
     const Ctor = getRecognitionCtor();
     if (!Ctor) {
       if (cloudSttAvailable && recorderSupported) void startCloudRecording(onFinal);
@@ -543,6 +546,10 @@ export function useVoice(lang = 'en-US', options: { filteredInput?: boolean } = 
   // It never cancels a different owner's speech because the coordinator removes
   // this lease before invoking the callback.
   const cancelOwnedPlayback = useCallback(() => {
+    // Barge-in / preemption: cancel the provider request too, so a reply the
+    // user interrupted is not synthesised (and billed) after the fact.
+    try { ttsAbortRef.current?.abort(); } catch { /* ignore */ }
+    ttsAbortRef.current = null;
     stopCloudAudio();
     if (ttsAvailable()) {
       try { window.speechSynthesis.cancel(); } catch { /* ignore */ }
@@ -657,7 +664,9 @@ export function useVoice(lang = 'en-US', options: { filteredInput?: boolean } = 
           fallBackToBrowser();
           return;
         }
-        return voiceApi.tts(spoken).then((response) => {
+        const controller = new AbortController();
+        ttsAbortRef.current = controller;
+        return voiceApi.tts(spoken, undefined, { signal: controller.signal }).then((response) => {
           if (!lease.isCurrent()) return;
           try {
             objectUrl = URL.createObjectURL(response.data as Blob);
