@@ -552,7 +552,8 @@ export function useVoice(lang = 'en-US', options: { filteredInput?: boolean } = 
       setSpokenText('');
       setSpeechProgress(null);
     }
-    publishSpeech(SILENT);
+    // No publish here: the lease is already gone, and the speech bus goes
+    // silent by itself when the lease that published its frame ends (R-91).
   }, [stopCloudAudio]);
 
   const cancelSpeak = useCallback(() => {
@@ -570,7 +571,7 @@ export function useVoice(lang = 'en-US', options: { filteredInput?: boolean } = 
         setSpeaking(false);
         setSpokenText('');
         setSpeechProgress(null);
-        publishSpeech(SILENT);
+        publishSpeech(SILENT, lease);
         lease.release();
       }
       return;
@@ -593,14 +594,14 @@ export function useVoice(lang = 'en-US', options: { filteredInput?: boolean } = 
         if (!lease.isCurrent() || text.length === 0 || typeof event.charIndex !== 'number') return;
         const progress = Math.max(0, Math.min(1, event.charIndex / text.length));
         setSpeechProgress(progress);
-        publishSpeech({ utterance: text, progress, speaking: true });
+        publishSpeech({ utterance: text, progress, speaking: true }, lease);
       };
       const finish = () => {
         if (!lease.isCurrent()) return;
         setSpeaking(false);
         setSpokenText('');
         setSpeechProgress(null);
-        publishSpeech(SILENT);
+        publishSpeech(SILENT, lease);
         lease.release();
       };
       utterance.onend = finish;
@@ -614,14 +615,14 @@ export function useVoice(lang = 'en-US', options: { filteredInput?: boolean } = 
       setSpeaking(true);
       setSpokenText(text);
       setSpeechProgress(null);
-      publishSpeech({ utterance: text, progress: null, speaking: true });
+      publishSpeech({ utterance: text, progress: null, speaking: true }, lease);
     } catch {
       if (!lease.isCurrent()) return;
       setVoiceError('Browser speech playback could not start.');
       setSpeaking(false);
       setSpokenText('');
       setSpeechProgress(null);
-      publishSpeech(SILENT);
+      publishSpeech(SILENT, lease);
       lease.release();
     }
   }, [lang]);
@@ -673,7 +674,7 @@ export function useVoice(lang = 'en-US', options: { filteredInput?: boolean } = 
               if (Number.isFinite(duration) && duration > 0) {
                 const progress = Math.max(0, Math.min(1, audio.currentTime / duration));
                 setSpeechProgress(progress);
-                publishSpeech({ utterance: spoken, progress, speaking: true });
+                publishSpeech({ utterance: spoken, progress, speaking: true }, lease);
               }
             };
             audio.onended = () => {
@@ -683,14 +684,14 @@ export function useVoice(lang = 'en-US', options: { filteredInput?: boolean } = 
               setSpeaking(false);
               setSpokenText('');
               setSpeechProgress(null);
-              publishSpeech(SILENT);
+              publishSpeech(SILENT, lease);
               lease.release();
             };
             audio.onerror = fallBackToBrowser;
             setSpeaking(true);
             setSpokenText(spoken);
             setSpeechProgress(null);
-            publishSpeech({ utterance: spoken, progress: null, speaking: true });
+            publishSpeech({ utterance: spoken, progress: null, speaking: true }, lease);
             void audio.play().catch(fallBackToBrowser);
           } catch {
             fallBackToBrowser();

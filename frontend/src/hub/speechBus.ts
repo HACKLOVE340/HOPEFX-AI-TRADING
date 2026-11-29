@@ -44,6 +44,8 @@
 
 import { useSyncExternalStore } from 'react';
 
+import { onVoicePlaybackChange, type VoicePlaybackLease } from './voicePlayback';
+
 export interface SpeechFrame {
   /** What is being said. Empty when nothing is. */
   utterance: string;
@@ -65,7 +67,31 @@ export const SILENT: SpeechFrame = Object.freeze({
 type Listener = (frame: SpeechFrame) => void;
 
 let frame: SpeechFrame = SILENT;
+/** The playback lease that published the current frame (R-91 single voice owner). */
+let frameLease: VoicePlaybackLease | null = null;
 const listeners = new Set<Listener>();
+
+function deliver(clean: SpeechFrame): void {
+  for (const listener of [...listeners]) {
+    try {
+      listener(clean);
+    } catch {
+      // One head that throws must not mute every other head in the app.
+    }
+  }
+}
+
+// The bus goes silent by itself when the lease that painted the mouth ends or
+// is preempted, so a stopped or interrupted voice can never leave it speaking.
+onVoicePlaybackChange(() => {
+  if (frameLease && !frameLease.isCurrent()) {
+    frameLease = null;
+    if (!same(frame, SILENT)) {
+      frame = SILENT;
+      deliver(SILENT);
+    }
+  }
+});
 
 function normalise(next: SpeechFrame): SpeechFrame {
   const utterance = typeof next.utterance === 'string' ? next.utterance : '';
@@ -98,29 +124,21 @@ export function currentSpeech(): SpeechFrame {
  * head in the app for a frame that did not change is how a decorative canvas
  * becomes a frame-rate problem on the page that also places orders.
  */
-export function publishSpeech(next: SpeechFrame): void {
+/**
+ * Publish a frame. Accepted ONLY from the current playback lease (R-91): a
+ * caller with no lease, or a lease another owner has since replaced, is
+ * refused and the bus is unchanged. Returns whether the frame was accepted.
+ */
+export function publishSpeech(next: SpeechFrame, lease: VoicePlaybackLease): boolean {
+  if (!lease || typeof lease.isCurrent !== 'function' || !lease.isCurrent()) return false;
   const clean = normalise(next);
-  if (same(clean, frame)) return;
+  frameLease = clean.speaking ? lease : null;
+  if (same(clean, frame)) return true;
   frame = clean;
-  for (const listener of [...listeners]) {
-    try {
-      listener(clean);
-    } catch {
-      // One head that throws must not mute every other head in the app. The
-      // subscriber's own error boundary owns reporting it; the bus owns
-      // delivery, and delivery continues.
-    }
-  }
+  deliver(clean);
+  return true;
 }
 
-/**
- * Listen. Returns the unsubscribe.
- *
- * The listener is called immediately with the current frame, so a head that
- * mounts mid-utterance opens its mouth on its first painted frame instead of
- * staying shut until the next word boundary — which, on a short reply, is the
- * whole reply.
- */
 export function subscribeSpeech(listener: Listener): () => void {
   listeners.add(listener);
   try {
@@ -136,6 +154,7 @@ export function subscribeSpeech(listener: Listener): () => void {
 /** Tests only. Drops every listener and returns to silence. */
 export function resetSpeechBus(): void {
   frame = SILENT;
+  frameLease = null;
   listeners.clear();
 }
 

@@ -28,6 +28,30 @@ interface ActivePlayback {
 let active: ActivePlayback | null = null;
 let nextToken = 0;
 
+type PlaybackListener = () => void;
+const playbackListeners = new Set<PlaybackListener>();
+
+/**
+ * Called after every change of owner (claim, release, stop, reset). The speech
+ * bus uses it to go silent the moment the lease that painted the mouth is gone.
+ */
+export function onVoicePlaybackChange(listener: PlaybackListener): () => void {
+  playbackListeners.add(listener);
+  return () => {
+    playbackListeners.delete(listener);
+  };
+}
+
+function notifyPlaybackChange(): void {
+  for (const listener of [...playbackListeners]) {
+    try {
+      listener();
+    } catch {
+      /* a broken listener must not block the next voice */
+    }
+  }
+}
+
 function safelyCancel(playback: ActivePlayback): void {
   try {
     playback.cancel();
@@ -48,6 +72,7 @@ export function claimVoicePlayback(
 
   const token = ++nextToken;
   active = { owner, token, cancel };
+  notifyPlaybackChange();
   return {
     owner,
     isCurrent: () => active?.token === token,
@@ -55,6 +80,7 @@ export function claimVoicePlayback(
       if (active?.token !== token) return;
       active = null;
       nextToken += 1;
+      notifyPlaybackChange();
     },
   };
 }
@@ -66,6 +92,7 @@ export function stopVoicePlayback(owner: VoicePlaybackOwner): boolean {
   active = null;
   nextToken += 1;
   safelyCancel(previous);
+  notifyPlaybackChange();
   return true;
 }
 
@@ -80,4 +107,5 @@ export function resetVoicePlayback(): void {
   active = null;
   nextToken += 1;
   if (previous) safelyCancel(previous);
+  notifyPlaybackChange();
 }

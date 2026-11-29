@@ -153,7 +153,7 @@ export const GovernedActionPanel: React.FC<{ data?: DefensiveIntelligenceData }>
     const owner = speechOwner.current;
     const lease = claimVoicePlayback(owner, () => {
       try { window.speechSynthesis.cancel(); } catch { /* ignore */ }
-      publishSpeech(SILENT);
+      // The speech bus goes silent by itself when this lease ends (R-91).
     });
     try {
       const utterance = new SpeechSynthesisUtterance(spoken);
@@ -166,12 +166,12 @@ export const GovernedActionPanel: React.FC<{ data?: DefensiveIntelligenceData }>
       }
       const finish = () => {
         if (!lease.isCurrent()) return;
-        publishSpeech(SILENT);
+        publishSpeech(SILENT, lease);
         lease.release();
       };
       utterance.onboundary = (event: SpeechSynthesisEvent) => {
         if (!lease.isCurrent() || typeof event.charIndex !== 'number') return;
-        publishSpeech({ utterance: spoken, progress: Math.max(0, Math.min(1, event.charIndex / spoken.length)), speaking: true });
+        publishSpeech({ utterance: spoken, progress: Math.max(0, Math.min(1, event.charIndex / spoken.length)), speaking: true }, lease);
       };
       utterance.onend = finish;
       utterance.onerror = () => {
@@ -181,11 +181,11 @@ export const GovernedActionPanel: React.FC<{ data?: DefensiveIntelligenceData }>
       };
       window.speechSynthesis.cancel();
       window.speechSynthesis.speak(utterance);
-      publishSpeech({ utterance: spoken, progress: null, speaking: true });
+      publishSpeech({ utterance: spoken, progress: null, speaking: true }, lease);
     } catch {
       if (lease.isCurrent()) {
         setSpeechError('Browser speech playback could not start.');
-        publishSpeech(SILENT);
+        publishSpeech(SILENT, lease);
         lease.release();
       }
     }
