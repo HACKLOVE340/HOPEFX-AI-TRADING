@@ -273,3 +273,75 @@ def test_an_accepted_limit_order_is_pending_not_filled(broker):
     )
     assert out["status"] == "pending"
     assert out["order_id"] == "55"
+
+
+# ── leftovers: close_position resend, requote ───────────────────────────────
+
+
+def _close_bridge(monkeypatch, order_send):
+    import brokers.mt5_bridge as br
+
+    state = {"vol": 1.0}
+
+    def positions_get(symbol):
+        return [SimpleNamespace(ticket=1, type=0, volume=state["vol"])] if state["vol"] > 1e-9 else []
+
+    fake = SimpleNamespace(
+        positions_get=positions_get,
+        POSITION_TYPE_BUY=0,
+        ORDER_TYPE_SELL=1,
+        ORDER_TYPE_BUY=0,
+        symbol_info_tick=lambda s: SimpleNamespace(bid=2000.0, ask=2001.0),
+        TRADE_ACTION_DEAL=1,
+        ORDER_TIME_GTC=0,
+        ORDER_FILLING_IOC=1,
+        TRADE_RETCODE_DONE=DONE,
+        order_send=lambda req: order_send(req, state),
+    )
+    monkeypatch.setattr(br, "mt5", fake, raising=False)
+    bridge = br.MT5Bridge.__new__(br.MT5Bridge)
+    bridge._connected = True
+    bridge._force_signal_mode = False
+    return br, bridge, state
+
+
+def test_close_position_is_not_resent_after_an_ambiguous_failure(monkeypatch):
+    """Reproduced: order_send executes the 0.5 close then raises; _retry sent it again
+    and the whole 1.0 position was closed."""
+    sends = []
+
+    def order_send(req, state):
+        sends.append(req)
+        state["vol"] -= req["volume"]
+        raise RuntimeError("terminal IPC reset after execution")
+
+    br, bridge, state = _close_bridge(monkeypatch, order_send)
+    results = bridge.close_position("XAUUSD", volume=0.5)
+    assert len(sends) == 1
+    assert state["vol"] == pytest.approx(0.5)
+    assert [r.status for r in results] == [br.FillStatus.UNKNOWN]
+
+
+@pytest.mark.parametrize("answer", [None, 10012])
+def test_close_position_reports_an_unconfirmed_close_as_unknown(monkeypatch, answer):
+    def order_send(req, state):
+        return None if answer is None else SimpleNamespace(retcode=answer, order=0, volume=0.0, price=0.0, comment="x")
+
+    br, bridge, _ = _close_bridge(monkeypatch, order_send)
+    results = bridge.close_position("XAUUSD")
+    assert [r.status for r in results] == [br.FillStatus.UNKNOWN]
+
+
+def test_requote_is_outcome_unknown_in_the_broker(broker):
+    b, _ = broker(result=lambda r: SimpleNamespace(retcode=10004, order=0, volume=0.0, price=0.0, comment="requote"))
+    out = b._sync_place_order({"symbol": "XAUUSD", "direction": "long", "quantity": 1})
+    assert out["status"] == "unknown"
+
+
+def test_requote_is_outcome_unknown_in_the_bridge(monkeypatch):
+    br, bridge, order, calls = _bridge(
+        monkeypatch, SimpleNamespace(retcode=10004, order=0, volume=0.0, price=0.0, comment="requote")
+    )
+    fill = bridge.send_order(order)
+    assert len(calls) == 1
+    assert fill.status == br.FillStatus.UNKNOWN

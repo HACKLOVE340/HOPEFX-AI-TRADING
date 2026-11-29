@@ -158,8 +158,10 @@ def _retry(max_attempts: int = 3, base_delay: float = 0.5) -> Callable[[_F], _F]
 
 
 #: order_send retcodes after which the venue certainly holds nothing for the request.
+#: Requote (10004) is deliberately absent: nothing here proves a requoted request
+#: was not executed, so it is outcome UNKNOWN.
 _BRIDGE_DEFINITE_REJECTIONS = frozenset(
-    {10004, 10006, 10007, 10013, 10014, 10015, 10016, 10017, 10018, 10019, 10022, 10026, 10027, 10030}
+    {10006, 10007, 10013, 10014, 10015, 10016, 10017, 10018, 10019, 10022, 10026, 10027, 10030}
 )
 
 
@@ -675,7 +677,8 @@ class MT5Bridge:
 
     # ── position management ───────────────────────────────────────────────────
 
-    @_retry(max_attempts=2, base_delay=0.5)
+    # Deliberately NOT @_retry: reproduced, a partial close whose order_send
+    # executed and then raised was sent again and closed the whole position.
     def close_position(
         self,
         symbol: str,
@@ -728,7 +731,18 @@ class MT5Bridge:
                 "type_time": mt5.ORDER_TIME_GTC,
                 "type_filling": mt5.ORDER_FILLING_IOC,
             }
-            result = mt5.order_send(request)
+            try:
+                result = mt5.order_send(request)
+            except Exception as exc:
+                # The request may have executed. Report UNKNOWN and stop: closing
+                # further positions on an unreconciled book is not safe.
+                logger.error(
+                    "mt5_bridge.close_position ticket=%d order_send raised %s -- outcome UNKNOWN",
+                    pos.ticket,
+                    type(exc).__name__,
+                )
+                results.append(_unknown_fill(pos.ticket, f"order_send raised {type(exc).__name__}", None))
+                return results
             if result is None or result.retcode != mt5.TRADE_RETCODE_DONE:
                 retcode = result.retcode if result else -1
                 logger.error(
@@ -736,6 +750,9 @@ class MT5Bridge:
                     pos.ticket,
                     retcode,
                 )
+                if retcode in _BRIDGE_DEFINITE_REJECTIONS:
+                    continue
+                results.append(_unknown_fill(pos.ticket, f"close not confirmed retcode={retcode}", result))
                 continue
 
             fill = MT5FillResult(
