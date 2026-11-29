@@ -62,7 +62,7 @@ def _tree(tmp_path: Path, *, cited: bool = True) -> Path:
     """
     (tmp_path / "api").mkdir(parents=True, exist_ok=True)
     (tmp_path / "api" / "trading.py").write_text(
-        'from fastapi import APIRouter\n'
+        "from fastapi import APIRouter\n"
         "router = APIRouter()\n\n"
         '@router.post("/orders")\n'
         "async def place_order():\n    return {}\n\n"
@@ -84,9 +84,7 @@ def _tree(tmp_path: Path, *, cited: bool = True) -> Path:
         "def verify_order_within_limits(order):\n    return True\n", encoding="utf-8"
     )
     (tmp_path / "scripts" / "ci").mkdir(parents=True, exist_ok=True)
-    (tmp_path / "scripts" / "ci" / "gate_demo.py").write_text(
-        "def gate_demo():\n    return 0\n", encoding="utf-8"
-    )
+    (tmp_path / "scripts" / "ci" / "gate_demo.py").write_text("def gate_demo():\n    return 0\n", encoding="utf-8")
     tests = tmp_path / "tests" / "unit"
     tests.mkdir(parents=True, exist_ok=True)
     cited_tests = '    assert "ck_order_amount_nonneg"\n' if cited else ""
@@ -130,8 +128,7 @@ class TestTheCheckerCanFail:
         # docs/TESTING_TRACEABILITY.md: a citation is a lead, not a proof of an assertion), and
         # it is the reason an injected tree must be written as carefully as a real one.
         (tree / "tests" / "unit" / "test_cites.py").write_text(
-            "def test_something_else():\n"
-            "    assert True\n",
+            "def test_something_else():\n    assert True\n",
             encoding="utf-8",
         )
         code, message = mod.check(root=tree)
@@ -210,9 +207,7 @@ class TestTheGateScriptItself:
     """
 
     def _run(self, *argv: str) -> subprocess.CompletedProcess[str]:
-        return subprocess.run(
-            [sys.executable, *argv], capture_output=True, text=True, check=False, cwd=ROOT
-        )
+        return subprocess.run([sys.executable, *argv], capture_output=True, text=True, check=False, cwd=ROOT)
 
     def test_the_gate_passes_on_the_real_repository(self) -> None:
         """The matrix in the tree is current, so the gate is green right now.

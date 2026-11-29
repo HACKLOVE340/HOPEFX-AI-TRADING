@@ -126,7 +126,10 @@ async def caller():
 
 
 def test_clean_tree_passes(tmp_path):
-    root = _tree(tmp_path, {"app/poll.py": RETAINED, "app/spawn.py": VIA_SPAWN, "app/await.py": AWAITED, "jobs/store.py": STORE_METHOD})
+    root = _tree(
+        tmp_path,
+        {"app/poll.py": RETAINED, "app/spawn.py": VIA_SPAWN, "app/await.py": AWAITED, "jobs/store.py": STORE_METHOD},
+    )
     proc = _run(root)
     assert proc.returncode == 0, proc.stderr
     assert "0 discarded" in proc.stdout

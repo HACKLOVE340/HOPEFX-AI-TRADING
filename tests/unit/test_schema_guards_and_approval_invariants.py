@@ -63,7 +63,9 @@ class TestTheModelFileIsNotTheDatabase:
         install — every loop below would iterate zero times and report a clean suite.
         """
         guards = _named_guards(_metadata())
-        assert len(guards) >= 30, f"only {len(guards)} named CHECK/UNIQUE constraints found; the scan is not reading the schema"
+        assert len(guards) >= 30, (
+            f"only {len(guards)} named CHECK/UNIQUE constraints found; the scan is not reading the schema"
+        )
         assert any(name == "uq_ledger_txn_idempotency" for _, name, _ in guards), (
             "the ledger's idempotency guard is gone from the model — the retry-safety claim in "
             "`finance/ledger.py` has nothing behind it"
@@ -71,10 +73,7 @@ class TestTheModelFileIsNotTheDatabase:
 
     @pytest.mark.parametrize(
         ("table", "name", "kind"),
-        [
-            pytest.param(t, n, k, id=f"{t}.{n}")
-            for t, n, k in sorted(_named_guards(_metadata()))
-        ],
+        [pytest.param(t, n, k, id=f"{t}.{n}") for t, n, k in sorted(_named_guards(_metadata()))],
     )
     def test_declared_guard_appears_in_the_production_ddl(self, table: str, name: str, kind: str) -> None:
         """The constraint a model declares is the constraint a migration must create.
@@ -86,9 +85,7 @@ class TestTheModelFileIsNotTheDatabase:
         """
         metadata = _metadata()
         ddl = str(CreateTable(metadata.tables[table]).compile(dialect=postgresql.dialect()))
-        assert name in ddl, (
-            f"{kind} {name!r} is declared on {table} in the model but absent from its DDL:\n{ddl[:900]}"
-        )
+        assert name in ddl, f"{kind} {name!r} is declared on {table} in the model but absent from its DDL:\n{ddl[:900]}"
 
 
 class TestApprovalGatesRefuseWhatTheyClaimToRefuse:

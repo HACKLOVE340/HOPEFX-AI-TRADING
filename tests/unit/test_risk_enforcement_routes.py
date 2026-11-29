@@ -246,8 +246,9 @@ class TestGatewayOrderRiskEnforcement(unittest.TestCase):
 
         store = _Store()
         blacklist = auth_service._blacklist
-        with patch.object(blacklist, "_redis", store), patch.object(
-            blacklist, "_try_connect", lambda *args, **kwargs: None
+        with (
+            patch.object(blacklist, "_redis", store),
+            patch.object(blacklist, "_try_connect", lambda *args, **kwargs: None),
         ):
             yield store
 

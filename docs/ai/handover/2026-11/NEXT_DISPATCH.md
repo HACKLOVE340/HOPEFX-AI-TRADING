@@ -462,6 +462,19 @@ design (20/21 runnable gates pass; `docs/audit/THE-THREE-REMAINING-FINDINGS.md` 
 `tests/unit/test_the_blocked_findings_document_stays_true.py` now derives it from the sweep instead of
 a literal), and **LIVE TRADING REMAINS NO-GO**.
 
+**Correction to the merge record (2026-11-29).** The message of `63c0e2aef` says the lineage's
+"other 18 commits trunk already had patch-equivalent (`git cherry` named four still needing
+landing)". That is backwards. `git cherry 36d87ebb0 50b08d31a` (merge-base `7d452648f`) marks
+**4** lineage commits patch-equivalent in trunk: `423de4e83`, `ce6fd06b1`, `6303e5370` and
+`5b699790d`, which trunk had ported under other SHAs, e.g. `cf6346ad2`, follow-up `f7214fbad`. It
+marks **18** as needing landing, and the content confirms all 18 did land in the merge. Examples:
+`mark_position_state_unknown` in `api/trading.py`, `db_set_or_refuse` in `api/two_factor.py`, and
+`tests/integration/test_modify_order_fault_injection.py`. The commit message cannot be changed on an
+append-only branch, so this paragraph is the correction. The five unidentified reds in item 1 above
+were identified on 2026-11-29 and repaired on branch `w-arenamerge`, together with the docs, register
+and test-budget reds that run did not reach. One lineage behaviour was held back by owner decision:
+a live superadmin risk-override grant no longer widens the per-position cap (`e283a479d`).
+
 Note for the log reader: `c9124c89e` ("x") is an empty commit this session created by a mistyped
 guard after `8253f1b53`. It changes no file and hides nothing; it stays in the history rather than
 being removed with a force-push, because this branch is append-only by rule. Nothing downstream

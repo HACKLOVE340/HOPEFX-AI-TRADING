@@ -292,9 +292,7 @@ async def test_order_intent_journal_completes_and_is_not_dropped(monkeypatch):
         _redis_store = SlowStore()
 
     monkeypatch.setattr(pm_mod, "position_manager", FakePM(), raising=False)
-    trading._journal_write_order_intent(
-        "user-1", {"client_order_id": "cid-1", "symbol": "XAUUSD", "side": "BUY"}
-    )
+    trading._journal_write_order_intent("user-1", {"client_order_id": "cid-1", "symbol": "XAUUSD", "side": "BUY"})
     assert await drain(timeout=2.0) is True, "the journal write must finish, not vanish"
     assert [r["client_order_id"] for r in recorded] == ["cid-1"]
 
@@ -324,9 +322,7 @@ def test_repo_has_no_discarded_task_handle():
     blocking, _allowed, stale = mod.partition(result)
     assert not blocking, f"discarded task handles: {blocking}"
     assert not stale, f"stale exemption entries in the gate: {stale}"
-    assert result.task_calls > 250, (
-        f"only {result.task_calls} scheduling calls seen — the scan is broken, not clean"
-    )
+    assert result.task_calls > 250, f"only {result.task_calls} scheduling calls seen — the scan is broken, not clean"
     assert not result.blind and not result.no_files
 
 

@@ -51,7 +51,6 @@ import pytest
 
 __all__ = [
     "Outcome",
-
     "driver",
     "configured_url",
     "probe_or_skip",
@@ -611,7 +610,7 @@ def _repair(table: Any, values: dict[str, Any], cause: str, *, pinned: Any = ())
             if not isinstance(accepted, dict) and column in pinned:
                 return False
             apply_recipe(values, accepted, column)
-            for name, value in (accepted.items() if isinstance(accepted, dict) else [(column, accepted)]):
+            for name, value in accepted.items() if isinstance(accepted, dict) else [(column, accepted)]:
                 if _must_stay_unique(table, name):
                     # Learned once and reused forever is right for `status = 'pending'` and wrong
                     # for a key: the memo would hand every later row the same id.
@@ -664,9 +663,7 @@ def _must_stay_unique(table: Any, column_name: str) -> bool:
             column_name in [c.name for c in getattr(constraint, "columns", []) or []]
         ):
             return True
-    return any(
-        index.unique and column_name in [c.name for c in index.expressions] for index in table.indexes
-    )
+    return any(index.unique and column_name in [c.name for c in index.expressions] for index in table.indexes)
 
 
 def _parent_holding(engine: Any, parent_table: Any, key_column: str, value: Any) -> bool:
@@ -678,9 +675,7 @@ def _parent_holding(engine: Any, parent_table: Any, key_column: str, value: Any)
     with engine.connect() as conn:
         return (
             conn.execute(
-                select(parent_table.columns[key_column]).where(
-                    parent_table.columns[key_column] == value
-                ).limit(1)
+                select(parent_table.columns[key_column]).where(parent_table.columns[key_column] == value).limit(1)
             ).first()
             is not None
         )

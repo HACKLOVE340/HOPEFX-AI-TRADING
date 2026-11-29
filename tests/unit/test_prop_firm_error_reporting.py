@@ -31,7 +31,9 @@ CONNECTORS = {
 class FakeResp:
     """The parts of `aiohttp.ClientResponse` the guard reads."""
 
-    def __init__(self, status: int, body: str, *, url: str = "https://api.firm.test/v1/orders", method: str = "POST") -> None:
+    def __init__(
+        self, status: int, body: str, *, url: str = "https://api.firm.test/v1/orders", method: str = "POST"
+    ) -> None:
         self.status = status
         self._body = body
         self.url = url
@@ -121,8 +123,7 @@ def test_every_placement_path_validates_side_first(rel: str, classes: list[str])
         payload_lines = [
             t.lineno
             for t in ast.walk(fn)
-            if isinstance(t, ast.Assign)
-            and any(isinstance(tg, ast.Name) and tg.id == "payload" for tg in t.targets)
+            if isinstance(t, ast.Assign) and any(isinstance(tg, ast.Name) and tg.id == "payload" for tg in t.targets)
         ]
         if payload_lines:
             assert min(guard_lines) < min(payload_lines), (

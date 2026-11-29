@@ -61,6 +61,7 @@ REPO: Final = Path(__file__).resolve().parents[1]
 ARTIFACT: Final = REPO / "artifacts" / "requirements_traceability.json"
 DOCUMENT: Final = REPO / "docs" / "TESTING_TRACEABILITY.md"
 
+
 def paths(root: Path = REPO) -> tuple[Path, Path]:
     """Where the matrix artifact and its document live for a given tree.
 
@@ -350,7 +351,11 @@ def _code_maps(text: str) -> _Code:
     for node in ast.walk(tree):
         if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef, ast.Module)):
             for stmt in getattr(node, "body", []):
-                if isinstance(stmt, ast.Expr) and isinstance(stmt.value, ast.Constant) and isinstance(stmt.value.value, str):
+                if (
+                    isinstance(stmt, ast.Expr)
+                    and isinstance(stmt.value, ast.Constant)
+                    and isinstance(stmt.value.value, str)
+                ):
                     docstring_spans.append(span(stmt))
         if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
             continue
@@ -507,7 +512,11 @@ def generate(root: Path = REPO) -> dict[str, object]:
                 "cited_via": (
                     "path"
                     if evidence[r.key].strong
-                    else ("handler" if r.alias and evidence[r.key].files else ("prose" if evidence[r.key].files else "nothing"))
+                    else (
+                        "handler"
+                        if r.alias and evidence[r.key].files
+                        else ("prose" if evidence[r.key].files else "nothing")
+                    )
                 ),
                 "test_files": evidence[r.key].files[:6],
                 "test_count": len(evidence[r.key].files),
@@ -544,7 +553,11 @@ def _markdown(payload: dict[str, object]) -> str:
         if not items:
             return f"**{title}: none.**\n"
         head = "\n".join(f"* `{name}`" for name in sorted(items)[:limit])
-        more = f"\n* …and {len(items) - limit} more in `artifacts/requirements_traceability.json`" if len(items) > limit else ""
+        more = (
+            f"\n* …and {len(items) - limit} more in `artifacts/requirements_traceability.json`"
+            if len(items) > limit
+            else ""
+        )
         return f"**{title} — {len(items)}:**\n{head}{more}\n"
 
     return f"""# Requirements-to-test traceability
@@ -553,7 +566,7 @@ def _markdown(payload: dict[str, object]) -> str:
 > figures: they are a measurement of `HEAD {_head_sha(REPO)}`, and the checker refuses a
 > stale matrix. To change a number, add the missing test and regenerate.
 
-**{t['requirements']} requirements** enumerated from the code — every FastAPI route in
+**{t["requirements"]} requirements** enumerated from the code — every FastAPI route in
 `api/**` and `app.py`, every `check_*`/`verify_*` guard in `invariants/`, every named
 constraint in `database/models.py`, every `scripts/ci/gate_*.py` control. A requirement is
 `COVERED` when runnable test code names it and some citing test asserts something;
@@ -661,7 +674,9 @@ def main(argv: list[str] | None = None) -> int:
     print(f"requirements: {totals['requirements']}")
     for kind, counts in totals["by_kind"].items():
         print(f"  {kind:11s} " + " · ".join(f"{v} {k.lower()}" for k, v in sorted(counts.items())))
-    print(f"  P0 absent: {len(totals['p0_absent'])} · P0 weak: {len(totals['p0_weak'])} · mock-only: {len(totals['covered_without_real_boundary'])}")
+    print(
+        f"  P0 absent: {len(totals['p0_absent'])} · P0 weak: {len(totals['p0_weak'])} · mock-only: {len(totals['covered_without_real_boundary'])}"
+    )
     return 0
 
 

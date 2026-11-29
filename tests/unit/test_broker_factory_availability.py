@@ -114,9 +114,7 @@ class TestCreateBrokerExplainsItself:
             assert BrokerFactory.create_broker("typo_venue") is None
         assert "Unknown broker: typo_venue" in caplog.text
 
-    def test_a_configured_but_unloadable_name_is_an_error_with_the_reason(
-        self, caplog, monkeypatch
-    ) -> None:
+    def test_a_configured_but_unloadable_name_is_an_error_with_the_reason(self, caplog, monkeypatch) -> None:
         """The sentence that tells an operator which file to look in.
 
         Before, both of these printed `Unknown broker: X (available: [...])`, and the second
@@ -154,9 +152,7 @@ class TestEngineFallbackIsHonest:
         _broker = None
         broker_name = "acme"
 
-    def test_the_fallback_is_logged_as_an_error_and_names_what_is_running(
-        self, caplog, monkeypatch
-    ) -> None:
+    def test_the_fallback_is_logged_as_an_error_and_names_what_is_running(self, caplog, monkeypatch) -> None:
         sentinel = object()
         calls: list[str] = []
 
@@ -165,7 +161,11 @@ class TestEngineFallbackIsHonest:
             return None if name == "acme" else sentinel
 
         monkeypatch.setattr(BrokerFactory, "create_broker", staticmethod(fake_create))
-        monkeypatch.setattr(BrokerFactory, "availability_report", classmethod(lambda cls: {"registered": [], "unavailable": {"acme": "ImportError: nope"}}))
+        monkeypatch.setattr(
+            BrokerFactory,
+            "availability_report",
+            classmethod(lambda cls: {"registered": [], "unavailable": {"acme": "ImportError: nope"}}),
+        )
         shim = self._Shim()
         with caplog.at_level(logging.DEBUG, logger="hopefx"):
             HopeFXEngine._init_generic_broker(shim)

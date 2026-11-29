@@ -1385,7 +1385,9 @@ class TestMT5LiveFeed:
         monkeypatch.setattr(mt5_mod, "_SENTRY_AVAILABLE", False)
         attempted = []
         monkeypatch.setitem(
-            __import__("sys").modules, "sentry_sdk", SimpleNamespace(capture_exception=lambda exc: attempted.append(exc))
+            __import__("sys").modules,
+            "sentry_sdk",
+            SimpleNamespace(capture_exception=lambda exc: attempted.append(exc)),
         )
         with caplog.at_level(logging.DEBUG, logger="market_data.mt5_live_feed"):
             feed = self._make_feed()
@@ -1949,7 +1951,9 @@ class TestOrderBookAdditional:
         assert not book._bids and not book._asks, (book._bids, book._asks)
         # ...and, because the guard only means something if the unguarded path works, the positive
         # control: the same event with real prices populates exactly the two levels it named.
-        feed._handle_quote({"ev": "Q", "pair": "XAU/USD", "bp": 1979.5, "bs": 100, "ap": 1980.5, "as": 120, "t": 1711234567890})
+        feed._handle_quote(
+            {"ev": "Q", "pair": "XAU/USD", "bp": 1979.5, "bs": 100, "ap": 1980.5, "as": 120, "t": 1711234567890}
+        )
         assert list(book._bids) == [1979.5] and list(book._asks) == [1980.5], (book._bids, book._asks)
 
     def test_polygon_handle_trade_buy_aggressor(self):
@@ -2258,9 +2262,7 @@ class TestMT5LiveFeedAdditional:
         original = mt5_mod._SENTRY_AVAILABLE
         try:
             mt5_mod._SENTRY_AVAILABLE = True
-            fake_sentry = SimpleNamespace(
-                capture_exception=lambda exc: (_ for _ in ()).throw(Exception("sentry down"))
-            )
+            fake_sentry = SimpleNamespace(capture_exception=lambda exc: (_ for _ in ()).throw(Exception("sentry down")))
             with patch("market_data.mt5_live_feed.sentry_sdk", fake_sentry):
                 from market_data.mt5_live_feed import MT5LiveFeed
 
@@ -2364,7 +2366,9 @@ class TestMT5LiveFeedAdditional:
             assert len(built) == 1, built
             app = built[0]
             assert app.args == ("ws://localhost",), app.args
-            assert set(app.kwargs) == {"on_open", "on_message", "on_error", "on_close", "on_ping", "on_pong"}, sorted(app.kwargs)
+            assert set(app.kwargs) == {"on_open", "on_message", "on_error", "on_close", "on_ping", "on_pong"}, sorted(
+                app.kwargs
+            )
             # The SDK's callback names are public (`on_open`), the feed's are private (`_on_open`);
             # each must be bound to *this* instance, which is what a leaked or shared feed would break.
             for name, handler in app.kwargs.items():

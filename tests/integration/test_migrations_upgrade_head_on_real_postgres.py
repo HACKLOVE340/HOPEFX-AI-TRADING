@@ -173,11 +173,7 @@ def test_no_boolean_column_anywhere_has_an_integer_default(engine: Any) -> None:
                 """
             )
         ).all()
-    bare_integer = [
-        (table, column, expr)
-        for table, column, expr in rows
-        if (expr or "").strip().strip("()").isdigit()
-    ]
+    bare_integer = [(table, column, expr) for table, column, expr in rows if (expr or "").strip().strip("()").isdigit()]
     assert not bare_integer, (
         f"boolean column(s) with an integer default, which PostgreSQL refuses to even create: "
         f"{bare_integer} — see correction register PGSCHEMA-01"
@@ -198,22 +194,17 @@ def test_this_server_rejects_an_integer_default_on_a_boolean(engine: Any) -> Non
     from sqlalchemy.exc import ProgrammingError
 
     with pytest.raises(ProgrammingError) as excinfo, engine.begin() as conn:
-        conn.execute(
-            text("alter table user_sessions add column pre_fix_shape boolean not null default 0")
-        )
+        conn.execute(text("alter table user_sessions add column pre_fix_shape boolean not null default 0"))
     message = str(excinfo.value)
     assert _BOOLEAN_DEFAULT_IS_INTEGER in message, (
-        f"user_sessions accepted DEFAULT 0 on a Boolean for a reason this file does not describe: "
-        f"{message[:200]}"
+        f"user_sessions accepted DEFAULT 0 on a Boolean for a reason this file does not describe: {message[:200]}"
     )
     # The column must not have been left behind by the refused statement, or every later test on
     # this table inherits a fixture's mistake. PostgreSQL rolls the whole statement back; asserted,
     # because "the error was raised" and "nothing was changed" are different claims.
     from sqlalchemy import inspect
 
-    assert "pre_fix_shape" not in {
-        column["name"] for column in inspect(engine).get_columns("user_sessions")
-    }
+    assert "pre_fix_shape" not in {column["name"] for column in inspect(engine).get_columns("user_sessions")}
 
 
 def _declared_heads() -> set[str]:

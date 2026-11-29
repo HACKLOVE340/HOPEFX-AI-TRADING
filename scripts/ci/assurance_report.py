@@ -652,7 +652,9 @@ def master_inventory(
         "",
     ]
     if isinstance(counts_json, dict):
-        lines.append(f"- collected tests by suite: `{json.dumps(counts_json.get('per_directory', {}), sort_keys=True)}`")
+        lines.append(
+            f"- collected tests by suite: `{json.dumps(counts_json.get('per_directory', {}), sort_keys=True)}`"
+        )
     if quality and quality.get("test_functions"):
         lines.append(
             f"- test functions the weak-test register read inside: **{quality['test_functions']}** across "
@@ -758,8 +760,8 @@ def weak_test_register(quality: dict | None) -> str:
         "when the server never sends a frame. `tests/integration/test_api_routing.py` is full of",
         "`assert r.status_code in (200, 404)`, which is a route-table smoke check wearing a test's",
         "clothes: it cannot notice a page that renders the wrong numbers, and the numbers are the",
-        "product. Both are exactly what the blueprint means by \"a test that never exercises its",
-        "intended production code path is not evidence\".",
+        'product. Both are exactly what the blueprint means by "a test that never exercises its',
+        'intended production code path is not evidence".',
         "",
         "## Skipped and expected-to-fail markers",
         "",
@@ -767,7 +769,9 @@ def weak_test_register(quality: dict | None) -> str:
         "|---|---|---|---|---|",
     ]
     for f in quality["skips"][:60]:
-        lines.append(f"| `{f['file']}` | {f['line']} | {f['test']} | {f['kind'].replace('SKIP-', '')} | {f['note'] or '—'} |")
+        lines.append(
+            f"| `{f['file']}` | {f['line']} | {f['test']} | {f['kind'].replace('SKIP-', '')} | {f['note'] or '—'} |"
+        )
     lines += [
         "",
         "Anything not in this table and not in `MISSING_TEST_REGISTER.md` is either covered or not",
@@ -829,9 +833,7 @@ def missing_test_register(trace: dict | None) -> str:
         "",
     ]
     if not trace:
-        return "\n".join(
-            lines + ["`artifacts/requirements_traceability.json` missing — run the generator.", ""]
-        ) + "\n"
+        return "\n".join(lines + ["`artifacts/requirements_traceability.json` missing — run the generator.", ""]) + "\n"
     summary = _trace_summary(trace)
     items = trace.get("requirements") or []
     by_kind: dict[tuple[str, str], int] = {}
@@ -856,8 +858,7 @@ def missing_test_register(trace: dict | None) -> str:
         "",
         "## P0 routes",
         "",
-        f"- **P0 WEAK: {len(p0_weak)}** · **P0 ABSENT: {len(p0_absent)}** · route COVERED: "
-        f"{routes.get('COVERED', 0)}",
+        f"- **P0 WEAK: {len(p0_weak)}** · **P0 ABSENT: {len(p0_absent)}** · route COVERED: {routes.get('COVERED', 0)}",
         "",
     ]
     if p0_weak or p0_absent:
@@ -871,8 +872,8 @@ def missing_test_register(trace: dict | None) -> str:
             "Every P0 route is cited at its declared path by a test that runs it. That is the recent "
             "work: "
             f"{len(weak_routes)} P1 routes are still WEAK and {routes.get('ABSENT', 0)} ABSENT, and the "
-            "gap between those words is the gap between \"a test names the handler\" and \"a test calls "
-            "the endpoint\".",
+            'gap between those words is the gap between "a test names the handler" and "a test calls '
+            'the endpoint".',
             "",
         ]
     lines += [
@@ -880,7 +881,7 @@ def missing_test_register(trace: dict | None) -> str:
         f"**{routes.get('WEAK', 0)}** · ABSENT: **{routes.get('ABSENT', 0)}** · indexed items: **{len(items)}**.",
         "",
         "`ABSENT` is dominated by static pages, admin conveniences and read-only feeds, and it is kept",
-        "listed rather than re-classified as unimportant: \"absent\" is the number the release decision",
+        'listed rather than re-classified as unimportant: "absent" is the number the release decision',
         "turns on. The full table is `docs/TESTING_TRACEABILITY.md`.",
         "",
     ]
@@ -961,21 +962,91 @@ def evidence_matrix(gates: dict | None, quality: dict | None, sweep: dict | None
         "|---|---|---|---|",
     ]
     rows = [
-        ("G0", "Reproducible build and complete tests", "PARTIAL", "`tests/unit` + `tests/integration` run green in this sandbox; `.venv` must be rebuilt per environment and `requirements-ci.txt` cannot install `hdwallet` here (needs Python headers)"),
-        ("G1", "Production startup verified", "PARTIAL", "`scripts/ci/startup_gate.py`; see the gate-sweep table below"),
-        ("G2", "PostgreSQL migrations and upgrades", "BLOCKED", "needs a real PostgreSQL plus an upgrade-from-previous-release fixture; migration rollback untested"),
-        ("G3", "Health and readiness verification", "PARTIAL", "startup gate plus the status routes; liveness and drain untested"),
-        ("G4", "Authentication and authorization", "PARTIAL", "auth, the 2FA claim split, revocation and the authority ladder are tested; session-expiry UX, CSRF and field-level authorisation are not"),
-        ("G5", "Real market-data freshness", "PARTIAL", "freshness/provenance tests exist; `api/data_layer.py` now reports `price_source: unverified` rather than omitting the simulated-feed badge"),
-        ("G6", "Actual model inference", "BLOCKED", "`python -m ml.verify_model` is red: `ml/saved_models/trade_evidence.json` absent. Criterion is the promoted artifact's own cost-adjusted realized ledger at Sharpe ≥ 1.0, SE ≤ 0.10 (owner data)"),
-        ("G7", "Risk and approval-controlled actions", "PARTIAL", "nuclear controls now report the venue instead of their own flag; the risk-override key is still read by nobody at trade time"),
-        ("G8", "Ledger, idempotency and durability", "PARTIAL", "transfer, withdrawal, 2FA and marketplace writes refuse when they do not land; concurrent overspend under a real DB is untested"),
-        ("G9", "Redis, Celery and worker resilience", "PARTIAL", "Redis-outage fail-closed tests; no Celery worker or queue is exercised"),
-        ("G10", "Browser and mobile acceptance", "NOT RUN", "no browser runner in the gates; the Vitest suite is not integrated with these APIs"),
-        ("G11", "Deployment and rollback", "NOT RUN", "no deployment target exercised; the container is never built here"),
-        ("G12", "Backup and restoration", "PARTIAL", "`scripts/ci/gate_backup_restore.py`; point-in-time recovery untested"),
+        (
+            "G0",
+            "Reproducible build and complete tests",
+            "PARTIAL",
+            "`tests/unit` + `tests/integration` run green in this sandbox; `.venv` must be rebuilt per environment and `requirements-ci.txt` cannot install `hdwallet` here (needs Python headers)",
+        ),
+        (
+            "G1",
+            "Production startup verified",
+            "PARTIAL",
+            "`scripts/ci/startup_gate.py`; see the gate-sweep table below",
+        ),
+        (
+            "G2",
+            "PostgreSQL migrations and upgrades",
+            "BLOCKED",
+            "needs a real PostgreSQL plus an upgrade-from-previous-release fixture; migration rollback untested",
+        ),
+        (
+            "G3",
+            "Health and readiness verification",
+            "PARTIAL",
+            "startup gate plus the status routes; liveness and drain untested",
+        ),
+        (
+            "G4",
+            "Authentication and authorization",
+            "PARTIAL",
+            "auth, the 2FA claim split, revocation and the authority ladder are tested; session-expiry UX, CSRF and field-level authorisation are not",
+        ),
+        (
+            "G5",
+            "Real market-data freshness",
+            "PARTIAL",
+            "freshness/provenance tests exist; `api/data_layer.py` now reports `price_source: unverified` rather than omitting the simulated-feed badge",
+        ),
+        (
+            "G6",
+            "Actual model inference",
+            "BLOCKED",
+            "`python -m ml.verify_model` is red: `ml/saved_models/trade_evidence.json` absent. Criterion is the promoted artifact's own cost-adjusted realized ledger at Sharpe ≥ 1.0, SE ≤ 0.10 (owner data)",
+        ),
+        (
+            "G7",
+            "Risk and approval-controlled actions",
+            "PARTIAL",
+            "nuclear controls now report the venue instead of their own flag; the risk-override key is still read by nobody at trade time",
+        ),
+        (
+            "G8",
+            "Ledger, idempotency and durability",
+            "PARTIAL",
+            "transfer, withdrawal, 2FA and marketplace writes refuse when they do not land; concurrent overspend under a real DB is untested",
+        ),
+        (
+            "G9",
+            "Redis, Celery and worker resilience",
+            "PARTIAL",
+            "Redis-outage fail-closed tests; no Celery worker or queue is exercised",
+        ),
+        (
+            "G10",
+            "Browser and mobile acceptance",
+            "NOT RUN",
+            "no browser runner in the gates; the Vitest suite is not integrated with these APIs",
+        ),
+        (
+            "G11",
+            "Deployment and rollback",
+            "NOT RUN",
+            "no deployment target exercised; the container is never built here",
+        ),
+        (
+            "G12",
+            "Backup and restoration",
+            "PARTIAL",
+            "`scripts/ci/gate_backup_restore.py`; point-in-time recovery untested",
+        ),
         ("G13", "Monitoring and operational handover", "NOT RUN", "no SLO or alert-delivery test; runbooks untested"),
-        ("G14", "Security and dependency remediation", "BLOCKED", "144 Dependabot advisories open on the default branch (10 critical, 67 high) with no CI gate that consumes them; pen-test not authorised"),
+        (
+            "G14",
+            "Security and dependency remediation",
+            "BLOCKED",
+            "144 Dependabot advisories open on the default branch (10 critical, 67 high) with no CI gate that consumes them; pen-test not authorised",
+        ),
     ]
     for gate, subject, status, ev in rows:
         lines.append(f"| {gate} | {subject} | **{status}** | {ev} |")

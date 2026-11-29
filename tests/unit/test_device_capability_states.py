@@ -125,7 +125,6 @@ def test_a_fixture_grant_is_live_for_the_clock_that_judges_it() -> None:
     )
 
 
-
 # ── 1. Documented is not implemented ─────────────────────────────────────────
 
 

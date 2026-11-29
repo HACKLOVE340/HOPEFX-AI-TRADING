@@ -51,9 +51,7 @@ ROUTE_GROUP = (
     "          }\n"
 )
 SHARED_GROUP = (
-    "          if (id.includes('components/panels/')) {\n"
-    "            return 'app-panels-extra';\n"
-    "          }\n"
+    "          if (id.includes('components/panels/')) {\n            return 'app-panels-extra';\n          }\n"
 )
 ANCHOR = "        manualChunks(id: string) {\n"
 
@@ -128,7 +126,9 @@ def test_a_commented_out_group_is_not_refused(tmp_path):
     inversion this repository records as F255.
     """
     commented = "\n".join(
-        f"          // {line.strip()}" if line.strip().startswith(("if (id.includes('pages/", "id.includes('pages/", "return 'app-")) else line
+        f"          // {line.strip()}"
+        if line.strip().startswith(("if (id.includes('pages/", "id.includes('pages/", "return 'app-"))
+        else line
         for line in ROUTE_GROUP.splitlines()
     )
     src = CONFIG.read_text(encoding="utf-8")
@@ -170,7 +170,7 @@ def test_the_eager_rel_set_and_the_pattern_agree():
     """
     text = MEASURE.read_text(encoding="utf-8")
     rels = re.search(r"EAGER_RELS = \(([^)]*)\)", text)
-    pattern = re.search(r'_LINK_HREF = re\.compile\(r\'([^\']+)\'', text)
+    pattern = re.search(r"_LINK_HREF = re\.compile\(r\'([^\']+)\'", text)
     assert rels and pattern, "the helper's shape changed — re-measure"
     listed = re.findall(r'"([a-z]+)"', rels.group(1))
     found = re.findall(r"\(\?:([a-z|]+)\)", pattern.group(1))[0].split("|")

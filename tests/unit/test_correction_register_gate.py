@@ -47,7 +47,10 @@ REGISTER = ROOT / "docs" / "audit" / "CORRECTION_REGISTER.md"
 # what gets reported. Raising the number buys nothing if `--check` keeps growing; the pairing is what
 # `REGISTER-CHECK-BUDGET-MUST-TRACK-ITS-MEASURED-RUNTIME` holds, and only that — the growth itself is
 # recorded there as unbounded, because a probe cannot time the run it is part of.
-CHECK_SECONDS_MEASURED = 157
+#
+# Re-measured 2026-11-29 on the arena-merged tree, 252 findings, the same 4-core sandbox with other
+# lanes running: two back-to-back `--check` runs took 174 s and 163 s. The larger is recorded.
+CHECK_SECONDS_MEASURED = 174
 CHECK_SUBPROCESS_TIMEOUT = 4 * CHECK_SECONDS_MEASURED
 CHECK_TEST_TIMEOUT = CHECK_SUBPROCESS_TIMEOUT + 60
 
@@ -300,7 +303,29 @@ def test_the_verdict_does_not_depend_on_pythonpath():
 # and the file's `pytest.ini` budget is 120 s, so the assertion never got to run. Raising only this
 # test's ceiling costs nothing in strictness (the assertion is about the register's mtime, and it
 # holds) and stops the gate reporting a timeout as if it had found a write.
-@pytest.mark.timeout(900)
+#
+# 2026-11-29: the inner selection outgrew its fixed 600 s. `-k refused` selects five tests, and each
+# runs one full `--check`. At 252 findings that is 5 x ~170 s serially, so it measured 600.09 s and
+# was killed (194 s at 200 findings). The work is now spread over `_SUITE_WORKERS` processes, one
+# per injection, so the wall clock is about one `--check` under contention instead of five in a
+# row. Both budgets derive from the measured `--check` (CHECK_SUBPROCESS_TIMEOUT is 4x it) plus a
+# fixed collection allowance, so the next growth shows up in that one number, not in a second
+# literal here.
+#
+# pytest-xdist is in requirements-dev.txt but not in requirements-ci.txt. Without it the five run in
+# a row, so the budget becomes five `--check` budgets rather than a `-n` the runner cannot parse.
+_SUITE_WORKERS = 5
+try:
+    import xdist  # noqa: F401  (presence decides parallel vs serial)
+
+    _SUITE_PARALLEL: list[str] = ["-n", str(_SUITE_WORKERS)]
+    _SUITE_SUBPROCESS_TIMEOUT = CHECK_SUBPROCESS_TIMEOUT + 240
+except ImportError:
+    _SUITE_PARALLEL = []
+    _SUITE_SUBPROCESS_TIMEOUT = _SUITE_WORKERS * CHECK_SUBPROCESS_TIMEOUT
+
+
+@pytest.mark.timeout(_SUITE_SUBPROCESS_TIMEOUT + 120)
 def test_the_suite_leaves_the_committed_register_untouched():
     """The tests above must not write to the document they are about.
 
@@ -317,9 +342,10 @@ def test_the_suite_leaves_the_committed_register_untouched():
     restores it byte-for-byte leaves the content identical, so comparing content
     alone would pass against the defect this test exists to catch.
 
-    Only the injection tests are re-run here — they are the four that held the
-    old fixture — which keeps this to a few seconds rather than re-running the
-    module's probe-heavy cases.
+    Only the injection tests are re-run here: the four that held the old fixture,
+    plus the owner-row injection, which uses the same copy fixture. That avoids
+    re-running the module's other probe-heavy cases. Each one is still a full
+    `--check`, so they run in parallel. See `_SUITE_WORKERS`.
     """
     before_bytes = REGISTER.read_bytes()
     before_mtime = REGISTER.stat().st_mtime_ns
@@ -335,11 +361,12 @@ def test_the_suite_leaves_the_committed_register_untouched():
             "no:cacheprovider",
             "-k",
             "refused",
+            *_SUITE_PARALLEL,
         ],
         cwd=ROOT,
         capture_output=True,
         text=True,
-        timeout=600,
+        timeout=_SUITE_SUBPROCESS_TIMEOUT,
         check=False,
     )
 

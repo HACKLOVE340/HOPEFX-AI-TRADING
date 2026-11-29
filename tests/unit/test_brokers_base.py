@@ -459,6 +459,7 @@ class TestBrokerConnector:
         that has not opted in holds no limiter, and `enable_rate_limiting()` honours the
         configured rate — which is what a reader of the old line believed they were being told.
         """
+
         class ConcreteBroker(BrokerConnector):
             def connect(self):
                 return True

@@ -107,8 +107,8 @@ def start_postgres(state_dir: Path) -> dict[str, object]:
     # and so does libpq, but a human copy-pasting it into `psql` will get a surprise; say what the
     # socket directory is in the same breath.
     with contextlib.suppress(Exception), server.psql("-c", "select 1") as proc:
-            if isinstance(proc, subprocess.CompletedProcess) and proc.returncode not in (0, None):
-                raise Unavailable(f"postgres started but rejected `select 1`: {proc.stderr!r}")
+        if isinstance(proc, subprocess.CompletedProcess) and proc.returncode not in (0, None):
+            raise Unavailable(f"postgres started but rejected `select 1`: {proc.stderr!r}")
     return {
         "kind": "postgres",
         "uri": uri,
@@ -264,7 +264,9 @@ def main(argv: list[str] | None = None) -> int:
     redis_port = int(args.redis_port or _free_port())
 
     if getattr(args, "serve", False):
-        return _serve_blocking(state_dir, with_postgres=not args.no_postgres, with_redis=not args.no_redis, redis_port=redis_port)
+        return _serve_blocking(
+            state_dir, with_postgres=not args.no_postgres, with_redis=not args.no_redis, redis_port=redis_port
+        )
 
     if args.stop:
         stopped = _stop_all(state_dir)
@@ -287,7 +289,15 @@ def main(argv: list[str] | None = None) -> int:
     # take the database down mid-suite.
     log = (state_dir / "holder.log").open("ab")
     child = subprocess.Popen(
-        [sys.executable, str(Path(__file__).resolve()), "--serve", "--state-dir", str(state_dir), "--redis-port", str(redis_port)]
+        [
+            sys.executable,
+            str(Path(__file__).resolve()),
+            "--serve",
+            "--state-dir",
+            str(state_dir),
+            "--redis-port",
+            str(redis_port),
+        ]
         + (["--no-postgres"] if args.no_postgres else [])
         + (["--no-redis"] if args.no_redis else []),
         stdout=log,

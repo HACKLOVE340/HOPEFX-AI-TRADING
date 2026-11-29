@@ -31,10 +31,10 @@ os.environ.setdefault("APP_ENV", "test")
 os.environ.setdefault("STARTUP_GATE", "false")
 os.environ.setdefault("SECURITY_JWT_SECRET", "read-route-refusals-secret-32ch!")
 
-import pytest  # noqa: E402
-from fastapi import HTTPException  # noqa: E402
+import pytest
+from fastapi import HTTPException
 
-from api.auth import TokenPayload  # noqa: E402
+from api.auth import TokenPayload
 
 pytestmark = pytest.mark.integration
 
@@ -73,7 +73,7 @@ def _assert_refusal(exc_info, *, control: str) -> dict:
 
 # ══════════════════════════════════════ the refusal side, route by route ═════════════════════
 def test_billing_payment_methods_refuse_rather_than_showing_an_empty_wallet(monkeypatch):
-    import api.billing as billing
+    from api import billing
 
     class _Boom:
         def get_or_create_customer(self, *a, **k):
@@ -82,7 +82,7 @@ def test_billing_payment_methods_refuse_rather_than_showing_an_empty_wallet(monk
         def list_payment_methods(self, *a, **k):  # pragma: no cover - unreachable
             raise AssertionError("unreachable")
 
-    import monetization.stripe_live as stripe_live
+    from monetization import stripe_live
 
     monkeypatch.setattr(stripe_live, "get_stripe_client", lambda: _Boom())
 
@@ -93,7 +93,7 @@ def test_billing_payment_methods_refuse_rather_than_showing_an_empty_wallet(monk
 
 def test_billing_payment_methods_still_return_their_methods(monkeypatch):
     """The positive control, and the reason it is not optional: an empty list must stay possible."""
-    import api.billing as billing
+    from api import billing
 
     class _Quiet:
         def get_or_create_customer(self, *a, **k):
@@ -102,7 +102,7 @@ def test_billing_payment_methods_still_return_their_methods(monkeypatch):
         def list_payment_methods(self, customer_id):
             return [{"id": "pm_1", "brand": "visa"}]
 
-    import monetization.stripe_live as stripe_live
+    from monetization import stripe_live
 
     monkeypatch.setattr(stripe_live, "get_stripe_client", lambda: _Quiet())
 
@@ -121,7 +121,7 @@ def test_billing_payment_methods_still_return_their_methods(monkeypatch):
 
 
 def test_billing_invoices_refuse_rather_than_losing_an_invoice(monkeypatch):
-    import api.billing as billing
+    from api import billing
 
     def _boom(_key):
         raise RuntimeError("no such table: kv_store")
@@ -134,7 +134,7 @@ def test_billing_invoices_refuse_rather_than_losing_an_invoice(monkeypatch):
 
 
 def test_billing_invoices_return_a_page_when_the_store_answers(monkeypatch):
-    import api.billing as billing
+    from api import billing
 
     rows = [{"id": "inv-2", "created_at": "2026-11-02"}, {"id": "inv-1", "created_at": "2026-11-01"}]
     monkeypatch.setattr("api.db_store.db_get", lambda _key: rows)
@@ -151,7 +151,7 @@ def test_the_crypto_rate_route_refuses_instead_of_quoting_a_price_it_made_up(mon
     A checkout that quotes the wrong price is not a degraded page, it is a wrong payment amount, so
     this route's `source: "fallback"` label was not enough — the caller is a payment form.
     """
-    import api.billing as billing
+    from api import billing
 
     class _RaisingSession:
         def __init__(self, *a, **k):
@@ -170,8 +170,8 @@ def test_the_crypto_rate_route_refuses_instead_of_quoting_a_price_it_made_up(mon
 
 
 def test_kyc_status_refuses_when_the_record_cannot_be_read(monkeypatch):
-    import api.db_store as db_store
-    import api.kyc as kyc
+    from api import db_store
+    from api import kyc
 
     def _boom(_key):
         raise RuntimeError("db down")
@@ -190,8 +190,8 @@ def test_kyc_status_still_says_not_started_for_a_real_absence(monkeypatch):
     only the *failure to answer* that became a refusal, so this assertion is what stops the fix from
     turning every unverified account into an outage page.
     """
-    import api.db_store as db_store
-    import api.kyc as kyc
+    from api import db_store
+    from api import kyc
 
     monkeypatch.setattr(db_store, "db_get", lambda _key: None)
 
@@ -202,8 +202,8 @@ def test_kyc_status_still_says_not_started_for_a_real_absence(monkeypatch):
 
 
 def test_kyc_documents_refuse_rather_than_losing_a_users_upload(monkeypatch):
-    import api.db_store as db_store
-    import api.kyc as kyc
+    from api import db_store
+    from api import kyc
 
     monkeypatch.setattr(db_store, "db_get", lambda _key: (_ for _ in ()).throw(RuntimeError("db down")))
 
@@ -220,7 +220,7 @@ def test_the_marketplace_subscriptions_route_now_reads_a_store_that_exists(monke
     both halves: that the real store is consulted, and that a store failure is now a refusal instead
     of a permanently empty page.
     """
-    import api.db_store as db_store
+    from api import db_store
     import api.monetization as mon
 
     asked: list[str] = []
@@ -247,7 +247,7 @@ def test_cancelling_a_marketplace_subscription_refuses_if_the_cancellation_is_no
     write first, refuse when it does not land. The route also used to answer 500 "Failed to cancel
     subscription" out of its own dead import, blaming the user's record for a code fault.
     """
-    import api.db_store as db_store
+    from api import db_store
     import api.monetization as mon
 
     written: list[tuple] = []
@@ -276,7 +276,7 @@ def test_cancelling_a_subscription_that_was_never_recorded_says_that_in_those_wo
     here. The wording is the finding: a buyer who was charged and has no record is being told the
     platform failed, which is what they need to be able to quote at support.
     """
-    import api.db_store as db_store
+    from api import db_store
     import api.monetization as mon
 
     monkeypatch.setattr(db_store, "db_get", lambda _key: [])
@@ -291,7 +291,7 @@ def test_cancelling_a_subscription_that_was_never_recorded_says_that_in_those_wo
 
 
 def test_trading_signals_refuse_instead_of_an_empty_tape(monkeypatch):
-    import api.trading as trading
+    from api import trading
 
     monkeypatch.setattr(trading, "app_state", SimpleNamespace(signal_engine=None, decision_engine=None))
     monkeypatch.setattr("api.db_store.db_get", lambda _key: (_ for _ in ()).throw(RuntimeError("redis gone")))
@@ -311,7 +311,7 @@ def _risk_metrics_handler():
     """
     from fastapi import APIRouter
 
-    import api.trading as trading
+    from api import trading
 
     r = APIRouter()
     trading._register_risk_performance_routes(r)
@@ -327,7 +327,7 @@ def test_risk_metrics_refuse_instead_of_reporting_no_risk(monkeypatch):
     Five invented zeros on a risk dashboard, which is the page somebody uses to decide whether to
     intervene. `GET /risk` in the same module already refused; the primary route is now the same.
     """
-    import api.trading as trading
+    from api import trading
 
     monkeypatch.setattr(trading, "app_state", SimpleNamespace(broker=None))
 
@@ -342,7 +342,7 @@ def test_risk_metrics_say_when_drawdown_was_never_measured(monkeypatch):
     """A broker without an equity history used to produce `max_drawdown: 0.0` and a `risk_score`
     computed without its own drawdown term, with nothing to tell the reader.
     """
-    import api.trading as trading
+    from api import trading
 
     class _NoHistoryBroker:
         def _get_account_info_sync(self):
@@ -379,7 +379,7 @@ def test_the_mobile_session_list_refuses_rather_than_hiding_another_device(monke
     `[]` there is not "no other sessions", it is "you are safe", and it was produced by a `logger.debug`
     around a failed query.
     """
-    import api.mobile as mobile
+    from api import mobile
 
     from database import connection as conn
 
@@ -396,7 +396,7 @@ def test_the_mobile_session_list_refuses_rather_than_hiding_another_device(monke
 
 
 def test_the_superadmin_audit_log_refuses_rather_than_reporting_no_events(monkeypatch):
-    import api.superadmin.audit as audit
+    from api.superadmin import audit
 
     from database import connection as conn
 
@@ -419,8 +419,8 @@ def test_the_financial_payment_page_lets_the_delegates_refusal_through(monkeypat
     That is the pattern worth pinning generally: a wrapper that swallows a delegate's HTTP refusal
     turns an authorisation problem into an invented financial state.
     """
-    import api.billing as billing
-    import api.superadmin.financial as financial
+    from api import billing
+    from api.superadmin import financial
 
     async def _deny(**kwargs):
         raise HTTPException(status_code=403, detail="not for you")
@@ -436,7 +436,7 @@ def test_the_financial_payment_page_lets_the_delegates_refusal_through(monkeypat
 
 def test_the_ml_metrics_page_refuses_instead_of_returning_an_empty_object(monkeypatch):
     import api.ml as ml_api
-    import api.superadmin.ml_ai as ml_ai
+    from api.superadmin import ml_ai
 
     async def _boom(**kwargs):
         raise RuntimeError("registry unreachable")
@@ -466,7 +466,12 @@ def test_an_unknown_feature_flag_is_refused_rather_than_reported_enabled(monkeyp
     monkeypatch.setattr(ff, "_get_config_store", lambda: None)
 
     with pytest.raises(HTTPException) as exc:
-        _call(ff.set_feature_flag, flag_name="flag_that_does_not_exist", body=ff.SetFeatureFlagBody(enabled=True), user=_user("superadmin", SUPER))
+        _call(
+            ff.set_feature_flag,
+            flag_name="flag_that_does_not_exist",
+            body=ff.SetFeatureFlagBody(enabled=True),
+            user=_user("superadmin", SUPER),
+        )
 
     assert exc.value.status_code == 404
     assert exc.value.detail["error"] == "unknown_feature_flag"
@@ -490,7 +495,12 @@ def test_a_flag_that_could_not_be_persisted_says_so(monkeypatch):
     monkeypatch.setattr(ff, "_get_config_store", lambda: None)
     monkeypatch.setattr(ff, "_log_superadmin_action", lambda *a, **k: None)
 
-    out = _call(ff.set_feature_flag, flag_name="new_engine", body=ff.SetFeatureFlagBody(enabled=True), user=_user("superadmin", SUPER))
+    out = _call(
+        ff.set_feature_flag,
+        flag_name="new_engine",
+        body=ff.SetFeatureFlagBody(enabled=True),
+        user=_user("superadmin", SUPER),
+    )
 
     assert out["ok"] is True
     assert out["persisted"] is False
@@ -518,7 +528,7 @@ def test_a_broker_control_with_no_broker_refuses(monkeypatch):
     import api.superadmin.broker_management as bm
 
     monkeypatch.setattr(bm, "_log_superadmin_action", lambda *a, **k: None)
-    import api.admin as admin
+    from api import admin
 
     monkeypatch.setattr(admin, "app_state", SimpleNamespace(broker=None))
 
@@ -540,7 +550,7 @@ def test_a_broker_reconnect_names_the_session_it_actually_touched(monkeypatch):
     session touched are different names. Inventing an equivalence between the two is what the old
     `{"ok": true, "broker_id": "oanda-1"}` did.
     """
-    import api.admin as admin
+    from api import admin
     import api.superadmin.broker_management as bm
 
     calls: list[str] = []
@@ -566,7 +576,7 @@ def test_a_broker_reconnect_names_the_session_it_actually_touched(monkeypatch):
 
 def test_a_broker_that_declines_the_disconnect_is_not_reported_as_disconnected(monkeypatch):
     """`connect()`/`disconnect()` returning False is a refusal by the adapter, not a success."""
-    import api.admin as admin
+    from api import admin
     import api.superadmin.broker_management as bm
 
     class _Declining:
@@ -594,7 +604,7 @@ def test_the_nocode_template_fallback_says_which_list_it_is(monkeypatch):
     the label, without which a user cannot tell "you have no saved templates" from "the store that
     holds them is down".
     """
-    import api.nocode as nocode
+    from api import nocode
 
     monkeypatch.setitem(__import__("sys").modules, "nocode.builder", None)
 

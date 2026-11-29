@@ -177,7 +177,9 @@ class TestModifyPositionRoute:
         """
         from api import trading
 
-        monkeypatch.setattr(trading, "_get_kill_switch", lambda: SimpleNamespace(is_active=lambda: True, reason="probe"))
+        monkeypatch.setattr(
+            trading, "_get_kill_switch", lambda: SimpleNamespace(is_active=lambda: True, reason="probe")
+        )
         response = client.patch(
             TRADING_URL.format(position_id="probe-halt"), json={}, headers=_headers(sub="probe-halt-user")
         )
@@ -248,7 +250,9 @@ class TestTradeBreakdownRoute:
         body = response.json()
         assert set(body) == {"by_symbol", "by_strategy", "by_session", "total_trades"}, sorted(body)
         assert [row["session"] for row in body["by_session"]] == ["london", "new_york", "asian"]
-        assert body["total_trades"] == 0, "APP_ENV=test must not have seeded trades; if it does, the assertions below stop meaning anything"
+        assert body["total_trades"] == 0, (
+            "APP_ENV=test must not have seeded trades; if it does, the assertions below stop meaning anything"
+        )
 
     def _seed(self, monkeypatch, *rows) -> None:
         """Feed the handler real rows at its data boundary.
@@ -270,16 +274,28 @@ class TestTradeBreakdownRoute:
         self._seed(
             monkeypatch,
             SimpleNamespace(
-                trade_id="w1", symbol="EURUSD", strategy="momentum", realized_pnl=Decimal("12.5"),
-                entry_time=dt.datetime(2026, 11, 3, 9, 30, tzinfo=dt.UTC), status="closed",
+                trade_id="w1",
+                symbol="EURUSD",
+                strategy="momentum",
+                realized_pnl=Decimal("12.5"),
+                entry_time=dt.datetime(2026, 11, 3, 9, 30, tzinfo=dt.UTC),
+                status="closed",
             ),
             SimpleNamespace(
-                trade_id="l1", symbol="EURUSD", strategy="momentum", realized_pnl=Decimal("-2.5"),
-                entry_time=dt.datetime(2026, 11, 3, 14, 0, tzinfo=dt.UTC), status="closed",
+                trade_id="l1",
+                symbol="EURUSD",
+                strategy="momentum",
+                realized_pnl=Decimal("-2.5"),
+                entry_time=dt.datetime(2026, 11, 3, 14, 0, tzinfo=dt.UTC),
+                status="closed",
             ),
             SimpleNamespace(
-                trade_id="l2", symbol="XAUUSD", strategy="mean_reversion", realized_pnl=Decimal("-1.0"),
-                entry_time=dt.datetime(2026, 11, 3, 23, 15, tzinfo=dt.UTC), status="closed",
+                trade_id="l2",
+                symbol="XAUUSD",
+                strategy="mean_reversion",
+                realized_pnl=Decimal("-1.0"),
+                entry_time=dt.datetime(2026, 11, 3, 23, 15, tzinfo=dt.UTC),
+                status="closed",
             ),
         )
         response = client.get(PERFORMANCE_URL, headers=_headers("user", sub="probe-seed"))
@@ -287,9 +303,13 @@ class TestTradeBreakdownRoute:
         body = response.json()
 
         assert body["total_trades"] == 3
-        assert sum(row["trades"] for row in body["by_symbol"]) == 3, "a trade missing from by_symbol is a trade the dashboard never shows"
+        assert sum(row["trades"] for row in body["by_symbol"]) == 3, (
+            "a trade missing from by_symbol is a trade the dashboard never shows"
+        )
         assert sum(row["trades"] for row in body["by_strategy"]) == 3
-        assert sum(row["trades"] for row in body["by_session"]) == 3, "the overlapping session windows must partition, not double-count"
+        assert sum(row["trades"] for row in body["by_session"]) == 3, (
+            "the overlapping session windows must partition, not double-count"
+        )
 
         euro = next(row for row in body["by_symbol"] if row["symbol"] == "EURUSD")
         assert euro["trades"] == 2
@@ -308,8 +328,12 @@ class TestTradeBreakdownRoute:
         self._seed(
             monkeypatch,
             SimpleNamespace(
-                trade_id="o1", symbol="GBPUSD", strategy="breakout", realized_pnl=Decimal("1"),
-                entry_time=dt.datetime(2026, 11, 3, 14, 0, tzinfo=dt.UTC), status="closed",
+                trade_id="o1",
+                symbol="GBPUSD",
+                strategy="breakout",
+                realized_pnl=Decimal("1"),
+                entry_time=dt.datetime(2026, 11, 3, 14, 0, tzinfo=dt.UTC),
+                status="closed",
             ),
         )
         body = client.get(PERFORMANCE_URL, headers=_headers("user", sub="probe-overlap")).json()
@@ -350,7 +374,8 @@ class TestPushTokenRoute:
         sub = "probe-register-once"
         token = "ExponentPushToken[probe-register-once]"
         response = client.post(
-            MOBILE_URL, json={"token": token, "platform": "ios", "device_id": "probe-1"},
+            MOBILE_URL,
+            json={"token": token, "platform": "ios", "device_id": "probe-1"},
             headers=_headers("user", sub=sub),
         )
         assert response.status_code == 200, response.text

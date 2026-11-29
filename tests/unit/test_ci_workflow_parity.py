@@ -157,8 +157,7 @@ def test_no_workflow_hard_codes_a_session_branch():
                     if isinstance(value, str) and _SESSION_BRANCH.match(value):
                         offenders.append(f"{path.name}: on.{kind}.{key}: {value!r}")
     assert not offenders, (
-        "per-session branch names expire with the session; use a pattern (`arena/**`) or drop the "
-        f"trigger: {offenders}"
+        f"per-session branch names expire with the session; use a pattern (`arena/**`) or drop the trigger: {offenders}"
     )
 
 

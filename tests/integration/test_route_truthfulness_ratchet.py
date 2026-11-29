@@ -100,11 +100,7 @@ def test_every_exemption_still_describes_a_handler_that_exists(audit, sweep):
             tree = ast.parse(path.read_text())
         except SyntaxError:  # pragma: no cover - the repository would not import otherwise
             continue
-        names = {
-            n.name
-            for n in ast.walk(tree)
-            if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef))
-        }
+        names = {n.name for n in ast.walk(tree) if isinstance(n, (ast.FunctionDef, ast.AsyncFunctionDef))}
         known[module] = names
 
     for key in audit.ALREADY_HONEST:
@@ -172,44 +168,44 @@ def test_the_sweep_is_runnable_as_a_gate_and_reports_its_own_reach(audit, sweep)
 #: would test the checker's walk, not its judgement about routes.
 _SEEDS: list[tuple[str, str]] = [
     (
-        '''
+        """
 @router.get("/x")
 async def h(user=Depends(get_current_user)):
     try:
         return await store.read()
     except Exception:
         return {"items": [], "total": 0}
-''',
+""",
         "LIE-SWALLOW",
     ),
     (
-        '''
+        """
 @router.post("/y")
 async def h(body, user=Depends(get_admin)):
     if hasattr(engine, "apply"):
         engine.apply(body)
     return {"ok": True}
-''',
+""",
         "LIE-GUARD",
     ),
     (
-        '''
+        """
 @router.get("/z")
 async def h(trader_id, user=Depends(get_current_user)):
     profile = lookup(trader_id)
     if not profile:
         return {"trader_id": trader_id, "total_return_pct": 0.0, "win_rate": 0.0}
     return {"trader_id": trader_id, "total_return_pct": profile.ret}
-''',
+""",
         "LIE-ZERO",
     ),
     (
-        '''
+        """
 @router.delete("/w")
 async def h(item_id, user=Depends(get_current_user)):
     db_set(key, updated)
     return {"cancelled": True}
-''',
+""",
         "LIE-DISCARD",
     ),
 ]
@@ -231,7 +227,9 @@ def test_the_committed_artifact_is_the_sweep_that_just_ran(sweep):
     recorded = json.loads(rel.read_text(encoding="utf-8"))
     findings, exempt, _paths = sweep
     live_findings = {(f.kind, f.module, f.handler, f.line) for f in findings}
-    stored_findings = {(f.get("kind"), f.get("module"), f.get("handler"), f.get("line")) for f in recorded.get("findings", [])}
+    stored_findings = {
+        (f.get("kind"), f.get("module"), f.get("handler"), f.get("line")) for f in recorded.get("findings", [])
+    }
     assert stored_findings == live_findings, (
         f"the artifact reports {len(stored_findings)} finding(s), the tree yields {len(live_findings)} — "
         "regenerate with `scripts/audit_route_truthfulness.py --write artifacts/route_truthfulness_sweep.json`"

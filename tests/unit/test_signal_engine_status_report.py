@@ -893,8 +893,10 @@ class TestRecordPaperGateFill:
 
     def test_a_gate_that_cannot_be_reached_does_not_reach_the_fill_path(self, caplog):
         recorded: list = []
-        module = SimpleNamespace(get_gate=lambda: (_ for _ in ()).throw(RuntimeError("gate down")),
-                                record_fill=lambda *a, **k: recorded.append(a))
+        module = SimpleNamespace(
+            get_gate=lambda: (_ for _ in ()).throw(RuntimeError("gate down")),
+            record_fill=lambda *a, **k: recorded.append(a),
+        )
         with caplog.at_level(logging.DEBUG, logger="core.signal_engine"):
             with patch.dict("sys.modules", {"research.pipeline.paper_trading_gate": module}):
                 assert se._record_paper_gate_fill() is None
@@ -918,7 +920,10 @@ class TestLogCompliance:
         someone over a configuration that is fine.
         """
         with caplog.at_level(logging.DEBUG, logger="core.signal_engine"):
-            assert se._log_compliance(_make_app_state(compliance_manager=None), "XAUUSD", "BUY", 1.0, self._payload()) is None
+            assert (
+                se._log_compliance(_make_app_state(compliance_manager=None), "XAUUSD", "BUY", 1.0, self._payload())
+                is None
+            )
         _assert_no_warning(caplog)
 
     def test_log_trade_called(self):
@@ -937,7 +942,12 @@ class TestLogCompliance:
         """
         compliance = SimpleNamespace(log_trade=lambda *a, **k: (_ for _ in ()).throw(RuntimeError("db error")))
         with caplog.at_level(logging.DEBUG, logger="core.signal_engine"):
-            assert se._log_compliance(_make_app_state(compliance_manager=compliance), "XAUUSD", "BUY", 1.0, self._payload()) is None
+            assert (
+                se._log_compliance(
+                    _make_app_state(compliance_manager=compliance), "XAUUSD", "BUY", 1.0, self._payload()
+                )
+                is None
+            )
         assert "Compliance log_trade failed" in caplog.text, caplog.text
         assert "db error" in caplog.text, caplog.text
         assert _levels_at_or_above(caplog, logging.WARNING), (
@@ -1321,13 +1331,22 @@ class TestBroadcastFill:
         live = SimpleNamespace(broadcast=lambda *a, **k: channels.append((a, k)))
         with caplog.at_level(logging.DEBUG, logger="core.signal_engine"):
             with patch.dict("sys.modules", {"api.ws_live": SimpleNamespace(get_live_manager=lambda: live)}):
-                assert await se._broadcast_fill(_make_app_state(ws_manager=None), "XAUUSD", "BUY", 1.0, self._order(), {"entry_price": 2000.0}) is None
-        assert channels and channels[0][0][0] == "trades", (
-            f"the fill never reached a broadcast channel: {channels}"
-        )
+                assert (
+                    await se._broadcast_fill(
+                        _make_app_state(ws_manager=None), "XAUUSD", "BUY", 1.0, self._order(), {"entry_price": 2000.0}
+                    )
+                    is None
+                )
+        assert channels and channels[0][0][0] == "trades", f"the fill never reached a broadcast channel: {channels}"
         msg = channels[0][0][1]
         assert msg["type"] == "trade_fill", msg
-        assert msg["data"] == {"symbol": "XAUUSD", "price": 2001.0, "quantity": 1.0, "side": "buy", "trade_id": "ORD1"}, msg
+        assert msg["data"] == {
+            "symbol": "XAUUSD",
+            "price": 2001.0,
+            "quantity": 1.0,
+            "side": "buy",
+            "trade_id": "ORD1",
+        }, msg
 
     async def test_the_fill_broadcast_carries_the_measured_fill_not_the_requested_one(self):
         """`assert_called_once()` could not see a wrong price; this can.
@@ -1340,15 +1359,24 @@ class TestBroadcastFill:
         """
         sent: list[dict] = []
         ws = SimpleNamespace(broadcast_trade=lambda **kw: sent.append(kw))
-        await se._broadcast_fill(_make_app_state(ws_manager=ws), "XAUUSD", "BUY", 1.0, self._order(), {"entry_price": 2000.0})
+        await se._broadcast_fill(
+            _make_app_state(ws_manager=ws), "XAUUSD", "BUY", 1.0, self._order(), {"entry_price": 2000.0}
+        )
         assert len(sent) == 1, sent
-        assert sent[0] == {"symbol": "XAUUSD", "price": 2001.0, "quantity": 1.0, "side": "buy", "trade_id": "ORD1"}, sent[0]
+        assert sent[0] == {"symbol": "XAUUSD", "price": 2001.0, "quantity": 1.0, "side": "buy", "trade_id": "ORD1"}, (
+            sent[0]
+        )
 
     async def test_a_dead_socket_does_not_fail_the_fill_it_was_reporting(self, caplog):
         order = self._order()
         ws = SimpleNamespace(broadcast_trade=lambda **kw: (_ for _ in ()).throw(RuntimeError("ws error")))
         with caplog.at_level(logging.DEBUG, logger="core.signal_engine"):
-            assert await se._broadcast_fill(_make_app_state(ws_manager=ws), "XAUUSD", "BUY", 1.0, order, {"entry_price": 2000.0}) is None
+            assert (
+                await se._broadcast_fill(
+                    _make_app_state(ws_manager=ws), "XAUUSD", "BUY", 1.0, order, {"entry_price": 2000.0}
+                )
+                is None
+            )
         assert "WebSocket fill broadcast failed" in caplog.text, caplog.text
         assert "ws error" in caplog.text, caplog.text
 
@@ -1480,9 +1508,10 @@ class TestExecuteIfApproved:
         try:
             with patch.dict("os.environ", {}, clear=True):
                 early_broker = _FakeBroker()
-                assert await se._execute_if_approved(
-                    _make_app_state(broker=early_broker), "XAUUSD", self._payload()
-                ) == "refused:engine_autostart_off"
+                assert (
+                    await se._execute_if_approved(_make_app_state(broker=early_broker), "XAUUSD", self._payload())
+                    == "refused:engine_autostart_off"
+                )
                 assert early_broker.seen == [], "the autostart refusal must be terminal, not a near-miss"
             asked = []
 
@@ -1570,9 +1599,10 @@ class TestExecuteIfApproved:
             with patch.dict("os.environ", {"ENGINE_AUTOSTART": "true"}):
                 with patch("core.signal_engine._check_live_trading_gate", return_value=True):
                     app_state = _make_app_state(broker=MagicMock(), risk_manager=MagicMock())
-                    assert await se._execute_if_approved(
-                        app_state, "XAUUSD", self._payload(direction="HOLD")
-                    ) == "refused:no_direction"
+                    assert (
+                        await se._execute_if_approved(app_state, "XAUUSD", self._payload(direction="HOLD"))
+                        == "refused:no_direction"
+                    )
         finally:
             se._AUTO_TRADE = original
 
@@ -1634,9 +1664,7 @@ class TestExecuteIfApproved:
             assert notify_args[0] is broker and float(notify_args[4]) == 2.5, (
                 f"the quantity that reaches the broker must be the one the risk manager returned: {notify_args}"
             )
-            assert broker.seen == [], (
-                "the notifier owns the broker call; placing here too would double the order"
-            )
+            assert broker.seen == [], "the notifier owns the broker call; placing here too would double the order"
         finally:
             se._AUTO_TRADE = original
 
@@ -1727,7 +1755,9 @@ class TestPublishAndBroadcast:
             seen.append((symbol, sent))
 
         live = SimpleNamespace(broadcast_signal=_broadcast_signal)
-        with patch.dict("sys.modules", {"events.typed_events": None, "api.signals": None, "notifications.discord_bot": None}):
+        with patch.dict(
+            "sys.modules", {"events.typed_events": None, "api.signals": None, "notifications.discord_bot": None}
+        ):
             with patch.dict("sys.modules", {"api.ws_live": SimpleNamespace(get_live_manager=lambda: live)}):
                 with caplog.at_level(logging.DEBUG, logger="core.signal_engine"):
                     assert await se._publish_and_broadcast(_make_app_state(ws_manager=None), "XAUUSD", payload) is None
@@ -1749,7 +1779,9 @@ class TestPublishAndBroadcast:
             seen.append((symbol, sent))
 
         ws = SimpleNamespace(broadcast_signal=_broadcast_signal)
-        with patch.dict("sys.modules", {"events.typed_events": None, "api.signals": None, "notifications.discord_bot": None}):
+        with patch.dict(
+            "sys.modules", {"events.typed_events": None, "api.signals": None, "notifications.discord_bot": None}
+        ):
             await se._publish_and_broadcast(_make_app_state(ws_manager=ws), "XAUUSD", payload)
         assert len(seen) == 1, seen
         assert seen[0][0] == "XAUUSD", seen[0]
@@ -1757,16 +1789,23 @@ class TestPublishAndBroadcast:
 
     async def test_a_socket_that_refuses_the_signal_is_a_warning_not_a_failure(self, caplog):
         """The broadcast failing must be visible at WARNING, and must not stop the tick."""
+
         async def _boom(symbol, sent):
             raise RuntimeError("ws error")
 
         ws = SimpleNamespace(broadcast_signal=_boom)
         with caplog.at_level(logging.DEBUG, logger="core.signal_engine"):
-            with patch.dict("sys.modules", {"events.typed_events": None, "api.signals": None, "notifications.discord_bot": None}):
-                assert await se._publish_and_broadcast(_make_app_state(ws_manager=ws), "XAUUSD", self._payload()) is None
+            with patch.dict(
+                "sys.modules", {"events.typed_events": None, "api.signals": None, "notifications.discord_bot": None}
+            ):
+                assert (
+                    await se._publish_and_broadcast(_make_app_state(ws_manager=ws), "XAUUSD", self._payload()) is None
+                )
         assert "Signal broadcast (ws_manager) failed" in caplog.text, caplog.text
         assert "ws error" in caplog.text, caplog.text
-        assert _levels_at_or_above(caplog, logging.WARNING), "a lost broadcast below WARNING is a lost broadcast nobody hears about"
+        assert _levels_at_or_above(caplog, logging.WARNING), (
+            "a lost broadcast below WARNING is a lost broadcast nobody hears about"
+        )
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -1811,7 +1850,9 @@ class TestRunSignalEngine:
         task.cancel()
         with pytest.raises(asyncio.CancelledError):
             await task
-        assert task.cancelled(), "the sleep window does not swallow cancellation; if it starts to, this test is the notice"
+        assert task.cancelled(), (
+            "the sleep window does not swallow cancellation; if it starts to, this test is the notice"
+        )
 
     async def test_tick_error_is_logged_and_the_loop_continues(self, caplog):
         """Two ticks, at least: one that raises and one that proves the loop kept going.
@@ -1831,7 +1872,10 @@ class TestRunSignalEngine:
 
         app_state = _make_app_state(strategy_brain=None)
         with caplog.at_level(logging.DEBUG, logger="core.signal_engine"):
-            with patch("core.signal_engine._tick", side_effect=_bad_tick), patch("core.signal_engine._INTERVAL_SECONDS", 0):
+            with (
+                patch("core.signal_engine._tick", side_effect=_bad_tick),
+                patch("core.signal_engine._INTERVAL_SECONDS", 0),
+            ):
                 task = asyncio.create_task(se.run_signal_engine(app_state))
                 await asyncio.sleep(0.1)
                 task.cancel()
@@ -1841,7 +1885,9 @@ class TestRunSignalEngine:
                     pass
         assert ticks >= 2, f"the loop stopped after the failing tick ({ticks} tick(s) run): {caplog.text[:200]}"
         assert "Signal engine tick error: tick error" in caplog.text, caplog.text
-        assert _levels_at_or_above(caplog, logging.ERROR), "a tick that dies must be an ERROR; a silent survival is indistinguishable from a stopped engine"
+        assert _levels_at_or_above(caplog, logging.ERROR), (
+            "a tick that dies must be an ERROR; a silent survival is indistinguishable from a stopped engine"
+        )
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -2374,7 +2420,11 @@ class TestPlaceOrderAndNotify:
         gate = _Recorder()
         learner = _Recorder()
         payload = self._payload()
-        app_state = _make_app_state(broker=broker, compliance_manager=SimpleNamespace(log_trade=compliance), ws_manager=SimpleNamespace(broadcast_trade=ws))
+        app_state = _make_app_state(
+            broker=broker,
+            compliance_manager=SimpleNamespace(log_trade=compliance),
+            ws_manager=SimpleNamespace(broadcast_trade=ws),
+        )
         with (
             patch("core.signal_engine._record_paper_gate_fill", new=gate),
             patch("core.signal_engine._notify_online_learner", new=learner),
@@ -2407,10 +2457,19 @@ class TestPlaceOrderAndNotify:
         broker = _FakeBroker(order=order)
         compliance = _Recorder(raises=RuntimeError("db error"))
         ws = _Recorder()
-        app_state = _make_app_state(broker=broker, compliance_manager=SimpleNamespace(log_trade=compliance), ws_manager=SimpleNamespace(broadcast_trade=ws))
+        app_state = _make_app_state(
+            broker=broker,
+            compliance_manager=SimpleNamespace(log_trade=compliance),
+            ws_manager=SimpleNamespace(broadcast_trade=ws),
+        )
         with caplog.at_level(logging.DEBUG, logger="core.signal_engine"):
-            with patch("core.signal_engine._record_paper_gate_fill"), patch("core.signal_engine._notify_online_learner"):
-                assert await se._place_order_and_notify(broker, app_state, "XAUUSD", "BUY", 1.0, self._payload()) is None
+            with (
+                patch("core.signal_engine._record_paper_gate_fill"),
+                patch("core.signal_engine._notify_online_learner"),
+            ):
+                assert (
+                    await se._place_order_and_notify(broker, app_state, "XAUUSD", "BUY", 1.0, self._payload()) is None
+                )
         assert ws.count == 1 and ws.seen[0][1]["price"] == 2001.0, ws.seen
         assert compliance.count == 1, compliance.seen
         assert "Compliance log_trade failed" in caplog.text, caplog.text
@@ -2427,6 +2486,7 @@ class TestPlaceOrderAndNotify:
         broker = _FakeBroker(order=order)
         gate = _Recorder()
         learner = _Recorder()
+
         async def _dead_socket(**kw):
             raise RuntimeError("ws error")
 
@@ -2488,13 +2548,17 @@ class TestPlaceOrderAndNotify:
         ws = _Recorder()
         gate = _Recorder()
         learner = _Recorder()
-        app_state = _make_app_state(broker=broker, compliance_manager=None, ws_manager=SimpleNamespace(broadcast_trade=ws))
+        app_state = _make_app_state(
+            broker=broker, compliance_manager=None, ws_manager=SimpleNamespace(broadcast_trade=ws)
+        )
         with caplog.at_level(logging.DEBUG, logger="core.signal_engine"):
             with (
                 patch("core.signal_engine._record_paper_gate_fill", new=gate),
                 patch("core.signal_engine._notify_online_learner", new=learner),
             ):
-                assert await se._place_order_and_notify(broker, app_state, "XAUUSD", "BUY", 1.0, self._payload()) is None
+                assert (
+                    await se._place_order_and_notify(broker, app_state, "XAUUSD", "BUY", 1.0, self._payload()) is None
+                )
         assert ws.count == 1 and gate.count == 1 and learner.count == 1, (ws.count, gate.count, learner.count)
         assert "Compliance log_trade failed" not in caplog.text, (
             "an unconfigured compliance manager is a configuration, not a failure — it must not be logged as one"
