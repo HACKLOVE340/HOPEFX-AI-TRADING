@@ -86,6 +86,9 @@ class FillStatus(Enum):
     PARTIAL = auto()
     REJECTED = auto()
     CANCELLED = auto()
+    #: The request left and no definitive answer came back: the venue may hold
+    #: the order. Never resend; reconcile against the terminal first.
+    UNKNOWN = auto()
 
 
 @dataclass
@@ -152,6 +155,26 @@ def _retry(max_attempts: int = 3, base_delay: float = 0.5) -> Callable[[_F], _F]
         return wrapper  # type: ignore[return-value]
 
     return decorator
+
+
+#: order_send retcodes after which the venue certainly holds nothing for the request.
+_BRIDGE_DEFINITE_REJECTIONS = frozenset(
+    {10004, 10006, 10007, 10013, 10014, 10015, 10016, 10017, 10018, 10019, 10022, 10026, 10027, 10030}
+)
+
+
+def _unknown_fill(ticket: int, comment: str, raw: Any) -> MT5FillResult:
+    return MT5FillResult(
+        ticket=ticket,
+        status=FillStatus.UNKNOWN,
+        filled_volume=0.0,
+        fill_price=0.0,
+        commission=0.0,
+        swap=0.0,
+        profit=0.0,
+        comment=comment,
+        raw=raw,
+    )
 
 
 # ── .ex5 signal exporter ─────────────────────────────────────────────────────
@@ -486,7 +509,8 @@ class MT5Bridge:
 
     # ── order placement ───────────────────────────────────────────────────────
 
-    @_retry(max_attempts=3, base_delay=0.3)
+    # Deliberately NOT @_retry (MT5-002/004): a resend after an ambiguous answer
+    # can place a second order. Ambiguity is returned as FillStatus.UNKNOWN.
     def send_order(self, order: MT5Order) -> MT5FillResult:
         """
         Send a market, limit, or stop order.
@@ -553,14 +577,38 @@ class MT5Bridge:
             request["tp"] = float(order.take_profit)
 
         result = mt5.order_send(request)
-        if result is None or result.retcode != mt5.TRADE_RETCODE_DONE:
-            retcode = result.retcode if result else -1
-            comment = result.comment if result else "no result"
-            raise RuntimeError(f"MT5 order rejected retcode={retcode} comment={comment!r}")
+        if result is None:
+            logger.error("mt5_bridge order_send returned None for %s -- outcome UNKNOWN", order.symbol)
+            return _unknown_fill(0, "order_send returned None", None)
+        retcode = result.retcode
+        if retcode in _BRIDGE_DEFINITE_REJECTIONS:
+            raise RuntimeError(f"MT5 order rejected retcode={retcode} comment={result.comment!r}")
+        done_partial = getattr(mt5, "TRADE_RETCODE_DONE_PARTIAL", 10010)
+        if action == mt5.TRADE_ACTION_PENDING and retcode in (mt5.TRADE_RETCODE_DONE, 10008):
+            # An accepted limit/stop is a working order, not a fill.
+            return MT5FillResult(
+                ticket=result.order,
+                status=FillStatus.PENDING,
+                filled_volume=0.0,
+                fill_price=0.0,
+                commission=0.0,
+                swap=0.0,
+                profit=0.0,
+                comment=result.comment,
+                raw=result,
+            )
+        if retcode not in (mt5.TRADE_RETCODE_DONE, done_partial):
+            logger.error("mt5_bridge retcode=%s for %s -- outcome UNKNOWN", retcode, order.symbol)
+            return _unknown_fill(result.order or 0, f"ambiguous retcode={retcode}", result)
+        filled_volume = getattr(result, "volume", 0.0) or 0.0
+        if not (filled_volume > 0 and (getattr(result, "price", 0.0) or 0.0) > 0):
+            logger.error("mt5_bridge retcode=%s without fill evidence for %s -- outcome UNKNOWN", retcode, order.symbol)
+            return _unknown_fill(result.order or 0, "done without fill evidence", result)
+        partial = retcode == done_partial or filled_volume < float(order.volume) - 1e-12
 
         fill = MT5FillResult(
             ticket=result.order,
-            status=FillStatus.FILLED,
+            status=FillStatus.PARTIAL if partial else FillStatus.FILLED,
             filled_volume=result.volume,
             fill_price=result.price,
             commission=getattr(result, "commission", 0.0),

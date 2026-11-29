@@ -104,6 +104,7 @@ class TestSendDirect:
         with patch.object(mod, "_MT5_AVAILABLE", True), patch.object(mod, "mt5", mt5):
             fill = b._send_direct(order)
         assert fill.ticket == 3
+        assert fill.status == mod.FillStatus.PENDING
 
     def test_limit_no_price_raises(self, tmp_path):
         mt5 = _mt5_mock()
@@ -128,6 +129,7 @@ class TestSendDirect:
         with patch.object(mod, "_MT5_AVAILABLE", True), patch.object(mod, "mt5", mt5):
             fill = b._send_direct(order)
         assert fill.ticket == 4
+        assert fill.status == mod.FillStatus.PENDING
 
     def test_stop_no_price_raises(self, tmp_path):
         mt5 = _mt5_mock()
@@ -188,8 +190,10 @@ class TestSendDirect:
         mt5.order_send.return_value = None
         order = MT5Order(symbol="XAUUSD", side=OrderSide.BUY, volume=0.1, stop_loss=1880.0)
         with patch.object(mod, "_MT5_AVAILABLE", True), patch.object(mod, "mt5", mt5):
-            with pytest.raises(RuntimeError):
-                b._send_direct(order)
+            # Re-pinned (MT5-002): no answer is outcome UNKNOWN, returned, not raised --
+            # a RuntimeError here is what `_retry` used to catch and resend.
+            fill = b._send_direct(order)
+        assert fill.status == mod.FillStatus.UNKNOWN
 
     def test_with_take_profit(self, tmp_path):
         mt5 = _mt5_mock()

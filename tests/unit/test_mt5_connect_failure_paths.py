@@ -297,7 +297,8 @@ class TestMT5BrokerPlaceOrder:
         broker.connected = True
         tick = MagicMock(ask=1920.0, bid=1919.5)
         mt5.symbol_info_tick.return_value = tick
-        mt5.symbol_info.return_value = MagicMock()
+        # Re-pinned (UNIT-004 / MT5-001): real volume limits, and a fill carries volume+price.
+        mt5.symbol_info.return_value = MagicMock(volume_min=0.01, volume_max=100.0, volume_step=0.01)
         result_obj = MagicMock(retcode=10009, order=12345, comment="OK", volume=0.01, price=1920.0)
         mt5.order_send.return_value = result_obj
         result = asyncio.run(broker.place_order({"symbol": "XAUUSD", "action": "buy", "volume": 0.01}))
@@ -309,8 +310,8 @@ class TestMT5BrokerPlaceOrder:
         broker.connected = True
         tick = MagicMock(ask=1920.0, bid=1919.5)
         mt5.symbol_info_tick.return_value = tick
-        mt5.symbol_info.return_value = MagicMock()
-        result_obj = MagicMock(retcode=10009, order=12346, comment="OK")
+        mt5.symbol_info.return_value = MagicMock(volume_min=0.01, volume_max=100.0, volume_step=0.01)
+        result_obj = MagicMock(retcode=10009, order=12346, comment="OK", volume=0.01, price=1919.5)
         mt5.order_send.return_value = result_obj
         result = asyncio.run(broker.place_order({"symbol": "XAUUSD", "action": "sell", "volume": 0.01}))
         assert result["success"] is True
@@ -334,7 +335,7 @@ class TestMT5BrokerPlaceOrder:
     def test_place_order_limit_buy(self, mt5_broker):
         broker, mod, mt5 = mt5_broker
         broker.connected = True
-        mt5.symbol_info.return_value = MagicMock()
+        mt5.symbol_info.return_value = MagicMock(volume_min=0.01, volume_max=100.0, volume_step=0.01)
         result_obj = MagicMock(retcode=10009, order=12347, comment="OK")
         mt5.order_send.return_value = result_obj
         result = asyncio.run(
@@ -347,7 +348,7 @@ class TestMT5BrokerPlaceOrder:
     def test_place_order_stop_sell(self, mt5_broker):
         broker, mod, mt5 = mt5_broker
         broker.connected = True
-        mt5.symbol_info.return_value = MagicMock()
+        mt5.symbol_info.return_value = MagicMock(volume_min=0.01, volume_max=100.0, volume_step=0.01)
         result_obj = MagicMock(retcode=10009, order=12348, comment="OK")
         mt5.order_send.return_value = result_obj
         result = asyncio.run(

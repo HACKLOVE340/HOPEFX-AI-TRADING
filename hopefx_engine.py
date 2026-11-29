@@ -34,6 +34,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import inspect
 import logging
 import math
 import os
@@ -262,6 +263,31 @@ def _router_refusal_is_terminal(reason: object) -> bool:
     if not isinstance(reason, str) or not reason:
         return True
     return reason.strip().split(":", 1)[0] not in _ROUTER_TRANSPORT_GAPS
+
+
+async def _connect_candidate(candidate: Any) -> bool:
+    """Connect a fallback broker; True only for an explicit ``True`` answer.
+
+    ``MT5Broker.connect`` is async: ``if candidate.connect():`` tested a
+    coroutine (always truthy, never awaited), so an unconnected broker was
+    registered with the SmartRouter. A raise, a non-bool or ``False`` refuses.
+    """
+    connect = getattr(candidate, "connect", None)
+    if not callable(connect):
+        return False
+    try:
+        answer = connect()
+        if inspect.isawaitable(answer):
+            answer = await answer
+    except Exception as exc:  # a broker that cannot connect is not registered
+        logger.warning(
+            "SmartRouter: %s connect() raised %s -- not registered", type(candidate).__name__, type(exc).__name__
+        )
+        return False
+    if answer is not True:
+        logger.warning("SmartRouter: %s connect() answered %r -- not registered", type(candidate).__name__, answer)
+        return False
+    return True
 
 
 class HopeFXEngine:
@@ -1951,7 +1977,7 @@ class HopeFXEngine:
                                 if _candidate is None or type(_candidate) in _seen_classes:
                                     continue
                                 _seen_classes.add(type(_candidate))
-                                if hasattr(_candidate, "connect") and _candidate.connect():
+                                if await _connect_candidate(_candidate):
                                     self._smart_router.add_broker(_broker_name, _candidate)
                             except Exception as _reg_exc:
                                 logger.debug("SmartRouter: skipping %s (%s)", _broker_name, _reg_exc)
