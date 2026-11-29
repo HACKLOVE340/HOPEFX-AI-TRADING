@@ -342,6 +342,9 @@ class ExecutionEngine:
     ) -> None:
         self._broker = broker_manager
         self._risk = risk_manager
+        # Durable SQL journal of intents and fills (EXEC-004/004e/007). None means
+        # "use the process default", resolved on first use.
+        self._execution_journal: Any = None
         # Default to the process-wide kill-switch singleton when a caller does
         # not inject one. Without this, callers that omit kill_switch (e.g. the
         # standalone engine) leave self._kill_switch = None and the pre-submit
@@ -1374,6 +1377,9 @@ class ExecutionEngine:
         On fill success: persists to Redis, records TCA fill, fires callbacks,
         updates Sharpe CB, and warns on latency breach.
         """
+        blocked = await self._write_ahead_intent(request, t0)
+        if blocked is not None:
+            return blocked
         try:
             report = await self._submit_to_broker(request, t0)
         except Exception as exc:
@@ -1439,6 +1445,9 @@ class ExecutionEngine:
         await self._circuit_breaker.record_success()
         await self._inc_fills()
         await self._record_latency(report.latency_ms)
+
+        # The durable record comes first and outside the best-effort loop below.
+        await self._record_fill_durably(request, report)
 
         for coro, label in [
             (self._persist_to_redis(request, report), "redis"),
@@ -1707,6 +1716,76 @@ class ExecutionEngine:
     # ------------------------------------------------------------------
     # Post-fill processing
     # ------------------------------------------------------------------
+
+    def _journal(self) -> Any:
+        if self._execution_journal is None:
+            from finance.order_journal import get_execution_journal
+
+            return get_execution_journal()
+        return self._execution_journal
+
+    async def _write_ahead_intent(self, request: ExecutionRequest, t0: float) -> ExecutionReport | None:
+        """Durably record the order intent BEFORE the broker is asked (EXEC-004).
+
+        A failure refuses the order: nothing has been sent, and an order with no
+        durable trace is exactly what a crash would leave unreconcilable.
+        """
+        try:
+            journal = self._journal()
+            await asyncio.get_running_loop().run_in_executor(
+                None,
+                lambda: journal.record_intent(
+                    request.request_id,
+                    source="execution_engine",
+                    symbol=request.symbol,
+                    side=request.side,
+                    quantity=request.quantity,
+                    order_type=request.order_type,
+                    price=request.price,
+                    strategy_id=request.strategy_id,
+                ),
+            )
+        except Exception as exc:
+            msg = (
+                f"[INTENT_JOURNAL_UNAVAILABLE] Order intent could not be recorded durably "
+                f"({type(exc).__name__}) — blocking order, nothing was sent (fail-closed)"
+            )
+            logger.error("%s: %s", msg, exc)
+            await self._inc_blocks()
+            return self._blocked_report(request, msg, t0)
+        return None
+
+    async def _record_fill_durably(self, request: ExecutionRequest, report: ExecutionReport) -> None:
+        """Write a confirmed fill to the SQL journal (EXEC-004e/007).
+
+        The fill has happened; a failure here cannot undo it. It is logged
+        CRITICAL and latched so the book is reconciled before more risk.
+        """
+        try:
+            journal = self._journal()
+
+            def _write() -> None:
+                journal.record_fill(
+                    report.order_id or request.request_id,
+                    intent_id=request.request_id,
+                    symbol=request.symbol,
+                    side=request.side,
+                    quantity=report.filled_quantity,
+                    price=report.average_price,
+                    status=report.status.value,
+                    commission=report.commission,
+                )
+                journal.mark_intent(request.request_id, report.status.value)
+
+            await asyncio.get_running_loop().run_in_executor(None, _write)
+        except Exception as exc:
+            logger.critical(
+                "ExecutionEngine: confirmed fill %s for %s NOT recorded in the durable journal: %s",
+                report.order_id,
+                request.request_id,
+                exc,
+            )
+            self._latch_submission_unknown(request, f"fill not durably recorded: {type(exc).__name__}")
 
     async def _persist_to_redis(
         self,

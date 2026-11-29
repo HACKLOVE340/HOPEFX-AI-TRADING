@@ -292,7 +292,11 @@ async def test_order_intent_journal_completes_and_is_not_dropped(monkeypatch):
         _redis_store = SlowStore()
 
     monkeypatch.setattr(pm_mod, "position_manager", FakePM(), raising=False)
-    trading._journal_write_order_intent("user-1", {"client_order_id": "cid-1", "symbol": "XAUUSD", "side": "BUY"})
+    # The intent now carries a quantity: the durable `orders` write-ahead record
+    # (EXEC-004) refuses an intent it cannot describe, and the route always sends one.
+    trading._journal_write_order_intent(
+        "user-1", {"client_order_id": "cid-1", "symbol": "XAUUSD", "side": "BUY", "quantity": 1.0}
+    )
     assert await drain(timeout=2.0) is True, "the journal write must finish, not vanish"
     assert [r["client_order_id"] for r in recorded] == ["cid-1"]
 

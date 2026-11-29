@@ -211,6 +211,20 @@ def _sweep_this_runs_redis_keys():
 
 
 @pytest.fixture(autouse=True)
+def _execution_journal_in_tmp(tmp_path, monkeypatch):
+    """Every test's durable execution journal is a private SQLite `orders` table.
+
+    `finance/order_journal.py` writes the platform database's `orders`
+    table through `SessionLocal`. In a test that would be whatever database the
+    process happens to point at, shared between tests; a private file per test
+    keeps one test's intents out of the next and the shared DB untouched.
+    """
+    if not os.getenv("HOPEFX_EXECUTION_JOURNAL_URL"):
+        monkeypatch.setenv("HOPEFX_EXECUTION_JOURNAL_URL", f"sqlite:///{tmp_path / 'execution_journal.sqlite3'}")
+    yield
+
+
+@pytest.fixture(autouse=True)
 def _clear_the_order_intent_journal():
     """Leave no unresolved order intent behind for the next test.
 

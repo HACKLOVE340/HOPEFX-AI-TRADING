@@ -825,6 +825,12 @@ async def _broker_call(method_name: str, *args: Any, **kwargs: Any) -> Any:
     return await _call_on(app_state.broker, method_name, *args, **kwargs)
 
 
+def _execution_journal() -> Any:
+    from finance.order_journal import get_execution_journal
+
+    return get_execution_journal()
+
+
 def _journal_write_order_intent(user_id: str, intent: dict[str, Any]) -> None:
     """Write-ahead record of an order intent before broker submission (P0-C).
 
@@ -839,6 +845,21 @@ def _journal_write_order_intent(user_id: str, intent: dict[str, Any]) -> None:
     own reconciliation are the last lines of defence. A hard refusal here
     would need to be wired through the same fail-closed path as the executor.
     """
+    # EXEC-004: the durable SQL write-ahead record, written and committed before
+    # this function returns, so before the broker is asked. If it cannot be
+    # written the order is refused: nothing has been sent yet.
+    intent_id = str(intent.get("client_order_id") or intent.get("id") or "")
+    try:
+        payload = {k: v for k, v in intent.items() if k != "source"}
+        payload["route_source"] = intent.get("source")
+        _execution_journal().record_intent(intent_id, source="rest_order_route", user_id=user_id, **payload)
+    except Exception as exc:
+        logger.error("api.trading: durable order-intent journal write failed for %s: %s", intent_id, exc)
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Order not sent: its intent could not be recorded durably. Nothing was submitted.",
+        ) from exc
+
     try:
         from execution.position_manager import position_manager as _pm
 
@@ -2688,7 +2709,13 @@ async def _run_order_lifecycle(
         "take_profit": order.take_profit,
         "source": source,
     }
-    _journal_write_order_intent(user.sub, journal_intent)
+    try:
+        _journal_write_order_intent(user.sub, journal_intent)
+    except HTTPException:
+        # Refused before the broker was asked: nothing was submitted.
+        if idempotency_key:
+            _idem.release(user.sub, idempotency_key)
+        raise
 
     # Read the pre-order position BEFORE the broker is asked (Lane 2 item 9):
     # once the broker fills an order whose side is opposite an existing
