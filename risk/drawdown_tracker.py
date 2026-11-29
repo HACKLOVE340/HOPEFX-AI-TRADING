@@ -334,7 +334,8 @@ class DrawdownTracker:
         untouched: two answers to one question, the second one reached while reducing
         an exposure during an incident. Standalone callers may still omit the argument
         and get the environment default; `RiskManager` always passes the resolved
-        ceiling (config-tightened, grant-widened) so there is exactly one number.
+        ceiling (config-tightened; a stored superadmin grant no longer widens it, by owner
+        decision 2026-11-29) so there is exactly one number.
 
         Two similarly-named environment variables exist here and they are not the same knob: the
         manager reads `RISK_MAX_POSITION_PCT`, this default reads `RISK_MAX_POSITION_SIZE_PCT`. A

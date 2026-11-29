@@ -228,7 +228,13 @@ async def get_nuclear_status(
         # Three fields because two are not enough to be honest: a stored grant that has expired,
         # and a stored grant that is malformed, both read as `False` with no way to tell them
         # apart. `state` is the resolver's own word for it.
-        "risk_override_active": risk_override_state == "live",
+        # "Active" means "honoured by the trade path right now". Since the owner decision of
+        # 2026-11-29 a stored grant changes no per-position cap (`RiskManager.
+        # effective_position_cap_pct`), so it is never active, whatever `risk_override_state` says
+        # about the stored payload. The orchestrator budget `max_risk_override` may have set is a
+        # separate leg and is reported by that route's response.
+        "risk_override_active": False,
+        "risk_override_widens_position_cap": False,
         "risk_override_state": risk_override_state,
         "risk_override_expired": risk_override_state == "expired",
         "risk_override": risk_override,
@@ -790,17 +796,19 @@ async def max_risk_override(
     if legs["state"] != "written":
         warnings.append("The override could not be stored, so it will not survive a restart of this pod.")
     if legs.get("orchestrator") not in ("applied", "skipped"):
-        # The trade path now reads the stored grant (see `risk/manager.py::risk_override`), so this
-        # warning is about the *orchestrator's* budget, not about whether the override does anything.
-        # Keeping the two apart is the point: the original text told operators the override enforced
-        # nothing, which was true then and would be a lie now. "skipped" is excluded because nothing
-        # was attempted: telling an operator the budget was not changed would be a claim about a
-        # leg this call never exercised.
+        # This warning is about the *orchestrator's* budget only. Whether the stored grant changes the
+        # per-position cap is said separately below, on every path (it does not: owner decision
+        # 2026-11-29). "skipped" is excluded because nothing was attempted: telling an operator the
+        # budget was not changed would be a claim about a leg this call never exercised.
         warnings.append(
-            "The orchestrator's live risk budget was not changed. The stored grant is still read at "
-            "sizing time until its expiry, but anything that consults the orchestrator only "
-            "(pre-trade checks outside `risk/manager.py`) will keep the previous budget."
+            "The orchestrator's live risk budget was not changed, so anything that consults the "
+            "orchestrator keeps the previous budget."
         )
+    # Said on every path that stored a grant, success included: the trade path does not read it.
+    warnings.append(
+        "The stored grant does not change the per-position cap: by owner decision (2026-11-29) "
+        "`risk/manager.py` sizes and modifies against the configured ceiling whatever is stored."
+    )
 
     _append_nuclear_log("RISK_OVERRIDE", {"requested": body, "legs": legs, "max_risk": enforced}, user.sub)
     _log_superadmin_action(user, "nuclear_risk_override", {"requested": body, "legs": legs})
@@ -822,8 +830,12 @@ async def max_risk_override(
         # trade path will honour the grant. `ok` is now the write, because that is the leg this
         # route is responsible for; a stored-but-unconfirmed orchestrator change is a warning, not
         # a success or a failure of the store.
-        "read_at_trade_time": legs.get("state") == "written",
-        "trade_path_cap_pct": trade_cap,
+        # Neither is true since the owner decision of 2026-11-29: the grant is stored and reported,
+        # and the trade path sizes against the configured ceiling. `requested_cap_pct` is what the
+        # grant asked for, resolved the way the resolver reads it.
+        "read_at_trade_time": False,
+        "trade_path_cap_pct": None,
+        "requested_cap_pct": trade_cap,
         "expires_at": override["expires_at"],
         "window_hours": _RISK_OVERRIDE_MAX_HOURS if requested_hours is None else hours,
         "legs": legs,

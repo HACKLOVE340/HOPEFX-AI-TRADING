@@ -263,7 +263,9 @@ def test_every_entry_point_that_builds_a_risk_manager_registers_the_seam():
 def test_a_live_grant_is_resolved_to_a_fraction_of_equity(monkeypatch):
     """`max_position_size_pct` is a fraction, so 0.08 means 8 %. Pinned from the stored payload."""
     mgr = _manager()
-    _grant(monkeypatch, _store_with({"max_position_size_pct": WIDE_PCT, "expires_at": _expiry(hours=2), "set_by": SUPER}))
+    _grant(
+        monkeypatch, _store_with({"max_position_size_pct": WIDE_PCT, "expires_at": _expiry(hours=2), "set_by": SUPER})
+    )
 
     state = mgr.risk_override()
     assert state["state"] == "live", state
@@ -327,7 +329,10 @@ def test_an_expired_grant_is_named_as_expired(monkeypatch, caplog):
     """
     caplog.set_level(logging.WARNING)
     mgr = _manager()
-    _grant(monkeypatch, _store_with({"max_position_size_pct": WIDE_PCT, "expires_at": _expiry(minutes=-30), "set_by": SUPER}))
+    _grant(
+        monkeypatch,
+        _store_with({"max_position_size_pct": WIDE_PCT, "expires_at": _expiry(minutes=-30), "set_by": SUPER}),
+    )
 
     state = mgr.risk_override()
     assert state["state"] == "expired", state
@@ -347,8 +352,14 @@ def _modify(mgr: RiskManager):
     )
 
 
-def test_the_register_trio_refused_allowed_refused(monkeypatch):
-    """One trade, three store states, three answers — the sequence the finding was about."""
+def test_the_register_trio_is_refused_in_every_store_state(monkeypatch):
+    """One trade, three store states, one answer.
+
+    Re-pinned 2026-11-29 (owner decision, held back from the arena merge): this was
+    `..._refused_allowed_refused`, with the live grant ALLOWING the trade. A stored grant no
+    longer widens the cap, so the 5 % modification is refused under the 2 % ceiling whether the
+    store is empty, holds a live grant, or holds an expired one.
+    """
     mgr = _manager()
 
     _grant(monkeypatch, _Store({}))
@@ -356,9 +367,12 @@ def test_the_register_trio_refused_allowed_refused(monkeypatch):
     assert allowed is False, reason
     assert "exceeds limit 2.0%" in reason, reason
 
-    _grant(monkeypatch, _store_with({"max_position_size_pct": WIDE_PCT, "expires_at": _expiry(hours=2), "set_by": SUPER}))
+    _grant(
+        monkeypatch, _store_with({"max_position_size_pct": WIDE_PCT, "expires_at": _expiry(hours=2), "set_by": SUPER})
+    )
     allowed, reason = _modify(mgr)
-    assert allowed is True, reason
+    assert allowed is False, f"a live stored grant widened the modify ceiling: {reason}"
+    assert "exceeds limit 2.0%" in reason, reason
 
     live_store = _store_with({"max_position_size_pct": WIDE_PCT, "expires_at": _expiry(minutes=-1), "set_by": SUPER})
     _grant(monkeypatch, live_store)
@@ -381,19 +395,24 @@ def test_a_grant_does_not_widen_the_ceiling_when_it_is_not_wider(monkeypatch):
 
 
 def test_the_widening_is_emitted_as_a_threshold_event(monkeypatch):
-    """The audit line, on the channel the platform already listens to.
+    """The audit channel still carries a `risk_override_applied` event a listener can read.
 
-    `check_modify_order` deliberately does not emit: it is called in loops over open positions, and
-    an event per poll is noise that buries the one that matters. `size_order` is the decision that
-    opens risk, so that is where the widening is announced.
+    Re-pinned 2026-11-29: a live grant used to resolve to the widened cap here. It resolves to the
+    configured ceiling now (owner decision), so the resolver half asserts that, and the channel
+    half — which `size_order` would use if a widening were ever re-enabled — is kept as it was.
     """
     events: list[dict] = []
     manager_mod.add_threshold_listener(events.append)
     try:
         mgr = _manager()
-        _grant(monkeypatch, _store_with({"max_position_size_pct": WIDE_PCT, "expires_at": _expiry(hours=2), "set_by": SUPER}))
+        _grant(
+            monkeypatch,
+            _store_with({"max_position_size_pct": WIDE_PCT, "expires_at": _expiry(hours=2), "set_by": SUPER}),
+        )
         cap, override = mgr.effective_position_cap_pct()
-        assert cap == WIDE_PCT and override is not None
+        assert cap == CEILING_PCT and override is None, "a stored grant must not widen the cap"
+        override = mgr.risk_override()
+        cap = override["cap_pct"]
         manager_mod._emit_threshold(
             {
                 "event": "risk_override_applied",
@@ -464,9 +483,9 @@ def test_the_modify_limit_honours_the_tighter_of_env_and_config(monkeypatch):
     assert "exceeds limit 5.0%" in reason, reason
     assert _risk_at(mgr, 4.0)[0] is True, "4 % is inside both ceilings"
 
-    # And a live grant lifts it, because that is what the grant is for.
+    # And a live grant does not lift it (owner decision 2026-11-29; it used to).
     _grant(monkeypatch, _store_with({"max_position_size_pct": 0.12, "expires_at": _expiry(hours=2)}))
-    assert _risk_at(mgr, 7.0)[0] is True, "a 12 % grant must widen the modify path too, not just sizing"
+    assert _risk_at(mgr, 7.0)[0] is False, "a stored 12 % grant must not widen the modify path"
 
 
 def test_get_status_reports_the_ceiling_actually_in_force(monkeypatch):
@@ -481,12 +500,15 @@ def test_get_status_reports_the_ceiling_actually_in_force(monkeypatch):
     assert plain["effective_position_size_pct"] == CEILING_PCT
     assert plain["risk_override"] is None
 
-    _grant(monkeypatch, _store_with({"max_position_size_pct": WIDE_PCT, "expires_at": _expiry(hours=2), "set_by": SUPER}))
-    widened = mgr.get_status()
-    assert widened["config"]["max_position_size_pct"] == CEILING_PCT, "the config is not rewritten"
-    assert widened["effective_position_size_pct"] == WIDE_PCT, widened
-    assert widened["risk_override"]["granted_by"] == SUPER
-    assert widened["risk_override"]["state"] == "live"
+    # Re-pinned 2026-11-29: a live grant used to show here as the effective ceiling. It changes
+    # nothing now (owner decision), so the status reports the configured ceiling and no override.
+    _grant(
+        monkeypatch, _store_with({"max_position_size_pct": WIDE_PCT, "expires_at": _expiry(hours=2), "set_by": SUPER})
+    )
+    granted = mgr.get_status()
+    assert granted["config"]["max_position_size_pct"] == CEILING_PCT, "the config is not rewritten"
+    assert granted["effective_position_size_pct"] == CEILING_PCT, granted
+    assert granted["risk_override"] is None, granted
 
 
 # ══════════════════════════════ the route and the page ═══════════════════════════════════════
@@ -501,7 +523,9 @@ def _route(body: dict, store: _Store, monkeypatch):
 
     monkeypatch.setattr(nc, "sync_store", lambda: store)
     # The orchestrator leg is another module's budget; this file is about the stored grant.
-    monkeypatch.setattr(nc, "_resolve_orchestrator", lambda control: (None, "skipped", ["orchestrator not exercised here"]))
+    monkeypatch.setattr(
+        nc, "_resolve_orchestrator", lambda control: (None, "skipped", ["orchestrator not exercised here"])
+    )
     _grant(monkeypatch, store)
     return _call(nc.max_risk_override, body=body, user=TokenPayload(sub=SUPER, role="superadmin"))
 
@@ -521,7 +545,11 @@ def test_the_route_stores_an_expiry_with_every_grant(monkeypatch):
     assert stored["set_by"] == SUPER
     expiry = datetime.fromisoformat(stored["expires_at"])
     assert 3.9 < (expiry - datetime.now(UTC)).total_seconds() / 3600 <= 4.0, stored["expires_at"]
-    assert out["read_at_trade_time"] is True and out["trade_path_cap_pct"] == WIDE_PCT, out
+    # Re-pinned 2026-11-29: the grant is stored but the trade path does not read it (owner decision),
+    # so the route says so instead of naming a cap the trade path will use.
+    assert out["read_at_trade_time"] is False and out["trade_path_cap_pct"] is None, out
+    assert out["requested_cap_pct"] == WIDE_PCT, out
+    assert any("does not change the per-position cap" in w for w in out["warnings"]), out["warnings"]
     assert out["window_hours"] == 4, out
 
 
@@ -573,7 +601,10 @@ def test_the_status_page_reports_an_expired_grant_as_inactive(monkeypatch):
     live = _store_with({"max_position_size_pct": WIDE_PCT, "expires_at": _expiry(hours=2), "set_by": SUPER})
     _grant(monkeypatch, live)
     out = _call(nc.get_nuclear_status)
-    assert out["risk_override_active"] is True, out
+    # Re-pinned 2026-11-29: "active" means "working", and a stored grant no longer changes the
+    # per-position cap (owner decision), so a live grant is reported live but not active.
+    assert out["risk_override_active"] is False, out
+    assert out["risk_override_widens_position_cap"] is False, out
     assert out["risk_override_state"] == "live", out
     assert out["risk_override_expired"] is False, out
 
@@ -596,7 +627,9 @@ def test_the_status_page_says_so_when_the_resolver_cannot_be_consulted(monkeypat
 
     store = _store_with({"max_position_size_pct": WIDE_PCT, "expires_at": _expiry(hours=2)})
     _grant(monkeypatch, store)
-    monkeypatch.setattr("risk.manager.RiskManager.risk_override", lambda self: (_ for _ in ()).throw(RuntimeError("resolver down")))
+    monkeypatch.setattr(
+        "risk.manager.RiskManager.risk_override", lambda self: (_ for _ in ()).throw(RuntimeError("resolver down"))
+    )
 
     out = _call(nc.get_nuclear_status)
     assert out["risk_override_active"] is False, out
@@ -638,13 +671,13 @@ def test_a_tighter_config_ceiling_binds_the_modify_path(monkeypatch, tracker: bo
 
 
 @TRACKER_STATES
-def test_a_live_grant_widens_the_modify_path_too(monkeypatch, tracker: bool):
-    """A 12 % grant has to lift the modification check, not only the sizing check.
+def test_a_live_grant_does_not_widen_the_modify_path(monkeypatch, tracker: bool):
+    """A 12 % grant must not lift the modification check on either body.
 
-    The finding this file exists for was "the override is decoration". Wiring it into `size_order`
-    alone would have reproduced the same complaint in miniature: the modification path is the one an
-    operator reaches for while unwinding a position during the incident the grant was created for,
-    so a widened open and an un-widened modify is the worst possible split.
+    Re-pinned 2026-11-29: this was `test_a_live_grant_widens_the_modify_path_too`, asserting the
+    lift. The owner declined the widening for the merged branch, and both bodies of
+    `check_modify_order` read the same `effective_position_cap_pct()`, so a split where the open
+    path and the modify path disagree is still impossible — they now agree on the configured cap.
     """
     monkeypatch.setattr(manager_mod, "_MAX_POSITION_PCT", 0.05)
     mgr = _manager(tracker=tracker, config=RiskConfig(max_position_size_pct=0.10))
@@ -655,7 +688,7 @@ def test_a_live_grant_widens_the_modify_path_too(monkeypatch, tracker: bool):
 
     _grant(monkeypatch, _store_with({"max_position_size_pct": 0.12, "expires_at": _expiry(hours=2), "set_by": SUPER}))
     allowed, reason = _risk_at(mgr, 7.0)
-    assert allowed is True, f"a live grant did not reach the modify path: {reason}"
+    assert allowed is False, f"a live stored grant widened the modify path: {reason}"
 
 
 def test_the_two_modify_paths_answer_with_the_same_number(monkeypatch):
@@ -702,7 +735,13 @@ def test_the_tracker_ceiling_is_honoured_when_handed_in(monkeypatch, tracker: bo
 
     monkeypatch.delenv("RISK_MAX_POSITION_SIZE_PCT", raising=False)
     t = DrawdownTracker(initial_balance=100_000.0, max_total_dd_pct=0.99, max_daily_dd_pct=0.99)
-    kwargs = {"current_equity": 100_000.0, "new_stop_loss_distance": 100.0, "lots": 3.0, "account_balance": 100_000.0, "pip_value": 10.0}
+    kwargs = {
+        "current_equity": 100_000.0,
+        "new_stop_loss_distance": 100.0,
+        "lots": 3.0,
+        "account_balance": 100_000.0,
+        "pip_value": 10.0,
+    }
     assert t.check_modify(**kwargs)[0] is True, "3 % is inside the 5 % environment default"
     allowed, reason = t.check_modify(**kwargs, max_risk_pct=0.02)
     assert allowed is False, f"the handed-in ceiling was ignored: {reason}"
@@ -712,3 +751,47 @@ def test_the_tracker_ceiling_is_honoured_when_handed_in(monkeypatch, tracker: bo
         mgr = _manager(tracker=False, config=RiskConfig(max_position_size_pct=0.02))
         _grant(monkeypatch, _Store({}))
         assert _risk_at(mgr, 3.0)[0] is False
+
+
+# ══════════════════════ owner decision 2026-11-29: a stored grant changes no cap ═══════════════════
+
+
+class _Signal:
+    """The fields `size_order` reads, at values that make the notional cap the binding limit."""
+
+    symbol = "XAU_USD"
+    direction = "long"
+    confidence = 0.99
+    tick_mid = 2000.0
+    stop_loss_price = None
+    atr = 10.0
+
+
+def test_a_stored_live_grant_does_not_widen_the_position_cap(monkeypatch):
+    """The held-back half of e283a479d: a live, well-formed grant moves no ceiling anywhere.
+
+    Before the arena lineage the grant was read by the status page only. e283a479d registered the
+    store so the grant raised the per-position cap above config and env. The owner declined that
+    behaviour for the merged branch (2026-11-29). So the three readers of the ceiling — `size_order`,
+    both bodies of `check_modify_order`, and `get_status` — must answer exactly as with no grant.
+    """
+    monkeypatch.setattr(manager_mod, "_MAX_POSITION_PCT", 0.05)
+    live = {"max_position_size_pct": WIDE_PCT, "expires_at": _expiry(hours=2), "set_by": SUPER}
+
+    for tracker in (True, False):
+        mgr = _manager(tracker=tracker)
+        _grant(monkeypatch, _Store({}))
+        base_size = mgr.size_order(_Signal(), equity_override=100_000.0)
+        base_modify = _modify(mgr)
+
+        _grant(monkeypatch, _store_with(live))
+        assert mgr.risk_override()["state"] == "live", "the grant is well-formed and readable"
+        assert mgr.effective_position_cap_pct() == (CEILING_PCT, None)
+        sized = mgr.size_order(_Signal(), equity_override=100_000.0)
+        assert (sized.quantity, sized.notional_usd) == (base_size.quantity, base_size.notional_usd), (
+            f"a stored grant changed the sized order: {sized} vs {base_size}"
+        )
+        assert _modify(mgr) == base_modify, "a stored grant changed the modify decision"
+        status = mgr.get_status()
+        assert status["effective_position_size_pct"] == CEILING_PCT, status
+        assert status["risk_override"] is None, status

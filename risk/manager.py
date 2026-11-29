@@ -1213,20 +1213,20 @@ class RiskManager:
         return out
 
     def effective_position_cap_pct(self) -> tuple[float, dict[str, Any] | None]:
-        """The per-position ceiling in force right now, and the grant that changed it.
+        """The per-position ceiling in force: the environment ceiling, tightened by config.
 
-        Returns ``(cap_pct, override)`, where `override` is None unless a live grant actually
-        widened the number. The config ceiling and the environment ceiling are the floor: the
-        grant may lift above both (that is its purpose — the emergency is precisely the moment
-        the normal cap is too small to unwind a position), and nothing else may.
+        Returns ``(cap_pct, override)``. `override` is always None: a stored superadmin grant
+        changes no ceiling. Owner decision 2026-11-29, taken when the arena lineage was merged:
+        `e283a479d` registered the grant's store so that a live grant RAISED this cap above config
+        and env, and that behaviour was not carried into the merged branch. This restores what
+        `36d87ebb0` did (the grant was read by the status page only). The resolver
+        `risk_override()` is kept so the status page can still say what is stored and in what
+        state. The callers (`size_order`, both bodies of `check_modify_order`, `get_status`) are
+        unchanged: their widening branches only run when this returns an override, so they do
+        not run. Re-enabling a widening needs a new owner decision; see
+        `SUPERADMIN-RISK-OVERRIDE-IS-NOT-ENFORCED` in docs/audit/CORRECTION_REGISTER.md §4.
         """
-        base = min(_MAX_POSITION_PCT, self._config.max_position_size_pct)
-        state = self.risk_override()
-        if state["state"] != "live":
-            return base, None
-        if state["cap_pct"] <= base:
-            return base, None
-        return float(state["cap_pct"]), state
+        return min(_MAX_POSITION_PCT, self._config.max_position_size_pct), None
 
     def size_order(self, signal, equity_override: float | None = None) -> PositionSizingResult:
         """
@@ -1925,8 +1925,9 @@ class RiskManager:
         """Validate a modify-order request against the ceiling sizing used.
 
         Both paths — the tracker's and this class's own — are handed the ONE number
-        `size_order` used, `effective_position_cap_pct()`: the configured limit, tightened by
-        config and widened by a live superadmin grant. This method used to delegate to
+        `size_order` used, `effective_position_cap_pct()`: the environment limit, tightened by
+        config (a stored superadmin grant does not widen it; owner decision 2026-11-29). This
+        method used to delegate to
         `DrawdownTracker.check_modify` and let that re-read `RISK_MAX_POSITION_SIZE_PCT`
         for itself, so a deployment that configured its ceiling through `RiskConfig` (which is
         how the app wires risk, and which is what `get_limits()` reports back) had a
@@ -3552,9 +3553,10 @@ class RiskManager:
     def get_status(self) -> dict[str, Any]:
         """Return a full status dict including config and current state.
 
-        `effective_position_size_pct` is the number the sizing code will use *now*, which differs
-        from `config.max_position_size_pct` whenever a superadmin grant is live. Reporting only the
-        config is how an override becomes invisible to the person who needs to know it is on.
+        `effective_position_size_pct` is the number the sizing code will use *now*: the env
+        ceiling tightened by `config.max_position_size_pct`. A stored superadmin grant does not
+        change it (owner decision 2026-11-29), so `risk_override` is None here; the grant's own
+        state is reported by `GET /nuclear/status`.
         """
         cap_pct, override = self.effective_position_cap_pct()
         status = {

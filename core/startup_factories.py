@@ -317,14 +317,11 @@ async def init_model_registry(s: Any) -> Any | None:
             except Exception:
                 return False
 
-        register_drift_hooks(
-            detector_source=get_drift_detector, serves_symbol=_serves_symbol
-        )
+        register_drift_hooks(detector_source=get_drift_detector, serves_symbol=_serves_symbol)
         logger.info("Drift gate wired into RiskManager.validate_trade")
     except Exception as exc:
         logger.warning(
-            "Drift gate NOT wired (%s): validate_trade will trade on an unmeasured "
-            "drift state and say so",
+            "Drift gate NOT wired (%s): validate_trade will trade on an unmeasured drift state and say so",
             exc,
         )
 
@@ -2009,9 +2006,10 @@ async def init_risk_manager(s: Any) -> Any:
     # The superadmin risk grant lives in Redis, and `risk/` is not allowed to import `cache/`
     # (`package_register.toml`; the ownership gate fails an unregistered edge). So the store is
     # handed to the risk layer here, where both are legal, rather than reached for from inside a
-    # decision. Without this line the override is inert and *says so* — `risk_override()` answers
-    # `unwired` — but inert is not the same as working, and the grant is meant to be usable during
-    # an incident, when nobody is reading logs about wiring.
+    # decision. Without this line `risk_override()` answers `unwired`. With it, the resolver can
+    # report a stored grant's state (live / expired / unusable) to the status page. Since the owner
+    # decision of 2026-11-29 a live grant no longer changes any ceiling
+    # (`RiskManager.effective_position_cap_pct`), so this registration feeds reporting only.
     try:
         from risk.manager import set_risk_override_provider
 

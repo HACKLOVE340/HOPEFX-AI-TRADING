@@ -9694,10 +9694,14 @@ def _p_risk_override_is_enforced_at_trade_time() -> tuple[str, str]:
             f"{message}, and the key is read by {readers}, but the expiry guard is thin "
             f"({len(expiry_guard)} matching line(s)) — a permanent grant must be refused, not honoured"
         )
-    return FIXED, (
-        f"{message}; read by {readers} with an expiry window of "
-        f"{len(expiry_guard)} guard line(s), and the status page reports the grant's state rather "
-        "than its mere presence"
+    # The witness now pins the owner's 2026-11-29 decision: a stored live grant widens no ceiling
+    # (test_a_stored_live_grant_does_not_widen_the_position_cap and the re-pinned trio). So a
+    # passing witness is a measurement that the grant is read and reported but NOT enforced, which
+    # is a decision only the owner can reverse; it is not a fix.
+    return OWNER, (
+        f"{message}; the grant is read by {readers} ({len(expiry_guard)} expiry guard line(s)) and "
+        "reported by the status page, and a stored live grant changes no per-position cap — the "
+        "widening the arena lineage added (e283a479d) was held back by owner decision 2026-11-29"
     )
 
 
@@ -11478,9 +11482,17 @@ FINDINGS: list[Finding] = [
         "Risk",
         "Found with the same sweep that found `max_risk_override`'s dead singleton; repairing the singleton "
         "exposed that the key it wrote was read by nobody at trade time",
+        "**Held back by owner decision, 2026-11-29.** The arena lineage made a live grant widen the "
+        "per-position cap (`baa1da8d0`, wired to production by `e283a479d`); the owner declined that "
+        "behaviour for the merged branch, so `RiskManager.effective_position_cap_pct()` returns the "
+        "configured ceiling whatever is stored, the status page reports `risk_override_active: false` "
+        "and `risk_override_widens_position_cap: false` beside the grant's state, and the route warns "
+        "on every stored grant that it changes no cap. What remains of the lineage's work, and still "
+        "runs: the resolver below (state, expiry window, units, refusals), the provider seam and its "
+        "registrations, and the route's expiry and TTL. What the lineage did, for the record: "
         "`superadmin:nuclear:risk_override` was written durably and read by the status page only; the interim "
-        "honest answer (`enforced_live: false` beside the grant) is replaced by enforcement. `risk/manager.py` "
-        "reads the grant and applies it to the *effective* ceiling — the grant may only ever widen, so a typo "
+        "honest answer (`enforced_live: false` beside the grant) was replaced by enforcement. `risk/manager.py` "
+        "read the grant and applied it to the *effective* ceiling — the grant could only ever widen, so a typo "
         "cannot silently lower a configured limit — with a 3600-second expiry "
         "(`SUPERADMIN_RISK_OVERRIDE_TTL_SECONDS`) so a permanent override is not the default shape, and the "
         'refusal cases come back as states (`unusable`, `unreachable`) rather than collapsing into "no grant". '

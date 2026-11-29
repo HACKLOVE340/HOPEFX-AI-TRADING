@@ -179,7 +179,9 @@ def _wire(
     manager = RiskManager(config=config or RiskConfig(max_position_size_pct=0.02), initial_balance=EQUITY)
     if seed_personal:
         venue._personal_risk_manager = manager
-    monkeypatch.setattr(trading, "app_state", type("S", (), {"risk_manager": manager, "broker": venue, "price_engine": None})())
+    monkeypatch.setattr(
+        trading, "app_state", type("S", (), {"risk_manager": manager, "broker": venue, "price_engine": None})()
+    )
     monkeypatch.setattr(trading, "_check_kill_switch", lambda: None)
     # Unwired by default: an inherited grant from another test in the same process would silently
     # widen every ceiling assertion below.
@@ -268,8 +270,14 @@ def test_the_ceiling_applied_is_the_resolved_one_not_the_trackers_env_default(mo
     assert venue.modify_kwargs == {"stop_loss": WIDENED_SL}
 
 
-def test_a_superadmin_grant_that_lifts_the_cap_lifts_modify_as_well_as_sizing(monkeypatch):
-    """One grant, two paths. Widening an exposure to unwind it is the grant's whole purpose."""
+def test_a_stored_superadmin_grant_lifts_neither_modify_nor_sizing(monkeypatch):
+    """One grant, two paths, and neither moves.
+
+    Re-pinned 2026-11-29: this was `test_a_superadmin_grant_that_lifts_the_cap_lifts_modify_as_well_
+    as_sizing`, asserting that a live 4 % grant let the widened stop through. The owner declined that
+    widening for the merged branch (held back from e283a479d), so the same request is refused 403
+    with or without the grant, and nothing reaches the venue.
+    """
     venue = _Venue()
     _patch_account(monkeypatch, venue)
     manager = _wire(monkeypatch, venue)
@@ -280,11 +288,16 @@ def test_a_superadmin_grant_that_lifts_the_cap_lifts_modify_as_well_as_sizing(mo
 
     payload = {"max_position_size_pct": 0.04, "expires_at": (datetime.now(UTC) + timedelta(hours=2)).isoformat()}
     _grant(monkeypatch, _Store({manager_mod._RISK_OVERRIDE_KEY: json.dumps(payload)}))
-    assert manager.effective_position_cap_pct()[0] == pytest.approx(0.04)
+    assert manager.risk_override()["state"] == "live", "the grant is well-formed"
+    assert manager.effective_position_cap_pct() == (
+        pytest.approx(min(manager_mod._MAX_POSITION_PCT, manager._config.max_position_size_pct)),
+        None,
+    )
 
-    out = _run(trading.modify_order_for_user("ord-1", "u-1", {"stop_loss": WIDENED_SL}))
-    assert out["status"] == "ok", out
-    assert venue.modify_kwargs == {"stop_loss": WIDENED_SL}
+    with pytest.raises(Exception) as after:
+        _run(trading.modify_order_for_user("ord-1", "u-1", {"stop_loss": WIDENED_SL}))
+    assert after.value.status_code == 403, after.value.detail
+    assert venue.modify_kwargs is None, "a refused modify must not have reached the venue"
 
 
 def _grant(monkeypatch: pytest.MonkeyPatch, store: _Store) -> None:
@@ -620,7 +633,11 @@ def test_the_paper_venue_has_no_modify_so_a_paper_deployment_never_reaches_the_g
     import brokers.paper_trading as paper
 
     venue_cls = next(
-        (getattr(paper, name) for name in dir(paper) if name.endswith("Broker") and isinstance(getattr(paper, name), type)),
+        (
+            getattr(paper, name)
+            for name in dir(paper)
+            if name.endswith("Broker") and isinstance(getattr(paper, name), type)
+        ),
         None,
     )
     assert venue_cls is not None, "no broker class found on brokers.paper_trading; update this witness"
@@ -714,8 +731,7 @@ def test_a_resume_after_reconciliation_measures_against_the_reconciled_positions
     with pytest.raises(Exception) as measured:
         _run(trading.modify_order_for_user("ord-1", "u-1", {"stop_loss": WIDENED_SL}))
     assert measured.value.status_code == 403, (
-        "after reconciliation the request must be refused on the numbers, not on the latch: "
-        f"{measured.value.detail}"
+        f"after reconciliation the request must be refused on the numbers, not on the latch: {measured.value.detail}"
     )
     assert "3.00%" in str(measured.value.detail)
 
