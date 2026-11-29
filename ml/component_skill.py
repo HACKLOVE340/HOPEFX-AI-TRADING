@@ -410,6 +410,22 @@ def aggregate(
 
 
 _DEFAULT_LEDGER: SkillLedger | None = None
+#: Per-symbol ledgers other than XAUUSD, loaded on first use.
+_LEDGERS: dict[str, SkillLedger] = {}
+
+
+def ledger_path_for(symbol: str) -> Path:
+    """Where *symbol*'s measured record lives.
+
+    XAUUSD keeps :data:`LEDGER_PATH` (the committed ledger was measured on
+    XAUUSD). Every other symbol has its own file beside it, written by
+    ``scripts/measure_component_skill.py --symbol``. A weight measured on one
+    symbol is never read for another (owner rule 2026-11-29).
+    """
+    key = symbol.upper().replace("_", "").replace("/", "")
+    if key == "XAUUSD":
+        return LEDGER_PATH
+    return LEDGER_PATH.with_name(f"component_skill_ledger.{key}.json")
 
 
 def default_ledger(*, reload: bool = False) -> SkillLedger:
@@ -420,9 +436,32 @@ def default_ledger(*, reload: bool = False) -> SkillLedger:
     return _DEFAULT_LEDGER
 
 
-def component_weight(name: str, component: Any = None) -> ComponentWeight:
-    """Convenience: the default ledger's weight for ``name`` (bound to ``component``'s source)."""
-    ledger = default_ledger()
+def ledger_for(symbol: str | None) -> SkillLedger:
+    """The ledger for *symbol*; ``None`` or XAUUSD is :func:`default_ledger`.
+
+    A symbol with no ledger file gets an EMPTY ledger whose reason names the
+    symbol, so every component weighs 0 there.
+    """
+    if symbol is None or ledger_path_for(symbol) == LEDGER_PATH:
+        return default_ledger()
+    key = ledger_path_for(symbol).name
+    if key not in _LEDGERS:
+        path = ledger_path_for(symbol)
+        if path.exists():
+            _LEDGERS[key] = SkillLedger.load(path)
+        else:
+            empty = SkillLedger({}, source=str(path))
+            empty.load_error = f"no skill ledger has been measured for {symbol.upper()} ({path.name} absent)"
+            _LEDGERS[key] = empty
+    return _LEDGERS[key]
+
+
+def component_weight(name: str, component: Any = None, *, symbol: str | None = None) -> ComponentWeight:
+    """The weight for ``name`` on ``symbol`` (bound to ``component``'s source).
+
+    ``symbol=None`` reads the default (XAUUSD) ledger, as before.
+    """
+    ledger = ledger_for(symbol)
     identity = None
     if component is not None:
         with contextlib.suppress(Exception):

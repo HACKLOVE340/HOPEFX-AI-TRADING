@@ -135,6 +135,11 @@ this plan.
 - **Volatility (h=1):** HAR beats persistence on every one of the 8 symbols
   (PASS), and ridge and HGB beat HAR on none.
 - **Regime and adverse move:** no candidate beats its best baseline on any symbol.
+- **Strategy components (measured 2026-11-29):** 0 of 77 strategy-symbol pairs pass
+  on the 7 non-XAUUSD symbols
+  ([`component-skill-per-symbol-2026-11-29.md`](../audit/evidence/component-skill-per-symbol-2026-11-29.md)).
+  Every weight is 0, and a symbol with no ledger file also weighs 0
+  (`ml.component_skill.ledger_for`).
 - **Direction:** **NOT_RUN** on every symbol. Training direction models is
   outside the owner-approved scope (`ml/benchmark/harness.py`; ML_BENCHMARK.md,
   "Open, for the owner"). This plan does not run one.

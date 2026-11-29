@@ -67,6 +67,35 @@ def load_bars(path: Path) -> list[Bar]:
         return [Bar(_ts(r[tcol]), float(r[ccol])) for r in reader if r.get(ccol)]
 
 
+def _canon(symbol: str) -> str:
+    return str(symbol).upper().replace("_", "").replace("/", "")
+
+
+def bar_source_by_symbol(specs, default_symbol: str = "XAUUSD"):
+    """``--bars SYM=PATH`` (repeatable) -> a BarSource that answers each symbol from its own file.
+
+    A plain ``PATH`` is ``default_symbol``'s bars. A decision for a symbol with no
+    file gets no bars, so it stays pending: ``bars_from_series`` ignores the
+    symbol it is asked for, and handing it one series labelled every symbol's
+    decisions with that one market's prices.
+    """
+    if isinstance(specs, (str, Path)):
+        specs = [specs]
+    sources = {}
+    for raw in specs:
+        spec = str(raw)
+        sym, sep, path = spec.partition("=")
+        if not sep:
+            sym, path = default_symbol, spec
+        sources[_canon(sym)] = bars_from_series(load_bars(Path(path)))
+
+    def source(symbol: str, start: datetime, end: datetime) -> list[Bar]:
+        src = sources.get(_canon(symbol))
+        return src(symbol, start, end) if src else []
+
+    return source, sorted(sources)
+
+
 def load_decisions(path: Path) -> list[StoredDecision]:
     out = []
     for line in path.read_text(encoding="utf-8").splitlines():
@@ -103,7 +132,9 @@ def run_cycle(args: argparse.Namespace) -> dict:
     elif "resolve" in stages:
         if not args.decisions or not args.bars:
             raise SystemExit("--decisions and --bars are required without --from-capture")
-        resolver = OutcomeResolver(verifier=args.verifier, bars=bars_from_series(load_bars(Path(args.bars))))
+        bars, symbols = bar_source_by_symbol(args.bars, getattr(args, "bars_symbol", "XAUUSD"))
+        summary["bar_symbols"] = symbols
+        resolver = OutcomeResolver(verifier=args.verifier, bars=bars)
         rep = resolve_all(
             resolver, ledger, (d for d in load_decisions(Path(args.decisions)) if d.tenant_id == args.tenant)
         )
@@ -118,6 +149,21 @@ def run_cycle(args: argparse.Namespace) -> dict:
                 summary["datasets"][comp] = {"train": len(ds.train), "holdout": len(ds.holdout), "sha256": ds.sha256}
             except DatasetError as exc:
                 summary["datasets"][comp] = {"refused": str(exc)}
+        # Owner rule 2026-11-29: each symbol gets its own dataset and result.
+        summary["datasets_by_symbol"] = {}
+        for sym in sorted({o.symbol for o in labelled}):
+            per = [o for o in labelled if o.symbol == sym]
+            summary["datasets_by_symbol"][sym] = {}
+            for comp in sorted({o.component_name for o in per}):
+                try:
+                    ds = build_direction_dataset(per, tenant_id=args.tenant, component=comp)
+                    summary["datasets_by_symbol"][sym][comp] = {
+                        "train": len(ds.train),
+                        "holdout": len(ds.holdout),
+                        "sha256": ds.sha256,
+                    }
+                except DatasetError as exc:
+                    summary["datasets_by_symbol"][sym][comp] = {"refused": str(exc)}
     if "train" not in stages:
         summary["notes"].append("training not requested (stages exclude 'train'); nothing proposed")
         summary["notes"].append("nothing was approved or promoted: a human approver must act")
@@ -169,7 +215,12 @@ def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--tenant", default=os.getenv("LEARNING_CAPTURE_TENANT", "platform"))
     p.add_argument("--decisions")
-    p.add_argument("--bars")
+    p.add_argument(
+        "--bars",
+        action="append",
+        help="bars CSV; SYM=PATH, repeatable (plain PATH is --bars-symbol's bars)",
+    )
+    p.add_argument("--bars-symbol", default="XAUUSD", help="symbol of a plain --bars PATH")
     p.add_argument("--from-capture", action="store_true")
     p.add_argument(
         "--capture-db", default=os.getenv("LEARNING_CAPTURE_DB", "data/lineage/loop/captured_decisions.sqlite")
