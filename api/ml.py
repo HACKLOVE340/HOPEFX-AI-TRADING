@@ -372,11 +372,12 @@ class AccuracyThresholds(BaseModel):
     f1_good: float = float(os.getenv("ML_THRESHOLD_F1_GOOD", "0.60"))
 
 
-#: Fewer evaluated samples than this and an accuracy is not stated. At n=30 a 50% hit rate
-#: has a 95% interval of roughly +/-18 points, which is already too wide to tell a coin from a
-#: model; below it the figure is noise presented as a measurement. Over zero samples it was
+#: Fewer evaluated samples than this and accuracy/precision/recall/f1 are not stated (owner
+#: decision 2026-11-29: 100, raised from the 30 first chosen in ce5abf46e). At n=30 a 50% hit
+#: rate has a 95% interval of roughly +/-18 points; at n=100 it is still about +/-10, so even
+#: this floor states a figure that cannot separate a weak model from a coin. Over zero samples it was
 #: worse: the route answered `accuracy: 0.0`, which reads as "always wrong".
-MIN_ACCURACY_SAMPLES = 30
+MIN_ACCURACY_SAMPLES = 100
 
 
 class AccuracyResponse(BaseModel):

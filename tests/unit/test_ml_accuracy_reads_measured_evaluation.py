@@ -180,3 +180,22 @@ def test_asyncio_is_not_shadowed_in_the_accuracy_handler() -> None:
         "`await asyncio.to_thread(...)` above it then raises UnboundLocalError. "
         f"Found: {offending}"
     )
+
+
+@pytest.mark.parametrize(("n", "stated"), [(30, False), (99, False), (100, True), (101, True)])
+def test_the_owner_floor_is_one_hundred_samples(tmp_path, monkeypatch, n, stated):
+    """Owner decision 2026-11-29: classification metrics need >= 100 measured samples.
+
+    Literal numbers on purpose: the tests above follow the constant, so they cannot
+    notice the floor being moved. This one fails if it is anything but 100.
+    """
+    _write_meta(tmp_path, oos_accuracy=0.6, oos_f1=0.55, oos_n=n)
+
+    result = _call_accuracy(monkeypatch, tmp_path)
+
+    if stated:
+        assert result["accuracy"] == pytest.approx(0.6)
+        assert result["f1"] == pytest.approx(0.55)
+    else:
+        for key in ("accuracy", "precision", "recall", "f1"):
+            assert result[key] is None, (key, result)
