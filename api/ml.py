@@ -24,6 +24,7 @@ from __future__ import annotations
 import asyncio
 
 import logging
+import math
 import os
 from datetime import datetime, timezone
 
@@ -371,13 +372,22 @@ class AccuracyThresholds(BaseModel):
     f1_good: float = float(os.getenv("ML_THRESHOLD_F1_GOOD", "0.60"))
 
 
+#: Fewer evaluated samples than this and an accuracy is not stated. At n=30 a 50% hit rate
+#: has a 95% interval of roughly +/-18 points, which is already too wide to tell a coin from a
+#: model; below it the figure is noise presented as a measurement. Over zero samples it was
+#: worse: the route answered `accuracy: 0.0`, which reads as "always wrong".
+MIN_ACCURACY_SAMPLES = 30
+
+
 class AccuracyResponse(BaseModel):
     model_id: str
-    accuracy: float
-    precision: float
-    recall: float
-    f1: float
-    sharpe: float
+    # None means "not measured": no evaluation, or fewer than MIN_ACCURACY_SAMPLES samples.
+    # The dashboard renders None as "—" (`finiteNumber` in MLModelPanel.tsx).
+    accuracy: float | None
+    precision: float | None
+    recall: float | None
+    f1: float | None
+    sharpe: float | None
     # Optional, and it means it. Win rate is the fraction of *trades* that made
     # money; accuracy is the fraction of directional predictions that were
     # right. They answer different questions and only coincide by chance.
@@ -428,7 +438,11 @@ class MLHealthResponse(BaseModel):
     status: str  # "ok" | "degraded" | "unavailable"
     model_loaded: bool
     model_id: str | None
-    feature_count: int
+    # None means the count was not read (no sidecar, no fitted `n_features_in_`, nothing from the
+    # engine). A served model with zero features does not exist, so 0 here was a fabricated
+    # measurement: the quarantined pointer on 2026-11-29 reported `model_loaded: true,
+    # feature_count: 0`.
+    feature_count: int | None
     oos_accuracy: float | None
     last_trained_at: str | None
     predict_count: int
@@ -467,6 +481,44 @@ class MLEngineHealthResponse(BaseModel):
 # ── Endpoints ─────────────────────────────────────────────────────────────────
 
 
+def _metric_first(data: dict[str, Any], *keys: str) -> float | None:
+    """The first of ``keys`` the evaluation actually recorded, as a float, else None.
+
+    Replaces ``float(a or b or 0.0)``, which read a measured 0.0 as missing and turned an
+    absent metric into a fabricated 0.0.
+    """
+    for key in keys:
+        value = data.get(key)
+        if value is None:
+            continue
+        try:
+            out = float(value)
+        except (TypeError, ValueError):
+            continue
+        if math.isfinite(out):
+            return out
+    return None
+
+
+def _withhold_below_floor(resp: AccuracyResponse) -> AccuracyResponse:
+    """Withhold the classification metrics when too few samples stand behind them."""
+    if resp.total_signals >= MIN_ACCURACY_SAMPLES:
+        return resp
+    reason = (
+        f"accuracy withheld: {resp.total_signals} evaluated sample(s), fewer than the "
+        f"{MIN_ACCURACY_SAMPLES} needed to state one"
+    )
+    return resp.model_copy(
+        update={
+            "accuracy": None,
+            "precision": None,
+            "recall": None,
+            "f1": None,
+            "note": f"{resp.note}; {reason}" if resp.note else reason,
+        }
+    )
+
+
 @router.get("/accuracy", response_model=AccuracyResponse)
 async def get_accuracy(user: TokenPayload = Depends(get_current_user)) -> Any:
     """
@@ -500,20 +552,18 @@ async def get_accuracy(user: TokenPayload = Depends(get_current_user)) -> Any:
                 # records why this must not be re-imported inside the function.
                 data = json.loads(await asyncio.to_thread(p.read_text))
                 # Normalise field names across different file formats
-                accuracy = float(data.get("accuracy") or data.get("oos_accuracy") or data.get("test_accuracy") or 0.0)
-                precision = float(data.get("precision") or data.get("test_precision") or data.get("oos_f1") or 0.0)
-                recall = float(data.get("recall") or data.get("test_recall") or data.get("oos_auc") or 0.0)
-                f1 = float(data.get("f1") or data.get("f1_score") or data.get("oos_f1") or 0.0)
+                accuracy = _metric_first(data, "accuracy", "oos_accuracy", "test_accuracy")
+                precision = _metric_first(data, "precision", "test_precision", "oos_f1")
+                recall = _metric_first(data, "recall", "test_recall", "oos_auc")
+                f1 = _metric_first(data, "f1", "f1_score", "oos_f1")
                 # Sharpe: prefer multi-symbol pooled, then sharpe_gate, then direct key
                 sharpe_gate = data.get("sharpe_gate") or {}
                 multi = data.get("multi_symbol_backtest_extended") or data.get("multi_symbol_backtest") or {}
-                sharpe = float(
-                    data.get("sharpe")
-                    or data.get("sharpe_ratio")
-                    or multi.get("pooled_sharpe")
-                    or sharpe_gate.get("sharpe")
-                    or 0.0
-                )
+                sharpe = _metric_first(data, "sharpe", "sharpe_ratio")
+                if sharpe is None:
+                    sharpe = _metric_first(multi, "pooled_sharpe")
+                if sharpe is None:
+                    sharpe = _metric_first(sharpe_gate, "sharpe")
                 # win_rate: the pooled multi-symbol win rate when the evaluation
                 # measured one, otherwise nothing. Never accuracy — see the
                 # field comment on AccuracyResponse.win_rate. `is not None`
@@ -534,9 +584,9 @@ async def get_accuracy(user: TokenPayload = Depends(get_current_user)) -> Any:
                 evaluated_at = data.get("evaluated_at") or data.get("validated_at") or datetime.now(UTC).isoformat()
                 note = data.get("note") or data.get("validation_notes") or data.get("sharpe_note") or ""
 
-                # If accuracy is still 0 try to derive from InferenceEngine counters
+                # If no accuracy was recorded try to derive from InferenceEngine counters
                 # Use a short timeout so a slow model load doesn't block the endpoint.
-                if accuracy == 0.0:
+                if accuracy is None:
                     try:
                         # Do NOT `import asyncio` here. It is already a module
                         # global, and a binding anywhere in this function makes
@@ -580,17 +630,19 @@ async def get_accuracy(user: TokenPayload = Depends(get_current_user)) -> Any:
                     except Exception as _exc:
                         logger.debug("Suppressed exception: %s", _exc)
 
-                return AccuracyResponse(
-                    model_id=model_id,
-                    accuracy=accuracy,
-                    precision=precision,
-                    recall=recall,
-                    f1=f1,
-                    sharpe=sharpe,
-                    win_rate=win_rate,
-                    total_signals=total_signals,
-                    evaluated_at=evaluated_at,
-                    note=note,
+                return _withhold_below_floor(
+                    AccuracyResponse(
+                        model_id=model_id,
+                        accuracy=accuracy,
+                        precision=precision,
+                        recall=recall,
+                        f1=f1,
+                        sharpe=sharpe,
+                        win_rate=win_rate,
+                        total_signals=total_signals,
+                        evaluated_at=evaluated_at,
+                        note=note,
+                    )
                 )
             except Exception as exc:
                 logger.debug("Could not parse eval file %s: %s", p, exc)
@@ -616,17 +668,20 @@ async def get_accuracy(user: TokenPayload = Depends(get_current_user)) -> Any:
                 fallback = h.get("fallback_count", 0)
                 if total > 0:
                     live_accuracy = round(1.0 - fallback / total, 4)
-                    return AccuracyResponse(
-                        model_id=h.get("model_version", "inference_engine"),
-                        accuracy=live_accuracy,
-                        precision=0.0,
-                        recall=0.0,
-                        f1=0.0,
-                        sharpe=0.0,
-                        win_rate=None,  # a predict/fallback ratio is not a win rate
-                        total_signals=total,
-                        evaluated_at=datetime.now(UTC).isoformat(),
-                        note=f"Live ratio: {total - fallback}/{total} non-fallback predictions",
+                    return _withhold_below_floor(
+                        AccuracyResponse(
+                            model_id=h.get("model_version", "inference_engine"),
+                            accuracy=live_accuracy,
+                            # The live counters measure none of these; None, not 0.0.
+                            precision=None,
+                            recall=None,
+                            f1=None,
+                            sharpe=None,
+                            win_rate=None,  # a predict/fallback ratio is not a win rate
+                            total_signals=total,
+                            evaluated_at=datetime.now(UTC).isoformat(),
+                            note=f"Live ratio: {total - fallback}/{total} non-fallback predictions",
+                        )
                     )
             except Exception as _exc:
                 logger.debug("InferenceEngine health fallback timed out: %s", _exc)
@@ -634,15 +689,16 @@ async def get_accuracy(user: TokenPayload = Depends(get_current_user)) -> Any:
         logger.debug("Suppressed exception: %s", _exc)
 
     # No evaluation data and no live engine counters — model not yet trained.
-    # Return zeros with a clear note; the UI should prompt the user to train.
+    # Nothing was measured, so nothing is stated: every metric is None (it was
+    # 0.0, which reads as a model that is always wrong). The note prompts training.
     return AccuracyResponse(
         model_id="xgb_macro",
-        accuracy=0.0,
-        precision=0.0,
-        recall=0.0,
-        f1=0.0,
-        sharpe=0.0,
-        win_rate=0.0,
+        accuracy=None,
+        precision=None,
+        recall=None,
+        f1=None,
+        sharpe=None,
+        win_rate=None,
         total_signals=0,
         evaluated_at=datetime.now(UTC).isoformat(),
         note="No evaluation data found. Run: python ml/train_with_macro.py --years 8",
@@ -1171,7 +1227,7 @@ async def ml_health(user: TokenPayload = Depends(get_current_user)) -> Any:
             status=engine_health.get("status", "ok" if model_available else "degraded"),
             model_loaded=model_available,
             model_id=engine_health.get("model_version", model_file),
-            feature_count=feature_count,
+            feature_count=feature_count or None,
             oos_accuracy=oos_accuracy,
             last_trained_at=last_trained_at,
             predict_count=engine_health.get("predict_count", 0),
@@ -1236,7 +1292,7 @@ async def ml_health(user: TokenPayload = Depends(get_current_user)) -> Any:
         status="ok" if model_loaded else "unavailable",
         model_loaded=model_loaded,
         model_id=None,
-        feature_count=0,
+        feature_count=None,  # not read on this path; see MLHealthResponse.feature_count
         oos_accuracy=None,
         last_trained_at=None,
         predict_count=0,

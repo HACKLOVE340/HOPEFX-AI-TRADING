@@ -866,8 +866,16 @@ class TestMLEndpoints:
         assert body["status"] in ("ok", "degraded"), body
         if body["status"] == "degraded":
             assert body["model_loaded"] is True, f"degraded *because* nothing loaded, or in spite of it? {body}"
-        assert int(body["feature_count"]) > 0, f"a model with no features has no accuracy to report: {body}"
-        assert 0.0 <= float(body["oos_accuracy"]) <= 1.0, body
+        # Re-pinned on the merged tree, where the served pointer (xgb_horizon5_v3) is quarantined and
+        # neither figure can be read: each is measured and valid, or None ("unmeasured") — never the
+        # `feature_count: 0` this route used to fabricate — and an unmeasured figure cannot sit beside
+        # `status: ok`.
+        if body["feature_count"] is not None:
+            assert int(body["feature_count"]) > 0, f"a measured feature count of zero is not a model: {body}"
+        if body["oos_accuracy"] is not None:
+            assert 0.0 <= float(body["oos_accuracy"]) <= 1.0, body
+        if body["feature_count"] is None or body["oos_accuracy"] is None:
+            assert body["status"] != "ok", f"`ok` beside an unmeasured figure claims health nobody measured: {body}"
 
     def test_ml_accuracy_endpoint(self, client):
         body = _answer(

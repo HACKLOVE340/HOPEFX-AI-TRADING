@@ -37,7 +37,9 @@ ROOT = Path(__file__).resolve().parents[2]
 
 
 def _load():
-    spec = importlib.util.spec_from_file_location("paper_evidence_ledger", ROOT / "scripts" / "paper_evidence_ledger.py")
+    spec = importlib.util.spec_from_file_location(
+        "paper_evidence_ledger", ROOT / "scripts" / "paper_evidence_ledger.py"
+    )
     assert spec and spec.loader
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
@@ -230,7 +232,9 @@ def test_an_incomplete_study_cannot_be_written_where_the_gate_would_find_it(tmp_
     for i in range(3):
         ledger_mod.append(path, _row(i, raw=0.004 if i % 2 else -0.002, git_sha=real_sha))
 
-    refused = ledger_mod.main(["build", "--ledger", str(path), "--model-sha256", MODEL_SHA, "--out", str(tmp_path / ledger_mod.EVIDENCE_NAME)])
+    refused = ledger_mod.main(
+        ["build", "--ledger", str(path), "--model-sha256", MODEL_SHA, "--out", str(tmp_path / ledger_mod.EVIDENCE_NAME)]
+    )
     assert refused == 2
     assert "REFUSED" in capsys.readouterr().err
 
@@ -261,7 +265,13 @@ def test_the_daily_rollup_reports_the_measures_and_the_holes_together(tmp_path):
     for i, (day, raw) in enumerate(
         # day one nets +0.012; day two is two losers, so the cumulative curve is below its peak and
         # the drawdown figure has something to be wrong about.
-        [("2026-11-01", 0.01), ("2026-11-01", -0.002), ("2026-11-01", 0.004), ("2026-11-02", -0.003), ("2026-11-02", -0.006)]
+        [
+            ("2026-11-01", 0.01),
+            ("2026-11-01", -0.002),
+            ("2026-11-01", 0.004),
+            ("2026-11-02", -0.003),
+            ("2026-11-02", -0.006),
+        ]
     ):
         ledger_mod.append(path, _row(i, raw=raw, open_date=day))
     ledger_mod.append(path, _row(99, open_date="2026-11-02", fill_price=None))  # a hole in day two
@@ -316,7 +326,12 @@ def test_the_qualification_report_counts_days_trades_and_holes_against_the_direc
     assert report["checks"]["days_observed"]["met"] is True
     assert report["checks"]["reconciled_trades"]["value"] == 217
     assert report["checks"]["no_unreconciled_rows"]["met"] is True
-    assert set(report["checks"]) == {"days_observed", "reconciled_trades", "all_days_ci_excludes_zero", "no_unreconciled_rows"}
+    assert set(report["checks"]) == {
+        "days_observed",
+        "reconciled_trades",
+        "all_days_ci_excludes_zero",
+        "no_unreconciled_rows",
+    }
 
     # a single hole anywhere makes the run not-qualified, and says which check it failed
     ledger_mod.append(path, _row(9999, open_date="2026-11-05", fill_price=None))
@@ -338,3 +353,22 @@ def test_the_ledger_survives_a_torn_write_by_refusing_loudly(tmp_path):
     with pytest.raises(ledger_mod.LedgerRefused) as excinfo:
         ledger_mod.read(path)
     assert "torn write" in str(excinfo.value)
+
+
+def test_the_writer_declares_what_the_reader_requires():
+    """The writer's labels must be values the gate accepts, and the weaker plane.
+
+    `validate_trade_evidence` refuses a ledger with no `evidence_kind` or `evidence_plane`.
+    This writer declared neither, so every file it built was refused by the reader it feeds.
+    And it must not claim `venue_practice`: its rows carry no venue order id or account type,
+    so that label would be an upgrade by editing, which the gate refuses as well.
+    """
+    from ml.verify_model import EVIDENCE_PLANES, REALIZED_EVIDENCE_KINDS
+
+    rows = [ledger_mod.normalise(_row(i, raw=0.002 + 0.0001 * (i % 7))) for i in range(3)]
+    evidence = ledger_mod.build_evidence(rows, model_sha256=MODEL_SHA, git_sha=GIT_SHA, required_trades=3)
+
+    assert evidence.get("evidence_kind") in REALIZED_EVIDENCE_KINDS, evidence.get("evidence_kind")
+    assert evidence.get("evidence_plane") in EVIDENCE_PLANES, evidence.get("evidence_plane")
+    assert evidence["evidence_plane"] == "paper_broker", "the writer cannot prove a venue fill"
+    assert "venue_evidence" not in evidence

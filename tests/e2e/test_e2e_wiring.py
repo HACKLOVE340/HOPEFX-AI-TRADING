@@ -370,7 +370,15 @@ class TestMLEndpoints:
             "evaluated_at",
         ):
             assert field in data, f"Missing field: {field}"
-        assert 0.0 <= data["accuracy"] <= 1.0
+        # None is "not measured" (no evaluation, or fewer samples than the route's floor); a number
+        # must be a probability. Re-pinned 2026-11-29 when the route stopped answering 0.0 over zero
+        # signals.
+        if data["accuracy"] is None:
+            from api.ml import MIN_ACCURACY_SAMPLES
+
+            assert data["total_signals"] < MIN_ACCURACY_SAMPLES, data
+        else:
+            assert 0.0 <= data["accuracy"] <= 1.0
 
     def test_models_endpoint_returns_list(self, ml_client):
         """GET /api/ml/models returns a list."""

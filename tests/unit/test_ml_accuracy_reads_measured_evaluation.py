@@ -71,8 +71,7 @@ def test_measured_accuracy_is_read_not_discarded(tmp_path, monkeypatch):
     result = _call_accuracy(monkeypatch, tmp_path)
 
     assert result["accuracy"] == pytest.approx(0.5516), (
-        "the endpoint did not read the eval file it was given; note was: "
-        f"{result.get('note')!r}"
+        f"the endpoint did not read the eval file it was given; note was: {result.get('note')!r}"
     )
     assert result["total_signals"] == 756
     assert "No evaluation data found" not in str(result.get("note") or "")
@@ -84,11 +83,80 @@ def test_absent_eval_file_still_says_so(tmp_path, monkeypatch):
     The fix must not turn an honest absence into a fabricated number.
     """
     (tmp_path / "ml" / "saved_models").mkdir(parents=True)
+    # The route's last resort is the live engine's predict/fallback counters, which another test in
+    # the same process may have advanced (measured: a 1-prediction engine under `-n 3`). Nothing
+    # measured means those are empty too.
+    import ml.inference_engine as _ie
+
+    class _IdleEngine:
+        def health(self) -> dict:
+            return {"predict_count": 0, "fallback_count": 0}
+
+    monkeypatch.setattr(_ie, "get_inference_engine", lambda: _IdleEngine())
 
     result = _call_accuracy(monkeypatch, tmp_path)
 
-    assert result["accuracy"] == 0.0
+    # Re-pinned 2026-11-29: this asserted `accuracy == 0.0`, which is the
+    # fabricated number the docstring above forbids — 0.0 over 0 signals reads
+    # as "always wrong". Nothing measured is None, and every metric with it.
+    assert result["total_signals"] == 0
+    for key in ("accuracy", "precision", "recall", "f1", "sharpe", "win_rate"):
+        assert result[key] is None, f"{key}={result[key]!r} reported over zero signals"
     assert "No evaluation data found" in str(result.get("note") or "")
+
+
+def _write_meta(tmp_path, **fields):
+    saved = tmp_path / "ml" / "saved_models"
+    saved.mkdir(parents=True, exist_ok=True)
+    (saved / "advanced_oos_meta.json").write_text(json.dumps({"model_file": "advanced_oos.pkl", **fields}))
+
+
+def test_an_accuracy_with_no_sample_count_is_not_reported(tmp_path, monkeypatch):
+    """A file naming an accuracy but no sample size has not measured one we can state."""
+    _write_meta(tmp_path, oos_accuracy=0.61, oos_f1=0.5)
+
+    result = _call_accuracy(monkeypatch, tmp_path)
+
+    assert result["total_signals"] == 0
+    assert result["accuracy"] is None, result
+    assert str(ml_floor()) in result["note"], result["note"]
+
+
+def test_an_accuracy_below_the_sample_floor_is_withheld(tmp_path, monkeypatch):
+    """Twelve bars cannot carry an accuracy: the figure is withheld, the count kept."""
+    _write_meta(tmp_path, oos_accuracy=0.75, oos_f1=0.7, oos_auc=0.6, oos_n=ml_floor() - 1)
+
+    result = _call_accuracy(monkeypatch, tmp_path)
+
+    assert result["total_signals"] == ml_floor() - 1
+    for key in ("accuracy", "precision", "recall", "f1"):
+        assert result[key] is None, f"{key}={result[key]!r} reported below the floor"
+    assert str(ml_floor()) in result["note"], result["note"]
+
+
+def test_an_accuracy_at_the_sample_floor_is_reported(tmp_path, monkeypatch):
+    """The positive control: at the floor the measured figure comes through unchanged."""
+    _write_meta(tmp_path, oos_accuracy=0.55, oos_f1=0.5, oos_n=ml_floor())
+
+    result = _call_accuracy(monkeypatch, tmp_path)
+
+    assert result["accuracy"] == pytest.approx(0.55)
+    assert result["total_signals"] == ml_floor()
+
+
+def test_a_measured_zero_is_not_mistaken_for_absence(tmp_path, monkeypatch):
+    """`or`-chains read a real 0.0 as missing; a measured zero must survive as zero."""
+    _write_meta(tmp_path, oos_accuracy=0.55, oos_f1=0.0, oos_n=ml_floor())
+
+    result = _call_accuracy(monkeypatch, tmp_path)
+
+    assert result["f1"] == 0.0
+
+
+def ml_floor() -> int:
+    from api import ml as ml_api
+
+    return ml_api.MIN_ACCURACY_SAMPLES
 
 
 def test_asyncio_is_not_shadowed_in_the_accuracy_handler() -> None:
@@ -104,12 +172,8 @@ def test_asyncio_is_not_shadowed_in_the_accuracy_handler() -> None:
 
     source = inspect.getsource(ml_api.get_accuracy)
     # Ignore comment lines that explain the rule.
-    code_lines = [
-        line for line in source.splitlines() if not line.lstrip().startswith("#")
-    ]
-    offending = [
-        line for line in code_lines if line.strip().startswith("import asyncio")
-    ]
+    code_lines = [line for line in source.splitlines() if not line.lstrip().startswith("#")]
+    offending = [line for line in code_lines if line.strip().startswith("import asyncio")]
     assert not offending, (
         "get_accuracy must not import asyncio locally: a binding anywhere in the "
         "function makes `asyncio` local for the whole body, and the "

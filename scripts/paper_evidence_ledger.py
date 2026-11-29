@@ -64,6 +64,10 @@ ANNUALIZATION_FACTOR = 10
 #: for a checkout without the ML extras, and a mismatch is reported rather than silently tolerated.
 REQUIRED_TRADES = 600
 EVIDENCE_NAME = "trade_evidence.json"
+#: `ml/verify_model.REALIZED_EVIDENCE_KINDS` / `EVIDENCE_PLANES`, restated for a checkout without the
+#: ML extras; `test_the_writer_declares_what_the_reader_requires` holds them equal.
+EVIDENCE_KIND = "realized_paper_trades"
+EVIDENCE_PLANE = "paper_broker"
 INSUFFICIENT_NAME = "trade_evidence.insufficient.json"
 #: Fields whose agreement makes a re-recorded row a no-op rather than a conflict.
 _IDENTITY = "trade_id"
@@ -160,7 +164,9 @@ def normalise(row: dict[str, Any]) -> dict[str, Any]:
     has_expected = out.get("requested_price") is not None
     out["reconciled"] = bool(has_fill and has_expected)
     if not out["reconciled"]:
-        missing = [name for name, present in (("requested_price", has_expected), ("fill_price", has_fill)) if not present]
+        missing = [
+            name for name, present in (("requested_price", has_expected), ("fill_price", has_fill)) if not present
+        ]
         out["unreconciled_reason"] = "no venue answer for " + ", ".join(missing)
     else:
         realised = float(out["fill_price"])
@@ -296,6 +302,19 @@ def build_evidence(
             "exists to report; a flat ledger is a broken capture, not a perfect strategy"
         )
     evidence: dict[str, Any] = {
+        # `ml/verify_model.py::validate_trade_evidence` refuses a ledger that does not declare what it
+        # records and whose fills those were. This writer never declared either, so on the merged tree
+        # every file it wrote was refused by the reader it exists to feed. The kind is the honest one:
+        # these rows are trades that were executed on paper, not a derivation from the model's own
+        # evaluation. The plane is the WEAKER of the two the gate knows. A row here carries a fill
+        # price but no venue order id or account type, so nothing in it can prove a venue filled it,
+        # and `venue_practice` without that proof is an upgrade by label (the gate refuses it too).
+        "evidence_kind": EVIDENCE_KIND,
+        "evidence_plane": EVIDENCE_PLANE,
+        "evidence_plane_reason": (
+            "rows carry fill prices but no venue order ids or account type, so no venue fill is "
+            "provable from this ledger"
+        ),
         "model_sha256": model_sha256,
         "git_sha": git_sha,
         "generated_at": _now(),
@@ -389,7 +408,11 @@ def qualification(rollup: list[dict[str, Any]], *, min_days: int = 30, min_trade
             "met": days > 0 and len(spans) == days,
             "required": "every day's 95% interval on mean net return excludes 0",
         },
-        "no_unreconciled_rows": {"value": excluded, "met": excluded == 0, "required": "0 rows dropped for a missing fill"},
+        "no_unreconciled_rows": {
+            "value": excluded,
+            "met": excluded == 0,
+            "required": "0 rows dropped for a missing fill",
+        },
     }
     return {
         "checks": checks,
@@ -405,8 +428,12 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--json", default=None, help="row to append, or a file of rows (JSON or JSONL)")
     parser.add_argument("--model-artifact", default=None, help="path to the model file to bind (sha256 computed)")
     parser.add_argument("--model-sha256", default=None)
-    parser.add_argument("--out", default=None, help=f"evidence destination (default: beside the artifact as {EVIDENCE_NAME})")
-    parser.add_argument("--allow-insufficient", action="store_true", help=f"write {INSUFFICIENT_NAME} instead of refusing")
+    parser.add_argument(
+        "--out", default=None, help=f"evidence destination (default: beside the artifact as {EVIDENCE_NAME})"
+    )
+    parser.add_argument(
+        "--allow-insufficient", action="store_true", help=f"write {INSUFFICIENT_NAME} instead of refusing"
+    )
     parser.add_argument("--require", action="store_true", help="exit 1 when the qualification checks are not met")
     args = parser.parse_args(argv)
 
@@ -439,7 +466,11 @@ def main(argv: list[str] | None = None) -> int:
         if args.command == "verify-schema":
             # Self-check without a model: proves this module's output shape is what the repository's
             # own verifier accepts, using the minimum number of synthetic trades the schema allows.
-            print(json.dumps({"rows_in_ledger": len(rows), "reconciled": sum(1 for r in rows if r.get("reconciled"))}, indent=2))
+            print(
+                json.dumps(
+                    {"rows_in_ledger": len(rows), "reconciled": sum(1 for r in rows if r.get("reconciled"))}, indent=2
+                )
+            )
             return 0
 
         sha = args.model_sha256 or ""
