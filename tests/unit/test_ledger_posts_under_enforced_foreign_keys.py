@@ -78,9 +78,8 @@ def test_reversal_and_reads_work_under_enforced_foreign_keys(tmp_path):
         original_transaction_id=posted["transaction_id"], account_id="paper-u1", reason="test"
     )
     assert rev["status"] == "posted"
-    # Not asserted: the balance after a reversal. Measured here it is -10, not 0
-    # (the original is excluded once marked reversed AND the reversal is
-    # counted) -- a separate finding, reported, not fixed in this commit.
+    # The post-reversal balance is asserted in
+    # test_a_reversed_posting_nets_to_zero_in_the_balance.
     assert svc.get_transaction("missing") is None
 
 
@@ -110,3 +109,20 @@ def test_reversing_an_unknown_transaction_is_refused(tmp_path):
     _, factory = _factory(tmp_path)
     with pytest.raises(LedgerTransactionError):
         LedgerService(factory).reverse_transaction(original_transaction_id="nope", account_id="a", reason="r")
+
+
+def test_a_reversed_posting_nets_to_zero_in_the_balance(tmp_path):
+    """Finding from 6f8d14377: after reverse_transaction a +10 margin posting read -10.
+
+    The original is marked "reversed" and the balance counted only "posted"
+    transactions, so the original's entries dropped out while the reversal's
+    opposite entries stayed in.
+    """
+    from finance.ledger import LedgerService
+
+    _, factory = _factory(tmp_path)
+    svc = LedgerService(factory)
+    posted = svc.create_transaction(account_id="paper-u1", reference="ord-9", idempotency_key="k9", entries=_entries())
+    svc.reverse_transaction(original_transaction_id=posted["transaction_id"], account_id="paper-u1", reason="t")
+    assert svc.get_account_balance("paper-u1", ledger_account="position_margin") == Decimal("0")
+    assert svc.get_account_balance("paper-u1", ledger_account="trading_capital") == Decimal("0")
