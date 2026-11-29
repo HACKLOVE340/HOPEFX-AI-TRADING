@@ -2149,12 +2149,13 @@ export const voiceApi = {
   /** Which cloud providers (if any) are configured. */
   status: () => api.get<{ tts_available: boolean; stt_available: boolean; tts_provider?: string | null; stt_provider?: string | null }>('/voice/status'),
   /** Synthesize text to speech; returns an audio blob (audio/mpeg). */
-  tts:    (text: string, voice?: string, opts: { signal?: AbortSignal } = {}) =>
-            api.post('/voice/tts', { text, voice }, { responseType: 'blob', timeout: 35_000, signal: opts.signal }),
+  tts:    (text: string, voice?: string, opts: { signal?: AbortSignal; surface?: 'chat' | 'presence' } = {}) =>
+            api.post('/voice/tts', { text, voice, surface: opts.surface ?? 'chat' }, { responseType: 'blob', timeout: 35_000, signal: opts.signal }),
   /** Transcribe an audio clip to text. */
-  stt:    (audio: Blob, filename = 'audio.webm') => {
+  stt:    (audio: Blob, filename = 'audio.webm', surface: 'chat' | 'presence' = 'chat') => {
             const form = new FormData();
             form.append('audio', audio, filename);
+            form.append('surface', surface);
             return api.post<{ text: string }>('/voice/stt', form, { timeout: 35_000 });
           },
 };

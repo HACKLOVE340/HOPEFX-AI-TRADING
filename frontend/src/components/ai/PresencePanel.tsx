@@ -188,7 +188,7 @@ export const PresencePanel: React.FC<PresencePanelProps> = ({
     [feedStale, lastDataAt, nowMs],
   );
   const jobs = useStore(selectAiJobs);
-  const voice = useVoice('en-US', { filteredInput: true });
+  const voice = useVoice('en-US', { filteredInput: true, surface: 'presence' });
 
   const [muted, setMuted] = useState(false);
   const [transcript, setTranscript] = useState<readonly TranscriptLine[]>([]);

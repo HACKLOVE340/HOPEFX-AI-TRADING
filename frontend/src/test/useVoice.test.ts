@@ -251,7 +251,7 @@ describe('useVoice — mobile cloud recording fallback', () => {
     });
     await waitFor(() => expect(onFinal).toHaveBeenCalledWith('Check the market summary'));
 
-    expect(voiceApi.stt).toHaveBeenCalledWith(expect.any(Blob), 'voice-message.webm');
+    expect(voiceApi.stt).toHaveBeenCalledWith(expect.any(Blob), 'voice-message.webm', 'chat');
     expect(result.current.transcript).toBe('Check the market summary');
     expect(result.current.transcribing).toBe(false);
     expect(track.stop).toHaveBeenCalledTimes(1);

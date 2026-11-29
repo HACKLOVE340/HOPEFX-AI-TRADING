@@ -172,8 +172,13 @@ export function speechText(markdown: string): string {
 }
 
 
-export function useVoice(lang = 'en-US', options: { filteredInput?: boolean } = {}): UseVoice {
+export function useVoice(
+  lang = 'en-US',
+  options: { filteredInput?: boolean; surface?: 'chat' | 'presence' } = {},
+): UseVoice {
   const filteredInput = options.filteredInput === true;
+  // The presence's voice declares itself, so api/voice.py can apply PRESENCE_ROLE.
+  const surface = options.surface === 'presence' ? 'presence' : 'chat';
   const browserSttSupported = getRecognitionCtor() !== null;
   const recorderSupported = typeof MediaRecorder !== 'undefined'
     && typeof navigator !== 'undefined'
@@ -356,7 +361,7 @@ export function useVoice(lang = 'en-US', options: { filteredInput?: boolean } = 
           : actualMimeType.includes('ogg') ? 'ogg' : 'webm';
         setTranscribing(true);
         try {
-          const response = await voiceApi.stt(audio, `voice-message.${extension}`);
+          const response = await voiceApi.stt(audio, `voice-message.${extension}`, surface);
           if (!mountedRef.current) return;
           const text = String(response.data?.text ?? '').trim();
           setTranscript(text);
@@ -378,7 +383,7 @@ export function useVoice(lang = 'en-US', options: { filteredInput?: boolean } = 
         if (captureId === cloudCaptureIdRef.current) stopRecorderSafely(recorder);
       }, MAX_CLOUD_RECORDING_MS);
     }).catch(reportCaptureError);
-  }, [clearRecordingTimer, releaseMicrophone, stopRecorderSafely]);
+  }, [clearRecordingTimer, releaseMicrophone, stopRecorderSafely, surface]);
 
   const stopListening = useCallback((discard = false) => {
     const recognition = recRef.current;
@@ -666,7 +671,7 @@ export function useVoice(lang = 'en-US', options: { filteredInput?: boolean } = 
         }
         const controller = new AbortController();
         ttsAbortRef.current = controller;
-        return voiceApi.tts(spoken, undefined, { signal: controller.signal }).then((response) => {
+        return voiceApi.tts(spoken, undefined, { signal: controller.signal, surface }).then((response) => {
           if (!lease.isCurrent()) return;
           try {
             objectUrl = URL.createObjectURL(response.data as Blob);
@@ -708,7 +713,7 @@ export function useVoice(lang = 'en-US', options: { filteredInput?: boolean } = 
         });
       })
       .catch(fallBackToBrowser);
-  }, [cancelOwnedPlayback, speakWebSpeech, stopCloudAudio]);
+  }, [cancelOwnedPlayback, speakWebSpeech, stopCloudAudio, surface]);
 
   // Cancel any in-flight speech/recognition on unmount. Do not upload a partial
   // recording after navigation; always release the microphone tracks.
