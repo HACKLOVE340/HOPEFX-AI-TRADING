@@ -21,8 +21,10 @@ EVIDENCE = ROOT / "docs" / "audit" / "evidence" / "symbol-data-quality-2026-11-2
 FX_AND_METALS = ("EURUSD", "GBPUSD", "USDJPY", "USDCHF", "AUDUSD")
 CRYPTO = ("BTCUSD", "ETHUSD")
 
-# The XAUUSD h=1 training set as it stood before the multi-symbol change.
-XAUUSD_H1_DATASET_SHA256_PREFIX = "da018b4c215bacfc"  # pragma: allowlist secret
+# The XAUUSD h=1 training set. Deliberately re-pinned 2026-11-29 when gold took the
+# frozen-test-split cutoff (owner decision); before that it was da018b4c215bacfc,
+# a window that reached 2026-10-30.
+XAUUSD_H1_DATASET_SHA256_PREFIX = "8d34e790fc98adff"  # pragma: allowlist secret
 
 
 @pytest.mark.parametrize("symbol", ("XAUUSD", *FX_AND_METALS, *CRYPTO))
@@ -84,14 +86,14 @@ def test_a_seven_day_market_keeps_its_weekends(symbol):
     assert series.off_session_dropped == 0
 
 
-def test_the_xauusd_training_set_is_unchanged_by_the_multi_symbol_loader():
+def test_the_xauusd_training_set_is_the_pinned_development_window():
     from ml.trainers.direction import DirectionDataset
 
     ds = DirectionDataset.from_cached("XAUUSD", horizon=1)
     assert ds.content_sha256.startswith(XAUUSD_H1_DATASET_SHA256_PREFIX)
 
 
-@pytest.mark.parametrize("symbol", ("EURUSD", "BTCUSD"))
+@pytest.mark.parametrize("symbol", ("XAUUSD", "EURUSD", "BTCUSD"))
 def test_the_direction_trainer_builds_a_dataset_for_other_symbols(symbol):
     from ml.trainers.direction import DirectionDataset
 

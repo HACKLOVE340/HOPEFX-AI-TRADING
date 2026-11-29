@@ -94,8 +94,8 @@ following. The checks live in `ml/cached_series.py` and
    file. `clean_since(symbol)` raises for an unknown symbol instead of lending it
    gold's date.
 5. **Frozen test split.** No bar on or after `ml.benchmark.data.FROZEN_TEST_START`
-   (2024-07-10) reaches a trainer for a non-XAUUSD symbol until the owner
-   approves Gate C. XAUUSD's trainer path is unchanged; see the open question.
+   (2024-07-10) reaches `DirectionDataset.from_cached` for any symbol, XAUUSD
+   included (owner decision 2026-11-29), until the owner approves Gate C.
 6. **Freshness.** `CachedSeries.is_stale_beyond(budget)` is checked by
    whichever consumer uses the series. All on-disk daily files end between
    2026-10-30 and 2026-11-01, so every one is older than the 3-day default.

@@ -119,19 +119,17 @@ class DirectionDataset:
 
         key = canonical_symbol(symbol)
         series = load_cached_daily(key, since=clean_since(key))
-        if key != "XAUUSD":
-            # Gate C is not approved: the frozen test split (ml.benchmark.data)
-            # never reaches a trainer for the multi-symbol universe. XAUUSD's
-            # window is left as it was recorded (WP-1); whether it should take
-            # the same cutoff is an open owner question.
-            from ml.benchmark.data import FROZEN_TEST_START_TS
+        # Gate C is not approved: the frozen test split (ml.benchmark.data)
+        # never reaches a trainer, for any symbol. XAUUSD took the same cutoff
+        # by owner decision 2026-11-29 (its WP-1 window had reached 2026-10).
+        from ml.benchmark.data import FROZEN_TEST_START_TS
 
-            series = type(series)(
-                symbol=series.symbol,
-                frame=series.frame[series.frame.index < FROZEN_TEST_START_TS],
-                source=series.source,
-                off_session_dropped=series.off_session_dropped,
-            )
+        series = type(series)(
+            symbol=series.symbol,
+            frame=series.frame[series.frame.index < FROZEN_TEST_START_TS],
+            source=series.source,
+            off_session_dropped=series.off_session_dropped,
+        )
         if not series.integrity.clean:
             raise ValueError(f"refusing to train on a series with OHLC violations: {series.integrity.summary()}")
         return cls.from_frame(series.frame, horizon=horizon)
