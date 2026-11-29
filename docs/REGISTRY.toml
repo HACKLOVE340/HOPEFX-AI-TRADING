@@ -6886,3 +6886,19 @@ tier = "T3"
 owner = "hacklove340"
 state = "draft"
 note = "Dated record (2026-11-27) of the UNRECONCILED-FILL-BLOCK-BYPASSABLE exposure re-measured on the tip (run and read, per path), the spelling and restart bypasses found, three options (per-path checks, durable per-symbol flag, both) with failure modes, failing-test sketches and rollout order, a recommendation and the owner question. Documentation only; nothing built."
+
+[[document]]
+path = "docs/ai/presence/GATE_A_REPORT.md"
+tier = "T3"
+subject = "presence_gate_a_report_2026_11_29"
+owner = "hacklove340"
+state = "draft"
+note = "Dated Gate A record (2026-11-29): presence repository audit, external research, architecture proposal, ADR 0061 evidence, Gate B/C plan and owner decisions. Snapshot; tests and scripts are the source of truth."
+
+[[document]]
+path = "docs/ai/presence/REFERENCE_MATRIX_91.md"
+tier = "T3"
+subject = "presence_reference_matrix_91_2026_11_29"
+owner = "hacklove340"
+state = "draft"
+note = "Dated Gate A matrix (2026-11-29) of R-01..R-91 for the presence: original record, recommendation, licence, prior status and Gate A decision. Highest status is Decision recorded."
