@@ -52,6 +52,18 @@ class _FakeResp:
         return self._payload
 
 
+@pytest.fixture(autouse=True)
+def _hosted_egress_allowed():
+    """These tests cover provider behaviour, so the §A22 egress policy is set to allow.
+
+    The refusal when it does not allow is tested in
+    test_voice_route_is_role_and_egress_gated.py (added 2026-11-29).
+    """
+    state = {"state": "hosted_allowed", "hosted_allowed": True, "detail": "test"}
+    with patch("ai.gateway.chain.egress_policy_state", return_value=state):
+        yield
+
+
 @pytest.fixture()
 def _no_keys(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delenv("ELEVENLABS_API_KEY", raising=False)
