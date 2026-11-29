@@ -97,6 +97,11 @@ export interface HeadSignals {
   refused: boolean;
   /** How long ago something landed, in ms, or null if nothing has. */
   reactedWithinMs: number | null;
+  /**
+   * While listening: ms since the recogniser last heard words, or null when it
+   * has heard nothing this turn. Null never produces an acknowledgement.
+   */
+  userPausedMs?: number | null;
 }
 
 export interface ChosenMode {
@@ -113,6 +118,19 @@ const HEADROOM_WORRY = 0.1;
 const HEADROOM_PANIC = 0.02;
 /** A reaction is brief by definition. One that lasted would be a mood. */
 const REACTION_WINDOW_MS = 2500;
+
+/**
+ * When a pause after heard words earns an acknowledgement, in ms [from, to].
+ * A starting value, not a measurement: the reply-timing evaluation (Gate B
+ * item g) calibrates it against recorded human timing (R-96, R-97).
+ */
+export const BACKCHANNEL_WINDOW_MS: readonly [number, number] = [400, 1500];
+
+/** ms since words were last heard, or null if none were heard. */
+export function pauseAfterSpeech(lastHeardAt: number | null, now: number): number | null {
+  if (lastHeardAt === null || !Number.isFinite(lastHeardAt) || !Number.isFinite(now)) return null;
+  return Math.max(0, Math.round(now - lastHeardAt));
+}
 
 function clamp01(n: number): number {
   return Number.isFinite(n) ? Math.max(0, Math.min(1, n)) : 0;
@@ -184,6 +202,13 @@ export function chooseHeadMode(signals: HeadSignals, force?: HeadMode): ChosenMo
     return { mode: 'speaking', reason: 'Speaking now.', severity: 0.15 };
   }
   if (s.micOpen) {
+    const paused = s.userPausedMs;
+    if (
+      typeof paused === 'number' && Number.isFinite(paused)
+      && paused >= BACKCHANNEL_WINDOW_MS[0] && paused <= BACKCHANNEL_WINDOW_MS[1]
+    ) {
+      return { mode: 'reaction', reason: `You paused after speaking (${paused} ms) — acknowledging.`, severity: 0.2 };
+    }
     return { mode: 'listening', reason: 'The microphone is open.', severity: 0.15 };
   }
 
@@ -353,7 +378,7 @@ export function blinkAt(time: number, reducedMotion: boolean): number {
  */
 export function signalsFromPresence(
   presence: Pick<Presence, 'state' | 'tone' | 'intensity' | 'riskHeadroom'>,
-  extra: Partial<Pick<HeadSignals, 'micOpen' | 'speaking' | 'visionLive' | 'refused' | 'reactedWithinMs'>> = {},
+  extra: Partial<Pick<HeadSignals, 'micOpen' | 'speaking' | 'visionLive' | 'refused' | 'reactedWithinMs' | 'userPausedMs'>> = {},
 ): HeadSignals {
   const alerting = presence.state === 'alerting';
   return {
@@ -371,5 +396,6 @@ export function signalsFromPresence(
     visionLive: extra.visionLive ?? false,
     refused: extra.refused ?? false,
     reactedWithinMs: extra.reactedWithinMs ?? null,
+    userPausedMs: extra.userPausedMs ?? null,
   };
 }

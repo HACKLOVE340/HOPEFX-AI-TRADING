@@ -54,6 +54,7 @@ import {
   chooseHeadMode,
   expressionFor,
   signalsFromPresence,
+  pauseAfterSpeech,
   type HeadMode,
 } from './headModes';
 import type { Representation } from './projection';
@@ -175,6 +176,8 @@ export interface PresenceCoreProps {
   refused?: boolean;
   /** ms since the newest ledger event (hub/presenceSignals.ts), or null. */
   reactedWithinMs?: number | null;
+  /** performance.now() when the recogniser last heard words this turn, or null. */
+  lastHeardAt?: number | null;
   /**
    * How much of the core the head takes up, as a multiple of its default.
    *
@@ -560,7 +563,7 @@ export const PresenceCore: React.FC<PresenceCoreProps> = ({
   presence, reducedMotion, size = 300, artwork = 'procedural',
   utterance = '', speechProgress = null, speaking = false, targetRect = null,
   representation = 'core',
-  forceMode, micOpen = false, visionLive = false, refused = false, reactedWithinMs = null, headScale = 1,
+  forceMode, micOpen = false, visionLive = false, refused = false, reactedWithinMs = null, lastHeardAt = null, headScale = 1,
 }) => {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const artworkFrameRef = useRef<HTMLDivElement>(null);
@@ -582,11 +585,11 @@ export const PresenceCore: React.FC<PresenceCoreProps> = ({
   // Read every frame without re-running the animation effect.
   const voice = useRef({
     utterance, speechProgress, speaking, targetRect, representation,
-    forceMode, micOpen, visionLive, refused, reactedWithinMs, headScale,
+    forceMode, micOpen, visionLive, refused, reactedWithinMs, lastHeardAt, headScale,
   });
   voice.current = {
     utterance, speechProgress, speaking, targetRect, representation,
-    forceMode, micOpen, visionLive, refused, reactedWithinMs, headScale,
+    forceMode, micOpen, visionLive, refused, reactedWithinMs, lastHeardAt, headScale,
   };
   // A ref, not state: the animation reads the newest presence every frame
   // without the frame loop being a dependency of a re-render.
@@ -796,6 +799,7 @@ export const PresenceCore: React.FC<PresenceCoreProps> = ({
           visionLive: v.visionLive,
           refused: v.refused,
           reactedWithinMs: v.reactedWithinMs,
+          userPausedMs: pauseAfterSpeech(v.lastHeardAt ?? null, performance.now()),
         }),
         v.forceMode,
       );

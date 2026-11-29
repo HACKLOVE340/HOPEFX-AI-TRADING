@@ -130,6 +130,8 @@ export interface PresenceStageProps {
   onLayoutChange?: (layout: PresenceLayout) => void;
   focusedId: string | null;
   listening: boolean;
+  /** performance.now() when the recogniser last heard words this turn, or null (Gate B item e). */
+  lastHeardAt?: number | null;
   muted: boolean;
   sttSupported: boolean;
   microphoneStatus?: string;
@@ -208,7 +210,7 @@ export interface PresenceStageProps {
 }
 
 export const PresenceStage: React.FC<PresenceStageProps> = ({
-  presence, channels, surfaces, focusedId, listening, muted, sttSupported, microphoneStatus, transcript, layout, spokenAbout = [],
+  presence, channels, surfaces, focusedId, listening, lastHeardAt = null, muted, sttSupported, microphoneStatus, transcript, layout, spokenAbout = [],
   composition = 'stage', planeFacts, presenceLayout, onLayoutChange,
   trail = [], onBreadcrumb, onPositions, modeName, accent, presentationForm = 'robot', onPresentationForm,
   utterance = '', speechProgress = null, speaking = false, onScene,
@@ -784,6 +786,10 @@ export const PresenceStage: React.FC<PresenceStageProps> = ({
       presence={presence}
       refused={face.refused}
       reactedWithinMs={face.reactedWithinMs}
+      lastHeardAt={lastHeardAt}
+      // The stage passed no `micOpen`, so PresenceCore's default `false`
+      // overrode the listening state and the `listening` face could not show.
+      micOpen={listening}
       // Defect 6 (AI_PRESENCE_ACTUAL.md): `mimicking` needs `visionLive` —
       // frames actually arriving — and the stage knew its camera state but
       // never passed it, so the mode could never fire. The hand detector's

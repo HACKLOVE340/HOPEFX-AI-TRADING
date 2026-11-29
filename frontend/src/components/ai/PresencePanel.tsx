@@ -189,6 +189,16 @@ export const PresencePanel: React.FC<PresencePanelProps> = ({
   );
   const jobs = useStore(selectAiJobs);
   const voice = useVoice('en-US', { filteredInput: true, surface: 'presence' });
+  // Gate B item e: when the recogniser last heard words this turn. Only a
+  // changed, non-empty recogniser transcript moves it; nothing else does.
+  const [lastHeardAt, setLastHeardAt] = useState<number | null>(null);
+  useEffect(() => {
+    if (!voice.listening) {
+      setLastHeardAt(null);
+      return;
+    }
+    if (voice.transcript.trim()) setLastHeardAt(performance.now());
+  }, [voice.listening, voice.transcript]);
 
   const [muted, setMuted] = useState(false);
   const [transcript, setTranscript] = useState<readonly TranscriptLine[]>([]);
@@ -926,6 +936,7 @@ export const PresencePanel: React.FC<PresencePanelProps> = ({
       surfaces={surfaces}
       focusedId={focusedId}
       listening={voice.listening}
+      lastHeardAt={lastHeardAt}
       muted={muted}
       sttSupported={voice.sttSupported}
       microphoneStatus={voice.microphoneStatus}
