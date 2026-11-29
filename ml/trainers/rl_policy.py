@@ -176,7 +176,7 @@ def development_candles(symbol: str = "XAUUSD") -> list[dict[str, Any]]:
     from ml.cached_series import canonical_symbol, clean_since, load_cached_daily
 
     key = canonical_symbol(symbol)
-    frame = load_cached_daily(key, since=clean_since(key)).frame
+    frame = load_cached_daily(key, since=clean_since(key), exclude_flat=True).frame
     frame = frame[frame.index < FROZEN_TEST_START_TS]
     return [
         {"timestamp": ts.isoformat(), **{k: float(row[k]) for k in ("open", "high", "low", "close", "volume")}}

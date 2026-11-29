@@ -252,6 +252,8 @@ class CachedSeries:
     source: Path
     #: Saturday/Sunday bars removed from a weekday market's file (see SEVEN_DAY_MARKETS).
     off_session_dropped: int = 0
+    #: open == high == low == close bars removed on request (``exclude_flat=True``).
+    flat_dropped: int = 0
 
     @property
     def repaired(self) -> bool:
@@ -376,7 +378,13 @@ def load_series_file(path: Path | str, *, symbol: str, since: dt.date | None = N
     return CachedSeries(symbol=symbol.upper(), frame=frame, source=path)
 
 
-def load_cached_daily(symbol: str, *, filename: str | None = None, since: dt.date | None = None) -> CachedSeries:
+def load_cached_daily(
+    symbol: str,
+    *,
+    filename: str | None = None,
+    since: dt.date | None = None,
+    exclude_flat: bool = False,
+) -> CachedSeries:
     """Load the committed daily series for *symbol*.
 
     ``since`` trims the series to bars on or after that date. Pass
@@ -386,7 +394,31 @@ def load_cached_daily(symbol: str, *, filename: str | None = None, since: dt.dat
     Raises rather than returning an empty frame. A caller that receives no bars
     cannot tell "this symbol has no cache" from "today had no trading", and the
     guessing that follows is how a fabricated series gets into a chart.
+    ``exclude_flat=True`` drops open==high==low==close bars and counts them
+    in ``flat_dropped`` (close-only fills; trainers ask for it).
     """
+    series = _load_cached_daily(symbol, filename=filename, since=since)
+    if not exclude_flat:
+        return series
+    f = series.frame
+    flat = (f["open"] == f["high"]) & (f["high"] == f["low"]) & (f["low"] == f["close"])
+    if not flat.any():
+        return series
+    # A bar with no range is a close-only fill (investigated 2026-11-29 on the
+    # frozen XAUUSD file): its close is a real print, its range is not. Training
+    # excludes it rather than read a zero range that never happened. The file
+    # itself is never rewritten.
+    return CachedSeries(
+        symbol=series.symbol,
+        frame=f[~flat],
+        source=series.source,
+        off_session_dropped=series.off_session_dropped,
+        flat_dropped=int(flat.sum()),
+    )
+
+
+def _load_cached_daily(symbol: str, *, filename: str | None = None, since: dt.date | None = None) -> CachedSeries:
+    """The loader without the optional exclusions above."""
     key = symbol.upper().replace("_", "").replace("/", "")
 
     if filename is not None:

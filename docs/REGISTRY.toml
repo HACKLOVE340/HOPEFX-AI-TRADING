@@ -6972,3 +6972,11 @@ subject = "component_skill_per_symbol_2026_11_29"
 owner = "hacklove340"
 state = "draft"
 note = "Dated evidence (2026-11-29): 11 strategies measured on 7 non-XAUUSD symbols, development rows only; 0 of 77 pass. scripts/measure_component_skill.py --symbol regenerates it."
+
+[[document]]
+path = "docs/audit/evidence/xauusd-flat-bars-2026-11-29.md"
+tier = "T3"
+subject = "xauusd_flat_bars_2026_11_29"
+owner = "hacklove340"
+state = "draft"
+note = "Dated investigation (2026-11-29) of the open==close bars in the frozen XAUUSD file: 51 close-only fills in 2021-2024, excluded at load for training, file untouched."
