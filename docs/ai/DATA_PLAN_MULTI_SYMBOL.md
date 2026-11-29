@@ -143,3 +143,8 @@ this plan.
 - **Direction:** **NOT_RUN** on every symbol. Training direction models is
   outside the owner-approved scope (`ml/benchmark/harness.py`; ML_BENCHMARK.md,
   "Open, for the owner"). This plan does not run one.
+
+**Disclosure (2026-11-29).** The RL results recorded on 2026-11-08 (numpy PPO,
+holdout 2024-11-15 to 2026-10-30: -6.34%, +3.66%, +0.01% for seeds 0/1/2) were
+scored inside the frozen test split. `ml/trainers/rl_policy.py::development_candles`
+now stops before 2024-07-10, so those figures are a disclosure, not a result.
