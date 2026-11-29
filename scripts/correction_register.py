@@ -7505,6 +7505,13 @@ def _p_training_orphans_never_reconciled() -> tuple[str, str]:
         return UNVERIFIED, "ops/training_job_runner.py is not readable"
     if callers:
         return FIXED, f"reconcile_orphans() is called from {callers[0].split(':', 1)[0]}"
+    runner_src = _read("ops/training_job_runner.py") or ""
+    create = runner_src.split("def create_job(", 1)[-1].split("\ndef ", 1)[0]
+    if "_provably_dead(" in create and "abandoned" in create:
+        return FIXED, (
+            "create_job closes an identical 'running' row whose recorded pid is gone as 'abandoned' "
+            "before its idempotency check (tests/unit/test_training_job_orphans_are_reconciled_on_create.py)"
+        )
     return OPEN, (
         "ops.training_job_runner.reconcile_orphans() has no production caller (api/admin_jobs.py's "
         "_reconcile_orphans is a different store), so a 'running' row left by a dead process blocks every "

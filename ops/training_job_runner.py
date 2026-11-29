@@ -280,7 +280,21 @@ def create_job(
             (spec.model_name, digest),
         ).fetchone()
         if existing:
-            return _row_to_job(existing), False
+            found = _row_to_job(existing)
+            if not _provably_dead(found):
+                return found, False
+            # TRAINING-JOB-ORPHANS-NEVER-RECONCILED: a row left ``running`` by a
+            # process that is gone would otherwise block this spec forever.
+            conn.close()
+            _set_state(
+                found.job_id,
+                "abandoned",
+                db_path=db_path,
+                detail="no live process for this job — the runner restarted or the process died",
+                finished_at=_utcnow(),
+            )
+            logger.warning("training job %s abandoned: its recorded process is gone", found.job_id)
+            conn = _connect(db_path)
 
         job_id = f"job_{uuid.uuid4().hex[:16]}"
         root = Path(artifact_root or DEFAULT_ARTIFACT_ROOT)
@@ -521,6 +535,25 @@ def reconcile_orphans(*, db_path: Path | None = None) -> list[str]:
     if abandoned:
         logger.warning("reconciled %d abandoned training job(s): %s", len(abandoned), abandoned)
     return abandoned
+
+
+def _provably_dead(job: Job) -> bool:
+    """True only for a ``running`` row whose own pid file names a process that is gone.
+
+    Narrower than ``not _process_alive``: a queued row, or a running row whose
+    pid is not written yet (the instant between spawn and the pid write), may
+    belong to a live runner in another worker, so it is never guessed dead here.
+    """
+    if job.state != "running":
+        return False
+    pid_file = Path(job.artifact_dir) / "pid"
+    if not pid_file.exists():
+        return False
+    try:
+        int(pid_file.read_text().strip())
+    except (OSError, ValueError):
+        return False
+    return not _process_alive(job)
 
 
 def _process_alive(job: Job) -> bool:
