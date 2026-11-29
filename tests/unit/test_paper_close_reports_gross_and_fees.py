@@ -25,8 +25,8 @@ import pytest
 
 pytestmark = pytest.mark.unit
 
-#: 7.0 per unit traded: 700_000 per 100_000-unit standard lot.
-_RATE = 700_000.0
+#: 7.0 per unit (oz) traded: 700 per 100-oz XAUUSD lot (D6/D7 contract spec).
+_RATE = 700.0
 
 
 def _broker():
@@ -82,9 +82,14 @@ def test_the_account_ends_exactly_where_it_did_before_this_change():
 # the gross credit lands -- see tests/unit/test_paper_equity_never_trails_balance.py.
 # `equity` now equals `balance` exactly at the end of this script, since no
 # position is left open.
-EXPECTED_BALANCE = 86095.0
-EXPECTED_EQUITY = 86095.0
-EXPECTED_NET_PNLS = [-2.0, 9.0, -4.0, -8.0, -13900.0]
+# Re-pinned 2026-11-29 (D6/D7 contract spec): the XAUUSD legs are unchanged
+# (rate 700 per 100-oz lot = 7/oz, as before), but the EURUSD leg is now
+# charged per 100,000-unit FX lot: 1,000 units cost 2 x $7 instead of
+# 2 x $7,000, so its net is 100 - 14 = 86, not -13,900, and the account ends
+# 13,986 higher.
+EXPECTED_BALANCE = 100081.0
+EXPECTED_EQUITY = 100081.0
+EXPECTED_NET_PNLS = [-2.0, 9.0, -4.0, -8.0, 86.0]
 
 
 def test_every_close_record_carries_gross_and_both_fees_that_reconcile_to_the_net():

@@ -143,7 +143,7 @@ def _side(value) -> str:
 
 @pytest.mark.asyncio
 async def test_a_reversal_posts_a_close_of_the_old_position_and_an_open_of_the_remainder(monkeypatch):
-    h = _make_harness(monkeypatch, commission_per_lot=700_000.0)  # 7.0 per lot
+    h = _make_harness(monkeypatch, commission_per_lot=700.0)  # 7.0 per oz: 700 per 100-oz lot (D6/D7)
     opened = await h.place("buy", 2.0)
     long_id = opened["order_id"]
     h.posted.clear()
@@ -188,7 +188,7 @@ async def test_a_reversal_of_a_position_opened_outside_rest_records_only_the_rem
     """The manager never saw the long: it must end up with SELL 1.0, not SELL 3.0."""
     from brokers.base import OrderSide, OrderType
 
-    h = _make_harness(monkeypatch, commission_per_lot=700_000.0)
+    h = _make_harness(monkeypatch, commission_per_lot=700.0)
     h.broker.place_order("XAUUSD", OrderSide.BUY, OrderType.MARKET, 2.0)
     h.broker.update_market_price("XAUUSD", 1990.0)
 
@@ -208,7 +208,7 @@ async def test_a_reversal_of_a_position_opened_outside_rest_records_only_the_rem
 @pytest.mark.asyncio
 async def test_an_uneven_fee_is_split_so_the_legs_sum_to_the_fill_fee_exactly(monkeypatch):
     # 1.00001 per lot: the fill fee for 3.0 lots does not divide evenly by thirds.
-    h = _make_harness(monkeypatch, commission_per_lot=100_001.0)
+    h = _make_harness(monkeypatch, commission_per_lot=100.001)
     await h.place("buy", 2.0)
     h.posted.clear()
     h.broker.update_market_price("XAUUSD", 2005.0)
@@ -228,7 +228,7 @@ async def test_an_uneven_fee_is_split_so_the_legs_sum_to_the_fill_fee_exactly(mo
 
 @pytest.mark.asyncio
 async def test_a_fill_equal_to_the_position_is_still_a_plain_full_close(monkeypatch):
-    h = _make_harness(monkeypatch, commission_per_lot=700_000.0)
+    h = _make_harness(monkeypatch, commission_per_lot=700.0)
     await h.place("buy", 2.0)
     h.posted.clear()
     h.broker.update_market_price("XAUUSD", 2010.0)
@@ -273,7 +273,7 @@ async def test_through_the_real_writer_the_trade_rows_agree_with_the_broker(monk
     SELL 1.0 under this order's id, and both legs report posted."""
     from database.models import Trade
 
-    h = _make_harness(monkeypatch, commission_per_lot=700_000.0, spy=False)
+    h = _make_harness(monkeypatch, commission_per_lot=700.0, spy=False)
     opened = await h.place("buy", 2.0)
     assert opened["accounting_state"] == "posted", opened["accounting_error"]
     h.broker.update_market_price("XAUUSD", 2010.0)

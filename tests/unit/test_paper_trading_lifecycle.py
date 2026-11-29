@@ -113,7 +113,7 @@ async def test_history_and_orders_restore_with_brackets_and_fees(paper):
 
     redis = Redis()
     paper._redis_state = RedisStateStore(redis, namespace="alice")
-    paper._commission_per_lot = 100000
+    paper._commission_per_lot = 100  # $1 per oz: 100 per 100-oz lot (D6/D7)
     order = paper.place_order("XAUUSD", OrderSide.BUY, OrderType.MARKET, 2, stop_loss=1900, take_profit=2200)
     restored = PaperTradingBroker()
     restored._redis_state = RedisStateStore(redis, namespace="alice")
@@ -121,7 +121,7 @@ async def test_history_and_orders_restore_with_brackets_and_fees(paper):
     assert restored.get_orders()[0].id == order.id
     assert restored.positions["XAUUSD"].stop_loss == pytest.approx(1900)
     assert restored.positions["XAUUSD"].entry_commission == pytest.approx(2)
-    restored._commission_per_lot = 100000
+    restored._commission_per_lot = 100  # $1 per oz: 100 per 100-oz lot (D6/D7)
     restored.update_market_price("XAUUSD", 2010)
     restored.close_position("XAUUSD")
     again = PaperTradingBroker()
@@ -143,7 +143,7 @@ async def test_partial_close_preserves_remaining_entry(paper):
 
 
 def test_closed_history_reconciles_both_commissions(paper):
-    paper._commission_per_lot = 100000  # $1 per unit each way
+    paper._commission_per_lot = 100  # $1 per oz: 100 per 100-oz lot (D6/D7)
     paper.place_order("XAUUSD", OrderSide.BUY, OrderType.MARKET, 2)
     paper.update_market_price("XAUUSD", 2010)
     assert paper.close_position("XAUUSD")

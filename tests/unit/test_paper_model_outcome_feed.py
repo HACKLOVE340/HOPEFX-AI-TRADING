@@ -16,8 +16,8 @@ def paper(monkeypatch):
     monkeypatch.setattr(PaperTradingBroker, "_init_redis_state", lambda self: None)
     monitor = ModelPerformanceMonitor()
     monkeypatch.setattr("ml.performance_monitor.get_monitor", lambda: monitor)
-    broker = PaperTradingBroker(namespace="account", slippage_model="zero", commission_per_lot=2)
-    broker._standard_lot_units = 1
+    # $2 per oz: 200 per 100-oz XAUUSD lot (D6/D7 contract spec).
+    broker = PaperTradingBroker(namespace="account", slippage_model="zero", commission_per_lot=200)
     broker.connected = True
     broker.update_market_price("XAUUSD", 2000)
     return broker, monitor
@@ -346,8 +346,7 @@ def test_partial_restart_finishes_one_net_outcome(paper):
     broker.invoke_consistent("place_order", "XAUUSD", OrderSide.BUY, OrderType.MARKET, 2, model_version="v1")
     broker.update_market_price("XAUUSD", 2010)
     broker.invoke_consistent("place_order", "XAUUSD", OrderSide.SELL, OrderType.MARKET, 1)
-    restarted = PaperTradingBroker(namespace="account", slippage_model="zero", commission_per_lot=2)
-    restarted._standard_lot_units = 1
+    restarted = PaperTradingBroker(namespace="account", slippage_model="zero", commission_per_lot=200)
     restarted.connected = True
     restarted._redis_state = store
     restarted.update_market_price("XAUUSD", 2020)
