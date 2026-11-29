@@ -78,11 +78,11 @@ def test_a_symbol_with_too_little_history_is_unmeasured(report: dict) -> None:
         assert "usable development dates" in t["reason"]
 
 
-def test_direction_is_declared_but_not_run_outside_the_approved_scope(report: dict) -> None:
+def test_direction_is_run_now_that_the_owner_approved_it(report: dict) -> None:
+    # Owner, 2026-11-29: direction training per symbol is approved, development rows only.
     rows = _rows(report, target="direction")
-    assert rows and all(t["status"] == NOT_RUN for t in rows)
-    assert all("outside the owner-approved scope" in t["reason"] for t in rows)
-    assert report["trained_scope"] == ["adverse", "regime", "vol"]
+    assert rows and not any(t["status"] == NOT_RUN for t in rows)
+    assert report["trained_scope"] == ["adverse", "direction", "regime", "vol"]
 
 
 def test_holm_runs_over_every_declared_trial_including_unmeasured(report: dict) -> None:

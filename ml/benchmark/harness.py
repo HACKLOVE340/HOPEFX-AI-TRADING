@@ -55,10 +55,10 @@ from ml.validation.selection_bias import SharpeTest, Unmeasured, deflated_sharpe
 
 SCHEMA = "hopefx.ml_benchmark/1"
 TARGETS = ("vol", "regime", "adverse", "direction")
-#: Targets whose model TRAINING the owner approved on 2026-11-24 ("volatility,
-#: regime and risk measurements"). Direction trials are declared and reported
-#: NOT_RUN until the owner widens this.
-APPROVED_TRAINING_SCOPE = frozenset({"vol", "regime", "adverse"})
+#: Targets whose model TRAINING the owner approved: volatility, regime and risk
+#: on 2026-11-24; direction per symbol on 2026-11-29 (development rows only,
+#: Gate C still closed). A target outside this set is reported NOT_RUN.
+APPROVED_TRAINING_SCOPE = frozenset({"vol", "regime", "adverse", "direction"})
 POOLED = "POOLED"
 DEFAULT_SYMBOLS = ("XAUUSD", "EURUSD", "GBPUSD", "USDJPY", "USDCHF", "AUDUSD", "BTCUSD", "ETHUSD")
 
