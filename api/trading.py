@@ -5765,8 +5765,10 @@ async def get_account(
         _dd_peak = 0.0
         _total_pnl: float | None = 0.0
         _open_trades: int | None = 0
-        _open_risk_pct: float | None = 0.0
-        _cvar_95: float | None = 0.0
+        # F-D17: None until measured. CVaR needs >= 10 closed returns; open
+        # risk needs a positive equity estimate (or no open positions = 0).
+        _open_risk_pct: float | None = None
+        _cvar_95: float | None = None
         _unrealized: float | None = 0.0
         _daily_pnl: float | None = 0.0
         _balance: float | None = starting
@@ -5851,7 +5853,9 @@ async def get_account(
                 _unrealized = round(sum(float(getattr(p, "unrealized_pnl", 0) or 0.0) for p in open_positions), 2)
 
                 # Open risk
-                if open_positions and _balance is not None and _unrealized is not None:
+                if not open_positions:
+                    _open_risk_pct = 0.0  # measured: nothing open
+                elif _balance is not None and _unrealized is not None:
                     equity_est = _balance + _unrealized
                     if equity_est > 0:
                         total_notional = sum(
