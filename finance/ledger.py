@@ -156,27 +156,19 @@ class LedgerService:
         for i, entry in enumerate(entries):
             entry_type = entry.get("entry_type")
             if entry_type not in ("debit", "credit"):
-                raise LedgerTransactionError(
-                    f"Entry {i}: entry_type must be 'debit' or 'credit', got {entry_type!r}"
-                )
+                raise LedgerTransactionError(f"Entry {i}: entry_type must be 'debit' or 'credit', got {entry_type!r}")
             amount = self._to_decimal(entry.get("amount", 0), f"entry {i} amount")
             if amount < 0:
                 raise LedgerTransactionError(f"Entry {i}: amount must be non-negative, got {amount}")
 
             entry_currency = entry.get("currency", currency)
             if entry_currency is None:
-                raise LedgerTransactionError(
-                    f"Entry {i}: currency is required (transaction currency={currency})"
-                )
+                raise LedgerTransactionError(f"Entry {i}: currency is required (transaction currency={currency})")
 
             if entry_type == "debit":
-                debit_by_currency[entry_currency] = (
-                    debit_by_currency.get(entry_currency, Decimal(0)) + amount
-                )
+                debit_by_currency[entry_currency] = debit_by_currency.get(entry_currency, Decimal(0)) + amount
             else:
-                credit_by_currency[entry_currency] = (
-                    credit_by_currency.get(entry_currency, Decimal(0)) + amount
-                )
+                credit_by_currency[entry_currency] = credit_by_currency.get(entry_currency, Decimal(0)) + amount
 
             # Every line must name which PART of the book it moves. Without this
             # the transaction balances but describes nothing: a debit and its
@@ -196,8 +188,7 @@ class LedgerService:
                 )
             if ledger_account not in LEDGER_ACCOUNTS:
                 raise LedgerTransactionError(
-                    f"Entry {i}: unknown ledger_account {ledger_account!r}. "
-                    f"Valid: {', '.join(LEDGER_ACCOUNTS)}"
+                    f"Entry {i}: unknown ledger_account {ledger_account!r}. Valid: {', '.join(LEDGER_ACCOUNTS)}"
                 )
 
             normalized.append(
@@ -217,13 +208,10 @@ class LedgerService:
             d = debit_by_currency.get(cur, Decimal(0))
             c = credit_by_currency.get(cur, Decimal(0))
             if d != c:
-                unbalanced_currencies.append(
-                    f"{cur}: debits={d} credits={c}"
-                )
+                unbalanced_currencies.append(f"{cur}: debits={d} credits={c}")
         if unbalanced_currencies:
             raise LedgerTransactionError(
-                "Transaction does not balance per currency: "
-                + "; ".join(unbalanced_currencies)
+                "Transaction does not balance per currency: " + "; ".join(unbalanced_currencies)
             )
 
         # Invariant F: mandatory idempotency for financial transactions
@@ -276,7 +264,7 @@ class LedgerService:
             from finance.account_identity import resolve_account_identity
 
             identity = resolve_account_identity(session, account_id)
-        except Exception as exc:  # noqa: BLE001 - resolution must never block a posting
+        except Exception as exc:
             identity = None
             logger.warning(
                 "could not resolve account %r for posting: %s. Posting under the supplied "
@@ -354,6 +342,12 @@ class LedgerService:
                 posted_at=datetime.now(UTC),
             )
             session.add(txn)
+            # D3: there is no ORM relationship between the two models, so the
+            # unit of work may INSERT an entry before the transaction it
+            # references; an enforced foreign key (PostgreSQL, SQLite with
+            # foreign_keys=ON) then refuses the whole posting. Flush the parent
+            # first. Still one transaction: nothing is committed here.
+            session.flush()
 
             for entry in normalized:
                 session.add(
@@ -449,9 +443,7 @@ class LedgerService:
             from database.models import LedgerTransaction as LedgerTxnModel
 
             original = (
-                session.query(LedgerTxnModel)
-                .filter(LedgerTxnModel.transaction_id == original_transaction_id)
-                .first()
+                session.query(LedgerTxnModel).filter(LedgerTxnModel.transaction_id == original_transaction_id).first()
             )
             if not original:
                 raise LedgerTransactionError(f"Original transaction not found: {original_transaction_id}")
@@ -470,9 +462,7 @@ class LedgerService:
                 }
 
             original_entries = (
-                session.query(LedgerEntryModel)
-                .filter(LedgerEntryModel.transaction_id == original_transaction_id)
-                .all()
+                session.query(LedgerEntryModel).filter(LedgerEntryModel.transaction_id == original_transaction_id).all()
             )
             if not original_entries:
                 raise LedgerTransactionError(f"Original transaction has no entries: {original_transaction_id}")
@@ -533,19 +523,11 @@ class LedgerService:
             from database.models import LedgerEntry as LedgerEntryModel
             from database.models import LedgerTransaction as LedgerTxnModel
 
-            txn = (
-                session.query(LedgerTxnModel)
-                .filter(LedgerTxnModel.transaction_id == transaction_id)
-                .first()
-            )
+            txn = session.query(LedgerTxnModel).filter(LedgerTxnModel.transaction_id == transaction_id).first()
             if not txn:
                 return None
 
-            entries = (
-                session.query(LedgerEntryModel)
-                .filter(LedgerEntryModel.transaction_id == transaction_id)
-                .all()
-            )
+            entries = session.query(LedgerEntryModel).filter(LedgerEntryModel.transaction_id == transaction_id).all()
             return {
                 "transaction_id": txn.transaction_id,
                 "account_id": txn.account_id,
@@ -650,27 +632,31 @@ class LedgerService:
             # `except Exception` below, and returned Decimal(0). So the balance was
             # doubly broken: wrong by construction once the sum worked, and never
             # actually executed. The blanket except is why nobody noticed.
-            query = session.query(
-                func.coalesce(
-                    func.sum(
-                        sa_case(
-                            (LedgerEntryModel.entry_type == "debit", LedgerEntryModel.amount),
-                            else_=LedgerEntryModel.amount * -1,
-                        )
-                    ),
-                    Decimal(0),
+            query = (
+                session.query(
+                    func.coalesce(
+                        func.sum(
+                            sa_case(
+                                (LedgerEntryModel.entry_type == "debit", LedgerEntryModel.amount),
+                                else_=LedgerEntryModel.amount * -1,
+                            )
+                        ),
+                        Decimal(0),
+                    )
                 )
-            ).join(
-                # Was `LedgerTransactionModel if False else LedgerTxnModel` — a
-                # name this module never imports, dead behind a constant-false
-                # condition. It never raised because the else-branch always won,
-                # so nothing here ever proved the class exists.
-                LedgerTxnModel,
-                LedgerEntryModel.transaction_id == LedgerTxnModel.transaction_id,
-            ).filter(
-                LedgerEntryModel.account_id == account_id,
-                LedgerEntryModel.currency == currency,
-                LedgerTxnModel.status == "posted",
+                .join(
+                    # Was `LedgerTransactionModel if False else LedgerTxnModel` — a
+                    # name this module never imports, dead behind a constant-false
+                    # condition. It never raised because the else-branch always won,
+                    # so nothing here ever proved the class exists.
+                    LedgerTxnModel,
+                    LedgerEntryModel.transaction_id == LedgerTxnModel.transaction_id,
+                )
+                .filter(
+                    LedgerEntryModel.account_id == account_id,
+                    LedgerEntryModel.currency == currency,
+                    LedgerTxnModel.status == "posted",
+                )
             )
             if ledger_account is not None:
                 query = query.filter(LedgerEntryModel.ledger_account == ledger_account)
@@ -706,25 +692,30 @@ class LedgerService:
             # A debit and its matching credit cancel, so the reported figure is the
             # NET unclassified exposure rather than double the activity. Both are
             # worth knowing; the net is what reconciliation needs to chase.
-            result = session.query(
-                func.coalesce(
-                    func.sum(
-                        sa_case(
-                            (LedgerEntryModel.entry_type == "debit", LedgerEntryModel.amount),
-                            else_=LedgerEntryModel.amount * -1,
-                        )
-                    ),
-                    Decimal(0),
+            result = (
+                session.query(
+                    func.coalesce(
+                        func.sum(
+                            sa_case(
+                                (LedgerEntryModel.entry_type == "debit", LedgerEntryModel.amount),
+                                else_=LedgerEntryModel.amount * -1,
+                            )
+                        ),
+                        Decimal(0),
+                    )
                 )
-            ).join(
-                LedgerTxnModel,
-                LedgerEntryModel.transaction_id == LedgerTxnModel.transaction_id,
-            ).filter(
-                LedgerEntryModel.account_id == account_id,
-                LedgerEntryModel.currency == currency,
-                LedgerEntryModel.ledger_account == UNCLASSIFIED_LEDGER_ACCOUNT,
-                LedgerTxnModel.status == "posted",
-            ).first()
+                .join(
+                    LedgerTxnModel,
+                    LedgerEntryModel.transaction_id == LedgerTxnModel.transaction_id,
+                )
+                .filter(
+                    LedgerEntryModel.account_id == account_id,
+                    LedgerEntryModel.currency == currency,
+                    LedgerEntryModel.ledger_account == UNCLASSIFIED_LEDGER_ACCOUNT,
+                    LedgerTxnModel.status == "posted",
+                )
+                .first()
+            )
             return result[0] if result and result[0] is not None else Decimal(0)
         except Exception as exc:
             logger.error("LedgerService: unclassified query failed for %s: %s", account_id, exc)

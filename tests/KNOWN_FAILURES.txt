@@ -53,7 +53,6 @@ tests/unit/test_frontend_page_shell_ratchet.py::test_the_real_pages_still_measur
 tests/unit/test_gate_sweep_artifact_is_not_stale.py::test_the_committed_artifact_matches_the_gate_sources  # 2026-11-24 re-measured failure on the tip, not yet triaged
 tests/unit/test_multiple_testing_controls.py::test_correction_demotes_rf_macro_which_was_reported_significant  # 2026-11-24 re-measured failure on the tip, not yet triaged
 tests/unit/test_one_declaration_of_the_frontend_artifact.py::TestTheRealRepositoryAgrees::test_the_declared_artifact_is_the_one_the_build_wrote  # 2026-11-24 re-measured failure on the tip, not yet triaged
-tests/unit/test_stage_completion.py::TestFullSystemIntegration::test_ledger_to_outbox_to_position_flow  # 2026-11-24 re-measured failure on the tip, not yet triaged
 tests/unit/test_the_lint_scope_covers_the_operative_packages.py::test_the_lint_gate_passes_as_ci_runs_it  # 2026-11-24 re-measured failure on the tip, not yet triaged
 tests/unit/test_lstm_checkpoint_carries_its_preprocessing.py::test_a_format_1_checkpoint_can_still_be_inspected  # 2026-11-24 [py311] re-measured failure on the tip, not yet triaged
 tests/unit/test_lstm_checkpoint_carries_its_preprocessing.py::test_a_format_1_checkpoint_is_refused_by_the_loader  # 2026-11-24 [py311] re-measured failure on the tip, not yet triaged
