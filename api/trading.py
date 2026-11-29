@@ -2533,6 +2533,42 @@ async def place_order(
     )
 
 
+async def place_mobile_order(
+    order: dict[str, Any], claims: dict[str, Any], idempotency_key: str | None
+) -> dict[str, Any]:
+    """The mobile v2 order route's handler (D1): the REST /orders path, nothing else.
+
+    Same checks as ``POST /orders``' dependencies -- role >= trader, KYC, the
+    order rate limit -- then ``place_order_for_user`` (kill switch, every
+    pre-trade gate, the per-user account, Idempotency-Key, ledger).
+    """
+    from api.auth import _ROLE_RANK, require_kyc
+
+    user = TokenPayload(**claims)
+    if _ROLE_RANK.get(user.role, -1) < _ROLE_RANK.get("trader", 999):
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Role 'trader' required")
+    require_kyc(None, user)  # type: ignore[arg-type]
+    _check_order_rate_limit(user.sub)
+    request = OrderRequest(**{k: v for k, v in order.items() if v is not None})
+    return await place_order_for_user(
+        request, user, idempotency_key=idempotency_key, source="mobile.api_v2.place_order"
+    )
+
+
+def _register_mobile_order_handler() -> None:
+    """D1: the mobile v2 order route places orders through place_mobile_order only.
+
+    ``mobile`` may not import ``api``, so the handler is injected from here; the
+    mobile route reads ``ORDER_HANDLER`` per request and refuses while it is None.
+    """
+    try:
+        import mobile.api_v2 as _mobile_v2
+
+        _mobile_v2.ORDER_HANDLER = place_mobile_order
+    except Exception as exc:  # the mobile route then refuses every order (503)
+        logger.warning("api.trading: mobile order handler not registered: %s", exc)
+
+
 async def place_order_for_user(
     order: "OrderRequest",
     user: TokenPayload,
@@ -8470,3 +8506,6 @@ async def get_microstructure_alias(
         "twap": 0,
         "marketImpact": 0,
     }
+
+
+_register_mobile_order_handler()
