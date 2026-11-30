@@ -2,9 +2,17 @@
 
 PRIVATE REVIEW ONLY: the prototype page embeds Mixamo-derived models (Michelle, Xbot) and the owner's picture; the repository is private.
 
-Status: documentation only (tier T3). **The React port is NOT started.** It needs the owner's `flow-prototype` approval first
-(directive 5; `docs/ai/handover/2026-11/PRESENCE_SUMMON_DESIGN.md`), and ADR 0061 (rigged 3D character) is still an owner decision.
-Facts below were read on the branch tip on 2026-11-27 (file listings, headers, test names); nothing was run.
+Status: **the React port is IN PROGRESS** (started 2026-11-30). The owner approved the flow prototype and decided that the 3D world
+replaces the AI Core presence page, superadmin only (directive 49; directive 5 satisfied), that everything shown is real and measured
+(directive 50), and that the face is the CC0 VRM "Rose" with the built-in 3D figure as fallback and a text status without WebGL
+(directive 44, ADR 0066). Step 0 below is therefore settled for the world; open owner items stay listed in `REMAINING.md`.
+Facts in the tables below were read on the branch tip on 2026-11-27; the progress table is measured from the code.
+
+## Port progress (2026-11-30)
+
+| Step | State | Evidence |
+|---|---|---|
+| 1. Adapter in TypeScript | DONE | `frontend/src/hub/presenceAdapter.ts`; the prototype's 22 checks in `frontend/src/test/presence_world_adapter.test.ts` against the real-output fixture `frontend/src/test/fixtures/presence_route_fixtures.json`. Deviation (directive 50): no `mock` state or MOCK marker; unbound panels are `unavailable` with "Unavailable: <why>", the market reads the `market` block of `GET /api/ai-core/presence`. B-2/B-3 Python half not done (no pytest on the porting host). |
 
 ## What already exists (read first, do not rebuild)
 
