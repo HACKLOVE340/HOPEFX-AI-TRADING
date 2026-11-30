@@ -53,3 +53,32 @@ def test_xsmom_is_long_short_and_faber_is_long_flat():
     assert (last > 0).sum() == 3 and (last < 0).sum() == 3
     f = P.faber(c).dropna(how="all")
     assert set(np.unique(f.to_numpy()[np.isfinite(f.to_numpy())])) <= {0.0, 1.0}
+
+
+def test_reduce_only_variants_never_exceed_the_unscaled_book():
+    c = _closes(seed=3)
+    base = P.equal_risk(c).abs()
+    for w in (P.equal_risk(c, 0.10, clip_hi=1.0), P.equal_risk_cov_target(c, 0.10)):
+        both = pd.concat([w.abs().stack(), base.stack()], axis=1, join="inner").dropna()
+        assert len(both) > 0
+        assert (both.iloc[:, 0] <= both.iloc[:, 1] + 1e-12).all()
+
+
+def test_cov_target_is_causal():
+    _causal(lambda x: P.equal_risk_cov_target(x, 0.10), _closes(seed=4))
+
+
+def test_equal_risk_combination_survives_flat_warm_up():
+    idx = pd.date_range("2015-01-01", periods=600, freq="B", tz="UTC")
+    rng = np.random.default_rng(1)
+    a = pd.Series(np.r_[np.zeros(300), rng.normal(0, 0.01, 300)], index=idx)  # flat warm-up, then live
+    b = pd.Series(rng.normal(0, 0.02, 600), index=idx)
+    out = P.combine_equal_risk(pd.DataFrame({"a": a, "b": b}))
+    assert np.isfinite(out.dropna()).all()
+    assert out.dropna().std() > 0
+    # causal: the scale at t uses returns before t only
+    b2 = b.copy()
+    b2.iloc[500:] *= 10
+    out2 = P.combine_equal_risk(pd.DataFrame({"a": a, "b": b2}))
+    cut = idx[500]
+    assert np.allclose(out[out.index < cut], out2[out2.index < cut])  # day t itself carries its own return

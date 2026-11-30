@@ -109,7 +109,7 @@ def faber(closes: pd.DataFrame, months: int = 10) -> pd.DataFrame:
     return hold_monthly(w, closes.index)
 
 
-def equal_risk(closes: pd.DataFrame, target_port: float | None = None) -> pd.DataFrame:
+def equal_risk(closes: pd.DataFrame, target_port: float | None = None, clip_hi: float = 3.0) -> pd.DataFrame:
     r = returns(closes)
     vol = ewma_vol(r)
     w = (TARGET / vol).div(vol.notna().sum(axis=1), axis=0)
@@ -118,7 +118,33 @@ def equal_risk(closes: pd.DataFrame, target_port: float | None = None) -> pd.Dat
         return w
     pr = (w * r).sum(axis=1, min_count=1)
     pvol = np.sqrt((pr**2).ewm(com=30, min_periods=60).mean() * 252)
-    lev = (target_port / pvol).clip(0, 3).shift(1)
+    lev = (target_port / pvol).clip(0, clip_hi).shift(1)
+    return w.mul(lev, axis=0)
+
+
+def equal_risk_cov_target(closes: pd.DataFrame, target_port: float = 0.10) -> pd.DataFrame:
+    """T0b: equal-risk book scaled reduce-only by ex-ante sqrt(w' S w), S = EWMA cov (com 60) to t-1."""
+    r = returns(closes)
+    w = equal_risk(closes)  # already lagged one day
+    cov = r.ewm(com=60, min_periods=60).cov() * 252.0  # pairwise on observed days; MultiIndex (date, sym)
+    lev = pd.Series(np.nan, index=r.index)
+    dates = r.index
+    for i in range(1, len(dates)):
+        wt = w.loc[dates[i]]
+        held = wt.dropna().index
+        if len(held) == 0:
+            continue
+        try:
+            s = cov.loc[dates[i - 1]].loc[held, held].to_numpy(float)
+        except KeyError:
+            lev.iloc[i] = 0.0  # fail closed: no measured covariance, no position
+            continue
+        v = wt[held].to_numpy(float)
+        if not np.isfinite(s).all():
+            lev.iloc[i] = 0.0  # fail closed: no measured vol, no position
+            continue
+        pv = float(np.sqrt(max(v @ s @ v, 0.0)))
+        lev.iloc[i] = min(1.0, target_port / pv) if (pv > 0 and np.isfinite(pv)) else 0.0
     return w.mul(lev, axis=0)
 
 
@@ -147,6 +173,7 @@ def stats(r: pd.Series, per_year: float = 252.0) -> dict[str, float]:
 __all__ = [
     "equal_risk",
     "ewma_vol",
+    "equal_risk_cov_target",
     "faber",
     "macd_trend",
     "portfolio",
@@ -156,3 +183,15 @@ __all__ = [
     "vol_managed",
     "xsmom",
 ]
+
+
+def combine_equal_risk(parts: pd.DataFrame, window: int = 252, min_periods: int = 126) -> pd.Series:
+    """Equal-risk average of strategy return streams, each scaled by its lagged trailing std.
+
+    A component whose trailing std is zero or undefined (flat during warm-up) gets no weight
+    that day instead of an infinite one (the B5 defect, 2026-11-30).
+    """
+    sd = parts.rolling(window, min_periods=min_periods).std().shift(1)
+    sd = sd.where(sd > 0)
+    scaled = parts / sd
+    return scaled.mean(axis=1, skipna=True).dropna() * 0.01  # unit scale; Sharpe-invariant
