@@ -43,3 +43,16 @@ to record a frozen, hashed specification and to count the look once more in the 
 
 There is therefore no VIX, GLD or Exness round. TimesFM-2.5 peer: still no TimesFM commit on
 `origin/claude/brave-hamilton-f9ih9s`, so it is NOT_RUN.
+
+---
+
+## Result (run at `24f65383e`; `research.py` unchanged since `21557668f`)
+
+| trial | n | acc | majority | AUC 95% low | skill | p (= Holm) | DSR (N = 49) | verdict |
+|---|---:|---:|---:|---:|---|---:|---:|---|
+| C1_GBPUSD | 4,212 | 0.526 | 0.508 | 0.508 | pass | 0.0512 | 0.006 | **FAIL** |
+
+As predicted, this reproduces R3a_GBPUSD exactly. Even as a family of one, it misses p < 0.05,
+and the deflated Sharpe of its costed sign strategy is about zero. GBPUSD has no confirmable edge
+on development data. The frozen spec above is the one to run paper-forward if the owner wants
+the out-of-sample test.
