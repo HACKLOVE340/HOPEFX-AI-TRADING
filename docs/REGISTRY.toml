@@ -7095,3 +7095,17 @@ subject = "xauusd_flat_bars_2026_11_29"
 owner = "hacklove340"
 state = "draft"
 note = "Dated investigation (2026-11-29) of the open==close bars in the frozen XAUUSD file: 51 close-only fills in 2021-2024, excluded at load for training, file untouched."
+
+[[document]]
+path = "docs/decisions/0070-owner-accepts-option-c-of-0069-terminal-red-blue-hardening.md"
+tier = "T3"
+owner = "hacklove340"
+state = "active"
+note = "Accepted 2026-11-30: owner chose option C of 0069, canary = presentation only, latch on own volume, pin by immutable user id. Second VM is a live-trading release blocker. Nothing built."
+
+[[document]]
+path = "docs/decisions/outcomes/0070.md"
+tier = "T2"
+subject = "0070"
+owner = "hacklove340"
+state = "draft"
