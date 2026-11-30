@@ -22,6 +22,32 @@ import time
 import pytest
 
 
+@pytest.fixture(autouse=True)
+def _isolated_config_store(monkeypatch):
+    """Give the 2FA store a real, empty ``configurations`` table for each test.
+
+    ``api.db_store`` writes through ``database.connection.SessionLocal``. With no
+    ``DATABASE_URL`` that falls back to a ``hopefx.db`` SQLite file that has never
+    been migrated, so every durable write raised ``no such table: configurations``,
+    ``db_set_or_refuse`` answered 503, and these tests failed on any checkout that
+    had not run ``alembic upgrade head`` (they passed in CI only because CI
+    migrates a Postgres first). The tests depended on ambient state. This fixture
+    makes them self-contained, and it changes nothing in production code.
+    """
+    from sqlalchemy import create_engine
+    from sqlalchemy.orm import sessionmaker
+    from sqlalchemy.pool import StaticPool
+
+    import database.connection as dbc
+    from database.models import Configuration
+
+    engine = create_engine("sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool)
+    Configuration.__table__.create(engine)
+    monkeypatch.setattr(dbc, "SessionLocal", sessionmaker(bind=engine, expire_on_commit=False))
+    yield
+    engine.dispose()
+
+
 # ---------------------------------------------------------------------------
 # _base32_secret
 # ---------------------------------------------------------------------------
