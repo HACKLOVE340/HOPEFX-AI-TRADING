@@ -63,6 +63,7 @@ services:
       # read-only root cannot create; journal to the writable state volume, or
       # the journal never installs and every device action is refused.
       HOPEFX_OPERATIVE_ACTION_JOURNAL: /app/state/operative_actions.sqlite3
+      HOPEFX_CONSENT_STORE: /app/state/privacy_consent.sqlite3
       # Admin job run records (api/admin_jobs.py) beside the journal: the repo root is read-only.
       HOPEFX_ADMIN_JOBS_STORE: /app/state/admin_jobs.sqlite3
       API_PORT: "8000"

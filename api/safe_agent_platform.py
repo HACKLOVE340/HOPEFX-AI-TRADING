@@ -755,7 +755,14 @@ async def vision_interpret(
     # image was already in memory, which is precisely what the panel's "frames
     # stay in memory" promise is about.
     from ai.privacy import consent as _consent
+    from ai.privacy.durable_store import install_durable_store as _install_consent_store
 
+    try:
+        # The stored, revocable record (ADR 0060). If it cannot open, the
+        # in-memory default stays, and it refuses anything not granted in it.
+        _install_consent_store()
+    except Exception as exc:
+        logger.error("vision: durable consent store unavailable, refusing unless granted in memory: %s", exc)
     permission = _consent.check(user.sub, "camera")
     if not permission.allowed:
         raise HTTPException(status_code=403, detail=f"camera consent required: {permission.reason}")
