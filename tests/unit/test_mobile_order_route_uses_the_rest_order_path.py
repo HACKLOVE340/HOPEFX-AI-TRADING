@@ -42,6 +42,9 @@ def server(monkeypatch):
     broker = Broker()
     srv = m.MobileAPIServer(jwt_secret=SECRET, broker=broker)
     monkeypatch.setattr(m, "ORDER_HANDLER", None, raising=False)
+    import core.order_handlers as oh
+
+    monkeypatch.setattr(oh, "mobile_order_handler", None)
     return m, srv, broker
 
 
@@ -141,11 +144,11 @@ def test_an_unavailable_revocation_store_refuses(server, monkeypatch):
 
 def test_importing_the_rest_order_module_registers_the_handler(monkeypatch):
     import api.trading as t
-    import mobile.api_v2 as m
+    import core.order_handlers as oh
 
-    monkeypatch.setattr(m, "ORDER_HANDLER", None)
+    monkeypatch.setattr(oh, "mobile_order_handler", None)
     t._register_mobile_order_handler()
-    assert m.ORDER_HANDLER is t.place_mobile_order
+    assert oh.mobile_order_handler is t.place_mobile_order
 
 
 def test_the_api_handler_is_the_rest_order_function(monkeypatch):
@@ -170,3 +173,24 @@ def test_the_api_handler_is_the_rest_order_function(monkeypatch):
     with pytest.raises(HTTPException) as exc:
         asyncio.run(t.place_mobile_order(order, {**claims, "role": "starter"}, "k"))
     assert exc.value.status_code == 403
+
+
+def test_importing_the_rest_order_module_does_not_build_the_mobile_app():
+    """f7240a5dd imported mobile.api_v2 from api/trading.py at import time.
+
+    `api/__init__.py` imports api.trading, so mobile.api_v2 was built before the
+    process had its JWT secret and fell back to its placeholder app -- no
+    /mobile/api/v2/auth/* routes (test_auth_coverage_ext caught it). The handler
+    now goes through core.order_handlers, which neither side builds an app for.
+    """
+    import subprocess
+    import sys
+
+    code = (
+        "import os, sys; os.environ.pop('SECURITY_JWT_SECRET', None); os.environ.pop('JWT_SECRET_KEY', None);"
+        "import api.trading; print('mobile.api_v2' in sys.modules)"
+    )
+    out = subprocess.run(  # nosec B603 - fixed argv, this interpreter
+        [sys.executable, "-c", code], check=False, capture_output=True, text=True, timeout=300
+    )
+    assert out.stdout.strip().splitlines()[-1] == "False", out.stderr[-2000:]

@@ -160,7 +160,8 @@ class NotificationPreferences(BaseModel):
 # ============ MOBILE API APPLICATION ============
 
 
-#: The platform's order path, registered when api/trading.py is imported
+#: An override for tests; production reads core.order_handlers.mobile_order_handler,
+#: which api/trading.py sets when it is imported -- the platform's order path
 #: (``api.trading.place_mobile_order`` -> ``place_order_for_user``: kill switch,
 #: pre-trade gates, per-user account, Idempotency-Key, ledger). ``mobile`` may
 #: not import ``api``, so it is injected. ``None`` means orders are refused.
@@ -540,6 +541,10 @@ class MobileAPIServer:
             """
             user_id = str(claims["sub"])
             handler = ORDER_HANDLER
+            if handler is None:
+                import core.order_handlers as _order_handlers
+
+                handler = _order_handlers.mobile_order_handler
             if handler is None:
                 logger.error("Mobile order refused for %s: no platform order handler registered", user_id)
                 raise HTTPException(status_code=503, detail="Order path unavailable — order not sent")

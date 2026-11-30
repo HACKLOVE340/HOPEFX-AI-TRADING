@@ -2597,15 +2597,16 @@ async def _broker_margin(user_id: str) -> tuple[float | None, float | None]:
 def _register_mobile_order_handler() -> None:
     """D1: the mobile v2 order route places orders through place_mobile_order only.
 
-    ``mobile`` may not import ``api``, so the handler is injected from here; the
-    mobile route reads ``ORDER_HANDLER`` per request and refuses while it is None.
+    ``mobile`` may not import ``api``, so the handler is published in
+    ``core.order_handlers``; the mobile route reads it per request and refuses
+    while it is None.
     """
-    try:
-        import mobile.api_v2 as _mobile_v2
+    # Through core.order_handlers, never by importing mobile.api_v2: that import
+    # built the mobile app before the JWT secret was loaded (a placeholder with
+    # no auth routes), because api/__init__.py imports this module.
+    import core.order_handlers as _order_handlers
 
-        _mobile_v2.ORDER_HANDLER = place_mobile_order
-    except Exception as exc:  # the mobile route then refuses every order (503)
-        logger.warning("api.trading: mobile order handler not registered: %s", exc)
+    _order_handlers.mobile_order_handler = place_mobile_order
 
 
 async def place_order_for_user(
