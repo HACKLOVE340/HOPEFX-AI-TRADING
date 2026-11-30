@@ -456,10 +456,10 @@ export const AICore: React.FC = () => {
           queue inline. */}
       {tab === 'Presence' && (transparentOperatorPrototype
         ? <TransparentOperatorPrototype />
-        : presenceLayout === 'world'
+        : presenceLayout === 'stage'
         ? (
-          // Owner directive 49: the 3D presence world replaces the presence
-          // page. Lazy, so three.js loads only when the world is shown.
+          // Owner directive 49 + correction 2026-12-01: the Stage layout IS the
+          // 3D presence world. Lazy, so three.js loads only when it is shown.
           <Suspense fallback={<p role="status" className="text-dim">Loading the presence world…</p>}>
             <PresenceWorld snapshot={p ?? null} layout={presenceLayout} onLayoutChange={chooseLayout} />
           </Suspense>

@@ -1,7 +1,8 @@
 /**
  * hub/presence/LayoutSwitch.tsx — the Presence tab's layout choice.
  *
- * Two native buttons in a labelled group, each with `aria-pressed`, so the
+ * Exactly two native buttons (Stage, which shows the 3D world, and Command
+ * center; owner correction 2026-12-01) in a labelled group, each with `aria-pressed`, so the
  * choice is keyboard operable (Tab, then Enter/Space) and announced as a
  * toggle. It renders inside the full-screen stage because the stage is a fixed
  * dialog that covers the page underneath.
@@ -12,7 +13,6 @@ import type { CSSProperties } from 'react';
 import type { PresenceLayout } from '../../lib/presenceLayout';
 
 const OPTIONS: ReadonlyArray<{ key: PresenceLayout; label: string }> = [
-  { key: 'world', label: 'World' },
   { key: 'stage', label: 'Stage' },
   { key: 'command', label: 'Command center' },
 ];
