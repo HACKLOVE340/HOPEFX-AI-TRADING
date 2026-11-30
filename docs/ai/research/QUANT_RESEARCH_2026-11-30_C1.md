@@ -56,3 +56,35 @@ As predicted, this reproduces R3a_GBPUSD exactly. Even as a family of one, it mi
 and the deflated Sharpe of its costed sign strategy is about zero. GBPUSD has no confirmable edge
 on development data. The frozen spec above is the one to run paper-forward if the owner wants
 the out-of-sample test.
+
+## Follow-up (owner decisions 2026-11-30)
+
+**Cboe VIX: refused.** The terms were read at www.cboe.com/terms (now allowed). They say: "You may
+view, print and download one copy of the Materials for your personal non-commercial use … You may
+not otherwise copy, reproduce, alter, store … in an electronic retrieval system, … create a
+derivative work (for example, a financial product, service or index) … without Cboe's prior
+written" consent. That does not permit internal research use by a commercial platform, so nothing
+was fetched and no VIX round was run. The paid route is a Cboe data licence (Cboe DataShop /
+Market Data Services); I did not obtain a price.
+
+**Exness:** nothing fetched, pending the owner's reading of the terms.
+
+**GBPUSD C1 forward recorder (read-only):**
+- `ml/forward/gbpusd_c1.py`: an append-only, hash-chained JSONL log at
+  `data/lineage/forward/gbpusd_c1.jsonl` (gitignored). It records one prediction per day from
+  2026-12-01, and then that day's outcome. It refuses earlier days, overwrites, outcomes without
+  a prediction, a changed feature set and a broken chain. It places no order and registers nothing.
+- `scripts/gbpusd_forward_record.py`: the daily driver over a forward feature CSV.
+- `tests/unit/test_gbpusd_forward_recorder.py`: the chain, the refusals, and an AST test showing
+  that neither file imports execution, risk, brokers, api, core, strategy, strategies or backtesting.
+- **Not wired as an admin job.** The job pattern would fit (a constant argv), but adding a job
+  changes a superadmin API surface pinned by `tests/unit/test_admin_job_catalogue.py` and the
+  route matrix. The recorder also has no forward data to read in a container yet. It stays a script.
+- **Not done:**
+  1. Fitting the frozen C1 model on all GBPUSD development rows was **refused by the ml-pipeline
+     hook** (it requires `ml_pipeline/PIPELINE.md` and the owner's Gate A before any training). No
+     model file exists, so the recorder cannot produce predictions yet.
+  2. There is no forward feature builder yet: one built from bars dated 2026-12-01 onwards only.
+  3. Owner question: do bars after 2026-11-30 count as outside the protected split? `load_h1`'s
+     rule refuses every bar on or after 2024-07-10, with no end date. The recorder assumes they
+     count as outside, and reads nothing earlier than 2026-12-01.
