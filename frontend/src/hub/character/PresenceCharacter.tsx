@@ -21,7 +21,8 @@ import { chooseCharacter } from './vrmCharacter';
 import { loadRose } from './loadRose';
 import { ROSE } from './roseAsset';
 import { vrmExpressionWeights, VRM_EMOTIONS, VRM_VISEMES } from './vrmFace';
-import { smoothVisemes, type VisemeWeights } from './vrmMotion';
+import { idleMicroMotion, smoothVisemes, type VisemeWeights } from './vrmMotion';
+import { attentionFrom, idleMotion } from '../attention';
 
 export interface PresenceCharacterProps {
   presence: Presence;
@@ -125,6 +126,8 @@ function RoseCanvas({ vrm, presence, reducedMotion, size, speaking, onActivate }
       camera.position.set(0, headY, h * 0.75);
       camera.lookAt(0, headY - h * 0.02, 0);
       const head = vrm.humanoid?.getNormalizedBoneNode('head') ?? null;
+      const chest = vrm.humanoid?.getNormalizedBoneNode('chest') ?? null;
+      const eyes = (['leftEye', 'rightEye'] as const).map((b) => vrm.humanoid?.getNormalizedBoneNode(b) ?? null);
       const clock = new THREE.Clock();
       let mouth: VisemeWeights = { aa: 0, ih: 0, ou: 0, ee: 0, oh: 0 };
 
@@ -152,6 +155,27 @@ function RoseCanvas({ vrm, presence, reducedMotion, size, speaking, onActivate }
         if (head) {
           head.rotation.z = expression.tilt;
           head.rotation.y = expression.sweep;
+        }
+        // Breathing and saccades, scaled by measured attention; exactly zero
+        // under reduced motion (idleMotion's floor) and when the tab is away.
+        const attention = attentionFrom({
+          visible: typeof document === 'undefined' ? undefined : document.visibilityState === 'visible',
+          focused: typeof document === 'undefined' || typeof document.hasFocus !== 'function' ? undefined : document.hasFocus(),
+        });
+        const micro = idleMicroMotion(now, idleMotion(attention, rm).amplitude);
+        if (chest) chest.rotation.x = micro.chestPitch;
+        if (vrm.lookAt) {
+          // The VRM's own look-at applier owns the eyes and would overwrite
+          // bone rotations on update; it takes degrees.
+          vrm.lookAt.autoUpdate = false;
+          vrm.lookAt.yaw = (micro.eyeYaw * 180) / Math.PI;
+          vrm.lookAt.pitch = (micro.eyePitch * 180) / Math.PI;
+        } else {
+          for (const eye of eyes) {
+            if (!eye) continue;
+            eye.rotation.y = micro.eyeYaw;
+            eye.rotation.x = micro.eyePitch;
+          }
         }
         vrm.update(dt);
         renderer.render(scene, camera);

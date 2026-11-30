@@ -43,3 +43,50 @@ export function smoothVisemes(prev: VisemeWeights, target: VisemeWeights, dtMs: 
   }
   return out;
 }
+
+export interface MicroMotion {
+  /** Chest bone pitch, radians: the breath. */
+  chestPitch: number;
+  /** Eye bone yaw and pitch, radians: fixations and the saccades between them. */
+  eyeYaw: number;
+  eyePitch: number;
+}
+
+/** A resting breath: about 15 a minute. */
+export const BREATH_PERIOD_MS = 4000;
+const BREATH_RAD = 0.02;
+/** Saccade amplitude bound. Small: this is a glance, not a look-around. */
+export const SACCADE_MAX_RAD = 0.06;
+const FIXATION_WINDOW_MS = 1800;
+
+/** A deterministic 0..1 from an integer (no clock, no Math.random: testable and repeatable). */
+function hash01(n: number): number {
+  let x = (n | 0) ^ 0x9e3779b9;
+  x = Math.imul(x ^ (x >>> 16), 0x85ebca6b);
+  x = Math.imul(x ^ (x >>> 13), 0xc2b2ae35);
+  x ^= x >>> 16;
+  return (x >>> 0) / 0xffffffff;
+}
+
+/**
+ * Breathing and saccades at time `timeMs`, scaled by `amplitude` from
+ * `attention.ts::idleMotion` — which is 0 under reduced motion and when the
+ * operator is away, so this returns exact zeros then.
+ */
+export function idleMicroMotion(timeMs: number, amplitude: number): MicroMotion {
+  if (!Number.isFinite(timeMs) || !Number.isFinite(amplitude) || amplitude <= 0) {
+    return { chestPitch: 0, eyeYaw: 0, eyePitch: 0 };
+  }
+  const amp = Math.min(1, amplitude);
+  const chestPitch = BREATH_RAD * amp * Math.sin((2 * Math.PI * timeMs) / BREATH_PERIOD_MS);
+
+  // One saccade in each 1.8 s window, at a hashed point in its middle half, so
+  // fixations last 0.9–2.7 s. O(1) in time, and a pure function of it.
+  const t = Math.max(0, timeMs);
+  const bucket = Math.floor(t / FIXATION_WINDOW_MS);
+  const jumpAt = (0.25 + 0.5 * hash01(bucket)) * FIXATION_WINDOW_MS;
+  const index = bucket + (t - bucket * FIXATION_WINDOW_MS >= jumpAt ? 1 : 0);
+  const eyeYaw = SACCADE_MAX_RAD * amp * (hash01(index * 2 + 1) * 2 - 1);
+  const eyePitch = SACCADE_MAX_RAD * 0.5 * amp * (hash01(index * 2 + 2) * 2 - 1);
+  return { chestPitch, eyeYaw, eyePitch };
+}
