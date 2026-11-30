@@ -81,16 +81,30 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     curl \
     && rm -rf /var/lib/apt/lists/*
 
-# Install Python dependencies (cached unless requirements files change).
-# requirements-cpu.txt MUST be installed first: sentence-transformers (in
-# requirements.txt) pulls torch transitively, and a bare `pip install -r
-# requirements.txt` resolves the default CUDA build (torch + ~5GB of nvidia-*
-# wheels) — this container runs on CPU-only VPS hosts. Installing the CPU
-# wheel first satisfies that transitive dependency so the second install
-# finds torch already present and skips the CUDA wheels entirely.
-COPY requirements-cpu.txt requirements.txt ./
-RUN pip install --no-cache-dir --index-url https://download.pytorch.org/whl/cpu -r requirements-cpu.txt \
-    && pip install --no-cache-dir -r requirements.txt \
+# Install Python dependencies from requirements.lock, the pin set pip-audit and
+# Trivy certify (owner decision 2026-11-30). requirements.txt holds ranges, so
+# installing it gave whatever PyPI resolved on build day.
+#
+# The lock is compiled on Linux, so it pins the CUDA build of torch plus ~5 GB of
+# nvidia-*/cuda-*/triton wheels. This container runs on CPU-only VPS hosts, so
+# LOCK_GPU_ONLY drops exactly those lines and torch comes from the CPU index at
+# the lock's own version. Two nvidia-* lines stay: nvidia-ml-py (a CPU-safe
+# library) and nvidia-nccl-cu13, which xgboost's Linux wheel requires.
+# pip-compile leaves setuptools out of the lock as "unsafe", python:3.12-slim
+# does not ship it, and ccxt, tensorboard and torch require it, so it is pinned
+# to the CI lock's version (IMAGE_SETUPTOOLS; the test keeps the two equal).
+# `--no-deps` means nothing is resolved here; `pip check` proves the result is
+# consistent. tests/unit/test_image_installs_the_audited_lock.py pins the filter.
+ARG IMAGE_SETUPTOOLS=84.2.1
+ARG LOCK_GPU_ONLY='^(torch|triton|cuda-(bindings|pathfinder|toolkit)|nvidia-(cublas|cuda-[a-z]+|cudnn-cu13|cufft|cufile|cusolver|cusparse|cusparselt-cu13|nvjitlink|nvshmem-cu13|nvtx))=='
+COPY requirements-cpu.txt requirements.lock ./
+RUN TORCH_VERSION="$(sed -n 's/^torch==\([^ ;]*\).*/\1/p' requirements.lock)" \
+    && test -n "$TORCH_VERSION" \
+    && pip install --no-cache-dir --index-url https://download.pytorch.org/whl/cpu "torch==${TORCH_VERSION}" \
+    && grep -vE "$LOCK_GPU_ONLY" requirements.lock > /tmp/requirements.image.txt \
+    && pip install --no-cache-dir --no-deps -r /tmp/requirements.image.txt "setuptools==${IMAGE_SETUPTOOLS}" \
+    && pip check \
+    && rm -f /tmp/requirements.image.txt \
     # Verify critical runtime deps are present — fail the build if missing
     && python -c "import uvicorn; import aiohttp; print('uvicorn', uvicorn.__version__, '| aiohttp', aiohttp.__version__)"
 
