@@ -7,6 +7,7 @@ import { extractApiError } from '../../lib/utils';
 import { useFetch } from '../../hooks/useFetch';
 import { ErrorBanner } from '../../components/ErrorBanner';
 import { FileLock2 } from 'lucide-react';
+import AudioRetentionSetting from '../../components/privacy/AudioRetentionSetting';
 
 const DEFAULT: PrivacySettings = {
   share_performance: false,
@@ -129,6 +130,8 @@ const PrivacySection: React.FC = () => {
           Download my data
         </Button>
       </Card>
+
+      <AudioRetentionSetting />
 
       <SaveBar onSave={handleSave} saving={saving} saved={saved} error={error} />
     </div>

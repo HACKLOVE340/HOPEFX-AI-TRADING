@@ -17,6 +17,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { voiceApi } from './useApi';
 import { publishSpeech, SILENT } from '../hub/speechBus';
 import { attachVoiceLevel, detachVoiceLevel } from '../hub/voiceLevel';
+import { markReplyAudioEnd, markReplyAudioStart, markUserSpeechEnd } from '../hub/turnRecorder';
 import { claimVoicePlayback, interruptVoicePlayback, stopVoicePlayback, type VoicePlaybackLease } from '../hub/voicePlayback';
 import { pronounce } from '../hub/pronunciation';
 
@@ -432,6 +433,7 @@ export function useVoice(
       const clean = text.trim();
       if (!clean || delivered || recRef.current !== rec) return;
       delivered = true;
+      markUserSpeechEnd();
       onFinal?.(clean);
     };
 
@@ -616,7 +618,13 @@ export function useVoice(
         publishSpeech(SILENT, lease);
         lease.release();
       };
-      utterance.onend = finish;
+      utterance.onstart = () => {
+        if (lease.isCurrent()) markReplyAudioStart();
+      };
+      utterance.onend = () => {
+        markReplyAudioEnd();
+        finish();
+      };
       utterance.onerror = () => {
         if (!lease.isCurrent()) return;
         setVoiceError('Browser speech playback failed.');
@@ -693,6 +701,7 @@ export function useVoice(
             };
             audio.onended = () => {
               if (!lease.isCurrent()) return;
+              markReplyAudioEnd();
               stopCloudAudio();
               objectUrl = null;
               setSpeaking(false);
@@ -707,6 +716,7 @@ export function useVoice(
             // slow decode must not show a talking face over silence.
             audio.onplaying = () => {
               if (!lease.isCurrent()) return;
+              markReplyAudioStart();
               setSpeaking(true);
               setSpokenText(spoken);
               setSpeechProgress(null);

@@ -26,8 +26,9 @@ from fastapi.testclient import TestClient
 
 from api.auth import TokenPayload, get_current_user
 from api.trading import router
+from tests.unit._local_market_data import requires_local_dukascopy
 
-pytestmark = pytest.mark.unit
+pytestmark = [pytest.mark.unit, requires_local_dukascopy]
 
 
 def _client() -> TestClient:

@@ -55,6 +55,8 @@ import { persistSession, recallSession } from '../../hub/workspaceStore';
 import { useChatStream } from '../chat/core/useChatStream';
 import { markFocusedReviewableSurface } from '../../hub/reviewTracking';
 import { readPresentationForm, writePresentationForm, type PresentationForm } from '../../hub/presentationForm';
+import { useVadBargeIn } from '../../hub/vad';
+import { TurnExportButton } from '../../hub/TurnExportButton';
 
 export interface PresencePanelProps {
   /** From the page's existing summary query — no second request for it. */
@@ -189,6 +191,8 @@ export const PresencePanel: React.FC<PresencePanelProps> = ({
   );
   const jobs = useStore(selectAiJobs);
   const voice = useVoice('en-US', { filteredInput: true, surface: 'presence' });
+  // VAD barge-in, OFF unless 'hopefx.presence.vad' is set to 'on'; push-to-talk stays the default.
+  useVadBargeIn(voice.speaking);
   // Gate B item e: when the recogniser last heard words this turn. Only a
   // changed, non-empty recogniser transcript moves it; nothing else does.
   const [lastHeardAt, setLastHeardAt] = useState<number | null>(null);
@@ -922,6 +926,7 @@ export const PresencePanel: React.FC<PresencePanelProps> = ({
   );
 
   return (
+    <>
     <PresenceStage
       presence={presence}
       channels={channels}
@@ -991,5 +996,7 @@ export const PresencePanel: React.FC<PresencePanelProps> = ({
       aiBudget={aiBudget ?? null}
       onExit={() => onExit?.()}
     />
+    <TurnExportButton />
+    </>
   );
 };

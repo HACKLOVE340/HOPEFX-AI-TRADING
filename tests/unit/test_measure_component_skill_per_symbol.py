@@ -13,6 +13,8 @@ from pathlib import Path
 
 import pytest
 
+from tests.unit._local_market_data import requires_local_dukascopy
+
 ROOT = Path(__file__).resolve().parents[2]
 
 
@@ -32,6 +34,7 @@ def test_default_output_for_a_symbol_is_its_own_ledger():
 
 
 @pytest.mark.slow
+@requires_local_dukascopy
 def test_a_symbol_is_measured_on_its_own_development_window(tmp_path):
     from ml.benchmark.data import FROZEN_TEST_START
 

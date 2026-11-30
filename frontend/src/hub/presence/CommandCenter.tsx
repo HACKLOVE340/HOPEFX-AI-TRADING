@@ -174,11 +174,12 @@ export function CommandCenter({
             utterance={utterance}
             speechProgress={speechProgress}
             speaking={speaking}
+            announce={attentionSentence(alarming, overflow)}
           />
         </div>
       </div>
 
-      <Chrome onSummon={onSummon} alarming={alarming} overflow={overflow} reducedMotion={tuned} />
+      <Chrome onSummon={onSummon} reducedMotion={tuned} />
     </div>
   );
 }
@@ -340,15 +341,23 @@ function Viz({ kind }: { kind: NonNullable<PanelDescriptor['viz']> }) {
   );
 }
 
+/**
+ * What the operator should hear about the panels. Read through PresenceCore's
+ * polite region (the hub's only one), not a region of this component's own.
+ */
+function attentionSentence(alarming: string[], overflow: number): string {
+  const head =
+    alarming.length > 0
+      ? `${alarming.length} of ${alarming.length} panels need attention: ${alarming.join(', ')}.`
+      : 'All panels nominal.';
+  return head + (overflow > 0 ? ` ${overflow} further surface${overflow === 1 ? '' : 's'} hidden.` : '');
+}
+
 function Chrome({
   onSummon,
-  alarming,
-  overflow,
   reducedMotion,
 }: {
   onSummon?: () => void;
-  alarming: string[];
-  overflow: number;
   reducedMotion: boolean;
 }) {
   const corner: React.CSSProperties = {
@@ -421,29 +430,10 @@ function Chrome({
         </button>
       </div>
 
-      {/* One polite region: the operator learns that something is wrong without
-          the whole field re-announcing itself on every render. */}
-      <p aria-live="polite" style={SCREEN_READER_ONLY}>
-        {alarming.length > 0
-          ? `${alarming.length} of ${alarming.length} panels need attention: ${alarming.join(', ')}.`
-          : 'All panels nominal.'}
-        {overflow > 0 ? ` ${overflow} further surface${overflow === 1 ? '' : 's'} hidden.` : ''}
-      </p>
     </>
   );
 }
 
-const SCREEN_READER_ONLY: React.CSSProperties = {
-  position: 'absolute',
-  width: 1,
-  height: 1,
-  padding: 0,
-  margin: -1,
-  overflow: 'hidden',
-  clip: 'rect(0 0 0 0)',
-  whiteSpace: 'nowrap',
-  border: 0,
-};
 
 function usePrefersReducedMotion(): boolean {
   const [reduced, setReduced] = useState(() => {

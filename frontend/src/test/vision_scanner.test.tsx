@@ -21,9 +21,18 @@
 import { cleanup, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach } from 'vitest';
 
 import { VisionScanner } from '../components/intelligence/VisualIntelligenceWorkspaces';
 import { api } from '../hooks/useApi';
+
+// Camera consent is now the stored record (lib/cameraConsent.ts). These tests
+// are about what happens once it is given; the refusal without it is covered in
+// camera_consent_is_read_not_assumed.test.ts and the case at the end of
+// vision_scanner.test.tsx.
+beforeEach(() => {
+  vi.spyOn(api, 'get').mockResolvedValue({ data: { camera: { allowed: true, reason: '' } } } as never);
+});
 
 /**
  * Globals this file replaces, restored after every test.
@@ -266,6 +275,19 @@ describe('VisionScanner', () => {
       () => expect(screen.getByRole('status').textContent ?? '').toMatch(/no captured frame/i),
       { timeout: 3000 },
     );
+    expect(post).not.toHaveBeenCalled();
+  });
+
+  it('keeps the frame on the device when the stored consent is not given', async () => {
+    const user = userEvent.setup();
+    vi.spyOn(api, 'get').mockResolvedValue({
+      data: { camera: { allowed: false, reason: 'no consent has been given for camera' } },
+    } as never);
+    const post = vi.spyOn(api, 'post').mockResolvedValue({ data: {} } as never);
+    await captureAFrame(user);
+    await waitFor(() => expect(screen.getByText(/Camera consent: not given/)).toBeTruthy());
+    await user.click(screen.getByRole('button', { name: /scan captured frame/i }));
+    await waitFor(() => expect(screen.getByText(/consent for this source has not been given/)).toBeTruthy());
     expect(post).not.toHaveBeenCalled();
   });
 });

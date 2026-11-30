@@ -1,0 +1,42 @@
+{
+ "date": "2026-11-30",
+ "dataset": "zeroshot/twitter-financial-news-sentiment@ccbe24de sent_valid.csv",
+ "n": 2388,
+ "label_counts": {
+  "bearish": 347,
+  "bullish": 475,
+  "neutral": 1566
+ },
+ "incumbent_core": {
+  "accuracy": 0.512,
+  "macro_f1": 0.451,
+  "f1_per_label": {
+   "bearish": 0.378,
+   "bullish": 0.356,
+   "neutral": 0.619
+  }
+ },
+ "tinydistill_minilm_int8": {
+  "accuracy": 0.82,
+  "macro_f1": 0.76,
+  "f1_per_label": {
+   "bearish": 0.66,
+   "bullish": 0.748,
+   "neutral": 0.872
+  }
+ },
+ "cpu_seconds_per_text": 0.01838,
+ "rule": "adopt as an optional, uncalled model only if its\nmacro-F1 beats the incumbent core's by >= 0.05. Weight in gold scoring stays 0\neither way (different task).",
+ "adopt": true,
+ "scope": "generic financial sentiment; NOT gold direction; not wired into data_layer.sentiment",
+ "provenance": {
+  "model": "Shroomy/tinydistill-financial-tweets-minilm@0417b865 (card: license mit)",
+  "base_model": "sentence-transformers/all-MiniLM-L6-v2 (Apache-2.0)",
+  "teacher": "Qwen/Qwen2.5-7B-Instruct (Apache-2.0); student trained on teacher soft labels",
+  "training_data": [
+   "zeroshot/twitter-financial-news-sentiment train split (card: license mit)"
+  ],
+  "excluded": "takala/financial_phrasebank (CC-BY-NC-SA-3.0) is NOT in this model's declared data",
+  "caveat": "the texts are tweets (third-party content); the dataset card licence is MIT. Owner to confirm."
+ }
+}

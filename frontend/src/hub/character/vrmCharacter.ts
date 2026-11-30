@@ -6,8 +6,8 @@
  * artwork; the asset route is CC0 VRM first, custom later (directive 55); the
  * built-in 3D figure (`hub/LivePresence3D.tsx`) is the fallback. A VRM file
  * carries its own licence metadata, so this module reads it and admits only
- * CC0. Nothing here loads or renders a model: the VRM loader dependency and
- * the specific CC0 asset both wait for the owner's approval of that asset.
+ * CC0. Nothing here loads or renders a model; `loadRose.ts` and
+ * `PresenceCharacter.tsx` do, for the owner's chosen asset (Rose, 2026-11-30).
  */
 
 export type VrmLicence = { ok: true; licence: 'CC0-1.0' } | { ok: false; reason: string };

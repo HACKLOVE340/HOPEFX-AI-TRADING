@@ -91,6 +91,8 @@ spec:
             # without this the journal never installs and device actions are refused.
             - name: HOPEFX_OPERATIVE_ACTION_JOURNAL
               value: /app/state/operative_actions.sqlite3
+            - name: HOPEFX_CONSENT_STORE
+              value: /app/state/privacy_consent.sqlite3
             # Admin job run records (api/admin_jobs.py) beside the journal: the repo root is read-only.
             - name: HOPEFX_ADMIN_JOBS_STORE
               value: /app/state/admin_jobs.sqlite3

@@ -915,9 +915,11 @@ jobs:
         # AB_END_DATE pins the A/B measurement window (ADR 0058): a history
         # refresh appends bars and would otherwise move the OOS window and
         # re-litigate the verdict silently. Re-pin at the quarterly retrain
-        # lane, never silently — and re-argue the thresholds then.
+        # lane, never silently — and re-argue the thresholds then. Gate M scores
+        # on development data only (owner, 2026-11-30): the pin must precede
+        # ml.benchmark.data.FROZEN_TEST_START (2024-07-10), and the gate refuses otherwise.
         env:
-          AB_END_DATE: "2026-10-30"
+          AB_END_DATE: "2024-07-09"
         run: python scripts/ci/gate_m_ml_edge.py
 
   gate-n-capability-boundary:

@@ -46,6 +46,18 @@ ENV VITE_API_URL=$VITE_API_URL \
 
 # Copy source and build — output lands in /build/static (vite outDir: '../static')
 COPY frontend/ ./
+
+# The presence character (Rose, CC0 VRM, ADR 0066) is not committed: 2.4 MB is
+# over the large-file limit, and frontend/public/presence/rose.vrm is gitignored.
+# Owner approval 2026-11-30: fetch it here, after the source copy and before the
+# build, so Vite copies it into the bundle. The script writes nothing unless the
+# bytes match its sha256 pin and exits 1 otherwise; `test -s` then proves the
+# file is there. No fallback: a failed fetch fails the image build.
+# tests/unit/test_dockerfile_fetches_the_presence_character.py holds this.
+RUN apk add --no-cache python3
+COPY scripts/fetch_presence_character.py /build/scripts/fetch_presence_character.py
+RUN python3 /build/scripts/fetch_presence_character.py && test -s /build/frontend/public/presence/rose.vrm
+
 RUN npm run build
 
 

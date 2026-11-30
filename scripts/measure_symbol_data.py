@@ -133,7 +133,14 @@ def measure_symbol(symbol: str) -> dict:
 def measure() -> dict:
     from ml.cached_series import CLOSE_ONLY, DEFAULT_FILES
 
-    symbols = {sym: measure_symbol(sym) for sym in sorted(DEFAULT_FILES)}
+    symbols = {}
+    for sym in sorted(DEFAULT_FILES):
+        try:
+            symbols[sym] = measure_symbol(sym)
+        except FileNotFoundError as exc:
+            # Not on disk here (Dukascopy data is local-only, owner 2026-11-30):
+            # UNMEASURED with the reason, never a guessed date.
+            symbols[sym] = {"clean_since": None, "status": "UNMEASURED", "reason": str(exc)}
     for sym, why in sorted(CLOSE_ONLY.items()):
         symbols[sym] = {"clean_since": None, "status": "UNMEASURED", "reason": why}
     for sym, why in {

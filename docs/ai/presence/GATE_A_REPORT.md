@@ -312,7 +312,8 @@ availability list; the service is a hosted closed beta whose routes and events c
 change; and the user's audio and face would leave our boundary as biometric data,
 which §A22 egress and the consent design (P-08) do not permit. What we take is the
 interaction model and its evaluation. Nuance's own figures are company-reported
-and unreplicated (brief; vendor pages not reachable from this sandbox).
+and unreplicated (89% vs 35% on 1,785 questions from Nuance's own recordings; read
+from www.nuancelabs.ai/research on 2026-11-30, see R-92).
 
 ### Behaviour map
 

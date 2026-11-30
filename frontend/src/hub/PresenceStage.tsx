@@ -38,6 +38,8 @@ import { PresencePicture } from './PresencePicture';
 
 // The live full-body figure is loaded on demand, so three.js stays out of the main bundle.
 const LivePresence3D = lazy(() => import('./LivePresence3D'));
+// The presence character (Rose, CC0 VRM; ADR 0066). The built-in figure above is its fallback.
+const PresenceCharacter = lazy(() => import('./character/PresenceCharacter'));
 // The moving background behind the presence. Also lazy, for the same reason.
 const AIHubThreeScene = lazy(() => import('./AIHubThreeScene'));
 import { useRovingFocus } from './useRovingFocus';
@@ -1098,13 +1100,21 @@ export const PresenceStage: React.FC<PresenceStageProps> = ({
         >
           {!referenceArtwork && !commandCenterShown && (threeDReady ? (
             <Suspense fallback={presenceCore}>
-              <LivePresence3D
+              <PresenceCharacter
                 presence={presence}
                 reducedMotion={motion.level !== 'full'}
-                gaze={cardGaze}
                 size={Math.round((hasSurfaces ? 220 : 300) * scale)}
                 onActivate={() => inputRef.current?.focus()}
-                fallback={presenceCore}
+                fallback={
+                  <LivePresence3D
+                    presence={presence}
+                    reducedMotion={motion.level !== 'full'}
+                    gaze={cardGaze}
+                    size={Math.round((hasSurfaces ? 220 : 300) * scale)}
+                    onActivate={() => inputRef.current?.focus()}
+                    fallback={presenceCore}
+                  />
+                }
               />
             </Suspense>
             ) : (

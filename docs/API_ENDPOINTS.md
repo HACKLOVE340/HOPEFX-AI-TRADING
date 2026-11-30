@@ -717,11 +717,16 @@ They are excluded from the OpenAPI schema for the same reason.
 | `GET` | `/api/portfolio/tick-feed/execution` | JWT | Execution engine tick cache status | Portfolio |
 | `GET` | `/api/portfolio/tick-feed/last-tick` | JWT | Latest validated tick | Portfolio |
 | `GET` | `/api/portfolio/tick-feed/status` | JWT | TickFeedManager status | Portfolio |
+| `POST` | `/api/presence/smart-turn` | JWT |  | presence |
 | `GET` | `/api/pricing/compare` | None | Side-by-side feature comparison for two tiers | Pricing |
 | `POST` | `/api/pricing/estimate` | None | Estimate monthly cost given usage parameters | Pricing |
 | `GET` | `/api/pricing/faq` | None | Pricing FAQ | Pricing |
 | `GET` | `/api/pricing/plans` | None | List all subscription plans with full feature matrix | Pricing |
 | `GET` | `/api/pricing/upgrade-path` | None | Available upgrade options from current tier | Pricing |
+| `GET` | `/api/privacy/consent` | JWT |  | privacy |
+| `PUT` | `/api/privacy/consent/audio-retention` | JWT |  | privacy |
+| `POST` | `/api/privacy/consent/{sensor}` | JWT |  | privacy |
+| `DELETE` | `/api/privacy/consent/{sensor}` | JWT |  | privacy |
 | `GET` | `/api/profiles` | None | Return a paginated directory of trader profiles. | Profiles |
 | `GET` | `/api/profiles/avatar/{name}` | None | Serve a previously-uploaded avatar image by its stored filename. | Profiles |
 | `GET` | `/api/profiles/me` | JWT | Return the authenticated user's profile. | Profiles |

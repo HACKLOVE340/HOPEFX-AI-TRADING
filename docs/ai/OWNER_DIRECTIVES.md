@@ -337,3 +337,27 @@ Relayed by the owner's orchestrating session; the original messages are not in t
     `docs/ai/research/2026-11-27/UNRECONCILED_FILL_BLOCK_OPTIONS.md`) **AFTER the five queued jobs** (owner, 2026-11-28).
     NEXT_DISPATCH job 16 and ORDER row 7. The rollout never loosens the existing block; live trading stays disabled
     (DIR 17).
+
+## Standing agent brief (2026-11-30)
+
+63. **Standing brief for all agents** (owner, via session question dialog, 2026-11-30). Applies to every agent from
+    this date. Recorded verbatim:
+
+    Owner policy: "Don't delete or remove anything. If something more advanced serves the same purpose, switch to the stronger one." Here "stronger" means **measured better on the same test, in this repo**, not newer or bigger.
+
+    1. **Inventory first.** Find what already exists for this purpose: the capability registers, the CLAUDE.md routing table, the code. Run it. A file name or a doc is not proof.
+    2. **Research at the source.** Use Hugging Face, the original paper and the upstream repo. Every claim needs a URL you opened, labelled read-at-source, secondary or unverified. Fill in nothing from memory.
+    3. **Licence before download.** Read the LICENSE file or card text, not just the Hub tag.
+       - Apache, MIT, BSD and CC-BY are allowed.
+       - Custom licences (Llama, Gemma, OpenRAIL, NVIDIA Open, LFM) go to the owner, case by case.
+       - Non-commercial models: never. Non-commercial eval sets: internal scoring only, after a licence check.
+       - A derived dataset inherits its parent's terms.
+       - **Named owner exception:** the HF trading-data mirrors are approved for use everywhere, with the risk accepted by the owner on 2026-11-30. Record provenance and validate them anyway.
+    4. **Test the candidate beside the incumbent.** Name the test first, then report both numbers on the same inputs.
+    5. **Replace only on a measured win.** The incumbent stays as the fallback. Nothing is deleted. A candidate that is unmeasured or lost stays off, and the report says so.
+    6. **Gates never move.** This covers risk gates, the kill switch, staleness/drift checks, the skill check, the frozen split from 2024-07-10, approver≠proposer and the §A22 egress policy.
+    7. **Nothing leaves our boundary and nothing is paid for** — no uploads, HF Jobs, Spaces or endpoints — without the owner's approval for that run. Trading data, user data, credentials, Dukascopy and CANDOR never go to an HF bucket.
+    8. **Artifacts are pinned and fetched, never committed.** Run `df -h /` first. Never let free space drop below 4 GB.
+    9. **Test-first.** Each new test must fail before the change and pass after. Run the full suite and lint before reporting.
+    10. **A hook or permission refusal means stop and report.** Never work around it. Owner decisions go back as multiple-choice questions with a recommendation.
+    11. **The report lists what was not done or not verified.**

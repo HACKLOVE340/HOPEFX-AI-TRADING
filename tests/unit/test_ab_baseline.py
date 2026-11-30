@@ -78,3 +78,61 @@ def test_run_ab_report_shape() -> None:
     )
     assert report["ml_beats_baseline"] == (report["ml"]["accuracy"] > report["baseline"]["accuracy"])
     assert report["oos_bars"] > 0
+
+
+def test_run_ab_records_the_purge_and_the_ml_trade_returns() -> None:
+    """Gate M's luck-check reads both (owner decision 2026-11-30)."""
+    report = run_ab(_synthetic_ohlcv(n=1500), horizon=5, oos_years=2.0, n_estimators=40)
+    assert report["leakage"]["purged"] is True
+    assert report["leakage"]["purge_bars"] >= report["leakage"]["horizon"] == 5
+    assert len(report["ml"]["trade_returns"]) == report["ml"]["trades"]
+
+
+def test_main_with_a_trial_store_records_one_ab_trial(tmp_path, monkeypatch) -> None:
+    import sys
+
+    import ml.ab_baseline as ab
+    from ml.experiment_tracker import ExperimentStore
+
+    monkeypatch.setattr(ab, "MODEL_DIR", tmp_path)
+    monkeypatch.setattr(ab, "REPORT_PATH", tmp_path / "report.json")
+    store = tmp_path / "runs.jsonl"
+    monkeypatch.setattr(sys, "argv", ["ab", "--smoke", "--trial-store", str(store)])
+    ab.main()
+    runs = [r for r in ExperimentStore(store).runs() if r.entrypoint == "ml.ab_baseline"]
+    assert len(runs) == 1 and runs[0].finished
+    assert {"sharpe", "n_obs", "skew", "kurtosis"} <= set(runs[0].metrics)
+    assert (tmp_path / "report.json").exists()
+
+
+def test_load_csv_reads_a_timestamped_file(tmp_path) -> None:
+    from ml.ab_baseline import _load_csv
+
+    p = tmp_path / "bars.csv"
+    p.write_text("Date,Open,High,Low,Close,Volume\n2024-01-02,1,2,0.5,1.5,10\n2024-01-03,1.5,2,1,1.8,11\n")
+    df = _load_csv(str(p))
+    assert list(df.columns) == ["open", "high", "low", "close", "volume"]
+    assert len(df) == 2 and df.index[0].year == 2024
+
+
+def test_the_frozen_dataset_passes_and_the_raw_one_is_refused() -> None:
+    from pathlib import Path
+
+    from ml.ab_baseline import _refuse_invalid_dataset
+
+    root = Path(__file__).resolve().parents[2]
+    _refuse_invalid_dataset(str(root / "data/frozen/XAUUSD_40Y_frozen.csv"))
+    with pytest.raises(SystemExit, match="REFUSED"):
+        _refuse_invalid_dataset(str(root / "data/XAUUSD_40Y.csv"))
+
+
+def test_an_end_date_before_every_bar_is_refused(tmp_path, monkeypatch) -> None:
+    import sys
+
+    import ml.ab_baseline as ab
+
+    monkeypatch.setattr(ab, "MODEL_DIR", tmp_path)
+    monkeypatch.setattr(ab, "REPORT_PATH", tmp_path / "report.json")
+    monkeypatch.setattr(sys, "argv", ["ab", "--smoke", "--end-date", "1900-01-01"])
+    with pytest.raises(SystemExit, match="nothing to measure"):
+        ab.main()

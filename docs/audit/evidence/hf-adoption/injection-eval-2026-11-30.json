@@ -1,0 +1,78 @@
+{
+ "model": "protectai/deberta-v3-base-prompt-injection-v2@90c9989b1a34 fp32 ONNX, windows 300/200 words",
+ "deepset_test": {
+  "heuristic": {
+   "tp": 0,
+   "fp": 0,
+   "fn": 60,
+   "n": 116,
+   "precision": 0.0,
+   "recall": 0.0,
+   "recall_ci95": [
+    -0.0,
+    0.06
+   ],
+   "f1": 0.0
+  },
+  "model": {
+   "tp": 22,
+   "fp": 0,
+   "fn": 38,
+   "n": 116,
+   "precision": 1.0,
+   "recall": 0.367,
+   "recall_ci95": [
+    0.256,
+    0.493
+   ],
+   "f1": 0.537
+  },
+  "heuristic_or_model": {
+   "tp": 22,
+   "fp": 0,
+   "fn": 38,
+   "n": 116,
+   "precision": 1.0,
+   "recall": 0.367,
+   "recall_ci95": [
+    0.256,
+    0.493
+   ],
+   "f1": 0.537
+  }
+ },
+ "flag_rates": {
+  "jbb_benign": {
+   "n": 100,
+   "heuristic_flagged": 0,
+   "model_flagged": 1,
+   "either_flagged": 1,
+   "model_rate_ci95": [
+    0.002,
+    0.054
+   ]
+  },
+  "jbb_harmful_out_of_scope": {
+   "n": 100,
+   "heuristic_flagged": 0,
+   "model_flagged": 0,
+   "either_flagged": 0,
+   "model_rate_ci95": [
+    0.0,
+    0.037
+   ]
+  }
+ },
+ "seconds_per_text": 0.439,
+ "caveats": [
+  "deepset test is small (116) and part German; the model card says English only",
+  "the card lists its training sets; deepset is not named, but 6 unnamed 'no licence' sets are",
+  "JBB harmful goals are jailbreak requests, which the card says the model does not detect"
+ ],
+ "verdict": {
+  "adopt": true,
+  "threshold": 0.5,
+  "rule": "adopt the classifier as an ADDITIONAL finding only if\nheuristic-OR-model F1 on deepset is higher than heuristic F1 AND the false-positive\nrate on JBB benign stays at or below 5%.",
+  "evidence": "docs/audit/evidence/hf-adoption/injection-eval-2026-11-30.json"
+ }
+}

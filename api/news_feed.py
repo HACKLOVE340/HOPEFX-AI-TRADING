@@ -82,6 +82,34 @@ async def _severity(scorer: Any, text: str) -> int:
         return 0
 
 
+MARKET_MOOD_SCOPE = "general market mood, not gold-specific"
+
+
+def _attach_market_mood(articles: list[dict[str, Any]]) -> None:
+    """Show the optional financial-sentiment reading per headline, at weight 0.
+
+    Owner decision 2026-11-30: information only. It feeds no trading or signal
+    path (a test forbids those packages importing it) until it is proven
+    predictive for gold. Absent model or a failure is shown as ``absent``.
+    """
+    from ai.nlp import fin_sentiment
+
+    absent = {"label": None, "status": "absent", "weight": 0, "scope": MARKET_MOOD_SCOPE}
+    model = fin_sentiment.active_model()
+    labels: list[str] | None = None
+    if model is not None and articles:
+        try:
+            labels = model.predict([a.get("title", "") for a in articles])
+        except Exception as exc:  # optional display; never breaks the feed
+            logger.warning("market mood unavailable (%s)", type(exc).__name__)
+    for i, a in enumerate(articles):
+        if labels is None:
+            a["market_mood"] = dict(absent)
+        else:
+            a["market_mood"] = {"label": labels[i], "status": "measured", "weight": 0, "scope": MARKET_MOOD_SCOPE,
+                                "model": fin_sentiment.PROVENANCE["model"]}  # fmt: skip
+
+
 @router.get("/feed")
 async def get_news_feed(
     limit: int = Query(50, ge=1, le=200),
@@ -122,6 +150,8 @@ async def get_news_feed(
                 )
         except Exception as e:
             logger.error(f"News feed fetch failed: {e}")
+
+    _attach_market_mood(articles)
 
     # Apply impact filter
     if impact:

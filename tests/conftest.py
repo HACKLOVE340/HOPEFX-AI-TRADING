@@ -33,6 +33,10 @@ os.environ.setdefault(
 )
 # Disable the startup gate so tests don't receive 503 before app_state.initialized.
 os.environ.setdefault("STARTUP_GATE", "false")
+# The measured hybrid retrieval layer loads ~130 MB of ONNX and embeds the corpus when its
+# weights are cached; suites assert the BM25 path unless a test opts in (ai/assistant/hybrid.py).
+os.environ.setdefault("ASSISTANT_HYBRID_RETRIEVAL", "false")
+os.environ.setdefault("GUARD_INJECTION_MODEL", "false")
 # CI's test environment exports these two (`.github/workflows/ci.yml`,
 # `tests.yml` and `slow-tests.yml` all set the same values), and the TOTP
 # persistence paths refuse to store a secret without them — correctly, because a
