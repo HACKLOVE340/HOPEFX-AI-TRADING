@@ -21,7 +21,8 @@
  * screen-reader path. The world is read-only: it has no control that acts.
  */
 
-import { Suspense, lazy, useEffect, useMemo, useState } from 'react';
+import type React from 'react';
+import { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
 
 import { useStore } from '../../store';
 import { derivePresence, type PresenceAlert } from '../presence';
@@ -33,7 +34,8 @@ import { httpOutcome, toPanels, type Notice, type Reading, type WorldPanels } fr
 import { LayoutSwitch } from '../presence/LayoutSwitch';
 import type { PresenceLayout } from '../../lib/presenceLayout';
 import { asHttpOutcome, useWorldRoutes, type RouteOutcome } from './worldData';
-import { roomsFromDirectory } from './worldLayout';
+import { LOOK_VIEWS, REFERENCE_PANELS, cameraForView, roomsFromDirectory, type LookView } from './worldLayout';
+import { OPEN_COMMAND_PALETTE_EVENT } from '../../components/CommandPalette';
 import { agentsReading, panelViews, type PanelView } from './worldPanels';
 
 const WorldScene = lazy(() => import('./WorldScene'));
@@ -94,6 +96,10 @@ function useNow(periodMs: number): number {
 
 export default function PresenceWorld({ snapshot, layout, onLayoutChange, webgl, onOpenPath }: PresenceWorldProps) {
   const [canDraw] = useState(() => webgl ?? webglAvailable());
+  const [look, setLook] = useState<LookView>('front');
+  // Pointer drag adds to the chosen view's yaw (look-around, as in the reference).
+  const [drag, setDrag] = useState(0);
+  const dragFrom = useRef<number | null>(null);
   const reducedMotion = usePrefersReducedMotion();
   const now = useNow(5_000);
   const signals = useSignalsSnapshot(true);
@@ -136,6 +142,8 @@ export default function PresenceWorld({ snapshot, layout, onLayoutChange, webgl,
     riskHeadroom: typeof headroom === 'number' ? headroom : null,
     alert: noticeAlert(panels.alerts),
     providersReachable: snapshot?.presence?.value?.providers_reachable ?? null,
+    // The same measured feed state the Market panel shows (one source).
+    feedFreshness: (snapshot?.market as { value?: { freshness?: unknown } } | undefined)?.value?.freshness as string | null | undefined ?? null,
   });
 
   const status = !canDraw
@@ -144,8 +152,13 @@ export default function PresenceWorld({ snapshot, layout, onLayoutChange, webgl,
       ? `3D world drawn without rooms. ${directory.reason}`
       : `3D world: ${directory.rooms.length} rooms drawn from the department directory.`;
 
-  const left = views.filter((_, i) => i % 2 === 0).slice(0, 4);
-  const right = views.filter((_, i) => i % 2 === 1).slice(0, 4);
+  // The five reference panels are drawn as glass panels in the scene (the
+  // approved render); the HTML side columns carry the rest, so nothing measured
+  // is hidden from a sighted operator. Both read the same PanelView text.
+  const inScene = REFERENCE_PANELS.map((id) => views.find((v) => v.id === id)).filter((v): v is PanelView => Boolean(v));
+  const others = views.filter((v) => !(REFERENCE_PANELS as readonly string[]).includes(v.id) && v.text);
+  const left = others.filter((_, i) => i % 2 === 0).slice(0, 3);
+  const right = others.filter((_, i) => i % 2 === 1).slice(0, 3);
 
   return (
     <section
@@ -160,7 +173,14 @@ export default function PresenceWorld({ snapshot, layout, onLayoutChange, webgl,
           <h2 style={{ fontSize: 'var(--fs-title)', margin: 0 }}>AI presence world</h2>
         </div>
         <div className="flex flex-wrap items-center" style={{ gap: 'var(--space-6)' }}>
-          <Chip>Superadmin only</Chip>
+          <button
+            type="button"
+            onClick={() => window.dispatchEvent(new Event(OPEN_COMMAND_PALETTE_EVENT))}
+            style={pillStyle(false)}
+          >
+            Summon (Ctrl+K)
+          </button>
+          <span style={pillStyle(true)}>Super admin only</span>
           <Chip>Read-only</Chip>
           <LayoutSwitch layout={layout} onChange={onLayoutChange} />
         </div>
@@ -171,6 +191,15 @@ export default function PresenceWorld({ snapshot, layout, onLayoutChange, webgl,
       {canDraw && (
         <div
           aria-hidden="true"
+          onPointerDown={(e) => { dragFrom.current = e.clientX; }}
+          onPointerMove={(e) => {
+            if (dragFrom.current === null) return;
+            const dx = e.clientX - dragFrom.current;
+            dragFrom.current = e.clientX;
+            setDrag((d) => d + dx * 0.006);
+          }}
+          onPointerUp={() => { dragFrom.current = null; }}
+          onPointerLeave={() => { dragFrom.current = null; }}
           className="relative overflow-hidden"
           style={{
             minHeight: 'clamp(420px, 62vh, 720px)',
@@ -180,14 +209,14 @@ export default function PresenceWorld({ snapshot, layout, onLayoutChange, webgl,
           }}
         >
           <Suspense fallback={null}>
-            <WorldScene rooms={directory.rooms} reducedMotion={reducedMotion} />
+            <WorldScene rooms={directory.rooms} reducedMotion={reducedMotion} panels={inScene} yaw={cameraForView(look) + drag} />
           </Suspense>
           <div
             className="absolute inset-0 grid grid-cols-1 md:grid-cols-[minmax(0,20rem)_minmax(0,1fr)_minmax(0,20rem)] items-end"
             style={{ gap: 'var(--space-12)', padding: 'var(--space-16)', pointerEvents: 'none' }}
           >
             <PanelColumn views={left} />
-            <div className="flex justify-center" style={{ pointerEvents: 'auto' }}>
+            <div className="flex justify-center self-center" style={{ pointerEvents: 'auto' }}>
               <Suspense fallback={null}>
                 <PresenceCharacter
                   presence={presence}
@@ -203,6 +232,22 @@ export default function PresenceWorld({ snapshot, layout, onLayoutChange, webgl,
             </div>
             <PanelColumn views={right} />
           </div>
+        </div>
+      )}
+
+      {canDraw && (
+        <div className="flex flex-wrap items-center" style={{ gap: 'var(--space-6)' }}>
+          <div role="group" aria-label="Look around" className="flex flex-wrap" style={{ gap: 'var(--space-4)' }}>
+            {LOOK_VIEWS.map((v) => (
+              <button key={v} type="button" aria-pressed={look === v} onClick={() => { setLook(v); setDrag(0); }} style={pillStyle(look === v)}>
+                {v[0]!.toUpperCase() + v.slice(1)}
+              </button>
+            ))}
+            <button type="button" onClick={() => { setLook('front'); setDrag(0); }} style={pillStyle(false)}>Reset view</button>
+          </div>
+          <p className="text-dim" style={{ fontSize: 'var(--fs-caption)', margin: 0 }}>
+            Drag the scene to look around. Every panel and department is also listed below.
+          </p>
         </div>
       )}
 
@@ -250,6 +295,19 @@ export default function PresenceWorld({ snapshot, layout, onLayoutChange, webgl,
       </section>
     </section>
   );
+}
+
+function pillStyle(on: boolean): React.CSSProperties {
+  return {
+    minHeight: 32,
+    padding: 'var(--space-2) var(--space-8)',
+    borderRadius: 'var(--r-pill)',
+    border: `1px solid ${on ? 'var(--accent)' : 'var(--plane-edge, var(--border))'}`,
+    background: on ? 'var(--accent-soft)' : 'transparent',
+    color: on ? 'var(--accent)' : 'var(--plane-ink, var(--text-strong))',
+    fontSize: 'var(--fs-caption)',
+    cursor: 'pointer',
+  };
 }
 
 function Chip({ children }: { children: string }) {

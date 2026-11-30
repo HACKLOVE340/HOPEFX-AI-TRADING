@@ -34,6 +34,7 @@
  */
 
 /** Severity vocabulary from §19. Only the top two warrant interrupting. */
+import { feedIsLive } from '../lib/marketLabel';
 export type AlertSeverity = 'informational' | 'important' | 'high' | 'critical';
 
 export interface PresenceAlert {
@@ -58,6 +59,14 @@ export interface PresenceInputs {
   alert: PresenceAlert | null;
   /** How many model vendors this deployment can actually reach. */
   providersReachable: number | null;
+  /**
+   * The measured market feed state (`market.value.freshness`: the data layer's
+   * 'healthy' | 'degraded' | 'outage'), or null when nothing measured it. When a caller passes it,
+   * the presence says "the feed is live" only for 'healthy' (iPad report
+   * 2026-12-01: "feed is live" beside an outage card). Absent keeps the older
+   * socket-watchdog behaviour for callers that have no market reading.
+   */
+  feedFreshness?: string | null;
 }
 
 /**
@@ -183,6 +192,15 @@ export function derivePresence(input: PresenceInputs): Presence {
       reason: 'No model vendor is reachable. The offline platform reference may still answer. Prices and risk limits are unaffected.',
     };
   }
+  if (typeof input.feedFreshness === 'string' && !feedIsLive(input.feedFreshness)) {
+    return {
+      ...base,
+      state: 'degraded',
+      tone: 'warn',
+      intensity: 0.2,
+      reason: `The market feed is ${input.feedFreshness}. What you see may be old, so do not act on it yet.`,
+    };
+  }
   if (input.feedStale) {
     return {
       ...base,
@@ -212,9 +230,13 @@ export function derivePresence(input: PresenceInputs): Presence {
     state: 'idle',
     tone: 'ok',
     intensity: 0.12,
-    reason: riskHeadroom !== null
-      ? `Nothing needs you. ${Math.round(riskHeadroom * 100)}% of today's risk limit is unused and the feed is live.`
-      : 'Nothing needs you. The feed is live; risk headroom has not been measured yet.',
+    reason: input.feedFreshness === null
+      ? (riskHeadroom !== null
+        ? `Nothing needs you. ${Math.round(riskHeadroom * 100)}% of today's risk limit is unused; the market feed has not been measured.`
+        : 'Nothing needs you. Neither the market feed nor risk headroom has been measured yet.')
+      : riskHeadroom !== null
+        ? `Nothing needs you. ${Math.round(riskHeadroom * 100)}% of today's risk limit is unused and the feed is live.`
+        : 'Nothing needs you. The feed is live; risk headroom has not been measured yet.',
   };
 }
 

@@ -228,6 +228,10 @@ export const PresencePanel: React.FC<PresencePanelProps> = ({
     feedStale,
     micOpen: voice.listening,
     speaking: voice.speaking,
+    // The one measured feed state, the same one the market card shows, so the
+    // sentence cannot say "live" beside a STALE card (iPad report 2026-12-01).
+    // Null when AI Core has not read it: the sentence then says "not measured".
+    feedFreshness,
     jobsRunning: jobCounts.running,
     jobsQueued: jobCounts.queued,
     // Measured by the hosting page from the same constraints as the risk bar.

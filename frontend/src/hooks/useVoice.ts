@@ -28,6 +28,8 @@ import { pronounce } from '../hub/pronunciation';
 let _cloudTtsProbe: Promise<boolean> | null = null;
 const MAX_CLOUD_AUDIO_BYTES = 10 * 1024 * 1024;
 const MAX_CLOUD_RECORDING_MS = 30_000;
+/** Web Speech that has not fired `onstart` by then is reported as not started. */
+export const BROWSER_SPEECH_START_TIMEOUT_MS = 5_000;
 function cloudTtsAvailable(): Promise<boolean> {
   if (_cloudTtsProbe) return _cloudTtsProbe;
   _cloudTtsProbe = voiceApi
@@ -618,24 +620,39 @@ export function useVoice(
         publishSpeech(SILENT, lease);
         lease.release();
       };
+      // Speaking is a measured event (R-45): it begins when the browser says the
+      // utterance started, not when it was handed over. On iPad, Safari can
+      // accept an utterance and never start it, and the presence then said
+      // "Speaking" while nothing was heard (owner report, 2026-12-01).
+      let started = false;
+      const watchdog = window.setTimeout(() => {
+        if (started || !lease.isCurrent()) return;
+        setVoiceError('Browser speech did not start.');
+        finish();
+      }, BROWSER_SPEECH_START_TIMEOUT_MS);
       utterance.onstart = () => {
-        if (lease.isCurrent()) markReplyAudioStart();
+        if (!lease.isCurrent()) return;
+        started = true;
+        window.clearTimeout(watchdog);
+        markReplyAudioStart();
+        setSpeaking(true);
+        setSpokenText(text);
+        setSpeechProgress(null);
+        publishSpeech({ utterance: text, progress: null, speaking: true }, lease);
       };
       utterance.onend = () => {
+        window.clearTimeout(watchdog);
         markReplyAudioEnd();
         finish();
       };
       utterance.onerror = () => {
+        window.clearTimeout(watchdog);
         if (!lease.isCurrent()) return;
         setVoiceError('Browser speech playback failed.');
         finish();
       };
       window.speechSynthesis.speak(utterance);
       setVoiceError(null);
-      setSpeaking(true);
-      setSpokenText(text);
-      setSpeechProgress(null);
-      publishSpeech({ utterance: text, progress: null, speaking: true }, lease);
     } catch {
       if (!lease.isCurrent()) return;
       setVoiceError('Browser speech playback could not start.');

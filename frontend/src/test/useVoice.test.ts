@@ -348,6 +348,7 @@ describe('one audible playback owner across useVoice instances', () => {
       pitch = 1;
       voice: SpeechSynthesisVoice | null = null;
       onboundary: ((event: SpeechSynthesisEvent) => void) | null = null;
+      onstart: (() => void) | null = null;
       onend: (() => void) | null = null;
       onerror: (() => void) | null = null;
       constructor(public text: string) {}
@@ -358,7 +359,8 @@ describe('one audible playback owner across useVoice instances', () => {
       value: {
         cancel: vi.fn(),
         getVoices: vi.fn(() => []),
-        speak: (utterance: FakeUtterance) => utterances.push(utterance),
+        // A real engine fires `start`; speaking is measured from it (2026-12-01).
+        speak: (utterance: FakeUtterance) => { utterances.push(utterance); utterance.onstart?.(); },
       },
     });
     vi.stubGlobal('SpeechSynthesisUtterance', FakeUtterance);

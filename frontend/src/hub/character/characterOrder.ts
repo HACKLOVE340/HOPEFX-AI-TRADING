@@ -97,3 +97,13 @@ export async function loadPrivateCharacterBytes(get: Getter = defaultGet): Promi
   }
   return { ok: true, value: res.data, name: res.headers['x-character-name'] || 'private character' };
 }
+
+/** The one-line caption: which character is in use. */
+export function characterHeadline(c: ResolvedCharacter): string {
+  return c.id === 'loading' ? c.label : `Showing the ${c.label}.`;
+}
+
+/** Why the earlier characters were not used, one line each; empty when none were skipped. */
+export function characterSkipped(c: ResolvedCharacter): string[] {
+  return c.skipped.map((s) => `${LABEL[s.id]}: ${s.reason}`);
+}

@@ -21,7 +21,8 @@ import { chooseCharacter } from './vrmCharacter';
 import { FOCUS_RING, HIT_AREA } from '../a11yFocus';
 import { loadRose } from './loadRose';
 import { ROSE } from './roseAsset';
-import { describeCharacter, loadPrivateCharacterBytes, resolveCharacter, type Availability } from './characterOrder';
+import { CharacterCaption } from './CharacterCaption';
+import { loadPrivateCharacterBytes, resolveCharacter, type Availability } from './characterOrder';
 import { PrivateCharacterCanvas } from './PrivateCharacterCanvas';
 import { vrmExpressionWeights, VRM_EMOTIONS, VRM_VISEMES } from './vrmFace';
 import { easeTurn, idleMicroMotion, smoothVisemes, speakerTurn, type SpeakerPosition, type VisemeWeights } from './vrmMotion';
@@ -88,20 +89,19 @@ export function PresenceCharacter({ presence, reducedMotion, size, fallback, onA
         reducedMotion={reducedMotion}
         size={size}
         onActivate={onActivate}
-        caption={describeCharacter(resolved)}
+        resolved={resolved}
         speaking={speech.speaking}
       />
     );
   }
 
   if (state.status !== 'ready' || choice.renderer !== 'vrm') {
-    const reason = !canDraw ? choice.reason : resolved.id === 'loading' ? resolved.label : describeCharacter(resolved);
     return (
       <div className="flex flex-col items-center gap-1">
         {fallback}
-        <p className="text-dim text-center" style={{ fontSize: 'var(--fs-caption)', maxWidth: size }} role="status">
-          {reason}
-        </p>
+        {canDraw
+          ? <CharacterCaption resolved={resolved} maxWidth={size} />
+          : <CharacterCaption note={choice.reason} maxWidth={size} />}
       </div>
     );
   }
@@ -116,9 +116,7 @@ export function PresenceCharacter({ presence, reducedMotion, size, fallback, onA
       speaking={speech.speaking}
       speaker={speaker}
     />
-      <p className="text-dim text-center" style={{ fontSize: 'var(--fs-caption)', maxWidth: size }} role="status">
-        {describeCharacter(resolved)}
-      </p>
+      <CharacterCaption resolved={resolved} maxWidth={size} />
     </div>
   );
 }

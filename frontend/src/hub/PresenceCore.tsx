@@ -879,6 +879,50 @@ export const PresenceCore: React.FC<PresenceCoreProps> = ({
 
   const riskHeadroom = presence.riskHeadroom;
   const headroom = riskHeadroom !== null ? `${Math.round(riskHeadroom * 100)}%` : '—';
+  // At a large size the readout sits BELOW the drawn ring, not across it
+  // (iPad 1390x2000, 2026-12-01: "100%" ran over the face's ring). The small
+  // dock has no room below, so it keeps the lower band inside.
+  const readoutBelow = size >= 160 && artwork !== 'library-gold';
+  const readout = (
+        <div
+          style={{
+            position: artwork === 'library-gold' || readoutBelow ? 'relative' : 'absolute',
+            inset: artwork === 'library-gold' || readoutBelow ? undefined : 0,
+            display: 'grid',
+            // The lower band, not the middle.
+            //
+            // Centred, this printed "RISK HEADROOM / 0% / AT THE LIMIT" across
+            // the head's face. Nothing here is removed — the figure, its label
+            // and its qualifier all still read, and they still read at a
+            // glance; they have moved off the face and scale with the core so
+            // they are legible in the 56-pixel dock as well as on the plane.
+            alignContent: 'end',
+            justifyItems: 'center',
+            paddingBottom: readoutBelow ? 0 : Math.round(size * 0.1),
+            textAlign: 'center',
+            pointerEvents: 'none',
+          }}
+        >
+          <div style={LABEL}>Risk headroom</div>
+          <div
+            style={{
+              fontSize: Math.max(13, Math.round(size * 0.115)),
+              fontWeight: 700,
+              lineHeight: 1,
+              color: 'var(--text)',
+              fontVariantNumeric: 'tabular-nums',
+            }}
+          >
+            {headroom}
+          </div>
+          {/* The ring's own qualifier, not the state word — the caption below
+              already carries that, and saying it twice wastes the one line
+              that could tell an operator what the number means. */}
+          <div style={{ ...LABEL, marginTop: 'var(--space-6)', color: TONE[presence.tone] }}>
+            {riskHeadroom !== null ? headroomWord(riskHeadroom) : 'Not measured'}
+          </div>
+        </div>
+  );
 
   return (
     <section
@@ -905,45 +949,9 @@ export const PresenceCore: React.FC<PresenceCoreProps> = ({
           aria-hidden="true"
           style={{ width: size, height: size, display: 'block' }}
         />}
-        <div
-          style={{
-            position: artwork === 'library-gold' ? 'relative' : 'absolute',
-            inset: artwork === 'library-gold' ? undefined : 0,
-            display: 'grid',
-            // The lower band, not the middle.
-            //
-            // Centred, this printed "RISK HEADROOM / 0% / AT THE LIMIT" across
-            // the head's face. Nothing here is removed — the figure, its label
-            // and its qualifier all still read, and they still read at a
-            // glance; they have moved off the face and scale with the core so
-            // they are legible in the 56-pixel dock as well as on the plane.
-            alignContent: 'end',
-            justifyItems: 'center',
-            paddingBottom: Math.round(size * 0.1),
-            textAlign: 'center',
-            pointerEvents: 'none',
-          }}
-        >
-          <div style={LABEL}>Risk headroom</div>
-          <div
-            style={{
-              fontSize: Math.max(13, Math.round(size * 0.115)),
-              fontWeight: 700,
-              lineHeight: 1,
-              color: 'var(--text)',
-              fontVariantNumeric: 'tabular-nums',
-            }}
-          >
-            {headroom}
-          </div>
-          {/* The ring's own qualifier, not the state word — the caption below
-              already carries that, and saying it twice wastes the one line
-              that could tell an operator what the number means. */}
-          <div style={{ ...LABEL, marginTop: 'var(--space-6)', color: TONE[presence.tone] }}>
-            {riskHeadroom !== null ? headroomWord(riskHeadroom) : 'Not measured'}
-          </div>
-        </div>
+        {!readoutBelow && readout}
       </div>
+      {readoutBelow && readout}
 
       {/*
         The caption. Same sentence the AI speaks, so the two cannot drift.

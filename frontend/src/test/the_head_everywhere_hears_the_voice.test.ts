@@ -161,6 +161,7 @@ class FakeUtterance {
   text: string;
   lang = '';
   onboundary: ((e: { charIndex: number }) => void) | null = null;
+  onstart: (() => void) | null = null;
   onend: (() => void) | null = null;
   onerror: (() => void) | null = null;
   constructor(text: string) { this.text = text; }
@@ -172,7 +173,9 @@ function installFakeSynthesis(): { spoken: FakeUtterance[] } {
   Object.defineProperty(window, 'speechSynthesis', {
     configurable: true,
     value: {
-      speak: (u: FakeUtterance) => { spoken.push(u); },
+      // A real engine fires `start` when the utterance begins; speaking is
+      // measured from it (2026-12-01), so the fake fires it too.
+      speak: (u: FakeUtterance) => { spoken.push(u); u.onstart?.(); },
       cancel: () => { /* nothing queued in the fake */ },
     },
   });

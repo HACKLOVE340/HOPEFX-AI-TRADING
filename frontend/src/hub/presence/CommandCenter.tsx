@@ -146,7 +146,11 @@ export function CommandCenter({
           gridTemplateRows: 'repeat(9, minmax(0, 1fr))',
           gap: 'inherit',
           minHeight: 0,
+          // The wordmark's own band (iPad 1390x2000, 2026-12-01: the PRESENCE
+          // card started at the top edge and "HOPEFX AI HUB" was drawn over it).
+          paddingTop: '44px',
         }}
+        data-panel-grid
       >
         {shown.map((panel, i) => (
           <Panel
@@ -372,6 +376,7 @@ function Chrome({
   return (
     <>
       <div
+        data-wordmark
         style={{
           position: 'absolute',
           top: 12,

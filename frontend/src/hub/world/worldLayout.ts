@@ -11,13 +11,15 @@
  */
 
 /** Radius of the ring the rooms stand on, in scene units. */
-export const ROOM_RING_RADIUS = 6;
+export const ROOM_RING_RADIUS = 8;
 /**
  * The rooms stand on an arc behind the character, open towards the viewer, so
  * no room is drawn between the camera and the face (measured in the first
- * evidence capture: a full ring put a room in front of the figure).
+ * evidence capture: a full ring put a room in front of the figure). Radius 8 and
+ * a 1.1π arc (2026-12-01 capture against the reference render): at 6 and 1.4π
+ * the nearest houses wrapped round the camera and filled the frame.
  */
-export const ROOM_ARC = Math.PI * 1.4;
+export const ROOM_ARC = Math.PI * 1.1;
 
 export interface WorldDepartment {
   key: string;
@@ -69,4 +71,52 @@ export function roomsFromDirectory(body: unknown): WorldRooms {
     return { ...d, position: [x, z] as [number, number], facing: -angle };
   });
   return { rooms, all, reason: n === 0 ? 'No department is fully wired yet, so no room is drawn' : null };
+}
+
+/**
+ * The five glass panels of the approved reference render
+ * (`REFERENCE_RENDER_2026-11-30.png`): Presence and Model Route high on the
+ * left and right, Agents and Risk lower and nearer, Market lying low in front of
+ * the character. Each stands on its own floor ring. No upright panel is placed
+ * where the character stands (|x| < 1.2, y 0 to 3).
+ */
+export const REFERENCE_PANELS = ['presence', 'route', 'agents', 'risk', 'market'] as const;
+export type ReferencePanelId = (typeof REFERENCE_PANELS)[number];
+
+export interface PanelSlot {
+  id: ReferencePanelId;
+  /** [x, y, z] of the panel's centre. */
+  position: [number, number, number];
+  /** Rotation about the vertical axis so the panel faces the viewer. */
+  facing: number;
+  /** Radius of the ring drawn under it. */
+  ring: number;
+  /** Market lies tilted towards the viewer, like the reference. */
+  tilt: number;
+}
+
+const SLOTS: Record<ReferencePanelId, Omit<PanelSlot, 'id'>> = {
+  presence: { position: [-3.4, 2.7, -0.8], facing: 0.45, ring: 3.5, tilt: 0 },
+  route: { position: [3.4, 2.7, -0.8], facing: -0.45, ring: 3.5, tilt: 0 },
+  agents: { position: [-2.9, 1.25, 1.1], facing: 0.6, ring: 3.1, tilt: 0 },
+  risk: { position: [2.9, 1.25, 1.1], facing: -0.6, ring: 3.1, tilt: 0 },
+  market: { position: [0, 0.05, 5.2], facing: 0, ring: 5.2, tilt: -1.15 },
+};
+
+export function panelSlots(): PanelSlot[] {
+  return REFERENCE_PANELS.map((id) => ({ id, ...SLOTS[id] }));
+}
+
+/** Look-around views (the reference's Front / Left / Right / Back, plus Reset view). */
+export const LOOK_VIEWS = ['front', 'left', 'right', 'back'] as const;
+export type LookView = (typeof LOOK_VIEWS)[number];
+
+/** The scene's yaw for a view, in radians; front is 0. */
+export function cameraForView(view: LookView): number {
+  switch (view) {
+    case 'left': return Math.PI / 2;
+    case 'right': return -Math.PI / 2;
+    case 'back': return Math.PI;
+    default: return 0;
+  }
 }

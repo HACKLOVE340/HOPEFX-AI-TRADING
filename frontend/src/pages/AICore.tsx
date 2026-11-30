@@ -31,6 +31,7 @@ import { useLocation, useNavigate } from 'react-router-dom';
 import {
   compositionFor, initialPresenceLayout, storePresenceLayout, type PresenceLayout,
 } from '../lib/presenceLayout';
+import { marketLabelFor } from '../lib/marketLabel';
 import { useQuery } from '@tanstack/react-query';
 import {
   Activity, AlertTriangle, BadgeCheck, Ban, Brain, CheckCircle2, CircleSlash, Clock,
@@ -392,15 +393,12 @@ export const AICore: React.FC = () => {
   // The measured symbol plus how much of the surveyed universe answered behind
   // it: "XAUUSD (1/8 live)". A single live ticker labelled as the market is the
   // reading this panel used to give, and it was true of one symbol.
-  const marketLabel = (() => {
-    const symbol = p?.market?.value.symbol ?? null;
-    if (!symbol) return null;
-    const live = p?.market?.value.live_count;
-    const size = p?.market?.value.universe_size;
-    return typeof live === 'number' && typeof size === 'number' && size > 1
-      ? `${symbol} (${live}/${size} live)`
-      : symbol;
-  })();
+  const marketLabel = marketLabelFor({
+    symbol: p?.market?.value.symbol,
+    freshness: p?.market?.value.freshness,
+    live_count: p?.market?.value.live_count,
+    universe_size: p?.market?.value.universe_size,
+  });
 
   /*
    * On the standard shell, inside the instrument surface.

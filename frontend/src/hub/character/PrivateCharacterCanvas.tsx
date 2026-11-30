@@ -17,6 +17,8 @@ import type { Presence } from '../presence';
 import { FOCUS_RING, HIT_AREA } from '../a11yFocus';
 import { attentionFrom, idleMotion } from '../attention';
 import { idleMicroMotion } from './vrmMotion';
+import { CharacterCaption } from './CharacterCaption';
+import type { ResolvedCharacter } from './characterOrder';
 
 export interface PrivateCharacterCanvasProps {
   bytes: ArrayBuffer;
@@ -24,13 +26,13 @@ export interface PrivateCharacterCanvasProps {
   presence: Presence;
   reducedMotion: boolean;
   size: number;
-  caption: string;
+  resolved: ResolvedCharacter;
   /** Measured: the speech bus says the platform is speaking. */
   speaking: boolean;
   onActivate?: () => void;
 }
 
-export function PrivateCharacterCanvas({ bytes, name, presence, reducedMotion, size, caption, speaking, onActivate }: PrivateCharacterCanvasProps) {
+export function PrivateCharacterCanvas({ bytes, name, presence, reducedMotion, size, resolved, speaking, onActivate }: PrivateCharacterCanvasProps) {
   const ref = useRef<HTMLCanvasElement | null>(null);
   const inputs = useRef({ presence, reducedMotion, speaking });
   inputs.current = { presence, reducedMotion, speaking };
@@ -98,9 +100,7 @@ export function PrivateCharacterCanvas({ bytes, name, presence, reducedMotion, s
           <span className="sr-only">{mode.reason}</span>
         </button>
       </div>
-      <p className="text-dim text-center" style={{ fontSize: 'var(--fs-caption)', maxWidth: size }} role="status">
-        {failed ? `${name}: ${failed}. ${caption}` : caption}
-      </p>
+      <CharacterCaption resolved={resolved} maxWidth={size} note={failed ? `${name}: ${failed}.` : undefined} />
     </div>
   );
 }
