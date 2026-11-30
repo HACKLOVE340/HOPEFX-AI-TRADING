@@ -1,0 +1,51 @@
+{
+  "energy": {
+    "status": "MEASURED",
+    "n": 1919,
+    "sessions": 16,
+    "detector": "energy",
+    "quantiles_ms": {
+      "p10": -430.0,
+      "p25": -130.0,
+      "p50": 240.0,
+      "p75": 1025.0,
+      "p90": 1990.0
+    },
+    "mean_ms": 533.9812402292861,
+    "overlap_share": 0.3465346534653465,
+    "share_in_published_band": 0.34549244398124024,
+    "share_over_600ms": 0.3559145388223033,
+    "source": "otoearth/otoSpeech-full-duplex-280h",
+    "licence": "CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/); attribution: otoearth, otoSpeech full-duplex 280h"
+  },
+  "silero": {
+    "status": "MEASURED",
+    "n": 1521,
+    "sessions": 16,
+    "detector": "silero",
+    "quantiles_ms": {
+      "p10": -416.0,
+      "p25": -96.0,
+      "p50": 448.0,
+      "p75": 1312.0,
+      "p90": 2368.0
+    },
+    "mean_ms": 771.5555555555555,
+    "overlap_share": 0.3057199211045365,
+    "share_in_published_band": 0.2675871137409599,
+    "share_over_600ms": 0.45825115055884286,
+    "source": "otoearth/otoSpeech-full-duplex-280h",
+    "licence": "CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/); attribution: otoearth, otoSpeech full-duplex 280h"
+  },
+  "frame_agreement_energy_vs_silero": {
+    "mean": 0.9358439255682435,
+    "min": 0.7690638113152944,
+    "channels": 32
+  },
+  "measured_on": "2026-11-30",
+  "data": "otoSpeech full-duplex 280h, revision 0001f929 (short form), shards 000000-000001, 16 sessions (CC BY 4.0, otoearth)",
+  "incumbent": "energy (ai.evals.otospeech_gaps.energy_segments; frontend EnergyVad is the same idea)",
+  "candidate": "Silero VAD v5 (MIT), pinned in ai/perception/weights.py",
+  "verdict": "NO WINNER: there are no hand labels, so neither detector's accuracy is measured. The detectors agree on 93.6% of 10 ms frames (min 76.9% on one channel). Silero stays OFF; the energy detector stays the default and fallback (directive 63 rule 5).",
+  "needed": "labelled speech/non-speech or turn-boundary clips (our own consented recordings, or a licensed labelled set) to score both on the same inputs"
+}

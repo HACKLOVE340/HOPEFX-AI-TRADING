@@ -72,6 +72,18 @@ PINS: dict[str, PinnedArtifact] = {
                 "and the authors ask for citation. Confirm use for training a platform classifier."
             ),
         ),
+        PinnedArtifact(
+            name="silero_vad.onnx",
+            url=(
+                "https://raw.githubusercontent.com/snakers4/silero-vad/"
+                "446da2ad95fc90d67a3b12e12ea3f5410b9b3ec4/src/silero_vad/data/silero_vad.onnx"
+            ),
+            sha256="f6f4407b41e05e277e7f5cfd9b9ae957b1dfe763c6076a934734c0b448e09b31",  # pragma: allowlist secret
+            size=2204103,
+            licence="MIT (snakers4/silero-vad, LICENSE read at source 2026-11-30)",
+            note="Silero VAD v5, 16 kHz, 512-sample chunks + 64 context; candidate beside the energy detector",
+            licence_source="https://github.com/snakers4/silero-vad/blob/446da2ad95fc90d67a3b12e12ea3f5410b9b3ec4/LICENSE",
+        ),
     )
 }
 
