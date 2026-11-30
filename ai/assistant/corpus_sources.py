@@ -400,7 +400,7 @@ class CorpusGate:
         try:
             self.registry.get_source(entry.source_id)
             return
-        except KeyError:
+        except KeyError:  # nosec B110 -- not registered yet: fall through and register it
             pass
         try:
             self.registry.add_source(

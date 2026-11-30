@@ -488,7 +488,7 @@ def _head_sha(root: Path) -> str:
         )
         if any(line.strip() for line in status.stdout.splitlines()):
             return f"{sha}+dirty"
-    except OSError:  # no git in the environment: the sha alone is still the honest answer
+    except OSError:  # nosec B110 -- no git in the environment: the sha alone is still the honest answer
         pass
     return sha
 

@@ -33,16 +33,20 @@ from __future__ import annotations
 
 import logging
 import re
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from typing import Any, Callable
 
 from ai.verification.checker import (
     VerificationChecker,
-    VerificationResult,
     VerificationStatus,
 )
 
 logger = logging.getLogger(__name__)
+
+#: Named thresholds (values unchanged).
+_MIN_URL_LEN = 8
+_MAX_PERCENT = 100
+_MIN_KEYWORD_LEN = 2
 
 
 #: A pluggable independent reviewer function.
@@ -124,9 +128,7 @@ _REGISTRY_PATTERN = re.compile(r"\b(?:registry|model|capability|agent):[a-zA-Z0-
 
 #: Numeric claim pattern — captures "X is Y%", "X scored Y%", "X = Y",
 #: "X: Y%", "X was Y%", "X at Y%" etc.
-_NUMERIC_PATTERN = re.compile(
-    r"(?:is|=|:|was|were|at|scored|reached|of)\s+\$?(\d+(?:\.\d+)?)\s*%?"
-)
+_NUMERIC_PATTERN = re.compile(r"(?:is|=|:|was|were|at|scored|reached|of)\s+\$?(\d+(?:\.\d+)?)\s*%?")
 
 
 class EvidenceVerifier:
@@ -182,9 +184,7 @@ class EvidenceVerifier:
         calculations = self._verify_calculations(finding_text)
 
         # 4. Cross-source corroboration
-        corroboration = self._check_corroboration(
-            entry, sibling_entries or []
-        )
+        corroboration = self._check_corroboration(entry, sibling_entries or [])
 
         # 5. Independent review
         review_verdict = self._run_independent_review(finding_text)
@@ -196,9 +196,7 @@ class EvidenceVerifier:
         # Source failures downgrade the status
         for src in sources:
             if not src.resolved:
-                final_issues.append(
-                    f"Source not resolvable: {src.source} ({src.kind})"
-                )
+                final_issues.append(f"Source not resolvable: {src.source} ({src.kind})")
                 if final_status == VerificationStatus.PASSED:
                     final_status = VerificationStatus.WARNING
                 elif final_status == VerificationStatus.WARNING:
@@ -207,9 +205,7 @@ class EvidenceVerifier:
         # Calculation inconsistencies downgrade the status
         for calc in calculations:
             if not calc.consistent:
-                final_issues.append(
-                    f"Calculation inconsistent: {calc.claim} — {calc.detail}"
-                )
+                final_issues.append(f"Calculation inconsistent: {calc.claim} — {calc.detail}")
                 if final_status == VerificationStatus.PASSED:
                     final_status = VerificationStatus.WARNING
 
@@ -278,16 +274,13 @@ class EvidenceVerifier:
 
         for tid, task_entries in by_task.items():
             for i, entry in enumerate(task_entries):
-                siblings = task_entries[:i] + task_entries[i + 1:]
+                siblings = task_entries[:i] + task_entries[i + 1 :]
                 result = self.verify_entry(entry, sibling_entries=siblings)
                 results.append(result)
 
                 # Collect contradictions from the base checker
                 if result.corroboration == "contradicted":
-                    contradictions.append(
-                        f"{tid}: entry {result.entry_id} contradicted "
-                        f"by sibling finding"
-                    )
+                    contradictions.append(f"{tid}: entry {result.entry_id} contradicted by sibling finding")
 
         # Also run the base contradiction finder for explicit disagreements
         base_contradictions = self._checker.find_contradictions(entries)
@@ -324,33 +317,39 @@ class EvidenceVerifier:
             # valid. Full network resolution is not performed here
             # because the verifier must remain offline and deterministic.
             # The source is "resolved" if it has a valid URL structure.
-            resolved = len(url) > 8 and "." in url
-            sources.append(SourceVerification(
-                source=url,
-                resolved=resolved,
-                detail="URL format valid" if resolved else "Malformed URL",
-                kind="url",
-            ))
+            resolved = len(url) > _MIN_URL_LEN and "." in url
+            sources.append(
+                SourceVerification(
+                    source=url,
+                    resolved=resolved,
+                    detail="URL format valid" if resolved else "Malformed URL",
+                    kind="url",
+                )
+            )
 
         # File paths
         for path in _PATH_PATTERN.findall(finding):
             resolved = self._check_file_path(path)
-            sources.append(SourceVerification(
-                source=path,
-                resolved=resolved,
-                detail="File exists" if resolved else "File not found on disk",
-                kind="path",
-            ))
+            sources.append(
+                SourceVerification(
+                    source=path,
+                    resolved=resolved,
+                    detail="File exists" if resolved else "File not found on disk",
+                    kind="path",
+                )
+            )
 
         # Registry entries
         for reg in _REGISTRY_PATTERN.findall(finding):
             resolved = self._check_registry_entry(reg)
-            sources.append(SourceVerification(
-                source=reg,
-                resolved=resolved,
-                detail="Registry entry exists" if resolved else "Registry entry not found",
-                kind="registry",
-            ))
+            sources.append(
+                SourceVerification(
+                    source=reg,
+                    resolved=resolved,
+                    detail="Registry entry exists" if resolved else "Registry entry not found",
+                    kind="registry",
+                )
+            )
 
         return tuple(sources)
 
@@ -358,6 +357,7 @@ class EvidenceVerifier:
         """Check if a file path exists on disk."""
         try:
             import os
+
             return os.path.exists(path)
         except Exception:
             return False
@@ -370,6 +370,7 @@ class EvidenceVerifier:
         """
         try:
             from ai.hub.capabilities import verify as cap_verify
+
             result = cap_verify()
             # result is a dict with capability status; we check if the
             # entry name appears in any capability row
@@ -377,18 +378,19 @@ class EvidenceVerifier:
                 for key, val in result.items():
                     if entry in str(val) or entry in str(key):
                         return True
-        except Exception:
-            pass
+        except Exception as exc:
+            logger.debug("evidence: result scan failed for %s: %s", entry, type(exc).__name__)
 
         # Check the model registry
         try:
             from ml.model_registry import ModelRegistry
+
             reg = ModelRegistry()
             if hasattr(reg, "get"):
                 reg.get(entry)
                 return True
-        except Exception:
-            pass
+        except Exception as exc:
+            logger.debug("evidence: registry lookup failed for %s: %s", entry, type(exc).__name__)
 
         return False
 
@@ -423,35 +425,42 @@ class EvidenceVerifier:
             claim_text = match.group(0).strip()
 
             # Check if the value is in a valid range
-            if "%" in finding[match.start():match.start() + 20]:
+            if "%" in finding[match.start() : match.start() + 20]:
                 # Percentage claim
-                if value < 0 or value > 100:
-                    claims.append(CalculationVerification(
-                        claim=claim_text,
-                        consistent=False,
-                        detail=f"Percentage value {value} is outside valid range [0, 100]",
-                    ))
+                if value < 0 or value > _MAX_PERCENT:
+                    claims.append(
+                        CalculationVerification(
+                            claim=claim_text,
+                            consistent=False,
+                            detail=f"Percentage value {value} is outside valid range [0, 100]",
+                        )
+                    )
                 else:
-                    claims.append(CalculationVerification(
+                    claims.append(
+                        CalculationVerification(
+                            claim=claim_text,
+                            consistent=True,
+                            detail=f"Percentage {value} is in valid range [0, 100]",
+                        )
+                    )
+            # Non-percentage numeric claim — check for obvious
+            # inconsistencies (negative values in positive contexts)
+            elif value < 0 and "positive" not in finding.lower()[max(0, match.start() - 30) : match.start()]:
+                claims.append(
+                    CalculationVerification(
                         claim=claim_text,
                         consistent=True,
-                        detail=f"Percentage {value} is in valid range [0, 100]",
-                    ))
+                        detail=f"Numeric value {value} recorded; external data source",
+                    )
+                )
             else:
-                # Non-percentage numeric claim — check for obvious
-                # inconsistencies (negative values in positive contexts)
-                if value < 0 and "positive" not in finding.lower()[max(0, match.start() - 30):match.start()]:
-                    claims.append(CalculationVerification(
+                claims.append(
+                    CalculationVerification(
                         claim=claim_text,
                         consistent=True,
                         detail=f"Numeric value {value} recorded; external data source",
-                    ))
-                else:
-                    claims.append(CalculationVerification(
-                        claim=claim_text,
-                        consistent=True,
-                        detail=f"Numeric value {value} recorded; external data source",
-                    ))
+                    )
+                )
 
         return tuple(claims)
 
@@ -502,39 +511,57 @@ class EvidenceVerifier:
 
             # Check for contradiction (opposing conclusions on same topic)
             negation_pairs = [
-                ("ok", "fail"), ("pass", "fail"), ("good", "bad"),
-                ("good", "degraded"), ("good", "fail"), ("good", "critical"),
-                ("healthy", "degraded"), ("healthy", "fail"),
-                ("operational", "degraded"), ("operational", "fail"),
-                ("ready", "not ready"), ("ready", "degraded"),
-                ("secure", "vulnerable"), ("in range", "exceeds"),
-                ("no issue", "issue"), ("normal", "abnormal"),
-                ("normal", "degraded"), ("normal", "critical"),
-                ("corroborate", "contradict"), ("confirm", "refute"),
+                ("ok", "fail"),
+                ("pass", "fail"),
+                ("good", "bad"),
+                ("good", "degraded"),
+                ("good", "fail"),
+                ("good", "critical"),
+                ("healthy", "degraded"),
+                ("healthy", "fail"),
+                ("operational", "degraded"),
+                ("operational", "fail"),
+                ("ready", "not ready"),
+                ("ready", "degraded"),
+                ("secure", "vulnerable"),
+                ("in range", "exceeds"),
+                ("no issue", "issue"),
+                ("normal", "abnormal"),
+                ("normal", "degraded"),
+                ("normal", "critical"),
+                ("corroborate", "contradict"),
+                ("confirm", "refute"),
             ]
             for neg_a, neg_b in negation_pairs:
-                if (neg_a in finding_lower and neg_b in sibling_lower) or \
-                   (neg_b in finding_lower and neg_a in sibling_lower):
+                if (neg_a in finding_lower and neg_b in sibling_lower) or (
+                    neg_b in finding_lower and neg_a in sibling_lower
+                ):
                     contradicted = True
                     break
             if contradicted:
                 break
 
             # Check for corroboration (same conclusion direction)
-            positive_words = ("ok", "pass", "good", "healthy", "ready",
-                              "secure", "normal", "confirm", "corroborate")
-            negative_words = ("fail", "bad", "degraded", "not ready",
-                              "vulnerable", "exceeds", "issue", "abnormal",
-                              "refute", "contradict")
+            positive_words = ("ok", "pass", "good", "healthy", "ready", "secure", "normal", "confirm", "corroborate")
+            negative_words = (
+                "fail",
+                "bad",
+                "degraded",
+                "not ready",
+                "vulnerable",
+                "exceeds",
+                "issue",
+                "abnormal",
+                "refute",
+                "contradict",
+            )
 
             my_positive = any(w in finding_lower for w in positive_words)
             my_negative = any(w in finding_lower for w in negative_words)
             sib_positive = any(w in sibling_lower for w in positive_words)
             sib_negative = any(w in sibling_lower for w in negative_words)
 
-            if my_positive and sib_positive:
-                corroborated = True
-            elif my_negative and sib_negative:
+            if my_positive and sib_positive or my_negative and sib_negative:
                 corroborated = True
 
         if contradicted:
@@ -569,18 +596,67 @@ class EvidenceVerifier:
     @staticmethod
     def _extract_topic(finding: str) -> frozenset[str]:
         """Extract topic keywords from a finding."""
-        stop_words = frozenset({
-            "the", "a", "an", "is", "are", "was", "were", "be", "been",
-            "being", "to", "of", "in", "on", "at", "for", "with", "and",
-            "or", "but", "not", "no", "this", "that", "it", "as", "by",
-            "from", "has", "have", "had", "do", "does", "did", "will",
-            "can", "could", "should", "would", "may", "might", "must",
-            "we", "you", "they", "i", "result", "finding", "analysis",
-            "complete", "task", "agent", "division", "scope",
-        })
+        stop_words = frozenset(
+            {
+                "the",
+                "a",
+                "an",
+                "is",
+                "are",
+                "was",
+                "were",
+                "be",
+                "been",
+                "being",
+                "to",
+                "of",
+                "in",
+                "on",
+                "at",
+                "for",
+                "with",
+                "and",
+                "or",
+                "but",
+                "not",
+                "no",
+                "this",
+                "that",
+                "it",
+                "as",
+                "by",
+                "from",
+                "has",
+                "have",
+                "had",
+                "do",
+                "does",
+                "did",
+                "will",
+                "can",
+                "could",
+                "should",
+                "would",
+                "may",
+                "might",
+                "must",
+                "we",
+                "you",
+                "they",
+                "i",
+                "result",
+                "finding",
+                "analysis",
+                "complete",
+                "task",
+                "agent",
+                "division",
+                "scope",
+            }
+        )
         words = set()
-        for word in finding.lower().split():
-            word = word.strip(".,;:!?()[]\"'")
-            if len(word) > 2 and word not in stop_words:
+        for raw_word in finding.lower().split():
+            word = raw_word.strip(".,;:!?()[]\"'")
+            if len(word) > _MIN_KEYWORD_LEN and word not in stop_words:
                 words.add(word)
         return frozenset(words)

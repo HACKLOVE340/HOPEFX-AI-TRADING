@@ -84,7 +84,7 @@ def _is_url_allowed(url: str) -> bool:
         ip = ipaddress.ip_address(host)
         if ip.is_private or ip.is_loopback:
             return True
-    except ValueError:
+    except ValueError:  # nosec B110 -- host is a name, not an IP literal
         pass
 
     return False
@@ -111,8 +111,7 @@ def _http_get(url: str, timeout: float) -> tuple[int, bytes]:
         body = response.read(_MAX_RESPONSE_BYTES + 1)
         if len(body) > _MAX_RESPONSE_BYTES:
             raise ValueError(
-                f"Osiris response exceeded {_MAX_RESPONSE_BYTES} bytes — "
-                "response truncated and request refused"
+                f"Osiris response exceeded {_MAX_RESPONSE_BYTES} bytes — response truncated and request refused"
             )
         return status, body
 
@@ -243,11 +242,7 @@ class OsirisReferenceAdapter:
         if request.operation == "lookup" and request.arguments:
             from urllib.parse import urlencode
 
-            params = {
-                k: str(v)
-                for k, v in request.arguments.items()
-                if isinstance(v, (str, int, float, bool))
-            }
+            params = {k: str(v) for k, v in request.arguments.items() if isinstance(v, (str, int, float, bool))}
             if params:
                 target = f"{target}?{urlencode(params)}"
 

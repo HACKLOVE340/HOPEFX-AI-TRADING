@@ -123,7 +123,9 @@ class AdvancedFeatureEngineer:
 
         # Historical volatility — min_periods avoids all-NaN leading rows
         for period in [10, 20, 60]:
-            df[f"volatility_{period}d"] = df["returns"].rolling(period, min_periods=2).std()
+            df[f"volatility_{period}d"] = (
+                df["returns"].rolling(period, min_periods=2).std()
+            )  # healer: ignore -- dropna in create_features
 
         # Parkinson volatility — guard against zero/negative high-low
         high_safe = df["high"].clip(lower=1e-10)

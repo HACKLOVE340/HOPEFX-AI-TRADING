@@ -197,6 +197,54 @@ _NAN_GUARD_RE = re.compile(
 # exactly what the rule exists for.
 _NAN_SAFE_LITERAL_CALL_RE = re.compile(r"""np\.(?:log|sqrt|exp)\(\s*[-+]?\d[\d_]*(?:\.\d*)?(?:[eE][-+]?\d+)?\s*\)""")
 
+# A COUNT of a boolean mask cannot be NaN: every element is True or False and
+# the sum of an empty boolean array is 0. `(x > 0).sum()`, `(~keep).sum()` and
+# `df.index.duplicated().sum()` matched `).sum()` textually and were reported at
+# HIGH severity. Only `.sum()`/`.cumsum()` of a receiver that is provably boolean
+# is exempt -- a parenthesised comparison, a `~` negation, or a call to a method
+# that returns a mask. `.mean()` of a mask stays flagged: an empty mask's mean
+# is NaN.
+_BOOL_COUNT_RE = re.compile(r"""\)\.(?:sum|cumsum)\(\)""")
+_BOOL_METHODS = frozenset({"duplicated", "isna", "isnull", "notna", "notnull", "any", "all", "isin"})
+_TOP_LEVEL_COMPARISON_RE = re.compile(r"""(?<![<>=!])(?:<=|>=|==|!=|<|>)(?![=])""")
+
+
+def _strip_bool_counts(probe: str) -> str:
+    """Remove `.sum()`/`.cumsum()` applied to a provably boolean receiver."""
+    out = probe
+    for m in reversed(list(_BOOL_COUNT_RE.finditer(probe))):
+        close = m.start()
+        depth, open_ = 0, -1
+        for k in range(close, -1, -1):
+            ch = probe[k]
+            if ch == ")":
+                depth += 1
+            elif ch == "(":
+                depth -= 1
+                if depth == 0:
+                    open_ = k
+                    break
+        if open_ < 0:
+            continue
+        inner = probe[open_ + 1 : close]
+        name = re.search(r"""(\w+)\s*$""", probe[:open_])
+        flat, d = [], 0
+        for ch in inner:
+            d += ch in "([{"
+            d -= ch in ")]}"
+            flat.append(ch if d == 0 else " ")
+        top = "".join(flat)
+        if name is not None:
+            # A call: only a method known to return a mask is boolean.
+            is_bool = name.group(1) in _BOOL_METHODS
+        else:
+            # A bare parenthesised expression: boolean if negated or compared at top level.
+            is_bool = inner.lstrip().startswith("~") or bool(_TOP_LEVEL_COMPARISON_RE.search(top))
+        if is_bool:
+            out = out[: m.start() + 1] + out[m.end() :]
+    return out
+
+
 # Division by zero risk — dividing by a variable without a zero-check nearby
 _DIV_ZERO_RE = re.compile(r"""(?<![=!<>])/(?![/=])""")  # bare / operator
 _DIV_SAFE_RE = re.compile(r"""if.*==\s*0|if.*!=\s*0|max\(.*,\s*1\)|np\.where|try:|except""")
@@ -768,6 +816,7 @@ def _analyze_file_regex(path: Path) -> list[CodeIssue]:
         _hash = _code_only.find("#")
         _leak_probe = line[:_hash] if _hash != -1 else line
         _leak_probe = _NAN_SAFE_LITERAL_CALL_RE.sub("", _leak_probe)
+        _leak_probe = _strip_bool_counts(_leak_probe)
         if _NAN_LEAK_RE.search(_leak_probe) and not is_test and not in_doc:
             # Check a window of ±5 lines for a NaN guard
             window_start = max(0, i - 6)

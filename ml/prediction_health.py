@@ -116,14 +116,12 @@ def check_probabilities(
     if health.n_non_finite:
         # Named before anything else: NaN comparisons silently make the share
         # checks meaningless, and a caller that drops them hides the fault.
-        health.findings.append(
-            f"{health.n_non_finite} of {health.n} predictions are not finite"
-        )
+        health.findings.append(f"{health.n_non_finite} of {health.n} predictions are not finite")
     if not finite.any():
         return health
 
     good = p[finite]
-    health.up_share = float((good > 0.5).mean())
+    health.up_share = float((good > 0.5).mean())  # healer: ignore -- good is finite and non-empty
     health.mean_probability = float(good.mean())
     health.p05, health.median, health.p95 = (float(v) for v in np.percentile(good, [5, 50, 95]))
     health.distinct = int(np.unique(good).size)

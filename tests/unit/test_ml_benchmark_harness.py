@@ -27,6 +27,22 @@ START, END = dt.date(2021, 1, 4), dt.date(2024, 6, 28)
 SMALL = {"min_train": 200, "block_dates": 10, "n_boot": 200}
 
 
+@pytest.fixture(autouse=True, scope="module")
+def _one_openmp_thread():
+    """Fit the benchmark models on one OpenMP thread.
+
+    Test speed only: the harness code, data and assertions are unchanged. With
+    the default thread count, HistGradientBoosting's OpenMP workers contend for
+    the CPU on a loaded host, and under the coverage gate's tracer this module
+    exceeded the 120 s per-test limit (measured 2026-11-30: 61 s -> 28 s for
+    the gate's 64-test set on one thread; it timed out at load average 6).
+    """
+    from threadpoolctl import threadpool_limits
+
+    with threadpool_limits(limits=1, user_api="openmp"):
+        yield
+
+
 @pytest.fixture(scope="module")
 def raw(tmp_path_factory) -> Path:
     d = tmp_path_factory.mktemp("raw")

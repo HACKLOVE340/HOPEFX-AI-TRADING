@@ -60,7 +60,7 @@ REPO_ROOT = Path(__file__).resolve().parents[1]
 #: decades, and is a public repository file rather than a scraped vendor export.
 EXTERNAL_REPO = "FeziweMelvin/XAUUSD-Gold-Price"
 EXTERNAL_PATH = "XAU_1d_data.csv"
-EXTERNAL_SHA256 = "e9de048838c5c846b613df86ab10b91e081189d2af2a7210e324a727e02a8e33"
+EXTERNAL_SHA256 = "e9de048838c5c846b613df86ab10b91e081189d2af2a7210e324a727e02a8e33"  # pragma: allowlist secret -- sha256 of a public file, not a credential
 
 #: Disagreement bands. A real feed comparison sits mostly under 1%; the tail is
 #: where a genuine error would live, which is why the tail is printed and not
@@ -133,7 +133,7 @@ def compare(ours: pd.DataFrame, external: pd.DataFrame) -> dict:
         "overlap_end": str(joined.index.max().date()),
         "median_abs_diff": float(diff.median()),
         "mean_relative_diff": float(rel.mean()),
-        "bands": {f"{b * 100:g}%": float((rel < b).mean()) for b in BANDS},
+        "bands": {f"{b * 100:g}%": float((rel < b).mean()) for b in BANDS},  # healer: ignore -- joined non-empty
     }
     worst = (
         joined.assign(relative=rel)
@@ -169,8 +169,7 @@ def verdict(stats: dict) -> tuple[bool, list[str]]:
         )
     if stats["overlap_rows"] < 1000:
         problems.append(
-            f"only {stats['overlap_rows']} overlapping bars — too few to say anything "
-            "about the series as a whole"
+            f"only {stats['overlap_rows']} overlapping bars — too few to say anything about the series as a whole"
         )
     return (not problems), problems
 
@@ -199,20 +198,14 @@ def main(argv: list[str] | None = None) -> int:
     stats = compare(ours, external)
     ok, problems = verdict(stats)
 
-    print(
-        f"\noverlap : {stats['overlap_rows']} bars "
-        f"({stats['overlap_start']} -> {stats['overlap_end']})"
-    )
+    print(f"\noverlap : {stats['overlap_rows']} bars ({stats['overlap_start']} -> {stats['overlap_end']})")
     print(f"median |close difference|: {stats['median_abs_diff']:.4f}")
     print(f"mean relative difference : {stats['mean_relative_diff'] * 100:.4f}%")
     for band, share in stats["bands"].items():
         print(f"  within {band:>5}: {share * 100:5.2f}%")
     print("\nlargest disagreements (a real feed pair has a thin tail, not a fat one):")
     for row in stats["worst"]:
-        print(
-            f"  {row['date']}  ours={row['ours']:>9.2f}  ext={row['external']:>9.2f}  "
-            f"{row['relative'] * 100:5.2f}%"
-        )
+        print(f"  {row['date']}  ours={row['ours']:>9.2f}  ext={row['external']:>9.2f}  {row['relative'] * 100:5.2f}%")
 
     print()
     if ok:

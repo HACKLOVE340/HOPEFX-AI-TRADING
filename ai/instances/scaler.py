@@ -26,12 +26,12 @@ import logging
 import threading
 import time
 import uuid
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from enum import StrEnum
 from typing import Any
 
 try:
-    from core.config_store import config_store
+    from core.config_store import config_store  # noqa: F401 -- imported only to probe that the store is importable
 
     _CONFIG_STORE_AVAILABLE = True
 except ImportError:
@@ -117,7 +117,7 @@ class InstanceScaler:
         self._role_budget_used: dict[str, float] = {}
         self._budget_per_instance_pct = max(0.01, min(1.0, budget_per_instance_pct))
         # Instance-level store reference so patches and overrides persist
-        self._store = config_store if config_store is None else config_store
+        self._store = config_store
         self._store_available = _CONFIG_STORE_AVAILABLE and self._store is not None
 
         # ── Load durable state from ConfigStore (survives restarts) ────────
@@ -142,13 +142,9 @@ class InstanceScaler:
                     }
                 raw_budget = self._store.get(_KEY_BUDGET, default={})
                 if isinstance(raw_budget, dict):
-                    self._role_budget_used = {
-                        k: float(v) for k, v in raw_budget.items() if isinstance(v, (int, float))
-                    }
+                    self._role_budget_used = {k: float(v) for k, v in raw_budget.items() if isinstance(v, (int, float))}
             except Exception as exc:
-                logging.getLogger(__name__).warning(
-                    "InstanceScaler: failed to load durable state: %s", exc
-                )
+                logging.getLogger(__name__).warning("InstanceScaler: failed to load durable state: %s", exc)
 
     def _persist_state(self) -> None:
         """Persist instances and budget state to the ConfigStore.
@@ -171,9 +167,7 @@ class InstanceScaler:
             self._store.set(_KEY_INSTANCES, instances_data)
             self._store.set(_KEY_BUDGET, self._role_budget_used)
         except Exception as exc:
-            logging.getLogger(__name__).error(
-                "InstanceScaler: failed to persist state: %s", exc
-            )
+            logging.getLogger(__name__).error("InstanceScaler: failed to persist state: %s", exc)
 
     def spawn(
         self,
@@ -212,8 +206,7 @@ class InstanceScaler:
                 logger.warning("Could not resolve role %s: %s", role_id, exc)
         else:
             logger.warning(
-                "No registry available — spawning synthetic instance of %s "
-                "without approval verification",
+                "No registry available — spawning synthetic instance of %s without approval verification",
                 role_id,
             )
 
@@ -221,10 +214,7 @@ class InstanceScaler:
             # Check per-role budget ceiling
             used = self._role_budget_used.get(role_id, 0.0)
             if used >= max_budget - 1e-9:
-                raise ValueError(
-                    f"Role '{role_id}' has exhausted its budget "
-                    f"(${used:.2f} / ${max_budget:.2f})"
-                )
+                raise ValueError(f"Role '{role_id}' has exhausted its budget (${used:.2f} / ${max_budget:.2f})")
 
             instance = AgentInstance(
                 instance_id=str(uuid.uuid4()),
@@ -252,9 +242,7 @@ class InstanceScaler:
 
             return instance
 
-    def _release_budget_for_instance(
-        self, instance: AgentInstance, *, reserve: bool = False
-    ) -> None:
+    def _release_budget_for_instance(self, instance: AgentInstance, *, reserve: bool = False) -> None:
         """Reserve or release a budget share for one instance.
 
         Uses an explicit per-instance allocation: each instance is
@@ -274,9 +262,7 @@ class InstanceScaler:
         if reserve:
             per_instance = max_budget * self._budget_per_instance_pct
             instance._budget_reserved = per_instance  # type: ignore[attr-defined]
-            self._role_budget_used[role_id] = (
-                self._role_budget_used.get(role_id, 0.0) + per_instance
-            )
+            self._role_budget_used[role_id] = self._role_budget_used.get(role_id, 0.0) + per_instance
         else:
             # Release exactly what this instance reserved, then zero
             # it so a second release is a no-op (idempotent).
@@ -310,13 +296,14 @@ class InstanceScaler:
                     if spec is not None and hasattr(spec, "status"):
                         approved = str(spec.status) == "approved"
                         instance._approved = approved  # type: ignore[attr-defined]
-                except Exception:
-                    pass
+                except Exception as exc:
+                    logger.warning("scaler: could not read approval status; keeping previous: %s", type(exc).__name__)
 
             if not approved:
                 logger.warning(
                     "Refusing to start unapproved instance %s of role %s",
-                    instance_id, instance.role_id,
+                    instance_id,
+                    instance.role_id,
                 )
                 return False
 

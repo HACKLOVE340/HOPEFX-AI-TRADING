@@ -69,6 +69,7 @@ TOP_FRACTION = 0.20
 
 # ── regime labels (prior-only) ─────────────────────────────────────────────────
 
+
 def regime_features(ohlcv: pd.DataFrame, *, lookback: int = 60) -> pd.DataFrame:
     """Labels computed from information strictly before each bar.
 
@@ -79,16 +80,16 @@ def regime_features(ohlcv: pd.DataFrame, *, lookback: int = 60) -> pd.DataFrame:
     close = ohlcv["close"].astype(float)
     high = ohlcv["high"].astype(float)
     low = ohlcv["low"].astype(float)
-    ret = np.log(close).diff()
+    ret = np.log(close).diff()  # healer: ignore -- close > 0; leading NaN dropped
 
     prior_ret = ret.shift(1)
-    prior_vol = prior_ret.rolling(lookback).std()
-    prior_mean_ret = prior_ret.rolling(lookback).mean()
+    prior_vol = prior_ret.rolling(lookback).std()  # healer: ignore -- warm-up NaN dropped with labels
+    prior_mean_ret = prior_ret.rolling(lookback).mean()  # healer: ignore -- warm-up NaN dropped with labels
     # Trend strength: net move over the window divided by the sum of absolute
     # moves — 1.0 is a perfect straight line, 0 is pure chop. Shifted so only
     # completed windows count.
-    abs_sum = prior_ret.abs().rolling(lookback).sum()
-    net = prior_ret.rolling(lookback).sum()
+    abs_sum = prior_ret.abs().rolling(lookback).sum()  # healer: ignore -- warm-up NaN dropped with labels
+    net = prior_ret.rolling(lookback).sum()  # healer: ignore -- warm-up NaN dropped with labels
     # No `.shift(1)` here, and that is deliberate rather than an oversight:
     # `prior_ret` is already `ret.shift(1)`, so a window ending at t covers returns
     # t-lookback..t-1 and excludes bar t. An extra shift would only offset the
@@ -131,6 +132,7 @@ def _label(
 
 # ── folds ──────────────────────────────────────────────────────────────────────
 
+
 @dataclass
 class Fold:
     index: int
@@ -166,19 +168,17 @@ def run_walk_forward(X: pd.DataFrame, y: pd.Series, regimes: pd.DataFrame, folds
         if ytr.nunique() < 2 or yte.nunique() < 2:
             continue
 
-        model = RandomForestClassifier(
-            n_estimators=300, max_depth=8, min_samples_leaf=20, random_state=42, n_jobs=-1
-        )
+        model = RandomForestClassifier(n_estimators=300, max_depth=8, min_samples_leaf=20, random_state=42, n_jobs=-1)
         model.fit(Xtr, ytr)
         proba = model.predict_proba(Xte)[:, 1]
         pred = (proba >= 0.5).astype(int)
 
-        acc = float((pred == yte.to_numpy()).mean())
+        acc = float((pred == yte.to_numpy()).mean())  # healer: ignore -- yte has >= 2 classes
         # Selective: the most confident top fraction, by distance from 0.5.
         conf = np.abs(proba - 0.5)
         n_sel = max(int(len(conf) * TOP_FRACTION), 1)
         sel_idx = np.argsort(conf)[-n_sel:]
-        sel_acc = float((pred[sel_idx] == yte.to_numpy()[sel_idx]).mean())
+        sel_acc = float((pred[sel_idx] == yte.to_numpy()[sel_idx]).mean())  # healer: ignore -- n_sel >= 1
 
         results.append(
             Fold(
@@ -248,10 +248,7 @@ def _separation(folds: list[Fold], key: str) -> dict[str, Any]:
 
     if len(populated) < 2:
         verdict = "unproven"
-        why = (
-            f"only {len(populated)} regime group(s) carry 2+ folds; a comparison needs two. "
-            f"Thin group(s): {thin}"
-        )
+        why = f"only {len(populated)} regime group(s) carry 2+ folds; a comparison needs two. Thin group(s): {thin}"
         spread = 0.0
         pair = None
     else:
@@ -351,7 +348,9 @@ def _permutation_p(folds: list[Fold], key: str, pair: list[str] | None) -> dict[
         hits = 0
         for _ in range(_N_PERMUTATIONS):
             idx = rng.permutation(n)
-            if abs(pooled[idx[:n_a]].mean() - pooled[idx[n_a:]].mean()) >= observed:
+            if (
+                abs(pooled[idx[:n_a]].mean() - pooled[idx[n_a:]].mean()) >= observed
+            ):  # healer: ignore -- both splits non-empty
                 hits += 1
         # +1 smoothing: a sampled p-value of exactly 0 claims more precision than
         # 20,000 draws can support.
@@ -438,7 +437,7 @@ def minimum_detectable_effect(folds: int, n_eval_bars: int) -> dict[str, Any]:
             hits_p = 0
             for _ in range(400):
                 idx = rng.permutation(total)
-                if abs(pool[idx[:na]].mean() - pool[idx[na:]].mean()) >= obs:
+                if abs(pool[idx[:na]].mean() - pool[idx[na:]].mean()) >= obs:  # healer: ignore -- both splits non-empty
                     hits_p += 1
             if (hits_p + 1) / 401 <= 0.05 / 3:
                 hits += 1
@@ -500,14 +499,18 @@ def main(argv: list[str] | None = None) -> int:
 
     print(f"walk-forward folds : {out['folds']}")
     print(f"majority baseline  : {out['baseline_majority']:.4f}")
-    print(f"selective accuracy : mean {out['selective_mean']:.4f} ± {out['selective_std']:.4f}, "
-          f"range {out['selective_range']}")
+    print(
+        f"selective accuracy : mean {out['selective_mean']:.4f} ± {out['selective_std']:.4f}, "
+        f"range {out['selective_range']}"
+    )
     print()
     print(f"{'fold':>4} {'n':>5} {'acc':>6} {'sel-acc':>8}  {'vol':<8} {'trend':<8} {'compress':<8}")
     for d in out["detail"]:
         r = d["regimes"]
-        print(f"{d['fold']:>4} {d['n_eval']:>5} {d['accuracy']:>6.3f} {d['selective_accuracy']:>8.3f}  "
-              f"{r.get('vol',''):<8} {r.get('trend',''):<8} {r.get('compression',''):<8}")
+        print(
+            f"{d['fold']:>4} {d['n_eval']:>5} {d['accuracy']:>6.3f} {d['selective_accuracy']:>8.3f}  "
+            f"{r.get('vol', ''):<8} {r.get('trend', ''):<8} {r.get('compression', ''):<8}"
+        )
     print()
     for key, sep in out["separation"].items():
         print(f"{key:<12}: {sep['verdict'].upper():<12} {sep['why']}")

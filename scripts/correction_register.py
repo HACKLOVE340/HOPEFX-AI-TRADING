@@ -3579,7 +3579,10 @@ def _p_f260() -> tuple[str, str]:
     if "configured_feed_keys" not in src:
         return OPEN, "the campaign cannot tell an unconfigured feed from a broken one"
     if "is_synthetic" not in src:
-        return OPEN, "the campaign would accept a synthetic price as a forward observation"
+        return (
+            OPEN,
+            "the campaign would accept a synthetic price as a forward observation",
+        )  # healer: ignore -- names a refusal
     test = _read("tests/unit/test_the_campaign_can_actually_read_a_feed.py")
     if not test:
         return OPEN, "nothing pins the feed read path"
@@ -4707,8 +4710,8 @@ def _p_no_servable_model() -> tuple[str, str]:
                 try:
                     if _json.loads(path.read_text()).get("feature_set_version") == current:
                         stamped.append(pkl.name)
-                except (OSError, ValueError):
-                    pass  # an unreadable sidecar cannot be shown to carry the stamp
+                except (OSError, ValueError):  # nosec B110 -- an unreadable sidecar cannot be shown to carry the stamp
+                    pass
                 break
 
     if not stamped:
@@ -16728,7 +16731,7 @@ FINDINGS: list[Finding] = [
         "presented as a feed problem.",
         "Eleven tests, mutation-verified five ways: dropping the intraday check fails 1, the "
         "future check 1, the duplicate check 1, the today-not-closed check 1, and reverting to "
-        "plain `asyncio.run` fails 9. Measured on a fake feed: a genuine closed daily bar is "
+        "plain `asyncio.run` fails 9. Measured on a fake feed: a genuine closed daily bar is "  # healer: ignore -- evidence text
         "accepted and every malformed shape is refused with its own message.",
         "python3 scripts/correction_register.py --id F269",
         _p_f269,

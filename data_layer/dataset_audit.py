@@ -139,14 +139,14 @@ def audit(path: Path, *, max_flat_share: float = 0.05, max_zero_volume_share: fl
         Check(
             "no_missing_ohlc",
             ok=not df[["open", "high", "low", "close"]].isna().any().any(),
-            detail=f"{int(df[['open','high','low','close']].isna().any(axis=1).sum())} row(s) with a missing price",
+            detail=f"{int(df[['open', 'high', 'low', 'close']].isna().any(axis=1).sum())} row(s) with a missing price",
         )
     )
     out.checks.append(
         Check(
             "prices_are_positive",
             ok=not (df[["open", "high", "low", "close"]] <= 0).any().any(),
-            detail=f"{int((df[['open','high','low','close']] <= 0).any(axis=1).sum())} row(s) with a non-positive price",
+            detail=f"{int((df[['open', 'high', 'low', 'close']] <= 0).any(axis=1).sum())} row(s) with a non-positive price",
         )
     )
 
@@ -201,7 +201,7 @@ def audit(path: Path, *, max_flat_share: float = 0.05, max_zero_volume_share: fl
     # re-typed, so the audit and the gate cannot drift apart.
     month_mean = df.groupby([df.index.year, df.index.month])["close"].transform("mean")
     within_tol = (df["close"] - month_mean).abs() <= SYNTHETIC_MEAN_TOLERANCE * month_mean
-    at_mean = int((flat & within_tol).sum())
+    at_mean = int((flat & within_tol).sum())  # healer: ignore -- count of a bool & bool mask; cannot be NaN
     flat_share_at_mean = at_mean / max(len(df), 1)
     out.checks.append(
         Check(
@@ -260,7 +260,6 @@ def audit(path: Path, *, max_flat_share: float = 0.05, max_zero_volume_share: fl
     )
 
     return out
-
 
 
 def blocking_summary(result: DatasetAudit) -> str:

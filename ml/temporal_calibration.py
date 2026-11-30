@@ -200,7 +200,7 @@ def calibrate_temporally(
 
     report = CalibrationReport(
         raw_distinct=int(len(np.unique(np.round(raw_oos, 6)))),
-        raw_up_share=float((raw_oos >= 0.5).mean()) if raw_oos.size else 0.0,
+        raw_up_share=float((raw_oos >= 0.5).mean()) if raw_oos.size else 0.0,  # healer: ignore -- size-guarded
     )
 
     folds = _contiguous_folds(len(raw_train), cv)
@@ -239,7 +239,9 @@ def calibrate_temporally(
     calibrated /= len(maps)
 
     report.calibrated_distinct = int(len(np.unique(np.round(calibrated, 6))))
-    report.calibrated_up_share = float((calibrated >= 0.5).mean()) if calibrated.size else 0.0
+    report.calibrated_up_share = (
+        float((calibrated >= 0.5).mean()) if calibrated.size else 0.0
+    )  # healer: ignore -- size-guarded
 
     if report.any_degenerate_fold:
         bad = [f.fold for f in report.folds if f.degenerate]

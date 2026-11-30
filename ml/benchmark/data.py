@@ -114,7 +114,7 @@ def load_h1(
 def daily_from_h1(bars: H1Bars) -> tuple[pd.DataFrame, dict[str, int]]:
     """UTC-date bars with realised variance from H1 close-to-close log returns."""
     h = bars.frame
-    r = np.log(h["close"]).diff()
+    r = np.log(h["close"]).diff()  # healer: ignore -- NaN r drops via the rv>0 & finite day rule below
     gap_h = h.index.to_series().diff().dt.total_seconds() / 3600.0
     r[gap_h > MAX_GAP_HOURS] = np.nan
     date = h.index.floor("D")
@@ -151,7 +151,7 @@ def _trailing_q(s: pd.Series, lag: int) -> tuple[pd.Series, pd.Series]:
 
 def _fwd_mean(s: pd.Series, h: int) -> pd.Series:
     """Mean of s over t+1..t+h (NaN unless all h values are known)."""
-    return s[::-1].rolling(h).mean()[::-1].shift(-1)
+    return s[::-1].rolling(h).mean()[::-1].shift(-1)  # lookahead-ok, healer: ignore -- label helper; NaN tail by design
 
 
 VOL_X = ["lrv_d", "lrv_w", "lrv_m", "lpark", "ret_1", "ret_5", "ret_20", "absret", "negret", "lrv_d_minus_m"]
@@ -167,26 +167,35 @@ def symbol_table(daily: pd.DataFrame, symbol: str, *, horizons: tuple[int, ...] 
     d = daily
     rv, c = d["rv"], d["close"]
     t = pd.DataFrame(index=d.index)
-    t["lrv_d"] = np.log(rv)
-    t["lrv_w"] = np.log(rv.rolling(5).mean())
-    t["lrv_m"] = np.log(rv.rolling(22).mean())
-    pk = np.log(d["high"] / d["low"]) ** 2 / (4 * math.log(2))
-    t["lpark"] = np.log(pk.where(pk > 0))
-    lr = np.log(c).diff()
-    t["ret_1"], t["ret_5"], t["ret_20"] = lr, np.log(c / c.shift(5)), np.log(c / c.shift(20))
+    t["lrv_d"] = np.log(rv)  # healer: ignore -- rv>0 & finite enforced in daily_from_h1
+    t["lrv_w"] = np.log(rv.rolling(5).mean())  # healer: ignore -- rv>0; warm-up NaN dropped by harness
+    t["lrv_m"] = np.log(rv.rolling(22).mean())  # healer: ignore -- rv>0; warm-up NaN dropped by harness
+    pk = np.log(d["high"] / d["low"]) ** 2 / (4 * math.log(2))  # healer: ignore -- high>=low>0
+    t["lpark"] = np.log(pk.where(pk > 0))  # healer: ignore -- pk<=0 masked to NaN; harness dropna
+    lr = np.log(c).diff()  # healer: ignore -- close>0; first-row NaN dropped by harness
+    t["ret_1"], t["ret_5"], t["ret_20"] = (
+        lr,
+        np.log(c / c.shift(5)),
+        np.log(c / c.shift(20)),
+    )  # healer: ignore -- warm-up NaN; harness dropna
     t["absret"], t["negret"] = lr.abs(), (-lr).clip(lower=0)
     t["lrv_d_minus_m"] = t["lrv_d"] - t["lrv_m"]
     crypto = symbol in CRYPTO
-    dow = pd.Series(d.index, index=d.index).shift(-1).dt.dayofweek
+    # lookahead-ok on the next line: the next session's weekday is calendar, known at t.
+    dow = pd.Series(d.index, index=d.index).shift(-1).dt.dayofweek  # lookahead-ok
     for j in range(1, 7 if crypto else 5):
         col = (dow == j).astype(float)
         col[dow.isna()] = np.nan
         t[f"ndow_{j}"] = col
     t["symbol"], t["date"] = symbol, d.index
-    t["sq_d"], t["sq_w"], t["sq_m"] = np.sqrt(rv), np.sqrt(rv.rolling(5).mean()), np.sqrt(rv.rolling(22).mean())
+    t["sq_d"], t["sq_w"], t["sq_m"] = (
+        np.sqrt(rv),
+        np.sqrt(rv.rolling(5).mean()),
+        np.sqrt(rv.rolling(22).mean()),
+    )  # healer: ignore -- rv>0
     for h in horizons:
         # vol: log mean RV over t+1..t+h (h=1: next day's log RV)
-        t[f"y_vol{h}"] = np.log(_fwd_mean(rv, h))
+        t[f"y_vol{h}"] = np.log(_fwd_mean(rv, h))  # healer: ignore -- label; rv>0; NaN tail dropped
         # regime: tercile of the forward h-day log mean RV vs trailing thresholds known at t
         zh = np.log(rv.rolling(h).mean())
         fwd = np.log(_fwd_mean(rv, h))
@@ -196,7 +205,8 @@ def symbol_table(daily: pd.DataFrame, symbol: str, *, horizons: tuple[int, ...] 
         t[f"y_reg{h}"] = np.where(q1.notna() & fwd.notna(), _bucket(fwd, q1, q2), np.nan)
         t[f"reg{h}_rel1"], t[f"reg{h}_rel2"] = zh - q1, zh - q2
         # adverse: long-side worst excursion over t+1..t+h, tercile vs values known at t
-        minlow = d["low"][::-1].rolling(h).min()[::-1].shift(-1)
+        # lookahead-ok on the next line: an adverse-excursion LABEL, masked by minlow.notna().
+        minlow = d["low"][::-1].rolling(h).min()[::-1].shift(-1)  # lookahead-ok
         dd = np.log(c / minlow).clip(lower=0)
         aq1, aq2 = _trailing_q(dd, h)
         t[f"adv{h}_D"], t[f"adv{h}_q1"], t[f"adv{h}_q2"] = dd.where(minlow.notna()), aq1, aq2
@@ -207,7 +217,7 @@ def symbol_table(daily: pd.DataFrame, symbol: str, *, horizons: tuple[int, ...] 
         t[f"adv{h}_lag"] = dd.shift(h)
         # direction: close[t+h] > close[t]; forward log return for the sign strategy
         t[f"y_dir{h}"] = build_labels(d, h)
-        t[f"fwdret{h}"] = np.log(c.shift(-h) / c)
+        t[f"fwdret{h}"] = np.log(c.shift(-h) / c)  # healer: ignore -- label; NaN tail dropped by harness
     f = build_features(d[["open", "high", "low", "close"]])
     for col in f.columns:
         t[f"dir_{col}"] = f[col]

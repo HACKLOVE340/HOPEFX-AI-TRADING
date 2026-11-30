@@ -211,6 +211,30 @@ def _sweep_this_runs_redis_keys():
 
 
 @pytest.fixture(autouse=True)
+def _provider_http_pool_is_open_for_each_test():
+    """Each test starts with the AI provider HTTP pool open.
+
+    The app's lifespan closes the process-wide pool in `ai/gateway/adapters.py`
+    at shutdown (`app.py` -> `close_http_clients`). A test that enters
+    `TestClient(app)` as a context manager therefore leaves it closed, and every
+    later test whose client does NOT run the lifespan gets "AI provider HTTP
+    transports are shutting down", which the gateway reports as `adapter_error`.
+    That made gateway tests pass alone and fail after any lifespan test. The
+    reset runs before the test, because a module-scoped client closes the pool
+    at module teardown, after every per-test teardown has run. A pool closed
+    with no request in flight is reopened; one with live borrows (a test that
+    still holds a lifespan open) is left alone.
+    """
+    import sys
+
+    adapters = sys.modules.get("ai.gateway.adapters")
+    pool = getattr(adapters, "_HTTP_CLIENT_POOL", None)
+    if pool is not None and pool._closed and not pool._active_borrows and not pool._closing:
+        adapters._reset_http_clients_for_testing()
+    yield
+
+
+@pytest.fixture(autouse=True)
 def _execution_journal_in_tmp(tmp_path, monkeypatch):
     """Every test's durable execution journal is a private SQLite `orders` table.
 

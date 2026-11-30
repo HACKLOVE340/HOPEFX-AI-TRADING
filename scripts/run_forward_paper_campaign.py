@@ -113,7 +113,7 @@ def save_state(path: Path, state: dict[str, Any]) -> None:
             os.fsync(dir_fd)
         finally:
             os.close(dir_fd)
-    except OSError:
+    except OSError:  # nosec B110 -- directory fsync is unsupported on some filesystems; file fsync already ran
         pass
 
 
@@ -292,7 +292,7 @@ async def fetch_recent_bars(symbol: str, limit: int = FEED_HISTORY_BARS) -> list
         source = getattr(bar, "source", None)
         if source is not None and "synthetic" in str(source).lower():
             raise FeedUnavailable(
-                f"the feed returned a bar whose source is {source!r}; a synthetic price is not "
+                f"the feed returned a bar whose source is {source!r}; a synthetic price is not "  # healer: ignore -- refusal message
                 "a forward observation and must not enter release evidence"
             )
         row = {

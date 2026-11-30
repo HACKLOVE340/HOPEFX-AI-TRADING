@@ -61,7 +61,7 @@ if str(REPO) not in sys.path:
 #: the bytes change, this script must not silently measure a different model.
 SERVED_ARTIFACT = REPO / "ml" / "saved_models" / "advanced_oos.dc7454d8b0ca.pkl"
 SERVED_VERSION = "xgb_horizon5_v3"
-EXPECTED_SHA256 = "dc7454d8b0cae44e34d2d6b2f2882021e24a01062500cf30792447b546c87ed4"
+EXPECTED_SHA256 = "dc7454d8b0cae44e34d2d6b2f2882021e24a01062500cf30792447b546c87ed4"  # pragma: allowlist secret -- sha256 of a public artifact, not a credential
 
 #: The sidecar the drift detector reads for this version. Named after the
 #: version, not after the artifact: `_reference_meta_path` looks up
@@ -171,7 +171,7 @@ def _stats(proba, y_true, np) -> dict:
 
     accuracy = float(
         (pred == y_true).mean()
-    )  # not a lint suppression — bool-mask count, NaN cannot survive a comparison
+    )  # healer: ignore -- empty y_true makes binomtest(n=0) below raise; no NaN is returned
     n = int(len(y_true))
     up_rate = float(y_true.mean())
     majority = float(max(up_rate, 1.0 - up_rate))

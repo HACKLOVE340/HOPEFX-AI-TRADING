@@ -197,7 +197,9 @@ def run_vol(unit: str, t: pd.DataFrame, h: int, spec: BenchmarkSpec) -> list[dic
 
     for tr, va_all in folds_by_date(dates, horizon=h, spec=spec):
         va = _seen_only(tr, va_all, syms)
-        mu = {s: y[tr][syms[tr] == s].mean() for s in np.unique(syms[tr])}
+        mu = {
+            s: y[tr][syms[tr] == s].mean() for s in np.unique(syms[tr])
+        }  # healer: ignore -- y dropna'd; s from syms[tr]
         o_tr = np.array([mu[s] for s in syms[tr]])
         o_va = np.array([mu.get(s, np.nan) for s in syms[va]])
         p, v = models.train_and_predict_regression(
@@ -220,8 +222,8 @@ def run_vol(unit: str, t: pd.DataFrame, h: int, spec: BenchmarkSpec) -> list[dic
     loss: dict[str, tuple[np.ndarray, np.ndarray]] = {}
     for k, p in pred.items():
         e2 = (yy - p[ok]) ** 2
-        hh = np.exp(p[ok] + 0.5 * s2[k][ok])
-        loss[k] = (e2, rv / hh - np.log(rv / hh) - 1)
+        hh = np.exp(p[ok] + 0.5 * s2[k][ok])  # healer: ignore -- rows limited by ok
+        loss[k] = (e2, rv / hh - np.log(rv / hh) - 1)  # healer: ignore -- rv, hh > 0 (exp)
     var_y = float(np.var(yy))
     out = []
     for cand, base in VOL_TRIALS:
@@ -231,7 +233,7 @@ def run_vol(unit: str, t: pd.DataFrame, h: int, spec: BenchmarkSpec) -> list[dic
         qb = date_block_bootstrap(
             loss[base][1] - loss[cand][1], dd, block=spec.block_dates, n_boot=spec.n_boot, seed=spec.seed + 1
         )
-        mse_c, mse_b = float(loss[cand][0].mean()), float(loss[base][0].mean())
+        mse_c, mse_b = float(loss[cand][0].mean()), float(loss[base][0].mean())  # healer: ignore -- finite rows (ok)
         tr = _trial(
             unit,
             "vol",
@@ -246,8 +248,8 @@ def run_vol(unit: str, t: pd.DataFrame, h: int, spec: BenchmarkSpec) -> list[dic
             mse_baseline=mse_b,
             r2_vs_baseline=1 - mse_c / mse_b,
             r2_vs_mean=1 - mse_c / var_y,
-            qlike_candidate=float(loss[cand][1].mean()),
-            qlike_baseline=float(loss[base][1].mean()),
+            qlike_candidate=float(loss[cand][1].mean()),  # healer: ignore -- finite rows (ok)
+            qlike_baseline=float(loss[base][1].mean()),  # healer: ignore -- finite rows (ok)
             diff=bt,
             qlike_diff=qb,
         )

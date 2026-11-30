@@ -37,6 +37,7 @@ import base64
 import hashlib
 import hmac
 import json
+import logging
 import os
 import secrets
 import threading
@@ -47,6 +48,8 @@ from types import MappingProxyType
 from typing import Any, Protocol
 
 from ai.agent.registry import AgentRegistry, AgentRegistryError, AgentStatus
+
+_log = logging.getLogger(__name__)
 
 try:
     from core.config_store import config_store
@@ -196,9 +199,8 @@ class CredentialAuthority:
                 # Fail-open on load: start with empty state, log the error.
                 # The signing key requirement below still applies.
                 import logging
-                logging.getLogger(__name__).warning(
-                    "CredentialAuthority: failed to load durable state: %s", exc
-                )
+
+                logging.getLogger(__name__).warning("CredentialAuthority: failed to load durable state: %s", exc)
 
         if key is not None or os.getenv(SIGNING_KEY_ENV):
             self._keys.append(_resolve_key(key))
@@ -206,12 +208,10 @@ class CredentialAuthority:
         # ── Persist signing keys if ConfigStore is available ───────────────
         if _CONFIG_STORE_AVAILABLE and self._keys:
             try:
-                persisted_keys = [
-                    base64.b64encode(k).decode("ascii") for k in self._keys
-                ]
+                persisted_keys = [base64.b64encode(k).decode("ascii") for k in self._keys]
                 config_store.set(_KEY_SIGNING, persisted_keys)
-            except Exception:
-                pass
+            except Exception as exc:
+                _log.error("CredentialAuthority: signing keys did not persist: %s", type(exc).__name__)
 
     # -- internals -----------------------------------------------------------
 
@@ -233,8 +233,8 @@ class CredentialAuthority:
                     for e in self._audit
                 ]
                 config_store.set(_KEY_AUDIT, serializable)
-            except Exception:
-                pass
+            except Exception as exc:
+                _log.error("CredentialAuthority: audit entry did not persist: %s", type(exc).__name__)
 
     def _current_key(self) -> bytes:
         if not self._keys:
@@ -392,8 +392,11 @@ class CredentialAuthority:
             if _CONFIG_STORE_AVAILABLE:
                 try:
                     config_store.set(_KEY_REVOKED, sorted(self._revoked))
-                except Exception:
-                    pass
+                except Exception as exc:
+                    _log.error(
+                        "CredentialAuthority: revoked set did not persist (revocation is memory-only): %s",
+                        type(exc).__name__,
+                    )
             self._record("revoke", credential_id, None, actor, reason=reason)
 
     def is_revoked(self, credential_id: str) -> bool:
@@ -408,12 +411,10 @@ class CredentialAuthority:
             # Persist signing keys to durable store
             if _CONFIG_STORE_AVAILABLE:
                 try:
-                    persisted_keys = [
-                        base64.b64encode(k).decode("ascii") for k in self._keys
-                    ]
+                    persisted_keys = [base64.b64encode(k).decode("ascii") for k in self._keys]
                     config_store.set(_KEY_SIGNING, persisted_keys)
-                except Exception:
-                    pass
+                except Exception as exc:
+                    _log.error("CredentialAuthority: rotated signing keys did not persist: %s", type(exc).__name__)
             self._record("rotate", None, None, actor, keep_previous=keep_previous)
 
     def audit(self) -> tuple[CredentialAuditEntry, ...]:

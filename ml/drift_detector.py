@@ -99,10 +99,7 @@ def _symbols_agree(observed: str, accepted: set[str]) -> bool:
         return True
     if observed in accepted:
         return True
-    for group in _SYMBOL_EQUIVALENCE:
-        if observed in group and (group & accepted):
-            return True
-    return False
+    return any(observed in group and bool(group & accepted) for group in _SYMBOL_EQUIVALENCE)
 
 
 # Repository root, for resolving registry `file` paths declared relative.
@@ -302,7 +299,7 @@ def _registry_serving_version() -> str | None:
                 return version
         active = registry.active_version() if callable(registry.active_version) else registry.active_version
         return str(active).strip() if active else None
-    except Exception:  # noqa: BLE001 - roster must not depend on registry health
+    except Exception:  # the roster must not depend on registry health
         return None
 
 
@@ -394,9 +391,7 @@ class DriftDetectorService:
         candidate = find_model_file(f"{symbol}/{filename}")
         return candidate
 
-    def _reference_identity_problem(
-        self, model: str, meta: dict, sidecar: Path | None = None
-    ) -> str | None:
+    def _reference_identity_problem(self, model: str, meta: dict, sidecar: Path | None = None) -> str | None:
         """Return why this reference must NOT be trusted for *model*, or None.
 
         The sidecar says which artifact it measured: `model_sha256`, `model_file`,
@@ -420,9 +415,7 @@ class DriftDetectorService:
         # silently used whichever it read first — so tampering with the second
         # field was accepted.
         candidates = {
-            str(meta[field]).strip().lower()
-            for field in ("model_sha256", "artifact_sha256")
-            if meta.get(field)
+            str(meta[field]).strip().lower() for field in ("model_sha256", "artifact_sha256") if meta.get(field)
         }
         if not candidates:
             return "reference records no model_sha256, so it cannot be bound to an artifact"
@@ -451,10 +444,7 @@ class DriftDetectorService:
                     f"could not be read, so its bytes cannot be verified"
                 )
         if expected is None:
-            return (
-                "the serving artifact's digest could not be determined, so the "
-                "reference cannot be bound to it"
-            )
+            return "the serving artifact's digest could not be determined, so the reference cannot be bound to it"
         if recorded != expected.lower():
             return (
                 f"reference measured sha256 {str(recorded)[:12]}… but the model "
@@ -483,10 +473,7 @@ class DriftDetectorService:
                 declared_count,
             )
         elif int(declared_count) != int(actual_count):
-            return (
-                f"reference measured {declared_count} features but the model expects "
-                f"{actual_count}"
-            )
+            return f"reference measured {declared_count} features but the model expects {actual_count}"
 
         declared_symbol = meta.get("symbol")
         if declared_symbol:
@@ -528,8 +515,8 @@ class DriftDetectorService:
         if entry:
             try:
                 accepted |= {str(s) for s in _entry_symbols(entry) if s}
-            except Exception:
-                pass
+            except Exception as exc:
+                logger.warning("drift_detector: entry symbols unreadable: %s", type(exc).__name__)
             declared = entry.get("symbol")
             if isinstance(declared, str) and declared.strip():
                 accepted.add(_canonical_symbol(declared))
@@ -606,10 +593,7 @@ class DriftDetectorService:
                 # own directory first for a bare name, then the repo root.
                 if candidate.parent == Path(".") and sidecar is not None:
                     beside = sidecar.parent / candidate
-                    if beside.is_file():
-                        candidate = beside
-                    else:
-                        candidate = _ROOT / candidate
+                    candidate = beside if beside.is_file() else _ROOT / candidate
                 else:
                     candidate = _ROOT / candidate
             resolved = candidate.resolve()
