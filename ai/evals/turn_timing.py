@@ -10,7 +10,8 @@ and barge-ins are counted from what actually happened on each turn.
 With no recorded turns, or no human reference, the result is UNMEASURED with
 its reason. It is never zero, and it is never borrowed from a vendor's figure.
 The human reference must be our own consented recordings or a corpus whose
-terms have been read (R-97 CANDOR: not yet).
+terms have been read (R-97 CANDOR: licence v2.2 read 2026-11-30, research
+evaluation allowed; gaps from ``ai.evals.candor_reference`` over a local copy).
 """
 
 from __future__ import annotations
