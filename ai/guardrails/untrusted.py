@@ -166,12 +166,23 @@ def fence(content: str, source: str) -> str:
     return _fence_block(f"[source: {_clean_source(source)}]\n{body}", kind="untrusted")
 
 
+def _model_findings(content: str) -> list[Finding]:
+    """The measured injection classifier's finding, if one is active (``injection_model``); else nothing."""
+    try:
+        from ai.guardrails import injection_model
+
+        clf = injection_model.active_classifier()
+        return clf.findings(strip_invisible(content or "")) if clf is not None else []
+    except Exception:  # optional layer; the heuristic scan above is unaffected
+        return []
+
+
 def guard(content: str, source: str) -> GuardedContent:
     """Policy: scan, fence, and mark high-severity content data-only.
 
     Content is never silently dropped; it is always returned fenced.
     """
-    findings = tuple(scan(content))
+    findings = tuple(scan(content)) + tuple(_model_findings(content))
     data_only = any(f.severity == HIGH for f in findings)
     fenced = fence(content, source)
     if data_only:

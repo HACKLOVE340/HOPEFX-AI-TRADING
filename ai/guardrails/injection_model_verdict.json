@@ -1,0 +1,6 @@
+{
+ "adopt": true,
+ "threshold": 0.5,
+ "rule": "adopt the classifier as an ADDITIONAL finding only if\nheuristic-OR-model F1 on deepset is higher than heuristic F1 AND the false-positive\nrate on JBB benign stays at or below 5%.",
+ "evidence": "docs/audit/evidence/hf-adoption/injection-eval-2026-11-30.json"
+}
