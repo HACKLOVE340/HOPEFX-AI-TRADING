@@ -70,6 +70,7 @@ const AudioRetentionSetting: React.FC = () => {
             type="radio"
             name="audio-retention"
             value={o.value}
+            aria-label={`${o.label}: ${o.detail}`}
             checked={policy === o.value}
             disabled={saving}
             onChange={() => void choose(o.value)}
