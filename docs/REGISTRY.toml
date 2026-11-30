@@ -7044,3 +7044,11 @@ subject = "xauusd_flat_bars_2026_11_29"
 owner = "hacklove340"
 state = "draft"
 note = "Dated investigation (2026-11-29) of the open==close bars in the frozen XAUUSD file: 51 close-only fills in 2021-2024, excluded at load for training, file untouched."
+
+[[document]]
+path = "docs/architecture/broker-connect-unification.md"
+tier = "T2"
+subject = "broker-connect-unification"
+owner = "engineering"
+state = "active"
+note = "Audit + design: broker-agnostic execution/candles and Connect-only broker credentials (owner directive 2026-11-30). Design only."
