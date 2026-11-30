@@ -7169,3 +7169,11 @@ subject = "presence_hf_plan_2026_12_01"
 owner = "hacklove340"
 state = "draft"
 note = "Hugging Face plan for the presence: landed items with evidence, unlanded hf-adoption-2 work, and remaining gaps all UNMEASURED as of 2026-12-01."
+
+[[document]]
+path = "docs/audit/evidence/presence-world-port-2026-12-01/README.md"
+tier = "T3"
+subject = "presence_world_port_captures_2026_12_01"
+owner = "hacklove340"
+state = "draft"
+note = "Dated captures of the presence World and Command center (reference side by side, iPad and phone widths, reduced motion, 2D fallback, role-denied); jitter not reproduced; Command center phone overlap found, not fixed."
