@@ -21,6 +21,7 @@ import { chooseCharacter } from './vrmCharacter';
 import { loadRose } from './loadRose';
 import { ROSE } from './roseAsset';
 import { vrmExpressionWeights, VRM_EMOTIONS, VRM_VISEMES } from './vrmFace';
+import { smoothVisemes, type VisemeWeights } from './vrmMotion';
 
 export interface PresenceCharacterProps {
   presence: Presence;
@@ -125,6 +126,7 @@ function RoseCanvas({ vrm, presence, reducedMotion, size, speaking, onActivate }
       camera.lookAt(0, headY - h * 0.02, 0);
       const head = vrm.humanoid?.getNormalizedBoneNode('head') ?? null;
       const clock = new THREE.Clock();
+      let mouth: VisemeWeights = { aa: 0, ih: 0, ou: 0, ee: 0, oh: 0 };
 
       const frame = () => {
         const { presence: p, reducedMotion: rm, speaking: sp } = inputs.current;
@@ -137,6 +139,12 @@ function RoseCanvas({ vrm, presence, reducedMotion, size, speaking, onActivate }
           blink: blinkAt(now, rm),
           speech: currentSpeech(),
         });
+        const dt = clock.getDelta();
+        // The mouth's target is the speech-bus frame; smoothing only times it.
+        // Under reduced motion there is one frame per input change, so the
+        // target is applied as-is rather than eased over frames that never come.
+        mouth = smoothVisemes(rm ? weights : mouth, weights, rm ? 0 : dt * 1000);
+        Object.assign(weights, mouth);
         const em = vrm.expressionManager;
         if (em) {
           for (const k of [...VRM_VISEMES, ...VRM_EMOTIONS, 'blink'] as const) em.setValue(k, weights[k]);
@@ -145,7 +153,7 @@ function RoseCanvas({ vrm, presence, reducedMotion, size, speaking, onActivate }
           head.rotation.z = expression.tilt;
           head.rotation.y = expression.sweep;
         }
-        vrm.update(clock.getDelta());
+        vrm.update(dt);
         renderer.render(scene, camera);
         if (!rm && !disposed) raf = requestAnimationFrame(frame);
       };
