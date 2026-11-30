@@ -78,9 +78,13 @@ describe('AI Core Presence tab', () => {
     expect(within(group).queryByRole('button', { name: 'World' })).toBeNull();
   });
 
-  it('Stage (the default) renders the 3D presence world', async () => {
+  // Owner correction 2026-12-01 (ADR 0066): the owner's page is the whole
+  // presence page; this switch belongs to the old presence, which is now its
+  // fallback. jsdom has no WebGL, so these cases walk the fallback.
+  it('without WebGL the owner page says why and the old Stage is the fallback', async () => {
     await renderCore();
-    expect(await screen.findByTestId('presence-world')).toBeTruthy();
+    expect(await screen.findByText(/no WebGL, so the owner presence world cannot be drawn/)).toBeTruthy();
+    expect(document.querySelector('iframe')).toBeNull();
     const group = await screen.findByRole('group', { name: 'Presence layout' });
     expect(within(group).getByRole('button', { name: 'Stage' })).toHaveAttribute('aria-pressed', 'true');
   });
@@ -97,11 +101,12 @@ describe('AI Core Presence tab', () => {
     expect(window.localStorage.getItem(PRESENCE_LAYOUT_KEY)).toBe('command');
   });
 
-  it('switches back from Command center to Stage, which shows the world', async () => {
+  it('switches back from Command center to the fallback Stage', async () => {
     await renderCore('/ai-core?layout=command');
     const group = await screen.findByRole('group', { name: 'Presence layout' });
     await act(async () => { fireEvent.click(within(group).getByRole('button', { name: 'Stage' })); });
-    expect(await screen.findByTestId('presence-world')).toBeTruthy();
+    const after = await screen.findByRole('group', { name: 'Presence layout' });
+    expect(within(after).getByRole('button', { name: 'Stage' })).toHaveAttribute('aria-pressed', 'true');
     expect(window.localStorage.getItem(PRESENCE_LAYOUT_KEY)).toBe('stage');
   });
 

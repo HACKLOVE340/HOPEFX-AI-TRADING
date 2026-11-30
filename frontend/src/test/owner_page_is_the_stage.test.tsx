@@ -1,0 +1,95 @@
+/**
+ * Owner instruction 2026-12-01: the Stage layout shows the owner's own presence
+ * world page, exactly as built. The loader only frames it: it registers the
+ * worker that answers three@0.186.1 locally, waits until that worker is ACTIVE,
+ * and only then points a sandboxed same-origin iframe at the superadmin-only
+ * route. Without a worker the page would fetch three from unpkg, so the frame
+ * is not drawn at all and the reason is said instead.
+ */
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { render, screen, waitFor } from '@testing-library/react';
+
+import { OwnerPageStage, OWNER_PAGE_URL, OWNER_PAGE_WORKER, OWNER_PAGE_SCOPE } from '../hub/stage/OwnerPageStage';
+
+type Listener = () => void;
+function fakeWorker(initial: string) {
+  const listeners: Listener[] = [];
+  return {
+    state: initial,
+    addEventListener: (_: string, fn: Listener) => listeners.push(fn),
+    removeEventListener: () => undefined,
+    become(state: string) { this.state = state; listeners.forEach((fn) => fn()); },
+  };
+}
+
+function withServiceWorker(register: (...a: unknown[]) => Promise<unknown>) {
+  Object.defineProperty(window.navigator, 'serviceWorker', { configurable: true, value: { register } });
+}
+
+afterEach(() => {
+  // @ts-expect-error test cleanup of an injected property
+  delete window.navigator.serviceWorker;
+});
+
+const FALLBACK = <div>old presence</div>;
+
+describe('the Stage is the owner page', () => {
+  it('frames the route only after the worker is active, sandboxed, same origin', async () => {
+    const w = fakeWorker('installing');
+    const register = vi.fn(async () => ({ active: null, installing: w, waiting: null }));
+    withServiceWorker(register);
+    render(<OwnerPageStage fallback={FALLBACK} webgl />);
+    expect(register).toHaveBeenCalledWith(OWNER_PAGE_WORKER, { scope: OWNER_PAGE_SCOPE });
+    expect(document.querySelector('iframe')).toBeNull();
+    w.become('activated');
+    const frame = await waitFor(() => {
+      const f = document.querySelector('iframe');
+      if (!f) throw new Error('no frame yet');
+      return f;
+    });
+    expect(frame.getAttribute('src')).toBe(OWNER_PAGE_URL);
+    expect(frame.getAttribute('sandbox')).toBe('allow-scripts allow-same-origin');
+    expect(frame.getAttribute('title')).toMatch(/presence world/i);
+  });
+
+  it('is the whole presence page: no switch or control of its own around the frame', async () => {
+    withServiceWorker(async () => ({ active: fakeWorker('activated') }));
+    render(<OwnerPageStage fallback={FALLBACK} webgl />);
+    await waitFor(() => { if (!document.querySelector('iframe')) throw new Error('no frame'); });
+    expect(screen.queryByRole('group', { name: 'Presence layout' })).toBeNull();
+    expect(screen.queryAllByRole('button')).toHaveLength(0);
+    expect(screen.queryByText('old presence')).toBeNull();
+  });
+
+  it('without WebGL the old presence is the fallback, and no frame is drawn', async () => {
+    withServiceWorker(async () => ({ active: fakeWorker('activated') }));
+    render(<OwnerPageStage fallback={FALLBACK} webgl={false} />);
+    expect(await screen.findByText('old presence')).toBeTruthy();
+    expect(screen.getByRole('status')).toHaveTextContent(/WebGL/);
+    expect(document.querySelector('iframe')).toBeNull();
+  });
+
+  it('without service workers it draws no frame and says why', async () => {
+    render(<OwnerPageStage fallback={FALLBACK} webgl />);
+    expect(await screen.findByText(/three\.js cannot be served locally/i)).toBeTruthy();
+    expect(document.querySelector('iframe')).toBeNull();
+    expect(screen.getByText('old presence')).toBeTruthy();
+  });
+
+  it('a refused registration (e.g. 403 for a non-superadmin) draws no frame', async () => {
+    withServiceWorker(async () => { throw new Error('403'); });
+    render(<OwnerPageStage fallback={FALLBACK} webgl />);
+    expect(await screen.findByText(/could not start/i)).toBeTruthy();
+    expect(document.querySelector('iframe')).toBeNull();
+  });
+
+  it('a worker that becomes redundant draws no frame', async () => {
+    const w = fakeWorker('installing');
+    withServiceWorker(async () => ({ installing: w }));
+    render(<OwnerPageStage fallback={FALLBACK} webgl />);
+    await new Promise((r) => setTimeout(r, 0));
+    w.become('redundant');
+    expect(await screen.findByText(/could not start/i)).toBeTruthy();
+    expect(document.querySelector('iframe')).toBeNull();
+  });
+});

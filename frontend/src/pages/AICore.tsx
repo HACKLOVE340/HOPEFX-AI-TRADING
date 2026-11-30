@@ -42,8 +42,9 @@ import { PageShell } from '../components/system/PageShell';
 import { InstrumentSurface } from '../components/system/InstrumentSurface';
 import { GenerationWorkbench } from '../components/ai/GenerationWorkbench';
 import { PresencePanel } from '../components/ai/PresencePanel';
-// The presence world (owner directive 49) is lazy so three.js stays out of this page's bundle.
-const PresenceWorld = lazy(() => import('../hub/world/PresenceWorld'));
+// The Stage layout is the owner's own presence world page, framed as built
+// (owner instruction 2026-12-01; docs/ai/presence/STAGING_THE_OWNER_PAGE.md).
+const OwnerPageStage = lazy(() => import('../hub/stage/OwnerPageStage'));
 import { CouncilPanel } from '../components/ai/CouncilPanel';
 import { useStore, selectUser } from '../store';
 import { isSuperAdmin } from '../lib/subscription';
@@ -454,15 +455,12 @@ export const AICore: React.FC = () => {
           queue inline. */}
       {tab === 'Presence' && (transparentOperatorPrototype
         ? <TransparentOperatorPrototype />
-        : presenceLayout === 'stage'
-        ? (
-          // Owner directive 49 + correction 2026-12-01: the Stage layout IS the
-          // 3D presence world. Lazy, so three.js loads only when it is shown.
-          <Suspense fallback={<p role="status" className="text-dim">Loading the presence world…</p>}>
-            <PresenceWorld snapshot={p ?? null} layout={presenceLayout} onLayoutChange={chooseLayout} onOpenPath={(path) => { const own = tabFromPath(path); if (own) setTab(own); else navigate(path); }} />
-          </Suspense>
-        )
-        : <PresencePanel
+        : (
+          // Owner instruction + correction 2026-12-01 (ADR 0066): the owner's own
+          // page IS the presence page, shown as built with nothing around it. The
+          // old presence (Stage / Command center) is only its fallback.
+          <Suspense fallback={<p role="status" className="text-dim">Loading the owner presence world…</p>}>
+            <OwnerPageStage fallback={<PresencePanel
             providersReachable={p?.presence.value.providers_reachable}
             ready={presenceSnapshot.isSuccess}
             riskHeadroom={p?.risk.value.headroom ?? null}
@@ -475,7 +473,9 @@ export const AICore: React.FC = () => {
             onExit={() => setTab('Overview')}
             onOpenPath={(path) => { const own = tabFromPath(path); if (own) setTab(own); else navigate(path); }}
             aiBudget={budget.data ? (p?.budget.value ? { headroomUsd: p.budget.value.headroom_usd, ceilingUsd: p.budget.value.ceiling_usd } : { headroomUsd: budget.data.headroom_usd, ceilingUsd: budget.data.per_operator_ceiling_usd }) : p?.budget.value ? { headroomUsd: p.budget.value.headroom_usd, ceilingUsd: p.budget.value.ceiling_usd } : null}
-          />)}
+          />} />
+          </Suspense>
+        ))}
 
       {tab === 'Council' && <CouncilPanel />}
 

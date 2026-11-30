@@ -15,13 +15,16 @@ Mixamo-derived models are private review only), so the artwork stays on screen
 until then; when it is swapped, re-home the picture tests in the same change
 (list in `docs/ai/handover/2026-11/NEXT_DISPATCH.md`, job 1), do not delete them.
 
-**Owner decision 2026-11-30 (directive 49): the 3D presence world replaces the
-AI presence page.** It lives in `hub/world/` and is the default layout of AI
-Core's Presence tab (`?layout=world`); the artwork stage below stays reachable
-as `?layout=stage` and through the "Presence layout" group, and its tests now
-open it explicitly with `?layout=stage`. In the world the face is Rose (CC0 VRM,
-`hub/character/`), then the built-in 3D figure, then text; the world is
-read-only and shows only measured values or "Unavailable: <why>" (directive 50).
+**Owner instruction + correction 2026-12-01 (ADR 0066): AI Core's Presence tab IS
+the owner's own presence world page, exactly as built** — framed full size by
+`hub/stage/OwnerPageStage.tsx`, served byte for byte by
+`api/presence_world_page.py` (superadmin only, sha256 pin). Do not redesign it,
+wrap it in a switch, or add controls around it; any adjustment is the owner's
+call. The old presence (PresencePanel: Stage / Command center) is only its
+fallback when the page cannot load (no WebGL, no service worker, a refused
+route). The agents' 3D scene that used to live in `hub/world/` is retired by
+owner decision (git history keeps it). See
+`docs/ai/presence/STAGING_THE_OWNER_PAGE.md`.
 
 Until the swap, the canonical artwork is
 `frontend/src/assets/ai-core/library-gold-head.png`. Keep its original pixels, gold

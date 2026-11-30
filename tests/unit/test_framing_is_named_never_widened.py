@@ -69,4 +69,6 @@ def test_the_policy_and_the_legacy_header_agree(monkeypatch):
     assert "frame-ancestors 'none'" not in csp
     # The rest of the policy is not widened by naming an ancestor.
     assert "object-src 'none'" in csp
-    assert "frame-src 'none'" in csp
+    # frame-src is 'self' (AI Core frames the owner's presence page, 2026-12-01),
+    # and naming an ancestor does not widen it further.
+    assert "frame-src 'self';" in csp

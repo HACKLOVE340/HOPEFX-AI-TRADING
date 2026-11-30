@@ -99,6 +99,10 @@ COPY . .
 
 # Copy the compiled frontend bundle from stage 1
 COPY --from=frontend-builder /build/static ./static
+# The owner's presence world page (api/presence_world_page.py) loads three@0.186.1;
+# its service worker answers those imports from this local copy, never from unpkg.
+COPY --from=frontend-builder /build/frontend/node_modules/three/build ./frontend/node_modules/three/build
+COPY --from=frontend-builder /build/frontend/node_modules/three/examples/jsm ./frontend/node_modules/three/examples/jsm
 
 # Create runtime directories and a non-root user
 RUN mkdir -p logs data credentials state fix_store fix_logs \

@@ -8,6 +8,17 @@ replaces the AI Core presence page, superadmin only (directive 49; directive 5 s
 (directive 44, ADR 0066). Step 0 below is therefore settled for the world; open owner items stay listed in `REMAINING.md`.
 Facts in the tables below were read on the branch tip on 2026-11-27; the progress table is measured from the code.
 
+> **2026-12-01, owner instruction and correction: the owner's built page is staged AS IS.** The React port below is
+> superseded. AI Core's Presence tab now IS the owner's page
+> (`built/rebuild-2026-11-27-camera-removed/`, sha256 `e8a5b386...57b91`), unchanged and full size, with no switch
+> or control around it. It is served to superadmins only by `api/presence_world_page.py` and framed by
+> `frontend/src/hub/stage/OwnerPageStage.tsx`, and three@0.186.1 comes from the local `node_modules` through a scoped
+> service worker. The old presence (`PresencePanel`: Stage / Command center) is only its fallback (no WebGL, no
+> worker, a refused route). The agents' 3D scene in `frontend/src/hub/world/` is retired by owner decision. Design,
+> options and proof: `docs/ai/presence/STAGING_THE_OWNER_PAGE.md`; evidence:
+> `docs/audit/evidence/owner-page-staged-2026-12-01/`. Any later adjustment to the page is the owner's call. The
+> page shows mock data (its README); that conflicts with directive 50 and is staged as is, by instruction.
+
 ## Port progress (2026-11-30)
 
 | Step | State | Evidence |
