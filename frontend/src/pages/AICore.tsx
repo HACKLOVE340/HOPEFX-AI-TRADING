@@ -250,6 +250,12 @@ interface Capabilities { role: string; is_superadmin: boolean; capabilities: Cap
 
 const REFETCH_MS = 30_000;
 
+/** How a failed AI Core query failed, for the presence world's reasons. */
+function presenceOutcome(err: unknown): { status?: number; network?: boolean } {
+  const status = (err as { response?: { status?: unknown } } | null)?.response?.status;
+  return typeof status === 'number' ? { status } : { network: true };
+}
+
 type Tab = 'Presence' | 'Council' | 'Workbench' | 'Overview' | 'Model chain' | 'Spend' | 'Calls' | 'Governance';
 
 const TABS: { key: Tab; label: string }[] = [
@@ -461,7 +467,12 @@ export const AICore: React.FC = () => {
           // Owner directive 49: the 3D presence world replaces the presence
           // page. Lazy, so three.js loads only when the world is shown.
           <Suspense fallback={<p role="status" className="text-dim">Loading the presence world…</p>}>
-            <PresenceWorld snapshot={p ?? null} layout={presenceLayout} onLayoutChange={chooseLayout} />
+            <PresenceWorld
+              snapshot={p ?? null}
+              snapshotOutcome={presenceSnapshot.isError ? presenceOutcome(presenceSnapshot.error) : null}
+              layout={presenceLayout}
+              onLayoutChange={chooseLayout}
+            />
           </Suspense>
         )
         : <PresencePanel
