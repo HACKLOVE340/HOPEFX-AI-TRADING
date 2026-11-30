@@ -146,6 +146,12 @@ export interface PresenceCoreProps {
   speechProgress?: number | null;
   speaking?: boolean;
   /**
+   * A further sentence for the operator, read out through this component's
+   * polite region rather than a second one (a11yLiveRegion.ts). The command
+   * center passes which panels need attention here.
+   */
+  announce?: string;
+  /**
    * Measured rect of the panel being discussed (§7 "move toward the panel being
    * discussed", "pointing overlays"). Null when nothing is, or when it has no
    * measured rect — the head then faces forward and makes no gesture, rather
@@ -559,9 +565,14 @@ function drawMesh(
   ctx.globalAlpha = 1;
 }
 
+/** Visually hidden, still read. */
+const SR_ONLY: React.CSSProperties = {
+  position: 'absolute', width: 1, height: 1, padding: 0, margin: -1, overflow: 'hidden', clip: 'rect(0 0 0 0)', whiteSpace: 'nowrap', border: 0,
+};
+
 export const PresenceCore: React.FC<PresenceCoreProps> = ({
   presence, reducedMotion, size = 300, artwork = 'procedural',
-  utterance = '', speechProgress = null, speaking = false, targetRect = null,
+  utterance = '', speechProgress = null, speaking = false, targetRect = null, announce = '',
   representation = 'core',
   forceMode, micOpen = false, visionLive = false, refused = false, reactedWithinMs = null, lastHeardAt = null, headScale = 1,
 }) => {
@@ -952,6 +963,7 @@ export const PresenceCore: React.FC<PresenceCoreProps> = ({
           {presence.reason}
         </p>
         <span style={{ ...LABEL, color: TONE[presence.tone] }}>{WORD[presence.state]}</span>
+        {announce ? <span style={SR_ONLY}>{announce}</span> : null}
       </div>
     </section>
   );

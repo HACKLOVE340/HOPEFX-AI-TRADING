@@ -18,6 +18,7 @@ import type { Presence } from '../presence';
 import { useSpeech, currentSpeech } from '../speechBus';
 import { webglAvailable } from '../themeTokens';
 import { chooseCharacter } from './vrmCharacter';
+import { FOCUS_RING, HIT_AREA } from '../a11yFocus';
 import { loadRose } from './loadRose';
 import { ROSE } from './roseAsset';
 import { vrmExpressionWeights, VRM_EMOTIONS, VRM_VISEMES } from './vrmFace';
@@ -217,7 +218,7 @@ function RoseCanvas({ vrm, presence, reducedMotion, size, speaking, speaker, onA
         onClick={() => onActivate?.()}
         aria-label={`AI presence, ${ROSE.name} (CC0, ${ROSE.author}). ${mode.reason}`}
         disabled={!onActivate}
-        className="absolute inset-0 cursor-pointer disabled:cursor-default focus-visible:outline focus-visible:outline-2"
+        className={`${HIT_AREA} ${FOCUS_RING} absolute inset-0 cursor-pointer disabled:cursor-default`}
         style={{ background: 'transparent', border: 0, padding: 0 }}
       >
         <span className="sr-only">{mode.reason}</span>

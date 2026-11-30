@@ -48,10 +48,18 @@ interface SourceFile {
   text: string;
 }
 
+/**
+ * Every source under `hub/`, at any depth. `name` is the path relative to
+ * `hub/` (`character/PresenceCharacter.tsx`), so a top-level file keeps its
+ * bare name. The first version read only the top level, and every file under
+ * `hub/character/` and `hub/presence/` was outside every rule below.
+ */
 function hubSources(extensions: readonly string[]): SourceFile[] {
-  return fs
-    .readdirSync(HUB)
-    .filter((name) => extensions.some((ext) => name.endsWith(ext)))
+  return (fs.readdirSync(HUB, { recursive: true }) as string[])
+    .map((rel) => rel.split(path.sep).join('/'))
+    .filter((rel) => extensions.some((ext) => rel.endsWith(ext)))
+    .filter((rel) => fs.statSync(path.join(HUB, rel)).isFile())
+    .sort()
     .map((name) => ({ name, text: fs.readFileSync(path.join(HUB, name), 'utf8') }));
 }
 
@@ -125,6 +133,12 @@ describe('§27 guard — the focus ring and hit area are declared once', () => {
       }
     }
     expect(offenders).toEqual([]);
+  });
+
+  it('reads the subfolders of hub, not only its top level', () => {
+    const names = TSX.map((f) => f.name);
+    expect(names).toContain('character/PresenceCharacter.tsx');
+    expect(names.some((n) => n.startsWith('presence/'))).toBe(true);
   });
 
   it('finds buttons at all, so the rule above cannot pass vacuously', () => {
