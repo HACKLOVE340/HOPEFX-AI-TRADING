@@ -88,6 +88,8 @@ and [OWNER_SELF_APPROVAL.md](../security/OWNER_SELF_APPROVAL.md).
     terminal runs on the one VPS behind gVisor, flag off and runner unit
     masked; still design only, nothing built. The pinned owner account the
     owner stated, `Hopefx`, is unverified and unusable until confirmed.
+    *Extended 2026-11-30 (ADR 0067, directive 64):* layered containment and an automatic escape
+    response on top of ADR 0065; still design only.
 15. **The presence may submit non-financial actions.** It may operate pages
     and submit non-financial mutating actions, but only through ToolBus, as an
     approved AgentSpec, with an approval bound to the plan digest, an audit
@@ -361,3 +363,28 @@ Relayed by the owner's orchestrating session; the original messages are not in t
     9. **Test-first.** Each new test must fail before the change and pass after. Run the full suite and lint before reporting.
     10. **A hook or permission refusal means stop and report.** Never work around it. Owner decisions go back as multiple-choice questions with a recommendation.
     11. **The report lists what was not done or not verified.**
+
+## Terminal containment and escape response (2026-11-30)
+
+64. **The one-VM superadmin terminal gets layered containment and an automatic escape response** (owner, via session
+    question dialog, 2026-11-30; [ADR 0067](../decisions/0067-layered-containment-and-escape-response-for-the-one-vm-superadmin-terminal.md),
+    extends ADR 0065, does not supersede it). Chosen: gVisor box with no secrets, network off and a read-only root; a
+    vault (dedicated unprivileged user, own cgroup, seccomp, AppArmor or Landlock, own network namespace with no route
+    to the database or brokers; broker and database credentials never plaintext on disk, unlocked only inside the API
+    process); Tetragon or Falco eBPF detection with Tetragon's in-kernel SIGKILL as the primary response, plus canary
+    tokens; on a trigger: kill the runner, cut its network, revoke all terminal sessions and agent credentials, trip the
+    terminal kill switch AND refuse NEW orders platform-wide until the owner clears it with fresh 2FA, with open
+    positions keeping their stop-loss and take-profit and NOT force-closed (the owner rejected "terminal only" and "full
+    kill switch plus flatten"); an off-host append-only hash-chained witness with a dead-man heartbeat (a missed
+    heartbeat alerts and locks the terminal); guards trust kernel-verified identity plus a fresh 2FA bound to the action,
+    never a bearer token alone. **Design only; nothing is built.** Feasibility depends on the read-only VPS check of
+    directive 39, which is extended to also report eBPF/BTF kernel support (still check only, build nothing). Open:
+    the off-host sink, heartbeat parameters, the vault key mechanism, and whether host eBPF can see inside gVisor.
+    Until the pinned owner account is confirmed (ADR 0065 item 2), the alarm clear fails closed for everyone. Every
+    risk gate, kill switch, staleness and drift check, the live-trading-disabled rule and ADR 0022 are unchanged.
+    *Answered later 2026-11-30 ([ADR 0068](../decisions/0068-owner-answers-to-adr-0067-s-open-points-heartbeat-pinned-account-and-gvisor-visibility.md),
+    extends ADR 0067):* a missed heartbeat only locks the terminal and alerts the owner; new orders stop only on a
+    canary key used or a Tetragon enforcement event. The pinned owner account is verified at first deploy (exists,
+    superadmin role, 2FA enrolled); if any check fails the terminal stays disabled, which supersedes the "alarm clear
+    fails closed for everyone" sentence above. Host eBPF probably sees only the gVisor sentry; gVisor's own runtime
+    monitoring is the unverified candidate in-sandbox detector.
