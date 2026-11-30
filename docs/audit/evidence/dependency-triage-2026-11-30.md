@@ -135,3 +135,9 @@ Version columns are the values **before** this run.
 | 680 | high | soupsieve | uv.lock | GHSA-6655-6qjp-jx7x | `<= 2.10` | 3.0.2 | 4.0.1 | 2.10 | 2.9.2 | fixed-this-run |
 | 500 | high | urllib3 | uv.lock | GHSA-8988-9cw3-xx77 | `>= 1.26.0, < 2.8.0` | 2.8.0 | 2.8.0 | 2.8.0 | 2.8.0 | already-fixed-graph-stale |
 | 501 | high | urllib3 | uv.lock | GHSA-vxq7-64xx-v4gw | `>= 1.10.3, < 2.8.0` | 2.8.0 | 2.8.0 | 2.8.0 | 2.8.0 | already-fixed-graph-stale |
+
+## Owner decisions, 2026-11-30
+
+* **chromadb:** stays embedded-only (`PersistentClient`). Re-check upstream for a fixed release monthly; nothing may start a Chroma HTTP server while these advisories are open.
+* **ecdsa:** accepted. Guard: `tests/unit/test_hdwallet_uses_coincurve_not_ecdsa.py` fails if hdwallet's secp256k1 backend stops being `coincurve` (proven by forcing `USE = "ecdsa"` before collection: the constant test fails).
+* **Docker image:** to be built from `requirements.lock`, as its own reviewed change. `--legacy-peer-deps` on `npm ci` is unchanged.
