@@ -82,3 +82,12 @@ def test_equal_risk_combination_survives_flat_warm_up():
     out2 = P.combine_equal_risk(pd.DataFrame({"a": a, "b": b2}))
     cut = idx[500]
     assert np.allclose(out[out.index < cut], out2[out2.index < cut])  # day t itself carries its own return
+
+
+def test_reduce_only_overlay_never_levers_up_and_is_causal():
+    c = _closes(k=4, seed=3)
+    w = P.tsmom(c, 12)
+    o = P.reduce_only_cov_overlay(w, c, 0.10)
+    ratio = (o.abs() / w.abs()).replace([np.inf, -np.inf], np.nan).stack().dropna()
+    assert len(ratio) and (ratio <= 1.0 + 1e-12).all()
+    _causal(lambda x: P.reduce_only_cov_overlay(P.tsmom(x, 12), x, 0.10), c)

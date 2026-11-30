@@ -195,3 +195,33 @@ def combine_equal_risk(parts: pd.DataFrame, window: int = 252, min_periods: int 
     sd = sd.where(sd > 0)
     scaled = parts / sd
     return scaled.mean(axis=1, skipna=True).dropna() * 0.01  # unit scale; Sharpe-invariant
+
+
+def reduce_only_cov_overlay(weights: pd.DataFrame, closes: pd.DataFrame, target_port: float = 0.10) -> pd.DataFrame:
+    """T0b overlay on any book: lev_t = min(1, target / sqrt(w' S w)), S = EWMA cov (com 60) to t-1.
+
+    ``weights`` are already the weights applied on day t. Fails closed (no position) when S is not
+    measured for the held assets. Never levers up.
+    """
+    r = returns(closes)
+    cov = r.ewm(com=60, min_periods=60).cov() * 252.0
+    w = weights.reindex(r.index)
+    lev = pd.Series(np.nan, index=r.index)
+    dates = r.index
+    for i in range(1, len(dates)):
+        wt = w.loc[dates[i]].dropna()
+        wt = wt[wt != 0]
+        if wt.empty:
+            continue
+        try:
+            s = cov.loc[dates[i - 1]].loc[wt.index, wt.index].to_numpy(float)
+        except KeyError:
+            lev.iloc[i] = 0.0
+            continue
+        if not np.isfinite(s).all():
+            lev.iloc[i] = 0.0
+            continue
+        v = wt.to_numpy(float)
+        pv = float(np.sqrt(max(v @ s @ v, 0.0)))
+        lev.iloc[i] = min(1.0, target_port / pv) if (pv > 0 and np.isfinite(pv)) else 0.0
+    return w.mul(lev, axis=0)
