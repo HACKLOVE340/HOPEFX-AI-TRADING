@@ -7117,7 +7117,7 @@ state = "draft"
 note = "Round 5 (2026-11-30): universe sources and licences checked, pre-registered B5b equal-risk combination rerun after a test-first fix, and the trend-signal ML lane plan; development data only."
 
 [[document]]
-path = "ml_pipeline_trend/PIPELINE.md"
+path = "research/trend_lane/ml_pipeline/PIPELINE.md"
 tier = "T3"
 owner = "hacklove340"
 state = "draft"

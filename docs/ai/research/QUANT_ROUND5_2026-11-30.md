@@ -30,7 +30,7 @@ before 2024-07-10; Gate M ledger; gates unchanged).
 
 ## 3. Trend-signal ML lane (artifacts only; no training until the owner's gates are recorded)
 
-Pipeline directory: `ml_pipeline_trend/`.
+Pipeline directory: `research/trend_lane/ml_pipeline/`.
 
 - **Target:** the next-month vol-normalised return of each asset (continuous).
 - **Features:** vol-normalised past returns over 1, 3, 6 and 12 months, and the three Baz MACD
@@ -63,4 +63,4 @@ timing, which A3 already showed hurts on this universe. It was not investigated 
 post-hoc rerun.
 
 **Universe:** H1 for 12 new mirrors (`.cache/hf-data/MANIFEST_universe.json`, 111 MB total cache).
-**Trend lane artifacts:** `ml_pipeline_trend/` (profile, 6 figures, record, rationale).
+**Trend lane artifacts:** `research/trend_lane/ml_pipeline/` (profile, 6 figures, record, rationale).

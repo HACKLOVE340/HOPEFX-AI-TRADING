@@ -3,8 +3,8 @@
 Scope: a new training lane, ranked 2 and 3 in `docs/ai/research/QUANT_GAP_ANALYSIS_2026-11-30.md`.
 Development rows only: every bar before 2024-07-10. Nothing is trained yet. Phase-gate lines are
 recorded by the owner (via the coordinating session), not by the agent that wrote this file.
-The ml-pipeline hook reads `ml_pipeline/PIPELINE.md`, not this directory, so how the hook applies to
-this lane is to be settled before any fit.
+Lane scripts run with `research/trend_lane/` as the working directory, so the ml-pipeline hook
+judges this lane against this file.
 
 ## Steps done
 

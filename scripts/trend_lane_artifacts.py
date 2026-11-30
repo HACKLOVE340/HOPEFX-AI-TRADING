@@ -24,7 +24,7 @@ from ml.benchmark.data import FROZEN_TEST_START_TS, daily_from_h1, load_h1
 from ml.benchmark.harness import DEFAULT_SYMBOLS
 from ml.trainers.direction import purged_walk_forward
 
-STATE = REPO / "ml_pipeline_trend"
+STATE = REPO / "research/trend_lane/ml_pipeline"
 RAW = Path("/home/user/HOPEFX-AI-TRADING/data/approved_sources/raw")
 MIRROR = REPO / ".cache/hf-data"
 EXTRA = (
