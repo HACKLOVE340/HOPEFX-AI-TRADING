@@ -29,12 +29,12 @@ import { useSpeech } from '../speechBus';
 import { useSignalsSnapshot, SIGNALS_URL } from '../presenceSignals';
 import { usePrefersReducedMotion } from '../usePrefersReducedMotion';
 import { webglAvailable } from '../themeTokens';
-import { httpOutcome, toPanels, type Notice, type Reading, type WorldPanels } from '../presenceAdapter';
+import { httpOutcome, toPanels, type HttpOutcome, type Notice, type Reading, type WorldPanels } from '../presenceAdapter';
 import { LayoutSwitch } from '../presence/LayoutSwitch';
 import type { PresenceLayout } from '../../lib/presenceLayout';
 import { asHttpOutcome, useWorldRoutes, type RouteOutcome } from './worldData';
 import { roomsFromDirectory } from './worldLayout';
-import { agentsReading, panelViews, type PanelView } from './worldPanels';
+import { agentsReading, panelViews, registeredAgentsReading, type PanelView } from './worldPanels';
 
 const WorldScene = lazy(() => import('./WorldScene'));
 const PresenceCharacter = lazy(() => import('../character/PresenceCharacter'));
@@ -49,6 +49,12 @@ export interface WorldSnapshot {
 
 export interface PresenceWorldProps {
   snapshot?: WorldSnapshot | null;
+  /**
+   * How `GET /api/ai-core/presence` failed, when it did (AI Core owns that
+   * query). Market and Agents then give this failure as their reason instead
+   * of "no block in the response".
+   */
+  snapshotOutcome?: HttpOutcome | null;
   layout: PresenceLayout;
   onLayoutChange: (layout: PresenceLayout) => void;
   /** Test seam: override WebGL detection. */
@@ -84,7 +90,7 @@ function useNow(periodMs: number): number {
   return now;
 }
 
-export default function PresenceWorld({ snapshot, layout, onLayoutChange, webgl }: PresenceWorldProps) {
+export default function PresenceWorld({ snapshot, snapshotOutcome, layout, onLayoutChange, webgl }: PresenceWorldProps) {
   const [canDraw] = useState(() => webgl ?? webglAvailable());
   const reducedMotion = usePrefersReducedMotion();
   const now = useNow(5_000);
@@ -104,13 +110,22 @@ export default function PresenceWorld({ snapshot, layout, onLayoutChange, webgl 
     if (sigFail) {
       p.presence = sigFail; p.refusals = sigFail; p.risk = sigFail; p.learning = sigFail; p.vision = sigFail; p.unrecorded = [];
     }
+    const presenceFail = httpOutcome(snapshotOutcome, 'GET /api/ai-core/presence');
+    if (presenceFail) p.market = presenceFail as WorldPanels['market'];
     if (chat.override) p.route = chat.override as WorldPanels['route'];
     if (notices.override) p.alerts = notices.override as WorldPanels['alerts'];
     return p;
-  }, [signals, routes.chatStatus, routes.notices, snapshot?.market, now]);
+  }, [signals, routes.chatStatus, routes.notices, snapshot?.market, snapshotOutcome, now]);
 
-  const agents = useMemo(() => agentsReading(snapshot?.agents), [snapshot?.agents]);
-  const views = useMemo(() => panelViews(panels, agents), [panels, agents]);
+  const agents = useMemo(() => {
+    const failed = httpOutcome(snapshotOutcome, 'GET /api/ai-core/presence');
+    return failed ? (failed as ReturnType<typeof agentsReading>) : agentsReading(snapshot?.agents);
+  }, [snapshot?.agents, snapshotOutcome]);
+  const registered = useMemo(() => {
+    const r = routeBody(routes.agents, 'GET /api/ai-core/agents');
+    return r.override ? (r.override as ReturnType<typeof registeredAgentsReading>) : registeredAgentsReading(r.body);
+  }, [routes.agents]);
+  const views = useMemo(() => panelViews(panels, agents, registered), [panels, agents, registered]);
   const directory = useMemo(() => {
     const d = routeBody(routes.departments, 'GET /api/ai-core/departments');
     if (d.override) return { rooms: [], all: [], reason: d.override.reason };
@@ -162,7 +177,6 @@ export default function PresenceWorld({ snapshot, layout, onLayoutChange, webgl 
 
       {canDraw && (
         <div
-          aria-hidden="true"
           className="relative overflow-hidden"
           style={{
             minHeight: 'clamp(420px, 62vh, 720px)',
@@ -171,15 +185,18 @@ export default function PresenceWorld({ snapshot, layout, onLayoutChange, webgl 
             background: 'radial-gradient(ellipse at 50% 70%, var(--plane-chamber-mid, var(--raised)), var(--plane-chamber, var(--surface)) 70%)',
           }}
         >
-          <Suspense fallback={null}>
-            <WorldScene rooms={directory.rooms} reducedMotion={reducedMotion} />
-          </Suspense>
+          {/* Decoration: every fact it draws is in the text equivalent below. */}
+          <div aria-hidden="true" className="absolute inset-0">
+            <Suspense fallback={null}>
+              <WorldScene rooms={directory.rooms} reducedMotion={reducedMotion} />
+            </Suspense>
+          </div>
           <div
             className="absolute inset-0 grid grid-cols-1 md:grid-cols-[minmax(0,20rem)_minmax(0,1fr)_minmax(0,20rem)] items-end"
             style={{ gap: 'var(--space-12)', padding: 'var(--space-16)', pointerEvents: 'none' }}
           >
             <PanelColumn views={left} />
-            <div className="flex justify-center" style={{ pointerEvents: 'auto' }}>
+            <div className="flex justify-center" style={{ pointerEvents: 'auto' }} data-testid="presence-world-face">
               <Suspense fallback={null}>
                 <PresenceCharacter
                   presence={presence}
@@ -264,7 +281,8 @@ function cardStyle(v: PanelView | null): React.CSSProperties {
 
 function PanelColumn({ views }: { views: PanelView[] }) {
   return (
-    <div className="hidden md:flex flex-col" style={{ gap: 'var(--space-8)' }}>
+    // Hidden from assistive technology: the same text is in the "Panels" list.
+    <div aria-hidden="true" data-testid="presence-world-panel-overlay" className="hidden md:flex flex-col" style={{ gap: 'var(--space-8)' }}>
       {views.map((v) => (
         <div
           key={v.id}

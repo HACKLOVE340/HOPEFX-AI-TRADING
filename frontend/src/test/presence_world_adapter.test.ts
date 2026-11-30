@@ -108,6 +108,22 @@ describe('presence world adapter: signals route (real output)', () => {
   });
 });
 
+describe('presence world adapter: freshness is the age of the READ, not of the event', () => {
+  it('a refusal recorded 10 minutes ago, read just now, is live (a quiet ledger is not a stale one)', () => {
+    const readAt = '2026-11-30T12:00:00+00:00';
+    const body = {
+      ...F.signals_one_refusal,
+      observed_at: readAt,
+      refusals: { ...F.signals_one_refusal.refusals, at: '2026-11-30T11:50:00+00:00', age_ms: 600_000 },
+      latest_event: { ...F.signals_one_refusal.latest_event, at: '2026-11-30T11:50:00+00:00', age_ms: 600_000 },
+    };
+    const s = mapSignals(body, Date.parse(readAt) + 1000);
+    expect(s.refusals?.state).toBe('live');
+    expect(s.latest_event?.state).toBe('live');
+    expect(s.refusals?.age_ms).toBe(600_000);
+  });
+});
+
 describe('presence world adapter: HTTP outcomes', () => {
   it('13. 401/403 denied; 404, 429, 5xx unavailable; never live', () => {
     const codes = Object.fromEntries([401, 403, 404, 429, 500, 503].map((s) => [s, httpOutcome({ status: s }, 'x')]));

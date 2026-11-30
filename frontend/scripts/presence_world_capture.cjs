@@ -7,7 +7,8 @@
 // What it is and is not: the built frontend at /ai-core as a superadmin, with every /api response route-intercepted,
 // because the backend did not run on the host that made the 2026-11-30 evidence (no fastapi). Signals, chat status and
 // chat notices are the recorded REAL route output in src/test/fixtures/presence_route_fixtures.json; departments are the
-// real directory output in src/test/fixtures/ai_core_departments.json; /api/ai-core/presence answers 503 (no real capture
+// real directory output in src/test/fixtures/ai_core_departments.json, registered agents the real registry output in
+// src/test/fixtures/ai_core_agents.json; /api/ai-core/presence answers 503 (no real capture
 // exists); auth is stubbed with an unsigned token that only this browser sees. It proves the page draws, not that a
 // server answers. Prints the facts it measured (status line, canvas pixel variety, overflow, page errors) as JSON.
 // It needs a Chromium that matches the `playwright` it resolves: `npx playwright install chromium` once, or copy it
@@ -16,6 +17,7 @@ const { chromium } = require('playwright');
 const fs = require('fs');
 const path = require('path');
 const F = JSON.parse(fs.readFileSync(path.join(process.env.FIXTURES_DIR || path.join(__dirname, '../src/test/fixtures'), 'presence_route_fixtures.json'), 'utf8'));
+const AGENTS = JSON.parse(fs.readFileSync(path.join(process.env.FIXTURES_DIR || path.join(__dirname, '../src/test/fixtures'), 'ai_core_agents.json'), 'utf8')).ai_core_agents;
 const DEP = JSON.parse(fs.readFileSync(path.join(process.env.FIXTURES_DIR || path.join(__dirname, '../src/test/fixtures'), 'ai_core_departments.json'), 'utf8')).ai_core_departments;
 const OUT = process.argv[2] || 'presence-world.png';
 const W = Number(process.argv[3] || 1440), H = Number(process.argv[4] || 900);
@@ -38,6 +40,7 @@ const user = { id: 'u-owner', email: 'owner@example.test', username: 'owner', ro
     if (path.endsWith('/chat/status')) return json(200, F.chat_status_default_environment);
     if (path.endsWith('/chat/notices')) return json(200, F.chat_notices_one_amber);
     if (path.endsWith('/ai-core/departments')) return json(200, DEP);
+    if (path.endsWith('/ai-core/agents')) return json(200, AGENTS);
     if (path.endsWith('/ai-core/presence')) return json(503, { detail: 'not captured for this evidence run' });
     return json(404, { detail: 'not intercepted in this evidence run' });
   });

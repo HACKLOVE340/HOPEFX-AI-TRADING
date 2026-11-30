@@ -37,6 +37,28 @@ export function agentsReading(block: unknown): Reading<{ running: number; queued
   return { ...base, state: 'live', value: { running, queued: typeof pool?.queued === 'number' ? pool.queued : null }, reason: '' };
 }
 
+export interface RegisteredAgents {
+  count: number;
+  approved: number;
+  ids: string[];
+}
+
+/**
+ * `GET /api/ai-core/agents`: the governed agent registry (ai/agent/registry.py).
+ * Only agents with a real runtime are registered (directive 54); third-party
+ * plugin agents are not in it and are not shown.
+ */
+export function registeredAgentsReading(body: unknown): Reading<RegisteredAgents> {
+  const source = 'GET /api/ai-core/agents';
+  const base = { source, at: null, ttl_s: 0 };
+  const b = body as { agents?: unknown; count?: unknown; approved?: unknown } | null | undefined;
+  if (!b || !Array.isArray(b.agents) || typeof b.count !== 'number' || typeof b.approved !== 'number') {
+    return { ...base, state: 'unavailable', value: null, reason: 'Unavailable: the agent registry did not answer' };
+  }
+  const ids = (b.agents as Array<{ agent_id?: unknown }>).map((a) => (typeof a.agent_id === 'string' ? a.agent_id : '')).filter(Boolean);
+  return { ...base, state: 'live', value: { count: b.count, approved: b.approved, ids }, reason: '' };
+}
+
 const pct = (x: number) => `${Math.round(x * 100)}%`;
 
 function textOf(r: Reading, live: (v: never) => string): string {
@@ -53,7 +75,15 @@ function view(id: string, title: string, r: Reading, live: (v: never) => string,
   return { id, title, text: textOf(r, live), state: r.state, source: r.source, opens };
 }
 
-export function panelViews(p: WorldPanels, agents: Reading<{ running: number; queued: number | null }>): PanelView[] {
+const NOT_READ: Reading<RegisteredAgents> = {
+  state: 'unavailable', value: null, source: 'GET /api/ai-core/agents', at: null, ttl_s: 0, reason: 'Unavailable: waiting for the first reading',
+};
+
+export function panelViews(
+  p: WorldPanels,
+  agents: Reading<{ running: number; queued: number | null }>,
+  registered: Reading<RegisteredAgents> = NOT_READ,
+): PanelView[] {
   return [
     view('presence', 'Presence', p.presence, (v: { kind?: string; actor?: string }) => `Latest: ${v.kind ?? 'event'} by ${v.actor ?? 'unknown'}`, null),
     view('refusals', 'Refusals', p.refusals, (v: unknown[]) => (v.length ? `${v.length} recorded` : 'None recorded in this process'), null),
@@ -61,6 +91,8 @@ export function panelViews(p: WorldPanels, agents: Reading<{ running: number; qu
       v.ready ? `Ready: ${[v.backend, v.model].filter(Boolean).join(' / ') || 'model reachable'}` : 'No model reachable: answers come from local retrieval', '/ai-core'),
     view('agents', 'Agents', agents, (v: { running: number; queued: number | null }) =>
       v.queued === null ? `${v.running} running` : `${v.running} running, ${v.queued} queued`, '/ai-core'),
+    view('registered', 'Registered agents', registered, (v: RegisteredAgents) =>
+      (v.count === 0 ? 'No agent is registered, so every named agent is refused' : `${v.approved} approved of ${v.count} registered: ${v.ids.join(', ')}`), '/ai-core'),
     view('risk', 'Risk headroom', p.risk, (v: { headroom?: number | null }) =>
       typeof v.headroom === 'number' ? `${pct(v.headroom)} headroom` : 'Unmeasured: headroom not reported', null),
     view('market', 'Market', p.market, (v: { symbol: string; freshness: string | null }) =>

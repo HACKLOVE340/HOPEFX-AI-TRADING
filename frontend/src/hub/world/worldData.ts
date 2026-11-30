@@ -25,6 +25,7 @@ export const WORLD_QUERY_KEYS = {
   departments: ['presence-world', 'departments'] as const,
   chatStatus: ['presence-world', 'chat-status'] as const,
   notices: ['presence-world', 'notices'] as const,
+  agents: ['presence-world', 'agents'] as const,
 };
 
 /** Re-read cadence for the world's own routes. */
@@ -53,5 +54,6 @@ export function useWorldRoutes(enabled: boolean) {
   const departments = useQuery({ queryKey: WORLD_QUERY_KEYS.departments, queryFn: () => outcome(() => aiCoreApi.departments()), ...opts });
   const chatStatus = useQuery({ queryKey: WORLD_QUERY_KEYS.chatStatus, queryFn: () => outcome(() => aiAssistantApi.status()), ...opts });
   const notices = useQuery({ queryKey: WORLD_QUERY_KEYS.notices, queryFn: () => outcome(() => aiAssistantApi.notices()), ...opts });
-  return { departments: departments.data, chatStatus: chatStatus.data, notices: notices.data };
+  const agents = useQuery({ queryKey: WORLD_QUERY_KEYS.agents, queryFn: () => outcome(() => aiCoreApi.governedAgents()), ...opts });
+  return { departments: departments.data, chatStatus: chatStatus.data, notices: notices.data, agents: agents.data };
 }

@@ -800,6 +800,8 @@ export const aiCoreApi = {
     api.get('/ai-core/models', provider ? { params: { provider } } : undefined),
   /** The Cluster A department directory and what is actually wired. */
   departments:  ()                  => api.get('/ai-core/departments'),
+  /** The governed agent registry: what exists, what is approved, what it may call (superadmin). */
+  governedAgents: ()                => api.get('/ai-core/agents'),
   /** Capability registry: what the Hub spec asks for and how much is real. */
   capabilityRegistry: ()           => api.get('/ai-core/capabilities/registry'),
   /** Per-capability readiness dimensions, without collapsing unknowns into success. */

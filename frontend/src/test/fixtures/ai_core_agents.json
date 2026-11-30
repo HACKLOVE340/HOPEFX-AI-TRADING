@@ -1,0 +1,52 @@
+{
+ "_provenance": [
+  "ai_core_agents: REAL output of the body of GET /api/ai-core/agents (api/ai_core.py governed_agents), produced 2026-11-30 on branch claude/brave-hamilton-f9ih9s",
+  "by calling ai.agent.specs.chat.ensure_chat_agent() (what app.py does at startup) and then the route body's code; the route was not called over HTTP (no fastapi on this host)."
+ ],
+ "ai_core_agents": {
+  "agents": [
+   {
+    "agent_id": "hopefx.assistant.chat",
+    "version": "1",
+    "status": "approved",
+    "purpose": "Answer a signed-in user's chat turn, looking things up with read-only tools.",
+    "owner": "platform:assistant",
+    "tier": "read_only",
+    "model_route": "gateway:reasoning",
+    "allowed_tools": [
+     "assistant.account_balance",
+     "assistant.internal_research",
+     "assistant.market_chart",
+     "assistant.platform_status",
+     "assistant.recent_incidents",
+     "assistant.risk_status"
+    ],
+    "tool_count": 6,
+    "max_budget": 3.0,
+    "timeout_seconds": 600.0,
+    "memory_policy": "session",
+    "stop_condition": "final answer, or the tool-call budget is spent"
+   }
+  ],
+  "count": 1,
+  "approved": 1,
+  "audit": [
+   {
+    "at": 1796065094.2157898,
+    "actor": "platform:assistant",
+    "agent_id": "hopefx.assistant.chat",
+    "action": "register",
+    "from": null,
+    "to": null
+   },
+   {
+    "at": 1796065094.2158139,
+    "actor": "platform:agent-governance",
+    "agent_id": "hopefx.assistant.chat",
+    "action": "approved",
+    "from": null,
+    "to": null
+   }
+  ]
+ }
+}

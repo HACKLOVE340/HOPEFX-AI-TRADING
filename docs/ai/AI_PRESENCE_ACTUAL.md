@@ -45,9 +45,17 @@ There are two presence surfaces. Both are **Super Admin only**.
      Market) whose states and values come only from `planeFacts`
      (`/api/ai-core/presence` via AICore); unmeasured facts show a stated
      reason, never a number. Choice: `?layout=command|stage` deep link, then
-     localStorage `hopefx.presence.layout` (try/catch), then the stage
-     (`lib/presenceLayout.ts`). Screenshot
+     localStorage `hopefx.presence.layout` (try/catch), then (since
+     2026-11-30) the world (`lib/presenceLayout.ts`). Screenshot
      `presence-evidence/2026-11-09-command-center-layout.png`.
+   - **World layout, the default (2026-11-30, owner directive 49).** The 3D
+     presence world replaces the presence page: `?layout=world` (and no
+     stored choice) opens `hub/world/PresenceWorld.tsx` inside AI Core, with
+     Stage and Command center still in the "Presence layout" group. Panels and
+     rooms are read from real routes or say "Unavailable: <why>"; the face is
+     Rose (CC0 VRM), then the built-in figure, then text. Status and evidence:
+     `docs/ai/prototypes/presence-world/PORT_PLAN.md`,
+     `docs/audit/evidence/presence-world-2026-11-30.png`.
 2. **PresenceAnywhere: the overlay on every other page.** It is mounted in
    App.tsx:772 for superadmins only, through `PresenceAnywhereMount`. The mount
    checks the role a second time. On `/ai-core` the overlay steps aside
