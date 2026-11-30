@@ -11,6 +11,8 @@
  * publish only while it is current, so late provider responses and media events
  * from an interrupted utterance cannot regain ownership.
  */
+import { markBargeIn, markPresenceStopped } from './turnRecorder';
+
 export type VoicePlaybackOwner = string | symbol;
 
 export interface VoicePlaybackLease {
@@ -150,6 +152,8 @@ export function interruptVoicePlayback(
   nextToken += 1;
   safelyCancel(previous);
   record({ kind: 'barge_in', cause, speechMs });
+  markBargeIn(cause);
+  markPresenceStopped();
   notifyPlaybackChange();
   return true;
 }
