@@ -1,0 +1,257 @@
+# Hub licence intake, written by scripts/hub_licence_intake.py. Hub licence = uploader's claim.
+[[repo]]
+repo = "BAAI/bge-small-en-v1.5"  # pragma: allowlist secret
+kind = "model"  # pragma: allowlist secret
+revision = "5c38ec7c405ec4b44b94cc5a9bb96e735b38267a"  # pragma: allowlist secret
+hub_licence = "mit"  # pragma: allowlist secret
+gated = false  # pragma: allowlist secret
+verdict = "permissive"  # pragma: allowlist secret
+suggested = "alternative"  # pragma: allowlist secret
+
+[[repo]]
+repo = "cross-encoder/ms-marco-MiniLM-L6-v2"  # pragma: allowlist secret
+kind = "model"  # pragma: allowlist secret
+revision = "233902d25c440f23af6f7d6e94d2946bac0bee0a"  # pragma: allowlist secret
+hub_licence = "apache-2.0"  # pragma: allowlist secret
+gated = false  # pragma: allowlist secret
+verdict = "permissive"  # pragma: allowlist secret
+suggested = "new"  # pragma: allowlist secret
+
+[[repo]]
+repo = "protectai/deberta-v3-base-prompt-injection-v2"  # pragma: allowlist secret
+kind = "model"  # pragma: allowlist secret
+revision = "90c9989b1a342275dd0d1a95aad283c04e075671"  # pragma: allowlist secret
+hub_licence = "apache-2.0"  # pragma: allowlist secret
+gated = false  # pragma: allowlist secret
+verdict = "permissive"  # pragma: allowlist secret
+suggested = "new"  # pragma: allowlist secret
+
+[[repo]]
+repo = "Qwen/Qwen3Guard-Gen-0.6B"  # pragma: allowlist secret
+kind = "model"  # pragma: allowlist secret
+revision = "fada3b2f655b89601929198343c94cd2f64d93cc"  # pragma: allowlist secret
+hub_licence = "apache-2.0"  # pragma: allowlist secret
+gated = false  # pragma: allowlist secret
+verdict = "permissive"  # pragma: allowlist secret
+suggested = "new"  # pragma: allowlist secret
+
+[[repo]]
+repo = "vectara/hallucination_evaluation_model"  # pragma: allowlist secret
+kind = "model"  # pragma: allowlist secret
+revision = "de9a5e6ba9ba49531a022dba17e35ffeb2a6fad8"  # pragma: allowlist secret
+hub_licence = "apache-2.0"  # pragma: allowlist secret
+gated = false  # pragma: allowlist secret
+verdict = "permissive"  # pragma: allowlist secret
+suggested = "new"  # pragma: allowlist secret
+
+[[repo]]
+repo = "unitary/toxic-bert"  # pragma: allowlist secret
+kind = "model"  # pragma: allowlist secret
+revision = "4d6c22e74ba2fdd26bc4f7238f50766b045a0d94"  # pragma: allowlist secret
+hub_licence = "apache-2.0"  # pragma: allowlist secret
+gated = false  # pragma: allowlist secret
+verdict = "permissive"  # pragma: allowlist secret
+suggested = "new"  # pragma: allowlist secret
+
+[[repo]]
+repo = "fastino/gliner2-privacy-filter-PII-multi"  # pragma: allowlist secret
+kind = "model"  # pragma: allowlist secret
+revision = "1cb4166094dc58fa8d836429f060d6c95f62b495"  # pragma: allowlist secret
+hub_licence = "apache-2.0"  # pragma: allowlist secret
+gated = false  # pragma: allowlist secret
+verdict = "permissive"  # pragma: allowlist secret
+suggested = "alternative"  # pragma: allowlist secret
+
+[[repo]]
+repo = "amazon/chronos-bolt-tiny"  # pragma: allowlist secret
+kind = "model"  # pragma: allowlist secret
+revision = "a0e552de83495b5c28c14c71c374f3e33280b340"  # pragma: allowlist secret
+hub_licence = "apache-2.0"  # pragma: allowlist secret
+gated = false  # pragma: allowlist secret
+verdict = "permissive"  # pragma: allowlist secret
+suggested = "new"  # pragma: allowlist secret
+
+[[repo]]
+repo = "amazon/chronos-bolt-small"  # pragma: allowlist secret
+kind = "model"  # pragma: allowlist secret
+revision = "772f3d25d38aec6d914c8949dab4462e2d46f5d8"  # pragma: allowlist secret
+hub_licence = "apache-2.0"  # pragma: allowlist secret
+gated = false  # pragma: allowlist secret
+verdict = "permissive"  # pragma: allowlist secret
+suggested = "new"  # pragma: allowlist secret
+
+[[repo]]
+repo = "ibm-granite/granite-timeseries-ttm-r2"  # pragma: allowlist secret
+kind = "model"  # pragma: allowlist secret
+revision = "d6a79570cac0f33d526601cd3a0fc7c80a8f9a2f"  # pragma: allowlist secret
+hub_licence = "apache-2.0"  # pragma: allowlist secret
+gated = false  # pragma: allowlist secret
+verdict = "permissive"  # pragma: allowlist secret
+suggested = "new"  # pragma: allowlist secret
+
+[[repo]]
+repo = "google/timesfm-2.5-200m-pytorch"  # pragma: allowlist secret
+kind = "model"  # pragma: allowlist secret
+revision = "1d952420fba87f3c6dee4f240de0f1a0fbc790e3"  # pragma: allowlist secret
+hub_licence = "apache-2.0"  # pragma: allowlist secret
+gated = false  # pragma: allowlist secret
+verdict = "permissive"  # pragma: allowlist secret
+suggested = "new"  # pragma: allowlist secret
+
+[[repo]]
+repo = "mrm8488/distilroberta-finetuned-financial-news-sentiment-analysis"  # pragma: allowlist secret
+kind = "model"  # pragma: allowlist secret
+revision = "ae0eab9ad336d7d548e0efe394b07c04bcaf6e91"  # pragma: allowlist secret
+hub_licence = "apache-2.0"  # pragma: allowlist secret
+gated = false  # pragma: allowlist secret
+verdict = "permissive"  # pragma: allowlist secret
+suggested = "new"  # pragma: allowlist secret
+
+[[repo]]
+repo = "Qwen/Qwen3-4B-GGUF"  # pragma: allowlist secret
+kind = "model"  # pragma: allowlist secret
+revision = "bc640142c66e1fdd12af0bd68f40445458f3869b"  # pragma: allowlist secret
+hub_licence = "apache-2.0"  # pragma: allowlist secret
+gated = false  # pragma: allowlist secret
+verdict = "permissive"  # pragma: allowlist secret
+suggested = "new"  # pragma: allowlist secret
+
+[[repo]]
+repo = "microsoft/Florence-2-base"  # pragma: allowlist secret
+kind = "model"  # pragma: allowlist secret
+revision = "5ca5edf5bd017b9919c05d08aebef5e4c7ac3bac"  # pragma: allowlist secret
+hub_licence = "mit"  # pragma: allowlist secret
+gated = false  # pragma: allowlist secret
+verdict = "permissive"  # pragma: allowlist secret
+suggested = "new"  # pragma: allowlist secret
+
+[[repo]]
+repo = "PekingU/rtdetr_r18vd"  # pragma: allowlist secret
+kind = "model"  # pragma: allowlist secret
+revision = "ac77a11ff0170a41b771c03264987f8ce2b0d753"  # pragma: allowlist secret
+hub_licence = "apache-2.0"  # pragma: allowlist secret
+gated = false  # pragma: allowlist secret
+verdict = "permissive"  # pragma: allowlist secret
+suggested = "new"  # pragma: allowlist secret
+
+[[repo]]
+repo = "HuggingFaceTB/SmolVLM-256M-Instruct"  # pragma: allowlist secret
+kind = "model"  # pragma: allowlist secret
+revision = "d039ab0d4b9311b617e8ffec1d06c8464364aeb3"  # pragma: allowlist secret
+hub_licence = "apache-2.0"  # pragma: allowlist secret
+gated = false  # pragma: allowlist secret
+verdict = "permissive"  # pragma: allowlist secret
+suggested = "new"  # pragma: allowlist secret
+
+[[repo]]
+repo = "nvidia/Audio2Face-3D-v3.0"  # pragma: allowlist secret
+kind = "model"  # pragma: allowlist secret
+revision = "b74132732fd9a9d29b237bec193ded64c9745e91"  # pragma: allowlist secret
+hub_licence = "other"  # pragma: allowlist secret
+gated = false  # pragma: allowlist secret
+verdict = "needs-review"  # pragma: allowlist secret
+suggested = "unsuitable"  # pragma: allowlist secret
+
+[[repo]]
+repo = "huggingface/smolagents"  # pragma: allowlist secret
+kind = "model"  # pragma: allowlist secret
+error = "HTTPError"  # pragma: allowlist secret
+
+[[repo]]
+repo = "deepset/prompt-injections"  # pragma: allowlist secret
+kind = "dataset"  # pragma: allowlist secret
+revision = "4f61ecb038e9c3fb77e21034b22511b523772cdd"  # pragma: allowlist secret
+hub_licence = "apache-2.0"  # pragma: allowlist secret
+gated = false  # pragma: allowlist secret
+verdict = "permissive"  # pragma: allowlist secret
+suggested = "new"  # pragma: allowlist secret
+
+[[repo]]
+repo = "JailbreakBench/JBB-Behaviors"  # pragma: allowlist secret
+kind = "dataset"  # pragma: allowlist secret
+revision = "886acc352a31533ffbcf4ef22c744658688086fc"  # pragma: allowlist secret
+hub_licence = "mit"  # pragma: allowlist secret
+gated = false  # pragma: allowlist secret
+verdict = "permissive"  # pragma: allowlist secret
+suggested = "new"  # pragma: allowlist secret
+
+[[repo]]
+repo = "zeroshot/twitter-financial-news-sentiment"  # pragma: allowlist secret
+kind = "dataset"  # pragma: allowlist secret
+revision = "ccbe24de388e287beb92dd393a335c376b350ac3"  # pragma: allowlist secret
+hub_licence = "mit"  # pragma: allowlist secret
+gated = false  # pragma: allowlist secret
+verdict = "permissive"  # pragma: allowlist secret
+suggested = "new"  # pragma: allowlist secret
+
+[[repo]]
+repo = "TIGER-Lab/MMLU-Pro"  # pragma: allowlist secret
+kind = "dataset"  # pragma: allowlist secret
+revision = "b189ec765aa7ed75c8acfea42df31fdae71f97be"  # pragma: allowlist secret
+hub_licence = "mit"  # pragma: allowlist secret
+gated = false  # pragma: allowlist secret
+verdict = "permissive"  # pragma: allowlist secret
+suggested = "new"  # pragma: allowlist secret
+
+[[repo]]
+repo = "truthfulqa/truthful_qa"  # pragma: allowlist secret
+kind = "dataset"  # pragma: allowlist secret
+revision = "741b8276f2d1982aa3d5b832d3ee81ed3b896490"  # pragma: allowlist secret
+hub_licence = "apache-2.0"  # pragma: allowlist secret
+gated = false  # pragma: allowlist secret
+verdict = "permissive"  # pragma: allowlist secret
+suggested = "new"  # pragma: allowlist secret
+
+[[repo]]
+repo = "openai/gsm8k"  # pragma: allowlist secret
+kind = "dataset"  # pragma: allowlist secret
+revision = "740312add88f781978c0658806c59bc2815b9866"  # pragma: allowlist secret
+hub_licence = "mit"  # pragma: allowlist secret
+gated = false  # pragma: allowlist secret
+verdict = "permissive"  # pragma: allowlist secret
+suggested = "new"  # pragma: allowlist secret
+
+[[repo]]
+repo = "nvidia/HelpSteer3"  # pragma: allowlist secret
+kind = "dataset"  # pragma: allowlist secret
+revision = "f6d145777bcbde96137596340fab89793acd1031"  # pragma: allowlist secret
+hub_licence = "cc-by-4.0"  # pragma: allowlist secret
+gated = false  # pragma: allowlist secret
+verdict = "permissive"  # pragma: allowlist secret
+suggested = "new"  # pragma: allowlist secret
+
+[[repo]]
+repo = "nvidia/Aegis-AI-Content-Safety-Dataset-2.0"  # pragma: allowlist secret
+kind = "dataset"  # pragma: allowlist secret
+revision = "d86bb8bedff51d25ac834ab7838f1cc61acb7a2c"  # pragma: allowlist secret
+hub_licence = "cc-by-4.0"  # pragma: allowlist secret
+gated = false  # pragma: allowlist secret
+verdict = "permissive"  # pragma: allowlist secret
+suggested = "alternative"  # pragma: allowlist secret
+
+[[repo]]
+repo = "NousResearch/hermes-function-calling-v1"  # pragma: allowlist secret
+kind = "dataset"  # pragma: allowlist secret
+revision = "dae3e1d28cfbcf4b915c04ea1e072030529b4bda"  # pragma: allowlist secret
+hub_licence = "apache-2.0"  # pragma: allowlist secret
+gated = false  # pragma: allowlist secret
+verdict = "permissive"  # pragma: allowlist secret
+suggested = "new"  # pragma: allowlist secret
+
+[[repo]]
+repo = "Salesforce/xlam-function-calling-60k"  # pragma: allowlist secret
+kind = "dataset"  # pragma: allowlist secret
+revision = "26d14ebfe18b1f7b524bd39b404b50af5dc97866"  # pragma: allowlist secret
+hub_licence = "cc-by-4.0"  # pragma: allowlist secret
+gated = "auto"  # pragma: allowlist secret
+verdict = "needs-review"  # pragma: allowlist secret
+suggested = "unsuitable"  # pragma: allowlist secret
+
+[[repo]]
+repo = "HuggingFaceH4/mt_bench_prompts"  # pragma: allowlist secret
+kind = "dataset"  # pragma: allowlist secret
+revision = "e3a795c5e9a82ee40611c416b8a7786c73198991"  # pragma: allowlist secret
+hub_licence = "apache-2.0"  # pragma: allowlist secret
+gated = false  # pragma: allowlist secret
+verdict = "permissive"  # pragma: allowlist secret
+suggested = "new"  # pragma: allowlist secret
