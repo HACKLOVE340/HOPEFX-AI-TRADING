@@ -16,10 +16,18 @@ evaluation allowed; gaps from ``ai.evals.candor_reference`` over a local copy).
 
 from __future__ import annotations
 
+import json
 import random
 from collections.abc import Sequence
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Any
+
+#: The committed human reference: aggregates only (CANDOR licence 3(b)(iii)),
+#: written from ``ai.evals.candor_reference.summarise`` over a local copy.
+DEFAULT_REFERENCE = Path(__file__).resolve().parents[2] / "docs" / "audit" / "evidence" / "candor-reply-gaps.json"
+#: The format ``frontend/src/hub/TurnExportButton.tsx`` writes.
+EXPORT_FORMAT = "hopefx.presence.turns/1"
 
 #: The central band of the human gap distribution counted as "human-timed".
 BAND_QUANTILES = (0.10, 0.90)
@@ -54,6 +62,16 @@ def evaluate_turn_timing(turns: Sequence[Turn], human_gaps_ms: Sequence[float], 
     """Score recorded turns against a human reference. See the module docstring."""
     if not human_gaps_ms:
         return {"status": "UNMEASURED", "reason": "no human reference gaps supplied", "overlap": None}
+    lo = _quantile(human_gaps_ms, BAND_QUANTILES[0])
+    hi = _quantile(human_gaps_ms, BAND_QUANTILES[1])
+    return evaluate_turn_timing_against_band(turns, (lo, hi), seed=seed)
+
+
+def evaluate_turn_timing_against_band(
+    turns: Sequence[Turn], band_ms: tuple[float, float], *, seed: int = 0
+) -> dict[str, Any]:
+    """Score turns against a human band already reduced to (p10, p90) ms."""
+    lo, hi = float(band_ms[0]), float(band_ms[1])
     gaps = [t.reply_start_ms - t.user_end_ms for t in turns if t.reply_start_ms is not None]
     no_reply = sum(1 for t in turns if t.reply_start_ms is None)
     missed = sum(1 for t in turns if t.user_barged_in and not t.presence_stopped)
@@ -67,8 +85,6 @@ def evaluate_turn_timing(turns: Sequence[Turn], human_gaps_ms: Sequence[float], 
             "missed_barge_ins": missed,
             "false_barge_ins": false_bi,
         }
-    lo = _quantile(human_gaps_ms, BAND_QUANTILES[0])
-    hi = _quantile(human_gaps_ms, BAND_QUANTILES[1])
 
     def share(sample: Sequence[float]) -> float:
         return sum(1 for g in sample if lo <= g <= hi) / len(sample)
@@ -88,3 +104,50 @@ def evaluate_turn_timing(turns: Sequence[Turn], human_gaps_ms: Sequence[float], 
         "missed_barge_ins": missed,
         "false_barge_ins": false_bi,
     }
+
+
+def load_reference_band(path: Path | str = DEFAULT_REFERENCE) -> dict[str, Any]:
+    """The human p10/p90 band from the committed aggregate, or UNMEASURED with why."""
+    p = Path(path)
+    try:
+        body = json.loads(p.read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        return {"status": "UNMEASURED", "reason": f"no human reference at {p}"}
+    except (OSError, ValueError) as exc:
+        return {"status": "UNMEASURED", "reason": f"human reference at {p} unreadable: {exc}"}
+    if body.get("status") != "MEASURED":
+        return {"status": "UNMEASURED", "reason": f"human reference is {body.get('status')}: {body.get('reason', '')}"}
+    q = body.get("quantiles_ms") or {}
+    try:
+        lo, hi = float(q["p10"]), float(q["p90"])
+    except (KeyError, TypeError, ValueError):
+        return {"status": "UNMEASURED", "reason": "human reference carries no p10/p90"}
+    return {"status": "MEASURED", "band_ms": (lo, hi), "n": body.get("n"), "path": str(p)}
+
+
+def evaluate_exported_turns(
+    export_path: Path | str, reference_path: Path | str = DEFAULT_REFERENCE, *, seed: int = 0
+) -> dict[str, Any]:
+    """Score a TurnExportButton JSON file against the committed human band."""
+    ref = load_reference_band(reference_path)
+    if ref["status"] != "MEASURED":
+        return {"status": "UNMEASURED", "reason": f"human reference: {ref['reason']}", "overlap": None}
+    body = json.loads(Path(export_path).read_text(encoding="utf-8"))
+    if body.get("format") != EXPORT_FORMAT:
+        return {
+            "status": "UNMEASURED",
+            "reason": f"export format {body.get('format')!r} is not {EXPORT_FORMAT}",
+            "overlap": None,
+        }
+    turns = [
+        Turn(
+            user_end_ms=float(t["user_end_ms"]),
+            reply_start_ms=None if t.get("reply_start_ms") is None else float(t["reply_start_ms"]),
+            user_barged_in=bool(t.get("user_barged_in", False)),
+            presence_stopped=bool(t.get("presence_stopped", False)),
+        )
+        for t in body.get("turns", [])
+    ]
+    out = evaluate_turn_timing_against_band(turns, ref["band_ms"], seed=seed)
+    out["reference"] = ref["path"]
+    return out
