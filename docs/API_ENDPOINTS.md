@@ -717,6 +717,7 @@ They are excluded from the OpenAPI schema for the same reason.
 | `GET` | `/api/portfolio/tick-feed/execution` | JWT | Execution engine tick cache status | Portfolio |
 | `GET` | `/api/portfolio/tick-feed/last-tick` | JWT | Latest validated tick | Portfolio |
 | `GET` | `/api/portfolio/tick-feed/status` | JWT | TickFeedManager status | Portfolio |
+| `POST` | `/api/presence/smart-turn` | JWT |  | presence |
 | `GET` | `/api/pricing/compare` | None | Side-by-side feature comparison for two tiers | Pricing |
 | `POST` | `/api/pricing/estimate` | None | Estimate monthly cost given usage parameters | Pricing |
 | `GET` | `/api/pricing/faq` | None | Pricing FAQ | Pricing |

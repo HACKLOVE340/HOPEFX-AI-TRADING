@@ -1,0 +1,27 @@
+{
+ "split": "Davidson 2017, 20% stratified, random_state=0",
+ "n_test": 4957,
+ "incumbent_tfidf_davidson": {
+  "n_train": 19826.0,
+  "n_test": 4957.0,
+  "toxic_auc": 0.981,
+  "toxic_f1": 0.963,
+  "toxic_base_rate": 0.832,
+  "hate_auc": 0.851,
+  "hate_f1": 0.412
+ },
+ "toxic_bert_int8": {
+  "toxic_auc": 0.935,
+  "toxic_f1": 0.909,
+  "hate_auc": 0.784,
+  "hate_f1": 0.259
+ },
+ "seconds_per_text": 0.0478,
+ "replace_incumbent": false,
+ "rule": "toxic AUC and hate AUC both higher on the incumbent's own split",
+ "caveats": [
+  "incumbent is in-distribution on this split; toxic-bert is out-of-distribution (Jigsaw-trained)",
+  "Davidson labels 'offensive' (slurs in casual use) differ from Jigsaw 'toxic'",
+  "reverse direction (Jigsaw test set) not measured"
+ ]
+}
