@@ -7122,3 +7122,10 @@ tier = "T3"
 owner = "hacklove340"
 state = "draft"
 note = "ml-pipeline record (steps 1-8, figures, model rationale) for the trend-signal lane: continuous vol-scaled signal, 1-12 month horizons, 21-asset month-end panel; development data only; no gate lines written by the agent."
+
+[[document]]
+path = "docs/ai/research/QUANT_TREND_LANE_2026-11-30.md"
+tier = "T3"
+owner = "hacklove340"
+state = "draft"
+note = "Pre-registered trend-lane trials T1-T8 (ridge then HGB, 1/3/6/12-month vol-normalised targets, costed portfolio Sharpe vs TSMOM-12 and MACD rule books) and their results; development data only."
