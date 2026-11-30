@@ -71,7 +71,8 @@ describe('turns are recorded from the voice', () => {
     act(() => FakeAudio.last!.onplaying?.());
     const turns = exportTurns();
     expect(turns).toHaveLength(1);
-    expect(turns[0].reply_start_ms).not.toBeNull();
-    expect(turns[0].reply_start_ms! >= turns[0].user_end_ms).toBe(true);
+    const turn = turns[0]!;
+    expect(turn.reply_start_ms).not.toBeNull();
+    expect(turn.reply_start_ms! >= turn.user_end_ms).toBe(true);
   });
 });

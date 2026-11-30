@@ -38,8 +38,8 @@ interface ActivePlayback {
 export const FLOOR_HOLD_MIN_SPEECH_MS = 600;
 
 export interface VoicePlaybackEvent {
-  kind: 'barge_in' | 'barge_in_held';
-  cause: 'user' | 'vad';
+  kind: 'barge_in' | 'barge_in_held' | 'stopped_by_other_tab' | 'stopped_by_device_change';
+  cause: 'user' | 'vad' | 'other_tab' | 'device';
   speechMs: number | null;
   at: number;
 }
@@ -50,6 +50,57 @@ const events: VoicePlaybackEvent[] = [];
 function record(event: Omit<VoicePlaybackEvent, 'at'>): void {
   events.push({ ...event, at: typeof performance !== 'undefined' ? performance.now() : Date.now() });
   if (events.length > EVENT_LIMIT) events.splice(0, events.length - EVENT_LIMIT);
+}
+
+// ── cross-tab ownership and device changes ─────────────────────────────────
+const TAB_ID = Math.random().toString(36).slice(2);
+let channel: BroadcastChannel | null = null;
+let wired = false;
+
+function stopForExternal(kind: 'stopped_by_other_tab' | 'stopped_by_device_change'): void {
+  if (!active) return;
+  const previous = active;
+  active = null;
+  nextToken += 1;
+  safelyCancel(previous);
+  record({ kind, cause: kind === 'stopped_by_other_tab' ? 'other_tab' : 'device', speechMs: null });
+  notifyPlaybackChange();
+}
+
+/**
+ * Wired on the first claim: a claim from another tab (BroadcastChannel) stops
+ * this tab's voice, so two tabs cannot speak at once, and an audio device
+ * change while speaking stops the voice rather than carrying on into a device
+ * the user did not choose. Either API missing means that half is skipped.
+ */
+function wireOnce(): void {
+  if (wired) return;
+  wired = true;
+  try {
+    if (typeof BroadcastChannel !== 'undefined') {
+      channel = new BroadcastChannel('hopefx-voice');
+      channel.onmessage = (event: MessageEvent) => {
+        const data = event?.data as { type?: string; tab?: string } | undefined;
+        if (data?.type === 'claim' && data.tab !== TAB_ID) stopForExternal('stopped_by_other_tab');
+      };
+    }
+  } catch {
+    channel = null;
+  }
+  try {
+    const md = typeof navigator !== 'undefined' ? navigator.mediaDevices : undefined;
+    md?.addEventListener?.('devicechange', () => stopForExternal('stopped_by_device_change'));
+  } catch {
+    /* no device events in this browser */
+  }
+}
+
+function announceClaim(): void {
+  try {
+    channel?.postMessage({ type: 'claim', tab: TAB_ID });
+  } catch {
+    /* a closed channel must not block speech */
+  }
 }
 
 /** Barge-in decisions, newest last, for the reply-timing evaluation. */
@@ -104,6 +155,8 @@ export function claimVoicePlayback(
 
   const token = ++nextToken;
   active = { owner, token, cancel, floorHeld: false };
+  wireOnce();
+  announceClaim();
   notifyPlaybackChange();
   return {
     owner,
