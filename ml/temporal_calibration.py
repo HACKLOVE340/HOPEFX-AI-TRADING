@@ -55,6 +55,10 @@ from typing import Any
 
 import numpy as np
 
+# The gate's own health criteria, shared rather than restated, so the guard can
+# never pass a vector Gate M rejects (found 2026-11-30 on development bars).
+from ml.prediction_health import check_probabilities
+
 #: A fold whose isotonic map cannot emit below this contributes a hard floor to
 #: the ensemble average. Measured defect: fold 0 of the shipped model sat at
 #: exactly 0.5.
@@ -255,6 +259,14 @@ def calibrate_temporally(
         report.reason = (
             f"calibration collapsed the output to {report.calibrated_distinct} distinct values "
             f"(minimum {MIN_DISTINCT}); the map is destroying the ranking it should preserve"
+        )
+        return raw_oos, report
+
+    health = check_probabilities(calibrated)
+    if not health.healthy:
+        report.branch = "raw"
+        report.reason = "the calibrated output fails prediction health (ml.prediction_health): " + "; ".join(
+            health.findings
         )
         return raw_oos, report
 
