@@ -49,3 +49,9 @@ Model rationale:
 - Figure 02_correlations.png: Strongest correlation with y_dir1: y2_d1 (0.04); anything above 0.95 is a leakage suspect.
 - Figure 02_temporal_coverage.png: date spans 2005-01-03 to 2024-06-27 over 234 months; a chronological split must hold out the latest period.
 - Figure 04_walk_forward_split.png: 5 expanding folds over 4,712 usable GBPUSD dev rows with purge = 1 day and a 5-day embargo; out-of-fold windows 2008-03-04..2011-06-06 (842 rows), 2011-06-07..2014-09-10 (842 rows), 2014-09-11..2017-12-15 (843 rows), 2017-12-18..2021-03-25 (842 rows), 2021-03-26..2024-06-27 (843 rows). No random split: rows are dates.
+
+## Gate record
+
+Gate A: approved 2026-11-30 - by the platform owner in the coordinating session's question dialog; scope: the C1 GBPUSD spec above only.
+Gate B: approved 2026-11-30 - by the platform owner (same dialog); scope: exactly ONE fit of the frozen C1 logistic model for the read-only forward recorder; not registered, not promoted, not traded.
+Gate C: not approved - the protected split (2024-07-10 to 2026-11-30) stays untouched.
