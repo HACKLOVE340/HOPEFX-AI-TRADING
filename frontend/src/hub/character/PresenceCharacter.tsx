@@ -21,7 +21,7 @@ import { chooseCharacter } from './vrmCharacter';
 import { loadRose } from './loadRose';
 import { ROSE } from './roseAsset';
 import { vrmExpressionWeights, VRM_EMOTIONS, VRM_VISEMES } from './vrmFace';
-import { idleMicroMotion, smoothVisemes, type VisemeWeights } from './vrmMotion';
+import { easeTurn, idleMicroMotion, smoothVisemes, speakerTurn, type SpeakerPosition, type VisemeWeights } from './vrmMotion';
 import { attentionFrom, idleMotion } from '../attention';
 
 export interface PresenceCharacterProps {
@@ -33,11 +33,16 @@ export interface PresenceCharacterProps {
   onActivate?: () => void;
   /** Override WebGL detection (tests). */
   webgl?: boolean;
+  /**
+   * Where the person speaking is, measured by a consented sensor. Nothing
+   * produces this yet; without it Rose faces front (`vrmMotion.speakerTurn`).
+   */
+  speaker?: SpeakerPosition | null;
 }
 
 type State = { status: 'loading' } | { status: 'ready'; vrm: VRM } | { status: 'failed'; reason: string };
 
-export function PresenceCharacter({ presence, reducedMotion, size, fallback, onActivate, webgl }: PresenceCharacterProps) {
+export function PresenceCharacter({ presence, reducedMotion, size, fallback, onActivate, webgl, speaker = null }: PresenceCharacterProps) {
   const [canDraw] = useState(() => webgl ?? webglAvailable());
   const [state, setState] = useState<State>({ status: 'loading' });
   const speech = useSpeech();
@@ -78,6 +83,7 @@ export function PresenceCharacter({ presence, reducedMotion, size, fallback, onA
       size={size}
       onActivate={onActivate}
       speaking={speech.speaking}
+      speaker={speaker}
     />
   );
 }
@@ -88,13 +94,14 @@ interface CanvasProps {
   reducedMotion: boolean;
   size: number;
   speaking: boolean;
+  speaker: SpeakerPosition | null;
   onActivate?: () => void;
 }
 
-function RoseCanvas({ vrm, presence, reducedMotion, size, speaking, onActivate }: CanvasProps) {
+function RoseCanvas({ vrm, presence, reducedMotion, size, speaking, speaker, onActivate }: CanvasProps) {
   const ref = useRef<HTMLCanvasElement | null>(null);
-  const inputs = useRef({ presence, reducedMotion, speaking });
-  inputs.current = { presence, reducedMotion, speaking };
+  const inputs = useRef({ presence, reducedMotion, speaking, speaker });
+  inputs.current = { presence, reducedMotion, speaking, speaker };
   const [mode, setMode] = useState(() => chooseHeadMode(signalsFromPresence(presence, { speaking })));
 
   useEffect(() => {
@@ -130,9 +137,10 @@ function RoseCanvas({ vrm, presence, reducedMotion, size, speaking, onActivate }
       const eyes = (['leftEye', 'rightEye'] as const).map((b) => vrm.humanoid?.getNormalizedBoneNode(b) ?? null);
       const clock = new THREE.Clock();
       let mouth: VisemeWeights = { aa: 0, ih: 0, ou: 0, ee: 0, oh: 0 };
+      const turned = { yaw: 0, pitch: 0 };
 
       const frame = () => {
-        const { presence: p, reducedMotion: rm, speaking: sp } = inputs.current;
+        const { presence: p, reducedMotion: rm, speaking: sp, speaker: who } = inputs.current;
         const now = performance.now();
         const chosen = chooseHeadMode(signalsFromPresence(p, { speaking: sp }));
         const expression = expressionFor(chosen.mode, { time: now, severity: chosen.severity, reducedMotion: rm });
@@ -152,9 +160,15 @@ function RoseCanvas({ vrm, presence, reducedMotion, size, speaking, onActivate }
         if (em) {
           for (const k of [...VRM_VISEMES, ...VRM_EMOTIONS, 'blink'] as const) em.setValue(k, weights[k]);
         }
+        // Turn toward the speaker only from a fresh measured position while
+        // the microphone is open; otherwise ease back to front.
+        const turn = speakerTurn({ listening: p.state === 'listening', speaker: who, nowMs: now, reducedMotion: rm });
+        turned.yaw = rm ? 0 : easeTurn(turned.yaw, turn.yaw, dt * 1000);
+        turned.pitch = rm ? 0 : easeTurn(turned.pitch, turn.pitch, dt * 1000);
         if (head) {
           head.rotation.z = expression.tilt;
-          head.rotation.y = expression.sweep;
+          head.rotation.y = expression.sweep + turned.yaw;
+          head.rotation.x = turned.pitch;
         }
         // Breathing and saccades, scaled by measured attention; exactly zero
         // under reduced motion (idleMotion's floor) and when the tab is away.

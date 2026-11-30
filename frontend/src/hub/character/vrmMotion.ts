@@ -90,3 +90,69 @@ export function idleMicroMotion(timeMs: number, amplitude: number): MicroMotion 
   const eyePitch = SACCADE_MAX_RAD * 0.5 * amp * (hash01(index * 2 + 2) * 2 - 1);
   return { chestPitch, eyeYaw, eyePitch };
 }
+
+/**
+ * Where the person speaking is, as measured — never estimated.
+ *
+ * `x` and `y` are in -1..1 of the operator's camera frame (x right, y up, as
+ * the operator sees it), from a landmark or other sensor named in `source`.
+ * Nothing in the app produces this yet: until a consented sensor does, the
+ * caller passes null and Rose faces front.
+ */
+export interface SpeakerPosition {
+  x: number;
+  y: number;
+  measuredAtMs: number;
+  source: string;
+}
+
+export interface TurnInput {
+  /** The microphone is open (presence state `listening`): someone is speaking to her. */
+  listening: boolean;
+  speaker: SpeakerPosition | null;
+  /** Same clock as `measuredAtMs` (performance.now()). */
+  nowMs: number;
+  reducedMotion: boolean;
+}
+
+export interface Turn {
+  yaw: number;
+  pitch: number;
+  reason: string;
+  /** The sensor the direction came from; empty when she did not turn. */
+  source: string;
+}
+
+export const TURN_MAX_YAW_RAD = 0.35;
+const TURN_MAX_PITCH_RAD = 0.15;
+/** A position older than this is not where the speaker is now. */
+export const SPEAKER_STALE_MS = 500;
+const TURN_TAU_MS = 180;
+
+const front = (reason: string): Turn => ({ yaw: 0, pitch: 0, reason, source: '' });
+const clampUnit = (v: number) => Math.min(1, Math.max(-1, v));
+
+/** The head turn toward the speaker, or facing front with the reason she did not turn. */
+export function speakerTurn({ listening, speaker, nowMs, reducedMotion }: TurnInput): Turn {
+  if (reducedMotion) return front('reduced motion is set; the head holds still');
+  if (!listening) return front('not listening; nobody is speaking to her');
+  if (!speaker) return front('listening, but where the speaker is was not measured; facing front');
+  const { x, y, measuredAtMs } = speaker;
+  if (![x, y, measuredAtMs, nowMs].every(Number.isFinite)) return front('the speaker position is not a finite measurement');
+  const age = nowMs - measuredAtMs;
+  if (age < 0) return front('the speaker position is dated in the future; refused');
+  if (age > SPEAKER_STALE_MS) return front(`the speaker position is ${Math.round(age)} ms old; stale`);
+  return {
+    yaw: clampUnit(x) * TURN_MAX_YAW_RAD,
+    // Up in the camera frame is a negative pitch on the head bone (chin up).
+    pitch: -clampUnit(y) * TURN_MAX_PITCH_RAD,
+    reason: `turning toward the speaker, measured by ${speaker.source}`,
+    source: speaker.source,
+  };
+}
+
+/** Ease an angle toward its target (first order). A bad tick is no time passing. */
+export function easeTurn(current: number, target: number, dtMs: number): number {
+  if (!Number.isFinite(dtMs) || dtMs <= 0 || !Number.isFinite(current)) return Number.isFinite(current) ? current : 0;
+  return current + (target - current) * (1 - Math.exp(-dtMs / TURN_TAU_MS));
+}
