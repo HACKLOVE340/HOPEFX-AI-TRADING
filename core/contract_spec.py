@@ -31,7 +31,7 @@ __all__ = [
     "units_to_lots",
 ]
 
-CONTRACT_SPEC_VERSION = "2026-11-29.2"  # .2: paper_margin_rate per row (WP-H)
+CONTRACT_SPEC_VERSION = "2026-11-30.1"  # .1: BTCUSD/ETHUSD/XAGUSD rows (owner decision)
 
 
 class UnknownInstrumentError(KeyError):
@@ -47,12 +47,19 @@ class ContractSpec:
     #: the platform's existing paper basis (it was a flat constant in
     #: api/trading.py); now per instrument so the owner can set each.
     paper_margin_rate: Decimal = Decimal("0.02")
+    #: True while paper_margin_rate is the 0.02 placeholder and not a rate the
+    #: owner has set for this instrument (owner decision 2026-11-30).
+    margin_rate_is_placeholder: bool = True
 
 
 _FX = ("EURUSD", "GBPUSD", "USDJPY", "USDCHF", "AUDUSD", "NZDUSD", "USDCAD", "EURGBP", "EURJPY", "GBPJPY")
 
 _SPECS: dict[str, ContractSpec] = {
     "XAUUSD": ContractSpec("XAUUSD", 100, "oz"),
+    # Owner decision 2026-11-30.
+    "XAGUSD": ContractSpec("XAGUSD", 5_000, "oz"),
+    "BTCUSD": ContractSpec("BTCUSD", 1, "BTC"),
+    "ETHUSD": ContractSpec("ETHUSD", 1, "ETH"),
     **{s: ContractSpec(s, 100_000, s[:3]) for s in _FX},
 }
 

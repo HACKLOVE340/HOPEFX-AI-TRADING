@@ -52,3 +52,23 @@ def test_paper_commission_for_fx_is_per_100k():
 
     broker = PaperTradingBroker(initial_balance=10_000.0, commission_per_lot=7.0, slippage_model="zero")
     assert broker._deduct_commission(100_000.0, "EURUSD") == pytest.approx(7.0)
+
+
+def test_owner_rows_2026_11_30_crypto_and_silver():
+    from core.contract_spec import contract_spec, units_per_lot
+
+    assert units_per_lot("BTCUSD") == 1
+    assert units_per_lot("ETHUSD") == 1
+    assert units_per_lot("XAGUSD") == 5_000
+    for s in ("BTCUSD", "ETHUSD", "XAGUSD", "XAUUSD"):
+        assert str(contract_spec(s).paper_margin_rate) == "0.02"
+        assert contract_spec(s).margin_rate_is_placeholder is True
+
+
+def test_the_gold_paper_fee_is_3_50_per_100_oz_lot():
+    """Owner decision 2026-11-30: keep the realistic gold paper fee."""
+    from brokers.paper_trading import PaperTradingBroker
+
+    broker = PaperTradingBroker(initial_balance=10_000.0, commission_per_lot=3.5, slippage_model="zero")
+    assert broker._deduct_commission(100.0, "XAUUSD") == pytest.approx(3.5)
+    assert broker._deduct_commission(1.0, "XAUUSD") == pytest.approx(0.035)
