@@ -459,3 +459,7 @@ data/approved_sources/raw/USDCHF_*
 data/approved_sources/raw/AUDUSD_*
 data/fresh_holdout/*/dukascopy/ohlcv/
 data/fresh_holdout/*/dukascopy/raw/
+
+# Presence character (owner choice 2026-11-30): Rose, CC0, 2.4 MB, fetched by
+# scripts/fetch_presence_character.py (sha256-pinned), never committed.
+frontend/public/presence/

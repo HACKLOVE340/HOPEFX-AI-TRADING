@@ -1,0 +1,183 @@
+/**
+ * The presence as Rose, the CC0 VRM character (owner choice 2026-11-30; ADR 0066).
+ *
+ * The built-in figure stays the fallback, and whenever it is shown the reason is
+ * shown with it: no WebGL, Rose not fetched to this host, the bytes not the
+ * pinned file, the file's own licence not CC0, or a parse failure.
+ *
+ * The face is driven by `vrmFace.ts` from the same measurements as the drawn
+ * head: the head mode chosen by `chooseHeadMode`, the blink clock, and the speech
+ * bus. Nothing here sets a mood of its own.
+ */
+
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import type { VRM } from '@pixiv/three-vrm';
+
+import { blinkAt, chooseHeadMode, expressionFor, signalsFromPresence } from '../headModes';
+import type { Presence } from '../presence';
+import { useSpeech, currentSpeech } from '../speechBus';
+import { webglAvailable } from '../themeTokens';
+import { chooseCharacter } from './vrmCharacter';
+import { loadRose } from './loadRose';
+import { ROSE } from './roseAsset';
+import { vrmExpressionWeights, VRM_EMOTIONS, VRM_VISEMES } from './vrmFace';
+
+export interface PresenceCharacterProps {
+  presence: Presence;
+  reducedMotion: boolean;
+  size: number;
+  /** The built-in figure, drawn whenever Rose cannot be. */
+  fallback: ReactNode;
+  onActivate?: () => void;
+  /** Override WebGL detection (tests). */
+  webgl?: boolean;
+}
+
+type State = { status: 'loading' } | { status: 'ready'; vrm: VRM } | { status: 'failed'; reason: string };
+
+export function PresenceCharacter({ presence, reducedMotion, size, fallback, onActivate, webgl }: PresenceCharacterProps) {
+  const [canDraw] = useState(() => webgl ?? webglAvailable());
+  const [state, setState] = useState<State>({ status: 'loading' });
+  const speech = useSpeech();
+
+  useEffect(() => {
+    if (!canDraw) return;
+    let live = true;
+    void loadRose().then((r) => {
+      if (!live) return;
+      setState(r.ok ? { status: 'ready', vrm: r.value } : { status: 'failed', reason: r.reason });
+    });
+    return () => {
+      live = false;
+    };
+  }, [canDraw]);
+
+  const choice = chooseCharacter({
+    webgl: canDraw,
+    asset: state.status === 'ready' ? { ok: true, licence: 'CC0-1.0' } : state.status === 'failed' ? { ok: false, reason: state.reason } : null,
+  });
+
+  if (state.status !== 'ready' || choice.renderer !== 'vrm') {
+    const reason = !canDraw ? choice.reason : state.status === 'loading' ? `Loading ${ROSE.name}…` : choice.reason;
+    return (
+      <div className="flex flex-col items-center gap-1">
+        {fallback}
+        <p className="text-dim text-center" style={{ fontSize: 'var(--fs-caption)', maxWidth: size }} role="status">
+          {reason}
+        </p>
+      </div>
+    );
+  }
+  return (
+    <RoseCanvas
+      vrm={state.vrm}
+      presence={presence}
+      reducedMotion={reducedMotion}
+      size={size}
+      onActivate={onActivate}
+      speaking={speech.speaking}
+    />
+  );
+}
+
+interface CanvasProps {
+  vrm: VRM;
+  presence: Presence;
+  reducedMotion: boolean;
+  size: number;
+  speaking: boolean;
+  onActivate?: () => void;
+}
+
+function RoseCanvas({ vrm, presence, reducedMotion, size, speaking, onActivate }: CanvasProps) {
+  const ref = useRef<HTMLCanvasElement | null>(null);
+  const inputs = useRef({ presence, reducedMotion, speaking });
+  inputs.current = { presence, reducedMotion, speaking };
+  const [mode, setMode] = useState(() => chooseHeadMode(signalsFromPresence(presence, { speaking })));
+
+  useEffect(() => {
+    setMode(chooseHeadMode(signalsFromPresence(presence, { speaking })));
+  }, [presence, speaking]);
+
+  useEffect(() => {
+    const canvas = ref.current;
+    if (!canvas) return;
+    let raf = 0;
+    let disposed = false;
+    let cleanup = () => {};
+    void import('three').then((THREE) => {
+      if (disposed) return;
+      const renderer = new THREE.WebGLRenderer({ canvas, alpha: true, antialias: true });
+      renderer.setPixelRatio(Math.min(1.5, window.devicePixelRatio || 1));
+      renderer.setSize(size, size, false);
+      const scene = new THREE.Scene();
+      scene.add(new THREE.AmbientLight(0xffffff, 0.9));
+      const key = new THREE.DirectionalLight(0xffffff, 2.2);
+      key.position.set(1, 2, 3);
+      scene.add(key);
+      scene.add(vrm.scene);
+      const box = new THREE.Box3().setFromObject(vrm.scene);
+      const h = box.max.y - box.min.y;
+      const camera = new THREE.PerspectiveCamera(28, 1, 0.05, 50);
+      // Head and shoulders: the face is what carries the measurements.
+      const headY = box.min.y + h * 0.88;
+      camera.position.set(0, headY, h * 0.75);
+      camera.lookAt(0, headY - h * 0.02, 0);
+      const head = vrm.humanoid?.getNormalizedBoneNode('head') ?? null;
+      const clock = new THREE.Clock();
+
+      const frame = () => {
+        const { presence: p, reducedMotion: rm, speaking: sp } = inputs.current;
+        const now = performance.now();
+        const chosen = chooseHeadMode(signalsFromPresence(p, { speaking: sp }));
+        const expression = expressionFor(chosen.mode, { time: now, severity: chosen.severity, reducedMotion: rm });
+        const weights = vrmExpressionWeights({
+          mode: chosen.mode,
+          expression,
+          blink: blinkAt(now, rm),
+          speech: currentSpeech(),
+        });
+        const em = vrm.expressionManager;
+        if (em) {
+          for (const k of [...VRM_VISEMES, ...VRM_EMOTIONS, 'blink'] as const) em.setValue(k, weights[k]);
+        }
+        if (head) {
+          head.rotation.z = expression.tilt;
+          head.rotation.y = expression.sweep;
+        }
+        vrm.update(clock.getDelta());
+        renderer.render(scene, camera);
+        if (!rm && !disposed) raf = requestAnimationFrame(frame);
+      };
+      frame();
+      cleanup = () => {
+        cancelAnimationFrame(raf);
+        scene.remove(vrm.scene);
+        renderer.dispose();
+      };
+    });
+    return () => {
+      disposed = true;
+      cleanup();
+    };
+    // Re-run when motion preference or size changes; presence updates flow through the ref.
+  }, [vrm, size, reducedMotion]);
+
+  return (
+    <div style={{ width: size, height: size, position: 'relative' }} data-character="rose">
+      <canvas ref={ref} width={size} height={size} style={{ width: size, height: size }} aria-hidden="true">{ROSE.name}</canvas>
+      <button
+        type="button"
+        onClick={() => onActivate?.()}
+        aria-label={`AI presence, ${ROSE.name} (CC0, ${ROSE.author}). ${mode.reason}`}
+        disabled={!onActivate}
+        className="absolute inset-0 cursor-pointer disabled:cursor-default focus-visible:outline focus-visible:outline-2"
+        style={{ background: 'transparent', border: 0, padding: 0 }}
+      >
+        <span className="sr-only">{mode.reason}</span>
+      </button>
+    </div>
+  );
+}
+
+export default PresenceCharacter;
