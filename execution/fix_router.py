@@ -656,7 +656,7 @@ class FIXRouter:
             if not cb.is_open:
                 try:
                     fill = await self._send_fix(symbol, direction, units, order_request)
-                    await self._on_fill(fill)
+                    await self._apply_fill(fill)
                     return
                 except FIXOrderOutcomeUnknown as exc:
                     await self._latch_unknown_fix_outcome(
@@ -759,9 +759,28 @@ class FIXRouter:
         # Log fill details
         self._log_fill(report, latency_ms, order_request)
 
+        # WP-E (FIX-001): only an execution that proves a fill becomes a
+        # fill_confirmation. A NEW ack, a cancel, or a report without a positive
+        # cumulative quantity and price is not evidence of exposure either way.
+        _good = (
+            report.exec_type in (FIXExecType.FILL, FIXExecType.PARTIAL_FILL)
+            and math.isfinite(float(report.cum_qty or 0.0))
+            and float(report.cum_qty or 0.0) > 0
+            and math.isfinite(float(report.avg_px or 0.0))
+            and float(report.avg_px or 0.0) > 0
+        )
+        if not _good:
+            raise FIXOrderOutcomeUnknown(
+                report.cl_ord_id,
+                f"report {report.exec_type.name} cum_qty={report.cum_qty} avg_px={report.avg_px} is not a fill",
+            )
+
         simulated = bool(getattr(report, "simulated", False))
         return {
             "type": "fill_confirmation",
+            "partial": report.exec_type == FIXExecType.PARTIAL_FILL or float(report.leaves_qty or 0.0) > 0,
+            "exec_id": getattr(report, "exec_id", "") or "",
+            "exec_ref_id": getattr(report, "exec_ref_id", "") or "",
             # A development-only simulated report must never read as a venue
             # fill downstream (ledger, positions, learner).
             "source": "fix_simulated" if simulated else "fix",
@@ -882,6 +901,21 @@ class FIXRouter:
 
     # ── fill handler ──────────────────────────────────────────────────────────
 
+    async def _apply_fill(self, fill: dict[str, Any]) -> None:
+        """Apply a FIX fill once per ExecID (FIX-002).
+
+        A fill without an ExecID is applied (nothing to dedupe on); a repeated
+        ExecID is logged and dropped, never booked twice.
+        """
+        exec_id = str(fill.get("exec_id") or "")
+        if exec_id:
+            seen = self.__dict__.setdefault("_seen_exec_ids", set())
+            if exec_id in seen:
+                logger.warning("FIXRouter: duplicate ExecID %s ignored (already applied)", exec_id)
+                return
+            seen.add(exec_id)
+        await self._on_fill(fill)
+
     async def _on_fill(self, fill: dict[str, Any]) -> None:
         """Publish fill confirmation back to hopefx:order."""
         self._fill_count += 1
@@ -894,6 +928,13 @@ class FIXRouter:
             fill.get("units", 0),
             fill.get("source"),
         )
+
+        # D5: the gate's risk manager learns of the fill, so open-position,
+        # exposure and drawdown limits can bind. A gate with no record_fill
+        # (a stub, AlwaysAllowGate) has nothing to update.
+        record = getattr(getattr(self, "_gate", None), "record_fill", None)
+        if callable(record):
+            record(fill)
 
         # One delivery path only. EventBus.publish() already falls back to the
         # in-process bus when Redis is unavailable/uninitialised. Publishing

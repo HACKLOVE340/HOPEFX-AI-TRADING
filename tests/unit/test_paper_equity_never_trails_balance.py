@@ -34,7 +34,7 @@ pytestmark = pytest.mark.unit
 def _broker():
     from brokers.paper_trading import PaperTradingBroker
 
-    broker = PaperTradingBroker(initial_balance=100_000.0, commission_per_lot=700_000.0, slippage_model="zero", seed=1)
+    broker = PaperTradingBroker(initial_balance=100_000.0, commission_per_lot=700.0, slippage_model="zero", seed=1)
     broker.connected = True
     return broker
 

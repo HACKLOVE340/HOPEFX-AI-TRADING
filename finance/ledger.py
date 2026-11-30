@@ -655,7 +655,10 @@ class LedgerService:
                 .filter(
                     LedgerEntryModel.account_id == account_id,
                     LedgerEntryModel.currency == currency,
-                    LedgerTxnModel.status == "posted",
+                    # A reversed transaction's entries are never deleted
+                    # (Invariant C); its reversal posts the opposite. Counting
+                    # only "posted" dropped the original and kept the reversal.
+                    LedgerTxnModel.status.in_(("posted", "reversed")),
                 )
             )
             if ledger_account is not None:
@@ -712,7 +715,10 @@ class LedgerService:
                     LedgerEntryModel.account_id == account_id,
                     LedgerEntryModel.currency == currency,
                     LedgerEntryModel.ledger_account == UNCLASSIFIED_LEDGER_ACCOUNT,
-                    LedgerTxnModel.status == "posted",
+                    # A reversed transaction's entries are never deleted
+                    # (Invariant C); its reversal posts the opposite. Counting
+                    # only "posted" dropped the original and kept the reversal.
+                    LedgerTxnModel.status.in_(("posted", "reversed")),
                 )
                 .first()
             )

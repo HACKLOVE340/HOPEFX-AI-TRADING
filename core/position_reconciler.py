@@ -77,6 +77,19 @@ _APPROVED_VAR_USD = float(os.getenv("RISK_APPROVED_VAR_USD", "0"))
 _HELD_TASKS: set[asyncio.Task[Any]] = set()  # strong refs to fire-and-forget tasks; discarded on completion
 
 
+def _unadopted_broker_positions() -> tuple[list, str | None]:
+    """The process PositionManager's unadopted broker positions, or why they cannot be read."""
+    try:
+        from execution.position_manager import position_manager as _pm
+
+        reader = getattr(_pm, "unadopted_broker_positions", None)
+        if not callable(reader):
+            return [], None
+        return list(reader()), None
+    except Exception as exc:
+        return [], f"cannot read unadopted broker positions: {type(exc).__name__}"
+
+
 class PositionReconciler:
     """
     Lightweight reconciler that keeps the DB positions table in sync with
@@ -161,7 +174,19 @@ class PositionReconciler:
                         broker_positions[str(symbol)] = position
                 broker_snapshot_available = True
                 if self._risk_manager is not None:
-                    self._risk_manager.clear_position_state_unknown(raw_positions)
+                    # K5: exposure the PositionManager could not adopt is real and
+                    # untracked; it keeps the latch set instead of being cleared.
+                    unadopted, why = _unadopted_broker_positions()
+                    if why is not None:
+                        self._risk_manager.mark_position_state_unknown(why)
+                    elif unadopted:
+                        symbols = sorted({str(u.get("symbol", "?")) for u in unadopted if isinstance(u, dict)})
+                        self._risk_manager.mark_position_state_unknown(
+                            f"broker holds {len(unadopted)} position(s) the position manager could not adopt: "
+                            f"{', '.join(symbols) or '?'}",
+                        )
+                    else:
+                        self._risk_manager.clear_position_state_unknown(raw_positions)
             except Exception as exc:
                 logger.warning("Could not fetch broker positions: %s", exc)
                 if self._risk_manager is not None:

@@ -381,12 +381,29 @@ class OANDABroker:
 
         t0 = time.monotonic()
         symbol = order_request.get("symbol", "XAU_USD")
-        direction = order_request.get("direction", "long")
+        # WP-J: the OMS sends `side`/`client_order_id`, SmartRouter `direction`/
+        # `order_id`. Both are read; a missing or unknown side is refused (it
+        # defaulted to "long", so an OMS SELL went out as a BUY).
+        from core.side import UnknownSideError, normalise_side
+
+        try:
+            direction = (
+                "long"
+                if normalise_side(
+                    order_request.get("direction") or order_request.get("side") or order_request.get("action")
+                )
+                == "BUY"
+                else "short"
+            )
+        except UnknownSideError:
+            return {"status": "rejected", "reason": "unknown_side", "broker": "oanda"}
         quantity = float(order_request.get("quantity", 0))
-        order_type = order_request.get("order_type", "MARKET").upper()
+        order_type = str(order_request.get("order_type") or "MARKET").upper()
         # Cut to what goes on the wire, so the client_ref an "unknown" result
         # reports is the id the venue holds (a bare uuid4 is 36 characters).
-        client_ref = str(order_request.get("order_id") or _mint_client_order_id())[:_CLIENT_ID_MAX]
+        client_ref = str(
+            order_request.get("order_id") or order_request.get("client_order_id") or _mint_client_order_id()
+        )[:_CLIENT_ID_MAX]
 
         if quantity <= 0:
             return {"status": "rejected", "reason": "zero_quantity", "broker": "oanda"}
@@ -711,6 +728,10 @@ class OANDABroker:
                 "direction": direction,
                 "order_id": fill.get("orderID", ""),
                 "trade_id": fill.get("tradeOpened", {}).get("tradeID", ""),
+                # OANDA-002: the fill transaction's own id and the account's
+                # transaction cursor, so reconciliation can find this fill.
+                "transaction_id": str(fill.get("id") or ""),
+                "last_transaction_id": str(data.get("lastTransactionID") or ""),
                 "client_ref": client_ref,
                 "broker": "oanda",
                 "raw": data,

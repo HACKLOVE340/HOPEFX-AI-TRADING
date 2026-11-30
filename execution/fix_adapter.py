@@ -196,6 +196,11 @@ class FIXFillReport:
     #: True only for a fill the adapter invented without a venue (development
     #: and test). Every caller that turns a report into a dict carries it.
     simulated: bool = False
+    #: ExecID (17) and ExecRefID (19): the venue's identity of this execution
+    #: and of the one it corrects/cancels. Kept so a redelivered execution is
+    #: applied once (FIX-002).
+    exec_id: str = ""
+    exec_ref_id: str = ""
 
 
 class FIXOrderNotSent(RuntimeError):
@@ -475,7 +480,19 @@ class _QuickfixApp(_QuickfixBase):
         leaves_qty_f = _req(fix.LeavesQty())
         cum_qty_f = _req(fix.CumQty())
 
+        def _opt(field_obj: Any) -> str:
+            try:
+                message.getField(field_obj)
+                return str(field_obj.getString())
+            except Exception:
+                return ""
+
+        exec_id = _opt(fix.ExecID()) if hasattr(fix, "ExecID") else ""
+        exec_ref_id = _opt(fix.ExecRefID()) if hasattr(fix, "ExecRefID") else ""
+
         return {
+            "exec_id": exec_id,
+            "exec_ref_id": exec_ref_id,
             "cl_ord_id": cl_ord_id_f.getString(),
             "order_id": order_id_f.getString(),
             "exec_type": FIXExecType(exec_type_f.getValue()),
@@ -516,6 +533,8 @@ class _QuickfixApp(_QuickfixBase):
                 cum_qty=fields["cum_qty"],
                 latency_ms=latency_ms,
                 raw=message,
+                exec_id=fields.get("exec_id", ""),
+                exec_ref_id=fields.get("exec_ref_id", ""),
             )
             self._on_exec_report(report)
 
@@ -1055,6 +1074,8 @@ class FIXAdapter:
                     cum_qty=float(fields.get("14", 0)),  # CumQty
                     text=fields.get("58", ""),
                     raw=fields,
+                    exec_id=fields.get("17", ""),  # ExecID
+                    exec_ref_id=fields.get("19", ""),  # ExecRefID
                 )
                 self._dispatch_exec_report(report)
 
