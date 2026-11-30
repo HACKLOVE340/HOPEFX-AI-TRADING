@@ -530,6 +530,16 @@ def available_providers() -> list[Any]:
             skip("yolox_onnx", str(exc))
     else:
         skip("yolox_onnx", "onnxruntime is not installed")
+    from ai.perception import rtdetr  # local: keeps this module importable without the HF pins
+
+    if not _has("transformers"):
+        skip("rtdetr_r18", "transformers is not installed")
+    elif not rtdetr.available():
+        skip("rtdetr_r18", "pinned RT-DETR files not cached (scripts/fetch_hf_models.py --group rtdetr)")
+    elif not rtdetr.adopted():
+        skip("rtdetr_r18", "no measured win over yolox_nano recorded in rtdetr_verdict.json")
+    else:
+        found.append(rtdetr.RTDetrProvider())
     mp_reason = mediapipe_legacy_solutions_reason()
     if mp_reason is None:
         found.extend([MediaPipeHandsProvider(), MediaPipeFaceExpressionProvider()])
