@@ -165,16 +165,30 @@ class PPOTrainer:
         }
 
 
-def train_on_cached_xauusd(*, holdout_fraction: float = 0.3, seed: int = 0, iterations: int = 40) -> dict[str, Any]:
-    """Train on the earlier clean D1 bars, evaluate on the later ones (needs gymnasium)."""
-    from ml.cached_series import CLEAN_SINCE, load_cached_daily
-    from ml.rl_agent import ForexTradingEnv
+def development_candles(symbol: str = "XAUUSD") -> list[dict[str, Any]]:
+    """Clean D1 candles for *symbol*, development rows only.
 
-    frame = load_cached_daily("XAUUSD", since=CLEAN_SINCE["XAUUSD"]).frame
-    candles = [
+    Cut before ``ml.benchmark.data.FROZEN_TEST_START`` (2024-07-10; owner decision
+    2026-11-29). The RL results recorded before this (WP-1, holdout 2024-11 to
+    2026-10) were scored inside the frozen test split and are a disclosure only.
+    """
+    from ml.benchmark.data import FROZEN_TEST_START_TS
+    from ml.cached_series import canonical_symbol, clean_since, load_cached_daily
+
+    key = canonical_symbol(symbol)
+    frame = load_cached_daily(key, since=clean_since(key), exclude_flat=True).frame
+    frame = frame[frame.index < FROZEN_TEST_START_TS]
+    return [
         {"timestamp": ts.isoformat(), **{k: float(row[k]) for k in ("open", "high", "low", "close", "volume")}}
         for ts, row in frame.iterrows()
     ]
+
+
+def train_on_cached_xauusd(*, holdout_fraction: float = 0.3, seed: int = 0, iterations: int = 40) -> dict[str, Any]:
+    """Train on the earlier clean D1 bars, evaluate on the later ones (needs gymnasium)."""
+    from ml.rl_agent import ForexTradingEnv
+
+    candles = development_candles("XAUUSD")
     cut = int(len(candles) * (1 - holdout_fraction))
     train_env = ForexTradingEnv(candles[:cut])
     # The holdout env needs its 50-bar feature window; those bars precede the cut and are

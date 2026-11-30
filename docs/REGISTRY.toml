@@ -7036,3 +7036,11 @@ subject = "presence_turn_timing_baseline_2026_11_29"
 owner = "hacklove340"
 state = "draft"
 note = "Dated record (2026-11-29): the presence reply-timing baseline is UNMEASURED (no recorded turns, no cleared human reference). ai/evals/turn_timing.py is the harness."
+
+[[document]]
+path = "docs/audit/evidence/xauusd-flat-bars-2026-11-29.md"
+tier = "T3"
+subject = "xauusd_flat_bars_2026_11_29"
+owner = "hacklove340"
+state = "draft"
+note = "Dated investigation (2026-11-29) of the open==close bars in the frozen XAUUSD file: 51 close-only fills in 2021-2024, excluded at load for training, file untouched."

@@ -632,6 +632,15 @@ class TestPromotionEligibility:
 # ── champion / challenger ─────────────────────────────────────────────────────
 
 
+# M-04 (2026-11-29): promotion needs a second person's approval of the run.
+_APPROVED_RUN = SimpleNamespace(
+    finished_at="2026-11-29T00:00:00+00:00",
+    hyperparameters={"version_id": "v2"},
+    author="alice",
+    approvals=("bob",),
+)
+
+
 class TestPromoteIfReady:
     def _ready_shadow(self):
         n = _SHADOW_MIN_PREDICTIONS + 100
@@ -659,13 +668,13 @@ class TestPromoteIfReady:
         cc = ChampionChallenger(model_registry=registry)
         shadow = self._ready_shadow()
 
-        assert await cc.promote_if_ready(shadow, "v2") is True
+        assert await cc.promote_if_ready(shadow, "v2", approved_run=_APPROVED_RUN) is True
         registry.promote.assert_called_once_with("v2")
 
     @pytest.mark.asyncio
     async def test_promotion_is_recorded_in_the_history(self):
         cc = ChampionChallenger(model_registry=MagicMock())
-        await cc.promote_if_ready(self._ready_shadow(), "v2")
+        await cc.promote_if_ready(self._ready_shadow(), "v2", approved_run=_APPROVED_RUN)
 
         assert cc.promotion_history[-1]["version_id"] == "v2"
         assert "promoted_at" in cc.promotion_history[-1]
@@ -673,7 +682,7 @@ class TestPromoteIfReady:
     @pytest.mark.asyncio
     async def test_a_promoted_shadow_is_retired(self):
         shadow = self._ready_shadow()
-        await ChampionChallenger(model_registry=MagicMock()).promote_if_ready(shadow, "v2")
+        await ChampionChallenger(model_registry=MagicMock()).promote_if_ready(shadow, "v2", approved_run=_APPROVED_RUN)
 
         assert "v2" not in shadow.get_shadow_results()
 
@@ -684,25 +693,25 @@ class TestPromoteIfReady:
         registry.promote.side_effect = RuntimeError("registry down")
         cc = ChampionChallenger(model_registry=registry)
 
-        assert await cc.promote_if_ready(self._ready_shadow(), "v2") is False
+        assert await cc.promote_if_ready(self._ready_shadow(), "v2", approved_run=_APPROVED_RUN) is False
         assert cc.promotion_history == []
 
     @pytest.mark.asyncio
     async def test_without_a_registry_promotion_fails_closed(self):
         cc = ChampionChallenger(model_registry=None)
 
-        assert await cc.promote_if_ready(self._ready_shadow(), "v2") is False
+        assert await cc.promote_if_ready(self._ready_shadow(), "v2", approved_run=_APPROVED_RUN) is False
 
     @pytest.mark.asyncio
     async def test_a_registry_without_a_promote_method_fails_closed(self):
         cc = ChampionChallenger(model_registry=SimpleNamespace())
 
-        assert await cc.promote_if_ready(self._ready_shadow(), "v2") is False
+        assert await cc.promote_if_ready(self._ready_shadow(), "v2", approved_run=_APPROVED_RUN) is False
 
     @pytest.mark.asyncio
     async def test_the_history_is_json_serialisable(self):
         cc = ChampionChallenger(model_registry=MagicMock())
-        await cc.promote_if_ready(self._ready_shadow(), "v2")
+        await cc.promote_if_ready(self._ready_shadow(), "v2", approved_run=_APPROVED_RUN)
 
         json.dumps(cc.promotion_history)
 

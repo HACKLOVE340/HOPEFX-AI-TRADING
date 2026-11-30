@@ -23,8 +23,9 @@ CRYPTO = ("BTCUSD", "ETHUSD")
 
 # The XAUUSD h=1 training set. Deliberately re-pinned 2026-11-29 when gold took the
 # frozen-test-split cutoff (owner decision); before that it was da018b4c215bacfc,
-# a window that reached 2026-10-30.
-XAUUSD_H1_DATASET_SHA256_PREFIX = "8d34e790fc98adff"  # pragma: allowlist secret
+# a window that reached 2026-10-30; then 8d34e790fc98adff until flat (close-only)
+# bars were excluded the same day (tests/unit/test_flat_bars_are_excluded_from_training.py).
+XAUUSD_H1_DATASET_SHA256_PREFIX = "5ec222e5cdee04dd"  # pragma: allowlist secret
 
 
 @pytest.mark.parametrize("symbol", ("XAUUSD", *FX_AND_METALS, *CRYPTO))

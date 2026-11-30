@@ -118,7 +118,7 @@ class DirectionDataset:
         from ml.cached_series import canonical_symbol, clean_since, load_cached_daily
 
         key = canonical_symbol(symbol)
-        series = load_cached_daily(key, since=clean_since(key))
+        series = load_cached_daily(key, since=clean_since(key), exclude_flat=True)
         # Gate C is not approved: the frozen test split (ml.benchmark.data)
         # never reaches a trainer, for any symbol. XAUUSD took the same cutoff
         # by owner decision 2026-11-29 (its WP-1 window had reached 2026-10).
@@ -129,6 +129,7 @@ class DirectionDataset:
             frame=series.frame[series.frame.index < FROZEN_TEST_START_TS],
             source=series.source,
             off_session_dropped=series.off_session_dropped,
+            flat_dropped=series.flat_dropped,
         )
         if not series.integrity.clean:
             raise ValueError(f"refusing to train on a series with OHLC violations: {series.integrity.summary()}")

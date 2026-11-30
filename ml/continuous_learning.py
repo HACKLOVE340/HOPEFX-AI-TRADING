@@ -1301,6 +1301,23 @@ class ShadowDeployment:
 # ── Champion/Challenger Promotion ─────────────────────────────────────────────
 
 
+def _promotion_approval_problem(run: Any, version_id: str) -> str | None:
+    """Why ``run`` does not authorise promoting ``version_id`` (None when it does)."""
+    if run is None:
+        return "no approved experiment-tracker run was supplied"
+    if getattr(run, "finished_at", None) is None:
+        return "the challenger's run is not finished"
+    params = getattr(run, "hyperparameters", {}) or {}
+    if str(params.get("version_id", "")) != str(version_id):
+        return f"the run records version {params.get('version_id')!r}, not {version_id!r}"
+    from ml.experiment_tracker import approver_problem
+
+    author = str(getattr(run, "author", "") or "")
+    if not any(approver_problem(a, author) is None for a in getattr(run, "approvals", ()) or ()):
+        return "the run has no approval from a human other than its author"
+    return None
+
+
 class ChampionChallenger:
     """
     Manages the promotion of challenger models to champion (production).
@@ -1318,6 +1335,8 @@ class ChampionChallenger:
         self,
         shadow_deployment: ShadowDeployment,
         version_id: str,
+        *,
+        approved_run: Any = None,
     ) -> bool:
         """
         Promote a challenger model if it passes all gates.
@@ -1328,6 +1347,13 @@ class ChampionChallenger:
         3. P&L improvement > threshold
         4. Statistical significance (binomial test)
         """
+        # M-04 / directive 16: a second person must have approved this exact
+        # challenger's training run (ml.experiment_tracker.ExperimentStore.approve,
+        # which refuses the run's author). The statistical gates below still run.
+        problem = _promotion_approval_problem(approved_run, version_id)
+        if problem:
+            logger.warning("Model promotion refused for %s: %s", version_id, problem)
+            return False
         if not shadow_deployment.evaluate_for_promotion(version_id):
             return False
 
