@@ -8,6 +8,15 @@
   the separate-VM host rule below (§5 "Host", O1, P3) is superseded by ONE VM
   behind gVisor, flag off and runner unit masked; the other guardrails stand.
   Still design only; the `/dev/kvm` check on the VPS is outstanding.
+- **Update 2026-11-30 ([ADR 0067](../decisions/0067-layered-containment-and-escape-response-for-the-one-vm-superadmin-terminal.md)):**
+  extends ADR 0065 (does not supersede it) with layered containment (vault
+  confinement, eBPF detection with in-kernel kill, canary tokens), an automatic
+  escape response that ends in a platform-wide NEW-order halt cleared only with
+  fresh owner 2FA (open positions keep SL/TP, not flattened), an off-host
+  hash-chained witness with a dead-man heartbeat, and kernel-verified identity.
+  Design only. The sections below are not yet revised for it; where they differ
+  (for example §3 trust boundaries, §4 STRIDE, §9 abuse cases, §12 phases) ADR
+  0067 adds to them, and does not remove any guardrail.
 - Decision: [ADR 0059](../decisions/0059-a-sandboxed-superadmin-terminal-presence-actions-and-owner-self-approval.md)
   and [owner directive 14](../ai/OWNER_DIRECTIVES.md), 2026-11-12.
 - Supersedes in part: MASTER_OUTSTANDING §A26 ("a free-form terminal is not built").
