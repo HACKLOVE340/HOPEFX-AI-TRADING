@@ -103,3 +103,70 @@ and the inner-OOS AUC gain of each forward-selection step.
 - Holm (1979), Scand. J. Statist. 6(2) — unverified this session.
 
 Web fetch was not used; no claim above is labelled read-at-source.
+
+---
+
+## Results (run 2026-11-30, appended after the pre-registration commit `76914bd9c`)
+
+Code at `b8ce0034b` (`ml/benchmark/research.py`, `scripts/quant_research_run.py`). Full numbers:
+`docs/audit/evidence/quant-research-2026-11-30.json` (H1 sha256 per symbol, spec, every trial).
+Data: 8 symbols, every bar before 2024-07-10. OOS windows: XAUUSD 2017-02-17 to 2024-07-02
+(n = 1,901); POOLED 2016-09-14 to 2024-07-04 (n = 17,828); stacks start later (nested split).
+
+**Order of runs, disclosed:** one run on a scratch copy of the ledger (to catch crashes), then
+two reporting-only edits (Q12 reason text was wrong; Q13's empty selection was mislabelled
+UNMEASURED instead of a failed trial), then this run into the committed ledger. Every trial
+number is byte-identical between the two runs; nothing was tuned.
+
+| id | candidate | baseline | AUC (95% low) | daily Sharpe (costed) | p | p Holm | DSR | verdict |
+|---|---:|---:|---:|---:|---:|---:|---:|---|
+| Q01 regime-conditioned, XAU logistic | acc 0.500 | 0.552 | 0.500 (0.465) | — | 0.97 | 1.0 | 0.19 | FAIL |
+| Q02 regime-conditioned, POOLED | 0.505 | 0.526 | 0.487 (0.477) | — | 1.00 | 1.0 | 0.00 | FAIL |
+| Q03 triple barrier, XAU logistic | 0.497 | 0.551 | 0.497 (0.457) | — | 0.98 | 1.0 | 0.05 | FAIL |
+| Q04 triple barrier, POOLED HGB | 0.499 | 0.521 | 0.494 (0.485) | — | 0.99 | 1.0 | 0.004 | FAIL |
+| Q05 meta-label SMA20/50, XAU | 0.505 | 0.501 | 0.503 (0.465) | filtered −0.0034 vs rule −0.0053 | 0.43 | 1.0 | 0.09 | FAIL (AUC bound) |
+| Q06 meta-label, POOLED | 0.504 | 0.502 | 0.506 (0.496) | filtered 0.0093 vs rule 0.0199 | 0.45 | 1.0 | 0.02 | FAIL |
+| Q07 DXY proxy, XAU logistic | 0.484 | 0.552 | 0.490 (0.451) | — | 0.99 | 1.0 | 0.25 | FAIL |
+| Q08 DXY proxy, XAU HGB | 0.502 | 0.552 | 0.494 (0.457) | — | 0.96 | 1.0 | 0.04 | FAIL |
+| Q09 HAR vol-targeted long (risk scaling) | Sharpe 0.0474 | 0.0418 (unscaled long) | n/a | 0.047 | 0.15 | 1.0 | 0.81 | FAIL |
+| Q10 stacked ensemble, XAU | 0.538 | 0.547 | 0.502 (0.452) | — | 0.86 | 1.0 | 0.44 | FAIL |
+| Q11 stacked ensemble, POOLED | 0.511 | 0.527 | 0.502 (0.491) | — | 0.96 | 1.0 | 0.008 | FAIL |
+| Q13 regime-gated stack + forward selection | empty model | — | — | — | p=1 | 1.0 | — | FAIL: no component raised inner-OOS AUC above 0.5 |
+| Q12 component-skill-weighted | — | — | — | — | p=1 | 1.0 | — | UNMEASURED: ledger weights measured on other data/signals |
+
+Ledger after the run: chain verifies, 12 distinct trials (1 earlier Gate M + 11 here);
+`ledger_dsr` best = Q09, DSR 0.81 < 0.95.
+
+### Complementarity (Q10 XAU / Q11 POOLED, same OOS rows)
+
+- Error correlation: logistic~HGB 0.50 / 0.51; either~SMA rule −0.02..−0.14. The rule's
+  errors are nearly independent of the ML models', but all three are near coin-flips.
+- Accuracy by vol tercile (low/mid/high), XAU: logistic 0.56 / 0.53 / 0.49; HGB 0.52 / 0.48 /
+  0.52; SMA rule 0.47 / 0.52 / 0.49. POOLED: every cell 0.47–0.53. The XAU low-vol 0.56 for
+  logistic is on ~400 rows against a 0.55 base rate — no conditional skill.
+- Best single component on the stack rows (XAU): logistic 0.528 vs stack 0.538 vs
+  base rate 0.547. The stack beats the best single component and still loses to "always up".
+- Forward selection (Q13): no component (logistic, HGB, HAR vol, SMA rule, each ×regime)
+  raised inner-OOS AUC above 0.5, so the combined model is empty.
+
+## Verdict
+
+**Nothing has an edge.** 0 of 13 pass; no trial clears even the uncorrected bootstrap
+(smallest raw p = 0.15, Q09). Every direction label (fixed-horizon, triple-barrier, meta-label),
+every conditioning (vol regime, DXY proxy) and every combination of the platform's own
+components fails the base-rate skill check. Combining no-skill components produced no skill.
+The one positive sign is Q09: sizing a long position by the out-of-fold HAR forecast raised the
+costed daily Sharpe from 0.042 to 0.047 (≈0.66 → 0.75 annualised), not significant (p = 0.15).
+It is a risk-scaling observation, not a direction edge, and HAR's vol skill (already known) is
+the only thing behind it. Nothing is proposed to the owner.
+
+## Not done / not verified
+
+- Real-yield (FRED unreachable), gold/silver (no silver data), TimesFM, PPO, sentiment and all
+  HF foundation models: NOT_RUN for the reasons above; no HF weights were downloaded.
+- Runs are recorded in the Gate M ledger and the evidence JSON, not in `ml/experiment_tracker.py`.
+- The literature was not opened at source this session (labelled unverified).
+- The ledger is a committed hash chain; another branch that also appends to it will conflict
+  on merge (append order must be re-chained by the owner, not by an agent).
+- Code was written before its tests in this lane (TDD order not kept); the tests are synthetic.
+- CLAUDE.md routing row not added (agent may not edit CLAUDE.md).
