@@ -96,7 +96,7 @@ repos:
           # source files and data (the identity each skill weight is bound to),
           # the same content that has ml/saved_models/ excluded.
           - "--exclude-files"
-          - "(frontend/package-lock\\.json|\\.env\\.example|data/.*\\.csv|ml/saved_models/.*|ml/component_skill_ledger\\.json|ml/component_skill_ledger\\..*\\.json|docs/.*\\.md|docs/archive/.*|DEPLOYMENT\\.md|dashboard/dist/.*|\\.claude/skills/_vendor/.*|.*\\.ipynb|test-results\\.xml)"
+          - "(frontend/package-lock\\.json|\\.env\\.example|data/.*\\.csv|ml/saved_models/.*|ml/component_skill_ledger\\.json|ml/component_skill_ledger\\..*\\.json|docs/audit/evidence/gate_m_trials\\.jsonl|docs/.*\\.md|docs/archive/.*|DEPLOYMENT\\.md|dashboard/dist/.*|\\.claude/skills/_vendor/.*|.*\\.ipynb|test-results\\.xml)"
         # Jupyter notebooks, lock files, markdown docs, and build artifacts are excluded.
         exclude: (\.ipynb$|package-lock\.json$|\.md$|dashboard/dist/|test-results\.xml$)
 

@@ -177,8 +177,28 @@ def _evaluate(report: dict[str, object], min_lift: float, min_ml_acc: float) -> 
     return failures, carried
 
 
-#: The experiment tracker entrypoint whose finished runs are the DSR's trials.
+#: What the DSR's trials are: distinct configurations in the committed ledger.
 TRIAL_ENTRYPOINT = "ml.ab_baseline"
+
+
+def _frozen_test_start() -> date:
+    from ml.benchmark.data import FROZEN_TEST_START
+
+    return FROZEN_TEST_START
+
+
+def _dev_window_problem(report: dict[str, object]) -> str | None:
+    """Gate M scores on development data only (owner, 2026-11-30)."""
+    split = _frozen_test_start()
+    if report.get("dev_only") is not True:
+        return "the A/B did not run development-only — failing closed"
+    try:
+        last = date.fromisoformat(str(report["last_bar_read"]))
+    except (KeyError, ValueError):
+        return "the report does not record the last bar it read — failing closed"
+    if last >= split:
+        return f"the A/B read a bar dated {last}, on or after the frozen test split {split}"
+    return None
 
 
 def _luck_check(
@@ -186,9 +206,8 @@ def _luck_check(
 ) -> dict[str, object]:
     """PSR, trial-count DSR and the purged split for the ML arm. Pure but for the
     store read. Every Unmeasured is a failure, never a pass."""
-    from ml.experiment_tracker import ExperimentStore
     from ml.validation.selection_bias import Unmeasured, probabilistic_sharpe
-    from ml.validation.trials import trial_deflated_sharpe
+    from ml.validation.trial_ledger import ledger_dsr
 
     failures: list[str] = []
     out: dict[str, object] = {"psr": None, "dsr": None, "n_trials": None}
@@ -209,9 +228,9 @@ def _luck_check(
                 failures.append(f"probabilistic Sharpe {psr.value:.4f} < required {min_psr:.4f}")
 
     try:
-        dsr = trial_deflated_sharpe(ExperimentStore(store_path), entrypoint=TRIAL_ENTRYPOINT)
+        dsr = ledger_dsr(store_path)
     except Exception as exc:  # a broken ledger is not a measurement
-        dsr = Unmeasured(f"trial store unreadable: {type(exc).__name__}: {exc}")
+        dsr = Unmeasured(f"trial ledger unreadable: {type(exc).__name__}: {exc}")
     if isinstance(dsr, Unmeasured):
         failures.append(f"deflated Sharpe is Unmeasured: {dsr.reason}")
     else:
@@ -295,9 +314,15 @@ def main() -> int:
         print(f"Gate M FAILED — AB_COST_BPS {ab_cost_bps!r} is not a number")
         return 1
 
-    from ml.experiment_tracker import DEFAULT_STORE_PATH
+    from ml.validation.trial_ledger import DEFAULT_LEDGER
 
-    trial_store = os.getenv("AB_TRIAL_STORE", "").strip() or str(REPO_ROOT / DEFAULT_STORE_PATH)
+    trial_store = os.getenv("AB_TRIAL_LEDGER", "").strip() or str(REPO_ROOT / DEFAULT_LEDGER)
+    if end_date and date.fromisoformat(end_date) >= _frozen_test_start():
+        print(
+            f"Gate M FAILED — AB_END_DATE {end_date} is on or after the frozen test split "
+            f"{_frozen_test_start()}; Gate M scores on development data only"
+        )
+        return 1
     pin_note = f" (window pinned at {end_date}, ADR 0058)" if end_date else ""
     print(f"Gate M — running A/B: csv={csv} horizon={horizon} oos_years={oos_years}{pin_note}")
     cmd = [
@@ -312,8 +337,9 @@ def main() -> int:
         oos_years,
         "--cost-bps",
         ab_cost_bps,
-        "--trial-store",
+        "--trial-ledger",
         trial_store,
+        "--dev-only",
     ]
     if end_date:
         cmd += ["--end-date", end_date]
@@ -332,11 +358,15 @@ def main() -> int:
         print(f"Gate M FAILED — invalid report: {exc}")
         return 1
 
+    dev_problem = _dev_window_problem(report)
+    if dev_problem:
+        print(f"Gate M FAILED — {dev_problem}")
+        return 1
     luck = _luck_check(report, trial_store, min_psr=min_psr, min_dsr=min_dsr)
     report["luck_check"] = luck
     print(
         f"Gate M — luck-check: PSR={luck['psr']} (min {min_psr}) DSR={luck['dsr']} (min {min_dsr}) "
-        f"N={luck['n_trials']} trials of {TRIAL_ENTRYPOINT} in {trial_store} | "
+        f"N={luck['n_trials']} distinct trials in {trial_store} | "
         f"{'passed' if luck['passed'] else 'NOT passed'}"
     )
     failures, carried = _evaluate(report, min_lift, min_ml_acc)
