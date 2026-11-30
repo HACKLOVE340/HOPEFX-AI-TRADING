@@ -7123,3 +7123,17 @@ tier = "T2"
 subject = "0070"
 owner = "hacklove340"
 state = "draft"
+
+[[document]]
+path = "docs/decisions/0072-owner-accepts-option-a-of-0071-reduce-only-vol-target.md"
+tier = "T3"
+owner = "hacklove340"
+state = "active"
+note = "Accepted 2026-11-30: owner accepts option (a) of 0071 after T0b; reduce-only vol target and trimmer, paper only, both flags off by default. Not built yet."
+
+[[document]]
+path = "docs/decisions/outcomes/0072.md"
+tier = "T2"
+subject = "0072"
+owner = "hacklove340"
+state = "draft"
