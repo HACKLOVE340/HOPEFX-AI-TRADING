@@ -1,0 +1,54 @@
+"""Large modules get their own, longer coverage budget (owner decision 2026-11-30).
+
+``auth/service.py`` pairs with 36 focused test files. Measured alone, they take
+about 290 s and give 82.67%, but the gate capped every module at 180 s, so it
+timed out and produced no number at all. The owner chose a named list of large
+modules with a budget of up to 600 s. The 80% floor stays, nothing is skipped,
+and every other module keeps the 180 s cap.
+"""
+
+from __future__ import annotations
+
+import importlib.util
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+
+
+def _gate():
+    spec = importlib.util.spec_from_file_location("pre_commit_coverage", ROOT / "scripts" / "pre_commit_coverage.py")
+    mod = importlib.util.module_from_spec(spec)
+    sys.modules["pre_commit_coverage"] = mod
+    spec.loader.exec_module(mod)
+    return mod
+
+
+def test_auth_service_gets_the_long_budget():
+    g = _gate()
+    assert g._module_timeout(Path("auth/service.py"), 36) == 600
+
+
+def test_the_long_budget_never_exceeds_600_seconds():
+    g = _gate()
+    assert max(g._module_timeout(Path(m), 10_000) for m in g.LARGE_MODULES) <= 600
+
+
+def test_every_other_module_keeps_the_180_second_cap():
+    g = _gate()
+    assert g._module_timeout(Path("ml/benchmark/harness.py"), 10_000) == 180
+    assert g._module_timeout(Path("risk/manager.py"), 50) == 180
+
+
+def test_a_small_pairing_keeps_the_base_budget():
+    g = _gate()
+    assert g._module_timeout(Path("ml/benchmark/harness.py"), 2) == g._MODULE_TIMEOUT_SECONDS
+
+
+def test_the_floor_is_unchanged():
+    assert _gate()._THRESHOLD == 80
+
+
+def test_the_run_uses_the_module_budget():
+    src = (ROOT / "scripts" / "pre_commit_coverage.py").read_text()
+    assert "timeout=_module_timeout(module_path, len(test_paths))" in src
