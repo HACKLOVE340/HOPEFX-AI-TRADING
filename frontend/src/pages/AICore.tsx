@@ -26,7 +26,7 @@
  * authority over approvals and execution.
  */
 
-import React, { useState } from 'react';
+import React, { Suspense, lazy, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import {
   compositionFor, initialPresenceLayout, storePresenceLayout, type PresenceLayout,
@@ -41,6 +41,8 @@ import { PageShell } from '../components/system/PageShell';
 import { InstrumentSurface } from '../components/system/InstrumentSurface';
 import { GenerationWorkbench } from '../components/ai/GenerationWorkbench';
 import { PresencePanel } from '../components/ai/PresencePanel';
+// The presence world (owner directive 49) is lazy so three.js stays out of this page's bundle.
+const PresenceWorld = lazy(() => import('../hub/world/PresenceWorld'));
 import { CouncilPanel } from '../components/ai/CouncilPanel';
 import { useStore, selectUser } from '../store';
 import { isSuperAdmin } from '../lib/subscription';
@@ -454,6 +456,14 @@ export const AICore: React.FC = () => {
           queue inline. */}
       {tab === 'Presence' && (transparentOperatorPrototype
         ? <TransparentOperatorPrototype />
+        : presenceLayout === 'world'
+        ? (
+          // Owner directive 49: the 3D presence world replaces the presence
+          // page. Lazy, so three.js loads only when the world is shown.
+          <Suspense fallback={<p role="status" className="text-dim">Loading the presence world…</p>}>
+            <PresenceWorld snapshot={p ?? null} layout={presenceLayout} onLayoutChange={chooseLayout} />
+          </Suspense>
+        )
         : <PresencePanel
             providersReachable={p?.presence.value.providers_reachable}
             ready={presenceSnapshot.isSuccess}

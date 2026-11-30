@@ -32,7 +32,7 @@ jobs (2 to 5, 7 to 10) keep their place and are not scheduled by this order.
 | 2 | Job 14: service token on the six open routes | IN PROGRESS | |
 | 3 | Job 11: build the agent registry | TODO | wire the owner-account check first (directive 58) |
 | 4 | Job 13: source and verify a CC0 VRM character | TODO | |
-| 5 | Job 1: React port of the presence world | TODO | |
+| 5 | Job 1: React port of the presence world | IN PROGRESS | steps 1-5 and 7 done, 6/8/9/10 partial (2026-11-30); the world is the default AI Core presence layout; progress table in `docs/ai/prototypes/presence-world/PORT_PLAN.md` |
 | 6 | Job 15: internal market data plant (stages 0-3) | TODO | after the five above (directive 60); stage 0 is owner-only |
 | 7 | Job 16: build option C, the durable unreconciled-fill block | TODO | after row 6 (directives 61, 62); fail closed on store outage |
 

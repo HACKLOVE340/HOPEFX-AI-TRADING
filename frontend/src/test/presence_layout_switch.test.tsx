@@ -41,18 +41,21 @@ beforeEach(() => window.localStorage.clear());
 afterEach(() => window.localStorage.clear());
 
 describe('layout preference', () => {
-  it('defaults to the stage, reads the deep link first, then the stored choice', () => {
-    expect(initialPresenceLayout('')).toBe('stage');
+  // Owner directive 49 (2026-11-30): the 3D presence world replaces the presence
+  // page, so the default is the world; the stage stays one choice away.
+  it('defaults to the world, reads the deep link first, then the stored choice', () => {
+    expect(initialPresenceLayout('')).toBe('world');
+    expect(initialPresenceLayout('?layout=world')).toBe('world');
     storePresenceLayout('command');
     expect(initialPresenceLayout('')).toBe('command');
     expect(initialPresenceLayout('?layout=stage')).toBe('stage');
     expect(initialPresenceLayout('?layout=bogus')).toBe('command');
   });
 
-  it('falls back to the stage when storage throws', () => {
+  it('falls back to the world when storage throws', () => {
     const spy = vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => { throw new Error('blocked'); });
     expect(readStoredPresenceLayout()).toBeNull();
-    expect(initialPresenceLayout('')).toBe('stage');
+    expect(initialPresenceLayout('')).toBe('world');
     spy.mockRestore();
     const set = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new Error('blocked'); });
     expect(() => storePresenceLayout('command')).not.toThrow();
@@ -62,7 +65,8 @@ describe('layout preference', () => {
 
 describe('AI Core Presence tab', () => {
   it('offers an accessible switch that renders CommandCenter and persists the choice', async () => {
-    await renderCore();
+    // Started from the stage explicitly: the world is the default now (directive 49).
+    await renderCore('/ai-core?layout=stage');
     const group = await screen.findByRole('group', { name: 'Presence layout' });
     const stage = within(group).getByRole('button', { name: 'Stage' });
     const command = within(group).getByRole('button', { name: 'Command center' });
@@ -74,6 +78,15 @@ describe('AI Core Presence tab', () => {
     expect(commandShown()).not.toBeNull();
     expect(screen.getByRole('button', { name: 'Command center' })).toHaveAttribute('aria-pressed', 'true');
     expect(window.localStorage.getItem(PRESENCE_LAYOUT_KEY)).toBe('command');
+  });
+
+  it('switches from the world (the default) to the stage and remembers it', async () => {
+    await renderCore();
+    const group = await screen.findByRole('group', { name: 'Presence layout' });
+    expect(within(group).getByRole('button', { name: 'World' })).toHaveAttribute('aria-pressed', 'true');
+    await act(async () => { fireEvent.click(within(group).getByRole('button', { name: 'Stage' })); });
+    expect(await screen.findByRole('button', { name: 'Stage', pressed: true })).toBeTruthy();
+    expect(window.localStorage.getItem(PRESENCE_LAYOUT_KEY)).toBe('stage');
   });
 
   it('opens CommandCenter from the deep link ?layout=command', async () => {

@@ -12,6 +12,7 @@ import type { CSSProperties } from 'react';
 import type { PresenceLayout } from '../../lib/presenceLayout';
 
 const OPTIONS: ReadonlyArray<{ key: PresenceLayout; label: string }> = [
+  { key: 'world', label: 'World' },
   { key: 'stage', label: 'Stage' },
   { key: 'command', label: 'Command center' },
 ];

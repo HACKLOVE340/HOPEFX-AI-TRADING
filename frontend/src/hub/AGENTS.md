@@ -15,6 +15,14 @@ Mixamo-derived models are private review only), so the artwork stays on screen
 until then; when it is swapped, re-home the picture tests in the same change
 (list in `docs/ai/handover/2026-11/NEXT_DISPATCH.md`, job 1), do not delete them.
 
+**Owner decision 2026-11-30 (directive 49): the 3D presence world replaces the
+AI presence page.** It lives in `hub/world/` and is the default layout of AI
+Core's Presence tab (`?layout=world`); the artwork stage below stays reachable
+as `?layout=stage` and through the "Presence layout" group, and its tests now
+open it explicitly with `?layout=stage`. In the world the face is Rose (CC0 VRM,
+`hub/character/`), then the built-in 3D figure, then text; the world is
+read-only and shows only measured values or "Unavailable: <why>" (directive 50).
+
 Until the swap, the canonical artwork is
 `frontend/src/assets/ai-core/library-gold-head.png`. Keep its original pixels, gold
 color, proportions and transparency. Do not overlay operational measurements

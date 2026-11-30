@@ -12,6 +12,19 @@ are in `presence-world-notes-delta-2026-11-26.tar.gz` (see the README). `DEC` is
 `docs/ai/handover/2026-11/OWNER_DECISIONS_2026-11-12.md`, `DIR` is `docs/ai/OWNER_DIRECTIVES.md`, `PSD` is
 `docs/ai/handover/2026-11/PRESENCE_SUMMON_DESIGN.md`.
 
+## React port status (2026-11-30)
+
+The React port has started (directive 49); its step-by-step state is the progress table in `PORT_PLAN.md`. Rows of the table
+below that the port changed, measured from the code on 2026-11-30:
+
+- **B-5** (shared poll): DONE for the presence half (`frontend/src/hub/presenceSignals.ts` `subscribeSignals`); the Security page still polls on its own.
+- **C-3** (how the world is reached): BUILT as the default layout `world` of AI Core's Presence tab (`frontend/src/lib/presenceLayout.ts`); Stage and Command center remain.
+- **F-6** (glTF loader): the character path already loads a VRM through `@pixiv/three-vrm` (`frontend/src/hub/character/loadRose.ts`); the world scene itself loads no model.
+- **G-4** (page weight): the world is a lazy chunk (`PresenceWorld` about 17 kB, `WorldScene` about 3 kB before gzip, three.js shared with the existing presence); nothing is base64-embedded.
+- **I-7** (PageShell, density): the world renders inside AI Core's `PageShell` with token sizes and spacing only.
+- **H-3** (reduced motion): the world reads the OS setting; not re-tested by a person with the setting on.
+- **G-1, G-2** (real GPU, phone): still NOT measured; the only capture is software GL in headless Chromium.
+
 ## Done and verified (short)
 
 | What | How it was verified |

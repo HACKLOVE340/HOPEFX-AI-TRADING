@@ -38,7 +38,8 @@ describe('presence artwork hotspots', () => {
     const qc = new QueryClient({ defaultOptions: { queries: { retry: false, refetchInterval: false } } });
     const { AICore } = await import('../pages/AICore');
     render(
-      <MemoryRouter initialEntries={['/ai-core']}>
+      // The artwork is the stage layout; the world is the default since directive 49.
+      <MemoryRouter initialEntries={['/ai-core?layout=stage']}>
         <QueryClientProvider client={qc}><AICore /></QueryClientProvider>
       </MemoryRouter>,
     );
@@ -62,7 +63,8 @@ describe('the stage column over the artwork', () => {
     const qc = new QueryClient({ defaultOptions: { queries: { retry: false, refetchInterval: false } } });
     const { AICore } = await import('../pages/AICore');
     render(
-      <MemoryRouter initialEntries={['/ai-core']}>
+      // The artwork is the stage layout; the world is the default since directive 49.
+      <MemoryRouter initialEntries={['/ai-core?layout=stage']}>
         <QueryClientProvider client={qc}><AICore /></QueryClientProvider>
       </MemoryRouter>,
     );

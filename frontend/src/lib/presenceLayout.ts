@@ -1,24 +1,24 @@
 /**
  * lib/presenceLayout.ts — which idle layout the AI Core Presence tab wears.
  *
- * Owner decision 2026-11-09: the `CommandCenter` composition (the figure in a
- * chamber ringed by the ambient panel field) becomes a selectable layout beside
- * the approved artwork stage. The stage stays the default (ADR 0045); this only
- * lets the operator choose.
+ * Owner decision 2026-11-30 (directive 49): the 3D presence world REPLACES the
+ * AI presence page inside AI Core, so `world` is the default. The artwork stage
+ * and the `CommandCenter` composition (owner decision 2026-11-09) stay
+ * selectable; nothing that was reachable became unreachable.
  *
- * Precedence: a deep link (`?layout=command` / `?layout=stage`) wins, then the
- * viewer's own remembered choice, then the stage. The remembered choice lives in
+ * Precedence: a deep link (`?layout=world|stage|command`) wins, then the
+ * viewer's own remembered choice, then the world. The remembered choice lives in
  * localStorage, which can be absent or throw (private window, blocked site
- * data), so every access is guarded and failure falls back to the stage.
+ * data), so every access is guarded and failure falls back to the world.
  */
 
-export type PresenceLayout = 'stage' | 'command';
+export type PresenceLayout = 'world' | 'stage' | 'command';
 
 export const PRESENCE_LAYOUT_KEY = 'hopefx.presence.layout';
-export const DEFAULT_PRESENCE_LAYOUT: PresenceLayout = 'stage';
+export const DEFAULT_PRESENCE_LAYOUT: PresenceLayout = 'world';
 
 export function parsePresenceLayout(value: string | null | undefined): PresenceLayout | null {
-  return value === 'stage' || value === 'command' ? value : null;
+  return value === 'world' || value === 'stage' || value === 'command' ? value : null;
 }
 
 export function readStoredPresenceLayout(): PresenceLayout | null {
@@ -46,7 +46,7 @@ export function initialPresenceLayout(search: string): PresenceLayout {
   );
 }
 
-/** The stage's own name for the composition a layout selects. */
+/** The stage's own name for the composition a layout selects (the world is not a stage composition). */
 export function compositionFor(layout: PresenceLayout): 'stage' | 'command_center' {
   return layout === 'command' ? 'command_center' : 'stage';
 }
