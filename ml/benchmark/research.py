@@ -384,3 +384,116 @@ def treasury_features(path: Path) -> pd.DataFrame:
         for k in (1, 5):
             out[f"{col}_d{k}"] = y[col].diff(k)
     return pd.DataFrame(out)
+
+
+# --------------------------------------------------------------------------- round 3: primary macro, M1 RV
+
+COT_CODES = {
+    "XAUUSD": ("088691", 1),
+    "EURUSD": ("099741", 1),
+    "GBPUSD": ("096742", 1),
+    "USDJPY": ("097741", -1),
+    "USDCHF": ("092741", -1),
+    "AUDUSD": ("232741", 1),
+    "BTCUSD": ("133741", 1),
+    "ETHUSD": ("146021", 1),
+}
+COT_LAG_DAYS = 4  # as-of Tuesday, released Friday, usable from Saturday onwards
+
+
+def treasury_real_features(folder: Path) -> pd.DataFrame:
+    """10y real yield and 10y breakeven (nominal - real) 1d/5d changes, lagged one trading day."""
+
+    def read(kind: str, col: str) -> pd.Series:
+        parts = []
+        for f in sorted(Path(folder).glob(f"{kind}_*.csv")):
+            d = pd.read_csv(f)
+            if d.empty or col not in d.columns:
+                continue
+            parts.append(
+                pd.Series(d[col].astype(float).to_numpy(), index=pd.to_datetime(d["Date"], format="%m/%d/%Y", utc=True))
+            )
+        return pd.concat(parts).sort_index() if parts else pd.Series(dtype=float)
+
+    real = read("real", "10 YR")
+    nom = read("nominal", "10 Yr")
+    y = pd.DataFrame({"real10": real, "nom10": nom}).dropna()
+    y = y[~y.index.duplicated(keep="last")]
+    y["be10"] = y["nom10"] - y["real10"]
+    y = y.shift(1)
+    out = {}
+    for col in ("real10", "be10"):
+        for k in (1, 5):
+            out[f"{col}_d{k}"] = y[col].diff(k)
+    return pd.DataFrame(out)
+
+
+def cot_features(frames: pd.DataFrame, symbol: str, days: pd.DatetimeIndex) -> pd.DataFrame:
+    """Own-contract non-commercial net / OI and its 1- and 4-report change, known from as-of + lag."""
+    code, sign = COT_CODES[symbol]
+    f = frames[frames["CFTC Contract Market Code"].astype(str).str.strip() == code].copy()
+    out = pd.DataFrame(index=days, data={"cot_net": 0.0, "cot_d1": 0.0, "cot_d4": 0.0, "cot_missing": 1.0})
+    if f.empty:
+        return out
+    f["asof"] = pd.to_datetime(f["As of Date in Form YYYY-MM-DD"], utc=True)
+    f = f.sort_values("asof").drop_duplicates("asof", keep="last")
+    net = (
+        sign
+        * (f["Noncommercial Positions-Long (All)"] - f["Noncommercial Positions-Short (All)"])
+        / f["Open Interest (All)"].replace(0, np.nan)
+    )
+    s = pd.DataFrame(
+        {"cot_net": net.to_numpy(), "cot_d1": net.diff(1).to_numpy(), "cot_d4": net.diff(4).to_numpy()},
+        index=f["asof"] + pd.Timedelta(days=COT_LAG_DAYS),
+    )
+    s["cot_missing"] = 0.0
+    m = pd.merge_asof(
+        pd.DataFrame(index=days).reset_index(names="d"),
+        s.reset_index(names="a"),
+        left_on="d",
+        right_on="a",
+        direction="backward",
+    ).set_index("d")
+    m = m[["cot_net", "cot_d1", "cot_d4", "cot_missing"]]
+    return m.fillna({"cot_net": 0.0, "cot_d1": 0.0, "cot_d4": 0.0, "cot_missing": 1.0})
+
+
+def read_cot(folder: Path, before: pd.Timestamp = FROZEN_TEST_START_TS) -> pd.DataFrame:
+    import zipfile
+
+    cols = [
+        "CFTC Contract Market Code",
+        "As of Date in Form YYYY-MM-DD",
+        "Open Interest (All)",
+        "Noncommercial Positions-Long (All)",
+        "Noncommercial Positions-Short (All)",
+    ]
+    parts = []
+    for z in sorted(Path(folder).glob("deacot*.zip")):
+        with zipfile.ZipFile(z) as zf, zf.open(zf.namelist()[0]) as fh:
+            parts.append(pd.read_csv(fh, usecols=cols, dtype={"CFTC Contract Market Code": str}))
+    df = pd.concat(parts, ignore_index=True)
+    return df[pd.to_datetime(df["As of Date in Form YYYY-MM-DD"], utc=True) < before]
+
+
+def m1_daily_rv(root: Path, symbol: str, days: pd.DatetimeIndex) -> pd.Series:
+    """Daily RV from 5-minute log returns of M1 closes (gaps > 15 min excluded), cut at the frozen split."""
+    files = sorted((Path(root) / symbol / "1").glob("*.parquet"))
+    if not files:
+        raise HistoryUnavailable(f"no mirror M1 files for {symbol} under {root}")
+    rv_parts = []
+    for f in files:
+        m = pd.read_parquet(f, columns=["time", "close"])
+        idx = pd.to_datetime(m["time"], unit="s", utc=True)
+        c = pd.Series(m["close"].to_numpy(float), index=idx)
+        c = c[c.index < FROZEN_TEST_START_TS]
+        if c.empty:
+            continue
+        c5 = c.resample("5min").last().dropna()
+        r = np.log(c5).diff()
+        gap = c5.index.to_series().diff().dt.total_seconds() / 60
+        r[gap > 15] = np.nan
+        rv_parts.append((r**2).groupby(r.index.floor("D")).sum(min_count=1))
+    rv = pd.concat(rv_parts)
+    rv = rv.groupby(level=0).sum(min_count=1)
+    return rv.reindex(days)

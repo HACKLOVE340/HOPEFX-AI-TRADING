@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import numpy as np
+import pytest
 import pandas as pd
 
 from ml.benchmark import research as R
@@ -186,3 +187,39 @@ def test_treasury_features_are_lagged_one_day(tmp_path):
     f = R.treasury_features(p)
     # value at day i uses yields up to day i-1 only
     assert np.isnan(f["y2_d1"].iloc[1]) and f["y2_d1"].iloc[2] == 1.0 and f["slope_d1"].iloc[3] == 1.0
+
+
+def test_round3_treasury_cot_and_m1_rv(tmp_path):
+    tdir = tmp_path / "t"
+    tdir.mkdir()
+    dates = pd.date_range("2020-01-01", periods=8, freq="D")
+    fmt = [d.strftime("%m/%d/%Y") for d in dates]
+    pd.DataFrame({"Date": fmt, "10 YR": np.arange(8.0)}).to_csv(tdir / "real_2020.csv", index=False)
+    pd.DataFrame({"Date": fmt, "10 Yr": 3 * np.arange(8.0)}).to_csv(tdir / "nominal_2020.csv", index=False)
+    f = R.treasury_real_features(tdir)
+    assert np.isnan(f["real10_d1"].iloc[1]) and f["real10_d1"].iloc[2] == 1.0 and f["be10_d1"].iloc[2] == 2.0
+
+    cot = pd.DataFrame(
+        {
+            "CFTC Contract Market Code": ["097741"] * 3,
+            "As of Date in Form YYYY-MM-DD": ["2020-01-07", "2020-01-14", "2024-07-16"],
+            "Open Interest (All)": [100, 100, 100],
+            "Noncommercial Positions-Long (All)": [60, 70, 90],
+            "Noncommercial Positions-Short (All)": [40, 40, 10],
+        }
+    )
+    days = pd.date_range("2020-01-06", "2020-01-20", freq="D", tz="UTC")
+    c = R.cot_features(cot, "USDJPY", days)
+    # report as of 01-07 is unknown until 01-11; sign flipped for USDJPY
+    assert c.loc["2020-01-10", "cot_missing"] == 1.0 and c.loc["2020-01-11", "cot_net"] == -0.2
+    assert c.loc["2020-01-18", "cot_d1"] == pytest.approx(-0.1)
+
+    idx = pd.date_range("2020-01-06", periods=3 * 1440, freq="min", tz="UTC")
+    d = tmp_path / "m" / "XAUUSD" / "1"
+    d.mkdir(parents=True)
+    px = 100 * np.exp(np.cumsum(np.random.default_rng(0).normal(0, 1e-4, len(idx))))
+    pd.DataFrame({"time": (idx - pd.Timestamp("1970-01-01", tz="UTC")) // pd.Timedelta("1s"), "close": px}).to_parquet(
+        d / "a.parquet"
+    )
+    rv = R.m1_daily_rv(tmp_path / "m", "XAUUSD", pd.date_range("2020-01-06", periods=3, freq="D", tz="UTC"))
+    assert rv.notna().all() and (rv > 0).all()
