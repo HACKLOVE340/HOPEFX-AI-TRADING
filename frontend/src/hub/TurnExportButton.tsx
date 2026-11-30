@@ -4,11 +4,12 @@
  * `ai/evals/turn_timing.py` reads. Nothing is sent to the server: the file is
  * built in the browser and saved through an object URL.
  */
-import React, { useCallback, useState } from 'react';
+import React, { useCallback, useId, useState } from 'react';
 import { Download } from 'lucide-react';
 import { useStore, selectUser } from '../store';
 import { isSuperAdmin } from '../lib/subscription';
 import { exportTurns } from './turnRecorder';
+import { FOCUS_RING, HIT_AREA } from './a11yFocus';
 
 function saveLocally(name: string, text: string): void {
   const blob = new Blob([text], { type: 'application/json' });
@@ -29,6 +30,7 @@ function saveLocally(name: string, text: string): void {
 export const TurnExportButton: React.FC = () => {
   const user = useStore(selectUser);
   const [, setTick] = useState(0);
+  const countId = useId();
   const save = useCallback(() => {
     const turns = exportTurns();
     const stamp = new Date().toISOString().replace(/[:.]/g, '-');
@@ -48,12 +50,15 @@ export const TurnExportButton: React.FC = () => {
         disabled={count === 0}
         aria-label="Download recorded turns as JSON"
         title={count === 0 ? 'No turns recorded yet' : 'Saved on this device only; nothing is uploaded'}
-        className="inline-flex items-center gap-1 rounded border border-edge px-2 min-h-[44px] cursor-pointer transition-colors duration-200 hover:bg-surface focus-visible:outline focus-visible:outline-2 disabled:cursor-not-allowed disabled:opacity-50"
+        aria-describedby={countId}
+        className={`${HIT_AREA} ${FOCUS_RING} gap-1 rounded border border-edge px-2 cursor-pointer transition-colors duration-200 hover:bg-surface disabled:cursor-not-allowed disabled:opacity-50`}
       >
         <Download size="1em" aria-hidden="true" />
         Export turns
       </button>
-      <span aria-live="polite">{count} turns, saved on this device only</span>
+      {/* Not a live region: PresenceCore owns the hub's one polite region, and
+          the count changes when turns are recorded, not when this is pressed. */}
+      <span id={countId}>{count} turns, saved on this device only</span>
     </div>
   );
 };

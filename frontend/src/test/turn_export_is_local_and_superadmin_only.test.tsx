@@ -53,4 +53,17 @@ describe('turn export', () => {
     expect(btn).toHaveProperty('disabled', true);
     expect(screen.getByText(/0 turns/i)).toBeTruthy();
   });
+
+  it('describes the button with the count and opens no live region of its own', () => {
+    // PresenceCore owns the hub's one polite region (hub/a11yLiveRegion.ts).
+    // The count only changes when turns are recorded, not when this is pressed,
+    // so it is a description of the control, not an announcement.
+    as('superadmin');
+    const { container } = render(<TurnExportButton />);
+    const btn = screen.getByRole('button', { name: /download recorded turns/i });
+    expect(container.querySelector('[aria-live]')).toBeNull();
+    const describedBy = btn.getAttribute('aria-describedby');
+    expect(describedBy).toBeTruthy();
+    expect(document.getElementById(describedBy!)?.textContent).toMatch(/0 turns, saved on this device only/);
+  });
 });
