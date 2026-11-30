@@ -81,6 +81,8 @@ from datetime import date
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
+if str(REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(REPO_ROOT))  # the luck-check reads ml.validation
 REPORT_PATH = REPO_ROOT / "ml" / "saved_models" / "ab_baseline_report.json"
 
 
@@ -134,8 +136,7 @@ def _evaluate(report: dict[str, object], min_lift: float, min_ml_acc: float) -> 
     health = report.get("prediction_health") or {}
     if health.get("healthy") is not True:
         reason = health.get("summary") or (
-            "prediction health was not measured; a missing measurement must not "
-            "read as a pass"
+            "prediction health was not measured; a missing measurement must not read as a pass"
         )
         return [f"the ML's predictions are unusable — {reason}"], ""
 
@@ -146,7 +147,24 @@ def _evaluate(report: dict[str, object], min_lift: float, min_ml_acc: float) -> 
     elif lift >= min_lift:
         carried = "accuracy"
     elif ml_sharpe > base_sharpe and ml_mr > base_mr:
-        carried = "economics"
+        # Owner decision 2026-11-30 ("Profit + luck-check"): a Sharpe win is
+        # also what the best of many skill-less tries looks like. An economics
+        # pass must clear PSR, a DSR whose N is the recorded trial count, and
+        # the purged split; a missing or unmeasured luck-check refuses.
+        luck = report.get("luck_check")
+        if not isinstance(luck, dict):
+            failures.append(
+                f"ML lift {lift:+.3f} < required {min_lift:+.3f}, and economics would carry the verdict "
+                "but no luck-check was measured — failing closed"
+            )
+        elif luck.get("passed") is not True:
+            reasons = luck.get("failures") or ["luck-check did not pass"]
+            failures.append(
+                f"ML lift {lift:+.3f} < required {min_lift:+.3f}, and the economics carry is refused by the luck-check: "
+                + "; ".join(str(r) for r in reasons)
+            )
+        else:
+            carried = "economics"
     else:
         misses = []
         if ml_sharpe <= base_sharpe:
@@ -157,6 +175,67 @@ def _evaluate(report: dict[str, object], min_lift: float, min_ml_acc: float) -> 
             f"ML lift {lift:+.3f} < required {min_lift:+.3f} and the economics do not carry it ({'; '.join(misses)})"
         )
     return failures, carried
+
+
+#: The experiment tracker entrypoint whose finished runs are the DSR's trials.
+TRIAL_ENTRYPOINT = "ml.ab_baseline"
+
+
+def _luck_check(
+    report: dict[str, object], store_path: str | Path, *, min_psr: float, min_dsr: float
+) -> dict[str, object]:
+    """PSR, trial-count DSR and the purged split for the ML arm. Pure but for the
+    store read. Every Unmeasured is a failure, never a pass."""
+    from ml.experiment_tracker import ExperimentStore
+    from ml.validation.selection_bias import Unmeasured, probabilistic_sharpe
+    from ml.validation.trials import trial_deflated_sharpe
+
+    failures: list[str] = []
+    out: dict[str, object] = {"psr": None, "dsr": None, "n_trials": None}
+
+    ml = report.get("ml") if isinstance(report.get("ml"), dict) else {}
+    rets = ml.get("trade_returns") if isinstance(ml, dict) else None
+    if not isinstance(rets, list):
+        failures.append("probabilistic Sharpe is Unmeasured: the report carries no ML trade returns")
+    else:
+        # Horizon-h returns overlap, so the sample size is autocorrelation-adjusted.
+        psr = probabilistic_sharpe([float(r) for r in rets], benchmark=0.0, autocorrelation_adjusted=True)
+        if isinstance(psr, Unmeasured):
+            failures.append(f"probabilistic Sharpe is Unmeasured: {psr.reason}")
+        else:
+            out["psr"] = round(psr.value, 6)
+            out["psr_n_effective"] = round(psr.n_effective, 1)
+            if psr.value < min_psr:
+                failures.append(f"probabilistic Sharpe {psr.value:.4f} < required {min_psr:.4f}")
+
+    try:
+        dsr = trial_deflated_sharpe(ExperimentStore(store_path), entrypoint=TRIAL_ENTRYPOINT)
+    except Exception as exc:  # a broken ledger is not a measurement
+        dsr = Unmeasured(f"trial store unreadable: {type(exc).__name__}: {exc}")
+    if isinstance(dsr, Unmeasured):
+        failures.append(f"deflated Sharpe is Unmeasured: {dsr.reason}")
+    else:
+        out["dsr"] = round(dsr.dsr, 6)
+        out["n_trials"] = dsr.n_trials
+        if dsr.dsr < min_dsr:
+            failures.append(
+                f"deflated Sharpe {dsr.dsr:.4f} < required {min_dsr:.4f} over N={dsr.n_trials} recorded trials"
+            )
+
+    leak = report.get("leakage")
+    if not isinstance(leak, dict):
+        failures.append("the purged split was not recorded — failing closed")
+    else:
+        try:
+            ok = leak.get("purged") is True and int(leak["purge_bars"]) >= int(leak["horizon"])  # type: ignore[arg-type]
+        except (KeyError, TypeError, ValueError):
+            ok = False
+        if not ok:
+            failures.append(f"the split is not purged by at least the label horizon: {leak}")
+
+    out["failures"] = failures
+    out["passed"] = not failures
+    return out
 
 
 def main() -> int:
@@ -175,11 +254,16 @@ def main() -> int:
     try:
         min_lift = float(os.getenv("AB_MIN_LIFT", "0.0"))
         min_ml_acc = float(os.getenv("AB_MIN_ML_ACC", "0.52"))
+        min_psr = float(os.getenv("AB_MIN_PSR", "0.95"))
+        min_dsr = float(os.getenv("AB_MIN_DSR", "0.95"))
     except ValueError as exc:
         print(f"Gate M FAILED — invalid threshold configuration: {exc}")
         return 1
     if not math.isfinite(min_lift) or not math.isfinite(min_ml_acc):
         print("Gate M FAILED — thresholds must be finite numbers")
+        return 1
+    if not all(math.isfinite(v) and 0.0 <= v <= 1.0 for v in (min_psr, min_dsr)):
+        print("Gate M FAILED — AB_MIN_PSR and AB_MIN_DSR must be between 0 and 1")
         return 1
     if not 0.0 <= min_ml_acc <= 1.0:
         print("Gate M FAILED — AB_MIN_ML_ACC must be between 0 and 1")
@@ -211,6 +295,9 @@ def main() -> int:
         print(f"Gate M FAILED — AB_COST_BPS {ab_cost_bps!r} is not a number")
         return 1
 
+    from ml.experiment_tracker import DEFAULT_STORE_PATH
+
+    trial_store = os.getenv("AB_TRIAL_STORE", "").strip() or str(REPO_ROOT / DEFAULT_STORE_PATH)
     pin_note = f" (window pinned at {end_date}, ADR 0058)" if end_date else ""
     print(f"Gate M — running A/B: csv={csv} horizon={horizon} oos_years={oos_years}{pin_note}")
     cmd = [
@@ -225,6 +312,8 @@ def main() -> int:
         oos_years,
         "--cost-bps",
         ab_cost_bps,
+        "--trial-store",
+        trial_store,
     ]
     if end_date:
         cmd += ["--end-date", end_date]
@@ -243,6 +332,13 @@ def main() -> int:
         print(f"Gate M FAILED — invalid report: {exc}")
         return 1
 
+    luck = _luck_check(report, trial_store, min_psr=min_psr, min_dsr=min_dsr)
+    report["luck_check"] = luck
+    print(
+        f"Gate M — luck-check: PSR={luck['psr']} (min {min_psr}) DSR={luck['dsr']} (min {min_dsr}) "
+        f"N={luck['n_trials']} trials of {TRIAL_ENTRYPOINT} in {trial_store} | "
+        f"{'passed' if luck['passed'] else 'NOT passed'}"
+    )
     failures, carried = _evaluate(report, min_lift, min_ml_acc)
     try:
         lift = float(report["ml_accuracy_lift"])  # type: ignore[arg-type]

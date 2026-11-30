@@ -103,9 +103,7 @@ def _trade_sharpe(returns: np.ndarray, periods_per_year: int = 252) -> float:
 DEFAULT_COST_BPS = 2.5
 
 
-def _directional_pnl(
-    pred: np.ndarray, fwd_ret: np.ndarray, cost_bps: float = 0.0
-) -> np.ndarray:
+def _directional_pnl(pred: np.ndarray, fwd_ret: np.ndarray, cost_bps: float = 0.0) -> np.ndarray:
     """Long when pred==1, short when pred==0; PnL = position * forward return.
 
     ``cost_bps`` deducts a round-trip cost from EVERY trade — wins and losses
@@ -197,6 +195,20 @@ def run_ab(
     fwd_oos = fwd.reindex(X_oos.index).to_numpy()
     y_oos_arr = y_oos.to_numpy()
 
+    # Record the purge, checked by ml.validation's own leakage assertion: each
+    # training bar's label ends `horizon` bars later and must not reach OOS.
+    from ml.validation.purged_cv import LeakageError, assert_no_leakage
+
+    n_all = len(X)
+    train_idx = list(range(len(X_cv)))
+    test_idx = list(range(len(X) - oos_n, len(X)))
+    t1 = [min(i + horizon, n_all - 1) for i in range(n_all)]
+    try:
+        assert_no_leakage(train_idx, test_idx, t1)
+        leakage = {"purged": True, "purge_bars": len(X) - oos_n - len(X_cv), "horizon": horizon}
+    except LeakageError as exc:
+        leakage = {"purged": False, "purge_bars": len(X) - oos_n - len(X_cv), "horizon": horizon, "error": str(exc)}
+
     if len(np.unique(y_cv)) < 2:
         raise ValueError("Training window has a single class — cannot fit ML.")
 
@@ -253,9 +265,7 @@ def run_ab(
 
     model = _fit_raw(X_cv, y_cv)
     raw_oos = model.predict_proba(X_oos)[:, 1]
-    ml_proba, calibration = calibrate_temporally(
-        raw_train_proba[usable], y_cv.to_numpy()[usable], raw_oos, cv=3
-    )
+    ml_proba, calibration = calibrate_temporally(raw_train_proba[usable], y_cv.to_numpy()[usable], raw_oos, cv=3)
     ml_pred = (ml_proba >= 0.5).astype(int)
 
     # 5. Baseline predictions on the same OOS bars.
@@ -290,6 +300,8 @@ def run_ab(
             "mean_return": round(float(np.nanmean(ml_pnl)), 6),
             "trades": int(len(ml_pnl)),
             "mean_confidence": round(float(np.mean(np.abs(ml_proba - 0.5)) * 2), 4),
+            # Per-trade costed returns, so Gate M can compute PSR/DSR itself.
+            "trade_returns": [round(float(v), 8) for v in ml_pnl],
         },
         "ml_as_filter": {
             "accuracy": round(filt_acc, 4),
@@ -299,6 +311,8 @@ def run_ab(
             "agreement_rate": round(n_agree / max(len(base_pred), 1), 4),
         },
         "cost_bps_per_trade": cost_bps,
+        "leakage": leakage,
+        "oos_start": str(X_oos.index[0].date()) if hasattr(X_oos.index[0], "date") else str(X_oos.index[0]),
         # The fitted object's health, not its score. `ml` above reports accuracy
         # and Sharpe, both of which are computed correctly from a degenerate
         # prediction vector — so they cannot detect one. This can.
@@ -400,6 +414,60 @@ def _refuse_invalid_dataset(csv_path: str) -> None:
     )
 
 
+def _record_trial(args: argparse.Namespace, report: dict[str, Any]) -> None:
+    """Append this run to the experiment tracker: the DSR's N is these trials.
+
+    ``n_obs`` is the autocorrelation-adjusted sample size, because horizon-h
+    returns overlap and a raw count would overstate the evidence.
+    """
+    import subprocess  # nosec B404 — fixed argv, reads the commit only
+
+    from ml.experiment_tracker import DatasetRef, ExperimentStore, sha256_file
+    from ml.validation.selection_bias import effective_sample_size, moments
+
+    rets = [float(v) for v in report["ml"]["trade_returns"]]
+    if len(rets) < 3:
+        return
+    m = moments(rets)
+    if not m.std > 0:
+        return
+    try:
+        commit = subprocess.run(  # nosec B603 B607
+            ["git", "rev-parse", "HEAD"],
+            capture_output=True,
+            text=True,
+            check=True,
+            cwd=str(Path(__file__).resolve().parents[1]),
+        ).stdout.strip()
+    except (OSError, subprocess.CalledProcessError):
+        commit = "0000000"
+    datasets = [DatasetRef(str(args.csv), sha256_file(args.csv))] if args.csv else []
+    store = ExperimentStore(args.trial_store)
+    rid = store.start_run(
+        author="ml.ab_baseline",
+        git_commit=commit,
+        entrypoint="ml.ab_baseline",
+        datasets=datasets,
+        feature_set_id="advanced_features",
+        hyperparameters={
+            "horizon": args.horizon,
+            "oos_years": args.oos_years,
+            "cost_bps": args.cost_bps,
+            "end_date": args.end_date or "",
+        },
+        seed=42,
+    )
+    store.finish_run(
+        rid,
+        metrics={
+            "sharpe": m.mean / m.std,
+            "n_obs": float(round(effective_sample_size(rets))),
+            "skew": m.skew,
+            "kurtosis": m.kurtosis,
+        },
+    )
+
+
 def main() -> None:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
     ap = argparse.ArgumentParser(description="A/B: ML model vs rule baseline on OOS")
@@ -426,6 +494,15 @@ def main() -> None:
             "Round-trip cost charged per trade, in basis points (OD-05). 0 keeps "
             "the historical costless numbers; Gate M passes 2.5, the same figure "
             "the Gate D ledger deducts, so both Sharpes measure one quantity."
+        ),
+    )
+    ap.add_argument(
+        "--trial-store",
+        type=str,
+        default=None,
+        help=(
+            "Record this run as a finished trial of 'ml.ab_baseline' in the "
+            "experiment tracker at this path, so Gate M's DSR counts every try."
         ),
     )
     ap.add_argument(
@@ -472,6 +549,9 @@ def main() -> None:
     # The window the measurement actually saw, so a reader (and the gate) can
     # tell a pinned window from a drifted one without trusting the CSV mtime.
     report["window_end"] = str(df.index[-1].date())
+
+    if args.trial_store:
+        _record_trial(args, report)
 
     MODEL_DIR.mkdir(parents=True, exist_ok=True)
     REPORT_PATH.write_text(json.dumps(report, indent=2))

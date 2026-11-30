@@ -127,40 +127,38 @@ class TestTheThresholdComparisonIsLive:
         result = _run(AB_MIN_ML_ACC="0.99")
         assert result.returncode != 0, "an impossible accuracy floor passed — the threshold is decorative"
 
-    def test_the_lift_floor_is_still_not_live_decoration(self) -> None:
-        """Was `xfail(strict=True)` for ADR 0058's economics clause.
+    def test_the_lift_floor_fails_on_its_own_when_economics_is_forced_to_fail(self, tmp_path: Path) -> None:
+        """The accuracy-lift floor must be able to fail BY ITSELF.
 
-        It now passes, but NOT because the lift floor started working — the gate
-        fails earlier, on prediction health. Asserting the reason keeps this test
-        honest: an xfail that starts passing because a different check fired is
-        exactly the kind of green that means nothing.
+        An impossible PSR floor (1.0, unreachable for any finite sample) forces
+        the economics path to refuse, so nothing can rescue an impossible lift
+        floor and the failure must name the lift. Before 2026-11-30 this test
+        was green only because prediction health fired first; once the model
+        was fixed (82bf66f39) an impossible lift floor PASSED, carried by
+        economics.
         """
-        result = _run(AB_MIN_LIFT="0.99")
-        assert result.returncode != 0
-        assert "predictions are unusable" in result.stdout or "lift" in result.stdout
+        result = _run(AB_MIN_LIFT="0.99", AB_MIN_PSR="1.0", AB_TRIAL_STORE=str(tmp_path / "runs.jsonl"))
+        assert result.returncode != 0, result.stdout[-800:]
+        assert "predictions are unusable" not in result.stdout
+        assert "ML lift" in result.stdout and "< required +0.990" in result.stdout, result.stdout[-800:]
 
-    def test_the_committed_model_does_NOT_pass_and_that_is_the_finding(self) -> None:
-        """This assertion is INVERTED from what it was, deliberately.
+    def test_the_committed_model_gets_the_combined_verdict(self, tmp_path: Path) -> None:
+        """The combined verdict on the committed data (owner, 2026-11-30).
 
-        It used to assert `returncode == 0` and `"carried by economics"` — that
-        Gate M passed on the committed data. Measured 2026-11-14: it passed
-        because the ML arm emits "up" for 97% of OOS bars. Its costed Sharpe of
-        2.889 was the base rate traded long, and its -1.2pp accuracy "loss" was
-        arithmetic. A regression guard that goes green on a model which cannot
-        classify is the precise failure this gate exists to prevent.
-
-        So Gate M now fails on the committed data, and that red is the correct
-        signal: there is a real defect in the ML pipeline. See
-        docs/audit/RETRAIN-COLLAPSE-ROOT-CAUSE.md.
+        The calibration fix (82bf66f39) made the classifier non-degenerate, so
+        prediction health passes and the run reaches the economics path. A pass
+        on economics must now also clear the luck-check: PSR, a DSR whose N is
+        the experiment tracker's trial count for ``ml.ab_baseline``, and the
+        purged split. A fresh trial store holds this one run only, so N < 2 and
+        the DSR is Unmeasured — and an unmeasured luck-check refuses.
         """
-        result = _run()
-        assert result.returncode != 0, (
-            "Gate M passed on a model whose predictions are degenerate. Either the "
-            "ML pipeline was genuinely fixed (then update this test and the root-cause "
-            "document) or the health check was weakened."
-        )
-        assert "predictions are unusable" in result.stdout, result.stdout[-800:]
-        assert "DEGENERATE" in result.stdout
+        result = _run(AB_TRIAL_STORE=str(tmp_path / "runs.jsonl"))
+        assert "predictions are unusable" not in result.stdout, result.stdout[-800:]
+        assert "luck-check" in result.stdout, result.stdout[-800:]
+        assert "PSR=" in result.stdout
+        assert result.returncode != 0, result.stdout[-800:]
+        assert "deflated Sharpe is Unmeasured" in result.stdout, result.stdout[-800:]
+
 
 class TestTheRescopedVerdict:
     """ADR 0058's decision table, tested against crafted reports so the whole
@@ -182,6 +180,9 @@ class TestTheRescopedVerdict:
             # economics logic, so the fixture declares a healthy classifier —
             # `TestPredictionHealthDecidesTheVerdict` covers the other case.
             "prediction_health": {"healthy": True, "up_share": 0.55, "distinct": 40},
+            # An economics pass now needs a measured luck-check (owner,
+            # 2026-11-30); `TestTheLuckCheck` covers its failures.
+            "luck_check": {"passed": True, "failures": [], "psr": 0.99, "dsr": 0.99, "n_trials": 10},
             "ml_accuracy_lift": lift,
             "ml": {"accuracy": ml_acc, "sharpe": ml_sharpe, "mean_return": ml_mr},
             "baseline": {"accuracy": 0.58, "sharpe": base_sharpe, "mean_return": base_mr},
@@ -229,3 +230,124 @@ class TestTheRescopedVerdict:
     def test_non_finite_metrics_fail(self) -> None:
         failures, _ = gate_m._evaluate(self._report(float("nan"), 2.0, 3.0, 0.001, 0.002), 0.0, 0.52)
         assert failures and "finite" in failures[0]
+
+
+class TestTheLuckCheck:
+    """Owner decision 2026-11-30, "Profit + luck-check": a pass carried by
+    economics must also clear PSR, a trial-count DSR and the purged split.
+    Anything Unmeasured refuses."""
+
+    @staticmethod
+    def _econ_report(luck: object) -> dict[str, object]:
+        report: dict[str, object] = {
+            "prediction_health": {"healthy": True},
+            "ml_accuracy_lift": -0.005,
+            "ml": {"accuracy": 0.58, "sharpe": 3.0, "mean_return": 0.005},
+            "baseline": {"accuracy": 0.586, "sharpe": 2.5, "mean_return": 0.004},
+        }
+        if luck is not None:
+            report["luck_check"] = luck
+        return report
+
+    def test_economics_without_a_luck_check_fails_closed(self) -> None:
+        failures, carried = gate_m._evaluate(self._econ_report(None), 0.0, 0.52)
+        assert failures and "luck-check" in failures[0]
+        assert carried == ""
+
+    def test_a_failed_luck_check_refuses_the_economics_pass(self) -> None:
+        luck = {"passed": False, "failures": ["deflated Sharpe is Unmeasured: 1 finished run(s)"]}
+        failures, carried = gate_m._evaluate(self._econ_report(luck), 0.0, 0.52)
+        assert failures and "Unmeasured" in failures[0]
+        assert carried == ""
+
+    def test_an_accuracy_pass_does_not_need_the_luck_check(self) -> None:
+        report = self._econ_report(None)
+        report["ml_accuracy_lift"] = 0.02
+        failures, carried = gate_m._evaluate(report, 0.0, 0.52)
+        assert failures == [] and carried == "accuracy"
+
+    @staticmethod
+    def _returns(n: int = 756, mean: float = 0.0012, seed: int = 3) -> list[float]:
+        import random
+
+        rng = random.Random(seed)
+        return [rng.gauss(mean, 0.01) for _ in range(n)]
+
+    @staticmethod
+    def _store(path: Path, sharpes: list[float], best_moments: tuple[int, float, float]) -> None:
+        from ml.experiment_tracker import ExperimentStore
+
+        store = ExperimentStore(path)
+        best = max(sharpes)
+        for s in sharpes:
+            rid = store.start_run(
+                author="test",
+                git_commit="abcdef1",
+                entrypoint="ml.ab_baseline",
+                datasets=[],
+                feature_set_id="f",
+                hyperparameters={},
+                seed=0,
+            )
+            metrics = {"sharpe": s}
+            if s == best:
+                n, sk, ku = best_moments
+                metrics |= {"n_obs": n, "skew": sk, "kurtosis": ku}
+            store.finish_run(rid, metrics=metrics)
+
+    def _purged(self) -> dict[str, object]:
+        return {"purged": True, "purge_bars": 5, "horizon": 5}
+
+    def test_a_lucky_single_run_sharpe_with_high_n_fails_the_dsr(self, tmp_path: Path) -> None:
+        """The injection: the same returns pass PSR, but the best of 500 recorded
+        trials is what a skill-less search produces, and the DSR refuses it."""
+        import random
+
+        rets = self._returns()
+        m = sum(rets) / len(rets)
+        sd = (sum((r - m) ** 2 for r in rets) / len(rets)) ** 0.5
+        best = m / sd
+        rng = random.Random(9)
+        trials = [rng.gauss(0.0, 0.04) for _ in range(499)] + [best]
+        self._store(tmp_path / "runs.jsonl", trials, (len(rets), 0.0, 3.0))
+        report = {"ml": {"trade_returns": rets}, "leakage": self._purged()}
+        luck = gate_m._luck_check(report, tmp_path / "runs.jsonl", min_psr=0.95, min_dsr=0.95)
+        assert luck["psr"] >= 0.95, luck
+        assert luck["n_trials"] == 500
+        assert luck["passed"] is False
+        assert any("deflated Sharpe" in f for f in luck["failures"]), luck
+
+    def test_the_same_run_with_few_similar_trials_passes(self, tmp_path: Path) -> None:
+        rets = self._returns()
+        m = sum(rets) / len(rets)
+        sd = (sum((r - m) ** 2 for r in rets) / len(rets)) ** 0.5
+        self._store(tmp_path / "runs.jsonl", [m / sd, m / sd - 0.001], (len(rets), 0.0, 3.0))
+        report = {"ml": {"trade_returns": rets}, "leakage": self._purged()}
+        luck = gate_m._luck_check(report, tmp_path / "runs.jsonl", min_psr=0.95, min_dsr=0.95)
+        assert luck["passed"] is True, luck
+
+    def test_an_empty_trial_store_is_unmeasured_and_refuses(self, tmp_path: Path) -> None:
+        report = {"ml": {"trade_returns": self._returns()}, "leakage": self._purged()}
+        luck = gate_m._luck_check(report, tmp_path / "none.jsonl", min_psr=0.95, min_dsr=0.95)
+        assert luck["passed"] is False
+        assert luck["dsr"] is None
+        assert any("deflated Sharpe is Unmeasured" in f for f in luck["failures"])
+
+    def test_missing_returns_make_psr_unmeasured(self, tmp_path: Path) -> None:
+        luck = gate_m._luck_check(
+            {"ml": {}, "leakage": self._purged()}, tmp_path / "x.jsonl", min_psr=0.95, min_dsr=0.95
+        )
+        assert luck["passed"] is False and luck["psr"] is None
+        assert any("probabilistic Sharpe is Unmeasured" in f for f in luck["failures"])
+
+    @pytest.mark.parametrize(
+        "leak",
+        [None, {"purged": False, "purge_bars": 0, "horizon": 5}, {"purged": True, "purge_bars": 2, "horizon": 5}],
+    )
+    def test_an_unpurged_or_unrecorded_split_refuses(self, tmp_path: Path, leak: object) -> None:
+        report: dict[str, object] = {"ml": {"trade_returns": self._returns()}}
+        if leak is not None:
+            report["leakage"] = leak
+        luck = gate_m._luck_check(report, tmp_path / "x.jsonl", min_psr=0.95, min_dsr=0.95)
+        assert luck["passed"] is False
+        assert any("purged" in f for f in luck["failures"]), luck

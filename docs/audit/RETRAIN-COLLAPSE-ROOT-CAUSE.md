@@ -184,3 +184,50 @@ predicts the class prior — which is why its accuracy equals the base rate to f
 decimal places. **The shuffled fold layout is not the cause of that floor**; a
 contiguous split reproduces it. The guard is the fix, and the model it rescued
 still loses to a rule baseline.
+
+## 2026-11-30 — the fix made Gate M pass, and the owner added a luck-check
+
+After `82bf66f39` the ML arm is no longer degenerate, so Gate M's prediction
+health check passes. The arm reaches the economics clause (ADR 0058). The run
+uses the frozen CSV, 3 out-of-sample years, 2.5 bps and the window ending
+2026-10-30. In that run the ML loses accuracy (0.581 against 0.586, -0.5 pp) and
+wins on Sharpe (2.97 against 2.57), so Gate M **passed**. With
+`AB_MIN_LIFT=0.99` it also passed, which shows the lift floor had never been
+proven able to fail on its own. The two tests that asserted "the committed model
+fails because it is degenerate" were right about the old model and stale for this one.
+Bisect: `3621dfacc` is good. `cd4e4ba47` to `2271b30be` cannot be tested,
+because an import of `market_data.dataset_audit` is broken and the gate fails
+closed. `82bf66f39` is the first commit where the gate passes. The health check
+(`ml/prediction_health.py`) and the gate's thresholds were not changed.
+
+The owner decided "Profit + luck-check" on 2026-11-30. A pass carried by economics must also clear:
+
+* a probabilistic Sharpe ratio (PSR) of at least `AB_MIN_PSR` (default 0.95).
+  It is computed over the ML arm's costed per-trade returns, with the sample
+  size adjusted for autocorrelation, because horizon-5 returns overlap;
+* a deflated Sharpe ratio (DSR) of at least `AB_MIN_DSR` (default 0.95). Its N
+  is the number of finished `ml.ab_baseline` runs in the experiment tracker
+  (`ml/validation/trials.py`). Every A/B run run through Gate M now records
+  itself there (`--trial-store`);
+* the purged split, recorded by `ml/ab_baseline.py` through
+  `ml.validation.purged_cv.assert_no_leakage`.
+
+Any Unmeasured value refuses the pass. An accuracy-carried pass is unchanged.
+Tests: `tests/unit/test_gate_m_ml_edge_injections.py::TestTheLuckCheck`. It
+includes an injection test in which a lucky single run, the best of 500 recorded
+trials, passes PSR and fails DSR. The tests also cover the lift floor failing by
+itself when economics is forced to fail, and the combined verdict on the
+committed data.
+
+**Its out-of-sample window is not the frozen split.** Gate M takes the last 3 × 252
+feature bars as its out-of-sample window. With the CI pin at 2026-10-30 that
+window starts on 2023-07-05. It therefore covers all of the frozen test split
+that starts 2024-07-10 (`ml.benchmark.data.FROZEN_TEST_START`), and also the
+year before it. Gate M does not read `FROZEN_TEST_START`, and it uses a
+different dataset (`data/frozen/XAUUSD_40Y_frozen.csv`). Each Gate M run
+therefore looks at bars that the frozen split holds out. This is flagged for an
+owner decision and has not been changed.
+
+Committed-model numbers on a fresh trial store (2026-11-30): PSR = 0.9995,
+adjusted for autocorrelation. DSR is Unmeasured, because only 1 recorded trial
+exists and two are needed. Gate M therefore **refuses**.

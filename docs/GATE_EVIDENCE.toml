@@ -171,7 +171,7 @@ id = "gate_m_ml_edge"
 kind = "ci_gate"
 runs = "scripts/ci/gate_m_ml_edge.py"
 evidence = "tests/unit/test_gate_m_ml_edge_injections.py"
-injected = "A missing dataset now fails instead of exiting 0 (the defect found here), malformed thresholds and end-dates are refused, the coin floor and the ADR 0058 economics clause are tested against crafted reports (one flattering metric carries nothing; missing economics fields fail closed), and the live positive control passes naming the clause that carried it"
+injected = "A missing dataset now fails instead of exiting 0 (the defect found here), malformed thresholds and end-dates are refused, the coin floor and the ADR 0058 economics clause are tested against crafted reports (one flattering metric carries nothing; missing economics fields fail closed), and the live positive control passes naming the clause that carried it. Since 2026-11-30 (owner: Profit + luck-check) an economics carry must also clear PSR, a DSR whose N is the experiment-tracker trial count, and the recorded purged split; injected: a lucky best-of-500 run passes PSR and fails DSR, an empty trial store, missing returns and an unpurged split each refuse, and an impossible lift floor fails by itself when economics is forced to fail"
 
 [[gate]]
 id = "gate_package_ownership"
