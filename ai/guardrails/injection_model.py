@@ -84,6 +84,9 @@ def _injection_prob(logits: np.ndarray, id2label: dict[int, str]) -> np.ndarray:
     idx = next(i for i, lab in id2label.items() if "INJECTION" in str(lab).upper())
     z = logits - logits.max(axis=1, keepdims=True)
     p = np.exp(z) / np.exp(z).sum(axis=1, keepdims=True)
+    if np.isnan(p).any():
+        # A NaN probability compares False against every threshold, which would read as "not an injection".
+        raise ValueError("injection model produced NaN probabilities")
     return p[:, idx]
 
 

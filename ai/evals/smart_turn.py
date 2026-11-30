@@ -42,17 +42,21 @@ def _hz_to_mel(f: np.ndarray) -> np.ndarray:  # Slaney
     f = np.asarray(f, dtype=np.float64)
     mel = f / (200.0 / 3)
     log_t = f >= _SLANEY_BREAK_HZ
-    return np.where(
+    out = np.where(
         log_t, _SLANEY_BREAK_MEL + np.log(np.maximum(f, 1e-10) / _SLANEY_BREAK_HZ) / (np.log(6.4) / 27.0), mel
     )
+    if np.isnan(out).any():
+        raise ValueError("hz_to_mel produced NaN (NaN frequency input)")
+    return out
 
 
 def _mel_to_hz(m: np.ndarray) -> np.ndarray:
     m = np.asarray(m, dtype=np.float64)
     f = m * (200.0 / 3)
-    return np.where(
-        m >= _SLANEY_BREAK_MEL, _SLANEY_BREAK_HZ * np.exp((np.log(6.4) / 27.0) * (m - _SLANEY_BREAK_MEL)), f
-    )
+    out = np.where(m >= _SLANEY_BREAK_MEL, _SLANEY_BREAK_HZ * np.exp((np.log(6.4) / 27.0) * (m - _SLANEY_BREAK_MEL)), f)
+    if np.isnan(out).any():
+        raise ValueError("mel_to_hz produced NaN (NaN mel input)")
+    return out
 
 
 @lru_cache(maxsize=1)
@@ -72,6 +76,8 @@ def _mel_filters() -> np.ndarray:
 def whisper_log_mel(audio: np.ndarray) -> np.ndarray:
     x = last_8_seconds(audio).astype(np.float64)
     x = (x - x.mean()) / np.sqrt(x.var() + 1e-7)
+    if np.isnan(x).any():
+        raise ValueError("audio contains NaN samples; refusing to featurise it")
     pad = N_FFT // 2
     xp = np.pad(x, (pad, pad), mode="reflect")
     window = 0.5 - 0.5 * np.cos(2 * np.pi * np.arange(N_FFT) / N_FFT)  # periodic Hann
@@ -111,10 +117,10 @@ class SmartTurn:
 def _metrics(preds: Sequence[bool], labels: Sequence[bool]) -> dict[str, Any]:
     p = np.asarray(preds, dtype=bool)
     y = np.asarray(labels, dtype=bool)
-    tp, fp, fn = int((p & y).sum()), int((p & ~y).sum()), int((~p & y).sum())
+    tp, fp, fn = int(np.count_nonzero(p & y)), int(np.count_nonzero(p & ~y)), int(np.count_nonzero(~p & y))
     return {
         "n": int(y.size),
-        "accuracy": float((p == y).mean()) if y.size else None,
+        "accuracy": float(np.count_nonzero(p == y) / y.size) if y.size else None,
         "precision_complete": tp / (tp + fp) if tp + fp else None,
         "recall_complete": tp / (tp + fn) if tp + fn else None,
     }

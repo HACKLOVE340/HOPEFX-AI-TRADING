@@ -53,7 +53,10 @@ for _p in (
 
 
 def _sigmoid(x: np.ndarray) -> np.ndarray:
-    return 1.0 / (1.0 + np.exp(-x))
+    p = 1.0 / (1.0 + np.exp(-x))
+    if np.isnan(p).any():
+        raise ValueError("toxicity model produced NaN probabilities")
+    return p
 
 
 class OnnxToxicBert:

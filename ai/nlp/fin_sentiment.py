@@ -72,7 +72,10 @@ for _p in (
 def _softmax(z: np.ndarray) -> np.ndarray:
     z = z - z.max(axis=1, keepdims=True)
     e = np.exp(z)
-    return e / e.sum(axis=1, keepdims=True)
+    p = e / e.sum(axis=1, keepdims=True)
+    if np.isnan(p).any():
+        raise ValueError("sentiment model produced NaN probabilities")
+    return p
 
 
 def label_of(probs: np.ndarray, labels: tuple[str, ...]) -> str:

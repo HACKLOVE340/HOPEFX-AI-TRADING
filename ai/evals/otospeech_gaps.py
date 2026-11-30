@@ -73,6 +73,8 @@ def energy_segments(
     n = int(sr * frame_s)
     frames = x[: len(x) // n * n].reshape(-1, n)
     rms = np.sqrt((frames.astype(np.float64) ** 2).mean(axis=1))
+    if np.isnan(rms).any():
+        raise ValueError("audio contains NaN samples; refusing to segment it")
     floor = np.percentile(rms, 10) if len(rms) else 0.0
     return _runs(rms > max(0.01, 4 * floor), frame_s, min_speech_s, min_pause_s)
 
@@ -150,7 +152,7 @@ def frame_agreement(a: Sequence[Segment], b: Sequence[Segment], *, duration_s: f
             m[int(s0 / frame_s) : int(s1 / frame_s)] = True
         return m
 
-    return float((mask(a) == mask(b)).mean())
+    return float(np.count_nonzero(mask(a) == mask(b)) / n)
 
 
 def summarise_offsets(offsets_ms: Sequence[float], *, sessions: int, detector: str) -> dict[str, Any]:
@@ -165,6 +167,11 @@ def summarise_offsets(offsets_ms: Sequence[float], *, sessions: int, detector: s
             "licence": LICENCE,
         }
     v = np.asarray(offsets_ms, dtype=float)
+    if np.isnan(v).any():
+        raise ValueError("offsets_ms contains NaN; a NaN would silently drop out of every share below")
+    overlap_share = float(np.count_nonzero(v < 0) / v.size)
+    share_in_band = float(np.count_nonzero((v >= BAND_LO_MS) & (v <= BAND_HI_MS)) / v.size)
+    share_long = float(np.count_nonzero(v > LONG_GAP_MS) / v.size)
     q = {f"p{p}": float(np.percentile(v, p)) for p in (10, 25, 50, 75, 90)}
     return {
         "status": "MEASURED",
@@ -173,9 +180,9 @@ def summarise_offsets(offsets_ms: Sequence[float], *, sessions: int, detector: s
         "detector": detector,
         "quantiles_ms": q,
         "mean_ms": float(v.mean()),
-        "overlap_share": float((v < 0).mean()),
-        "share_in_published_band": float(((v >= BAND_LO_MS) & (v <= BAND_HI_MS)).mean()),
-        "share_over_600ms": float((v > LONG_GAP_MS).mean()),
+        "overlap_share": overlap_share,
+        "share_in_published_band": share_in_band,
+        "share_over_600ms": share_long,
         "source": SOURCE,
         "licence": LICENCE,
     }
