@@ -198,7 +198,9 @@ def test_a_fresh_login_with_the_code_is_accepted_and_survives_refresh(svc, clien
 
     secret = _enrol(client, _login(svc)["access_token"])
 
-    tokens = _login(svc, totp_code=pyotp.TOTP(secret).now())
+    tokens = _login(
+        svc, totp_code=pyotp.TOTP(secret).at(__import__("time").time() + 30)
+    )  # enrolment used this step; steps are single-use (TRB-10)
     assert _claim(tokens["access_token"]) is True
     accepted = client.get(PROBE_ROUTE, headers=_bearer(tokens["access_token"]))
     assert accepted.status_code == 200, accepted.text

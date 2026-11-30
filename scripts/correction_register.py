@@ -3691,7 +3691,7 @@ def _p_f256() -> tuple[str, str]:
     if not svc or not rtr:
         return OPEN, "auth/service.py or auth/router.py could not be read"
     totp = _blank_comments(svc)
-    i = totp.find("def verify_totp(secret: str, code: str) -> bool:")
+    i = totp.find("def verify_totp(secret: str, code: str")
     if i < 0:
         return OPEN, "verify_totp could not be located"
     totp_body = totp[i : totp.find("def ", i + 10)]

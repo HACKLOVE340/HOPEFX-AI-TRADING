@@ -100,7 +100,11 @@ if secret:
     from sqlalchemy.orm import sessionmaker
     from auth.service import AuthService
     svc = AuthService(sessionmaker(bind=dev._make_engine()))
-    verified = svc.verify_totp_for_user(acct["id"], pyotp.TOTP(secret).now())[0]
+    # The bootstrap already used the current time step to confirm enrolment, and a
+    # step is single-use (TRB-10), so prove the secret with the next step's code.
+    import time as _time
+
+    verified = svc.verify_totp_for_user(acct["id"], pyotp.TOTP(secret).at(_time.time() + 30))[0]
 
 buf2 = io.StringIO()
 with contextlib.redirect_stdout(buf2):

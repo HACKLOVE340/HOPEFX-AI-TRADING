@@ -71,7 +71,6 @@ def _revocation_store():
         yield
 
 
-
 @pytest.fixture
 def session_factory():
     from sqlalchemy import create_engine
@@ -154,7 +153,8 @@ def superadmin(session_factory):
     service = AuthService(session_factory)
     ok, _uri, secret = service.setup_2fa("u-superadmin")
     assert ok, "the fixture could not enrol a second factor, so this file would prove nothing"
-    ok, message = service.confirm_2fa("u-superadmin", pyotp.TOTP(secret).now())
+    # Enrol with the previous step, so a login in this step is not a replay (TRB-10).
+    ok, message = service.confirm_2fa("u-superadmin", pyotp.TOTP(secret).at(__import__("time").time() - 30))
     assert ok, f"the fixture could not confirm the second factor: {message}"
     return {"id": "u-superadmin", "email": EMAIL, "secret": secret}
 
@@ -308,7 +308,9 @@ class TestTheClaimIsNeverInvented:
 
         from auth.service import AuthService
 
-        ok, message = AuthService(session_factory).disable_2fa("u-superadmin", pyotp.TOTP(superadmin["secret"]).now())
+        ok, message = AuthService(session_factory).disable_2fa(
+            "u-superadmin", pyotp.TOTP(superadmin["secret"]).at(__import__("time").time() + 30)
+        )  # the login above used this step; steps are single-use (TRB-10)
         assert ok, message
 
         ok, message, second = svc.refresh(first["refresh_token"])
