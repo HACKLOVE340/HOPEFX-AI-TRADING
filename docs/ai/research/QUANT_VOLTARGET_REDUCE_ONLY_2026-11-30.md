@@ -37,3 +37,27 @@ stays blocked, and the estimator choice goes back to the owner. The edge gates
 (Holm, DSR) are reported, but they are not the gate here: this is a risk
 control, not an edge. Nothing in this study is re-run with different
 parameters after the result is seen.
+
+## Results (single run, code `c2012dc42`, after the pre-registration commit `4ac6bc486`)
+
+Data hashes are the same as B4's (for example XAUUSD
+`approved:5f44ae2d…`, XAGUSD `bunqi-mirror:1e034988…`). The trials were
+appended to `gate_m_trials.jsonl`, whose N went from 57 to 59. Drawdown is
+in the study's construction units, as for B4.
+
+| trial | Sharpe cand vs base | max DD cand vs base | turnover cand vs base | p | Holm (2) | DSR (N=59) | edge verdict | pre-registered rule |
+|---|---|---|---|---|---|---|---|---|
+| T0 (B4, clip [0, 1]) | 0.152 vs 0.058 | −0.465 vs −1.826 | 0.151 vs 0.186 | 0.046 | 0.082 | 0.0044 | FAIL | **survives** |
+| T0b (covariance ex-ante σ̂, clip [0, 1]) | 0.141 vs 0.089 | −0.459 vs −1.826 | 0.115 vs 0.186 | 0.041 | 0.082 | 0.0028 | FAIL | **survives** |
+
+- **T0 matches B4 to three decimals** (B4: 0.15 / −0.46). So on this data the
+  `clip(0, 3)` upper bound in B4 **never bound**: the equal-risk book's
+  trailing vol stayed above 10%, and the study never levered up. The concern
+  that B4's benefit came from leverage is answered: it did not.
+- **T0b survives the rule** (|DD| 0.459 ≤ 0.5 × 1.826; Sharpe 0.141 ≥ 0.089).
+  Under the pre-registered rule, ADR 0071's build gate is **open**. T0b's
+  baseline Sharpe (0.089) differs from T0's (0.058) because the inner join
+  covers more days (5,595 vs 5,535: the covariance warm-up differs).
+- Both still **FAIL the edge gates** (Holm 0.082, DSR < 0.01). This remains a
+  risk control, not an edge.
+- Development data only, one run, no frozen-test read.
