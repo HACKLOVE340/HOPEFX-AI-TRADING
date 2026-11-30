@@ -7185,3 +7185,11 @@ subject = "presence_owner_page_staged_unchanged_2026_12_01"
 owner = "hacklove340"
 state = "active"
 note = "How the owner's presence world page is AI Core's presence page, byte for byte (sha256 pin), superadmin only: options (a) static, (a') split, (b) route, (c) modules compared; (b) chosen, three@0.186.1 local via a scoped service worker; runtime proof 2026-12-01."
+
+[[document]]
+path = "docs/ai/presence/HF_ENHANCEMENTS_BY_PART.md"
+tier = "T3"
+subject = "presence_owner_page_hf_enhancements_by_part_2026_12_01"
+owner = "hacklove340"
+state = "active"
+note = "Research record 2026-12-01: Hugging Face candidates per part of the owner's presence page (globe, houses, residents, cards, character, voice) with licence and sha256 pins; nothing adopted or measured because the unchanged page exposes no attachment point except its DOM captions; owner decisions listed."
