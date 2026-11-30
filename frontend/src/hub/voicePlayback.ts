@@ -11,7 +11,7 @@
  * publish only while it is current, so late provider responses and media events
  * from an interrupted utterance cannot regain ownership.
  */
-import { markBargeIn, markPresenceStopped } from './turnRecorder';
+import { markBackchannel, markBargeIn, markPresenceStopped } from './turnRecorder';
 
 export type VoicePlaybackOwner = string | symbol;
 
@@ -198,6 +198,7 @@ export function interruptVoicePlayback(
   const speechMs = typeof trigger.speechMs === 'number' && Number.isFinite(trigger.speechMs) ? trigger.speechMs : null;
   if (cause === 'vad' && active.floorHeld && (speechMs === null || speechMs < FLOOR_HOLD_MIN_SPEECH_MS)) {
     record({ kind: 'barge_in_held', cause, speechMs });
+    markBackchannel(undefined, speechMs);
     return false;
   }
   const previous = active;

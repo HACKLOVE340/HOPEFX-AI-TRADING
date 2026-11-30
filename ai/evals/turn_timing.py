@@ -188,6 +188,12 @@ def evaluate_exported_turns_all(
         1 for t in turns if t.reply_start_ms is not None and t.reply_start_ms - t.user_end_ms > PUBLISHED_LONG_GAP_MS
     )
     pub["reference"] = str(PUBLISHED_REFERENCE)
+    kinds: dict[str, int] = {}
+    for t in body.get("turns", []):
+        k = str(t.get("kind", "turn"))
+        kinds[k] = kinds.get(k, 0) + 1
+    pub["kinds"] = kinds
+    pub["backchannels"] = kinds.get("backchannel", 0)
     ref = _load_candor_band(candor_path)
     if ref["status"] == "MEASURED":
         candor = evaluate_turn_timing_against_band(turns, ref["band_ms"], seed=seed)
@@ -206,4 +212,5 @@ def _turns(body: dict[str, Any]) -> list[Turn]:
             presence_stopped=bool(t.get("presence_stopped", False)),
         )
         for t in body.get("turns", [])
+        if t.get("kind") != "backchannel"
     ]

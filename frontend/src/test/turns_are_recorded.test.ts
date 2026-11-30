@@ -24,7 +24,7 @@ describe('turns are recorded', () => {
     markUserSpeechEnd(1_000);
     markReplyAudioStart(1_640);
     expect(exportTurns()).toEqual([
-      { user_end_ms: 1_000, reply_start_ms: 1_640, user_barged_in: false, presence_stopped: false },
+      { kind: 'turn', user_end_ms: 1_000, reply_start_ms: 1_640, user_barged_in: false, presence_stopped: false },
     ]);
   });
 

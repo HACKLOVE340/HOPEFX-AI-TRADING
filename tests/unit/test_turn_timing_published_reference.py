@@ -30,3 +30,22 @@ def test_exported_turns_are_scored_against_both_and_long_gaps_are_flagged(tmp_pa
     assert r["published"]["status"] == "MEASURED" and r["published"]["overlap"] == 2 / 3
     assert r["published"]["long_gaps"] == 1
     assert r["candor"]["status"] == "UNMEASURED"
+
+
+def test_backchannel_rows_are_not_turns_without_a_reply(tmp_path):
+    p = tmp_path / "t.json"
+    rows = [
+        {"kind": "turn", "user_end_ms": 0, "reply_start_ms": 200},
+        {"kind": "backchannel", "user_end_ms": 900, "reply_start_ms": None, "speech_ms": 250},
+        {
+            "kind": "interruption",
+            "user_end_ms": 0,
+            "reply_start_ms": 300,
+            "user_barged_in": True,
+            "presence_stopped": True,
+        },
+    ]
+    p.write_text(json.dumps({"format": tt.EXPORT_FORMAT, "turns": rows}))
+    r = tt.evaluate_exported_turns_all(p, candor_path=tmp_path / "none.json")["published"]
+    assert r["n"] == 2 and r["no_reply"] == 0 and r["backchannels"] == 1
+    assert r["kinds"] == {"turn": 1, "backchannel": 1, "interruption": 1}

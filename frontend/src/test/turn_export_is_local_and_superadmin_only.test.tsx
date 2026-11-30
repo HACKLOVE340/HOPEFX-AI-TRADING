@@ -42,7 +42,7 @@ describe('turn export', () => {
     expect(created).toHaveLength(1);
     expect(created[0]!.type).toBe('application/json');
     const body = JSON.parse(await created[0]!.text());
-    expect(body.turns).toEqual([{ user_end_ms: 100, reply_start_ms: 450, user_barged_in: false, presence_stopped: false }]);
+    expect(body.turns).toEqual([{ kind: 'turn', user_end_ms: 100, reply_start_ms: 450, user_barged_in: false, presence_stopped: false }]);
     expect(fetchSpy).not.toHaveBeenCalled();
   });
 

@@ -28,11 +28,11 @@ describe('VAD barge-in behind a flag', () => {
 
   it('measures speech duration from energy frames and resets on silence', () => {
     const vad = new EnergyVad({ threshold: 0.05 });
-    expect(vad.push(0.01, 0)).toBe(0);
-    expect(vad.push(0.2, 100)).toBe(0); // speech starts
-    expect(vad.push(0.2, 400)).toBe(300);
-    expect(vad.push(0.2, 800)).toBe(700);
-    expect(vad.push(0.0, 900)).toBe(0); // silence ends it
+    expect(vad.pushRms(0.01, 0)).toBe(0);
+    expect(vad.pushRms(0.2, 100)).toBe(0); // speech starts
+    expect(vad.pushRms(0.2, 400)).toBe(300);
+    expect(vad.pushRms(0.2, 800)).toBe(700);
+    expect(vad.pushRms(0.0, 900)).toBe(0); // silence ends it
   });
 
   it('with the flag off, the hook opens no microphone', () => {
