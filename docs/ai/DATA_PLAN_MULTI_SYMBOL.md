@@ -11,6 +11,41 @@ Every figure below was measured by running code, not by reading files:
 [`docs/audit/evidence/symbol-data-quality-2026-11-29.json`](../audit/evidence/symbol-data-quality-2026-11-29.json).
 The script is the source of truth; this table is a snapshot of its output.
 
+## 0. Dukascopy data is local-only (owner decision 2026-11-30)
+
+Dukascopy's Terms of Use (read 2026-11-30, `www.dukascopy.com/swiss/english/legal-pages/terms-of-use/`)
+license a download "ONLY for your own personal, non-commercial use" and forbid
+redistribution without Dukascopy's prior written consent. So:
+
+- **The commercial source is the OANDA practice feed first**, for live data and,
+  through its candles, for history. Dukascopy is not a commercial source for this
+  platform.
+- Every Dukascopy price file is **out of git going forward**: the AUDUSD, EURUSD,
+  GBPUSD, USDCHF, USDJPY and XAUUSD exports under `data/approved_sources/ohlcv/`
+  and `raw/`, `XAUUSD_D1_training.csv`, and the `dukascopy/ohlcv` and `raw`
+  trees under `data/fresh_holdout/` (97 files, `git rm --cached`, listed in
+  `.gitignore`). The manifests and validation summaries (hashes and counts, no
+  prices) stay committed. **Git history was not rewritten**; that is a separate
+  owner decision.
+- A developer may keep a local copy for development only, at the same paths
+  (gitignored), regenerated with `python scripts/fetch_approved_market_exports.py`.
+- Without that copy: `ml.cached_series.load_cached_daily` refuses the five FX
+  pairs with a message naming the restore command and the licence;
+  `scripts/measure_symbol_data.py` reports them UNMEASURED; the ML benchmark
+  already reports missing history as UNMEASURED; the chart-history route answers
+  "all real data sources unavailable" instead of drawing bars. XAUUSD's daily
+  training file is the frozen 40Y artifact, which is not Dukascopy, so it is
+  unaffected. Its hourly chart history was the Dukascopy export, so that history
+  is gone too until the OANDA feed serves it.
+- Tests that need the local copy skip with the restore instruction when it is
+  absent (`tests/unit/_local_market_data.py`); the absent state itself is
+  tested by `tests/unit/test_dukascopy_data_is_not_committed.py`.
+- The figures in §1 were measured with the local copy present; they are not
+  reproducible from a clean clone without it.
+- **Coinbase** (BTCUSD, ETHUSD): its terms are behind a bot challenge and have
+  not been read; the owner will read them in a browser. Existing files stay as
+  they are, and **no new Coinbase data is committed** until then.
+
 ## 1. Universe and what is on disk
 
 Bars are counted as `ml.cached_series.load_cached_daily` serves them, i.e. after
@@ -53,11 +88,11 @@ Notes from the measurement:
 
 | Symbol | Live (first) | History on disk | Licence status |
 |---|---|---|---|
-| XAUUSD | OANDA practice `XAU_USD` | frozen 40Y (+ Dukascopy export, LBMA close) | as recorded in `data/frozen/XAUUSD_40Y_frozen.manifest.json`, `data/real/README.md` |
-| EURUSD, GBPUSD, USDJPY, USDCHF, AUDUSD | OANDA practice `EUR_USD` … | Dukascopy D1, `data/approved_sources/` | listed as an "approved source" in its manifest; terms not re-read in this pass |
-| NZDUSD, USDCAD | OANDA practice `NZD_USD`, `USD_CAD` | close-only only | an OHLC history source is needed (Dukascopy offers these pairs; not fetched) |
+| XAUUSD | OANDA practice `XAU_USD` | frozen 40Y (committed); the Dukascopy export is local-only (§0) | frozen file as recorded in `data/frozen/XAUUSD_40Y_frozen.manifest.json`; Dukascopy: personal, non-commercial only |
+| EURUSD, GBPUSD, USDJPY, USDCHF, AUDUSD | OANDA practice `EUR_USD` … (commercial source, first) | Dukascopy D1, local-only (§0) | Dukascopy terms read 2026-11-30: personal, non-commercial use only, no redistribution; history must come from OANDA practice candles |
+| NZDUSD, USDCAD | OANDA practice `NZD_USD`, `USD_CAD` | close-only only | an OHLC history source is needed; OANDA practice candles first (Dukascopy is not usable commercially) |
 | XAGUSD | OANDA practice `XAG_USD` | LBMA silver fix, close-only | an OHLC source is needed before any model |
-| BTCUSD, ETHUSD | an exchange feed (Coinbase). OANDA crypto availability depends on the region and is not verified | Coinbase Exchange D1, `data/approved_sources/` | listed as an "approved source" in its manifest |
+| BTCUSD, ETHUSD | an exchange feed (Coinbase). OANDA crypto availability depends on the region and is not verified | Coinbase Exchange D1, `data/approved_sources/` | terms unread (bot challenge); owner to read in a browser; no new Coinbase data committed until then |
 | Indices (US500, NAS100, DE40) | OANDA practice CFDs, where the account offers them | none | needs a licensed history source; UNMEASURED |
 
 The OANDA practice feed is the first live source because the broker path is

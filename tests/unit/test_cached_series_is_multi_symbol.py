@@ -28,6 +28,17 @@ CRYPTO = ("BTCUSD", "ETHUSD")
 XAUUSD_H1_DATASET_SHA256_PREFIX = "5ec222e5cdee04dd"  # pragma: allowlist secret
 
 
+def _local_only_absent(symbol: str) -> None:
+    """Dukascopy FX is local-only (owner 2026-11-30). Absent here, skip with the
+    restore instruction; tests/unit/test_dukascopy_data_is_not_committed.py
+    covers the absent state itself."""
+    from ml import cached_series as cs
+
+    hint = cs.LOCAL_ONLY_HINT.get(symbol)
+    if hint and not any((cs._DATA / name).exists() for name in cs.DEFAULT_FILES[symbol]):
+        pytest.skip(f"{symbol} local data absent: {hint}")
+
+
 @pytest.mark.parametrize("symbol", ("XAUUSD", *FX_AND_METALS, *CRYPTO))
 def test_every_symbol_with_daily_ohlc_has_a_clean_since_date(symbol):
     from ml.cached_series import clean_since
@@ -58,6 +69,7 @@ def test_xauusd_keeps_its_recorded_window():
 
 @pytest.mark.parametrize("symbol", (*FX_AND_METALS, *CRYPTO))
 def test_each_symbol_loads_real_bars_from_its_registered_file(symbol):
+    _local_only_absent(symbol)
     from ml.cached_series import clean_since, load_cached_daily
 
     series = load_cached_daily(symbol, since=clean_since(symbol))
@@ -68,6 +80,7 @@ def test_each_symbol_loads_real_bars_from_its_registered_file(symbol):
 
 @pytest.mark.parametrize("symbol", FX_AND_METALS)
 def test_a_weekday_market_carries_no_weekend_bars(symbol):
+    _local_only_absent(symbol)
     # Dukascopy's daily export carries a short Sunday-open stub every week from
     # 2003; the frozen XAUUSD file removed the same kind of bar
     # (data/frozen/XAUUSD_40Y_frozen.manifest.json, step drop_weekend_bars).
@@ -96,6 +109,7 @@ def test_the_xauusd_training_set_is_the_pinned_development_window():
 
 @pytest.mark.parametrize("symbol", ("XAUUSD", "EURUSD", "BTCUSD"))
 def test_the_direction_trainer_builds_a_dataset_for_other_symbols(symbol):
+    _local_only_absent(symbol)
     from ml.trainers.direction import DirectionDataset
 
     from ml.benchmark.data import FROZEN_TEST_START

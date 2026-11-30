@@ -92,6 +92,18 @@ DEFAULT_FILES: dict[str, tuple[str, ...]] = {
     "ETHUSD": ("approved_sources/ohlcv/ETHUSD_D1.csv.gz",),
 }
 
+#: Symbols whose daily export comes from Dukascopy. Owner decision 2026-11-30:
+#: Dukascopy licenses downloads for personal, non-commercial use only and forbids
+#: redistribution, so these files are gitignored and live only in a developer's
+#: local copy. The commercial source is the OANDA practice feed
+#: (docs/ai/DATA_PLAN_MULTI_SYMBOL.md).
+_DUKASCOPY_HINT = (
+    "Dukascopy data is not in git (its terms allow personal, non-commercial use only). "
+    "For local development, regenerate it with `python scripts/fetch_approved_market_exports.py`; "
+    "the commercial source is the OANDA practice feed"
+)
+LOCAL_ONLY_HINT: dict[str, str] = dict.fromkeys(("EURUSD", "GBPUSD", "USDJPY", "USDCHF", "AUDUSD"), _DUKASCOPY_HINT)
+
 #: Markets that trade every day. Every other registered market trades on
 #: weekdays, and a Saturday/Sunday bar in its daily file is an off-session stub
 #: (Dukascopy writes a short Sunday-open bar every week from 2003). They are
@@ -451,4 +463,8 @@ def _load_cached_daily(symbol: str, *, filename: str | None = None, since: dt.da
     # the frozen artifact a caller was supposed to have rather than only the raw
     # file it fell back to.
 
-    raise FileNotFoundError(f"no cached series file present for {key}; looked for {list(candidates)} in {_DATA}")
+    hint = LOCAL_ONLY_HINT.get(key, "")
+    raise FileNotFoundError(
+        f"no cached series file present for {key}; looked for {list(candidates)} in {_DATA}"
+        + (f". {hint}" if hint else "")
+    )

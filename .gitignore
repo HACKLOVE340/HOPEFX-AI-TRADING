@@ -437,3 +437,25 @@ instance/
 
 # Runtime state written by risk/orchestrator.py (and by tests); never commit it.
 risk_orchestrator_state.json
+
+# Dukascopy price data (owner decision 2026-11-30). Dukascopy's Terms of Use
+# license downloads for personal, non-commercial use only and forbid
+# redistribution. Keep a local copy for development only; regenerate it with
+# scripts/fetch_approved_market_exports.py. The commercial source is the OANDA
+# practice feed (docs/ai/DATA_PLAN_MULTI_SYMBOL.md). Manifests and validation
+# summaries (hashes, counts) stay committed; the prices do not.
+data/approved_sources/ohlcv/XAUUSD_*
+data/approved_sources/ohlcv/EURUSD_*
+data/approved_sources/ohlcv/GBPUSD_*
+data/approved_sources/ohlcv/USDJPY_*
+data/approved_sources/ohlcv/USDCHF_*
+data/approved_sources/ohlcv/AUDUSD_*
+!data/approved_sources/ohlcv/XAUUSD_D1_training.provenance.json
+data/approved_sources/raw/XAUUSD_*
+data/approved_sources/raw/EURUSD_*
+data/approved_sources/raw/GBPUSD_*
+data/approved_sources/raw/USDJPY_*
+data/approved_sources/raw/USDCHF_*
+data/approved_sources/raw/AUDUSD_*
+data/fresh_holdout/*/dukascopy/ohlcv/
+data/fresh_holdout/*/dukascopy/raw/
