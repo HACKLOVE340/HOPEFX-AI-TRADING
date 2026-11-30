@@ -38,12 +38,13 @@ describe('presence artwork hotspots', () => {
     const qc = new QueryClient({ defaultOptions: { queries: { retry: false, refetchInterval: false } } });
     const { AICore } = await import('../pages/AICore');
     render(
-      // The artwork is the stage layout; the world is the default since directive 49.
+      // Stage is the world (owner correction 2026-12-01); without WebGL (jsdom)
+      // it shows the artwork as its 2D fallback, hotspots wired to the tabs.
       <MemoryRouter initialEntries={['/ai-core?layout=stage']}>
         <QueryClientProvider client={qc}><AICore /></QueryClientProvider>
       </MemoryRouter>,
     );
-    fireEvent.click(screen.getAllByRole('button', { name: /Model Route/ })[0]!);
+    fireEvent.click((await screen.findAllByRole('button', { name: /Model Route/ }))[0]!);
     expect(screen.getByRole('tab', { name: 'Model chain', selected: true })).toBeTruthy();
   });
 
@@ -61,11 +62,12 @@ describe('the stage column over the artwork', () => {
     Object.defineProperty(window, 'innerWidth', { value: 1440, configurable: true });
     useStore.setState({ isAuthenticated: true, user: { id: 'o', email: 'o@x', role: 'superadmin', plan: 'enterprise' } as never });
     const qc = new QueryClient({ defaultOptions: { queries: { retry: false, refetchInterval: false } } });
-    const { AICore } = await import('../pages/AICore');
+    // The stage column is PresenceStage's own layout, mounted through
+    // PresencePanel directly: AI Core's Stage layout is now the world.
+    const { PresencePanel } = await import('../components/ai/PresencePanel');
     render(
-      // The artwork is the stage layout; the world is the default since directive 49.
-      <MemoryRouter initialEntries={['/ai-core?layout=stage']}>
-        <QueryClientProvider client={qc}><AICore /></QueryClientProvider>
+      <MemoryRouter initialEntries={['/ai-core']}>
+        <QueryClientProvider client={qc}><PresencePanel composition="stage" ready onOpenPath={() => {}} /></QueryClientProvider>
       </MemoryRouter>,
     );
     const scene = screen.getByLabelText('HOPEFX AI Core reference scene');

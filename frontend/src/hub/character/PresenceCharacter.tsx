@@ -21,6 +21,8 @@ import { chooseCharacter } from './vrmCharacter';
 import { FOCUS_RING, HIT_AREA } from '../a11yFocus';
 import { loadRose } from './loadRose';
 import { ROSE } from './roseAsset';
+import { describeCharacter, loadPrivateCharacterBytes, resolveCharacter, type Availability } from './characterOrder';
+import { PrivateCharacterCanvas } from './PrivateCharacterCanvas';
 import { vrmExpressionWeights, VRM_EMOTIONS, VRM_VISEMES } from './vrmFace';
 import { easeTurn, idleMicroMotion, smoothVisemes, speakerTurn, type SpeakerPosition, type VisemeWeights } from './vrmMotion';
 import { attentionFrom, idleMotion } from '../attention';
@@ -46,11 +48,18 @@ type State = { status: 'loading' } | { status: 'ready'; vrm: VRM } | { status: '
 export function PresenceCharacter({ presence, reducedMotion, size, fallback, onActivate, webgl, speaker = null }: PresenceCharacterProps) {
   const [canDraw] = useState(() => webgl ?? webglAvailable());
   const [state, setState] = useState<State>({ status: 'loading' });
+  // Owner decision 2026-12-01: the owner's private Mixamo-derived file first,
+  // Rose second, the built-in figure last (characterOrder.ts).
+  const [priv, setPriv] = useState<{ avail: Availability; bytes?: ArrayBuffer; name?: string }>({ avail: null });
   const speech = useSpeech();
 
   useEffect(() => {
     if (!canDraw) return;
     let live = true;
+    void loadPrivateCharacterBytes().then((r) => {
+      if (!live) return;
+      setPriv(r.ok ? { avail: { ok: true }, bytes: r.value, name: r.name } : { avail: { ok: false, reason: r.reason } });
+    });
     void loadRose().then((r) => {
       if (!live) return;
       setState(r.ok ? { status: 'ready', vrm: r.value } : { status: 'failed', reason: r.reason });
@@ -65,8 +74,28 @@ export function PresenceCharacter({ presence, reducedMotion, size, fallback, onA
     asset: state.status === 'ready' ? { ok: true, licence: 'CC0-1.0' } : state.status === 'failed' ? { ok: false, reason: state.reason } : null,
   });
 
+  const resolved = resolveCharacter({
+    mixamo: priv.avail,
+    rose: state.status === 'loading' ? null : state.status === 'ready' && choice.renderer === 'vrm' ? { ok: true } : { ok: false, reason: choice.reason },
+  });
+
+  if (canDraw && resolved.id === 'mixamo' && priv.bytes) {
+    return (
+      <PrivateCharacterCanvas
+        bytes={priv.bytes}
+        name={priv.name ?? 'private character'}
+        presence={presence}
+        reducedMotion={reducedMotion}
+        size={size}
+        onActivate={onActivate}
+        caption={describeCharacter(resolved)}
+        speaking={speech.speaking}
+      />
+    );
+  }
+
   if (state.status !== 'ready' || choice.renderer !== 'vrm') {
-    const reason = !canDraw ? choice.reason : state.status === 'loading' ? `Loading ${ROSE.name}…` : choice.reason;
+    const reason = !canDraw ? choice.reason : resolved.id === 'loading' ? resolved.label : describeCharacter(resolved);
     return (
       <div className="flex flex-col items-center gap-1">
         {fallback}
@@ -77,6 +106,7 @@ export function PresenceCharacter({ presence, reducedMotion, size, fallback, onA
     );
   }
   return (
+    <div className="flex flex-col items-center gap-1">
     <RoseCanvas
       vrm={state.vrm}
       presence={presence}
@@ -86,6 +116,10 @@ export function PresenceCharacter({ presence, reducedMotion, size, fallback, onA
       speaking={speech.speaking}
       speaker={speaker}
     />
+      <p className="text-dim text-center" style={{ fontSize: 'var(--fs-caption)', maxWidth: size }} role="status">
+        {describeCharacter(resolved)}
+      </p>
+    </div>
   );
 }
 

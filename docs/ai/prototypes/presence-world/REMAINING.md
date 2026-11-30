@@ -18,7 +18,9 @@ The React port has started (directive 49); its step-by-step state is the progres
 below that the port changed, measured from the code on 2026-11-30:
 
 - **B-5** (shared poll): DONE for the presence half (`frontend/src/hub/presenceSignals.ts` `subscribeSignals`); the Security page still polls on its own.
-- **C-3** (how the world is reached): BUILT as the default layout `world` of AI Core's Presence tab (`frontend/src/lib/presenceLayout.ts`); Stage and Command center remain.
+- **C-3** (how the world is reached): BUILT. Owner correction 2026-12-01: there are exactly two layouts, and the world IS the **Stage** layout (the default) of AI Core's Presence tab. The interim third "World" control is gone, and a stored `world` opens Stage (`frontend/src/lib/presenceLayout.ts`). Command center remains.
+- **Character (2026-12-01)**: owner decision. The primary character is the owner's private Mixamo-derived file, then Rose, then the built-in figure (`frontend/src/hub/character/characterOrder.ts`; `docs/ai/presence/OWNER_DECISION_2026-12-01_MIXAMO_PRIMARY.md`).
+- **NOT DONE (2026-12-01)**: scene fidelity to `REFERENCE_RENDER_2026-11-30.png` (glass panels on rings, rooms as houses, summon and superadmin-only pills, look-around), the iPad 1390×2000 defects (header overlap, text overlap, false "Speaking" text, contradicting live/STALE labels, card jitter), and the side-by-side screenshots.
 - **F-6** (glTF loader): the character path already loads a VRM through `@pixiv/three-vrm` (`frontend/src/hub/character/loadRose.ts`); the world scene itself loads no model.
 - **G-4** (page weight): the world is a lazy chunk (`PresenceWorld` about 17 kB, `WorldScene` about 3 kB before gzip, three.js shared with the existing presence); nothing is base64-embedded.
 - **I-7** (PageShell, density): the world renders inside AI Core's `PageShell` with token sizes and spacing only.

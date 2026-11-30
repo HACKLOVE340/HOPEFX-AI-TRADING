@@ -47,15 +47,18 @@ beforeEach(() => window.localStorage.clear());
 afterEach(() => window.localStorage.clear());
 
 describe('AI Core opens on the presence world', () => {
-  it('a superadmin at /ai-core sees the world, with World pressed in the layout group', async () => {
+  // Owner correction 2026-12-01: two layouts; the world IS Stage. These two
+  // cases previously encoded the overruled three-layout build.
+  it('a superadmin at /ai-core sees the world, with Stage pressed in the layout group', async () => {
     await renderCore();
     expect(await screen.findByRole('region', { name: 'AI presence world' })).toBeTruthy();
     const group = screen.getByRole('group', { name: 'Presence layout' });
-    expect(within(group).getByRole('button', { name: 'World' })).toHaveAttribute('aria-pressed', 'true');
+    expect(within(group).getByRole('button', { name: 'Stage' })).toHaveAttribute('aria-pressed', 'true');
+    expect(within(group).queryByRole('button', { name: 'World' })).toBeNull();
   });
 
-  it('the stage is still reachable by deep link, and the world is not drawn there', async () => {
-    await renderCore('/ai-core?layout=stage');
+  it('Command center is reachable by deep link, and the world is not drawn there', async () => {
+    await renderCore('/ai-core?layout=command');
     await screen.findByRole('group', { name: 'Presence layout' });
     expect(screen.queryByRole('region', { name: 'AI presence world' })).toBeNull();
   });

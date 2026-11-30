@@ -7137,3 +7137,35 @@ tier = "T2"
 subject = "0072"
 owner = "hacklove340"
 state = "draft"
+
+[[document]]
+path = "docs/ai/presence/OWNER_DECISION_2026-12-01_MIXAMO_PRIMARY.md"
+tier = "T2"
+subject = "presence_owner_decision_mixamo_primary_2026_12_01"
+owner = "hacklove340"
+state = "active"
+note = "Owner decision 2026-12-01: the owner's private Mixamo-derived file is the primary presence character, Rose first fallback, built-in figure last. Amends ADR 0060's private-review note; Adobe terms UNVERIFIED (proxy 403)."
+
+[[document]]
+path = "docs/ai/presence/OWNER_REQUEST_2026-12-01_ACTION_SCOPE.md"
+tier = "T2"
+subject = "presence_owner_request_action_scope_2026_12_01"
+owner = "hacklove340"
+state = "active"
+note = "Owner request (terminal, red team, whole platform) awaiting a new ADR; the presence stays read-only under ADR 0059 and directive 15."
+
+[[document]]
+path = "docs/ai/presence/REFERENCE_REREVIEW_2026-12-01.md"
+tier = "T3"
+subject = "presence_reference_rereview_2026_12_01"
+owner = "hacklove340"
+state = "draft"
+note = "Fresh decisions for R-51, R-54..R-56 and R-58 against the presence as a 3D world; nothing wired, R-58 stays blocked."
+
+[[document]]
+path = "docs/ai/presence/HF_PRESENCE_PLAN.md"
+tier = "T3"
+subject = "presence_hf_plan_2026_12_01"
+owner = "hacklove340"
+state = "draft"
+note = "Hugging Face plan for the presence: landed items with evidence, unlanded hf-adoption-2 work, and remaining gaps all UNMEASURED as of 2026-12-01."

@@ -461,7 +461,7 @@ export const AICore: React.FC = () => {
           // Owner directive 49 + correction 2026-12-01: the Stage layout IS the
           // 3D presence world. Lazy, so three.js loads only when it is shown.
           <Suspense fallback={<p role="status" className="text-dim">Loading the presence world…</p>}>
-            <PresenceWorld snapshot={p ?? null} layout={presenceLayout} onLayoutChange={chooseLayout} />
+            <PresenceWorld snapshot={p ?? null} layout={presenceLayout} onLayoutChange={chooseLayout} onOpenPath={(path) => { const own = tabFromPath(path); if (own) setTab(own); else navigate(path); }} />
           </Suspense>
         )
         : <PresencePanel

@@ -120,6 +120,9 @@ describe('fallback', () => {
       loadRose: async () => ({ ok: false, reason: 'Rose is not on this host' }),
       loadRoseBytes: async () => ({ ok: false, reason: 'x' }),
     }));
+    // The owner's private Mixamo file is tried first (owner decision
+    // 2026-12-01); here it is not installed, so the order reaches Rose.
+    vi.doMock('../hooks/useApi', () => ({ api: { get: async () => { throw Object.assign(new Error('nf'), { response: { status: 404 } }); } } }));
     const { PresenceCharacter } = await import('../hub/character/PresenceCharacter');
     render(
       <PresenceCharacter
@@ -133,5 +136,6 @@ describe('fallback', () => {
     await waitFor(() => expect(screen.getByText('BUILTIN')).toBeTruthy());
     expect(screen.getByText(/Rose is not on this host/)).toBeTruthy();
     vi.doUnmock('../hub/character/loadRose');
+    vi.doUnmock('../hooks/useApi');
   });
 });

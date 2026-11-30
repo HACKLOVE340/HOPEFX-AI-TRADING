@@ -87,3 +87,6 @@ diagnostics/
 
 # ── Personal developer tooling — never part of the runtime image ──
 tooling/
+
+# Owner's private presence character (owner decision 2026-12-01): never in an image.
+.cache/hopefx-presence/

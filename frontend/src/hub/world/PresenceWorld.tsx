@@ -39,6 +39,7 @@ import { agentsReading, panelViews, type PanelView } from './worldPanels';
 const WorldScene = lazy(() => import('./WorldScene'));
 const PresenceCharacter = lazy(() => import('../character/PresenceCharacter'));
 const LivePresence3D = lazy(() => import('../LivePresence3D'));
+const PresencePicture = lazy(() => import('../PresencePicture').then((m) => ({ default: m.PresencePicture })));
 
 /** The blocks of `GET /api/ai-core/presence` the world reads. */
 export interface WorldSnapshot {
@@ -53,6 +54,13 @@ export interface PresenceWorldProps {
   onLayoutChange: (layout: PresenceLayout) => void;
   /** Test seam: override WebGL detection. */
   webgl?: boolean;
+  /**
+   * Opens a workspace path from the 2D fallback's hotspots. Without WebGL the
+   * Stage shows the approved artwork (PresencePicture) as its 2D fallback
+   * (owner correction 2026-12-01; directive 63: the old version stays as the
+   * fallback).
+   */
+  onOpenPath?: (path: string) => void;
 }
 
 const WAITING = 'Unavailable: waiting for the first reading';
@@ -84,7 +92,7 @@ function useNow(periodMs: number): number {
   return now;
 }
 
-export default function PresenceWorld({ snapshot, layout, onLayoutChange, webgl }: PresenceWorldProps) {
+export default function PresenceWorld({ snapshot, layout, onLayoutChange, webgl, onOpenPath }: PresenceWorldProps) {
   const [canDraw] = useState(() => webgl ?? webglAvailable());
   const reducedMotion = usePrefersReducedMotion();
   const now = useNow(5_000);
@@ -195,6 +203,14 @@ export default function PresenceWorld({ snapshot, layout, onLayoutChange, webgl 
             </div>
             <PanelColumn views={right} />
           </div>
+        </div>
+      )}
+
+      {!canDraw && (
+        <div aria-label="2D fallback of the presence">
+          <Suspense fallback={null}>
+            <PresencePicture presence={presence} onOpen={(path) => onOpenPath?.(path)} />
+          </Suspense>
         </div>
       )}
 
