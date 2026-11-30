@@ -231,3 +231,62 @@ owner decision and has not been changed.
 Committed-model numbers on a fresh trial store (2026-11-30): PSR = 0.9995,
 adjusted for autocorrelation. DSR is Unmeasured, because only 1 recorded trial
 exists and two are needed. Gate M therefore **refuses**.
+
+## 2026-11-30 (later) — development data only, and a committed trial ledger
+
+These are the owner's answers to the three questions above.
+
+1. **The trial ledger is committed.** The ledger is
+   `docs/audit/evidence/gate_m_trials.jsonl`, written by
+   `ml/validation/trial_ledger.py`. Records are appended only, never edited,
+   and each record stores the sha256 of the record before it, so the records
+   form a chain. Editing, deleting or reordering a record breaks the chain. A
+   broken chain is Unmeasured, and `append` refuses to extend it. Every Gate M
+   A/B run appends one trial. The DSR's N is the number of *distinct* trials in
+   the ledger. While the ledger holds fewer than two, the DSR stays Unmeasured
+   and the gate refuses.
+2. **Identical reruns count once.** A trial is keyed by a sha256 of its
+   configuration: data sha256, feature set, horizon, OOS years, min-move, cost,
+   end date, the dev-only flag, the last bar read, and the model parameters.
+   A rerun of the same configuration is not appended.
+3. **Gate M uses development data only.** `ml.ab_baseline --dev-only` drops
+   every bar on or after `ml.benchmark.data.FROZEN_TEST_START` (2024-07-10)
+   before any features, labels or splits are computed. The report records
+   `last_bar_read`. The gate refuses when `last_bar_read` is on or after the
+   split, and it also refuses an `AB_END_DATE` on or after the split. The CI pin
+   moved from 2026-10-30 to 2024-07-09.
+
+**What the committed model scores on development data** (frozen CSV, 2.5 bps;
+the out-of-sample window runs from 2021-03-02 to 2024-07-09, 756 bars):
+
+```
+baseline acc 0.508 · ML acc 0.536 · lift +2.8pp · Sharpe 1.66 vs 0.50
+prediction health: DEGENERATE — up_share 0.997, distinct 10, p05/50/95 0.531/0.533/0.569
+PSR 0.926 (min 0.95) · DSR Unmeasured (1 distinct trial in the ledger)
+```
+
+Gate M refuses on prediction health. On the earlier window, which reached into
+the frozen split, the calibration guard rescued the classifier. On development
+data it does not: the classifier predicts "up" for almost every bar again, and
+the +2.8pp lift is consistent with a constant "up" in a rising market (not separately measured). The PSR is
+also below its floor. The degeneracy guard in `ml/temporal_calibration.py`
+passed this vector, which shows its checks are weaker than the gate's health
+check. That is the next defect to investigate.
+
+**Update, same day, after the calibration-guard fix (`7b8d8fd6f`).** The guard
+in `ml/temporal_calibration.py` now calls `ml.prediction_health.check_probabilities`
+and falls back to the raw probabilities when the calibrated output fails it.
+The degenerate vector above came from the calibration map, not from the model:
+the raw output was healthy. On the same development window:
+
+```
+calibration branch=raw (the calibrated output fails prediction health)
+prediction health: OK — up_share 0.665, distinct 756
+ML acc 0.503 vs baseline 0.508 (lift -0.5pp) · Sharpe -0.03 vs 0.50 · PSR 0.487
+```
+
+Gate M refuses on the coin floor (0.503 < 0.52). The +2.8pp lift and the 1.66
+Sharpe above were produced by the degenerate constant-"up" output. The honest
+classifier has no edge on development data. The trial ledger's entry is the
+post-fix run, and its configuration hash includes the sha256 of the measuring
+code, so a changed pipeline counts as a new trial.
