@@ -13,3 +13,4 @@ from ai.evals import eval_pack  # noqa: F401
 from ai.nlp import fin_sentiment  # noqa: F401
 from ai.guardrails import pii_model  # noqa: F401
 from ai.perception import rtdetr  # noqa: F401
+from ai.perception import florence  # noqa: F401
