@@ -82,6 +82,24 @@ _SKIP = os.getenv("SKIP_COVERAGE_GATE", "0").strip() == "1"
 _MODULE_TIMEOUT_SECONDS = int(os.getenv("COVERAGE_MODULE_TIMEOUT_SECONDS", "60"))
 _TOTAL_TIMEOUT_SECONDS = int(os.getenv("COVERAGE_TOTAL_TIMEOUT_SECONDS", "3600"))
 
+#: Modules whose focused test set cannot finish inside the 180 s cap (owner
+#: decision 2026-11-30). auth/service.py pairs with 36 test files, and measured
+#: alone they took about 290 s for 82.67%, so under the cap the gate timed out and
+#: produced no number at all. These modules get up to _LARGE_MODULE_TIMEOUT_SECONDS.
+#: The floor is the same, nothing is skipped, and every other module keeps the cap.
+#: Adding a module here is a reviewed change, not an environment variable.
+LARGE_MODULES: frozenset[str] = frozenset({"auth/service.py"})
+_LARGE_MODULE_TIMEOUT_SECONDS = 600
+_MODULE_TIMEOUT_CAP_SECONDS = 180
+
+
+def _module_timeout(module_path: Path, n_tests: int) -> int:
+    """Seconds one module's coverage run may take."""
+    if module_path.as_posix() in LARGE_MODULES:
+        return _LARGE_MODULE_TIMEOUT_SECONDS
+    return max(_MODULE_TIMEOUT_SECONDS, min(_MODULE_TIMEOUT_CAP_SECONDS, 10 * n_tests))
+
+
 #: Where the recorded debt lives. Generated, never hand-written.
 #:
 #: 361 modules, every one recorded because measurement returned ``None``. As
@@ -565,7 +583,7 @@ def _run_coverage(module_path: Path, test_paths: list[Path]) -> tuple[float | No
                 # A module imported by many focused tests needs more time than a
                 # small leaf module, but the extension is bounded so one broad
                 # pairing cannot make the hook unbounded again.
-                timeout=max(_MODULE_TIMEOUT_SECONDS, min(180, 10 * len(test_paths))),
+                timeout=_module_timeout(module_path, len(test_paths)),
                 env=env,
             )
             output = result.stdout + result.stderr
