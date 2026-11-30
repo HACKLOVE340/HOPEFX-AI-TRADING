@@ -7094,3 +7094,10 @@ tier = "T3"
 owner = "hacklove340"
 state = "draft"
 note = "Pre-registered replication audit (MOP 2012 TSMOM, Baz et al. MACD trend, Moreira-Muir vol-managed, Faber SMA; DMN not run) and portfolio premia study across 9 symbols with results; development data only."
+
+[[document]]
+path = "docs/ai/research/QUANT_GAP_ANALYSIS_2026-11-30.md"
+tier = "T3"
+owner = "hacklove340"
+state = "draft"
+note = "Ranked gap analysis (2026-11-30) of our ML/quant pipeline against published trend and premia pipelines: universe, framing, horizon, portfolio construction, carry data, costs, validation, data depth, training gates."

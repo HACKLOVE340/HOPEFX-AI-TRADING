@@ -59,3 +59,65 @@ cut at the same date. One source per symbol, never mixed.
 ## C. Gap analysis
 
 `docs/ai/research/QUANT_GAP_ANALYSIS_2026-11-30.md`, written after the runs.
+
+---
+
+## Results (single run, code `94e1e2701`, after the pre-registration commit `8bbdeef7c`)
+
+Portfolio of 9, development data to 2024-07-09, costed. Sharpe is annualised (√252). Drawdown is in
+cumulative log-return units at the MOP convention of 40% ex-ante vol per asset, so it is large by
+construction; compare drawdowns across rows, not to an account. Turnover is the mean daily
+Σ|Δw| per asset. Output: `.cache/quant-premia.json`.
+
+| trial | Sharpe | max DD | turnover | PSR | p | Holm | DSR (N=57) | verdict |
+|---|---:|---:|---:|---:|---:|---:|---:|---|
+| A1 TSMOM 12m (MOP 2012) | 0.23 | −1.27 | 1.62 | 0.85 | 0.15 | 0.85 | 0.007 | FAIL |
+| A2 MACD trend (Baz 2015) | 0.44 | −0.52 | 0.95 | 0.98 | 0.029 | 0.26 | 0.06 | FAIL |
+| A3 vol-managed (Moreira-Muir) vs plain long | 0.30 vs 0.51 | −2.46 vs −1.14 | — | — | 0.91 | 1.0 | 0.02 | FAIL (worse than unmanaged) |
+| A4 SMA-10 timing (Faber 2007) | **0.65** | −0.95 | 0.20 | 0.998 | **0.003** | **0.030** | 0.28 | FAIL (Holm passes, DSR fails) |
+| B1a TSMOM 1m | 0.23 | −0.91 | 1.67 | 0.86 | 0.14 | 0.85 | 0.007 | FAIL |
+| B1b TSMOM 3m | 0.00 | −2.21 | 1.62 | 0.50 | 0.50 | 1.0 | 0.000 | FAIL |
+| B3 cross-sectional momentum 12m | 0.26 | −0.91 | 0.92 | 0.89 | 0.12 | 0.85 | 0.009 | FAIL |
+| B4 portfolio vol target vs equal risk | 0.15 vs 0.06 | −0.46 vs −1.83 | — | — | **0.044** | 0.35 | 0.004 | FAIL |
+| B5 combination A1+A2+B3 | — | — | — | — | p=1 | 1.0 | — | UNMEASURED (defect, below) |
+| B2 FX carry | — | — | — | — | p=1 | 1.0 | — | UNMEASURED (no foreign rates) |
+| A5 Deep Momentum Network | — | — | — | — | — | — | — | NOT_RUN (needs a training gate) |
+| B6 intraday | — | — | — | — | — | — | — | NOT_RUN (no M1 / spread data within the disk floor) |
+
+**Per-symbol sleeve Sharpe (annualised), the decisive pattern:**
+
+| | XAU | EUR | GBP | JPY | CHF | AUD | BTC | ETH | XAG |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| A1 TSMOM12 | −0.30 | −0.17 | −0.30 | −0.11 | −0.78 | −0.07 | 0.67 | 0.33 | −0.13 |
+| A2 MACD | 0.16 | −0.13 | −0.23 | 0.27 | −0.68 | −0.07 | 0.79 | 0.61 | −0.04 |
+| A4 Faber | 0.01 | −0.34 | −0.46 | −0.09 | −1.17 | −0.80 | 0.92 | 0.68 | −0.05 |
+| B3 XSMOM | 0.06 | 0.13 | −0.12 | −0.11 | −0.40 | −0.24 | 0.48 | 0.27 | −0.31 |
+
+**Defect, disclosed:** B5's equal-risk scaling divided by a trailing standard deviation that is zero
+while the component books are still flat in warm-up. The result was infinite, so the trial is
+UNMEASURED (p = 1 in Holm) and nothing was appended for it. A rerun would be a new trial; it was
+not done.
+
+Ledger: chain verifies, 57 distinct trials; best ledger DSR 0.62.
+
+## Why each replication failed here
+
+| trial | most likely cause | evidence |
+|---|---|---|
+| A1 TSMOM (MOP 2012) | **market and regime difference**, plus a much smaller universe | MOP use 58 futures over 1985–2009. Here every FX and metals sleeve is negative over 2005–2024, a period widely reported as poor for FX trend; only crypto is positive. With 9 assets there is little diversification |
+| A2 MACD (Baz 2015) | same as A1, slightly better because the signal is smoother | its turnover is lower than TSMOM's (0.95 vs 1.62), so costs hurt less. Raw p 0.029 does not survive Holm |
+| A3 vol-managed (Moreira-Muir) | **a real result that does not transfer**, plus asset mix | MM's effect is for equity factors, where vol and returns move against each other. For FX and crypto, scaling down after high variance cuts exposure without cutting losses; the drawdown doubles |
+| A4 Faber SMA | **crypto beta in a bull sample**, not timing skill | its whole edge is BTC and ETH (0.92, 0.68) in long-only books over 2016–2024; every FX sleeve is negative. Holm 0.030 is genuine at the family level, but a DSR of 0.28 says it does not survive the 57 trials looked at |
+| B1/B3 momentum | regime and universe, as A1 | the same per-symbol sign pattern |
+| B4 portfolio vol targeting | **works as risk control**, not as alpha | drawdown falls from −1.83 to −0.46, and Sharpe rises from 0.06 to 0.15 (raw p 0.044, Holm 0.35) |
+| B2 carry, A5 DMN, B6 intraday | data or gate missing | see table above |
+
+No replication failure points to leakage in the original papers. None of these papers is a
+look-ahead result; their findings are on different markets and periods.
+
+## Verdict
+
+**No strategy passes.** The closest is Faber SMA timing, which passes Holm (0.030) and fails DSR
+(0.28). It is long crypto with a trend filter, measured over a period when crypto rose. Portfolio vol
+targeting cut drawdown by three quarters. It is the only result here that should change how the
+platform sizes positions, and it is a risk control, not an edge. Nothing is proposed for promotion.
