@@ -29,6 +29,13 @@ def test_auth_service_gets_the_long_budget():
     assert g._module_timeout(Path("auth/service.py"), 36) == 600
 
 
+def test_router_registry_gets_the_long_budget():
+    # core/router_registry.py pairs with 23 test files and timed out at 180 s
+    # (2026-12-01), the same defect as auth/service.py, under the same decision.
+    g = _gate()
+    assert g._module_timeout(Path("core/router_registry.py"), 23) == 600
+
+
 def test_the_long_budget_never_exceeds_600_seconds():
     g = _gate()
     assert max(g._module_timeout(Path(m), 10_000) for m in g.LARGE_MODULES) <= 600

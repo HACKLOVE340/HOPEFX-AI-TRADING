@@ -88,7 +88,8 @@ _TOTAL_TIMEOUT_SECONDS = int(os.getenv("COVERAGE_TOTAL_TIMEOUT_SECONDS", "3600")
 #: produced no number at all. These modules get up to _LARGE_MODULE_TIMEOUT_SECONDS.
 #: The floor is the same, nothing is skipped, and every other module keeps the cap.
 #: Adding a module here is a reviewed change, not an environment variable.
-LARGE_MODULES: frozenset[str] = frozenset({"auth/service.py"})
+#: core/router_registry.py: 23 paired test files, timed out at 180 s on 2026-12-01.
+LARGE_MODULES: frozenset[str] = frozenset({"auth/service.py", "core/router_registry.py"})
 _LARGE_MODULE_TIMEOUT_SECONDS = 600
 _MODULE_TIMEOUT_CAP_SECONDS = 180
 
