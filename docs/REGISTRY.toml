@@ -7129,3 +7129,10 @@ tier = "T3"
 owner = "hacklove340"
 state = "draft"
 note = "Pre-registered trend-lane trials T1-T8 (ridge then HGB, 1/3/6/12-month vol-normalised targets, costed portfolio Sharpe vs TSMOM-12 and MACD rule books) and their results; development data only."
+
+[[document]]
+path = "docs/ai/research/QUANT_UNIVERSE21_2026-11-30.md"
+tier = "T3"
+owner = "hacklove340"
+state = "draft"
+note = "Pre-registered family U1-U4: TSMOM-12 and MACD on the 21-asset universe, each with and without the T0b reduce-only covariance vol-target overlay, with per-asset-class results; development data only."
