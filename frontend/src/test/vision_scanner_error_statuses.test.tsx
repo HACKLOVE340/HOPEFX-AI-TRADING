@@ -10,9 +10,17 @@
 import { cleanup, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach } from 'vitest';
 
 import { VisionScanner } from '../components/intelligence/VisualIntelligenceWorkspaces';
 import { api } from '../hooks/useApi';
+
+// Camera consent is now the stored record (lib/cameraConsent.ts). These tests
+// are about what happens once it is given; the refusal without it is covered in
+// camera_consent_is_read_not_assumed.test.ts and vision_scanner.test.tsx.
+beforeEach(() => {
+  vi.spyOn(api, 'get').mockResolvedValue({ data: { camera: { allowed: true, reason: '' } } } as never);
+});
 
 /**
  * Globals this file replaces, restored after every test.
