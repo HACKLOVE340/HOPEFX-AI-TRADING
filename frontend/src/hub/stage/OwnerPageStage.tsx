@@ -18,7 +18,7 @@
  * not isolate: docs/ai/presence/STAGING_THE_OWNER_PAGE.md.
  */
 
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 
 import { webglAvailable } from '../themeTokens';
@@ -51,6 +51,28 @@ function untilActive(reg: RegistrationLike): Promise<void> {
   });
 }
 
+interface FrameDoc { contentType?: string; getElementById: (id: string) => { hidden?: boolean } | null }
+interface FrameWin { navigator?: { serviceWorker?: { controller?: unknown } }; __protoBooted?: boolean }
+
+/**
+ * Is what the frame loaded the owner page, served locally? `null` means yes;
+ * otherwise the reason it is not. A refused route (403, 404 parts missing, 409
+ * wrong pin) answers JSON; a frame the worker does not control would fetch
+ * three from unpkg; and the page shows its own reload button when three could
+ * not load (e.g. the local copy answered 503).
+ */
+export function judgeFrame(doc: FrameDoc | null, win: FrameWin | null): string | null {
+  if (!doc || !win) return 'The owner page route refused (or its frame cannot be read), so it is not shown.';
+  if (doc.contentType !== 'text/html') return 'The owner page route refused (not the pinned page, missing, or not permitted), so it is not shown.';
+  if (!win.navigator?.serviceWorker?.controller) return 'The owner page is not served locally (no worker controls it), so it is not shown.';
+  const reload = doc.getElementById('plReload');
+  if (reload && reload.hidden === false) return 'The owner page could not load its 3D engine from this host, so it is not shown.';
+  return null;
+}
+
+const WATCH_MS = 2_000;
+const WATCH_LIMIT_MS = 180_000;
+
 export function OwnerPageStage({
   fallback,
   webgl,
@@ -62,6 +84,25 @@ export function OwnerPageStage({
 }) {
   const [phase, setPhase] = useState<Phase>({ kind: 'starting' });
   const hasWebgl = webgl ?? webglAvailable();
+  const frameRef = useRef<HTMLIFrameElement>(null);
+
+  // Judge the frame once it loads, then until the page boots: a refusal or a
+  // page that cannot start must not cover the app; the old presence shows.
+  const onFrameLoad = () => {
+    const started = Date.now();
+    const look = () => {
+      const f = frameRef.current;
+      if (!f) return;
+      let doc: FrameDoc | null = null;
+      let win: FrameWin | null = null;
+      try { doc = f.contentDocument as unknown as FrameDoc | null; win = f.contentWindow as unknown as FrameWin | null; } catch { /* unreadable */ }
+      const reason = judgeFrame(doc, win);
+      if (reason) { setPhase({ kind: 'failed', reason: `${reason} The presence below is the fallback.` }); return; }
+      if (win?.__protoBooted || Date.now() - started > WATCH_LIMIT_MS) return;
+      window.setTimeout(look, WATCH_MS);
+    };
+    look();
+  };
 
   useEffect(() => {
     let live = true;
@@ -113,6 +154,8 @@ export function OwnerPageStage({
       {phase.kind === 'ready'
         ? (
           <iframe
+            ref={frameRef}
+            onLoad={onFrameLoad}
             title="Owner presence world page"
             src={OWNER_PAGE_URL}
             sandbox="allow-scripts allow-same-origin"

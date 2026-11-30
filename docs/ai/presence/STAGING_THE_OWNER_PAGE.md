@@ -94,6 +94,12 @@ no `node_modules`, so the `Dockerfile` copies three's build and examples-jsm fol
   - It adds no switch and no control.
   - With no WebGL, no service worker, or a refused registration, it draws no frame, says why, and renders the old
     presence (`PresencePanel` with its Stage / Command center switch) as the fallback.
+  - After the frame loads, `judgeFrame` checks what actually loaded, and repeats the check until the page boots. The
+    frame is dropped for the same fallback if the document is not HTML (a 403, a 404 because the parts are missing,
+    or a 409 for a wrong pin), if no worker controls it (it would then fetch three from unpkg), or if the page shows
+    its own reload button (its 3D engine did not load, for example a local 503). A refusal keeps the global
+    `frame-ancestors 'none'`, so the browser blocks that document outright and the frame cannot be read; that also
+    counts as refused.
 
 ## What the sandbox does and does not do
 
@@ -122,6 +128,10 @@ Recorded in `docs/audit/evidence/owner-page-staged-2026-12-01/capture.json`, pro
   - Visual: the framed capture and the page opened directly at the same viewport are visually the same. Mean
     per-pixel difference is 1.8 of 255, and 1.6% of pixels differ by more than 32. The scene animates between the two
     captures; the corner where the app's support launcher used to show through is identical.
+- **Refusal, reproduced.** With the API started with `PRESENCE_WORLD_PAGE_DIR` pointing at an empty folder, the
+  route answered 404, no frame was drawn, the status read "The owner page route refused (or its frame cannot be
+  read), so it is not shown. The presence below is the fallback.", and the old presence's layout group was shown.
+  Evidence: `capture-refused.json` and `ai-core-presence-refused-fallback-1390x2000.png`.
 - **Admin.** `/ai-core` shows the app's existing "Page not found" (AI Core is superadmin only), there is no Presence
   tab and no frame, and both `/api/presence/world/page` and `/sw.js` answer 403.
 - **Unit tests.** `tests/unit/test_owner_presence_page_is_staged_unchanged.py` covers the role gate, the bytes against
@@ -129,6 +139,18 @@ Recorded in `docs/audit/evidence/owner-page-staged-2026-12-01/capture.json`, pro
   exception holding only on a 200, and `frame-src 'self'`.
   `frontend/src/test/owner_page_is_the_stage.test.tsx` covers the frame only after activation, no control around
   it, and the fallback without WebGL, without a worker, on refusal, and on a redundant worker.
+
+The PNGs are quantised to 256 colours (the refused capture to 128) to stay under the repository's 500 KB limit. The
+pixel comparison above was made on the unquantised captures.
+
+## For the owner to decide
+
+- **No way out of the page inside AI Core.** AI Core opens on the Presence tab for a superadmin, and the page now
+  covers the whole window, including AI Core's other tabs and the app navigation. The browser's Back button and
+  direct links (for example `/ai-core` from another page, or any other route) still work; nothing on screen leads
+  away. Adding a control was forbidden, so it was not added. Options: leave it, let the page's own controls link out
+  (an edit to the page), or allow one exit control.
+- **Mock data.** The page shows mock data by design (its README), against directive 50. It is staged as is.
 
 Not verified: a real GPU, Safari and Firefox, a deployed HTTPS host, the Docker image (not built here), and offline use
 after a cold start with the API unreachable (the page is served by the API, so offline means the API host is reachable

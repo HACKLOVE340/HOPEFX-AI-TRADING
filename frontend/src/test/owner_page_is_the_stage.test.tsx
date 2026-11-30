@@ -9,7 +9,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { render, screen, waitFor } from '@testing-library/react';
 
-import { OwnerPageStage, OWNER_PAGE_URL, OWNER_PAGE_WORKER, OWNER_PAGE_SCOPE } from '../hub/stage/OwnerPageStage';
+import { judgeFrame, OwnerPageStage, OWNER_PAGE_URL, OWNER_PAGE_WORKER, OWNER_PAGE_SCOPE } from '../hub/stage/OwnerPageStage';
 
 type Listener = () => void;
 function fakeWorker(initial: string) {
@@ -91,5 +91,30 @@ describe('the Stage is the owner page', () => {
     w.become('redundant');
     expect(await screen.findByText(/could not start/i)).toBeTruthy();
     expect(document.querySelector('iframe')).toBeNull();
+  });
+
+  // A frame that loaded something other than the owner page must not cover the app.
+  describe('judging what the frame actually loaded', () => {
+    const doc = (contentType: string, failed = false) => ({
+      contentType,
+      getElementById: (id: string) => (id === 'plReload' ? { hidden: !failed } : null),
+    });
+    const win = (controlled: boolean) => ({ navigator: { serviceWorker: { controller: controlled ? {} : null } } });
+
+    it('accepts the HTML page controlled by the worker', () => {
+      expect(judgeFrame(doc('text/html') as never, win(true) as never)).toBeNull();
+    });
+    it('refuses a JSON refusal (404 parts missing, 409 wrong pin, 403)', () => {
+      expect(judgeFrame(doc('application/json') as never, win(true) as never)).toMatch(/route refused/);
+    });
+    it('refuses a page the worker does not control (it would fetch three from unpkg)', () => {
+      expect(judgeFrame(doc('text/html') as never, win(false) as never)).toMatch(/not served locally/);
+    });
+    it('refuses a page that reports its own load failure (e.g. local three 503)', () => {
+      expect(judgeFrame(doc('text/html', true) as never, win(true) as never)).toMatch(/could not load/);
+    });
+    it('refuses a frame it cannot read', () => {
+      expect(judgeFrame(null, null)).toMatch(/route refused \(or its frame cannot be read\)/);
+    });
   });
 });

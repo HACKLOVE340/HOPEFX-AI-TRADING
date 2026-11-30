@@ -72,17 +72,27 @@ const watch = `
   page.on('pageerror', (e) => errors.push(String(e)));
   await login(page, 'superadmin@hopefx.io', env.BOOTSTRAP_SUPERADMIN_PASSWORD, fs.readFileSync(process.env.TOTP_FILE, 'utf8').trim());
   await page.goto(`${BASE}/ai-core`, { waitUntil: 'domcontentloaded' });
+  if (process.env.SCENARIO === 'refused') {
+    // The API was started with PRESENCE_WORLD_PAGE_DIR pointing at an empty folder.
+    await page.waitForTimeout(15000);
+    report.refused = {
+      frame_present: await page.locator('iframe[title="Owner presence world page"]').count(),
+      status: await page.locator('[role="status"]').allInnerTexts(),
+      fallback_layout_group: await page.locator('[role="group"][aria-label="Presence layout"]').count(),
+      page_route_status: (await ctx.request.get(`${BASE}/api/presence/world/page`)).status(),
+    };
+    await page.screenshot({ path: path.join(OUT, 'ai-core-presence-refused-fallback-1390x2000.png') });
+    fs.writeFileSync(path.join(OUT, 'capture-refused.json'), JSON.stringify(report, null, 2) + '\n');
+    console.log(JSON.stringify(report.refused, null, 2));
+    await browser.close();
+    return;
+  }
   const frameEl = await page.waitForSelector('iframe[title="Owner presence world page"]', { timeout: 60000 });
   const frame = await frameEl.contentFrame();
   await frame.waitForFunction(() => window.__protoBooted === true, null, { timeout: 180000 });
   await page.waitForTimeout(8000);
   const box = await frameEl.boundingBox();
-  report.framed_probe = await page.evaluate(() => {
-    const sec = document.querySelector('section[aria-label="Owner presence world"]');
-    const props = ['transform', 'filter', 'backdropFilter', 'perspective', 'willChange', 'contain', 'containerType', 'contentVisibility', 'scrollbarGutter', 'overflowY', 'width', 'marginRight', 'paddingRight'];
-    const pick = (el) => Object.fromEntries(props.map((k) => [k, getComputedStyle(el)[k]]));
-    return { inner: innerWidth, client: document.documentElement.clientWidth, sec: sec.getBoundingClientRect().toJSON(), parent: sec.parentElement.tagName, body: pick(document.body), html: pick(document.documentElement), vv: visualViewport && visualViewport.width };
-  });
+
 
   report.framed = {
     booted: true,
@@ -95,7 +105,7 @@ const watch = `
     layout_switch_present: await page.locator('[role="group"][aria-label="Presence layout"]').count(),
   };
   await page.screenshot({ path: path.join(OUT, 'ai-core-presence-framed-1390x2000.png') });
-  const served = await ctx.request.get(`${BASE}/api/presence/world/page`);
+  const served = await ctx.request.get(`${BASE}/api/presence/world/page`, { timeout: 120000 });
   const body = await served.body();
   report.served_page = { status: served.status(), bytes: body.length, sha256: crypto.createHash('sha256').update(body).digest('hex'), header_sha256: served.headers()['x-page-sha256'] };
 
