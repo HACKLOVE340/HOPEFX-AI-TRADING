@@ -102,7 +102,18 @@ def db_get(key: str) -> Any | None:
             if record and record.config_value:
                 return _decode_value(key, record.config_value)
     except Exception as exc:  # pylint: disable=broad-exception-caught
-        logger.debug("db_get failed: %s", type(exc).__name__)
+        if _is_totp_secret_key(key):
+            # A legacy plaintext row, or ciphertext under a lost key, made the
+            # account look as if it had no second factor, and only DEBUG said
+            # why (owner decision 2026-11-30). Neither the key, which names the
+            # user, nor the value is logged.
+            logger.warning(
+                "db_get: a stored 2FA secret could not be decoded (%s); it is treated as absent. "
+                "See scripts/migrate_totp_secrets_to_vault.py",
+                type(exc).__name__,
+            )
+        else:
+            logger.debug("db_get failed: %s", type(exc).__name__)
     return None
 
 
