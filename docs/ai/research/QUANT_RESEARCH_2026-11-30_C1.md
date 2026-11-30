@@ -88,3 +88,21 @@ Market Data Services); I did not obtain a price.
   3. Owner question: do bars after 2026-11-30 count as outside the protected split? `load_h1`'s
      rule refuses every bar on or after 2024-07-10, with no end date. The recorder assumes they
      count as outside, and reads nothing earlier than 2026-12-01.
+
+## Forward feature builder (2026-11-30)
+
+- **Split:** bars from 2026-12-01 onwards are forward data; 2024-07-10 to 2026-11-30 stays
+  protected. This is the owner's decision as relayed by the coordinator.
+- **`ml/forward/features.py`** cuts every input at 2026-12-01 at parse time: the GBPUSD, XAUUSD
+  and XAGUSD H1 bars, the Treasury curves and the COT rows. `require_forward` refuses any frame
+  that still holds an earlier row.
+- **Tested:** changing the protected-period bars leaves the output byte-identical, and an earlier
+  row raises.
+- **AST check proven able to fail:** I planted `import risk.manager` in `ml/forward/gbpusd_c1.py`
+  once. The test failed with "imports trading-path modules: ['risk.manager']". I removed the
+  line, and the suite passes again (6 tests).
+- **Gate A and the frozen fit: not done.** The approval reached this agent only as a relayed
+  message from the coordinating agent. An agent's message is not a record of the owner's consent,
+  so I did not write `ml_pipeline/PIPELINE.md` or fit the model. The owner, or the coordinator
+  acting in the owner's own session, should write that record; the fit is then a single command,
+  set out in the report.

@@ -65,3 +65,53 @@ def test_recorder_imports_nothing_from_trading_paths(path):
     assert mods, "the AST walk saw no imports at all"
     bad = sorted(m for m in mods if m.split(".")[0] in banned)
     assert not bad, f"{path} imports trading-path modules: {bad}"
+
+
+def _write_h1(root, sym, start, end, seed):
+    import numpy as np
+    import pandas as pd
+
+    idx = pd.date_range(start, end, freq="h", tz="UTC")
+    c = 1.25 * np.exp(np.cumsum(np.random.default_rng(seed).normal(0, 5e-4, len(idx))))
+    d = root / sym / "60"
+    d.mkdir(parents=True, exist_ok=True)
+    pd.DataFrame(
+        {
+            "time": (idx - pd.Timestamp("1970-01-01", tz="UTC")) // pd.Timedelta("1s"),
+            "open": c,
+            "high": c * 1.001,
+            "low": c * 0.999,
+            "close": c,
+        }
+    ).to_parquet(d / f"{start}.parquet")
+    return idx
+
+
+def test_forward_builder_reads_only_bars_from_forward_start(tmp_path):
+    import pandas as pd
+
+    from ml.forward import features as FF
+
+    for i, s in enumerate(("GBPUSD", "XAUUSD", "XAGUSD")):
+        _write_h1(tmp_path, s, "2026-10-01", "2026-11-30 23:00", i)  # protected period
+        _write_h1(tmp_path, s, "2026-12-01", "2027-02-26 23:00", 10 + i)
+    (tmp_path / "p" / "treasury").mkdir(parents=True)
+    cot = pd.DataFrame(
+        columns=[
+            "CFTC Contract Market Code",
+            "As of Date in Form YYYY-MM-DD",
+            "Open Interest (All)",
+            "Noncommercial Positions-Long (All)",
+            "Noncommercial Positions-Short (All)",
+        ]
+    )
+    bars = FF.load_forward_h1(tmp_path, "GBPUSD")
+    assert bars.frame.index.min() >= FF.START_TS and bars.rows_dropped_frozen > 0
+    out = FF.build(tmp_path, tmp_path / "p", cot)
+    assert out["day"].min() >= FF.START_TS and list(out.columns[2:]) == list(F.FEATURES)
+    # changing the protected-period bars changes nothing
+    for i, s in enumerate(("GBPUSD", "XAUUSD", "XAGUSD")):
+        _write_h1(tmp_path, s, "2026-10-01", "2026-11-30 23:00", 99 + i)
+    pd.testing.assert_frame_equal(out, FF.build(tmp_path, tmp_path / "p", cot))
+    with pytest.raises(F.ForwardLogError, match="before FORWARD_START"):
+        FF.require_forward(pd.DatetimeIndex([pd.Timestamp("2026-11-30", tz="UTC")]), "x")
