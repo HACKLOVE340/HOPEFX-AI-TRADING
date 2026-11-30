@@ -16,7 +16,7 @@ from typing import Any, Final
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 
-from ai.privacy import consent
+from ai.privacy import audio_retention, consent
 from ai.privacy.durable_store import PRIVACY_NOTE, RETENTION_DAYS, install_durable_store
 from api.auth import TokenPayload, require_role
 
@@ -54,7 +54,30 @@ async def read_consent(user: TokenPayload = Depends(require_role(CONSENT_ROLE)))
         "camera": consent.check(user.sub, "camera").__dict__,
         "retention_days": RETENTION_DAYS,
         "privacy_note": PRIVACY_NOTE,
+        "audio_retention": {
+            **audio_retention.read_setting(),
+            "privacy_note": audio_retention.PRIVACY_NOTE,
+            "options": list(audio_retention.POLICIES),
+        },
     }
+
+
+class RetentionBody(BaseModel):
+    policy: str
+
+
+@router.put("/audio-retention")
+async def set_audio_retention(
+    body: RetentionBody, user: TokenPayload = Depends(require_role(CONSENT_ROLE))
+) -> dict[str, Any]:
+    if body.policy not in audio_retention.POLICIES:
+        raise HTTPException(status_code=422, detail=f"unknown audio retention policy {body.policy!r}")
+    try:
+        setting = audio_retention.set_policy(body.policy, actor=user.sub)
+    except Exception as exc:
+        logger.error("privacy: audio retention not saved: %s", exc)
+        raise HTTPException(status_code=503, detail="audio retention store unavailable; nothing was changed") from exc
+    return {**setting, "privacy_note": audio_retention.PRIVACY_NOTE}
 
 
 @router.post("/{sensor}")

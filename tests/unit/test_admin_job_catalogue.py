@@ -66,11 +66,11 @@ def test_new_jobs_pass_nothing_through_the_scrub(monkeypatch):
         assert JOBS[job_id].extra_env_passthrough == ()
         env = child_env(JOBS[job_id])
         assert "DATABASE_URL" not in env and "HTTPS_PROXY" not in env
-    assert sorted(j for j in JOBS if JOBS[j].extra_env_passthrough) == ["learning_resolve"]
+    assert sorted(j for j in JOBS if JOBS[j].extra_env_passthrough) == ["audio_retention_purge", "learning_resolve"]
 
 
 def test_new_jobs_have_a_bounded_timeout_and_are_listed():
     for job_id in _NEW:
         assert 0 < JOBS[job_id].timeout_s <= 900
         assert JOBS[job_id].title and JOBS[job_id].description
-    assert len(admin_jobs.JOBS) == 7 + len(_NEW)
+    assert len(admin_jobs.JOBS) == 8 + len(_NEW)  # + audio_retention_purge (2026-11-30)
