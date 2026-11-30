@@ -26,6 +26,12 @@ from typing import Any
 #: The committed human reference: aggregates only (CANDOR licence 3(b)(iii)),
 #: written from ``ai.evals.candor_reference.summarise`` over a local copy.
 DEFAULT_REFERENCE = Path(__file__).resolve().parents[2] / "docs" / "audit" / "evidence" / "candor-reply-gaps.json"
+#: Published human band (Levinson & Torreira 2015, Front. Psychol. 6:731, CC BY):
+#: the bulk of floor transfers fall in -100..500 ms; a gap over ~600 ms invites
+#: inference. The default reference while no CANDOR aggregate is measured.
+PUBLISHED_REFERENCE = DEFAULT_REFERENCE.parent / "published-turn-timing-2026-11-30.json"
+PUBLISHED_BAND_MS: tuple[float, float] = (-100.0, 500.0)
+PUBLISHED_LONG_GAP_MS = 600.0
 #: The format ``frontend/src/hub/TurnExportButton.tsx`` writes.
 EXPORT_FORMAT = "hopefx.presence.turns/1"
 
@@ -106,8 +112,28 @@ def evaluate_turn_timing_against_band(
     }
 
 
-def load_reference_band(path: Path | str = DEFAULT_REFERENCE) -> dict[str, Any]:
-    """The human p10/p90 band from the committed aggregate, or UNMEASURED with why."""
+def _published() -> dict[str, Any]:
+    return {
+        "status": "MEASURED",
+        "band_ms": PUBLISHED_BAND_MS,
+        "n": None,
+        "path": str(PUBLISHED_REFERENCE),
+        "source": "published",
+    }
+
+
+def load_reference_band(path: Path | str = DEFAULT_REFERENCE, *, fallback: str | None = None) -> dict[str, Any]:
+    """The human p10/p90 band from the committed aggregate, or UNMEASURED with why.
+
+    With ``fallback="published"`` an unmeasured aggregate yields the published band.
+    """
+    out = _load_candor_band(path)
+    if out["status"] != "MEASURED" and fallback == "published":
+        return {**_published(), "candor_reason": out["reason"]}
+    return out
+
+
+def _load_candor_band(path: Path | str) -> dict[str, Any]:
     p = Path(path)
     try:
         body = json.loads(p.read_text(encoding="utf-8"))
@@ -122,7 +148,7 @@ def load_reference_band(path: Path | str = DEFAULT_REFERENCE) -> dict[str, Any]:
         lo, hi = float(q["p10"]), float(q["p90"])
     except (KeyError, TypeError, ValueError):
         return {"status": "UNMEASURED", "reason": "human reference carries no p10/p90"}
-    return {"status": "MEASURED", "band_ms": (lo, hi), "n": body.get("n"), "path": str(p)}
+    return {"status": "MEASURED", "band_ms": (lo, hi), "n": body.get("n"), "path": str(p), "source": "candor"}
 
 
 def evaluate_exported_turns(
@@ -139,7 +165,40 @@ def evaluate_exported_turns(
             "reason": f"export format {body.get('format')!r} is not {EXPORT_FORMAT}",
             "overlap": None,
         }
-    turns = [
+    turns = _turns(body)
+    out = evaluate_turn_timing_against_band(turns, ref["band_ms"], seed=seed)
+    out["reference"] = ref["path"]
+    return out
+
+
+def evaluate_exported_turns_all(
+    export_path: Path | str, *, candor_path: Path | str = DEFAULT_REFERENCE, seed: int = 0
+) -> dict[str, Any]:
+    """Score an export against the published band (always) and the CANDOR band (when measured)."""
+    body = json.loads(Path(export_path).read_text(encoding="utf-8"))
+    if body.get("format") != EXPORT_FORMAT:
+        reason = f"export format {body.get('format')!r} is not {EXPORT_FORMAT}"
+        return {
+            "published": {"status": "UNMEASURED", "reason": reason},
+            "candor": {"status": "UNMEASURED", "reason": reason},
+        }
+    turns = _turns(body)
+    pub = evaluate_turn_timing_against_band(turns, PUBLISHED_BAND_MS, seed=seed)
+    pub["long_gaps"] = sum(
+        1 for t in turns if t.reply_start_ms is not None and t.reply_start_ms - t.user_end_ms > PUBLISHED_LONG_GAP_MS
+    )
+    pub["reference"] = str(PUBLISHED_REFERENCE)
+    ref = _load_candor_band(candor_path)
+    if ref["status"] == "MEASURED":
+        candor = evaluate_turn_timing_against_band(turns, ref["band_ms"], seed=seed)
+        candor["reference"] = ref["path"]
+    else:
+        candor = {"status": "UNMEASURED", "reason": f"human reference: {ref['reason']}", "overlap": None}
+    return {"published": pub, "candor": candor}
+
+
+def _turns(body: dict[str, Any]) -> list[Turn]:
+    return [
         Turn(
             user_end_ms=float(t["user_end_ms"]),
             reply_start_ms=None if t.get("reply_start_ms") is None else float(t["reply_start_ms"]),
@@ -148,6 +207,3 @@ def evaluate_exported_turns(
         )
         for t in body.get("turns", [])
     ]
-    out = evaluate_turn_timing_against_band(turns, ref["band_ms"], seed=seed)
-    out["reference"] = ref["path"]
-    return out
