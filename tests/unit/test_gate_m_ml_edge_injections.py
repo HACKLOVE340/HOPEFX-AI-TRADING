@@ -52,7 +52,11 @@ DATASET = REPO / "data" / "XAUUSD_40Y.csv"
 
 
 def _run(**env: str) -> subprocess.CompletedProcess[str]:
+    import tempfile
+
     environment = os.environ.copy()
+    # Never append a test run to the COMMITTED trial ledger.
+    environment["AB_TRIAL_LEDGER"] = str(Path(tempfile.mkdtemp()) / "trials.jsonl")
     environment.update(env)
     return subprocess.run(  # nosec B603 — fixed argument list, no shell
         [sys.executable, str(GATE)],
@@ -127,37 +131,33 @@ class TestTheThresholdComparisonIsLive:
         result = _run(AB_MIN_ML_ACC="0.99")
         assert result.returncode != 0, "an impossible accuracy floor passed — the threshold is decorative"
 
-    def test_the_lift_floor_fails_on_its_own_when_economics_is_forced_to_fail(self, tmp_path: Path) -> None:
-        """The accuracy-lift floor must be able to fail BY ITSELF.
-
-        An impossible PSR floor (1.0, unreachable for any finite sample) forces
-        the economics path to refuse, so nothing can rescue an impossible lift
-        floor and the failure must name the lift. Before 2026-11-30 this test
-        was green only because prediction health fired first; once the model
-        was fixed (82bf66f39) an impossible lift floor PASSED, carried by
-        economics.
-        """
-        result = _run(AB_MIN_LIFT="0.99", AB_MIN_PSR="1.0", AB_TRIAL_STORE=str(tmp_path / "runs.jsonl"))
-        assert result.returncode != 0, result.stdout[-800:]
-        assert "predictions are unusable" not in result.stdout
-        assert "ML lift" in result.stdout and "< required +0.990" in result.stdout, result.stdout[-800:]
-
     def test_the_committed_model_gets_the_combined_verdict(self, tmp_path: Path) -> None:
-        """The combined verdict on the committed data (owner, 2026-11-30).
+        """The verdict on the committed data, development bars only (owner, 2026-11-30).
 
-        The calibration fix (82bf66f39) made the classifier non-degenerate, so
-        prediction health passes and the run reaches the economics path. A pass
-        on economics must now also clear the luck-check: PSR, a DSR whose N is
-        the experiment tracker's trial count for ``ml.ab_baseline``, and the
-        purged split. A fresh trial store holds this one run only, so N < 2 and
-        the DSR is Unmeasured — and an unmeasured luck-check refuses.
+        Scored on bars before ml.benchmark.data.FROZEN_TEST_START, the
+        calibrated output was 99.7% "up". The calibration guard (7b8d8fd6f) now
+        refuses it with prediction health's own criteria and falls back to the
+        raw output, which is healthy (measured 2026-11-30: up_share 0.665, 756
+        distinct). That honest classifier scores 0.503, below the 0.52 coin
+        floor, so the gate refuses on accuracy. Economics never rescues a coin.
+        If this starts passing, find out why before changing it.
         """
-        result = _run(AB_TRIAL_STORE=str(tmp_path / "runs.jsonl"))
-        assert "predictions are unusable" not in result.stdout, result.stdout[-800:]
-        assert "luck-check" in result.stdout, result.stdout[-800:]
-        assert "PSR=" in result.stdout
+        from ml.benchmark.data import FROZEN_TEST_START
+
+        result = _run(AB_END_DATE="2024-07-09", AB_TRIAL_LEDGER=str(tmp_path / "runs.jsonl"))
         assert result.returncode != 0, result.stdout[-800:]
-        assert "deflated Sharpe is Unmeasured" in result.stdout, result.stdout[-800:]
+        assert "predictions are unusable" not in result.stdout, result.stdout[-800:]
+        assert "< floor 0.520" in result.stdout, result.stdout[-800:]
+        import json
+
+        report = json.loads((REPO / "ml" / "saved_models" / "ab_baseline_report.json").read_text())
+        assert report["dev_only"] is True
+        assert report["last_bar_read"] < FROZEN_TEST_START.isoformat(), report["last_bar_read"]
+
+    def test_a_window_reaching_the_frozen_split_is_refused(self) -> None:
+        result = _run(AB_END_DATE="2024-07-10")
+        assert result.returncode != 0
+        assert "frozen test split" in result.stdout, result.stdout[-800:]
 
 
 class TestTheRescopedVerdict:
@@ -232,6 +232,33 @@ class TestTheRescopedVerdict:
         assert failures and "finite" in failures[0]
 
 
+class TestTheLiftFloorStandsAlone:
+    """The accuracy-lift floor must fail BY ITSELF when economics cannot carry.
+
+    A live run cannot show this on the committed data today: prediction health
+    refuses first. So the floor is proven on a crafted healthy report whose
+    economics are forced to fail (the luck-check refuses)."""
+
+    @staticmethod
+    def _report(lift: float) -> dict[str, object]:
+        return {
+            "prediction_health": {"healthy": True},
+            "luck_check": {"passed": False, "failures": ["probabilistic Sharpe 0.5 < required 1.0"]},
+            "ml_accuracy_lift": lift,
+            "ml": {"accuracy": 0.60, "sharpe": 3.0, "mean_return": 0.005},
+            "baseline": {"accuracy": 0.60 - lift, "sharpe": 2.0, "mean_return": 0.004},
+        }
+
+    def test_an_impossible_lift_floor_fails_with_economics_forced_to_fail(self) -> None:
+        failures, carried = gate_m._evaluate(self._report(0.02), 0.99, 0.52)
+        assert carried == ""
+        assert failures and "ML lift +0.020 < required +0.990" in failures[0]
+
+    def test_the_same_report_passes_on_accuracy_when_the_floor_is_met(self) -> None:
+        failures, carried = gate_m._evaluate(self._report(0.02), 0.01, 0.52)
+        assert failures == [] and carried == "accuracy"
+
+
 class TestTheLuckCheck:
     """Owner decision 2026-11-30, "Profit + luck-check": a pass carried by
     economics must also clear PSR, a trial-count DSR and the purged split.
@@ -275,25 +302,12 @@ class TestTheLuckCheck:
 
     @staticmethod
     def _store(path: Path, sharpes: list[float], best_moments: tuple[int, float, float]) -> None:
-        from ml.experiment_tracker import ExperimentStore
+        from ml.validation import trial_ledger
 
-        store = ExperimentStore(path)
         best = max(sharpes)
-        for s in sharpes:
-            rid = store.start_run(
-                author="test",
-                git_commit="abcdef1",
-                entrypoint="ml.ab_baseline",
-                datasets=[],
-                feature_set_id="f",
-                hyperparameters={},
-                seed=0,
-            )
-            metrics = {"sharpe": s}
-            if s == best:
-                n, sk, ku = best_moments
-                metrics |= {"n_obs": n, "skew": sk, "kurtosis": ku}
-            store.finish_run(rid, metrics=metrics)
+        for i, sr in enumerate(sharpes):
+            n, sk, ku = best_moments if sr == best else (300, 0.0, 3.0)
+            trial_ledger.append(path, {"trial": i}, {"sharpe": sr, "n_obs": n, "skew": sk, "kurtosis": ku})
 
     def _purged(self) -> dict[str, object]:
         return {"purged": True, "purge_bars": 5, "horizon": 5}

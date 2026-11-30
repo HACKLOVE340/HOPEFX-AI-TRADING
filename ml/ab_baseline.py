@@ -468,6 +468,58 @@ def _record_trial(args: argparse.Namespace, report: dict[str, Any]) -> None:
     )
 
 
+def _record_ledger_trial(args: argparse.Namespace, report: dict[str, Any], n_est: int) -> None:
+    """Append this run to Gate M's committed trial ledger, once per configuration."""
+    from ml.experiment_tracker import sha256_file
+    from ml.validation import trial_ledger
+    from ml.validation.selection_bias import effective_sample_size, moments
+
+    rets = [float(v) for v in report["ml"]["trade_returns"]]
+    if len(rets) < 3:
+        return
+    m = moments(rets)
+    if not m.std > 0:
+        return
+    config = {
+        "data_sha256": sha256_file(args.csv) if args.csv and not args.smoke else "synthetic",
+        "feature_set": "advanced_features",
+        # The measuring code is part of the configuration: a changed pipeline is
+        # a new trial, an unchanged rerun is not.
+        "code_sha256": {
+            name: sha256_file(Path(__file__).resolve().parent / name)
+            for name in ("ab_baseline.py", "advanced_features.py", "temporal_calibration.py", "prediction_health.py")
+        },
+        "horizon": args.horizon,
+        "oos_years": args.oos_years,
+        "min_move_atr": args.min_move,
+        "cost_bps": args.cost_bps,
+        "end_date": args.end_date or "",
+        "dev_only": bool(args.dev_only),
+        "last_bar_read": report["last_bar_read"],
+        "model": {
+            "kind": "xgboost+temporal_isotonic",
+            "n_estimators": n_est,
+            "max_depth": 5,
+            "learning_rate": 0.05,
+            "subsample": 0.75,
+            "colsample_bytree": 0.75,
+            "min_child_weight": 3,
+            "random_state": 42,
+        },
+    }
+    added = trial_ledger.append(
+        args.trial_ledger,
+        config,
+        {
+            "sharpe": m.mean / m.std,
+            "n_obs": float(round(effective_sample_size(rets))),
+            "skew": m.skew,
+            "kurtosis": m.kurtosis,
+        },
+    )
+    logger.info("Trial ledger %s: %s", args.trial_ledger, "appended" if added else "configuration already recorded")
+
+
 def main() -> None:
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
     ap = argparse.ArgumentParser(description="A/B: ML model vs rule baseline on OOS")
@@ -497,6 +549,17 @@ def main() -> None:
         ),
     )
     ap.add_argument(
+        "--trial-ledger",
+        type=str,
+        default=None,
+        help="Append this run to Gate M's hash-chained trial ledger (deduplicated by configuration).",
+    )
+    ap.add_argument(
+        "--dev-only",
+        action="store_true",
+        help="Drop every bar on or after ml.benchmark.data.FROZEN_TEST_START before measuring.",
+    )
+    ap.add_argument(
         "--trial-store",
         type=str,
         default=None,
@@ -522,6 +585,19 @@ def main() -> None:
         logger.info("Loading %s (dataset audit passed)", args.csv)
         df = _load_csv(args.csv)
         n_est = 300
+
+    if args.dev_only:
+        # Owner decision 2026-11-30: Gate M scores on development data only.
+        # Every bar on or after the frozen test split is dropped BEFORE
+        # features, labels or the split see the frame.
+        from ml.benchmark.data import FROZEN_TEST_START
+
+        cut = pd.Timestamp(FROZEN_TEST_START)
+        if df.index.tz is not None:
+            cut = cut.tz_localize(df.index.tz)
+        df = df[df.index < cut]
+        if df.empty:
+            raise SystemExit("--dev-only: no bar precedes the frozen test split")
 
     if args.end_date:
         end = pd.Timestamp(args.end_date)
@@ -549,6 +625,11 @@ def main() -> None:
     # The window the measurement actually saw, so a reader (and the gate) can
     # tell a pinned window from a drifted one without trusting the CSV mtime.
     report["window_end"] = str(df.index[-1].date())
+    report["last_bar_read"] = str(df.index.max().date())
+    report["dev_only"] = bool(args.dev_only)
+
+    if args.trial_ledger:
+        _record_ledger_trial(args, report, n_est)
 
     if args.trial_store:
         _record_trial(args, report)
