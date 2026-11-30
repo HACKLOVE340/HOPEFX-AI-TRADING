@@ -14,6 +14,18 @@ const DEFAULT: ProfileSettings = {
   website: '', is_public: true, timezone: 'UTC', language: 'en',
 };
 
+export function withProfileDefaults(raw: unknown): ProfileSettings {
+  const src = (raw && typeof raw === 'object') ? raw as Record<string, unknown> : {};
+  const out: ProfileSettings = { ...DEFAULT };
+  for (const key of Object.keys(DEFAULT) as (keyof ProfileSettings)[]) {
+    const v = src[key];
+    if (v !== null && v !== undefined && typeof v === typeof DEFAULT[key]) {
+      (out as unknown as Record<string, unknown>)[key] = v;
+    }
+  }
+  return out;
+}
+
 const ProfileSection: React.FC = () => {
   const navigate = useNavigate();
   const user = useStore((s) => s.user);
@@ -33,7 +45,10 @@ const ProfileSection: React.FC = () => {
     setLoadFailed(false);
     api.get<ProfileSettings>('/profiles/me')
       .then((r) => {
-        const data = { ...DEFAULT, ...r.data };
+        // The API sends null for unset fields (bio, website, avatar_url), and a
+        // plain spread let null replace each default, so `form.bio.length`
+        // threw and /settings crashed. Only defined, non-null values override.
+        const data = withProfileDefaults(r.data);
         setForm(data);
         setAvatarPreview(data.avatar_url || '');
       })
