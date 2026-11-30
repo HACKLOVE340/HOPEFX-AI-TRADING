@@ -60,6 +60,9 @@ def main() -> int:
     ap.add_argument("--mirror", type=Path, required=True)
     ap.add_argument("--raw-dir", type=Path, required=True)
     ap.add_argument("--primary", type=Path, required=True)
+    ap.add_argument(
+        "--dump-table", default=None, help="write one symbol's dev feature table to .cache (no model, no trial)"
+    )
     ap.add_argument("--confirm", default=None, help="run only the frozen single-symbol trial C1_<SYM>")
     ap.add_argument("--ledger", type=Path, default=REPO / trial_ledger.DEFAULT_LEDGER)
     ap.add_argument("--out", type=Path, default=REPO / ".cache/hf-data/quant-research-r3.json")
@@ -80,10 +83,11 @@ def main() -> int:
             f = R.intraday_features(bars.frame, daily)
             for c in ("h1_ret1", "h1_ret4", "range_d", "close_loc"):
                 t[c] = f[c].to_numpy()
-            rv1 = R.m1_daily_rv(a.mirror, sym, daily.index)
-            d1 = daily.assign(rv=rv1).dropna(subset=["rv"])
-            d1 = d1[d1["rv"] > 0]
-            m1rv[sym] = symbol_table(d1, sym, horizons=(1,))
+            if not a.dump_table:  # the direction table needs no M1 bars
+                rv1 = R.m1_daily_rv(a.mirror, sym, daily.index)
+                d1 = daily.assign(rv=rv1).dropna(subset=["rv"])
+                d1 = d1[d1["rv"] > 0]
+                m1rv[sym] = symbol_table(d1, sym, horizons=(1,))
             c = R.cot_features(cot, sym, daily.index)
             for col in c.columns:
                 t[col] = c[col].to_numpy()
@@ -106,6 +110,11 @@ def main() -> int:
         ret = R._costed(np.where(p >= 0.5, 1.0, -1.0), t["fwdret1"].to_numpy(float), s)
         return R.score_classifier(tid, y, p, d, ret, SPEC)
 
+    if a.dump_table:
+        out = REPO / ".cache" / f"c1_table_{a.dump_table}.parquet"
+        tables[a.dump_table][["date", "symbol", *feats, "y_dir1", "fwdret1"]].to_parquet(out)
+        print("wrote", out, len(tables[a.dump_table]))
+        return 0
     if a.confirm:
         res.append(direction(f"C1_{a.confirm}", tables[a.confirm], False))
         R.finalize(res, ledger=a.ledger, sources=sources | {"round": "C1"})
