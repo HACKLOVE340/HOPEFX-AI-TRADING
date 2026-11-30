@@ -655,15 +655,15 @@ class _MappingOrder:
     _KEYS = {
         "confidence": ("confidence",),
         "probability": ("probability",),
-        "tick_mid": ("tick_mid", "mid_price", "price"),
-        "tick_spread": ("tick_spread", "spread"),
-        "tick_ts": ("tick_ts",),
         "stop_loss_price": ("stop_loss_price", "stop_loss"),
         "take_profit_price": ("take_profit_price", "take_profit"),
-        "data_quality": ("data_quality",),
-        "features": ("features",),
         "quantity": ("quantity", "units", "size"),
     }
+    # Deliberately NOT copied from a dict order: data_quality, features and any
+    # tick/price (tick_mid, tick_spread, tick_ts, mid_price, price, spread). A
+    # dict arrives on the unauthenticated hopefx:order channel; letting its
+    # publisher assert its own data quality or quote would loosen the
+    # data-quality gate (it stays "unmeasured" with no orchestrator).
 
     def __init__(self, order: Any, symbol: str, direction: str) -> None:
         self.symbol = symbol

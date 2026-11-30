@@ -51,3 +51,21 @@ def test_an_undescribable_dict_order_is_refused(order):
 def test_size_order_reads_the_dict_keys():
     sized = _rm().size_order({"symbol": "EURUSD", "direction": "short", "confidence": 0.9, "probability": 0.8})
     assert sized.symbol == "EURUSD" and sized.direction == "short"
+
+
+@pytest.mark.parametrize(
+    "extra",
+    [
+        {"data_quality": 1.0},
+        {"data_quality": 1.0, "price": 2000.0, "tick_mid": 2000.0, "tick_ts": 9e18, "spread": 0.1},
+        {"features": {"news_sentiment_score": 1.0}},
+    ],
+)
+def test_a_dict_order_cannot_assert_its_own_data_quality_or_tick(extra):
+    """Review of 4d8468721: hopefx:order is unauthenticated, so a publisher must
+    not be able to self-report data quality or a tick. With no orchestrator the
+    gate stays at data_quality:unmeasured."""
+    order = {"symbol": "XAUUSD", "side": "buy", "quantity": 1, "confidence": 0.9, **extra}
+    a = _rm().assess(order)
+    assert a.approved is False
+    assert "data_quality" in a.reason
