@@ -163,10 +163,21 @@ def _totp(secret_b32: str, t: int | None = None) -> str:
     return str(code % 1_000_000).zfill(6)
 
 
-def _verify_totp(secret_b32: str, code: str, window: int = 1) -> bool:
-    """Accept codes within ±window time steps to handle clock skew."""
+def _verify_totp(secret_b32: str, code: str, window: int = 1, *, user_id: str | None = None) -> bool:
+    """Accept codes within ±window time steps to handle clock skew.
+
+    With ``user_id``, the matched step is claimed in ``auth.totp_replay``, so the
+    same user cannot use it twice (TRB-10). Both route call sites pass it.
+    """
     t = int(time.time()) // 30
-    return any(_totp(secret_b32, t + i) == code for i in range(-window, window + 1))
+    for i in range(-window, window + 1):
+        if hmac.compare_digest(_totp(secret_b32, t + i), str(code)):
+            if user_id is None:
+                return True
+            from auth.totp_replay import claim
+
+            return claim(user_id, t + i, t)
+    return False
 
 
 def _verify_backup_code(user_id: str, code: str) -> bool:
@@ -286,7 +297,7 @@ async def verify_2fa(
         return VerifyResponse(success=True, message="Verified via backup code.")
 
     # TOTP path
-    if _verify_totp(secret, req.code):
+    if _verify_totp(secret, req.code, user_id=user.sub):
         _set_enabled(user.sub, True)
         logger.info("2FA activated for user %s", user.sub)
         return VerifyResponse(success=True, message="2FA activated successfully.")
@@ -316,7 +327,9 @@ async def disable_2fa(
             detail="2FA state inconsistent — no secret found.",
         )
 
-    valid = (len(req.code) == 8 and _verify_backup_code(user.sub, req.code)) or (_verify_totp(secret, req.code))
+    valid = (len(req.code) == 8 and _verify_backup_code(user.sub, req.code)) or (
+        _verify_totp(secret, req.code, user_id=user.sub)
+    )
 
     if valid:
         _set_enabled(user.sub, False)

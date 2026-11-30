@@ -1155,3 +1155,18 @@ def refuse_runtime_state_writes():
         sqlite3.connect = orig["connect"]
         joblib.dump = orig["dump"]
     assert not violations, "writes into runtime state were attempted: " + "; ".join(violations)
+
+
+@pytest.fixture(autouse=True)
+def _reset_totp_step_ledger():
+    """TOTP time steps are single-use per user and process (auth/totp_replay.py).
+
+    Tests reuse user ids and run inside one 30-second step, so the ledger is
+    cleared around each test. Without this, one test's accepted code would be
+    refused in the next.
+    """
+    from auth.totp_replay import reset_for_tests
+
+    reset_for_tests()
+    yield
+    reset_for_tests()

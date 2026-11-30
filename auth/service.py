@@ -85,7 +85,7 @@ class _TokenBlacklist:
         """*target* with any credential in it replaced, for logs and errors.
 
         A Redis URL may carry the password four ways, and this string reaches log lines and the
-        readiness payload: `redis://:secret@host:6379/0`, the ACL user's `redis://user:secret@host`,
+        readiness payload: `redis://:secret@host:6379/0`, the ACL user's `redis://user:secret@host`,  # pragma: allowlist secret -- placeholder examples, not credentials
         `redis://host:6379?password=secret` and `?auth=secret` (both accepted by redis-py, both
         emitted by managed providers), or the secret under a key no grammar names at all.
 
@@ -444,8 +444,12 @@ try:
         # the fix is here rather than a pin change.
         return _pyotp.totp.TOTP(secret).provisioning_uri(name=email, issuer_name="HOPEFX")
 
-    def verify_totp(secret: str, code: str) -> bool:
+    def verify_totp(secret: str, code: str, *, user_id: str | None = None) -> bool:
         """Verify a TOTP code, refusing rather than raising on a broken secret.
+
+        With ``user_id``, the accepted time step is claimed in ``auth.totp_replay``
+        and a second use of that step by the same user is refused (TRB-10). Every
+        ``AuthService`` call site passes it; without it the step is not recorded.
 
         Measured 2026-11-14: `pyotp.TOTP(secret)` raises for a secret that is not
         decodable base32 — `Error: Non-base32 digit found` for `'   '` or
@@ -463,7 +467,19 @@ try:
         second without turning it into a crash.
         """
         try:
-            return bool(_pyotp.TOTP(secret).verify(code, valid_window=1))
+            totp = _pyotp.TOTP(secret)
+            if user_id is None:
+                return bool(totp.verify(code, valid_window=1))
+            import hmac as _hmac
+
+            from auth.totp_replay import claim as _claim_step
+
+            now_step = int(time.time()) // int(totp.interval)
+            for offset in (0, -1, 1):
+                step = now_step + offset
+                if _hmac.compare_digest(str(totp.generate_otp(step)), str(code)):
+                    return _claim_step(user_id, step, now_step)
+            return False
         except Exception as exc:  # pyotp raises Error/ValueError/TypeError here
             logger.warning(
                 "auth: TOTP secret unusable (%s) — refusing the code rather than raising: %s",
@@ -480,7 +496,7 @@ except ImportError:
     def get_totp_uri(secret: str, email: str) -> str:
         return f"otpauth://totp/HOPEFX:{email}?secret={secret}&issuer=HOPEFX"
 
-    def verify_totp(secret: str, code: str) -> bool:
+    def verify_totp(secret: str, code: str, *, user_id: str | None = None) -> bool:
         logger.warning("pyotp not installed — 2FA verification always fails")
         return False
 
@@ -907,7 +923,7 @@ class AuthService:
                     )
                     _record(False, "totp_secret_unreadable")
                     return False, "Two-factor authentication is unavailable for this account. Contact support.", None
-                if not verify_totp(plain_secret, totp_code):
+                if not verify_totp(plain_secret, totp_code, user_id=user.id):
                     _record(False, "invalid_2fa")
                     return False, "Invalid 2FA code", None
                 _totp_verified = True
@@ -1242,7 +1258,7 @@ class AuthService:
             if not user or not user.totp_secret:
                 return False, "2FA not set up"
             plain_secret = decrypt_totp_secret(user.totp_secret)
-            if not verify_totp(plain_secret, code):
+            if not verify_totp(plain_secret, code, user_id=user.id):
                 return False, "Invalid code"
             user.totp_enabled = True
             session.commit()
@@ -1269,7 +1285,7 @@ class AuthService:
             if not getattr(user, "totp_enabled", False) or not user.totp_secret:
                 return False, "this account has no active TOTP secret, so it cannot prove a second factor"
             plain_secret = decrypt_totp_secret(user.totp_secret)
-            if not verify_totp(plain_secret, code):
+            if not verify_totp(plain_secret, code, user_id=user.id):
                 return False, "Invalid code"
         return True, "the TOTP code verified against this account's own secret"
 
@@ -1281,7 +1297,7 @@ class AuthService:
             if not user or not user.totp_enabled:
                 return False, "2FA not enabled"
             plain_secret = decrypt_totp_secret(user.totp_secret)
-            if not verify_totp(plain_secret, code):
+            if not verify_totp(plain_secret, code, user_id=user.id):
                 return False, "Invalid code"
             user.totp_enabled = False
             user.totp_secret = None
