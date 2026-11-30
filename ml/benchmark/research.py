@@ -23,7 +23,15 @@ import numpy as np
 import pandas as pd
 
 from ml.benchmark import models
-from ml.benchmark.data import HAR_X, daily_from_h1, load_h1, symbol_table
+from ml.benchmark.data import (
+    FROZEN_TEST_START_TS,
+    HAR_X,
+    H1Bars,
+    HistoryUnavailable,
+    daily_from_h1,
+    load_h1,
+    symbol_table,
+)
 from ml.benchmark.harness import BenchmarkSpec, _standardise_by_symbol, folds_by_date
 from ml.oos_skill import oos_skill_metrics, skill_over_base_rate_check
 from ml.validation import trial_ledger
@@ -320,3 +328,59 @@ __all__ = [
     "stack",
     "triple_barrier",
 ]
+
+
+# --------------------------------------------------------------------------- round 2: HF mirror bars
+
+
+def load_mirror_h1(symbol: str, root: Path) -> H1Bars:
+    """bunqi OANDA H1 parquet under ``root/<symbol>/60``, cut at the frozen split on parse."""
+    files = sorted((Path(root) / symbol / "60").glob("*.parquet"))
+    if not files:
+        raise HistoryUnavailable(f"no mirror H1 files for {symbol} under {root}")
+    df = pd.concat([pd.read_parquet(f) for f in files], ignore_index=True)
+    rows = len(df)
+    df.index = pd.to_datetime(df.pop("time"), unit="s", utc=True)
+    keep = df.index < FROZEN_TEST_START_TS
+    dropped = int((~keep).sum())
+    df = df[keep].sort_index()
+    dup = df.index.duplicated(keep="last")
+    df = df[~dup][["open", "high", "low", "close"]].astype(float)
+    digest = hashlib.sha256(pd.util.hash_pandas_object(df, index=True).to_numpy().tobytes()).hexdigest()
+    return H1Bars(symbol.upper(), df, str(Path(root) / symbol / "60"), rows, dropped, int(dup.sum()), digest)
+
+
+def intraday_features(h1: pd.DataFrame, daily: pd.DataFrame) -> pd.DataFrame:
+    """Per kept day: last-1/last-4 H1 log returns, day range and close location (bars <= t only)."""
+    c = h1["close"]
+    day = h1.index.floor("D")
+    lr = np.log(c)
+    last = lr.groupby(day).last()
+    lag1 = lr.groupby(day).nth(-2)
+    lag4 = lr.groupby(day).nth(-5)
+    lag1.index, lag4.index = lag1.index.floor("D"), lag4.index.floor("D")
+    out = pd.DataFrame(index=daily.index)
+    out["h1_ret1"] = (last - lag1).reindex(daily.index)
+    out["h1_ret4"] = (last - lag4).reindex(daily.index)
+    out["range_d"] = np.log(daily["high"] / daily["low"])
+    rng = (daily["high"] - daily["low"]).replace(0, np.nan)
+    out["close_loc"] = (daily["close"] - daily["low"]) / rng
+    return out
+
+
+def treasury_features(path: Path) -> pd.DataFrame:
+    """2y/10y/slope 1- and 5-day changes, lagged one trading day (published after the close)."""
+    import json as _json
+
+    raw = pd.read_csv(path)
+    ten = raw["tenors"].map(_json.loads)
+    y = pd.DataFrame({"y2": ten.map(lambda d: d.get("2y")), "y10": ten.map(lambda d: d.get("10y"))})
+    y.index = pd.to_datetime(raw["date"], utc=True)
+    y = y.astype(float).sort_index()
+    y["slope"] = y["y10"] - y["y2"]
+    y = y.shift(1)
+    out = {}
+    for col in ("y2", "y10", "slope"):
+        for k in (1, 5):
+            out[f"{col}_d{k}"] = y[col].diff(k)
+    return pd.DataFrame(out)

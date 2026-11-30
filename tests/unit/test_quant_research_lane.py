@@ -6,6 +6,7 @@ import numpy as np
 import pandas as pd
 
 from ml.benchmark import research as R
+from ml.benchmark.data import daily_from_h1
 from ml.benchmark.harness import BenchmarkSpec
 from ml.validation import trial_ledger
 
@@ -146,3 +147,42 @@ def test_load_unit_reads_only_before_the_frozen_split(tmp_path):
     t, daily, h1, sha = R.load_unit("XAUUSD", tmp_path)
     assert h1.index.max() < pd.Timestamp("2024-07-10", tz="UTC") and len(sha) == 64
     assert "sma_side" in t and len(daily) > 500
+
+
+def test_mirror_loader_cuts_frozen_split_and_features_are_causal(tmp_path):
+    idx = pd.date_range("2024-05-01", "2024-08-01", freq="h", tz="UTC")
+    c = 2300 + np.arange(len(idx)) * 0.01
+    d = tmp_path / "XAUUSD" / "60"
+    d.mkdir(parents=True)
+    pd.DataFrame(
+        {
+            "time": (idx - pd.Timestamp("1970-01-01", tz="UTC")) // pd.Timedelta("1s"),
+            "open": c,
+            "high": c + 1,
+            "low": c - 1,
+            "close": c,
+            "volume": 1,
+        }
+    ).to_parquet(d / "a.parquet")
+    bars = R.load_mirror_h1("XAUUSD", tmp_path)
+    assert bars.frame.index.max() < pd.Timestamp("2024-07-10", tz="UTC") and bars.rows_dropped_frozen > 0
+    daily, _ = daily_from_h1(bars)
+    f = R.intraday_features(bars.frame, daily)
+    h2 = bars.frame.copy()
+    h2.loc[h2.index >= daily.index[20] + pd.Timedelta("1D"), "close"] *= 2
+    f2 = R.intraday_features(h2, daily)
+    assert np.allclose(f.iloc[:20][["h1_ret1", "h1_ret4"]], f2.iloc[:20][["h1_ret1", "h1_ret4"]], equal_nan=True)
+
+
+def test_treasury_features_are_lagged_one_day(tmp_path):
+    import json
+
+    dates = pd.date_range("2020-01-01", periods=10, freq="D")
+    rows = [
+        {"date": str(x.date()), "tenors": json.dumps({"2y": float(i), "10y": 2.0 * i})} for i, x in enumerate(dates)
+    ]
+    p = tmp_path / "t.csv"
+    pd.DataFrame(rows).to_csv(p, index=False)
+    f = R.treasury_features(p)
+    # value at day i uses yields up to day i-1 only
+    assert np.isnan(f["y2_d1"].iloc[1]) and f["y2_d1"].iloc[2] == 1.0 and f["slope_d1"].iloc[3] == 1.0
