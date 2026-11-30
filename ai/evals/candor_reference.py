@@ -14,6 +14,36 @@ redistribution. So:
 Access is gated: request it on Hugging Face, download it outside the repository,
 and pass that directory. Absent, the result is UNMEASURED with those instructions.
 
+Pointing it at a local download
+-------------------------------
+1. Once Hugging Face grants access, authenticate on the machine that will hold
+   the copy (``hf auth login``, or ``HF_TOKEN`` in that shell). The token goes
+   to the Hugging Face client only: never into this repository, ``.env``, a
+   commit or a chat.
+2. Download to a directory OUTSIDE the checkout, for example::
+
+       hf download betterup/candor-tabular --repo-type dataset \
+           --local-dir ~/data/candor-tabular
+
+   If what arrives is archived, extract it there. Only files named
+   ``transcript_audiophile.csv`` are read, found recursively under the
+   directory, and each must have ``speaker``, ``start`` and ``stop`` columns
+   (seconds); anything else is ignored, and a missing column raises
+   :class:`CandorSchemaError` naming the file.
+3. Pass that directory as a ``Path``, with ``~`` already expanded (this module
+   does not expand it; an unexpanded path reads as absent -> UNMEASURED)::
+
+       python -c "from pathlib import Path; from ai.evals.candor_reference import summarise; \
+       print(summarise(Path('~/data/candor-tabular').expanduser()))"
+
+   ``summarise`` returns aggregates only. ``reference_gaps_ms(root)`` returns
+   the per-turn gaps in memory for ``ai.evals.turn_timing.evaluate_turn_timing``;
+   do not write them to disk inside the repository.
+
+A directory inside the repository is refused with :class:`CandorLocationError`,
+including a symlink that resolves there. No environment variable or default
+path is read: the caller always names the directory.
+
 A gap is a floor transfer: the next utterance is by a different speaker, and the
 gap is its start minus the previous utterance's stop, in ms (negative = overlap).
 Utterances by the same speaker are not floor transfers.
