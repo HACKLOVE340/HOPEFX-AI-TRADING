@@ -6180,6 +6180,20 @@ state = "draft"
 note = "PROPOSED, not decided: options A-D from the 2026-11-30 terminal red/blue tabletop (cheap clarifications; host-independent controls; second VM). Nothing built."
 
 [[document]]
+path = "docs/decisions/0071-a-portfolio-volatility-target-that-can-only-reduce-paper-size.md"
+tier = "T3"
+owner = "hacklove340"
+state = "active"
+note = "PROPOSED, not accepted: a reduce-only portfolio volatility target (10%, EWMA, clamp [0,1]) for paper sizing behind VOL_TARGET_PAPER_ENABLED (default off), fail-closed on missing/stale/non-finite vol. Options (a) size_order cap + order-route refusal, (b) PreTradeGate check, (c) PMS overlay, (d) nothing; owner preferences D0-D6 recorded pending acceptance; T0/T0b (claude/quant-research f227a5d0e) survive the pre-registered rule (maxDD -0.46 vs -1.83), edge gates fail. Nothing built."
+
+[[document]]
+path = "docs/risk/VOL_TARGET_LAYER_DESIGN.md"
+tier = "T3"
+owner = "hacklove340"
+state = "active"
+note = "Design only (2026-11-30): portfolio vol-targeting risk layer for paper trading; inventory of existing sizing, reduce-only rule, fail-closed table, estimator, Decimal boundary, order-path coverage, kill-switch/staleness interaction, tests T0-T12 that must fail before a build. See ADR 0071 (proposed)."
+
+[[document]]
 path = "docs/decisions/README.md"
 tier = "T2"
 subject = "decision-records"
