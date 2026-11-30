@@ -16,10 +16,6 @@ def test_every_pack_is_pinned_and_licensed():
         assert pack.use in {"internal-scoring"}, name
 
 
-def test_gated_xlam_is_recorded_but_not_fetchable():
-    assert "xlam" in ep.NOT_FETCHED and "gated" in ep.NOT_FETCHED["xlam"]
-
-
 def test_mmlu_pro_row():
     item = ep.normalise_mmlu_pro({"question_id": 7, "question": "Q?", "options": ["a", "b", "c"],
                                   "answer": "B", "answer_index": 1, "category": "math"})  # fmt: skip
@@ -101,3 +97,29 @@ def test_indexed_pack_gets_its_row_number(tmp_path, monkeypatch):
     monkeypatch.setitem(ep.PACKS, "g", ep.Pack("eval.gsm8k.test", "json", ep.normalise_gsm8k, indexed=True))
     monkeypatch.setattr(ep, "locate", lambda key: path)
     assert ep.load("g")[0].id == "gsm8k:0"
+
+
+def test_xlam_row_keeps_query_tools_and_gold_calls():
+    item = ep.normalise_xlam({"id": "7", "query": "q?", "answers": '[{"name": "f", "arguments": {}}]',
+                              "tools": '[{"name": "f"}]'})  # fmt: skip
+    assert item.id == "xlam:7" and item.turns == ("q?",) and item.extra["source"] == "xlam"
+    assert '"name": "f"' in item.answer and item.extra["tools"] == '[{"name": "f"}]'
+    assert item.extra["generator"] == "DeepSeek-V2-Chat"
+    assert ep.normalise_xlam({"id": "40000", "query": "q", "answers": "[]", "tools": "[]"}).extra["generator"] == (
+        "Mixtral-8x22B-Instruct"
+    )
+
+
+def test_tool_calling_pack_labels_every_source(monkeypatch):
+    monkeypatch.setattr(ep, "load", lambda name, limit=None: {
+        "hermes_fc": [ep.EvalItem("hermes:1", "hermes_fc", ("a",), "x")],
+        "xlam": [ep.EvalItem("xlam:1", "xlam", ("b",), "y", extra={"source": "xlam"})],
+    }[name])  # fmt: skip
+    items = ep.load_tool_calling()
+    assert [(i.id, i.extra["source"]) for i in items] == [("hermes:1", "hermes_fc"), ("xlam:1", "xlam")]
+
+
+def test_xlam_is_fetchable_now_and_research_only_is_recorded():
+    assert "xlam" in ep.PACKS and "xlam" not in ep.NOT_FETCHED
+    pin = pins.PINS[ep.PACKS["xlam"].pin_key]
+    assert pin.licence.startswith("CC-BY-4.0") and "research" in pin.note and "APIGen" in pin.note
