@@ -60,6 +60,7 @@ def main() -> int:
     ap.add_argument("--mirror", type=Path, required=True)
     ap.add_argument("--raw-dir", type=Path, required=True)
     ap.add_argument("--primary", type=Path, required=True)
+    ap.add_argument("--confirm", default=None, help="run only the frozen single-symbol trial C1_<SYM>")
     ap.add_argument("--ledger", type=Path, default=REPO / trial_ledger.DEFAULT_LEDGER)
     ap.add_argument("--out", type=Path, default=REPO / ".cache/hf-data/quant-research-r3.json")
     a = ap.parse_args()
@@ -105,6 +106,27 @@ def main() -> int:
         ret = R._costed(np.where(p >= 0.5, 1.0, -1.0), t["fwdret1"].to_numpy(float), s)
         return R.score_classifier(tid, y, p, d, ret, SPEC)
 
+    if a.confirm:
+        res.append(direction(f"C1_{a.confirm}", tables[a.confirm], False))
+        R.finalize(res, ledger=a.ledger, sources=sources | {"round": "C1"})
+        a.out.with_name(f"quant-research-c1-{a.confirm}.json").write_text(
+            json.dumps(res, indent=1, default=lambda o: o.item() if hasattr(o, "item") else str(o))
+        )
+        r = res[0]
+        print(
+            r["trial"],
+            r["n"],
+            r["accuracy"],
+            r["baseline"],
+            r["auc_ci_low"],
+            r["skill"],
+            r["p"],
+            r["p_holm"],
+            r["dsr"],
+            r.get("dsr_n_trials"),
+            r["verdict"],
+        )
+        return 0
     for sym, t in tables.items():
         res.append(direction(f"R3a_{sym}", t, False))
     res.append(direction("R3a_POOLED", pd.concat(tables.values(), ignore_index=True), True))
