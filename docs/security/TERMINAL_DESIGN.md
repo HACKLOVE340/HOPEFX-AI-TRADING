@@ -23,6 +23,13 @@
   owner account is verified at first deploy, else the terminal stays disabled;
   host eBPF probably sees only the gVisor sentry (gVisor runtime monitoring is the
   unverified candidate for in-guest detection). Design only.
+- **Update 2026-11-30 (red/blue tabletop):** [TERMINAL_RED_BLUE_2026-11-30.md](TERMINAL_RED_BLUE_2026-11-30.md)
+  lists 22 attack paths, a coverage matrix, 16 open campaign entries (TRB-01..16)
+  and tests T-15..T-28; follow-up options are in the PROPOSED
+  [ADR 0069](../decisions/0069-terminal-red-blue-hardening-for-the-one-vm-design.md).
+  It also corrects T2 and §6 below: `security/authorized_scan/store.py` `audit()`
+  now takes an inter-process lock (fixed 2026-11-12); the race lesson stands,
+  but the description of that store is out of date.
 - Decision: [ADR 0059](../decisions/0059-a-sandboxed-superadmin-terminal-presence-actions-and-owner-self-approval.md)
   and [owner directive 14](../ai/OWNER_DIRECTIVES.md), 2026-11-12.
 - Supersedes in part: MASTER_OUTSTANDING §A26 ("a free-form terminal is not built").

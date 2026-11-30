@@ -6173,6 +6173,13 @@ state = "active"
 note = "Owner answers 2026-11-30 extending ADR 0067: a missed heartbeat only locks the terminal and alerts (orders stop only on a canary key used or a Tetragon enforcement event); the pinned owner account is verified at first deploy and the terminal stays disabled if the check fails; host eBPF probably sees only the gVisor sentry, gVisor runtime monitoring named as the unverified candidate in-sandbox detector. Design only."
 
 [[document]]
+path = "docs/decisions/0069-terminal-red-blue-hardening-for-the-one-vm-design.md"
+tier = "T3"
+owner = "hacklove340"
+state = "draft"
+note = "PROPOSED, not decided: options A-D from the 2026-11-30 terminal red/blue tabletop (cheap clarifications; host-independent controls; second VM). Nothing built."
+
+[[document]]
 path = "docs/decisions/README.md"
 tier = "T2"
 subject = "decision-records"
@@ -6871,6 +6878,14 @@ subject = "superadmin_terminal_design"
 owner = "hacklove340"
 state = "draft"
 note = "STRIDE threat model and design for the sandboxed superadmin terminal (ADR 0059). Off by default; nothing implemented."
+
+[[document]]
+path = "docs/security/TERMINAL_RED_BLUE_2026-11-30.md"
+tier = "T3"
+subject = "superadmin_terminal_red_blue_2026_11_30"
+owner = "hacklove340"
+state = "draft"
+note = "Tabletop red/blue review of the one-VM terminal containment (ADR 0065/0067/0068): attack tree, coverage matrix, ranked gaps, tests T-15..T-28, open campaign entries TRB-01..16. Design only; unmeasured."
 
 [[document]]
 path = "docs/superpowers/plans/2026-09-15-repository-remediation.md"
