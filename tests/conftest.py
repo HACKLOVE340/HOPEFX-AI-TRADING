@@ -693,6 +693,26 @@ def _reset_circuit_breakers():
     # No teardown needed — next test's setup will reset again
 
 
+@pytest.fixture(autouse=True)
+def _reopen_gateway_http_pool():
+    """Reopen the AI gateway's process-wide HTTP pool before each test.
+
+    ``app.py``'s lifespan shutdown calls ``close_http_clients()``. A test that ran
+    the lifespan left the pool closed, and a later test that reached a provider
+    without a lifespan of its own failed every leg with ``adapter_error``
+    (test_a_closed_gateway_pool_does_not_leak_into_the_next_test.py).
+    ``start_http_clients()`` is what a new lifespan calls: it only reopens a fully
+    drained pool, and it refuses while a request is in flight.
+    """
+    try:
+        from ai.gateway.adapters import start_http_clients
+
+        start_http_clients()
+    except Exception:  # nosec B110 — non-fatal if the module is unavailable or mid-shutdown
+        pass
+    yield
+
+
 @pytest.fixture
 def mock_strategy():
     """
