@@ -191,12 +191,19 @@ export function stopVoicePlayback(owner: VoicePlaybackOwner): boolean {
  * component that merely wants silence uses `stopVoicePlayback(owner)`.
  */
 export function interruptVoicePlayback(
-  trigger: { cause: 'user' | 'vad'; speechMs?: number } = { cause: 'user' },
+  trigger: { cause: 'user' | 'vad'; speechMs?: number; turnComplete?: boolean | null } = { cause: 'user' },
 ): boolean {
   if (!active) return false;
   const cause = trigger.cause === 'vad' ? 'vad' : 'user';
   const speechMs = typeof trigger.speechMs === 'number' && Number.isFinite(trigger.speechMs) ? trigger.speechMs : null;
-  if (cause === 'vad' && active.floorHeld && (speechMs === null || speechMs < FLOOR_HOLD_MIN_SPEECH_MS)) {
+  // smart-turn's "incomplete" makes a burst a backchannel whatever its length;
+  // without a verdict the length rule decides, as before.
+  const incomplete = trigger.turnComplete === false;
+  if (
+    cause === 'vad' &&
+    active.floorHeld &&
+    (incomplete || speechMs === null || (trigger.turnComplete !== true && speechMs < FLOOR_HOLD_MIN_SPEECH_MS))
+  ) {
     record({ kind: 'barge_in_held', cause, speechMs });
     markBackchannel(undefined, speechMs);
     return false;
