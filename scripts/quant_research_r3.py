@@ -61,6 +61,12 @@ def main() -> int:
     ap.add_argument("--raw-dir", type=Path, required=True)
     ap.add_argument("--primary", type=Path, required=True)
     ap.add_argument(
+        "--fit-forward-model",
+        type=Path,
+        default=None,
+        help="the single Gate-B-scoped C1 fit: all usable GBPUSD dev rows -> joblib (no trial, no ledger)",
+    )
+    ap.add_argument(
         "--dump-table", default=None, help="write one symbol's dev feature table to .cache (no model, no trial)"
     )
     ap.add_argument("--confirm", default=None, help="run only the frozen single-symbol trial C1_<SYM>")
@@ -83,7 +89,7 @@ def main() -> int:
             f = R.intraday_features(bars.frame, daily)
             for c in ("h1_ret1", "h1_ret4", "range_d", "close_loc"):
                 t[c] = f[c].to_numpy()
-            if not a.dump_table:  # the direction table needs no M1 bars
+            if not (a.dump_table or a.fit_forward_model):  # the direction table needs no M1 bars
                 rv1 = R.m1_daily_rv(a.mirror, sym, daily.index)
                 d1 = daily.assign(rv=rv1).dropna(subset=["rv"])
                 d1 = d1[d1["rv"] > 0]
@@ -110,6 +116,24 @@ def main() -> int:
         ret = R._costed(np.where(p >= 0.5, 1.0, -1.0), t["fwdret1"].to_numpy(float), s)
         return R.score_classifier(tid, y, p, d, ret, SPEC)
 
+    if a.fit_forward_model:
+        import hashlib
+
+        import joblib
+
+        from ml.benchmark import models
+        from ml.forward.gbpusd_c1 import FEATURES
+
+        assert tuple(feats) == FEATURES, "forward feature list drifted from the frozen C1 spec"
+        t = tables["GBPUSD"].dropna(subset=feats + ["y_dir1"])
+        t = t[np.isfinite(t[feats].to_numpy(float)).all(axis=1)]
+        clf = models._classifier("logistic", SPEC.seed)
+        clf.fit(t[feats].to_numpy(float), t["y_dir1"].to_numpy(int))
+        a.fit_forward_model.parent.mkdir(parents=True, exist_ok=True)
+        joblib.dump(clf, a.fit_forward_model)
+        digest = hashlib.sha256(a.fit_forward_model.read_bytes()).hexdigest()
+        print("rows", len(t), "first", t["date"].min(), "last", t["date"].max(), "sha256", digest)
+        return 0
     if a.dump_table:
         out = REPO / ".cache" / f"c1_table_{a.dump_table}.parquet"
         tables[a.dump_table][["date", "symbol", *feats, "y_dir1", "fwdret1"]].to_parquet(out)

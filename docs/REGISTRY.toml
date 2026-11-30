@@ -7080,3 +7080,10 @@ tier = "T3"
 owner = "hacklove340"
 state = "draft"
 note = "Pre-registered single GBPUSD confirmation trial C1 on the frozen round-3 spec (explicitly not independent), how a true out-of-sample test can be run without opening the frozen split, and the Exness/Cboe/SPDR terms checks that stopped round 4."
+
+[[document]]
+path = "ml_pipeline/PIPELINE.md"
+tier = "T3"
+owner = "hacklove340"
+state = "draft"
+note = "ml-pipeline record for the single frozen GBPUSD C1 forward fit: steps 1-8 with figures, model rationale and the owner's Gate A/B record (scope: that one fit; never registered, promoted or traded)."

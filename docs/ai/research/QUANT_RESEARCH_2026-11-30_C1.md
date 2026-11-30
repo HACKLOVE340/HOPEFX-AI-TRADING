@@ -106,3 +106,13 @@ Market Data Services); I did not obtain a price.
   so I did not write `ml_pipeline/PIPELINE.md` or fit the model. The owner, or the coordinator
   acting in the owner's own session, should write that record; the fit is then a single command,
   set out in the report.
+
+## Frozen forward model (the single fit in Gate A/B scope, recorded in `ml_pipeline/PIPELINE.md`)
+
+- Command: `python scripts/quant_research_r3.py --mirror .cache/hf-data --raw-dir <approved raw> --primary .cache/primary --fit-forward-model data/lineage/forward/c1_model.joblib`
+- Fitted on 4,712 usable GBPUSD development rows, 2006-03-27 to 2024-06-27. No row on or after
+  2024-07-10 was read. Model: logistic C = 0.1 with standardisation, seed 42, on the 23 frozen features.
+- Artifact: `data/lineage/forward/c1_model.joblib` (gitignored, not committed, not registered).
+  sha256 `ba1998a2c6181a3558469ebae023fbd91bc2db1680053f2fccfb7687a9c63b6d`.
+- No ledger trial was appended, because this is not an evaluation. The forward recorder writes
+  this sha256 into every prediction it logs.
