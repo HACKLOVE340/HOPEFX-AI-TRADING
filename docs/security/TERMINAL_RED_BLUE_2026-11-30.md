@@ -83,7 +83,7 @@ or **MISSING**.
 | R07 | gVisor runtime monitoring → Falco | design, UNVERIFIED (0068 §3) | Guest exec/open events | Full response if an enforcement rule; else alert |
 | R08 | Off-host append-only witness; host holds append-only (not overwrite) credential; witness-side chain verify | design, sink unnamed (0067 §5) | Witness-side gap or chain mismatch against local chain | Alert; treat as compromise |
 | R09 | Phishing-resistant factor (WebAuthn, origin-bound) for terminal create/attach and halt clear | **MISSING** (TOTP only) | Login from new ASN/device | Refuse; alert owner |
-| R10 | Single-use TOTP: reject a code (or time step) already accepted for this user | **MISSING** (read: `auth/service.py:466`, no used-code store found) | Second use of the same step | Refuse; audit `totp_replay` |
+| R10 | Single-use TOTP: reject a time step already accepted for this user | **code** since 2026-11-30 (`auth/totp_replay.py`, commit `1c3fe71da`). Per process only: see the follow-up in §5 | Second use of the same step | Refuse; audit `totp_replay` |
 | R11 | Step-up on create and attach; one-use 30 s attach ticket; origin check | design (S2, S3, T-12) | Step-up failures | Refuse |
 | R12 | Identity = cgroup + dedicated uid + **script/entrypoint integrity** (e.g. a signed, read-only, root-owned code path plus a peer-credential socket per role), not interpreter hash | **MISSING** (0067 §6 names binary hash) | Peer uid/cgroup not the expected one | Refuse; audit |
 | R13 | Peer-credential (SO_PEERCRED) check on every guarded call | design (mechanism unchosen, 0067 §6) | Peer is in the runner cgroup | Refuse; enforcement event |
@@ -119,7 +119,7 @@ author's judgment, not a measurement.
 5. **R05/R08 — heartbeat and witness have no stated authentication, and the
    keys sit on the host.** Owner decision (the sink is unnamed).
 
-Next: R10 (TOTP replay, cheap), R21 (halt chokepoints, cheap), R17 (pin by id,
+Next: R10 (TOTP replay; **fixed in code 2026-11-30, `1c3fe71da`**, per process only), R21 (halt chokepoints, cheap), R17 (pin by id,
 re-check at clear, cheap), R09 (WebAuthn, owner decision), R20 (approval digest
 form), R18, R19, R22, R16, R11, R13, R04, R01.
 
@@ -167,13 +167,18 @@ on the pre-fix tree (`transition()` enforces both).
 | TRB-07 | Binary-hash identity shared by every Python process | identity guard | high | Authentication | R12 | T-19 |
 | TRB-08 | Heartbeat has no authentication, sequence or freshness | dead-man switch | medium | Integrity | R05 | T-20 |
 | TRB-09 | Witness suppression and key on host | off-host sink | high | Repudiation | R08 | T-21 |
-| TRB-10 | TOTP code reusable within window | `auth/service.py:466` | medium | Authentication replay | R10 | T-18 |
+| TRB-10 | TOTP code reusable within window. **Fixed in code 2026-11-30, commit `1c3fe71da`**; status fixing until a different person closes it | `auth/service.py` `verify_totp`, `api/two_factor.py` `_verify_totp` | medium | Authentication replay | R10 | T-18 = `tests/unit/test_totp_code_is_single_use.py` |
 | TRB-11 | TOTP is phishable for terminal and halt clear | step-up | medium | Authentication | R09 | T-24 |
 | TRB-12 | Owner pin: name vs id, startup-only check, stat-then-read | `security/owner_account.py:51-74` | medium | TOCTOU / identity | R17 | T-23, T-24 |
 | TRB-13 | Approval digest form and single use unspecified | 0067 §6 | medium | TOCTOU | R20 | T-25 |
 | TRB-14 | New-order latch call sites unspecified | order paths | high | Dead control risk | R21 | T-17 |
 | TRB-15 | Runner image lacks signature/SBOM gate | runner image | medium | Supply chain | R18 | T-26 |
 | TRB-16 | Halt clear during alarm relies on one channel | operator process | medium | Social engineering | R19 | (process review) |
+
+**Follow-up to TRB-10 (open):** the used-step ledger in `auth/totp_replay.py`
+is held in process memory. With N API workers, one code can be accepted up to
+once per worker. Single use across a cluster needs a shared store (Redis or the
+database) with an atomic claim, which no test covers yet.
 
 ## 6. Stale statements found
 
