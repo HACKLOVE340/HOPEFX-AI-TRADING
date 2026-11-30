@@ -17,6 +17,12 @@
   Design only. The sections below are not yet revised for it; where they differ
   (for example §3 trust boundaries, §4 STRIDE, §9 abuse cases, §12 phases) ADR
   0067 adds to them, and does not remove any guardrail.
+- **Update 2026-11-30 ([ADR 0068](../decisions/0068-owner-answers-to-adr-0067-s-open-points-heartbeat-pinned-account-and-gvisor-visibility.md)):**
+  extends ADR 0067: a missed heartbeat only locks the terminal and alerts; new
+  orders stop only on a canary use or a Tetragon enforcement event; the pinned
+  owner account is verified at first deploy, else the terminal stays disabled;
+  host eBPF probably sees only the gVisor sentry (gVisor runtime monitoring is the
+  unverified candidate for in-guest detection). Design only.
 - Decision: [ADR 0059](../decisions/0059-a-sandboxed-superadmin-terminal-presence-actions-and-owner-self-approval.md)
   and [owner directive 14](../ai/OWNER_DIRECTIVES.md), 2026-11-12.
 - Supersedes in part: MASTER_OUTSTANDING §A26 ("a free-form terminal is not built").

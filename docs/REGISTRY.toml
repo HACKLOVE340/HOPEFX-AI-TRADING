@@ -6166,6 +6166,13 @@ state = "active"
 note = "Owner decision 2026-11-30, extends ADR 0065 (does not supersede): layered containment (gVisor box, vault, Tetragon/Falco eBPF detection with in-kernel SIGKILL, canary tokens), automatic response that ends in a platform-wide NEW-order halt cleared only with fresh owner 2FA (open positions keep SL/TP, not flattened), off-host hash-chained witness with dead-man heartbeat, kernel-verified identity; honest limits incl. eBPF visibility under gVisor unknown. Design only, nothing built."
 
 [[document]]
+path = "docs/decisions/0068-owner-answers-to-adr-0067-s-open-points-heartbeat-pinned-account-and-gvisor-visibility.md"
+tier = "T3"
+owner = "hacklove340"
+state = "active"
+note = "Owner answers 2026-11-30 extending ADR 0067: a missed heartbeat only locks the terminal and alerts (orders stop only on a canary key used or a Tetragon enforcement event); the pinned owner account is verified at first deploy and the terminal stays disabled if the check fails; host eBPF probably sees only the gVisor sentry, gVisor runtime monitoring named as the unverified candidate in-sandbox detector. Design only."
+
+[[document]]
 path = "docs/decisions/README.md"
 tier = "T2"
 subject = "decision-records"
@@ -6631,6 +6638,13 @@ state = "draft"
 path = "docs/decisions/outcomes/0067.md"
 tier = "T2"
 subject = "0067"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
+path = "docs/decisions/outcomes/0068.md"
+tier = "T2"
+subject = "0068"
 owner = "hacklove340"
 state = "draft"
 

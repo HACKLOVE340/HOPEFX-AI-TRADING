@@ -382,3 +382,9 @@ Relayed by the owner's orchestrating session; the original messages are not in t
     the off-host sink, heartbeat parameters, the vault key mechanism, and whether host eBPF can see inside gVisor.
     Until the pinned owner account is confirmed (ADR 0065 item 2), the alarm clear fails closed for everyone. Every
     risk gate, kill switch, staleness and drift check, the live-trading-disabled rule and ADR 0022 are unchanged.
+    *Answered later 2026-11-30 ([ADR 0068](../decisions/0068-owner-answers-to-adr-0067-s-open-points-heartbeat-pinned-account-and-gvisor-visibility.md),
+    extends ADR 0067):* a missed heartbeat only locks the terminal and alerts the owner; new orders stop only on a
+    canary key used or a Tetragon enforcement event. The pinned owner account is verified at first deploy (exists,
+    superadmin role, 2FA enrolled); if any check fails the terminal stays disabled, which supersedes the "alarm clear
+    fails closed for everyone" sentence above. Host eBPF probably sees only the gVisor sentry; gVisor's own runtime
+    monitoring is the unverified candidate in-sandbox detector.
