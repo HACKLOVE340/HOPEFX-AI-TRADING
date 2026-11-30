@@ -41,39 +41,111 @@ export function headSignalsFromWire(body: unknown, elapsedMs: number): FaceSigna
   return { refused: latest.value.kind === 'refusal' && now <= REFUSAL_HOLD_MS, reactedWithinMs: now };
 }
 
+// ── One shared poll (PORT_PLAN step 2, REMAINING B-5) ─────────────────────
+//
+// The face (PresenceStage, PresenceAnywhere) and the presence world read the
+// same superadmin-only, rate-limited route. One poller serves them all; the
+// HTTP outcome is kept beside the body so a 429 or a network failure is shown
+// as what it is, never as data and never as an empty list.
+
+export interface SignalsSnapshot {
+  /** The response body, only for a 2xx; null otherwise. */
+  body: unknown;
+  /** HTTP status, or null when no response arrived. */
+  status: number | null;
+  /** True when the request never got a response. */
+  network: boolean;
+  /** When this snapshot was taken (ms since epoch). */
+  at: number;
+}
+
+let snapshot: SignalsSnapshot | null = null;
+const listeners = new Set<() => void>();
+let pollTimer: number | null = null;
+let storeFetcher: typeof fetch | null = null;
+let generation = 0;
+
+function emit(): void {
+  for (const l of [...listeners]) l();
+}
+
+async function loadSignals(): Promise<void> {
+  const f = storeFetcher;
+  if (!f) return;
+  const gen = generation;
+  let next: SignalsSnapshot;
+  try {
+    const res = await f(SIGNALS_URL, { credentials: 'include' });
+    next = { body: res.ok ? await res.json() : null, status: res.status, network: false, at: Date.now() };
+  } catch {
+    next = { body: null, status: null, network: true, at: Date.now() };
+  }
+  if (gen !== generation || listeners.size === 0) return;
+  snapshot = next;
+  emit();
+}
+
+const onSignalsPush = () => { void loadSignals(); };
+
+/** Subscribe to the shared signals poll; returns the unsubscribe. */
+export function subscribeSignals(listener: () => void, fetcher: typeof fetch = fetch): () => void {
+  listeners.add(listener);
+  if (listeners.size === 1) {
+    storeFetcher = fetcher;
+    void loadSignals();
+    pollTimer = window.setInterval(() => { void loadSignals(); }, SIGNALS_POLL_MS);
+    window.addEventListener(PRESENCE_SIGNALS_EVENT, onSignalsPush);
+  }
+  return () => {
+    listeners.delete(listener);
+    if (listeners.size === 0) {
+      if (pollTimer !== null) window.clearInterval(pollTimer);
+      pollTimer = null;
+      window.removeEventListener(PRESENCE_SIGNALS_EVENT, onSignalsPush);
+      generation += 1;
+    }
+  };
+}
+
+export function readSignalsSnapshot(): SignalsSnapshot | null {
+  return snapshot;
+}
+
+/** Test seam: forget every subscriber and the last snapshot. */
+export function resetSignalsStoreForTests(): void {
+  listeners.clear();
+  if (pollTimer !== null) window.clearInterval(pollTimer);
+  pollTimer = null;
+  window.removeEventListener(PRESENCE_SIGNALS_EVENT, onSignalsPush);
+  snapshot = null;
+  storeFetcher = null;
+  generation += 1;
+}
+
+/** The shared snapshot while `enabled`. */
+export function useSignalsSnapshot(enabled: boolean, fetcher: typeof fetch = fetch): SignalsSnapshot | null {
+  const [snap, setSnap] = useState<SignalsSnapshot | null>(() => (enabled ? snapshot : null));
+  useEffect(() => {
+    if (!enabled) {
+      setSnap(null);
+      return;
+    }
+    setSnap(snapshot);
+    return subscribeSignals(() => setSnap(snapshot), fetcher);
+  }, [enabled, fetcher]);
+  return snap;
+}
+
 /** Reads the signals route while `enabled`; re-derives ages every second. */
 export function usePresenceSignals(enabled: boolean, fetcher: typeof fetch = fetch): FaceSignals {
-  const [reading, setReading] = useState<{ body: unknown; at: number } | null>(null);
+  const snap = useSignalsSnapshot(enabled, fetcher);
   const [now, setNow] = useState(() => Date.now());
 
   useEffect(() => {
-    if (!enabled) return;
-    let live = true;
-    const load = async () => {
-      try {
-        const res = await fetcher(SIGNALS_URL, { credentials: 'include' });
-        const body = res.ok ? await res.json() : null;
-        if (live) setReading({ body, at: Date.now() });
-      } catch {
-        if (live) setReading(null);
-      }
-    };
-    void load();
-    const poll = window.setInterval(load, SIGNALS_POLL_MS);
-    const onPush = () => { void load(); };
-    window.addEventListener(PRESENCE_SIGNALS_EVENT, onPush);
-    return () => {
-      live = false;
-      window.clearInterval(poll);
-      window.removeEventListener(PRESENCE_SIGNALS_EVENT, onPush);
-    };
-  }, [enabled, fetcher]);
-
-  useEffect(() => {
-    if (!enabled || !reading) return;
+    if (!enabled || !snap) return;
     const tick = window.setInterval(() => setNow(Date.now()), 1000);
     return () => window.clearInterval(tick);
-  }, [enabled, reading]);
+  }, [enabled, snap]);
 
-  return reading ? headSignalsFromWire(reading.body, now - reading.at) : NOTHING;
+  return snap && !snap.network ? headSignalsFromWire(snap.body, Math.max(0, now - snap.at)) : NOTHING;
 }

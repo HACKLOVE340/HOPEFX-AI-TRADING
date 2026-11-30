@@ -13,6 +13,7 @@ Facts in the tables below were read on the branch tip on 2026-11-27; the progres
 | Step | State | Evidence |
 |---|---|---|
 | 1. Adapter in TypeScript | DONE | `frontend/src/hub/presenceAdapter.ts`; the prototype's 22 checks in `frontend/src/test/presence_world_adapter.test.ts` against the real-output fixture `frontend/src/test/fixtures/presence_route_fixtures.json`. Deviation (directive 50): no `mock` state or MOCK marker; unbound panels are `unavailable` with "Unavailable: <why>", the market reads the `market` block of `GET /api/ai-core/presence`. B-2/B-3 Python half not done (no pytest on the porting host). |
+| 2. Single shared poll store | DONE (presence half) | `frontend/src/hub/presenceSignals.ts` `subscribeSignals` / `useSignalsSnapshot`: one poll of the signals route for the face and the world, re-read on `presence_signals_changed`, HTTP outcome kept (a 429 is an outcome, never data); `frontend/src/test/presence_world_shared_poll.test.ts`. The Security page half of B-5 is NOT done. |
 
 ## What already exists (read first, do not rebuild)
 
