@@ -56,6 +56,7 @@ import { useChatStream } from '../chat/core/useChatStream';
 import { markFocusedReviewableSurface } from '../../hub/reviewTracking';
 import { readPresentationForm, writePresentationForm, type PresentationForm } from '../../hub/presentationForm';
 import { useVadBargeIn } from '../../hub/vad';
+import { TurnExportButton } from '../../hub/TurnExportButton';
 
 export interface PresencePanelProps {
   /** From the page's existing summary query — no second request for it. */
@@ -925,6 +926,7 @@ export const PresencePanel: React.FC<PresencePanelProps> = ({
   );
 
   return (
+    <>
     <PresenceStage
       presence={presence}
       channels={channels}
@@ -994,5 +996,7 @@ export const PresencePanel: React.FC<PresencePanelProps> = ({
       aiBudget={aiBudget ?? null}
       onExit={() => onExit?.()}
     />
+    <TurnExportButton />
+    </>
   );
 };
