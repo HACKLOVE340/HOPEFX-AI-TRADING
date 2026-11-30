@@ -53,5 +53,5 @@ Model rationale:
 ## Gate record
 
 Gate A: approved 2026-11-30 - by the platform owner in the coordinating session's question dialog; scope: the C1 GBPUSD spec above only.
-Gate B: approved 2026-11-30 - by the platform owner (same dialog); scope: exactly ONE fit of the frozen C1 logistic model for the read-only forward recorder; not registered, not promoted, not traded.
+Gate B: approved 2026-11-30 - by the platform owner (same dialog); scope: exactly ONE fit of the frozen C1 logistic model for the read-only forward recorder; it is never registered, promoted or traded.
 Gate C: not approved - the protected split (2024-07-10 to 2026-11-30) stays untouched.
