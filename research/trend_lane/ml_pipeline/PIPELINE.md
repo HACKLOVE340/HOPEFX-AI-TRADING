@@ -58,3 +58,9 @@ Model rationale:
 - Figure 02_correlations.png: Strongest correlation with tgt_1m: vnret_1m (0.06); anything above 0.95 is a leakage suspect.
 - Figure 02_temporal_coverage.png: date spans 2004-09-30 to 2024-06-30 over 238 months; a chronological split must hold out the latest period.
 - Figure 04_walk_forward_split.png: 5 expanding folds over 238 month-ends and 21 assets; purge = 12 months (the longest target horizon), embargo 1 month; split by date, all assets together.
+
+## Gate record
+
+Gate A: approved 2026-11-30 - by the platform owner in the coordinating session's question dialog ("Fix the ML target"); scope: this trend lane's data, target and features as recorded above, small_data accepted as a known limit.
+Gate B: approved 2026-11-30 - by the platform owner (same dialog); scope: training the ridge model first, then HGB, on development data before 2024-07-10, each fit pre-registered and entered in the ledger; never registered, promoted or traded.
+Gate C: not approved - the protected split (2024-07-10 to 2026-11-30) stays untouched.
