@@ -1,0 +1,43 @@
+{
+  "measured_on": "2026-11-30",
+  "model": "pipecat-ai/smart-turn-v3 @ f766f81d (short), smart-turn-v3.2-cpu.onnx, BSD-2-Clause",
+  "data": "pipecat-ai/smart-turn-data-v3.2-test @ dfc17924 (short), shard 00000 of 10 (3,153 of 31,527 clips; rows are mixed across languages and sources), CC BY 4.0, Pipecat team / Liva AI / Midcentury / MundoAI",
+  "features": "numpy Whisper log-mel (ai.evals.smart_turn.whisper_log_mel); max abs difference from transformers 4.46.3 WhisperFeatureExtractor 1.3e-6 on 4 test signals",
+  "smart_turn": {
+    "all": {
+      "n": 3153,
+      "accuracy": 0.9238820171265462,
+      "precision_complete": 0.9055923030667469,
+      "recall_complete": 0.9477658904971681
+    },
+    "human": {
+      "n": 578,
+      "accuracy": 0.9480968858131488,
+      "precision_complete": 0.934640522875817,
+      "recall_complete": 0.9662162162162162
+    },
+    "synthetic": {
+      "n": 2575,
+      "accuracy": 0.9184466019417475,
+      "precision_complete": 0.899042004421518,
+      "recall_complete": 0.9435421500386698
+    }
+  },
+  "incumbent": {
+    "rule": "reply on silence (every test clip ends at a pause, so the silence rule calls every clip complete)",
+    "accuracy": 0.5039644782746591,
+    "precision_complete": 0.5039644782746591,
+    "recall_complete": 1.0
+  },
+  "vendor_reported": {
+    "accuracy": 0.9263,
+    "n": 31527,
+    "source": "research note TURN_TAKING_OPEN_REFERENCES_2026-11-30 (vendor figure)"
+  },
+  "verdict": "smart-turn beats the silence rule on the same clips (92.4% vs 50.4% accuracy) and reproduces the vendor figure within 0.3 points on a 10% shard. Adopt as the end-of-turn detector with the silence rule kept as fallback (max-silence). Measured on the vendor's test split, not on our own speech.",
+  "not_measured": [
+    "browser (onnxruntime-web) latency and parity",
+    "our own consented speech",
+    "the floor-hold and reply-start wiring"
+  ]
+}

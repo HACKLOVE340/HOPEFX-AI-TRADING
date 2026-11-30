@@ -330,7 +330,7 @@ def test_an_unaudited_start_leaves_no_running_record(jobs, monkeypatch):
 
 # --- the separate safety mechanisms are untouched -----------------------------
 
-_JOBS_SHA256 = "6d76360ff038d6091f50e6acaf3999bc9a9a88c8d614bd9c88b3a5f17549ab26"  # pragma: allowlist secret - source hash, not a secret
+_JOBS_SHA256 = "c589de520c9e7176b9c4e322788fb38f3db114196ca46bb493b1f57ee99eb6a2"  # pragma: allowlist secret - source hash, not a secret
 _BUILD_ARGV_SHA256 = "b8e7be2c32b9da84a2c4005a4f98fe1fb0c3501ac1e5c43fee0c70289bc7b56c"  # pragma: allowlist secret - source hash, not a secret
 _CHILD_ENV_SHA256 = "c209304d4c2e80f7d01f33246fb40246428e9294b460163bd1076007566922a4"  # pragma: allowlist secret - source hash, not a secret
 
@@ -371,9 +371,14 @@ def test_the_argv_table_env_scrub_and_2fa_dependency_are_unchanged():
     assert hashlib.sha256(inspect.getsource(admin_jobs.build_argv).encode()).hexdigest() == _BUILD_ARGV_SHA256
     assert hashlib.sha256(inspect.getsource(admin_jobs.child_env).encode()).hexdigest() == _CHILD_ENV_SHA256
     assert admin_jobs._BASE_ENV_ALLOWLIST == ("PATH", "LANG", "LC_ALL", "TZ", "HOME")
-    # Exactly one job may pass an extra env var through the scrub, and only this one.
+    # Only these jobs may pass extra env vars through the scrub, and only these
+    # file paths (no secrets). audio_retention_purge added 2026-11-30 (owner
+    # decision: audio retention enforced by a purge job).
     passthrough = {k: j.extra_env_passthrough for k, j in admin_jobs.JOBS.items() if j.extra_env_passthrough}
-    assert passthrough == {"learning_resolve": ("LEARNING_CAPTURE_DB",)}
+    assert passthrough == {
+        "learning_resolve": ("LEARNING_CAPTURE_DB",),
+        "audio_retention_purge": ("HOPEFX_AUDIO_DIR", "HOPEFX_CONSENT_STORE"),
+    }
     routes = [r for r in admin_jobs.router.routes]
     assert len(routes) == 4
     for route in routes:

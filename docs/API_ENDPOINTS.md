@@ -723,6 +723,7 @@ They are excluded from the OpenAPI schema for the same reason.
 | `GET` | `/api/pricing/plans` | None | List all subscription plans with full feature matrix | Pricing |
 | `GET` | `/api/pricing/upgrade-path` | None | Available upgrade options from current tier | Pricing |
 | `GET` | `/api/privacy/consent` | JWT |  | privacy |
+| `PUT` | `/api/privacy/consent/audio-retention` | JWT |  | privacy |
 | `POST` | `/api/privacy/consent/{sensor}` | JWT |  | privacy |
 | `DELETE` | `/api/privacy/consent/{sensor}` | JWT |  | privacy |
 | `GET` | `/api/profiles` | None | Return a paginated directory of trader profiles. | Profiles |

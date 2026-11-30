@@ -28,6 +28,6 @@ describe('the privacy section loads through useFetch', () => {
     render(<PrivacySection />);
     fireEvent.click(await screen.findByRole('button', { name: /retry/i }));
     expect(await screen.findByText('Share performance stats')).toBeTruthy();
-    await waitFor(() => expect(get).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(get.mock.calls.filter((c) => c[0] === '/settings/privacy')).toHaveLength(2));
   });
 });

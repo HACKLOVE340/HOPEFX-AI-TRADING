@@ -24,8 +24,20 @@ export function presenceVadEnabled(): boolean {
   }
 }
 
-/** Energy detector: returns how long speech has been continuous, in ms (0 when silent). */
-export class EnergyVad {
+/**
+ * A speech detector over audio frames. `push` returns how long speech has been
+ * continuous, in ms (0 when silent). Implementations: `EnergyVad` (no model,
+ * always available, the fallback) and a model-backed one when its weights load.
+ */
+export interface SpeechDetector {
+  readonly name: string;
+  push(frame: Float32Array, at: number): number;
+  close?(): void;
+}
+
+/** Energy detector over frame RMS. */
+export class EnergyVad implements SpeechDetector {
+  readonly name = 'energy';
   private readonly threshold: number;
   private startedAt: number | null = null;
 
@@ -33,7 +45,11 @@ export class EnergyVad {
     this.threshold = opts.threshold ?? 0.04;
   }
 
-  push(rms: number, at: number): number {
+  push(frame: Float32Array, at: number): number {
+    return this.pushRms(rmsOf(frame), at);
+  }
+
+  pushRms(rms: number, at: number): number {
     if (!Number.isFinite(rms) || rms < this.threshold) {
       this.startedAt = null;
       return 0;
@@ -65,7 +81,7 @@ export function useVadBargeIn(speaking: boolean): void {
     let stream: MediaStream | null = null;
     let ctx: AudioContext | null = null;
     let raf = 0;
-    const vad = new EnergyVad();
+    const vad: SpeechDetector = new EnergyVad();
     void md
       .getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } })
       .then((s) => {
@@ -82,7 +98,7 @@ export function useVadBargeIn(speaking: boolean): void {
         const tick = () => {
           if (stopped) return;
           analyser.getFloatTimeDomainData(buf);
-          const speechMs = vad.push(rmsOf(buf), performance.now());
+          const speechMs = vad.push(buf, performance.now());
           if (speechMs > 0 && interruptVoicePlayback({ cause: 'vad', speechMs })) return;
           raf = requestAnimationFrame(tick);
         };
@@ -93,6 +109,7 @@ export function useVadBargeIn(speaking: boolean): void {
       });
     return () => {
       stopped = true;
+      vad.close?.();
       cancelAnimationFrame(raf);
       stream?.getTracks().forEach((t) => t.stop());
       void ctx?.close().catch(() => {});

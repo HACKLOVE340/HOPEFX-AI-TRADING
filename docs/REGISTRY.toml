@@ -7030,6 +7030,14 @@ state = "draft"
 note = "Dated research (2026-11-29) for R-92..R-99: the owner's Nuance Labs brief and full-duplex references (Moshi, PersonaPlex, LiveKit turn detection, backchannel timing, CANDOR, sycophancy, expression variability). Snapshot."
 
 [[document]]
+path = "docs/ai/presence/research/TURN_TAKING_OPEN_REFERENCES_2026-11-30.md"
+tier = "T3"
+subject = "presence_turn_taking_open_references"
+owner = "hacklove340"
+state = "draft"
+note = "Dated research (2026-11-30): open turn-taking models and data (smart-turn v3, Silero VAD adopt; LiveKit turn detector do-not-adopt) and published human turn-gap figures. Snapshot."
+
+[[document]]
 path = "docs/audit/evidence/presence-turn-timing-baseline-2026-11-29.md"
 tier = "T3"
 subject = "presence_turn_timing_baseline_2026_11_29"

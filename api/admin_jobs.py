@@ -179,6 +179,17 @@ JOBS: dict[str, Job] = {
             extra_env_passthrough=("LEARNING_CAPTURE_DB",),
         ),
         Job(
+            id="audio_retention_purge",
+            title="Purge audio past its retention",
+            description=(
+                "scripts/purge_audio.py — deletes presence audio clips older than the superadmin's "
+                "audio retention setting (every clip when the setting is None)."
+            ),
+            script="scripts/purge_audio.py",
+            timeout_s=300,
+            extra_env_passthrough=("HOPEFX_AUDIO_DIR", "HOPEFX_CONSENT_STORE"),
+        ),
+        Job(
             id="doc_metrics",
             title="Documentation figures",
             description=(
