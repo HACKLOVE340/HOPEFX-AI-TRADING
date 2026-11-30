@@ -8,8 +8,10 @@
  *
  * Rules (unchanged from the prototype):
  *  - a block the route marks absent -> `unmeasured`, value null, never 0;
- *  - a measured block -> `live`, or `stale` once older than the adapter's ttl
- *    (the route supplies no ttl, so the ttl is this file's choice);
+ *  - a measured block -> `live`, or `stale` once the READ (`observed_at`) is
+ *    older than the adapter's ttl (the route supplies no ttl, so the ttl is
+ *    this file's choice). The prototype keyed this on the event time, which
+ *    marked every quiet ledger stale; see `presence_world_adapter.test.ts`;
  *  - 401/403 -> `denied`; 404/429/5xx/network/timeout -> `unavailable`.
  *
  * One deliberate change (owner directive 50: everything the world shows is
@@ -86,7 +88,11 @@ export function mapBlock(block: unknown, observedAt: string | null, nowMs: numbe
   if (b.status === 'absent') return reading('unmeasured', null, str(b.source), str(b.at) || null, str(b.reason) || 'unmeasured');
   if (b.status !== 'measured') return reading('unavailable', null, str(b.source), null, 'Unavailable: unknown block status');
   const at = str(b.at) || null;
-  const ref = at ?? observedAt;
+  // Freshness is the age of the READ (`observed_at`), not of the event: a
+  // refusal recorded ten minutes ago and read just now is current news about a
+  // quiet ledger, not a stale reading. The event's own age stays in `age_ms`.
+  // Only without a read time does the event time stand in.
+  const ref = observedAt ?? at;
   const t = ref ? Date.parse(ref) : NaN;
   const stale = Number.isFinite(t) && nowMs - t > ttlS * 1000;
   return reading(stale ? 'stale' : 'live', b.value, str(b.source), at, str(b.reason), {

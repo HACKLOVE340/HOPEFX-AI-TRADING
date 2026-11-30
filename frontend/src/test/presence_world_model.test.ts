@@ -9,13 +9,14 @@
  */
 import { describe, expect, it } from 'vitest';
 
+import A from './fixtures/ai_core_agents.json';
 import D from './fixtures/ai_core_departments.json';
 import F from './fixtures/presence_route_fixtures.json';
 import { toPanels } from '../hub/presenceAdapter';
 import { roomsFromDirectory, ROOM_RING_RADIUS } from '../hub/world/worldLayout';
 
 // The camera looks from +z towards the centre; the character stands at the origin.
-import { agentsReading, panelViews } from '../hub/world/worldPanels';
+import { agentsReading, panelViews, registeredAgentsReading } from '../hub/world/worldPanels';
 
 const now = (iso: string) => Date.parse(iso) + 1000;
 
@@ -101,5 +102,23 @@ describe('panel text is a measured value or a reason, never a default', () => {
     const P = toPanels({}, Date.now());
     const ids = panelViews(P, agentsReading(undefined)).map((v) => v.id).join(' ');
     expect(ids).not.toMatch(/roster|plugin|skill|lease|proposal/);
+  });
+});
+
+describe('registered agents come from GET /api/ai-core/agents (real output)', () => {
+  it('names the one approved agent the registry holds, never a plugin roster', () => {
+    const r = registeredAgentsReading(A.ai_core_agents);
+    expect(r.state).toBe('live');
+    const P = toPanels({}, Date.now());
+    const v = panelViews(P, agentsReading(undefined), r).find((x) => x.id === 'registered');
+    expect(v?.text).toBe('1 approved of 1 registered: hopefx.assistant.chat');
+  });
+
+  it('an empty registry says what that means, and a missing body is unavailable', () => {
+    expect(panelViews(toPanels({}, Date.now()), agentsReading(undefined), registeredAgentsReading({ agents: [], count: 0, approved: 0 }))
+      .find((x) => x.id === 'registered')?.text).toBe('No agent is registered, so every named agent is refused');
+    const missing = registeredAgentsReading(undefined);
+    expect(missing.state).toBe('unavailable');
+    expect(missing.reason).toMatch(/^Unavailable: /);
   });
 });
