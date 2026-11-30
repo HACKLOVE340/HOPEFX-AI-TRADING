@@ -41,3 +41,58 @@ the per-date equal-weight mean over whichever symbols have a forecast that day (
 Diagnostic (not a trial): out-of-fold MSE of HAR-M1 vs HAR-H1 against next-day log RV built from M1.
 
 TimesFM-2.5 weight-0 peer: NOT_RUN unless a TimesFM commit is on brave-hamilton at run time.
+
+---
+
+## Results (single run, code `21557668f`, after the pre-registration commit `9fee9d2ee`)
+
+Output: `.cache/hf-data/quant-research-r3.json` (gitignored). **Defect, disclosed:** the round-3
+runner's default output path still named the round-2 file, so it overwrote
+`.cache/hf-data/quant-research-r2.json`. Round-2 numbers survive in `_R2.md` and in the ledger;
+round 2's full JSON (per-symbol quality details) is lost and was not regenerated, because a rerun
+under the changed `research.py` hash would add duplicate trials to the ledger. Fixed afterwards
+(default path only; no trial affected).
+
+### R3a — direction with real yields, breakevens and COT (logistic, next-day sign)
+
+| unit | n | acc | majority | AUC (95% low) | skill rule | p | Holm | DSR | verdict |
+|---|---:|---:|---:|---:|---|---:|---:|---:|---|
+| XAUUSD | 4,207 | 0.510 | 0.525 | 0.498 (0.480) | fail | 0.99 | 1.0 | 0.000 | FAIL |
+| EURUSD | 4,211 | 0.498 | 0.501 | 0.501 (0.484) | fail | 0.68 | 1.0 | 0.000 | FAIL |
+| GBPUSD | 4,212 | 0.526 | 0.508 | 0.526 (0.508) | **pass** | 0.051 | 0.92 | 0.006 | FAIL |
+| USDJPY | 4,212 | 0.526 | 0.519 | 0.520 (0.503) | **pass** | 0.23 | 1.0 | 0.006 | FAIL |
+| USDCHF | 4,212 | 0.508 | 0.510 | 0.509 (0.491) | fail | 0.58 | 1.0 | 0.002 | FAIL |
+| AUDUSD | 4,212 | 0.498 | 0.512 | 0.499 (0.481) | fail | 0.97 | 1.0 | 0.000 | FAIL |
+| BTCUSD | 1,313 | 0.513 | 0.508 | 0.518 (0.486) | fail | 0.39 | 1.0 | 0.41 | FAIL |
+| ETHUSD | 454 | 0.478 | 0.504 | 0.485 (0.434) | fail | 0.80 | 1.0 | 0.013 | FAIL |
+| POOLED | 28,035 | 0.514 | 0.512 | 0.512 (0.504) | **pass** | 0.22 | 1.0 | 0.000 | FAIL |
+
+### R3b — sizing by HAR on M1 realised variance (daily Sharpe, costed)
+
+| unit | sized | unsized | p | Holm | DSR | verdict |
+|---|---:|---:|---:|---:|---:|---|
+| XAUUSD | 0.0248 | 0.0207 | 0.21 | 1.0 | 0.06 | FAIL |
+| EURUSD | −0.0095 | −0.0078 | 0.63 | 1.0 | 0.000 | FAIL |
+| GBPUSD | −0.0168 | −0.0157 | 0.58 | 1.0 | 0.000 | FAIL |
+| USDJPY | 0.0102 | 0.0107 | 0.54 | 1.0 | 0.004 | FAIL |
+| USDCHF | −0.0185 | −0.0107 | 0.95 | 1.0 | 0.000 | FAIL |
+| AUDUSD | −0.0090 | −0.0044 | 0.80 | 1.0 | 0.000 | FAIL |
+| BTCUSD | 0.0230 | 0.0317 | 0.80 | 1.0 | 0.17 | FAIL |
+| ETHUSD | 0.0531 | 0.0569 | 0.63 | 1.0 | 0.53 | FAIL |
+| POOLED (fixed: per-date mean over available symbols) | 0.0021 | 0.0073 | 0.77 | 1.0 | 0.002 | FAIL |
+| TimesFM-2.5 peer | — | — | — | — | — | NOT_RUN (still no TimesFM commit on brave-hamilton) |
+
+Diagnostic, OOF MSE of next-day log RV (M1 target): HAR-M1 beats HAR-H1 on every symbol
+(e.g. XAU 0.254 vs 0.282, GBP 0.197 vs 0.263, BTC 0.580 vs 0.676). **Caveat:** HAR-H1 was fit to
+H1-based RV, whose level differs from M1 RV, so part of this gap is level bias, not skill.
+M1 bars do sharpen the volatility forecast; the sharper forecast did not change the sizing result.
+
+Ledger: chain verifies, 48 distinct trials (30 before + 18 here); best ledger DSR 0.61 < 0.95.
+
+## Verdict, round 3
+
+**No edge.** 0 of 18 pass. Real yields, breakevens and COT did not help gold (accuracy 0.510 vs
+0.525). GBPUSD clears the skill rule again (0.526 vs 0.508, raw p 0.051), as it did in round 2,
+but Holm (0.92) and DSR (0.006) fail. It is the closest thing to a signal in 48 trials. It is
+worth one owner-approved, pre-registered GBPUSD-only follow-up, not a promotion. Nothing is
+proposed for registration.

@@ -61,7 +61,7 @@ def main() -> int:
     ap.add_argument("--raw-dir", type=Path, required=True)
     ap.add_argument("--primary", type=Path, required=True)
     ap.add_argument("--ledger", type=Path, default=REPO / trial_ledger.DEFAULT_LEDGER)
-    ap.add_argument("--out", type=Path, default=REPO / ".cache/hf-data/quant-research-r2.json")
+    ap.add_argument("--out", type=Path, default=REPO / ".cache/hf-data/quant-research-r3.json")
     a = ap.parse_args()
 
     tre = R.treasury_features(a.mirror / "macro" / "treasury.csv")
