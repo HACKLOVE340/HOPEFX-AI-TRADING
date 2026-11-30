@@ -7073,3 +7073,10 @@ tier = "T3"
 owner = "hacklove340"
 state = "draft"
 note = "Quant research round 3 (2026-11-30): primary-source fetch record (Treasury real/nominal yields, CFTC COT; FRED, WGC, Cboe, SPDR, iShares, IMF refused or blocked with reasons) and the pre-registered per-symbol and pooled macro-direction and M1-volatility sizing family; development data only."
+
+[[document]]
+path = "docs/ai/research/QUANT_RESEARCH_2026-11-30_C1.md"
+tier = "T3"
+owner = "hacklove340"
+state = "draft"
+note = "Pre-registered single GBPUSD confirmation trial C1 on the frozen round-3 spec (explicitly not independent), how a true out-of-sample test can be run without opening the frozen split, and the Exness/Cboe/SPDR terms checks that stopped round 4."
