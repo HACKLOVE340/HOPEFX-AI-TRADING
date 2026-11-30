@@ -40,3 +40,27 @@ Pipeline directory: `ml_pipeline_trend/`.
 
 The ml-pipeline hook reads `ml_pipeline/PIPELINE.md`, not this directory. The coordinator should
 decide how the hook is pointed at it before any training here.
+
+---
+
+## Results
+
+**Commit-order note.** The fix, its test and this pre-registration were committed inside
+`c2012dc42`. Another session working in the same worktree committed my staged changes along with
+its own T0/T0b runner. They still went in before the B5b run. My own commit raced and failed with
+"cannot lock ref".
+
+**B5b** (runner `429589fcd`, one run):
+
+| trial | Sharpe (ann.) | max DD | PSR | p (= Holm) | DSR (N = 60) | verdict |
+|---|---:|---:|---:|---:|---:|---|
+| B5b equal-risk A1+A2+B3 | 0.05 | −1.38 | 0.57 | 0.42 | 0.002 | FAIL |
+
+Component Sharpes on the same run: A1 0.23, A2 0.44, B3 0.26. The combination is **worse than
+every component**. That is unusual for an equal-risk blend, so treat it as **unverified and possibly a
+defect**. A likely cause is that scaling each stream by its lagged trailing std acts as per-stream vol
+timing, which A3 already showed hurts on this universe. It was not investigated further, to avoid a
+post-hoc rerun.
+
+**Universe:** H1 for 12 new mirrors (`.cache/hf-data/MANIFEST_universe.json`, 111 MB total cache).
+**Trend lane artifacts:** `ml_pipeline_trend/` (profile, 6 figures, record, rationale).
