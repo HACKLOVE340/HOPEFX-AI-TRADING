@@ -45,6 +45,8 @@ removed and replaced with an in-repo, version-agnostic shim
 
 ---
 
+> **Update 2026-11-30:** the Dependabot alert list is now readable (REST `gh api .../dependabot/alerts`): 165 open (11 critical, 74 high, 75 medium, 5 low). 66 critical/high describe versions `main` no longer pins (GitHub's graph is frozen at the pre-`67fac37a8` `uv.lock`); `requirements.lock` audits as 0 blocking, with chromadb (4) and ecdsa (1) remaining unfixed upstream. Triage and reachability: [`docs/audit/evidence/dependency-triage-2026-11-30.md`](audit/evidence/dependency-triage-2026-11-30.md).
+
 ## Pass of 2026-10-28 (audit of `requirements*.lock`, `package-lock.json`)
 
 Audited with `pip-audit --no-deps --disable-pip` against the pinned lock files,

@@ -4,6 +4,8 @@ Generated from `artifacts/dependency_advisories.json`, which is the output of th
 Nothing in this file is a recommendation to upgrade; the dispositions say what has not yet been decided,
 because an unreviewed advisory recorded as "accepted risk" is how a scanner becomes a checkbox.
 
+> **Update 2026-11-30:** the Dependabot alert list is now readable (REST `gh api .../dependabot/alerts`): 165 open (11 critical, 74 high, 75 medium, 5 low). 66 critical/high describe versions `main` no longer pins (GitHub's graph is frozen at the pre-`67fac37a8` `uv.lock`); `requirements.lock` audits as 0 blocking, with chromadb (4) and ecdsa (1) remaining unfixed upstream. Triage and reachability: [`docs/audit/evidence/dependency-triage-2026-11-30.md`](../audit/evidence/dependency-triage-2026-11-30.md).
+
 ## How this was measured
 
 ```sh
@@ -57,4 +59,3 @@ nobody in this repository can currently see the alert list, which is recorded as
 - Any review status. Every row above says **UNREVIEWED** because no disposition has been recorded by
   the owner. `scripts/correction_register.py`'s probe for `DEPENDENCY-ADVISORIES-HAVE-NO-RECORDED-DISPOSITION`
   counts exactly these cells and stays OPEN until each advisory id appears with a decision beside it.
-

@@ -20,7 +20,7 @@ unmeasured gate may not be passed is enforced by writing BLOCKED and naming the 
 | G11 | Deployment and rollback | **NOT RUN** | no deployment target exercised; the container is never built here |
 | G12 | Backup and restoration | **PARTIAL** | `database/backup.py`, exercised by `tests/unit/test_real_backup_restore_cycle.py`; there is no backup gate under `scripts/ci/` (the one this row cited never existed); point-in-time recovery untested |
 | G13 | Monitoring and operational handover | **NOT RUN** | no SLO or alert-delivery test; runbooks untested |
-| G14 | Security and dependency remediation | **BLOCKED** | 144 Dependabot advisories open on the default branch (10 critical, 67 high) with no CI gate that consumes them; pen-test not authorised |
+| G14 | Security and dependency remediation | **BLOCKED** | 165 Dependabot alerts open on the default branch (11 critical, 74 high; 2026-11-30), of which 66 critical/high are stale against pins `main` already fixed and 6 are chromadb/ecdsa with no upstream fix (`docs/audit/evidence/dependency-triage-2026-11-30.md`); no CI gate consumes the alert list; pen-test not authorised |
 
 ## Gate sweep, as executed
 

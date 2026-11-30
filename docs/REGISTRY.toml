@@ -7080,3 +7080,11 @@ subject = "xauusd_flat_bars_2026_11_29"
 owner = "hacklove340"
 state = "draft"
 note = "Dated investigation (2026-11-29) of the open==close bars in the frozen XAUUSD file: 51 close-only fills in 2021-2024, excluded at load for training, file untouched."
+
+[[document]]
+path = "docs/audit/evidence/dependency-triage-2026-11-30.md"
+tier = "T3"
+subject = "dependency_triage_2026_11_30"
+owner = "hacklove340"
+state = "draft"
+note = "Dated triage (2026-11-30) of the 165 open Dependabot alerts: 66 critical/high stale against the pre-67fac37a8 uv.lock, dev/CI lock drift fixed, chromadb and ecdsa unfixed upstream and not reached."
