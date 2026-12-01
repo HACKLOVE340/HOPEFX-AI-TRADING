@@ -7193,3 +7193,11 @@ subject = "presence_owner_page_hf_enhancements_by_part_2026_12_01"
 owner = "hacklove340"
 state = "active"
 note = "Research record 2026-12-01: Hugging Face candidates per part of the owner's presence page (globe, houses, residents, cards, character, voice) with licence and sha256 pins; nothing adopted or measured because the unchanged page exposes no attachment point except its DOM captions; owner decisions listed."
+
+[[document]]
+path = "docs/ai/presence/OWNER_PAGE_V2_REAL_DATA.md"
+tier = "T2"
+subject = "presence_owner_page_v2_real_data_2026_12_01"
+owner = "hacklove340"
+state = "active"
+note = "v2 of the owner's presence page (pin 3a36efdc...): owner source + overlay-v2 (3 template seams, appended m31_real.js), real readings or Unavailable, plugin agents hidden, reviewer controls behind #review; original e8a5b386 stays the fallback; run proof 2026-12-01."

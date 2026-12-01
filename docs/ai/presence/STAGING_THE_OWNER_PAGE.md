@@ -1,5 +1,8 @@
 # Staging the owner's presence world page in AI Core
 
+> 2026-12-01, later: the owner allowed edits as a new pinned version. AI Core now opens v2 first and this page
+> (the original) second; see `OWNER_PAGE_V2_REAL_DATA.md`. Everything below about the original still holds.
+
 Status: IMPLEMENTED 2026-12-01. Owner instruction 2026-12-01: the presence world page the owner built and approved
 is AI Core's presence page, **exactly as built**, superadmin only. Owner correction the same day (ADR 0066): it is the
 WHOLE presence page, not a layout inside the old Stage / Command center switch, with no switch or control added around

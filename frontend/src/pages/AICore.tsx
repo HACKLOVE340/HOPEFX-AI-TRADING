@@ -473,7 +473,7 @@ export const AICore: React.FC = () => {
             onExit={() => setTab('Overview')}
             onOpenPath={(path) => { const own = tabFromPath(path); if (own) setTab(own); else navigate(path); }}
             aiBudget={budget.data ? (p?.budget.value ? { headroomUsd: p.budget.value.headroom_usd, ceilingUsd: p.budget.value.ceiling_usd } : { headroomUsd: budget.data.headroom_usd, ceilingUsd: budget.data.per_operator_ceiling_usd }) : p?.budget.value ? { headroomUsd: p.budget.value.headroom_usd, ceilingUsd: p.budget.value.ceiling_usd } : null}
-          />} onExit={() => setTab('Overview')} />
+          />} onExit={() => setTab('Overview')} original={new URLSearchParams(location.search).get('page') === 'original'} />
           </Suspense>
         ))}
 

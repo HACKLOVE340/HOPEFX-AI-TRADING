@@ -53,3 +53,18 @@ def test_unchanged_sources_rebuild_the_pinned_page_exactly() -> None:
         )
     )
     assert hashlib.sha256(out.encode()).hexdigest() == PIN
+
+
+V2_PIN = "3a36efdc2f7920ff3c3322d8378da999460b022385c428a83de7773994554429"  # pragma: allowlist secret
+
+
+def test_v2_is_the_owners_source_plus_the_overlay_only() -> None:
+    """v2 = unchanged source/proto + source/overlay-v2 (seams matched once, one appended module)."""
+    tool = _tool()
+    picture, data = tool.private_inputs(_pinned())
+    src_dir = WORLD / "source" / "proto"
+    files = {n: (src_dir / n).read_text(encoding="utf-8") for n in ("proto.src.html", "proto.script.js")}
+    files = tool.apply_overlay(files, WORLD / "source" / "overlay-v2")
+    assert files["proto.script.js"].startswith((src_dir / "proto.script.js").read_text(encoding="utf-8"))
+    out = tool.mkart(tool.build(files["proto.src.html"], files["proto.script.js"], picture, data))
+    assert hashlib.sha256(out.encode()).hexdigest() == V2_PIN

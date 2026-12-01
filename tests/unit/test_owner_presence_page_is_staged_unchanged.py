@@ -129,3 +129,34 @@ def test_app_policy_frames_only_its_own_origin() -> None:
     from core.middleware import _build_csp
 
     assert "frame-src 'self';" in _build_csp([])
+
+
+# ── Versions (owner decision 2026-12-01): the owner's page stays the default and the fallback ──
+V2 = "2026-12-01-real-data"
+V2_PIN = "3a36efdc2f7920ff3c3322d8378da999460b022385c428a83de7773994554429"  # pragma: allowlist secret
+
+
+def test_no_version_is_still_the_owners_page() -> None:
+    r = _client("superadmin").get("/api/presence/world/page")
+    assert hashlib.sha256(r.content).hexdigest() == PIN
+
+
+def test_a_listed_version_is_served_by_its_own_pin() -> None:
+    from api import presence_world_page
+
+    assert presence_world_page.VERSIONS[V2]["sha256"] == V2_PIN
+    assert presence_world_page.VERSIONS[presence_world_page.ORIGINAL]["sha256"] == PIN
+    r = _client("superadmin").get(f"/api/presence/world/page?v={V2}")
+    assert r.status_code == 200
+    assert hashlib.sha256(r.content).hexdigest() == V2_PIN
+    assert r.headers["x-page-sha256"] == V2_PIN
+    assert "frame-ancestors 'self'" in r.headers["content-security-policy"]
+
+
+@pytest.mark.parametrize("v", ["latest", "../x", "2026-12-02"])
+def test_an_unlisted_version_is_refused(v: str) -> None:
+    assert _client("superadmin").get(f"/api/presence/world/page?v={v}").status_code == 404
+
+
+def test_versions_are_superadmin_only() -> None:
+    assert _client("admin").get(f"/api/presence/world/page?v={V2}").status_code == 403

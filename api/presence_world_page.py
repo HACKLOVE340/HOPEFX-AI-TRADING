@@ -35,18 +35,29 @@ import tarfile
 from pathlib import Path
 from typing import Final
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.responses import Response
 
 from api.ai_presence_signals import PRESENCE_ROLE
 from api.auth import TokenPayload, require_role
 
 ROOT: Final = Path(__file__).resolve().parent.parent
-PARTS_DIR: Final = (
-    ROOT / "docs" / "ai" / "prototypes" / "presence-world" / "built" / "rebuild-2026-11-27-camera-removed"
-)
+BUILT_DIR: Final = ROOT / "docs" / "ai" / "prototypes" / "presence-world" / "built"
+PARTS_DIR: Final = BUILT_DIR / "rebuild-2026-11-27-camera-removed"
 PAGE_NAME: Final = "presence-world-page-2026-11-27-camera-removed.html"
 PAGE_SHA256 = "e8a5b38680b464216c85b4fe4cffd2bd94789a6602e0472bf188477e03857b91"  # pragma: allowlist secret
+
+#: Owner decision 2026-12-01: the owner's page is the default and the fallback; a
+#: newer version is a separate pinned build (docs/ai/presence/STAGING_THE_OWNER_PAGE.md).
+ORIGINAL: Final = "2026-11-27"
+VERSIONS: Final[dict[str, dict[str, object]]] = {
+    ORIGINAL: {"dir": PARTS_DIR, "name": PAGE_NAME, "sha256": PAGE_SHA256},
+    "2026-12-01-real-data": {
+        "dir": BUILT_DIR / "v2-2026-12-01-real-data",
+        "name": "presence-world-page-v2-2026-12-01-real-data.html",
+        "sha256": "3a36efdc2f7920ff3c3322d8378da999460b022385c428a83de7773994554429",  # pragma: allowlist secret
+    },
+}
 THREE_VERSION: Final = "0.186.1"
 UNPKG_PREFIX: Final = f"https://unpkg.com/three@{THREE_VERSION}/"
 SCOPE: Final = "/api/presence/world/"
@@ -78,8 +89,11 @@ THREE_FILES: Final = frozenset(
 router = APIRouter(prefix="/api/presence/world", tags=["presence"])
 
 
-def parts_dir() -> Path:
-    return Path(os.environ.get("PRESENCE_WORLD_PAGE_DIR") or PARTS_DIR)
+def parts_dir(version: str = ORIGINAL) -> Path:
+    env = os.environ.get("PRESENCE_WORLD_PAGE_DIR")
+    if env:
+        return Path(env)
+    return Path(str(VERSIONS[version]["dir"]))
 
 
 def three_dir() -> Path:
@@ -90,28 +104,31 @@ def three_dir() -> Path:
     return ROOT / "frontend" / "node_modules" / "three"
 
 
-@functools.lru_cache(maxsize=1)
-def _load_page() -> tuple[bytes, str]:
-    """(page bytes, CSP) — or raise HTTPException. Cached once verified."""
-    folder = parts_dir()
-    parts = sorted(folder.glob(f"{PAGE_NAME.removesuffix('.html')}.tgz.part*"))
+@functools.lru_cache(maxsize=4)
+def _load_page(version: str = ORIGINAL) -> tuple[bytes, str]:
+    """(page bytes, CSP) for one listed version — or raise HTTPException. Cached once verified."""
+    spec = VERSIONS[version]
+    name = str(spec["name"])
+    pin = PAGE_SHA256 if version == ORIGINAL else str(spec["sha256"])
+    folder = parts_dir(version)
+    parts = sorted(folder.glob(f"{name.removesuffix('.html')}.tgz.part*"))
     if not parts:
         raise HTTPException(status_code=404, detail=f"owner page parts not found in {folder.name}")
     archive = b"".join(p.read_bytes() for p in parts)
     try:
         with tarfile.open(fileobj=io.BytesIO(archive), mode="r:gz") as tar:
-            member = tar.getmember(PAGE_NAME)
+            member = tar.getmember(name)
             handle = tar.extractfile(member)
             if handle is None:
-                raise KeyError(PAGE_NAME)
+                raise KeyError(name)
             body = handle.read()
     except (tarfile.TarError, KeyError, OSError) as exc:
         raise HTTPException(status_code=409, detail="owner page parts do not reassemble") from exc
     digest = hashlib.sha256(body).hexdigest()
-    if digest != PAGE_SHA256:
+    if digest != pin:
         raise HTTPException(
             status_code=409,
-            detail=f"owner page is not the pinned file (sha256 {digest[:12]}, pinned {PAGE_SHA256[:12]})",
+            detail=f"owner page is not the pinned file (sha256 {digest[:12]}, pinned {pin[:12]})",
         )
     return body, _page_csp(body)
 
@@ -146,15 +163,21 @@ def _page_csp(body: bytes) -> str:
 
 
 @router.get("/page")
-async def owner_page(user: TokenPayload = Depends(require_role(PRESENCE_ROLE))) -> Response:
-    body, csp = _load_page()
+async def owner_page(
+    v: str = Query(ORIGINAL, max_length=40),
+    user: TokenPayload = Depends(require_role(PRESENCE_ROLE)),
+) -> Response:
+    if v not in VERSIONS:
+        raise HTTPException(status_code=404, detail="no such version of the owner page")
+    body, csp = _load_page(v)
     return Response(
         content=body,
         media_type="text/html; charset=utf-8",
         headers={
             "Cache-Control": "private, no-store",
             "Content-Security-Policy": csp,
-            "X-Page-Sha256": PAGE_SHA256,
+            "X-Page-Sha256": hashlib.sha256(body).hexdigest(),
+            "X-Page-Version": v,
         },
     )
 

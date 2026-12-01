@@ -7,9 +7,9 @@
  * is not drawn at all and the reason is said instead.
  */
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 
-import { judgeFrame, OwnerPageStage, OWNER_PAGE_URL, OWNER_PAGE_WORKER, OWNER_PAGE_SCOPE } from '../hub/stage/OwnerPageStage';
+import { judgeFrame, OwnerPageStage, OWNER_PAGE_URL, OWNER_PAGE_ORIGINAL_URL, OWNER_PAGE_WORKER, OWNER_PAGE_SCOPE } from '../hub/stage/OwnerPageStage';
 
 type Listener = () => void;
 function fakeWorker(initial: string) {
@@ -72,6 +72,7 @@ describe('the Stage is the owner page', () => {
     const onExit = vi.fn();
     render(<OwnerPageStage fallback={FALLBACK} webgl onExit={onExit} />);
     await waitFor(() => { if (!document.querySelector('iframe')) throw new Error('no frame'); });
+    await act(async () => {}); // the window listener is a passive effect: let it attach
     fireEvent.keyDown(window, { key: 'Escape' });
     expect(onExit).toHaveBeenCalledTimes(1);
   });
@@ -81,6 +82,7 @@ describe('the Stage is the owner page', () => {
     const onExit = vi.fn();
     render(<><input aria-label="palette" /><div role="dialog"><button type="button">x</button></div><OwnerPageStage fallback={FALLBACK} webgl onExit={onExit} /></>);
     await waitFor(() => { if (!document.querySelector('iframe')) throw new Error('no frame'); });
+    await act(async () => {}); // the window listener is a passive effect: let it attach
     fireEvent.keyDown(screen.getByLabelText('palette'), { key: 'Escape' });
     fireEvent.keyDown(screen.getByRole('button', { name: 'x' }), { key: 'Escape' });
     const handled = new KeyboardEvent('keydown', { key: 'Escape', cancelable: true, bubbles: true });
@@ -161,6 +163,33 @@ describe('the Stage is the owner page', () => {
     });
     it('refuses a frame it cannot read', () => {
       expect(judgeFrame(null, null)).toMatch(/route refused \(or its frame cannot be read\)/);
+    });
+  });
+
+  // Owner decision 2026-12-01: a new pinned version is shown first; the owner's original stays the fallback.
+  describe('versions', () => {
+    const ready = async () => waitFor(() => { const f = document.querySelector('iframe'); if (!f) throw new Error('no frame'); return f; });
+
+    it('opens the newest pinned version first', async () => {
+      withServiceWorker(async () => ({ active: fakeWorker('activated') }));
+      render(<OwnerPageStage fallback={FALLBACK} webgl />);
+      expect((await ready()).getAttribute('src')).toBe(OWNER_PAGE_URL);
+      expect(OWNER_PAGE_URL).toMatch(/\?v=2026-12-01-real-data$/);
+    });
+
+    it("falls back to the owner's original when the new version cannot load, then to the old presence", async () => {
+      withServiceWorker(async () => ({ active: fakeWorker('activated') }));
+      render(<OwnerPageStage fallback={FALLBACK} webgl />);
+      fireEvent.load(await ready()); // jsdom: no worker controls the frame, so the new version is refused
+      await waitFor(() => expect(document.querySelector('iframe')?.getAttribute('src')).toBe(OWNER_PAGE_ORIGINAL_URL));
+      fireEvent.load(document.querySelector('iframe')!);
+      expect(await screen.findByText('old presence')).toBeTruthy();
+    });
+
+    it("?page=original opens the owner's original directly", async () => {
+      withServiceWorker(async () => ({ active: fakeWorker('activated') }));
+      render(<OwnerPageStage fallback={FALLBACK} webgl original />);
+      expect((await ready()).getAttribute('src')).toBe(OWNER_PAGE_ORIGINAL_URL);
     });
   });
 });

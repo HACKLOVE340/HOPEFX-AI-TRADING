@@ -23,6 +23,12 @@ are in `presence-world-notes-delta-2026-11-26.tar.gz` (see the README). `DEC` is
 > `docs/audit/evidence/owner-page-staged-2026-12-01/`. Any later adjustment to the page is the owner's call. The
 > page shows mock data (its README); that conflicts with directive 50 and is staged as is, by instruction.
 
+> **2026-12-01, later: v2 with real readings.** With the owner's leave ("Yes, do it"), a new pinned version
+> (`built/v2-2026-12-01-real-data/`, sha256 `3a36efdc...`) is built from the owner's source plus
+> `source/overlay-v2` by `tools/rebuild_page.py`. It reads real platform routes or says Unavailable, hides plugin
+> agents and the reviewer controls (`#review` shows them), and is AI Core's default; the original stays committed,
+> unchanged, as the fallback and at `/ai-core?page=original`. Record: `docs/ai/presence/OWNER_PAGE_V2_REAL_DATA.md`.
+
 ## React port status (2026-11-30)
 
 The React port has started (directive 49); its step-by-step state is the progress table in `PORT_PLAN.md`. Rows of the table

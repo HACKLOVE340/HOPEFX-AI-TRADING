@@ -25,7 +25,10 @@ import { webglAvailable } from '../themeTokens';
 
 export const OWNER_PAGE_SCOPE = '/api/presence/world/';
 export const OWNER_PAGE_WORKER = '/api/presence/world/sw.js';
-export const OWNER_PAGE_URL = '/api/presence/world/page';
+/** The owner's page exactly as built (sha256 e8a5b386...): the default fallback. */
+export const OWNER_PAGE_ORIGINAL_URL = '/api/presence/world/page';
+/** The newest pinned version built from the owner's source (owner decision 2026-12-01). */
+export const OWNER_PAGE_URL = '/api/presence/world/page?v=2026-12-01-real-data';
 const ACTIVATION_TIMEOUT_MS = 15_000;
 
 type Phase = { kind: 'starting' } | { kind: 'ready' } | { kind: 'failed'; reason: string };
@@ -80,6 +83,7 @@ export function OwnerPageStage({
   fallback,
   webgl,
   onExit,
+  original,
 }: {
   /** The old presence, shown only when the owner page cannot load. */
   fallback: ReactNode;
@@ -87,10 +91,17 @@ export function OwnerPageStage({
   webgl?: boolean;
   /** Leaves the full-window page (owner decision 2026-12-01: one exit, plus Esc). */
   onExit?: () => void;
+  /** `?page=original`: open the owner's original page first. */
+  original?: boolean;
 }) {
   const [phase, setPhase] = useState<Phase>({ kind: 'starting' });
   const hasWebgl = webgl ?? webglAvailable();
   const frameRef = useRef<HTMLIFrameElement>(null);
+  // New version first, then the owner's original; only when both fail does the old presence show.
+  const candidates = original ? [OWNER_PAGE_ORIGINAL_URL] : [OWNER_PAGE_URL, OWNER_PAGE_ORIGINAL_URL];
+  const [attempt, setAttempt] = useState(0);
+  const attemptRef = useRef(0);
+  attemptRef.current = attempt;
 
   // Judge the frame once it loads, then until the page boots: a refusal or a
   // page that cannot start must not cover the app; the old presence shows.
@@ -123,7 +134,10 @@ export function OwnerPageStage({
       let win: FrameWin | null = null;
       try { doc = f.contentDocument as unknown as FrameDoc | null; win = f.contentWindow as unknown as FrameWin | null; } catch { /* unreadable */ }
       const reason = judgeFrame(doc, win);
-      if (reason) { setPhase({ kind: 'failed', reason: `${reason} The presence below is the fallback.` }); return; }
+      if (reason) {
+        if (attemptRef.current < candidates.length - 1) { setAttempt(attemptRef.current + 1); return; }
+        setPhase({ kind: 'failed', reason: `${reason} The presence below is the fallback.` }); return;
+      }
       if (win?.__protoBooted || Date.now() - started > WATCH_LIMIT_MS) return;
       window.setTimeout(look, WATCH_MS);
     };
@@ -183,7 +197,8 @@ export function OwnerPageStage({
             ref={frameRef}
             onLoad={onFrameLoad}
             title="Owner presence world page"
-            src={OWNER_PAGE_URL}
+            key={candidates[attempt]}
+            src={candidates[attempt]}
             sandbox="allow-scripts allow-same-origin"
             style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', border: 0 }}
           />

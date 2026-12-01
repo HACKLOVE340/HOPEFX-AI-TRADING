@@ -1,0 +1,28 @@
+{
+ "note": "v2 (2026-12-01, owner decision): the only edits to the owner's template; the script is unedited and m31_real.js is appended. Each find must match exactly once.",
+ "seams": [
+  {
+   "file": "proto.src.html",
+   "why": "banner names which readings are live (set at runtime)",
+   "find": "<span>Throwaway and read-only. Every reading is a mock. Nothing here calls a backend or changes anything. Controls on the left and right are for the reviewer, not part of the proposed product.</span>",
+   "replace": "<span id=\"bannerText\">Read-only. Reading the platform. Anything without a measured source says Unavailable or Unmeasured. Nothing here changes anything.</span>"
+  },
+  {
+   "file": "proto.src.html",
+   "why": "reviewer controls hidden unless the address ends in #review (hidden, not deleted)",
+   "find": "</style>",
+   "replace": "body:not(.reviewOn) .layout>aside{display:none}body:not(.reviewOn) .layout{grid-template-columns:minmax(0,1fr)}\n</style>"
+  },
+  {
+   "file": "proto.src.html",
+   "why": "the geo poll is no longer a mock",
+   "find": "poll every 15 s (mock)",
+   "replace": "poll every 15 s"
+  }
+ ],
+ "append": {
+  "proto.script.js": [
+   "m31_real.js"
+  ]
+ }
+}

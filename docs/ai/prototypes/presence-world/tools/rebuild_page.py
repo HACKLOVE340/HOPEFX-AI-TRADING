@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import json
 import re
 from pathlib import Path
 
@@ -80,16 +81,34 @@ def mkart(h: str) -> str:
     return out
 
 
+def apply_overlay(files: dict[str, str], overlay: Path) -> dict[str, str]:
+    """Apply ``seams.json``: each find must occur exactly once; then append modules."""
+    spec = json.loads((overlay / "seams.json").read_text(encoding="utf-8"))
+    out = dict(files)
+    for seam in spec["seams"]:
+        text = out[seam["file"]]
+        count = text.count(seam["find"])
+        if count != 1:
+            raise SystemExit(f"seam in {seam['file']} matched {count} times, expected 1: {seam['find'][:60]!r}")
+        out[seam["file"]] = text.replace(seam["find"], seam["replace"])
+    for target, modules in spec.get("append", {}).items():
+        for name in modules:
+            out[target] = out[target] + (overlay / name).read_text(encoding="utf-8")
+    return out
+
+
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--pinned", required=True, type=Path)
     ap.add_argument("--source", required=True, type=Path)
     ap.add_argument("--out", required=True, type=Path)
+    ap.add_argument("--overlay", type=Path, help="a folder with seams.json and appended modules (a new version)")
     a = ap.parse_args()
     picture, data = private_inputs(a.pinned.read_text(encoding="utf-8"))
-    src = (a.source / "proto.src.html").read_text(encoding="utf-8")
-    script = (a.source / "proto.script.js").read_text(encoding="utf-8")
-    out = mkart(build(src, script, picture, data))
+    files = {name: (a.source / name).read_text(encoding="utf-8") for name in ("proto.src.html", "proto.script.js")}
+    if a.overlay:
+        files = apply_overlay(files, a.overlay)
+    out = mkart(build(files["proto.src.html"], files["proto.script.js"], picture, data))
     a.out.write_text(out, encoding="utf-8")
     print(a.out.name, len(out.encode()), hashlib.sha256(out.encode()).hexdigest())
 
