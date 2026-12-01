@@ -76,7 +76,22 @@ describe('the Stage is the owner page', () => {
     expect(onExit).toHaveBeenCalledTimes(1);
   });
 
-  it('Escape pressed inside the framed page also leaves it', async () => {
+  it('Escape that another control claims (app palette input, a dialog, handled) does not leave', async () => {
+    withServiceWorker(async () => ({ active: fakeWorker('activated') }));
+    const onExit = vi.fn();
+    render(<><input aria-label="palette" /><div role="dialog"><button type="button">x</button></div><OwnerPageStage fallback={FALLBACK} webgl onExit={onExit} /></>);
+    await waitFor(() => { if (!document.querySelector('iframe')) throw new Error('no frame'); });
+    fireEvent.keyDown(screen.getByLabelText('palette'), { key: 'Escape' });
+    fireEvent.keyDown(screen.getByRole('button', { name: 'x' }), { key: 'Escape' });
+    const handled = new KeyboardEvent('keydown', { key: 'Escape', cancelable: true, bubbles: true });
+    handled.preventDefault();
+    window.dispatchEvent(handled);
+    expect(onExit).not.toHaveBeenCalled();
+    fireEvent.keyDown(document.body, { key: 'Escape' });
+    expect(onExit).toHaveBeenCalledTimes(1);
+  });
+
+  it('Escape pressed inside the framed page is left to the page (it closes its own palette, cards, rooms, map)', async () => {
     withServiceWorker(async () => ({ active: fakeWorker('activated') }));
     const onExit = vi.fn();
     render(<OwnerPageStage fallback={FALLBACK} webgl onExit={onExit} />);
@@ -85,7 +100,7 @@ describe('the Stage is the owner page', () => {
     Object.defineProperty(frame.contentWindow!.navigator, 'serviceWorker', { configurable: true, value: { controller: {} } });
     fireEvent.load(frame);
     frame.contentWindow!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
-    expect(onExit).toHaveBeenCalledTimes(1);
+    expect(onExit).not.toHaveBeenCalled();
   });
 
   it('without WebGL the old presence is the fallback, and no frame is drawn', async () => {
@@ -139,6 +154,10 @@ describe('the Stage is the owner page', () => {
     });
     it('refuses a page that reports its own load failure (e.g. local three 503)', () => {
       expect(judgeFrame(doc('text/html', true) as never, win(true) as never)).toMatch(/could not load/);
+    });
+    it('a page that booted wins over its own slow-load watchdog (reload button shown at 15 s)', () => {
+      const booted = { ...win(true), __protoBooted: true };
+      expect(judgeFrame(doc('text/html', true) as never, booted as never)).toBeNull();
     });
     it('refuses a frame it cannot read', () => {
       expect(judgeFrame(null, null)).toMatch(/route refused \(or its frame cannot be read\)/);

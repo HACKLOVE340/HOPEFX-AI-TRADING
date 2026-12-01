@@ -65,6 +65,8 @@ const watch = `
   // ── superadmin ──
   const ctx = await browser.newContext({ viewport: { width: 1390, height: 2000 } });
   await ctx.addInitScript(watch);
+  // SCENARIO=slow: the page's own hook delays its model load past its 15 s watchdog.
+  if (process.env.SCENARIO === 'slow') await ctx.addInitScript('window.__DELAY_GLB = 20000;');
   const unpkg = [];
   ctx.on('response', (r) => { if (r.url().startsWith('https://unpkg.com/')) unpkg.push({ url: r.url(), status: r.status(), fromServiceWorker: r.fromServiceWorker() }); });
   const page = await ctx.newPage();
@@ -122,9 +124,28 @@ const watch = `
     csp_violations: await direct.evaluate(() => window.__cspv),
   };
   await direct.screenshot({ path: path.join(OUT, 'owner-page-direct-1390x2000.png') });
-  // Exit (owner decision 2026-12-01): Esc pressed inside the page, then the button.
+  if (process.env.SCENARIO === 'slow') {
+    report.slow = { frame_after_boot: await page.locator('iframe[title="Owner presence world page"]').count(),
+      reload_button_shown: await frame.evaluate(() => { const r = document.getElementById('plReload'); return !!r && !r.hidden; }) };
+    fs.writeFileSync(path.join(OUT, 'capture-slow.json'), JSON.stringify(report, null, 2) + '\n');
+    console.log(JSON.stringify(report.slow)); await browser.close(); return;
+  }
+  // Esc inside the page belongs to the page: open its palette, Esc closes it, the frame stays.
+  if (process.env.DEBUG_ESC) await page.evaluate(() => { window.__keys = []; addEventListener('keydown', (e) => window.__keys.push([e.key, String(e.target && e.target.tagName), document.activeElement && document.activeElement.tagName]), true); });
+  await frameEl.focus(); // keys must land in the page, not the app (which has its own Ctrl+K palette)
+  await page.keyboard.press('Control+k');
+  await page.waitForTimeout(800);
+  report.page_escape = { focus_in_frame: await frame.evaluate(() => document.hasFocus()), palette_open: await frame.evaluate(() => !document.getElementById('palette').hidden) };
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(800);
+  if (process.env.DEBUG_ESC) console.log('APPKEYS', JSON.stringify(await page.evaluate(() => window.__keys)), 'frames', await page.locator('iframe[title="Owner presence world page"]').count());
+  report.page_escape.palette_open_after_escape = await frame.evaluate(() => !document.getElementById('palette').hidden);
+  report.page_escape.frame_after_escape = await page.locator('iframe[title="Owner presence world page"]').count();
+  // Exit (owner decision 2026-12-01): Esc on the app document, then the button.
   report.exit = { button_visible: await page.getByRole('button', { name: 'Back to AI Core' }).isVisible() };
-  await frame.locator('body').press('Escape');
+  // App-level Esc applies when focus is in the app document, not in the page.
+  await page.evaluate(() => { if (document.activeElement && document.activeElement.blur) document.activeElement.blur(); window.focus(); });
+  await page.keyboard.press('Escape');
   await page.waitForTimeout(1500);
   report.exit.after_escape_frame = await page.locator('iframe[title="Owner presence world page"]').count();
   report.exit.after_escape_tab = await page.locator('[role="tab"][aria-selected="true"]').innerText();

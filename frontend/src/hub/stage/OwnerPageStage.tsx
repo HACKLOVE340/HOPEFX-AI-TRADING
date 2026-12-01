@@ -65,6 +65,9 @@ export function judgeFrame(doc: FrameDoc | null, win: FrameWin | null): string |
   if (!doc || !win) return 'The owner page route refused (or its frame cannot be read), so it is not shown.';
   if (doc.contentType !== 'text/html') return 'The owner page route refused (not the pinned page, missing, or not permitted), so it is not shown.';
   if (!win.navigator?.serviceWorker?.controller) return 'The owner page is not served locally (no worker controls it), so it is not shown.';
+  // A booted page always wins: its watchdog shows the reload button at 15 s on
+  // a slow machine even when the page then finishes booting.
+  if (win.__protoBooted) return null;
   const reload = doc.getElementById('plReload');
   if (reload && reload.hidden === false) return 'The owner page could not load its 3D engine from this host, so it is not shown.';
   return null;
@@ -93,10 +96,18 @@ export function OwnerPageStage({
   // page that cannot start must not cover the app; the old presence shows.
   const exitRef = useRef(onExit);
   exitRef.current = onExit;
-  const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') exitRef.current?.(); };
+  // Esc leaves only when nothing else claims it: not already handled, not typed
+  // into a field (the app's own palette), not inside a dialog.
+  const onKey = (e: KeyboardEvent) => {
+    if (e.key !== 'Escape' || e.defaultPrevented) return;
+    const t = e.target as Element | null;
+    if (t && typeof t.closest === 'function' && t.closest('input, textarea, select, [contenteditable="true"], [role="dialog"], dialog')) return;
+    exitRef.current?.();
+  };
 
-  // Esc leaves from the app document; the frame's own window is wired on load,
-  // because a key pressed inside the page never reaches this document.
+  // Esc leaves from the app document only. Inside the page Esc already closes
+  // the page's own palette, cards, incident view, room interior and map, so a
+  // key pressed there is left to the page; the button is the way out from there.
   useEffect(() => {
     if (phase.kind !== 'ready') return undefined;
     window.addEventListener('keydown', onKey);
@@ -104,7 +115,6 @@ export function OwnerPageStage({
   }, [phase.kind]);
 
   const onFrameLoad = () => {
-    try { frameRef.current?.contentWindow?.addEventListener('keydown', onKey); } catch { /* unreadable: judged below */ }
     const started = Date.now();
     const look = () => {
       const f = frameRef.current;

@@ -146,9 +146,13 @@ pixel comparison above was made on the unquantised captures.
 ## For the owner to decide
 
 - ~~**No way out of the page inside AI Core.**~~ Decided 2026-12-01 ("Yes, do it"): the loader adds one small
-  "Back to AI Core" button in the bottom-right corner (empty in the page) and Esc, from the app document or from
-  inside the framed page; both return to AI Core's Overview tab. The page is not edited. Run 2026-12-01:
-  `capture.json` → `exit` (button visible; after Esc and after a click, no frame and the Overview tab is selected).
+  "Back to AI Core" button in the bottom-right corner (empty in the page) and Esc **from the app document**; both
+  return to AI Core's Overview tab. The page is not edited. Esc pressed **inside** the page is left to the page,
+  because the page already uses Esc to close its own palette, focused card, incident view, room interior and map. An
+  in-frame exit was tried and withdrawn the same day for that reason. App-level Esc is ignored when something else
+  claims it (already handled, typed in a field such as the app's own Ctrl+K palette, or inside a dialog). Run
+  2026-12-01 (`capture.json`): with focus in the page, Ctrl+K opened the page's palette, Esc closed it, and the frame
+  stayed (`page_escape`); with focus in the app, Esc and a click on the button each left to Overview (`exit`).
 - **Mock data.** The page shows mock data by design (its README), against directive 50. It is staged as is.
 
 Not verified: a real GPU, Safari and Firefox, a deployed HTTPS host, the Docker image (not built here), and offline use
