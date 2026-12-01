@@ -7188,11 +7188,11 @@ note = "How the owner's presence world page is AI Core's presence page, byte for
 
 [[document]]
 path = "docs/ai/presence/HF_ENHANCEMENTS_BY_PART.md"
-tier = "T3"
+tier = "T2"
 subject = "presence_owner_page_hf_enhancements_by_part_2026_12_01"
 owner = "hacklove340"
 state = "active"
-note = "Research record 2026-12-01: Hugging Face candidates per part of the owner's presence page (globe, houses, residents, cards, character, voice) with licence and sha256 pins; nothing adopted or measured because the unchanged page exposes no attachment point except its DOM captions; owner decisions listed."
+note = "Measured record 2026-12-01: per page part, 2-3 Hub candidates with licence and sha256 pins; adopted: Natural Earth 1:110m land (page v3, IoU vs 1:10m 0.8185 -> 0.9511) and Kokoro-82M voice; the rest lost on licence or unmeasured (no GPU), with reasons."
 
 [[document]]
 path = "docs/ai/presence/OWNER_PAGE_V2_REAL_DATA.md"

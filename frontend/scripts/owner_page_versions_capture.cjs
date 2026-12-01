@@ -18,7 +18,7 @@ const OUT = process.env.OUT;
 const ROOT = path.resolve(__dirname, '..', '..');
 const env = Object.fromEntries(fs.readFileSync(path.join(ROOT, '.env'), 'utf8').split('\n')
   .filter((l) => /^[A-Z0-9_]+=/.test(l)).map((l) => [l.slice(0, l.indexOf('=')), l.slice(l.indexOf('=') + 1)]));
-const VERSIONS = { original: '', v2: '2026-12-01-real-data' };
+const VERSIONS = { original: '', v2: '2026-12-01-real-data', v3: '2026-12-01-globe-land' };
 const VIEWPORTS = { desktop: { width: 1390, height: 2000 }, phone: { width: 390, height: 844 } };
 const ALLOWED = [/^\/api\/presence\/world\//, /^\/api\/ai\/presence\/signals$/, /^\/api\/chat\/status$/, /^\/api\/ai-core\/presence$/, /^\/api\/ai-core\/agents$/, /^\/api\/news\/geopolitical\/events$/];
 
@@ -32,7 +32,7 @@ function totp(secretB32) {
   return String((h.readUInt32BE(o) & 0x7fffffff) % 1e6).padStart(6, '0');
 }
 async function uiLogin(page, email, password, secret) {
-  await page.goto(`${BASE}/login`, { waitUntil: 'domcontentloaded' });
+  await page.goto(`${BASE}/login`, { waitUntil: 'domcontentloaded', timeout: 120000 });
   await page.fill('input[placeholder="trader@hopefx.io or username"]', email);
   await page.fill('input[type="password"]', password);
   const code = page.locator('input[placeholder="000000"]'); if (secret && (await code.count())) await code.fill(totp(secret));
@@ -61,14 +61,14 @@ async function signedIn(browser, viewport, email, password, secret) {
       const ctx = await signedIn(browser, vv, 'superadmin@hopefx.io', env.BOOTSTRAP_SUPERADMIN_PASSWORD, secret);
       const page = await ctx.newPage(); const errors = []; page.on('pageerror', (e) => errors.push(String(e)));
       // the worker must control the page before it loads, as the AI Core loader guarantees
-      await page.goto(`${BASE}/api/presence/world/sw.js`);
+      await page.goto(`${BASE}/api/presence/world/sw.js`, { timeout: 120000 });
       await page.evaluate(async () => { const r = await navigator.serviceWorker.register('/api/presence/world/sw.js', { scope: '/api/presence/world/' }); const w = r.installing || r.waiting || r.active; if (w.state !== 'activated') await new Promise((res) => w.addEventListener('statechange', () => w.state === 'activated' && res())); });
       // every request the page makes: same-origin GETs on the allowlist; blob:/data: are in-page; unpkg must be answered by the worker
       const reqs = []; const unpkg = []; const local = [];
       ctx.on('request', (rq) => { const raw = rq.url(); if (/^(blob|data):/.test(raw)) { local.push(raw.slice(0, 5)); return; } if (raw.startsWith('https://unpkg.com/')) return; const u = new URL(raw); reqs.push(rq.method() + ' ' + (u.origin === BASE ? u.pathname : raw)); });
       ctx.on('response', (rs) => { if (rs.url().startsWith('https://unpkg.com/')) unpkg.push({ url: rs.url(), fromServiceWorker: rs.fromServiceWorker() }); });
       const url = `${BASE}/api/presence/world/page${v ? '?v=' + v : ''}`;
-      const resp = await page.goto(url, { waitUntil: 'domcontentloaded' });
+      const resp = await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 120000 });
       const bytes = await resp.body();
       await page.waitForFunction(() => window.__protoBooted === true, null, { timeout: 180000 });
       await page.waitForTimeout(9000);
@@ -91,7 +91,7 @@ async function signedIn(browser, viewport, email, password, secret) {
   // AI Core: default (new version) and ?page=original
   for (const [label, q] of [['default', ''], ['original', '?page=original']]) {
     const ctx = await browser.newContext({ viewport: VIEWPORTS.desktop }); await ctx.addInitScript(watch);
-    const page = await ctx.newPage(); await uiLogin(page, 'superadmin@hopefx.io', env.BOOTSTRAP_SUPERADMIN_PASSWORD, secret); await page.goto(`${BASE}/ai-core${q}`, { waitUntil: 'domcontentloaded' });
+    const page = await ctx.newPage(); await uiLogin(page, 'superadmin@hopefx.io', env.BOOTSTRAP_SUPERADMIN_PASSWORD, secret); await page.goto(`${BASE}/ai-core${q}`, { waitUntil: 'domcontentloaded', timeout: 120000 });
     const frameEl = await page.waitForSelector('iframe[title="Owner presence world page"]', { timeout: 60000 });
     const frame = await frameEl.contentFrame(); await frame.waitForFunction(() => window.__protoBooted === true, null, { timeout: 180000 });
     await page.waitForTimeout(6000);
@@ -102,7 +102,7 @@ async function signedIn(browser, viewport, email, password, secret) {
 
   // admin: denied
   const actx = await browser.newContext({ viewport: VIEWPORTS.desktop });
-  const apage = await actx.newPage(); await uiLogin(apage, 'admin@hopefx.io', env.BOOTSTRAP_ADMIN_PASSWORD, null); await apage.goto(`${BASE}/ai-core`, { waitUntil: 'domcontentloaded' }); await apage.waitForTimeout(5000);
+  const apage = await actx.newPage(); await uiLogin(apage, 'admin@hopefx.io', env.BOOTSTRAP_ADMIN_PASSWORD, null); await apage.goto(`${BASE}/ai-core`, { waitUntil: 'domcontentloaded', timeout: 120000 }); await apage.waitForTimeout(5000);
   report.admin = { v2_route: (await actx.request.get(`${BASE}/api/presence/world/page?v=${VERSIONS.v2}`)).status(), original_route: (await actx.request.get(`${BASE}/api/presence/world/page`)).status(), frame_present: await apage.locator('iframe[title="Owner presence world page"]').count() };
   await apage.screenshot({ path: path.join(OUT, 'admin-ai-core-denied-1390x2000.png') });
   await actx.close();

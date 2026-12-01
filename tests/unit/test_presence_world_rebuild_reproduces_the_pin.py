@@ -68,3 +68,28 @@ def test_v2_is_the_owners_source_plus_the_overlay_only() -> None:
     assert files["proto.script.js"].startswith((src_dir / "proto.script.js").read_text(encoding="utf-8"))
     out = tool.mkart(tool.build(files["proto.src.html"], files["proto.script.js"], picture, data))
     assert hashlib.sha256(out.encode()).hexdigest() == V2_PIN
+
+
+V3_PIN = "6103da015c614bb144da9bd28b105d0d3e37d805c1692f0d3a8b714a9d8ab8c9"  # pragma: allowlist secret
+
+
+def test_v3_is_v2_plus_only_the_natural_earth_land_block() -> None:
+    """v3 = v2 with the land-data block regenerated from the pinned Natural Earth 1:110m land (fetched, not committed)."""
+    import pytest
+
+    tool = _tool()
+    cache = tool.model_cache() / "yuiseki__natural-earth" / "ne_110m_land.parquet"
+    if not cache.exists():
+        pytest.skip("the pinned Natural Earth file is not in the model cache here")
+    pinned = _pinned()
+    picture, data = tool.private_inputs(pinned)
+    src_dir = WORLD / "source" / "proto"
+    files = {n: (src_dir / n).read_text(encoding="utf-8") for n in ("proto.src.html", "proto.script.js")}
+    for name in ("overlay-v2", "overlay-v3"):
+        overlay = WORLD / "source" / name
+        files = tool.apply_overlay(files, overlay)
+        spec = __import__("json").loads((overlay / "seams.json").read_text(encoding="utf-8"))
+        if spec.get("data"):
+            data = tool.apply_data(data, spec["data"], tool.model_cache())
+    out = tool.mkart(tool.build(files["proto.src.html"], files["proto.script.js"], picture, data))
+    assert hashlib.sha256(out.encode()).hexdigest() == V3_PIN

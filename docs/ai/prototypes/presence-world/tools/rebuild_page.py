@@ -27,6 +27,7 @@ from pathlib import Path
 
 ASCII_END = 128
 BMP_END = 0x10000
+MIN_RING_INTS = 6  # a land ring needs three vertices, two integers each
 PUBLISH_IMPORTMAP = (
     '{"imports":{"three":"https://unpkg.com/three@0.186.1/build/three.module.js",'
     '"three/addons/":"https://unpkg.com/three@0.186.1/examples/jsm/"}}'
@@ -81,11 +82,78 @@ def mkart(h: str) -> str:
     return out
 
 
+def natural_earth_land(parquet: Path, simplify_deg: float, scale: int) -> str:
+    """Natural Earth land polygons -> the page's land-data format: rings of [lon*scale, lat*scale, ...]."""
+    import pyarrow.parquet as pq
+    from shapely import wkb
+
+    table = pq.read_table(parquet)
+    col = next(c for c in table.column_names if c.lower() in ("geometry", "geom", "wkb_geometry"))
+    rings: list[list[int]] = []
+    for raw in table.column(col).to_pylist():
+        if not raw:
+            continue
+        geom = wkb.loads(raw)
+        if simplify_deg:
+            geom = geom.simplify(simplify_deg, preserve_topology=True)
+        polys = [geom] if geom.geom_type == "Polygon" else list(getattr(geom, "geoms", []))
+        for poly in polys:
+            for ring in [poly.exterior, *poly.interiors]:
+                flat: list[int] = []
+                prev = None
+                for lon, lat in ring.coords:
+                    pt = (round(lon * scale), round(lat * scale))
+                    if pt != prev:
+                        flat += list(pt)
+                        prev = pt
+                if len(flat) >= MIN_RING_INTS:
+                    rings.append(flat)
+    return json.dumps(rings, separators=(",", ":"))
+
+
+def fetch_pinned(hub: str, path: str, sha256: str, cache: Path) -> Path:
+    """A pinned file from a Hub dataset, fetched into the cache (never the repository) and verified."""
+    import urllib.request
+
+    dest = cache / hub.replace("/", "__") / Path(path).name
+    if dest.exists() and hashlib.sha256(dest.read_bytes()).hexdigest() == sha256:
+        return dest
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    with urllib.request.urlopen(f"https://huggingface.co/datasets/{hub}/resolve/main/{path}", timeout=120) as r:  # nosec B310 - verified below
+        body = r.read()
+    if hashlib.sha256(body).hexdigest() != sha256:
+        raise SystemExit(f"{hub}/{path}: sha256 is not the pin")
+    dest.write_bytes(body)
+    return dest
+
+
+def apply_data(data: str, spec: dict, cache: Path) -> str:
+    """Replace whole data blocks (by id) with content generated from a pinned source."""
+    for block_id, src in spec.items():
+        if src.get("generator") != "natural_earth_land":
+            raise SystemExit(f"unknown generator for {block_id}")
+        parquet = fetch_pinned(src["hub"], src["path"], src["sha256"], cache)
+        content = natural_earth_land(parquet, float(src.get("simplify_deg", 0)), int(src.get("scale", 2)))
+        pattern = re.compile(r'(<script type="text/plain" id="' + re.escape(block_id) + r'">)(.*?)(</script>)', re.S)
+        if len(pattern.findall(data)) != 1:
+            raise SystemExit(f"data block {block_id} matched other than once")
+        data = pattern.sub(lambda m, c=content: m.group(1) + c + m.group(3), data)
+    return data
+
+
+def model_cache() -> Path:
+    import os
+
+    return Path(
+        os.environ.get("HOPEFX_MODEL_CACHE") or Path(__file__).resolve().parents[5] / ".cache" / "hopefx-models"
+    )
+
+
 def apply_overlay(files: dict[str, str], overlay: Path) -> dict[str, str]:
     """Apply ``seams.json``: each find must occur exactly once; then append modules."""
     spec = json.loads((overlay / "seams.json").read_text(encoding="utf-8"))
     out = dict(files)
-    for seam in spec["seams"]:
+    for seam in spec.get("seams", []):
         text = out[seam["file"]]
         count = text.count(seam["find"])
         if count != 1:
@@ -102,12 +170,21 @@ def main() -> None:
     ap.add_argument("--pinned", required=True, type=Path)
     ap.add_argument("--source", required=True, type=Path)
     ap.add_argument("--out", required=True, type=Path)
-    ap.add_argument("--overlay", type=Path, help="a folder with seams.json and appended modules (a new version)")
+    ap.add_argument(
+        "--overlay",
+        type=Path,
+        action="append",
+        default=[],
+        help="a folder with seams.json and appended modules; repeat to stack versions in order",
+    )
     a = ap.parse_args()
     picture, data = private_inputs(a.pinned.read_text(encoding="utf-8"))
     files = {name: (a.source / name).read_text(encoding="utf-8") for name in ("proto.src.html", "proto.script.js")}
-    if a.overlay:
-        files = apply_overlay(files, a.overlay)
+    for overlay in a.overlay:
+        files = apply_overlay(files, overlay)
+        spec = json.loads((overlay / "seams.json").read_text(encoding="utf-8"))
+        if spec.get("data"):
+            data = apply_data(data, spec["data"], model_cache())
     out = mkart(build(files["proto.src.html"], files["proto.script.js"], picture, data))
     a.out.write_text(out, encoding="utf-8")
     print(a.out.name, len(out.encode()), hashlib.sha256(out.encode()).hexdigest())

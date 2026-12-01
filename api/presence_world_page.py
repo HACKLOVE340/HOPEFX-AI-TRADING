@@ -57,6 +57,11 @@ VERSIONS: Final[dict[str, dict[str, object]]] = {
         "name": "presence-world-page-v2-2026-12-01-real-data.html",
         "sha256": "3a36efdc2f7920ff3c3322d8378da999460b022385c428a83de7773994554429",  # pragma: allowlist secret
     },
+    "2026-12-01-globe-land": {
+        "dir": BUILT_DIR / "v3-2026-12-01-globe-land",
+        "name": "presence-world-page-v3-2026-12-01-globe-land.html",
+        "sha256": "6103da015c614bb144da9bd28b105d0d3e37d805c1692f0d3a8b714a9d8ab8c9",  # pragma: allowlist secret
+    },
 }
 THREE_VERSION: Final = "0.186.1"
 UNPKG_PREFIX: Final = f"https://unpkg.com/three@{THREE_VERSION}/"

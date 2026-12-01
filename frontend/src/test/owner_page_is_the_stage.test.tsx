@@ -9,7 +9,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 
-import { judgeFrame, OwnerPageStage, OWNER_PAGE_URL, OWNER_PAGE_ORIGINAL_URL, OWNER_PAGE_WORKER, OWNER_PAGE_SCOPE } from '../hub/stage/OwnerPageStage';
+import { judgeFrame, OwnerPageStage, OWNER_PAGE_URL, OWNER_PAGE_ORIGINAL_URL, OWNER_PAGE_VERSIONS, OWNER_PAGE_WORKER, OWNER_PAGE_SCOPE } from '../hub/stage/OwnerPageStage';
 
 type Listener = () => void;
 function fakeWorker(initial: string) {
@@ -174,13 +174,20 @@ describe('the Stage is the owner page', () => {
       withServiceWorker(async () => ({ active: fakeWorker('activated') }));
       render(<OwnerPageStage fallback={FALLBACK} webgl />);
       expect((await ready()).getAttribute('src')).toBe(OWNER_PAGE_URL);
-      expect(OWNER_PAGE_URL).toMatch(/\?v=2026-12-01-real-data$/);
+      expect(OWNER_PAGE_URL).toMatch(/\?v=2026-12-01-globe-land$/);
+      expect(OWNER_PAGE_VERSIONS).toEqual([
+        '/api/presence/world/page?v=2026-12-01-globe-land',
+        '/api/presence/world/page?v=2026-12-01-real-data',
+        '/api/presence/world/page',
+      ]);
     });
 
     it("falls back to the owner's original when the new version cannot load, then to the old presence", async () => {
       withServiceWorker(async () => ({ active: fakeWorker('activated') }));
       render(<OwnerPageStage fallback={FALLBACK} webgl />);
-      fireEvent.load(await ready()); // jsdom: no worker controls the frame, so the new version is refused
+      fireEvent.load(await ready()); // jsdom: no worker controls the frame, so each version is refused in turn
+      await waitFor(() => expect(document.querySelector('iframe')?.getAttribute('src')).toBe(OWNER_PAGE_VERSIONS[1]));
+      fireEvent.load(document.querySelector('iframe')!);
       await waitFor(() => expect(document.querySelector('iframe')?.getAttribute('src')).toBe(OWNER_PAGE_ORIGINAL_URL));
       fireEvent.load(document.querySelector('iframe')!);
       expect(await screen.findByText('old presence')).toBeTruthy();

@@ -13,10 +13,11 @@ these rules:
 | Version | Pin (sha256) | Bytes | Stored | Served |
 |---|---|---|---|---|
 | Owner's original, 2026-11-27 | `e8a5b38680b464216c85b4fe4cffd2bd94789a6602e0472bf188477e03857b91` | 10,148,370 | `built/rebuild-2026-11-27-camera-removed/` (unchanged) | `/api/presence/world/page`; `/ai-core?page=original`; the fallback |
-| v2, 2026-12-01, real data | `3a36efdc2f7920ff3c3322d8378da999460b022385c428a83de7773994554429` | see `SHA256SUMS` | `built/v2-2026-12-01-real-data/` (12 parts) | `/api/presence/world/page?v=2026-12-01-real-data`; AI Core's default |
+| v2, 2026-12-01, real data | `3a36efdc2f7920ff3c3322d8378da999460b022385c428a83de7773994554429` | see `SHA256SUMS` | `built/v2-2026-12-01-real-data/` (12 parts) | `/api/presence/world/page?v=2026-12-01-real-data`; second in AI Core's order |
+| v3, 2026-12-01, v2 + Natural Earth land (`HF_ENHANCEMENTS_BY_PART.md`, globe) | `6103da015c614bb144da9bd28b105d0d3e37d805c1692f0d3a8b714a9d8ab8c9` | 10,174,426 | `built/v3-2026-12-01-globe-land/` (12 parts) | `/api/presence/world/page?v=2026-12-01-globe-land`; AI Core's default |
 
-AI Core opens v2 first. If v2 cannot load (refused, not worker-controlled, or the page's own load failure), the loader
-opens the owner's original, and only if that also fails does the old presence show. The route serves only the
+AI Core opens the newest version first (v3, then v2). If a version cannot load (refused, not worker-controlled, or the page's own load failure), the loader
+opens the next, ending with the owner's original, and only if that also fails does the old presence show. The route serves only the
 versions listed in `api/presence_world_page.py::VERSIONS`, each only when its bytes match its pin.
 
 ## How v2 is built: the owner's source plus an overlay, nothing else

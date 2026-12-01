@@ -160,3 +160,13 @@ def test_an_unlisted_version_is_refused(v: str) -> None:
 
 def test_versions_are_superadmin_only() -> None:
     assert _client("admin").get(f"/api/presence/world/page?v={V2}").status_code == 403
+
+
+V3 = "2026-12-01-globe-land"
+V3_PIN = "6103da015c614bb144da9bd28b105d0d3e37d805c1692f0d3a8b714a9d8ab8c9"  # pragma: allowlist secret
+
+
+def test_v3_is_served_by_its_own_pin() -> None:
+    r = _client("superadmin").get(f"/api/presence/world/page?v={V3}")
+    assert r.status_code == 200
+    assert hashlib.sha256(r.content).hexdigest() == V3_PIN

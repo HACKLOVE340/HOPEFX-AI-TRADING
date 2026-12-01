@@ -29,8 +29,17 @@ export const OWNER_PAGE_SCOPE = '/api/presence/world/';
 export const OWNER_PAGE_WORKER = '/api/presence/world/sw.js';
 /** The owner's page exactly as built (sha256 e8a5b386...): the default fallback. */
 export const OWNER_PAGE_ORIGINAL_URL = '/api/presence/world/page';
-/** The newest pinned version built from the owner's source (owner decision 2026-12-01). */
-export const OWNER_PAGE_URL = '/api/presence/world/page?v=2026-12-01-real-data';
+/**
+ * Pinned versions built from the owner's source (owner decision 2026-12-01), newest first and the
+ * owner's original last: the loader tries each in turn (docs/ai/presence/OWNER_PAGE_V2_REAL_DATA.md).
+ */
+export const OWNER_PAGE_VERSIONS: readonly string[] = [
+  '/api/presence/world/page?v=2026-12-01-globe-land',
+  '/api/presence/world/page?v=2026-12-01-real-data',
+  OWNER_PAGE_ORIGINAL_URL,
+];
+/** The newest pinned version. */
+export const OWNER_PAGE_URL = OWNER_PAGE_VERSIONS[0]!;
 const ACTIVATION_TIMEOUT_MS = 15_000;
 
 type Phase = { kind: 'starting' } | { kind: 'ready' } | { kind: 'failed'; reason: string };
@@ -142,7 +151,7 @@ export function OwnerPageStage({
     return () => { stop(); stopVoicePlayback('owner-page-voice'); };
   }, [voiceOn, frameDoc]);
   // New version first, then the owner's original; only when both fail does the old presence show.
-  const candidates = original ? [OWNER_PAGE_ORIGINAL_URL] : [OWNER_PAGE_URL, OWNER_PAGE_ORIGINAL_URL];
+  const candidates = original ? [OWNER_PAGE_ORIGINAL_URL] : OWNER_PAGE_VERSIONS;
   const [attempt, setAttempt] = useState(0);
   const attemptRef = useRef(0);
   attemptRef.current = attempt;
