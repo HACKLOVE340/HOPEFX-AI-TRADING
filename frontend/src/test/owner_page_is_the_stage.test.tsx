@@ -7,7 +7,7 @@
  * is not drawn at all and the reason is said instead.
  */
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 
 import { judgeFrame, OwnerPageStage, OWNER_PAGE_URL, OWNER_PAGE_WORKER, OWNER_PAGE_SCOPE } from '../hub/stage/OwnerPageStage';
 
@@ -52,13 +52,40 @@ describe('the Stage is the owner page', () => {
     expect(frame.getAttribute('title')).toMatch(/presence world/i);
   });
 
-  it('is the whole presence page: no switch or control of its own around the frame', async () => {
+  // Owner decision 2026-12-01 ("Yes, do it"): one small exit, and nothing else.
+  it('is the whole presence page with exactly one control: Back to AI Core', async () => {
     withServiceWorker(async () => ({ active: fakeWorker('activated') }));
-    render(<OwnerPageStage fallback={FALLBACK} webgl />);
+    const onExit = vi.fn();
+    render(<OwnerPageStage fallback={FALLBACK} webgl onExit={onExit} />);
     await waitFor(() => { if (!document.querySelector('iframe')) throw new Error('no frame'); });
     expect(screen.queryByRole('group', { name: 'Presence layout' })).toBeNull();
-    expect(screen.queryAllByRole('button')).toHaveLength(0);
+    const buttons = screen.getAllByRole('button');
+    expect(buttons).toHaveLength(1);
+    expect(buttons[0]).toHaveAccessibleName('Back to AI Core');
+    fireEvent.click(buttons[0]!);
+    expect(onExit).toHaveBeenCalledTimes(1);
     expect(screen.queryByText('old presence')).toBeNull();
+  });
+
+  it('Escape leaves the page, from the app document', async () => {
+    withServiceWorker(async () => ({ active: fakeWorker('activated') }));
+    const onExit = vi.fn();
+    render(<OwnerPageStage fallback={FALLBACK} webgl onExit={onExit} />);
+    await waitFor(() => { if (!document.querySelector('iframe')) throw new Error('no frame'); });
+    fireEvent.keyDown(window, { key: 'Escape' });
+    expect(onExit).toHaveBeenCalledTimes(1);
+  });
+
+  it('Escape pressed inside the framed page also leaves it', async () => {
+    withServiceWorker(async () => ({ active: fakeWorker('activated') }));
+    const onExit = vi.fn();
+    render(<OwnerPageStage fallback={FALLBACK} webgl onExit={onExit} />);
+    const frame = await waitFor(() => { const f = document.querySelector('iframe'); if (!f) throw new Error('no frame'); return f; });
+    // The real frame is worker-controlled (the loader drops one that is not).
+    Object.defineProperty(frame.contentWindow!.navigator, 'serviceWorker', { configurable: true, value: { controller: {} } });
+    fireEvent.load(frame);
+    frame.contentWindow!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    expect(onExit).toHaveBeenCalledTimes(1);
   });
 
   it('without WebGL the old presence is the fallback, and no frame is drawn', async () => {

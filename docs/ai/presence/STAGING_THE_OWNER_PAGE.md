@@ -91,7 +91,7 @@ no `node_modules`, so the `Dockerfile` copies three's build and examples-jsm fol
   - Then it portals a full-viewport `<iframe sandbox="allow-scripts allow-same-origin">` to `<body>`. While the page
     is shown, the root's overflow and `scrollbar-gutter` are released so the frame is the full window. It sits above
     the app's support launcher (`--z-support + 1`).
-  - It adds no switch and no control.
+  - It adds no switch, and exactly one control: "Back to AI Core" (and Esc), owner decision 2026-12-01.
   - With no WebGL, no service worker, or a refused registration, it draws no frame, says why, and renders the old
     presence (`PresencePanel` with its Stage / Command center switch) as the fallback.
   - After the frame loads, `judgeFrame` checks what actually loaded, and repeats the check until the page boots. The
@@ -145,11 +145,10 @@ pixel comparison above was made on the unquantised captures.
 
 ## For the owner to decide
 
-- **No way out of the page inside AI Core.** AI Core opens on the Presence tab for a superadmin, and the page now
-  covers the whole window, including AI Core's other tabs and the app navigation. The browser's Back button and
-  direct links (for example `/ai-core` from another page, or any other route) still work; nothing on screen leads
-  away. Adding a control was forbidden, so it was not added. Options: leave it, let the page's own controls link out
-  (an edit to the page), or allow one exit control.
+- ~~**No way out of the page inside AI Core.**~~ Decided 2026-12-01 ("Yes, do it"): the loader adds one small
+  "Back to AI Core" button in the bottom-right corner (empty in the page) and Esc, from the app document or from
+  inside the framed page; both return to AI Core's Overview tab. The page is not edited. Run 2026-12-01:
+  `capture.json` → `exit` (button visible; after Esc and after a click, no frame and the Overview tab is selected).
 - **Mock data.** The page shows mock data by design (its README), against directive 50. It is staged as is.
 
 Not verified: a real GPU, Safari and Firefox, a deployed HTTPS host, the Docker image (not built here), and offline use

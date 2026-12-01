@@ -90,7 +90,10 @@ const watch = `
   const frameEl = await page.waitForSelector('iframe[title="Owner presence world page"]', { timeout: 60000 });
   const frame = await frameEl.contentFrame();
   await frame.waitForFunction(() => window.__protoBooted === true, null, { timeout: 180000 });
-  await page.waitForTimeout(8000);
+  for (let i = 0; i < 8; i++) {
+    await page.waitForTimeout(1000);
+    if (process.env.DEBUG_EXIT) console.log('t', i, await page.locator('iframe[title="Owner presence world page"]').count(), JSON.stringify(await page.locator('[role="status"]').allInnerTexts()), await page.locator('[role="tab"][aria-selected="true"]').allInnerTexts());
+  }
   const box = await frameEl.boundingBox();
 
 
@@ -119,6 +122,18 @@ const watch = `
     csp_violations: await direct.evaluate(() => window.__cspv),
   };
   await direct.screenshot({ path: path.join(OUT, 'owner-page-direct-1390x2000.png') });
+  // Exit (owner decision 2026-12-01): Esc pressed inside the page, then the button.
+  report.exit = { button_visible: await page.getByRole('button', { name: 'Back to AI Core' }).isVisible() };
+  await frame.locator('body').press('Escape');
+  await page.waitForTimeout(1500);
+  report.exit.after_escape_frame = await page.locator('iframe[title="Owner presence world page"]').count();
+  report.exit.after_escape_tab = await page.locator('[role="tab"][aria-selected="true"]').innerText();
+  await page.locator('[role="tab"]', { hasText: 'Presence' }).click();
+  await page.waitForSelector('iframe[title="Owner presence world page"]', { timeout: 60000 });
+  await page.getByRole('button', { name: 'Back to AI Core' }).click();
+  await page.waitForTimeout(1500);
+  report.exit.after_click_frame = await page.locator('iframe[title="Owner presence world page"]').count();
+  report.exit.after_click_tab = await page.locator('[role="tab"][aria-selected="true"]').innerText();
   report.unpkg_requests = unpkg;
   await ctx.close();
 

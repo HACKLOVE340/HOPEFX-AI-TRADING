@@ -11,8 +11,8 @@
  *  3. then frames `/api/presence/world/page` (superadmin only; the server checks
  *     the sha256 pin) in a sandboxed same-origin iframe.
  * Owner correction 2026-12-01 (ADR 0066): the page IS the whole presence page.
- * It has its own layouts and controls, so nothing is drawn around it: no
- * switch, no button. If it cannot load — no WebGL, no worker (the page would
+ * It has its own layouts and controls, so nothing is drawn around it but one
+ * exit, "Back to AI Core" plus Esc (owner decision 2026-12-01). If it cannot load — no WebGL, no worker (the page would
  * then fetch three from the network), or a refused route — no frame is drawn,
  * the reason is said, and the old presence components are the fallback. Why this design, and what it does
  * not isolate: docs/ai/presence/STAGING_THE_OWNER_PAGE.md.
@@ -76,11 +76,14 @@ const WATCH_LIMIT_MS = 180_000;
 export function OwnerPageStage({
   fallback,
   webgl,
+  onExit,
 }: {
   /** The old presence, shown only when the owner page cannot load. */
   fallback: ReactNode;
   /** Test seam: override WebGL detection. */
   webgl?: boolean;
+  /** Leaves the full-window page (owner decision 2026-12-01: one exit, plus Esc). */
+  onExit?: () => void;
 }) {
   const [phase, setPhase] = useState<Phase>({ kind: 'starting' });
   const hasWebgl = webgl ?? webglAvailable();
@@ -88,7 +91,20 @@ export function OwnerPageStage({
 
   // Judge the frame once it loads, then until the page boots: a refusal or a
   // page that cannot start must not cover the app; the old presence shows.
+  const exitRef = useRef(onExit);
+  exitRef.current = onExit;
+  const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') exitRef.current?.(); };
+
+  // Esc leaves from the app document; the frame's own window is wired on load,
+  // because a key pressed inside the page never reaches this document.
+  useEffect(() => {
+    if (phase.kind !== 'ready') return undefined;
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [phase.kind]);
+
   const onFrameLoad = () => {
+    try { frameRef.current?.contentWindow?.addEventListener('keydown', onKey); } catch { /* unreadable: judged below */ }
     const started = Date.now();
     const look = () => {
       const f = frameRef.current;
@@ -163,6 +179,22 @@ export function OwnerPageStage({
           />
         )
         : <p role="status" className="text-dim" style={{ padding: 'var(--space-12)' }}>Loading the owner presence world…</p>}
+      {onExit && (
+        <button
+          type="button"
+          onClick={onExit}
+          aria-keyshortcuts="Escape"
+          title="Back to AI Core (Esc)"
+          style={{
+            position: 'absolute', right: 'var(--space-12)', bottom: 'var(--space-12)', zIndex: 1,
+            minHeight: 32, padding: '0 var(--space-12)', borderRadius: 'var(--r-md)',
+            border: '1px solid var(--border)', background: 'var(--surface)', color: 'var(--text)',
+            fontSize: 'var(--fs-label)', cursor: 'pointer',
+          }}
+        >
+          Back to AI Core
+        </button>
+      )}
     </section>,
     document.body,
   );

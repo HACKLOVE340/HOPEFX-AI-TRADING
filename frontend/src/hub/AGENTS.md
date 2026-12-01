@@ -19,7 +19,8 @@ until then; when it is swapped, re-home the picture tests in the same change
 the owner's own presence world page, exactly as built** — framed full size by
 `hub/stage/OwnerPageStage.tsx`, served byte for byte by
 `api/presence_world_page.py` (superadmin only, sha256 pin). Do not redesign it,
-wrap it in a switch, or add controls around it; any adjustment is the owner's
+wrap it in a switch, or add controls around it beyond the one exit ("Back to
+AI Core" + Esc, owner decision 2026-12-01); any adjustment is the owner's
 call. The old presence (PresencePanel: Stage / Command center) is only its
 fallback when the page cannot load (no WebGL, no service worker, a refused
 route). The agents' 3D scene that used to live in `hub/world/` is retired by

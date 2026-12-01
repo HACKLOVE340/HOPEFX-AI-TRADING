@@ -1,6 +1,6 @@
 {
   "base": "http://localhost:8000",
-  "at": "2026-11-30T23:05:01.773Z",
+  "at": "2026-12-01T03:28:35.465Z",
   "viewport": [
     1390,
     2000
@@ -31,17 +31,14 @@
     "controlled_by_worker": true,
     "csp_violations": []
   },
+  "exit": {
+    "button_visible": true,
+    "after_escape_frame": 0,
+    "after_escape_tab": "Overview",
+    "after_click_frame": 0,
+    "after_click_tab": "Overview"
+  },
   "unpkg_requests": [
-    {
-      "url": "https://unpkg.com/three@0.186.1/examples/jsm/postprocessing/EffectComposer.js",
-      "status": 200,
-      "fromServiceWorker": true
-    },
-    {
-      "url": "https://unpkg.com/three@0.186.1/examples/jsm/postprocessing/RenderPass.js",
-      "status": 200,
-      "fromServiceWorker": true
-    },
     {
       "url": "https://unpkg.com/three@0.186.1/examples/jsm/postprocessing/OutputPass.js",
       "status": 200,
@@ -53,7 +50,12 @@
       "fromServiceWorker": true
     },
     {
-      "url": "https://unpkg.com/three@0.186.1/examples/jsm/loaders/GLTFLoader.js",
+      "url": "https://unpkg.com/three@0.186.1/examples/jsm/postprocessing/EffectComposer.js",
+      "status": 200,
+      "fromServiceWorker": true
+    },
+    {
+      "url": "https://unpkg.com/three@0.186.1/examples/jsm/postprocessing/RenderPass.js",
       "status": 200,
       "fromServiceWorker": true
     },
@@ -63,7 +65,32 @@
       "fromServiceWorker": true
     },
     {
+      "url": "https://unpkg.com/three@0.186.1/examples/jsm/loaders/GLTFLoader.js",
+      "status": 200,
+      "fromServiceWorker": true
+    },
+    {
       "url": "https://unpkg.com/three@0.186.1/build/three.module.js",
+      "status": 200,
+      "fromServiceWorker": true
+    },
+    {
+      "url": "https://unpkg.com/three@0.186.1/examples/jsm/postprocessing/Pass.js",
+      "status": 200,
+      "fromServiceWorker": true
+    },
+    {
+      "url": "https://unpkg.com/three@0.186.1/examples/jsm/shaders/OutputShader.js",
+      "status": 200,
+      "fromServiceWorker": true
+    },
+    {
+      "url": "https://unpkg.com/three@0.186.1/examples/jsm/shaders/CopyShader.js",
+      "status": 200,
+      "fromServiceWorker": true
+    },
+    {
+      "url": "https://unpkg.com/three@0.186.1/examples/jsm/shaders/LuminosityHighPassShader.js",
       "status": 200,
       "fromServiceWorker": true
     },
@@ -74,26 +101,6 @@
     },
     {
       "url": "https://unpkg.com/three@0.186.1/examples/jsm/postprocessing/MaskPass.js",
-      "status": 200,
-      "fromServiceWorker": true
-    },
-    {
-      "url": "https://unpkg.com/three@0.186.1/examples/jsm/shaders/CopyShader.js",
-      "status": 200,
-      "fromServiceWorker": true
-    },
-    {
-      "url": "https://unpkg.com/three@0.186.1/examples/jsm/shaders/OutputShader.js",
-      "status": 200,
-      "fromServiceWorker": true
-    },
-    {
-      "url": "https://unpkg.com/three@0.186.1/examples/jsm/postprocessing/Pass.js",
-      "status": 200,
-      "fromServiceWorker": true
-    },
-    {
-      "url": "https://unpkg.com/three@0.186.1/examples/jsm/shaders/LuminosityHighPassShader.js",
       "status": 200,
       "fromServiceWorker": true
     },
@@ -113,17 +120,17 @@
       "fromServiceWorker": true
     },
     {
-      "url": "https://unpkg.com/three@0.186.1/examples/jsm/postprocessing/RenderPass.js",
-      "status": 200,
-      "fromServiceWorker": true
-    },
-    {
       "url": "https://unpkg.com/three@0.186.1/examples/jsm/postprocessing/EffectComposer.js",
       "status": 200,
       "fromServiceWorker": true
     },
     {
-      "url": "https://unpkg.com/three@0.186.1/examples/jsm/postprocessing/UnrealBloomPass.js",
+      "url": "https://unpkg.com/three@0.186.1/build/three.module.js",
+      "status": 200,
+      "fromServiceWorker": true
+    },
+    {
+      "url": "https://unpkg.com/three@0.186.1/examples/jsm/postprocessing/RenderPass.js",
       "status": 200,
       "fromServiceWorker": true
     },
@@ -133,7 +140,7 @@
       "fromServiceWorker": true
     },
     {
-      "url": "https://unpkg.com/three@0.186.1/build/three.module.js",
+      "url": "https://unpkg.com/three@0.186.1/examples/jsm/postprocessing/UnrealBloomPass.js",
       "status": 200,
       "fromServiceWorker": true
     },
@@ -153,6 +160,11 @@
       "fromServiceWorker": true
     },
     {
+      "url": "https://unpkg.com/three@0.186.1/examples/jsm/postprocessing/MaskPass.js",
+      "status": 200,
+      "fromServiceWorker": true
+    },
+    {
       "url": "https://unpkg.com/three@0.186.1/examples/jsm/postprocessing/Pass.js",
       "status": 200,
       "fromServiceWorker": true
@@ -163,7 +175,7 @@
       "fromServiceWorker": true
     },
     {
-      "url": "https://unpkg.com/three@0.186.1/examples/jsm/postprocessing/MaskPass.js",
+      "url": "https://unpkg.com/three@0.186.1/examples/jsm/shaders/OutputShader.js",
       "status": 200,
       "fromServiceWorker": true
     },
@@ -173,7 +185,82 @@
       "fromServiceWorker": true
     },
     {
+      "url": "https://unpkg.com/three@0.186.1/examples/jsm/utils/SkeletonUtils.js",
+      "status": 200,
+      "fromServiceWorker": true
+    },
+    {
+      "url": "https://unpkg.com/three@0.186.1/examples/jsm/utils/BufferGeometryUtils.js",
+      "status": 200,
+      "fromServiceWorker": true
+    },
+    {
+      "url": "https://unpkg.com/three@0.186.1/build/three.core.js",
+      "status": 200,
+      "fromServiceWorker": true
+    },
+    {
+      "url": "https://unpkg.com/three@0.186.1/examples/jsm/postprocessing/RenderPass.js",
+      "status": 200,
+      "fromServiceWorker": true
+    },
+    {
+      "url": "https://unpkg.com/three@0.186.1/examples/jsm/postprocessing/OutputPass.js",
+      "status": 200,
+      "fromServiceWorker": true
+    },
+    {
+      "url": "https://unpkg.com/three@0.186.1/examples/jsm/postprocessing/EffectComposer.js",
+      "status": 200,
+      "fromServiceWorker": true
+    },
+    {
+      "url": "https://unpkg.com/three@0.186.1/examples/jsm/postprocessing/UnrealBloomPass.js",
+      "status": 200,
+      "fromServiceWorker": true
+    },
+    {
+      "url": "https://unpkg.com/three@0.186.1/build/three.module.js",
+      "status": 200,
+      "fromServiceWorker": true
+    },
+    {
+      "url": "https://unpkg.com/three@0.186.1/examples/jsm/objects/Reflector.js",
+      "status": 200,
+      "fromServiceWorker": true
+    },
+    {
+      "url": "https://unpkg.com/three@0.186.1/examples/jsm/loaders/GLTFLoader.js",
+      "status": 200,
+      "fromServiceWorker": true
+    },
+    {
+      "url": "https://unpkg.com/three@0.186.1/examples/jsm/postprocessing/Pass.js",
+      "status": 200,
+      "fromServiceWorker": true
+    },
+    {
       "url": "https://unpkg.com/three@0.186.1/examples/jsm/shaders/OutputShader.js",
+      "status": 200,
+      "fromServiceWorker": true
+    },
+    {
+      "url": "https://unpkg.com/three@0.186.1/examples/jsm/postprocessing/ShaderPass.js",
+      "status": 200,
+      "fromServiceWorker": true
+    },
+    {
+      "url": "https://unpkg.com/three@0.186.1/examples/jsm/shaders/CopyShader.js",
+      "status": 200,
+      "fromServiceWorker": true
+    },
+    {
+      "url": "https://unpkg.com/three@0.186.1/examples/jsm/shaders/LuminosityHighPassShader.js",
+      "status": 200,
+      "fromServiceWorker": true
+    },
+    {
+      "url": "https://unpkg.com/three@0.186.1/examples/jsm/postprocessing/MaskPass.js",
       "status": 200,
       "fromServiceWorker": true
     },
