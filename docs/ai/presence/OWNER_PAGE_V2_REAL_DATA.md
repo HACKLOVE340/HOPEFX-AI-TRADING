@@ -88,6 +88,8 @@ Capture scripts: `frontend/scripts/owner_page_versions_capture.cjs` and `fronten
 
 ## Not done or not verified
 
+- **Scripted captions.** The page's scripted captions still carry prototype words: for example, the explain behaviour says "The route is BALANCED" while the measured route is unavailable. v2 replaced the panels and sheets, not the scripted lines. Found by the voice run (`OWNER_PAGE_VOICE.md`).
+
 - **Room interiors.** Boards, rows and the summon dialog still carry their own MOCK labels; these render on demand
   and were not scanned. They are labelled, not presented as live.
 - **Pause day clock button.** It still shows, although the day it paused is stopped.

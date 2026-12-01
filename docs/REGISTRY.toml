@@ -7201,3 +7201,11 @@ subject = "presence_owner_page_v2_real_data_2026_12_01"
 owner = "hacklove340"
 state = "active"
 note = "v2 of the owner's presence page (pin 3a36efdc...): owner source + overlay-v2 (3 template seams, appended m31_real.js), real readings or Unavailable, plugin agents hidden, reviewer controls behind #review; original e8a5b386 stays the fallback; run proof 2026-12-01."
+
+[[document]]
+path = "docs/ai/presence/OWNER_PAGE_VOICE.md"
+tier = "T2"
+subject = "presence_owner_page_voice_kokoro_2026_12_01"
+owner = "hacklove340"
+state = "active"
+note = "Local Kokoro-82M (Apache-2.0, onnx-community export pinned by sha256, fetched not committed) speaks the owner page's captions; off by default; voice lease and barge-in (R-45/R-91); measured RTF 0.33-0.47 CPU; espeak-ng GPL-3.0 noted for the owner."

@@ -252,6 +252,7 @@ def register_routers(
     from api.presence_turn import router as presence_turn_router
     from api.presence_character import router as presence_character_router
     from api.presence_world_page import router as presence_world_page_router
+    from api.presence_voice import router as presence_voice_router
     from api.ai_core_actions import router as ai_core_actions_router
     from api.ai_core_jobs import router as ai_core_jobs_router
     from api.ai_core_tasks import router as ai_core_tasks_router
@@ -370,6 +371,7 @@ def register_routers(
         presence_turn_router,
         presence_character_router,
         presence_world_page_router,
+        presence_voice_router,
         analysis_router,
         monetization_router,
         backtesting_router,

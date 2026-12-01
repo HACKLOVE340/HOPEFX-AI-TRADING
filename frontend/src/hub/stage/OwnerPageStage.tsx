@@ -22,6 +22,8 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 
 import { webglAvailable } from '../themeTokens';
+import { stopVoicePlayback } from '../voicePlayback';
+import { OWNER_PAGE_VOICE_STATUS_URL, speakCaption, watchCaption, type AudioLike } from './ownerPageVoice';
 
 export const OWNER_PAGE_SCOPE = '/api/presence/world/';
 export const OWNER_PAGE_WORKER = '/api/presence/world/sw.js';
@@ -77,7 +79,21 @@ export function judgeFrame(doc: FrameDoc | null, win: FrameWin | null): string |
 }
 
 const WATCH_MS = 2_000;
+const VOICE_KEY = 'hopefx.presence.ownerPageVoice';
+const readVoicePref = () => { try { return window.localStorage.getItem(VOICE_KEY) === 'on'; } catch { return false; } };
+const writeVoicePref = (on: boolean) => { try { window.localStorage.setItem(VOICE_KEY, on ? 'on' : 'off'); } catch { /* storage unavailable */ } };
+type AudioCtor = new () => AudioLike;
+const audioCtor = (): AudioCtor | null => {
+  const w = window as unknown as { AudioContext?: AudioCtor; webkitAudioContext?: AudioCtor };
+  return w.AudioContext ?? w.webkitAudioContext ?? null;
+};
 const WATCH_LIMIT_MS = 180_000;
+
+const EXIT_STYLE = {
+  minHeight: 32, padding: '0 var(--space-12)', borderRadius: 'var(--r-md)',
+  border: '1px solid var(--border)', background: 'var(--surface)', color: 'var(--text)',
+  fontSize: 'var(--fs-label)', cursor: 'pointer',
+} as const;
 
 export function OwnerPageStage({
   fallback,
@@ -97,6 +113,34 @@ export function OwnerPageStage({
   const [phase, setPhase] = useState<Phase>({ kind: 'starting' });
   const hasWebgl = webgl ?? webglAvailable();
   const frameRef = useRef<HTMLIFrameElement>(null);
+  // Voice (owner decision 2026-12-01): Kokoro-82M speaks the page's captions; off by default.
+  const [voiceOn, setVoiceOn] = useState(readVoicePref);
+  const [voiceMsg, setVoiceMsg] = useState('');
+  const [frameDoc, setFrameDoc] = useState<Document | null>(null);
+  const audioRef = useRef<AudioLike | null>(null);
+  const ensureAudio = (): AudioLike | null => {
+    if (audioRef.current) return audioRef.current;
+    const AC = audioCtor(); if (!AC) return null;
+    audioRef.current = new AC(); return audioRef.current;
+  };
+  const toggleVoice = async () => {
+    if (voiceOn) { setVoiceOn(false); writeVoicePref(false); stopVoicePlayback('owner-page-voice'); return; }
+    if (!ensureAudio()) { setVoiceMsg('Voice unavailable: this browser has no Web Audio.'); return; }
+    try {
+      const r = await fetch(OWNER_PAGE_VOICE_STATUS_URL, { credentials: 'same-origin', headers: { Accept: 'application/json' } });
+      const b = (await r.json()) as { ready?: boolean; reason?: string; detail?: string };
+      if (!r.ok || !b.ready) { setVoiceMsg(`Voice unavailable: ${b.reason || b.detail || `HTTP ${r.status}`}.`); return; }
+      setVoiceMsg(''); setVoiceOn(true); writeVoicePref(true);
+    } catch { setVoiceMsg('Voice unavailable: its status could not be read.'); }
+  };
+  useEffect(() => {
+    if (!voiceOn || !frameDoc) return undefined;
+    const stop = watchCaption(frameDoc, (text) => {
+      const ctx = ensureAudio(); if (!ctx) return;
+      void speakCaption(text, { ctx }).then((why) => { if (why) setVoiceMsg(`Voice: ${why}.`); });
+    });
+    return () => { stop(); stopVoicePlayback('owner-page-voice'); };
+  }, [voiceOn, frameDoc]);
   // New version first, then the owner's original; only when both fail does the old presence show.
   const candidates = original ? [OWNER_PAGE_ORIGINAL_URL] : [OWNER_PAGE_URL, OWNER_PAGE_ORIGINAL_URL];
   const [attempt, setAttempt] = useState(0);
@@ -138,6 +182,7 @@ export function OwnerPageStage({
         if (attemptRef.current < candidates.length - 1) { setAttempt(attemptRef.current + 1); return; }
         setPhase({ kind: 'failed', reason: `${reason} The presence below is the fallback.` }); return;
       }
+      if (win?.__protoBooted && doc) setFrameDoc(doc as unknown as Document);
       if (win?.__protoBooted || Date.now() - started > WATCH_LIMIT_MS) return;
       window.setTimeout(look, WATCH_MS);
     };
@@ -204,22 +249,29 @@ export function OwnerPageStage({
           />
         )
         : <p role="status" className="text-dim" style={{ padding: 'var(--space-12)' }}>Loading the owner presence world…</p>}
-      {onExit && (
+      <div style={{ position: 'absolute', right: 'var(--space-12)', bottom: 'var(--space-12)', zIndex: 1, display: 'flex', gap: 'var(--space-8)', alignItems: 'center' }}>
+        {voiceMsg && <span role="status" className="text-dim" style={{ fontSize: 'var(--fs-label)' }}>{voiceMsg}</span>}
         <button
           type="button"
-          onClick={onExit}
-          aria-keyshortcuts="Escape"
-          title="Back to AI Core (Esc)"
-          style={{
-            position: 'absolute', right: 'var(--space-12)', bottom: 'var(--space-12)', zIndex: 1,
-            minHeight: 32, padding: '0 var(--space-12)', borderRadius: 'var(--r-md)',
-            border: '1px solid var(--border)', background: 'var(--surface)', color: 'var(--text)',
-            fontSize: 'var(--fs-label)', cursor: 'pointer',
-          }}
+          aria-pressed={voiceOn}
+          onClick={() => { void toggleVoice(); }}
+          title="Speak the page's captions with the local voice (Kokoro-82M)"
+          style={EXIT_STYLE}
         >
-          Back to AI Core
+          {voiceOn ? 'Voice: on' : 'Voice: off'}
         </button>
-      )}
+        {onExit && (
+          <button
+            type="button"
+            onClick={onExit}
+            aria-keyshortcuts="Escape"
+            title="Back to AI Core (Esc)"
+            style={EXIT_STYLE}
+          >
+            Back to AI Core
+          </button>
+        )}
+      </div>
     </section>,
     document.body,
   );

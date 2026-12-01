@@ -53,16 +53,16 @@ describe('the Stage is the owner page', () => {
   });
 
   // Owner decision 2026-12-01 ("Yes, do it"): one small exit, and nothing else.
-  it('is the whole presence page with exactly one control: Back to AI Core', async () => {
+  it('is the whole presence page with two controls only: Back to AI Core, and Voice (off)', async () => {
     withServiceWorker(async () => ({ active: fakeWorker('activated') }));
     const onExit = vi.fn();
     render(<OwnerPageStage fallback={FALLBACK} webgl onExit={onExit} />);
     await waitFor(() => { if (!document.querySelector('iframe')) throw new Error('no frame'); });
     expect(screen.queryByRole('group', { name: 'Presence layout' })).toBeNull();
     const buttons = screen.getAllByRole('button');
-    expect(buttons).toHaveLength(1);
-    expect(buttons[0]).toHaveAccessibleName('Back to AI Core');
-    fireEvent.click(buttons[0]!);
+    expect(buttons.map((b) => b.textContent)).toEqual(['Voice: off', 'Back to AI Core']);
+    expect(screen.getByRole('button', { name: 'Voice: off' })).toHaveAttribute('aria-pressed', 'false');
+    fireEvent.click(screen.getByRole('button', { name: 'Back to AI Core' }));
     expect(onExit).toHaveBeenCalledTimes(1);
     expect(screen.queryByText('old presence')).toBeNull();
   });
@@ -190,6 +190,44 @@ describe('the Stage is the owner page', () => {
       withServiceWorker(async () => ({ active: fakeWorker('activated') }));
       render(<OwnerPageStage fallback={FALLBACK} webgl original />);
       expect((await ready()).getAttribute('src')).toBe(OWNER_PAGE_ORIGINAL_URL);
+    });
+  });
+
+  // Owner decision 2026-12-01: Kokoro voice for the captions, optional and OFF by default.
+  describe('voice toggle', () => {
+    const ready = async () => waitFor(() => { const f = document.querySelector('iframe'); if (!f) throw new Error('no frame'); return f; });
+    afterEach(() => { window.localStorage.clear(); vi.unstubAllGlobals(); });
+
+    it('is off by default and creates no audio until turned on', async () => {
+      withServiceWorker(async () => ({ active: fakeWorker('activated') }));
+      const AC = vi.fn(); vi.stubGlobal('AudioContext', AC);
+      render(<OwnerPageStage fallback={FALLBACK} webgl />);
+      await ready();
+      expect(screen.getByRole('button', { name: 'Voice: off' })).toHaveAttribute('aria-pressed', 'false');
+      expect(AC).not.toHaveBeenCalled();
+    });
+
+    it('turning it on when the voice is not installed says why and stays off', async () => {
+      withServiceWorker(async () => ({ active: fakeWorker('activated') }));
+      vi.stubGlobal('AudioContext', vi.fn(function AudioContextFake() { return { state: 'running', resume: async () => undefined, close: async () => undefined }; }));
+      vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, status: 200, json: async () => ({ ready: false, reason: 'the pinned Kokoro files are not installed' }) })));
+      render(<OwnerPageStage fallback={FALLBACK} webgl />);
+      await ready();
+      fireEvent.click(screen.getByRole('button', { name: 'Voice: off' }));
+      expect(await screen.findByText(/not installed/)).toBeTruthy();
+      expect(screen.getByRole('button', { name: 'Voice: off' })).toHaveAttribute('aria-pressed', 'false');
+      expect(window.localStorage.getItem('hopefx.presence.ownerPageVoice')).not.toBe('on');
+    });
+
+    it('turning it on when the voice is ready switches it on and remembers it', async () => {
+      withServiceWorker(async () => ({ active: fakeWorker('activated') }));
+      vi.stubGlobal('AudioContext', vi.fn(function AudioContextFake() { return { state: 'running', resume: async () => undefined, close: async () => undefined }; }));
+      vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, status: 200, json: async () => ({ ready: true, reason: '' }) })));
+      render(<OwnerPageStage fallback={FALLBACK} webgl />);
+      await ready();
+      fireEvent.click(screen.getByRole('button', { name: 'Voice: off' }));
+      expect(await screen.findByRole('button', { name: 'Voice: on' })).toHaveAttribute('aria-pressed', 'true');
+      expect(window.localStorage.getItem('hopefx.presence.ownerPageVoice')).toBe('on');
     });
   });
 });
