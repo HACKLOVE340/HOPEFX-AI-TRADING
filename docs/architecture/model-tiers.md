@@ -40,3 +40,27 @@ is a `LaunchIntent` record; nothing is executed. Serving still requires the
 `servable` transition and an eval.
 
 Tests: `pytest --noconftest tests/unit/test_model_tiers.py`
+
+## Pinned model manifest (step 0: references, not copies)
+
+Status: metadata and scripts only. No weights are downloaded, stored or loaded
+by anything in this repository; third-party weights are **pinned references**
+(repository, full commit sha, per-file size and hash), never stored copies. The
+weights themselves will live on storage the owner configures later
+(`HOPEFX_MODEL_DIR`, default `<repo>/.cache/hopefx-models`, which is gitignored).
+
+| Piece | Role |
+|---|---|
+| `ml/model_manifest/manifest.json` | Eight pinned repositories (Qwen3-4B S, Qwen3-8B M, Qwen3-32B L, Qwen3-30B-A3B L, Qwen3-235B-A22B XL; OLMo-2-1124-7B M, Phi-4-mini-instruct S, Mistral-7B-v0.3 M as references). Per repo: tier, role, 40-char `revision`, `licence`, `gated`, per-file `size` plus `sha256` (LFS files) or `git_blob_id` (non-LFS; never labelled sha256), `total_bytes`, and purpose flags `can_train: false`, `can_retrieve: false` (change only through the `ai/knowledge` flag-change process) and `distillation_eligible` derived only from licence in {apache-2.0, mit}. A few tens of KB. |
+| `scripts/build_model_manifest.py` | Regenerates the manifest from the public Hugging Face API (metadata only, no credentials sent). Refuses (exit 2) a repo that is gated, private, lacks a revision sha, a file size or a safe path, or whose licence is not in the allowlist. Deterministic and idempotent; `--check` re-queries and reports drift (exit 1) without writing. |
+| `scripts/fetch_model_manifest.py` | Reads the manifest. **Default is a dry run**: prints the plan, per-model and total bytes, and free disk at the destination, downloads nothing, exits 0. `--execute` (with `--model`, `--tier` or `--all`) downloads from `/resolve/<pinned sha>/<path>` over stdlib HTTPS (HTTPS_PROXY and CA env honoured), resumable through `.part` files and Range requests, verifies every file, deletes and reports one that fails, and writes `.verified.json` only if all files passed. **It refuses (exit 2) when free space is below the bytes still needed plus a margin** (default 2 GiB, `--margin-bytes`). No token is read, sent or stored. |
+| `ai/gateway/manifest_tiers.py` | `manifest_to_tier_models(manifest)`: records to `TierModel` in state `registered`, `measured` empty. S/M need CPU; L/XL need a GPU with `min_vram_gb = ceil(bf16 weight GB x 1.2)` (the `*.safetensors` total; 4-bit lower bound `ceil(GB / 4 x 1.2)` exposed as `min_vram_4bit_gb`, not used for gating). Unknown tier refused. Not imported by chat or trading. |
+
+An L/XL model mapped from the manifest is not eligible on a CPU-only host: the
+existing `choose_tier` skips it with a hardware reason, and it is not chosen
+anyway until it is `servable` and measured.
+
+Regenerate: `python scripts/build_model_manifest.py` (drift: `--check`). Plan a
+download: `python scripts/fetch_model_manifest.py --tier S`.
+
+Tests: `pytest --noconftest tests/unit/test_model_manifest_builder.py tests/unit/test_model_manifest_fetch.py tests/unit/test_model_manifest_tiers.py`

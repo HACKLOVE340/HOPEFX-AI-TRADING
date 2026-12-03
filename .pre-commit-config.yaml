@@ -95,8 +95,12 @@ repos:
           # ml/component_skill_ledger.json holds sha256 digests of measured
           # source files and data (the identity each skill weight is bound to),
           # the same content that has ml/saved_models/ excluded.
+          # ml/model_manifest/manifest.json holds public sha256 digests, git
+          # blob ids and commit shas of pinned third-party model files (owner
+          # approved this one-file exclusion, 2026-12-03); the builder script
+          # writes it and tests pin its fields.
           - "--exclude-files"
-          - "(frontend/package-lock\\.json|\\.env\\.example|data/.*\\.csv|ml/saved_models/.*|ml/component_skill_ledger\\.json|ml/component_skill_ledger\\..*\\.json|docs/audit/evidence/gate_m_trials\\.jsonl|docs/.*\\.md|docs/archive/.*|DEPLOYMENT\\.md|dashboard/dist/.*|\\.claude/skills/_vendor/.*|.*\\.ipynb|test-results\\.xml)"
+          - "(frontend/package-lock\\.json|\\.env\\.example|data/.*\\.csv|ml/saved_models/.*|ml/model_manifest/manifest\\.json|ml/component_skill_ledger\\.json|ml/component_skill_ledger\\..*\\.json|docs/audit/evidence/gate_m_trials\\.jsonl|docs/.*\\.md|docs/archive/.*|DEPLOYMENT\\.md|dashboard/dist/.*|\\.claude/skills/_vendor/.*|.*\\.ipynb|test-results\\.xml)"
         # Jupyter notebooks, lock files, markdown docs, and build artifacts are excluded.
         exclude: (\.ipynb$|package-lock\.json$|\.md$|dashboard/dist/|test-results\.xml$)
 
