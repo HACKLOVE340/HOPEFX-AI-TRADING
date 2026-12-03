@@ -2,7 +2,7 @@
 # HOPEFX-AI-TRADING
 # Copyright (c) 2025-2026
 # Licensed under GNU Affero General Public License v3.0 (AGPL-3.0)
-"""Fetch manifest models at their pinned revision, verifying every hash.
+"""Fetch manifest models and datasets at their pinned revision, verifying every hash.
 
 DEFAULT IS A DRY RUN: it prints the plan (per-model and total bytes, free disk at
 the destination) and downloads nothing. ``--execute`` is required to download
@@ -19,8 +19,16 @@ git blob sha1 for the rest); a file that fails is deleted and reported, and
 ``.verified.json`` is written for a model only when every file passed. No token
 is read, sent or stored.
 
+Approval gate: a record whose ``download_approved`` is not exactly true (a missing
+key counts as false) is REFUSED by ``--execute`` (exit 4) unless the operator passes
+BOTH ``--i-have-read-the-licence`` and ``--approved-run <id>``; both are recorded in
+that record's ``.verified.json`` under ``approval``. The dry run prints each record's
+flag state. Datasets are selected with ``--dataset <id>`` (or ``--all-datasets``) and
+land under ``<dest>/datasets/<org>/<name>/<revision>/``; nothing is ever fetched
+because a dataset or model is merely listed.
+
 Exit codes: 0 ok / dry run, 1 usage or manifest error, 2 insufficient space,
-3 download or verification failure.
+3 download or verification failure, 4 approval refused.
 """
 
 from __future__ import annotations
@@ -42,6 +50,9 @@ DEFAULT_MANIFEST = REPO_ROOT / "ml" / "model_manifest" / "manifest.json"
 DEFAULT_MARGIN_BYTES = 2 * 1024**3
 TIERS = ("S", "M", "L", "XL")
 RESOLVE_URL = "https://huggingface.co/{repo}/resolve/{rev}/{path}"
+DATASET_RESOLVE_URL = "https://huggingface.co/datasets/{repo}/resolve/{rev}/{path}"
+_RUN_ID = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:-]{0,63}$")
+EXIT_APPROVAL_REFUSED = 4
 _REV = re.compile(r"^[0-9a-f]{40}$")
 _SHA256 = re.compile(r"^[0-9a-f]{64}$")
 _REPO = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*/[A-Za-z0-9][A-Za-z0-9._-]*$")
@@ -90,6 +101,35 @@ def _safe_rel(path: object) -> bool:
     return all(part not in ("", ".", "..") for part in path.split("/"))
 
 
+def _validate_record(rec: Any, *, dataset: bool) -> None:
+    rid = rec.get("id") if isinstance(rec, dict) else None
+    if not isinstance(rid, str) or not _REPO.match(rid) or any(s.strip(".") == "" for s in rid.split("/")):
+        raise ManifestError(f"bad {'dataset' if dataset else 'model'} id {rid!r}")
+    if not dataset and rec.get("tier") not in TIERS:
+        raise ManifestError(f"{rid}: unknown tier {rec.get('tier')!r}")
+    if not _REV.match(str(rec.get("revision", ""))):
+        raise ManifestError(f"{rid}: revision is not a 40-char commit sha")
+    files = rec.get("files")
+    if not isinstance(files, list) or not files:
+        raise ManifestError(f"{rid}: no files")
+    for f in files:
+        if not _safe_rel(f.get("path")):
+            raise ManifestError(f"{rid}: unsafe path {f.get('path')!r}")
+        if not isinstance(f.get("size"), int) or f["size"] < 0:
+            raise ManifestError(f"{rid}: bad size for {f.get('path')!r}")
+        has_sha, has_blob = "sha256" in f, "git_blob_id" in f
+        if has_sha == has_blob:
+            raise ManifestError(f"{rid}: {f.get('path')!r} needs exactly one of sha256 / git_blob_id")
+        if has_sha and not _SHA256.match(str(f["sha256"])):
+            raise ManifestError(f"{rid}: bad sha256 for {f['path']!r}")
+        if has_blob and not _REV.match(str(f["git_blob_id"])):
+            raise ManifestError(f"{rid}: bad git_blob_id for {f['path']!r}")
+
+
+def is_dataset(rec: dict[str, Any]) -> bool:
+    return "purpose" in rec
+
+
 def load_manifest(path: Path) -> dict[str, Any]:
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
@@ -98,49 +138,49 @@ def load_manifest(path: Path) -> dict[str, Any]:
     models = data.get("models") if isinstance(data, dict) else None
     if not isinstance(models, list) or not models:
         raise ManifestError("manifest has no models")
+    datasets = data.get("datasets", [])
+    if not isinstance(datasets, list):
+        raise ManifestError("manifest datasets is not a list")
     for rec in models:
-        rid = rec.get("id")
-        if not isinstance(rid, str) or not _REPO.match(rid) or any(s.strip(".") == "" for s in rid.split("/")):
-            raise ManifestError(f"bad model id {rid!r}")
-        if rec.get("tier") not in TIERS:
-            raise ManifestError(f"{rid}: unknown tier {rec.get('tier')!r}")
-        if not _REV.match(str(rec.get("revision", ""))):
-            raise ManifestError(f"{rid}: revision is not a 40-char commit sha")
-        files = rec.get("files")
-        if not isinstance(files, list) or not files:
-            raise ManifestError(f"{rid}: no files")
-        for f in files:
-            if not _safe_rel(f.get("path")):
-                raise ManifestError(f"{rid}: unsafe path {f.get('path')!r}")
-            if not isinstance(f.get("size"), int) or f["size"] < 0:
-                raise ManifestError(f"{rid}: bad size for {f.get('path')!r}")
-            has_sha, has_blob = "sha256" in f, "git_blob_id" in f
-            if has_sha == has_blob:
-                raise ManifestError(f"{rid}: {f.get('path')!r} needs exactly one of sha256 / git_blob_id")
-            if has_sha and not _SHA256.match(str(f["sha256"])):
-                raise ManifestError(f"{rid}: bad sha256 for {f['path']!r}")
-            if has_blob and not _REV.match(str(f["git_blob_id"])):
-                raise ManifestError(f"{rid}: bad git_blob_id for {f['path']!r}")
+        _validate_record(rec, dataset=False)
+    for rec in datasets:
+        _validate_record(rec, dataset=True)
+        if not is_dataset(rec):
+            raise ManifestError(f"{rec['id']}: dataset record has no purpose")
     return data
 
 
-def select(manifest: dict[str, Any], models: Sequence[str], tiers: Sequence[str]) -> list[dict[str, Any]]:
+def select(
+    manifest: dict[str, Any],
+    models: Sequence[str],
+    tiers: Sequence[str],
+    datasets: Sequence[str] = (),
+    all_datasets: bool = False,
+) -> list[dict[str, Any]]:
     recs = manifest["models"]
+    ds_recs = manifest.get("datasets", [])
     known = {r["id"] for r in recs}
     for m in models:
         if m not in known:
             raise ManifestError(f"unknown model {m!r}")
+    known_ds = {r["id"] for r in ds_recs}
+    for d in datasets:
+        if d not in known_ds:
+            raise ManifestError(f"unknown dataset {d!r}")
     for t in tiers:
         if t not in TIERS:
             raise ManifestError(f"unknown tier {t!r}")
-    if not models and not tiers:
-        return list(recs)
-    return [r for r in recs if r["id"] in models or r["tier"] in tiers]
+    if not models and not tiers and not datasets and not all_datasets:
+        return list(recs) + list(ds_recs)
+    chosen = [r for r in recs if r["id"] in models or r["tier"] in tiers]
+    chosen += [r for r in ds_recs if all_datasets or r["id"] in datasets]
+    return chosen
 
 
 def model_root(dest: Path, rec: dict[str, Any]) -> Path:
     org, name = rec["id"].split("/")
-    return dest / org / name / rec["revision"]
+    base = dest / "datasets" if is_dataset(rec) else dest
+    return base / org / name / rec["revision"]
 
 
 def file_hash_ok(path: Path, f: dict[str, Any]) -> bool:
@@ -170,6 +210,14 @@ def remaining_bytes(root: Path, rec: dict[str, Any]) -> int:
     return need
 
 
+def _is_approved(rec: dict[str, Any]) -> bool:
+    return rec.get("download_approved") is True  # missing or anything else means not approved
+
+
+def _approved(rec: dict[str, Any]) -> str:
+    return "true" if _is_approved(rec) else "false"
+
+
 def _gib(n: int) -> str:
     return f"{n / 1024**3:.2f} GiB"
 
@@ -180,10 +228,11 @@ def plan(recs: Sequence[dict[str, Any]], dest: Path) -> tuple[int, int]:
         rem = remaining_bytes(model_root(dest, rec), rec)
         total += rec["total_bytes"]
         need += rem
+        kind = f"dataset {rec['purpose']:<10}" if is_dataset(rec) else f"tier={rec['tier']:<2} {rec['role']:<9}"
         print(
-            f"  {rec['id']:<34} tier={rec['tier']:<2} {rec['role']:<9} rev={rec['revision'][:12]} "
+            f"  {rec['id']:<34} {kind} rev={rec['revision'][:12]} "
             f"files={len(rec['files']):<4} bytes={rec['total_bytes']} ({_gib(rec['total_bytes'])}) "
-            f"remaining={rem} licence={rec['licence']}"
+            f"remaining={rem} licence={rec['licence']} download_approved={_approved(rec)}"
         )
     return total, need
 
@@ -208,7 +257,8 @@ def _download_file(
             f"insufficient free space for {rec['id']}/{f['path']} (needs {size - have} bytes + margin)"
         )
     if have < size:
-        url = RESOLVE_URL.format(repo=rec["id"], rev=rec["revision"], path=f["path"])
+        template = DATASET_RESOLVE_URL if is_dataset(rec) else RESOLVE_URL
+        url = template.format(repo=rec["id"], rev=rec["revision"], path=f["path"])
         headers = {"Range": f"bytes={have}-"} if have else {}
         resp = opener(url, headers)
         try:
@@ -236,7 +286,14 @@ def _download_file(
         raise VerificationFailed(f"{f['path']}: hash mismatch; file deleted")
 
 
-def fetch_model(dest: Path, rec: dict[str, Any], opener: Opener, free: DiskFree, margin: int) -> bool:
+def fetch_model(
+    dest: Path,
+    rec: dict[str, Any],
+    opener: Opener,
+    free: DiskFree,
+    margin: int,
+    approval: dict[str, Any] | None = None,
+) -> bool:
     root = model_root(dest, rec)
     if (root / ".verified.json").exists():
         print(f"ok   {rec['id']} already verified")
@@ -263,6 +320,8 @@ def fetch_model(dest: Path, rec: dict[str, Any], opener: Opener, free: DiskFree,
             }
             for f in rec["files"]
         ],
+        "approval": approval
+        or {"download_approved": _is_approved(rec), "licence_read_ack": False, "approved_run": None},
     }
     (root / ".verified.json").write_text(json.dumps(marker, sort_keys=True, indent=1) + "\n", encoding="utf-8")
     print(f"ok   {rec['id']} verified ({len(rec['files'])} files)")
@@ -278,6 +337,14 @@ def main(argv: Sequence[str] | None = None, *, opener: Opener = urllib_opener, d
     ap.add_argument(
         "--all", action="store_true", help="select every model (needed with --execute and no --model/--tier)"
     )
+    ap.add_argument("--dataset", action="append", default=[], help="dataset id (repeatable)")
+    ap.add_argument("--all-datasets", action="store_true", help="select every dataset")
+    ap.add_argument(
+        "--i-have-read-the-licence",
+        action="store_true",
+        help="with --approved-run: allow --execute on records whose download_approved is false",
+    )
+    ap.add_argument("--approved-run", default=None, help="id of the approved run, recorded in .verified.json")
     ap.add_argument("--execute", action="store_true", help="actually download (default is a dry run)")
     ap.add_argument(
         "--margin-bytes", type=int, default=DEFAULT_MARGIN_BYTES, help="free-space safety margin (default 2 GiB)"
@@ -286,17 +353,23 @@ def main(argv: Sequence[str] | None = None, *, opener: Opener = urllib_opener, d
     dest = args.dest or default_dest()
     try:
         manifest = load_manifest(args.manifest)
-        recs = select(manifest, args.model, args.tier)
+        recs = select(manifest, args.model, args.tier, args.dataset, args.all_datasets)
     except ManifestError as exc:
         print(f"ERROR: {exc}", file=sys.stderr)
         return 1
-    if args.execute and not (args.model or args.tier or args.all):
-        print("ERROR: --execute needs --model, --tier or --all", file=sys.stderr)
+    if args.execute and not (args.model or args.tier or args.all or args.dataset or args.all_datasets):
+        print("ERROR: --execute needs --model, --tier, --dataset, --all or --all-datasets", file=sys.stderr)
         return 1
     print(
         ("EXECUTE" if args.execute else "DRY RUN (nothing is downloaded; pass --execute to download)") + f" -> {dest}"
     )
     total, need = plan(recs, dest)
+    unapproved = [r["id"] for r in recs if not _is_approved(r)]
+    if unapproved:
+        print(
+            f"download_approved=false for {len(unapproved)} of {len(recs)} selected record(s): "
+            "--execute refuses them unless BOTH --i-have-read-the-licence and --approved-run <id> are given"
+        )
     free = disk_free(dest)
     print(
         f"total bytes: {total} ({_gib(total)}); still needed: {need} ({_gib(need)}); safety margin: {args.margin_bytes}"
@@ -306,6 +379,23 @@ def main(argv: Sequence[str] | None = None, *, opener: Opener = urllib_opener, d
     )
     if not args.execute:
         return 0
+    approval: dict[str, Any] | None = None
+    ack = bool(args.i_have_read_the_licence)
+    run_id = args.approved_run
+    if unapproved:
+        missing = []
+        if not ack:
+            missing.append("--i-have-read-the-licence")
+        if run_id is None or not _RUN_ID.match(run_id):
+            missing.append("--approved-run <id> (1-64 chars of letters, digits, . _ : -)")
+        if missing:
+            print(
+                f"REFUSED: download_approved is false for {', '.join(unapproved)}; missing {' and '.join(missing)}",
+                file=sys.stderr,
+            )
+            return EXIT_APPROVAL_REFUSED
+    if ack or run_id:
+        approval = {"licence_read_ack": ack, "approved_run": run_id}
     if free < need + args.margin_bytes:
         print(
             f"REFUSED: insufficient free space: need {need} + margin {args.margin_bytes}, have {free}", file=sys.stderr
@@ -314,7 +404,8 @@ def main(argv: Sequence[str] | None = None, *, opener: Opener = urllib_opener, d
     ok = True
     try:
         for rec in recs:
-            ok = fetch_model(dest, rec, opener, disk_free, args.margin_bytes) and ok
+            rec_approval = {"download_approved": _is_approved(rec), **approval} if approval else None
+            ok = fetch_model(dest, rec, opener, disk_free, args.margin_bytes, rec_approval) and ok
     except InsufficientSpace as exc:
         print(f"REFUSED: {exc}", file=sys.stderr)
         return 2

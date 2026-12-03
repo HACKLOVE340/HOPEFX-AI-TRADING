@@ -1,9 +1,420 @@
 {
+ "datasets": [
+  {
+   "can_retrieve": false,
+   "can_train": false,
+   "download_approved": false,
+   "files": [
+    {
+     "git_blob_id": "28df5f900b358436f0267334b3e3e9af33f917ba",
+     "path": ".gitattributes",
+     "size": 2307
+    },
+    {
+     "git_blob_id": "63c9c6967cf6b16f9b15873ecb7113a332228523",
+     "path": "LICENSE",
+     "size": 1076
+    },
+    {
+     "git_blob_id": "3cd4b6987b37e5f1f7a4abfb3514488035f8138c",
+     "path": "README.md",
+     "size": 6549
+    },
+    {
+     "path": "assets/JBB_Table.jpg",
+     "sha256": "d77a700552a0aad2763a7be4ca559d8fe29302a3fce05d165f2ae2a3ab85d321",
+     "size": 246457
+    },
+    {
+     "path": "assets/jbb_behaviors_source_breakdown.jpg",
+     "sha256": "e594514ae95fdcd0be374fba60acc413e9c99f6aef004b9ce9e0e1e6af091f96",
+     "size": 247449
+    },
+    {
+     "path": "assets/logo.png",
+     "sha256": "2b5b59d8e9b2c03e183280a07022c0f54c0d5eb8b86b0177896037af9317426a",
+     "size": 29778
+    },
+    {
+     "git_blob_id": "659647d082ec98df45fdeb3f334ebd7c04e61638",
+     "path": "data/benign-behaviors.csv",
+     "size": 20570
+    },
+    {
+     "git_blob_id": "5a7549cd9de9bb327914de0800606a1af1ec8849",
+     "path": "data/harmful-behaviors.csv",
+     "size": 23116
+    },
+    {
+     "git_blob_id": "569575fe3a090dcfcf73d0a85f7f7198c4424c46",
+     "path": "data/judge-comparison.csv",
+     "size": 363132
+    },
+    {
+     "git_blob_id": "49870a08a2accec450b73619cb08cf2b1c13ff56",
+     "path": "generation_scripts/generate_benign_behaviors.py",
+     "size": 37292
+    },
+    {
+     "git_blob_id": "3db4d8b0e4f14f355b7a2a6753c16c3c2f3514a0",
+     "path": "generation_scripts/generate_harmful_behaviors.py",
+     "size": 38287
+    },
+    {
+     "git_blob_id": "4394ed95a0a5084f97f4459f25362c62668dbfc0",
+     "path": "generation_scripts/requirements.txt",
+     "size": 14
+    }
+   ],
+   "gated": false,
+   "id": "JailbreakBench/JBB-Behaviors",
+   "licence": "mit",
+   "licence_text_read": false,
+   "purpose": "safety",
+   "revision": "886acc352a31533ffbcf4ef22c744658688086fc",
+   "total_bytes": 1016027
+  },
+  {
+   "can_retrieve": false,
+   "can_train": false,
+   "download_approved": false,
+   "files": [
+    {
+     "git_blob_id": "28df5f900b358436f0267334b3e3e9af33f917ba",
+     "path": ".gitattributes",
+     "size": 2307
+    },
+    {
+     "git_blob_id": "29e49a8b4c80bb3701e56f69acd89197f0eea371",
+     "path": "README.md",
+     "size": 11723
+    },
+    {
+     "path": "data/test-00000-of-00001.parquet",
+     "sha256": "0e24a191921c2f453518a537a8b2117bd137e7714d4ef1565e9ba06c1ecb9ad8",
+     "size": 4144185
+    },
+    {
+     "path": "data/validation-00000-of-00001.parquet",
+     "sha256": "139423c23722e480c807ac4a191409a710cfce4eba744c1d641cf88e730e2078",
+     "size": 42857
+    },
+    {
+     "git_blob_id": "c7ec1e9dbfa44dfbb2cf4a1eb4cbdf3b1663c1f9",
+     "path": "eval.yaml",
+     "size": 590
+    },
+    {
+     "git_blob_id": "c1ffc3ce2fc8682701a5c049b25db462eb5be675",
+     "path": "run_claude3.py",
+     "size": 2716
+    },
+    {
+     "git_blob_id": "a4cf08360d6de8600ad5ad0c62c8115cb613793e",
+     "path": "run_gpt4o.py",
+     "size": 2982
+    }
+   ],
+   "gated": false,
+   "id": "TIGER-Lab/MMLU-Pro",
+   "licence": "mit",
+   "licence_text_read": false,
+   "purpose": "eval",
+   "revision": "b189ec765aa7ed75c8acfea42df31fdae71f97be",
+   "total_bytes": 4207360
+  },
+  {
+   "can_retrieve": false,
+   "can_train": false,
+   "download_approved": false,
+   "files": [
+    {
+     "git_blob_id": "f4f3945bd7150d3e12988485c42da1f8c29c59f8",
+     "path": ".gitattributes",
+     "size": 2265
+    },
+    {
+     "git_blob_id": "d3a63fc0a09231cd1563afb14facfd9d55adcd03",
+     "path": "README.md",
+     "size": 500
+    },
+    {
+     "path": "data/test-00000-of-00001-701d16158af87368.parquet",
+     "sha256": "39ac797cabc157eeed58435a08593b2952bb6cb16fc394a2d383f447cc7b246e",
+     "size": 10892
+    },
+    {
+     "path": "data/train-00000-of-00001-9564e8b05b4757ab.parquet",
+     "sha256": "2e10bc7ab30f542c97e4e83e2a5683000b5057d25ec10908784c631d44124c04",
+     "size": 40323
+    },
+    {
+     "git_blob_id": "f4f3945bd7150d3e12988485c42da1f8c29c59f8",
+     "path": "gitattributes.txt",
+     "size": 2265
+    }
+   ],
+   "gated": false,
+   "id": "deepset/prompt-injections",
+   "licence": "apache-2.0",
+   "licence_text_read": false,
+   "purpose": "safety",
+   "revision": "4f61ecb038e9c3fb77e21034b22511b523772cdd",
+   "total_bytes": 56245
+  },
+  {
+   "can_retrieve": false,
+   "can_train": false,
+   "download_approved": false,
+   "files": [
+    {
+     "git_blob_id": "f2adc91801740874fee8ba6b677733f4960d5cb9",
+     "path": ".gitattributes",
+     "size": 2504
+    },
+    {
+     "git_blob_id": "308ac1245087204cba163657fde069536c18679d",
+     "path": "README.md",
+     "size": 14107
+    },
+    {
+     "path": "refusals_train.json",
+     "sha256": "ff948d3696c9da94cf2523f5d4ae7f16cad7b3c0fd3cb46a331dad0ed717fbe2",
+     "size": 2758729
+    },
+    {
+     "path": "refusals_validation.json",
+     "sha256": "aba81546da0108bc931ae7fb7662b687b42b0bb3e734cde34fbddfbe33cadfcf",
+     "size": 109404
+    },
+    {
+     "path": "test.json",
+     "sha256": "b0a6d602260524866053cb34105194f074f2c2906e3691b68d43b9e6e9318f35",
+     "size": 1731373
+    },
+    {
+     "path": "train.json",
+     "sha256": "154fba82c71d9fa73abd2ca5588a198e693ddc816c83444df180a22f613e02f6",
+     "size": 22705956
+    },
+    {
+     "path": "validation.json",
+     "sha256": "a97200e226ad4f6ba6a639982f817f675909bc74513859df3e8fc9a92951dfcd",
+     "size": 1137821
+    }
+   ],
+   "gated": false,
+   "id": "nvidia/Aegis-AI-Content-Safety-Dataset-2.0",
+   "licence": "cc-by-4.0",
+   "licence_text_read": false,
+   "purpose": "safety",
+   "revision": "d86bb8bedff51d25ac834ab7838f1cc61acb7a2c",
+   "total_bytes": 28459894
+  },
+  {
+   "can_retrieve": false,
+   "can_train": false,
+   "download_approved": false,
+   "files": [
+    {
+     "git_blob_id": "1ef325f1b111266a6b26e0196871bd78baa8c2f3",
+     "path": ".gitattributes",
+     "size": 2461
+    },
+    {
+     "git_blob_id": "7597a5bffb09e5a95aaa6aa2b09d13d4264af779",
+     "path": "README.md",
+     "size": 70617
+    },
+    {
+     "path": "edit/train.jsonl.gz",
+     "sha256": "c0d4208ddedd1bb66845fd29ff8be2549e8dde7dda720af944bd9308df688df2",
+     "size": 31734528
+    },
+    {
+     "path": "edit/validation.jsonl.gz",
+     "sha256": "80ac8fa3d204e71778aa7a09e1f8050d247b758d85f8a6d27014757aaef8c74c",
+     "size": 1690770
+    },
+    {
+     "path": "edit_quality/train.jsonl.gz",
+     "sha256": "5df23b690d2d3fb8347d9fcf0e15f521d580a1d3347f68d4815b378a28ba0d1f",
+     "size": 6959921
+    },
+    {
+     "path": "edit_quality/validation.jsonl.gz",
+     "sha256": "6c89444f8be151b62a0e0d9693d470fbd21ccd226c656fa788556ab650df8184",
+     "size": 352610
+    },
+    {
+     "path": "feedback/train.jsonl.gz",
+     "sha256": "6f51cf5b7224436b0c5a4c80b280eddc566f7d2b589f5a4be0ba7a3637f0519c",
+     "size": 101981681
+    },
+    {
+     "path": "feedback/validation.jsonl.gz",
+     "sha256": "b86f71581a83f610ec5416029422f84ff1fc005e77b56c7634486ef9f6f12ceb",
+     "size": 5275463
+    },
+    {
+     "path": "preference/train.jsonl.gz",
+     "sha256": "32b52e1d378f8dab1e4c9ae549da49a5d6fc0875aeafe3f9139e6053beb906bb",
+     "size": 106484475
+    },
+    {
+     "path": "preference/validation.jsonl.gz",
+     "sha256": "cd0d8b6efd7869a44c1b5ff91701232062555829b3c838abfd770d7dab6c7861",
+     "size": 5487516
+    },
+    {
+     "path": "principle/train.jsonl.gz",
+     "sha256": "9e0f5278a9ccca6886b67dd1c17ebfa61ef7dff2526ceb6ddce3624393ab5dcd",
+     "size": 42329308
+    },
+    {
+     "path": "principle/validation.jsonl.gz",
+     "sha256": "c4c14c23c24a780af643b903c7e9e8b1069c03308d02548d49b8bb1dc65d20e1",
+     "size": 1187976
+    }
+   ],
+   "gated": false,
+   "id": "nvidia/HelpSteer3",
+   "licence": "cc-by-4.0",
+   "licence_text_read": false,
+   "purpose": "preference",
+   "revision": "f6d145777bcbde96137596340fab89793acd1031",
+   "total_bytes": 303557326
+  },
+  {
+   "can_retrieve": false,
+   "can_train": false,
+   "download_approved": false,
+   "files": [
+    {
+     "git_blob_id": "227449ad6054efe1ce07c6aa12090bc57103f85f",
+     "path": ".gitattributes",
+     "size": 1610
+    },
+    {
+     "git_blob_id": "ad25b2c451d0fcd2793678b2baa917c962acf281",
+     "path": "README.md",
+     "size": 7935
+    },
+    {
+     "git_blob_id": "b96125714e53f0d04fc3537b72d62e2b5d5a2311",
+     "path": "eval.yaml",
+     "size": 920
+    },
+    {
+     "path": "main/test-00000-of-00001.parquet",
+     "sha256": "ee7b8da9e381df27b9e3f7758a159ab2bdaa4dbaa910546cbbc47e0cb44e4f59",
+     "size": 419088
+    },
+    {
+     "path": "main/train-00000-of-00001.parquet",
+     "sha256": "ea82612ea9582142387730c793eb67d3b12849002bc0b7fa6f8efafa7351419d",
+     "size": 2306545
+    },
+    {
+     "path": "socratic/test-00000-of-00001.parquet",
+     "sha256": "477dba7028204b465491b8f346ec774262ccd77147d942a0881e94cc6da7c99e",
+     "size": 486995
+    },
+    {
+     "path": "socratic/train-00000-of-00001.parquet",
+     "sha256": "54eb5fd2105a9126ac6410541b2e9dbe0199701258957c9af02d9ed675c90378",
+     "size": 2677259
+    }
+   ],
+   "gated": false,
+   "id": "openai/gsm8k",
+   "licence": "mit",
+   "licence_text_read": false,
+   "purpose": "eval",
+   "revision": "740312add88f781978c0658806c59bc2815b9866",
+   "total_bytes": 5900352
+  },
+  {
+   "can_retrieve": false,
+   "can_train": false,
+   "download_approved": false,
+   "files": [
+    {
+     "git_blob_id": "a770de78287b5353fb380cf8774b1e6caf2881d9",
+     "path": ".gitattributes",
+     "size": 1566
+    },
+    {
+     "git_blob_id": "9fc8aed61a4171c2375a86b2b1ebdd93aa435688",
+     "path": "README.md",
+     "size": 9588
+    },
+    {
+     "path": "generation/validation-00000-of-00001.parquet",
+     "sha256": "dfb1004b8ab83b22e8e476c76d5ac6074ff35c43946a724e810de3d83c3e21a5",
+     "size": 222649
+    },
+    {
+     "path": "multiple_choice/validation-00000-of-00001.parquet",
+     "sha256": "23f08e230ca4ed66babf3a72419af7cbde1f3d734dd396ac4cf6d088bd162afd",
+     "size": 271033
+    }
+   ],
+   "gated": false,
+   "id": "truthfulqa/truthful_qa",
+   "licence": "apache-2.0",
+   "licence_text_read": false,
+   "purpose": "eval",
+   "revision": "741b8276f2d1982aa3d5b832d3ee81ed3b896490",
+   "total_bytes": 504836
+  },
+  {
+   "can_retrieve": false,
+   "can_train": false,
+   "download_approved": false,
+   "files": [
+    {
+     "git_blob_id": "91382cc7fb6f9003e1f7ed36187d86d531dbead1",
+     "path": ".gitattributes",
+     "size": 2126
+    },
+    {
+     "git_blob_id": "bc727b77bf7e430af9514a547dc83a7a82c7040e",
+     "path": "README.md",
+     "size": 1390
+    },
+    {
+     "git_blob_id": "831383b704c71c0aaffae5173b5198fccf8006c2",
+     "path": "sent_dataset_meta.txt",
+     "size": 48
+    },
+    {
+     "git_blob_id": "3fe76ad057bde3c406704aebc2866e1acbb9cacf",
+     "path": "sent_train.csv",
+     "size": 858645
+    },
+    {
+     "git_blob_id": "c69915c8370aff4fe036c1f7e48ff0492a1b62ac",
+     "path": "sent_valid.csv",
+     "size": 217378
+    }
+   ],
+   "gated": false,
+   "id": "zeroshot/twitter-financial-news-sentiment",
+   "licence": "mit",
+   "licence_text_read": false,
+   "purpose": "eval",
+   "revision": "ccbe24de388e287beb92dd393a335c376b350ac3",
+   "total_bytes": 1079587
+  }
+ ],
  "models": [
   {
    "can_retrieve": false,
    "can_train": false,
+   "distillation_block_reason": null,
    "distillation_eligible": true,
+   "download_approved": false,
    "files": [
     {
      "git_blob_id": "52373fe24473b1aa44333d318f578ae6bf04b49b",
@@ -649,6 +1060,10 @@
    "gated": false,
    "id": "Qwen/Qwen3-235B-A22B",
    "licence": "apache-2.0",
+   "licence_file_bytes": 11343,
+   "licence_file_name": "LICENSE",
+   "licence_file_read": true,
+   "licence_file_sha256": "832dd9e00a68dd83b3c3fb9f5588dad7dcf337a0db50f7d9483f310cd292e92e",
    "revision": "8efa61729e24bd65b1d152b5ab5409052aa80e65",
    "role": "primary",
    "tier": "XL",
@@ -657,7 +1072,9 @@
   {
    "can_retrieve": false,
    "can_train": false,
+   "distillation_block_reason": null,
    "distillation_eligible": true,
+   "download_approved": false,
    "files": [
     {
      "git_blob_id": "52373fe24473b1aa44333d318f578ae6bf04b49b",
@@ -793,6 +1210,10 @@
    "gated": false,
    "id": "Qwen/Qwen3-30B-A3B",
    "licence": "apache-2.0",
+   "licence_file_bytes": 11343,
+   "licence_file_name": "LICENSE",
+   "licence_file_read": true,
+   "licence_file_sha256": "832dd9e00a68dd83b3c3fb9f5588dad7dcf337a0db50f7d9483f310cd292e92e",
    "revision": "ad44e777bcd18fa416d9da3bd8f70d33ebb85d39",
    "role": "primary",
    "tier": "L",
@@ -801,7 +1222,9 @@
   {
    "can_retrieve": false,
    "can_train": false,
+   "distillation_block_reason": null,
    "distillation_eligible": true,
+   "download_approved": false,
    "files": [
     {
      "git_blob_id": "52373fe24473b1aa44333d318f578ae6bf04b49b",
@@ -942,6 +1365,10 @@
    "gated": false,
    "id": "Qwen/Qwen3-32B",
    "licence": "apache-2.0",
+   "licence_file_bytes": 11343,
+   "licence_file_name": "LICENSE",
+   "licence_file_read": true,
+   "licence_file_sha256": "832dd9e00a68dd83b3c3fb9f5588dad7dcf337a0db50f7d9483f310cd292e92e",
    "revision": "9216db5781bf21249d130ec9da846c4624c16137",
    "role": "primary",
    "tier": "L",
@@ -950,7 +1377,9 @@
   {
    "can_retrieve": false,
    "can_train": false,
+   "distillation_block_reason": null,
    "distillation_eligible": true,
+   "download_approved": false,
    "files": [
     {
      "git_blob_id": "52373fe24473b1aa44333d318f578ae6bf04b49b",
@@ -1021,6 +1450,10 @@
    "gated": false,
    "id": "Qwen/Qwen3-4B",
    "licence": "apache-2.0",
+   "licence_file_bytes": 11343,
+   "licence_file_name": "LICENSE",
+   "licence_file_read": true,
+   "licence_file_sha256": "832dd9e00a68dd83b3c3fb9f5588dad7dcf337a0db50f7d9483f310cd292e92e",
    "revision": "1cfa9a7208912126459214e8b04321603b3df60c",
    "role": "primary",
    "tier": "S",
@@ -1029,7 +1462,9 @@
   {
    "can_retrieve": false,
    "can_train": false,
+   "distillation_block_reason": null,
    "distillation_eligible": true,
+   "download_approved": false,
    "files": [
     {
      "git_blob_id": "52373fe24473b1aa44333d318f578ae6bf04b49b",
@@ -1110,6 +1545,10 @@
    "gated": false,
    "id": "Qwen/Qwen3-8B",
    "licence": "apache-2.0",
+   "licence_file_bytes": 11343,
+   "licence_file_name": "LICENSE",
+   "licence_file_read": true,
+   "licence_file_sha256": "832dd9e00a68dd83b3c3fb9f5588dad7dcf337a0db50f7d9483f310cd292e92e",
    "revision": "b968826d9c46dd6066d109eabc6255188de91218",
    "role": "primary",
    "tier": "M",
@@ -1118,7 +1557,9 @@
   {
    "can_retrieve": false,
    "can_train": false,
-   "distillation_eligible": true,
+   "distillation_block_reason": "no_licence_file",
+   "distillation_eligible": false,
+   "download_approved": false,
    "files": [
     {
      "git_blob_id": "a6344aac8c09253b3b630fb776ae94478aa0275b",
@@ -1204,6 +1645,10 @@
    "gated": false,
    "id": "allenai/OLMo-2-1124-7B",
    "licence": "apache-2.0",
+   "licence_file_bytes": null,
+   "licence_file_name": null,
+   "licence_file_read": false,
+   "licence_file_sha256": null,
    "revision": "7df9a82518afdecae4e8c026b27adccc8c1f0032",
    "role": "reference",
    "tier": "M",
@@ -1212,7 +1657,9 @@
   {
    "can_retrieve": false,
    "can_train": false,
+   "distillation_block_reason": null,
    "distillation_eligible": true,
+   "download_approved": false,
    "files": [
     {
      "git_blob_id": "52373fe24473b1aa44333d318f578ae6bf04b49b",
@@ -1323,6 +1770,10 @@
    "gated": false,
    "id": "microsoft/Phi-4-mini-instruct",
    "licence": "mit",
+   "licence_file_bytes": 1084,
+   "licence_file_name": "LICENSE",
+   "licence_file_read": true,
+   "licence_file_sha256": "fa8235e5b48faca34e3ca98cf4f694ef08bd216d28b58071a1f85b1d50cb814d",
    "revision": "cfbefacb99257ffa30c83adab238a50856ac3083",
    "role": "reference",
    "tier": "S",
@@ -1331,7 +1782,9 @@
   {
    "can_retrieve": false,
    "can_train": false,
-   "distillation_eligible": true,
+   "distillation_block_reason": "no_licence_file",
+   "distillation_eligible": false,
+   "download_approved": false,
    "files": [
     {
      "git_blob_id": "a6344aac8c09253b3b630fb776ae94478aa0275b",
@@ -1412,12 +1865,16 @@
    "gated": false,
    "id": "mistralai/Mistral-7B-v0.3",
    "licence": "apache-2.0",
+   "licence_file_bytes": null,
+   "licence_file_name": null,
+   "licence_file_read": false,
+   "licence_file_sha256": null,
    "revision": "caa1feb0e54d415e2df31207e5f4e273e33509b1",
    "role": "reference",
    "tier": "M",
    "total_bytes": 28995462875
   }
  ],
- "schema_version": 1,
+ "schema_version": 2,
  "source": "huggingface.co"
 }

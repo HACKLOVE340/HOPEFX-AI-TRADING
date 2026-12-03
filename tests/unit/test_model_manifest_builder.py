@@ -5,6 +5,7 @@ No network: the HTTP layer is an injected fake.
 
 from __future__ import annotations
 
+import hashlib
 import json
 from pathlib import Path
 
@@ -65,10 +66,17 @@ def test_record_fields_and_hash_labelling():
 
 
 def test_flags_default_false_and_distillation_from_licence_only():
-    rec = b.build_record("org/m", "S", "primary", _api())
+    lic = b"licence text"
+    api = _api()
+    api["siblings"].append(
+        {"rfilename": "LICENSE", "size": len(lic), "blobId": hashlib.sha1(b"blob %d\0" % len(lic) + lic).hexdigest()}
+    )
+    rec = b.build_record("org/m", "S", "primary", api, licence_text=lic)
     assert rec["can_train"] is False and rec["can_retrieve"] is False
     assert rec["distillation_eligible"] is True
-    mit = b.build_record("org/m", "S", "primary", _api(licence="MIT"))
+    mit_api = _api(licence="MIT")
+    mit_api["siblings"] = api["siblings"]
+    mit = b.build_record("org/m", "S", "primary", mit_api, licence_text=lic)
     assert mit["distillation_eligible"] is True and mit["licence"] == "mit"
 
 
@@ -201,7 +209,7 @@ def test_committed_manifest_is_wellformed():
         assert len(r["revision"]) == 40 and r["can_train"] is False and r["can_retrieve"] is False
         assert r["licence"] in b.LICENCE_ALLOWLIST and r["gated"] is False
         assert r["total_bytes"] == sum(f["size"] for f in r["files"])
-        assert r["distillation_eligible"] is True
+        assert r["distillation_eligible"] is r["licence_file_read"]
         for f in r["files"]:
             assert ("sha256" in f) != ("git_blob_id" in f)
     assert p.stat().st_size < 200_000  # metadata, never weights

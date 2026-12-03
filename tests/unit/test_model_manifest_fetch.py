@@ -37,6 +37,7 @@ def _manifest(w=W, c=C, w_sha=None):
                 "can_train": False,
                 "can_retrieve": False,
                 "distillation_eligible": True,
+                "download_approved": True,  # a prior approval; the unapproved path is tested below
                 "files": [
                     {"path": "config.json", "size": len(c), "git_blob_id": _blob_id(c)},
                     {"path": "sub/w.safetensors", "size": len(w), "sha256": w_sha or hashlib.sha256(w).hexdigest()},

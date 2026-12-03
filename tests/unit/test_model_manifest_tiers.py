@@ -140,3 +140,13 @@ def test_module_imports_nothing_from_live_paths():
     src = (Path(__file__).resolve().parents[2] / "ai" / "gateway" / "manifest_tiers.py").read_text()
     for banned in ("chain", "risk", "kill_switch", "app_state", "requests", "urllib", "torch"):
         assert f"import {banned}" not in src and f"from {banned}" not in src
+
+
+def test_committed_manifest_maps_to_tier_models_and_ignores_datasets():
+    import json
+    from pathlib import Path
+
+    data = json.loads((Path(__file__).resolve().parents[2] / "ml" / "model_manifest" / "manifest.json").read_text())
+    assert data["datasets"], "datasets section present"
+    models = manifest_to_tier_models(data)
+    assert len(models) == len(data["models"]) == 8
