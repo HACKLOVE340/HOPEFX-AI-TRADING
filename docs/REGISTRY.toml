@@ -7260,6 +7260,14 @@ state = "draft"
 note = "Technical reading (not legal advice) of open-weight model licence text for local/rented-GPU use, fine-tuning and distillation, classified under directive 63 item 3; authorises no use; UNREADABLE and UNVERIFIED items listed."
 
 [[document]]
+path = "docs/ai/research/MODEL_LICENCE_REVIEW_ADDENDUM_2026-12-03.md"
+tier = "T3"
+subject = "model_licence_review_addendum_2026_12_03"
+owner = "hacklove340"
+state = "draft"
+note = "Addendum to the model licence review: Gemma Terms and Prohibited Use Policy, Gemma 4 Apache-2.0, Codestral MNPL-0.1 (BLOCKED under directive 63.3), NVIDIA Open Model License and Falcon TII licences read from text; Falcon section numbers approximate; five owner questions for a lawyer; not legal advice, authorises no use."
+
+[[document]]
 path = "docs/ai/research/hf-inference-providers/01-core-platform.md"
 tier = "T3"
 subject = "hf_inference_providers_core_platform_2026_12_03"

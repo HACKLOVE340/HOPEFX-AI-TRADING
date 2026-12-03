@@ -6,6 +6,8 @@
 > rented-GPU run, no fine-tune and no distillation happens because of this document.
 > Each of those still needs the owner's decision (directive 63, items 3 and 7).
 
+> See also `docs/ai/research/MODEL_LICENCE_REVIEW_ADDENDUM_2026-12-03.md`: it reads the four licences this review could not. Codestral is now BLOCKED under directive 63.3 (non-commercial, never); Gemma 4 is a candidate pending a LICENSE check at the pinned revision.
+
 **Question asked.** Which open-weight model families may the owner (a) run locally and on
 rented GPUs for a private, owner-only trading-analysis platform, (b) fine-tune, and (c) use
 as a *teacher* whose outputs train the owner's own smaller models (distillation)?
