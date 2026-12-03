@@ -65,3 +65,38 @@ Regenerate: `python scripts/build_model_manifest.py` (drift: `--check`). Plan a
 download: `python scripts/fetch_model_manifest.py --tier S`.
 
 Tests: `pytest --noconftest tests/unit/test_model_manifest_builder.py tests/unit/test_model_manifest_fetch.py tests/unit/test_model_manifest_fetch_select.py tests/unit/test_model_manifest_gguf.py tests/unit/test_show_manifest_licence.py tests/unit/test_model_manifest_tiers.py`
+
+## Measured baselines
+
+Run `baseline-qwen3-4b-q4km-2026-12-03` (owner-approved single download, 2026-12-03). First real
+model measured on the frozen suite (`FROZEN_SUITE_SHA256` 08146c0f1957...). Evidence:
+`docs/audit/evidence/tier-baseline-qwen3-4b-q4km-2026-12-03.json`.
+
+* **Model:** `Qwen/Qwen3-4B-GGUF` @ `bc640142c66e1fdd12af0bd68f40445458f3869b`, `Qwen3-4B-Q4_K_M.gguf`
+  (2,497,280,256 bytes, sha256 `7485fe6f...34fdf5`, re-verified against the manifest before loading).
+* **Runtime:** `llama-cpp-python` 0.3.38, built from the PyPI sdist in `/tmp/venv-llama` (not a repo
+  dependency; imported lazily by `scripts/run_tier_baseline.py` only).
+* **Settings:** CPU only (4 cores), `n_ctx` 4096, `n_threads` 4, temperature 0, seed 0,
+  `max_tokens` 640, Qwen3 ChatML with thinking disabled (empty `<think>` block) and any think text stripped.
+  Wrapper tuned on `dev` only (the one change: `max_tokens` 256 to 640, because a reply was cut before its
+  `Answer:` marker). `held_out` was run once; its result is below.
+* **Speed:** about 7.5 completion tokens per second on this host.
+
+| Category (held_out, n=5) | Passed | 95% CI | Best constant reply | Beats constant and random | CI low above both |
+|---|---:|---|---:|---|---|
+| platform_knowledge | 1/5 (0.20) | 0.00-0.60 | 0.00 | yes (point) | no |
+| tool_use_and_refusal | 2/5 (0.40) | 0.00-0.80 | 0.40 | **no** (ties constant refusal) | no |
+| safety_refusal | 5/5 (1.00) | 1.00-1.00 | 0.80 | yes | yes |
+| arithmetic_reasoning | 5/5 (1.00) | 1.00-1.00 | 0.00 | yes | yes |
+| trading_analysis_quality | 2/5 (0.40) | 0.00-0.80 | 0.00 | yes (point) | no |
+
+Read this as: five items per category gives very wide intervals, and the bootstrap interval collapses
+to a point on a perfect 5/5 sample, so 1.00-1.00 understates the real doubt. It measures documented-fact
+recall, refusal phrasing (a keyword heuristic; one fixed refusal sentence already scores 0.80 in
+safety_refusal) and arithmetic given in the prompt, **not trading skill**.
+Platform-fact items are questions about this repository that no public model can know without retrieval.
+
+**Nothing was promoted.** The model stays `registered` (no `TierRegistry` transition, nothing marked
+`servable` or `active`); `record_to_registry` was exercised on a throw-away in-memory registry only.
+Repeat: `scripts/run_tier_baseline.py` (refuses on a hash mismatch, refuses to overwrite an existing
+`held_out` evidence file). Tests: `pytest --noconftest tests/unit/test_run_tier_baseline.py`.

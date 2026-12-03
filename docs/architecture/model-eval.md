@@ -1,7 +1,8 @@
 # Model-tier evaluation harness and frozen eval set
 
-Status: additive, unwired, unit-tested with toy callables only. **No real model
-has been evaluated.** Nothing here loads, downloads, trains or calls a model,
+Status: additive, unwired, unit-tested with toy callables. **One real model has been evaluated**
+(Qwen3-4B Q4_K_M, 2026-12-03: see "Measured baselines" in `docs/architecture/model-tiers.md`,
+`scripts/run_tier_baseline.py`); nothing was promoted. Nothing here loads, downloads, trains or calls a model,
 and nothing in chat, trading, risk, staleness, drift or kill-switch code imports
 it (a test enforces both).
 
@@ -72,7 +73,7 @@ of eval items are not detected.
 
 ## Not verified
 
-No real model, no inference, no hosted CI. The suite is small and synthetic-ish
+One real model (Qwen3-4B Q4_K_M, CPU) has been run once on held_out; no other model, no hosted CI. The suite is small and synthetic-ish
 (repo-derived facts), so it measures recall of this platform's documented facts,
 refusal phrasing, and arithmetic, not trading skill.
 
