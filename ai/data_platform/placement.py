@@ -35,6 +35,15 @@ replaces a healthy primary without a second person.
 The Hugging Face backend talks only to an injected client (``HfClient``). This
 module imports no hub library, makes no network call and never sees a token:
 credentials belong to whoever builds the client.
+
+Boundary guard (owner directive 63.7): nothing leaves our boundary without the
+owner's approval for that run. Any backend with ``external = True`` (the Hugging
+Face backend) accepts a write only when the write carries a KNOWN, exportable
+``boundary_class`` and a valid, unexpired, bounded :class:`BoundaryApproval`
+whose approver differs from its proposer. A CLOSED set of restricted classes
+(trading data, user data, credentials, Dukascopy, CANDOR) is refused on an
+external backend always: the rule reads no process setting, flag or
+configuration, so nothing can unlock it. By default no object may leave.
 """
 
 from __future__ import annotations
@@ -51,6 +60,15 @@ from typing import Any, Protocol
 
 _SHA = re.compile(r"[0-9a-f]{64}")
 GENESIS = "0" * 64
+
+# Directive 63.7: these classes NEVER go to an external backend. Closed set; no
+# approval, flag or setting can add an exception.
+RESTRICTED_CLASSES: frozenset[str] = frozenset({"trading_data", "user_data", "credentials", "dukascopy", "candor"})
+# The only classes that may leave, and only with a per-run approval. Anything not
+# listed here (including a typo or a sub-class of a restricted name) is refused.
+EXPORTABLE_CLASSES: frozenset[str] = frozenset(
+    {"public_reference", "own_research", "public_eval", "third_party_pinned", "registry_snapshot"}
+)
 _MIN_BACKENDS_FOR_BACKUP = 2
 
 ZONE_NAMES: tuple[str, ...] = (
@@ -107,6 +125,10 @@ class RestoreFailed(RuntimeError):
     """A restore did not complete."""
 
 
+class BoundaryViolation(PermissionError):
+    """A write would leave our boundary without a valid per-run approval, or is restricted."""
+
+
 class AuditTampered(RuntimeError):
     """The audit hash chain does not verify."""
 
@@ -160,6 +182,54 @@ def default_zones(reserved_bytes: Mapping[str, int] | None = None) -> dict[str, 
     }
 
 
+# ------------------------------------------------------------ boundary guard
+def normalize_class(boundary_class: object) -> str:
+    """Canonical class name (case, spaces and hyphens folded); ``""`` when absent."""
+    if not isinstance(boundary_class, str):
+        return ""
+    return boundary_class.strip().lower().replace("-", "_").replace(" ", "_")
+
+
+@dataclass(frozen=True)
+class BoundaryApproval:
+    """The owner's approval for ONE run to send bytes to an external backend.
+
+    ``approver`` must differ from ``proposer``; the approval expires; and it is
+    bounded by ``max_uses`` (default one write) and/or ``byte_budget``. Usage is
+    recorded in the audit log, so it survives a restart.
+    """
+
+    run_id: str
+    proposer: str
+    approver: str
+    reason: str
+    expires_at: float
+    max_uses: int | None = 1
+    byte_budget: int | None = None
+
+    def problems(self, now: float) -> list[str]:
+        out: list[str] = []
+        for name in ("run_id", "proposer", "approver", "reason"):
+            v = getattr(self, name)
+            if not isinstance(v, str) or not v.strip():
+                out.append(f"{name} is required")
+        if (
+            isinstance(self.proposer, str)
+            and isinstance(self.approver, str)
+            and self.proposer.strip().casefold() == self.approver.strip().casefold()
+        ):
+            out.append("approver must differ from proposer")
+        if not isinstance(self.expires_at, (int, float)) or not self.expires_at > now:
+            out.append("approval is expired")
+        if self.max_uses is None and self.byte_budget is None:
+            out.append("approval must be bounded (max_uses or byte_budget)")
+        if self.max_uses is not None and self.max_uses < 1:
+            out.append("max_uses must be >= 1")
+        if self.byte_budget is not None and self.byte_budget < 1:
+            out.append("byte_budget must be >= 1")
+        return out
+
+
 # ------------------------------------------------------------------ backends
 AREAS: tuple[str, ...] = ("objects", "backups")
 
@@ -187,6 +257,8 @@ def _need_audit_ref(audit_ref: str) -> None:
 
 class LocalVolumeBackend:
     """Content-addressed directory: ``<root>/<area>/<sha[:2]>/<sha>``. Root-confined, no symlinks."""
+
+    external = False  # inside our boundary
 
     def __init__(self, root: str | Path, *, capacity_bytes: int) -> None:
         if capacity_bytes < 0:
@@ -256,7 +328,14 @@ class HfPrivateRepoBackend:
 
     ``capacity_bytes`` is configuration (the free tier is documented at 100 GB;
     nothing here assumes it).
+
+    ``external = True``: bytes written here leave our boundary, so ``Placement``
+    guards every write with a boundary class and a per-run approval. Delete is
+    final on a bucket (non-versioned): a client that offers ``armed_delete`` is
+    armed only for the duration of an audited ``delete``.
     """
+
+    external = True
 
     def __init__(self, client: HfClient, capacity_bytes: int, *, prefix: str = "objects") -> None:
         if capacity_bytes < 0:
@@ -287,7 +366,12 @@ class HfPrivateRepoBackend:
     def delete(self, sha: str, *, audit_ref: str, area: str = "objects") -> None:
         _need_audit_ref(audit_ref)
         if self.exists(sha, area=area):
-            self._client.delete_file(self._path(sha, area))
+            arm = getattr(self._client, "armed_delete", None)
+            if arm is None:
+                self._client.delete_file(self._path(sha, area))
+            else:
+                with arm(audit_ref):
+                    self._client.delete_file(self._path(sha, area))
 
     def usage(self) -> int:
         return int(self._client.repo_size())
@@ -359,6 +443,7 @@ class Location:
     kind: str
     criticality: str = REPRODUCIBLE
     backup: str = "none"  # none | pending | verified | stale (a view, filled on read)
+    boundary_class: str = ""  # "" = unclassified: may stay local, may never leave
 
 
 @dataclass(frozen=True)
@@ -402,6 +487,9 @@ class Placement:
     _backup: dict[str, _Backup] = field(default_factory=dict, init=False, repr=False)
     _entries: list[AuditEntry] = field(default_factory=list, init=False, repr=False)
     _proposals: dict[str, _Proposal] = field(default_factory=dict, init=False, repr=False)
+    _bclass: dict[str, str] = field(default_factory=dict, init=False, repr=False)
+    _spent: dict[str, list[int]] = field(default_factory=dict, init=False, repr=False)  # run_id -> [uses, bytes]
+    _put_approval: dict[str, BoundaryApproval] = field(default_factory=dict, init=False, repr=False)
 
     def __post_init__(self) -> None:
         if set(self.zones) != set(ZONE_NAMES):
@@ -436,13 +524,76 @@ class Placement:
         others = sorted(n for n in self.backends if n != backend)
         return others[0] if others else None
 
+    def _is_external(self, backend: str) -> bool:
+        return bool(getattr(self.backends[backend], "external", False))
+
+    def _backup_target(self, backend: str, bclass: str) -> str | None:
+        """Where the backup goes. A restricted object may only be backed up to a non-external backend."""
+        others = sorted(n for n in self.backends if n != backend)
+        if bclass in RESTRICTED_CLASSES:
+            others = [n for n in others if not self._is_external(n)]
+        return others[0] if others else None
+
+    # -- boundary guard ---------------------------------------------------------
+    def _external_problem(self, bclass: str, approval: BoundaryApproval | None, size: int) -> str | None:
+        """Why a write of ``size`` bytes of ``bclass`` may not leave, or None."""
+        if not bclass:
+            return "missing boundary_class: unclassified data may not leave"
+        if bclass in RESTRICTED_CLASSES:
+            return f"boundary_class {bclass!r} is restricted and never leaves our boundary"
+        if bclass not in EXPORTABLE_CLASSES:
+            return f"unknown boundary_class {bclass!r}: refused (fail closed)"
+        if approval is None:
+            return "no BoundaryApproval for this run"
+        if bad := approval.problems(float(self.now())):
+            return "invalid approval: " + "; ".join(bad)
+        uses, spent = self._spent.get(approval.run_id, [0, 0])
+        if approval.max_uses is not None and uses + 1 > approval.max_uses:
+            return "approval exhausted (max_uses)"
+        if approval.byte_budget is not None and spent + size > approval.byte_budget:
+            return "approval exhausted (byte_budget)"
+        return None
+
+    def _release(
+        self, backend: str, sha: str, bclass: str, approval: BoundaryApproval | None, size: int, op: str
+    ) -> None:
+        """Authorize a write to an external backend or raise; records the spend BEFORE the bytes move."""
+        if (why := self._external_problem(bclass, approval, size)) is not None or approval is None:
+            raise BoundaryViolation(f"{op} to external backend {backend!r} refused: {why}")
+        self._append(
+            "boundary_release", approval.approver, sha,
+            run_id=approval.run_id, proposer=approval.proposer, op=op, backend=backend,
+            boundary_class=bclass, size=size, reason=approval.reason,
+        )  # fmt: skip
+        cur = self._spent.setdefault(approval.run_id, [0, 0])
+        cur[0] += 1
+        cur[1] += size
+
+    def _candidates(
+        self, zone: str, backend: str | None, bclass: str, approval: BoundaryApproval | None, size: int
+    ) -> list[str]:
+        """Backends to try. External ones are used only with an approval, and a bad approval raises."""
+        names = [backend] if backend is not None else list(self.zones[zone].backends)
+        out: list[str] = []
+        for n in names:
+            if not self._is_external(n):
+                out.append(n)
+            elif backend is None and approval is None:
+                continue  # default: nothing leaves; auto-routing stays inside the boundary
+            elif (why := self._external_problem(bclass, approval, size)) is not None:
+                raise BoundaryViolation(f"write to external backend {n!r} refused: {why}")
+            else:
+                out.append(n)
+        return out
+
     def _room(self, backend: str, size: int) -> bool:
         """Free room, counting space already promised to pending backups."""
         b = self.backends[backend]
         held = sum(
             self._loc[sha].size
             for sha, rec in self._backup.items()
-            if rec.state == "pending" and self._opposite(self._loc[sha].backend) == backend
+            if rec.state == "pending"
+            and self._backup_target(self._loc[sha].backend, self._bclass.get(sha, "")) == backend
         )
         return b.usage() + held + size <= b.capacity_bytes
 
@@ -453,22 +604,33 @@ class Placement:
         return c
 
     def can_store(
-        self, zone: str, sha: str, size: int, *, kind: str = "", meta: Mapping[str, str] | None = None
+        self,
+        zone: str,
+        sha: str,
+        size: int,
+        *,
+        kind: str = "",
+        meta: Mapping[str, str] | None = None,
+        boundary_class: str | None = None,
+        approval: BoundaryApproval | None = None,
     ) -> bool:
         """True if ``put`` of this content would be accepted now (already present counts)."""
         if sha in self._loc:
             return self._loc[sha].zone == zone
         crit = self.classifier(zone, kind, meta or {})
-        return self._quota_ok(self._charges(zone, size, crit)) and any(
-            self._fits(b, size, crit) for b in self.zones[zone].backends
-        )
+        bc = normalize_class(boundary_class)
+        try:
+            cands = self._candidates(zone, None, bc, approval, size)
+        except BoundaryViolation:
+            return False
+        return self._quota_ok(self._charges(zone, size, crit)) and any(self._fits(b, size, crit, bc) for b in cands)
 
-    def _fits(self, backend: str, size: int, crit: str) -> bool:
+    def _fits(self, backend: str, size: int, crit: str, bclass: str = "") -> bool:
         if not self._room(backend, size):
             return False
         if crit != IRREPLACEABLE:
             return True
-        opp = self._opposite(backend)
+        opp = self._backup_target(backend, bclass)
         return opp is not None and self._room(opp, size)
 
     # -- audit ---------------------------------------------------------------
@@ -504,14 +666,21 @@ class Placement:
         d = e.detail
         if e.kind == "put":
             crit = d.get("criticality", REPRODUCIBLE)
-            self._loc[e.sha256] = Location(e.sha256, d["zone"], d["backend"], d["size"], d["kind"], crit)
+            bc = d.get("boundary_class", "")
+            self._loc[e.sha256] = Location(e.sha256, d["zone"], d["backend"], d["size"], d["kind"], crit, "none", bc)
+            self._bclass[e.sha256] = bc
             if crit == IRREPLACEABLE:
                 self._backup[e.sha256] = _Backup("pending")
+        elif e.kind == "boundary_release":
+            cur = self._spent.setdefault(d["run_id"], [0, 0])
+            cur[0] += 1
+            cur[1] += int(d["size"])
         elif e.kind == "move":
             self._loc[e.sha256] = replace(self._loc[e.sha256], backend=d["to"])
         elif e.kind == "delete" and d.get("area") != "backups":
             self._loc.pop(e.sha256, None)
             self._backup.pop(e.sha256, None)
+            self._bclass.pop(e.sha256, None)
         elif e.kind == "backup_verified":
             self._backup[e.sha256] = _Backup("verified", d["backend"])
         elif e.kind == "backup_removed" and e.sha256 in self._backup:
@@ -559,8 +728,15 @@ class Placement:
         actor: str,
         backend: str | None = None,
         meta: Mapping[str, str] | None = None,
+        boundary_class: str | None = None,
+        approval: BoundaryApproval | None = None,
     ) -> Location:
-        """Store the primary copy. An irreplaceable object comes back with backup ``pending``."""
+        """Store the primary copy. An irreplaceable object comes back with backup ``pending``.
+
+        Default: the object stays inside our boundary. An external backend needs a
+        known exportable ``boundary_class`` and a valid ``approval``; a restricted
+        class is refused there always (``BoundaryViolation``).
+        """
         if not actor.strip():
             raise ValueError("actor is required")
         if zone not in self.zones:
@@ -575,28 +751,45 @@ class Placement:
             return self.location(sha)  # type: ignore[return-value]  # idempotent: never a second copy
         size = len(data)
         crit = self.classifier(zone, kind, meta or {})
+        bc = normalize_class(boundary_class)
         if backend is not None and backend not in z.backends:
             raise ValueError(f"backend {backend} is not allowed for zone {zone}")
         if crit == IRREPLACEABLE and len(self.backends) < _MIN_BACKENDS_FOR_BACKUP:
             raise BackupUnavailable("an irreplaceable object needs a second backend for its backup")
         if not self._quota_ok(self._charges(zone, size, crit)):
             raise QuotaExceeded(f"zone {zone}: reserved minimum and overflow share are used")
-        candidates = [backend] if backend is not None else list(z.backends)
-        chosen = next((b for b in candidates if self._fits(b, size, crit)), None)
+        candidates = self._candidates(zone, backend, bc, approval, size)
+        chosen = next((b for b in candidates if self._fits(b, size, crit, bc)), None)
         if chosen is None:
+            if crit == IRREPLACEABLE and bc in RESTRICTED_CLASSES:
+                raise BoundaryViolation(
+                    f"{bc!r} data is irreplaceable and may never leave: no placement with a non-external backup"
+                )
             raise CapacityExceeded("no backend has room (including room for the required backup)")
+        if self._is_external(chosen):
+            self._release(chosen, sha, bc, approval, size, "put")
         self.backends[chosen].put(sha, data)
         self._append(
-            "put", actor, sha, zone=zone, backend=chosen, size=size, kind=kind, criticality=crit, meta=dict(meta or {})
-        )
-        self._loc[sha] = Location(sha, zone, chosen, size, kind, crit)
+            "put", actor, sha, zone=zone, backend=chosen, size=size, kind=kind, criticality=crit,
+            meta=dict(meta or {}), boundary_class=bc,
+        )  # fmt: skip
+        self._loc[sha] = Location(sha, zone, chosen, size, kind, crit, "none", bc)
+        self._bclass[sha] = bc
+        if approval is not None:
+            self._put_approval[sha] = approval
         if crit == IRREPLACEABLE:
             self._backup[sha] = _Backup("pending")
         return self.location(sha)  # type: ignore[return-value]
 
     # -- backups ---------------------------------------------------------------
-    def backup(self, sha: str, *, actor: str) -> str:
-        """Copy to the opposite backend's backups area and verify sha256. Returns the new state."""
+    def backup(self, sha: str, *, actor: str, approval: BoundaryApproval | None = None) -> str:
+        """Copy to the opposite backend's backups area and verify sha256. Returns the new state.
+
+        A backup onto an external backend is a write that leaves our boundary: it
+        needs the same class and approval (the one given to ``put`` is reused when
+        none is passed). A restricted object is only ever backed up to a
+        non-external backend; if none exists the backup is refused, never skipped.
+        """
         if not actor.strip():
             raise ValueError("actor is required")
         loc = self._loc[sha]
@@ -606,10 +799,15 @@ class Placement:
         state = self.backup_state(sha, check=True)
         if state == "verified":
             return state
-        opp = self._opposite(loc.backend)
+        bc = self._bclass.get(sha, "")
+        opp = self._backup_target(loc.backend, bc)
         if opp is None:
+            if bc in RESTRICTED_CLASSES:
+                raise BoundaryViolation(f"{bc!r} backup refused: no non-external backend to hold it")
             raise BackupUnavailable("no opposite backend")
         dst = self.backends[opp]
+        if self._is_external(opp):
+            self._release(opp, sha, bc, approval or self._put_approval.get(sha), loc.size, "backup")
         try:
             data = self.backends[loc.backend].get(sha)
             if sha256_of(data) != sha:
@@ -627,16 +825,18 @@ class Placement:
         self._backup[sha] = _Backup("verified", opp)
         return "verified"
 
-    def backup_pending(self, *, actor: str) -> dict[str, str]:
+    def backup_pending(self, *, actor: str, approval: BoundaryApproval | None = None) -> dict[str, str]:
         """Try every object whose backup is not verified; failures are reported, not raised."""
         out: dict[str, str] = {}
         for sha in sorted(self._backup):
             if self.backup_state(sha, check=True) == "verified":
                 continue
             try:
-                out[sha] = self.backup(sha, actor=actor)
+                out[sha] = self.backup(sha, actor=actor, approval=approval)
             except BackupFailed as exc:
                 out[sha] = f"failed: {exc}"
+            except (BoundaryViolation, BackupUnavailable) as exc:  # reported, never silently skipped
+                out[sha] = f"refused: {exc}"
         return out
 
     def _drop_backup_copy(self, sha: str, *, actor: str, then_pending: bool) -> None:
@@ -664,6 +864,9 @@ class Placement:
         if rec is None or rec.state != "verified" or self.backup_state(sha, check=True) != "verified":
             raise RestoreFailed("no verified backup to restore from")
         prim = self.backends[loc.backend]
+        bc = self._bclass.get(sha, "")
+        if self._is_external(loc.backend) and (bc in RESTRICTED_CLASSES or bc not in EXPORTABLE_CLASSES):
+            raise BoundaryViolation(f"restore onto external backend refused: class {bc!r} may not live there")
         try:
             healthy = prim.exists(sha) and sha256_of(prim.get(sha)) == sha
         except Exception:
@@ -686,14 +889,20 @@ class Placement:
         self._append("restore", proposer, sha, backend=loc.backend, approver=approver or "")
         return self.location(sha)  # type: ignore[return-value]
 
-    def snapshot_registry(self, *, actor: str, audit_home: str = "local") -> Location:
+    def snapshot_registry(
+        self, *, actor: str, audit_home: str = "local", approval: BoundaryApproval | None = None
+    ) -> Location:
         """Store the audit log (the placement registry, replayable) in the backups zone.
 
         It goes to the backend OPPOSITE ``audit_home`` (where the live log file sits).
+        On an external backend it needs ``approval`` (class ``registry_snapshot``) and is
+        refused while any restricted object is registered, because the log describes it.
         """
         opp = self._opposite(audit_home)
         if opp is None:
             raise BackupUnavailable("no opposite backend for the registry snapshot")
+        if self._is_external(opp) and any(c in RESTRICTED_CLASSES for c in self._bclass.values()):
+            raise BoundaryViolation("registry snapshot refused: the log describes restricted objects")
         blob = ("\n".join(json.dumps(e.as_record(), sort_keys=True) for e in self._entries) + "\n").encode()
         return self.put(
             blob,
@@ -702,10 +911,24 @@ class Placement:
             actor=actor,
             backend=opp,
             meta={"registry_snapshot": str(len(self._entries))},
+            boundary_class="registry_snapshot",
+            approval=approval,
         )
 
-    def move(self, sha: str, to_backend: str, *, proposer: str, approver: str, reason: str) -> Location:
-        """Copy, verify, record the new location, and only then delete the old copy."""
+    def move(
+        self,
+        sha: str,
+        to_backend: str,
+        *,
+        proposer: str,
+        approver: str,
+        reason: str,
+        approval: BoundaryApproval | None = None,
+    ) -> Location:
+        """Copy, verify, record the new location, and only then delete the old copy.
+
+        A move onto an external backend is a put and goes through the same guard.
+        """
         if not proposer.strip() or not approver.strip() or not reason.strip():
             raise ValueError("proposer, approver and reason are required")
         if approver == proposer:
@@ -716,6 +939,8 @@ class Placement:
         if to_backend not in self.zones[loc.zone].backends:
             raise ValueError(f"backend {to_backend} is not allowed for zone {loc.zone}")
         src, dst = self.backends[loc.backend], self.backends[to_backend]
+        if self._is_external(to_backend):
+            self._release(to_backend, sha, self._bclass.get(sha, ""), approval, loc.size, "move")
         copied = False
         try:
             data = src.get(sha)
