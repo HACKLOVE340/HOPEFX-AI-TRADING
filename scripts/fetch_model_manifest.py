@@ -27,13 +27,24 @@ flag state. Datasets are selected with ``--dataset <id>`` (or ``--all-datasets``
 land under ``<dest>/datasets/<org>/<name>/<revision>/``; nothing is ever fetched
 because a dataset or model is merely listed.
 
-Exit codes: 0 ok / dry run, 1 usage or manifest error, 2 insufficient space,
-3 download or verification failure, 4 approval refused.
+File selection: ``--include <glob>`` (repeatable) and ``--exclude <glob>`` (repeatable)
+narrow each SELECTED repository to the matching files, applied after the repositories
+are chosen. A pattern with no ``/`` also matches a file's base name. The plan, the
+free-space check and the download all use the selected files only. A repository whose
+selection matches no file is REFUSED (exit 1) before anything is requested. For a
+partial selection ``.verified.json`` lists only the files that were verified and carries
+a ``selection`` block saying so (``partial``, ``scope``, ``unverified_files``): such a
+marker certifies those files, not the whole repository.
+
+Exit codes: 0 ok / dry run, 1 usage or manifest error (including a selection that
+matches no file), 2 insufficient space, 3 download or verification failure,
+4 approval refused.
 """
 
 from __future__ import annotations
 
 import argparse
+import fnmatch
 import hashlib
 import json
 import os
@@ -177,6 +188,71 @@ def select(
     return chosen
 
 
+def _matches(path: str, pattern: str) -> bool:
+    if fnmatch.fnmatchcase(path, pattern):
+        return True
+    return "/" not in pattern and fnmatch.fnmatchcase(path.rsplit("/", 1)[-1], pattern)
+
+
+def apply_file_selection(
+    recs: Sequence[dict[str, Any]], includes: Sequence[str], excludes: Sequence[str]
+) -> list[dict[str, Any]]:
+    """Narrow each record to the files matching ``includes`` (all when empty) minus ``excludes``.
+
+    Returns copies with ``files`` and ``total_bytes`` recomputed and, when a pattern was
+    given, an internal ``_selection`` block. Raises ``ManifestError`` for a record
+    whose selection is empty. With no patterns the records are returned unchanged.
+    """
+    if not includes and not excludes:
+        return list(recs)
+    out: list[dict[str, Any]] = []
+    for rec in recs:
+        chosen = [
+            fl
+            for fl in rec["files"]
+            if (not includes or any(_matches(fl["path"], p) for p in includes))
+            and not any(_matches(fl["path"], p) for p in excludes)
+        ]
+        if not chosen:
+            raise ManifestError(
+                f"{rec['id']}: selection matches no file (include={list(includes)} exclude={list(excludes)})"
+            )
+        narrowed = dict(rec)
+        narrowed["files"] = chosen
+        narrowed["total_bytes"] = sum(fl["size"] for fl in chosen)
+        narrowed["_selection"] = {
+            "include": list(includes),
+            "exclude": list(excludes),
+            "manifest_paths": [fl["path"] for fl in rec["files"]],
+        }
+        out.append(narrowed)
+    return out
+
+
+def _read_marker(root: Path) -> dict[str, Any] | None:
+    try:
+        data = json.loads((root / ".verified.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    return data if isinstance(data, dict) else None
+
+
+def _file_key(fl: dict[str, Any]) -> tuple[str, int, str]:
+    return (fl["path"], fl["size"], fl["sha256"] if "sha256" in fl else fl["git_blob_id"])
+
+
+def _marker_covers(root: Path, rec: dict[str, Any]) -> bool:
+    """True when ``.verified.json`` already verified every file selected in ``rec``."""
+    marker = _read_marker(root)
+    if marker is None:
+        return False
+    have = {_file_key(m) for m in marker.get("files", ()) if isinstance(m, dict) and "path" in m and "size" in m}
+    try:
+        return all(_file_key(fl) in have for fl in rec["files"])
+    except KeyError:
+        return False
+
+
 def model_root(dest: Path, rec: dict[str, Any]) -> Path:
     org, name = rec["id"].split("/")
     base = dest / "datasets" if is_dataset(rec) else dest
@@ -197,7 +273,7 @@ def file_hash_ok(path: Path, f: dict[str, Any]) -> bool:
 
 
 def remaining_bytes(root: Path, rec: dict[str, Any]) -> int:
-    if (root / ".verified.json").exists():
+    if _marker_covers(root, rec):
         return 0
     need = 0
     for f in rec["files"]:
@@ -295,7 +371,7 @@ def fetch_model(
     approval: dict[str, Any] | None = None,
 ) -> bool:
     root = model_root(dest, rec)
-    if (root / ".verified.json").exists():
+    if _marker_covers(root, rec):
         print(f"ok   {rec['id']} already verified")
         return True
     failures = 0
@@ -309,22 +385,49 @@ def fetch_model(
             print(f"FAIL {rec['id']}: {exc}", file=sys.stderr)
     if failures:
         return False
-    marker = {
+    verified = {_file_key(fl): fl for fl in rec["files"]}
+    sel = rec.get("_selection")
+    if sel is not None:  # keep what an earlier run already verified for this same revision
+        for m in (_read_marker(root) or {}).get("files", ()):
+            if isinstance(m, dict) and "path" in m and "size" in m and ("sha256" in m) != ("git_blob_id" in m):
+                verified.setdefault(_file_key(m), m)
+    entries = sorted(
+        (
+            {
+                "path": fl["path"],
+                "size": fl["size"],
+                **({"sha256": fl["sha256"]} if "sha256" in fl else {"git_blob_id": fl["git_blob_id"]}),
+            }
+            for fl in verified.values()
+        ),
+        key=lambda e: e["path"],
+    )
+    marker: dict[str, Any] = {
         "id": rec["id"],
         "revision": rec["revision"],
-        "files": [
-            {
-                "path": f["path"],
-                "size": f["size"],
-                **({"sha256": f["sha256"]} if "sha256" in f else {"git_blob_id": f["git_blob_id"]}),
-            }
-            for f in rec["files"]
-        ],
+        "files": entries,
         "approval": approval
         or {"download_approved": _is_approved(rec), "licence_read_ack": False, "approved_run": None},
     }
+    if sel is not None:
+        done = {e["path"] for e in entries}
+        missing = [p for p in sel["manifest_paths"] if p not in done]
+        marker["selection"] = {
+            "include": sel["include"],
+            "exclude": sel["exclude"],
+            "partial": bool(missing),
+            "manifest_file_count": len(sel["manifest_paths"]),
+            "verified_file_count": len(entries),
+            "unverified_files": missing,
+            "scope": (
+                "verified for the listed files only; the rest of the repository was NOT downloaded or verified"
+                if missing
+                else "every file in the manifest record is verified"
+            ),
+        }
     (root / ".verified.json").write_text(json.dumps(marker, sort_keys=True, indent=1) + "\n", encoding="utf-8")
-    print(f"ok   {rec['id']} verified ({len(rec['files'])} files)")
+    scope = " (selected files only)" if sel is not None and marker["selection"]["partial"] else ""
+    print(f"ok   {rec['id']} verified ({len(rec['files'])} files){scope}")
     return True
 
 
@@ -340,6 +443,16 @@ def main(argv: Sequence[str] | None = None, *, opener: Opener = urllib_opener, d
     ap.add_argument("--dataset", action="append", default=[], help="dataset id (repeatable)")
     ap.add_argument("--all-datasets", action="store_true", help="select every dataset")
     ap.add_argument(
+        "--include",
+        action="append",
+        default=[],
+        metavar="GLOB",
+        help="only files matching GLOB (repeatable); applied per selected repo; no match is refused",
+    )
+    ap.add_argument(
+        "--exclude", action="append", default=[], metavar="GLOB", help="drop files matching GLOB (repeatable)"
+    )
+    ap.add_argument(
         "--i-have-read-the-licence",
         action="store_true",
         help="with --approved-run: allow --execute on records whose download_approved is false",
@@ -354,6 +467,7 @@ def main(argv: Sequence[str] | None = None, *, opener: Opener = urllib_opener, d
     try:
         manifest = load_manifest(args.manifest)
         recs = select(manifest, args.model, args.tier, args.dataset, args.all_datasets)
+        recs = apply_file_selection(recs, args.include, args.exclude)
     except ManifestError as exc:
         print(f"ERROR: {exc}", file=sys.stderr)
         return 1

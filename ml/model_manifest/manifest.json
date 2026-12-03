@@ -1467,6 +1467,71 @@
    "download_approved": false,
    "files": [
     {
+     "git_blob_id": "8842fad16a2af9b11a451b19e994e475e1c8b81d",
+     "path": ".gitattributes",
+     "size": 1798
+    },
+    {
+     "git_blob_id": "6f9739bb281a3d2ade8fb5f6dd6dde597a739c80",
+     "path": "LICENSE",
+     "size": 11544
+    },
+    {
+     "path": "Qwen3-4B-Q4_K_M.gguf",
+     "sha256": "7485fe6f11af29433bc51cab58009521f205840f5b4ae3a32fa7f92e8534fdf5",
+     "size": 2497280256
+    },
+    {
+     "path": "Qwen3-4B-Q5_0.gguf",
+     "sha256": "7f99c1aeefbcf991f04f67104e3d6f7b899e95170359ce081b0618d4f11878f5",
+     "size": 2823710976
+    },
+    {
+     "path": "Qwen3-4B-Q5_K_M.gguf",
+     "sha256": "aca596860e8cb40af6539e3f2ea40df305f42515deac56d49c08d39a02e6533f",
+     "size": 2889513184
+    },
+    {
+     "path": "Qwen3-4B-Q6_K.gguf",
+     "sha256": "8a08533841623c2a689763b9318d8e27b3e052ad5b38015d4be4c04fa96f68a3",
+     "size": 3306260704
+    },
+    {
+     "path": "Qwen3-4B-Q8_0.gguf",
+     "sha256": "8c2f07f26af9747e41988551106f149b03eb9b5cb6df636027b6bf6278473300",
+     "size": 4280404704
+    },
+    {
+     "git_blob_id": "e9c4076ccc6f6961ec6bf4123279607a16b3509d",
+     "path": "README.md",
+     "size": 7576
+    },
+    {
+     "git_blob_id": "b79a3bdde8373ca566bd404904abbd5270d7825d",
+     "path": "params",
+     "size": 270
+    }
+   ],
+   "gated": false,
+   "id": "Qwen/Qwen3-4B-GGUF",
+   "licence": "apache-2.0",
+   "licence_file_bytes": 11544,
+   "licence_file_name": "LICENSE",
+   "licence_file_read": true,
+   "licence_file_sha256": "5de36594c10839788a8c589443a8ef9d8b8d17c65a1b5807206ae037fc36c6bd",
+   "revision": "bc640142c66e1fdd12af0bd68f40445458f3869b",
+   "role": "quantised_runtime",
+   "tier": "S",
+   "total_bytes": 15797191012
+  },
+  {
+   "can_retrieve": false,
+   "can_train": false,
+   "distillation_block_reason": null,
+   "distillation_eligible": true,
+   "download_approved": false,
+   "files": [
+    {
      "git_blob_id": "52373fe24473b1aa44333d318f578ae6bf04b49b",
      "path": ".gitattributes",
      "size": 1570
@@ -1553,6 +1618,71 @@
    "role": "primary",
    "tier": "M",
    "total_bytes": 16397461266
+  },
+  {
+   "can_retrieve": false,
+   "can_train": false,
+   "distillation_block_reason": null,
+   "distillation_eligible": true,
+   "download_approved": false,
+   "files": [
+    {
+     "git_blob_id": "92b6af94db2a0d4f69ea557374186e4e63df7b01",
+     "path": ".gitattributes",
+     "size": 1798
+    },
+    {
+     "git_blob_id": "6f9739bb281a3d2ade8fb5f6dd6dde597a739c80",
+     "path": "LICENSE",
+     "size": 11544
+    },
+    {
+     "path": "Qwen3-8B-Q4_K_M.gguf",
+     "sha256": "d98cdcbd03e17ce47681435b5150e34c1417f50b5c0019dd560e4882c5745785",
+     "size": 5027783488
+    },
+    {
+     "path": "Qwen3-8B-Q5_0.gguf",
+     "sha256": "c034cdfb0ad5b3edc5cf4ac07bff3b1b214aa541e633b37191c19c3a7b119727",
+     "size": 5720761152
+    },
+    {
+     "path": "Qwen3-8B-Q5_K_M.gguf",
+     "sha256": "068bae163faa96ad48032daf4e071a6a28fe67d8dcc95367609c2ff165e52738",
+     "size": 5851112224
+    },
+    {
+     "path": "Qwen3-8B-Q6_K.gguf",
+     "sha256": "cb042ccd76795a8830d6be6bd4165245847cc68e41797b13bd61aed4c2cfbce6",
+     "size": 6725899040
+    },
+    {
+     "path": "Qwen3-8B-Q8_0.gguf",
+     "sha256": "408b955510e196121c1c375201744783b5c9a43c7956d73fc78df54c66e883d6",
+     "size": 8709518112
+    },
+    {
+     "git_blob_id": "3b55dd0ba5cb12c559f87dea67edf8c48154ec62",
+     "path": "README.md",
+     "size": 7577
+    },
+    {
+     "git_blob_id": "b79a3bdde8373ca566bd404904abbd5270d7825d",
+     "path": "params",
+     "size": 270
+    }
+   ],
+   "gated": false,
+   "id": "Qwen/Qwen3-8B-GGUF",
+   "licence": "apache-2.0",
+   "licence_file_bytes": 11544,
+   "licence_file_name": "LICENSE",
+   "licence_file_read": true,
+   "licence_file_sha256": "5de36594c10839788a8c589443a8ef9d8b8d17c65a1b5807206ae037fc36c6bd",
+   "revision": "7c41481f57cb95916b40956ab2f0b139b296d974",
+   "role": "quantised_runtime",
+   "tier": "M",
+   "total_bytes": 32035095205
   },
   {
    "can_retrieve": false,
