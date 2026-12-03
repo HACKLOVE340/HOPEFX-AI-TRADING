@@ -122,10 +122,10 @@ def test_registered_unmeasured_models_are_never_routed_even_on_gpu():
     assert choose_tier(TaskBar("qa", 0.1), reg, GPU_80).chosen is None
 
 
-def test_real_manifest_maps_and_registers_all_eight_unrun():
+def test_real_manifest_maps_and_registers_all_ten_unrun():
     data = json.loads(REAL.read_text())
     models = manifest_to_tier_models(data)
-    assert len(models) == 8
+    assert len(models) == 10
     reg = TierRegistry()
     for m in models:
         reg.register(m)
@@ -149,4 +149,4 @@ def test_committed_manifest_maps_to_tier_models_and_ignores_datasets():
     data = json.loads((Path(__file__).resolve().parents[2] / "ml" / "model_manifest" / "manifest.json").read_text())
     assert data["datasets"], "datasets section present"
     models = manifest_to_tier_models(data)
-    assert len(models) == len(data["models"]) == 8
+    assert len(models) == len(data["models"]) == 10

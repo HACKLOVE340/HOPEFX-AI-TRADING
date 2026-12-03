@@ -70,13 +70,15 @@ KNOWN_UNRESOLVED: dict[str, str] = {
     "HuggingFaceH4/mt_bench_prompts": "Hub API returned no licence data on 2026-12-03",
 }
 TIERS = ("S", "M", "L", "XL")
-ROLES = ("primary", "reference")
+ROLES = ("primary", "reference", "quantised_runtime")
 _SHA1 = re.compile(r"^[0-9a-f]{40}$")
 _SHA256 = re.compile(r"^[0-9a-f]{64}$")
 
 DEFAULT_SPECS: tuple[tuple[str, str, str], ...] = (
     ("Qwen/Qwen3-4B", "S", "primary"),
     ("Qwen/Qwen3-8B", "M", "primary"),
+    ("Qwen/Qwen3-4B-GGUF", "S", "quantised_runtime"),
+    ("Qwen/Qwen3-8B-GGUF", "M", "quantised_runtime"),
     ("Qwen/Qwen3-32B", "L", "primary"),
     ("Qwen/Qwen3-30B-A3B", "L", "primary"),
     ("Qwen/Qwen3-235B-A22B", "XL", "primary"),

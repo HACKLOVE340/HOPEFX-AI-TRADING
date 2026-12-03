@@ -163,7 +163,7 @@ def test_network_failure_is_nonzero_not_traceback(tmp_path, capsys):
     assert rc != 0
 
 
-def test_default_specs_are_exactly_the_eight_requested():
+def test_default_specs_are_exactly_the_ten_requested():
     ids = {i: (t, r) for i, t, r in b.DEFAULT_SPECS}
     assert ids == {
         "Qwen/Qwen3-4B": ("S", "primary"),
@@ -174,6 +174,8 @@ def test_default_specs_are_exactly_the_eight_requested():
         "allenai/OLMo-2-1124-7B": ("M", "reference"),
         "microsoft/Phi-4-mini-instruct": ("S", "reference"),
         "mistralai/Mistral-7B-v0.3": ("M", "reference"),
+        "Qwen/Qwen3-4B-GGUF": ("S", "quantised_runtime"),
+        "Qwen/Qwen3-8B-GGUF": ("M", "quantised_runtime"),
     }
 
 
@@ -204,7 +206,7 @@ def test_http_fetcher_uses_injected_opener_and_never_sends_auth():
 def test_committed_manifest_is_wellformed():
     p = Path(__file__).resolve().parents[2] / "ml" / "model_manifest" / "manifest.json"
     data = json.loads(p.read_text())
-    assert len(data["models"]) == 8
+    assert len(data["models"]) == 10
     for r in data["models"]:
         assert len(r["revision"]) == 40 and r["can_train"] is False and r["can_retrieve"] is False
         assert r["licence"] in b.LICENCE_ALLOWLIST and r["gated"] is False
