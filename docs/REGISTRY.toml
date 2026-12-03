@@ -7260,6 +7260,14 @@ state = "draft"
 note = "Technical reading (not legal advice) of open-weight model licence text for local/rented-GPU use, fine-tuning and distillation, classified under directive 63 item 3; authorises no use; UNREADABLE and UNVERIFIED items listed."
 
 [[document]]
+path = "docs/ai/research/hf-inference-providers/01-core-platform.md"
+tier = "T3"
+subject = "hf_inference_providers_core_platform_2026_12_03"
+owner = "hacklove340"
+state = "draft"
+note = "Read-only research note on the Hugging Face Inference Providers docs (routing via OpenRouter, billing, security, prompt caching, Hub API, provider list): who sees the data, collision with directives 43 and 63 item 7 and §A22, mapping onto the tier and planner design; no endpoint was called; UNVERIFIED items listed."
+
+[[document]]
 path = "docs/ai/research/hf-inference-providers/02-text-and-api-tasks.md"
 tier = "T3"
 subject = "hf_inference_providers_text_and_api_tasks"
