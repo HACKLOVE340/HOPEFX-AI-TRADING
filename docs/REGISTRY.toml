@@ -4187,6 +4187,23 @@ owner = "engineering"
 state = "active"
 note = "S/M/L/XL hardware-gated model tiers: registry, router, launcher. L/XL registered, not run."
 
+
+[[document]]
+path = "docs/architecture/knowledge-vault.md"
+tier = "T2"
+subject = "knowledge-vault-architecture"
+owner = "engineering"
+state = "active"
+note = "Knowledge vault: zones, two backends, exactly-one primary, required backups of irreplaceable data, governed ingestion. Unwired."
+
+[[document]]
+path = "docs/architecture/planner-and-escalation.md"
+tier = "T2"
+subject = "planner-escalation-guard-gate-architecture"
+owner = "engineering"
+state = "active"
+note = "Planner slot, small-to-big escalation and guard-model adoption gate. Unwired; no model runs; hosted planners need the egress decision."
+
 [[document]]
 path = "docs/architecture/model-eval.md"
 tier = "T2"
@@ -7225,3 +7242,11 @@ subject = "presence_owner_page_voice_kokoro_2026_12_01"
 owner = "hacklove340"
 state = "active"
 note = "Local Kokoro-82M (Apache-2.0, onnx-community export pinned by sha256, fetched not committed) speaks the owner page's captions; off by default; voice lease and barge-in (R-45/R-91); measured RTF 0.33-0.47 CPU; espeak-ng GPL-3.0 noted for the owner."
+
+[[document]]
+path = "docs/ai/research/MODEL_LICENCE_REVIEW_2026-12-03.md"
+tier = "T3"
+subject = "model_licence_review_2026_12_03"
+owner = "hacklove340"
+state = "draft"
+note = "Technical reading (not legal advice) of open-weight model licence text for local/rented-GPU use, fine-tuning and distillation, classified under directive 63 item 3; authorises no use; UNREADABLE and UNVERIFIED items listed."
