@@ -4188,6 +4188,14 @@ state = "active"
 note = "S/M/L/XL hardware-gated model tiers: registry, router, launcher. L/XL registered, not run."
 
 [[document]]
+path = "docs/architecture/model-eval.md"
+tier = "T2"
+subject = "model-tier-eval-harness"
+owner = "engineering"
+state = "active"
+note = "Frozen 75-item eval set and deterministic harness feeding TierRegistry.record_eval from held_out only. No real model evaluated."
+
+[[document]]
 path = "docs/architecture/capability-worker-contract.md"
 tier = "T2"
 subject = "docs-architecture-capability-worker-contract"
