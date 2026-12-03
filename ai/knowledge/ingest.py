@@ -29,7 +29,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any
 
-from ai.data_platform.placement import Placement, sha256_of
+from ai.data_platform.placement import BoundaryApproval, Placement, sha256_of
 from ai.guardrails.output import GuardrailViolation, scan_output
 from ai.knowledge.registry import Asset, KnowledgeRegistry, can_retrieve, can_train
 
@@ -99,6 +99,8 @@ def ingest_document(
     indexer: Indexer | None = None,
     dry_run: bool = False,
     now: datetime | None = None,
+    boundary_class: str | None = None,
+    approval: BoundaryApproval | None = None,
 ) -> IngestResult:
     sha, size = sha256_of(data), len(data)
     refusals = _plan_refusals(registry, source_id, provenance, data)
@@ -109,7 +111,13 @@ def ingest_document(
         "retrieved_at": provenance.retrieved_at.isoformat() if provenance.retrieved_at else "",
     }
     existing = None if refusals else registry.find_by_hash(sha)
-    if not refusals and existing is None and not placement.can_store(ZONE, sha, size, kind=kind, meta=meta):
+    if (
+        not refusals
+        and existing is None
+        and not placement.can_store(
+            ZONE, sha, size, kind=kind, meta=meta, boundary_class=boundary_class, approval=approval
+        )
+    ):
         refusals = ["vault has no room (capacity or quota, including the required backup)"]
     if refusals:
         if dry_run:
@@ -124,7 +132,9 @@ def ingest_document(
         )  # fmt: skip
     if dry_run:
         return IngestResult("would_store", True, sha, size, asset_id=f"{source_id}:{sha[:16]}")
-    loc = placement.put(data, zone=ZONE, kind=kind, actor=actor, meta=meta)
+    loc = placement.put(
+        data, zone=ZONE, kind=kind, actor=actor, meta=meta, boundary_class=boundary_class, approval=approval
+    )
     asset = registry.add_asset(
         Asset(
             id=f"{source_id}:{sha[:16]}",

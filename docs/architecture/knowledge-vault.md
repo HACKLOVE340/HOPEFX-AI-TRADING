@@ -93,9 +93,71 @@ asset's lifecycle state**. Indexing happens only through `can_retrieve(asset)`
 (source flag + approved licence review + approved-or-later asset); `can_train` is
 reported separately and is never implied. `dry_run=True` returns the plan.
 
+## Boundary guard and Hugging Face Storage Buckets (directive 63.7)
+
+Owner rule: nothing leaves our boundary without the owner's approval for that
+run, and trading data, user data, credentials, Dukascopy and CANDOR never go to
+an HF bucket. A backend with `external = True` (`HfPrivateRepoBackend`) is
+"outside"; `LocalVolumeBackend` is inside.
+
+* **Default: nothing leaves.** Without an approval, an automatic placement
+  stays on the local backend even for zones whose preferred backend is HF.
+  Naming an external backend without an approval is refused
+  (`BoundaryViolation`).
+* **Closed restricted set** `RESTRICTED_CLASSES` = `trading_data`, `user_data`,
+  `credentials`, `dukascopy`, `candor`: refused on an external backend always.
+  No flag, approval or environment variable can unlock them; the module reads
+  none (a test parses it to prove so). Class names are normalised first
+  (`Trading-Data` is `trading_data`).
+* **Fail closed on the class.** Only `EXPORTABLE_CLASSES` may leave
+  (`public_reference`, `own_research`, `public_eval`, `third_party_pinned`,
+  `registry_snapshot`). A missing or unknown class is refused.
+* **Per-run approval.** A `BoundaryApproval` (run id, proposer, approver other
+  than the proposer, reason, expiry, and `max_uses` (default one) and/or
+  `byte_budget`) is required for every write that leaves: `put`, `move` onto
+  an external backend, `backup` onto one, `snapshot_registry`. Spend is
+  recorded in the audit log (`boundary_release`) before the bytes move, so an
+  exhausted approval stays exhausted after a restart.
+* **Backups.** A restricted object is only ever backed up to a non-external
+  backend. If irreplaceable and restricted with no such backend, the `put`
+  fails (backups are mandatory); a later backup is refused with the reason,
+  never skipped (`backup_pending` reports `refused: ...`). A registry snapshot
+  to an external backend is refused while any restricted object is registered,
+  because the log describes it. A non-restricted backup to an external backend
+  reuses the approval given to `put`, or one passed to `backup`.
+* **Restore from external is allowed** (reads only). Restoring onto an external
+  primary is refused for a restricted or unknown class.
+
+### Storage Buckets adapter
+
+`ai/data_platform/hf_bucket.py::HfBucketClient` implements the injected
+`HfClient` interface over a `BucketApi` protocol (`put_object`, `get_object`,
+`list_objects`, `delete_object`, `usage(prefix)`), so
+`HfPrivateRepoBackend(HfBucketClient(api, prefix="vault"), capacity)` works
+unchanged. It imports no hub library, makes no network call and sees no token.
+
+* **Prefix confinement.** Every key is forced under the configured prefix.
+  Traversal, absolute or empty paths, NUL, backslash, `.`/`..`, `~`, `%`
+  and any non-whitelisted segment are refused; `list_files` drops anything the
+  API returns outside the prefix; `usage` counts the prefix only. An existing
+  bucket's other data (for example the earlier project's ~1.1 GB under
+  `Hopefx/multimodal-knowledge-agent-...`) is never read, listed, overwritten or
+  deleted: tests run a fake bucket pre-populated with such objects.
+* **Non-versioned bucket: an overwrite or a delete is final.** Keys are
+  content-addressed (last segment is the sha256 of the bytes); a write never
+  replaces a key holding different bytes (`KeyCollision`); the same bytes again
+  write nothing. sha256 verification on read-back and the opposite-backend
+  backup are therefore the only safety net.
+* **Delete** works only inside `armed_delete(audit_ref)`, which
+  `HfPrivateRepoBackend.delete` opens on the existing two-person audited path.
+
+**Not done:** nothing here uploads anything, creates a bucket, or handles a
+token or credential. The real `BucketApi` (and who may build it) is a separate,
+owner-approved step; every run still needs its own `BoundaryApproval`.
+
 ## Not built
 
-* No real Hugging Face client wiring, token handling or network transfer.
+* No real Hugging Face client or bucket wiring, token handling or network transfer.
 * No GPU or model work; nothing wired into chat, trading or startup.
 * The placement registry is rebuilt from the audit log only when `audit_path`
   is set; with no path it is in memory.

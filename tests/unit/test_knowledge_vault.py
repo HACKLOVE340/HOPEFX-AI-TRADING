@@ -15,6 +15,7 @@ from ai.data_platform.placement import (
     AuditTampered,
     CapacityExceeded,
     CorruptObject,
+    BoundaryApproval,
     HfPrivateRepoBackend,
     LocalVolumeBackend,
     BackupFailed,
@@ -74,6 +75,18 @@ class FakeHf:
         del self.files[path_in_repo]
 
 
+APPROVAL = BoundaryApproval(
+    run_id="run-1",
+    proposer="agent",
+    approver="owner",
+    reason="test run",
+    expires_at=4e9,
+    max_uses=None,
+    byte_budget=10**6,
+)
+PUB = {"boundary_class": "public_reference", "approval": APPROVAL}
+
+
 def make(tmp_path: Path, local_cap=1000, hf_cap=1000, reserved=None, clock_start=0.0):
     hf = FakeHf()
     local = LocalVolumeBackend(tmp_path / "vol", capacity_bytes=local_cap)
@@ -86,7 +99,7 @@ def make(tmp_path: Path, local_cap=1000, hf_cap=1000, reserved=None, clock_start
 def test_put_get_and_exactly_one_backend(tmp_path):
     p, local, hfb, hf = make(tmp_path)
     data = b"gold notes"
-    loc = p.put(data, zone="raw_documents", kind="document", actor="alice")
+    loc = p.put(data, zone="raw_documents", kind="document", actor="alice", **PUB)
     assert loc.sha256 == sha(data)
     holders = [n for n, b in (("local", local), ("hf", hfb)) if b.exists(loc.sha256)]
     assert holders == [loc.backend]  # exactly one
@@ -95,9 +108,11 @@ def test_put_get_and_exactly_one_backend(tmp_path):
 
 def test_reput_is_idempotent_and_never_duplicates(tmp_path):
     p, local, hfb, _ = make(tmp_path)
-    a = p.put(b"same", zone="raw_documents", kind="document", actor="a")
+    a = p.put(b"same", zone="raw_documents", kind="document", actor="a", **PUB)
     n = len(p.audit_entries())
-    b = p.put(b"same", zone="raw_documents", kind="document", actor="a", backend="local" if a.backend == "hf" else "hf")
+    b = p.put(
+        b"same", zone="raw_documents", kind="document", actor="a", backend="local" if a.backend == "hf" else "hf", **PUB
+    )
     assert b == a
     assert len(p.audit_entries()) == n
     assert sum(x.exists(a.sha256) for x in (local, hfb)) == 1
@@ -105,15 +120,15 @@ def test_reput_is_idempotent_and_never_duplicates(tmp_path):
 
 def test_same_hash_other_zone_refused(tmp_path):
     p, *_ = make(tmp_path)
-    p.put(b"x1", zone="raw_documents", kind="document", actor="a")
+    p.put(b"x1", zone="raw_documents", kind="document", actor="a", **PUB)
     with pytest.raises(ZoneConflict):
-        p.put(b"x1", zone="eval_sets", kind="eval_set", actor="a")
+        p.put(b"x1", zone="eval_sets", kind="eval_set", actor="a", **PUB)
 
 
 def test_kind_must_belong_to_zone(tmp_path):
     p, *_ = make(tmp_path)
     with pytest.raises(ZoneKindError):
-        p.put(b"w", zone="raw_documents", kind="model_weights", actor="a")
+        p.put(b"w", zone="raw_documents", kind="model_weights", actor="a", **PUB)
 
 
 def test_zone_set_is_fixed_and_reserved_must_fit(tmp_path):
@@ -144,19 +159,19 @@ def test_zone_can_borrow_but_cannot_starve_reserved(tmp_path):
     p, *_ = make(tmp_path, local_cap=60, hf_cap=40, reserved={"derived_indexes": 30, "model_artifacts": 30})
     # reproducible content only (no backups): pool = 100 - 60 = 40; a zone may use 30 + 40 = 70
     for i in range(7):
-        p.put(bytes([i]) * 10, zone="derived_indexes", kind="embedding_index", actor="a")
+        p.put(bytes([i]) * 10, zone="derived_indexes", kind="embedding_index", actor="a", **PUB)
     with pytest.raises(QuotaExceeded):
-        p.put(b"z" * 5, zone="derived_indexes", kind="embedding_index", actor="a")
+        p.put(b"z" * 5, zone="derived_indexes", kind="embedding_index", actor="a", **PUB)
     for i in range(3):  # the other zone's reserved minimum is intact
-        p.put(bytes([100 + i]) * 10, zone="model_artifacts", kind="model_weights", actor="a", meta=PINNED)
+        p.put(bytes([100 + i]) * 10, zone="model_artifacts", kind="model_weights", actor="a", meta=PINNED, **PUB)
     with pytest.raises(QuotaExceeded):
-        p.put(b"q", zone="model_artifacts", kind="model_weights", actor="a", meta=PINNED)
+        p.put(b"q", zone="model_artifacts", kind="model_weights", actor="a", meta=PINNED, **PUB)
 
 
 def test_backend_capacity_refused(tmp_path):
     p, *_ = make(tmp_path, local_cap=10, hf_cap=5)
     with pytest.raises(CapacityExceeded):
-        p.put(b"0123456789AB", zone="derived_indexes", kind="embedding_index", actor="a")
+        p.put(b"0123456789AB", zone="derived_indexes", kind="embedding_index", actor="a", **PUB)
     assert p.audit_entries() == ()
 
 
@@ -193,7 +208,7 @@ def test_backend_rejects_wrong_hash(tmp_path):
 
 def test_delete_needs_audit_ref_and_two_people(tmp_path):
     p, local, hfb, _ = make(tmp_path)
-    loc = p.put(b"del me", zone="raw_documents", kind="document", actor="a")
+    loc = p.put(b"del me", zone="raw_documents", kind="document", actor="a", **PUB)
     backend = {"local": local, "hf": hfb}[loc.backend]
     with pytest.raises(ValueError):
         backend.delete(loc.sha256, audit_ref="")
@@ -206,17 +221,17 @@ def test_delete_needs_audit_ref_and_two_people(tmp_path):
     p.approve_delete(pid, approver="bob")
     assert not backend.exists(loc.sha256)
     assert p.location(loc.sha256) is None
-    kinds = [e.kind for e in p.audit_entries()]
+    kinds = [e.kind for e in p.audit_entries() if e.kind != "boundary_release"]
     assert kinds == ["put", "delete_proposed", "delete_intent", "delete"]
     assert p.verify_audit()
 
 
 def test_move_copies_verifies_then_deletes(tmp_path):
     p, local, hfb, _ = make(tmp_path)
-    loc = p.put(b"mover", zone="raw_documents", kind="document", actor="a", backend="local")
+    loc = p.put(b"mover", zone="raw_documents", kind="document", actor="a", backend="local", **PUB)
     with pytest.raises(PermissionError):
-        p.move(loc.sha256, "hf", proposer="a", approver="a", reason="r")
-    new = p.move(loc.sha256, "hf", proposer="a", approver="b", reason="free local space")
+        p.move(loc.sha256, "hf", proposer="a", approver="a", reason="r", approval=APPROVAL)
+    new = p.move(loc.sha256, "hf", proposer="a", approver="b", reason="free local space", approval=APPROVAL)
     assert new.backend == "hf"
     assert not local.exists(loc.sha256) and hfb.exists(loc.sha256)
     assert p.get(loc.sha256) == b"mover"
@@ -226,10 +241,10 @@ def test_move_copies_verifies_then_deletes(tmp_path):
 
 def test_move_failure_mid_copy_leaves_original(tmp_path):
     p, local, hfb, hf = make(tmp_path)
-    loc = p.put(b"stay", zone="raw_documents", kind="document", actor="a", backend="local")
+    loc = p.put(b"stay", zone="raw_documents", kind="document", actor="a", backend="local", **PUB)
     hf.fail_upload = True
     with pytest.raises(MoveFailed):
-        p.move(loc.sha256, "hf", proposer="a", approver="b", reason="r")
+        p.move(loc.sha256, "hf", proposer="a", approver="b", reason="r", approval=APPROVAL)
     assert local.exists(loc.sha256) and not hfb.exists(loc.sha256)
     assert p.location(loc.sha256).backend == "local"
     assert p.get(loc.sha256) == b"stay"
@@ -237,10 +252,10 @@ def test_move_failure_mid_copy_leaves_original(tmp_path):
 
 def test_move_with_bad_readback_removes_copy_keeps_original(tmp_path):
     p, local, hfb, hf = make(tmp_path)
-    loc = p.put(b"stay2", zone="raw_documents", kind="document", actor="a", backend="local")
+    loc = p.put(b"stay2", zone="raw_documents", kind="document", actor="a", backend="local", **PUB)
     hf.corrupt_download = True
     with pytest.raises(MoveFailed):
-        p.move(loc.sha256, "hf", proposer="a", approver="b", reason="r")
+        p.move(loc.sha256, "hf", proposer="a", approver="b", reason="r", approval=APPROVAL)
     hf.corrupt_download = False
     assert not hfb.exists(loc.sha256)
     assert local.exists(loc.sha256)
@@ -249,10 +264,10 @@ def test_move_with_bad_readback_removes_copy_keeps_original(tmp_path):
 
 def test_move_refuses_corrupt_source(tmp_path):
     p, local, hfb, _ = make(tmp_path)
-    loc = p.put(b"rot", zone="raw_documents", kind="document", actor="a", backend="local")
+    loc = p.put(b"rot", zone="raw_documents", kind="document", actor="a", backend="local", **PUB)
     (tmp_path / "vol" / "objects" / loc.sha256[:2] / loc.sha256).write_bytes(b"rotten")
     with pytest.raises(MoveFailed):
-        p.move(loc.sha256, "hf", proposer="a", approver="b", reason="r")
+        p.move(loc.sha256, "hf", proposer="a", approver="b", reason="r", approval=APPROVAL)
     assert not hfb.exists(loc.sha256)
 
 
@@ -265,8 +280,8 @@ def test_audit_tamper_detected_in_memory_and_on_disk(tmp_path):
         audit_path=log,
     )
     p = mk()
-    p.put(b"one", zone="raw_documents", kind="document", actor="a")
-    p.put(b"two", zone="raw_documents", kind="document", actor="a")
+    p.put(b"one", zone="raw_documents", kind="document", actor="a", **PUB)
+    p.put(b"two", zone="raw_documents", kind="document", actor="a", **PUB)
     assert p.verify_audit()
     # restart: state is replayed from the audit
     q = mk()
@@ -282,9 +297,9 @@ def test_audit_tamper_detected_in_memory_and_on_disk(tmp_path):
 
 def test_verify_reports_missing_and_corrupt_without_repair(tmp_path):
     p, local, hfb, hf = make(tmp_path)
-    a = p.put(b"aaa", zone="raw_documents", kind="document", actor="x", backend="local")
-    b = p.put(b"bbb", zone="raw_documents", kind="document", actor="x", backend="hf")
-    c = p.put(b"ccc", zone="raw_documents", kind="document", actor="x", backend="local")
+    a = p.put(b"aaa", zone="raw_documents", kind="document", actor="x", backend="local", **PUB)
+    b = p.put(b"bbb", zone="raw_documents", kind="document", actor="x", backend="hf", **PUB)
+    c = p.put(b"ccc", zone="raw_documents", kind="document", actor="x", backend="local", **PUB)
     path = tmp_path / "vol" / "objects" / a.sha256[:2] / a.sha256
     path.write_bytes(b"AAA")
     hf.files.clear()
@@ -437,12 +452,12 @@ def objpath(tmp_path, sha_, area="objects"):
 
 def test_classification_and_pending_backup_on_put(tmp_path):
     p, *_ = make(tmp_path)
-    doc = p.put(b"doc", zone="raw_documents", kind="document", actor="a")
-    idx = p.put(b"idx", zone="derived_indexes", kind="embedding_index", actor="a")
-    own = p.put(b"mine", zone="model_artifacts", kind="model_weights", actor="a")
-    third = p.put(b"theirs", zone="model_artifacts", kind="model_weights", actor="a", meta=PINNED)
-    ev = p.put(b"ev", zone="eval_sets", kind="eval_set", actor="a")
-    di = p.put(b"di", zone="distillation_data", kind="distillation_pair", actor="a")
+    doc = p.put(b"doc", zone="raw_documents", kind="document", actor="a", **PUB)
+    idx = p.put(b"idx", zone="derived_indexes", kind="embedding_index", actor="a", **PUB)
+    own = p.put(b"mine", zone="model_artifacts", kind="model_weights", actor="a", **PUB)
+    third = p.put(b"theirs", zone="model_artifacts", kind="model_weights", actor="a", meta=PINNED, **PUB)
+    ev = p.put(b"ev", zone="eval_sets", kind="eval_set", actor="a", **PUB)
+    di = p.put(b"di", zone="distillation_data", kind="distillation_pair", actor="a", **PUB)
     assert [x.backup for x in (doc, own, ev, di)] == ["pending"] * 4
     assert [x.criticality for x in (doc, own, ev, di)] == ["irreplaceable"] * 4
     assert idx.backup == "none" and third.backup == "none" and third.criticality == "reproducible"
@@ -450,7 +465,7 @@ def test_classification_and_pending_backup_on_put(tmp_path):
 
 def test_backup_copies_to_opposite_backend_and_verify_fails_until_then(tmp_path):
     p, local, hfb, _ = make(tmp_path)
-    loc = p.put(b"precious", zone="raw_documents", kind="document", actor="a")
+    loc = p.put(b"precious", zone="raw_documents", kind="document", actor="a", **PUB)
     rep = p.verify()
     assert not rep.ok and rep.backup_failures == (loc.sha256,)  # a failure, not a warning
     assert p.backup(loc.sha256, actor="ops") == "verified"
@@ -463,13 +478,13 @@ def test_backup_copies_to_opposite_backend_and_verify_fails_until_then(tmp_path)
 
 def test_reproducible_needs_no_backup(tmp_path):
     p, *_ = make(tmp_path)
-    p.put(b"idx", zone="derived_indexes", kind="embedding_index", actor="a")
+    p.put(b"idx", zone="derived_indexes", kind="embedding_index", actor="a", **PUB)
     assert p.verify().ok
 
 
 def test_stale_backup_is_reported_and_repaired_by_backup(tmp_path):
     p, local, hfb, hf = make(tmp_path)
-    loc = p.put(b"stale me", zone="raw_documents", kind="document", actor="a")
+    loc = p.put(b"stale me", zone="raw_documents", kind="document", actor="a", **PUB)
     p.backup(loc.sha256, actor="ops")
     hf_is_backup = loc.backend == "local"
     if hf_is_backup:
@@ -486,7 +501,7 @@ def test_stale_backup_is_reported_and_repaired_by_backup(tmp_path):
 
 def test_backup_failure_leaves_pending(tmp_path):
     p, local, hfb, hf = make(tmp_path)
-    loc = p.put(b"net", zone="raw_documents", kind="document", actor="a", backend="local")
+    loc = p.put(b"net", zone="raw_documents", kind="document", actor="a", backend="local", **PUB)
     hf.fail_upload = True
     with pytest.raises(BackupFailed):
         p.backup(loc.sha256, actor="ops")
@@ -497,8 +512,8 @@ def test_backup_failure_leaves_pending(tmp_path):
 
 def test_restore_recovers_lost_and_corrupt_primary(tmp_path):
     p, local, hfb, hf = make(tmp_path)
-    lost = p.put(b"lost primary", zone="raw_documents", kind="document", actor="a", backend="local")
-    bad = p.put(b"bad primary", zone="raw_documents", kind="document", actor="a", backend="local")
+    lost = p.put(b"lost primary", zone="raw_documents", kind="document", actor="a", backend="local", **PUB)
+    bad = p.put(b"bad primary", zone="raw_documents", kind="document", actor="a", backend="local", **PUB)
     p.backup(lost.sha256, actor="ops")
     p.backup(bad.sha256, actor="ops")
     objpath(tmp_path, lost.sha256).unlink()
@@ -508,13 +523,13 @@ def test_restore_recovers_lost_and_corrupt_primary(tmp_path):
     p.restore(bad.sha256, proposer="ops", reason="bitrot")
     assert p.get(lost.sha256) == b"lost primary" and p.get(bad.sha256) == b"bad primary"
     assert p.verify().ok
-    kinds = [e.kind for e in p.audit_entries()]
+    kinds = [e.kind for e in p.audit_entries() if e.kind != "boundary_release"]
     assert kinds.count("restore") == 2 and kinds.count("restore_intent") == 2 and p.verify_audit()
 
 
 def test_restore_over_healthy_primary_needs_second_person(tmp_path):
     p, *_ = make(tmp_path)
-    loc = p.put(b"healthy", zone="raw_documents", kind="document", actor="a")
+    loc = p.put(b"healthy", zone="raw_documents", kind="document", actor="a", **PUB)
     p.backup(loc.sha256, actor="ops")
     with pytest.raises(PermissionError):
         p.restore(loc.sha256, proposer="ops", reason="refresh")
@@ -526,25 +541,25 @@ def test_restore_over_healthy_primary_needs_second_person(tmp_path):
 
 def test_restore_without_verified_backup_refused(tmp_path):
     p, *_ = make(tmp_path)
-    loc = p.put(b"nobackup", zone="raw_documents", kind="document", actor="a")
+    loc = p.put(b"nobackup", zone="raw_documents", kind="document", actor="a", **PUB)
     with pytest.raises(RestoreFailed):
         p.restore(loc.sha256, proposer="ops", reason="r", approver="b")
 
 
 def test_writes_that_leave_no_room_for_the_backup_are_refused(tmp_path):
     p, *_ = make(tmp_path, local_cap=10, hf_cap=100)
-    p.put(b"123456", zone="raw_documents", kind="document", actor="a")  # 6 + 6 reserved opposite
+    p.put(b"123456", zone="raw_documents", kind="document", actor="a", **PUB)  # 6 + 6 reserved opposite
     with pytest.raises(CapacityExceeded):
-        p.put(b"abcdef", zone="raw_documents", kind="document", actor="a")
+        p.put(b"abcdef", zone="raw_documents", kind="document", actor="a", **PUB)
     # the same size of rebuildable data still fits where the reserved backup room is not needed
-    assert p.put(b"abcdef", zone="derived_indexes", kind="embedding_index", actor="a").backup == "none"
+    assert p.put(b"abcdef", zone="derived_indexes", kind="embedding_index", actor="a", **PUB).backup == "none"
 
 
 def test_irreplaceable_data_counts_twice_in_the_zone_quota(tmp_path):
     p, *_ = make(tmp_path, local_cap=50, hf_cap=50)
     with pytest.raises(QuotaExceeded):
-        p.put(b"x" * 60, zone="raw_documents", kind="document", actor="a")  # 60 + 60 backup > 100
-    p.put(b"y" * 50, zone="raw_documents", kind="document", actor="a")  # 50 + 50 == 100
+        p.put(b"x" * 60, zone="raw_documents", kind="document", actor="a", **PUB)  # 60 + 60 backup > 100
+    p.put(b"y" * 50, zone="raw_documents", kind="document", actor="a", **PUB)  # 50 + 50 == 100
 
 
 def test_single_backend_cannot_hold_irreplaceable(tmp_path):
@@ -552,15 +567,15 @@ def test_single_backend_cannot_hold_irreplaceable(tmp_path):
     one = {"local": LocalVolumeBackend(tmp_path / "v", capacity_bytes=100)}
     only_local = {n: Zone(n, z.kinds, "local") for n, z in zones.items()}
     with pytest.raises(BackupUnavailable):
-        Placement(one, only_local).put(b"d", zone="raw_documents", kind="document", actor="a")
+        Placement(one, only_local).put(b"d", zone="raw_documents", kind="document", actor="a", **PUB)
 
 
 def test_move_rehomes_a_backup_that_would_sit_beside_its_primary(tmp_path):
     p, local, hfb, _ = make(tmp_path)
-    loc = p.put(b"rehome", zone="raw_documents", kind="document", actor="a", backend="local")
+    loc = p.put(b"rehome", zone="raw_documents", kind="document", actor="a", backend="local", **PUB)
     p.backup(loc.sha256, actor="ops")  # backup on hf
     assert hfb.exists(loc.sha256, area="backups")
-    p.move(loc.sha256, "hf", proposer="a", approver="b", reason="rebalance")
+    p.move(loc.sha256, "hf", proposer="a", approver="b", reason="rebalance", approval=APPROVAL)
     assert not hfb.exists(loc.sha256, area="backups")
     assert p.backup_state(loc.sha256) == "pending" and not p.verify().ok
     p.backup(loc.sha256, actor="ops")
@@ -569,7 +584,7 @@ def test_move_rehomes_a_backup_that_would_sit_beside_its_primary(tmp_path):
 
 def test_delete_removes_the_backup_copy_too(tmp_path):
     p, local, hfb, _ = make(tmp_path)
-    loc = p.put(b"bye", zone="raw_documents", kind="document", actor="a")
+    loc = p.put(b"bye", zone="raw_documents", kind="document", actor="a", **PUB)
     p.backup(loc.sha256, actor="ops")
     p.approve_delete(p.propose_delete(loc.sha256, proposer="a", reason="gdpr"), approver="b")
     assert not any(b.exists(loc.sha256, area=ar) for b in (local, hfb) for ar in ("objects", "backups"))
@@ -578,11 +593,11 @@ def test_delete_removes_the_backup_copy_too(tmp_path):
 
 def test_registry_snapshot_lands_opposite_the_live_log(tmp_path):
     p, local, hfb, _ = make(tmp_path)
-    p.put(b"one", zone="raw_documents", kind="document", actor="a")
-    snap = p.snapshot_registry(actor="ops", audit_home="local")
+    p.put(b"one", zone="raw_documents", kind="document", actor="a", **PUB)
+    snap = p.snapshot_registry(actor="ops", audit_home="local", approval=APPROVAL)
     assert snap.zone == "backups" and snap.backend == "hf" and snap.backup == "none"
     rows = [json.loads(x) for x in p.get(snap.sha256).decode().splitlines()]
-    assert [r["kind"] for r in rows] == ["put"]
+    assert [r["kind"] for r in rows] == ["boundary_release", "put"]
 
 
 def test_backup_state_survives_restart_via_audit_replay(tmp_path):
@@ -594,8 +609,8 @@ def test_backup_state_survives_restart_via_audit_replay(tmp_path):
         audit_path=log,
     )
     p = mk()
-    a = p.put(b"keep", zone="raw_documents", kind="document", actor="a", backend="local")
-    b = p.put(b"keep2", zone="raw_documents", kind="document", actor="a", backend="local")
+    a = p.put(b"keep", zone="raw_documents", kind="document", actor="a", backend="local", **PUB)
+    b = p.put(b"keep2", zone="raw_documents", kind="document", actor="a", backend="local", **PUB)
     p.backup(a.sha256, actor="ops")
     q = mk()
     assert q.location(a.sha256).backup == "verified" and q.location(b.sha256).backup == "pending"

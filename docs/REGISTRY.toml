@@ -4194,7 +4194,7 @@ tier = "T2"
 subject = "knowledge-vault-architecture"
 owner = "engineering"
 state = "active"
-note = "Knowledge vault: zones, two backends, exactly-one primary, required backups of irreplaceable data, governed ingestion. Unwired."
+note = "Knowledge vault: zones, two backends, exactly-one primary, required backups of irreplaceable data, governed ingestion, directive 63.7 boundary guard (restricted classes never leave; per-run approvals) and the HF Storage Bucket adapter. Unwired."
 
 [[document]]
 path = "docs/architecture/planner-and-escalation.md"
