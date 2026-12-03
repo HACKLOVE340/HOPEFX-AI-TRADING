@@ -7266,3 +7266,11 @@ subject = "hf_inference_providers_text_and_api_tasks"
 owner = "hacklove340"
 state = "draft"
 note = "Read-at-source summary of Hugging Face Inference Providers chat-completion, Responses, Messages, tool calling, structured output, feature-extraction and classic task pages (2026-12-03), with a critical mapping onto gateway, ToolBus, egress policy and the memory vault boundary; authorises no hosted use; UNVERIFIED items listed."
+
+[[document]]
+path = "docs/ai/research/hf-inference-providers/03-media-and-integrations.md"
+tier = "T3"
+subject = "hf_inference_providers_media_and_integrations_2026_12_03"
+owner = "hacklove340"
+state = "draft"
+note = "Read-at-source summary of Hugging Face Inference Providers text-to-image, text-to-video, speech-to-text and the agent integration pages (Claude Code, Codex, OpenCode, Pi, Hermes, VS Code) with Messages/Responses/routing guides; what routing through HF means for ToolBus governance, directives 43 and 63, and the A22 egress policy; authorises nothing; UNVERIFIED items and unread pages listed."
