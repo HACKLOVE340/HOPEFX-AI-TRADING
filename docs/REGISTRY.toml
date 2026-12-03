@@ -7258,3 +7258,11 @@ subject = "model_licence_review_2026_12_03"
 owner = "hacklove340"
 state = "draft"
 note = "Technical reading (not legal advice) of open-weight model licence text for local/rented-GPU use, fine-tuning and distillation, classified under directive 63 item 3; authorises no use; UNREADABLE and UNVERIFIED items listed."
+
+[[document]]
+path = "docs/ai/research/hf-inference-providers/02-text-and-api-tasks.md"
+tier = "T3"
+subject = "hf_inference_providers_text_and_api_tasks"
+owner = "hacklove340"
+state = "draft"
+note = "Read-at-source summary of Hugging Face Inference Providers chat-completion, Responses, Messages, tool calling, structured output, feature-extraction and classic task pages (2026-12-03), with a critical mapping onto gateway, ToolBus, egress policy and the memory vault boundary; authorises no hosted use; UNVERIFIED items listed."
