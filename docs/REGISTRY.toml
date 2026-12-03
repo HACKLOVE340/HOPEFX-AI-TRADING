@@ -4205,6 +4205,14 @@ state = "active"
 note = "Planner slot, small-to-big escalation and guard-model adoption gate. Unwired; no model runs; hosted planners need the egress decision."
 
 [[document]]
+path = "docs/architecture/distillation-pipeline.md"
+tier = "T2"
+subject = "distillation-pipeline-architecture"
+owner = "engineering"
+state = "active"
+note = "Governed distillation and LoRA plan pipeline in ml/distill; toy-tested only, no real training, registers nothing."
+
+[[document]]
 path = "docs/architecture/capability-worker-contract.md"
 tier = "T2"
 subject = "docs-architecture-capability-worker-contract"
