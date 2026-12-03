@@ -4197,6 +4197,14 @@ state = "active"
 note = "Knowledge vault: zones, two backends, exactly-one primary, required backups of irreplaceable data, governed ingestion. Unwired."
 
 [[document]]
+path = "docs/architecture/planner-and-escalation.md"
+tier = "T2"
+subject = "planner-escalation-guard-gate-architecture"
+owner = "engineering"
+state = "active"
+note = "Planner slot, small-to-big escalation and guard-model adoption gate. Unwired; no model runs; hosted planners need the egress decision."
+
+[[document]]
 path = "docs/architecture/capability-worker-contract.md"
 tier = "T2"
 subject = "docs-architecture-capability-worker-contract"
