@@ -171,6 +171,51 @@ def _restore_known_secret_registry():
         _guardrail_output._KNOWN.update(known)
 
 
+@pytest.fixture(scope="module", autouse=True)
+def _restore_app_lifespan_globals_per_module():
+    """Undo what a MODULE-scoped app boot leaves in the process.
+
+    The function-scoped restore above cannot see a lifespan run by a
+    ``scope="module"`` ``TestClient`` fixture: pytest sets that fixture up before
+    it and tears it down after it, so the "before" it snapshots is already
+    polluted and the shutdown happens when it is gone. Hosted run 47319785208
+    measured two such leaks from ``tests/integration/test_authority_ladder_routes.py``
+    (reproduced locally 2026-12-04; ``tests/unit/test_order_contamination_pairs.py``):
+
+    * lifespan shutdown closes the AI gateway's shared HTTP transport pool for
+      the rest of the process, so every later gateway call fails as
+      ``adapter_error`` / HTTP 502;
+    * startup binds ``app_state.db_session_factory`` to the database, which makes
+      the calibration record and the device operation ledger durable across
+      tests, so a fresh test reads another test's rows.
+
+    The guardrail's known-secret registry is restored here too, for the same
+    module-scope reason. An autouse module fixture declared in this conftest is
+    set up before the test module's own module fixtures and torn down after them,
+    so it restores the state the module found. Production runs one lifespan per
+    process; nothing here changes runtime behaviour.
+    """
+    import ai.gateway.adapters as _gateway_adapters
+    import ai.guardrails.output as _guardrail_output
+    from core.app_state import app_state as _app_state
+
+    pool = _gateway_adapters._HTTP_CLIENT_POOL
+    pool_was_open = not (pool._closed or pool._draining)
+    db_session_factory = getattr(_app_state, "db_session_factory", None)
+    known = dict(_guardrail_output._KNOWN)
+    try:
+        yield
+    finally:
+        _guardrail_output._KNOWN.clear()
+        _guardrail_output._KNOWN.update(known)
+        _app_state.db_session_factory = db_session_factory
+        if pool_was_open and (pool._closed or pool._draining):
+            try:
+                pool.start()
+            except RuntimeError:  # an abandoned stream is still draining
+                logging.getLogger(__name__).warning("AI gateway HTTP pool left closed by this module", exc_info=True)
+
+
 @pytest.fixture(scope="session", autouse=True)
 def _sweep_this_runs_redis_keys():
     """Delete the Redis keys this test run created, when it finishes.

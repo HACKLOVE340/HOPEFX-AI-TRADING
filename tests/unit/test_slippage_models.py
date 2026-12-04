@@ -760,6 +760,21 @@ from brokers.ohlcv_store import OHLCVStore
 
 
 class TestOHLCVStore:
+    @pytest.fixture(autouse=True)
+    def _ring_buffer_only(self, monkeypatch):
+        """Measure the ring buffer, not whatever another test left in Redis.
+
+        Every bar here is stamped in the first seconds of 1970, and
+        ``MarketDataCache.store_bar`` prunes anything older than its 7-day TTL on
+        write, so none of these bars can ever be read back from Redis. With a
+        Redis configured, ``get`` read Redis FIRST and returned another test's
+        current-time XAUUSD H1 bars instead (hosted run 47319785208:
+        ``assert 2 == 5``; ``tests/unit/test_order_contamination_pairs.py``).
+        """
+        from brokers import ohlcv_store
+
+        monkeypatch.setattr(ohlcv_store, "_redis_url", lambda: "")
+
     def _make_bar(self, ts, close=100.0):
         return {
             "bar_open_ts": ts,

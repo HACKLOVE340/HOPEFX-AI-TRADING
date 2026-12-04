@@ -1623,9 +1623,16 @@ class TestBrokerFactory:
             def get_market_data(self, *a, **kw):
                 return None
 
-        BrokerFactory.register_broker("custom_test", CustomBroker)
-        broker = BrokerFactory.create_broker("custom_test", {})
-        assert isinstance(broker, CustomBroker)
+        # The registry is process-wide: left in place, CustomBroker (whose
+        # place_order takes anything) made the hedge-orchestrator pin in a later
+        # file report a shipped adapter that accepts the hedge call (hosted run
+        # 47319785208; tests/unit/test_order_contamination_pairs.py).
+        try:
+            BrokerFactory.register_broker("custom_test", CustomBroker)
+            broker = BrokerFactory.create_broker("custom_test", {})
+            assert isinstance(broker, CustomBroker)
+        finally:
+            BrokerFactory._brokers.pop("custom_test", None)
 
     def test_register_non_broker_class_raises(self):
         with pytest.raises(ValueError):

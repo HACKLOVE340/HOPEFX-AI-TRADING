@@ -578,16 +578,38 @@ class TestIBKRFIXConfig:
 
 @pytest.mark.unit
 class TestOHLCVStore:
+    """Each test pushes under its own symbol and deletes that symbol's Redis keys.
+
+    ``push`` writes through to the shared Redis with a 7-day TTL. These tests
+    used to push current-time ``XAUUSD`` H1 bars there and leave them, so a later
+    ``OHLCVStore`` reading XAUUSD H1 — ``test_slippage_models.py::TestOHLCVStore``
+    in hosted run 47319785208 — got two foreign bars instead of its own five
+    (``tests/unit/test_order_contamination_pairs.py``).
+    """
+
+    @pytest.fixture
+    def symbol(self):
+        import uuid
+
+        from brokers.ohlcv_store import OHLCVStore
+
+        sym = f"XAUUSD_T{uuid.uuid4().hex[:12]}"
+        yield sym
+        cache = OHLCVStore()._get_cache()
+        if cache is not None:
+            for kind in ("ohlcv", "latest_bar"):
+                cache._r.delete(f"{cache._prefix}{kind}:{sym}:{OHLCVStore()._timeframe}")
+
     def _store(self):
         from brokers.ohlcv_store import OHLCVStore
 
         return OHLCVStore()
 
-    def test_push_and_get(self):
+    def test_push_and_get(self, symbol):
         store = self._store()
         bar = {"open": 1950.0, "high": 1960.0, "low": 1940.0, "close": 1955.0, "volume": 100.0}
-        store.push("XAUUSD", bar)
-        bars = store.get("XAUUSD")
+        store.push(symbol, bar)
+        bars = store.get(symbol)
         assert len(bars) >= 1
 
     def test_get_missing_symbol(self):
@@ -600,11 +622,11 @@ class TestOHLCVStore:
         # get() returns None when the symbol has no data.
         assert bars is None
 
-    def test_symbols(self):
+    def test_symbols(self, symbol):
         store = self._store()
         bar = {"open": 1950.0, "high": 1960.0, "low": 1940.0, "close": 1955.0, "volume": 100.0}
-        store.push("XAUUSD", bar)
-        assert "XAUUSD" in store.symbols()
+        store.push(symbol, bar)
+        assert symbol in store.symbols()
 
     def test_health(self):
         store = self._store()
