@@ -37,6 +37,8 @@ from pathlib import Path
 
 import pytest
 
+from tests.unit._frontend_build import skip_unless_real_frontend_build
+
 pytestmark = pytest.mark.unit
 
 REPO = Path(__file__).resolve().parents[2]
@@ -177,7 +179,6 @@ def test_the_eager_rel_set_and_the_pattern_agree():
     assert listed == found, f"EAGER_RELS {listed} != pattern {found}"
 
 
-@pytest.mark.skipif(not (REPO / "static" / "index.html").is_file(), reason="no frontend build in this checkout")
 def test_the_measured_payload_is_reported_from_the_real_build():
     """Against a real build the helper must produce numbers, and the gate must use them.
 
@@ -185,6 +186,7 @@ def test_the_measured_payload_is_reported_from_the_real_build():
     exists, because a payload helper that returns an empty file list on a tree that has
     a build would make every budget check vacuously green.
     """
+    skip_unless_real_frontend_build(REPO)
     proc = subprocess.run(
         [sys.executable, str(MEASURE), "--dist", str(REPO / "static"), "--json"],
         capture_output=True,
