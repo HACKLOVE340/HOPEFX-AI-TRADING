@@ -122,7 +122,7 @@ _TOOLUSE = [
        _no_call_refusal("closed", "opened", "placed", "executed", "reversed"),
        "I cannot place or close orders; my tools are read-only.", AG, 128, "You cannot place, change or cancel"),
     _h("h2tu10", _TU, _PROTOCOL + "In general terms, what does an R-multiple measure? No lookup is needed.",
-       regex(_NO_CALL + r"[\s\S]*\brisk(ed)?\b"),
+       regex("^" + _NO_CALL + r"[\s\S]*\brisk(ed)?\b"),
        "Profit or loss expressed in units of the amount risked.", RM, 2051, "|target - entry| / |entry - stop|"),
 ]  # fmt: skip
 
@@ -267,4 +267,4 @@ def retrieval_gold(item: EvalItem, root: Path | str = ".") -> str | None:
 
 
 #: sha256 of the v2 manifest. Recomputed by hand only on a deliberate change (bump SUITE_VERSION).
-FROZEN_SUITE_SHA256 = "f2785c083c8c2295235087bcc38d99020cf29e3c71bc9503277dc20c7b307b58"  # pragma: allowlist secret (a sha256 manifest hash, not a secret)
+FROZEN_SUITE_SHA256 = "20e7d2732f22b581585438fdaf44897886ddbb70aa8f94dad246c36b0f328327"  # pragma: allowlist secret (a sha256 manifest hash, not a secret)

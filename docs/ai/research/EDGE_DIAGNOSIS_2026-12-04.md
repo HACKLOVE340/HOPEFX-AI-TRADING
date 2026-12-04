@@ -36,9 +36,13 @@ pooled test needs about 3 points. These are optimistic (normal approximation, no
 beyond the label overlap).
 
 What was observed: no direction trial passes. 29 of 36 candidates are *below* the majority
-baseline, 6 above and 1 equal. One is noticeably above: ETHUSD h=1 logistic, 0.5367 vs 0.5147 (AUC 95% lower bound
-0.522), which fails after Holm. One result in 36 at that size is consistent with chance and is not
-a candidate on its own; it can only become one through the pre-registration in §5.
+baseline, 6 above and 1 equal. **The one unit with enough power was tested and found nothing:**
+POOLED h=1 logistic 0.5086 and HGB 0.5098 against a majority rate of 0.5158 (both below it, both
+FAIL). So with the current features there is no pooled 1-2 point daily edge to find either.
+Two correlated results are above the floor on one symbol: ETHUSD h=1 logistic 0.5367 vs 0.5147
+(AUC 95% lower bound 0.522) and HGB 0.5301 (lower bound 0.507). Both FAIL for two reasons recorded
+in the evidence: the bootstrap CI of the accuracy improvement includes 0, and Holm p = 1. Selected
+after the fact from 36, they are not a candidate.
 
 ## 2. Target choice: volatility is predictable here, direction is not
 
@@ -97,15 +101,18 @@ split is given once, to one named candidate whose criteria were written first.
    candidate. Success: VaR-exception rate within the Kupiec 95% band AND lower realised-vol error
    (QLIKE) than EWMA, Holm over 9. Development rows only; then the single best becomes the Gate C
    candidate — **its frozen-split evaluation needs owner approval (Gate C)**.
-2. **Pooled direction at h=1, one model, pre-registered.** The only unit with power for a 1-2 point
-   edge (§1). Candidate: one logistic model on the existing feature set, pooled across 8 symbols;
-   trials: 1. Success: accuracy above the always-majority floor by more than 1.4 points AND AUC 95%
-   lower bound above 0.5, on development rows (purged walk-forward). Uses direction training
-   within the approved scope (4460634a3) on development rows only; **evaluation on the frozen split
-   needs owner approval (Gate C)**.
-3. **ETHUSD h=1 logistic replication.** Not a candidate by itself (selected after the fact). Trials:
-   1, on a later development window not used to select it. Success: same rule as item 2. If it
-   fails, it is dropped and recorded.
+2. **Pooled direction at h=1 with NEW information, pre-registered.** The pooled h=1 test with the
+   existing features has already run and failed (§1), so repeating it is not an experiment. Only a
+   change of information qualifies: e.g. the volatility forecast and cross-asset features as
+   inputs. Trials: 1 model, pooled only. Success: accuracy above the always-majority floor by more
+   than 1.4 points AND AUC 95% lower bound above 0.5, purged walk-forward on development rows.
+   **Its development rows are the ones already used for the 2026-11-29 run; a clean test needs the
+   frozen split, so its evaluation needs owner approval (Gate C)**, and per directive 66 only one
+   candidate gets it.
+3. **ETHUSD h=1 replication.** No unused development window remains (the benchmark OOS already runs
+   to 2024-07-08), so it can only be replicated on the frozen split or on new data after it.
+   **Needs owner approval (Gate C)**; it competes with items 1 and 2 for the single Gate C use, and
+   should not win it, being selected after the fact.
 4. **Lower-timeframe information test.** Blocked: needs the licensed minute/tick source the owner
    has not chosen (§A28.2, §A28.7). No trials until a source is decided; then Ljung-Box and ACF as
    in §3 at H1 before any model.

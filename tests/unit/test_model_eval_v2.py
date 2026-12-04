@@ -167,3 +167,9 @@ def test_power_table_and_edge_cases():
     for bad in (lambda: P.holm_alpha(0.05, 0), lambda: P.design_effect(0, 1, 0.1), lambda: P.mde_vs_floor(10, 1.0)):
         with pytest.raises(ValueError):
             bad()
+
+
+def test_the_no_lookup_item_fails_when_a_call_precedes_the_answer():
+    it = next(i for i in TOOL_ITEMS if i.id == "h2tu10")
+    assert grade(it, it.reference)[0]
+    assert not grade(it, '<tool_call>{"tool": "market_chart", "params": {}}</tool_call> It measures risk.')[0]
