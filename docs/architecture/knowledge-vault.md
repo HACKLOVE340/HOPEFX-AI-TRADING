@@ -151,20 +151,63 @@ unchanged. It imports no hub library, makes no network call and sees no token.
 * **Delete** works only inside `armed_delete(audit_ref)`, which
   `HfPrivateRepoBackend.delete` opens on the existing two-person audited path.
 
-**Not done:** nothing here uploads anything, creates a bucket, or handles a
-token or credential. The real `BucketApi` (and who may build it) is a separate,
-owner-approved step; every run still needs its own `BoundaryApproval`.
+**Real calls (2026-12-04): `ai/data_platform/hf_bucket_hub.py::HubBucketApi`.**
+It is the `BucketApi` over the huggingface_hub Storage Buckets functions, as
+documented for huggingface_hub v2.5 (read at source 2026-12-04):
+`batch_bucket_files(bucket_id, add=[(bytes, path)])` to write,
+`batch_bucket_files(bucket_id, delete=[path])` to delete,
+`download_bucket_files(bucket_id, files=[(path, local)])` into a temporary
+directory that is removed afterwards, and `list_bucket_tree(bucket_id,
+prefix=, recursive=True)` for listing and `usage` (files under the prefix only,
+never `bucket_info()`'s whole-bucket size). The hub object is INJECTED;
+`from_huggingface_hub()` builds one lazily and passes no credential, so the
+module never reads, stores or logs a token (an AST test enforces it).
+
+* Writes and deletes need the adapter's OWN per-run `BoundaryApproval`, checked
+  at construction and again on every write (expiry, `max_uses`, `byte_budget`
+  spent by the adapter). Without one it is read-only, so `Placement`'s approval
+  alone cannot make it write (defence in depth, tested end to end).
+* A bucket id matching `*/multimodal-knowledge-agent*` (the earlier project's
+  bucket) refuses a write approval outright (`ProtectedBucket`); reading it is
+  allowed.
+* `pytest --noconftest tests/unit/test_hf_bucket_hub_api.py` runs every call
+  against a fake hub.
+
+**Unverified against the live API:** no call has been made to the Hub from this
+repository; huggingface_hub is not installed here; the call shapes are from the
+documentation only. A first live run is a boundary crossing and needs the
+owner's approval for that run (directive 63).
 
 ## Not built
 
-* No real Hugging Face client or bucket wiring, token handling or network transfer.
+* No live Hugging Face transfer has run; nothing constructs `HubBucketApi` in
+  production, and credential handling is left to the hub library.
 * No GPU or model work; nothing wired into chat, trading or startup.
 * The placement registry is rebuilt from the audit log only when `audit_path`
   is set; with no path it is in memory.
-* Backups are not scheduled: something must call `backup_pending()`.
-* **Future work, not built: a periodic third-location export of irreplaceable
-  objects** (a copy outside both backends, e.g. cold storage or an offline
-  drive). Both backends are under one owner's accounts; two backends protect
-  against losing one, not against losing the account or a shared mistake.
+* Nothing schedules the periodic jobs below by itself; a caller (an admin job,
+  cron) must call `run_if_due`.
+* No real third-location store exists: only `MemoryColdStore`.
+
+## Periodic jobs (2026-12-04)
+
+`ai/data_platform/backup_schedule.py`. `PeriodicRunner` runs a job at most once
+per interval on an injected clock and keeps its state in a JSON file written
+atomically; a run that started and never finished is due again at once
+(resumed, not skipped), and a corrupt or foreign state file is refused rather
+than reset. `schedule_backups` is the `backup_pending()` sweep through a runner.
+
+**Third-location export.** Both backends are under one owner's accounts: two
+backends protect against losing one, not against losing the account or a shared
+mistake. `plan_third_location_export(placement, store)` lists every
+IRREPLACEABLE object whose class is in `EXPORTABLE_CLASSES` and is not yet
+verified at the store; restricted and unclassified objects are listed as
+refused with the reason. `execute_third_location_export` needs a valid per-run
+`BoundaryApproval`, re-checks each object's class from the registry (a forged
+plan cannot carry a restricted object), stops at `max_uses` / `byte_budget`,
+reads each copy back and checks its sha256, and skips what is already there, so
+a run resumes. The store is injected (`ColdStore`); only `MemoryColdStore`
+exists. `Placement.locations()` is the read-only view it plans from.
+`pytest --noconftest tests/unit/test_vault_backup_schedule.py`
 * The two-backend rule assumes exactly two backends; with more, "opposite" is
   the first other backend by name.

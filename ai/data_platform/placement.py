@@ -711,6 +711,10 @@ class Placement:
         loc = self._loc.get(sha)
         return None if loc is None else replace(loc, backup=self.backup_state(sha))
 
+    def locations(self) -> tuple[Location, ...]:
+        """Every registered object, sorted by hash (a read-only view)."""
+        return tuple(replace(self._loc[sha], backup=self.backup_state(sha)) for sha in sorted(self._loc))
+
     def get(self, sha: str) -> bytes:
         loc = self._loc[sha]
         data = self.backends[loc.backend].get(sha)
