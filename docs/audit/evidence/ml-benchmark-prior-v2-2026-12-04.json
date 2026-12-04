@@ -1,0 +1,1329 @@
+{
+ "schema": "hopefx.ml_benchmark/1",
+ "generated_at": "2026-12-04T02:29:10.834307+00:00",
+ "frozen_test_start": "2024-07-10",
+ "frozen_test_read": false,
+ "spec": {
+  "symbols": [
+   "XAUUSD",
+   "EURUSD",
+   "GBPUSD",
+   "USDJPY",
+   "USDCHF",
+   "AUDUSD",
+   "BTCUSD",
+   "ETHUSD"
+  ],
+  "targets": {
+   "vol": [
+    1
+   ],
+   "regime": [
+    5
+   ],
+   "adverse": [
+    5
+   ]
+  },
+  "pooled": true,
+  "n_folds": 5,
+  "min_train": 500,
+  "embargo": 5,
+  "block_dates": 20,
+  "n_boot": 2000,
+  "alpha": 0.05,
+  "seed": 42
+ },
+ "trained_scope": [
+  "adverse",
+  "direction",
+  "regime",
+  "vol"
+ ],
+ "models": {
+  "hgb": {
+   "max_iter": 150,
+   "learning_rate": 0.05,
+   "max_depth": 3,
+   "min_samples_leaf": 40,
+   "l2_regularization": 1.0,
+   "early_stopping": false
+  },
+  "ridge": {
+   "alpha": 1.0
+  },
+  "logistic": {
+   "C": 0.1,
+   "max_iter": 2000
+  },
+  "har": {
+   "estimator": "OLS"
+  }
+ },
+ "validation": {
+  "scheme": "expanding purged walk-forward over dates",
+  "purge": "horizon",
+  "embargo_dates": 5,
+  "bootstrap": "moving block over dates, block 20, 2000 resamples",
+  "correction": "holm over every declared trial that was not NOT_RUN (UNMEASURED enters as p=1)"
+ },
+ "data": {
+  "XAUUSD": {
+   "status": "UNMEASURED",
+   "reason": "no committed H1 history: XAUUSD_H1_raw.csv is not in /tmp/wt-B/data/approved_sources/raw"
+  },
+  "EURUSD": {
+   "status": "UNMEASURED",
+   "reason": "no committed H1 history: EURUSD_H1_raw.csv is not in /tmp/wt-B/data/approved_sources/raw"
+  },
+  "GBPUSD": {
+   "status": "UNMEASURED",
+   "reason": "no committed H1 history: GBPUSD_H1_raw.csv is not in /tmp/wt-B/data/approved_sources/raw"
+  },
+  "USDJPY": {
+   "status": "UNMEASURED",
+   "reason": "no committed H1 history: USDJPY_H1_raw.csv is not in /tmp/wt-B/data/approved_sources/raw"
+  },
+  "USDCHF": {
+   "status": "UNMEASURED",
+   "reason": "no committed H1 history: USDCHF_H1_raw.csv is not in /tmp/wt-B/data/approved_sources/raw"
+  },
+  "AUDUSD": {
+   "status": "UNMEASURED",
+   "reason": "no committed H1 history: AUDUSD_H1_raw.csv is not in /tmp/wt-B/data/approved_sources/raw"
+  },
+  "BTCUSD": {
+   "status": "LOADED",
+   "path": "BTCUSD_H1_raw.csv",
+   "h1_rows_in_file": 99207,
+   "h1_rows_dropped_frozen_test": 20338,
+   "h1_duplicates_dropped": 263,
+   "development_bars_digest": "sha256:37cf0aaa008e5c9f8b78a554313e914dda95e580a293d271fe6d2d8ce18ba2b6",
+   "first_day": "2015-07-21",
+   "last_day": "2024-07-09",
+   "calendar_days": 3278,
+   "kept_after_session_rule": 3272,
+   "kept_after_rv_rule": 3272
+  },
+  "ETHUSD": {
+   "status": "LOADED",
+   "path": "ETHUSD_H1_raw.csv",
+   "h1_rows_in_file": 91774,
+   "h1_rows_dropped_frozen_test": 20339,
+   "h1_duplicates_dropped": 238,
+   "development_bars_digest": "sha256:0bdbb248b5e2738e1e5c45702c42c216659c4f44f39a28da447b7f6bcec45453",
+   "first_day": "2016-05-25",
+   "last_day": "2024-07-09",
+   "calendar_days": 2973,
+   "kept_after_session_rule": 2959,
+   "kept_after_rv_rule": 2959
+  }
+ },
+ "family_size": 63,
+ "counts": {
+  "PASS": 3,
+  "FAIL": 18,
+  "UNMEASURED": 42,
+  "NOT_RUN": 0
+ },
+ "trials": [
+  {
+   "unit": "XAUUSD",
+   "target": "vol",
+   "horizon": 1,
+   "candidate": "hgb",
+   "baseline": "har",
+   "status": "UNMEASURED",
+   "reason": "no committed H1 history: XAUUSD_H1_raw.csv is not in /tmp/wt-B/data/approved_sources/raw",
+   "p": null,
+   "p_holm": 1.0
+  },
+  {
+   "unit": "XAUUSD",
+   "target": "vol",
+   "horizon": 1,
+   "candidate": "ridge",
+   "baseline": "har",
+   "status": "UNMEASURED",
+   "reason": "no committed H1 history: XAUUSD_H1_raw.csv is not in /tmp/wt-B/data/approved_sources/raw",
+   "p": null,
+   "p_holm": 1.0
+  },
+  {
+   "unit": "XAUUSD",
+   "target": "vol",
+   "horizon": 1,
+   "candidate": "har",
+   "baseline": "persistence",
+   "status": "UNMEASURED",
+   "reason": "no committed H1 history: XAUUSD_H1_raw.csv is not in /tmp/wt-B/data/approved_sources/raw",
+   "p": null,
+   "p_holm": 1.0
+  },
+  {
+   "unit": "XAUUSD",
+   "target": "regime",
+   "horizon": 5,
+   "candidate": "hgb",
+   "baseline": "best_of_three",
+   "status": "UNMEASURED",
+   "reason": "no committed H1 history: XAUUSD_H1_raw.csv is not in /tmp/wt-B/data/approved_sources/raw",
+   "p": null,
+   "p_holm": 1.0
+  },
+  {
+   "unit": "XAUUSD",
+   "target": "regime",
+   "horizon": 5,
+   "candidate": "logistic",
+   "baseline": "best_of_three",
+   "status": "UNMEASURED",
+   "reason": "no committed H1 history: XAUUSD_H1_raw.csv is not in /tmp/wt-B/data/approved_sources/raw",
+   "p": null,
+   "p_holm": 1.0
+  },
+  {
+   "unit": "XAUUSD",
+   "target": "adverse",
+   "horizon": 5,
+   "candidate": "hgb",
+   "baseline": "best_of_three",
+   "status": "UNMEASURED",
+   "reason": "no committed H1 history: XAUUSD_H1_raw.csv is not in /tmp/wt-B/data/approved_sources/raw",
+   "p": null,
+   "p_holm": 1.0
+  },
+  {
+   "unit": "XAUUSD",
+   "target": "adverse",
+   "horizon": 5,
+   "candidate": "logistic",
+   "baseline": "best_of_three",
+   "status": "UNMEASURED",
+   "reason": "no committed H1 history: XAUUSD_H1_raw.csv is not in /tmp/wt-B/data/approved_sources/raw",
+   "p": null,
+   "p_holm": 1.0
+  },
+  {
+   "unit": "EURUSD",
+   "target": "vol",
+   "horizon": 1,
+   "candidate": "hgb",
+   "baseline": "har",
+   "status": "UNMEASURED",
+   "reason": "no committed H1 history: EURUSD_H1_raw.csv is not in /tmp/wt-B/data/approved_sources/raw",
+   "p": null,
+   "p_holm": 1.0
+  },
+  {
+   "unit": "EURUSD",
+   "target": "vol",
+   "horizon": 1,
+   "candidate": "ridge",
+   "baseline": "har",
+   "status": "UNMEASURED",
+   "reason": "no committed H1 history: EURUSD_H1_raw.csv is not in /tmp/wt-B/data/approved_sources/raw",
+   "p": null,
+   "p_holm": 1.0
+  },
+  {
+   "unit": "EURUSD",
+   "target": "vol",
+   "horizon": 1,
+   "candidate": "har",
+   "baseline": "persistence",
+   "status": "UNMEASURED",
+   "reason": "no committed H1 history: EURUSD_H1_raw.csv is not in /tmp/wt-B/data/approved_sources/raw",
+   "p": null,
+   "p_holm": 1.0
+  },
+  {
+   "unit": "EURUSD",
+   "target": "regime",
+   "horizon": 5,
+   "candidate": "hgb",
+   "baseline": "best_of_three",
+   "status": "UNMEASURED",
+   "reason": "no committed H1 history: EURUSD_H1_raw.csv is not in /tmp/wt-B/data/approved_sources/raw",
+   "p": null,
+   "p_holm": 1.0
+  },
+  {
+   "unit": "EURUSD",
+   "target": "regime",
+   "horizon": 5,
+   "candidate": "logistic",
+   "baseline": "best_of_three",
+   "status": "UNMEASURED",
+   "reason": "no committed H1 history: EURUSD_H1_raw.csv is not in /tmp/wt-B/data/approved_sources/raw",
+   "p": null,
+   "p_holm": 1.0
+  },
+  {
+   "unit": "EURUSD",
+   "target": "adverse",
+   "horizon": 5,
+   "candidate": "hgb",
+   "baseline": "best_of_three",
+   "status": "UNMEASURED",
+   "reason": "no committed H1 history: EURUSD_H1_raw.csv is not in /tmp/wt-B/data/approved_sources/raw",
+   "p": null,
+   "p_holm": 1.0
+  },
+  {
+   "unit": "EURUSD",
+   "target": "adverse",
+   "horizon": 5,
+   "candidate": "logistic",
+   "baseline": "best_of_three",
+   "status": "UNMEASURED",
+   "reason": "no committed H1 history: EURUSD_H1_raw.csv is not in /tmp/wt-B/data/approved_sources/raw",
+   "p": null,
+   "p_holm": 1.0
+  },
+  {
+   "unit": "GBPUSD",
+   "target": "vol",
+   "horizon": 1,
+   "candidate": "hgb",
+   "baseline": "har",
+   "status": "UNMEASURED",
+   "reason": "no committed H1 history: GBPUSD_H1_raw.csv is not in /tmp/wt-B/data/approved_sources/raw",
+   "p": null,
+   "p_holm": 1.0
+  },
+  {
+   "unit": "GBPUSD",
+   "target": "vol",
+   "horizon": 1,
+   "candidate": "ridge",
+   "baseline": "har",
+   "status": "UNMEASURED",
+   "reason": "no committed H1 history: GBPUSD_H1_raw.csv is not in /tmp/wt-B/data/approved_sources/raw",
+   "p": null,
+   "p_holm": 1.0
+  },
+  {
+   "unit": "GBPUSD",
+   "target": "vol",
+   "horizon": 1,
+   "candidate": "har",
+   "baseline": "persistence",
+   "status": "UNMEASURED",
+   "reason": "no committed H1 history: GBPUSD_H1_raw.csv is not in /tmp/wt-B/data/approved_sources/raw",
+   "p": null,
+   "p_holm": 1.0
+  },
+  {
+   "unit": "GBPUSD",
+   "target": "regime",
+   "horizon": 5,
+   "candidate": "hgb",
+   "baseline": "best_of_three",
+   "status": "UNMEASURED",
+   "reason": "no committed H1 history: GBPUSD_H1_raw.csv is not in /tmp/wt-B/data/approved_sources/raw",
+   "p": null,
+   "p_holm": 1.0
+  },
+  {
+   "unit": "GBPUSD",
+   "target": "regime",
+   "horizon": 5,
+   "candidate": "logistic",
+   "baseline": "best_of_three",
+   "status": "UNMEASURED",
+   "reason": "no committed H1 history: GBPUSD_H1_raw.csv is not in /tmp/wt-B/data/approved_sources/raw",
+   "p": null,
+   "p_holm": 1.0
+  },
+  {
+   "unit": "GBPUSD",
+   "target": "adverse",
+   "horizon": 5,
+   "candidate": "hgb",
+   "baseline": "best_of_three",
+   "status": "UNMEASURED",
+   "reason": "no committed H1 history: GBPUSD_H1_raw.csv is not in /tmp/wt-B/data/approved_sources/raw",
+   "p": null,
+   "p_holm": 1.0
+  },
+  {
+   "unit": "GBPUSD",
+   "target": "adverse",
+   "horizon": 5,
+   "candidate": "logistic",
+   "baseline": "best_of_three",
+   "status": "UNMEASURED",
+   "reason": "no committed H1 history: GBPUSD_H1_raw.csv is not in /tmp/wt-B/data/approved_sources/raw",
+   "p": null,
+   "p_holm": 1.0
+  },
+  {
+   "unit": "USDJPY",
+   "target": "vol",
+   "horizon": 1,
+   "candidate": "hgb",
+   "baseline": "har",
+   "status": "UNMEASURED",
+   "reason": "no committed H1 history: USDJPY_H1_raw.csv is not in /tmp/wt-B/data/approved_sources/raw",
+   "p": null,
+   "p_holm": 1.0
+  },
+  {
+   "unit": "USDJPY",
+   "target": "vol",
+   "horizon": 1,
+   "candidate": "ridge",
+   "baseline": "har",
+   "status": "UNMEASURED",
+   "reason": "no committed H1 history: USDJPY_H1_raw.csv is not in /tmp/wt-B/data/approved_sources/raw",
+   "p": null,
+   "p_holm": 1.0
+  },
+  {
+   "unit": "USDJPY",
+   "target": "vol",
+   "horizon": 1,
+   "candidate": "har",
+   "baseline": "persistence",
+   "status": "UNMEASURED",
+   "reason": "no committed H1 history: USDJPY_H1_raw.csv is not in /tmp/wt-B/data/approved_sources/raw",
+   "p": null,
+   "p_holm": 1.0
+  },
+  {
+   "unit": "USDJPY",
+   "target": "regime",
+   "horizon": 5,
+   "candidate": "hgb",
+   "baseline": "best_of_three",
+   "status": "UNMEASURED",
+   "reason": "no committed H1 history: USDJPY_H1_raw.csv is not in /tmp/wt-B/data/approved_sources/raw",
+   "p": null,
+   "p_holm": 1.0
+  },
+  {
+   "unit": "USDJPY",
+   "target": "regime",
+   "horizon": 5,
+   "candidate": "logistic",
+   "baseline": "best_of_three",
+   "status": "UNMEASURED",
+   "reason": "no committed H1 history: USDJPY_H1_raw.csv is not in /tmp/wt-B/data/approved_sources/raw",
+   "p": null,
+   "p_holm": 1.0
+  },
+  {
+   "unit": "USDJPY",
+   "target": "adverse",
+   "horizon": 5,
+   "candidate": "hgb",
+   "baseline": "best_of_three",
+   "status": "UNMEASURED",
+   "reason": "no committed H1 history: USDJPY_H1_raw.csv is not in /tmp/wt-B/data/approved_sources/raw",
+   "p": null,
+   "p_holm": 1.0
+  },
+  {
+   "unit": "USDJPY",
+   "target": "adverse",
+   "horizon": 5,
+   "candidate": "logistic",
+   "baseline": "best_of_three",
+   "status": "UNMEASURED",
+   "reason": "no committed H1 history: USDJPY_H1_raw.csv is not in /tmp/wt-B/data/approved_sources/raw",
+   "p": null,
+   "p_holm": 1.0
+  },
+  {
+   "unit": "USDCHF",
+   "target": "vol",
+   "horizon": 1,
+   "candidate": "hgb",
+   "baseline": "har",
+   "status": "UNMEASURED",
+   "reason": "no committed H1 history: USDCHF_H1_raw.csv is not in /tmp/wt-B/data/approved_sources/raw",
+   "p": null,
+   "p_holm": 1.0
+  },
+  {
+   "unit": "USDCHF",
+   "target": "vol",
+   "horizon": 1,
+   "candidate": "ridge",
+   "baseline": "har",
+   "status": "UNMEASURED",
+   "reason": "no committed H1 history: USDCHF_H1_raw.csv is not in /tmp/wt-B/data/approved_sources/raw",
+   "p": null,
+   "p_holm": 1.0
+  },
+  {
+   "unit": "USDCHF",
+   "target": "vol",
+   "horizon": 1,
+   "candidate": "har",
+   "baseline": "persistence",
+   "status": "UNMEASURED",
+   "reason": "no committed H1 history: USDCHF_H1_raw.csv is not in /tmp/wt-B/data/approved_sources/raw",
+   "p": null,
+   "p_holm": 1.0
+  },
+  {
+   "unit": "USDCHF",
+   "target": "regime",
+   "horizon": 5,
+   "candidate": "hgb",
+   "baseline": "best_of_three",
+   "status": "UNMEASURED",
+   "reason": "no committed H1 history: USDCHF_H1_raw.csv is not in /tmp/wt-B/data/approved_sources/raw",
+   "p": null,
+   "p_holm": 1.0
+  },
+  {
+   "unit": "USDCHF",
+   "target": "regime",
+   "horizon": 5,
+   "candidate": "logistic",
+   "baseline": "best_of_three",
+   "status": "UNMEASURED",
+   "reason": "no committed H1 history: USDCHF_H1_raw.csv is not in /tmp/wt-B/data/approved_sources/raw",
+   "p": null,
+   "p_holm": 1.0
+  },
+  {
+   "unit": "USDCHF",
+   "target": "adverse",
+   "horizon": 5,
+   "candidate": "hgb",
+   "baseline": "best_of_three",
+   "status": "UNMEASURED",
+   "reason": "no committed H1 history: USDCHF_H1_raw.csv is not in /tmp/wt-B/data/approved_sources/raw",
+   "p": null,
+   "p_holm": 1.0
+  },
+  {
+   "unit": "USDCHF",
+   "target": "adverse",
+   "horizon": 5,
+   "candidate": "logistic",
+   "baseline": "best_of_three",
+   "status": "UNMEASURED",
+   "reason": "no committed H1 history: USDCHF_H1_raw.csv is not in /tmp/wt-B/data/approved_sources/raw",
+   "p": null,
+   "p_holm": 1.0
+  },
+  {
+   "unit": "AUDUSD",
+   "target": "vol",
+   "horizon": 1,
+   "candidate": "hgb",
+   "baseline": "har",
+   "status": "UNMEASURED",
+   "reason": "no committed H1 history: AUDUSD_H1_raw.csv is not in /tmp/wt-B/data/approved_sources/raw",
+   "p": null,
+   "p_holm": 1.0
+  },
+  {
+   "unit": "AUDUSD",
+   "target": "vol",
+   "horizon": 1,
+   "candidate": "ridge",
+   "baseline": "har",
+   "status": "UNMEASURED",
+   "reason": "no committed H1 history: AUDUSD_H1_raw.csv is not in /tmp/wt-B/data/approved_sources/raw",
+   "p": null,
+   "p_holm": 1.0
+  },
+  {
+   "unit": "AUDUSD",
+   "target": "vol",
+   "horizon": 1,
+   "candidate": "har",
+   "baseline": "persistence",
+   "status": "UNMEASURED",
+   "reason": "no committed H1 history: AUDUSD_H1_raw.csv is not in /tmp/wt-B/data/approved_sources/raw",
+   "p": null,
+   "p_holm": 1.0
+  },
+  {
+   "unit": "AUDUSD",
+   "target": "regime",
+   "horizon": 5,
+   "candidate": "hgb",
+   "baseline": "best_of_three",
+   "status": "UNMEASURED",
+   "reason": "no committed H1 history: AUDUSD_H1_raw.csv is not in /tmp/wt-B/data/approved_sources/raw",
+   "p": null,
+   "p_holm": 1.0
+  },
+  {
+   "unit": "AUDUSD",
+   "target": "regime",
+   "horizon": 5,
+   "candidate": "logistic",
+   "baseline": "best_of_three",
+   "status": "UNMEASURED",
+   "reason": "no committed H1 history: AUDUSD_H1_raw.csv is not in /tmp/wt-B/data/approved_sources/raw",
+   "p": null,
+   "p_holm": 1.0
+  },
+  {
+   "unit": "AUDUSD",
+   "target": "adverse",
+   "horizon": 5,
+   "candidate": "hgb",
+   "baseline": "best_of_three",
+   "status": "UNMEASURED",
+   "reason": "no committed H1 history: AUDUSD_H1_raw.csv is not in /tmp/wt-B/data/approved_sources/raw",
+   "p": null,
+   "p_holm": 1.0
+  },
+  {
+   "unit": "AUDUSD",
+   "target": "adverse",
+   "horizon": 5,
+   "candidate": "logistic",
+   "baseline": "best_of_three",
+   "status": "UNMEASURED",
+   "reason": "no committed H1 history: AUDUSD_H1_raw.csv is not in /tmp/wt-B/data/approved_sources/raw",
+   "p": null,
+   "p_holm": 1.0
+  },
+  {
+   "unit": "BTCUSD",
+   "target": "vol",
+   "horizon": 1,
+   "candidate": "hgb",
+   "baseline": "har",
+   "status": "FAIL",
+   "reason": "CI lower bound of the improvement over the baseline is not above 0; Holm-adjusted p 1 >= 0.05",
+   "p": 0.7696159227416453,
+   "p_holm": 1.0,
+   "metric": "mse_log_rv",
+   "n": 2750,
+   "oos_start": "2016-12-23",
+   "oos_end": "2024-07-08",
+   "mse_candidate": 0.8849464984449267,
+   "mse_baseline": 0.8725638476715659,
+   "r2_vs_baseline": -0.014191111408527579,
+   "r2_vs_mean": 0.48679940795456755,
+   "qlike_candidate": 0.5684460946542522,
+   "qlike_baseline": 0.5437048972265691,
+   "diff": {
+    "mean": -0.01238265077336093,
+    "ci_low": -0.04688138437687679,
+    "ci_high": 0.018407224336335612,
+    "se": 0.016788155510133945,
+    "p": 0.7696159227416453
+   },
+   "qlike_diff": {
+    "mean": -0.024741197427683118,
+    "ci_low": -0.07413656025333443,
+    "ci_high": 0.016332718002144423,
+    "se": 0.02283855194359181,
+    "p": 0.8606642429486064
+   }
+  },
+  {
+   "unit": "BTCUSD",
+   "target": "vol",
+   "horizon": 1,
+   "candidate": "ridge",
+   "baseline": "har",
+   "status": "FAIL",
+   "reason": "CI lower bound of the improvement over the baseline is not above 0; Holm-adjusted p 1 >= 0.05",
+   "p": 0.9153038063224616,
+   "p_holm": 1.0,
+   "metric": "mse_log_rv",
+   "n": 2750,
+   "oos_start": "2016-12-23",
+   "oos_end": "2024-07-08",
+   "mse_candidate": 0.8942383144994412,
+   "mse_baseline": 0.8725638476715659,
+   "r2_vs_baseline": -0.024839978055145817,
+   "r2_vs_mean": 0.4814108725925613,
+   "qlike_candidate": 0.5519064326040294,
+   "qlike_baseline": 0.5437048972265691,
+   "diff": {
+    "mean": -0.021674466827875414,
+    "ci_low": -0.055889608494309455,
+    "ci_high": 0.006387374605301369,
+    "se": 0.015772898143598786,
+    "p": 0.9153038063224616
+   },
+   "qlike_diff": {
+    "mean": -0.008201535377460344,
+    "ci_low": -0.042947401399933985,
+    "ci_high": 0.020410530631571583,
+    "se": 0.0160955308311967,
+    "p": 0.6948178744489342
+   }
+  },
+  {
+   "unit": "BTCUSD",
+   "target": "vol",
+   "horizon": 1,
+   "candidate": "har",
+   "baseline": "persistence",
+   "status": "PASS",
+   "reason": null,
+   "p": 2.601589630256691e-41,
+   "p_holm": 1.5869696744565815e-39,
+   "metric": "mse_log_rv",
+   "n": 2750,
+   "oos_start": "2016-12-23",
+   "oos_end": "2024-07-08",
+   "mse_candidate": 0.8725638476715659,
+   "mse_baseline": 1.2285173264147946,
+   "r2_vs_baseline": 0.289742334999877,
+   "r2_vs_mean": 0.4939803886343572,
+   "qlike_candidate": 0.5437048972265691,
+   "qlike_baseline": 0.7598973626807061,
+   "diff": {
+    "mean": 0.35595347874322886,
+    "ci_low": 0.3051131398372263,
+    "ci_high": 0.4056659138123465,
+    "se": 0.02654162442333996,
+    "p": 2.601589630256691e-41
+   },
+   "qlike_diff": {
+    "mean": 0.21619246545413692,
+    "ci_low": 0.1657538380858452,
+    "ci_high": 0.27458630792921923,
+    "se": 0.028387416927706223,
+    "p": 1.310467709291152e-14
+   }
+  },
+  {
+   "unit": "BTCUSD",
+   "target": "regime",
+   "horizon": 5,
+   "candidate": "hgb",
+   "baseline": "previous",
+   "status": "FAIL",
+   "reason": "CI lower bound of the improvement over the baseline is not above 0; Holm-adjusted p 1 >= 0.05",
+   "p": 0.9960244430410095,
+   "p_holm": 1.0,
+   "metric": "accuracy",
+   "n": 2512,
+   "oos_start": "2017-08-16",
+   "oos_end": "2024-07-04",
+   "accuracy_candidate": 0.5067675159235668,
+   "accuracy_baseline": 0.5601114649681529,
+   "all_baselines": {
+    "previous": 0.5601114649681529,
+    "har_bucket": 0.5485668789808917,
+    "majority_oos": 0.38813694267515925
+   },
+   "diff": {
+    "mean": -0.05334394904458599,
+    "ci_low": -0.09394904458598727,
+    "ci_high": -0.015127388535031847,
+    "se": 0.020098403006974984,
+    "p": 0.9960244430410095
+   },
+   "binary_high_gate": {
+    "accuracy": 0.7193,
+    "majority": 0.6891,
+    "auc_ci_low": 0.6907,
+    "passes": true
+   }
+  },
+  {
+   "unit": "BTCUSD",
+   "target": "regime",
+   "horizon": 5,
+   "candidate": "logistic",
+   "baseline": "previous",
+   "status": "FAIL",
+   "reason": "CI lower bound of the improvement over the baseline is not above 0; Holm-adjusted p 1 >= 0.05",
+   "p": 0.5107931429810257,
+   "p_holm": 1.0,
+   "metric": "accuracy",
+   "n": 2512,
+   "oos_start": "2017-08-16",
+   "oos_end": "2024-07-04",
+   "accuracy_candidate": 0.5597133757961783,
+   "accuracy_baseline": 0.5601114649681529,
+   "all_baselines": {
+    "previous": 0.5601114649681529,
+    "har_bucket": 0.5485668789808917,
+    "majority_oos": 0.38813694267515925
+   },
+   "diff": {
+    "mean": -0.0003980891719745223,
+    "ci_low": -0.029866640127388534,
+    "ci_high": 0.026671974522292995,
+    "se": 0.01471260280208008,
+    "p": 0.5107931429810257
+   },
+   "binary_high_gate": {
+    "accuracy": 0.7424,
+    "majority": 0.6891,
+    "auc_ci_low": 0.7362,
+    "passes": true
+   }
+  },
+  {
+   "unit": "BTCUSD",
+   "target": "adverse",
+   "horizon": 5,
+   "candidate": "hgb",
+   "baseline": "previous",
+   "status": "FAIL",
+   "reason": "CI lower bound of the improvement over the baseline is not above 0; Holm-adjusted p 1 >= 0.05",
+   "p": 0.11825944458696439,
+   "p_holm": 1.0,
+   "metric": "accuracy",
+   "n": 2511,
+   "oos_start": "2017-08-17",
+   "oos_end": "2024-07-04",
+   "accuracy_candidate": 0.3934687375547591,
+   "accuracy_baseline": 0.3727598566308244,
+   "all_baselines": {
+    "previous": 0.3727598566308244,
+    "har_bucket": 0.36877737953006773,
+    "majority_oos": 0.3448825169255277
+   },
+   "diff": {
+    "mean": 0.020708880923934688,
+    "ci_low": -0.013948626045400238,
+    "ci_high": 0.054559936280366386,
+    "se": 0.017494558419258857,
+    "p": 0.11825944458696439
+   },
+   "binary_high_gate": {
+    "accuracy": 0.6706,
+    "majority": 0.6734,
+    "auc_ci_low": 0.575,
+    "passes": false
+   }
+  },
+  {
+   "unit": "BTCUSD",
+   "target": "adverse",
+   "horizon": 5,
+   "candidate": "logistic",
+   "baseline": "previous",
+   "status": "FAIL",
+   "reason": "Holm-adjusted p 0.255 >= 0.05",
+   "p": 0.004255411810914668,
+   "p_holm": 0.25532470865488005,
+   "metric": "accuracy",
+   "n": 2511,
+   "oos_start": "2017-08-17",
+   "oos_end": "2024-07-04",
+   "accuracy_candidate": 0.4173636001592991,
+   "accuracy_baseline": 0.3727598566308244,
+   "all_baselines": {
+    "previous": 0.3727598566308244,
+    "har_bucket": 0.36877737953006773,
+    "majority_oos": 0.3448825169255277
+   },
+   "diff": {
+    "mean": 0.04460374352847471,
+    "ci_low": 0.011947431302270013,
+    "ci_high": 0.07686180804460374,
+    "se": 0.016952488528698375,
+    "p": 0.004255411810914668
+   },
+   "binary_high_gate": {
+    "accuracy": 0.6746,
+    "majority": 0.6734,
+    "auc_ci_low": 0.5792,
+    "passes": true
+   }
+  },
+  {
+   "unit": "ETHUSD",
+   "target": "vol",
+   "horizon": 1,
+   "candidate": "hgb",
+   "baseline": "har",
+   "status": "FAIL",
+   "reason": "CI lower bound of the improvement over the baseline is not above 0; Holm-adjusted p 1 >= 0.05",
+   "p": 0.4427819257254508,
+   "p_holm": 1.0,
+   "metric": "mse_log_rv",
+   "n": 2437,
+   "oos_start": "2017-11-04",
+   "oos_end": "2024-07-08",
+   "mse_candidate": 0.681432156251077,
+   "mse_baseline": 0.6830492252499537,
+   "r2_vs_baseline": 0.0023674267374872437,
+   "r2_vs_mean": 0.5271495626472814,
+   "qlike_candidate": 0.3895859146497814,
+   "qlike_baseline": 0.4070002115606673,
+   "diff": {
+    "mean": 0.0016170689988765925,
+    "ci_low": -0.020186219428725272,
+    "ci_high": 0.023267515049854127,
+    "se": 0.01123590865476027,
+    "p": 0.4427819257254508
+   },
+   "qlike_diff": {
+    "mean": 0.01741429691088593,
+    "ci_low": -0.003836462489008701,
+    "ci_high": 0.0419426228826744,
+    "se": 0.011359867244500055,
+    "p": 0.06264204397391161
+   }
+  },
+  {
+   "unit": "ETHUSD",
+   "target": "vol",
+   "horizon": 1,
+   "candidate": "ridge",
+   "baseline": "har",
+   "status": "FAIL",
+   "reason": "Holm-adjusted p 0.318 >= 0.05",
+   "p": 0.005383947267693674,
+   "p_holm": 0.3176528887939267,
+   "metric": "mse_log_rv",
+   "n": 2437,
+   "oos_start": "2017-11-04",
+   "oos_end": "2024-07-08",
+   "mse_candidate": 0.6669432258116376,
+   "mse_baseline": 0.6830492252499537,
+   "r2_vs_baseline": 0.023579558899905595,
+   "r2_vs_mean": 0.5372035306501324,
+   "qlike_candidate": 0.3928563592683992,
+   "qlike_baseline": 0.4070002115606673,
+   "diff": {
+    "mean": 0.016105999438316136,
+    "ci_low": 0.002579678951846432,
+    "ci_high": 0.027223082957873446,
+    "se": 0.006315725665708345,
+    "p": 0.005383947267693674
+   },
+   "qlike_diff": {
+    "mean": 0.014143852292268047,
+    "ci_low": 0.0012417685460462046,
+    "ci_high": 0.026230010326822373,
+    "se": 0.006414666780292469,
+    "p": 0.013729716458023428
+   }
+  },
+  {
+   "unit": "ETHUSD",
+   "target": "vol",
+   "horizon": 1,
+   "candidate": "har",
+   "baseline": "persistence",
+   "status": "PASS",
+   "reason": null,
+   "p": 2.5812338046808925e-55,
+   "p_holm": 1.6261772969489623e-53,
+   "metric": "mse_log_rv",
+   "n": 2437,
+   "oos_start": "2017-11-04",
+   "oos_end": "2024-07-08",
+   "mse_candidate": 0.6830492252499537,
+   "mse_baseline": 0.9748214477486313,
+   "r2_vs_baseline": 0.2993083740335537,
+   "r2_vs_mean": 0.5260274674007714,
+   "qlike_candidate": 0.4070002115606673,
+   "qlike_baseline": 0.5715610080286108,
+   "diff": {
+    "mean": 0.29177222249867757,
+    "ci_low": 0.25274990631802297,
+    "ci_high": 0.32355085929083577,
+    "se": 0.018677100035543834,
+    "p": 2.5812338046808925e-55
+   },
+   "qlike_diff": {
+    "mean": 0.16456079646794353,
+    "ci_low": 0.13156309482425013,
+    "ci_high": 0.2050067082876334,
+    "se": 0.019147108864517377,
+    "p": 4.1795635109986745e-18
+   }
+  },
+  {
+   "unit": "ETHUSD",
+   "target": "regime",
+   "horizon": 5,
+   "candidate": "hgb",
+   "baseline": "previous",
+   "status": "FAIL",
+   "reason": "CI lower bound of the improvement over the baseline is not above 0; Holm-adjusted p 1 >= 0.05",
+   "p": 0.9845197339604311,
+   "p_holm": 1.0,
+   "metric": "accuracy",
+   "n": 2199,
+   "oos_start": "2018-06-27",
+   "oos_end": "2024-07-04",
+   "accuracy_candidate": 0.49477035015916326,
+   "accuracy_baseline": 0.55025011368804,
+   "all_baselines": {
+    "previous": 0.55025011368804,
+    "har_bucket": 0.502955889040473,
+    "majority_oos": 0.38926784902228284
+   },
+   "diff": {
+    "mean": -0.05547976352887676,
+    "ci_low": -0.1077762619372442,
+    "ci_high": -0.006355161437016888,
+    "se": 0.025713889533406236,
+    "p": 0.9845197339604311
+   },
+   "binary_high_gate": {
+    "accuracy": 0.7317,
+    "majority": 0.6958,
+    "auc_ci_low": 0.6853,
+    "passes": true
+   }
+  },
+  {
+   "unit": "ETHUSD",
+   "target": "regime",
+   "horizon": 5,
+   "candidate": "logistic",
+   "baseline": "previous",
+   "status": "FAIL",
+   "reason": "CI lower bound of the improvement over the baseline is not above 0; Holm-adjusted p 1 >= 0.05",
+   "p": 0.10684466348827187,
+   "p_holm": 1.0,
+   "metric": "accuracy",
+   "n": 2199,
+   "oos_start": "2018-06-27",
+   "oos_end": "2024-07-04",
+   "accuracy_candidate": 0.5707139608913142,
+   "accuracy_baseline": 0.55025011368804,
+   "all_baselines": {
+    "previous": 0.55025011368804,
+    "har_bucket": 0.502955889040473,
+    "majority_oos": 0.38926784902228284
+   },
+   "diff": {
+    "mean": 0.020463847203274217,
+    "ci_low": -0.013199181446111867,
+    "ci_high": 0.05184174624829468,
+    "se": 0.016456856687855514,
+    "p": 0.10684466348827187
+   },
+   "binary_high_gate": {
+    "accuracy": 0.7685,
+    "majority": 0.6958,
+    "auc_ci_low": 0.7452,
+    "passes": true
+   }
+  },
+  {
+   "unit": "ETHUSD",
+   "target": "adverse",
+   "horizon": 5,
+   "candidate": "hgb",
+   "baseline": "har_bucket",
+   "status": "FAIL",
+   "reason": "CI lower bound of the improvement over the baseline is not above 0; Holm-adjusted p 1 >= 0.05",
+   "p": 0.8756177610369507,
+   "p_holm": 1.0,
+   "metric": "accuracy",
+   "n": 2198,
+   "oos_start": "2018-06-28",
+   "oos_end": "2024-07-04",
+   "accuracy_candidate": 0.3707916287534122,
+   "accuracy_baseline": 0.3953594176524113,
+   "all_baselines": {
+    "previous": 0.370336669699727,
+    "har_bucket": 0.3953594176524113,
+    "majority_oos": 0.34849863512283896
+   },
+   "diff": {
+    "mean": -0.02456778889899909,
+    "ci_low": -0.06689035486806187,
+    "ci_high": 0.01637852593266606,
+    "se": 0.021301140734775605,
+    "p": 0.8756177610369507
+   },
+   "binary_high_gate": {
+    "accuracy": 0.6392,
+    "majority": 0.6765,
+    "auc_ci_low": 0.5008,
+    "passes": false
+   }
+  },
+  {
+   "unit": "ETHUSD",
+   "target": "adverse",
+   "horizon": 5,
+   "candidate": "logistic",
+   "baseline": "har_bucket",
+   "status": "FAIL",
+   "reason": "CI lower bound of the improvement over the baseline is not above 0; Holm-adjusted p 1 >= 0.05",
+   "p": 0.4511281497387583,
+   "p_holm": 1.0,
+   "metric": "accuracy",
+   "n": 2198,
+   "oos_start": "2018-06-28",
+   "oos_end": "2024-07-04",
+   "accuracy_candidate": 0.3976342129208371,
+   "accuracy_baseline": 0.3953594176524113,
+   "all_baselines": {
+    "previous": 0.370336669699727,
+    "har_bucket": 0.3953594176524113,
+    "majority_oos": 0.34849863512283896
+   },
+   "diff": {
+    "mean": 0.0022747952684258415,
+    "ci_low": -0.034576888080072796,
+    "ci_high": 0.039126478616924476,
+    "se": 0.018522643864122872,
+    "p": 0.4511281497387583
+   },
+   "binary_high_gate": {
+    "accuracy": 0.6811,
+    "majority": 0.6765,
+    "auc_ci_low": 0.5561,
+    "passes": true
+   }
+  },
+  {
+   "unit": "POOLED",
+   "target": "vol",
+   "horizon": 1,
+   "candidate": "hgb",
+   "baseline": "har",
+   "status": "FAIL",
+   "reason": "CI lower bound of the improvement over the baseline is not above 0; Holm-adjusted p 1 >= 0.05",
+   "p": 0.11007614725919204,
+   "p_holm": 1.0,
+   "metric": "mse_log_rv",
+   "n": 5501,
+   "oos_start": "2016-12-23",
+   "oos_end": "2024-07-08",
+   "mse_candidate": 0.7803145999116131,
+   "mse_baseline": 0.7930723637480032,
+   "r2_vs_baseline": 0.016086506628597896,
+   "r2_vs_mean": 0.5423457401713367,
+   "qlike_candidate": 0.4697507948568783,
+   "qlike_baseline": 0.48084883166149933,
+   "diff": {
+    "mean": 0.012757763836390087,
+    "ci_low": -0.008787292622408129,
+    "ci_high": 0.03174914557888844,
+    "se": 0.01040496030662211,
+    "p": 0.11007614725919204
+   },
+   "qlike_diff": {
+    "mean": 0.011098036804620987,
+    "ci_low": -0.010988462602215443,
+    "ci_high": 0.031975164833424,
+    "se": 0.010952507943620527,
+    "p": 0.15546148461736134
+   }
+  },
+  {
+   "unit": "POOLED",
+   "target": "vol",
+   "horizon": 1,
+   "candidate": "ridge",
+   "baseline": "har",
+   "status": "FAIL",
+   "reason": "CI lower bound of the improvement over the baseline is not above 0; Holm-adjusted p 1 >= 0.05",
+   "p": 0.41335205290514854,
+   "p_holm": 1.0,
+   "metric": "mse_log_rv",
+   "n": 5501,
+   "oos_start": "2016-12-23",
+   "oos_end": "2024-07-08",
+   "mse_candidate": 0.7911697013860131,
+   "mse_baseline": 0.7930723637480032,
+   "r2_vs_baseline": 0.0023991030944493508,
+   "r2_vs_mean": 0.5359792266764025,
+   "qlike_candidate": 0.474304796428873,
+   "qlike_baseline": 0.48084883166149933,
+   "diff": {
+    "mean": 0.0019026623619900118,
+    "ci_low": -0.016256343622627026,
+    "ci_high": 0.017476983541373326,
+    "se": 0.008690709856157278,
+    "p": 0.41335205290514854
+   },
+   "qlike_diff": {
+    "mean": 0.006544035232626409,
+    "ci_low": -0.010367880247058696,
+    "ci_high": 0.02127917033229492,
+    "se": 0.00851239932241799,
+    "p": 0.22101639519801347
+   }
+  },
+  {
+   "unit": "POOLED",
+   "target": "vol",
+   "horizon": 1,
+   "candidate": "har",
+   "baseline": "persistence",
+   "status": "PASS",
+   "reason": null,
+   "p": 4.376962865121436e-54,
+   "p_holm": 2.7137169763752903e-52,
+   "metric": "mse_log_rv",
+   "n": 5501,
+   "oos_start": "2016-12-23",
+   "oos_end": "2024-07-08",
+   "mse_candidate": 0.7930723637480032,
+   "mse_baseline": 1.112827231207304,
+   "r2_vs_baseline": 0.2873355885732589,
+   "r2_vs_mean": 0.5348633158180396,
+   "qlike_candidate": 0.48084883166149933,
+   "qlike_baseline": 0.6708287076174335,
+   "diff": {
+    "mean": 0.3197548674593009,
+    "ci_low": 0.27868328592042885,
+    "ci_high": 0.3600296032101473,
+    "se": 0.02070895950971104,
+    "p": 4.376962865121436e-54
+   },
+   "qlike_diff": {
+    "mean": 0.1899798759559341,
+    "ci_low": 0.15051176594250168,
+    "ci_high": 0.23368875391284463,
+    "se": 0.021401330567611968,
+    "p": 3.4340086255185614e-19
+   }
+  },
+  {
+   "unit": "POOLED",
+   "target": "regime",
+   "horizon": 5,
+   "candidate": "hgb",
+   "baseline": "previous",
+   "status": "FAIL",
+   "reason": "CI lower bound of the improvement over the baseline is not above 0; Holm-adjusted p 1 >= 0.05",
+   "p": 0.9957253646245824,
+   "p_holm": 1.0,
+   "metric": "accuracy",
+   "n": 5025,
+   "oos_start": "2017-08-16",
+   "oos_end": "2024-07-04",
+   "accuracy_candidate": 0.5050746268656716,
+   "accuracy_baseline": 0.5470646766169154,
+   "all_baselines": {
+    "previous": 0.5470646766169154,
+    "har_bucket": 0.5190049751243782,
+    "majority_oos": 0.3870646766169154
+   },
+   "diff": {
+    "mean": -0.041990049751243784,
+    "ci_low": -0.07560759686572498,
+    "ci_high": -0.011539992041384799,
+    "se": 0.01596840383926542,
+    "p": 0.9957253646245824
+   },
+   "binary_high_gate": {
+    "accuracy": 0.7305,
+    "majority": 0.6961,
+    "auc_ci_low": 0.7218,
+    "passes": true
+   }
+  },
+  {
+   "unit": "POOLED",
+   "target": "regime",
+   "horizon": 5,
+   "candidate": "logistic",
+   "baseline": "previous",
+   "status": "FAIL",
+   "reason": "CI lower bound of the improvement over the baseline is not above 0; Holm-adjusted p 1 >= 0.05",
+   "p": 0.5458100863283472,
+   "p_holm": 1.0,
+   "metric": "accuracy",
+   "n": 5025,
+   "oos_start": "2017-08-16",
+   "oos_end": "2024-07-04",
+   "accuracy_candidate": 0.5458706467661691,
+   "accuracy_baseline": 0.5470646766169154,
+   "all_baselines": {
+    "previous": 0.5470646766169154,
+    "har_bucket": 0.5190049751243782,
+    "majority_oos": 0.3870646766169154
+   },
+   "diff": {
+    "mean": -0.0011940298507462687,
+    "ci_low": -0.022881132538659667,
+    "ci_high": 0.018114336791965335,
+    "se": 0.01037543601884824,
+    "p": 0.5458100863283472
+   },
+   "binary_high_gate": {
+    "accuracy": 0.754,
+    "majority": 0.6961,
+    "auc_ci_low": 0.7435,
+    "passes": true
+   }
+  },
+  {
+   "unit": "POOLED",
+   "target": "adverse",
+   "horizon": 5,
+   "candidate": "hgb",
+   "baseline": "har_bucket",
+   "status": "FAIL",
+   "reason": "CI lower bound of the improvement over the baseline is not above 0; Holm-adjusted p 1 >= 0.05",
+   "p": 0.2831356150702683,
+   "p_holm": 1.0,
+   "metric": "accuracy",
+   "n": 5023,
+   "oos_start": "2017-08-17",
+   "oos_end": "2024-07-04",
+   "accuracy_candidate": 0.38940871988851283,
+   "accuracy_baseline": 0.3804499303205256,
+   "all_baselines": {
+    "previous": 0.3720883933904041,
+    "har_bucket": 0.3804499303205256,
+    "majority_oos": 0.343221182560223
+   },
+   "diff": {
+    "mean": 0.008958789567987258,
+    "ci_low": -0.023292852876766874,
+    "ci_high": 0.03883374141040566,
+    "se": 0.01561984763548732,
+    "p": 0.2831356150702683
+   },
+   "binary_high_gate": {
+    "accuracy": 0.6763,
+    "majority": 0.6731,
+    "auc_ci_low": 0.5574,
+    "passes": true
+   }
+  },
+  {
+   "unit": "POOLED",
+   "target": "adverse",
+   "horizon": 5,
+   "candidate": "logistic",
+   "baseline": "har_bucket",
+   "status": "FAIL",
+   "reason": "CI lower bound of the improvement over the baseline is not above 0; Holm-adjusted p 1 >= 0.05",
+   "p": 0.037076027035354044,
+   "p_holm": 1.0,
+   "metric": "accuracy",
+   "n": 5023,
+   "oos_start": "2017-08-17",
+   "oos_end": "2024-07-04",
+   "accuracy_candidate": 0.4081226358749751,
+   "accuracy_baseline": 0.3804499303205256,
+   "all_baselines": {
+    "previous": 0.3720883933904041,
+    "har_bucket": 0.3804499303205256,
+    "majority_oos": 0.343221182560223
+   },
+   "diff": {
+    "mean": 0.027672705554449534,
+    "ci_low": -0.0055825543367929555,
+    "ci_high": 0.05596908787233743,
+    "se": 0.015497064540555196,
+    "p": 0.037076027035354044
+   },
+   "binary_high_gate": {
+    "accuracy": 0.6775,
+    "majority": 0.6731,
+    "auc_ci_low": 0.5706,
+    "passes": true
+   }
+  }
+ ],
+ "ledger_run_id": "f2cc444566de427c9198c122cee58642"
+}

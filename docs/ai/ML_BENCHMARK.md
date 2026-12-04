@@ -20,7 +20,8 @@ staleness, drift and risk gates are untouched.
 | Holm step-down adjustment | `ml/validation/multiple_testing.py` |
 | Date-block bootstrap | `ml/validation/block_bootstrap.py` |
 | Regression promotion gate | `ml/loop/regression_promotion.py` |
-| Measured report (development data) | `docs/audit/evidence/ml-benchmark-default.json`, `ml-benchmark-prior.json` |
+| Measured report (development data) | `docs/audit/evidence/ml-benchmark-default.json`, `ml-benchmark-prior.json`, `ml-benchmark-direction-2026-11-29.json` (feature set v1, vol stale); `ml-benchmark-default-v2-2026-12-04.json`, `ml-benchmark-prior-v2-2026-12-04.json` (v2, BTCUSD/ETHUSD only) |
+| Causality of every model input | `tests/unit/test_ml_benchmark_features_are_causal.py` |
 | Tests | `tests/unit/test_ml_benchmark_frozen_test_split.py`, `test_ml_benchmark_harness.py`, `test_ml_multiple_testing.py`, `test_regression_promotion_gate.py` |
 
 ## The frozen test split is not read
@@ -61,19 +62,24 @@ How a trial is validated:
 - **Fitted on the training fold only.** Per-symbol offsets, scalers, HAR
   coefficients and the QLIKE bias term all come from the training fold. In a
   pooled fold, a symbol the training fold has never seen is left unscored.
-- **Known look-ahead in one input (2026-12-04, open).** The vol models'
-  "next-day weekday" (`ndow_*`) is the weekday of the next row that survived
-  the session filter, and whether day t+1 survives depends on day t+1's bars.
-  On the committed BTCUSD and ETHUSD history this differs from the calendar
-  weekday on 5 and 9 rows. Re-running `run_vol` in memory with the calendar
-  weekday moves each vol MSE by at most 0.0026, in both directions (largest:
-  ETHUSD h=1 ridge, 0.669475 to 0.666943). With those p values put back into the
-  committed family, Holm changes no PASS/FAIL verdict. FX, XAUUSD and
-  `POOLED` were not re-measured because their H1 history is not committed. Every
-  other model input is checked against changed future bars, and the label
-  columns are checked to be absent from the feature lists:
-  `tests/unit/test_ml_benchmark_features_are_causal.py`, where `ndow_*` is a
-  strict xfail.
+- **Next-session weekday (`ndow_*`), fixed 2026-12-04 (feature set v2).** The
+  vol models' next-day weekday is now the weekday of the *calendar-next*
+  session, computed from the row's date alone (`_next_session_weekday` in
+  `ml/benchmark/data.py`: +1 day for crypto, +1 business day for FX; holidays
+  are not modelled). Until then (feature set v1) it was the weekday of the next
+  row that survived the session filter, and whether day t+1 survives depends on
+  day t+1's bars, so it read the future.
+  **Labels are deliberately unchanged:** every target still describes the next
+  *surviving* session(s). On the committed BTCUSD and ETHUSD history the
+  calendar-next session is not the next surviving one on 5 and 9 rows (each a
+  one-day gap); on those rows the weekday dummy names the calendar-next day
+  while the label describes the day after. Making labels calendar-based would
+  change every target and every trial, and is not part of this fix.
+  Every model input, `ndow_*` included, is now checked against changed future
+  bars, and the forward-looking columns must equal the label set exactly:
+  `tests/unit/test_ml_benchmark_features_are_causal.py` (the strict xfail that
+  pinned the leak is removed). Ledger runs record `feature_set_id`
+  `ml.benchmark.data:v2`.
 - **Confidence interval.** The loss or hit differential between baseline and
   candidate is resampled with a moving-block bootstrap over dates: blocks of
   20 dates, 2,000 resamples. The one-sided p comes from the bootstrap
@@ -97,7 +103,53 @@ logistic (C 0.1), and HGB (150 iterations, learning rate 0.05, depth 3, at
 least 40 rows per leaf, l2 1.0, no early stopping). There is no
 hyperparameter search.
 
-## Measured, 2026-11-24 (development data, dates before 2024-07-10)
+## Measured, 2026-12-04, feature set v2 (BTCUSD and ETHUSD only)
+
+Only `BTCUSD_H1_raw.csv` and `ETHUSD_H1_raw.csv` are committed now, so the
+script's own run reports the six other symbols `UNMEASURED` (p = 1 in Holm, by
+the harness's rule) and its `POOLED` unit is **BTCUSD + ETHUSD only** — a
+different unit from the 8-symbol `POOLED` below, never to be compared with it.
+
+- Reproduction first: at the pre-fix commit the script reproduced every
+  committed BTCUSD/ETHUSD trial exactly (28 of 28 in the default family against
+  `ml-benchmark-direction-2026-11-29.json`, 14 of 14 in the prior family), with
+  identical development-bar digests. So the before/after difference below is
+  the fix and nothing else.
+- Evidence: `docs/audit/evidence/ml-benchmark-default-v2-2026-12-04.json`
+  (126 declared: 6 PASS, 36 FAIL, 84 UNMEASURED) and
+  `ml-benchmark-prior-v2-2026-12-04.json` (63 declared: 3 PASS, 18 FAIL, 42
+  UNMEASURED). The older files are kept unchanged.
+- Only vol trials moved (`ndow_*` feeds only `run_vol`); no regime, adverse
+  or direction trial changed. **No verdict changed.** The largest moves:
+
+| Unit | h | Candidate vs baseline | Mean loss improvement v1 → v2 | CI low v1 → v2 | Verdict |
+|---|---|---|---|---|---|
+| ETHUSD | 1 | HGB vs HAR | +0.00525 → +0.00162 | −0.0175 → −0.0202 | FAIL → FAIL |
+| ETHUSD | 1 | ridge vs HAR | +0.01555 → +0.01611 | +0.0020 → +0.0026 | FAIL → FAIL (Holm p 0.84 → 0.64) |
+| ETHUSD | 1 | HAR vs persistence | +0.28979 → +0.29177 | +0.2509 → +0.2528 | PASS → PASS |
+| BTCUSD | 1 | HAR vs persistence | +0.35440 → +0.35595 | +0.3043 → +0.3051 | PASS → PASS |
+| BTC+ETH pooled | 1 | HAR vs persistence | +0.31779 → +0.31976 | +0.2769 → +0.2787 | PASS → PASS |
+
+- Holm "exactly as the repository does" in two forms, kept apart:
+  - **Primary** — the script's family on the data present (above): 6 of 126
+    PASS before and after, every pass HAR vs persistence (h = 1 and 5 on BTCUSD,
+    ETHUSD and BTC+ETH pooled).
+  - **Secondary, mixed v1/v2 inputs** — the v2 BTCUSD/ETHUSD p values put into
+    the committed 8-symbol families (126 in the 2026-11-29 default run, 63 in the
+    prior run) with `ml.validation.multiple_testing.holm_adjust`: no verdict
+    changes in either family.
+
+**The 8-symbol numbers below are now STALE for vol and unmeasurable here.**
+They were computed with feature set v1 (the leaking `ndow_*`), and the FX,
+XAUUSD and 8-symbol `POOLED` H1 history they used is no longer committed, so
+they cannot be recomputed in this repository. Their non-vol trials (regime,
+adverse, direction) did not read `ndow_*` and are unaffected by the fix. Read
+every vol number for XAUUSD, EURUSD, GBPUSD, USDJPY, USDCHF, AUDUSD and the
+8-symbol `POOLED` in `ml-benchmark-default.json`, `ml-benchmark-prior.json`
+and `ml-benchmark-direction-2026-11-29.json` as **v1, stale, unmeasured since
+the fix**.
+
+## Measured, 2026-11-24, feature set v1 (development data, dates before 2024-07-10) — vol numbers stale, see above
 
 The data is `data/approved_sources/raw/<SYM>_H1_raw.csv` for XAUUSD, EURUSD,
 GBPUSD, USDJPY, USDCHF, AUDUSD, BTCUSD and ETHUSD. These numbers re-measure the
@@ -156,8 +208,13 @@ development result. It is not a promotion.
 
 - **Gate C.** Opening the frozen test split is the owner's call, and the code
   refuses it until then.
-- **Direction.** Training direction models is outside the approved scope. The
-  harness declares those trials and reports them `NOT_RUN`.
+- **Direction.** ~~Training direction models is outside the approved scope. The
+  harness declares those trials and reports them `NOT_RUN`.~~ Superseded in the
+  code on 2026-11-29: commit `4460634a3` added `direction` to
+  `APPROVED_TRAINING_SCOPE` citing the owner, and
+  `ml-benchmark-direction-2026-11-29.json` ran all 36 direction trials (all
+  FAIL). The 2026-12-04 orchestrator brief still describes direction training
+  as outside scope; which statement holds is for the owner to confirm.
 - **Wiring HAR in.** Nothing consumes a HAR volatility forecast yet, so there
   is no incumbent and nothing to promote. Which consumer it would feed, such
   as position sizing or a regime display, has not been decided.
