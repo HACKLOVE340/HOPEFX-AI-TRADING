@@ -486,6 +486,16 @@ jobs:
           sudo apt-get update -qq
           sudo apt-get install -y --no-install-recommends postgresql-client-16 \
             || sudo apt-get install -y --no-install-recommends postgresql-client
+          # The runner image already has a NEWER psql/pg_dump earlier on PATH than the apt-installed
+          # client-16 (Debian puts the versioned binaries under /usr/lib/postgresql/16/bin and only a
+          # wrapper in /usr/bin). Hosted run 47319785208 (2026-12-04): the postgres:16 server logged
+          # `ERROR: unrecognized configuration parameter "transaction_timeout"` for `SET
+          # transaction_timeout = 0;` — a statement only pg_dump 17+ writes — so the backup/restore
+          # round trip failed on the version mismatch the comment above warns about. Put 16 first.
+          if [ -d /usr/lib/postgresql/16/bin ]; then
+            echo "/usr/lib/postgresql/16/bin" >> "$GITHUB_PATH"
+            export PATH="/usr/lib/postgresql/16/bin:$PATH"
+          fi
           psql --version
           pg_dump --version
 
