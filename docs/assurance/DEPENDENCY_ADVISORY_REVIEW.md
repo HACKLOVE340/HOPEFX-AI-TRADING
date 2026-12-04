@@ -1,5 +1,10 @@
 # Dependency advisories — what was measured, and what has not been decided
 
+> **2026-12-04 update.** The three soupsieve rows are FIXED (CI lock now pins the production
+> lock's 4.0.1). chromadb and ecdsa still have no published fix and stay UNREVIEWED until the
+> owner decides; the current measurement, Dependabot reconciliation and npm results are in
+> `docs/audit/DEPENDENCY_SECURITY_2026-12-04.md`.
+
 Generated from `artifacts/dependency_advisories.json`, which is the output of the commands named below.
 Nothing in this file is a recommendation to upgrade; the dispositions say what has not yet been decided,
 because an unreviewed advisory recorded as "accepted risk" is how a scanner becomes a checkbox.
@@ -24,14 +29,14 @@ nobody in this repository can currently see the alert list, which is recorded as
 
 | Advisory | Package | Resolved | Fix versions offered | Reachable from our code? | Disposition |
 | --- | --- | --- | --- | --- | --- |
-| `PYSEC-2026-311` | `chromadb` | 1.5.9 | none published | see below | **UNREVIEWED** |
-| `PYSEC-2026-3813` | `chromadb` | 1.5.9 | none published | see below | **UNREVIEWED** |
-| `PYSEC-2026-3814` | `chromadb` | 1.5.9 | none published | see below | **UNREVIEWED** |
-| `PYSEC-2026-3815` | `chromadb` | 1.5.9 | none published | see below | **UNREVIEWED** |
-| `PYSEC-2026-1325` | `ecdsa` | 0.19.2 | none published | see below | **UNREVIEWED** |
-| `CVE-2026-126190` | `soupsieve` | 2.10 | 4.0.0 | see below | **UNREVIEWED** |
-| `CVE-2026-126191` | `soupsieve` | 2.10 | 3.0.2 | see below | **UNREVIEWED** |
-| `CVE-2026-126193` | `soupsieve` | 2.10 | 3.0.2 | see below | **UNREVIEWED** |
+| `PYSEC-2026-311` | `chromadb` | 1.5.9 | none published (re-checked 2026-12-04) | see below | **UNREVIEWED** — owner decision; recommendation in `docs/audit/DEPENDENCY_SECURITY_2026-12-04.md` |
+| `PYSEC-2026-3813` | `chromadb` | 1.5.9 | none published (re-checked 2026-12-04) | see below | **UNREVIEWED** — owner decision; recommendation in `docs/audit/DEPENDENCY_SECURITY_2026-12-04.md` |
+| `PYSEC-2026-3814` | `chromadb` | 1.5.9 | none published (re-checked 2026-12-04) | see below | **UNREVIEWED** — owner decision; recommendation in `docs/audit/DEPENDENCY_SECURITY_2026-12-04.md` |
+| `PYSEC-2026-3815` | `chromadb` | 1.5.9 | none published (re-checked 2026-12-04) | see below | **UNREVIEWED** — owner decision; recommendation in `docs/audit/DEPENDENCY_SECURITY_2026-12-04.md` |
+| `PYSEC-2026-1325` | `ecdsa` | 0.19.2 | none published (wontfix upstream; re-checked 2026-12-04) | see below | **UNREVIEWED** — owner decision; recommendation in `docs/audit/DEPENDENCY_SECURITY_2026-12-04.md` |
+| `CVE-2026-126190` | `soupsieve` | 2.10 | 4.0.0 | see below | **FIXED 2026-12-04** — production lock already 4.0.1; CI lock 2.10 -> 4.0.1 (>=3.11.5) in `5b3daf743`; floors in both manifests; `tests/unit/test_ci_lock_carries_published_security_fixes.py` |
+| `CVE-2026-126191` | `soupsieve` | 2.10 | 3.0.2 | see below | **FIXED 2026-12-04** — production lock already 4.0.1; CI lock 2.10 -> 4.0.1 (>=3.11.5) in `5b3daf743`; floors in both manifests; `tests/unit/test_ci_lock_carries_published_security_fixes.py` |
+| `CVE-2026-126193` | `soupsieve` | 2.10 | 3.0.2 | see below | **FIXED 2026-12-04** — production lock already 4.0.1; CI lock 2.10 -> 4.0.1 (>=3.11.5) in `5b3daf743`; floors in both manifests; `tests/unit/test_ci_lock_carries_published_security_fixes.py` |
 
 ### What "reachable" means for each of these
 
@@ -57,4 +62,3 @@ nobody in this repository can currently see the alert list, which is recorded as
 - Any review status. Every row above says **UNREVIEWED** because no disposition has been recorded by
   the owner. `scripts/correction_register.py`'s probe for `DEPENDENCY-ADVISORIES-HAVE-NO-RECORDED-DISPOSITION`
   counts exactly these cells and stays OPEN until each advisory id appears with a decision beside it.
-

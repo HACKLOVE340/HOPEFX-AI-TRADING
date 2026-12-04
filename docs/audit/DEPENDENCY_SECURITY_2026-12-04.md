@@ -1,0 +1,186 @@
+# Dependency security pass — 2026-12-04
+
+Owner directive T1-11 (pip-audit first), the "dependency security pass" named as the next programme in
+`docs/ai/MASTER_OUTSTANDING.md`. Branch `claude/brave-hamilton-f9ih9s`. Every count below was measured on
+this branch on 2026-12-04; where a tool could not run, the cell says **UNMEASURED**, never 0.
+
+## Summary
+
+| | Before | After | What changed |
+| --- | --- | --- | --- |
+| `requirements.lock` (production pins, Docker image) | 7 entries / 5 ids / 2 pkgs, **0 with a fix** | unchanged | nothing to fix: chromadb x4 and ecdsa have no published fix |
+| `requirements-ci.lock.txt` (hashed, every CI job) | 7 entries / 6 ids / 4 pkgs, **5 with a fix** | 2 entries / 1 id / 1 pkg (ecdsa, no fix) | dnspython, opentelemetry family, soupsieve |
+| `uv.lock` (installed by nothing) | 33 entries / 11 pkgs | unchanged | **deferred**, see below |
+| npm `frontend/` | 14 (1 critical, 1 high, 12 moderate) | unchanged | **deferred**: cannot test under the disk floor |
+| npm `dashboard/` | 9 (1 critical, 2 high, 6 moderate) | unchanged | deferred, same reason |
+| npm `mobile-app/` | 14 (1 critical, 1 high, 12 moderate) | unchanged | deferred, same reason |
+| Dependabot (default branch) | 167 open (11 critical, 74 high, 77 moderate, 5 low) | not re-read | 118 of 167 are **stale** (the lock is already at or past the fix) |
+
+Commits (pushed, `git ls-remote` verified):
+
+| Commit | Change |
+| --- | --- |
+| `5c8ab7d78` | dnspython 2.9.0 -> 2.9.2 in the CI lock; floor `>=2.9.2` in `requirements.txt` and `requirements-ci.txt` |
+| `a4740847f` | 17 opentelemetry pins 1.45.1/0.66b1 -> 1.45.2/0.66b2 in the CI lock (the production lock's exact versions); floor api `>=1.45.2` in both manifests |
+| `5b3daf743` | soupsieve 2.10 -> 4.0.1 in the CI lock where Python >= 3.11.5; the `requirements.txt` marker fixed from `python_version` to `python_full_version` |
+
+The finding behind all three: **the production lock was already patched and the CI lock was not.** CI
+installs `requirements-ci.lock.txt` with `--require-hashes`, so the suite was testing a dependency set
+production does not ship, and the one file with hash pinning was the less secure of the two.
+
+## How this was measured
+
+```sh
+# Python: pinned sets, no resolution (the way security-scan.yml audits requirements.lock)
+pip-audit -r requirements.lock          --no-deps --disable-pip --vulnerability-service pypi -f json
+pip-audit -r requirements-ci.lock.txt   --no-deps --disable-pip --vulnerability-service pypi -f json
+# uv.lock: every [[package]] name==version exported (341 pins; 5 names carry two versions for
+# different Pythons, audited as a second file), then the same command
+# requirements-perception.txt + requirements-voice.txt: 3 exact pins, same command
+# npm
+cd frontend   && npm audit --package-lock-only --json
+cd dashboard  && npm audit --package-lock-only --json
+cd mobile-app && npm audit --package-lock-only --json
+# Dependabot
+gh api 'repos/HACKLOVE340/HOPEFX-AI-TRADING/dependabot/alerts?state=open&per_page=100' --paginate
+```
+
+pip-audit 2.10.1, PyPI advisory service; npm 10 against registry.npmjs.org. No package was skipped by
+pip-audit (300, 246, 336 + 5 and 3 resolved). Dependabot's API answered this time (it returned 403 on
+2026-11-19).
+
+**Unmeasured:**
+
+- `requirements.txt`, `requirements-ci.txt`, `requirements-dev.txt`, `requirements-cpu.txt`,
+  `requirements-frameworks.txt`, `requirements-optional.txt` are **ranges** (4, 1, 2, 0, 0, 0 exact pins
+  respectively). Auditing a range needs a full resolve-and-install (torch included), which does not
+  fit the 4 GB disk floor here. `ci.yml`'s `pip-audit --requirement=requirements.txt` does exactly
+  that on a runner; it has not run hosted (billing). The production image installs `requirements.txt`
+  (Dockerfile line 93), not the lock, so **the image's actual versions are UNMEASURED**: the lock is the
+  best evidence of what a resolve picks, and the floors below make the fixed versions the minimum.
+- Python 3.11: every test run below was on 3.12.3. 3.11 is unmeasured.
+- OSV (`api.osv.dev`) was not used; PyPI's feed is a lower bound.
+
+## Python
+
+### Fixed (one package or lockstep family per commit)
+
+| Package | Locked (CI) | Fixed | Advisory | Severity | Reachable here | Where |
+| --- | --- | --- | --- | --- | --- | --- |
+| dnspython | 2.9.0 -> **2.9.2** | 2.9.2 | CVE-2026-128089 / GHSA-vvf4-9x63-8xvv | high | via email-validator (pydantic `EmailStr` in `auth/router.py`, `api/monetization.py`) | CI lock only; production lock already 2.9.2 |
+| opentelemetry-api (+16 lockstep pins) | 1.45.1 -> **1.45.2** | 1.45.2 | CVE-2026-126360 / GHSA-mf5v-w3w3-f6cg | medium | `tracing/opentelemetry_setup.py`, `tracing/setup.py`, `api/tracing.py`, `ai/gateway/genai_semconv.py` | CI lock only; production lock already 1.45.2 |
+| soupsieve | 2.10 -> **4.0.1** (Py >= 3.11.5) | 3.0.2 / 4.0.0 | CVE-2026-126190 (GHSA-mmhr-3c5m-f64f), CVE-2026-126191, CVE-2026-126193 | high | beautifulsoup4 via yfinance; no first-party `bs4` importer | CI lock only; production lock already 4.0.1 |
+
+Method per commit: `uv pip compile requirements-ci.txt --universal --generate-hashes --python-version 3.11
+--upgrade-package <pkg>` (the lock's own header command), constrained with `-c` to the production lock's
+version where they differed, then only that package's block (pin + hashes) was spliced into the
+existing lock, refusing any other pin change or a downgrade. A re-compile from the new
+`requirements-ci.txt` reproduces every pin and hash exactly. `scripts/refresh_security_lock.py` was not
+usable here: it reads single-line pins and refuses the hashed CI lock's `--hash` continuation lines;
+`requirements.lock` needed no change.
+
+Tests, Python 3.12.3, targeted set (auth, email, monetization, JWT, tracing, GenAI spans, broker SDK
+guards, news feed, lock/floor tests — 31 files):
+
+| State | Result |
+| --- | --- |
+| before any bump | 608 passed, 2 skipped |
+| after dnspython | 608 passed + 8 new, 2 skipped |
+| after opentelemetry | 608 passed + 16 new, 2 skipped |
+| after soupsieve | 608 passed + 24 new (+15 from two yfinance/news files added for this step), 2 skipped |
+
+No result changed, so no bump was reverted. The full suite was not run (it takes ~16 shards hosted).
+`tests/unit/test_ci_lock_carries_published_security_fixes.py` failed on the pre-fix tree for each
+package (CI lock pin and manifest floors) and passes after.
+
+**Defect found on the way:** `requirements.txt` split the soupsieve floor on `python_version >= "3.11.5"`.
+`python_version` is MAJOR.MINOR (`"3.11"`), so the marker was false on every 3.11.x and those installs
+fell through to the `>=2.8.4` floor that admits 2.10. Now `python_full_version`.
+
+### Deferred — no published fix
+
+| Package | Locked | Advisory | Severity | Reachable here | Recommendation |
+| --- | --- | --- | --- | --- | --- |
+| chromadb | 1.5.9 (latest) | PYSEC-2026-311 (CVE-2026-45829), PYSEC-2026-3813 (CVE-2026-45830), PYSEC-2026-3814 (CVE-2026-45833), PYSEC-2026-3815 (CVE-2026-45831) | critical / high (server: pre-auth code injection, authz, cross-tenant) | **No runtime importer.** Only `scripts/ci/gate_chroma_embedded_only.py` and its test import it. `.trivyignore.yaml` cites `research/vector_store.py:242` — that file no longer imports chromadb, so the cited reason is stale, though the conclusion (no server mode) holds. | Owner decision: either **remove chromadb from `requirements.txt`** (nothing imports it; removes 4 advisories from the image) or accept with the corrected reason. Removal is the stronger option and needs the full suite. |
+| ecdsa | 0.19.2 | PYSEC-2026-1325 (CVE-2024-23342, Minerva timing) | high | Transitive via `hdwallet`; JWT is HS256 (`auth/jwt.py`, `auth/service.py`); no first-party import. Whether hdwallet signs with ecdsa on a path an attacker can time is **not measured**. | Owner decision: accept with a dated reason, and have someone confirm hdwallet's use of ecdsa (derivation vs signing). Wontfix upstream; no version will appear. |
+
+**`.trivyignore.yaml` acceptances for all of the above (and nltk, image-size) expire 2026-12-05 — tomorrow.**
+After that the Trivy jobs fail by design. Extending them is a risk acceptance, so it was not done here:
+owner decision. The nltk entry (CVE-2026-81726) is also stale in the other direction: the lock is at
+nltk 3.10.4, the fixed release.
+
+### uv.lock — deferred
+
+`uv.lock` is installed by no workflow, Dockerfile or script (`docs/ai/SBOM.md`), yet it is where 148 of
+the 167 Dependabot alerts point. Measured against the file as committed:
+
+- 33 advisory entries over 11 packages are real: black 26.5.1, brotli 1.2.0, chromadb, dnspython 2.8.0,
+  ecdsa, filelock 3.32.5 (fix 4.2.1, a major), msgpack 1.2.2, oauthlib 4.0.0, opentelemetry-api 1.44.0,
+  setuptools 84.0.0, soupsieve 2.9.2.
+- **118 Dependabot alerts on `uv.lock` are stale**: the file already holds the patched version (pillow
+  13.0.0, PyJWT 2.15.1, nltk 3.10.4, aiohttp 3.14.5, urllib3 2.8.0, certifi 2026.10.19, ...), including
+  8 of the 11 "critical". Dependabot has not closed them.
+- Regenerating it was tried and not committed: `uv lock --upgrade-package ...` in a copy of the project
+  dropped most packages, because `pyproject.toml` takes its dependencies dynamically from
+  `requirements.txt` through setuptools, and the existing file is not reproducible by a plain
+  `uv lock`. `AI_CONCERNS_AUDIT.md` also records unexplained rewrites of this file.
+
+**Owner decision:** delete `uv.lock` (nothing installs it; it is the source of most of the alert banner),
+or document the command that generates it and regenerate. Either clears the stale alerts.
+
+## Node
+
+`npm audit --package-lock-only`, high and critical only (moderates are listed in the JSON):
+
+| Tree | Package | Installed | Fixed | Advisory | Severity | dev / prod | Note |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| frontend | react-router (via react-router-dom ^7.18.2) | 7.18.2 | 7.18.5 | GHSA-2rq8-3rm6-2w8f (DoS), GHSA-qhgm-jj2j-75wj (prototype pollution, turbo-stream), GHSA-x8j4-g9rr-8j87 (ReDoS) + 3 moderate | high | **prod** (the shipped SPA) | patch release inside the existing `^7.18.2` range |
+| frontend | cross-spawn | 7.0.6 | 7.1.0 | GHSA-ghv9-86vm-4v8m, GHSA-m6qr-m48x-3xhh | critical / high | dev | both Windows-only (batch-file / backslash injection) |
+| dashboard | react-router | 7.18.2 | 7.18.5 | as above | high | prod | `dashboard/dist` is committed; a lock change does nothing until it is rebuilt |
+| dashboard | ws | 8.21.0 | 8.23.0 | GHSA-37g9-w4hg-h9qr (pong memory DoS) | high | prod (declared) | no dashboard source imports `ws` |
+| dashboard | cross-spawn | 7.0.6 | 7.1.0 | as above | critical / high | dev | Windows-only |
+| mobile-app | cross-spawn | 7.0.6 | 7.1.0 | as above | critical / high | prod (Expo tooling) | runs on developer machines, Windows-only |
+| mobile-app | ws | 7.5.13, 8.22.0 | 7.5.14, 8.23.0 | GHSA-37g9-w4hg-h9qr | high | prod (Metro / dev server) | |
+
+**None was applied.** Every fix is a lockfile change, and verifying one needs `node_modules`
+(`npm ci` + vitest + build). The machine sits at the 4 GB disk floor with no `node_modules` anywhere, so
+the before/after test the rules require cannot be run; an untested router bump in the shipped SPA is
+exactly what the rules forbid. Recommended next step, in order, each in its own commit with
+`npm ci --legacy-peer-deps && npm run typecheck && npm run build && npm test` before and after:
+
+1. `frontend`: `npm install react-router-dom@^7.18.5` (pulls react-router 7.18.5) — the only
+   high-severity advisory in a shipped bundle.
+2. `frontend`/`dashboard`/`mobile-app`: cross-spawn 7.1.0 through an `overrides` entry, following
+   `frontend/vendor/braces/PATCH.md` practice, then `npm run security:patches`.
+3. `dashboard`: decide whether the dashboard tree is still maintained (it serves the committed legacy
+   bundle); if not, retire it rather than patch it.
+4. `mobile-app`: ws 7.5.14 / 8.23.0 via overrides.
+
+The moderates with only a major-version "fix" (vite-plugin-pwa 1.1.0 is a *downgrade* from 1.2.0; expo
+52 is a downgrade from 53; babel-plugin-module-resolver 5.0.0 a downgrade) are not fixes — the same
+shape as F244 — and are left as reported.
+
+## Dependabot reconciliation
+
+167 open alerts on the default branch (`main`), read through the API:
+
+| Manifest | Alerts | Still vulnerable at this branch's pin | Stale (pin already fixed) |
+| --- | --- | --- | --- |
+| `uv.lock` | 148 | 30 | 118 |
+| `requirements-ci.lock.txt` | 7 | 6 before this pass, **1 (ecdsa) after** | 1 |
+| `frontend/package-lock.json` | 3 | 3 (moderate) | 0 |
+| `dashboard/package-lock.json` | 3 | 3 (moderate) | 0 |
+| `mobile-app/package-lock.json` | 6 | 6 (moderate/low) | 0 |
+
+Two disagreements worth knowing: Dependabot shows **no** high/critical npm alert, while `npm audit` finds
+react-router (high, prod), ws (high) and cross-spawn (critical) — the npm advisory DB is ahead of the
+alert list; and almost all of Dependabot's "critical" count is stale `uv.lock` rows. The banner number
+is therefore not a measure of this repository's exposure in either direction.
+
+## Owner decisions needed
+
+1. `.trivyignore.yaml` expires 2026-12-05: extend (risk acceptance) or let Trivy go red.
+2. chromadb: remove from `requirements.txt` (no importer) or accept with the corrected reason.
+3. ecdsa: accept with a dated reason; confirm hdwallet's use of it.
+4. `uv.lock`: delete or define its generator.
+5. Approve the npm work above being done on a machine with room for `node_modules`.

@@ -7305,3 +7305,11 @@ subject = "edge_diagnosis_2026_12_04"
 owner = "hacklove340"
 state = "draft"
 note = "Why no direction model has an edge, measured on development rows only: power per unit, volatility vs direction targets, return vs absolute-return dependence, cost break-evens, and a ranked pre-registered experiment plan with Gate C items marked. Trains and registers nothing."
+
+[[document]]
+path = "docs/audit/DEPENDENCY_SECURITY_2026-12-04.md"
+tier = "T3"
+subject = "dependency_security_2026_12_04"
+owner = "hacklove340"
+state = "draft"
+note = "Dependency security pass: pip-audit on the pinned Python sets, npm audit on three lockfiles, Dependabot reconciliation (118 of 167 stale); CI lock moved to the production lock's patched dnspython, opentelemetry and soupsieve; uv.lock, npm and no-fix advisories deferred with owner decisions."
