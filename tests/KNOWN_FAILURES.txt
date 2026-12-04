@@ -25,15 +25,6 @@ tests/unit/test_deep_predictor_refuses_unverified_bytes.py::test_the_refusal_nam
 tests/unit/test_deep_predictor_refuses_unverified_bytes.py::test_the_shipped_checkpoint_loads  # 2026-11-24 re-measured failure on the tip, not yet triaged
 tests/unit/test_device_capability_states.py::test_discovery_excludes_other_owners_and_says_how_many  # 2026-11-24 re-measured failure on the tip, not yet triaged
 tests/unit/test_device_capability_states.py::test_two_devices_sharing_a_name_are_reported_ambiguous  # 2026-11-24 re-measured failure on the tip, not yet triaged
-tests/unit/test_enhanced_ml_predictor.py::TestAdvancedFeatureEngineer::test_create_features_column_alignment  # 2026-11-24 re-measured failure on the tip, not yet triaged
-tests/unit/test_enhanced_ml_predictor.py::TestAdvancedFeatureEngineer::test_create_features_fit_returns_dataframe  # 2026-11-24 re-measured failure on the tip, not yet triaged
-tests/unit/test_enhanced_ml_predictor.py::TestAdvancedFeatureEngineer::test_create_features_no_nan_after_fit  # 2026-11-24 re-measured failure on the tip, not yet triaged
-tests/unit/test_enhanced_ml_predictor.py::TestAdvancedFeatureEngineer::test_create_features_requires_fit_first  # 2026-11-24 re-measured failure on the tip, not yet triaged
-tests/unit/test_enhanced_ml_predictor.py::TestAdvancedFeatureEngineer::test_create_features_sets_is_fitted  # 2026-11-24 re-measured failure on the tip, not yet triaged
-tests/unit/test_enhanced_ml_predictor.py::TestAdvancedFeatureEngineer::test_create_features_transform_after_fit  # 2026-11-24 re-measured failure on the tip, not yet triaged
-tests/unit/test_enhanced_ml_predictor.py::TestAdvancedFeatureEngineer::test_feature_names_populated_after_fit  # 2026-11-24 re-measured failure on the tip, not yet triaged
-tests/unit/test_enhanced_ml_predictor.py::TestAdvancedFeatureEngineer::test_get_feature_importance_tree_model  # 2026-11-24 re-measured failure on the tip, not yet triaged
-tests/unit/test_enhanced_ml_predictor.py::TestEnhancedMLPredictor::test_fit_and_predict_with_synthetic_data  # 2026-11-24 re-measured failure on the tip, not yet triaged
 tests/unit/test_frontend_page_shell_ratchet.py::test_a_comment_mentioning_the_shell_is_not_being_on_the_shell  # 2026-11-24 re-measured failure on the tip, not yet triaged
 tests/unit/test_frontend_page_shell_ratchet.py::test_a_file_that_is_not_routed_is_not_a_page  # 2026-11-24 re-measured failure on the tip, not yet triaged
 tests/unit/test_frontend_page_shell_ratchet.py::test_a_page_reachable_signed_out_is_not_measured  # 2026-11-24 re-measured failure on the tip, not yet triaged

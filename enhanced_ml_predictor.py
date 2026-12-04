@@ -313,8 +313,10 @@ class AdvancedFeatureEngineer:
             if "high" in df.columns and "low" in df.columns:
                 high_safe = df["high"].clip(lower=1e-10)
                 low_safe = df["low"].clip(lower=1e-10)
-                log_hl = np.nan_to_num(np.log(high_safe / low_safe), nan=0.0)
-                pk_raw = log_hl.rolling(w, min_periods=1).mean() / (4 * np.log(2))  # type: ignore[attr-defined]
+                # np.nan_to_num returns a bare ndarray on current numpy/pandas; keep a Series
+                # (same values) so .rolling() below exists (hosted run 47319785208).
+                log_hl = pd.Series(np.nan_to_num(np.log(high_safe / low_safe), nan=0.0), index=df.index)
+                pk_raw = log_hl.rolling(w, min_periods=1).mean() / (4 * np.log(2))
                 features[f"parkinson_vol_{w}"] = np.sqrt(pk_raw.clip(lower=0.0))
 
             # Garman-Klass volatility (open-high-low-close)
@@ -322,8 +324,8 @@ class AdvancedFeatureEngineer:
                 open_safe = df["open"].clip(lower=1e-10)
                 high_safe = df["high"].clip(lower=1e-10)
                 low_safe = df["low"].clip(lower=1e-10)
-                log_ho = np.nan_to_num(np.log(high_safe / open_safe), nan=0.0)
-                log_lo = np.nan_to_num(np.log(low_safe / open_safe), nan=0.0)
+                log_ho = pd.Series(np.nan_to_num(np.log(high_safe / open_safe), nan=0.0), index=df.index)
+                log_lo = pd.Series(np.nan_to_num(np.log(low_safe / open_safe), nan=0.0), index=df.index)
                 gk_inner = (0.5 * log_ho**2 - (2 * np.log(2) - 1) * log_lo**2).clip(lower=0)
                 features[f"garman_klass_{w}"] = np.sqrt(gk_inner).rolling(w, min_periods=1).mean()
 

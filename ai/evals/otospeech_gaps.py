@@ -114,8 +114,6 @@ def silero_segmenter(
     if session is None:
         import hashlib
 
-        import onnxruntime as ort
-
         if model_path is None:
             from ai.perception import weights
 
@@ -124,6 +122,10 @@ def silero_segmenter(
         digest = hashlib.sha256(path.read_bytes()).hexdigest()
         if digest != SILERO_SHA256:
             raise ValueError(f"silero weights sha256 {digest} is not the pinned {SILERO_SHA256}")
+        # Imported only after the bytes are verified: the pin is checked first,
+        # and the refusal does not depend on an optional package being installed.
+        import onnxruntime as ort
+
         session = ort.InferenceSession(str(path), providers=["CPUExecutionProvider"])
 
     def segment(x: np.ndarray) -> list[Segment]:
