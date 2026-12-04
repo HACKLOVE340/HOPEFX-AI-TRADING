@@ -45,7 +45,7 @@ cd mobile-app && npm audit --package-lock-only --json
 gh api 'repos/HACKLOVE340/HOPEFX-AI-TRADING/dependabot/alerts?state=open&per_page=100' --paginate
 ```
 
-pip-audit 2.10.1, PyPI advisory service; npm 10 against registry.npmjs.org. No package was skipped by
+pip-audit 2.10.1, PyPI advisory service; npm 10.9.9 against registry.npmjs.org. No package was skipped by
 pip-audit (300, 246, 336 + 5 and 3 resolved). Dependabot's API answered this time (it returned 403 on
 2026-11-19).
 
@@ -77,10 +77,12 @@ version where they differed, then only that package's block (pin + hashes) was s
 existing lock, refusing any other pin change or a downgrade. A re-compile from the new
 `requirements-ci.txt` reproduces every pin and hash exactly. `scripts/refresh_security_lock.py` was not
 usable here: it reads single-line pins and refuses the hashed CI lock's `--hash` continuation lines;
-`requirements.lock` needed no change.
+`requirements.lock` needed no change. Run once against a copy of the pre-pass CI lock it answered
+`REFUSED: Expected comma (within version specifier), semicolon (after version specifier) or end` at
+`aiodns==4.0.4 \` and left the copy unchanged.
 
 Tests, Python 3.12.3, targeted set (auth, email, monetization, JWT, tracing, GenAI spans, broker SDK
-guards, news feed, lock/floor tests — 31 files):
+guards, news feed, lock/floor tests — 33 files before, 34 with the new test, 36 for the soupsieve step):
 
 | State | Result |
 | --- | --- |
@@ -89,7 +91,10 @@ guards, news feed, lock/floor tests — 31 files):
 | after opentelemetry | 608 passed + 16 new, 2 skipped |
 | after soupsieve | 608 passed + 24 new (+15 from two yfinance/news files added for this step), 2 skipped |
 
-No result changed, so no bump was reverted. The full suite was not run (it takes ~16 shards hosted).
+No result changed, so no bump was reverted. After all three commits, every test that reads a
+requirements or lock file (34 files: marker propagation, Gate K injections, supply chain, pyjwt pin,
+soupsieve floor, lock installability, CI lock contract and others) was run at HEAD on 3.12: 1,104
+passed, 4 skipped, 0 failed. The full suite was not run (it takes ~16 shards hosted).
 `tests/unit/test_ci_lock_carries_published_security_fixes.py` failed on the pre-fix tree for each
 package (CI lock pin and manifest floors) and passes after.
 
@@ -101,7 +106,7 @@ fell through to the `>=2.8.4` floor that admits 2.10. Now `python_full_version`.
 
 | Package | Locked | Advisory | Severity | Reachable here | Recommendation |
 | --- | --- | --- | --- | --- | --- |
-| chromadb | 1.5.9 (latest) | PYSEC-2026-311 (CVE-2026-45829), PYSEC-2026-3813 (CVE-2026-45830), PYSEC-2026-3814 (CVE-2026-45833), PYSEC-2026-3815 (CVE-2026-45831) | critical / high (server: pre-auth code injection, authz, cross-tenant) | **No runtime importer.** Only `scripts/ci/gate_chroma_embedded_only.py` and its test import it. `.trivyignore.yaml` cites `research/vector_store.py:242` — that file no longer imports chromadb, so the cited reason is stale, though the conclusion (no server mode) holds. | Owner decision: either **remove chromadb from `requirements.txt`** (nothing imports it; removes 4 advisories from the image) or accept with the corrected reason. Removal is the stronger option and needs the full suite. |
+| chromadb | 1.5.9 (latest) | PYSEC-2026-311 (CVE-2026-45829), PYSEC-2026-3813 (CVE-2026-45830), PYSEC-2026-3814 (CVE-2026-45833), PYSEC-2026-3815 (CVE-2026-45831) | critical / high (server: pre-auth code injection, authz, cross-tenant) | **Runtime user, embedded only.** `research/vector_store.py:252` loads it with `importlib.import_module("chromadb")` and builds `chromadb.PersistentClient(path=...)` (line 254); `ml/signal_scorer.py`, `ml/rl_agent.py`, `ml/shared_serving.py` and `brain/llm_agent.py` import that module. A plain `import chromadb` grep finds none of this, which is how `DEPENDENCY_ADVISORY_REVIEW.md` came to say "no runtime importer" — that was wrong. No server, listener or tenant boundary is deployed, and `scripts/ci/gate_chroma_embedded_only.py` refuses HttpClient, `chroma run` and chroma services. `.trivyignore.yaml` cites line 242; the call is now at 252. | Owner decision: accept with the embedded-only reason (the gate is the control that keeps it true), with the line reference corrected. Removing the package would break `research/vector_store.py`, so it is not recommended without replacing that store. |
 | ecdsa | 0.19.2 | PYSEC-2026-1325 (CVE-2024-23342, Minerva timing) | high | Transitive via `hdwallet`; JWT is HS256 (`auth/jwt.py`, `auth/service.py`); no first-party import. Whether hdwallet signs with ecdsa on a path an attacker can time is **not measured**. | Owner decision: accept with a dated reason, and have someone confirm hdwallet's use of ecdsa (derivation vs signing). Wontfix upstream; no version will appear. |
 
 **`.trivyignore.yaml` acceptances for all of the above (and nltk, image-size) expire 2026-12-05 — tomorrow.**
@@ -180,7 +185,8 @@ is therefore not a measure of this repository's exposure in either direction.
 ## Owner decisions needed
 
 1. `.trivyignore.yaml` expires 2026-12-05: extend (risk acceptance) or let Trivy go red.
-2. chromadb: remove from `requirements.txt` (no importer) or accept with the corrected reason.
+2. chromadb: accept with the embedded-only reason (runtime user `research/vector_store.py`; the
+   embedded-only gate is the control), or replace that vector store. No fix is published.
 3. ecdsa: accept with a dated reason; confirm hdwallet's use of it.
 4. `uv.lock`: delete or define its generator.
 5. Approve the npm work above being done on a machine with room for `node_modules`.
