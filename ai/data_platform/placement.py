@@ -53,7 +53,7 @@ import hashlib
 import json
 import re
 import time
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Any, Protocol
@@ -434,6 +434,24 @@ def default_criticality(zone: str, kind: str, meta: Mapping[str, str]) -> str:
     return IRREPLACEABLE
 
 
+def criticality_requiring_backup(origins: Iterable[str]) -> Callable[[str, str, Mapping[str, str]], str]:
+    """A classifier that treats objects whose ``meta['origin']`` is in ``origins`` as irreplaceable.
+
+    The default treats manifest-pinned third-party weights as reproducible (no backup).
+    An owner who wants them backed up anyway (2026-12-04: pinned Qwen weights also go to
+    the private HF repo) passes this as ``Placement.classifier``. Default behaviour is
+    unchanged unless this is used.
+    """
+    required = frozenset(origins)
+
+    def classify(zone: str, kind: str, meta: Mapping[str, str]) -> str:
+        if meta.get("origin") in required:
+            return IRREPLACEABLE
+        return default_criticality(zone, kind, meta)
+
+    return classify
+
+
 @dataclass(frozen=True)
 class Location:
     sha256: str
@@ -488,6 +506,9 @@ class Placement:
     # volume layer (ai/data_platform/volume.py) maps A->B, B->A and hf->A. A
     # restricted object is still never backed up onto an external backend.
     backup_partner: Mapping[str, str] | None = None
+    # Optional: boundary class -> the ONLY backend that may hold its backup (no fallback).
+    # A backup onto an external backend still needs a BoundaryApproval per run.
+    class_backup_partner: Mapping[str, str] | None = None
     _loc: dict[str, Location] = field(default_factory=dict, init=False, repr=False)
     _backup: dict[str, _Backup] = field(default_factory=dict, init=False, repr=False)
     _entries: list[AuditEntry] = field(default_factory=list, init=False, repr=False)
@@ -505,6 +526,11 @@ class Placement:
         for src, dst in (self.backup_partner or {}).items():
             if src not in self.backends or dst not in self.backends or src == dst:
                 raise ValueError(f"backup_partner {src!r} -> {dst!r} must name two different known backends")
+        for bclass, dst in (self.class_backup_partner or {}).items():
+            if dst not in self.backends:
+                raise ValueError(f"class_backup_partner {bclass!r} -> {dst!r} names an unknown backend")
+            if bclass in RESTRICTED_CLASSES and getattr(self.backends[dst], "external", False):
+                raise ValueError(f"restricted class {bclass!r} may never have an external backup partner")
         if sum(z.reserved_bytes for z in self.zones.values()) > self.total_capacity():
             raise ValueError("reserved minimums exceed total capacity")
         if self.audit_path is not None:
@@ -539,6 +565,9 @@ class Placement:
 
     def _backup_target(self, backend: str, bclass: str) -> str | None:
         """Where the backup goes. A restricted object may only be backed up to a non-external backend."""
+        if self.class_backup_partner and bclass in self.class_backup_partner:
+            only = self.class_backup_partner[bclass]
+            return only if only != backend else None
         others = sorted(n for n in self.backends if n != backend)
         if self.backup_partner and backend in self.backup_partner:
             partner = self.backup_partner[backend]

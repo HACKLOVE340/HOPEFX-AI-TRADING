@@ -40,6 +40,14 @@ original untouched.
 | IRREPLACEABLE | own trained models and checkpoints, eval sets, distillation data, ingested vault documents, the audit log / placement registry | needs a sha256-**verified backup** on the **opposite** backend, in the backups area (kept in the `backups` zone's accounting) |
 | REPRODUCIBLE | derived indexes, third-party weights pinned by a manifest (`meta origin=third_party_pinned` + `manifest_sha256`), objects in the `backups` zone | no backup required |
 
+**Owner override, 2026-12-04:** pinned Qwen weights are ALSO backed up to the private HF
+repo. Opt-in, default unchanged: `build_placement(..., hf_backup_classes=("third_party_pinned",))`
+makes that class irreplaceable and its backup goes only to `hf` (`class_backup_partner`);
+no approval, no backup (refused, never redirected). HF free private storage is 100 GB
+(storage-limits doc, cached 2026-12-03); the full ~151 GB bf16 plan exceeds it, so it needs
+PRO (1 TB, then $18/TB/month) or a first 4B/8B-only backup (24 GB). Nothing is uploaded
+without a per-run approval (directive 63).
+
 Anything not provably rebuildable is classified irreplaceable
 (`default_criticality`; the classifier is injectable).
 

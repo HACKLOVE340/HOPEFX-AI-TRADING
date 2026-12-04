@@ -299,6 +299,7 @@ def build_placement(
     reserved_bytes: Mapping[str, int] | None = None,
     audit_path: str | Path | None = None,
     device_free: Callable[[Path], int] | None = None,
+    hf_backup_classes: Iterable[str] = (),
 ) -> Placement:
     """A Placement over the plan's locations. Store roots are ``<root>/hopefx-vault/store``."""
     plan.validate()
@@ -313,11 +314,25 @@ def build_placement(
         )
     if hf_backend is not None:
         backends["hf"] = hf_backend
+    extra: dict[str, Any] = {}
+    classes = tuple(hf_backup_classes)
+    if classes:
+        # Default () changes nothing. When set, objects of these origins/classes are backed up
+        # to the private HF repo (and only there); each upload still needs its own approval.
+        if hf_backend is None:
+            raise ValueError("hf_backup_classes needs an hf backend")
+        from ai.data_platform.placement import criticality_requiring_backup
+
+        extra = {
+            "classifier": criticality_requiring_backup(classes),
+            "class_backup_partner": dict.fromkeys(classes, "hf"),
+        }
     return Placement(
         backends=backends,
         zones=volume_zones(backends, reserved_bytes),
         backup_partner=backup_partners(backends),
         audit_path=audit_path,
+        **extra,
     )
 
 
