@@ -7290,3 +7290,11 @@ subject = "hf_inference_providers_media_and_integrations_2026_12_03"
 owner = "hacklove340"
 state = "draft"
 note = "Read-at-source summary of Hugging Face Inference Providers text-to-image, text-to-video, speech-to-text and the agent integration pages (Claude Code, Codex, OpenCode, Pi, Hermes, VS Code) with Messages/Responses/routing guides; what routing through HF means for ToolBus governance, directives 43 and 63, and the A22 egress policy; authorises nothing; UNVERIFIED items and unread pages listed."
+
+[[document]]
+path = "docs/ai/research/EDGE_DIAGNOSIS_2026-12-04.md"
+tier = "T3"
+subject = "edge_diagnosis_2026_12_04"
+owner = "hacklove340"
+state = "draft"
+note = "Why no direction model has an edge, measured on development rows only: power per unit, volatility vs direction targets, return vs absolute-return dependence, cost break-evens, and a ranked pre-registered experiment plan with Gate C items marked. Trains and registers nothing."
