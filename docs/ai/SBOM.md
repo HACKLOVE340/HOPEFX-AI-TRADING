@@ -40,6 +40,13 @@ Measured, not assumed:
   not audit `requirements-ci.txt`, `requirements.lock` or `uv.lock`, so the packages
   CI actually installs beyond that base are not audited by it.
 
+> **2026-12-04: `uv.lock` deleted** (owner decision d, `docs/ai/MASTER_OUTSTANDING.md` §A30). The figures
+> above describe it as it was on 2026-10-25. Nothing installed from it (no workflow, Dependabot entry,
+> pre-commit hook, Dockerfile, compose file or script reads it), and 118 of the 167 Dependabot alerts were
+> stale rows from it. The installed locks are `requirements.lock` (Docker image; Trivy's pinned scan in
+> `ci.yml` reads it) and `requirements-ci.lock.txt` (CI, hashed). `.gitignore` keeps it out because
+> `uv run` recreates it; `tests/unit/test_uv_lock_has_no_reader.py` fails if a reader appears.
+
 **Decided by the owner, 2026-10-25: hashed lock.** Implemented as follows.
 
 - `requirements-ci.lock.txt` is generated with

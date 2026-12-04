@@ -463,3 +463,9 @@ data/fresh_holdout/*/dukascopy/raw/
 # Presence character (owner choice 2026-11-30): Rose, CC0, 2.4 MB, fetched by
 # scripts/fetch_presence_character.py (sha256-pinned), never committed.
 frontend/public/presence/
+
+# uv.lock: deleted 2026-12-04 (owner decision d, MASTER_OUTSTANDING §A30). Nothing
+# installs from it; requirements.lock and requirements-ci.lock.txt are the
+# locks that are actually installed. `uv run` recreates it, so keep it out of the index.
+# Guard: tests/unit/test_uv_lock_has_no_reader.py.
+/uv.lock

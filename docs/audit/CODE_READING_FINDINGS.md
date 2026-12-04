@@ -8496,6 +8496,13 @@ already installed; `uv.lock` just gave the scanner something it could read.
 exactly:** restoring a number by shrinking what it describes. It would remove
 the only file that exposed a live critical vulnerability.
 
+> **2026-12-04: `uv.lock` was deleted anyway, and this warning was checked
+> first.** It no longer applies because `ci.yml` now feeds `requirements.lock`
+> itself to Trivy (the "pinned" scan); on 2026-12-04 that scan still reported
+> chromadb x4 and ecdsa, so nothing live was hidden. Evidence and the guard:
+> `docs/audit/DEPENDENCY_SECURITY_2026-12-04.md` ("Owner decisions executed",
+> d) and `tests/unit/test_uv_lock_has_no_reader.py`.
+
 **Disposition of the six, after checking each:** all are accepted in
 `.trivyignore.yaml` with a written exploit-path argument and a 2026-12-05
 expiry. chromadb 1.5.9 is the latest published version (no fix exists to

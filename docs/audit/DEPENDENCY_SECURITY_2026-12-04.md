@@ -10,7 +10,7 @@ this branch on 2026-12-04; where a tool could not run, the cell says **UNMEASURE
 | --- | --- | --- | --- |
 | `requirements.lock` (production pins, Docker image) | 7 entries / 5 ids / 2 pkgs, **0 with a fix** | unchanged | nothing to fix: chromadb x4 and ecdsa have no published fix |
 | `requirements-ci.lock.txt` (hashed, every CI job) | 7 entries / 6 ids / 4 pkgs, **5 with a fix** | 2 entries / 1 id / 1 pkg (ecdsa, no fix) | dnspython, opentelemetry family, soupsieve |
-| `uv.lock` (installed by nothing) | 33 entries / 11 pkgs | unchanged | **deferred**, see below |
+| `uv.lock` (installed by nothing) | 33 entries / 11 pkgs | unchanged | **deleted 2026-12-04** (owner decision), see the end |
 | npm `frontend/` | 14 (1 critical, 1 high, 12 moderate) | unchanged | **deferred**: cannot test under the disk floor |
 | npm `dashboard/` | 9 (1 critical, 2 high, 6 moderate) | unchanged | deferred, same reason |
 | npm `mobile-app/` | 14 (1 critical, 1 high, 12 moderate) | unchanged | deferred, same reason |
@@ -137,6 +137,7 @@ the 167 Dependabot alerts point. Measured against the file as committed:
 
 **Owner decision:** delete `uv.lock` (nothing installs it; it is the source of most of the alert banner),
 or document the command that generates it and regenerate. Either clears the stale alerts.
+**Decided 2026-12-04: deleted** (see [Owner decisions executed](#owner-decisions-executed-2026-12-04), d).
 
 ## Node
 
@@ -196,7 +197,7 @@ is therefore not a measure of this repository's exposure in either direction.
    after verification (below).
 3. ~~ecdsa: accept with a dated reason; confirm hdwallet's use of it.~~ Confirmed (derivation only,
    coincurve for secp256k1, no signing) and accepted (below).
-4. `uv.lock`: delete or define its generator.
+4. ~~`uv.lock`: delete or define its generator.~~ Deleted 2026-12-04 (below).
 5. Approve the npm work above being done on a machine with room for `node_modules`.
 
 ## Owner decisions executed, 2026-12-04
@@ -252,3 +253,27 @@ acceptance holds; the gate is the control that keeps it true.
   removed earlier and replaced by PyJWT.)
 
 The evidence supports a dated acceptance; it was given to 2027-02-02.
+
+### d. `uv.lock` deleted
+
+* **No reader, measured.** `grep` of the whole tree for `uv.lock`, `uv sync|run|lock|export`,
+  `astral-sh/setup-uv` and `[tool.uv]`: no workflow, Dependabot update entry (`.github/dependabot.yml` lists `pip`,
+  `github-actions`, `docker` and `npm`, no `uv`), pre-commit hook, Dockerfile, compose file, deployment script,
+  `pyproject.toml` (no `[tool.uv]`; dependencies are dynamic from `requirements.txt`) or `scripts/` file
+  reads it. No Renovate config exists. The only hits are prose (`ci.yml` comment, audit notes, this
+  document) and `requirements-ci.lock.txt`'s header, which names `uv pip compile` (that reads a
+  requirements file, not `uv.lock`). No test read its content. The one consumer was GitHub's dependency
+  graph, which is where the 148 `uv.lock` alerts came from; removing those rows is the point.
+* **The F221 concern does not apply now.** `docs/audit/CODE_READING_FINDINGS.md` warned that deleting it
+  would hide the chromadb/ecdsa findings, because at the time Trivy could read no other lock. `ci.yml`
+  has since fed `requirements.lock` to Trivy, and on 2026-12-04 that pinned scan reported exactly
+  chromadb x4 and ecdsa (the 9 fixable rows were `uv.lock`-only: the installed locks are already past
+  them). With `uv.lock` removed, the whole-tree scan with the acceptance file reports only the npm trees.
+* Deleted file sha256 `c6367bd36355c64c35673f3ae133ef4516b1db4517d0032616e6a0dcbc303716` (6,019 lines);
+  it stays in git history. `.gitignore` now ignores `/uv.lock`, because `uv run` recreates it.
+* Guard: `tests/unit/test_uv_lock_has_no_reader.py`, 5 tests. The "not tracked" and ".gitignore" tests
+  failed before the deletion (measured); the reader scan passes, asserts it saw `ci.yml`,
+  `dependabot.yml`, `.pre-commit-config.yaml`, `pyproject.toml`, `scripts/` and a Dockerfile, and was shown
+  to fail when `uv sync --frozen` was appended to `ci.yml`.
+* The Dependabot alert count is **not re-read** here (no API call made); it should drop by the
+  `uv.lock` rows once GitHub re-scans the default branch, which happens only when this branch merges.
