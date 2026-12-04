@@ -198,7 +198,9 @@ is therefore not a measure of this repository's exposure in either direction.
 3. ~~ecdsa: accept with a dated reason; confirm hdwallet's use of it.~~ Confirmed (derivation only,
    coincurve for secp256k1, no signing) and accepted (below).
 4. ~~`uv.lock`: delete or define its generator.~~ Deleted 2026-12-04 (below).
-5. Approve the npm work above being done on a machine with room for `node_modules`.
+5. Approve the npm work above being done on a machine with room for `node_modules`. **`frontend`
+   react-router done 2026-12-04** (below, e); `dashboard/` and `mobile-app/` (cross-spawn, ws, the
+   dashboard react-router) remain.
 
 ## Owner decisions executed, 2026-12-04
 
@@ -277,3 +279,28 @@ The evidence supports a dated acceptance; it was given to 2027-02-02.
   to fail when `uv sync --frozen` was appended to `ci.yml`.
 * The Dependabot alert count is **not re-read** here (no API call made); it should drop by the
   `uv.lock` rows once GitHub re-scans the default branch, which happens only when this branch merges.
+
+### e. `frontend/` react-router 7.18.2 -> 7.18.5
+
+* `frontend/package.json`: `react-router-dom` `^7.18.2` -> `^7.18.5`; `react-router-dom@7.18.5` depends on
+  `react-router` exactly `7.18.5`, so the two move in lockstep. `react-router` is not a direct dependency.
+* Lock produced with `npm install react-router-dom@7.18.5 --package-lock-only --legacy-peer-deps
+  --ignore-scripts` (the Dockerfile's flag). npm also moved `set-cookie-parser` 2.7.2 -> 2.7.3 (a dependency
+  of react-router only, `^2.6.0` satisfied by both); that entry was put back to the locked 2.7.2 so only the
+  two router packages change. `git diff` of `frontend/package-lock.json`: 4 hunks, 8 lines (the root spec,
+  and version/resolved/integrity of the two packages, plus react-router-dom's dependency pin).
+  `npm ls --package-lock-only` resolves `react-router-dom@7.18.5 -> react-router@7.18.5 -> set-cookie-parser@2.7.2`.
+* `npm audit --package-lock-only`: before 14 (1 critical, 1 high, 12 moderate), after 12 (1 critical,
+  0 high, 11 moderate). The remaining critical is `cross-spawn` (dev tooling, Windows-only per the table
+  above). Trivy listed `7.18.5` as the fixed version for the three HIGH react-router CVEs
+  (CVE-2026-139995/-139996/-139998); Trivy itself was **not re-run** after the bump (its 1.8 GB DB was
+  deleted to stay above the 4 GB disk floor): UNMEASURED.
+* Run on 2026-12-04 after `npm ci --legacy-peer-deps --prefer-offline` (788 packages, 585 MB, removed
+  afterwards), Node 22.23.4 / npm 10.9.9:
+  `npm run typecheck` exit 0; `npx vitest run` **388 files, 5,391 passed, 8 todo, 0 failed**;
+  `npm run build` exit 0 (output in `static/`, gitignored, removed); `npm run security:patches` 4 files,
+  787 passed. Frontend ratchets: colour, size, emoji and page-shell `--check` exit 0;
+  `frontend_light_palette_ratchet.py --check` exit 1, **pre-existing** (handover section 7 item 2 records it
+  red at `36a512c7c`; this change touches no `.tsx`). The `frontend-build` CI job and hosted CI: UNMEASURED.
+* Not touched, as instructed: `dashboard/` (also on react-router 7.18.2, plus ws) and `mobile-app/`
+  (cross-spawn, ws). The whole-tree Trivy scan stays red until those are done.
