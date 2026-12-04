@@ -42,10 +42,31 @@ def _test_job(filename: str) -> dict:
 
 
 def _coverage_step(job: dict) -> dict:
+    """The step that runs the suite under coverage.
+
+    Since 2026-12-04 the suite is sharded (scripts/ci/shard_tests.py), so this
+    step no longer carries the floor itself; `_gate_threshold` reads it from the
+    job that combines every shard.
+    """
     for step in job["steps"]:
-        if "--cov-fail-under" in str(step.get("run", "")):
+        run = str(step.get("run", ""))
+        if "pytest tests/" in run and "--cov" in run:
             return step
-    raise AssertionError("no coverage-gated pytest step found")
+    raise AssertionError("no coverage-measured pytest step found")
+
+
+def _gate_threshold(filename: str) -> str:
+    """The whole-suite floor, from the combine job — or from the suite step if unsharded."""
+    import re
+
+    jobs = yaml.safe_load((_WORKFLOWS / filename).read_text(encoding="utf-8"))["jobs"]
+    for job_name in ("coverage", "test"):
+        for step in jobs.get(job_name, {}).get("steps", []):
+            run = str(step.get("run", ""))
+            m = re.search(r"coverage report[^\n]*--fail-under=(\d+)", run) or re.search(r"--cov-fail-under=(\d+)", run)
+            if m and "--include" not in run:
+                return m.group(1)
+    raise AssertionError(f"{filename}: no whole-suite coverage floor found")
 
 
 def test_both_workflows_provide_the_same_service_containers():
@@ -70,16 +91,10 @@ def test_both_workflows_run_the_suite_against_the_same_database():
 
 def test_both_workflows_gate_at_the_same_threshold():
     """If the thresholds ever diverge, the parity above stops mattering."""
-    import re
+    ci_gate = _gate_threshold("ci.yml")
+    tests_gate = _gate_threshold("tests.yml")
 
-    ci_run = _coverage_step(_test_job("ci.yml"))["run"]
-    tests_run = _coverage_step(_test_job("tests.yml"))["run"]
-
-    pat = re.compile(r"--cov-fail-under=(\d+)")
-    ci_gate = pat.search(ci_run).group(1)
-    tests_gate = pat.search(tests_run).group(1)
-
-    assert ci_gate == tests_gate, f"ci.yml gates at {ci_gate}%, tests.yml at {tests_gate}%"
+    assert ci_gate == tests_gate == "70", f"ci.yml gates at {ci_gate}%, tests.yml at {tests_gate}%"
 
 
 def test_both_workflows_use_the_same_coverage_config():

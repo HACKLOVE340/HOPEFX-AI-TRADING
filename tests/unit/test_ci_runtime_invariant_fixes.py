@@ -27,7 +27,7 @@ def test_ci_runtime_steps_export_database_url() -> None:
     steps = _ci_job_steps()
 
     for step_name in (
-        "Run tests with coverage (full suite, 70% baseline)",
+        "Run tests with coverage (one shard of the full suite; 70% gate in the coverage job)",
         "Runtime invariant check (output invariants)",
     ):
         env = steps[step_name]["env"]

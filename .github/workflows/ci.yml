@@ -394,10 +394,17 @@ jobs:
     timeout-minutes: 60
     permissions:
       contents: read
+    # Sharded 2026-12-04 exactly as tests.yml is (MASTER_OUTSTANDING §A28.4):
+    # one job per interpreter cannot finish the suite inside 60 minutes. The
+    # once-per-interpreter checks (lint, dead files, model integrity, scope and
+    # invariant reports) run in shard 0 only; the `coverage` job combines every
+    # shard and enforces the floors. tests/unit/test_ci_test_sharding.py keeps
+    # both workflows sharded the same way.
     strategy:
       fail-fast: false
       matrix:
         python-version: ["3.11", "3.12"]
+        shard: [0, 1, 2, 3, 4, 5, 6, 7]
 
     services:
       postgres:
@@ -453,6 +460,7 @@ jobs:
       # defaults and keep the unaudited external runner unwired. They do not
       # prove Compose rendering, container behavior, network isolation, or staging.
       - name: Release proof — static Compose and runner-disabled checks
+        if: matrix.shard == 0
         run: |
           python scripts/ci/gate_c_docker_compose.py
           python -m pytest -q \
@@ -488,6 +496,7 @@ jobs:
       # delete it — no more silent accumulation of dead code in the root.
       # Requires no dependencies — runs before the full install to fail fast.
       - name: Dead-file detection (root *.py)
+        if: matrix.shard == 0
         run: |
           python3 - <<'PYEOF'
           import re, sys
@@ -538,6 +547,7 @@ jobs:
         run: alembic upgrade head
 
       - name: Run ruff (lint + format check)
+        if: matrix.shard == 0
         run: |
           # The version is PINNED. It used to be "ruff>=0.9.0", so the formatter
           # that judged the tree could change under it between runs: a green
@@ -568,6 +578,7 @@ jobs:
       # rather than a full pylint pass to avoid noise from the existing backlog.
       # --disable=all --enable=W1300 ensures only this specific check runs.
       - name: pylint W1300 — bad-format-string gate
+        if: matrix.shard == 0
         run: |
           pip install --retries 5 --timeout 60 "pylint>=4.0.9,<5.0.0"
           pylint \
@@ -591,6 +602,7 @@ jobs:
       # Only B-series checks are enabled; E/W/F codes are handled by ruff.
       # Config lives in .flake8 at the repo root.
       - name: flake8-bugbear gate
+        if: matrix.shard == 0
         run: |
           pip install --retries 5 --timeout 60 \
             "flake8>=7.0.0,<8.0.0" \
@@ -602,14 +614,16 @@ jobs:
       # CI must prove strict live verification rejects only the documented
       # missing evidence. Retrain/deploy keep the unflagged strict verifier.
       - name: Verify model integrity and paper-only quarantine
+        if: matrix.shard == 0
         env:
           ENVIRONMENT: testing
           ML_CI_MODE: "true"
         run: python scripts/ci/gate_d_model_accuracy.py --ci-quarantine
 
-      # Run the full suite once. Coverage data for all packages is collected
-      # here and reused by the per-package gates below — no re-runs needed.
-      - name: Run tests with coverage (full suite, 70% baseline)
+      # One shard of the full suite (scripts/ci/shard_tests.py). No
+      # --cov-fail-under here: the `coverage` job enforces the floor on the
+      # combined data of every shard.
+      - name: Run tests with coverage (one shard of the full suite; 70% gate in the coverage job)
         env:
           DATABASE_URL: postgresql+asyncpg://postgres:postgres@localhost:5432/hopefx  # pragma: allowlist secret
           DB_URL: postgresql+asyncpg://postgres:postgres@localhost:5432/hopefx  # pragma: allowlist secret
@@ -642,16 +656,31 @@ jobs:
           # line CI only ever ran the fakeredis half of a two-worker ownership proof — the one thing
           # fakeredis cannot demonstrate is two processes.
           HOPEFX_TEST_REDIS_URL: redis://localhost:6379/9
+          COVERAGE_FILE: ${{ github.workspace }}/coverage-data/.coverage.shard-${{ matrix.shard }}
         run: |
-          pytest tests/ \
+          mkdir -p coverage-data
+          python -m pytest tests/ \
+            -p scripts.ci.shard_tests \
+            --shard-count 8 --shard-index ${{ matrix.shard }} \
+            --shard-manifest coverage-data/shard-manifest-${{ matrix.shard }}.json \
             -m "not slow and not e2e" \
             --cov --cov-config=.coveragerc \
-            --cov-report=xml \
-            --cov-report=term-missing \
-            --cov-fail-under=70 \
+            --cov-report= \
             --asyncio-mode=auto \
             --timeout=120 \
             -q
+
+      # The coverage data file is hidden (`.coverage.*`); upload-artifact v4.4+
+      # skips hidden files unless told otherwise.
+      - name: Upload this shard's coverage data
+        if: always()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a  # v4.4.3
+        with:
+          name: coverage-data-${{ matrix.python-version }}-${{ matrix.shard }}
+          path: coverage-data/
+          include-hidden-files: true
+          if-no-files-found: error
+          retention-days: 7
 
       # Coverage SCOPE report — printed immediately after the coverage figure,
       # because that figure is a fraction of what `.coveragerc` points at, not
@@ -671,7 +700,7 @@ jobs:
       # application would drop it below the floor overnight and teach nobody
       # anything. It gates the honesty — the scope is printed beside the number.
       - name: Coverage scope report
-        if: always()
+        if: always() && matrix.shard == 0
         run: python scripts/coverage_scope_report.py --fail-under-share 25
 
       # Invariant coverage report — pure introspection (no app boot). The
@@ -682,6 +711,7 @@ jobs:
       # declare its protection". It does not verify that the protection exists;
       # the runtime invariant check below is what exercises real behaviour.
       - name: Invariant coverage report
+        if: matrix.shard == 0
         run: python scripts/invariant_coverage.py
 
       # Custom-skill claim verification — the four hopefx-* skills in
@@ -690,6 +720,7 @@ jobs:
       # believed: an agent acts on it without re-deriving it. This step fails
       # the build when a cited claim stops being true of the codebase.
       - name: Custom-skill claim verification
+        if: matrix.shard == 0
         run: python scripts/verify_skill_claims.py
 
       # Runtime invariant check — boots the app, probes endpoints, asserts output
@@ -697,6 +728,7 @@ jobs:
       # the build.  Exit 1 (invariant findings) fails CI; exit 2 (could not boot
       # in this environment) is surfaced as a warning, not a hard failure.
       - name: Runtime invariant check (output invariants)
+        if: matrix.shard == 0
         env:
           DATABASE_URL: postgresql+asyncpg://postgres:postgres@localhost:5432/hopefx  # pragma: allowlist secret
           DB_URL: postgresql+asyncpg://postgres:postgres@localhost:5432/hopefx  # pragma: allowlist secret
@@ -723,7 +755,53 @@ jobs:
           fi
           exit 0
 
-      # Per-package coverage gates — read from the .coverage file produced above.
+  # ── Combined coverage of every shard: the floors that used to follow the suite ──
+  # Refuses (UNMEASURED) when a shard is missing, ran a file twice, or lost one.
+  coverage:
+    name: Coverage (${{ matrix.python-version }}, all shards combined)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    needs: test
+    if: ${{ !cancelled() }}
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.11", "3.12"]
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Python ${{ matrix.python-version }}
+        uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97  # v7.0.0
+        with:
+          python-version: ${{ matrix.python-version }}
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade --retries 5 --timeout 60 pip
+          pip install --retries 5 --timeout 60 --require-hashes -r requirements-ci.lock.txt
+
+      - name: Download every shard's coverage data
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c  # v8.0.1
+        with:
+          pattern: coverage-data-${{ matrix.python-version }}-*
+          path: coverage-data
+          merge-multiple: true
+
+      - name: Verify every shard reported (a missing shard is UNMEASURED)
+        run: python scripts/ci/shard_tests.py --shards 8 --verify coverage-data
+
+      - name: Combine shard coverage and enforce the 70% baseline
+        run: |
+          coverage combine --rcfile=.coveragerc --keep coverage-data/
+          coverage xml --rcfile=.coveragerc -o coverage.xml
+          coverage report --rcfile=.coveragerc --show-missing --fail-under=70
+
+      # Per-package coverage gates — read from the combined .coverage file above.
       # Uses `coverage report --include` to filter by package. No test re-runs.
       - name: Coverage gate - risk/ (80% required)
         run: coverage report --rcfile=.coveragerc --include="risk/*" --fail-under=80
@@ -916,7 +994,7 @@ jobs:
       needs.frontend.result == 'success' &&
       needs.e2e.result == 'success' &&
       needs.deployment-evidence-tests.result == 'success'
-    needs: [pre-commit, dependency-scan, typecheck, test, build-cpp-shim, frontend, e2e, deployment-evidence-tests]
+    needs: [pre-commit, dependency-scan, typecheck, test, coverage, build-cpp-shim, frontend, e2e, deployment-evidence-tests]
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
