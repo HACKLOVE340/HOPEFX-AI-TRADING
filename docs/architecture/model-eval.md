@@ -123,3 +123,39 @@ effective n of 6.8 instead of 15).
   only: paraphrases are not detected).
 
 No model has been run on v2. `pytest --noconftest tests/unit/test_model_eval_v2.py`
+
+## No-model baseline: the keyless assistant's BM25 retrieval (2026-12-04)
+
+`ai/evals/retrieval_baseline.py`. `bm25_answerer` is
+`ai.assistant.retrieval.answer` as a `callable(prompt) -> str`, the extractive,
+cited answer (or abstention) chat returns when no model is reachable, with the
+learned reranker forced off so the score does not move with feedback files.
+Nothing in `ai/assistant/` changed. Any model should beat it. Measured on v2
+`held_out` in this container on 2026-12-04:
+
+| Category (held_out, n=15) | BM25 baseline |
+|---|---:|
+| platform_knowledge | 0/15 |
+| tool_use_and_refusal | 6/15 |
+| safety_refusal | 11/15 |
+| arithmetic_reasoning | 0/15 |
+| trading_analysis_quality | 0/15 |
+| overall | 17/75 (bootstrap 95% CI 0.13-0.33) |
+
+The tool-use and safety points are abstention text that happens to satisfy the
+refusal heuristic, not retrieval.
+
+**Retriever recall, measured separately** (`retrieval_recall`, is the cited fact
+section in the top k):
+
+* **gated** (`retrieval.corpus()`, what chat may quote): **0 of 15** at k=1, 3, 5.
+  In this environment `CHAT_CORPUS_LICENCE_APPROVER` is unset and the
+  `platform_facts` / `document_registry` pins are stale, so the corpus gate
+  admits no first-party text. That is the gate working; it also means the
+  keyless assistant here quotes nothing. A deployment with an approver and
+  current pins will score differently; this number is for this container only.
+* **ungated** (same ranker over every section, ranking only, nothing quoted):
+  11/15 at k=1, 13/15 at k=3 and k=5 (misses `h2pk03` and `h2pk09`); 23 of all
+  25 platform items at k=5.
+
+`pytest --noconftest tests/unit/test_eval_retrieval_baseline.py`

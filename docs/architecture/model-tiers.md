@@ -100,3 +100,32 @@ Platform-fact items are questions about this repository that no public model can
 `servable` or `active`); `record_to_registry` was exercised on a throw-away in-memory registry only.
 Repeat: `scripts/run_tier_baseline.py` (refuses on a hash mismatch, refuses to overwrite an existing
 `held_out` evidence file). Tests: `pytest --noconftest tests/unit/test_run_tier_baseline.py`.
+
+## Next measurement prepared, not run: Qwen3-8B Q4_K_M (M tier), 2026-12-04
+
+Nothing was downloaded. The owner approved the plan for the Qwen3 set with each
+download still needing its own per-run approval (directive 63), so this section
+is the steps and what they need, measured with the dry run:
+
+* **File:** `Qwen/Qwen3-8B-GGUF` @ `7c41481f57cb…` (pinned in
+  `ml/model_manifest/manifest.json`, licence apache-2.0, `download_approved: false`),
+  selection `Qwen3-8B-Q4_K_M.gguf` + LICENSE + README.md + params:
+  **5,027,802,879 bytes (4.68 GiB)**.
+* **Disk:** the fetcher needs that plus a 2 GiB margin (6.68 GiB). This container
+  had **5.54 GiB free: the dry run says DOES NOT FIT.** To also keep the
+  programme's 4 GB floor afterwards, about 8.7 GiB must be free first, so a
+  download needs space cleared or the owner volume.
+* **Memory:** the Q4_K_M weights are about 4.7 GiB resident plus the KV cache
+  at `n_ctx` 4096; the host has 15 GiB, so it fits (an estimate, not measured).
+* **Speed:** the 4B ran at about 7.5 tokens/s on these 4 cores; an 8B at the
+  same quantisation should be roughly half that (an estimate). Seventy-five
+  held-out items at up to 640 tokens is then on the order of an hour or more.
+* **Steps, once approved:**
+  1. `python scripts/fetch_model_manifest.py --model Qwen/Qwen3-8B-GGUF --include Qwen3-8B-Q4_K_M.gguf --include LICENSE --include README.md --include params --dest <dir>` (dry run; check it says it fits);
+  2. the same with `--execute --i-have-read-the-licence --approved-run <owner run id>`;
+  3. `scripts/run_tier_baseline.py --model-path <dir>/…/Qwen3-8B-Q4_K_M.gguf --repo Qwen/Qwen3-8B-GGUF --file Qwen3-8B-Q4_K_M.gguf --split held_out --out docs/audit/evidence/tier-baseline-qwen3-8b-q4km-<date>.json`
+     (the `/tmp/venv-llama` runtime from the 4B run). **The runner uses the v1
+     suite** (`model_eval_set.build_suite`); scoring on v2's 75 held-out items
+     needs a suite option added to it first, which has not been done.
+  4. Record nothing in the tier registry until the result is read against the
+     BM25 baseline above and the v2 power table in `model-eval.md`.
