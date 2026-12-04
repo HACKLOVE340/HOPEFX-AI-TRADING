@@ -50,6 +50,7 @@ hdwallet>=3.6.1,<4.0.0
 pydantic[email]>=2.5.0,<3.0.0
 pydantic-settings>=2.0.0
 email-validator>=2.1.0,<3.0.0
+dnspython>=2.9.2  # via email-validator; CVE-2026-128089 (GHSA-vvf4-9x63-8xvv) fixed in 2.9.2, same floor as requirements.txt
 
 # ── Data & numerics ───────────────────────────────────────────────────────────
 pandas>=2.1.0
