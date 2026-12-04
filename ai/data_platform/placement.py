@@ -483,6 +483,11 @@ class Placement:
     now: Callable[[], float] = time.time
     audit_path: str | Path | None = None
     classifier: Callable[[str, str, Mapping[str, str]], str] = default_criticality
+    # Optional: which backend holds each backend's backups ("opposite LOCATION").
+    # None keeps the original rule (the first other backend by name). The owner's
+    # volume layer (ai/data_platform/volume.py) maps A->B, B->A and hf->A. A
+    # restricted object is still never backed up onto an external backend.
+    backup_partner: Mapping[str, str] | None = None
     _loc: dict[str, Location] = field(default_factory=dict, init=False, repr=False)
     _backup: dict[str, _Backup] = field(default_factory=dict, init=False, repr=False)
     _entries: list[AuditEntry] = field(default_factory=list, init=False, repr=False)
@@ -497,6 +502,9 @@ class Placement:
         for z in self.zones.values():
             if missing := set(z.backends) - set(self.backends):
                 raise ValueError(f"zone {z.name} names unknown backend(s) {sorted(missing)}")
+        for src, dst in (self.backup_partner or {}).items():
+            if src not in self.backends or dst not in self.backends or src == dst:
+                raise ValueError(f"backup_partner {src!r} -> {dst!r} must name two different known backends")
         if sum(z.reserved_bytes for z in self.zones.values()) > self.total_capacity():
             raise ValueError("reserved minimums exceed total capacity")
         if self.audit_path is not None:
@@ -521,6 +529,8 @@ class Placement:
         return total <= self.pool_size()
 
     def _opposite(self, backend: str) -> str | None:
+        if self.backup_partner and backend in self.backup_partner:
+            return self.backup_partner[backend]
         others = sorted(n for n in self.backends if n != backend)
         return others[0] if others else None
 
@@ -530,6 +540,9 @@ class Placement:
     def _backup_target(self, backend: str, bclass: str) -> str | None:
         """Where the backup goes. A restricted object may only be backed up to a non-external backend."""
         others = sorted(n for n in self.backends if n != backend)
+        if self.backup_partner and backend in self.backup_partner:
+            partner = self.backup_partner[backend]
+            others = [partner, *(n for n in others if n != partner)]
         if bclass in RESTRICTED_CLASSES:
             others = [n for n in others if not self._is_external(n)]
         return others[0] if others else None

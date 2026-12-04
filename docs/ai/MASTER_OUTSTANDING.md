@@ -9,7 +9,7 @@
 This is the single place that answers "what is outstanding". It has two halves and
 they are not equally trustworthy, so they are separated:
 
-* **§A — Decisions only the owner can make.** 21 of them; A28 (2026-12-04) records ten owner decisions taken that day, A27 (2026-11-17) is open as this is written, and the last three decided were A6, A16 and A17 on 2026-10-24. Nothing below them
+* **§A — Decisions only the owner can make.** 22 of them; A29 (2026-12-04) records the owner's storage-volume decisions, A28 (2026-12-04) records ten owner decisions taken that day, A27 (2026-11-17) is open as this is written, and the last three decided were A6, A16 and A17 on 2026-10-24. Nothing below them
   moves until they are picked, and each is stated with what it costs either way.
   This read "Four of them" until 2026-09-13, when there were already seventeen —
   a reader who trusted it would have believed the owner's queue was a quarter of
@@ -3162,6 +3162,18 @@ Recorded as given (session question dialog, relayed by the orchestrating agent).
 10. **ML target: volatility first** (committed evidence: HAR beats persistence on all 8 symbols); direction continues only as a pre-registered experiment under the existing approved scope (`APPROVED_TRAINING_SCOPE`, commit 4460634a3) (directive 67). This reconciles directive 41 (a volatility product plus a labelled direction-research lane) with the 2026-11-29 approval that let the harness train direction on development rows: the direction lane is research, pre-registered, and registers nothing.
 
 *Pending owner action (2026-12-04, not a decision):* the `document_registry` corpus pin drifted on 2026-11-26 by a reordering of two unchanged T1 entries; the review, risk check and the exact re-approval command are in [`docs/audit/CORPUS_PIN_REVIEW_2026-12-04.md`](../audit/CORPUS_PIN_REVIEW_2026-12-04.md). `test_corpus_pins_are_current` stays red until the owner re-approves; production quotes no first-party text until `CHAT_CORPUS_LICENCE_APPROVER` is set in the deployment.
+
+### A29. The owner's storage volume: two locations, departments, 50-70 TB *(new, 2026-12-04; decisions are the owner's, recorded by the programme agent)*
+
+Recorded as given. Built test-first as a layer over the knowledge vault (`ai/data_platform/volume.py`, `ai/data_platform/volume_setup.py`, `scripts/vault_volume_setup.py`, `scripts/vault_volume_verify.py`, `scripts/vault_capacity_plan.py`; `pytest --noconftest tests/unit/test_vault_volume_layer.py`). Nothing real is stored: no volume is attached to this container.
+
+1. **Where:** the volume is on the owner's own computer, attached later through Remote Control. Setup runs there, dry run first (`--apply` writes).
+2. **Size:** capacity target 50-70 TB; the plan refuses more than 70 TB of internal capacity and warns below 50 TB. Units are exact (decimal TB = 10^12 bytes, TiB = 2^40 distinct); reserves are a fraction and/or an absolute floor, refused when they leave no usable space.
+3. **Two locations, A and B,** each a group of roots with free-space-aware placement and sha256 read-back on write. Backups go to the OPPOSITE LOCATION (A<->B). Hugging Face is an optional third location for exportable classes only; an HF primary is backed up inside, on A. Setup warns when A and B share a device.
+4. **Departments inside the vault** map onto the six zones as namespaces (owner, default class, quota, allowed locations), recorded in each object's metadata, not a parallel store. A restricted department may not list an external location. **Naming conflict, reported:** `ai.departments` already means groups of agent ACTIONS for tool permissions (`ai.departments.all_actions()`); the vault type is therefore `VaultDepartment`, and the two share only the word.
+5. **Content priority:** Qwen3 weights (4B/8B first, ~24 GB bf16; later 32B ~66 GB and 30B-A3B ~61 GB) as pinned third-party (reproducible, no backup required); the Dukascopy local archive (restricted: never in git, an HF bucket or outside the boundary; `test_dukascopy_never_reaches_hf_even_with_an_approval`); distillation/eval outputs, checkpoints and ingested vault documents (irreplaceable, backed up to the other location); backups and snapshots. Planned content is about 150-200 GB; irreplaceable data uses capacity twice. No price is estimated.
+
+**Still the owner's:** the actual mount points, per-location sizes and reserve, the department list and quotas, and every download (each needs its own per-run approval under directive 63; none was made). Item 3 of A28 named "a private HF repo as backup" for the weights; under this layer pinned weights need no backup and HF is an optional third location, which is consistent but worth confirming.
 
 ## §B — Work, ranked
 

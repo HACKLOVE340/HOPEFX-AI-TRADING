@@ -215,3 +215,44 @@ exists. `Placement.locations()` is the read-only view it plans from.
 `pytest --noconftest tests/unit/test_vault_backup_schedule.py`
 * The two-backend rule assumes exactly two backends; with more, "opposite" is
   the first other backend by name.
+
+## The owner's volume: locations A and B, departments (2026-12-04)
+
+`ai/data_platform/volume.py` is a layer over `placement.py`; the six zones,
+exactly-one-primary placement, quotas, the boundary guard and the audit log are
+unchanged. Owner decisions: MASTER_OUTSTANDING §A29.
+
+* **Capacity.** `parse_size` is exact (`"70TB"` = 70 x 10^12 bytes; `TiB` is
+  2^40). `VolumePlan.validate` refuses more than 70 TB of internal capacity,
+  warns below the 50 TB target, and refuses a `Reserve` (fraction and/or
+  absolute floor, the larger wins) that leaves a location nothing.
+* **Locations.** `LocationGroup` is one `Backend` over several
+  `LocalVolumeBackend` roots: a write goes to the root with the most free space
+  (optionally capped by the device's real free space), is read back and
+  re-hashed, and is removed if it does not verify. `Placement.backup_partner`
+  (new, optional; `None` keeps the old first-other-by-name rule) makes backups go
+  to the opposite LOCATION: A->B, B->A, and an `hf` primary to A. A restricted
+  class is still never backed up onto an external backend, and is refused on HF
+  with or without an approval.
+* **Departments.** `VaultDepartment` (owner, zone, namespace, default class,
+  quota, allowed locations) through `DepartmentRegistry.put`, which tags the
+  object's put metadata. Not `ai.departments`, which groups agent actions.
+* **Integrity and capacity.** `scrub()` re-hashes primaries and checks backups in
+  hash order, saving its cursor after every object so an interrupted pass
+  resumes; it reports and never repairs, and refuses a corrupt state file.
+  `capacity_report()` gives per-location use and free space, zone use, and the
+  irreplaceable bytes that are stored twice. `scripts/vault_capacity_plan.py`
+  prints the planned content (about 150-200 GB), the doubling for backups, and
+  no price.
+* **Setup.** `scripts/vault_volume_setup.py` (`ai/data_platform/volume_setup.py`)
+  is a dry run unless `--apply`; it refuses relative and system paths, the home
+  directory itself and anything inside the repository, warns when a root is not
+  a mount point or when A and B share a device, refuses a root without the free
+  space its plan claims, and writes `hopefx-vault/` (0700) with
+  `vault-config.json` and `vault-manifest.json` (0600, the config's sha256).
+  `scripts/vault_volume_verify.py` re-checks modes, the manifest hash, devices
+  and free space, and never repairs.
+
+`pytest --noconftest tests/unit/test_vault_volume_layer.py` (temp directories and
+injected `stat`/`statvfs`/`ismount` only). **Not verified:** no real disk, mount
+or 50-70 TB volume has been used; nothing is wired into the app; no download.
