@@ -150,7 +150,7 @@ jobs:
           --shard-manifest coverage-data/shard-manifest-${{ matrix.shard }}.json \
           -m "not slow and not e2e" \
           --cov --cov-config=.coveragerc \
-          --cov-report= \
+          --cov-report= --cov-fail-under=0 \
           --asyncio-mode=auto \
           --timeout=120 \
           --junitxml=test-results.xml \

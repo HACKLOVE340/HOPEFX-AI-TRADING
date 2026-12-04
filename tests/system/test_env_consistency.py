@@ -166,6 +166,11 @@ CI_SECRET_EXEMPTIONS: frozenset[str] = frozenset(
         "RUNNER_ARCH",
         "RUNNER_TEMP",
         "RUNNER_TOOL_CACHE",
+        # coverage.py's own data-file location, set per shard so each test shard
+        # writes .coverage.shard-N for the combining job (scripts/ci/shard_tests.py).
+        # It configures a test tool, not the application, so it has no .env.example
+        # entry; the app never reads it.
+        "COVERAGE_FILE",
         # CI-only secrets (set in GitHub Actions secrets, not in .env.example)
         "CODECOV_TOKEN",
         "CODACY_PROJECT_TOKEN",

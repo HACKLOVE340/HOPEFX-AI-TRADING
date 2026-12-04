@@ -210,7 +210,15 @@ def test_the_test_job_is_sharded_and_the_coverage_job_verifies_every_shard(workf
     run = "\n".join(str(s.get("run", "")) for s in jobs["test"]["steps"])
     assert "-p scripts.ci.shard_tests" in run
     assert "--shard-count" in run and "--shard-index" in run
-    assert "--cov-fail-under" not in run, "one shard cannot carry the whole-suite floor"
+    # .coveragerc sets fail_under = 70, and pytest-cov enforces it on any run that
+    # passes --cov. Measured in hosted run 47288838320: every shard failed on its own
+    # partial figure (shard 0: "total of 18.73 is less than fail-under=70.00") with
+    # every test green. A shard must switch the floor OFF explicitly; the floor
+    # belongs to the combined figure in the coverage job.
+    assert "--cov-fail-under=0" in run, "a shard inherits .coveragerc's 70% floor unless it disables it"
+    assert [f for f in run.split() if f.startswith("--cov-fail-under")] == ["--cov-fail-under=0"], (
+        "one shard cannot carry the whole-suite floor"
+    )
 
     combine = jobs["coverage"]
     assert "test" in combine["needs"]
