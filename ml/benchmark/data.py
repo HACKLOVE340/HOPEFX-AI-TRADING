@@ -151,7 +151,9 @@ def _trailing_q(s: pd.Series, lag: int) -> tuple[pd.Series, pd.Series]:
 
 def _fwd_mean(s: pd.Series, h: int) -> pd.Series:
     """Mean of s over t+1..t+h (NaN unless all h values are known)."""
-    return s[::-1].rolling(h).mean()[::-1].shift(-1)
+    # Feeds only labels (y_vol{h}, reg{h}_fwd -> y_reg{h}); never a model input.
+    # Proven by behaviour in tests/unit/test_ml_benchmark_features_are_causal.py.
+    return s[::-1].rolling(h).mean()[::-1].shift(-1)  # lookahead-ok: label-only, see the test named above
 
 
 VOL_X = ["lrv_d", "lrv_w", "lrv_m", "lpark", "ret_1", "ret_5", "ret_20", "absret", "negret", "lrv_d_minus_m"]
@@ -177,6 +179,10 @@ def symbol_table(daily: pd.DataFrame, symbol: str, *, horizons: tuple[int, ...] 
     t["absret"], t["negret"] = lr.abs(), (-lr).clip(lower=0)
     t["lrv_d_minus_m"] = t["lrv_d"] - t["lrv_m"]
     crypto = symbol in CRYPTO
+    # KNOWN LEAK, reported and not yet fixed (it changes committed benchmark inputs):
+    # the next row exists only if day t+1's bars pass daily_from_h1's session rule,
+    # so ndow_* at t depends on the future. Pinned as a strict xfail in
+    # tests/unit/test_ml_benchmark_features_are_causal.py::test_ndow_is_fixed_by_bars_up_to_t.
     dow = pd.Series(d.index, index=d.index).shift(-1).dt.dayofweek
     for j in range(1, 7 if crypto else 5):
         col = (dow == j).astype(float)
@@ -196,7 +202,10 @@ def symbol_table(daily: pd.DataFrame, symbol: str, *, horizons: tuple[int, ...] 
         t[f"y_reg{h}"] = np.where(q1.notna() & fwd.notna(), _bucket(fwd, q1, q2), np.nan)
         t[f"reg{h}_rel1"], t[f"reg{h}_rel2"] = zh - q1, zh - q2
         # adverse: long-side worst excursion over t+1..t+h, tercile vs values known at t
-        minlow = d["low"][::-1].rolling(h).min()[::-1].shift(-1)
+        # minlow feeds only adv{h}_D (the HAR baseline's regression target in
+        # run_bucket) and y_adv{h}; every adv{h}_* model input reads dd.shift(h).
+        # Proven by behaviour in tests/unit/test_ml_benchmark_features_are_causal.py.
+        minlow = d["low"][::-1].rolling(h).min()[::-1].shift(-1)  # lookahead-ok: label-only, see the test named above
         dd = np.log(c / minlow).clip(lower=0)
         aq1, aq2 = _trailing_q(dd, h)
         t[f"adv{h}_D"], t[f"adv{h}_q1"], t[f"adv{h}_q2"] = dd.where(minlow.notna()), aq1, aq2
