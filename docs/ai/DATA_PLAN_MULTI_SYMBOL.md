@@ -13,12 +13,14 @@ The script is the source of truth; this table is a snapshot of its output.
 
 ## 0. Dukascopy data is local-only (owner decision 2026-11-30)
 
+> **Owner correction 2026-12-04:** brokers, OANDA included, are for **execution only**: not a data, feed or streaming source. The commercial data source is **undecided**; a licensed multi-asset (FX + gold + crypto) minute/tick source is wanted and is being shortlisted (MASTER_OUTSTANDING §A28, decision 7). The OANDA-first wording below is kept as the record of the earlier plan and is struck or annotated, not deleted.
+
 Dukascopy's Terms of Use (read 2026-11-30, `www.dukascopy.com/swiss/english/legal-pages/terms-of-use/`)
 license a download "ONLY for your own personal, non-commercial use" and forbid
 redistribution without Dukascopy's prior written consent. So:
 
-- **The commercial source is the OANDA practice feed first**, for live data and,
-  through its candles, for history. Dukascopy is not a commercial source for this
+- ~~**The commercial source is the OANDA practice feed first**, for live data and,
+  through its candles, for history.~~ *(Superseded 2026-12-04: brokers are execution-only; the data source is undecided.)* Dukascopy is not a commercial source for this
   platform.
 - Every Dukascopy price file is **out of git going forward**: the AUDUSD, EURUSD,
   GBPUSD, USDCHF, USDJPY and XAUUSD exports under `data/approved_sources/ohlcv/`
@@ -86,6 +88,8 @@ Notes from the measurement:
 
 ## 2. Sources: live first from the broker, history from a named licensed source
 
+> **Owner correction 2026-12-04:** brokers, OANDA included, are for **execution only**: not a data, feed or streaming source. The commercial data source is **undecided**; a licensed multi-asset (FX + gold + crypto) minute/tick source is wanted and is being shortlisted (MASTER_OUTSTANDING §A28, decision 7). The OANDA-first wording below is kept as the record of the earlier plan and is struck or annotated, not deleted.
+
 | Symbol | Live (first) | History on disk | Licence status |
 |---|---|---|---|
 | XAUUSD | OANDA practice `XAU_USD` | frozen 40Y (committed); the Dukascopy export is local-only (§0) | frozen file as recorded in `data/frozen/XAUUSD_40Y_frozen.manifest.json`; Dukascopy: personal, non-commercial only |
@@ -95,10 +99,10 @@ Notes from the measurement:
 | BTCUSD, ETHUSD | an exchange feed (Coinbase). OANDA crypto availability depends on the region and is not verified | Coinbase Exchange D1, `data/approved_sources/` | terms unread (bot challenge); owner to read in a browser; no new Coinbase data committed until then |
 | Indices (US500, NAS100, DE40) | OANDA practice CFDs, where the account offers them | none | needs a licensed history source; UNMEASURED |
 
-The OANDA practice feed is the first live source because the broker path is
+*(Superseded 2026-12-04, owner: brokers are execution-only, so this paragraph no longer describes the plan; no feed is wired.)* ~~The OANDA practice feed is the first live source because the broker path is
 already wired (`data_layer.feeds`, the OANDA adapters). Its candles also
 become the reconciliation reference for each historical file. Nothing in this
-plan switches a live feed on or touches the order path.
+plan switches a live feed on or touches the order path.~~
 
 **Contract specs (Batch 1, D7).** The versioned per-symbol instrument spec has
 not landed on this branch (searched on 2026-11-29). Until it does, the ML side
@@ -175,9 +179,14 @@ this plan.
   ([`component-skill-per-symbol-2026-11-29.md`](../audit/evidence/component-skill-per-symbol-2026-11-29.md)).
   Every weight is 0, and a symbol with no ledger file also weighs 0
   (`ml.component_skill.ledger_for`).
-- **Direction:** **NOT_RUN** on every symbol. Training direction models is
-  outside the owner-approved scope (`ml/benchmark/harness.py`; ML_BENCHMARK.md,
-  "Open, for the owner"). This plan does not run one.
+- **Direction:** ~~**NOT_RUN** on every symbol. Training direction models is
+  outside the owner-approved scope.~~ *Corrected 2026-12-04 against the committed
+  evidence:* `docs/audit/evidence/ml-benchmark-direction-2026-11-29.json` records
+  36 direction trials **run and FAIL** (counts PASS 18 / FAIL 108 / NOT_RUN 0 of
+  126; `trained_scope` includes direction; `frozen_test_read: false`), after the
+  owner's 2026-11-29 approval added direction to `APPROVED_TRAINING_SCOPE`
+  (commit 4460634a3). Owner decision 2026-12-04 (§A28, decision 10): volatility
+  first; direction only as a pre-registered experiment within that scope.
 
 **Disclosure (2026-11-29).** The RL results recorded on 2026-11-08 (numpy PPO,
 holdout 2024-11-15 to 2026-10-30: -6.34%, +3.66%, +0.01% for seeds 0/1/2) were

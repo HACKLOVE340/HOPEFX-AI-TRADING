@@ -388,3 +388,21 @@ Relayed by the owner's orchestrating session; the original messages are not in t
     superadmin role, 2FA enrolled); if any check fails the terminal stays disabled, which supersedes the "alarm clear
     fails closed for everyone" sentence above. Host eBPF probably sees only the gVisor sentry; gVisor's own runtime
     monitoring is the unverified candidate in-sandbox detector.
+
+## Data, Gate C and the ML target (2026-12-04)
+
+65. **Dukascopy: owner risk acceptance for LOCAL training and evaluation** (owner, via session question dialog,
+    2026-12-04). A named risk-acceptance under directive 63.3, like the Hugging Face trading mirrors; **not a licence
+    waiver**, and Dukascopy's terms (personal, non-commercial, no databases) are unchanged. Still in force: the files
+    stay out of git; no Hugging Face bucket or other external storage (63.7); no hosted or CI use; no redistribution;
+    provenance and validation are recorded. Open question for a lawyer: whether training a trading model is
+    non-commercial use. The 2026-11-30 decision about git stands; this adds local training use only. No code or test
+    changes for it. (MASTER_OUTSTANDING §A28.8)
+66. **Gate C stays CLOSED until a pre-registered candidate exists**: one named candidate, with its success criteria
+    written first; the frozen split is then given to it once. The frozen split from 2024-07-10 does not move.
+    (MASTER_OUTSTANDING §A28.9)
+67. **ML target: volatility first; direction only as a pre-registered experiment** under the existing approved scope
+    (`ml/benchmark/harness.py::APPROVED_TRAINING_SCOPE`, commit 4460634a3). Reading with directive 41: the volatility
+    forecast is the product use; direction is the labelled research lane, now limited to pre-registered experiments on
+    development rows, and nothing is registered unless it beats the base rate with an AUC lower bound above 0.5.
+    (MASTER_OUTSTANDING §A28.10)

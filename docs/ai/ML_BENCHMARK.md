@@ -165,7 +165,10 @@ at that data, not new evidence.
 - **The `default` spec** adds vol at h=5 and declares direction at h=1 and h=5,
   which makes 126 trials. 36 direction trials are `NOT_RUN`, because model
   training was approved for the volatility, regime and risk measurements only,
-  so the Holm family is 90. **18 of 90 pass, and every pass is HAR against
+  so the Holm family is 90. *(Superseded 2026-11-29 and verified 2026-12-04: after the
+  owner added direction to `APPROVED_TRAINING_SCOPE` (commit 4460634a3) the 36
+  direction trials were run; `ml-benchmark-direction-2026-11-29.json` has
+  NOT_RUN 0, and all 36 FAIL.)* **18 of 90 pass, and every pass is HAR against
   persistence:** h=1 and h=5 on all 8 symbols and on pooled. Ridge and HGB beat
   HAR on no unit and no horizon. No regime or adverse-move candidate passes.
   Read the h=5 result with care: persistence there is today's log RV, a weak

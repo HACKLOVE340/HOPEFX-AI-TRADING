@@ -9,7 +9,7 @@
 This is the single place that answers "what is outstanding". It has two halves and
 they are not equally trustworthy, so they are separated:
 
-* **§A — Decisions only the owner can make.** 20 of them; A27 (2026-11-17) is open as this is written, and the last three decided were A6, A16 and A17 on 2026-10-24. Nothing below them
+* **§A — Decisions only the owner can make.** 21 of them; A28 (2026-12-04) records ten owner decisions taken that day, A27 (2026-11-17) is open as this is written, and the last three decided were A6, A16 and A17 on 2026-10-24. Nothing below them
   moves until they are picked, and each is stated with what it costs either way.
   This read "Four of them" until 2026-09-13, when there were already seventeen —
   a reader who trusted it would have believed the owner's queue was a quarter of
@@ -1308,7 +1308,7 @@ These are not blocked on engineering. They are blocked on someone deciding.
 > registry records the date the training data ends, and refuses to promote a
 > model whose data is older than `MODEL_MAX_AGE_DAYS`.
 > **Owner-only blockers:** a source for XAUUSD spot data from 2026-03-26 onward
-> (OANDA/MT5 credentials or a licensed export), matching macro data, approval
+> (OANDA/MT5 credentials or a licensed export — *2026-12-04: brokers are execution-only, so a licensed source; see §A28*), matching macro data, approval
 > to register and deploy, and a retrain schedule under 30 days.
 >
 > **Why there is no edge: investigated 2026-09-24, see
@@ -3145,6 +3145,21 @@ call. Moving the scheduling into `api/` preserves the boundary and costs more: e
 of the trigger (auth flows, payments, admin) would have to own the task, and the ones that do
 not would fall back to the same dropped handle — a fix that depends on future callers being
 disciplined is the shape this register keeps recording as a dead control.
+
+### A28. Owner decisions of 2026-12-04 *(new, 2026-12-04; recorded by the programme agent, decisions are the owner's)*
+
+Recorded as given (session question dialog, relayed by the orchestrating agent). Each is binding on later phases.
+
+1. **Gate M stays RED and untouched** until the edge-diagnosis phase reports; any change to it needs an ADR.
+2. **Lower timeframes:** the owner wants a licensed multi-asset (FX + gold + crypto) minute/tick source; a separate research agent is shortlisting providers. M5/M15 stay out of `ml/mtf_features.py` (which refuses sub-H1).
+3. **Weights:** the plan for the full Qwen3 set (4B, 8B, 32B, 30B-A3B; about 151 GB bf16) is approved, owner volume primary, a private HF repo as backup. **Each download still needs its own per-run approval (directive 63)**; nothing was downloaded.
+4. **CI-GATES-NEVER-RAN** closes only when every non-Gate-M job is green, and then only with owner confirmation. Status 2026-12-04: still OPEN — run 47250410883 collected the suite (networkx fix) but both test jobs hit the 60-minute job timeout at 27% / 21%, and the 70% coverage gate was skipped.
+5. **Hosted planner:** strictly local-only for now.
+6. **Dependency security pass** (GitHub reports 167 vulnerabilities, 11 critical) is the NEXT programme; not started; no lock pin was touched beyond networkx.
+7. **Data source undecided; brokers are execution-only** (OANDA included: not data, feed or streaming). A licensed multi-asset minute/tick source is wanted; the shortlist is in the agent scratchpad `minute_data_shortlist.md`. Tiingo is the only candidate whose text affirmatively allows ML training, but its storage right ends on cancellation, so a lawyer must decide whether trained models count as stored data.
+8. **Dukascopy, local training and evaluation: owner RISK ACCEPTANCE** (directive 65). A named risk-acceptance under directive 63.3, like the HF trading mirrors — **not a licence waiver**; Dukascopy's terms (personal, non-commercial, no databases) are unchanged. Files stay out of git, never go to a Hugging Face bucket or any external storage (63.7), no hosted or CI use, no redistribution; provenance and validation still recorded. Open lawyer question: does training a trading model count as non-commercial use. The 2026-11-30 git decision stands. No code or test changed for this.
+9. **Gate C stays CLOSED** until one named, pre-registered candidate with success criteria written first exists; then the frozen split is given to it once (directive 66). The frozen split starting 2024-07-10 does not move.
+10. **ML target: volatility first** (committed evidence: HAR beats persistence on all 8 symbols); direction continues only as a pre-registered experiment under the existing approved scope (`APPROVED_TRAINING_SCOPE`, commit 4460634a3) (directive 67). This reconciles directive 41 (a volatility product plus a labelled direction-research lane) with the 2026-11-29 approval that let the harness train direction on development rows: the direction lane is research, pre-registered, and registers nothing.
 
 ## §B — Work, ranked
 
