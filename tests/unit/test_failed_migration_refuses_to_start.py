@@ -353,7 +353,7 @@ def _admin_url():
         scheme = raw.split("://", 1)[0].split("+", 1)[0]
         if scheme not in ("postgresql", "postgres"):
             continue
-        return sa.engine.make_url(raw.replace("postgres://", "postgresql://", 1)).set(drivername="postgresql")
+        return sa.engine.make_url(raw.replace("postgres://", "postgresql://", 1)).set(drivername="postgresql+psycopg2")
     return None
 
 

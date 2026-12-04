@@ -30,11 +30,19 @@ pytestmark = pytest.mark.unit
 
 
 @pytest.fixture(autouse=True)
-def _fresh_order_rate_limit():
+def _fresh_order_rate_limit(monkeypatch):
     """The hedge route carries the order rate limit (same as POST /orders), and
-    every test here hedges as the same user; start each one with an empty window."""
+    every test here hedges as the same user; start each one with an empty window.
+
+    The window lives in Redis when ``REDIS_URL`` names a server (CI's redis service does), and
+    ``_reset_order_rl_cache`` clears only the in-memory fallback — so with a server the eleventh
+    hedge in a minute, as the same user, was refused ``429 max 10 orders per 60s`` and seven of
+    these tests failed on hosted run 47319785208. These tests are about the hedge, not the
+    limiter, so they use the in-memory window (the limiter has its own tests); the production
+    limit and the production Redis path are untouched."""
     import api.trading as trading_mod
 
+    monkeypatch.setattr(trading_mod, "_get_redis_client", lambda: None)
     trading_mod._reset_order_rl_cache()
     yield
     trading_mod._reset_order_rl_cache()

@@ -99,6 +99,10 @@ class TestVolumeFollowsConfiguration:
         assert [r.levelno for r in caplog.records] == [logging.DEBUG]
 
     def test_the_configured_venue_is_an_error(self, caplog, monkeypatch) -> None:
+        # BROKER_TYPE outranks BROKER in `_configured_broker`; if an earlier test in the same
+        # process left one behind, "acme" is not the configured venue and nothing is logged at
+        # ERROR (hosted run 47319785208). Clear it so the test names what it sets.
+        monkeypatch.delenv("BROKER_TYPE", raising=False)
         monkeypatch.setenv("BROKER", "acme")
         with caplog.at_level(logging.DEBUG, logger="brokers.factory"):
             BrokerFactory._registration_failed("acme", ImportError("No module named 'x'"))

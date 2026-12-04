@@ -189,7 +189,11 @@ def _postgres_admin_url() -> str | None:
     url = os.getenv("HOPEFX_TEST_POSTGRES_URL") or os.getenv("DATABASE_URL", "") or ""
     if not url.startswith("postgres"):
         return None
-    return url.replace("postgresql+asyncpg://", "postgresql://").replace("postgres://", "postgresql://")
+    return (
+        url.replace("postgresql+asyncpg://", "postgresql+psycopg2://")
+        .replace("postgres://", "postgresql+psycopg2://")
+        .replace("postgresql://", "postgresql+psycopg2://")
+    )
 
 
 @pytest.fixture()

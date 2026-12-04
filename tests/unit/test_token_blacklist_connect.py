@@ -44,7 +44,11 @@ def fake_redis(monkeypatch):
     module = ModuleType("redis")
     module.Redis = _FakeRedisClient
     monkeypatch.setitem(sys.modules, "redis", module)
-    for key in ("REDIS_HOST", "REDIS_PORT", "REDIS_PASSWORD"):
+    # REDIS_URL too: CI exports one (the job's redis service), and `_connection_target` then
+    # takes the `from_url` branch, which this fake does not implement — every test here then
+    # failed with "Redis unavailable" although the code under test was fine (hosted run
+    # 47319785208). The host/port branch is the one these tests are about.
+    for key in ("REDIS_URL", "REDIS_HOST", "REDIS_PORT", "REDIS_PASSWORD"):
         monkeypatch.delenv(key, raising=False)
     return _FakeRedisClient
 
