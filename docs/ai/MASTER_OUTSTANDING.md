@@ -9,7 +9,7 @@
 This is the single place that answers "what is outstanding". It has two halves and
 they are not equally trustworthy, so they are separated:
 
-* **§A — Decisions only the owner can make.** 22 of them; A29 (2026-12-04) records the owner's storage-volume decisions, A28 (2026-12-04) records ten owner decisions taken that day, A27 (2026-11-17) is open as this is written, and the last three decided were A6, A16 and A17 on 2026-10-24. Nothing below them
+* **§A — Decisions only the owner can make.** 23 of them; A30 (2026-12-04) lists, in one place, every decision open at the usage-limit handover; A29 (2026-12-04) records the owner's storage-volume decisions, A28 (2026-12-04) records ten owner decisions taken that day, A27 (2026-11-17) is open as this is written, and the last three decided were A6, A16 and A17 on 2026-10-24. Nothing below them
   moves until they are picked, and each is stated with what it costs either way.
   This read "Four of them" until 2026-09-13, when there were already seventeen —
   a reader who trusted it would have believed the owner's queue was a quarter of
@@ -3176,6 +3176,24 @@ Recorded as given. Built test-first as a layer over the knowledge vault (`ai/dat
 6. **Weights backup (owner, 2026-12-04, resolves the note below):** the pinned Qwen weights are ALSO backed up to the private HF repo. Opt-in setting, default unchanged: `build_placement(..., hf_backup_classes=("third_party_pinned",))` (`ai/data_platform/volume.py`) classifies those objects as irreplaceable and sends their backup ONLY to `hf` (`Placement.class_backup_partner`, `ai.data_platform.placement.criticality_requiring_backup`); a backup without a `BoundaryApproval` is refused, never redirected to B. `pytest --noconftest tests/unit/test_vault_hf_backup_for_pinned_weights.py`. **Capacity, read at source** (Hugging Face storage-limits doc, cached 2026-12-03, not re-fetched since): free private storage is 100 GB; PRO is 1 TB, then $18/TB/month. The planned set is about 151 GB bf16 (4B+8B 24 GB, 32B 66 GB, 30B-A3B 61 GB), which EXCEEDS the free 100 GB, so the full set cannot be backed up on the free tier: either PRO, or only the 4B/8B first (24 GB fits). Nothing was uploaded; each upload needs its own per-run approval (directive 63).
 
 **Still the owner's:** the actual mount points, per-location sizes and reserve, the department list and quotas, and every download (each needs its own per-run approval under directive 63; none was made). Item 3 of A28 named "a private HF repo as backup" for the weights; by default pinned weights need no backup; the owner confirmed on 2026-12-04 that they ARE also backed up to HF (item 6, opt-in setting).
+
+### A30. The open owner decisions at the 2026-12-04 usage-limit handover *(new, 2026-12-04; a list, not decisions: the owner picks)*
+
+One list, so a successor does not collect them from §A28/§A29. Reasoning and recommendations are in
+[`docs/ai/HANDOVER_2026-12-04.md`](HANDOVER_2026-12-04.md) section 6; items already recorded above are
+referenced, not repeated.
+
+1. `.trivyignore.yaml` acceptances expire **2026-12-05** (chromadb x4, ecdsa, nltk, image-size): extend with a dated re-review, or let Trivy go red. Fix the chromadb line reference (`research/vector_store.py` is 252, not 242); the nltk entry looks stale (§A28.6).
+2. chromadb (no fix; has a runtime user): accept as embedded-only after verifying nothing exposes it, or replace the store (§A28.6).
+3. ecdsa (no fix): confirm hdwallet's use, then a dated acceptance (§A28.6).
+4. `uv.lock`: delete after confirming no reader, or define its generator (§A28.6).
+5. npm: `frontend` react-router-dom to `^7.18.5` first (high, shipped SPA; needs disk room), then cross-spawn and ws (§A28.6).
+6. Fix GitHub billing (every hosted result is blocked; §A28.4).
+7. Set `CHAT_CORPUS_LICENCE_APPROVER` in the deployment (production quotes no first-party corpus text until then).
+8. Revoke the old broad Hugging Face token.
+9. Attach the owner's computer (Remote Control) to run vault setup; give mount points, per-location sizes, reserves, departments and quotas (§A29).
+10. The data-source purchase and the lawyer questions: Kibot "own internal use only"; Coinbase market-data terms s3(5) (ML training barred; the committed BTC/ETH exports); Dukascopy in git history; Tiingo and whether trained models count as stored data (§A28.7, §A28.8).
+11. Per-run approval for the Qwen3-8B download (about 8.7 GiB free needed, on the owner's volume; directive 63).
 
 ## §B — Work, ranked
 

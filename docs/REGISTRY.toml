@@ -7313,3 +7313,75 @@ subject = "dependency_security_2026_12_04"
 owner = "hacklove340"
 state = "draft"
 note = "Dependency security pass: pip-audit on the pinned Python sets, npm audit on three lockfiles, Dependabot reconciliation (118 of 167 stale); CI lock moved to the production lock's patched dnspython, opentelemetry and soupsieve; uv.lock, npm and no-fix advisories deferred with owner decisions."
+
+[[document]]
+path = "docs/ai/HANDOVER_2026-12-04.md"
+tier = "T2"
+subject = "handover_2026_12_04_usage_limit_takeover"
+owner = "hacklove340"
+state = "active"
+note = "Authoritative takeover document written 2026-12-04 at the owner's usage limit; a dated snapshot: scripts and registers are the source of truth, and it marks what is UNVERIFIED."
+
+[[document]]
+path = "docs/audit/handover-2026-12/README.md"
+tier = "T3"
+subject = "handover_2026_12_working_notes_index"
+owner = "hacklove340"
+state = "draft"
+note = "Index of rescued working notes and the deliberately NOT-applied lint patch; see docs/ai/HANDOVER_2026-12-04.md."
+
+[[document]]
+path = "docs/audit/handover-2026-12/ci-run-47288838320-failing_files.txt"
+tier = "T3"
+subject = "ci_run_47288838320_failing_files"
+owner = "hacklove340"
+state = "draft"
+note = "Handover snapshot rescued from the agent scratchpad on 2026-12-04; figures may be stale, scripts and registers are the source of truth. See docs/audit/handover-2026-12/README.md."
+
+[[document]]
+path = "docs/audit/handover-2026-12/ci-run-47319785208-failing_ids.txt"
+tier = "T3"
+subject = "ci_run_47319785208_failing_ids"
+owner = "hacklove340"
+state = "draft"
+note = "Handover snapshot rescued from the agent scratchpad on 2026-12-04; figures may be stale, scripts and registers are the source of truth. See docs/audit/handover-2026-12/README.md."
+
+[[document]]
+path = "docs/audit/handover-2026-12/data_path_and_vendors.md"
+tier = "T3"
+subject = "handover_2026_12_data_path_and_vendors"
+owner = "hacklove340"
+state = "draft"
+note = "Handover snapshot rescued from the agent scratchpad on 2026-12-04; figures may be stale, scripts and registers are the source of truth. See docs/audit/handover-2026-12/README.md."
+
+[[document]]
+path = "docs/audit/handover-2026-12/minute_data_shortlist.md"
+tier = "T3"
+subject = "handover_2026_12_minute_data_shortlist"
+owner = "hacklove340"
+state = "draft"
+note = "Handover snapshot rescued from the agent scratchpad on 2026-12-04; figures may be stale, scripts and registers are the source of truth. See docs/audit/handover-2026-12/README.md."
+
+[[document]]
+path = "docs/audit/handover-2026-12/programme_state_part1.md"
+tier = "T3"
+subject = "handover_2026_12_programme_state_part1"
+owner = "hacklove340"
+state = "draft"
+note = "Handover snapshot rescued from the agent scratchpad on 2026-12-04; figures may be stale, scripts and registers are the source of truth. See docs/audit/handover-2026-12/README.md."
+
+[[document]]
+path = "docs/audit/handover-2026-12/programme_state_part2.md"
+tier = "T3"
+subject = "handover_2026_12_programme_state_part2"
+owner = "hacklove340"
+state = "draft"
+note = "Handover snapshot rescued from the agent scratchpad on 2026-12-04; figures may be stale, scripts and registers are the source of truth. See docs/audit/handover-2026-12/README.md."
+
+[[document]]
+path = "docs/audit/handover-2026-12/triage_state.md"
+tier = "T3"
+subject = "handover_2026_12_triage_state"
+owner = "hacklove340"
+state = "draft"
+note = "Handover snapshot rescued from the agent scratchpad on 2026-12-04; figures may be stale, scripts and registers are the source of truth. See docs/audit/handover-2026-12/README.md."

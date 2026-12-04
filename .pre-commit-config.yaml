@@ -11,9 +11,9 @@ repos:
       # which is exactly the pressure that gets people reaching for
       # `--no-verify` — the thing CLAUDE.md forbids.
       - id: trailing-whitespace
-        exclude: ^(frontend/package-lock\.json|frontend/vendor/|dashboard/dist/|ml/saved_models/|tutorials/generated/|\.claude/skills/_vendor/)
+        exclude: ^(frontend/package-lock\.json|frontend/vendor/|dashboard/dist/|ml/saved_models/|tutorials/generated/|\.claude/skills/_vendor/|docs/audit/handover-2026-12/.*\.patch$)
       - id: end-of-file-fixer
-        exclude: ^(frontend/package-lock\.json|frontend/vendor/|dashboard/dist/|ml/saved_models/|tutorials/generated/|\.claude/skills/_vendor/)
+        exclude: ^(frontend/package-lock\.json|frontend/vendor/|dashboard/dist/|ml/saved_models/|tutorials/generated/|\.claude/skills/_vendor/|docs/audit/handover-2026-12/.*\.patch$)
       - id: check-yaml
         # Helm templates use Go {{ }} syntax — not valid YAML.
         # config/ultimate_config.yaml and deployment/k8s_config.yaml have
@@ -37,6 +37,7 @@ repos:
       - id: check-merge-conflict
       - id: check-symlinks
       - id: mixed-line-ending
+        exclude: ^docs/audit/handover-2026-12/.*\.patch$
 
   - repo: https://github.com/astral-sh/ruff-pre-commit
     rev: v0.16.0

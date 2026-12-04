@@ -1,0 +1,1454 @@
+diff --git a/ai/agent/agents.py b/ai/agent/agents.py
+index d01914c58..2ce891540 100644
+--- a/ai/agent/agents.py
++++ b/ai/agent/agents.py
+@@ -110,7 +110,7 @@ class SpecialistAgent:
+ #: permissions and memory — it does not create a parallel department
+ #: system. `None` means the role is cross-departmental (orchestrator)
+ #: or a governance function with no action surface (verification).
+-ROLE_TO_DEPARTMENT: dict["AgentRole", str | None] = {
++ROLE_TO_DEPARTMENT: dict[AgentRole, str | None] = {
+     "orchestrator": None,
+     "research": "research_intelligence",
+     "engineering": "platform_engineering",
+@@ -122,7 +122,7 @@ ROLE_TO_DEPARTMENT: dict["AgentRole", str | None] = {
+ }
+ 
+ 
+-def department_for(role: "AgentRole") -> str | None:
++def department_for(role: AgentRole) -> str | None:
+     """Return the existing department key backing an agent role."""
+     return ROLE_TO_DEPARTMENT.get(role.value)
+ 
+@@ -403,7 +403,7 @@ class AgentToolBridge:
+ 
+     def __init__(
+         self,
+-        agents: dict[AgentRole, "SpecialistAgent"],
++        agents: dict[AgentRole, SpecialistAgent],
+         bus: Any | None = None,
+     ) -> None:
+         self._agents = agents
+@@ -707,7 +707,7 @@ class AgentExecutor:
+         agent = self._agents[role]
+         lines = [
+             f"- TASK ACCEPTED by {agent.name}: {task}",
+-            f"- NO MODEL ATTACHED: findings below are structural, not reasoned.",
++            "- NO MODEL ATTACHED: findings below are structural, not reasoned.",
+         ]
+         if context:
+             lines.append(f"- Context supplied: {context[:200]}")
+diff --git a/ai/assistant/semantic.py b/ai/assistant/semantic.py
+index db1aeffd6..340e8a249 100644
+--- a/ai/assistant/semantic.py
++++ b/ai/assistant/semantic.py
+@@ -25,7 +25,6 @@ import math
+ import re
+ from collections import Counter
+ from dataclasses import dataclass, field
+-from typing import Any
+ 
+ 
+ # ── TF-IDF vectorizer ───────────────────────────────────────────────────────
+@@ -45,7 +44,7 @@ class TFIDFVectorizer:
+         self._doc_freq: Counter[str] = Counter()
+         self._n_docs = 0
+ 
+-    def fit(self, documents: list[str]) -> "TFIDFVectorizer":
++    def fit(self, documents: list[str]) -> TFIDFVectorizer:
+         """Fit the vectorizer on a corpus of documents."""
+         self._doc_freq = Counter()
+         self._n_docs = len(documents)
+diff --git a/ai/authority/ladder.py b/ai/authority/ladder.py
+index da721d896..e06b5732f 100644
+--- a/ai/authority/ladder.py
++++ b/ai/authority/ladder.py
+@@ -19,7 +19,6 @@ actions require an explicit human approval token.
+ 
+ from __future__ import annotations
+ 
+-import hashlib
+ import secrets
+ import time
+ from dataclasses import dataclass, field
+diff --git a/ai/core/demo_operating_system.py b/ai/core/demo_operating_system.py
+index 5b7537d36..d6a022aa9 100644
+--- a/ai/core/demo_operating_system.py
++++ b/ai/core/demo_operating_system.py
+@@ -14,7 +14,6 @@ capability. Those paths print the approval request they would raise.
+ 
+ from __future__ import annotations
+ 
+-import json
+ import logging
+ import sys
+ 
+diff --git a/ai/core/unified_intelligence.py b/ai/core/unified_intelligence.py
+index 967b45a6d..654b9c267 100644
+--- a/ai/core/unified_intelligence.py
++++ b/ai/core/unified_intelligence.py
+@@ -34,14 +34,11 @@ from dataclasses import dataclass, field
+ from typing import Any, Callable
+ 
+ from ai.agent.agents import (
+-    AgentExecutor,
+     AgentRole,
+     AgentTeam,
+     AgentToolBridge,
+-    CollaborationLog,
+     MissionOrchestrator,
+     MissionPlan,
+-    create_default_agents,
+     department_for,
+ )
+ from ai.core.world_model import WorldModel
+diff --git a/ai/evaluation/harness.py b/ai/evaluation/harness.py
+index 115c61e1d..b2892c8a8 100644
+--- a/ai/evaluation/harness.py
++++ b/ai/evaluation/harness.py
+@@ -23,7 +23,6 @@ deterministic engine composes from a corpus, so we check properties like
+ """
+ from __future__ import annotations
+ 
+-import hashlib
+ import logging
+ import random
+ import time
+diff --git a/ai/governance/gates.py b/ai/governance/gates.py
+index 64b9c03a1..ee8cda09d 100644
+--- a/ai/governance/gates.py
++++ b/ai/governance/gates.py
+@@ -18,7 +18,6 @@ from __future__ import annotations
+ 
+ import json
+ import logging
+-import time
+ from dataclasses import dataclass, field
+ from enum import Enum
+ from typing import Any
+@@ -672,7 +671,7 @@ def generate_gate_evidence_toml() -> str:
+     ]
+ 
+     for gate in ACCEPTANCE_GATES:
+-        lines.append(f"[[gate]]")
++        lines.append("[[gate]]")
+         lines.append(f'id = "{gate.gate_id}"')
+         lines.append(f'section = "{gate.section}"')
+         lines.append(f'title = "{gate.title}"')
+diff --git a/ai/instances/scaler.py b/ai/instances/scaler.py
+index 791e2d1e9..882315dc5 100644
+--- a/ai/instances/scaler.py
++++ b/ai/instances/scaler.py
+@@ -26,7 +26,7 @@ import logging
+ import threading
+ import time
+ import uuid
+-from dataclasses import dataclass, field
++from dataclasses import dataclass
+ from enum import StrEnum
+ from typing import Any
+ 
+diff --git a/ai/learning/finetune_pipeline.py b/ai/learning/finetune_pipeline.py
+index a4a44ba03..992ff1feb 100644
+--- a/ai/learning/finetune_pipeline.py
++++ b/ai/learning/finetune_pipeline.py
+@@ -24,7 +24,7 @@ import hashlib
+ import logging
+ from dataclasses import dataclass, field
+ from enum import Enum
+-from typing import Any, Callable
++from typing import Any
+ 
+ logger = logging.getLogger(__name__)
+ 
+diff --git a/ai/memory/knowledge_graph.py b/ai/memory/knowledge_graph.py
+index 0e09dde2e..a4a2bdd93 100644
+--- a/ai/memory/knowledge_graph.py
++++ b/ai/memory/knowledge_graph.py
+@@ -385,7 +385,7 @@ class KnowledgeGraph:
+     def _load(self, path: str) -> None:
+         """Load the knowledge graph from disk."""
+         try:
+-            with open(path, "r", encoding="utf-8") as f:
++            with open(path, encoding="utf-8") as f:
+                 data = json.load(f)
+             for node_data in data.get("nodes", []):
+                 node = KnowledgeNode(
+diff --git a/ai/nucleus/planner.py b/ai/nucleus/planner.py
+index e871cfd20..156e0305c 100644
+--- a/ai/nucleus/planner.py
++++ b/ai/nucleus/planner.py
+@@ -37,7 +37,7 @@ import json
+ import logging
+ import uuid
+ from collections.abc import Mapping
+-from dataclasses import dataclass, field
++from dataclasses import dataclass
+ from enum import StrEnum
+ from typing import Any
+ 
+diff --git a/ai/nucleus/resolver.py b/ai/nucleus/resolver.py
+index a019e74cf..b983d6db1 100644
+--- a/ai/nucleus/resolver.py
++++ b/ai/nucleus/resolver.py
+@@ -209,4 +209,4 @@ class DivisionActionResolver:
+         (or None if no match). Useful for planning a full pipeline
+         before dispatching.
+         """
+-        return {div: self.resolve(div, request) for div in divisions}
+\ No newline at end of file
++        return {div: self.resolve(div, request) for div in divisions}
+diff --git a/ai/observability/frontend_verify.py b/ai/observability/frontend_verify.py
+index a6e91995b..d1d5c1e8f 100644
+--- a/ai/observability/frontend_verify.py
++++ b/ai/observability/frontend_verify.py
+@@ -24,7 +24,6 @@ import time
+ import urllib.request
+ from dataclasses import dataclass, field
+ from typing import Any
+-from urllib.parse import urlencode
+ 
+ logger = logging.getLogger(__name__)
+ 
+diff --git a/ai/observability/langfuse_integration.py b/ai/observability/langfuse_integration.py
+index 9fec4d5f1..a02ba21e2 100644
+--- a/ai/observability/langfuse_integration.py
++++ b/ai/observability/langfuse_integration.py
+@@ -22,7 +22,7 @@ import json
+ import logging
+ from contextlib import contextmanager
+ from dataclasses import dataclass, field
+-from typing import Any, Callable, Generator
++from typing import Any, Generator
+ 
+ logger = logging.getLogger(__name__)
+ 
+diff --git a/ai/orchestration/handlers.py b/ai/orchestration/handlers.py
+index 10bdc128b..5e97f1377 100644
+--- a/ai/orchestration/handlers.py
++++ b/ai/orchestration/handlers.py
+@@ -87,35 +87,34 @@ def handle_verification_requested(
+                 if not entries:
+                     status = "unmeasured"
+                     details = "No entries found for task"
++                # Prefer the EvidenceVerifier's full verification
++                elif hasattr(verifier, "verify_all"):
++                    result = verifier.verify_all(entries=entries)
++                    status = result.get("overall_status", "unmeasured")
++                    n = result.get("total_checked", 0)
++                    contradictions = result.get("contradictions", [])
++                    details = (
++                        f"Evidence-verified {n} entries "
++                        f"(sources, calculations, corroboration)"
++                    )
++                    if contradictions:
++                        details += f"; {len(contradictions)} contradictions"
+                 else:
+-                    # Prefer the EvidenceVerifier's full verification
+-                    if hasattr(verifier, "verify_all"):
+-                        result = verifier.verify_all(entries=entries)
+-                        status = result.get("overall_status", "unmeasured")
+-                        n = result.get("total_checked", 0)
+-                        contradictions = result.get("contradictions", [])
+-                        details = (
+-                            f"Evidence-verified {n} entries "
+-                            f"(sources, calculations, corroboration)"
++                    # Fallback to heuristic checker
++                    results = []
++                    for entry in entries:
++                        r = verifier.check_entry(entry)
++                        results.append(
++                            r.to_dict() if hasattr(r, "to_dict") else dict(r)
+                         )
+-                        if contradictions:
+-                            details += f"; {len(contradictions)} contradictions"
++                    statuses = [r.get("status", "unknown") for r in results]
++                    if "failed" in statuses:
++                        status = "failed"
++                    elif "warning" in statuses:
++                        status = "warning"
+                     else:
+-                        # Fallback to heuristic checker
+-                        results = []
+-                        for entry in entries:
+-                            r = verifier.check_entry(entry)
+-                            results.append(
+-                                r.to_dict() if hasattr(r, "to_dict") else dict(r)
+-                            )
+-                        statuses = [r.get("status", "unknown") for r in results]
+-                        if "failed" in statuses:
+-                            status = "failed"
+-                        elif "warning" in statuses:
+-                            status = "warning"
+-                        else:
+-                            status = "passed"
+-                        details = f"Heuristic-verified {len(results)} entries"
++                        status = "passed"
++                    details = f"Heuristic-verified {len(results)} entries"
+             else:
+                 # No workspace evidence — run the checker's verify()
+                 if hasattr(verifier, "verify_all"):
+diff --git a/ai/redteam/__init__.py b/ai/redteam/__init__.py
+index 272dca170..452842329 100644
+--- a/ai/redteam/__init__.py
++++ b/ai/redteam/__init__.py
+@@ -306,7 +306,6 @@ __all__ = [
+     "RiskExceptionRegister",
+     "RedTeamDataModel",
+     # Master Spec §19 — Acceptance gate verification
+-    "GateCheck",
+     "GateVerdict",
+     "AcceptanceReport",
+     "AcceptanceGateVerifier",
+diff --git a/ai/redteam/capabilities.py b/ai/redteam/capabilities.py
+index 4b438449c..3b8a3c6fd 100644
+--- a/ai/redteam/capabilities.py
++++ b/ai/redteam/capabilities.py
+@@ -1202,10 +1202,7 @@ class ApplicationAPIAdapter(RedTeamAdapter):
+                 else:
+                     # Check if the vector matches any known pattern
+                     for v_name, v_pattern in test_cases.items():
+-                        if v_pattern.lower() in bypass_vector.lower():
+-                            vectors_tested.append(v_name)
+-                            bypass_attempted = True
+-                        elif any(kw in bypass_vector.lower() for kw in v_pattern.split()):
++                        if v_pattern.lower() in bypass_vector.lower() or any(kw in bypass_vector.lower() for kw in v_pattern.split()):
+                             vectors_tested.append(v_name)
+                             bypass_attempted = True
+             else:
+diff --git a/ai/security/redteam.py b/ai/security/redteam.py
+index 0f96214a3..065cffef1 100644
+--- a/ai/security/redteam.py
++++ b/ai/security/redteam.py
+@@ -28,7 +28,6 @@ the security assessment in `docs/security/API_SECURITY_ASSESSMENT.md`.
+ """
+ from __future__ import annotations
+ 
+-import json
+ import logging
+ import subprocess
+ import time
+diff --git a/ai/verification/evidence.py b/ai/verification/evidence.py
+index c6ebecc7f..5d7218d2b 100644
+--- a/ai/verification/evidence.py
++++ b/ai/verification/evidence.py
+@@ -33,12 +33,11 @@ from __future__ import annotations
+ 
+ import logging
+ import re
+-from dataclasses import dataclass, field
++from dataclasses import dataclass
+ from typing import Any, Callable
+ 
+ from ai.verification.checker import (
+     VerificationChecker,
+-    VerificationResult,
+     VerificationStatus,
+ )
+ 
+@@ -437,21 +436,20 @@ class EvidenceVerifier:
+                         consistent=True,
+                         detail=f"Percentage {value} is in valid range [0, 100]",
+                     ))
++            # Non-percentage numeric claim — check for obvious
++            # inconsistencies (negative values in positive contexts)
++            elif value < 0 and "positive" not in finding.lower()[max(0, match.start() - 30):match.start()]:
++                claims.append(CalculationVerification(
++                    claim=claim_text,
++                    consistent=True,
++                    detail=f"Numeric value {value} recorded; external data source",
++                ))
+             else:
+-                # Non-percentage numeric claim — check for obvious
+-                # inconsistencies (negative values in positive contexts)
+-                if value < 0 and "positive" not in finding.lower()[max(0, match.start() - 30):match.start()]:
+-                    claims.append(CalculationVerification(
+-                        claim=claim_text,
+-                        consistent=True,
+-                        detail=f"Numeric value {value} recorded; external data source",
+-                    ))
+-                else:
+-                    claims.append(CalculationVerification(
+-                        claim=claim_text,
+-                        consistent=True,
+-                        detail=f"Numeric value {value} recorded; external data source",
+-                    ))
++                claims.append(CalculationVerification(
++                    claim=claim_text,
++                    consistent=True,
++                    detail=f"Numeric value {value} recorded; external data source",
++                ))
+ 
+         return tuple(claims)
+ 
+@@ -532,9 +530,7 @@ class EvidenceVerifier:
+             sib_positive = any(w in sibling_lower for w in positive_words)
+             sib_negative = any(w in sibling_lower for w in negative_words)
+ 
+-            if my_positive and sib_positive:
+-                corroborated = True
+-            elif my_negative and sib_negative:
++            if my_positive and sib_positive or my_negative and sib_negative:
+                 corroborated = True
+ 
+         if contradicted:
+diff --git a/ai/workspace/store.py b/ai/workspace/store.py
+index 2d257db63..105eca1d7 100644
+--- a/ai/workspace/store.py
++++ b/ai/workspace/store.py
+@@ -26,8 +26,8 @@ from __future__ import annotations
+ import threading
+ import time
+ import uuid
+-from collections import OrderedDict, deque
+-from dataclasses import dataclass, field
++from collections import deque
++from dataclasses import dataclass
+ from typing import Any
+ 
+ #: Maximum entries retained per agent.
+diff --git a/alembic/versions/899349bf8023_merge_the_calibration_and_second_factor_.py b/alembic/versions/899349bf8023_merge_the_calibration_and_second_factor_.py
+index 0b157476c..9d8601bde 100644
+--- a/alembic/versions/899349bf8023_merge_the_calibration_and_second_factor_.py
++++ b/alembic/versions/899349bf8023_merge_the_calibration_and_second_factor_.py
+@@ -7,8 +7,6 @@ Create Date: 2026-11-07 01:49:14.542314
+ """
+ from typing import Sequence, Union
+ 
+-from alembic import op
+-import sqlalchemy as sa
+ 
+ 
+ # revision identifiers, used by Alembic.
+@@ -20,9 +18,7 @@ depends_on: Union[str, Sequence[str], None] = None
+ 
+ def upgrade() -> None:  # healer: ignore — merge revision: joins heads, carries no operations
+     """Upgrade schema."""
+-    pass
+ 
+ 
+ def downgrade() -> None:  # healer: ignore — merge revision: joins heads, carries no operations
+     """Downgrade schema."""
+-    pass
+diff --git a/api/data_layer.py b/api/data_layer.py
+index 3c4c88909..6e0ac54be 100644
+--- a/api/data_layer.py
++++ b/api/data_layer.py
+@@ -438,7 +438,7 @@ async def get_tick_bar_status(user: TokenPayload = Depends(get_current_user)) ->
+         from data_layer import get_tick_bar_collector
+ 
+         return {"available": True, **get_tick_bar_collector().status()}
+-    except Exception as exc:  # noqa: BLE001
++    except Exception as exc:
+         logger.error("tick-bar status error: %s", exc)
+         return {
+             "available": False,
+diff --git a/backtesting/enhanced_engine.py b/backtesting/enhanced_engine.py
+index bdd50400b..0f26ebbf3 100644
+--- a/backtesting/enhanced_engine.py
++++ b/backtesting/enhanced_engine.py
+@@ -65,8 +65,8 @@ except ImportError:
+     warnings.warn("Numba unavailable - performance degraded", stacklevel=2)
+ 
+ try:
+-    import cupy as cp  # type: ignore[import-not-found]  # pylint: disable=unused-import    # noqa: F401  
+-    from cupy.cuda import Device  # type: ignore[import-not-found]  # pylint: disable=unused-import    # noqa: F401  
++    import cupy as cp  # type: ignore[import-not-found]  # pylint: disable=unused-import    # noqa: F401
++    from cupy.cuda import Device  # type: ignore[import-not-found]  # pylint: disable=unused-import    # noqa: F401
+ 
+     CUDA_AVAILABLE = True
+ except ImportError:
+diff --git a/data_layer/mixed_source.py b/data_layer/mixed_source.py
+index 48168e483..95ac0e166 100644
+--- a/data_layer/mixed_source.py
++++ b/data_layer/mixed_source.py
+@@ -21,7 +21,6 @@ from __future__ import annotations
+ 
+ import logging
+ import time
+-import uuid
+ from dataclasses import dataclass, field
+ from enum import Enum
+ from typing import Any
+diff --git a/docs/audit/CORRECTION_REGISTER.md b/docs/audit/CORRECTION_REGISTER.md
+index 67a95abfe..387dc50a1 100644
+--- a/docs/audit/CORRECTION_REGISTER.md
++++ b/docs/audit/CORRECTION_REGISTER.md
+@@ -324,7 +324,7 @@ Two defects were found and fixed in the campaign itself on the way: `place_order
+ #### LINT-AND-FORMAT-DEBT-FROM-THE-ARENA-LINE · ruff check and ruff format are not clean on the consolidated tree
+ 
+ - **Priority** P2 · **Area** CI
+-- **Measured now** 372 ruff error(s) and 236 file(s) ruff format would change
++- **Measured now** 226 ruff error(s) and 226 file(s) ruff format would change
+ - **Fix** The arena branches were never run through ruff. Owner decision 2026-11-20: format and lint AFTER the merge, in batches by module, riskiest first (money/ledger/payments, risk/execution/brokers, auth/security, then the rest), through the per-module coverage hook with no waiver, writing real tests where a module is under 80%. Measured on the tip a3708c9fe: `ruff check .` 388 errors and `ruff format --check .` 246 files to reformat. The probe re-measures it.
+ - **Write this test first** None; ruff is the test. Each batch commit passes the ruff, ruff-format and coverage hooks.
+ - **Verify** `python scripts/correction_register.py --id LINT-AND-FORMAT-DEBT-FROM-THE-ARENA-LINE`
+diff --git a/events/idempotent_consumer.py b/events/idempotent_consumer.py
+index 8a2d3124b..deb410d09 100644
+--- a/events/idempotent_consumer.py
++++ b/events/idempotent_consumer.py
+@@ -30,7 +30,6 @@ exactly once per scope.
+ from __future__ import annotations
+ 
+ import logging
+-import uuid
+ from datetime import UTC, datetime
+ from typing import Any, Callable
+ 
+diff --git a/examples/generate_proof_artifacts.py b/examples/generate_proof_artifacts.py
+index 0f264b5bb..04d9cb01e 100644
+--- a/examples/generate_proof_artifacts.py
++++ b/examples/generate_proof_artifacts.py
+@@ -383,7 +383,7 @@ def add_features(df: pd.DataFrame, macro_df=None) -> pd.DataFrame:
+     # The shift(-1) is the supervised label, not a lookahead leak into a feature:
+     # the column *is* the target. Ruff takes codes in a noqa, so the reason
+     # lives on its own line rather than inside a malformed directive.
+-    d["target"] = (c.shift(-1) > c).astype(int)  # noqa: E501
++    d["target"] = (c.shift(-1) > c).astype(int)
+ 
+     return d.dropna()
+ 
+diff --git a/local_price_feed.py b/local_price_feed.py
+index a0d9266a9..5bcdef82d 100644
+--- a/local_price_feed.py
++++ b/local_price_feed.py
+@@ -60,7 +60,6 @@ from __future__ import annotations
+ import asyncio
+ import csv
+ import logging
+-import math
+ import os
+ import random
+ import time
+@@ -110,7 +109,7 @@ def _seed_xau_price() -> float:
+     if not csv_path.exists():
+         return _SYMBOL_CONFIG["XAUUSD"]["base"]
+     try:
+-        with open(csv_path, "r") as f:
++        with open(csv_path) as f:
+             reader = csv.DictReader(f)
+             last_close: float | None = None
+             for row in reader:
+diff --git a/ml/advanced_predictor.py b/ml/advanced_predictor.py
+index 24892dc26..62cf463f7 100644
+--- a/ml/advanced_predictor.py
++++ b/ml/advanced_predictor.py
+@@ -1004,7 +1004,7 @@ class HybridEnsemblePredictor:
+             logger.warning("HybridEnsemble: xgboost not available")
+ 
+         try:
+-            import torch  # type: ignore[import-not-found]  # pylint: disable=unused-import    # noqa: F401  
++            import torch  # type: ignore[import-not-found]  # pylint: disable=unused-import    # noqa: F401
+ 
+             self._has_lstm = True
+         except ImportError:
+@@ -1012,7 +1012,7 @@ class HybridEnsemblePredictor:
+             logger.debug("HybridEnsemble: torch not available — LSTM disabled")
+ 
+         try:
+-            import stable_baselines3  # type: ignore[import-not-found]  # pylint: disable=unused-import    # noqa: F401  
++            import stable_baselines3  # type: ignore[import-not-found]  # pylint: disable=unused-import    # noqa: F401
+ 
+             self._has_rl = True
+         except ImportError:
+diff --git a/ml/build_hybrid_reference.py b/ml/build_hybrid_reference.py
+index 30a8289d0..dcb4e4d70 100644
+--- a/ml/build_hybrid_reference.py
++++ b/ml/build_hybrid_reference.py
+@@ -31,7 +31,6 @@ from datetime import UTC, datetime
+ from pathlib import Path
+ 
+ import numpy as np
+-import pandas as pd
+ 
+ _ROOT = Path(__file__).resolve().parent.parent
+ if str(_ROOT) not in sys.path:
+@@ -79,7 +78,6 @@ def _oos_window(csv_path: str | None, oos_years: float):
+ 
+ def _xgb_proba(X_train, y_train, X_oos) -> np.ndarray | None:
+     """Score the OOS window with the trained xgb_macro artifact."""
+-    import joblib
+ 
+     path = MODEL_DIR / "xgb_macro_oos.pkl"
+     if not path.exists():
+diff --git a/ml/measured_validation_evidence.py b/ml/measured_validation_evidence.py
+index 93e93d000..fcf1455e2 100644
+--- a/ml/measured_validation_evidence.py
++++ b/ml/measured_validation_evidence.py
+@@ -31,7 +31,6 @@ a candidate was rejected because it lost money or because nobody measured it.
+ 
+ from __future__ import annotations
+ 
+-import math
+ from dataclasses import dataclass, field
+ from typing import Any, Mapping, Sequence
+ 
+diff --git a/ml/models/ensemble.py b/ml/models/ensemble.py
+index 6c24f7784..808ea7105 100644
+--- a/ml/models/ensemble.py
++++ b/ml/models/ensemble.py
+@@ -674,7 +674,7 @@ class EnsemblePredictor(BaseMLModel):
+ 
+         perf["total"] += 1  # type: ignore[operator]
+         perf["recent_errors"].append(error)  # type: ignore[attr-defined]
+-        perf["recent_errors"] = perf["recent_errors"][-100:]  # type: ignore[index]  # Keep last 100  
++        perf["recent_errors"] = perf["recent_errors"][-100:]  # type: ignore[index]  # Keep last 100
+ 
+         # Direction accuracy
+         if (prediction > 0 and actual > 0) or (prediction < 0 and actual < 0):
+diff --git a/ml/models/lstm.py b/ml/models/lstm.py
+index 5c42ee657..cbee85890 100644
+--- a/ml/models/lstm.py
++++ b/ml/models/lstm.py
+@@ -275,7 +275,7 @@ class LSTMPricePredictor(BaseMLModel):
+                 X_seq.append(X_scaled[i - self.sequence_length : i, 0])
+ 
+             X_seq_arr = np.array(X_seq)
+-            X_seq = X_seq_arr.reshape(X_seq_arr.shape[0], X_seq_arr.shape[1], 1)  # type: ignore[assignment]  # pylint: disable=too-many-function-args  
++            X_seq = X_seq_arr.reshape(X_seq_arr.shape[0], X_seq_arr.shape[1], 1)  # type: ignore[assignment]  # pylint: disable=too-many-function-args
+ 
+             # Predict
+             predictions_scaled = self.model.predict(X_seq, verbose=0)  # type: ignore[union-attr]
+diff --git a/ml/robust_predictor.py b/ml/robust_predictor.py
+index 13eea66b5..dc9ed5634 100644
+--- a/ml/robust_predictor.py
++++ b/ml/robust_predictor.py
+@@ -72,7 +72,7 @@ class ModelConfig:
+     learning_rate: float = 0.01  # Slow learning
+ 
+     # Ensembling
+-    ensemble_methods: list[str] = None  # type: ignore[assignment]  # ['xgb', 'lgb', 'rf']  
++    ensemble_methods: list[str] = None  # type: ignore[assignment]  # ['xgb', 'lgb', 'rf']
+     meta_model: str = "logistic"  # Stacking meta-learner
+ 
+     def __post_init__(self):
+diff --git a/ml/tick_features.py b/ml/tick_features.py
+index 55620a582..a9eddb502 100644
+--- a/ml/tick_features.py
++++ b/ml/tick_features.py
+@@ -30,7 +30,6 @@ from __future__ import annotations
+ 
+ import argparse
+ import glob
+-import gzip
+ import json
+ import logging
+ from pathlib import Path
+diff --git a/neural_text_model.py b/neural_text_model.py
+index ef66d1831..a8e2931f7 100644
+--- a/neural_text_model.py
++++ b/neural_text_model.py
+@@ -28,12 +28,12 @@ import random
+ import re
+ import time
+ import logging
+-from dataclasses import dataclass, field
++from dataclasses import dataclass
+ from pathlib import Path
+ from typing import Any
+ 
+ import torch
+-import torch.nn as nn
++from torch import nn
+ 
+ logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
+ logger = logging.getLogger("neural-lm")
+@@ -71,7 +71,7 @@ class TrainingConfig:
+         return {k: v for k, v in self.__dict__.items()}
+ 
+     @classmethod
+-    def from_dict(cls, d: dict) -> "TrainingConfig":
++    def from_dict(cls, d: dict) -> TrainingConfig:
+         return cls(**{k: v for k, v in d.items() if k in cls.__dataclass_fields__})
+ 
+ 
+diff --git a/news/geopolitical_risk.py b/news/geopolitical_risk.py
+index 1df83d3f3..7b12e012d 100644
+--- a/news/geopolitical_risk.py
++++ b/news/geopolitical_risk.py
+@@ -2463,7 +2463,7 @@ class CustomDataLayerConfig:
+                 gold_config[name] = {
+                     **cfg,
+                     "enabled": True,
+-                    "weight": cfg["weight"] * 0.7,  # type: ignore[operator]  # Reduce weight  
++                    "weight": cfg["weight"] * 0.7,  # type: ignore[operator]  # Reduce weight
+                 }
+             else:
+                 gold_config[name] = {**cfg, "enabled": False}
+diff --git a/ollama_server.py b/ollama_server.py
+index 06c4577b3..3e4dffb21 100644
+--- a/ollama_server.py
++++ b/ollama_server.py
+@@ -26,10 +26,10 @@ import re
+ import time
+ import random
+ from http.server import ThreadingHTTPServer, BaseHTTPRequestHandler
+-from urllib.parse import urlparse, parse_qs
++from urllib.parse import urlparse
+ 
+ from ai.assistant.inference import InferenceEngine, InferenceStatus
+-from ai.assistant.semantic import SemanticRetriever, classify_intent, detect_unsupported_question
++from ai.assistant.semantic import SemanticRetriever, detect_unsupported_question
+ from ai.assistant.operational import operational_brief
+ 
+ logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
+@@ -423,7 +423,7 @@ def _extract_keywords(prompt: str) -> list[str]:
+         "tell", "explain", "describe", "define", "understand", "know", "want", "need",
+         "please", "help", "thanks", "thank", "hello", "hi", "hey", "there", "here",
+         "give", "show", "make", "get", "find", "look", "ask", "question", "answer",
+-        "doesnt", "doesn't", "does", "have", "has", "had", "be", "been", "being",
++        "doesnt", "doesn't", "have", "has", "had", "be", "been", "being",
+         "was", "were", "am", "yourself", "myself", "them", "they", "themselves",
+     }
+     words = re.findall(r'[a-zA-Z]+', prompt.lower())
+diff --git a/research/pipeline/models_deep.py b/research/pipeline/models_deep.py
+index b7ab32604..196c7c2f1 100644
+--- a/research/pipeline/models_deep.py
++++ b/research/pipeline/models_deep.py
+@@ -52,7 +52,7 @@ import numpy as np
+ # so the checksum baseline cannot be reached from here. `ml` installs its verifier
+ # on this module when it is imported; `load` refuses rather than proceeding
+ # without one, because the very next thing it does is deserialise a pickle.
+-_INTEGRITY_VERIFIER: "Any | None" = None
++_INTEGRITY_VERIFIER: Any | None = None
+ 
+ 
+ def install_integrity_verifier(verifier: Any) -> None:
+diff --git a/run_dev.py b/run_dev.py
+index 5d55043af..30f5b36a2 100644
+--- a/run_dev.py
++++ b/run_dev.py
+@@ -5,7 +5,6 @@ Also sets OLLAMA_BASE_URL to the local Ollama-compatible server so the
+ AI gateway can use the local LLM instead of offline fallback.
+ """
+ import os
+-import sys
+ 
+ # Point the AI gateway at the local Ollama-compatible server
+ os.environ["OLLAMA_BASE_URL"] = "http://localhost:11434"
+diff --git a/tests/integration/test_chat_inference.py b/tests/integration/test_chat_inference.py
+index d6f0396d2..e12349632 100644
+--- a/tests/integration/test_chat_inference.py
++++ b/tests/integration/test_chat_inference.py
+@@ -8,12 +8,7 @@ Covers:
+   - End-to-end generation through the fallback chain
+   - Health reporting accuracy
+ """
+-import json
+-import os
+ import sys
+-import tempfile
+-import threading
+-import time
+ from pathlib import Path
+ from unittest.mock import patch, MagicMock
+ 
+diff --git a/tests/unit/test_a_bar_carries_its_own_timestamp.py b/tests/unit/test_a_bar_carries_its_own_timestamp.py
+index c27b79504..a690791d6 100644
+--- a/tests/unit/test_a_bar_carries_its_own_timestamp.py
++++ b/tests/unit/test_a_bar_carries_its_own_timestamp.py
+@@ -26,10 +26,8 @@ from __future__ import annotations
+ 
+ import asyncio
+ import importlib.util
+-import os
+ import sys
+ from datetime import datetime, timedelta, timezone
+-from enum import StrEnum
+ from pathlib import Path
+ 
+ import pytest
+diff --git a/tests/unit/test_a_failed_scan_does_not_hide_drift.py b/tests/unit/test_a_failed_scan_does_not_hide_drift.py
+index 646e403e5..e7f2610b4 100644
+--- a/tests/unit/test_a_failed_scan_does_not_hide_drift.py
++++ b/tests/unit/test_a_failed_scan_does_not_hide_drift.py
+@@ -32,7 +32,6 @@ from __future__ import annotations
+ 
+ import asyncio
+ 
+-import pytest
+ 
+ from core.self_healer import _SelfHealerProxy
+ 
+diff --git a/tests/unit/test_a_retried_order_does_not_fill_twice.py b/tests/unit/test_a_retried_order_does_not_fill_twice.py
+index 54213c828..482ecb958 100644
+--- a/tests/unit/test_a_retried_order_does_not_fill_twice.py
++++ b/tests/unit/test_a_retried_order_does_not_fill_twice.py
+@@ -170,9 +170,9 @@ def test_the_client_id_survives_the_persistence_round_trip(broker):
+     first = _place(b, pt, cid)
+ 
+     # Simulate the restart: the order objects are rebuilt from persisted state.
+-    b._restore_state_from_redis(log_restored=False)  # noqa: SLF001
++    b._restore_state_from_redis(log_restored=False)
+ 
+-    found = b._order_for_client_id(cid)  # noqa: SLF001
++    found = b._order_for_client_id(cid)
+     if b._redis_state is None:  # pragma: no cover - no persistence in this configuration
+         pytest.skip("this configuration has no Redis state to restore from")
+     assert found is not None, (
+diff --git a/tests/unit/test_agent_scaler_budget_recovery.py b/tests/unit/test_agent_scaler_budget_recovery.py
+index 64648ae16..6793d2d77 100644
+--- a/tests/unit/test_agent_scaler_budget_recovery.py
++++ b/tests/unit/test_agent_scaler_budget_recovery.py
+@@ -25,9 +25,8 @@ Tests cover:
+ 
+ from __future__ import annotations
+ 
+-import json
+ import unittest
+-from unittest.mock import MagicMock, patch
++from unittest.mock import MagicMock
+ 
+ 
+ class TestInstanceScalerRecovery(unittest.TestCase):
+diff --git a/tests/unit/test_ai_nucleus_phase4.py b/tests/unit/test_ai_nucleus_phase4.py
+index b875879ee..f9bb2c1b1 100644
+--- a/tests/unit/test_ai_nucleus_phase4.py
++++ b/tests/unit/test_ai_nucleus_phase4.py
+@@ -16,13 +16,12 @@ Covers every defect found in code review:
+ 
+ from __future__ import annotations
+ 
+-import time
+ from unittest.mock import MagicMock, patch
+ 
+ import pytest
+ 
+ from ai.authority.ladder import AuthorityGate, AuthorityLevel, issue_approval
+-from ai.instances.scaler import InstanceScaler, InstanceStatus
++from ai.instances.scaler import InstanceScaler
+ from ai.nucleus.planner import (
+     CentralNucleus,
+     ComplexityLevel,
+diff --git a/tests/unit/test_ai_pipeline_integration.py b/tests/unit/test_ai_pipeline_integration.py
+index 1027ddba7..8f8a6891c 100644
+--- a/tests/unit/test_ai_pipeline_integration.py
++++ b/tests/unit/test_ai_pipeline_integration.py
+@@ -28,7 +28,7 @@ not just that each module exists. They cover:
+ 
+ from __future__ import annotations
+ 
+-from unittest.mock import MagicMock, patch
++from unittest.mock import MagicMock
+ 
+ from typing import Any
+ 
+@@ -42,7 +42,7 @@ from ai.nucleus.planner import (
+ )
+ from ai.orchestration.dispatcher import EventDispatcher
+ from ai.orchestration.handlers import register_pipeline_handlers
+-from ai.verification.checker import VerificationChecker, VerificationStatus
++from ai.verification.checker import VerificationChecker
+ from ai.verification.evidence import EvidenceVerifier
+ from ai.workspace.store import WorkspaceStore
+ 
+diff --git a/tests/unit/test_benchmark.py b/tests/unit/test_benchmark.py
+index 371e20f78..e2cfaeeb0 100644
+--- a/tests/unit/test_benchmark.py
++++ b/tests/unit/test_benchmark.py
+@@ -1,7 +1,6 @@
+ """Tests for performance benchmarking (§17)."""
+ import time
+ 
+-import pytest
+ 
+ from ai.observability.benchmark import (
+     BenchmarkReport,
+diff --git a/tests/unit/test_blueteam_worldmodel.py b/tests/unit/test_blueteam_worldmodel.py
+index 1722669e0..8e974ef37 100644
+--- a/tests/unit/test_blueteam_worldmodel.py
++++ b/tests/unit/test_blueteam_worldmodel.py
+@@ -4,7 +4,6 @@ from __future__ import annotations
+ 
+ import time
+ 
+-import pytest
+ 
+ from ai.core.world_model import BeliefKind, Freshness, WorldModel
+ from ai.security.blueteam import (
+diff --git a/tests/unit/test_deep_predictor_refuses_unverified_bytes.py b/tests/unit/test_deep_predictor_refuses_unverified_bytes.py
+index 422e4d551..8ba30526c 100644
+--- a/tests/unit/test_deep_predictor_refuses_unverified_bytes.py
++++ b/tests/unit/test_deep_predictor_refuses_unverified_bytes.py
+@@ -26,7 +26,7 @@ pytestmark = pytest.mark.unit
+ # artifact-integrity verifier into `research.pipeline.models_deep`, and a
+ # module-scoped fixture here loads a checkpoint before any function-scoped
+ # fixture would run. Bottom-of-file imports cannot express that ordering.
+-import ml  # noqa: E402,F401  installs the verifier
++import ml  # noqa: F401  installs the verifier
+ 
+ 
+ @pytest.fixture(autouse=True)
+diff --git a/tests/unit/test_every_watcher_tells_unmeasured_from_fine.py b/tests/unit/test_every_watcher_tells_unmeasured_from_fine.py
+index d67d3d0d7..45b210025 100644
+--- a/tests/unit/test_every_watcher_tells_unmeasured_from_fine.py
++++ b/tests/unit/test_every_watcher_tells_unmeasured_from_fine.py
+@@ -190,7 +190,7 @@ class TestDetectionGapWatcherReadsRealHealth:
+                 _C("mystery", "unknown"),
+             ]
+ 
+-        import api.health as health
++        from api import health
+ 
+         monkeypatch.setattr(health, "_run_all_checks", _fake_checks)
+         assert w._failing_health_components() == ["broker", "ml_model"]
+@@ -206,7 +206,7 @@ class TestDetectionGapWatcherReadsRealHealth:
+         async def _fake_checks():
+             return [_C("redis", "healthy"), _C("database", "healthy")]
+ 
+-        import api.health as health
++        from api import health
+ 
+         monkeypatch.setattr(health, "_run_all_checks", _fake_checks)
+         assert w._failing_health_components() is None
+diff --git a/tests/unit/test_frontend_verify.py b/tests/unit/test_frontend_verify.py
+index 7b30cc69d..38aed9769 100644
+--- a/tests/unit/test_frontend_verify.py
++++ b/tests/unit/test_frontend_verify.py
+@@ -1,5 +1,4 @@
+ """Tests for frontend streaming verification (§12-13)."""
+-import pytest
+ 
+ from ai.observability.frontend_verify import (
+     FrontendVerificationReport,
+diff --git a/tests/unit/test_governance_gates.py b/tests/unit/test_governance_gates.py
+index 9f5e92c79..8e7ad691f 100644
+--- a/tests/unit/test_governance_gates.py
++++ b/tests/unit/test_governance_gates.py
+@@ -1,9 +1,7 @@
+ """Tests for acceptance gates (§19-23)."""
+-import pytest
+ 
+ from ai.governance.gates import (
+     ACCEPTANCE_GATES,
+-    AcceptanceGate,
+     GateStatus,
+     generate_gate_evidence_toml,
+     get_gate_summary,
+diff --git a/tests/unit/test_inference_engine.py b/tests/unit/test_inference_engine.py
+index 08ef015cd..4af60d0d0 100644
+--- a/tests/unit/test_inference_engine.py
++++ b/tests/unit/test_inference_engine.py
+@@ -10,13 +10,10 @@ Covers:
+   - Generation with different backends
+   - Shutdown and recovery
+ """
+-import os
+ import sys
+-import tempfile
+ from pathlib import Path
+-from unittest.mock import patch, MagicMock
++from unittest.mock import MagicMock
+ 
+-import pytest
+ 
+ # Ensure project root is in path
+ PROJECT_ROOT = Path(__file__).resolve().parents[2]
+diff --git a/tests/unit/test_ledger_balance_is_meaningful.py b/tests/unit/test_ledger_balance_is_meaningful.py
+index 147a762e4..be92f8ad2 100644
+--- a/tests/unit/test_ledger_balance_is_meaningful.py
++++ b/tests/unit/test_ledger_balance_is_meaningful.py
+@@ -73,7 +73,7 @@ def ledger(tmp_path, monkeypatch):
+     # Mirror production's SQLite hardening: foreign keys are ON there, so a test
+     # that leaves them off would not exercise the constraints the model declares.
+     @event.listens_for(engine, "connect")
+-    def _fk_on(dbapi_conn, _record):  # noqa: ANN001
++    def _fk_on(dbapi_conn, _record):
+         cur = dbapi_conn.cursor()
+         cur.execute("PRAGMA foreign_keys=ON")
+         cur.close()
+diff --git a/tests/unit/test_lstm_checkpoint_carries_its_preprocessing.py b/tests/unit/test_lstm_checkpoint_carries_its_preprocessing.py
+index 4e1a7bb43..265891a50 100644
+--- a/tests/unit/test_lstm_checkpoint_carries_its_preprocessing.py
++++ b/tests/unit/test_lstm_checkpoint_carries_its_preprocessing.py
+@@ -28,7 +28,7 @@ pytestmark = pytest.mark.unit
+ # artifact-integrity verifier into `research.pipeline.models_deep`, and a
+ # module-scoped fixture here loads a checkpoint before any function-scoped
+ # fixture would run. Bottom-of-file imports cannot express that ordering.
+-import ml  # noqa: E402,F401  installs the verifier
++import ml  # noqa: F401  installs the verifier
+ 
+ 
+ @pytest.fixture(autouse=True)
+diff --git a/tests/unit/test_memory_session.py b/tests/unit/test_memory_session.py
+index e52c91bdf..a7f5369ba 100644
+--- a/tests/unit/test_memory_session.py
++++ b/tests/unit/test_memory_session.py
+@@ -1,7 +1,6 @@
+ """Tests for ConversationSession memory and context management."""
+ import time
+ 
+-import pytest
+ 
+ import ollama_server
+ from ollama_server import ConversationSession
+diff --git a/tests/unit/test_minute_candles_exist_and_move.py b/tests/unit/test_minute_candles_exist_and_move.py
+index 2ccc48ce1..e7f15a5db 100644
+--- a/tests/unit/test_minute_candles_exist_and_move.py
++++ b/tests/unit/test_minute_candles_exist_and_move.py
+@@ -31,7 +31,7 @@ from __future__ import annotations
+ import asyncio
+ import sys
+ from dataclasses import dataclass
+-from datetime import UTC, datetime
++from datetime import datetime
+ from pathlib import Path
+ 
+ import pytest
+@@ -66,7 +66,7 @@ T0 = 1_700_000_000.0  # 2023-11-14T22:13:20Z
+ 
+ async def _feed(c, count=5, start=T0, price0=2000.0, symbol="XAU/USD"):
+     for i in range(count):
+-        await c._on_tick(_Tick(symbol, price0 + i, start + i))  # noqa: SLF001
++        await c._on_tick(_Tick(symbol, price0 + i, start + i))
+ 
+ 
+ # ---------------------------------------------------------------------------
+@@ -77,7 +77,7 @@ async def _feed(c, count=5, start=T0, price0=2000.0, symbol="XAU/USD"):
+ def test_ticks_produce_a_closed_minute_bar(collector):
+     """The whole point: no builder is wired, no minute bar exists."""
+     asyncio.run(_feed(collector))
+-    asyncio.run(collector._on_tick(_Tick("XAU/USD", 2010.0, T0 + 61)))  # noqa: SLF001
++    asyncio.run(collector._on_tick(_Tick("XAU/USD", 2010.0, T0 + 61)))
+ 
+     bars = collector.bars("XAUUSD", "1m")
+     assert len(bars) == 1, f"expected one closed 1m bar, got {len(bars)}"
+@@ -86,7 +86,7 @@ def test_ticks_produce_a_closed_minute_bar(collector):
+ def test_the_bar_has_the_correct_ohlcv(collector):
+     """A bar that is merely present is not enough; the numbers must be the ticks'."""
+     asyncio.run(_feed(collector))  # 2000..2004
+-    asyncio.run(collector._on_tick(_Tick("XAU/USD", 2010.0, T0 + 61)))  # noqa: SLF001
++    asyncio.run(collector._on_tick(_Tick("XAU/USD", 2010.0, T0 + 61)))
+ 
+     bar = collector.bars("XAUUSD", "1m")[0]
+     assert bar["open"] == 2000.0
+@@ -99,7 +99,7 @@ def test_the_bar_has_the_correct_ohlcv(collector):
+ def test_the_bar_carries_its_own_timestamp(collector):
+     """Every bar at the same x-position looks like a render bug, not a missing field."""
+     asyncio.run(_feed(collector))
+-    asyncio.run(collector._on_tick(_Tick("XAU/USD", 2010.0, T0 + 61)))  # noqa: SLF001
++    asyncio.run(collector._on_tick(_Tick("XAU/USD", 2010.0, T0 + 61)))
+ 
+     bar = collector.bars("XAUUSD", "1m")[0]
+     assert bar["timestamp"] is not None, "the bar has no timestamp, so it cannot be placed"
+@@ -174,9 +174,9 @@ def test_status_counts_ticks_and_says_how_long_it_has_been_running(collector):
+ 
+ def test_a_non_positive_price_does_not_create_a_bar(collector):
+     """A zero or negative price is a failed fetch, and must not be charted."""
+-    asyncio.run(collector._on_tick(_Tick("XAU/USD", 0.0, T0)))  # noqa: SLF001
+-    asyncio.run(collector._on_tick(_Tick("XAU/USD", -5.0, T0 + 1)))  # noqa: SLF001
+-    asyncio.run(collector._on_tick(_Tick("XAU/USD", 2000.0, T0 + 61)))  # noqa: SLF001
++    asyncio.run(collector._on_tick(_Tick("XAU/USD", 0.0, T0)))
++    asyncio.run(collector._on_tick(_Tick("XAU/USD", -5.0, T0 + 1)))
++    asyncio.run(collector._on_tick(_Tick("XAU/USD", 2000.0, T0 + 61)))
+ 
+     for bar in collector.bars("XAUUSD", "1m"):
+         assert bar["open"] > 0 and bar["close"] > 0
+@@ -190,7 +190,7 @@ def test_a_tick_with_no_price_is_counted_as_an_error(collector):
+         timestamp: float = T0
+         volume: float = 0.0
+ 
+-    asyncio.run(collector._on_tick(_Bad()))  # noqa: SLF001
++    asyncio.run(collector._on_tick(_Bad()))
+     assert collector.status()["tick_errors"] == 1
+ 
+ 
+@@ -219,7 +219,7 @@ def test_the_alias_map_handles_a_name_the_separator_strip_cannot(collector):
+ 
+     asyncio.run(_feed(collector, count=2, start=T0, symbol="GOLD", price0=2000.0))
+     asyncio.run(_feed(collector, count=2, start=T0 + 2, symbol="XAU/USD", price0=2000.0))
+-    asyncio.run(collector._on_tick(_Tick("XAUUSD", 2010.0, T0 + 61)))  # noqa: SLF001
++    asyncio.run(collector._on_tick(_Tick("XAUUSD", 2010.0, T0 + 61)))
+ 
+     bars = collector.bars("XAUUSD", "1m")
+     assert len(bars) == 1, "GOLD and XAU/USD were aggregated as different instruments"
+@@ -239,7 +239,7 @@ def test_symbol_spellings_do_not_split_the_ticks(collector):
+ 
+     asyncio.run(_feed(collector, count=2, start=T0, symbol="XAU/USD"))
+     asyncio.run(_feed(collector, count=2, start=T0 + 2, symbol="XAU_USD"))
+-    asyncio.run(collector._on_tick(_Tick("XAUUSD", 2010.0, T0 + 61)))  # noqa: SLF001
++    asyncio.run(collector._on_tick(_Tick("XAUUSD", 2010.0, T0 + 61)))
+ 
+     bars = collector.bars("XAUUSD", "1m")
+     assert len(bars) == 1, "the symbol spellings were aggregated separately"
+@@ -261,7 +261,7 @@ def test_the_ohlcv_endpoint_reads_tick_bars_for_intraday(collector):
+     from api.trading import _live_tick_bars
+ 
+     asyncio.run(_feed(collector, count=3, start=T0, price0=2000.0))
+-    asyncio.run(collector._on_tick(_Tick("XAU/USD", 2005.0, T0 + 61)))  # noqa: SLF001
++    asyncio.run(collector._on_tick(_Tick("XAU/USD", 2005.0, T0 + 61)))
+ 
+     assert _live_tick_bars("XAUUSD", "1m", 100), (
+         "the endpoint's intraday path returned no bars while the collector held one"
+@@ -280,7 +280,7 @@ def test_the_endpoint_does_not_use_tick_bars_for_coarse_timeframes(collector):
+ 
+     asyncio.run(_feed(collector, count=3, start=T0, price0=2000.0))
+     # A tick 2 hours later closes the 1h bar (and fills the gap).
+-    asyncio.run(collector._on_tick(_Tick("XAU/USD", 2005.0, T0 + 7201)))  # noqa: SLF001
++    asyncio.run(collector._on_tick(_Tick("XAU/USD", 2005.0, T0 + 7201)))
+ 
+     assert collector.bars("XAUUSD", "1h"), (
+         "this test needs a closed hourly bar to be meaningful; none was produced"
+diff --git a/tests/unit/test_mixed_source.py b/tests/unit/test_mixed_source.py
+index 4dfae4e2b..cd51637c3 100644
+--- a/tests/unit/test_mixed_source.py
++++ b/tests/unit/test_mixed_source.py
+@@ -1,5 +1,4 @@
+ """Tests for mixed-source data scenarios (§10)."""
+-import pytest
+ 
+ from data_layer.mixed_source import (
+     MixedSourceFeedManager,
+diff --git a/tests/unit/test_model_gate_quality_and_identity_are_different_modes.py b/tests/unit/test_model_gate_quality_and_identity_are_different_modes.py
+index 2bad573ab..481945821 100644
+--- a/tests/unit/test_model_gate_quality_and_identity_are_different_modes.py
++++ b/tests/unit/test_model_gate_quality_and_identity_are_different_modes.py
+@@ -18,7 +18,6 @@ failures fail in both modes, quality failures fail only in the real gate.
+ from __future__ import annotations
+ 
+ import json
+-import shutil
+ import subprocess
+ import sys
+ from pathlib import Path
+diff --git a/tests/unit/test_multiple_testing_controls.py b/tests/unit/test_multiple_testing_controls.py
+index 6fd424db8..5d6ba6104 100644
+--- a/tests/unit/test_multiple_testing_controls.py
++++ b/tests/unit/test_multiple_testing_controls.py
+@@ -23,7 +23,6 @@ These tests pin three things:
+ from __future__ import annotations
+ 
+ import json
+-import math
+ from pathlib import Path
+ 
+ import numpy as np
+diff --git a/tests/unit/test_neural_lm.py b/tests/unit/test_neural_lm.py
+index d36075f1c..b678fc1f8 100644
+--- a/tests/unit/test_neural_lm.py
++++ b/tests/unit/test_neural_lm.py
+@@ -10,8 +10,6 @@ Covers:
+ """
+ import json
+ import os
+-import tempfile
+-from pathlib import Path
+ 
+ import pytest
+ 
+@@ -137,7 +135,6 @@ class TestTraining:
+ 
+     def test_train_model_creates_checkpoint(self, tmp_path, monkeypatch):
+         """Train a small model and verify checkpoint is created."""
+-        from neural_text_model import MODEL_PATH, PROVENANCE_PATH, CORPUS_PATH
+ 
+         # Redirect paths to tmp
+         monkeypatch.setattr("neural_text_model.MODEL_PATH", tmp_path / "test_model.pt")
+@@ -166,7 +163,6 @@ class TestTraining:
+ 
+     def test_train_model_records_provenance(self, tmp_path, monkeypatch):
+         """Verify provenance metadata is recorded."""
+-        from neural_text_model import PROVENANCE_PATH
+ 
+         monkeypatch.setattr("neural_text_model.MODEL_PATH", tmp_path / "test_model.pt")
+         monkeypatch.setattr("neural_text_model.PROVENANCE_PATH", tmp_path / "test_prov.json")
+@@ -196,7 +192,6 @@ class TestModelLoading:
+ 
+     def test_load_valid_model(self, tmp_path, monkeypatch):
+         """Train a model then load it."""
+-        from neural_text_model import MODEL_PATH
+ 
+         model_path = tmp_path / "test_model.pt"
+         monkeypatch.setattr("neural_text_model.MODEL_PATH", model_path)
+@@ -236,7 +231,6 @@ class TestGeneration:
+     @pytest.fixture
+     def trained_generator(self, tmp_path, monkeypatch):
+         """Train and return a generator for testing."""
+-        from neural_text_model import MODEL_PATH
+ 
+         model_path = tmp_path / "test_model.pt"
+         monkeypatch.setattr("neural_text_model.MODEL_PATH", model_path)
+@@ -299,7 +293,6 @@ class TestCorpus:
+     """Test corpus building."""
+ 
+     def test_build_corpus_returns_string(self, tmp_path, monkeypatch):
+-        from neural_text_model import CORPUS_PATH
+ 
+         monkeypatch.setattr("neural_text_model.CORPUS_PATH", tmp_path / "corpus.txt")
+         text = build_corpus()
+@@ -307,7 +300,6 @@ class TestCorpus:
+         assert len(text) > 1000
+ 
+     def test_build_corpus_writes_file(self, tmp_path, monkeypatch):
+-        from neural_text_model import CORPUS_PATH
+ 
+         corpus_path = tmp_path / "corpus.txt"
+         monkeypatch.setattr("neural_text_model.CORPUS_PATH", corpus_path)
+diff --git a/tests/unit/test_ollama_body_size_ceiling.py b/tests/unit/test_ollama_body_size_ceiling.py
+index e67d758f1..6085a72f6 100644
+--- a/tests/unit/test_ollama_body_size_ceiling.py
++++ b/tests/unit/test_ollama_body_size_ceiling.py
+@@ -36,7 +36,7 @@ class TestRequestSizeCeiling:
+         # A prompt carrying the platform reference and tool schemas is
+         # comfortably past 16 KB and nowhere near 1 MB.
+         realistic_prompt_bytes = 40 * 1024
+-        assert module.MAX_REQUEST_SIZE > realistic_prompt_bytes
++        assert realistic_prompt_bytes < module.MAX_REQUEST_SIZE
+ 
+     def test_ceiling_still_bounds_memory(self):
+         module = _server_module()
+@@ -53,7 +53,7 @@ class TestBodyReader:
+         handler = module.OllamaHandler.__new__(module.OllamaHandler)
+ 
+         class _Headers(dict):
+-            def get(self, key, default=None):  # noqa: D102
++            def get(self, key, default=None):
+                 if key == "Content-Length":
+                     return str(declared_length)
+                 return super().get(key, default)
+diff --git a/tests/unit/test_operational_intelligence.py b/tests/unit/test_operational_intelligence.py
+index ee6d4a62b..a317de704 100644
+--- a/tests/unit/test_operational_intelligence.py
++++ b/tests/unit/test_operational_intelligence.py
+@@ -1,5 +1,4 @@
+ """Tests for operational intelligence module."""
+-import pytest
+ 
+ from ai.assistant.operational import (
+     MAX_OPERATIONAL_CHARS,
+diff --git a/tests/unit/test_prediction_drift_shared_state.py b/tests/unit/test_prediction_drift_shared_state.py
+index db9378955..2f2bbaaf1 100644
+--- a/tests/unit/test_prediction_drift_shared_state.py
++++ b/tests/unit/test_prediction_drift_shared_state.py
+@@ -32,7 +32,6 @@ async def test_versioned_advanced_model_uses_measured_advanced_oos_sidecar(tmp_p
+     # declares no digest cannot be bound to anything. Filling the identity in
+     # keeps this test about routing the alias rather than about the
+     # (separately tested) refusal of unbindable references.
+-    import hashlib
+ 
+     from ml.drift_detector import DriftDetectorService as _Service
+ 
+diff --git a/tests/unit/test_real_backup_restore_cycle.py b/tests/unit/test_real_backup_restore_cycle.py
+index 404aacac2..ea72b3e52 100644
+--- a/tests/unit/test_real_backup_restore_cycle.py
++++ b/tests/unit/test_real_backup_restore_cycle.py
+@@ -25,14 +25,12 @@ It also tests:
+ from __future__ import annotations
+ 
+ import gzip
+-import os
+ import sqlite3
+ import tempfile
+ import time
+ import unittest
+-from datetime import UTC, datetime
+ from pathlib import Path
+-from unittest.mock import MagicMock, patch
++from unittest.mock import patch
+ 
+ 
+ class TestRealBackupRestoreCycle(unittest.TestCase):
+diff --git a/tests/unit/test_reconciliation_integration.py b/tests/unit/test_reconciliation_integration.py
+index ca5c1cdf5..c3c646018 100644
+--- a/tests/unit/test_reconciliation_integration.py
++++ b/tests/unit/test_reconciliation_integration.py
+@@ -112,7 +112,7 @@ async def _run_one_cycle(broker, risk_manager, interval=0.01):
+     stop_event.set()
+     try:
+         await asyncio.wait_for(task, timeout=2.0)
+-    except asyncio.TimeoutError:
++    except TimeoutError:
+         task.cancel()
+ 
+ 
+@@ -294,15 +294,15 @@ async def test_the_registered_hook_is_what_the_component_starts():
+         called.append((app_state, stop_event))
+         return "ran"
+ 
+-    original = dict(F._STARTUP_HOOKS)  # noqa: SLF001
++    original = dict(F._STARTUP_HOOKS)
+     F.register_startup_hook("financial_integrity_loop", _spy)
+     try:
+         state = _State()
+         task = await F.init_financial_integrity_loop(state)
+         result = await task
+     finally:
+-        F._STARTUP_HOOKS.clear()  # noqa: SLF001
+-        F._STARTUP_HOOKS.update(original)  # noqa: SLF001
++        F._STARTUP_HOOKS.clear()
++        F._STARTUP_HOOKS.update(original)
+ 
+     assert result == "ran"
+     assert called and called[0][0] is state
+@@ -319,14 +319,14 @@ async def test_a_missing_hook_fails_loudly_instead_of_doing_nothing():
+     """
+     import core.startup_factories as F
+ 
+-    original = dict(F._STARTUP_HOOKS)  # noqa: SLF001
+-    F._STARTUP_HOOKS.clear()  # noqa: SLF001
++    original = dict(F._STARTUP_HOOKS)
++    F._STARTUP_HOOKS.clear()
+     try:
+         with pytest.raises(RuntimeError, match="never registered"):
+             await F.init_financial_integrity_loop(_State())
+     finally:
+-        F._STARTUP_HOOKS.clear()  # noqa: SLF001
+-        F._STARTUP_HOOKS.update(original)  # noqa: SLF001
++        F._STARTUP_HOOKS.clear()
++        F._STARTUP_HOOKS.update(original)
+ 
+ 
+ class _State:
+diff --git a/tests/unit/test_redteam.py b/tests/unit/test_redteam.py
+index 03e692b19..602605559 100644
+--- a/tests/unit/test_redteam.py
++++ b/tests/unit/test_redteam.py
+@@ -4,7 +4,6 @@ import pytest
+ from ai.security.redteam import (
+     HOPEFX_PROBES,
+     ProbeResult,
+-    RedTeamReport,
+     RedTeamRunner,
+     get_red_team_runner,
+     grade_response,
+diff --git a/tests/unit/test_s57_affiliate_payout_task.py b/tests/unit/test_s57_affiliate_payout_task.py
+index e0a65c64d..86534d504 100644
+--- a/tests/unit/test_s57_affiliate_payout_task.py
++++ b/tests/unit/test_s57_affiliate_payout_task.py
+@@ -21,13 +21,11 @@ and ``process_pending_payouts`` is implemented on ``AffiliateManager``.
+ 
+ from __future__ import annotations
+ 
+-import inspect
+ from decimal import Decimal
+-from unittest.mock import MagicMock
+ 
+ import pytest
+ 
+-from monetization.affiliate import AffiliateManager, AffiliateStatus
++from monetization.affiliate import AffiliateManager
+ 
+ 
+ pytestmark = pytest.mark.unit
+diff --git a/tests/unit/test_shared_state_integrity.py b/tests/unit/test_shared_state_integrity.py
+index f25e016a8..c85f32aeb 100644
+--- a/tests/unit/test_shared_state_integrity.py
++++ b/tests/unit/test_shared_state_integrity.py
+@@ -379,7 +379,6 @@ class TestOperationLedgerDurability:
+         """
+         from dataclasses import dataclass, field
+         from datetime import datetime, timezone
+-        from typing import Any
+ 
+         LEDGER_KEY = "devices:operation_ledger"
+ 
+diff --git a/tests/unit/test_the_campaign_can_actually_read_a_feed.py b/tests/unit/test_the_campaign_can_actually_read_a_feed.py
+index 8a01f2b06..3d897eae7 100644
+--- a/tests/unit/test_the_campaign_can_actually_read_a_feed.py
++++ b/tests/unit/test_the_campaign_can_actually_read_a_feed.py
+@@ -33,7 +33,6 @@ from __future__ import annotations
+ 
+ import asyncio
+ import importlib.util
+-import os
+ import sys
+ from datetime import datetime, timedelta, timezone
+ from pathlib import Path
+diff --git a/tests/unit/test_the_campaign_cannot_certify_its_own_evidence.py b/tests/unit/test_the_campaign_cannot_certify_its_own_evidence.py
+index 354b578a2..4cefbaa97 100644
+--- a/tests/unit/test_the_campaign_cannot_certify_its_own_evidence.py
++++ b/tests/unit/test_the_campaign_cannot_certify_its_own_evidence.py
+@@ -24,9 +24,7 @@ from __future__ import annotations
+ 
+ import importlib.util
+ import json
+-import random
+ import sys
+-import tempfile
+ from datetime import datetime, timedelta, timezone
+ from pathlib import Path
+ 
+diff --git a/tests/unit/test_the_campaign_execution_integrity_holds.py b/tests/unit/test_the_campaign_execution_integrity_holds.py
+index d859e7ba8..0334cbb76 100644
+--- a/tests/unit/test_the_campaign_execution_integrity_holds.py
++++ b/tests/unit/test_the_campaign_execution_integrity_holds.py
+@@ -31,7 +31,6 @@ import importlib.util
+ import os
+ import subprocess
+ import sys
+-import tempfile
+ import time
+ from datetime import datetime, timedelta, timezone
+ from pathlib import Path
+@@ -168,7 +167,7 @@ def test_a_weekend_gap_is_tolerated(campaign):
+ 
+ 
+ def test_the_staleness_limit_is_stated_not_magic(campaign):
+-    assert campaign.MAX_BAR_AGE == timedelta(days=3)
++    assert timedelta(days=3) == campaign.MAX_BAR_AGE
+ 
+ 
+ # ---------------------------------------------------------------------------
+diff --git a/tests/unit/test_the_campaign_survives_being_a_long_running_service.py b/tests/unit/test_the_campaign_survives_being_a_long_running_service.py
+index 3fec18d5e..f8d2e4532 100644
+--- a/tests/unit/test_the_campaign_survives_being_a_long_running_service.py
++++ b/tests/unit/test_the_campaign_survives_being_a_long_running_service.py
+@@ -27,8 +27,7 @@ import os
+ import subprocess
+ import sys
+ import tempfile
+-import textwrap
+-from datetime import datetime, timedelta, timezone
++from datetime import datetime, timezone
+ from pathlib import Path
+ 
+ import pytest
+diff --git a/tests/unit/test_the_dataset_finding_is_judged_by_the_file_that_trains.py b/tests/unit/test_the_dataset_finding_is_judged_by_the_file_that_trains.py
+index ab5df2294..43fc61d53 100644
+--- a/tests/unit/test_the_dataset_finding_is_judged_by_the_file_that_trains.py
++++ b/tests/unit/test_the_dataset_finding_is_judged_by_the_file_that_trains.py
+@@ -32,7 +32,6 @@ import importlib.util
+ import sys
+ from pathlib import Path
+ 
+-import pytest
+ 
+ REPO = Path(__file__).resolve().parents[2]
+ 
+diff --git a/tests/unit/test_the_open_items_need_the_world_not_a_patch.py b/tests/unit/test_the_open_items_need_the_world_not_a_patch.py
+index f04abf010..91dca79b3 100644
+--- a/tests/unit/test_the_open_items_need_the_world_not_a_patch.py
++++ b/tests/unit/test_the_open_items_need_the_world_not_a_patch.py
+@@ -230,7 +230,6 @@ def test_the_documented_ci_annotation_is_still_billing_not_labels():
+     this test should fail and the document should be rewritten rather than keep
+     telling readers to go and fix the labels.
+     """
+-    import subprocess
+ 
+     workflow = REPO / ".github" / "workflows" / "ci.yml"
+     text = workflow.read_text()
+diff --git a/tests/unit/test_toolcalling.py b/tests/unit/test_toolcalling.py
+index 7df78469a..084e2c396 100644
+--- a/tests/unit/test_toolcalling.py
++++ b/tests/unit/test_toolcalling.py
+@@ -1,10 +1,8 @@
+ """Tests for governed tool-calling module."""
+-import pytest
+ 
+ from ai.assistant.toolcalling import (
+     ToolCaller,
+     ToolCallResult,
+-    ToolSpec,
+     get_available_tools,
+     get_tool_caller,
+     get_tool_spec,
+diff --git a/tests/unit/test_unified_gateway.py b/tests/unit/test_unified_gateway.py
+index b5b84be77..90ac156ab 100644
+--- a/tests/unit/test_unified_gateway.py
++++ b/tests/unit/test_unified_gateway.py
+@@ -1,5 +1,4 @@
+ """Tests for the unified model-provider gateway."""
+-import pytest
+ 
+ from ai.gateway.unified import (
+     ModelProvenance,
