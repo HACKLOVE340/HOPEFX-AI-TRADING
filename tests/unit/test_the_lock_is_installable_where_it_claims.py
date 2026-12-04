@@ -167,8 +167,17 @@ def test_the_ci_lock_resolves_where_the_main_lock_does_not() -> None:
     the 3.12-only pins in requirements.lock are a documented limitation of one
     file rather than evidence that no 3.11 install works anywhere.
     """
-    pins = _pins(CI_LOCK.read_text())
+    # The CI lock is universal: a pin may carry an environment marker. Read only the
+    # pins that apply on 3.11 - a `; python_full_version >= '3.12'` line is never
+    # installed there, and reading it (the last pin of a name wins in `_pins`) made
+    # this control report networkx 3.7 for an interpreter that gets 3.6.1
+    # (hosted run 47319785208).
+    applies_on_311 = "\n".join(
+        line for line in CI_LOCK.read_text().splitlines() if "python_full_version >= '3.12'" not in line
+    )
+    pins = _pins(applies_on_311)
     assert pins, "requirements-ci.lock.txt has no readable pins"
+    assert pins.get("networkx") == "3.6.1", "the 3.11 view of the CI lock must carry the 3.11 networkx pin"
     for name, version in THREE_TWELVE_ONLY.items():
         if name not in pins:
             continue

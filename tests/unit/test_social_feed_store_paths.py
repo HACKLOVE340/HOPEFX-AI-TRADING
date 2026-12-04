@@ -117,8 +117,19 @@ from fastapi import HTTPException
 @pytest.fixture
 def store(monkeypatch):
     data: dict = {}
+
+    def _set(key, value, **_k):
+        data[key] = value
+        return True
+
     monkeypatch.setattr(feed, "db_get", lambda key: data.get(key))
-    monkeypatch.setattr(feed, "db_set", lambda key, value, **_k: data.__setitem__(key, value))
+    monkeypatch.setattr(feed, "db_set", _set)
+    # `db_set_or_refuse` calls api.db_store's OWN `db_set`, not the name bound in the
+    # feed module, so a stub on `feed` alone leaves the real (database) write in place
+    # and a unit test without a schema gets the 503 refusal (hosted run 47319785208).
+    import api.db_store as _db_store
+
+    monkeypatch.setattr(_db_store, "db_set", _set)
     monkeypatch.setattr(feed, "_copy_relationships", {})
     return data
 
@@ -162,12 +173,15 @@ def test_copy_alias_stop_update_and_history(store):
     feed._user_copies("me").append({"trader_id": "t1", "status": "active", "allocation_amount": 100})
 
     assert asyncio.run(feed._copy_active_alias(me))[0]["trader_id"] == "t1"
-    updated = asyncio.run(feed._copy_update_allocation("t1", {"allocation_amount": 250}, me))
+    updated = asyncio.run(feed._copy_update_allocation("t1", feed.CopyAllocationBody(allocation_amount=250), me))
     assert updated["allocation_amount"] == 250
     assert asyncio.run(feed._copy_stop_alias("t1", me))["status"] == "stopped"
     assert asyncio.run(feed._copy_history(50, me))["total"] == 1
 
-    for call in (lambda: feed._copy_stop_alias("t1", me), lambda: feed._copy_update_allocation("t1", {}, me)):
+    for call in (
+        lambda: feed._copy_stop_alias("t1", me),
+        lambda: feed._copy_update_allocation("t1", feed.CopyAllocationBody(allocation_amount=1), me),
+    ):
         with pytest.raises(HTTPException) as exc:
             asyncio.run(call())
         assert exc.value.status_code == 404

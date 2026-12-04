@@ -77,6 +77,22 @@ class TestTwoFactorSetupResponse:
         that persist or enrol a secret must set a key, as production does."""
         monkeypatch.setenv("CONFIG_ENCRYPTION_KEY", "t" * 40)
 
+    @pytest.fixture(autouse=True)
+    def _configuration_store(self, monkeypatch):
+        """`setup_2fa` records the secret with `db_set_or_refuse` and answers 503 when it
+        cannot - the intended fail-closed behaviour. A unit test with no database schema
+        must therefore supply a store that works (hosted run 47319785208)."""
+        from api import db_store
+
+        data: dict = {}
+
+        def _set(key, value, **_k):
+            data[key] = value
+            return True
+
+        monkeypatch.setattr(db_store, "db_set", _set)
+        monkeypatch.setattr(db_store, "db_get", lambda key: data.get(key))
+
     def test_setup_response_has_no_qr_url_field(self):
         from api.two_factor import SetupResponse
 

@@ -234,6 +234,14 @@ class TestInitEnvProd:
         monkeypatch.setenv("APP_ENV", "production")
         monkeypatch.setenv("SECURITY_JWT_SECRET", "prod-jwt-secret-value-here-0123456789abcdef")
         monkeypatch.setenv("CONFIG_ENCRYPTION_KEY", "prod-enc-key-value-here")
+        # `production_env_problems` (decision 7, 2026-10-26) refuses a production start whose
+        # DATABASE_URL names localhost, DEBUG is on or API_BASE_URL is not https. CI exports a
+        # localhost DATABASE_URL for its Postgres service, so this test must state the
+        # production environment it claims rather than inherit the runner's (hosted run
+        # 47319785208). The refusal itself is covered by its own tests.
+        monkeypatch.setenv("DATABASE_URL", "postgresql+asyncpg://app:x@db.internal:5432/hopefx")
+        monkeypatch.delenv("DEBUG", raising=False)
+        monkeypatch.delenv("API_BASE_URL", raising=False)
 
         from core.startup_factories import init_env
 
