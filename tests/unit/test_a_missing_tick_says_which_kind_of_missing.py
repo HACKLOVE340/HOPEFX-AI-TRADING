@@ -23,6 +23,7 @@ from datetime import datetime, timedelta, timezone
 import pytest
 
 from api.data_layer import _tick_diagnosis
+from tests.unit._local_market_data import requires_local_dukascopy
 
 pytestmark = pytest.mark.unit
 
@@ -180,8 +181,13 @@ def test_a_tick_in_the_feed_reaches_the_quote_surface_and_the_socket(monkeypatch
 # ── the history menu is the data's menu ────────────────────────────────────
 
 
-def test_history_coverage_lists_what_the_deployment_can_actually_draw():
-    """The chart's menu should be the files' menu, not the feed config's wishes."""
+# The Dukascopy FX/gold exports are local-only since the owner decision of
+# 2026-11-30 (e3c773266); only the Coinbase crypto exports are committed. The
+# assertions that need the local copy are gated on it; the rest run everywhere.
+_COMMITTED_SYMBOLS = ("BTCUSD", "ETHUSD")
+
+
+def _history_coverage() -> dict:
     from fastapi import FastAPI
     from fastapi.testclient import TestClient
 
@@ -191,23 +197,47 @@ def test_history_coverage_lists_what_the_deployment_can_actually_draw():
     app = FastAPI()
     app.include_router(router)
     app.dependency_overrides[get_current_user] = lambda: TokenPayload(sub="op", role="superadmin")
+    return TestClient(app).get("/api/data-layer/history-coverage").json()
 
-    body = TestClient(app).get("/api/data-layer/history-coverage").json()
-    assert body["symbol_count"] >= 8
-    for symbol in ("XAUUSD", "EURUSD", "BTCUSD", "USDJPY"):
+
+def test_history_coverage_lists_what_the_deployment_can_actually_draw():
+    """The chart's menu should be the files' menu, not the feed config's wishes."""
+    body = _history_coverage()
+    for symbol in _COMMITTED_SYMBOLS:
         assert "H1" in body["symbols"][symbol], f"{symbol} lost its hourly export"
+    assert body["symbol_count"] >= len(_COMMITTED_SYMBOLS)
     assert {"1h", "1d", "1w", "1M"} <= set(body["chart_timeframes"])
     assert body["minutes_available"] is False, "the exports contain no minutes and must not claim to"
     assert "not live bars" in body["note"]
 
 
-def test_a_chart_symbol_with_no_history_is_told_which_ones_have_it(monkeypatch):
+@requires_local_dukascopy
+def test_history_coverage_lists_the_local_dukascopy_exports_too():
+    """With the local (uncommitted, licence-restricted) copy present, the full menu."""
+    body = _history_coverage()
+    assert body["symbol_count"] >= 8
+    for symbol in ("XAUUSD", "EURUSD", "BTCUSD", "USDJPY"):
+        assert "H1" in body["symbols"][symbol], f"{symbol} lost its hourly export"
+
+
+def _unavailable_detail_for_xagusd(monkeypatch) -> dict:
     from api import trading
     from api.auth import ALLOWED_SYMBOLS
 
     monkeypatch.setattr(trading, "ALLOWED_SYMBOLS", ALLOWED_SYMBOLS | {"XAGUSD"}, raising=False)
     monkeypatch.setattr(trading, "_yf_ticker_map", lambda: {"XAGUSD": ""}, raising=False)
-    detail = trading._ohlcv_unavailable_detail("XAGUSD", "1h")
+    return trading._ohlcv_unavailable_detail("XAGUSD", "1h")
+
+
+def test_a_chart_symbol_with_no_history_is_told_which_ones_have_it(monkeypatch):
+    detail = _unavailable_detail_for_xagusd(monkeypatch)
     assert detail["available_timeframes"] == []
-    assert "XAUUSD" in detail["symbols_with_history"]
+    for symbol in _COMMITTED_SYMBOLS:
+        assert symbol in detail["symbols_with_history"]
     assert "no bundled history for XAGUSD" in detail["message"]
+
+
+@requires_local_dukascopy
+def test_a_chart_symbol_with_no_history_is_pointed_at_gold_when_gold_is_local(monkeypatch):
+    detail = _unavailable_detail_for_xagusd(monkeypatch)
+    assert "XAUUSD" in detail["symbols_with_history"]
