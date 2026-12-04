@@ -326,8 +326,8 @@ protobuf>=4.25.8 # not directly required, pinned by Snyk to avoid a vulnerabilit
 # "No matching distribution found". So the floor is split by interpreter
 # version: fixed where a fixed release installs, and the old floor where one
 # does not, rather than claiming a security fix that cannot be installed.
-soupsieve>=4.0.1; python_version >= "3.11.5"  # CVE-2026-126190/126191/126193 fixed in 3.0.2 and 4.0.0
-soupsieve>=2.8.4; python_version < "3.11.5"  # fixed releases require >=3.11.5; see tests/unit/test_soupsieve_floor_is_installable.py
+soupsieve>=4.0.1; python_full_version >= "3.11.5"  # CVE-2026-126190/126191/126193 fixed in 3.0.2 and 4.0.0
+soupsieve>=2.8.4; python_full_version < "3.11.5"  # fixed releases require >=3.11.5; see tests/unit/test_soupsieve_floor_is_installable.py
 werkzeug>=3.1.9  # CVE-2026-102598: Windows device-name ADS safe_join bypass
 sympy>=1.12 # not directly required, pinned by Snyk to avoid a vulnerability
 zipp>=3.19.1 # not directly required, pinned by Snyk to avoid a vulnerability

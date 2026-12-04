@@ -78,7 +78,7 @@ def test_the_fixed_path_is_the_one_a_modern_interpreter_installs() -> None:
     This is the branch that actually runs everywhere the project is built. If it
     regresses to 2.8.4, the vulnerability is back on every real install.
     """
-    modern = [line for line in _soupsieve_lines() if 'python_version >= "3.11.5"' in line]
+    modern = [line for line in _soupsieve_lines() if 'python_full_version >= "3.11.5"' in line]
     assert modern, (
         "no soupsieve floor applies to Python >=3.11.5; the installable and secure paths "
         "must not be merged into one line, because one of them has to bend"
@@ -98,7 +98,7 @@ def test_the_line_that_applies_below_3115_is_marked_as_the_compromise() -> None:
     it silently is not — that is how the original floor looked correct.
     """
     lines = _soupsieve_lines()
-    old = [line for line in lines if 'python_version < "3.11.5"' in line]
+    old = [line for line in lines if 'python_full_version < "3.11.5"' in line]
     if not old:
         return  # every supported interpreter can install the fix; nothing to excuse
     joined = REQUIREMENTS.read_text()
@@ -119,7 +119,7 @@ def test_no_floor_permits_a_known_vulnerable_release() -> None:
         floor = _version(_floor_of(line))
         if floor >= FIRST_FIXED:
             continue
-        assert 'python_version < "3.11.5"' in line, (
+        assert 'python_full_version < "3.11.5"' in line, (
             f"{line!r} floors soupsieve below {FIRST_FIXED} on an interpreter where a fixed release does install"
         )
 
@@ -142,7 +142,7 @@ def test_the_manifest_marker_matches_the_release_requirement() -> None:
     stale and the compromise branch is being kept for no reason.
     """
     joined = REQUIREMENTS.read_text()
-    assert 'python_version >= "3.11.5"' in joined or "3.11.5" in joined, (
+    assert 'python_full_version >= "3.11.5"' in joined or "3.11.5" in joined, (
         "the 3.11.5 boundary disappeared from the manifest; either the fixed release now "
         "installs on 3.11.0 and the split can go, or the marker was dropped and the "
         "sub-3.11.5 branch is now silently unreachable"
