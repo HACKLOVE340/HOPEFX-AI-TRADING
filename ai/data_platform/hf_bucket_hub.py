@@ -29,7 +29,10 @@ data classes may leave at all -- restricted classes never do):
 * **writes and deletes need their own per-run ``BoundaryApproval``** given at
   construction (approver != proposer, unexpired, bounded); ``max_uses`` and
   ``byte_budget`` are spent per call, and an approval that expires mid-run
-  stops further writes. Without one the adapter is read-only;
+  stops further writes. Without one the adapter is read-only. The budget is
+  counted PER ADAPTER INSTANCE: a second ``HubBucketApi`` built with the same
+  approval starts a fresh count, so ``max_uses=1`` is not single-use across
+  instances (``Placement`` keys its own spend on ``run_id``);
 * the pre-existing project bucket (``*/multimodal-knowledge-agent*``) can never
   be opened for writing, whatever approval is offered;
 * nothing in this module opens a socket: every network call goes through the

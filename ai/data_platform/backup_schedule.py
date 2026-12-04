@@ -21,8 +21,9 @@
   store is INJECTED (``ColdStore``): this module ships only ``MemoryColdStore``
   for tests and makes no upload. Execution needs a valid per-run
   ``BoundaryApproval`` (approver != proposer, unexpired, bounded); writes stop at
-  its ``max_uses`` / ``byte_budget``; each write is read back and its sha256
-  checked. Objects already present and verifying are skipped, so a run resumes.
+  its ``max_uses`` / ``byte_budget`` (counted PER CALL: a second call with the
+  same approval starts a fresh count, so the caller must not reuse one); each
+  write is read back and its sha256 checked. Objects already present and verifying are skipped, so a run resumes.
 
 Nothing schedules itself: a caller (an admin job, cron) calls ``run_if_due``.
 """

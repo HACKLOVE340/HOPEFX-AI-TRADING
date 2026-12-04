@@ -166,7 +166,10 @@ module never reads, stores or logs a token (an AST test enforces it).
 * Writes and deletes need the adapter's OWN per-run `BoundaryApproval`, checked
   at construction and again on every write (expiry, `max_uses`, `byte_budget`
   spent by the adapter). Without one it is read-only, so `Placement`'s approval
-  alone cannot make it write (defence in depth, tested end to end).
+  alone cannot make it write (defence in depth, tested end to end). The
+  adapter counts uses and bytes per INSTANCE, not per `run_id`: two adapters
+  built with one approval each get the full budget, so `max_uses=1` is not
+  single-use across instances.
 * A bucket id matching `*/multimodal-knowledge-agent*` (the earlier project's
   bucket) refuses a write approval outright (`ProtectedBucket`); reading it is
   allowed.
@@ -206,7 +209,8 @@ refused with the reason. `execute_third_location_export` needs a valid per-run
 `BoundaryApproval`, re-checks each object's class from the registry (a forged
 plan cannot carry a restricted object), stops at `max_uses` / `byte_budget`,
 reads each copy back and checks its sha256, and skips what is already there, so
-a run resumes. The store is injected (`ColdStore`); only `MemoryColdStore`
+a run resumes. Its budget is counted per call, not per `run_id`: a second call
+with the same approval starts a fresh count. The store is injected (`ColdStore`); only `MemoryColdStore`
 exists. `Placement.locations()` is the read-only view it plans from.
 `pytest --noconftest tests/unit/test_vault_backup_schedule.py`
 * The two-backend rule assumes exactly two backends; with more, "opposite" is
