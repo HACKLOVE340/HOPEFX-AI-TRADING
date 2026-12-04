@@ -600,7 +600,7 @@ def run_benchmark(
                     for s, m in manifest.items()
                     if m.get("status") == "LOADED"
                 ],
-                feature_set_id="ml.benchmark.data:v1",
+                feature_set_id=bdata.FEATURE_SET_ID,
                 hyperparameters={"spec": spec.as_dict(), "models": models.SETTINGS, "scope": sorted(trained_scope)},
                 seed=spec.seed,
             )

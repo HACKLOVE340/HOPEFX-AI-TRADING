@@ -156,6 +156,23 @@ def _fwd_mean(s: pd.Series, h: int) -> pd.Series:
     return s[::-1].rolling(h).mean()[::-1].shift(-1)  # lookahead-ok: label-only, see the test named above
 
 
+def _next_session_weekday(dates: pd.DatetimeIndex, crypto: bool) -> pd.Series:
+    """Weekday (Mon=0) of the session after each date: +1 day for crypto, +1 business day for FX.
+
+    Depends on the date alone, never on which later days have bars, so it is
+    known at t. Holidays are not modelled: an FX holiday on t+1 still reports
+    t+1's weekday (the row it would have described is counted, not hidden).
+    """
+    idx = pd.DatetimeIndex(dates)
+    nxt = idx + pd.Timedelta(days=1) if crypto else idx + pd.offsets.BDay(1)
+    return pd.Series(np.asarray(nxt.dayofweek), index=idx)
+
+
+#: Identifies the feature set in ledger runs. v2 (2026-12-04): ndow_* is the
+#: calendar-next session's weekday; v1 read the next surviving row (a leak).
+FEATURE_SET_ID = "ml.benchmark.data:v2"
+
+
 VOL_X = ["lrv_d", "lrv_w", "lrv_m", "lpark", "ret_1", "ret_5", "ret_20", "absret", "negret", "lrv_d_minus_m"]
 HAR_X = ["lrv_d", "lrv_w", "lrv_m"]
 
@@ -179,15 +196,13 @@ def symbol_table(daily: pd.DataFrame, symbol: str, *, horizons: tuple[int, ...] 
     t["absret"], t["negret"] = lr.abs(), (-lr).clip(lower=0)
     t["lrv_d_minus_m"] = t["lrv_d"] - t["lrv_m"]
     crypto = symbol in CRYPTO
-    # KNOWN LEAK, reported and not yet fixed (it changes committed benchmark inputs):
-    # the next row exists only if day t+1's bars pass daily_from_h1's session rule,
-    # so ndow_* at t depends on the future. Pinned as a strict xfail in
-    # tests/unit/test_ml_benchmark_features_are_causal.py::test_ndow_is_fixed_by_bars_up_to_t.
-    dow = pd.Series(d.index, index=d.index).shift(-1).dt.dayofweek
+    # Weekday of the calendar-next session, a function of the row's own date only
+    # (it used to be the weekday of the next row that survived the session rule,
+    # which depends on day t+1's bars). Labels still describe the next SURVIVING
+    # session(s); see "Next-session weekday" in docs/ai/ML_BENCHMARK.md.
+    dow = _next_session_weekday(d.index, crypto)
     for j in range(1, 7 if crypto else 5):
-        col = (dow == j).astype(float)
-        col[dow.isna()] = np.nan
-        t[f"ndow_{j}"] = col
+        t[f"ndow_{j}"] = (dow == j).astype(float)
     t["symbol"], t["date"] = symbol, d.index
     t["sq_d"], t["sq_w"], t["sq_m"] = np.sqrt(rv), np.sqrt(rv.rolling(5).mean()), np.sqrt(rv.rolling(22).mean())
     for h in horizons:
@@ -233,6 +248,7 @@ def adverse_features(h: int) -> list[str]:
 
 __all__ = [
     "CRYPTO",
+    "FEATURE_SET_ID",
     "FROZEN_TEST_START",
     "FrozenTestSplitRefused",
     "H1Bars",

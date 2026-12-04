@@ -17,10 +17,12 @@ behaviour, not by name:
   every ``dir_*``);
 * a planted leak must make the checker fail, so a green run means something.
 
-``ndow_*`` is NOT causal: it is the weekday of the next row that survived the
-session filter, and whether day t+1 survives depends on day t+1's bars. That is
-pinned below as a strict xfail; it is reported, not fixed here, because fixing
-it changes the inputs of committed benchmark evidence.
+``ndow_*`` (the next-session weekday the vol models read) was NOT causal until
+2026-12-04: it was the weekday of the next row that survived the session filter,
+so thinning day t+1's bars flipped it at t. It is now a function of the row's
+own date (calendar-next session: t+1 day for crypto, next business day for FX)
+and goes through the same perturbation check as every other model input; the
+forward-looking set must equal the labels exactly, with no allowance for it.
 """
 
 from __future__ import annotations
@@ -119,16 +121,11 @@ def case(request):
     return request.param, base, t_date, pert
 
 
-def _non_ndow(cols: list[str]) -> list[str]:
-    return [c for c in cols if not c.startswith("ndow_")]
-
-
 @pytest.mark.parametrize("h", HORIZONS)
 def test_value_features_ignore_every_change_after_t(case, h) -> None:
     sym, base, t_date, pert = case
     lists = _feature_lists(base, h)
     for name, cols in lists.items():
-        cols = _non_ndow(cols)
         assert cols, f"{name} is empty — the check would be vacuous"
         populated = base.loc[t_date, cols]
         assert populated.notna().all(), (
@@ -154,7 +151,7 @@ def test_each_perturbation_actually_changes_the_future(case) -> None:
 def test_a_planted_forward_column_is_caught(case, planted) -> None:
     """The checker is not vacuous: one label slipped into a feature list fails it."""
     sym, base, t_date, pert = case
-    cols = _non_ndow(_feature_lists(base, 5)["run_bucket adverse"]) + [planted]
+    cols = _feature_lists(base, 5)["run_bucket adverse"] + [planted]
     caught = [how for how, after in pert.items() if planted in _changed_at_or_before(base, after, t_date, cols)]
     assert caught, f"{sym}: planting {planted} went unnoticed by every perturbation"
 
@@ -181,13 +178,12 @@ def _forward_set(base, t_date, pert) -> set[str]:
     return out
 
 
-def test_forward_looking_columns_are_exactly_the_labels_plus_ndow(case) -> None:
+def test_forward_looking_columns_are_exactly_the_labels(case) -> None:
     sym, base, t_date, pert = case
     fwd = _forward_set(base, t_date, pert)
-    ndow = {c for c in fwd if c.startswith("ndow_")}
-    assert fwd - ndow == FORWARD_LABELS, (
-        f"{sym}: unclassified forward columns {sorted(fwd - ndow - FORWARD_LABELS)}; "
-        f"labels that no longer read the future {sorted(FORWARD_LABELS - (fwd - ndow))}"
+    assert fwd == FORWARD_LABELS, (
+        f"{sym}: unclassified forward columns {sorted(fwd - FORWARD_LABELS)}; "
+        f"labels that no longer read the future {sorted(FORWARD_LABELS - fwd)}"
     )
 
 
@@ -198,21 +194,19 @@ def test_no_label_is_a_model_input(case, h) -> None:
         assert not FORWARD_LABELS & set(cols), f"{sym} {name} feeds a label to the model: {FORWARD_LABELS & set(cols)}"
 
 
-@pytest.mark.xfail(
-    strict=True,
-    reason=(
-        "LEAK (reported 2026-12-04, not fixed: changes committed benchmark inputs). "
-        "ndow_* = weekday of the next row that survived daily_from_h1's session rule "
-        "(ml/benchmark/data.py::symbol_table), and run_vol feeds it to har/hgb/ridge "
-        "(ml/benchmark/harness.py::run_vol). "
-        "Whether day t+1 survives depends on day t+1's bars, so thinning them flips "
-        "ndow at t. Fix: weekday of the calendar-next session (t+1 day for crypto, "
-        "next business day for FX); this marker then XPASSes and must be removed."
-    ),
-)
 def test_ndow_is_fixed_by_bars_up_to_t(case) -> None:
+    """The leak that was pinned here as a strict xfail until 2026-12-04."""
     sym, base, t_date, pert = case
     ndow = [c for c in base.columns if c.startswith("ndow_")]
     assert ndow
+    assert base.loc[t_date, ndow].notna().all()
     for how, after in pert.items():
         _assert_causal(base, after, t_date, ndow, f"{sym} ndow under {how}")
+
+
+def test_ndow_is_the_calendar_next_session() -> None:
+    """FX: Friday -> Monday (all ndow_j = 0); crypto: Saturday -> Sunday (ndow_6)."""
+    fx = bdata._next_session_weekday(pd.DatetimeIndex(["2021-01-08", "2021-01-11"], tz="UTC"), crypto=False)
+    assert list(fx) == [0, 1]
+    cr = bdata._next_session_weekday(pd.DatetimeIndex(["2021-01-09", "2021-01-10"], tz="UTC"), crypto=True)
+    assert list(cr) == [6, 0]
