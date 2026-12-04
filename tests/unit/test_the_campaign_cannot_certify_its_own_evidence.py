@@ -24,9 +24,7 @@ from __future__ import annotations
 
 import importlib.util
 import json
-import random
 import sys
-import tempfile
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
@@ -37,7 +35,7 @@ REPO = Path(__file__).resolve().parents[2]
 SCRIPT = REPO / "scripts" / "run_forward_paper_campaign.py"
 FROZEN = REPO / "data" / "frozen" / "XAUUSD_40Y_frozen.csv"
 
-DIGEST = "cb49df1d13aec621c942691253d7570ac3d382f08f10c6de91a948f15920f8ad"
+DIGEST = "cb49df1d13aec621c942691253d7570ac3d382f08f10c6de91a948f15920f8ad"  # pragma: allowlist secret (sha256 of the frozen CSV, not a secret)
 
 
 @pytest.fixture(scope="module")
@@ -101,9 +99,7 @@ def test_the_export_is_accepted_structurally_by_the_gate(campaign, tmp_path):
     path = tmp_path / "trade_evidence.json"
     path.write_text(json.dumps(document))
 
-    passed, reason, metrics = validate_trade_evidence(
-        path, DIGEST, require_realized=True, expected_horizon=5
-    )
+    passed, reason, metrics = validate_trade_evidence(path, DIGEST, require_realized=True, expected_horizon=5)
     assert metrics.get("n_trades") == 620, f"the gate did not count the rows: {reason}"
     assert "n_trades" not in reason or "required 600" not in reason, (
         f"the gate rejected the ledger on shape, not on edge: {reason}"
@@ -177,9 +173,7 @@ def test_export_refuses_a_duplicate_trade_id(campaign):
 def test_export_refuses_negative_cost(campaign):
     raw = 0.01
     with pytest.raises(SystemExit, match="negative cost"):
-        campaign.build_evidence(
-            _state([_trade(1, cost_return=-0.001, raw_return=raw, net_return=raw + 0.001)])
-        )
+        campaign.build_evidence(_state([_trade(1, cost_return=-0.001, raw_return=raw, net_return=raw + 0.001)]))
 
 
 def test_export_refuses_when_nothing_closed(campaign):
@@ -213,7 +207,7 @@ def test_counts_met_without_gate_agreement_does_not_qualify(campaign, tmp_path):
 
 
 def test_no_export_means_gate_not_consulted_not_refused(campaign):
-    """"The gate has not spoken" is not "the gate said no"."""
+    """ "The gate has not spoken" is not "the gate said no"."""
     report = campaign.report(_state([_trade(1)]), datetime(2026, 2, 1, tzinfo=timezone.utc))
     assert report["gate_consulted"] is False
     assert report["gate_passed"] is None
@@ -311,13 +305,9 @@ def test_real_trades_reach_the_export_and_the_gate_reads_them(campaign, tmp_path
 
     from ml.verify_model import validate_trade_evidence
 
-    passed, reason, metrics = validate_trade_evidence(
-        out, DIGEST, require_realized=True, expected_horizon=5
-    )
+    passed, reason, metrics = validate_trade_evidence(out, DIGEST, require_realized=True, expected_horizon=5)
     assert passed is False
-    assert "n_trades" in reason, (
-        f"the gate rejected the ledger for a reason other than sample size: {reason}"
-    )
+    assert "n_trades" in reason, f"the gate rejected the ledger for a reason other than sample size: {reason}"
     assert metrics["n_trades"] == len(closed)
 
 
@@ -415,9 +405,7 @@ def _realized_document(campaign, **overrides):
         ),
     ],
 )
-def test_the_gate_refuses_a_ledger_that_lies_about_its_plane(
-    campaign, tmp_path, label, mutate, expected
-):
+def test_the_gate_refuses_a_ledger_that_lies_about_its_plane(campaign, tmp_path, label, mutate, expected):
     from ml.verify_model import validate_trade_evidence
 
     document = _realized_document(campaign)
@@ -425,9 +413,7 @@ def test_the_gate_refuses_a_ledger_that_lies_about_its_plane(
     path = tmp_path / "trade_evidence.json"
     path.write_text(json.dumps(document))
 
-    passed, reason, _ = validate_trade_evidence(
-        path, DIGEST, require_realized=True, expected_horizon=5
-    )
+    passed, reason, _ = validate_trade_evidence(path, DIGEST, require_realized=True, expected_horizon=5)
     assert passed is False, f"the gate accepted a ledger with {label}"
     assert expected in reason, f"the gate refused for the wrong reason: {reason}"
 
@@ -440,9 +426,7 @@ def test_the_gate_accepts_an_honest_paper_plane(campaign, tmp_path):
     path = tmp_path / "trade_evidence.json"
     path.write_text(json.dumps(document))
 
-    passed, reason, metrics = validate_trade_evidence(
-        path, DIGEST, require_realized=True, expected_horizon=5
-    )
+    passed, reason, metrics = validate_trade_evidence(path, DIGEST, require_realized=True, expected_horizon=5)
     assert metrics.get("n_trades") == 1, f"the gate never got past the plane check: {reason}"
 
 
@@ -457,7 +441,5 @@ def test_the_gate_accepts_a_proven_venue_plane(campaign, tmp_path):
     path = tmp_path / "trade_evidence.json"
     path.write_text(json.dumps(document))
 
-    passed, reason, metrics = validate_trade_evidence(
-        path, DIGEST, require_realized=True, expected_horizon=5
-    )
+    passed, reason, metrics = validate_trade_evidence(path, DIGEST, require_realized=True, expected_horizon=5)
     assert metrics.get("n_trades") == 1, f"the gate never got past the plane check: {reason}"
