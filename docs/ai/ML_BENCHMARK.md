@@ -61,6 +61,17 @@ How a trial is validated:
 - **Fitted on the training fold only.** Per-symbol offsets, scalers, HAR
   coefficients and the QLIKE bias term all come from the training fold. In a
   pooled fold, a symbol the training fold has never seen is left unscored.
+- **Known look-ahead in one input (2026-12-04, open).** The vol models'
+  "next-day weekday" (`ndow_*`) is the weekday of the next row that survived
+  the session filter, and whether day t+1 survives depends on day t+1's bars.
+  On the committed BTCUSD and ETHUSD history this differs from the calendar
+  weekday on 5 and 9 rows. Re-running `run_vol` in memory with the calendar
+  weekday changes the vol MSEs only in the fourth decimal place; FX, XAUUSD and
+  `POOLED` were not re-measured because their H1 history is not committed. Every
+  other model input is checked against changed future bars, and the label
+  columns are checked to be absent from the feature lists:
+  `tests/unit/test_ml_benchmark_features_are_causal.py`, where `ndow_*` is a
+  strict xfail.
 - **Confidence interval.** The loss or hit differential between baseline and
   candidate is resampled with a moving-block bootstrap over dates: blocks of
   20 dates, 2,000 resamples. The one-sided p comes from the bootstrap
