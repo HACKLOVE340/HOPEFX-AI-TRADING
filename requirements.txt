@@ -290,7 +290,7 @@ scipy>=1.12.0
 # instrumentation 0.(N+21)b0. Without ceilings a future pip upgrade could
 # install mismatched versions and cause ImportError at runtime.
 opentelemetry-sdk>=1.24.0,<2.0.0
-opentelemetry-api>=1.45.1,<2.0.0  # CVE-2026-114603 fixed in 1.45.1
+opentelemetry-api>=1.45.2,<2.0.0  # CVE-2026-114603 fixed in 1.45.1; CVE-2026-126360 (GHSA-mf5v-w3w3-f6cg) fixed in 1.45.2
 # OTLP exporters — gRPC exporter excluded: grpcio raises SIGBUS on some platforms.
 # opentelemetry-exporter-otlp-proto-grpc>=1.24.0,<2.0.0
 opentelemetry-exporter-otlp-proto-http>=1.24.0,<2.0.0

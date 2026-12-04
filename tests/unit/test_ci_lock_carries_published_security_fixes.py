@@ -35,6 +35,7 @@ ROOT = Path(__file__).resolve().parents[2]
 # (package, first fixed version, advisory). Only advisories with a published fix.
 FIXED = [
     ("dnspython", "2.9.2", "CVE-2026-128089 / GHSA-vvf4-9x63-8xvv"),
+    ("opentelemetry-api", "1.45.2", "CVE-2026-126360 / GHSA-mf5v-w3w3-f6cg"),
 ]
 
 VULNERABLE_RELEASE = {"dnspython": "2.9.0", "opentelemetry-api": "1.45.1", "soupsieve": "2.10"}
