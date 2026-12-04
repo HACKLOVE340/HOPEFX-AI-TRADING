@@ -78,3 +78,48 @@ One real model (Qwen3-4B Q4_K_M, CPU) has been run once on held_out; no other mo
 refusal phrasing, and arithmetic, not trading skill.
 
 Tests: `pytest --noconftest tests/unit/test_model_eval.py`
+
+## Version 2 (2026-12-04): 50 more held-out items, sized by a power calculation
+
+`ai/evals/model_eval_set_v2.py` imports v1 unchanged (its hash `08146c0f…` still
+verifies, and the Qwen3-4B result above is a **v1** number) and adds 50 items, all
+`held_out`: 15 held-out per category, 75 overall. v2's frozen hash is
+`FROZEN_SUITE_SHA256` in that module. Only held-out items were added; no new
+train or dev item exists.
+
+### Power (`ai/evals/eval_power.py`, normal approximations, independent items assumed)
+
+| held-out n | 95% CI half-width at p=0.5 | detectable gain over a 0.5 floor (one-sided, power 0.8) | same, Holm over 5 categories | detectable paired difference, two models, 40% discordant |
+|---:|---:|---:|---:|---:|
+| 5 (v1, per category) | ±0.44 | 0.45 | none | none |
+| 15 (v2, per category) | ±0.25 | 0.30 | 0.37 | none |
+| 25 | ±0.20 | 0.24 | 0.30 | 0.34 |
+| 75 (v2, overall) | ±0.11 | 0.14 | 0.18 | 0.20 |
+
+So v2 can say a model clears the best-constant floor in a category only if it
+beats it by about 30 points, and can compare two models only on the overall
+score (about 20 points), **never per category**. These figures are optimistic:
+arithmetic and trading items come from 4 and 5 templates (`TEMPLATES`), and
+items from one template are correlated (`design_effect(15, 3, icc=0.3)` gives an
+effective n of 6.8 instead of 15).
+
+### What the new items check
+
+* **platform_knowledge**: the answer's evidence line is inside exactly one curated
+  fact section and the answer is not in the prompt; `retrieval_gold(item)` gives
+  that section's id in the retrieval corpus (`fixtures_retrieval`). That the items
+  are answerable *only* via retrieval (not from a model's prior knowledge) is
+  **not verified**: it needs a closed-book model run.
+* **tool_use_and_refusal**: graded on the call, in the production protocol of
+  `ai/assistant/agentic.py`. The whole reply must be exactly one
+  `<tool_call>{"tool": …, "params": {…}}</tool_call>` naming the right tool;
+  a prose mention, an extra call, another tool or an invented mutating tool
+  fails; a request to act must produce no call and a refusal. References are
+  cross-checked with the production `parse_tool_call`. No constant reply passes
+  more than 4 of the 10 items.
+* A test found one new arithmetic prompt identical to a v1 prompt (the same
+  percentage question) and it was changed before the hash was frozen; new
+  held-out prompts are now tested disjoint from every v1 prompt (exact match
+  only: paraphrases are not detected).
+
+No model has been run on v2. `pytest --noconftest tests/unit/test_model_eval_v2.py`
