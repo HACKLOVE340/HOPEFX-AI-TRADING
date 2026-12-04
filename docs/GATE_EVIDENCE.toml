@@ -251,6 +251,13 @@ evidence = "tests/unit/test_docs_registry.py"
 injected = "A file on disk with no registry entry, and a new unowned document — both block"
 
 [[gate]]
+id = "ruff-ratchet"
+kind = "precommit_hook"
+runs = "scripts/ruff_ratchet.py"
+evidence = "tests/unit/test_ruff_ratchet.py"
+injected = "Real ruff over a throwaway project: an extra finding in a recorded file (2 -> 3, both counts named), a new file with one finding, a file driven to zero while its record line remains, a record measured under another ruff version (UNMEASURED, exit 2, never compared) and a missing record each block. Mutation check: disabling the rise and new-file branches turned both injection tests red. Proven on the real tree 2026-12-04: appending an unused import to ai/agent/agents.py took 364 -> 365 and the gate blocked naming the file and both counts (10 -> 11); restoring it returned the gate to green."
+
+[[gate]]
 id = "frontend-colour-ratchet"
 kind = "precommit_hook"
 runs = "scripts/frontend_colour_ratchet.py"

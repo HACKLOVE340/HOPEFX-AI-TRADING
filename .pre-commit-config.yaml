@@ -323,6 +323,23 @@ repos:
         pass_filenames: false
         stages: [pre-commit]
 
+      # `ruff check .` was not clean on 2026-12-04: 364 findings across 102 files
+      # under ruff 0.16.0, invisible to the staged-files `ruff --fix` hook above
+      # until someone touched one of those files. The owner chose to hold that
+      # debt rather than land a bulk cleanup: per-file counts may only fall, a
+      # new file must be clean, a file at zero leaves docs/RUFF_DEBT.json.
+      # language: python pins the exact ruff the record was measured with — a
+      # different ruff counts differently, and the script refuses (UNMEASURED)
+      # rather than compare across versions.
+      - id: ruff-ratchet
+        name: ruff findings may only decrease (per file)
+        language: python
+        additional_dependencies: ["ruff==0.16.0"]
+        entry: python scripts/ruff_ratchet.py --check
+        files: '(\.py$|^docs/RUFF_DEBT\.json$|^pyproject\.toml$)'
+        pass_filenames: false
+        stages: [pre-commit]
+
       # The frontend's twelve semantic tokens are declared and almost unused:
       # 8,021 hardcoded colour literals across frontend/src against 58 uses of
       # var(--...). That is why the light/dark toggle changes nothing (no

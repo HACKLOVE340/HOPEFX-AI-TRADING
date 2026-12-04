@@ -31,6 +31,7 @@ is always today's. Everything below is the shape; that command is the state.
 | **Did the audit branch land?** | **Yes — PR #315 merged 2026-09-18**, merge commit `9cdc37a`: 666 commits and 1,561 files, in ONE merge, not nine slices. `docs/audit/LANDING_PLAN.md` is now a RECORD, not a plan — read its top box first, because everything below it is written in the present tense about a state that no longer holds. Follow-up work continues on `claude/add-new-skills-lys862`; measure its current gap with `git rev-list --count origin/main..HEAD` and `git diff --name-only origin/main...HEAD` while checked out on that branch. The merge was verified locally on Python 3.11 and 3.12. GitHub Actions runs now exist; check the current run and readable job evidence before claiming CI passed. |
 | **GitHub Actions cannot run (billing blocked) — what is CI evidence now?** | `python scripts/local_ci.py` on a clean tree — the ci.yml jobs on every local interpreter (`--setup` builds 3.11/3.12 venvs under `.local_ci/`), per-job PASSED / FAILED / UNMEASURED (could-not-run is never passed), records in `docs/audit/evidence/local-ci/<commit>.json` hash-chained through `INDEX.jsonl` (`--verify`), HMAC only with `LOCAL_CI_SIGNING_KEY`. Opt-in pre-push hook: `--install-hook`. Register rows may be `VERIFIED_EXISTING` only via `runtime_evidence = ["local-ci:<commit>:tests/...py"]` that verifies. `docs/LOCAL_CI.md` · `pytest tests/unit/test_local_ci.py` |
 | **Why is the hosted `test` job split into 16 jobs?** | The single job per interpreter hit the 60-minute timeout at 27% / 21% of the suite (run 47250410883), so the 70% gate never ran. `tests.yml` and `ci.yml` now run 8 shards per Python (`python -m pytest tests/ -p scripts.ci.shard_tests --shard-count 8 --shard-index N`): each collects the whole suite and keeps its files, balanced on measured per-file durations (`scripts/ci/test_durations.json`); the `coverage` job refuses unless every shard reported with none lost or run twice (`scripts/ci/shard_tests.py --verify`), then combines and enforces 70% and the per-package floors. `python scripts/ci/shard_tests.py --shards 8 --plan` · `pytest --noconftest tests/unit/test_ci_test_sharding.py` |
+| **Why is `ruff check .` not clean, and what stops it getting worse?** | 364 findings across 102 files under ruff 0.16.0 on 2026-12-04, recorded per file and per rule in `docs/RUFF_DEBT.json`; `scripts/ruff_ratchet.py --check` (pre-commit `ruff-ratchet`, which installs the pinned ruff) blocks any rise or new file and refuses as UNMEASURED under another ruff version. The owner chose a ratchet over a bulk cleanup. `--report` · `--update` to bank progress · `pytest tests/unit/test_ruff_ratchet.py` |
 | **What do I fix next?** | **`docs/audit/CORRECTION_REGISTER.md`** — one entry per finding, each with the fix, the test to write first and the command that proves it. Status is probed from the code by `python scripts/correction_register.py`, not typed, so it cannot quietly go stale. **Start here.** |
 | **I am picking up the frontend / AI-presence work — what is done and what is next?** | **`docs/audit/FRONTEND_HANDOVER.md`** — what was built and why it is shaped that way, what is left in the order to do it, what is deliberately NOT worth doing, and the six traps this thread actually fell into. Start there before the plan. |
 | What was the frontend plan, and which parts are done? | `docs/audit/plans/2026-09-15-frontend-ultra.md` — Tasks 1–2 landed, 3–11 open. The handover above supersedes it where they differ, because it was measured later. |
@@ -187,7 +188,7 @@ is current.** Where they disagree, the script is right and the document is stale
 The ratcheted checks below run in `pre-commit`, so a regression blocks rather
 than accumulating: document registry, documentation freshness, Group 4 source
 preservation, volume-index drift, gate injection evidence, stated-figure drift,
-per-module coverage, frontend colour literals, frontend sizes the density
+per-module coverage, ruff findings (per file), frontend colour literals, frontend sizes the density
 control cannot reach, frontend emoji, ungated model
 loaders, ORM tables without a migration, AOS invariant conformance, spatial
 capability evidence, and correction-register drift.
@@ -313,7 +314,8 @@ pytest tests/unit/ -m "not slow"    # unit only
 pytest --cov=. --cov-report=term-missing
 
 # Lint / format (run before committing)
-ruff check .                        # lint — must be clean
+ruff check .                        # lint — clean for files you touch; recorded debt elsewhere
+python scripts/ruff_ratchet.py --check   # the repo-wide debt may only fall (pinned ruff 0.16.0)
 ruff format .                       # format
 pre-commit run --all-files          # full gate (ruff, bandit, detect-secrets, merge-conflict)
 
@@ -331,7 +333,13 @@ Test markers: `unit`, `integration`, `e2e`, `slow`, `requires_redis`, `asyncio`.
 ## Before committing — non-negotiable
 
 1. `ruff check .` is clean and the files you touched **compile**
-   (`python -m py_compile <file>`).
+   (`python -m py_compile <file>`). The standing rule is unchanged for what
+   you touch; the repository as a whole is NOT yet clean — on 2026-12-04 ruff
+   0.16.0 reported 364 findings across 102 files. That debt is recorded in
+   `docs/RUFF_DEBT.json` and held by `scripts/ruff_ratchet.py` (pre-commit hook
+   `ruff-ratchet`): a file's count may only fall, a new file must be clean, a
+   file reaching zero leaves the record. Never raise the record to absorb a new
+   finding — fix the finding.
 2. **Run the hooks** — `pre-commit run --all-files`. They are configured
    (ruff, bandit, detect-secrets, and `check-merge-conflict`) but only protect
    you if you actually run them. Do **not** commit with `--no-verify`:
