@@ -97,9 +97,9 @@ openai>=1.0.0
 # and trust_remote_code is never set — so the vulnerable path is unreachable.
 # No fixed release exists yet; revisit when chromadb ships a patched version.
 chromadb>=0.4.0
-# Transitive via TextBlob. The published 3.10.4 wheel routes the model-artifact
-# APIs implicated in CVE-2026-81726 through pathsec guards. The advisory has not
-# yet marked a patched release, so keep this floor explicit and recheck metadata.
+# Transitive via TextBlob. 3.10.4 is the fixed release for CVE-2026-81726
+# (GHSA-8mgp-746c-j5xp, fixed_in 3.10.4 on PyPI's advisory feed, re-checked
+# 2026-12-04) and for the CVE-2026-126xxx/128xxx/129xxx batch; keep this floor.
 nltk>=3.10.4
 # stable-baselines3 2.3+ supports gymnasium 1.x (API-stable since gym 0.26).
 # Pin gymnasium to <2.0 to avoid breaking the SB3 VecEnv wrappers until SB3

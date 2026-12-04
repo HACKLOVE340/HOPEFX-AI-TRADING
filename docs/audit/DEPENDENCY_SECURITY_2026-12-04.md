@@ -114,6 +114,11 @@ After that the Trivy jobs fail by design. Extending them is a risk acceptance, s
 owner decision. The nltk entry (CVE-2026-81726) is also stale in the other direction: the lock is at
 nltk 3.10.4, the fixed release.
 
+> **Decided and executed later on 2026-12-04** (owner decisions a, b, c of §A30): see
+> [Owner decisions executed](#owner-decisions-executed-2026-12-04) at the end of this document. chromadb
+> and ecdsa are accepted to **2027-02-02** with re-measured evidence; the nltk and image-size entries
+> were **removed** because Trivy no longer reports them.
+
 ### uv.lock — deferred
 
 `uv.lock` is installed by no workflow, Dockerfile or script (`docs/ai/SBOM.md`), yet it is where 148 of
@@ -184,9 +189,66 @@ is therefore not a measure of this repository's exposure in either direction.
 
 ## Owner decisions needed
 
-1. `.trivyignore.yaml` expires 2026-12-05: extend (risk acceptance) or let Trivy go red.
-2. chromadb: accept with the embedded-only reason (runtime user `research/vector_store.py`; the
-   embedded-only gate is the control), or replace that vector store. No fix is published.
-3. ecdsa: accept with a dated reason; confirm hdwallet's use of it.
+1. ~~`.trivyignore.yaml` expires 2026-12-05: extend (risk acceptance) or let Trivy go red.~~ Extended
+   to 2027-02-02 (below).
+2. ~~chromadb: accept with the embedded-only reason (runtime user `research/vector_store.py`; the
+   embedded-only gate is the control), or replace that vector store. No fix is published.~~ Accepted
+   after verification (below).
+3. ~~ecdsa: accept with a dated reason; confirm hdwallet's use of it.~~ Confirmed (derivation only,
+   coincurve for secp256k1, no signing) and accepted (below).
 4. `uv.lock`: delete or define its generator.
 5. Approve the npm work above being done on a machine with room for `node_modules`.
+
+## Owner decisions executed, 2026-12-04
+
+The owner decided §A30 items a to e on 2026-12-04. What was done, with the evidence. Trivy here means
+**trivy 0.69.3** (the version `security-scan.yml` pins), run locally with a freshly downloaded DB
+(`mirror.gcr.io/aquasec/trivy-db:2`, 2026-12-04), `--scanners vuln --severity CRITICAL,HIGH`.
+
+### a. `.trivyignore.yaml` (commit in the Task 2/3 row of `docs/ai/HANDOVER_2026-12-04.md`)
+
+Un-ignored scan (`--ignorefile` pointing at an empty list) of the whole tree reported, by target:
+`uv.lock` 14 (chromadb x4, ecdsa, and nine fixable: black, brotli, dnspython x2, filelock, msgpack,
+oauthlib, soupsieve x2), `frontend/package-lock.json` 3 (react-router x3), `dashboard/package-lock.json` 4
+(react-router x3, ws), `mobile-app/package-lock.json` 4 (cross-spawn x2, ws x2). The pinned scan of
+`requirements.lock` (the `ci.yml` recipe) reported 5: chromadb x4 and ecdsa.
+
+* **nltk CVE-2026-81726: removed.** No nltk finding in either scan. PyPI's advisory feed lists
+  GHSA-8mgp-746c-j5xp as `fixed_in 3.10.4`, and `requirements.lock`, `requirements-ci.lock.txt` and
+  `uv.lock` all pin `nltk==3.10.4`. The `requirements.txt` comment that said no patched release was
+  marked is corrected in the same commit.
+* **image-size CVE-2025-71329 / -71330: removed.** image-size is no longer in
+  `mobile-app/package-lock.json` (or any lock), and neither scan reports it.
+* **chromadb x4 and ecdsa: extended to 2027-02-02**, each with a re-measured statement and a dated
+  re-review note in the file. No other entry was added.
+* With the new file, the pinned scan exits **0** (it exits 1 without the file). The whole-tree scan still
+  exits 1 on the npm trees and `uv.lock`; see d and e.
+
+### b. chromadb, verified embedded-only
+
+`research/vector_store.py`, `MarketVectorStore._ensure_connected`: `importlib.import_module("chromadb")`
+(line 252), `chromadb.PersistentClient(path=self.persist_dir)` (line 254). It is the only module that
+names chromadb at runtime (grep of every `.py` outside `tests/`: that file, the gate script and
+`scripts/correction_register.py`); four modules reach it through that module. No `HttpClient` /
+`AsyncHttpClient`, `chroma run`, chroma image or `CHROMA_SERVER_*` in `docker-compose*.yml`,
+`deployments/` (compose, k8s, Caddyfile) or any Dockerfile; `python scripts/ci/gate_chroma_embedded_only.py`
+prints `PASS — embedded client only (4026 files scanned)`. Nothing exposes it as a server, so the
+acceptance holds; the gate is the control that keeps it true.
+
+### c. ecdsa, verified not on a signing path
+
+* No first-party import of `ecdsa`; both locks say `# via hdwallet` only.
+* hdwallet 3.6.1 (read from the wheel): ecdsa is imported by its SLIP10 curve classes (nist256p1, and
+  secp256k1's optional `ecdsa` backend). The secp256k1 backend defaults to **coincurve**
+  (`SLIP10_SECP256K1_CONST.USE = 'coincurve'`; `coincurve==20.0.0` is in both locks). None of hdwallet's
+  `eccs` classes defines a `sign` method.
+* `payments/crypto/address_generator.py` derives BTC/ETH/Tron receive addresses from the platform
+  mnemonic: real key material, but **derivation, not signing**. Minerva leaks the signing nonce, so with
+  no signature there is nothing to time.
+* The only transaction signer, `payments/crypto/bitcoin.py::_broadcast_via_blockcypher`, signs inside the
+  `blockcypher` package, which no requirements file or lock installs. If it is ever added, re-review.
+* JWT: PyJWT HS256 (`auth/jwt.py`, `auth/service.py`); `payments/crypto/bitcoin.py` signs an RS256 token
+  with PyJWT over `cryptography`. Neither uses ecdsa. (`python-jose`, named in the old acceptance, was
+  removed earlier and replaced by PyJWT.)
+
+The evidence supports a dated acceptance; it was given to 2027-02-02.
