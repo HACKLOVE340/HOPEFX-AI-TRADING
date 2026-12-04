@@ -66,7 +66,9 @@ How a trial is validated:
   the session filter, and whether day t+1 survives depends on day t+1's bars.
   On the committed BTCUSD and ETHUSD history this differs from the calendar
   weekday on 5 and 9 rows. Re-running `run_vol` in memory with the calendar
-  weekday changes the vol MSEs only in the fourth decimal place; FX, XAUUSD and
+  weekday moves each vol MSE by at most 0.0026, in both directions (largest:
+  ETHUSD h=1 ridge, 0.669475 to 0.666943). With those p values put back into the
+  committed family, Holm changes no PASS/FAIL verdict. FX, XAUUSD and
   `POOLED` were not re-measured because their H1 history is not committed. Every
   other model input is checked against changed future bars, and the label
   columns are checked to be absent from the feature lists:

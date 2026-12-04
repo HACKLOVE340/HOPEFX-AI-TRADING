@@ -203,7 +203,8 @@ def test_no_label_is_a_model_input(case, h) -> None:
     reason=(
         "LEAK (reported 2026-12-04, not fixed: changes committed benchmark inputs). "
         "ndow_* = weekday of the next row that survived daily_from_h1's session rule "
-        "(data.py:180), and run_vol feeds it to har/hgb/ridge (harness.py:178-186). "
+        "(ml/benchmark/data.py::symbol_table), and run_vol feeds it to har/hgb/ridge "
+        "(ml/benchmark/harness.py::run_vol). "
         "Whether day t+1 survives depends on day t+1's bars, so thinning them flips "
         "ndow at t. Fix: weekday of the calendar-next session (t+1 day for crypto, "
         "next business day for FX); this marker then XPASSes and must be removed."
