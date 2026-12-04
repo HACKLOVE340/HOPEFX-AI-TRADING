@@ -3183,17 +3183,30 @@ One list, so a successor does not collect them from §A28/§A29. Reasoning and r
 [`docs/ai/HANDOVER_2026-12-04.md`](HANDOVER_2026-12-04.md) section 6; items already recorded above are
 referenced, not repeated.
 
-1. `.trivyignore.yaml` acceptances expire **2026-12-05** (chromadb x4, ecdsa, nltk, image-size): extend with a dated re-review, or let Trivy go red. Fix the chromadb line reference (`research/vector_store.py` is 252, not 242); the nltk entry looks stale (§A28.6).
-2. chromadb (no fix; has a runtime user): accept as embedded-only after verifying nothing exposes it, or replace the store (§A28.6).
-3. ecdsa (no fix): confirm hdwallet's use, then a dated acceptance (§A28.6).
-4. `uv.lock`: delete after confirming no reader, or define its generator (§A28.6).
-5. npm: `frontend` react-router-dom to `^7.18.5` first (high, shipped SPA; needs disk room), then cross-spawn and ws (§A28.6).
+1. ~~`.trivyignore.yaml` acceptances expire **2026-12-05** (chromadb x4, ecdsa, nltk, image-size): extend with a dated re-review, or let Trivy go red. Fix the chromadb line reference (`research/vector_store.py` is 252, not 242); the nltk entry looks stale (§A28.6).~~ **Decided and done 2026-12-04, `d0f41b4bf`:** chromadb x4 and ecdsa extended to 2027-02-02 with re-measured statements and a dated re-review note; nltk and image-size removed because Trivy 0.69.3 (fresh DB, no ignore file) reports neither; the pinned `requirements.lock` scan exits 1 without the file and 0 with it. Evidence: `docs/audit/DEPENDENCY_SECURITY_2026-12-04.md`, "Owner decisions executed", a.
+2. ~~chromadb (no fix; has a runtime user): accept as embedded-only after verifying nothing exposes it, or replace the store (§A28.6).~~ **Done 2026-12-04, `d0f41b4bf`:** verified embedded-only (`MarketVectorStore._ensure_connected`, lines 252/254; no HttpClient, `chroma run`, chroma service or `CHROMA_SERVER_*` anywhere; `gate_chroma_embedded_only.py` PASS) and accepted to 2027-02-02 (same section, b).
+3. ~~ecdsa (no fix): confirm hdwallet's use, then a dated acceptance (§A28.6).~~ **Done 2026-12-04, `d0f41b4bf`:** hdwallet 3.6.1 uses coincurve for secp256k1 and never signs; the platform only derives receive addresses; no signing path uses ecdsa. Accepted to 2027-02-02 (same section, c).
+4. ~~`uv.lock`: delete after confirming no reader, or define its generator (§A28.6).~~ **Done 2026-12-04, `67860f4d0`:** no reader found; deleted, `/uv.lock` gitignored, guarded by `tests/unit/test_uv_lock_has_no_reader.py` (same section, d).
+5. npm: ~~`frontend` react-router-dom to `^7.18.5` first (high, shipped SPA; needs disk room)~~ **frontend done 2026-12-04, `bdc476f18`** (typecheck, 5,391 vitest, build and security:patches pass; npm audit high 1 -> 0; same section, e); **still open:** `dashboard/` react-router and ws, `mobile-app/` cross-spawn and ws (§A28.6).
 6. Fix GitHub billing (every hosted result is blocked; §A28.4).
 7. Set `CHAT_CORPUS_LICENCE_APPROVER` in the deployment (production quotes no first-party corpus text until then).
 8. Revoke the old broad Hugging Face token.
 9. Attach the owner's computer (Remote Control) to run vault setup; give mount points, per-location sizes, reserves, departments and quotas (§A29).
 10. The data-source purchase and the lawyer questions: Kibot "own internal use only"; Coinbase market-data terms s3(5) (ML training barred; the committed BTC/ETH exports); Dukascopy in git history; Tiingo and whether trained models count as stored data (§A28.7, §A28.8).
 11. Per-run approval for the Qwen3-8B download (about 8.7 GiB free needed, on the owner's volume; directive 63).
+12. **The "C1" reformat (owner, 2026-12-04: "keep it, fix the hook false positive first").** The false
+    positive is fixed (`e51245442`, `scripts/check_secrets.sh`; config formats unchanged, tests both
+    ways) and the stash is saved verbatim (`759bcc8bc`,
+    `docs/audit/handover-2026-12/c1-format-and-lint.STASH.patch`). **Landing it is BLOCKED by gates, not
+    by the credential hook:** regenerated as a format-only change with the hook's ruff 0.16.0 on the same
+    77 files at `bdc476f18` (63 files change; AST identical on 3.11 and 3.12), pre-commit still fails
+    `ruff --fix` (107 pre-existing findings it cannot fix in the touched files, and its autofix makes the
+    change no longer format-only), the per-module coverage gate (no local test venv here; it failed on
+    `ai/authority/ladder.py`, `ai/instances/scaler.py` and others when last measurable), and
+    detect-secrets on two reflowed test files. Only 5 of the 77 files are ruff-clean. Not committed; the
+    stash is kept. The owner decides between: land only per file as each file's ruff debt and coverage are
+    paid down (the ruff ratchet's own route), or accept a reformat commit that also fixes the lint
+    findings with tests. Details: `docs/ai/HANDOVER_2026-12-04.md`, "Owner decisions of 2026-12-04".
 
 ## §B — Work, ranked
 
