@@ -88,6 +88,12 @@ is_excluded() {
     return 1
 }
 
+# The formats this gate exists for. In them an unquoted value is the literal,
+# so the identifier-reference skip in scan_content never applies to them.
+is_config_format() {
+    echo "$1" | grep -qiE '\.(ya?ml|env|ini|cfg|conf)$|(^|/)\.env(\.[^/]*)?$'
+}
+
 scan_content() {
     local file="$1"
     local content="$2"
@@ -146,6 +152,29 @@ scan_content() {
         value=$(echo "$line" | sed -E 's/^[^=:]*[=:][[:space:]]*//; s/[[:space:]]*#.*$//; s/^["'"'"']//; s/["'"'"'][[:space:]]*$//; s/[[:space:]]*$//')
         echo "$line" | grep -qiE '(placeholder|example|changeme|change_me|replace_me|your[-_]|ci-placeholder|ci-test)' && continue
         echo "$value" | grep -qiE '^(x+|n/?a|none|null|nil|tbd|todo|secret|password|token|key|dummy|fake|test|redacted|\*+|\.\.\.)$' && continue
+
+        # Skip an identifier REFERENCE, but only outside the config formats.
+        #
+        # A diff saved as .patch is scanned here (it is not excluded), and a
+        # reformatted call such as `secret_key=self._secret_key,` names the
+        # credential by attribute: there is no value on the line to leak. That
+        # false positive kept a format-only patch out of the repository on
+        # 2026-12-04 (tests/unit/test_check_secrets_injections.py,
+        # TestAnIdentifierReferenceIsNotACredential).
+        #
+        # In yaml / env / ini / cfg / conf an unquoted value IS the literal
+        # (`DB_PASSWORD=hunter2hunter2`, `PASSWORD = Hunter.Pass`), so those
+        # formats never reach this skip. Elsewhere the RAW value (quotes kept)
+        # must be either an unquoted dotted attribute path, or the keyword
+        # passed through under its own name (`secret_key=secret_key,`); one
+        # trailing `,` or `)` is allowed. A quote, a space, a call or a literal
+        # fallback (`self._k or "sk_..."`) all fail the match and stay blocked.
+        if ! is_config_format "$file"; then
+            raw=$(echo "$line" | sed -E 's/^[^=:]*[=:][[:space:]]*//; s/[[:space:]]*#.*$//; s/[[:space:]]*$//; s/[,)]+$//')
+            key=$(echo "$line" | sed -E 's/^[-+ ]?[[:space:]]*//; s/[[:space:]]*[=:].*$//')
+            echo "$raw" | grep -qE '^[A-Za-z_][A-Za-z0-9_]*(\.[A-Za-z_][A-Za-z0-9_]*)+$' && continue
+            [[ -n "$raw" && "${raw,,}" == "${key,,}" ]] && continue
+        fi
 
         echo -e "${RED}[BLOCKED]${NC} ${YELLOW}${file}:${line_num}${NC}: credential-shaped value [redacted]"
         found=1
