@@ -3161,6 +3161,8 @@ Recorded as given (session question dialog, relayed by the orchestrating agent).
 9. **Gate C stays CLOSED** until one named, pre-registered candidate with success criteria written first exists; then the frozen split is given to it once (directive 66). The frozen split starting 2024-07-10 does not move.
 10. **ML target: volatility first** (committed evidence: HAR beats persistence on all 8 symbols); direction continues only as a pre-registered experiment under the existing approved scope (`APPROVED_TRAINING_SCOPE`, commit 4460634a3) (directive 67). This reconciles directive 41 (a volatility product plus a labelled direction-research lane) with the 2026-11-29 approval that let the harness train direction on development rows: the direction lane is research, pre-registered, and registers nothing.
 
+*Pending owner action (2026-12-04, not a decision):* the `document_registry` corpus pin drifted on 2026-11-26 by a reordering of two unchanged T1 entries; the review, risk check and the exact re-approval command are in [`docs/audit/CORPUS_PIN_REVIEW_2026-12-04.md`](../audit/CORPUS_PIN_REVIEW_2026-12-04.md). `test_corpus_pins_are_current` stays red until the owner re-approves; production quotes no first-party text until `CHAT_CORPUS_LICENCE_APPROVER` is set in the deployment.
+
 ## §B — Work, ranked
 
 Numbers measured 2026-09-08. Re-run `scripts/backlog_report.py` for current ones.

@@ -5327,6 +5327,13 @@ owner = "hacklove340"
 state = "active"
 
 [[document]]
+path = "docs/audit/CORPUS_PIN_REVIEW_2026-12-04.md"
+tier = "T3"
+owner = "hacklove340"
+state = "draft"
+note = "Dated record (2026-12-04): the document_registry corpus pin drifted by reordering only; prepared for owner re-approval, nothing approved."
+
+[[document]]
 path = "docs/audit/DENSITY_PHASE1_VISUAL_CHECK_2026-10-29.md"
 tier = "T3"
 owner = ""
