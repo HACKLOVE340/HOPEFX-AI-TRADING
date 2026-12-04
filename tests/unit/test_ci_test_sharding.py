@@ -84,6 +84,7 @@ def _manifest(index, count, selected, total, items_selected, items_total):
         "files_selected": selected,
         "items_total": items_total,
         "items_selected": items_selected,
+        "completed": True,
     }
 
 
@@ -178,6 +179,7 @@ def test_the_plugin_splits_a_real_collection_without_losing_an_item(tmp_path):
     assert manifests[0]["items_total"] == sum(range(1, 8))
     assert "tests/test_slow.py" not in manifests[0]["files_total"]
     assert sum(m["items_selected"] for m in manifests) == 28
+    assert all(m.get("completed") is True for m in manifests), "a shard that ran to the end must say so"
 
 
 def test_the_verifier_cli_fails_on_a_missing_shard(tmp_path):
@@ -251,7 +253,8 @@ def test_both_workflows_shard_the_same_way():
 
 def test_the_durations_file_names_its_source():
     doc = json.loads((REPO / "scripts" / "ci" / "test_durations.json").read_text())
-    assert "47250410883" in doc["_source"]
+    assert "47288838320" in doc["_source"]
+    assert doc["measured_files"] >= 2000, "every collected file was measured in the sharded run"
     assert textwrap.dedent(doc["_source"]).strip()
 
 
@@ -263,3 +266,15 @@ def test_shards_balanced_on_different_durations_are_refused():
     ms[1]["durations_sha256"] = None
     errors = st.verify_manifests(ms, 2)
     assert any("different durations files" in e for e in errors), errors
+
+
+def test_a_shard_that_was_cancelled_mid_run_is_refused():
+    """Measured 2026-12-04, run 47288838320: test (3.12, 6) hit the 60-minute timeout
+    and was cancelled at 70%, yet the coverage job verified "8 shards ... none lost"
+    and gated a combined figure that silently lacked the rest of that shard. The
+    manifest is written at collection; only a shard that reaches the end of its
+    session may count as having run its files."""
+    ms = _good_manifests()
+    del ms[1]["completed"]
+    errors = st.verify_manifests(ms, 2)
+    assert any("did not finish" in e and "shard 1" in e for e in errors), errors

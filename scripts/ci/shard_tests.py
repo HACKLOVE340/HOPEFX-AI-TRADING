@@ -126,6 +126,12 @@ def verify_manifests(manifests: Sequence[Mapping], shards: int) -> list[str]:
         if idx in by_index:
             errors.append(f"shard {idx} reported twice")
         by_index[idx] = m
+    unfinished = sorted(i for i, m in by_index.items() if m.get("completed") is not True)
+    for idx in unfinished:
+        # The manifest is written at collection; `completed` only at session end. A
+        # shard cancelled by the job timeout leaves the first without the second, and
+        # its coverage data covers only the tests it reached.
+        errors.append(f"shard {idx} did not finish its session (cancelled or crashed): its files are UNMEASURED")
     missing = sorted(set(range(shards)) - set(by_index))
     if missing:
         errors.append(f"no manifest for shard(s) {missing}: that part of the suite is UNMEASURED")
@@ -221,12 +227,24 @@ def pytest_collection_modifyitems(session, config, items) -> None:  # pragma: no
             hashlib.sha256(durations_path.read_bytes()).hexdigest() if durations_path.exists() else None
         ),
         "nodeids_sha256": hashlib.sha256("\n".join(sorted(i.nodeid for i in items)).encode()).hexdigest(),
+        "completed": False,
     }
     items[:] = keep
     out = config.getoption("--shard-manifest")
     if out:
         Path(out).parent.mkdir(parents=True, exist_ok=True)
         Path(out).write_text(json.dumps(manifest, indent=1) + "\n", encoding="utf-8")
+
+
+def pytest_sessionfinish(session, exitstatus) -> None:  # pragma: no cover - exercised in a subprocess
+    """Mark the manifest complete. Never reached when the job is cancelled mid-run."""
+    out = session.config.getoption("--shard-manifest", default=None)
+    if not out or not Path(out).exists():
+        return
+    manifest = json.loads(Path(out).read_text(encoding="utf-8"))
+    manifest["completed"] = True
+    manifest["exitstatus"] = int(exitstatus)
+    Path(out).write_text(json.dumps(manifest, indent=1) + "\n", encoding="utf-8")
 
 
 pytest_collection_modifyitems.trylast = True  # after `-m` has deselected
