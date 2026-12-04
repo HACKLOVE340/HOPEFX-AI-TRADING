@@ -22,6 +22,10 @@ from __future__ import annotations
 
 import pytest
 
+from tests.unit._local_market_data import requires_local_dukascopy
+
+pytestmark = [pytest.mark.unit, requires_local_dukascopy]
+
 
 def test_no_symbol_asks_for_one_instead_of_answering_about_gold():
     from ai.departments.research import walk_forward_validate

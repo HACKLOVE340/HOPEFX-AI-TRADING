@@ -20,13 +20,23 @@ from pathlib import Path
 
 import pytest
 
-pytestmark = pytest.mark.unit
+# torch is an optional ML dependency (not in requirements-ci.lock.txt) and the
+# `*.pt` checkpoint is gitignored by owner decision; a clean clone has neither.
+pytest.importorskip("torch")
+CHECKPOINT_PATH = Path(__file__).resolve().parents[2] / "ml" / "saved_models" / "lstm_signal.pt"
+pytestmark = [
+    pytest.mark.unit,
+    pytest.mark.skipif(
+        not CHECKPOINT_PATH.exists(),
+        reason="ml/saved_models/lstm_signal.pt is gitignored and not present in this checkout",
+    ),
+]
 
 # Imported at module scope, not inside a fixture: `ml` is what installs the
 # artifact-integrity verifier into `research.pipeline.models_deep`, and a
 # module-scoped fixture here loads a checkpoint before any function-scoped
 # fixture would run. Bottom-of-file imports cannot express that ordering.
-import ml  # noqa: E402,F401  installs the verifier
+import ml  # noqa: F401  installs the verifier
 
 
 @pytest.fixture(autouse=True)
@@ -42,6 +52,7 @@ def _integrity_verifier_installed():
 
     assert models_deep._integrity_verifier() is not None
     yield
+
 
 ROOT = Path(__file__).resolve().parents[2]
 CHECKPOINT = ROOT / "ml" / "saved_models" / "lstm_signal.pt"

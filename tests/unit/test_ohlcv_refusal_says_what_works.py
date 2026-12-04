@@ -26,6 +26,7 @@ from __future__ import annotations
 
 
 from api.trading import _servable_fallback_timeframes
+from tests.unit._local_market_data import requires_local_dukascopy
 
 
 def test_gold_reports_the_timeframes_its_bundled_history_covers():
@@ -34,6 +35,7 @@ def test_gold_reports_the_timeframes_its_bundled_history_covers():
     assert "1w" in tfs
 
 
+@requires_local_dukascopy
 def test_gold_claims_hourly_because_an_h1_export_exists():
     tfs = _servable_fallback_timeframes("XAUUSD")
     for served in ("1h", "4h", "1d", "1w", "1M"):
@@ -49,6 +51,7 @@ def test_nothing_claims_minutes_that_no_export_contains():
             assert intraday not in tfs, f"{symbol} claimed {intraday}, which no export contains"
 
 
+@requires_local_dukascopy
 def test_every_symbol_with_an_export_claims_the_timeframes_it_has():
     # The exports are the universe's history, not gold's alone.
     for symbol in ("EURUSD", "BTCUSD", "USDJPY"):

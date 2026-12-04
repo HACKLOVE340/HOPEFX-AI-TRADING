@@ -24,11 +24,17 @@ import pytest
 
 pytestmark = pytest.mark.unit
 
+# torch is an optional ML dependency (not in requirements-ci.lock.txt), and the
+# `*.pt` checkpoint is gitignored by owner decision, so a clean clone has
+# neither. Skip with the reason rather than error in fixtures (hosted run
+# 47319785208); both are present in a full local environment.
+pytest.importorskip("torch")
+
 # Imported at module scope, not inside a fixture: `ml` is what installs the
 # artifact-integrity verifier into `research.pipeline.models_deep`, and a
 # module-scoped fixture here loads a checkpoint before any function-scoped
 # fixture would run. Bottom-of-file imports cannot express that ordering.
-import ml  # noqa: E402,F401  installs the verifier
+import ml  # noqa: F401  installs the verifier
 
 
 @pytest.fixture(autouse=True)
@@ -45,6 +51,7 @@ def _integrity_verifier_installed():
     assert models_deep._integrity_verifier() is not None
     yield
 
+
 ROOT = Path(__file__).resolve().parents[2]
 CHECKPOINT = ROOT / "ml" / "saved_models" / "lstm_signal.pt"
 
@@ -53,6 +60,8 @@ CHECKPOINT = ROOT / "ml" / "saved_models" / "lstm_signal.pt"
 def predictor():
     from research.pipeline.models_deep import DeepPredictor
 
+    if not CHECKPOINT.exists():
+        pytest.skip("ml/saved_models/lstm_signal.pt is gitignored and not present in this checkout")
     return DeepPredictor.load(str(CHECKPOINT))
 
 
@@ -132,8 +141,13 @@ def test_a_format_1_checkpoint_can_still_be_inspected(tmp_path):
     template._init_torch()
     path = tmp_path / "legacy2.pt"
     torch.save(
-        {"architecture": "lstm", "n_features": 4, "seq_len": 2,
-         "task": "binary", "state_dict": template.model.state_dict()},
+        {
+            "architecture": "lstm",
+            "n_features": 4,
+            "seq_len": 2,
+            "task": "binary",
+            "state_dict": template.model.state_dict(),
+        },
         path,
     )
     _record_checksums(tmp_path)
@@ -182,13 +196,10 @@ def test_the_serving_layer_applies_the_transform(predictor, monkeypatch):
 
 def test_serving_refuses_a_frame_missing_the_models_columns(predictor):
     """A zero-filled column is a different input, not a missing one."""
-    import pandas as pd
-
     from ml.lstm_signal_layer import LSTMSignalLayer
 
     layer = LSTMSignalLayer()
     layer._load()
-    ohlcv = pd.read_csv(ROOT / "data" / "XAUUSD_40Y_clamped.csv").tail(1500)
     # Honest frame, but the checkpoint declares a wider feature set than the
     # builder produced for it — the shapes must agree, or scoring is a fiction.
     assert layer._n_features == len(layer._feature_names)
