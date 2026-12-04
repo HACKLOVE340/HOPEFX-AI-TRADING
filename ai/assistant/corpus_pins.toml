@@ -75,10 +75,10 @@ reason = "initial pin of the text approved into the corpus manifest in a5002a8d0
 approved_at = "2026-11-24T22:34:53.011148+00:00"
 
 [pins."hopefx.assistant:document_registry"]
-sha256 = "d87d2237616fd68012c2b20b0235e45e88866642737527fdf103ead61f380d79"  # pragma: allowlist secret
-approved_by = "claude-session:w-corpus"
-reason = "initial pin of the text approved into the corpus manifest in a5002a8d0; owner decision 2026-11-24 to pin content hashes"
-approved_at = "2026-11-24T22:34:53.011148+00:00"
+sha256 = "c2b2fb303f7ab76002b364e0f2230752e70f4c22abf98e4e768705e064fb60d9"  # pragma: allowlist secret
+approved_by = "Hopefx"
+reason = "owner chose Choice A in session 2026-12-04: 2026-11-26 reordering of two unchanged T1 entries in docs/REGISTRY.toml; text reviewed in docs/audit/CORPUS_PIN_REVIEW_2026-12-04.md; stale F95 note left as is by owner choice"
+approved_at = "2026-12-04T13:36:32.756787+00:00"
 
 [pins."hopefx.assistant:page_catalogue"]
 sha256 = "81f75b40c17bc61ede5189dadd3c7aad46ba5b51c7ee99db67505bcfdc1d80fa"  # pragma: allowlist secret
