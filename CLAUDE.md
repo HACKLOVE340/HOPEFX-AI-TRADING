@@ -1395,3 +1395,19 @@ Evidence: `tests/unit/test_invalid_equity_halts_trading.py`,
 the pre-fix tree); two rows in `docs/GATE_EVIDENCE.toml`. Not done: the halt is a
 latch like every other `_halt_trading` reason — a transient bad equity read needs
 an operator resume; no broker or venue run.
+
+
+## The live-order gates follow the broker the account resolves to, not env vars — 2026-12-06
+
+`api/trading.py::place_order_for_user` (behind `POST /orders`, the hedge route and GraphQL
+`placeOrder`) decided "live" for the synthetic-data gate, the authority ladder and the
+deployment gates from `LIVE_TRADING_ENABLED` / `BROKER_TYPE`, while the idempotency gate
+and `_admit_order_safety` already resolved the account (Greptile P2 on PR 420). With
+`BROKER_TYPE` left at `paper` and an account that resolved to a real venue, the order
+needed no approval token and no synthetic-data check. `_account_is_live(user_id)` now
+resolves the account once (a broker that is not a `PaperTradingBroker`, no broker on the
+resolution, or a resolution that raises all count as live) and passes `force_live` to all
+three gates. A genuinely paper account is exempt as before; no gate is loosened.
+Evidence: `tests/unit/test_order_gates_follow_the_resolved_broker_not_env.py` (6 of 7
+fail on the previous tree); 4,700 order/trading/hedge/GraphQL unit tests pass (three
+unrelated tests fail only under xdist ordering and pass alone). No broker or venue run.

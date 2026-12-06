@@ -259,7 +259,7 @@ def _get_kill_switch() -> Any | None:
         return None
 
 
-def _check_synthetic_data_source(*, symbol: str) -> None:
+def _check_synthetic_data_source(*, symbol: str, force_live: bool = False) -> None:
     """P0 — Block live order execution when the market data is synthetic.
 
     Synthetic data from the local price simulator must never authorize
@@ -269,10 +269,14 @@ def _check_synthetic_data_source(*, symbol: str) -> None:
     Reads the latest tick from the orchestrator and checks its
     ``is_synthetic`` provenance flag. If the tick is synthetic and
     live trading is enabled, the order is refused.
+
+    ``force_live`` is set when the caller's account resolves to a broker that is not the
+    paper broker, whatever the env says: env state can drift from what the account
+    registry hands out, and the broker the order reaches is what decides.
     """
     import os
 
-    live_trading = os.getenv("LIVE_TRADING_ENABLED", "false").lower() == "true"
+    live_trading = force_live or os.getenv("LIVE_TRADING_ENABLED", "false").lower() == "true"
     if not live_trading:
         return  # Paper trading mode — synthetic data is expected and safe  # healer: ignore — the guard that blocks synthetic data from live trading
 
@@ -481,7 +485,7 @@ def _check_live_deployment_gates(*, force_live: bool = False) -> None:
 # ---------------------------------------------------------------------------
 
 
-def _check_authority_ladder(user: Any, order: Any) -> None:
+def _check_authority_ladder(user: Any, order: Any, *, force_live: bool = False) -> None:
     """
     Block production order execution unless the AuthorityGate permits it.
 
@@ -492,12 +496,14 @@ def _check_authority_ladder(user: Any, order: Any) -> None:
 
     Paper broker orders are exempt — they are not production financial
     actions. This exemption is deliberate: paper trading is a simulation
-    and does not move real money.
+    and does not move real money. The exemption follows the broker the account
+    resolves to: ``force_live`` is set when that broker is not the paper broker,
+    even if ``BROKER_TYPE`` still says paper.
 
     Raises HTTPException(403) when the authority gate refuses.
     """
     broker_type = os.getenv("BROKER_TYPE", "paper").lower()
-    if broker_type == "paper":
+    if broker_type == "paper" and not force_live:
         return  # paper orders are simulations, not production financial actions
 
     from ai.authority.ladder import AuthorityGate, AuthorityLevel, AuthorityError
@@ -903,6 +909,26 @@ async def _resolve_account(user_id: str) -> Any:
     from core.account_registry import get_account_registry
 
     return await get_account_registry().resolve(user_id)
+
+
+async def _account_is_live(user_id: str) -> bool:
+    """True when this user's order would reach anything other than the paper broker.
+
+    Decided from the broker the account registry resolves, not from ``BROKER_TYPE`` /
+    ``LIVE_TRADING_ENABLED``: the env can say "paper" while resolution falls back to a
+    shared live broker. An adapter that is not a ``PaperTradingBroker`` is live, and an
+    account that cannot be resolved is treated as live (fail closed: the stricter gates
+    run, and the order could not be placed without an account anyway).
+    """
+    from brokers.paper_trading import PaperTradingBroker
+
+    try:
+        resolution = await _resolve_account(user_id)
+    except Exception as exc:
+        logger.error("account resolution failed for %s — treating the order as live: %s", user_id, exc)
+        return True
+    # No broker on the resolution is not a paper broker: treated as live.
+    return not isinstance(getattr(resolution, "broker", None), PaperTradingBroker)
 
 
 async def _user_broker_call(user_id: str, method_name: str, *args: Any, **kwargs: Any) -> Any:
@@ -2556,16 +2582,23 @@ async def place_order_for_user(
     that cannot be written stops the order.
     """
     gates: list[dict[str, Any]] = []
+    # Liveness comes from the broker this account resolves to, not from env vars that can
+    # drift from it; the three live-only gates below all receive it.
+    force_live = await _account_is_live(user.sub)
     try:
         _run_gate(gates, "subscription_gate", lambda: _check_subscription_gate(user.sub, user.role))
         _run_gate(gates, "kill_switch", _check_kill_switch)  # hard block — must be first
         _run_gate(gates, "trading_paused", _check_trading_paused)  # soft halt set by superadmin /engine/pause
         _run_gate(
-            gates, "synthetic_data_source", lambda: _check_synthetic_data_source(symbol=order.symbol)
+            gates,
+            "synthetic_data_source",
+            lambda: _check_synthetic_data_source(symbol=order.symbol, force_live=force_live),
         )  # P0: block synthetic→live
-        _run_gate(gates, "live_deployment_gates", _check_live_deployment_gates)  # Sharpe gate + CI model guard
         _run_gate(
-            gates, "authority_ladder", lambda: _check_authority_ladder(user, order)
+            gates, "live_deployment_gates", lambda: _check_live_deployment_gates(force_live=force_live)
+        )  # Sharpe gate + CI model guard
+        _run_gate(
+            gates, "authority_ladder", lambda: _check_authority_ladder(user, order, force_live=force_live)
         )  # RESTRICTED + approval token
     except HTTPException as refuse:
         raise _with_decision_header(refuse, _record_refusal(user.sub, order, gates, idempotency_key)) from None
