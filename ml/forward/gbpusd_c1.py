@@ -15,9 +15,19 @@ from __future__ import annotations
 import datetime as dt
 import hashlib
 import json
+import os
+import threading
+import time
+from collections.abc import Iterator
+from contextlib import contextmanager
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
+
+try:  # POSIX
+    import fcntl as _fcntl
+except ImportError:  # pragma: no cover - Windows
+    _fcntl = None  # type: ignore[assignment]
 
 FORWARD_START = dt.date(2026, 12, 1)
 DEFAULT_LOG = Path("data/lineage/forward/gbpusd_c1.jsonl")
@@ -81,6 +91,51 @@ def verify(path: str | Path) -> list[str]:
     return problems
 
 
+_THREAD_LOCKS: dict[str, threading.Lock] = {}
+_THREAD_LOCKS_GUARD = threading.Lock()
+
+
+@contextmanager
+def _log_lock(path: Path, *, timeout_s: float = 30.0) -> Iterator[None]:
+    """Exclusive lock across threads and processes for one forward log.
+
+    The "already recorded" checks, the chain verification and the append are one
+    read-modify-write: without this, two writers both pass the check and both write
+    the same ``seq``, forking the chain. Raises ``TimeoutError`` rather than
+    proceeding unlocked.
+    """
+    lock_path = path.with_name(path.name + ".lock")
+    lock_path.parent.mkdir(parents=True, exist_ok=True)
+    with _THREAD_LOCKS_GUARD:
+        tlock = _THREAD_LOCKS.setdefault(str(lock_path), threading.Lock())
+    if not tlock.acquire(timeout=timeout_s):
+        raise TimeoutError(f"timed out waiting for {lock_path.name}")
+    try:
+        if _fcntl is not None:
+            with lock_path.open("a+b") as handle:
+                _fcntl.flock(handle.fileno(), _fcntl.LOCK_EX)
+                try:
+                    yield
+                finally:
+                    _fcntl.flock(handle.fileno(), _fcntl.LOCK_UN)
+            return
+        deadline = time.monotonic() + timeout_s  # pragma: no cover - no flock
+        while True:
+            try:
+                os.close(os.open(str(lock_path) + ".excl", os.O_CREAT | os.O_EXCL | os.O_WRONLY))
+                break
+            except FileExistsError:
+                if time.monotonic() > deadline:
+                    raise TimeoutError(f"timed out waiting for {lock_path.name}") from None
+                time.sleep(0.01)
+        try:
+            yield
+        finally:
+            os.unlink(str(lock_path) + ".excl")
+    finally:
+        tlock.release()
+
+
 def _append(path: Path, body: dict[str, Any]) -> dict[str, Any]:
     problems = verify(path)
     if problems:
@@ -114,40 +169,42 @@ def record_prediction(
         raise ForwardLogError(f"p_up {p_up!r} is not a probability")
     if set(features) != set(FEATURES):
         raise ForwardLogError("feature set differs from the frozen C1 specification")
-    if any(r["kind"] == "prediction" and r["day"] == day.isoformat() for r in _read(p)):
-        raise ForwardLogError(f"a prediction for {day} is already recorded; it is never overwritten")
-    return _append(
-        p,
-        {
-            "kind": "prediction",
-            "day": day.isoformat(),
-            "p_up": float(p_up),
-            "model_sha256": model_sha256,
-            "spec": SPEC_DOC,
-            "features": {k: float(features[k]) for k in FEATURES},
-        },
-    )
+    with _log_lock(p):
+        if any(r["kind"] == "prediction" and r["day"] == day.isoformat() for r in _read(p)):
+            raise ForwardLogError(f"a prediction for {day} is already recorded; it is never overwritten")
+        return _append(
+            p,
+            {
+                "kind": "prediction",
+                "day": day.isoformat(),
+                "p_up": float(p_up),
+                "model_sha256": model_sha256,
+                "spec": SPEC_DOC,
+                "features": {k: float(features[k]) for k in FEATURES},
+            },
+        )
 
 
 def record_outcome(path: str | Path, day: dt.date, close_t: float, close_next: float) -> dict:
     """The realised outcome for ``day``'s prediction, recorded only after it exists."""
     p = Path(path)
     _check_day(day)
-    recs = _read(p)
-    if not any(r["kind"] == "prediction" and r["day"] == day.isoformat() for r in recs):
-        raise ForwardLogError(f"no prediction for {day}: an outcome is never recorded without one")
-    if any(r["kind"] == "outcome" and r["day"] == day.isoformat() for r in recs):
-        raise ForwardLogError(f"the outcome for {day} is already recorded")
-    return _append(
-        p,
-        {
-            "kind": "outcome",
-            "day": day.isoformat(),
-            "close_t": float(close_t),
-            "close_next": float(close_next),
-            "up": int(close_next > close_t),
-        },
-    )
+    with _log_lock(p):
+        recs = _read(p)
+        if not any(r["kind"] == "prediction" and r["day"] == day.isoformat() for r in recs):
+            raise ForwardLogError(f"no prediction for {day}: an outcome is never recorded without one")
+        if any(r["kind"] == "outcome" and r["day"] == day.isoformat() for r in recs):
+            raise ForwardLogError(f"the outcome for {day} is already recorded")
+        return _append(
+            p,
+            {
+                "kind": "outcome",
+                "day": day.isoformat(),
+                "close_t": float(close_t),
+                "close_next": float(close_next),
+                "up": int(close_next > close_t),
+            },
+        )
 
 
 def summary(path: str | Path) -> dict[str, Any]:
