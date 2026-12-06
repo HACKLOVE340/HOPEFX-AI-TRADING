@@ -57,7 +57,6 @@ from api.auth import (
     validate_order_quantity,
     validate_order_symbol,
 )
-from api.auth import factor_policy_satisfied
 from persistence.risk_decision_store import (
     PreTradeDecisionLedger,
     RiskDecisionStorageUnavailable,
@@ -518,11 +517,19 @@ def _check_authority_ladder(user: Any, order: Any, *, force_live: bool = False) 
     # In a production deployment, this would come from a prior
     # /api/nucleus/authority/approval call or a signed request header.
     approval_token = getattr(order, "approval_token", None) or ""
-    # `factor_policy_satisfied`, not the raw claim: this is the authority ladder for ordinary
-    # order placement, and "the account has no factor configured" is not a reason to refuse a
-    # trade. The nuclear gates in `api/superadmin/_shared.py` read the claim itself, which is
-    # the distinction that was missing while the service conflated them.
-    _2fa_verified = factor_policy_satisfied(user)
+    # Live money needs a PROVED second factor (owner decision 2026-12-06, Greptile P2 on PR 420).
+    # `factor_policy_satisfied` is True for an account that never enrolled TOTP, which let a
+    # stolen password satisfy this gate; here the raw claim is read instead. Paper orders returned
+    # above, so they are unaffected. A missing claim reads as not proved (fail closed).
+    _2fa_verified = bool(getattr(user, "two_factor_verified", False))
+    if not _2fa_verified:
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail=(
+                "Authority ladder refusal: live orders need a verified two-factor login. "
+                "Enrol two-factor authentication in Settings and sign in with your code, then retry."
+            ),
+        )
 
     try:
         gate.check(

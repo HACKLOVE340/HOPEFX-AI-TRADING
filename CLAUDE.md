@@ -1427,3 +1427,23 @@ Evidence: `tests/unit/test_authority_deactivate_needs_the_operator_token.py` (3 
 pre-fix tree). `test_action_dispatcher.py`'s happy-path case now supplies the token. Not done: the
 app-level `kill_switch` singleton is still not cleared by this path (activate propagates, deactivate
 does not) — an owner decision whether it should be; no live run.
+
+
+## A live order needs a PROVED second factor, not an enrolled one — 2026-12-06
+
+`api/trading.py::_check_authority_ladder` gated live orders on `factor_policy_satisfied(user)`,
+which is true for an account that never enrolled a factor (the policy only applies once one
+exists). So an un-enrolled account could place a live order with nothing beyond a password
+(Greptile P2, PR 420, owner decision "proved-factor requirement"). It now requires the
+`two_factor_verified` claim — the login completed a TOTP step, carried on the session and copied
+on refresh — and refuses with a 403 that tells the user to enrol two-factor and sign in with the
+code. Paper orders are exempt; the superadmin-issued single-use approval token is still required
+on top. `factor_policy_satisfied` is unchanged and still used where its meaning is right.
+
+Consequence to expect: an account with no authenticator cannot place live orders until it
+enrols one. That is the gate working, not a regression.
+
+Evidence: `tests/unit/test_live_orders_need_a_proved_second_factor.py` (3 of 5 failed on the
+pre-fix tree; the other 2 are positive controls). Not covered: other order-submit paths (engine,
+SmartRouter, mobile, copy-trading) have their own routes and were not changed; no browser or
+broker run.
