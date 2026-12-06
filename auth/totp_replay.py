@@ -15,21 +15,59 @@ Scope and limits:
 * The ledger is shared by both verifiers (``auth.service.verify_totp`` and
   ``api.two_factor._verify_totp``). A code used at login therefore cannot be
   replayed at the 2FA router.
-* It lives in process memory. Two API workers do not share it, so with N workers
-  a code can be accepted at most once per worker. That is narrower than before,
-  but not one-use across a cluster. A shared store (Redis or the database) is
-  the follow-up.
+* The record is shared by every API worker through the ``totp_used_steps`` table,
+  whose primary key (user_id, step) is the guard; the in-process dict is only a
+  fast first check. If the database cannot record the step the code is REFUSED
+  (fail closed): a control that cannot remember its decision must not accept.
 * Entries expire after ``_RETAIN_STEPS`` steps, past the ±1 acceptance window.
 """
 
 from __future__ import annotations
 
+import logging
 import threading
+
+logger = logging.getLogger(__name__)
 
 _RETAIN_STEPS = 4
 
 _lock = threading.Lock()
 _claimed: dict[tuple[str, int], int] = {}
+
+
+def _claim_shared(user_id: str, step: int, now_step: int) -> bool:
+    """Record the step in the database. False if another worker already did."""
+    from sqlalchemy.exc import IntegrityError
+
+    from database.user_models import TotpUsedStep
+
+    session = None
+    try:
+        from database.connection import SessionLocal
+
+        session = SessionLocal()
+        session.add(TotpUsedStep(user_id=user_id, step=int(step)))
+        try:
+            session.commit()
+        except IntegrityError:
+            session.rollback()
+            return False
+        try:  # housekeeping only: a failed prune never changes the answer
+            session.query(TotpUsedStep).filter(TotpUsedStep.step < now_step - _RETAIN_STEPS).delete(
+                synchronize_session=False
+            )
+            session.commit()
+        except Exception:
+            session.rollback()
+        return True
+    except Exception as exc:
+        if session is not None:
+            session.rollback()
+        logger.error("totp_replay: cannot record the step, refusing the code (fail closed): %s", exc)
+        return False
+    finally:
+        if session is not None:
+            session.close()
 
 
 def claim(user_id: str, step: int, now_step: int) -> bool:
@@ -42,7 +80,7 @@ def claim(user_id: str, step: int, now_step: int) -> bool:
         if key in _claimed:
             return False
         _claimed[key] = int(step)
-        return True
+    return _claim_shared(key[0], key[1], int(now_step))
 
 
 def reset_for_tests() -> None:

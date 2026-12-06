@@ -33,6 +33,7 @@ def _utcnow() -> datetime:
 
 
 from sqlalchemy import (
+    BigInteger,
     Boolean,
     Column,
     DateTime,
@@ -223,6 +224,24 @@ class LoginAttempt(Base):
         Index("idx_login_ip_time", "ip_address", "attempted_at"),
         Index("idx_login_email_time", "email", "attempted_at"),
     )
+
+
+class TotpUsedStep(Base):
+    """A TOTP time step a user has already spent (TRB-10, shared across workers).
+
+    ``auth.totp_replay`` used to keep this in process memory, so with N API workers
+    one code could be accepted N times. The primary key is the guard: a second insert
+    of the same (user_id, step) is refused by the database, whichever worker asks.
+    Rows older than the acceptance window are pruned by the writer.
+    """
+
+    __tablename__ = "totp_used_steps"
+
+    user_id = Column(String(64), nullable=False)
+    step = Column(BigInteger, nullable=False)
+    used_at = Column(DateTime(timezone=True), nullable=False, default=lambda: datetime.now(UTC))
+
+    __table_args__ = (PrimaryKeyConstraint("user_id", "step", name="pk_totp_used_steps"),)
 
 
 class StripeWebhookEvent(Base):

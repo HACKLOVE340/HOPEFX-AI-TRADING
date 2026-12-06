@@ -1157,16 +1157,36 @@ def refuse_runtime_state_writes():
     assert not violations, "writes into runtime state were attempted: " + "; ".join(violations)
 
 
+# Modules that exercise the REAL database-backed ledger bind their own database.
+_REAL_TOTP_LEDGER_FILES = frozenset(
+    {"test_totp_step_is_single_use_across_workers.py", "test_totp_code_is_single_use.py"}
+)
+
+
 @pytest.fixture(autouse=True)
-def _reset_totp_step_ledger():
-    """TOTP time steps are single-use per user and process (auth/totp_replay.py).
+def _reset_totp_step_ledger(request, monkeypatch):
+    """TOTP time steps are single-use per user (auth/totp_replay.py).
 
     Tests reuse user ids and run inside one 30-second step, so the ledger is
     cleared around each test. Without this, one test's accepted code would be
-    refused in the next.
+    refused in the next. The shared (database) half of the ledger fails closed when
+    its table is absent, so tests that do not bind a database get an in-memory
+    stand-in; the files in ``_REAL_TOTP_LEDGER_FILES`` use the real one.
     """
+    from auth import totp_replay
     from auth.totp_replay import reset_for_tests
 
+    if request.node.fspath.basename not in _REAL_TOTP_LEDGER_FILES:
+        seen: set[tuple[str, int]] = set()
+
+        def _in_memory(user_id: str, step: int, now_step: int) -> bool:
+            key = (user_id, step)
+            if key in seen:
+                return False
+            seen.add(key)
+            return True
+
+        monkeypatch.setattr(totp_replay, "_claim_shared", _in_memory)
     reset_for_tests()
     yield
     reset_for_tests()

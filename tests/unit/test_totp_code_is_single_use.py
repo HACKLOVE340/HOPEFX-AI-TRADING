@@ -19,7 +19,17 @@ from auth.totp_replay import reset_for_tests
 
 
 @pytest.fixture(autouse=True)
-def _fresh_ledger():
+def _fresh_ledger(monkeypatch):
+    from sqlalchemy import create_engine
+    from sqlalchemy.orm import sessionmaker
+    from sqlalchemy.pool import StaticPool
+
+    import database.connection as conn
+    from database.user_models import TotpUsedStep
+
+    engine = create_engine("sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool)
+    TotpUsedStep.__table__.create(engine)
+    monkeypatch.setattr(conn, "SessionLocal", sessionmaker(bind=engine))
     reset_for_tests()
     yield
     reset_for_tests()
