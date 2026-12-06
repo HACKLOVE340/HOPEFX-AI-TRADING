@@ -1,0 +1,143 @@
+{
+ "prefix_failures_oanda": {
+  "mtf_w_atr_pct": 12,
+  "mtf_w_vol_z20": 12,
+  "mtf_m_atr_pct": 12,
+  "mtf_m_high_vol": 4,
+  "mtf_m_vol_z20": 12,
+  "mtf_w_high_vol": 1,
+  "mtf_m_low_vol": 1
+ },
+ "prefix_seconds": 159.4,
+ "raw_ranges": {
+  "EURUSD": [
+   "1999-01-04",
+   "2024-07-09",
+   6400
+  ],
+  "USDJPY": [
+   "1971-01-04",
+   "2024-07-09",
+   13415
+  ],
+  "USDCHF": [
+   "1971-01-04",
+   "2024-07-09",
+   13421
+  ],
+  "XAG": [
+   "1968-01-02",
+   "2024-07-09",
+   14274
+  ],
+  "BTC": [
+   "2011-08-18",
+   "2024-07-09",
+   4710
+  ],
+  "DFII10": [
+   "2003-01-02",
+   "2024-07-09",
+   5384
+  ],
+  "DGS10": [
+   "1962-01-02",
+   "2024-07-09",
+   15615
+  ],
+  "DGS2": [
+   "1976-06-01",
+   "2024-07-09",
+   12023
+  ],
+  "T10YIE": [
+   "2003-01-02",
+   "2024-07-09",
+   5384
+  ],
+  "DTWEXBGS": [
+   "2006-01-02",
+   "2024-07-09",
+   4643
+  ],
+  "CPIAUCNS": [
+   "1913-01-01",
+   "2024-07-01",
+   1339
+  ]
+ },
+ "positive_control_changes_L": true,
+ "exo_nonnull_share_L": {
+  "usd_proxy_ret_1": 0.969,
+  "usd_proxy_ret_5": 0.969,
+  "usd_proxy_ret_20": 0.969,
+  "xag_ret_1": 0.971,
+  "xag_ret_5": 0.971,
+  "xag_ret_20": 0.971,
+  "gold_silver_ratio_z60": 0.96,
+  "btc_ret_1": 0.887,
+  "btc_ret_5": 0.886,
+  "corr_usd_20": 0.995,
+  "corr_usd_60": 0.987,
+  "corr_usd_20_chg20": 0.99,
+  "corr_xag_20": 0.996,
+  "corr_xag_60": 0.988,
+  "corr_xag_20_chg20": 0.99,
+  "corr_btc_20": 0.883,
+  "corr_btc_60": 0.875,
+  "corr_btc_20_chg20": 0.878,
+  "dfii10_chg_1": 0.969,
+  "dfii10_chg_5": 0.969,
+  "dfii10_chg_20": 0.969,
+  "dgs10_chg_1": 0.969,
+  "dgs10_chg_5": 0.969,
+  "dgs10_chg_20": 0.969,
+  "t10yie_chg_1": 0.969,
+  "t10yie_chg_5": 0.969,
+  "slope_2s10s": 0.969,
+  "slope_2s10s_chg_5": 0.969,
+  "broad_usd_ret_1": 0.966,
+  "broad_usd_ret_5": 0.966,
+  "broad_usd_ret_20": 0.966,
+  "cpi_yoy": 1.0,
+  "cpi_yoy_chg": 1.0
+ },
+ "positive_control_changes_C": true,
+ "exo_nonnull_share_C": {
+  "usd_proxy_ret_1": 0.964,
+  "usd_proxy_ret_5": 0.964,
+  "usd_proxy_ret_20": 0.964,
+  "xag_ret_1": 0.967,
+  "xag_ret_5": 0.967,
+  "xag_ret_20": 0.967,
+  "gold_silver_ratio_z60": 0.926,
+  "btc_ret_1": 1.0,
+  "btc_ret_5": 1.0,
+  "corr_usd_20": 0.984,
+  "corr_usd_60": 0.956,
+  "corr_usd_20_chg20": 0.966,
+  "corr_xag_20": 0.985,
+  "corr_xag_60": 0.958,
+  "corr_xag_20_chg20": 0.967,
+  "corr_btc_20": 0.985,
+  "corr_btc_60": 0.958,
+  "corr_btc_20_chg20": 0.967,
+  "dfii10_chg_1": 0.964,
+  "dfii10_chg_5": 0.964,
+  "dfii10_chg_20": 0.964,
+  "dgs10_chg_1": 0.964,
+  "dgs10_chg_5": 0.964,
+  "dgs10_chg_20": 0.964,
+  "t10yie_chg_1": 0.964,
+  "t10yie_chg_5": 0.964,
+  "slope_2s10s": 0.964,
+  "slope_2s10s_chg_5": 0.964,
+  "broad_usd_ret_1": 0.964,
+  "broad_usd_ret_5": 0.964,
+  "broad_usd_ret_20": 0.964,
+  "cpi_yoy": 1.0,
+  "cpi_yoy_chg": 1.0
+ },
+ "perturbation_failures": [],
+ "passed": true
+}

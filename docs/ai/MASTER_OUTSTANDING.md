@@ -3297,6 +3297,24 @@ kill switch, staleness or drift check, or the frozen split is weakened by any it
 **Operator action:** delete any stored `agent_credentials:signing_keys` value in `config_store` and rotate
 `AGENT_CREDENTIAL_SIGNING_KEY`, because earlier versions copied the key there.
 
+**Research and data, later the same day (directives 88 to 93)**
+
+20. **55 pre-registered trials, three studies, none gives a gold direction edge.** Baseline (23), features plus
+    cross-asset plus macro (22, `scripts/research/gold_model_2026_12_06_features/RESULTS.md`), volatility (10,
+    `scripts/research/gold_vol_2026_12_06/RESULTS.md`). TTM does not beat Log-HAR on gold. Gold direction-model work
+    stops (directive 90). The frozen window from 2024-07-10 was not opened.
+21. **Volatility sizing: decided, switch OFF.** It passes on 1-minute data (T08) and FAILS the daily-bar re-test
+    with costs (T10: max drawdown 27.2% vs 26.5% unsized). It stays off until a licensed intraday feed exists
+    (directive 89). The risk-manager code is a separate change, not part of this record.
+22. **Open work:** the OANDA v20 feed client (waits on OANDA's written permission; the owner sends the request);
+    the pre-registered multi-market trend-following study; the data platform wiring and the page design work
+    (directive 92).
+23. **Defects found by the feature audit, not fixed:** macro features are joined same-day and zero-filled
+    (`ml/advanced_features.py` about line 375, `ml/macro_features.py` about line 291);
+    `scripts/measure_component_skill.py` about line 246 passes string timestamps; the code analyzer does not catch a
+    full-sample `rank(pct=True)`; no CI test truncates the series for every feature builder. The
+    `ml/mtf_features.py` look-ahead IS fixed (directive 93).
+
 ## §B — Work, ranked
 
 Numbers measured 2026-09-08. Re-run `scripts/backlog_report.py` for current ones.

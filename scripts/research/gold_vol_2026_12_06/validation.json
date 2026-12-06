@@ -1,0 +1,178 @@
+{
+ "build": {
+  "oanda": {
+   "load": {
+    "files": 221,
+    "rows_read": 6372273,
+    "rows_kept": 6350260,
+    "duplicates": 0,
+    "files_sha256": "bf00dfb8a3e230eded493dd5ffa348a51c763df99a6ffb65187260d35683796c"
+   },
+   "clean": {
+    "sessions_built": 4204,
+    "weekend_dropped": 443,
+    "low_coverage_dropped": 17,
+    "nonpositive_rv_dropped": 0,
+    "kept": 3744,
+    "first": "2010-01-04",
+    "last": "2024-07-09"
+   },
+   "daily_sha256": "e56b6649f5c6b1fc6041c7f1cf4dd498254f142523b74b51e5eeb2bc9375672a"
+  },
+  "duka": {
+   "load": {
+    "files": 103,
+    "rows_kept": 3017449,
+    "files_sha256": "52d3d03411bd7dbfd7ad81b2e7febd69472c5029dc8ec536844e7b3396ac815b"
+   },
+   "clean": {
+    "sessions_built": 2346,
+    "weekend_dropped": 144,
+    "low_coverage_dropped": 4,
+    "nonpositive_rv_dropped": 0,
+    "kept": 2198,
+    "first": "2016-01-04",
+    "last": "2024-07-09"
+   },
+   "daily_sha256": "20efad5acea32d3b4ab48ff99be117afdf7bfb2a7a2d471167c33b39712dbb4e"
+  }
+ },
+ "seal": "2024-07-10 00:00:00+00:00",
+ "max_session_oanda": "2024-07-09 00:00:00+00:00",
+ "max_session_duka": "2024-07-09 00:00:00+00:00",
+ "oanda_missing_minutes_per_session": {
+  "nominal_rule": "1380 min (23 h) Tue-Fri, 1320 min Monday",
+  "median": 9.0,
+  "p90": 76.0,
+  "p99": 249.4000000000001,
+  "share_sessions_missing_gt_60": 0.13533634671629885,
+  "low_coverage_dropped_by_year": {
+   "2010": 3,
+   "2011": 2,
+   "2012": 2,
+   "2013": 1,
+   "2014": 1,
+   "2015": 1,
+   "2016": 1,
+   "2017": 0,
+   "2018": 1,
+   "2019": 1,
+   "2020": 2,
+   "2021": 2,
+   "2022": 0,
+   "2023": 0,
+   "2024": 0
+  }
+ },
+ "oanda_gap_share_of_total_variance": 0.019979277603879016,
+ "duka_missing_minutes_per_session": {
+  "nominal_rule": "1380 min (23 h) Tue-Fri, 1320 min Monday",
+  "median": 0.0,
+  "p90": 4.0,
+  "p99": 182.0,
+  "share_sessions_missing_gt_60": 0.035876475930971846,
+  "low_coverage_dropped_by_year": {
+   "2016": 0,
+   "2017": 0,
+   "2018": 0,
+   "2019": 1,
+   "2020": 1,
+   "2021": 2,
+   "2022": 0,
+   "2023": 0,
+   "2024": 0
+  }
+ },
+ "duka_gap_share_of_total_variance": 0.02313296481883078,
+ "cross_check_2016_2024": {
+  "sessions_common": 2197,
+  "first": "2016-01-04",
+  "last": "2024-07-09",
+  "rv_total": {
+   "corr_log": 0.9984007770934883,
+   "corr_level": 0.9962424254405925,
+   "mean_ratio_oanda_over_duka": 1.0007879541336135,
+   "median_daily_ratio": 1.0025759691439258,
+   "mean_log_diff": 0.005818697190182916,
+   "slope_log_oanda_on_duka": 0.9925677443650355,
+   "n": 2197
+  },
+  "rv": {
+   "corr_log": 0.9991895713498631,
+   "corr_level": 0.9970639931977032,
+   "mean_ratio_oanda_over_duka": 0.9984717218892535,
+   "median_daily_ratio": 1.0022209405227005,
+   "mean_log_diff": 0.00446066372569336,
+   "slope_log_oanda_on_duka": 0.9913036128056356,
+   "n": 2197
+  },
+  "gap2": {
+   "corr_log": 0.7367865929082669,
+   "corr_level": 0.9207933877284808,
+   "mean_ratio_oanda_over_duka": 1.0985319098941568,
+   "median_daily_ratio": 1.0238998469411955,
+   "mean_log_diff": 0.020533573894341697,
+   "slope_log_oanda_on_duka": 0.7493734264897579,
+   "n": 2196
+  },
+  "bpv": {
+   "corr_log": 0.9986425781195482,
+   "corr_level": 0.9955982754079178,
+   "mean_ratio_oanda_over_duka": 0.9968181790301025,
+   "median_daily_ratio": 1.002887634306555,
+   "mean_log_diff": 0.00530582823472408,
+   "slope_log_oanda_on_duka": 0.9883486059877578,
+   "n": 2197
+  },
+  "r_cc_corr": 0.9994150439337939,
+  "by_year": {
+   "2016": {
+    "corr_log_rv_total": 0.9992155594935186,
+    "mean_ratio": 1.0081407719200368,
+    "n": 258
+   },
+   "2017": {
+    "corr_log_rv_total": 0.9980630888299432,
+    "mean_ratio": 1.0165946971736615,
+    "n": 257
+   },
+   "2018": {
+    "corr_log_rv_total": 0.9975641051755433,
+    "mean_ratio": 1.019405116811196,
+    "n": 258
+   },
+   "2019": {
+    "corr_log_rv_total": 0.9994708029418711,
+    "mean_ratio": 0.9878243263579118,
+    "n": 258
+   },
+   "2020": {
+    "corr_log_rv_total": 0.9990914766107191,
+    "mean_ratio": 0.993363502536023,
+    "n": 258
+   },
+   "2021": {
+    "corr_log_rv_total": 0.9991362656059696,
+    "mean_ratio": 0.9829671672751153,
+    "n": 258
+   },
+   "2022": {
+    "corr_log_rv_total": 0.9891596074935497,
+    "mean_ratio": 1.0155386506172062,
+    "n": 258
+   },
+   "2023": {
+    "corr_log_rv_total": 0.9987535360769008,
+    "mean_ratio": 0.9990387386712414,
+    "n": 257
+   },
+   "2024": {
+    "corr_log_rv_total": 0.9999232163101452,
+    "mean_ratio": 1.0021644427319076,
+    "n": 135
+   }
+  }
+ },
+ "only_in_oanda": 0,
+ "only_in_duka": 1
+}

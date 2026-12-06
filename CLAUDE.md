@@ -1528,3 +1528,16 @@ those 8 columns, so any model trained on them must be retrained; no committed
 artifact uses them (`advanced_oos.pkl`, `stacking_ensemble.pkl`, `current.pkl` carry
 only `mtf_alignment`). Callers: `scripts/retrain_mtf_accuracy.py` is the only
 production path that calls `build_mtf_features`.
+
+
+## Gold research 2026-12-06: no direction edge; volatility sizing stays off
+
+Three pre-registered studies, 55 trials in total, under `scripts/research/`: `gold_model_2026_12_06/` (23),
+`gold_model_2026_12_06_features/` (22: feature library, cross-asset, macro) and `gold_vol_2026_12_06/` (10).
+No trial gives a gold direction edge after correction. TTM does not beat Log-HAR on gold volatility.
+Volatility-targeted sizing passes on 1-minute data (T08) and FAILS the daily-bar re-test with 2 bp costs (T10: net max
+drawdown 27.2% vs 26.5% unsized), so `RISK_VOL_TARGETING_ENABLED` stays off until a licensed intraday feed exists.
+The frozen window from 2024-07-10 was not opened; nothing was registered or promoted; the OANDA and Dukascopy inputs
+are research-only (licence unverified). Owner decisions: directives 88 to 93; open work: MASTER_OUTSTANDING §A31
+items 20 to 23. Related reviews: `docs/ai/research/HF_USE_OF_ASSETS_2026-12-06.md`,
+`docs/ai/research/INTRADAY_FEED_OPTIONS_2026-12-06.md`.

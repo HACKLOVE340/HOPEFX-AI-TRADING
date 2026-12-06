@@ -1,0 +1,123 @@
+{
+ "2018-06-29": {
+  "truncate": {
+   "sessions_compared": 2189,
+   "same_session_set": true,
+   "max_abs_diff_bars": 0.0,
+   "nan_mismatch_bars": 0,
+   "pipeline": {
+    "F": {
+     "compared": 1672,
+     "max_abs_diff": 0.0,
+     "nan_mismatch": 0
+    },
+    "factor": {
+     "compared": 2188,
+     "max_abs_diff": 0.0,
+     "nan_mismatch": 0
+    },
+    "target": {
+     "compared": 1421,
+     "max_abs_diff": 0.0,
+     "nan_mismatch": 0
+    },
+    "sigma": {
+     "compared": 1672,
+     "max_abs_diff": 0.0,
+     "nan_mismatch": 0
+    },
+    "origins_compared_from_2015": 899
+   }
+  },
+  "perturb": {
+   "sessions_compared": 2189,
+   "same_session_set": true,
+   "max_abs_diff_bars": 0.0,
+   "nan_mismatch_bars": 0,
+   "pipeline": {
+    "F": {
+     "compared": 1672,
+     "max_abs_diff": 0.0,
+     "nan_mismatch": 0
+    },
+    "factor": {
+     "compared": 2188,
+     "max_abs_diff": 0.0,
+     "nan_mismatch": 0
+    },
+    "target": {
+     "compared": 1421,
+     "max_abs_diff": 0.0,
+     "nan_mismatch": 0
+    },
+    "sigma": {
+     "compared": 1672,
+     "max_abs_diff": 0.0,
+     "nan_mismatch": 0
+    },
+    "origins_compared_from_2015": 899
+   }
+  }
+ },
+ "2021-12-31": {
+  "truncate": {
+   "sessions_compared": 3093,
+   "same_session_set": true,
+   "max_abs_diff_bars": 0.0,
+   "nan_mismatch_bars": 0,
+   "pipeline": {
+    "F": {
+     "compared": 2576,
+     "max_abs_diff": 0.0,
+     "nan_mismatch": 0
+    },
+    "factor": {
+     "compared": 3092,
+     "max_abs_diff": 0.0,
+     "nan_mismatch": 0
+    },
+    "target": {
+     "compared": 2325,
+     "max_abs_diff": 0.0,
+     "nan_mismatch": 0
+    },
+    "sigma": {
+     "compared": 2576,
+     "max_abs_diff": 0.0,
+     "nan_mismatch": 0
+    },
+    "origins_compared_from_2015": 1803
+   }
+  },
+  "perturb": {
+   "sessions_compared": 3093,
+   "same_session_set": true,
+   "max_abs_diff_bars": 0.0,
+   "nan_mismatch_bars": 0,
+   "pipeline": {
+    "F": {
+     "compared": 2576,
+     "max_abs_diff": 0.0,
+     "nan_mismatch": 0
+    },
+    "factor": {
+     "compared": 3092,
+     "max_abs_diff": 0.0,
+     "nan_mismatch": 0
+    },
+    "target": {
+     "compared": 2325,
+     "max_abs_diff": 0.0,
+     "nan_mismatch": 0
+    },
+    "sigma": {
+     "compared": 2576,
+     "max_abs_diff": 0.0,
+     "nan_mismatch": 0
+    },
+    "origins_compared_from_2015": 1803
+   }
+  }
+ },
+ "all_identical": true
+}

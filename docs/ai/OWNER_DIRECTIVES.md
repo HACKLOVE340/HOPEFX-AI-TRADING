@@ -488,3 +488,18 @@ the owner's separate activation. Tracked as open work in MASTER_OUTSTANDING §A3
 86. **Admin gate: speed up the slow tests** (health-probe connect timeouts near zero in tests); the budget is unchanged.
 87. **The presence worktree `claude/fix-presence-page`** (commit `ffb69a19e` plus uncommitted `api/ai_core.py` and
     a presence-risk-headroom test, neither in this tree): **leave for later.**
+88. **Research aim switched from gold direction to volatility** (2026-12-06). OANDA M1 and Dukascopy ticks may be
+    used for research only: their licences are unverified, so nothing trained on them is registered.
+89. **Volatility sizing goes into the risk manager**: a symmetric factor (target / forecast), capped at 2.0x, inside
+    the existing position and loss-at-stop caps. The switch `RISK_VOL_TARGETING_ENABLED` defaults OFF and is enabled
+    only after a daily-bar re-test with costs passes. **That re-test (T10) FAILED on drawdown (27.2% vs 26.5%
+    unsized), so the switch stays off until an intraday feed exists** (`scripts/research/gold_vol_2026_12_06/RESULTS.md`).
+90. **Stop gold direction-model work.** Risk first. Pre-register a cost-included multi-market time-series
+    trend-following test (weeks to months horizon). Not yet run.
+91. **Intraday feed: OANDA v20**, pursued only after OANDA's WRITTEN confirmation that internal storage and
+    risk/feature computation are permitted; internal use only, no display or redistribution to users. A `data_feed/`
+    client is to be built and kept off until that confirmation. The owner sends the request. Not built.
+92. **The data platform build and the page design work are still owed** and must not be dropped. Sources:
+    `docs/ai/DATA_PLAN_MULTI_SYMBOL.md`, `ai/data_platform/`, MASTER_OUTSTANDING §A29;
+    `docs/audit/FRONTEND_HANDOVER.md` and `docs/audit/plans/2026-09-15-frontend-ultra.md` (Tasks 3 to 11 open).
+93. **Fix the `ml/mtf_features.py` look-ahead** (done, commit `0410410d0`).

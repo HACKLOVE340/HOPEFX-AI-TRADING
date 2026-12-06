@@ -7510,3 +7510,83 @@ subject = "research_gold_model_2026_12_06_results"
 owner = "hacklove340"
 state = "active"
 note = "Results of 23 pre-registered gold-model trials: none passes after correction (best DSR 0.0008). Snapshot; summary.json is the source."
+
+[[document]]
+path = "scripts/research/gold_model_2026_12_06_features/INVENTORY.md"
+tier = "T3"
+subject = "research_gold_features_2026_12_06_inventory"
+owner = "hacklove340"
+state = "active"
+note = "Inventory of every feature builder in the repository and whether each is causal. Snapshot of 2026-12-06."
+
+[[document]]
+path = "scripts/research/gold_model_2026_12_06_features/PREREG.md"
+tier = "T3"
+subject = "research_gold_features_2026_12_06_prereg"
+owner = "hacklove340"
+state = "active"
+note = "Pre-registration for the 22 feature, cross-asset and macro trials on gold direction. Frozen; do not edit."
+
+[[document]]
+path = "scripts/research/gold_model_2026_12_06_features/RESULTS.md"
+tier = "T3"
+subject = "research_gold_features_2026_12_06_results"
+owner = "hacklove340"
+state = "active"
+note = "Results of 22 pre-registered feature, cross-asset and macro trials: none passes after correction. Snapshot; summary.json is the source."
+
+[[document]]
+path = "scripts/research/gold_vol_2026_12_06/README.md"
+tier = "T3"
+subject = "research_gold_vol_2026_12_06_readme"
+owner = "hacklove340"
+state = "active"
+note = "How to rerun the gold volatility study and where its inputs come from."
+
+[[document]]
+path = "scripts/research/gold_vol_2026_12_06/PREREG.md"
+tier = "T3"
+subject = "research_gold_vol_2026_12_06_prereg"
+owner = "hacklove340"
+state = "active"
+note = "Pre-registration for the gold volatility-forecasting trials. Frozen; sha256 in PREREG.sha256."
+
+[[document]]
+path = "scripts/research/gold_vol_2026_12_06/PREREG_ADDENDUM_T10.md"
+tier = "T3"
+subject = "research_gold_vol_2026_12_06_prereg_t10"
+owner = "hacklove340"
+state = "active"
+note = "Addendum registering T10, the daily-bar volatility-targeting re-test with costs. Frozen; sha256 beside it."
+
+[[document]]
+path = "scripts/research/gold_vol_2026_12_06/DATA_VALIDATION.md"
+tier = "T3"
+subject = "research_gold_vol_2026_12_06_data_validation"
+owner = "hacklove340"
+state = "active"
+note = "Validation of the OANDA M1 and Dukascopy inputs used by the volatility study. Licences NEEDS REVIEW: research only."
+
+[[document]]
+path = "scripts/research/gold_vol_2026_12_06/RESULTS.md"
+tier = "T3"
+subject = "research_gold_vol_2026_12_06_results"
+owner = "hacklove340"
+state = "active"
+note = "Results of 10 pre-registered volatility trials: TTM does not beat Log-HAR; T08 sizing passes on 1-minute data; T10 on daily bars fails on drawdown, so the sizing switch stays off. Snapshot; summary.json is the source."
+
+[[document]]
+path = "docs/ai/research/HF_USE_OF_ASSETS_2026-12-06.md"
+tier = "T3"
+subject = "research_hf_use_of_assets_2026_12_06"
+owner = "hacklove340"
+state = "active"
+note = "Review of how the platform could use its Hugging Face assets. Snapshot of 2026-12-06; recommendations, nothing implemented."
+
+[[document]]
+path = "docs/ai/research/INTRADAY_FEED_OPTIONS_2026-12-06.md"
+tier = "T3"
+subject = "research_intraday_feed_options_2026_12_06"
+owner = "hacklove340"
+state = "active"
+note = "Licensed intraday gold feed options with terms and costs. Snapshot of 2026-12-06; owner chose OANDA v20 pending written permission."
