@@ -70,3 +70,21 @@ def test_old_steps_are_pruned_from_the_database(shared_db):
     finally:
         s.close()
     assert steps == [200]
+
+
+def test_a_failed_database_write_does_not_burn_a_valid_code(shared_db, monkeypatch):
+    """Greptile P2: the step was cached as spent before the database accepted it, so a
+    brief database error made every retry of the same still-valid code fail even after
+    the database recovered."""
+    import database.connection as conn
+
+    good = conn.SessionLocal
+
+    def broken():
+        raise RuntimeError("database down")
+
+    monkeypatch.setattr(conn, "SessionLocal", broken)
+    assert totp_replay.claim("u1", 100, 100) is False  # refused while the database is down
+    monkeypatch.setattr(conn, "SessionLocal", good)
+    assert totp_replay.claim("u1", 100, 100) is True, "a valid code stayed refused after the database recovered"
+    assert totp_replay.claim("u1", 100, 100) is False  # and is single-use once recorded

@@ -35,8 +35,12 @@ _lock = threading.Lock()
 _claimed: dict[tuple[str, int], int] = {}
 
 
-def _claim_shared(user_id: str, step: int, now_step: int) -> bool:
-    """Record the step in the database. False if another worker already did."""
+def _claim_shared(user_id: str, step: int, now_step: int) -> bool | None:
+    """Record the step in the database.
+
+    True: recorded. False: another worker already spent it. None: the database could
+    not say (the caller refuses the code but must not remember it as spent).
+    """
     from sqlalchemy.exc import IntegrityError
 
     from database.user_models import TotpUsedStep
@@ -64,7 +68,7 @@ def _claim_shared(user_id: str, step: int, now_step: int) -> bool:
         if session is not None:
             session.rollback()
         logger.error("totp_replay: cannot record the step, refusing the code (fail closed): %s", exc)
-        return False
+        return None
     finally:
         if session is not None:
             session.close()
@@ -80,7 +84,14 @@ def claim(user_id: str, step: int, now_step: int) -> bool:
         if key in _claimed:
             return False
         _claimed[key] = int(step)
-    return _claim_shared(key[0], key[1], int(now_step))
+    recorded = _claim_shared(key[0], key[1], int(now_step))
+    if recorded is None:
+        # Not spent: the database never saw it. Forget it so a retry of the same
+        # still-valid code reaches the database again once it recovers.
+        with _lock:
+            _claimed.pop(key, None)
+        return False
+    return recorded
 
 
 def reset_for_tests() -> None:
