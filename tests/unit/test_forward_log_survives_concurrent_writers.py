@@ -36,7 +36,7 @@ def _write(path: str, q) -> None:
 
 def test_concurrent_writers_record_the_day_exactly_once(tmp_path):
     log = tmp_path / "f.jsonl"
-    ctx = mp.get_context("fork")
+    ctx = mp.get_context("spawn")  # fork does not exist on Windows
     q = ctx.Queue()
     procs = [ctx.Process(target=_write, args=(str(log), q)) for _ in range(8)]
     for p in procs:

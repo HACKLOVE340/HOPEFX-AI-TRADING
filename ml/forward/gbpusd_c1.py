@@ -15,7 +15,6 @@ from __future__ import annotations
 import datetime as dt
 import hashlib
 import json
-import os
 import threading
 import time
 from collections.abc import Iterator
@@ -28,6 +27,10 @@ try:  # POSIX
     import fcntl as _fcntl
 except ImportError:  # pragma: no cover - Windows
     _fcntl = None  # type: ignore[assignment]
+try:  # Windows
+    import msvcrt as _msvcrt
+except ImportError:
+    _msvcrt = None  # type: ignore[assignment]
 
 FORWARD_START = dt.date(2026, 12, 1)
 DEFAULT_LOG = Path("data/lineage/forward/gbpusd_c1.jsonl")
@@ -119,19 +122,29 @@ def _log_lock(path: Path, *, timeout_s: float = 30.0) -> Iterator[None]:
                 finally:
                     _fcntl.flock(handle.fileno(), _fcntl.LOCK_UN)
             return
-        deadline = time.monotonic() + timeout_s  # pragma: no cover - no flock
-        while True:
-            try:
-                os.close(os.open(str(lock_path) + ".excl", os.O_CREAT | os.O_EXCL | os.O_WRONLY))
-                break
-            except FileExistsError:
-                if time.monotonic() > deadline:
-                    raise TimeoutError(f"timed out waiting for {lock_path.name}") from None
-                time.sleep(0.01)
-        try:
-            yield
-        finally:
-            os.unlink(str(lock_path) + ".excl")
+        if _msvcrt is not None:  # pragma: no cover - Windows
+            # msvcrt.locking is released by the OS when the process exits, so a stopped
+            # recorder cannot leave the log locked the way a marker file would.
+            with lock_path.open("a+b") as handle:
+                deadline = time.monotonic() + timeout_s
+                while True:
+                    try:
+                        handle.seek(0)
+                        _msvcrt.locking(handle.fileno(), _msvcrt.LK_NBLCK, 1)
+                        break
+                    except OSError:
+                        if time.monotonic() > deadline:
+                            raise TimeoutError(f"timed out waiting for {lock_path.name}") from None
+                        time.sleep(0.01)
+                try:
+                    yield
+                finally:
+                    handle.seek(0)
+                    _msvcrt.locking(handle.fileno(), _msvcrt.LK_UNLCK, 1)
+            return
+        # Neither flock nor msvcrt exists: refuse rather than write unlocked, and rather than
+        # use a marker file that a killed process would leave behind.
+        raise RuntimeError("no inter-process file lock is available on this platform")  # pragma: no cover
     finally:
         tlock.release()
 
