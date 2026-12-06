@@ -22,7 +22,7 @@ import logging
 from collections.abc import Iterable, Iterator
 from typing import Any
 
-from fastapi import FastAPI
+from fastapi import FastAPI, WebSocket
 from fastapi.routing import APIRoute
 
 logger = logging.getLogger(__name__)
@@ -111,6 +111,52 @@ def _require_on_every_route(router: Any, dependency: Any) -> None:
         if any(getattr(d, "dependency", None) is dependency for d in route.dependencies):
             continue  # already attached (the registry can run more than once per process)
         dep = Depends(dependency)
+        route.dependencies.append(dep)
+        route.dependant.dependencies.insert(0, get_parameterless_sub_dependant(depends=dep, path=route.path_format))
+
+
+def _ws_access_token(websocket: Any) -> str:
+    """The access token a WebSocket handshake carries: Authorization header or ``?token=``."""
+    header = websocket.headers.get("authorization", "")
+    if header.lower().startswith("bearer "):
+        return header[7:].strip()
+    return str(websocket.query_params.get("token", "") or "")
+
+
+async def _require_ws_handshake_token(websocket: WebSocket) -> None:
+    """Refuse the handshake (before ``accept()``) unless it carries a valid access token."""
+    from fastapi import WebSocketException
+
+    token = _ws_access_token(websocket)
+    if not token:
+        raise WebSocketException(code=1008, reason="authentication required")
+    try:
+        from auth.jwt import decode_access_token
+
+        decode_access_token(token)
+    except Exception as exc:  # any decode failure is a refusal, never an open socket
+        logger.debug("market-data websocket token refused: %s", type(exc).__name__)
+        raise WebSocketException(code=1008, reason="invalid or expired token") from None
+
+
+def _require_ws_token(router: Any) -> None:
+    """Gate every WebSocket route on *router* behind a valid access token.
+
+    ``_require_on_every_route`` only reaches ``APIRoute``; a WebSocket route is an
+    ``APIWebSocketRoute`` and would keep accepting anonymous callers. The check runs as a
+    route dependency, so it fires before the handler's ``accept()`` and no data is sent to a
+    refused caller.
+    """
+    from fastapi import Depends
+    from fastapi.dependencies.utils import get_parameterless_sub_dependant
+    from fastapi.routing import APIWebSocketRoute
+
+    for route in router.routes:
+        if not isinstance(route, APIWebSocketRoute):
+            continue
+        if any(getattr(d, "dependency", None) is _require_ws_handshake_token for d in route.dependencies):
+            continue  # already attached
+        dep = Depends(_require_ws_handshake_token)
         route.dependencies.append(dep)
         route.dependant.dependencies.insert(0, get_parameterless_sub_dependant(depends=dep, path=route.path_format))
 
@@ -754,6 +800,7 @@ def register_routers(
             # here because the data package may not import api (package boundaries);
             # per route, so websocket routes keep their own handshake.
             _require_on_every_route(streaming_router, _md_caller)
+            _require_ws_token(streaming_router)  # the WebSocket route is not an APIRoute
             _include_router_deduped(app, streaming_router)
             logger.info("Market data streaming router registered (/api/stream)")
         except Exception as _stream_err:

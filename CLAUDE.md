@@ -1447,3 +1447,20 @@ Evidence: `tests/unit/test_live_orders_need_a_proved_second_factor.py` (3 of 5 f
 pre-fix tree; the other 2 are positive controls). Not covered: other order-submit paths (engine,
 SmartRouter, mobile, copy-trading) have their own routes and were not changed; no browser or
 broker run.
+
+
+## The market-data WebSocket needs a token like the REST routes beside it — 2026-12-06
+
+T0-02 made market data require a token, but `_require_on_every_route` only reaches `APIRoute`.
+`/api/stream/{symbol}/ws` is an `APIWebSocketRoute`, so it kept accepting anonymous connections
+and streamed the live tick feed (Greptile P2, PR 420). `core/router_registry.py::_require_ws_token`
+now attaches a route dependency that runs before `accept()` and refuses the handshake (code 1008)
+unless it carries a valid access token, in the `Authorization: Bearer` header or `?token=` (a
+browser WebSocket cannot set headers). Only the streaming router has a WebSocket route; the DOM
+and time-and-sales routers have none.
+
+Evidence: `tests/unit/test_market_data_websocket_requires_a_token.py` (5 cases; the real
+`data.streaming` router accepted an anonymous socket without the gate and refused it with it).
+Not done: a token in a URL can reach access logs — a first-message auth (as `ws_live` does) would
+avoid that but needs the frontend consumer changed; the dependency checks signature and expiry only,
+not the user's plan or role, matching what the REST routes' `get_current_user` does. No browser run.
