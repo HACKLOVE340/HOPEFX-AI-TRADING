@@ -6444,10 +6444,13 @@ def _live_tick_bars(symbol: str, timeframe: str, limit: int) -> list[dict[str, A
     try:
         from data_layer import get_tick_bar_collector
 
-        return get_tick_bar_collector().bars(symbol, timeframe, limit) or []
+        bars = get_tick_bar_collector().bars(symbol, timeframe, limit) or []
     except Exception as exc:  # the export is a valid fallback
         logger.debug("tick-bar read failed for %s %s: %s", symbol, timeframe, exc)
         return []
+    # A bar with no time cannot be placed on the axis, and `OHLCVBar.timestamp` is a
+    # required float: sending it would fail response validation for the whole request.
+    return [b for b in bars if isinstance(b.get("timestamp"), int | float)]
 
 
 @router.get(

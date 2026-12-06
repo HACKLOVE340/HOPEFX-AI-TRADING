@@ -59,15 +59,15 @@ def test_bar_timestamp_falls_back_from_close_to_open_and_never_invents_one():
 
     closed = _Bar()
     closed.close_time = datetime(2026, 1, 1, tzinfo=UTC)
-    assert _bar_to_dict(closed)["timestamp"] == "2026-01-01T00:00:00+00:00"
+    assert _bar_to_dict(closed)["timestamp"] == datetime(2026, 1, 1, tzinfo=UTC).timestamp()
 
     opened = _Bar()
     opened.bar_open_ts = 0
     # bar_open_ts == 0 is falsy; the epoch fallback must still not crash or invent a time
-    assert _bar_to_dict(opened)["timestamp"] in (None, "1970-01-01T00:00:00+00:00")
+    assert _bar_to_dict(opened)["timestamp"] in (None, 0.0)
 
     later = _Bar()
     later.bar_open_ts = 1_700_000_000
-    assert _bar_to_dict(later)["timestamp"] == "2023-11-14T22:13:20+00:00"
+    assert _bar_to_dict(later)["timestamp"] == 1_700_000_000.0  # epoch seconds, as OHLCVBar declares
 
     assert _bar_to_dict(_Bar())["timestamp"] is None

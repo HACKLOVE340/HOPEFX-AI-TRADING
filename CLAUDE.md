@@ -1464,3 +1464,20 @@ Evidence: `tests/unit/test_market_data_websocket_requires_a_token.py` (5 cases; 
 Not done: a token in a URL can reach access logs — a first-message auth (as `ws_live` does) would
 avoid that but needs the frontend consumer changed; the dependency checks signature and expiry only,
 not the user's plan or role, matching what the REST routes' `get_current_user` does. No browser run.
+
+
+## Live tick bars are epoch seconds, so `/api/trading/ohlcv` no longer answers 500 — 2026-12-06
+
+`OHLCVBar.timestamp` is a `float` and the bundled-history source sends integer epoch seconds,
+but `data_layer/tick_bars.py::_bar_to_dict` sent an ISO string (its docstring claimed that
+matched the route; it did not). Every live 1m/5m/15m request that had tick bars failed response
+validation with HTTP 500 (Greptile TREX P1, PR 420). The bar timestamp is now epoch seconds, and
+`api/trading.py::_live_tick_bars` drops a bar with no time instead of sending `timestamp: None`,
+which failed the same way. The response model is unchanged, and a test pins that it still
+refuses a string.
+
+Evidence: `tests/unit/test_live_tick_bars_validate_as_ohlcv_bars.py` (3 of 4 failed on the
+pre-fix tree; the 4th pins the model). `test_tick_bar_collector_attach_edges.py` and
+`test_minute_candles_exist_and_move.py` asserted the
+ISO strings and now asserts seconds. The frontend parser (`frontend/src/lib/chartTime.ts`)
+already accepts seconds. No live feed or browser run.

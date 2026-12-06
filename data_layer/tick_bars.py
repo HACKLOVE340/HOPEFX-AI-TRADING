@@ -108,9 +108,11 @@ def canonical_tick_symbol(symbol: str) -> str:
 def _bar_to_dict(bar: Any) -> dict[str, Any]:
     """The chart's bar shape, from a `BarState`.
 
-    `timestamp` is the bar's CLOSE time (the instant it became final). It is an
-    ISO string in UTC, matching what `/api/trading/ohlcv` already returns so the
-    frontend needs no second parser.
+    `timestamp` is the bar's CLOSE time (the instant it became final), in epoch
+    SECONDS (UTC). `/api/trading/ohlcv` declares `OHLCVBar.timestamp: float` and the
+    bundled-history source sends integer seconds; an ISO string here failed response
+    validation and turned every live intraday request into HTTP 500. `None` when the
+    bar carries no time at all — the route drops such a bar rather than send it.
     """
     # `BarState` names these `bar_close_ts` / `bar_open_ts` (epoch seconds). Read
     # the real names first and keep the alternatives as fallbacks, because a
@@ -126,7 +128,7 @@ def _bar_to_dict(bar: Any) -> dict[str, Any]:
         )
         closing = datetime.fromtimestamp(float(opening), tz=UTC) if isinstance(opening, int | float) else None
     return {
-        "timestamp": closing.isoformat() if closing else None,
+        "timestamp": closing.timestamp() if closing else None,
         "open": float(getattr(bar, "open", 0.0) or 0.0),
         "high": float(getattr(bar, "high", 0.0) or 0.0),
         "low": float(getattr(bar, "low", 0.0) or 0.0),

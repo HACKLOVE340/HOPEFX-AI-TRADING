@@ -66,7 +66,7 @@ T0 = 1_700_000_000.0  # 2023-11-14T22:13:20Z
 
 async def _feed(c, count=5, start=T0, price0=2000.0, symbol="XAU/USD"):
     for i in range(count):
-        await c._on_tick(_Tick(symbol, price0 + i, start + i))  # noqa: SLF001
+        await c._on_tick(_Tick(symbol, price0 + i, start + i))
 
 
 # ---------------------------------------------------------------------------
@@ -77,7 +77,7 @@ async def _feed(c, count=5, start=T0, price0=2000.0, symbol="XAU/USD"):
 def test_ticks_produce_a_closed_minute_bar(collector):
     """The whole point: no builder is wired, no minute bar exists."""
     asyncio.run(_feed(collector))
-    asyncio.run(collector._on_tick(_Tick("XAU/USD", 2010.0, T0 + 61)))  # noqa: SLF001
+    asyncio.run(collector._on_tick(_Tick("XAU/USD", 2010.0, T0 + 61)))
 
     bars = collector.bars("XAUUSD", "1m")
     assert len(bars) == 1, f"expected one closed 1m bar, got {len(bars)}"
@@ -86,7 +86,7 @@ def test_ticks_produce_a_closed_minute_bar(collector):
 def test_the_bar_has_the_correct_ohlcv(collector):
     """A bar that is merely present is not enough; the numbers must be the ticks'."""
     asyncio.run(_feed(collector))  # 2000..2004
-    asyncio.run(collector._on_tick(_Tick("XAU/USD", 2010.0, T0 + 61)))  # noqa: SLF001
+    asyncio.run(collector._on_tick(_Tick("XAU/USD", 2010.0, T0 + 61)))
 
     bar = collector.bars("XAUUSD", "1m")[0]
     assert bar["open"] == 2000.0
@@ -99,12 +99,14 @@ def test_the_bar_has_the_correct_ohlcv(collector):
 def test_the_bar_carries_its_own_timestamp(collector):
     """Every bar at the same x-position looks like a render bug, not a missing field."""
     asyncio.run(_feed(collector))
-    asyncio.run(collector._on_tick(_Tick("XAU/USD", 2010.0, T0 + 61)))  # noqa: SLF001
+    asyncio.run(collector._on_tick(_Tick("XAU/USD", 2010.0, T0 + 61)))
 
     bar = collector.bars("XAUUSD", "1m")[0]
     assert bar["timestamp"] is not None, "the bar has no timestamp, so it cannot be placed"
-    parsed = datetime.fromisoformat(bar["timestamp"])
-    assert parsed.tzinfo is not None, "the timestamp is naive, so it cannot be ordered"
+    # Epoch seconds (UTC), as `OHLCVBar.timestamp: float` declares — an ISO string
+    # here failed response validation and made /api/trading/ohlcv answer 500.
+    assert isinstance(bar["timestamp"], int | float), "the timestamp must be epoch seconds"
+    parsed = datetime.fromtimestamp(bar["timestamp"], tz=UTC)
     # It is the minute the ticks fell in, not the wall clock.
     assert parsed.year == 2023
 
@@ -174,9 +176,9 @@ def test_status_counts_ticks_and_says_how_long_it_has_been_running(collector):
 
 def test_a_non_positive_price_does_not_create_a_bar(collector):
     """A zero or negative price is a failed fetch, and must not be charted."""
-    asyncio.run(collector._on_tick(_Tick("XAU/USD", 0.0, T0)))  # noqa: SLF001
-    asyncio.run(collector._on_tick(_Tick("XAU/USD", -5.0, T0 + 1)))  # noqa: SLF001
-    asyncio.run(collector._on_tick(_Tick("XAU/USD", 2000.0, T0 + 61)))  # noqa: SLF001
+    asyncio.run(collector._on_tick(_Tick("XAU/USD", 0.0, T0)))
+    asyncio.run(collector._on_tick(_Tick("XAU/USD", -5.0, T0 + 1)))
+    asyncio.run(collector._on_tick(_Tick("XAU/USD", 2000.0, T0 + 61)))
 
     for bar in collector.bars("XAUUSD", "1m"):
         assert bar["open"] > 0 and bar["close"] > 0
@@ -190,7 +192,7 @@ def test_a_tick_with_no_price_is_counted_as_an_error(collector):
         timestamp: float = T0
         volume: float = 0.0
 
-    asyncio.run(collector._on_tick(_Bad()))  # noqa: SLF001
+    asyncio.run(collector._on_tick(_Bad()))
     assert collector.status()["tick_errors"] == 1
 
 
@@ -219,7 +221,7 @@ def test_the_alias_map_handles_a_name_the_separator_strip_cannot(collector):
 
     asyncio.run(_feed(collector, count=2, start=T0, symbol="GOLD", price0=2000.0))
     asyncio.run(_feed(collector, count=2, start=T0 + 2, symbol="XAU/USD", price0=2000.0))
-    asyncio.run(collector._on_tick(_Tick("XAUUSD", 2010.0, T0 + 61)))  # noqa: SLF001
+    asyncio.run(collector._on_tick(_Tick("XAUUSD", 2010.0, T0 + 61)))
 
     bars = collector.bars("XAUUSD", "1m")
     assert len(bars) == 1, "GOLD and XAU/USD were aggregated as different instruments"
@@ -239,7 +241,7 @@ def test_symbol_spellings_do_not_split_the_ticks(collector):
 
     asyncio.run(_feed(collector, count=2, start=T0, symbol="XAU/USD"))
     asyncio.run(_feed(collector, count=2, start=T0 + 2, symbol="XAU_USD"))
-    asyncio.run(collector._on_tick(_Tick("XAUUSD", 2010.0, T0 + 61)))  # noqa: SLF001
+    asyncio.run(collector._on_tick(_Tick("XAUUSD", 2010.0, T0 + 61)))
 
     bars = collector.bars("XAUUSD", "1m")
     assert len(bars) == 1, "the symbol spellings were aggregated separately"
@@ -261,7 +263,7 @@ def test_the_ohlcv_endpoint_reads_tick_bars_for_intraday(collector):
     from api.trading import _live_tick_bars
 
     asyncio.run(_feed(collector, count=3, start=T0, price0=2000.0))
-    asyncio.run(collector._on_tick(_Tick("XAU/USD", 2005.0, T0 + 61)))  # noqa: SLF001
+    asyncio.run(collector._on_tick(_Tick("XAU/USD", 2005.0, T0 + 61)))
 
     assert _live_tick_bars("XAUUSD", "1m", 100), (
         "the endpoint's intraday path returned no bars while the collector held one"
@@ -280,11 +282,9 @@ def test_the_endpoint_does_not_use_tick_bars_for_coarse_timeframes(collector):
 
     asyncio.run(_feed(collector, count=3, start=T0, price0=2000.0))
     # A tick 2 hours later closes the 1h bar (and fills the gap).
-    asyncio.run(collector._on_tick(_Tick("XAU/USD", 2005.0, T0 + 7201)))  # noqa: SLF001
+    asyncio.run(collector._on_tick(_Tick("XAU/USD", 2005.0, T0 + 7201)))
 
-    assert collector.bars("XAUUSD", "1h"), (
-        "this test needs a closed hourly bar to be meaningful; none was produced"
-    )
+    assert collector.bars("XAUUSD", "1h"), "this test needs a closed hourly bar to be meaningful; none was produced"
     for coarse in ("1h", "4h", "1d", "1w", "1M"):
         assert _live_tick_bars("XAUUSD", coarse, 100) == [], (
             f"{coarse} is served by the bundled export; tick bars must not answer it"
@@ -295,6 +295,5 @@ def test_the_collector_is_attached_at_startup():
     """Bars accumulate from boot, so a chart opened later has something to show."""
     source = (REPO / "app.py").read_text()
     assert "get_tick_bar_collector" in source, (
-        "nothing attaches the tick collector, so no ticks ever reach the bar builder and the "
-        "chart stays frozen"
+        "nothing attaches the tick collector, so no ticks ever reach the bar builder and the chart stays frozen"
     )
