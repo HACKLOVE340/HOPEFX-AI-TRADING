@@ -3305,7 +3305,10 @@ kill switch, staleness or drift check, or the frozen split is weakened by any it
     stops (directive 90). The frozen window from 2024-07-10 was not opened.
 21. **Volatility sizing: decided, switch OFF.** It passes on 1-minute data (T08) and FAILS the daily-bar re-test
     with costs (T10: max drawdown 27.2% vs 26.5% unsized). It stays off until a licensed intraday feed exists
-    (directive 89). The risk-manager code is a separate change, not part of this record.
+    (directive 89). The risk-manager code is a separate change: `risk/vol_targeting.py` and the
+    `RISK_VOL_TARGETING_ENABLED` factor in `RiskManager.size_order` (default off), whose recipe is T10's as
+    pre-registered (factor parity 2.8e-14 on T10's bars with `prev_close` supplied); still open there: no
+    production daily-bar provider is wired.
 22. **Open work:** the OANDA v20 feed client (waits on OANDA's written permission; the owner sends the request);
     the pre-registered multi-market trend-following study; the data platform wiring and the page design work
     (directive 92).

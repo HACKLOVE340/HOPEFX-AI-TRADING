@@ -1,5 +1,5 @@
 {
- "audited_files": 2159,
+ "audited_files": 2161,
  "by_file": {
   "tests/e2e/test_auth_billing_trading.py": 20,
   "tests/e2e/test_dashboard_realtime.py": 23,
@@ -504,6 +504,7 @@
   "tests/unit/test_ultimate_helpers.py": 1,
   "tests/unit/test_unmeasured_ml_score_is_not_blended.py": 1,
   "tests/unit/test_vault_initialisation.py": 7,
+  "tests/unit/test_vol_targeted_sizing.py": 7,
   "tests/unit/test_vps_bootstrap_starts_the_proxy_it_needs.py": 1,
   "tests/unit/test_whitelabel_api_auth.py": 1,
   "tests/unit/test_whitelabel_rate_limiting.py": 1,
@@ -530,7 +531,7 @@
   "SKIP-SKIPIF": 32,
   "SKIP-XFAIL": 3,
   "TAUTOLOGY": 98,
-  "VACUOUS": 826
+  "VACUOUS": 833
  },
  "findings": [
   {
@@ -7831,6 +7832,69 @@
    "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
    "snippet": "def test_valid_mobile_cors_passes(self):",
    "test": "test_valid_mobile_cors_passes"
+  },
+  {
+   "extra": {},
+   "file": "tests/unit/test_vol_targeted_sizing.py",
+   "kind": "VACUOUS",
+   "line": 758,
+   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
+   "snippet": "def test_no_provider_wired(self, on, caplog):",
+   "test": "test_no_provider_wired"
+  },
+  {
+   "extra": {},
+   "file": "tests/unit/test_vol_targeted_sizing.py",
+   "kind": "VACUOUS",
+   "line": 761,
+   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
+   "snippet": "def test_provider_raises(self, on, caplog):",
+   "test": "test_provider_raises"
+  },
+  {
+   "extra": {},
+   "file": "tests/unit/test_vol_targeted_sizing.py",
+   "kind": "VACUOUS",
+   "line": 767,
+   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
+   "snippet": "def test_short_history(self, on, caplog):",
+   "test": "test_short_history"
+  },
+  {
+   "extra": {},
+   "file": "tests/unit/test_vol_targeted_sizing.py",
+   "kind": "VACUOUS",
+   "line": 770,
+   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
+   "snippet": "def test_stale_bars(self, on, caplog):",
+   "test": "test_stale_bars"
+  },
+  {
+   "extra": {},
+   "file": "tests/unit/test_vol_targeted_sizing.py",
+   "kind": "VACUOUS",
+   "line": 775,
+   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
+   "snippet": "@pytest.mark.parametrize('tail', [1, 3, 10])",
+   "test": "test_a_dead_feeds_flat_tail_is_sized_at_one_never_up"
+  },
+  {
+   "extra": {},
+   "file": "tests/unit/test_vol_targeted_sizing.py",
+   "kind": "VACUOUS",
+   "line": 782,
+   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
+   "snippet": "def test_nan_bars(self, on, caplog):",
+   "test": "test_nan_bars"
+  },
+  {
+   "extra": {},
+   "file": "tests/unit/test_vol_targeted_sizing.py",
+   "kind": "VACUOUS",
+   "line": 813,
+   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
+   "snippet": "def test_evaluate_raising_is_a_fallback_not_a_crash(self, on, caplog, monkeypatch):",
+   "test": "test_evaluate_raising_is_a_fallback_not_a_crash"
   },
   {
    "extra": {},
@@ -16646,5 +16710,5 @@
    "test": "test_a_real_client_crosses_loops_with_the_factory_and_only_with_it"
   }
  ],
- "test_functions": 37139
+ "test_functions": 37195
 }

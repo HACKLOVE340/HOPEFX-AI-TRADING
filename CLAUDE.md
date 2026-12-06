@@ -86,6 +86,7 @@ is always today's. Everything below is the shape; that command is the state.
 | Can a gateway call set temperature or a seed, or draw N samples? | `ai/gateway/sampling.py` — optional `temperature`, `top_p`, `seed`, `max_tokens` (at most the 2,048 the paid-call budget hold assumes) and `sample_index` on `ModelRequest`; unset, every call is byte for byte what it was. A field reaches only an adapter that declares it in `sampling_support` (Ollama: all four, with `max_tokens` never raising `OLLAMA_NUM_PREDICT`; Anthropic, OpenAI, Google and the OpenAI-compatible table: `max_tokens` only, because a vendor 400 halts the chain and only claude-opus-5/claude-sonnet-5 are known to refuse sampling, the rest are not verified); anything else is reported `unsupported` in `ModelResponse.sampling` and the audit record. Sampling and sample index join the cache key; a sampled `stream_sync` call is buffered. `sample_n` makes N sequential `call_sync` calls with derived seeds, each metered in the caller's own lane (it never opens the eval lane), and the first answer-class failure stops it. Whether a server honours what it was sent is not measured (the local shim fixes its own sampling). `pytest tests/unit/test_gateway_sampling_controls.py` |
 | Are model calls traced? | `ai/gateway/genai_semconv.py` — one OpenTelemetry GenAI semantic-convention span per gateway call (inference, embedding, cache hit, failure), emitted from `GatewayClient._record_audit`; no prompt or completion content; best effort, never fails a call. Agent and tool spans are not emitted yet. `pytest --noconftest tests/unit/test_gateway_genai_semconv.py` |
 | Which CPU trainers feed the learning loop, and what did they measure? | `ml/trainers/` (WP-5) — `get_trainers()` is what `ml.loop.interfaces.discover_trainers` finds: `SklearnDirectionTrainer` (`hgb` / `logistic`, `ml_direction`) and `NumpyRewardCriticTrainer` (`rl_policy`); each fits on `dataset.train` only, writes a joblib artifact plus a sha256 manifest under `workdir`, registers nothing. `direction.py`: causal D1 features on `ml.cached_series` from `CLEAN_SINCE`, purged + embargoed expanding walk-forward, metrics from `ml.oos_skill.oos_skill_metrics`. `rl_policy.py`: numpy PPO (clipped, GAE) on `ml.rl_agent.ForexTradingEnv`, greedy OOS vs flat and buy-and-hold. `hardware.py`: CUDA used only if torch+CUDA exist; never required. Measured 2026-11-08 (WP-1): no direction model beats the base rate, so none was registered — see the stale-model gotcha. `pytest --noconftest tests/unit/test_loop_trainers.py` |
+| Does position size follow volatility, and what turns it on? | `risk/vol_targeting.py` is trial T10's pre-registered recipe (`scripts/research/gold_vol_2026_12_06/PREREG_ADDENDUM_T10.md` §4-5): daily Garman-Klass + overnight-gap variance, Log-HAR refitted every 63 sessions, target = median of the 252 most recent forecasts, `clip(target / forecast, 0, 2.0)`, applied in `risk/manager.py::size_order` before the position and loss-at-stop caps. On T10's own bars it reproduces T10's factor to 2.8e-14 over 3,743 sessions when each bar carries `prev_close`. **Off** unless `RISK_VOL_TARGETING_ENABLED=true`, and it stays off: **T10 ran on 2026-12-06 and failed on drawdown (27.2% vs 26.5% unsized)**, so it waits for a licensed intraday feed and a new pre-registered test. Off is byte-for-byte the old sizing (810 recorded signals). On, any failure is factor 1.0 + ERROR + `vol_targeting["state"] = "fallback:<reason>"`, including any flat (floored) bar in the latest 22 sessions, so a dead feed cannot size up; no production daily-bar provider is wired. `pytest --noconftest tests/unit/test_vol_targeted_sizing.py` |
 | Does `SHARED_RL_ADVISORY_ENABLED` do anything? | Yes since WP-6: `core/startup_factories.py::init_shared_rl_advisory` (component `shared_rl_advisory`) calls `core/shared_rl_advisory_wiring.py::wire`, which assigns the two app_state hooks only when the flag AND `SHARED_RL_ADVISORY_TENANT_ID` are set. The sink buffers recommendation-only advisories in `app_state.shared_rl_advisories` and calls no order path; an engine position it cannot verify skips the advisory. Default off. `pytest --noconftest tests/unit/test_shared_rl_advisory_is_wired.py` |
 | Where is a training run recorded, and can it be promoted? | `ml/experiment_tracker.py` — hash-chained JSONL at `data/lineage/experiments/` (gitignored); `promotion_eligible` answers yes/no only and activates nothing. `pytest tests/unit/test_experiment_tracker.py` |
 | How do components learn from each other's verified outcomes, and how is a retrained model promoted? | The learning loop (AI_UNIFICATION_AUDIT WP-2..4). `ai/learning/outcomes.py` labels a stored decision only after its horizon, from bars strictly after the decision and at or before the horizon end (no look-ahead), by a verifier other than the producer; idempotent, tenant-scoped. `ml/loop/datasets.py` builds per-consumer datasets (`ml_direction`, `rl_policy`, `ensemble_weighting`, `assistant_rerank`) with peers' P(up) as `peer:<name>` features, a purged chronological split with an embargo, and content hashes. `ml/loop/promotion.py`: `evaluate_challenger` on the holdout only (base-rate skill rule + AUC-lower-bound margin over the incumbent); `PromotionDesk` records both runs in `ml/experiment_tracker.py`, approval is `ExperimentStore.approve` (human, not the proposer), and `promote` refuses unless `promotion_eligible` passes, then updates the skill ledger and (optionally) `ModelRegistry.promote`, whose gates still run, replacing the ledger only if the registry call succeeds. `ml/loop/interfaces.py` defines the `Trainer` protocol that `ml/trainers/` implements. `scripts/learning_cycle.py` runs resolve → datasets → train → evaluate → propose and never approves or promotes. **Production input (2026-11-09):** `ai/learning/decision_capture.py` records every signal-engine decision — executed and refused — as per-component `StoredDecision` rows plus a price mark (append-only SQLite, tenant-scoped), called from `core/signal_engine.py::_execute_and_capture` after the decision, failures ERROR-logged and swallowed; admin job `learning_resolve` runs `learning_cycle.py --from-capture --stages resolve,datasets`; the presence `learning_loop` block shows real counts. `pytest --noconftest tests/unit/test_learning_decision_capture.py` `pytest --noconftest tests/unit/test_outcome_resolver.py tests/unit/test_loop_datasets.py tests/unit/test_loop_promotion.py` |
@@ -1705,3 +1706,51 @@ recorded as `dataset_sha256` provenance in `ml/trainers/direction.py`, so that
 provenance hash still differs between CPUs. No hosted run on a runner without
 AVX-512 (simulated with `NPY_DISABLE_CPU_FEATURES`), no Redis server or
 deployed route.
+
+
+## Volatility-targeted sizing is T10's recipe, and stays OFF — 2026-12-06
+
+`risk/vol_targeting.py` + one factor in `RiskManager.size_order`
+(`vol_f = clip(target / forecast, 0, 2.0)`, before the position and
+loss-at-stop caps, which still bind) behind `RISK_VOL_TARGETING_ENABLED`,
+default false. **T10 ran on 2026-12-06 and failed on drawdown** (net max
+drawdown 27.2% vs 26.5% unsized; `scripts/research/gold_vol_2026_12_06/RESULTS.md`
+§11), so the switch stays off until a licensed intraday feed exists and a new
+pre-registered test passes. No production daily-bar provider is wired.
+
+The code is the recipe that was pre-registered and failed, not a variant of it:
+Garman-Klass plus the squared overnight gap, floored at 1e-8 (flat bars kept and
+counted, not dropped); Log-HAR h=1 by a purged expanding walk-forward refitted
+every 63 sessions (embargo 5, at least 250 training rows, Duan smearing, level
+floor at the smallest training target); target = median of the 252 most recent
+forecast volatilities, the current one included. A stateless `evaluate` derives
+T10's refit schedule from the bars: blocks start at the first bar on/after
+2012-01-01, or at the first supplied bar if the series starts later. So the
+factor depends on how much history the provider supplies (the fit expands from
+bar 0; a rolling window moves the schedule daily); the module docstring says
+what a provider must supply to reproduce T10. `MIN_SESSIONS` = 529 is necessary
+only: a series starting after 2012 needs 567.
+
+Parity, measured locally on T10's own daily bars (research data, not committed):
+with each bar's `prev_close` supplied, the factor matches T10's on all 3,743
+compared sessions (2,976 not 1.0) to 2.8e-14, and `evaluate` on 144 prefixes at
+refit boundaries to 1.7e-14. Without `prev_close` (previous supplied bar's
+close, which differs in 333 of 3,744 sessions) the factor differs by up to
+0.067. Dropping the first 250 bars changes it by up to 0.064.
+
+A dead feed cannot size up. A flat bar (O=H=L=C) is floored at 1e-8 and looks
+calm; unguarded, a flat tail of 1, 3 or 10 bars drove the factor UP, to the 2.0
+cap on a calm series. Any floored bar among the latest 22 sessions (the only
+variances the latest forecast reads: ln v_t, the 5- and 22-session means) now
+returns factor 1.0 with `fallback:floored_recent_bars:<k>/22`, logged at ERROR
+by the manager, on both `evaluate` and the cacheable `forecast_and_target`
+(`RECENT_FLOOR_WINDOW`; the parity function `t10_series` stays unguarded). Cost:
+a feed with sporadic genuine flat rows sizes at 1.0 for 22 sessions after each.
+T10's bars have 0 floor hits, so parity is unchanged (2.8e-14; all 144 prefixes
+still `active`).
+
+Evidence: `tests/unit/test_vol_targeted_sizing.py` checks every recipe value
+against an independent per-origin transcription of the addendum, on synthetic
+bars. Not done: a production daily-bar provider; floored bars inside the
+TRAINING rows (older than 22 sessions, under the 10% fraction guard) change the
+fitted coefficients, untested on real data.

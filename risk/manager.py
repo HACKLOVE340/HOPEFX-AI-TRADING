@@ -29,6 +29,8 @@ Position sizing formula
   impact_f    = 1 - impact_score * IMPACT_SCALE
   dd_f        = 1 - (current_dd / MAX_DD) * DD_SCALE
   final_size  = base_size * quality_f * sentiment_f * impact_f * dd_f
+  final_size *= vol_f   ONLY when RISK_VOL_TARGETING_ENABLED is true (default off);
+                        vol_f = clip(target / forecast, 0, 2.0), risk/vol_targeting.py
   final_size  = clamp(final_size, MIN_SIZE, MAX_SIZE)
 """
 
@@ -51,6 +53,7 @@ from typing import TYPE_CHECKING, Any
 import numpy as np
 
 from invariants.enforcement import enforce_pre_trade
+from risk import vol_targeting as _vol_targeting
 
 if TYPE_CHECKING:
     from risk.drawdown_tracker import DrawdownTracker
@@ -105,6 +108,15 @@ _RISK_OVERRIDE_KEY = "superadmin:nuclear:risk_override"
 # more is refused rather than silently truncated, because truncating changes what was agreed.
 _RISK_OVERRIDE_MAX_HOURS = float(os.getenv("RISK_OVERRIDE_MAX_HOURS", "4"))
 _MIN_POSITION_PCT = float(os.getenv("RISK_MIN_POSITION_PCT", "0.001"))
+
+
+def _vol_targeting_enabled() -> bool:
+    """RISK_VOL_TARGETING_ENABLED, read on every sizing call. Default FALSE (owner decision 2026-12-06).
+
+    Only an explicit true/1/yes/on turns it on; anything else — unset, empty,
+    or a value nobody meant — leaves sizing exactly as it was.
+    """
+    return os.getenv("RISK_VOL_TARGETING_ENABLED", "false").strip().lower() in ("1", "true", "yes", "on")
 
 
 # ── Threshold listeners ───────────────────────────────────────────────────────
@@ -272,6 +284,11 @@ class PositionSizingResult:
     sentiment_f: float = 1.0  # sentiment scaling factor
     impact_f: float = 1.0  # macro impact scaling factor
     dd_f: float = 1.0  # drawdown scaling factor
+    # Volatility-targeting factor actually applied (1.0 when off or on fallback),
+    # and what it was computed from: state (off / active / fallback:<reason>),
+    # factor, forecast_vol, target_vol, data_age_days, sessions, floor_hits.
+    vol_f: float = 1.0
+    vol_targeting: dict[str, Any] = field(default_factory=lambda: {"state": "off"})
     lineage_id: str = ""
     # Proof this sizing passed the full risk gate — copied onto the Order so the
     # OMS can refuse any order that never went through risk (No Unauthorized Trade).
@@ -676,7 +693,13 @@ class RiskManager:
         initial_balance: float | None = None,
         halt_state_file: Any | None = None,
         account_scope: str | None = None,
+        daily_bar_provider: Any | None = None,
     ) -> None:
+        # Volatility targeting reads CLOSED daily OHLC bars through this callable,
+        # `provider(symbol) -> bars` (see risk/vol_targeting.py for the shape). No
+        # production construction site passes one yet: with the switch on and no
+        # provider, sizing falls back to factor 1.0 and says so at ERROR.
+        self._daily_bar_provider = daily_bar_provider
         # D2: a manager scoped to one account (a personal paper account) halts
         # that account only; it never activates the process-wide kill switch.
         self._account_scope = account_scope
@@ -1353,6 +1376,15 @@ class RiskManager:
         base_notional = equity * kelly_f * _KELLY_FRACTION
         final_notional = base_notional * quality_f * sentiment_f * impact_f * dd_f
 
+        # Volatility targeting (owner decision 2026-12-06): one more factor in the
+        # chain, BEFORE the position cap and the risk-at-stop cap below, which
+        # still bind. Off by default; while off nothing is called and nothing is
+        # multiplied, so sizing is byte-for-byte what it was.
+        vol_f, vol_details = 1.0, {"state": "off"}
+        if _vol_targeting_enabled():
+            vol_f, vol_details = self._vol_target_factor(symbol)
+            final_notional = final_notional * vol_f
+
         # Cap first, then decide whether what remains is worth trading.
         #
         # This used to be max(equity * _MIN_POSITION_PCT, ...), which lifted a
@@ -1409,7 +1441,10 @@ class RiskManager:
             # direction refuses; there is no second source to fall back to.
             _sl, _stop_problem = self._default_stop_for(direction, _entry)
             if _sl is None:
-                return self._zero_sizing(symbol, direction, lineage_id, f"stop:{_stop_problem}")
+                return self._with_vol(
+                    self._zero_sizing(symbol, direction, lineage_id, f"stop:{_stop_problem}"),
+                    vol_details,
+                )
         if _sl is not None and _entry > 0:
             stop_distance = abs(_entry - _sl)
             if stop_distance > 0:
@@ -1430,11 +1465,14 @@ class RiskManager:
 
         _min_notional = equity * _MIN_POSITION_PCT
         if final_notional < _min_notional:
-            return self._zero_sizing(
-                symbol,
-                direction,
-                lineage_id,
-                f"below_min_position:{final_notional:.2f}<{_min_notional:.2f}",
+            return self._with_vol(
+                self._zero_sizing(
+                    symbol,
+                    direction,
+                    lineage_id,
+                    f"below_min_position:{final_notional:.2f}<{_min_notional:.2f}",
+                ),
+                vol_details,
             )
 
         raw_mid = getattr(signal, "tick_mid", 0.0)
@@ -1450,13 +1488,19 @@ class RiskManager:
                 "size_order: tick_mid missing or zero for %s — returning zero size",
                 symbol,
             )
-            return self._zero_sizing(symbol, direction, lineage_id, "tick_mid_unavailable")
+            return self._with_vol(
+                self._zero_sizing(symbol, direction, lineage_id, "tick_mid_unavailable"),
+                vol_details,
+            )
         mid_price = raw_mid
         quantity = final_notional / mid_price
         if not math.isfinite(quantity) or quantity <= 0:
             # The belt behind the gates: an infinite notional, a pathological
             # factor, anything that survives above must not become an order.
-            return self._zero_sizing(symbol, direction, lineage_id, "quantity:non_finite")
+            return self._with_vol(
+                self._zero_sizing(symbol, direction, lineage_id, "quantity:non_finite"),
+                vol_details,
+            )
 
         # ── Stop / TP ──────────────────────────────────────────────────────
         # The stop reported is the stop the size was computed against: the
@@ -1484,6 +1528,8 @@ class RiskManager:
             sentiment_f=round(sentiment_f, 4),
             impact_f=round(impact_f, 4),
             dd_f=round(dd_f, 4),
+            vol_f=vol_f,
+            vol_targeting=vol_details,
             stop_loss_usd=round(stop_loss_usd, 4),
             take_profit_usd=round(take_profit_usd, 4),
             risk_usd=round(risk_usd, 2),
@@ -1517,6 +1563,8 @@ class RiskManager:
                 "sentiment_f": sentiment_f,
                 "impact_f": impact_f,
                 "dd_f": dd_f,
+                "vol_f": vol_f,
+                "vol_state": vol_details.get("state"),
                 "kelly_f": kelly_f,
                 "timestamp": datetime.now(UTC).isoformat(),
             }
@@ -1525,7 +1573,8 @@ class RiskManager:
         self._write_sizing_lineage(sized)
 
         logger.info(
-            "SIZED %s %s qty=%.4f notional=$%.0f kelly=%.3f qual=%.3f sent=%.3f imp=%.3f dd=%.3f",
+            "SIZED %s %s qty=%.4f notional=$%.0f kelly=%.3f qual=%.3f sent=%.3f imp=%.3f dd=%.3f "
+            "vol=%.3f vol_state=%s vol_fc=%s vol_tgt=%s vol_age_d=%s",
             direction,
             symbol,
             sized.quantity,
@@ -1535,8 +1584,67 @@ class RiskManager:
             sentiment_f,
             impact_f,
             dd_f,
+            vol_f,
+            vol_details.get("state"),
+            vol_details.get("forecast_vol"),
+            vol_details.get("target_vol"),
+            vol_details.get("data_age_days"),
         )
         return sized
+
+    @staticmethod
+    def _with_vol(result: PositionSizingResult, vol_details: dict[str, Any]) -> PositionSizingResult:
+        """A refusal reached after the vol factor was computed carries what it was computed from."""
+        result.vol_targeting = vol_details
+        return result
+
+    def set_daily_bar_provider(self, provider: Any | None) -> None:
+        """Wire (or unwire) the daily-bar source volatility targeting reads."""
+        self._daily_bar_provider = provider
+
+    def _vol_target_factor(self, symbol: str) -> tuple[float, dict[str, Any]]:
+        """The volatility-targeting factor for ``symbol`` and what it was computed from.
+
+        Only called with RISK_VOL_TARGETING_ENABLED on, and outside ``_state_lock``
+        (the provider may do I/O). Never raises and never sizes up on a failure:
+        whatever cannot be computed (no provider, provider error, short, stale or
+        malformed history, a non-finite or out-of-range factor) gives 1.0 —
+        today's sizing — logs at ERROR with the reason, and puts the reason in
+        the result's ``vol_targeting["state"]``.
+        """
+        provider = self._daily_bar_provider
+        if provider is None:
+            decision = _vol_targeting.VolTargetDecision(state="fallback:no_provider")
+        else:
+            try:
+                bars = provider(symbol)
+            except Exception as exc:
+                decision = _vol_targeting.VolTargetDecision(state=f"fallback:provider_error:{type(exc).__name__}")
+            else:
+                try:
+                    decision = _vol_targeting.evaluate(bars, now=datetime.now(UTC).timestamp())
+                except Exception as exc:  # evaluate() promises not to raise; sizing does not rely on the promise
+                    decision = _vol_targeting.VolTargetDecision(state=f"fallback:error:{type(exc).__name__}")
+
+        details = decision.as_details()
+        state = str(decision.state)
+        factor = decision.factor
+        finite = isinstance(factor, (int, float)) and math.isfinite(factor)
+        if state == "active" and not (finite and 0.0 <= factor <= _vol_targeting.MAX_FACTOR):
+            state = f"fallback:factor_out_of_range:{factor!r}"
+        if state != "active":
+            if not state.startswith("fallback:"):
+                state = f"fallback:{state}"
+            # Owner decision: a fallback is today's sizing. Never above 1.0.
+            factor = 1.0
+            logger.error(
+                "size_order: volatility targeting is ON but unavailable for %s — %s; vol factor 1.0 (no size-up)",
+                symbol,
+                state,
+            )
+        details["state"] = state
+        details["factor"] = float(factor)
+        return float(factor), details
 
     # ── Factor-aware position scaling ─────────────────────────────────────────
 
