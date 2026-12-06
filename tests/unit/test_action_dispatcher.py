@@ -45,6 +45,7 @@ class TestActionDispatcher(unittest.TestCase):
 
     def test_dispatch_registered_action(self) -> None:
         """A registered action dispatches successfully with audit record."""
+
         def handler(args, operator_id, context):
             return {"executed": True, "value": args.get("value", 42)}
 
@@ -129,6 +130,7 @@ class TestEmergencyStopAndKillSwitch(unittest.TestCase):
             _handler_deactivate_kill_switch,
             _handler_emergency_stop,
         )
+
         self.dispatcher.register("kill_switch", _handler_kill_switch)
         self.dispatcher.register("deactivate_kill_switch", _handler_deactivate_kill_switch)
         self.dispatcher.register("emergency_stop", _handler_emergency_stop)
@@ -166,15 +168,18 @@ class TestEmergencyStopAndKillSwitch(unittest.TestCase):
         mock_rm.activate_kill_switch.assert_called_once_with(reason="critical incident")
 
     def test_deactivate_kill_switch_resets_halt(self) -> None:
-        """Deactivating the kill switch resets the halt state."""
+        """Deactivating the kill switch resets the halt state (with the operator-held token)."""
         mock_rm = MagicMock()
         mock_rm.deactivate_kill_switch = MagicMock()
 
-        with patch("risk.manager.get_risk_manager", return_value=mock_rm):
+        with (
+            patch("risk.manager.get_risk_manager", return_value=mock_rm),
+            patch.dict("os.environ", {"HOPEFX_KILL_SWITCH_TOKEN": "tok"}),  # pragma: allowlist secret
+        ):
             result = self.dispatcher.dispatch(
                 "deactivate_kill_switch",
                 operator_id="op-1",
-                action_args={"reason": "safe to resume"},
+                action_args={"reason": "safe to resume", "deactivation_token": "tok"},
             )
 
         self.assertEqual(result["status"], "completed")

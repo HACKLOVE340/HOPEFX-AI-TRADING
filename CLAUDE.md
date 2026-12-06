@@ -1411,3 +1411,19 @@ three gates. A genuinely paper account is exempt as before; no gate is loosened.
 Evidence: `tests/unit/test_order_gates_follow_the_resolved_broker_not_env.py` (6 of 7
 fail on the previous tree); 4,700 order/trading/hedge/GraphQL unit tests pass (three
 unrelated tests fail only under xdist ordering and pass alone). No broker or venue run.
+
+
+## Lifting a risk halt through `/authority/execute` needs the operator-held token — 2026-12-06
+
+`api/action_dispatcher.py::_handler_deactivate_kill_switch` cleared the RiskManager halt with no
+token check, while every direct route that resumes trading (`/api/kill-switch/deactivate`, the
+nuclear and admin resume routes) requires `HOPEFX_KILL_SWITCH_TOKEN`. A superadmin can issue an
+approval for themselves, so that approval is not a second factor for resuming trading (Greptile P2,
+PR 420). The handler now refuses unless `deactivation_token` matches `HOPEFX_KILL_SWITCH_TOKEN`
+(constant-time compare); with no token configured nothing can lift the halt through this path. The
+token is not written to the dispatch audit or the result. Activation is unchanged.
+
+Evidence: `tests/unit/test_authority_deactivate_needs_the_operator_token.py` (3 of 4 failed on the
+pre-fix tree). `test_action_dispatcher.py`'s happy-path case now supplies the token. Not done: the
+app-level `kill_switch` singleton is still not cleared by this path (activate propagates, deactivate
+does not) — an owner decision whether it should be; no live run.

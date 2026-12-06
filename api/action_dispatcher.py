@@ -159,9 +159,7 @@ class ActionDispatcher:
                 operator_id,
                 exc,
             )
-            raise ActionDispatchError(
-                f"Action '{action}' dispatch failed: {exc}"
-            ) from exc
+            raise ActionDispatchError(f"Action '{action}' dispatch failed: {exc}") from exc
 
     def get_audit(self, limit: int = 50) -> list[dict[str, Any]]:
         """Return recent dispatch audit entries."""
@@ -188,7 +186,20 @@ def _handler_kill_switch(args: dict, operator_id: str, context: dict) -> dict:
 
 
 def _handler_deactivate_kill_switch(args: dict, operator_id: str, context: dict) -> dict:
-    """Deactivate the platform kill switch."""
+    """Deactivate the platform kill switch.
+
+    Needs the operator-held ``HOPEFX_KILL_SWITCH_TOKEN`` in ``deactivation_token``, as every
+    other route that lifts a halt does: an approval a superadmin can issue to themselves is not a
+    second factor for resuming trading. With no token configured nothing can lift the halt here.
+    """
+    import hmac
+    import os
+
+    expected = os.environ.get("HOPEFX_KILL_SWITCH_TOKEN") or ""
+    supplied = str(args.get("deactivation_token") or "")
+    if not expected or not hmac.compare_digest(supplied.encode(), expected.encode()):
+        raise PermissionError("deactivating the kill switch needs the operator-held HOPEFX_KILL_SWITCH_TOKEN")
+
     from risk.manager import get_risk_manager
 
     rm = get_risk_manager()
