@@ -674,7 +674,7 @@ class EnsemblePredictor(BaseMLModel):
 
         perf["total"] += 1  # type: ignore[operator]
         perf["recent_errors"].append(error)  # type: ignore[attr-defined]
-        perf["recent_errors"] = perf["recent_errors"][-100:]  # type: ignore[index]  # Keep last 100  
+        perf["recent_errors"] = perf["recent_errors"][-100:]  # type: ignore[index]  # Keep last 100
 
         # Direction accuracy
         if (prediction > 0 and actual > 0) or (prediction < 0 and actual < 0):

@@ -1151,8 +1151,7 @@ class AffiliateManager:
                 raise
             except Exception as _aml_err:
                 logger.error(
-                    "AML check error — BLOCKING affiliate withdrawal (fail-closed) "
-                    "for %s: %s",
+                    "AML check error — BLOCKING affiliate withdrawal (fail-closed) for %s: %s",
                     affiliate_id,
                     _aml_err,
                 )

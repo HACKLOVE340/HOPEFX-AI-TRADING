@@ -141,7 +141,6 @@ from ai.redteam.detection import (
     DetectionEngineeringEngine,
 )
 from ai.redteam.assurance import (
-    GateCheck,
     ReleaseGateDecision,
     IndependentReleaseAssurance,
 )
@@ -306,7 +305,6 @@ __all__ = [
     "RiskExceptionRegister",
     "RedTeamDataModel",
     # Master Spec §19 — Acceptance gate verification
-    "GateCheck",
     "GateVerdict",
     "AcceptanceReport",
     "AcceptanceGateVerifier",

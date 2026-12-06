@@ -1,17 +1,65 @@
 {
-  "generated_at": "2026-12-04T15:51:58.434511+00:00",
-  "git_head": "59d084e5558258ecf883ef08b7fdf50cf7b8292b",
+  "generated_at": "2026-12-06T09:05:50.795362+00:00",
+  "git_head": "b08b1258d07b1c06bd1ce224456b84f49cc2ae8d",
   "dirty": true,
   "dirty_paths": [
-    "docs/audit/evidence/gate_m_trials.jsonl"
+    "ai/agent/agents.py",
+    "ai/agent/credentials.py",
+    "ai/assistant/inference.py",
+    "ai/assistant/operational.py",
+    "ai/assistant/semantic.py",
+    "ai/assistant/toolcalling.py",
+    "ai/authority/ladder.py",
+    "ai/capabilities/adapters/ahmia_reference.py",
+    "ai/capabilities/adapters/emailosint_reference.py",
+    "ai/capabilities/adapters/osiris_reference.py",
+    "ai/capabilities/catalog.py",
+    "ai/capabilities/reference.py",
+    "ai/core/demo_operating_system.py",
+    "ai/core/unified_intelligence.py",
+    "ai/core/world_model.py",
+    "ai/departments/redteam.py",
+    "ai/evaluation/deepeval_judge.py",
+    "ai/evaluation/harness.py",
+    "ai/governance/gates.py",
+    "ai/governed_tasks.py",
+    "ai/improvement/proposal.py",
+    "ai/instances/scaler.py",
+    "ai/knowledge/sql_registry.py",
+    "ai/learning/capability_evolution.py",
+    "ai/learning/decision_capture.py",
+    "ai/learning/experience.py",
+    "ai/learning/finetune_pipeline.py",
+    "ai/memory/categories.py",
+    "ai/memory/knowledge_graph.py",
+    "ai/nucleus/planner.py",
+    "ai/nucleus/resolver.py",
+    "ai/observability/benchmark.py",
+    "ai/observability/frontend_verify.py",
+    "ai/observability/langfuse_integration.py",
+    "ai/observability/monitor.py",
+    "ai/orchestration/dispatcher.py",
+    "ai/orchestration/handlers.py",
+    "ai/redteam/__init__.py",
+    "ai/redteam/adaptive.py",
+    "ai/redteam/assurance.py",
+    "ai/redteam/capabilities_assurance.py",
+    "ai/redteam/capabilities_extended.py",
+    "ai/redteam/challenge.py",
+    "ai/redteam/council.py",
+    "ai/redteam/council_pipeline.py",
+    "ai/redteam/detection.py",
+    "ai/redteam/executor.py",
+    "ai/redteam/framework_mapping.py",
+    "ai/redteam/independence.py",
+    "ai/redteam/intelligence.py"
   ],
-  "gates_digest": "6d0d9126bcd43cc225d7f1b9ff6bb5c8fd403606019cb755c105e391e1df2e76",
+  "gates_digest": "8e35a531a542dd04a9bbd801bbf67e27e27d846c948c6dd586c293dc34a0b28d",
   "total": 23,
-  "passed": 18,
+  "passed": 19,
   "failed": [
     "gate_d_model_accuracy",
-    "gate_m_ml_edge",
-    "gate_requirements_traceability"
+    "gate_m_ml_edge"
   ],
   "needs_args": [
     "gate_candidate_model",
@@ -34,7 +82,7 @@
       "gate": "gate_background_task_handles",
       "status": "passed",
       "exit_code": 0,
-      "output_tail": "[gate-background-task-handles] scanned 3927 files \u00b7 279 task-scheduling calls \u00b7 0 discarded\n[gate-background-task-handles] PASS \u2014 every asyncio task created is referenced"
+      "output_tail": "[gate-background-task-handles] scanned 3969 files \u00b7 279 task-scheduling calls \u00b7 0 discarded\n[gate-background-task-handles] PASS \u2014 every asyncio task created is referenced"
     },
     {
       "gate": "gate_broken_imports",
@@ -64,7 +112,7 @@
       "gate": "gate_chroma_embedded_only",
       "status": "passed",
       "exit_code": 0,
-      "output_tail": "gate_chroma_embedded_only: PASS \u2014 embedded client only (4023 files scanned)"
+      "output_tail": "gate_chroma_embedded_only: PASS \u2014 embedded client only (4065 files scanned)"
     },
     {
       "gate": "gate_d_model_accuracy",
@@ -118,19 +166,19 @@
       "gate": "gate_i_migration_chain",
       "status": "passed",
       "exit_code": 0,
-      "output_tail": "Gate I PASSED \u2014 53 migrations form a valid linear chain (root: '1b0666c43575', head: 'v2s3t4r5i6p7')."
+      "output_tail": "Gate I PASSED \u2014 55 migrations form a valid linear chain (root: '1b0666c43575', head: 'a7t8o9t0p1s2')."
     },
     {
       "gate": "gate_j_circular_imports",
       "status": "passed",
       "exit_code": 0,
-      "output_tail": "Gate J PASSED \u2014 no circular imports detected across 550 modules in core, risk, execution, kill_switch, brokers, ml, brain, strategies, data_layer, auth, api."
+      "output_tail": "Gate J PASSED \u2014 no circular imports detected across 556 modules in core, risk, execution, kill_switch, brokers, ml, brain, strategies, data_layer, auth, api."
     },
     {
       "gate": "gate_k_requirements_consistency",
       "status": "passed",
       "exit_code": 0,
-      "output_tail": "Gate K PASSED \u2014 requirements.txt (116 pkgs), requirements.lock (299 pkgs), requirements-ci.txt (109 pkgs) are consistent."
+      "output_tail": "Gate K PASSED \u2014 requirements.txt (116 pkgs), requirements.lock (299 pkgs), requirements-ci.txt (111 pkgs) are consistent."
     },
     {
       "gate": "gate_l_safety_invariants",
@@ -142,7 +190,7 @@
       "gate": "gate_m_ml_edge",
       "status": "failed",
       "exit_code": 1,
-      "output_tail": ":// connection in development environment. Use rediss:// in production or set REDIS_FORCE_TLS=true.\n2026-12-04 15:50:43,049 INFO GoldSentimentScorer: VADER loaded\n2026-12-04 15:50:43,256 INFO GeopoliticalRiskProvider initialized with layers: ['conflicts', 'hotspots', 'sanctions', 'weather', 'outages', 'natural']\n2026-12-04 15:50:43,586 INFO Loading /tmp/wt-triage/data/frozen/XAUUSD_40Y_frozen.csv (dataset audit passed)\n2026-12-04 15:50:57,501 INFO Advanced features: 5246 bars \u00d7 100 features (filtered from 5984, horizon=5)\n2026-12-04 15:51:01,926 INFO Trial ledger /tmp/wt-triage/docs/audit/evidence/gate_m_trials.jsonl: appended\n2026-12-04 15:51:01,926 INFO \n================================================================\n2026-12-04 15:51:01,926 INFO A/B \u2014 ML vs RULE BASELINE  (OOS bars: 756, horizon: 5)\n2026-12-04 15:51:01,926 INFO ================================================================\n2026-12-04 15:51:01,926 INFO   baseline   acc=0.508  sharpe=0.50  (n=756)\n2026-12-04 15:51:01,926 INFO   ml         acc=0.503  sharpe=-0.03  (n=756)\n2026-12-04 15:51:01,926 INFO   ml_filter  acc=0.511  sharpe=0.71  (n=358, agree=47%)\n2026-12-04 15:51:01,927 INFO   ML lift    -0.5pp\n2026-12-04 15:51:01,927 INFO   VERDICT: ML UNDERPERFORMS the rule baseline (-0.5pp) \u2014 investigate before trusting Phase 2.\n2026-12-04 15:51:01,927 INFO ================================================================\n2026-12-04 15:51:01,927 INFO Report \u2192 /tmp/wt-triage/ml/saved_models/ab_baseline_report.json"
+      "output_tail": "stubs \u2014 predictions may be degraded.\nPyTorch not installed \u2014 deep models unavailable\n2026-12-06 09:04:16,218 INFO GoldSentimentScorer: VADER loaded\n2026-12-06 09:04:16,425 INFO GeopoliticalRiskProvider initialized with layers: ['conflicts', 'hotspots', 'sanctions', 'weather', 'outages', 'natural']\n2026-12-06 09:04:16,541 INFO Loading /home/user/w-stripe/data/frozen/XAUUSD_40Y_frozen.csv (dataset audit passed)\n2026-12-06 09:04:33,626 INFO Advanced features: 5246 bars \u00d7 100 features (filtered from 5984, horizon=5)\n2026-12-06 09:04:37,463 INFO Trial ledger /home/user/w-stripe/docs/audit/evidence/gate_m_trials.jsonl: appended\n2026-12-06 09:04:37,464 INFO \n================================================================\n2026-12-06 09:04:37,464 INFO A/B \u2014 ML vs RULE BASELINE  (OOS bars: 756, horizon: 5)\n2026-12-06 09:04:37,464 INFO ================================================================\n2026-12-06 09:04:37,464 INFO   baseline   acc=0.508  sharpe=0.50  (n=756)\n2026-12-06 09:04:37,464 INFO   ml         acc=0.503  sharpe=-0.03  (n=756)\n2026-12-06 09:04:37,464 INFO   ml_filter  acc=0.511  sharpe=0.71  (n=358, agree=47%)\n2026-12-06 09:04:37,464 INFO   ML lift    -0.5pp\n2026-12-06 09:04:37,464 INFO   VERDICT: ML UNDERPERFORMS the rule baseline (-0.5pp) \u2014 investigate before trusting Phase 2.\n2026-12-06 09:04:37,464 INFO ================================================================\n2026-12-06 09:04:37,464 INFO Report \u2192 /home/user/w-stripe/ml/saved_models/ab_baseline_report.json"
     },
     {
       "gate": "gate_package_ownership",
@@ -152,9 +200,9 @@
     },
     {
       "gate": "gate_requirements_traceability",
-      "status": "failed",
-      "exit_code": 1,
-      "output_tail": "[gate-requirements-traceability] FAIL \u2014 STALE \u2014 the matrix counted 1490 requirements and the tree now yields 1499. Regenerate; a matrix about another tree is the kind of document that misleads precisely because it looks current."
+      "status": "passed",
+      "exit_code": 0,
+      "output_tail": "[gate-requirements-traceability] PASS \u2014 traceability: 1499 requirements \u00b7 P0 absent 0 \u00b7 P0 weak 0 \u00b7 mock-only 420 \u00b7 matrix current at HEAD 59d084e55"
     }
   ]
 }

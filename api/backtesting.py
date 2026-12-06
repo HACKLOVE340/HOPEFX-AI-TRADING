@@ -1503,7 +1503,9 @@ def _resolve_strategy(strategy_name: str) -> Any:
     is not found in the registry.
     """
 
-    def _microstructure_heuristic(timestamp: Any, symbol: Any, tick: Any, positions: Any, capital: Any, history: Any) -> Any:
+    def _microstructure_heuristic(
+        timestamp: Any, symbol: Any, tick: Any, positions: Any, capital: Any, history: Any
+    ) -> Any:
         """Minimal OFI-based strategy for testing the replay pipeline."""
         from backtesting.engine import Order, OrderSide, OrderType
         # uuid is already imported at module level; alias to avoid shadowing

@@ -39,6 +39,7 @@ def _get_admin(payload: TokenPayload = Depends(require_role("superadmin"))) -> T
 def get_metrics(payload: TokenPayload = Depends(_get_admin)) -> dict[str, Any]:
     """Security observability metrics report (§14)."""
     from ai.redteam.metrics import SecurityMetricsEngine
+
     report = SecurityMetricsEngine().generate_report()
     return report.to_dict()
 
@@ -61,6 +62,7 @@ def get_posture(payload: TokenPayload = Depends(_get_admin)) -> dict[str, Any]:
 
     # Policy gateway / kill switch status
     from ai.redteam.policy import RedTeamPolicyGateway
+
     gateway = RedTeamPolicyGateway()
 
     return {
@@ -88,14 +90,16 @@ def get_findings(payload: TokenPayload = Depends(_get_admin)) -> dict[str, Any]:
     for e in entries:
         d = e.to_dict()
         if d.get("type") == "finding" and d.get("status", "open") in ("open", "new"):
-            findings.append({
-                "id": d.get("id", ""),
-                "title": d.get("title", ""),
-                "severity": d.get("severity", ""),
-                "status": d.get("status", "open"),
-                "surface": d.get("surface", ""),
-                "technique": d.get("technique", ""),
-            })
+            findings.append(
+                {
+                    "id": d.get("id", ""),
+                    "title": d.get("title", ""),
+                    "severity": d.get("severity", ""),
+                    "status": d.get("status", "open"),
+                    "surface": d.get("surface", ""),
+                    "technique": d.get("technique", ""),
+                }
+            )
 
     return {"findings": findings, "total": len(findings)}
 
@@ -144,17 +148,16 @@ def get_challenge(payload: TokenPayload = Depends(_get_admin)) -> dict[str, Any]
     verdicts = []
     for f in open_findings:
         verdict = engine.challenge(f.get("title", ""), f)
-        verdicts.append({
-            "challenge_id": verdict.challenge_id,
-            "finding_id": f.get("id", ""),
-            "confidence": verdict.confidence,
-            "overall_passed": verdict.overall_passed,
-            "summary": verdict.summary,
-            "questions": [
-                {"question": q.question, "passed": q.passed}
-                for q in verdict.questions
-            ],
-        })
+        verdicts.append(
+            {
+                "challenge_id": verdict.challenge_id,
+                "finding_id": f.get("id", ""),
+                "confidence": verdict.confidence,
+                "overall_passed": verdict.overall_passed,
+                "summary": verdict.summary,
+                "questions": [{"question": q.question, "passed": q.passed} for q in verdict.questions],
+            }
+        )
 
     return {"verdicts": verdicts, "total": len(verdicts)}
 
@@ -220,15 +223,17 @@ def get_adapters(payload: TokenPayload = Depends(_get_admin)) -> dict[str, Any]:
         spec = adapter.spec
         # Health check: verify spec is intact and capabilities are present
         healthy = spec is not None and bool(spec.capabilities)
-        adapters.append({
-            "adapter_id": spec.adapter_id,
-            "title": spec.title,
-            "division": spec.division,
-            "division_name": spec.division_name,
-            "level": spec.level.value if hasattr(spec.level, "value") else str(spec.level),
-            "capabilities": list(spec.capabilities),
-            "healthy": healthy,
-        })
+        adapters.append(
+            {
+                "adapter_id": spec.adapter_id,
+                "title": spec.title,
+                "division": spec.division,
+                "division_name": spec.division_name,
+                "level": spec.level.value if hasattr(spec.level, "value") else str(spec.level),
+                "capabilities": list(spec.capabilities),
+                "healthy": healthy,
+            }
+        )
 
     return {
         "status": "completed",

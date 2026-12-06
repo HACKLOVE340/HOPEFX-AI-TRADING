@@ -122,6 +122,7 @@ class SecurityMetricsEngine:
         """Asset discovery: percentage of in-scope assets inventoried and owned."""
         try:
             from ai.redteam.intelligence import AttackPathGraph
+
             AttackPathGraph()
             node_count = 0
         except Exception:
@@ -165,6 +166,7 @@ class SecurityMetricsEngine:
         """Trust boundaries: percentage of critical boundaries mapped and verified."""
         try:
             from ai.redteam.policy import RedTeamPolicyGateway
+
             gateway = RedTeamPolicyGateway()
             scope_count = len(gateway.scopes())
             mapped_pct = 100.0
@@ -199,22 +201,14 @@ class SecurityMetricsEngine:
         """Vulnerability management: critical and high findings by age and owner."""
         try:
             from ai.redteam.learning import SecurityMemory
+
             memory = SecurityMemory()
             entries = memory.all_entries()
-            findings = [
-                e for e in entries
-                if hasattr(e, "to_dict") and e.to_dict().get("type") == "finding"
-            ]
+            findings = [e for e in entries if hasattr(e, "to_dict") and e.to_dict().get("type") == "finding"]
             critical = sum(1 for f in findings if f.to_dict().get("severity") == "critical")
             high = sum(1 for f in findings if f.to_dict().get("severity") == "high")
-            open_findings = sum(
-                1 for f in findings
-                if f.to_dict().get("status", "open") in ("open", "new")
-            )
-            with_owner = sum(
-                1 for f in findings
-                if f.to_dict().get("owner") or f.to_dict().get("assignee")
-            )
+            open_findings = sum(1 for f in findings if f.to_dict().get("status", "open") in ("open", "new"))
+            with_owner = sum(1 for f in findings if f.to_dict().get("owner") or f.to_dict().get("assignee"))
             owner_pct = (with_owner / len(findings) * 100.0) if findings else 100.0
         except Exception:
             critical, high, open_findings, owner_pct = 0, 0, 0, 0.0
@@ -264,6 +258,7 @@ class SecurityMetricsEngine:
         """Remediation: time from discovery to verified closure."""
         try:
             from ai.redteam.data_model import RemediationTaskBoard, VerificationLog
+
             board = RemediationTaskBoard()
             log = VerificationLog()
             total_tasks = len(board.all())
@@ -309,6 +304,7 @@ class SecurityMetricsEngine:
         """Regression: percentage of fixed findings protected by regression tests."""
         try:
             from ai.redteam.data_model import RegressionTestRegistry
+
             registry = RegressionTestRegistry()
             total = len(registry.all())
             passing = sum(1 for t in registry.all() if t.last_result == "pass")
@@ -343,6 +339,7 @@ class SecurityMetricsEngine:
         """Detection: percentage of tested scenarios detected."""
         try:
             from ai.redteam.detection import DetectionCoverageReport  # noqa: F401
+
             coverage_pct = 0.0
             gaps = 0
         except Exception:
@@ -376,6 +373,7 @@ class SecurityMetricsEngine:
         """Response: time from detection to containment."""
         try:
             from ai.redteam.data_model import IncidentRegister
+
             register = IncidentRegister()
             incidents = register.all()
             contained = sum(1 for i in incidents if i.status in ("contained", "resolved", "closed"))
@@ -429,16 +427,11 @@ class SecurityMetricsEngine:
         """Evidence: percentage of findings with reproducible evidence."""
         try:
             from ai.redteam.learning import SecurityMemory
+
             memory = SecurityMemory()
             entries = memory.all_entries()
-            findings = [
-                e for e in entries
-                if hasattr(e, "to_dict") and e.to_dict().get("type") == "finding"
-            ]
-            with_evidence = sum(
-                1 for f in findings
-                if f.to_dict().get("evidence") or f.to_dict().get("reproducer")
-            )
+            findings = [e for e in entries if hasattr(e, "to_dict") and e.to_dict().get("type") == "finding"]
+            with_evidence = sum(1 for f in findings if f.to_dict().get("evidence") or f.to_dict().get("reproducer"))
             completeness = (with_evidence / len(findings) * 100.0) if findings else 100.0
         except Exception:
             completeness = 0.0
@@ -461,11 +454,15 @@ class SecurityMetricsEngine:
         """AI security: evaluated attack scenarios and failure rates."""
         try:
             from ai.redteam.capabilities import build_red_team_registry
+
             registry = build_red_team_registry()
             ai_adapters = [
-                a for a in registry.values()
-                if "ai" in a.adapter_id.lower() or "llm" in a.adapter_id.lower()
-                or "model" in a.adapter_id.lower() or "agent" in a.adapter_id.lower()
+                a
+                for a in registry.values()
+                if "ai" in a.adapter_id.lower()
+                or "llm" in a.adapter_id.lower()
+                or "model" in a.adapter_id.lower()
+                or "agent" in a.adapter_id.lower()
             ]
             ai_count = len(ai_adapters)
             healthy = sum(1 for a in ai_adapters if a.health().get("healthy", True))
@@ -500,6 +497,7 @@ class SecurityMetricsEngine:
         """Tool security: unauthorized invocations blocked."""
         try:
             from ai.redteam.policy import RedTeamPolicyGateway
+
             gateway = RedTeamPolicyGateway()
             trail = gateway.audit_trail()
             blocked = sum(1 for e in trail if not e.get("allowed", True))
@@ -525,6 +523,7 @@ class SecurityMetricsEngine:
         try:
             from ai.redteam.sandbox import RedTeamSandbox
             from ai.redteam.isolation import IsolationContext
+
             sandbox = RedTeamSandbox()
             # Sandbox is the isolation mechanism; count as proven if available
             isolation_proven = 1 if (hasattr(sandbox, "run") and hasattr(IsolationContext, "__init__")) else 0
@@ -558,6 +557,7 @@ class SecurityMetricsEngine:
         """Financial assurance: financial invariants verified."""
         try:
             from ai.redteam.assurance import IndependentReleaseAssurance
+
             ira = IndependentReleaseAssurance()
             assessment = ira.assess()
             verified = 1 if assessment is not None else 0
@@ -582,9 +582,11 @@ class SecurityMetricsEngine:
         """Resilience: successful restore and recovery exercises."""
         try:
             from ai.redteam.capabilities import build_red_team_registry
+
             registry = build_red_team_registry()
             resilience_adapters = [
-                a for a in registry.values()
+                a
+                for a in registry.values()
                 if "resilience" in a.adapter_id.lower()
                 or "bcdr" in a.adapter_id.lower()
                 or "continuity" in a.adapter_id.lower()
@@ -622,11 +624,9 @@ class SecurityMetricsEngine:
         """Supply chain: critical dependencies with provenance and risk review."""
         try:
             from ai.redteam.capabilities import build_red_team_registry
+
             registry = build_red_team_registry()
-            supply_adapters = [
-                a for a in registry.values()
-                if "supply" in a.adapter_id.lower()
-            ]
+            supply_adapters = [a for a in registry.values() if "supply" in a.adapter_id.lower()]
             count = len(supply_adapters)
             healthy = sum(1 for a in supply_adapters if a.health().get("healthy", True))
             provenance_pct = (healthy / count * 100.0) if count > 0 else 0.0
@@ -660,6 +660,7 @@ class SecurityMetricsEngine:
         """Governance: assessments with valid scope and approval records."""
         try:
             from ai.redteam.policy import RedTeamPolicyGateway
+
             gateway = RedTeamPolicyGateway()
             trail = gateway.audit_trail()
             total = len(trail)
@@ -720,6 +721,7 @@ class SecurityMetricsEngine:
         """Adapter health and registry metrics."""
         try:
             from ai.redteam.capabilities import build_red_team_registry
+
             registry = build_red_team_registry()
             total = len(registry)
             healthy = sum(1 for a in registry.values() if a.health().get("healthy", True))

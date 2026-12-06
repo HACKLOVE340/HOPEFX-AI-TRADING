@@ -48,14 +48,12 @@ class ReferenceOnlyPolicy:
             return PolicyDecision(
                 False,
                 "reference_operation_denied",
-                f"Adapter {description.adapter_id!r} operation {request.operation!r} "
-                "is not in the reviewed allowlist.",
+                f"Adapter {description.adapter_id!r} operation {request.operation!r} is not in the reviewed allowlist.",
             )
         return PolicyDecision(
             True,
             "reference_operation_allowed",
-            f"Reviewed read-only reference operation {request.operation!r} "
-            f"on {description.adapter_id!r} is allowed.",
+            f"Reviewed read-only reference operation {request.operation!r} on {description.adapter_id!r} is allowed.",
         )
 
 
@@ -135,9 +133,7 @@ def build_reference_broker() -> CapabilityBroker:
         ),
         schemas={
             "lookup_email": OperationSchema(
-                fields=(
-                    FieldSchema("email", "string", required=True, max_length=200),
-                ),
+                fields=(FieldSchema("email", "string", required=True, max_length=200),),
                 allow_extra=False,
             ),
         },

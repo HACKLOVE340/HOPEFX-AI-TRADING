@@ -20,20 +20,23 @@ from dataclasses import dataclass, field
 from enum import Enum
 from typing import Any, Callable
 
+_RESPONSE_LONG_CHARS = 300
+_RESPONSE_SHORT_CHARS = 100
+
 logger = logging.getLogger(__name__)
 
 
 class AgentRole(str, Enum):
     """The eight specialist agent roles."""
 
-    ORCHESTRATOR = "orchestrator"        # Central coordinator, mission allocation
-    RESEARCH = "research"                # Investigate information, collect evidence
-    ENGINEERING = "engineering"          # Inspect, build, debug, improve software
-    AI_ML = "ai_ml"                      # Models, datasets, training, evaluation
-    SECURITY = "security"                # Red-team assessments, vulnerability analysis
-    TRADING = "trading"                  # Market analysis, strategies, risk
-    VERIFICATION = "verification"        # Independent challenge and testing
-    MEMORY = "memory"                    # Preserve validated knowledge and decisions
+    ORCHESTRATOR = "orchestrator"  # Central coordinator, mission allocation
+    RESEARCH = "research"  # Investigate information, collect evidence
+    ENGINEERING = "engineering"  # Inspect, build, debug, improve software
+    AI_ML = "ai_ml"  # Models, datasets, training, evaluation
+    SECURITY = "security"  # Red-team assessments, vulnerability analysis
+    TRADING = "trading"  # Market analysis, strategies, risk
+    VERIFICATION = "verification"  # Independent challenge and testing
+    MEMORY = "memory"  # Preserve validated knowledge and decisions
 
 
 class AgentStatus(str, Enum):
@@ -110,7 +113,7 @@ class SpecialistAgent:
 #: permissions and memory — it does not create a parallel department
 #: system. `None` means the role is cross-departmental (orchestrator)
 #: or a governance function with no action surface (verification).
-ROLE_TO_DEPARTMENT: dict["AgentRole", str | None] = {
+ROLE_TO_DEPARTMENT: dict[AgentRole, str | None] = {
     "orchestrator": None,
     "research": "research_intelligence",
     "engineering": "platform_engineering",
@@ -122,7 +125,7 @@ ROLE_TO_DEPARTMENT: dict["AgentRole", str | None] = {
 }
 
 
-def department_for(role: "AgentRole") -> str | None:
+def department_for(role: AgentRole) -> str | None:
     """Return the existing department key backing an agent role."""
     return ROLE_TO_DEPARTMENT.get(role.value)
 
@@ -148,7 +151,7 @@ def create_default_agents() -> dict[AgentRole, SpecialistAgent]:
         role=AgentRole.ORCHESTRATOR,
         name="Central Orchestrator",
         description="Understands the mission, allocates work to specialist agents, "
-                    "aggregates findings, and authorizes actions.",
+        "aggregates findings, and authorizes actions.",
         capabilities=[
             AgentCapability("mission_planning", "Break missions into sub-tasks"),
             AgentCapability("agent_allocation", "Assign tasks to specialist agents"),
@@ -162,8 +165,7 @@ def create_default_agents() -> dict[AgentRole, SpecialistAgent]:
     agents[AgentRole.RESEARCH] = SpecialistAgent(
         role=AgentRole.RESEARCH,
         name="Research Agent",
-        description="Investigates information, collects evidence, compares sources, "
-                    "and identifies contradictions.",
+        description="Investigates information, collects evidence, compares sources, and identifies contradictions.",
         capabilities=[
             AgentCapability("information_gathering", "Search and collect information"),
             AgentCapability("source_comparison", "Compare sources and identify contradictions"),
@@ -203,7 +205,7 @@ def create_default_agents() -> dict[AgentRole, SpecialistAgent]:
         role=AgentRole.SECURITY,
         name="Security Agent (Red-Team)",
         description="Assesses vulnerabilities, tests security controls, and produces "
-                    "findings with severity assessments.",
+        "findings with severity assessments.",
         capabilities=[
             AgentCapability("threat_modeling", "Model threats and attack paths"),
             AgentCapability("security_testing", "Test security controls"),
@@ -217,15 +219,19 @@ def create_default_agents() -> dict[AgentRole, SpecialistAgent]:
     agents[AgentRole.TRADING] = SpecialistAgent(
         role=AgentRole.TRADING,
         name="Trading Agent",
-        description="Analyses market conditions, strategies, and risk. Recommends only — "
-                    "never executes live trades.",
+        description="Analyses market conditions, strategies, and risk. Recommends only — never executes live trades.",
         capabilities=[
             AgentCapability("market_analysis", "Analyse market conditions and trends"),
             AgentCapability("strategy_evaluation", "Evaluate trading strategies"),
             AgentCapability("risk_assessment", "Assess risk exposure and controls"),
         ],
-        permitted_tools=["get_price", "check_risk_limits", "get_account_positions",
-                         "get_trade_history", "check_synthetic_data_status"],
+        permitted_tools=[
+            "get_price",
+            "check_risk_limits",
+            "get_account_positions",
+            "get_trade_history",
+            "check_synthetic_data_status",
+        ],
         can_execute=False,  # Trading agents never execute live trades
     )
 
@@ -233,7 +239,7 @@ def create_default_agents() -> dict[AgentRole, SpecialistAgent]:
         role=AgentRole.VERIFICATION,
         name="Verification Agent",
         description="Independently challenges and tests results. Has no execution "
-                    "authority — its role is to validate, not to act.",
+        "authority — its role is to validate, not to act.",
         capabilities=[
             AgentCapability("result_challenge", "Independently challenge agent findings"),
             AgentCapability("test_validation", "Validate claims through testing"),
@@ -246,8 +252,7 @@ def create_default_agents() -> dict[AgentRole, SpecialistAgent]:
     agents[AgentRole.MEMORY] = SpecialistAgent(
         role=AgentRole.MEMORY,
         name="Memory and Knowledge Agent",
-        description="Preserves validated information, decisions, and institutional "
-                    "knowledge across missions.",
+        description="Preserves validated information, decisions, and institutional knowledge across missions.",
         capabilities=[
             AgentCapability("knowledge_preservation", "Store validated knowledge"),
             AgentCapability("decision_logging", "Record decisions and rationale"),
@@ -324,6 +329,7 @@ class AgentTeam:
 
 
 # ── Agent collaboration ───────────────────────────────────────────────────
+
 
 @dataclass
 class CollaborationMessage:
@@ -403,7 +409,7 @@ class AgentToolBridge:
 
     def __init__(
         self,
-        agents: dict[AgentRole, "SpecialistAgent"],
+        agents: dict[AgentRole, SpecialistAgent],
         bus: Any | None = None,
     ) -> None:
         self._agents = agents
@@ -443,10 +449,7 @@ class AgentToolBridge:
                 "allowed": False,
                 "tool": tool,
                 "value": None,
-                "reason": (
-                    f"agent '{role.value}' may not request '{tool}'; "
-                    f"permitted: {sorted(permitted)}"
-                ),
+                "reason": (f"agent '{role.value}' may not request '{tool}'; permitted: {sorted(permitted)}"),
                 "boundary": "agent",
             }
 
@@ -460,9 +463,7 @@ class AgentToolBridge:
             }
 
         try:
-            result = self._bus.invoke(
-                tool, operator=operator, approved=approved, **context
-            )
+            result = self._bus.invoke(tool, operator=operator, approved=approved, **context)
         except Exception as exc:  # ToolDenied and handler failures
             return {
                 "allowed": False,
@@ -483,6 +484,7 @@ class AgentToolBridge:
 
 # ── Mission planning ──────────────────────────────────────────────────────
 
+
 @dataclass
 class MissionPlan:
     """A structured plan for a mission, broken into sub-tasks."""
@@ -501,11 +503,13 @@ class MissionPlan:
 
     def add_step(self, step: str, description: str, agent_role: str) -> None:
         """Add a step to the mission plan."""
-        self.steps.append({
-            "step": step,
-            "description": description,
-            "agent_role": agent_role,
-        })
+        self.steps.append(
+            {
+                "step": step,
+                "description": description,
+                "agent_role": agent_role,
+            }
+        )
 
     def to_dict(self) -> dict[str, Any]:
         return {
@@ -518,6 +522,7 @@ class MissionPlan:
 
 
 # ── Agent executor ───────────────────────────────────────────────────────
+
 
 class AgentExecutor:
     """
@@ -707,45 +712,37 @@ class AgentExecutor:
         agent = self._agents[role]
         lines = [
             f"- TASK ACCEPTED by {agent.name}: {task}",
-            f"- NO MODEL ATTACHED: findings below are structural, not reasoned.",
+            "- NO MODEL ATTACHED: findings below are structural, not reasoned.",
         ]
         if context:
             lines.append(f"- Context supplied: {context[:200]}")
         if retrieved:
-            lines.append(
-                f"- INSTITUTIONAL KNOWLEDGE ({len(retrieved)} item(s) retrieved):"
-            )
+            lines.append(f"- INSTITUTIONAL KNOWLEDGE ({len(retrieved)} item(s) retrieved):")
             for item in retrieved:
                 lines.append(f"- {item[:200]}")
         else:
-            lines.append(
-                "- No relevant institutional knowledge found for this task."
-            )
-        lines.append(
-            f"- Recommended: attach a local model via set_generate_fn() to "
-            f"obtain {agent.name} reasoning."
-        )
+            lines.append("- No relevant institutional knowledge found for this task.")
+        lines.append(f"- Recommended: attach a local model via set_generate_fn() to obtain {agent.name} reasoning.")
         return "\n".join(lines)
 
     def _extract_findings(self, response: str, role: AgentRole) -> list[str]:
         """Extract findings from the agent's response."""
         findings = []
-        for line in response.split("\n"):
-            line = line.strip()
+        for raw_line in response.split("\n"):
+            line = raw_line.strip()
             if line.startswith(("- ", "* ")) and line:
                 findings.append(line.lstrip("-* ").strip())
-        if not findings:
-            # If no bullet points, take the first sentence as a finding
-            if response:
-                first_sentence = response.split(".")[0] + "."
-                findings.append(first_sentence)
+        # If no bullet points, take the first sentence as a finding
+        if not findings and response:
+            first_sentence = response.split(".")[0] + "."
+            findings.append(first_sentence)
         return findings
 
     def _extract_evidence(self, response: str, role: AgentRole) -> list[str]:
         """Extract evidence references from the agent's response."""
         evidence = []
-        for line in response.split("\n"):
-            line = line.strip()
+        for raw_line in response.split("\n"):
+            line = raw_line.strip()
             if "evidence" in line.lower() or "source" in line.lower() or "data" in line.lower():
                 evidence.append(line)
         return evidence
@@ -753,8 +750,8 @@ class AgentExecutor:
     def _extract_recommendations(self, response: str, role: AgentRole) -> list[str]:
         """Extract recommendations from the agent's response."""
         recs = []
-        for line in response.split("\n"):
-            line = line.strip()
+        for raw_line in response.split("\n"):
+            line = raw_line.strip()
             if "recommend" in line.lower() or "suggest" in line.lower() or "propose" in line.lower():
                 recs.append(line)
         return recs
@@ -765,9 +762,9 @@ class AgentExecutor:
             return 0.0
         # Base confidence on response length and structure
         confidence = 0.5
-        if len(response) > 100:
+        if len(response) > _RESPONSE_SHORT_CHARS:
             confidence += 0.2
-        if len(response) > 300:
+        if len(response) > _RESPONSE_LONG_CHARS:
             confidence += 0.1
         # Confidence is lower if the response contains uncertainty markers
         uncertainty_markers = ["unclear", "uncertain", "unknown", "maybe", "possibly", "cannot determine"]
@@ -777,6 +774,7 @@ class AgentExecutor:
 
 
 # ── Mission orchestrator ─────────────────────────────────────────────────
+
 
 class MissionOrchestrator:
     """
@@ -912,8 +910,8 @@ class MissionOrchestrator:
                     recipient=AgentRole.ORCHESTRATOR,
                     message_type="task_result",
                     content=f"Task '{step['step']}' completed with "
-                            f"{len(result.findings)} findings and "
-                            f"{len(result.recommendations)} recommendations",
+                    f"{len(result.findings)} findings and "
+                    f"{len(result.recommendations)} recommendations",
                     metadata={
                         "confidence": result.confidence,
                         "duration_ms": result.duration_ms,
@@ -929,17 +927,14 @@ class MissionOrchestrator:
             verification_result = self._executor.execute_task(
                 role=AgentRole.VERIFICATION,
                 task=f"Challenge and validate all findings from mission: {plan.mission}",
-                context="\n".join(
-                    f"- {f}" for r in team.results for f in r.findings
-                ),
+                context="\n".join(f"- {f}" for r in team.results for f in r.findings),
             )
             team.record_result(verification_result)
 
         # Log the verification challenge from whichever pass produced it,
         # so the collaboration log always shows verification happened.
         verification_result = next(
-            (r for r in team.results
-             if r.agent_role == AgentRole.VERIFICATION.value),
+            (r for r in team.results if r.agent_role == AgentRole.VERIFICATION.value),
             None,
         )
         if verification_result is not None:
@@ -948,7 +943,7 @@ class MissionOrchestrator:
                 recipient=AgentRole.ORCHESTRATOR,
                 message_type="challenge",
                 content=f"Verification complete: {len(verification_result.findings)} "
-                        f"challenges raised, confidence {verification_result.confidence}",
+                f"challenges raised, confidence {verification_result.confidence}",
             )
 
         self._teams[plan.mission] = team
@@ -986,7 +981,17 @@ class MissionOrchestrator:
         role_keywords: dict[AgentRole, list[str]] = {
             AgentRole.RESEARCH: ["research", "investigate", "discover", "find", "study", "analyze", "evidence"],
             AgentRole.ENGINEERING: ["engineering", "code", "debug", "fix", "build", "software", "implement", "inspect"],
-            AgentRole.AI_ML: ["model", "training", "dataset", "evaluation", "fine-tune", "ml", "ai", "inference", "lora"],
+            AgentRole.AI_ML: [
+                "model",
+                "training",
+                "dataset",
+                "evaluation",
+                "fine-tune",
+                "ml",
+                "ai",
+                "inference",
+                "lora",
+            ],
             AgentRole.SECURITY: ["security", "vulnerability", "attack", "red-team", "threat", "audit", "defensive"],
             AgentRole.TRADING: ["trading", "market", "strategy", "risk", "trade", "xau", "price", "position"],
             AgentRole.MEMORY: ["memory", "knowledge", "decision", "lesson", "retain", "record", "institutional"],

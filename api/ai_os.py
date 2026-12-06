@@ -206,10 +206,7 @@ def ai_os_knowledge(
     engine = _get_engine()
     graph = engine.knowledge
 
-    if node_type:
-        nodes = graph.query_by_type(node_type)
-    else:
-        nodes = [n for t in graph.types for n in graph.query_by_type(t)]
+    nodes = graph.query_by_type(node_type) if node_type else [n for t in graph.types for n in graph.query_by_type(t)]
     if verified_only:
         nodes = [n for n in nodes if n.verified]
 

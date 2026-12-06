@@ -145,7 +145,10 @@ class PurpleTeamIntegration:
 
         logger.info(
             "Purple Team: reported finding %s (%s on %s) by %s",
-            finding_id, severity, surface, reporter,
+            finding_id,
+            severity,
+            surface,
+            reporter,
         )
 
         return FindingReport(
@@ -212,7 +215,8 @@ class PurpleTeamIntegration:
         if regression_test:
             # Transition to fixing with the regression test named
             self._campaign.transition(
-                finding_id, "fixing",
+                finding_id,
+                "fixing",
                 actor=actor,
                 note=f"Remediation in progress with regression test {regression_test}",
             )
@@ -249,7 +253,8 @@ class PurpleTeamIntegration:
         own finding, and a regression test must be named.
         """
         self._campaign.transition(
-            finding_id, "closed",
+            finding_id,
+            "closed",
             actor=actor,
             note=f"Closed with regression test {regression_test}",
             regression_test=regression_test,
@@ -276,7 +281,9 @@ class PurpleTeamIntegration:
 
         logger.info(
             "Purple Team: closed finding %s with regression test %s by %s",
-            finding_id, regression_test, actor,
+            finding_id,
+            regression_test,
+            actor,
         )
         return finding
 
@@ -289,7 +296,8 @@ class PurpleTeamIntegration:
     ) -> Finding:
         """Accept a finding as residual risk with a documented rationale."""
         self._campaign.transition(
-            finding_id, "accepted_risk",
+            finding_id,
+            "accepted_risk",
             actor=actor,
             note=rationale,
         )
@@ -310,7 +318,8 @@ class PurpleTeamIntegration:
 
         logger.info(
             "Purple Team: accepted risk for finding %s by %s",
-            finding_id, actor,
+            finding_id,
+            actor,
         )
         return finding
 
@@ -338,7 +347,9 @@ class PurpleTeamIntegration:
         notes: list[str] = []
 
         if finding.status != "closed":
-            notes.append(f"Finding {finding_id} is {finding.status}, not closed. Regression retest only applies to closed findings.")
+            notes.append(
+                f"Finding {finding_id} is {finding.status}, not closed. Regression retest only applies to closed findings."
+            )
             return RemediationVerification(
                 finding_id=finding_id,
                 verified=False,

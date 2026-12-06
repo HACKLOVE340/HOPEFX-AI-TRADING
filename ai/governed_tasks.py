@@ -207,10 +207,8 @@ class GovernedTaskJournal:
                 )
                 return False
             return True
-        except Exception as exc:  # noqa: BLE001 - a journal failure must not fail the task
-            logger.error(
-                "governed task %s was NOT durably recorded: %s", record.get("task_id"), exc
-            )
+        except Exception as exc:  # a journal failure must not fail the task
+            logger.error("governed task %s was NOT durably recorded: %s", record.get("task_id"), exc)
             return False
 
     # ── read ───────────────────────────────────────────────────────────────
@@ -280,13 +278,10 @@ def from_loop_run(
     refusals = [
         {"phase": getattr(s, "phase", ""), "detail": getattr(s, "detail", "")}
         for s in steps
-        if getattr(s, "phase", "") == "govern"
-        and "refused" in str(getattr(s, "detail", "")).lower()
+        if getattr(s, "phase", "") == "govern" and "refused" in str(getattr(s, "detail", "")).lower()
     ]
     requested = [
-        str(getattr(s, "detail", "")).split("called ")[-1]
-        for s in steps
-        if getattr(s, "phase", "") == "execute"
+        str(getattr(s, "detail", "")).split("called ")[-1] for s in steps if getattr(s, "phase", "") == "execute"
     ]
     return GovernedTask(
         task_id=str(uuid.uuid4()),

@@ -279,9 +279,7 @@ def main(argv: list[str] | None = None) -> int:
                     file=sys.stderr,
                 )
         for hit in allowed:
-            print(
-                f"[gate-background-task-handles] ALLOWED {hit} — {ALLOWED_DISCARDED[hit.rsplit(':', 1)[0]]}"
-            )
+            print(f"[gate-background-task-handles] ALLOWED {hit} — {ALLOWED_DISCARDED[hit.rsplit(':', 1)[0]]}")
         if verdict != "PASS":
             print(f"\n[gate-background-task-handles] {verdict} — {reason}", file=sys.stderr)
         else:

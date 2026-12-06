@@ -40,6 +40,7 @@ logger = logging.getLogger(__name__)
 
 # ── Decision types ─────────────────────────────────────────────────────────
 
+
 class DecisionCode(str):
     """String constants for gateway decisions."""
 
@@ -81,6 +82,7 @@ class GatewayDecision:
 
 # ── Scope registry ────────────────────────────────────────────────────────
 
+
 @dataclass
 class ScopeEntry:
     """A registered authorized target for Red Team testing."""
@@ -97,6 +99,7 @@ class ScopeEntry:
 
 
 # ── Audit record ───────────────────────────────────────────────────────────
+
 
 @dataclass(frozen=True)
 class AuditEntry:
@@ -115,6 +118,7 @@ class AuditEntry:
 
 
 # ── Policy gateway ─────────────────────────────────────────────────────────
+
 
 class RedTeamPolicyGateway:
     """The execution gateway for all Red Team capability requests.
@@ -230,7 +234,9 @@ class RedTeamPolicyGateway:
         may execute the adapter. If False, the caller must not execute and
         should surface the reason.
         """
-        audit_id = f"rt-{hashlib.sha256(f'{adapter_id}:{operation}:{operator}:{time.time()}'.encode()).hexdigest()[:12]}"
+        audit_id = (
+            f"rt-{hashlib.sha256(f'{adapter_id}:{operation}:{operator}:{time.time()}'.encode()).hexdigest()[:12]}"
+        )
 
         def _refuse(code: str, reason: str) -> GatewayDecision:
             decision = GatewayDecision(
@@ -267,11 +273,11 @@ class RedTeamPolicyGateway:
                     f"Target {target!r} is not registered in the authorized scope registry.",
                 )
             if level.value == OperatingLevel.ACTIVE_TESTING.value and scope.level != OperatingLevel.ACTIVE_TESTING:
-                    return _refuse(
-                        DecisionCode.REFUSED_SCOPE,
-                        f"Target {target!r} is registered at {scope.level.value} level, "
-                        f"not {OperatingLevel.ACTIVE_TESTING.value}.",
-                    )
+                return _refuse(
+                    DecisionCode.REFUSED_SCOPE,
+                    f"Target {target!r} is registered at {scope.level.value} level, "
+                    f"not {OperatingLevel.ACTIVE_TESTING.value}.",
+                )
 
         # 4. Approval — operations marked as requiring approval must have it.
         if requires_approval and not approved:
@@ -284,8 +290,7 @@ class RedTeamPolicyGateway:
         if not self._check_rate_limit(operator, adapter_id):
             return _refuse(
                 DecisionCode.REFUSED_RATE_LIMIT,
-                f"Rate limit exceeded: {self._rate_limit} requests per minute for "
-                f"{operator} on {adapter_id}.",
+                f"Rate limit exceeded: {self._rate_limit} requests per minute for {operator} on {adapter_id}.",
             )
 
         # Approved.

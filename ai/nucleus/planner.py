@@ -33,15 +33,20 @@ Three levels, each with a different execution strategy:
 
 from __future__ import annotations
 
+import contextlib
 import json
 import logging
 import uuid
 from collections.abc import Mapping
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from enum import StrEnum
 from typing import Any
 
 from ai.nucleus.resolver import DivisionActionResolver
+
+_COMPLEX_WORD_COUNT_MIN = 15
+_DEEP_HITS_MIN = 2
+_DEEP_WORD_COUNT_MIN = 25
 
 logger = logging.getLogger(__name__)
 
@@ -111,18 +116,49 @@ class NucleusPlan:
 
 
 #: Keywords that signal a deep investigation — multi-domain, multi-step.
-_DEEP_PATTERNS = frozenset({
-    "audit", "investigate", "reconcile", "full", "complete", "every",
-    "all", "comprehensive", "end-to-end", "system-wide", "platform-wide",
-    "deep", "thorough", "analysis of", "review of",
-})
+_DEEP_PATTERNS = frozenset(
+    {
+        "audit",
+        "investigate",
+        "reconcile",
+        "full",
+        "complete",
+        "every",
+        "all",
+        "comprehensive",
+        "end-to-end",
+        "system-wide",
+        "platform-wide",
+        "deep",
+        "thorough",
+        "analysis of",
+        "review of",
+    }
+)
 
 #: Keywords that signal a complex task — needs one or two specialists.
-_COMPLEX_PATTERNS = frozenset({
-    "analyze", "analyse", "compare", "evaluate", "assess", "review",
-    "check", "examine", "investigate", "research", "calculate", "model",
-    "forecast", "predict", "simulate", "diagnose", "plan", "design",
-})
+_COMPLEX_PATTERNS = frozenset(
+    {
+        "analyze",
+        "analyse",
+        "compare",
+        "evaluate",
+        "assess",
+        "review",
+        "check",
+        "examine",
+        "investigate",
+        "research",
+        "calculate",
+        "model",
+        "forecast",
+        "predict",
+        "simulate",
+        "diagnose",
+        "plan",
+        "design",
+    }
+)
 
 
 def classify_complexity(request: str) -> ComplexityLevel:
@@ -137,12 +173,12 @@ def classify_complexity(request: str) -> ComplexityLevel:
 
     # Deep: multi-domain, multi-step signals
     deep_hits = sum(1 for p in _DEEP_PATTERNS if p in lowered)
-    if deep_hits >= 2 or (deep_hits >= 1 and word_count >= 25):
+    if deep_hits >= _DEEP_HITS_MIN or (deep_hits >= 1 and word_count >= _DEEP_WORD_COUNT_MIN):
         return ComplexityLevel.DEEP
 
     # Complex: single-domain analysis signals
     complex_hits = sum(1 for p in _COMPLEX_PATTERNS if p in lowered)
-    if complex_hits >= 1 or word_count >= 15:
+    if complex_hits >= 1 or word_count >= _COMPLEX_WORD_COUNT_MIN:
         return ComplexityLevel.COMPLEX
 
     # Simple: short, direct requests
@@ -153,59 +189,158 @@ def classify_complexity(request: str) -> ComplexityLevel:
 #: Each keyword carries a weight — domain-specific terms weight higher
 #: than generic ones. The scorer counts weighted hits to rank divisions.
 _DIVISION_KEYWORDS: tuple[tuple[str, tuple[tuple[str, float], ...]], ...] = (
-    ("system", (
-        ("system", 2.0), ("engine", 1.5), ("status", 1.0), ("health", 1.0),
-        ("server", 1.5), ("infra", 1.5), ("platform", 1.0),
-    )),
-    ("model", (
-        ("model", 2.0), ("chain", 1.0), ("routing", 1.5), ("provider", 1.5),
-        ("budget", 1.0), ("ml", 2.0), ("eval", 1.5), ("inference", 1.5),
-    )),
-    ("capability", (
-        ("capab", 2.0), ("readiness", 2.0), ("registry", 1.5),
-        ("surface", 1.0), ("depart", 1.5), ("council", 1.5),
-    )),
-    ("risk", (
-        ("risk", 2.0), ("kill switch", 2.0), ("trading", 1.5), ("trade", 1.0),
-        ("position", 1.0), ("pause", 1.5), ("resume", 1.5), ("derisk", 2.0),
-    )),
-    ("market", (
-        ("market", 2.0), ("intel", 1.5), ("insight", 1.0), ("brain", 1.5),
-        ("analyze", 0.5), ("xau", 2.0), ("gold", 1.5), ("price", 1.0),
-        ("regime", 2.0), ("backtest", 2.0),
-    )),
-    ("memory", (
-        ("memory", 2.0), ("notice", 1.5), ("watch", 1.0), ("policy", 1.0),
-        ("remember", 1.5), ("forget", 1.5), ("recall", 1.5),
-    )),
-    ("research", (
-        ("research", 2.0), ("literature", 2.0), ("paper", 1.5),
-        ("discovery", 2.0), ("hypothesis", 2.0), ("walk_forward", 2.0),
-    )),
-    ("security", (
-        ("security", 2.0), ("threat", 2.0), ("red team", 2.0),
-        ("adversarial", 2.0), ("pen test", 2.0), ("vulnerab", 2.0),
-        ("scan", 1.5), ("audit", 1.5),
-    )),
-    ("data", (
-        ("data", 1.5), ("forecast", 1.5), ("predict", 1.5),
-        ("simulate", 1.5), ("statistic", 2.0), ("metric", 1.0),
-        ("feed", 1.5), ("stale", 1.5),
-    )),
-    ("engineering", (
-        ("engineering", 2.0), ("code", 1.5), ("debug", 2.0), ("test", 1.0),
-        ("api", 1.5), ("database", 1.5), ("infrastructure", 1.5),
-        ("fix", 1.5), ("bug", 2.0),
-    )),
-    ("creative", (
-        ("creative", 2.0), ("image", 1.5), ("video", 1.5), ("audio", 1.5),
-        ("design", 1.5), ("story", 1.5), ("multimedia", 2.0),
-    )),
-    ("business", (
-        ("business", 2.0), ("strategy", 1.5), ("product", 1.5),
-        ("marketing", 2.0), ("content", 1.5), ("finance", 2.0),
-        ("pricing", 1.5), ("client", 1.5),
-    )),
+    (
+        "system",
+        (
+            ("system", 2.0),
+            ("engine", 1.5),
+            ("status", 1.0),
+            ("health", 1.0),
+            ("server", 1.5),
+            ("infra", 1.5),
+            ("platform", 1.0),
+        ),
+    ),
+    (
+        "model",
+        (
+            ("model", 2.0),
+            ("chain", 1.0),
+            ("routing", 1.5),
+            ("provider", 1.5),
+            ("budget", 1.0),
+            ("ml", 2.0),
+            ("eval", 1.5),
+            ("inference", 1.5),
+        ),
+    ),
+    (
+        "capability",
+        (
+            ("capab", 2.0),
+            ("readiness", 2.0),
+            ("registry", 1.5),
+            ("surface", 1.0),
+            ("depart", 1.5),
+            ("council", 1.5),
+        ),
+    ),
+    (
+        "risk",
+        (
+            ("risk", 2.0),
+            ("kill switch", 2.0),
+            ("trading", 1.5),
+            ("trade", 1.0),
+            ("position", 1.0),
+            ("pause", 1.5),
+            ("resume", 1.5),
+            ("derisk", 2.0),
+        ),
+    ),
+    (
+        "market",
+        (
+            ("market", 2.0),
+            ("intel", 1.5),
+            ("insight", 1.0),
+            ("brain", 1.5),
+            ("analyze", 0.5),
+            ("xau", 2.0),
+            ("gold", 1.5),
+            ("price", 1.0),
+            ("regime", 2.0),
+            ("backtest", 2.0),
+        ),
+    ),
+    (
+        "memory",
+        (
+            ("memory", 2.0),
+            ("notice", 1.5),
+            ("watch", 1.0),
+            ("policy", 1.0),
+            ("remember", 1.5),
+            ("forget", 1.5),
+            ("recall", 1.5),
+        ),
+    ),
+    (
+        "research",
+        (
+            ("research", 2.0),
+            ("literature", 2.0),
+            ("paper", 1.5),
+            ("discovery", 2.0),
+            ("hypothesis", 2.0),
+            ("walk_forward", 2.0),
+        ),
+    ),
+    (
+        "security",
+        (
+            ("security", 2.0),
+            ("threat", 2.0),
+            ("red team", 2.0),
+            ("adversarial", 2.0),
+            ("pen test", 2.0),
+            ("vulnerab", 2.0),
+            ("scan", 1.5),
+            ("audit", 1.5),
+        ),
+    ),
+    (
+        "data",
+        (
+            ("data", 1.5),
+            ("forecast", 1.5),
+            ("predict", 1.5),
+            ("simulate", 1.5),
+            ("statistic", 2.0),
+            ("metric", 1.0),
+            ("feed", 1.5),
+            ("stale", 1.5),
+        ),
+    ),
+    (
+        "engineering",
+        (
+            ("engineering", 2.0),
+            ("code", 1.5),
+            ("debug", 2.0),
+            ("test", 1.0),
+            ("api", 1.5),
+            ("database", 1.5),
+            ("infrastructure", 1.5),
+            ("fix", 1.5),
+            ("bug", 2.0),
+        ),
+    ),
+    (
+        "creative",
+        (
+            ("creative", 2.0),
+            ("image", 1.5),
+            ("video", 1.5),
+            ("audio", 1.5),
+            ("design", 1.5),
+            ("story", 1.5),
+            ("multimedia", 2.0),
+        ),
+    ),
+    (
+        "business",
+        (
+            ("business", 2.0),
+            ("strategy", 1.5),
+            ("product", 1.5),
+            ("marketing", 2.0),
+            ("content", 1.5),
+            ("finance", 2.0),
+            ("pricing", 1.5),
+            ("client", 1.5),
+        ),
+    ),
 )
 
 #: Minimum weighted score for a division to be selected.
@@ -241,29 +376,24 @@ def select_agents(
                 matched_terms.append(keyword)
 
         if score >= _DIVISION_MIN_SCORE:
-            reason = (
-                f"Request scores {score:.1f} for {division} division "
-                f"(matched: {', '.join(matched_terms[:5])})"
-            )
+            reason = f"Request scores {score:.1f} for {division} division (matched: {', '.join(matched_terms[:5])})"
             scored.append((score, division, reason))
 
     # Sort by score descending — most relevant divisions first
     scored.sort(key=lambda x: x[0], reverse=True)
 
     assignments: list[AgentAssignment] = []
-    for score, division, reason in scored:
+    for _score, division, reason in scored:
         agent_id = f"agent-{division}"
         role = f"{division.title()} Specialist"
 
         # If registry is available, try to resolve a real agent
         if registry is not None:
-            try:
+            with contextlib.suppress(Exception):
                 resolved = registry.resolve(agent_id)
                 if resolved is not None:
                     role = resolved.purpose or role
                     agent_id = resolved.agent_id
-            except Exception:
-                pass
 
         assignments.append(
             AgentAssignment(
@@ -387,9 +517,7 @@ class CentralNucleus:
             from ai.bus.graph import TaskGraph
 
             graph = TaskGraph()
-            for i, (task_id, assignment) in enumerate(
-                zip(plan.graph_tasks, plan.assignments)
-            ):
+            for task_id, assignment in zip(plan.graph_tasks, plan.assignments, strict=False):
                 graph.add(
                     task_id,
                     depends_on=(),
@@ -401,9 +529,7 @@ class CentralNucleus:
             # Start all ready tasks
             for task_id in graph.ready():
                 graph.started(task_id)
-                assignment = plan.assignments[
-                    plan.graph_tasks.index(task_id)
-                ]
+                assignment = plan.assignments[plan.graph_tasks.index(task_id)]
                 execution_results[task_id] = {
                     "agent": assignment.agent_id,
                     "role": assignment.role,
@@ -414,12 +540,8 @@ class CentralNucleus:
             # Execute each task: the agent runs its assigned work.
             # Each task returns a structured TaskOutcome — not a string
             # to be searched. Failed tasks are never marked as succeeded.
-            for i, (task_id, assignment) in enumerate(
-                zip(plan.graph_tasks, plan.assignments)
-            ):
-                outcome, result_text = self._run_agent_task(
-                    assignment, request, task_id, operator_id
-                )
+            for task_id, assignment in zip(plan.graph_tasks, plan.assignments, strict=False):
+                outcome, result_text = self._run_agent_task(assignment, request, task_id, operator_id)
                 execution_results[task_id]["result"] = result_text
                 execution_results[task_id]["outcome"] = str(outcome)
 
@@ -441,20 +563,14 @@ class CentralNucleus:
                         confidence=0.5 if outcome == TaskOutcome.FAILED else 0.7,
                         division=assignment.division,
                         operator_id=operator_id,
-                        disagreements=(
-                            (result_text[:200],)
-                            if outcome == TaskOutcome.FAILED
-                            else ()
-                        ),
+                        disagreements=((result_text[:200],) if outcome == TaskOutcome.FAILED else ()),
                     )
 
             # Run verification before synthesis
             verification_record = None
             if verifier is not None and ws is not None:
                 try:
-                    verification_record = verifier.verify(
-                        entries=ws.read(operator_id=operator_id, limit=100)
-                    )
+                    verification_record = verifier.verify(entries=ws.read(operator_id=operator_id, limit=100))
                 except Exception as exc:
                     logger.warning("Verification failed: %s", exc)
 
@@ -463,17 +579,16 @@ class CentralNucleus:
             # Overall status reflects EVERY failed or incomplete task.
             # If any agent task failed, the overall status is not
             # "completed" — it is "completed_with_failures".
-            has_failures = any(
-                r.get("status") == "failed"
-                for r in execution_results.values()
-            )
+            has_failures = any(r.get("status") == "failed" for r in execution_results.values())
 
             if has_failures:
                 overall_status = "completed_with_failures"
             elif verification_record is not None:
-                overall_status = "completed" if (
-                    verification_record.overall_status.value in ("passed", "warning")
-                ) else "completed_with_issues"
+                overall_status = (
+                    "completed"
+                    if (verification_record.overall_status.value in ("passed", "warning"))
+                    else "completed_with_issues"
+                )
             else:
                 overall_status = "completed"
 
@@ -531,7 +646,7 @@ class CentralNucleus:
                     f"[{division.title()} Division — {role}] "
                     f"Task: {assignment.reason}. "
                     f"No ToolBus is connected. Agent execution requires "
-                    f"a registered department handler on the bus."
+                    f"a registered department handler on the bus.",
                 )
 
             # Resolve the division to a real registered action.
@@ -551,7 +666,7 @@ class CentralNucleus:
                     f"'{division}'. {len(registered)} actions are "
                     f"registered on the bus; none match this division's "
                     f"action hints. The agent cannot execute without a "
-                    f"matching handler."
+                    f"matching handler.",
                 )
 
             action = match.action_name
@@ -571,7 +686,7 @@ class CentralNucleus:
                     f"[{division.title()} Division — {role}] "
                     f"Task: {assignment.reason}. "
                     f"ToolBus refused invocation of '{action}'. "
-                    f"Reason codes: {', '.join(reason_codes)}"
+                    f"Reason codes: {', '.join(reason_codes)}",
                 )
 
             value = getattr(result, "value", None)
@@ -580,14 +695,11 @@ class CentralNucleus:
                     TaskOutcome.FAILED,
                     f"[{division.title()} Division — {role}] "
                     f"Task: {assignment.reason}. "
-                    f"Handler '{action}' returned no value."
+                    f"Handler '{action}' returned no value.",
                 )
 
             # Serialize the real handler result
-            if isinstance(value, (dict, list)):
-                value_str = json.dumps(value, default=str, indent=2)
-            else:
-                value_str = str(value)
+            value_str = json.dumps(value, default=str, indent=2) if isinstance(value, (dict, list)) else str(value)
 
             return (
                 TaskOutcome.SUCCEEDED,
@@ -596,7 +708,7 @@ class CentralNucleus:
                 f"Handler '{action}' (department: {match.department}) "
                 f"executed successfully on the ToolBus. "
                 f"Match: {match.reason}. "
-                f"Result: {value_str[:500]}"
+                f"Result: {value_str[:500]}",
             )
 
         except Exception as exc:
@@ -604,7 +716,7 @@ class CentralNucleus:
                 TaskOutcome.FAILED,
                 f"[{division.title()} Division — {role}] "
                 f"Task: {assignment.reason}. "
-                f"Handler execution raised {type(exc).__name__}: {exc}"
+                f"Handler execution raised {type(exc).__name__}: {exc}",
             )
 
     def _synthesize(
@@ -624,7 +736,7 @@ class CentralNucleus:
 
         divisions: list[str] = []
         failed_count = 0
-        for task_id, result in results.items():
+        for result in results.values():
             agent = result.get("agent", "unknown")
             role = result.get("role", "unknown")
             status = result.get("status", "unknown")
@@ -639,7 +751,8 @@ class CentralNucleus:
             return (
                 f"Council synthesis over {len(plan.assignments)} agents:\n"
                 + "\n".join(f"  - {d}" for d in divisions)
-                + "\n\n" + verdict
+                + "\n\n"
+                + verdict
             )
 
         verdict = "All agents completed successfully."

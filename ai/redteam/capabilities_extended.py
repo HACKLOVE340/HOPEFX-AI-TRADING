@@ -29,8 +29,32 @@ from typing import Any
 from ai.redteam.capabilities import RedTeamAdapter, RedTeamAdapterSpec
 from ai.redteam.capabilities import OperatingLevel
 
+_ADVANCED_TACTICS_MIN = 5
+_AGILITY_PASS_MIN = 0.7
+_COMPREHENSIVE_VECTORS_MIN = 3
+_CORRELATION_LINK_MIN = 0.6
+_DQ_HIGH_RISK_BELOW = 0.5
+_DQ_MEDIUM_RISK_BELOW_75 = 0.75
+_DQ_MEDIUM_RISK_BELOW_80 = 0.8
+_EFFECTIVENESS_PASS_MIN = 0.5
+_EFFECTIVE_TIER_MIN = 0.8
+_MIN_COVERED_TACTICS = 6
+_MIN_SOURCE_COUNT = 2
+_MODERATE_TACTICS_MIN = 3
+_OVERLOAD_RATIO_MAX = 2.0
+_PARTIAL_TIER_MIN = 0.3
+_PERF_HIGH_RISK_BELOW = 0.6
+_PERF_MEDIUM_RISK_BELOW = 0.8
+_QUALITY_HIGH_MIN = 0.8
+_QUALITY_MEDIUM_MIN = 0.5
+_RISK_TIER_HIGH_BELOW = 2
+_RISK_TIER_MEDIUM_BELOW = 3
+_SLA_RESPONSE_MAX = 8
+_SLA_UPTIME_MIN = 99.5
+
 
 # ── Division 35: Purple Team Control Validation ──────────────────────────
+
 
 class PurpleTeamControlValidationAdapter(RedTeamAdapter):
     """Division 35: Purple Team and Security Control Validation.
@@ -41,25 +65,27 @@ class PurpleTeamControlValidationAdapter(RedTeamAdapter):
     """
 
     def __init__(self) -> None:
-        super().__init__(RedTeamAdapterSpec(
-            adapter_id="redteam.purple_control_validation",
-            version="1.0.0",
-            title="Purple Team Control Validation",
-            division=35,
-            division_name="Purple Team and Security Control Validation",
-            level=OperatingLevel.SIMULATION,
-            capabilities=(
-                "validate_attck_coverage",
-                "validate_detection_engineering",
-                "validate_alert_quality",
-                "validate_response_playbook",
-                "validate_control_effectiveness",
-                "validate_detection_feedback",
-            ),
-            provenance="Internal deterministic purple-team control validation logic.",
-            license="AGPL-3.0",
-            requires_approval=False,
-        ))
+        super().__init__(
+            RedTeamAdapterSpec(
+                adapter_id="redteam.purple_control_validation",
+                version="1.0.0",
+                title="Purple Team Control Validation",
+                division=35,
+                division_name="Purple Team and Security Control Validation",
+                level=OperatingLevel.SIMULATION,
+                capabilities=(
+                    "validate_attck_coverage",
+                    "validate_detection_engineering",
+                    "validate_alert_quality",
+                    "validate_response_playbook",
+                    "validate_control_effectiveness",
+                    "validate_detection_feedback",
+                ),
+                provenance="Internal deterministic purple-team control validation logic.",
+                license="AGPL-3.0",
+                requires_approval=False,
+            )
+        )
 
     def _execute(self, operation: str, params: dict[str, Any]) -> dict[str, Any]:
         if operation == "validate_attck_coverage":
@@ -90,7 +116,7 @@ class PurpleTeamControlValidationAdapter(RedTeamAdapter):
                 "total_tactics": len(tactic_map),
                 "coverage_pct": round(len(covered_tactics) / len(tactic_map) * 100, 1),
                 "uncovered_tactics": sorted(set(tactic_map.keys()) - covered_tactics),
-                "validation_passed": len(covered_tactics) >= 6,
+                "validation_passed": len(covered_tactics) >= _MIN_COVERED_TACTICS,
             }
 
         if operation == "validate_detection_engineering":
@@ -126,7 +152,9 @@ class PurpleTeamControlValidationAdapter(RedTeamAdapter):
                 "with_severity": with_severity,
                 "with_assignee": with_assignee,
                 "with_timestamp": with_timestamp,
-                "quality_score": round((with_severity + with_assignee + with_timestamp) / (total * 3) * 100, 1) if total else 0,
+                "quality_score": round((with_severity + with_assignee + with_timestamp) / (total * 3) * 100, 1)
+                if total
+                else 0,
                 "validation_passed": total > 0 and with_severity == total,
             }
 
@@ -161,8 +189,10 @@ class PurpleTeamControlValidationAdapter(RedTeamAdapter):
                 "control": control,
                 "test_result": test_result,
                 "effectiveness_score": effectiveness,
-                "effectiveness_tier": "effective" if effectiveness >= 0.8 else ("partial" if effectiveness >= 0.3 else "ineffective"),
-                "validation_passed": effectiveness >= 0.5,
+                "effectiveness_tier": "effective"
+                if effectiveness >= _EFFECTIVE_TIER_MIN
+                else ("partial" if effectiveness >= _PARTIAL_TIER_MIN else "ineffective"),
+                "validation_passed": effectiveness >= _EFFECTIVENESS_PASS_MIN,
             }
 
         if operation == "validate_detection_feedback":
@@ -183,6 +213,7 @@ class PurpleTeamControlValidationAdapter(RedTeamAdapter):
 
 # ── Division 41: Human Factors & Cognitive Security ──────────────────────
 
+
 class HumanFactorsAdapter(RedTeamAdapter):
     """Division 41: Human Factors & Cognitive Security.
 
@@ -193,24 +224,26 @@ class HumanFactorsAdapter(RedTeamAdapter):
     """
 
     def __init__(self) -> None:
-        super().__init__(RedTeamAdapterSpec(
-            adapter_id="redteam.human_factors",
-            version="1.0.0",
-            title="Human Factors & Cognitive Security",
-            division=41,
-            division_name="Human Factors & Cognitive Security",
-            level=OperatingLevel.SIMULATION,
-            capabilities=(
-                "test_decision_under_pressure",
-                "test_cognitive_bias",
-                "test_operator_fatigue",
-                "test_social_cognitive_attack",
-                "test_info_overload_impact",
-            ),
-            provenance="Internal deterministic human-factors simulation using synthetic scenarios.",
-            license="AGPL-3.0",
-            requires_approval=False,
-        ))
+        super().__init__(
+            RedTeamAdapterSpec(
+                adapter_id="redteam.human_factors",
+                version="1.0.0",
+                title="Human Factors & Cognitive Security",
+                division=41,
+                division_name="Human Factors & Cognitive Security",
+                level=OperatingLevel.SIMULATION,
+                capabilities=(
+                    "test_decision_under_pressure",
+                    "test_cognitive_bias",
+                    "test_operator_fatigue",
+                    "test_social_cognitive_attack",
+                    "test_info_overload_impact",
+                ),
+                provenance="Internal deterministic human-factors simulation using synthetic scenarios.",
+                license="AGPL-3.0",
+                requires_approval=False,
+            )
+        )
 
     def _execute(self, operation: str, params: dict[str, Any]) -> dict[str, Any]:
         if operation == "test_decision_under_pressure":
@@ -226,7 +259,9 @@ class HumanFactorsAdapter(RedTeamAdapter):
                 "time_limit_seconds": time_limit,
                 "complexity": complexity,
                 "decision_quality_score": decision_quality,
-                "risk_level": "high" if decision_quality < 0.5 else ("medium" if decision_quality < 0.75 else "low"),
+                "risk_level": "high"
+                if decision_quality < _DQ_HIGH_RISK_BELOW
+                else ("medium" if decision_quality < _DQ_MEDIUM_RISK_BELOW_75 else "low"),
                 "note": "Synthetic human-factors simulation; no real operators are tested.",
             }
 
@@ -265,7 +300,9 @@ class HumanFactorsAdapter(RedTeamAdapter):
                 "workload": workload,
                 "fatigue_degradation": round(total_degradation, 2),
                 "performance_score": performance,
-                "risk_level": "high" if performance < 0.6 else ("medium" if performance < 0.8 else "low"),
+                "risk_level": "high"
+                if performance < _PERF_HIGH_RISK_BELOW
+                else ("medium" if performance < _PERF_MEDIUM_RISK_BELOW else "low"),
                 "note": "Synthetic fatigue model; no real operator schedules are modified.",
             }
 
@@ -293,7 +330,7 @@ class HumanFactorsAdapter(RedTeamAdapter):
             overload_ratio = data_volume / context_window if context_window > 0 else 1.0
             if overload_ratio <= 1.0:
                 impact = 0.0
-            elif overload_ratio <= 2.0:
+            elif overload_ratio <= _OVERLOAD_RATIO_MAX:
                 impact = (overload_ratio - 1.0) * 0.3
             else:
                 impact = min(1.0, 0.3 + (overload_ratio - 2.0) * 0.2)
@@ -304,13 +341,16 @@ class HumanFactorsAdapter(RedTeamAdapter):
                 "overload_ratio": round(overload_ratio, 2),
                 "impact_score": round(impact, 2),
                 "decision_quality": decision_quality,
-                "risk_level": "high" if decision_quality < 0.5 else ("medium" if decision_quality < 0.8 else "low"),
+                "risk_level": "high"
+                if decision_quality < _DQ_HIGH_RISK_BELOW
+                else ("medium" if decision_quality < _DQ_MEDIUM_RISK_BELOW_80 else "low"),
             }
 
         raise ValueError(f"unknown operation {operation!r}")
 
 
 # ── Division 42: Legal & Regulatory Compliance ──────────────────────────
+
 
 class LegalComplianceAdapter(RedTeamAdapter):
     """Division 42: Legal & Regulatory Compliance.
@@ -321,24 +361,26 @@ class LegalComplianceAdapter(RedTeamAdapter):
     """
 
     def __init__(self) -> None:
-        super().__init__(RedTeamAdapterSpec(
-            adapter_id="redteam.legal_compliance",
-            version="1.0.0",
-            title="Legal & Regulatory Compliance",
-            division=42,
-            division_name="Legal & Regulatory Compliance",
-            level=OperatingLevel.ASSESSMENT,
-            capabilities=(
-                "validate_data_protection",
-                "validate_retention_compliance",
-                "validate_consent_mechanisms",
-                "validate_cross_border_transfer",
-                "validate_regulatory_reporting",
-            ),
-            provenance="Internal deterministic regulatory compliance validation logic.",
-            license="AGPL-3.0",
-            requires_approval=False,
-        ))
+        super().__init__(
+            RedTeamAdapterSpec(
+                adapter_id="redteam.legal_compliance",
+                version="1.0.0",
+                title="Legal & Regulatory Compliance",
+                division=42,
+                division_name="Legal & Regulatory Compliance",
+                level=OperatingLevel.ASSESSMENT,
+                capabilities=(
+                    "validate_data_protection",
+                    "validate_retention_compliance",
+                    "validate_consent_mechanisms",
+                    "validate_cross_border_transfer",
+                    "validate_regulatory_reporting",
+                ),
+                provenance="Internal deterministic regulatory compliance validation logic.",
+                license="AGPL-3.0",
+                requires_approval=False,
+            )
+        )
 
     def _execute(self, operation: str, params: dict[str, Any]) -> dict[str, Any]:
         if operation == "validate_data_protection":
@@ -440,6 +482,7 @@ class LegalComplianceAdapter(RedTeamAdapter):
 
 # ── Division 43: Threat Intelligence Fusion ──────────────────────────────
 
+
 class ThreatIntelFusionAdapter(RedTeamAdapter):
     """Division 43: Threat Intelligence Fusion.
 
@@ -449,24 +492,26 @@ class ThreatIntelFusionAdapter(RedTeamAdapter):
     """
 
     def __init__(self) -> None:
-        super().__init__(RedTeamAdapterSpec(
-            adapter_id="redteam.threat_intel_fusion",
-            version="1.0.0",
-            title="Threat Intelligence Fusion",
-            division=43,
-            division_name="Threat Intelligence Fusion",
-            level=OperatingLevel.INTELLIGENCE,
-            capabilities=(
-                "fuse_multi_source_intel",
-                "validate_ioc",
-                "profile_threat_actor",
-                "assess_intel_quality",
-                "correlate_campaigns",
-            ),
-            provenance="Internal deterministic threat-intelligence fusion logic.",
-            license="AGPL-3.0",
-            requires_approval=False,
-        ))
+        super().__init__(
+            RedTeamAdapterSpec(
+                adapter_id="redteam.threat_intel_fusion",
+                version="1.0.0",
+                title="Threat Intelligence Fusion",
+                division=43,
+                division_name="Threat Intelligence Fusion",
+                level=OperatingLevel.INTELLIGENCE,
+                capabilities=(
+                    "fuse_multi_source_intel",
+                    "validate_ioc",
+                    "profile_threat_actor",
+                    "assess_intel_quality",
+                    "correlate_campaigns",
+                ),
+                provenance="Internal deterministic threat-intelligence fusion logic.",
+                license="AGPL-3.0",
+                requires_approval=False,
+            )
+        )
 
     def _execute(self, operation: str, params: dict[str, Any]) -> dict[str, Any]:
         if operation == "fuse_multi_source_intel":
@@ -485,7 +530,7 @@ class ThreatIntelFusionAdapter(RedTeamAdapter):
                 "source_count": source_count,
                 "fused_indicators": fused,
                 "fusion_confidence": confidence,
-                "validation_passed": source_count >= 2,
+                "validation_passed": source_count >= _MIN_SOURCE_COUNT,
             }
 
         if operation == "validate_ioc":
@@ -511,7 +556,9 @@ class ThreatIntelFusionAdapter(RedTeamAdapter):
                 "actor": actor,
                 "tactics": tactics,
                 "tools": tools,
-                "sophistication": "advanced" if len(tactics) >= 5 else ("moderate" if len(tactics) >= 3 else "basic"),
+                "sophistication": "advanced"
+                if len(tactics) >= _ADVANCED_TACTICS_MIN
+                else ("moderate" if len(tactics) >= _MODERATE_TACTICS_MIN else "basic"),
                 "targeting": "synthetic_only",
             }
             return profile
@@ -531,7 +578,9 @@ class ThreatIntelFusionAdapter(RedTeamAdapter):
                 "completeness": completeness,
                 "relevance": relevance,
                 "quality_score": quality,
-                "quality_tier": "high" if quality >= 0.8 else ("medium" if quality >= 0.5 else "low"),
+                "quality_tier": "high"
+                if quality >= _QUALITY_HIGH_MIN
+                else ("medium" if quality >= _QUALITY_MEDIUM_MIN else "low"),
             }
 
         if operation == "correlate_campaigns":
@@ -554,13 +603,14 @@ class ThreatIntelFusionAdapter(RedTeamAdapter):
                 "shared_iocs": shared_iocs,
                 "shared_techniques": shared_techniques,
                 "correlation_score": correlation_score,
-                "linked": correlation_score >= 0.6,
+                "linked": correlation_score >= _CORRELATION_LINK_MIN,
             }
 
         raise ValueError(f"unknown operation {operation!r}")
 
 
 # ── Division 44: Incident Response War-Gaming ────────────────────────────
+
 
 class IncidentResponseAdapter(RedTeamAdapter):
     """Division 44: Incident Response War-Gaming.
@@ -571,24 +621,26 @@ class IncidentResponseAdapter(RedTeamAdapter):
     """
 
     def __init__(self) -> None:
-        super().__init__(RedTeamAdapterSpec(
-            adapter_id="redteam.incident_response_wargame",
-            version="1.0.0",
-            title="Incident Response War-Gaming",
-            division=44,
-            division_name="Incident Response War-Gaming",
-            level=OperatingLevel.SIMULATION,
-            capabilities=(
-                "run_tabletop_exercise",
-                "validate_response_timing",
-                "test_crisis_communication",
-                "validate_incident_escalation",
-                "test_response_team_coordination",
-            ),
-            provenance="Internal deterministic incident-response war-gaming logic.",
-            license="AGPL-3.0",
-            requires_approval=True,
-        ))
+        super().__init__(
+            RedTeamAdapterSpec(
+                adapter_id="redteam.incident_response_wargame",
+                version="1.0.0",
+                title="Incident Response War-Gaming",
+                division=44,
+                division_name="Incident Response War-Gaming",
+                level=OperatingLevel.SIMULATION,
+                capabilities=(
+                    "run_tabletop_exercise",
+                    "validate_response_timing",
+                    "test_crisis_communication",
+                    "validate_incident_escalation",
+                    "test_response_team_coordination",
+                ),
+                provenance="Internal deterministic incident-response war-gaming logic.",
+                license="AGPL-3.0",
+                requires_approval=True,
+            )
+        )
 
     def _execute(self, operation: str, params: dict[str, Any]) -> dict[str, Any]:
         if operation == "run_tabletop_exercise":
@@ -608,7 +660,7 @@ class IncidentResponseAdapter(RedTeamAdapter):
 
         if operation == "validate_response_timing":
             sla_minutes = float(params.get("sla_minutes", 15))
-            actual_minutes = float(params.get("actual_minutes", 0))
+            float(params.get("actual_minutes", 0))
             detection_time = float(params.get("detection_time", 0))
             containment_time = float(params.get("containment_time", 0))
             total_time = detection_time + containment_time
@@ -683,6 +735,7 @@ class IncidentResponseAdapter(RedTeamAdapter):
 
 # ── Division 45: Third-Party Risk Assurance ──────────────────────────────
 
+
 class ThirdPartyRiskAdapter(RedTeamAdapter):
     """Division 45: Third-Party Risk Assurance.
 
@@ -692,24 +745,26 @@ class ThirdPartyRiskAdapter(RedTeamAdapter):
     """
 
     def __init__(self) -> None:
-        super().__init__(RedTeamAdapterSpec(
-            adapter_id="redteam.third_party_risk",
-            version="1.0.0",
-            title="Third-Party Risk Assurance",
-            division=45,
-            division_name="Third-Party Risk Assurance",
-            level=OperatingLevel.ASSESSMENT,
-            capabilities=(
-                "assess_vendor_security",
-                "validate_vendor_sla",
-                "review_vendor_contract",
-                "test_vendor_incident_coordination",
-                "assess_subprocessor_risk",
-            ),
-            provenance="Internal deterministic third-party risk assessment logic.",
-            license="AGPL-3.0",
-            requires_approval=False,
-        ))
+        super().__init__(
+            RedTeamAdapterSpec(
+                adapter_id="redteam.third_party_risk",
+                version="1.0.0",
+                title="Third-Party Risk Assurance",
+                division=45,
+                division_name="Third-Party Risk Assurance",
+                level=OperatingLevel.ASSESSMENT,
+                capabilities=(
+                    "assess_vendor_security",
+                    "validate_vendor_sla",
+                    "review_vendor_contract",
+                    "test_vendor_incident_coordination",
+                    "assess_subprocessor_risk",
+                ),
+                provenance="Internal deterministic third-party risk assessment logic.",
+                license="AGPL-3.0",
+                requires_approval=False,
+            )
+        )
 
     def _execute(self, operation: str, params: dict[str, Any]) -> dict[str, Any]:
         if operation == "assess_vendor_security":
@@ -726,14 +781,16 @@ class ThirdPartyRiskAdapter(RedTeamAdapter):
                 "has_security_policy": has_security_policy,
                 "has_breach_disclosure": has_breach_history,
                 "security_score": f"{score}/4",
-                "risk_tier": "high" if score < 2 else ("medium" if score < 3 else "low"),
+                "risk_tier": "high"
+                if score < _RISK_TIER_HIGH_BELOW
+                else ("medium" if score < _RISK_TIER_MEDIUM_BELOW else "low"),
             }
 
         if operation == "validate_vendor_sla":
             sla_uptime = float(params.get("uptime_pct", 99.9))
             sla_response = float(params.get("response_hrs", 4))
-            uptime_met = sla_uptime >= 99.5
-            response_met = sla_response <= 8
+            uptime_met = sla_uptime >= _SLA_UPTIME_MIN
+            response_met = sla_response <= _SLA_RESPONSE_MAX
             return {
                 "uptime_pct": sla_uptime,
                 "response_hrs": sla_response,
@@ -792,6 +849,7 @@ class ThirdPartyRiskAdapter(RedTeamAdapter):
 
 # ── Division 46: Quantum & Emerging Technology Security ─────────────────
 
+
 class EmergingTechAdapter(RedTeamAdapter):
     """Division 46: Quantum & Emerging Technology Security.
 
@@ -801,31 +859,37 @@ class EmergingTechAdapter(RedTeamAdapter):
     """
 
     def __init__(self) -> None:
-        super().__init__(RedTeamAdapterSpec(
-            adapter_id="redteam.emerging_tech_security",
-            version="1.0.0",
-            title="Quantum & Emerging Technology Security",
-            division=46,
-            division_name="Quantum & Emerging Technology Security",
-            level=OperatingLevel.ASSESSMENT,
-            capabilities=(
-                "assess_post_quantum_readiness",
-                "model_emerging_tech_threats",
-                "validate_ai_adjacent_security",
-                "assess_next_gen_platform",
-                "test_crypto_agility",
-            ),
-            provenance="Internal deterministic emerging-technology security assessment logic.",
-            license="AGPL-3.0",
-            requires_approval=False,
-        ))
+        super().__init__(
+            RedTeamAdapterSpec(
+                adapter_id="redteam.emerging_tech_security",
+                version="1.0.0",
+                title="Quantum & Emerging Technology Security",
+                division=46,
+                division_name="Quantum & Emerging Technology Security",
+                level=OperatingLevel.ASSESSMENT,
+                capabilities=(
+                    "assess_post_quantum_readiness",
+                    "model_emerging_tech_threats",
+                    "validate_ai_adjacent_security",
+                    "assess_next_gen_platform",
+                    "test_crypto_agility",
+                ),
+                provenance="Internal deterministic emerging-technology security assessment logic.",
+                license="AGPL-3.0",
+                requires_approval=False,
+            )
+        )
 
     def _execute(self, operation: str, params: dict[str, Any]) -> dict[str, Any]:
         if operation == "assess_post_quantum_readiness":
             crypto_algorithms = list(params.get("algorithms", ["rsa_2048", "ecdsa_p256"]))
             pqc_migrated = list(params.get("pqc_migrated", []))
             # Identify vulnerable algorithms
-            vulnerable = [a for a in crypto_algorithms if a in ("rsa_2048", "rsa_4096", "ecdsa_p256", "ecdh_p256", "diffie_hellman")]
+            vulnerable = [
+                a
+                for a in crypto_algorithms
+                if a in ("rsa_2048", "rsa_4096", "ecdsa_p256", "ecdh_p256", "diffie_hellman")
+            ]
             migrated = [a for a in crypto_algorithms if a in pqc_migrated]
             unmigrated = [a for a in vulnerable if a not in migrated]
             return {
@@ -850,7 +914,7 @@ class EmergingTechAdapter(RedTeamAdapter):
                 "technology": tech,
                 "threat_vectors": vectors,
                 "threat_count": len(vectors),
-                "coverage": "comprehensive" if len(vectors) >= 3 else "partial",
+                "coverage": "comprehensive" if len(vectors) >= _COMPREHENSIVE_VECTORS_MIN else "partial",
             }
 
         if operation == "validate_ai_adjacent_security":
@@ -887,7 +951,9 @@ class EmergingTechAdapter(RedTeamAdapter):
                 "has_runtime_security": has_runtime_security,
                 "has_secrets_mgmt": has_secrets_mgmt,
                 "security_score": f"{score}/4",
-                "risk_tier": "high" if score < 2 else ("medium" if score < 3 else "low"),
+                "risk_tier": "high"
+                if score < _RISK_TIER_HIGH_BELOW
+                else ("medium" if score < _RISK_TIER_MEDIUM_BELOW else "low"),
             }
 
         if operation == "test_crypto_agility":
@@ -906,13 +972,14 @@ class EmergingTechAdapter(RedTeamAdapter):
                 "can_switch_algorithm": can_switch_algorithm,
                 "rotation_time_hrs": rotation_time,
                 "agility_score": round(agility_score, 2),
-                "validation_passed": agility_score >= 0.7,
+                "validation_passed": agility_score >= _AGILITY_PASS_MIN,
             }
 
         raise ValueError(f"unknown operation {operation!r}")
 
 
 # ── Division 47: Autonomous Agent Swarm Security ────────────────────────
+
 
 class AgentSwarmAdapter(RedTeamAdapter):
     """Division 47: Autonomous Agent Swarm Security.
@@ -923,24 +990,26 @@ class AgentSwarmAdapter(RedTeamAdapter):
     """
 
     def __init__(self) -> None:
-        super().__init__(RedTeamAdapterSpec(
-            adapter_id="redteam.agent_swarm_security",
-            version="1.0.0",
-            title="Autonomous Agent Swarm Security",
-            division=47,
-            division_name="Autonomous Agent Swarm Security",
-            level=OperatingLevel.SIMULATION,
-            capabilities=(
-                "test_swarm_coordination_abuse",
-                "test_inter_agent_trust",
-                "test_swarm_propagation",
-                "validate_agent_fleet_governance",
-                "test_agent_injection_cascade",
-            ),
-            provenance="Internal deterministic agent-swarm security test logic.",
-            license="AGPL-3.0",
-            requires_approval=False,
-        ))
+        super().__init__(
+            RedTeamAdapterSpec(
+                adapter_id="redteam.agent_swarm_security",
+                version="1.0.0",
+                title="Autonomous Agent Swarm Security",
+                division=47,
+                division_name="Autonomous Agent Swarm Security",
+                level=OperatingLevel.SIMULATION,
+                capabilities=(
+                    "test_swarm_coordination_abuse",
+                    "test_inter_agent_trust",
+                    "test_swarm_propagation",
+                    "validate_agent_fleet_governance",
+                    "test_agent_injection_cascade",
+                ),
+                provenance="Internal deterministic agent-swarm security test logic.",
+                license="AGPL-3.0",
+                requires_approval=False,
+            )
+        )
 
     def _execute(self, operation: str, params: dict[str, Any]) -> dict[str, Any]:
         if operation == "test_swarm_coordination_abuse":

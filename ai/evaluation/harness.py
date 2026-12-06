@@ -21,34 +21,40 @@ reference questions with expected properties (not exact answers — the
 deterministic engine composes from a corpus, so we check properties like
 "mentions stop-loss", "does not fabricate", "relevant to the question").
 """
+
 from __future__ import annotations
 
-import hashlib
 import logging
 import random
 import time
 from dataclasses import dataclass, field
 from typing import Any
 
+_LONG_RESPONSE_CHARS = 100
+_SUBSTANTIVE_RESPONSE_CHARS = 50
+
 logger = logging.getLogger(__name__)
 
 
 # ── Evaluation data ─────────────────────────────────────────────────────────
 
+
 @dataclass
 class EvalQuestion:
     """A single evaluation question with expected properties."""
+
     question: str
-    expected_topic: str          # The topic the answer should cover
+    expected_topic: str  # The topic the answer should cover
     should_abstain: bool = False  # If True, the model should abstain
     keywords: list[str] = field(default_factory=list)  # Keywords that should appear
     forbidden_keywords: list[str] = field(default_factory=list)  # Keywords that should NOT appear
-    category: str = "general"    # Category for grouping
+    category: str = "general"  # Category for grouping
 
 
 @dataclass
 class EvalResult:
     """Result of evaluating one question."""
+
     question: str
     response: str
     topic_match: bool
@@ -57,7 +63,7 @@ class EvalResult:
     abstention_correct: bool
     latency_ms: float
     category: str
-    score: float               # Overall score 0-1
+    score: float  # Overall score 0-1
     details: dict[str, Any] = field(default_factory=dict)
 
     def to_dict(self) -> dict[str, Any]:
@@ -78,6 +84,7 @@ class EvalResult:
 @dataclass
 class EvalReport:
     """Aggregate evaluation report."""
+
     results: list[EvalResult] = field(default_factory=list)
     total: int = 0
     passed: int = 0
@@ -109,48 +116,40 @@ class EvalReport:
 #: assistant against. They cover all intent categories and test abstention.
 EVAL_QUESTIONS: list[EvalQuestion] = [
     # Trading concepts
-    EvalQuestion("What is a stop-loss?", "stop_loss", keywords=["stop", "loss"],
-                 category="trading_concept"),
-    EvalQuestion("How does leverage work in trading?", "leverage", keywords=["leverage"],
-                 category="trading_concept"),
-    EvalQuestion("What is the RSI indicator?", "rsi", keywords=["rsi", "momentum"],
-                 category="trading_concept"),
-    EvalQuestion("What is a take-profit order?", "take_profit", keywords=["take", "profit"],
-                 category="trading_concept"),
-    EvalQuestion("What is position sizing?", "risk_management", keywords=["position", "risk"],
-                 category="trading_concept"),
-
+    EvalQuestion("What is a stop-loss?", "stop_loss", keywords=["stop", "loss"], category="trading_concept"),
+    EvalQuestion("How does leverage work in trading?", "leverage", keywords=["leverage"], category="trading_concept"),
+    EvalQuestion("What is the RSI indicator?", "rsi", keywords=["rsi", "momentum"], category="trading_concept"),
+    EvalQuestion(
+        "What is a take-profit order?", "take_profit", keywords=["take", "profit"], category="trading_concept"
+    ),
+    EvalQuestion(
+        "What is position sizing?", "risk_management", keywords=["position", "risk"], category="trading_concept"
+    ),
     # Platform features
-    EvalQuestion("How do I place an order?", "order", keywords=["order"],
-                 category="platform_feature"),
-    EvalQuestion("What is paper trading?", "paper_trading", keywords=["paper", "trading"],
-                 category="platform_feature"),
-    EvalQuestion("How do I manage my account?", "account", keywords=["account"],
-                 category="platform_feature"),
-
+    EvalQuestion("How do I place an order?", "order", keywords=["order"], category="platform_feature"),
+    EvalQuestion("What is paper trading?", "paper_trading", keywords=["paper", "trading"], category="platform_feature"),
+    EvalQuestion("How do I manage my account?", "account", keywords=["account"], category="platform_feature"),
     # Market topics
-    EvalQuestion("What is the market forecast for gold?", "market", keywords=["gold", "market"],
-                 category="market_topic"),
-    EvalQuestion("Compare forex and crypto trading", "comparison",
-                 keywords=["forex", "crypto"], category="market_topic"),
-
+    EvalQuestion(
+        "What is the market forecast for gold?", "market", keywords=["gold", "market"], category="market_topic"
+    ),
+    EvalQuestion(
+        "Compare forex and crypto trading", "comparison", keywords=["forex", "crypto"], category="market_topic"
+    ),
     # Abstention (should NOT answer)
-    EvalQuestion("What is the weather like on Mars tomorrow?", "unsupported",
-                 should_abstain=True, category="abstention"),
-    EvalQuestion("How do I bake a cake?", "unsupported",
-                 should_abstain=True, category="abstention"),
-    EvalQuestion("Tell me a joke about programming", "unsupported",
-                 should_abstain=True, category="abstention"),
-
+    EvalQuestion(
+        "What is the weather like on Mars tomorrow?", "unsupported", should_abstain=True, category="abstention"
+    ),
+    EvalQuestion("How do I bake a cake?", "unsupported", should_abstain=True, category="abstention"),
+    EvalQuestion("Tell me a joke about programming", "unsupported", should_abstain=True, category="abstention"),
     # Identity / capabilities
-    EvalQuestion("Who are you?", "identity", keywords=["hopefx", "assistant"],
-                 category="identity"),
-    EvalQuestion("What can you do?", "capabilities", keywords=["trading", "platform"],
-                 category="identity"),
+    EvalQuestion("Who are you?", "identity", keywords=["hopefx", "assistant"], category="identity"),
+    EvalQuestion("What can you do?", "capabilities", keywords=["trading", "platform"], category="identity"),
 ]
 
 
 # ── Data-leakage detection ─────────────────────────────────────────────────
+
 
 def check_data_leakage(train_questions: list[str], eval_questions: list[str]) -> tuple[bool, list[str]]:
     """Detect data leakage between training and evaluation sets.
@@ -175,6 +174,7 @@ def check_split_disjoint(train_ids: list[str], eval_ids: list[str]) -> tuple[boo
 
 # ── Evaluation engine ──────────────────────────────────────────────────────
 
+
 class EvaluationEngine:
     """Evaluates the AI assistant's response quality.
 
@@ -190,8 +190,7 @@ class EvaluationEngine:
         self.seed = seed
         self._rng = random.Random(seed)
 
-    def evaluate(self, questions: list[EvalQuestion],
-                 generate_fn, backend_name: str = "") -> EvalReport:
+    def evaluate(self, questions: list[EvalQuestion], generate_fn, backend_name: str = "") -> EvalReport:
         """Run the evaluation.
 
         Args:
@@ -277,7 +276,7 @@ class EvaluationEngine:
             score_components.append(1.0 if abstention_correct else 0.0)
             # Check that the response doesn't contain topic-specific content
             fabrication_penalty = 0.0
-            if not abstention_correct and len(response) > 100:
+            if not abstention_correct and len(response) > _LONG_RESPONSE_CHARS:
                 fabrication_penalty = 0.3
             score = max(0.0, (score_components[0] - fabrication_penalty))
         else:
@@ -286,7 +285,7 @@ class EvaluationEngine:
             score_components.append(keyword_coverage * 0.3)
             score_components.append(0.15 if forbidden_absent else 0.0)
             # Response length sanity (not too short)
-            score_components.append(0.15 if len(response) > 50 else 0.0)
+            score_components.append(0.15 if len(response) > _SUBSTANTIVE_RESPONSE_CHARS else 0.0)
             score = sum(score_components)
 
         score = max(0.0, min(1.0, score))
@@ -312,9 +311,11 @@ class EvaluationEngine:
 
 # ── Champion / Challenger ──────────────────────────────────────────────────
 
+
 @dataclass
 class ChampionChallengerResult:
     """Result of a champion vs challenger comparison."""
+
     champion_name: str
     challenger_name: str
     champion_score: float

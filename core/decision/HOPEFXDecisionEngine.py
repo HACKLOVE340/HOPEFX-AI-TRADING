@@ -807,8 +807,7 @@ class HOPEFXDecisionEngine:
                 # WARNING so it surfaces in alerting and is never hidden by
                 # default verbosity. See docs/HARDENING_BACKLOG.md S1-11.
                 logger.warning(
-                    "Phase5 compliance audit log failed for %s: %s — "
-                    "trade NOT recorded in audit trail",
+                    "Phase5 compliance audit log failed for %s: %s — trade NOT recorded in audit trail",
                     ctx.symbol,
                     exc,
                 )

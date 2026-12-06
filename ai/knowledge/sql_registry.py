@@ -103,7 +103,9 @@ class SqlKnowledgeRegistry:
         with self._session_factory() as session:
             rows = session.query(R).filter(R.source_id == source_id).order_by(R.id).all()
             return [
-                FlagChange(r.source_id, r.field, r.old_value, r.new_value, r.actor, r.reason, _aware(r.at) or datetime.now(UTC))
+                FlagChange(
+                    r.source_id, r.field, r.old_value, r.new_value, r.actor, r.reason, _aware(r.at) or datetime.now(UTC)
+                )
                 for r in rows
             ]
 
@@ -157,7 +159,10 @@ class SqlKnowledgeRegistry:
         )
         trs = session.query(T).filter(T.asset_id == row.id).order_by(T.id).all()
         asset.audit = [
-            Transition(AssetState(t.from_state), AssetState(t.to_state), t.reason, t.actor, _aware(t.at) or datetime.now(UTC)) for t in trs
+            Transition(
+                AssetState(t.from_state), AssetState(t.to_state), t.reason, t.actor, _aware(t.at) or datetime.now(UTC)
+            )
+            for t in trs
         ]
         return asset
 

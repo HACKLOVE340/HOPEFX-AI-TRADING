@@ -273,8 +273,7 @@ class ImprovementLedger:
             if unknown:
                 raise ImprovementError(f"unknown or immutable fields: {sorted(unknown)}")
             updates: dict[str, Any] = {
-                k: (tuple(cast("Iterable[Any]", v)) if k in {"touches", "evidence"} else v)
-                for k, v in fields.items()
+                k: (tuple(cast("Iterable[Any]", v)) if k in {"touches", "evidence"} else v) for k, v in fields.items()
             }
             candidate = replace(p, **updates)
             check_not_forbidden(

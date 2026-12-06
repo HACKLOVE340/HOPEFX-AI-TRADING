@@ -28,23 +28,25 @@ from dataclasses import dataclass, field
 from enum import Enum
 from typing import Any
 
+_MIN_RELIABILITY = 0.8
+
 logger = logging.getLogger(__name__)
 
 
 class CapabilityMaturity(str, Enum):
     """How far a capability has progressed."""
 
-    PROPOSED = "proposed"        # identified, not built
-    PROTOTYPED = "prototyped"    # works in a sandbox, not trusted
-    TRIALLED = "trialled"        # used under supervision
+    PROPOSED = "proposed"  # identified, not built
+    PROTOTYPED = "prototyped"  # works in a sandbox, not trusted
+    TRIALLED = "trialled"  # used under supervision
     ESTABLISHED = "established"  # trusted for routine use
-    DEPRECATED = "deprecated"    # withdrawn
+    DEPRECATED = "deprecated"  # withdrawn
 
 
 class GapSeverity(str, Enum):
-    BLOCKING = "blocking"    # a mission could not be completed
+    BLOCKING = "blocking"  # a mission could not be completed
     DEGRADING = "degrading"  # worked, but worse than it should
-    MINOR = "minor"          # nice to have
+    MINOR = "minor"  # nice to have
 
 
 @dataclass
@@ -139,12 +141,14 @@ class EvolutionProposal:
             self.created_at = time.time()
 
     def transition(self, state: str, note: str = "") -> None:
-        self.history.append({
-            "from": self.state,
-            "to": state,
-            "note": note,
-            "at": time.time(),
-        })
+        self.history.append(
+            {
+                "from": self.state,
+                "to": state,
+                "note": note,
+                "at": time.time(),
+            }
+        )
         self.state = state
 
     def to_dict(self) -> dict[str, Any]:
@@ -350,10 +354,12 @@ class CapabilityEvolution:
             return False
         if next_maturity == CapabilityMaturity.ESTABLISHED:
             uses = cap.success_count + cap.failure_count
-            if uses == 0 or cap.reliability < 0.8:
+            if uses == 0 or cap.reliability < _MIN_RELIABILITY:
                 logger.warning(
                     "Capability %s cannot reach ESTABLISHED: reliability %.2f over %d uses",
-                    capability_name, cap.reliability, uses,
+                    capability_name,
+                    cap.reliability,
+                    uses,
                 )
                 return False
         cap.maturity = next_maturity
@@ -387,8 +393,7 @@ class CapabilityEvolution:
             "blocking_gaps": len(self.blocking_gaps()),
             "open_proposals": len(self.proposals("proposed")),
             "proposal_states": {
-                s: len(self.proposals(s))
-                for s in ("proposed", "approved", "built", "rejected", "rolled_back")
+                s: len(self.proposals(s)) for s in ("proposed", "approved", "built", "rejected", "rolled_back")
             },
         }
 

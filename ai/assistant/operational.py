@@ -21,6 +21,7 @@ This **extends** ``ai/assistant/knowledge.py`` — the operational section is
 injected into the same ``platform_brief()`` flow as the curated facts, ranked
 below the rules but above documentation excerpts.
 """
+
 from __future__ import annotations
 
 import logging
@@ -45,6 +46,7 @@ MAX_OPERATIONAL_CHARS: int = 4_000
 @dataclass
 class OperationalContext:
     """Live operational data for one user, assembled from authoritative services."""
+
     account: dict[str, Any] = field(default_factory=dict)
     positions: list[dict[str, Any]] = field(default_factory=list)
     orders: list[dict[str, Any]] = field(default_factory=list)
@@ -74,6 +76,7 @@ def _fetch(path: str, token: str = "") -> Any:
             req.add_header("Authorization", f"Bearer {token}")
         with urllib.request.urlopen(req, timeout=_OPERATIONAL_TIMEOUT) as resp:
             import json
+
             return json.loads(resp.read().decode("utf-8"))
     except Exception as exc:
         logger.debug("Operational fetch %s failed: %s", path, exc)
@@ -161,10 +164,7 @@ def render_operational_section(ctx: OperationalContext) -> str:
         equity = acc.get("equity", "unknown")
         currency = acc.get("currency", "")
         acc_id = acc.get("id", acc.get("account_id", ""))
-        lines.append(
-            f"- Account: {acc_id or 'current'} | "
-            f"Balance: {balance} {currency} | Equity: {equity}"
-        )
+        lines.append(f"- Account: {acc_id or 'current'} | Balance: {balance} {currency} | Equity: {equity}")
 
     # Positions
     if ctx.positions:

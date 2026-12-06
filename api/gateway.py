@@ -225,7 +225,9 @@ class APIGateway:
             return {"success": True, "strategy_id": strategy_id, "action": "deactivated"}
 
         @self.app.post("/api/v1/emergency/kill-switch")
-        async def trigger_kill_switch(reason: str, credentials: HTTPAuthorizationCredentials = Depends(self.security)) -> Any:
+        async def trigger_kill_switch(
+            reason: str, credentials: HTTPAuthorizationCredentials = Depends(self.security)
+        ) -> Any:
             self._verify_token(credentials.credentials, required_role="superadmin")
             # `hasattr` here was a way of saying "no idea whether anything stopped" in the
             # vocabulary of success: without the attribute the route skipped the halt entirely

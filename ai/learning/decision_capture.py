@@ -344,9 +344,7 @@ def run_resolve_cycle(
 
     Never trains, approves or promotes.
     """
-    resolver = OutcomeResolver(
-        verifier=verifier, bars=store.bars, clock=clock or (lambda: datetime.now(UTC))
-    )
+    resolver = OutcomeResolver(verifier=verifier, bars=store.bars, clock=clock or (lambda: datetime.now(UTC)))
     decisions = store.decisions(tenant_id)
     rep = resolve_all(resolver, ledger, decisions)
     summary = {

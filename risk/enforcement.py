@@ -106,6 +106,7 @@ def enforce_risk_manager(app_state: Any = None) -> Any:
     if app_state is None:
         try:
             from core.app_state import app_state as _state
+
             app_state = _state
         except Exception as exc:
             logger.error("Risk manager unavailable — blocking order: %s", exc)

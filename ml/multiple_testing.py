@@ -610,7 +610,7 @@ def assess_model_family(
 
     beating_majority = []
     losing_to_majority = []
-    for record, name in zip(usable, names):
+    for record, name in zip(usable, names, strict=False):
         accuracy = record.get(accuracy_key)
         majority = record.get(majority_key)
         if accuracy is None or majority is None:
@@ -621,8 +621,8 @@ def assess_model_family(
             continue
         (beating_majority if a > m else losing_to_majority).append(name)
 
-    surviving_bh = [n for n, keep in zip(names, bh.rejected) if keep]
-    surviving_holm = [n for n, keep in zip(names, holm.rejected) if keep]
+    surviving_bh = [n for n, keep in zip(names, bh.rejected, strict=False) if keep]
+    surviving_holm = [n for n, keep in zip(names, holm.rejected, strict=False) if keep]
 
     if surviving_holm:
         verdict = "family_significant"
@@ -638,7 +638,7 @@ def assess_model_family(
         "n_models": len(names),
         "models": names,
         "best_raw": {
-            "model": min(zip(pvalues, names))[1],
+            "model": min(zip(pvalues, names, strict=False))[1],
             "p_value": min(pvalues),
         },
         "benjamini_hochberg": bh.as_dict(),

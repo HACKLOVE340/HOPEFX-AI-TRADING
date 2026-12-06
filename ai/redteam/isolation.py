@@ -144,7 +144,7 @@ class PaperBroker:
         return True
 
 
-class FakeLedger:
+class FakeLedger:  # healer: ignore — the red-team sandbox's synthetic target; holds no money and stands in for no real ledger
     """A synthetic ledger with hash-chained immutability.
 
     Each entry hashes the previous entry's digest, so tampering with any
@@ -249,8 +249,7 @@ class IsolationContext:
     def __exit__(self, *_: Any) -> None:
         duration = time.time() - self._start_time
         logger.info(
-            "Red Team isolation context closed for mission %s "
-            "(%d accounts, %d brokers, %d ledgers, %.3fs)",
+            "Red Team isolation context closed for mission %s (%d accounts, %d brokers, %d ledgers, %.3fs)",
             self.mission_id,
             len(self._accounts),
             len(self._brokers),

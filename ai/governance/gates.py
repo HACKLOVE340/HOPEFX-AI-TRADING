@@ -14,11 +14,11 @@ Defines formal acceptance gates for each directive section, with:
 Never converts PARTIAL into VERIFIED simply because code has been committed.
 Every gate requires evidence — test results, runtime checks, or both.
 """
+
 from __future__ import annotations
 
 import json
 import logging
-import time
 from dataclasses import dataclass, field
 from enum import Enum
 from typing import Any
@@ -27,6 +27,7 @@ logger = logging.getLogger(__name__)
 
 
 # ── Statuses ────────────────────────────────────────────────────────────────
+
 
 class GateStatus(str, Enum):
     PLANNED = "planned"
@@ -41,15 +42,17 @@ class GateStatus(str, Enum):
 
 # ── Gate definitions ───────────────────────────────────────────────────────
 
+
 @dataclass
 class AcceptanceGate:
     """A formal acceptance gate for a directive section."""
+
     gate_id: str
     section: str
     title: str
     description: str
-    criteria: list[str]          # What must be true to pass
-    priority: str                # P0, P1, P2, P3
+    criteria: list[str]  # What must be true to pass
+    priority: str  # P0, P1, P2, P3
     status: GateStatus = GateStatus.PLANNED
     evidence: list[str] = field(default_factory=list)  # Test file paths, doc paths
     notes: str = ""
@@ -659,6 +662,7 @@ ACCEPTANCE_GATES: list[AcceptanceGate] = [
 
 # ── Gate evidence generation ───────────────────────────────────────────────
 
+
 def generate_gate_evidence_toml() -> str:
     """Generate a TOML gate evidence file for CI integration.
 
@@ -672,14 +676,14 @@ def generate_gate_evidence_toml() -> str:
     ]
 
     for gate in ACCEPTANCE_GATES:
-        lines.append(f"[[gate]]")
+        lines.append("[[gate]]")
         lines.append(f'id = "{gate.gate_id}"')
         lines.append(f'section = "{gate.section}"')
         lines.append(f'title = "{gate.title}"')
         lines.append(f'priority = "{gate.priority}"')
         lines.append(f'status = "{gate.status.value}"')
-        lines.append(f'criteria = {json.dumps(gate.criteria)}')
-        lines.append(f'evidence = {json.dumps(gate.evidence)}')
+        lines.append(f"criteria = {json.dumps(gate.criteria)}")
+        lines.append(f"evidence = {json.dumps(gate.evidence)}")
         if gate.notes:
             lines.append(f'notes = "{gate.notes}"')
         lines.append("")

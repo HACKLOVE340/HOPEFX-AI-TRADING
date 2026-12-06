@@ -104,9 +104,7 @@ def main(argv: list[str] | None = None) -> int:
             "source": "ml/saved_models/paper_evidence.json",
             "n_trades": summary.get("n_trades"),
             "mean_net_return": summary.get("mean_net_return"),
-            "win_rate": (
-                sum(1 for r in rows if r.get("net_return", 0) > 0) / len(rows) if rows else None
-            ),
+            "win_rate": (sum(1 for r in rows if r.get("net_return", 0) > 0) / len(rows) if rows else None),
             "sharpe": summary.get("sharpe"),
             "sharpe_se": summary.get("sharpe_se"),
             "long_share": summary.get("long_share"),

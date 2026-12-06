@@ -856,7 +856,6 @@ class FrameworkMapper:
             ),
         ]
 
-
     # ── OpenSSF Guidance ─────────────────────────────────────────────
 
     def _map_openssf(self) -> list[ControlMapping]:

@@ -281,8 +281,7 @@ class CouncilActionPipeline:
                 test_id=f"COUNCIL-{name}-{int(now)}",
                 capability=capability,
                 rationale=(
-                    f"Council recommendation: {name} "
-                    f"(confidence {confidence:.2f}) from {len(verdict.members)} agents"
+                    f"Council recommendation: {name} (confidence {confidence:.2f}) from {len(verdict.members)} agents"
                 ),
                 finding_id="__council__",
                 priority_score=confidence,

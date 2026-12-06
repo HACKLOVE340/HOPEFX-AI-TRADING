@@ -400,16 +400,18 @@ class VulnerabilityPrioritizer:
                 f"× asset_crit={asset_crit:.2f} × staleness={staleness:.2f}"
             )
 
-            scores.append(PriorityScore(
-                finding_id=finding.get("finding_id", ""),
-                severity_score=severity_score,
-                exploitability_score=exploitability,
-                asset_criticality=asset_crit,
-                staleness_score=staleness,
-                total_score=total,
-                priority_rank=rank,
-                rationale=rationale,
-            ))
+            scores.append(
+                PriorityScore(
+                    finding_id=finding.get("finding_id", ""),
+                    severity_score=severity_score,
+                    exploitability_score=exploitability,
+                    asset_criticality=asset_crit,
+                    staleness_score=staleness,
+                    total_score=total,
+                    priority_rank=rank,
+                    rationale=rationale,
+                )
+            )
 
         scores.sort(key=lambda s: s.total_score, reverse=True)
         return scores
@@ -462,15 +464,11 @@ class InstitutionalLearner:
         recommendations: list[str] = []
         if gap_areas:
             top_gap = gap_areas[0]
-            recommendations.append(
-                f"Focus testing on {top_gap[0]!r} ({top_gap[1]} findings)"
-            )
+            recommendations.append(f"Focus testing on {top_gap[0]!r} ({top_gap[1]} findings)")
         if control_strength:
             weakest = min(control_strength.items(), key=lambda x: x[1])
             if weakest[1] < _WEAK_CONTROL_THRESHOLD:
-                recommendations.append(
-                    f"Strengthen control {weakest[0]!r} (effectiveness {weakest[1]:.2f})"
-                )
+                recommendations.append(f"Strengthen control {weakest[0]!r} (effectiveness {weakest[1]:.2f})")
 
         return {
             "technique_counts": technique_counts,

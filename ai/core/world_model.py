@@ -36,9 +36,9 @@ class BeliefKind(str, Enum):
 
 
 class Freshness(str, Enum):
-    FRESH = "fresh"          # within expected update window
-    AGING = "aging"          # approaching staleness
-    STALE = "stale"          # beyond useful window
+    FRESH = "fresh"  # within expected update window
+    AGING = "aging"  # approaching staleness
+    STALE = "stale"  # beyond useful window
     UNKNOWN = "unknown"
 
 
@@ -81,8 +81,7 @@ class Belief:
     def is_stale(self) -> bool:
         return self.freshness == Freshness.STALE
 
-    def update(self, value: Any, confidence: float | None = None,
-               source: str = "", evidence: str = "") -> None:
+    def update(self, value: Any, confidence: float | None = None, source: str = "", evidence: str = "") -> None:
         """Refresh this belief with new information."""
         self.value = value
         if confidence is not None:
@@ -326,14 +325,11 @@ class WorldModel:
             "beliefs": len(self._beliefs),
             "stale_beliefs": len(self.stale_beliefs()),
             "low_confidence_beliefs": len(self.low_confidence_beliefs()),
-            "assumptions": len([b for b in self._beliefs.values()
-                                if b.kind == BeliefKind.ASSUMPTION]),
+            "assumptions": len([b for b in self._beliefs.values() if b.kind == BeliefKind.ASSUMPTION]),
             "markets": len(self._market),
             "synthetic_markets": len(self.synthetic_markets()),
             "capabilities": len(self._capabilities),
-            "unavailable_capabilities": [
-                c.name for c in self.unavailable_capabilities()
-            ],
+            "unavailable_capabilities": [c.name for c in self.unavailable_capabilities()],
             "needs_revalidation": [b.subject for b in self.stale_beliefs()],
         }
 

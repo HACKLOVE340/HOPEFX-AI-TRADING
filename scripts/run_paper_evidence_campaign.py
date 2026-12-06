@@ -222,7 +222,10 @@ def _probabilities(df: pd.DataFrame, model_name: str | None = None) -> np.ndarra
                     "(%d missing, e.g. %s). Refusing to score rather than "
                     "zero-filling: a model fed zeros for a third of its inputs "
                     "emits a confident number that describes nothing.",
-                    len(expected), len(X.columns), len(missing), missing[:5],
+                    len(expected),
+                    len(X.columns),
+                    len(missing),
+                    missing[:5],
                 )
                 return None
 

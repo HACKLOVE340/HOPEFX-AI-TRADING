@@ -19,20 +19,31 @@ The engine:
   4. Combines semantic scores with keyword scores for final ranking
   5. Detects confidence levels and ambiguity
 """
+
 from __future__ import annotations
 
 import math
 import re
 from collections import Counter
 from dataclasses import dataclass, field
-from typing import Any
+
+_AMBIGUOUS_MIN_CONFIDENCE = 0.2
+_GENERAL_KNOWLEDGE_CONFIDENCE_FLOOR = 0.25
+_LOW_CONFIDENCE_FLOOR = 0.10
+_LOW_INTENT_CONFIDENCE = 0.3
+_MIN_BEST_TOPIC_SCORE = 0.05
+_MIN_TOPICS_FOR_RUNNER_UP = 2
+_NO_TOPIC_CONFIDENCE_FLOOR = 0.15
+_WEAK_INTENT_CONFIDENCE = 0.4
+_WEAK_MATCH_CONFIDENCE_FLOOR = 0.15
 
 
 # ── TF-IDF vectorizer ───────────────────────────────────────────────────────
 
+
 def tokenize(text: str) -> list[str]:
     """Tokenize text into lowercase word tokens (2+ chars)."""
-    return re.findall(r'[a-z]{2,}', text.lower())
+    return re.findall(r"[a-z]{2,}", text.lower())
 
 
 class TFIDFVectorizer:
@@ -45,7 +56,7 @@ class TFIDFVectorizer:
         self._doc_freq: Counter[str] = Counter()
         self._n_docs = 0
 
-    def fit(self, documents: list[str]) -> "TFIDFVectorizer":
+    def fit(self, documents: list[str]) -> TFIDFVectorizer:
         """Fit the vectorizer on a corpus of documents."""
         self._doc_freq = Counter()
         self._n_docs = len(documents)
@@ -98,19 +109,22 @@ class TFIDFVectorizer:
 
 # ── Semantic scorer ─────────────────────────────────────────────────────────
 
+
 @dataclass
 class SemanticScore:
     """Score for a single sentence against a query."""
+
     sentence: str
-    semantic_score: float    # TF-IDF cosine similarity
-    keyword_score: float     # keyword overlap score
-    combined_score: float    # weighted combination
+    semantic_score: float  # TF-IDF cosine similarity
+    keyword_score: float  # keyword overlap score
+    combined_score: float  # weighted combination
     confidence: float = 0.0  # 0-1, how confident the match is
 
 
 @dataclass
 class RetrievalResult:
     """Result of semantic retrieval for a query."""
+
     topic: str
     scores: list[SemanticScore] = field(default_factory=list)
     confidence: float = 0.0
@@ -153,7 +167,7 @@ class SemanticRetriever:
 
         # Pre-compute sentence vectors
         self._sentence_vectors: dict[str, dict[str, float]] = {}
-        for topic, sentences in sentence_topics.items():
+        for sentences in sentence_topics.values():
             for s in sentences:
                 self._sentence_vectors[s] = self.vectorizer.transform(s)
 
@@ -174,21 +188,20 @@ class SemanticRetriever:
             keyword = len(overlap) / max(len(query_tokens), 1) if query_tokens else 0
 
             # Combined score
-            combined = (self.semantic_weight * semantic + self.keyword_weight * keyword)
+            combined = self.semantic_weight * semantic + self.keyword_weight * keyword
 
             # Confidence: based on combined score and overlap ratio
-            if combined > 0:
-                confidence = min(1.0, combined * 2.0 + keyword * 0.5)
-            else:
-                confidence = 0.0
+            confidence = min(1.0, combined * 2.0 + keyword * 0.5) if combined > 0 else 0.0
 
-            scores.append(SemanticScore(
-                sentence=sentence,
-                semantic_score=semantic,
-                keyword_score=keyword,
-                combined_score=combined,
-                confidence=confidence,
-            ))
+            scores.append(
+                SemanticScore(
+                    sentence=sentence,
+                    semantic_score=semantic,
+                    keyword_score=keyword,
+                    combined_score=combined,
+                    confidence=confidence,
+                )
+            )
 
         # Sort by combined score descending
         scores.sort(key=lambda x: x.combined_score, reverse=True)
@@ -232,7 +245,7 @@ class SemanticRetriever:
 
         # Ambiguity detection: if top two topics are very close
         ambiguous = False
-        if len(sorted_topics) >= 2:
+        if len(sorted_topics) >= _MIN_TOPICS_FOR_RUNNER_UP:
             second_score = sorted_topics[1][1]
             if best_score > 0 and (best_score - second_score) / best_score < self.ambiguity_threshold:
                 ambiguous = True
@@ -246,7 +259,7 @@ class SemanticRetriever:
                 topic="",
                 confidence=confidence,
                 ambiguous=ambiguous,
-                best_topic=best_topic if best_score > 0.05 else None,
+                best_topic=best_topic if best_score > _MIN_BEST_TOPIC_SCORE else None,
             )
 
         # Get the best sentences from the best topic
@@ -263,14 +276,14 @@ class SemanticRetriever:
     def detect_ambiguity(self, query: str) -> tuple[bool, str | None]:
         """Detect if a query is ambiguous and suggest clarification."""
         result = self.retrieve(query)
-        if result.ambiguous and result.confidence > 0.2:
+        if result.ambiguous and result.confidence > _AMBIGUOUS_MIN_CONFIDENCE:
             # Find the second-best topic
             sorted_topics = sorted(
                 ((t, self.score_sentences(query, t, 1)) for t in self.sentence_topics),
-                key=lambda x: (x[1][0].combined_score if x[1] else 0),
+                key=lambda x: x[1][0].combined_score if x[1] else 0,
                 reverse=True,
             )
-            if len(sorted_topics) >= 2 and sorted_topics[0][1] and sorted_topics[1][1]:
+            if len(sorted_topics) >= _MIN_TOPICS_FOR_RUNNER_UP and sorted_topics[0][1] and sorted_topics[1][1]:
                 second_topic = sorted_topics[1][0]
                 return True, second_topic
         return False, None
@@ -280,24 +293,85 @@ class SemanticRetriever:
 
 # Intent categories beyond simple keyword matching
 INTENT_CATEGORIES = {
-    "general_knowledge": ["what is", "what are", "explain", "define", "meaning of",
-                          "tell me about", "describe", "how does", "what does"],
-    "financial_education": ["trading", "invest", "portfolio", "stock", "bond",
-                            "dividend", "interest rate", "inflation", "economy"],
-    "trading_analysis": ["signal", "trend", "pattern", "analysis", "forecast",
-                         "prediction", "strategy", "entry", "exit", "indicator"],
-    "platform_documentation": ["how do i", "how to", "where is", "setup",
-                               "configure", "feature", "dashboard", "page", "button"],
-    "operational_account": ["my account", "balance", "position", "portfolio value",
-                            "wallet", "equity", "pnl", "profit and loss"],
-    "market_information": ["price", "rate", "market", "stock price", "gold price",
-                           "bitcoin", "crypto", "forex", "current", "latest"],
-    "technical_support": ["error", "bug", "not working", "broken", "issue",
-                          "problem", "help", "support", "fix"],
-    "administrative": ["admin", "permission", "role", "access", "manage",
-                       "configure", "settings", "policy"],
-    "authorized_action": ["place order", "execute", "buy", "sell", "open position",
-                          "close position", "trade", "submit"],
+    "general_knowledge": [
+        "what is",
+        "what are",
+        "explain",
+        "define",
+        "meaning of",
+        "tell me about",
+        "describe",
+        "how does",
+        "what does",
+    ],
+    "financial_education": [
+        "trading",
+        "invest",
+        "portfolio",
+        "stock",
+        "bond",
+        "dividend",
+        "interest rate",
+        "inflation",
+        "economy",
+    ],
+    "trading_analysis": [
+        "signal",
+        "trend",
+        "pattern",
+        "analysis",
+        "forecast",
+        "prediction",
+        "strategy",
+        "entry",
+        "exit",
+        "indicator",
+    ],
+    "platform_documentation": [
+        "how do i",
+        "how to",
+        "where is",
+        "setup",
+        "configure",
+        "feature",
+        "dashboard",
+        "page",
+        "button",
+    ],
+    "operational_account": [
+        "my account",
+        "balance",
+        "position",
+        "portfolio value",
+        "wallet",
+        "equity",
+        "pnl",
+        "profit and loss",
+    ],
+    "market_information": [
+        "price",
+        "rate",
+        "market",
+        "stock price",
+        "gold price",
+        "bitcoin",
+        "crypto",
+        "forex",
+        "current",
+        "latest",
+    ],
+    "technical_support": ["error", "bug", "not working", "broken", "issue", "problem", "help", "support", "fix"],
+    "administrative": ["admin", "permission", "role", "access", "manage", "configure", "settings", "policy"],
+    "authorized_action": [
+        "place order",
+        "execute",
+        "buy",
+        "sell",
+        "open position",
+        "close position",
+        "trade",
+        "submit",
+    ],
 }
 
 
@@ -336,19 +410,83 @@ def classify_intent(query: str) -> tuple[str, float]:
 
 # Keywords that indicate a question is outside the HOPEFX trading domain
 _OUT_OF_DOMAIN_KEYWORDS = {
-    "weather", "temperature", "forecast", "rain", "snow", "sunny", "climate",
-    "recipe", "bake", "cook", "ingredient", "oven", "cake", "bread", "meal",
-    "capital", "country", "geography", "city", "continent", "population",
-    "joke", "funny", "humor", "song", "music", "movie", "actor", "celebrity",
-    "sports", "football", "soccer", "basketball", "baseball", "tennis",
-    "medical", "doctor", "medicine", "illness", "health", "symptom", "diagnose",
-    "history", "war", "battle", "empire", "king", "queen", "president",
-    "programming", "code", "python", "javascript", "compile", "algorithm",
-    "mathematics", "equation", "theorem", "geometry", "algebra",
-    "politics", "election", "vote", "government", "policy",
-    "language", "translation", "grammar", "vocabulary",
-    "fashion", "clothing", "style", "design",
-    "game", "gameplay", "level", "player",
+    "weather",
+    "temperature",
+    "forecast",
+    "rain",
+    "snow",
+    "sunny",
+    "climate",
+    "recipe",
+    "bake",
+    "cook",
+    "ingredient",
+    "oven",
+    "cake",
+    "bread",
+    "meal",
+    "capital",
+    "country",
+    "geography",
+    "city",
+    "continent",
+    "population",
+    "joke",
+    "funny",
+    "humor",
+    "song",
+    "music",
+    "movie",
+    "actor",
+    "celebrity",
+    "sports",
+    "football",
+    "soccer",
+    "basketball",
+    "baseball",
+    "tennis",
+    "medical",
+    "doctor",
+    "medicine",
+    "illness",
+    "health",
+    "symptom",
+    "diagnose",
+    "history",
+    "war",
+    "battle",
+    "empire",
+    "king",
+    "queen",
+    "president",
+    "programming",
+    "code",
+    "python",
+    "javascript",
+    "compile",
+    "algorithm",
+    "mathematics",
+    "equation",
+    "theorem",
+    "geometry",
+    "algebra",
+    "politics",
+    "election",
+    "vote",
+    "government",
+    "policy",
+    "language",
+    "translation",
+    "grammar",
+    "vocabulary",
+    "fashion",
+    "clothing",
+    "style",
+    "design",
+    "game",
+    "gameplay",
+    "level",
+    "player",
 }
 
 
@@ -359,15 +497,14 @@ def detect_unsupported_question(query: str, retriever: SemanticRetriever) -> boo
     Uses domain-exclusion heuristics plus retrieval/intent confidence.
     """
     query_lower = query.lower()
-    query_tokens = set(tokenize(query))
+    tokenize(query)
 
     # Strong signal: explicit out-of-domain keywords
     for kw in _OUT_OF_DOMAIN_KEYWORDS:
         if kw in query_lower:
             # Allow if it's clearly a trading context (e.g., "market forecast")
             trading_context = any(
-                term in query_lower
-                for term in ("trade", "trading", "market", "price", "signal", "position", "order")
+                term in query_lower for term in ("trade", "trading", "market", "price", "signal", "position", "order")
             )
             if not trading_context:
                 return True
@@ -377,20 +514,17 @@ def detect_unsupported_question(query: str, retriever: SemanticRetriever) -> boo
 
     # If retrieval confidence is very low and the query doesn't match
     # any known intent, it's likely unsupported
-    if result.confidence < 0.10 and intent_conf < 0.3:
+    if result.confidence < _LOW_CONFIDENCE_FLOOR and intent_conf < _LOW_INTENT_CONFIDENCE:
         return True
 
     # If the best topic score is negligible
-    if result.best_topic is None and result.confidence < 0.15:
+    if result.best_topic is None and result.confidence < _NO_TOPIC_CONFIDENCE_FLOOR:
         return True
 
     # If the best retrieval is weak (below threshold) and the intent is
     # general knowledge with no financial/platform overlap, abstain
-    if result.confidence < 0.25 and intent == "general_knowledge":
+    if result.confidence < _GENERAL_KNOWLEDGE_CONFIDENCE_FLOOR and intent == "general_knowledge":
         return True
 
     # If there's no meaningful overlap with any known topic
-    if result.confidence < 0.15 and intent_conf < 0.4:
-        return True
-
-    return False
+    return result.confidence < _WEAK_MATCH_CONFIDENCE_FLOOR and intent_conf < _WEAK_INTENT_CONFIDENCE

@@ -72,7 +72,7 @@ class ModelConfig:
     learning_rate: float = 0.01  # Slow learning
 
     # Ensembling
-    ensemble_methods: list[str] = None  # type: ignore[assignment]  # ['xgb', 'lgb', 'rf']  
+    ensemble_methods: list[str] = None  # type: ignore[assignment]  # ['xgb', 'lgb', 'rf']
     meta_model: str = "logistic"  # Stacking meta-learner
 
     def __post_init__(self):

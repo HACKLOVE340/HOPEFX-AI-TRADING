@@ -94,10 +94,7 @@ class ReleaseGateDecision:
             "digest": self.digest,
             "passed_gates": self.passed_gates,
             "failed_gates": self.failed_gates,
-            "critical_failures": [
-                {"gate": g.gate, "message": g.message}
-                for g in self.critical_failures
-            ],
+            "critical_failures": [{"gate": g.gate, "message": g.message} for g in self.critical_failures],
             "gates": [
                 {
                     "gate": g.gate,
@@ -185,9 +182,7 @@ class IndependentReleaseAssurance:
         # ── Gate 7: Policy Compliance ───────────────────────────
         gates.append(self._check_policy_compliance(gates, now))
 
-        approved = not any(
-            not g.passed and g.severity == "critical" for g in gates
-        )
+        approved = not any(not g.passed and g.severity == "critical" for g in gates)
 
         # Compute digest of the decision for tamper detection
         digest_input = f"{decision_id}:{target}:{approved}"
@@ -206,7 +201,10 @@ class IndependentReleaseAssurance:
 
         logger.info(
             "Release assurance: %s — approved=%s, %d/%d gates passed",
-            decision_id, approved, decision.passed_gates, len(gates),
+            decision_id,
+            approved,
+            decision.passed_gates,
+            len(gates),
         )
 
         return decision
@@ -282,11 +280,13 @@ class IndependentReleaseAssurance:
             )
             if priority and priority[0].priority_rank in ("P0", "P1"):
                 blocked.append(f.entry_id)
-                scored_findings.append({
-                    "finding_id": f.entry_id,
-                    "rank": priority[0].priority_rank,
-                    "score": round(priority[0].total_score, 4),
-                })
+                scored_findings.append(
+                    {
+                        "finding_id": f.entry_id,
+                        "rank": priority[0].priority_rank,
+                        "score": round(priority[0].total_score, 4),
+                    }
+                )
 
         passed = len(blocked) == 0
         return GateCheck(
@@ -335,10 +335,7 @@ class IndependentReleaseAssurance:
         engine = DetectionEngineeringEngine(memory=self._memory)
         report = engine.assess()
 
-        weak = [
-            c.control_id for c in report.controls
-            if c.effectiveness < self._MIN_CONTROL_EFFECTIVENESS
-        ]
+        weak = [c.control_id for c in report.controls if c.effectiveness < self._MIN_CONTROL_EFFECTIVENESS]
 
         passed = len(weak) == 0
         return GateCheck(
@@ -346,8 +343,7 @@ class IndependentReleaseAssurance:
             passed=passed,
             severity="critical" if not passed else "info",
             message=(
-                f"{len(weak)} control(s) below effectiveness threshold "
-                f"({self._MIN_CONTROL_EFFECTIVENESS:.0%})."
+                f"{len(weak)} control(s) below effectiveness threshold ({self._MIN_CONTROL_EFFECTIVENESS:.0%})."
                 if not passed
                 else "All controls meet the effectiveness threshold."
             ),
@@ -361,7 +357,8 @@ class IndependentReleaseAssurance:
     def _check_regression_enforcement(self, gates: list[GateCheck], now: float) -> GateCheck:
         """Check that every closed finding has a regression test."""
         closed_findings = [
-            f for f in self._memory.recall(kind="finding")
+            f
+            for f in self._memory.recall(kind="finding")
             if (f.detail if hasattr(f, "detail") else {}).get("status") in ("closed", "accepted_risk")
         ]
 
@@ -426,10 +423,7 @@ class IndependentReleaseAssurance:
 
         # Check that no active testing scope is authorized without approval
         scopes = gateway.scopes()
-        active_testing_allowed = any(
-            s.level.value == "active_testing"
-            for s in scopes
-        )
+        active_testing_allowed = any(s.level.value == "active_testing" for s in scopes)
 
         # The kill switch being off is the safe state (Red Team not running).
         # The dangerous case is active_testing authorized.

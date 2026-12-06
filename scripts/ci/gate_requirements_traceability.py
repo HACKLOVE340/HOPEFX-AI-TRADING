@@ -52,7 +52,9 @@ def main(argv: list[str] | None = None) -> int:
         # same breath as the failure rather than two commands later.
         message = f"{message} — generate it: python scripts/requirements_traceability.py --generate"
     if args.json:
-        print(f'{{"verdict": "{"PASS" if code == 0 else "UNMEASURED" if code == 2 else "FAIL"}", "reason": {message!r}}}')
+        print(
+            f'{{"verdict": "{"PASS" if code == 0 else "UNMEASURED" if code == 2 else "FAIL"}", "reason": {message!r}}}'
+        )
     elif code == 0:
         print(f"[gate-requirements-traceability] PASS — {message}")
     else:

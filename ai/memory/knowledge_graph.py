@@ -164,8 +164,11 @@ class KnowledgeGraph:
         )
         self._edge_store.append(edge)
         self._graph.add_edge(
-            source_id, target_id,
-            relation=relation, context=context, **edge.metadata,
+            source_id,
+            target_id,
+            relation=relation,
+            context=context,
+            **edge.metadata,
         )
         self._persist()
         return edge
@@ -291,8 +294,7 @@ class KnowledgeGraph:
         query_lower = query.lower()
         results = []
         for node in self._node_store.values():
-            if (query_lower in node.label.lower()
-                    or query_lower in node.content.lower()):
+            if query_lower in node.label.lower() or query_lower in node.content.lower():
                 results.append(node)
         results.sort(key=lambda n: n.confidence, reverse=True)
         return results[:limit]
@@ -315,11 +317,7 @@ class KnowledgeGraph:
 
     def get_contradictions(self) -> list[tuple[str, str, str]]:
         """Get all contradiction relationships."""
-        return [
-            (e.source_id, e.target_id, e.context)
-            for e in self._edge_store
-            if e.relation == "contradicts"
-        ]
+        return [(e.source_id, e.target_id, e.context) for e in self._edge_store if e.relation == "contradicts"]
 
     def get_decisions(self, status: str | None = None) -> list[KnowledgeNode]:
         """Get decisions, optionally filtered by status."""
@@ -343,8 +341,7 @@ class KnowledgeGraph:
 
         verified = sum(1 for n in self._node_store.values() if n.verified)
         avg_confidence = (
-            sum(n.confidence for n in self._node_store.values()) / len(self._node_store)
-            if self._node_store else 0.0
+            sum(n.confidence for n in self._node_store.values()) / len(self._node_store) if self._node_store else 0.0
         )
 
         return {
@@ -359,20 +356,23 @@ class KnowledgeGraph:
 
     def export_json(self) -> str:
         """Export the knowledge graph as a JSON string."""
-        return json.dumps({
-            "nodes": [n.to_dict() for n in self._node_store.values()],
-            "edges": [
-                {
-                    "source_id": e.source_id,
-                    "target_id": e.target_id,
-                    "relation": e.relation,
-                    "context": e.context,
-                    "metadata": e.metadata,
-                }
-                for e in self._edge_store
-            ],
-            "stats": self.get_stats(),
-        }, indent=2)
+        return json.dumps(
+            {
+                "nodes": [n.to_dict() for n in self._node_store.values()],
+                "edges": [
+                    {
+                        "source_id": e.source_id,
+                        "target_id": e.target_id,
+                        "relation": e.relation,
+                        "context": e.context,
+                        "metadata": e.metadata,
+                    }
+                    for e in self._edge_store
+                ],
+                "stats": self.get_stats(),
+            },
+            indent=2,
+        )
 
     def _persist(self) -> None:
         """Persist the knowledge graph to disk if a path is set."""
@@ -385,7 +385,7 @@ class KnowledgeGraph:
     def _load(self, path: str) -> None:
         """Load the knowledge graph from disk."""
         try:
-            with open(path, "r", encoding="utf-8") as f:
+            with open(path, encoding="utf-8") as f:
                 data = json.load(f)
             for node_data in data.get("nodes", []):
                 node = KnowledgeNode(
@@ -411,12 +411,15 @@ class KnowledgeGraph:
                 )
                 self._edge_store.append(edge)
                 self._graph.add_edge(
-                    edge.source_id, edge.target_id,
-                    relation=edge.relation, context=edge.context,
+                    edge.source_id,
+                    edge.target_id,
+                    relation=edge.relation,
+                    context=edge.context,
                 )
             logger.info(
                 "Loaded knowledge graph: %d nodes, %d edges",
-                len(self._node_store), len(self._edge_store),
+                len(self._node_store),
+                len(self._edge_store),
             )
         except Exception as exc:
             logger.warning("Failed to load knowledge graph: %s", exc)

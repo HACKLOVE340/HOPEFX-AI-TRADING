@@ -83,8 +83,7 @@ CATALOG: Final[tuple[CatalogEntry, ...]] = (
         review_state="review_required",
         install_side_effect=False,
         license_terms=(
-            "Terms and quota apply. Requires explicit allowed purpose, "
-            "quota/terms configuration, and retention choice."
+            "Terms and quota apply. Requires explicit allowed purpose, quota/terms configuration, and retention choice."
         ),
         prerequisites=(
             "Server-side API key, explicit allowed purpose, quota/terms "

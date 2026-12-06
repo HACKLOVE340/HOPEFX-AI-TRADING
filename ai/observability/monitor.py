@@ -22,6 +22,7 @@ This extends the existing `ai/gateway/audit.py` (model-call auditing) and
 `ai/gateway/performance.py` (performance primitives) into a unified
 observability surface.
 """
+
 from __future__ import annotations
 
 import json
@@ -32,14 +33,19 @@ from collections import defaultdict
 from dataclasses import dataclass, field
 from typing import Any
 
+_DRIFT_ALERT_THRESHOLD = 0.1
+_MIN_HISTORY_FOR_DRIFT = 2
+
 logger = logging.getLogger(__name__)
 
 
 # ── Metrics ─────────────────────────────────────────────────────────────────
 
+
 @dataclass
 class LatencyStats:
     """Latency statistics for an operation or backend."""
+
     count: int = 0
     total_ms: float = 0.0
     min_ms: float = float("inf")
@@ -68,6 +74,7 @@ class LatencyStats:
 @dataclass
 class ErrorStats:
     """Error statistics for an operation."""
+
     total: int = 0
     by_type: dict[str, int] = field(default_factory=lambda: defaultdict(int))
 
@@ -96,6 +103,7 @@ class ErrorStats:
 @dataclass
 class TokenUsage:
     """Token usage statistics."""
+
     prompt_tokens: int = 0
     completion_tokens: int = 0
     call_count: int = 0
@@ -117,6 +125,7 @@ class TokenUsage:
 @dataclass
 class ToolCallStats:
     """Statistics for tool calls."""
+
     total: int = 0
     by_tool: dict[str, int] = field(default_factory=lambda: defaultdict(int))
     success: int = 0
@@ -142,6 +151,7 @@ class ToolCallStats:
 
 # ── Monitor ─────────────────────────────────────────────────────────────────
 
+
 class AIMonitor:
     """Central observability monitor for AI operations.
 
@@ -149,9 +159,9 @@ class AIMonitor:
     """
 
     #: Alert thresholds
-    FALLBACK_RATE_THRESHOLD: float = 0.3    # Alert if fallback rate exceeds 30%
-    ERROR_RATE_THRESHOLD: float = 0.1      # Alert if error rate exceeds 10%
-    LATENCY_THRESHOLD_MS: float = 5000.0   # Alert if average latency exceeds 5s
+    FALLBACK_RATE_THRESHOLD: float = 0.3  # Alert if fallback rate exceeds 30%
+    ERROR_RATE_THRESHOLD: float = 0.1  # Alert if error rate exceeds 10%
+    LATENCY_THRESHOLD_MS: float = 5000.0  # Alert if average latency exceeds 5s
 
     def __init__(self) -> None:
         self._lock = threading.RLock()
@@ -218,23 +228,27 @@ class AIMonitor:
 
     def record_eval(self, backend: str, average_score: float, pass_rate: float) -> None:
         with self._lock:
-            self._eval_history.append({
-                "timestamp": time.time(),
-                "backend": backend,
-                "average_score": average_score,
-                "pass_rate": pass_rate,
-            })
+            self._eval_history.append(
+                {
+                    "timestamp": time.time(),
+                    "backend": backend,
+                    "average_score": average_score,
+                    "pass_rate": pass_rate,
+                }
+            )
             # Check for drift: if the latest score dropped significantly
-            if len(self._eval_history) >= 2:
+            if len(self._eval_history) >= _MIN_HISTORY_FOR_DRIFT:
                 previous = self._eval_history[-2]
                 drift = previous["average_score"] - average_score
-                if drift > 0.1:
-                    self._alerts.append({
-                        "timestamp": time.time(),
-                        "type": "eval_drift",
-                        "severity": "warning",
-                        "message": f"Eval score dropped {drift:.2f} for {backend}",
-                    })
+                if drift > _DRIFT_ALERT_THRESHOLD:
+                    self._alerts.append(
+                        {
+                            "timestamp": time.time(),
+                            "type": "eval_drift",
+                            "severity": "warning",
+                            "message": f"Eval score dropped {drift:.2f} for {backend}",
+                        }
+                    )
 
     def session_start(self) -> None:
         with self._lock:
@@ -254,32 +268,38 @@ class AIMonitor:
             if self._total_calls > 0:
                 fallback_rate = self._fallback_calls / self._total_calls
                 if fallback_rate > self.FALLBACK_RATE_THRESHOLD:
-                    new_alerts.append({
-                        "timestamp": time.time(),
-                        "type": "fallback_rate",
-                        "severity": "warning",
-                        "message": f"Fallback rate {fallback_rate:.1%} exceeds threshold {self.FALLBACK_RATE_THRESHOLD:.0%}",
-                    })
+                    new_alerts.append(
+                        {
+                            "timestamp": time.time(),
+                            "type": "fallback_rate",
+                            "severity": "warning",
+                            "message": f"Fallback rate {fallback_rate:.1%} exceeds threshold {self.FALLBACK_RATE_THRESHOLD:.0%}",
+                        }
+                    )
 
             # Error rates
             for backend, stats in self._errors_by_backend.items():
                 if stats.rate > self.ERROR_RATE_THRESHOLD and stats.total > 0:
-                    new_alerts.append({
-                        "timestamp": time.time(),
-                        "type": "error_rate",
-                        "severity": "warning",
-                        "message": f"Error rate for {backend} is {stats.rate:.1%}",
-                    })
+                    new_alerts.append(
+                        {
+                            "timestamp": time.time(),
+                            "type": "error_rate",
+                            "severity": "warning",
+                            "message": f"Error rate for {backend} is {stats.rate:.1%}",
+                        }
+                    )
 
             # Latency
             for backend, stats in self._latency_by_backend.items():
                 if stats.average_ms > self.LATENCY_THRESHOLD_MS:
-                    new_alerts.append({
-                        "timestamp": time.time(),
-                        "type": "high_latency",
-                        "severity": "warning",
-                        "message": f"Average latency for {backend} is {stats.average_ms:.0f}ms",
-                    })
+                    new_alerts.append(
+                        {
+                            "timestamp": time.time(),
+                            "type": "high_latency",
+                            "severity": "warning",
+                            "message": f"Average latency for {backend} is {stats.average_ms:.0f}ms",
+                        }
+                    )
 
             self._alerts.extend(new_alerts)
             return new_alerts
@@ -303,19 +323,11 @@ class AIMonitor:
                     "active_sessions": self._active_sessions,
                     "total_alerts": len(self._alerts),
                 },
-                "latency_by_backend": {
-                    b: s.to_dict() for b, s in self._latency_by_backend.items()
-                },
-                "latency_by_operation": {
-                    op: s.to_dict() for op, s in self._latency_by_operation.items()
-                },
-                "errors_by_backend": {
-                    b: s.to_dict() for b, s in self._errors_by_backend.items()
-                },
+                "latency_by_backend": {b: s.to_dict() for b, s in self._latency_by_backend.items()},
+                "latency_by_operation": {op: s.to_dict() for op, s in self._latency_by_operation.items()},
+                "errors_by_backend": {b: s.to_dict() for b, s in self._errors_by_backend.items()},
                 "token_usage": self._tokens_total.to_dict(),
-                "token_usage_by_backend": {
-                    b: s.to_dict() for b, s in self._tokens_by_backend.items()
-                },
+                "token_usage_by_backend": {b: s.to_dict() for b, s in self._tokens_by_backend.items()},
                 "tool_calls": self._tool_calls.to_dict(),
                 "eval_history": list(self._eval_history),
                 "alerts": list(self._alerts),
@@ -328,11 +340,11 @@ class AIMonitor:
 
 # ── Context manager for timing ──────────────────────────────────────────────
 
+
 class timed_operation:
     """Context manager that records latency and errors for an operation."""
 
-    def __init__(self, monitor: AIMonitor, backend: str, operation: str,
-                 fallback_used: bool = False):
+    def __init__(self, monitor: AIMonitor, backend: str, operation: str, fallback_used: bool = False):
         self._monitor = monitor
         self._backend = backend
         self._operation = operation

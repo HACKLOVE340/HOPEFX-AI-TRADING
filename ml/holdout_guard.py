@@ -156,9 +156,7 @@ def holdout_status(path: Path | None = None) -> dict[str, Any]:
         "boundary": boundary.as_dict(),
         "status": status,
         "sealed_bars": n,
-        "sealed_range": (
-            [held.index[0].date().isoformat(), held.index[-1].date().isoformat()] if n else None
-        ),
+        "sealed_range": ([held.index[0].date().isoformat(), held.index[-1].date().isoformat()] if n else None),
         "has_evidence": n > 0,
         "note": note,
     }

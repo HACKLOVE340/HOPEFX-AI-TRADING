@@ -14,9 +14,10 @@ capability. Those paths print the approval request they would raise.
 
 from __future__ import annotations
 
-import json
 import logging
 import sys
+
+_VERIFIED_THRESHOLD = 12
 
 logging.basicConfig(level=logging.WARNING, format="%(levelname)s %(message)s")
 
@@ -29,6 +30,7 @@ def _try_local_model() -> tuple[object, str]:
     """Attach the existing local inference engine if a backend is up."""
     try:
         from ai.assistant.inference import get_inference_engine
+
         engine = get_inference_engine()
         status = engine.startup()
         if not status.healthy:
@@ -56,8 +58,10 @@ def main() -> int:
         dept = agent["department"] or "— (cross-departmental)"
         exec_right = "CAN AUTHORISE" if agent["can_execute"] else "advisory only"
         print(f"  {agent['role']:<13} {agent['name']:<28} {exec_right:<13} {dept}")
-    print(f"\n  {len(engine.list_agents())} specialist agents; exactly one holds "
-          f"authority, and it only authorises — it does not act.")
+    print(
+        f"\n  {len(engine.list_agents())} specialist agents; exactly one holds "
+        f"authority, and it only authorises — it does not act."
+    )
 
     _hr("2. WIRING THE LOCAL MODEL")
     gen, note = _try_local_model()
@@ -70,14 +74,27 @@ def main() -> int:
     bt.register_surface("POST /api/orders", "endpoint", requires_auth=True)
     bt.register_surface("agent tool bus", "tool", requires_auth=True)
     bt.register_surface("public health check", "endpoint", requires_auth=False)
-    bt.assess_control(ControlCategory.AUTHENTICATION, "JWT verification",
-                      ControlStatus.PRESENT, 0.95,
-                      evidence=["ai/auth verified in existing test suite"])
-    bt.assess_control(ControlCategory.RATE_LIMITING, "per-IP rate limits",
-                      ControlStatus.ABSENT, 0.0, gaps=["no limiter on /api/orders"])
-    bt.assess_control(ControlCategory.AGENT_BOUNDARY, "agent tool allowlists",
-                      ControlStatus.PRESENT, 0.9,
-                      evidence=["AgentToolBridge enforces per-role allowlists"])
+    bt.assess_control(
+        ControlCategory.AUTHENTICATION,
+        "JWT verification",
+        ControlStatus.PRESENT,
+        0.95,
+        evidence=["ai/auth verified in existing test suite"],
+    )
+    bt.assess_control(
+        ControlCategory.RATE_LIMITING,
+        "per-IP rate limits",
+        ControlStatus.ABSENT,
+        0.0,
+        gaps=["no limiter on /api/orders"],
+    )
+    bt.assess_control(
+        ControlCategory.AGENT_BOUNDARY,
+        "agent tool allowlists",
+        ControlStatus.PRESENT,
+        0.9,
+        evidence=["AgentToolBridge enforces per-role allowlists"],
+    )
     cov = bt.coverage_report()
     print(f"  controls assessed : {cov['controls_assessed']}")
     print(f"  coverage          : {cov['coverage_ratio']:.0%}")
@@ -95,15 +112,19 @@ def main() -> int:
     print(f"  state: {rem.state.value} — applying requires explicit approval")
 
     _hr("4. THE WORLD MODEL: WHAT DO WE BELIEVE, AND HOW MUCH?")
-    engine.world.set_market("XAUUSD", 2650.40, regime="trending_up",
-                            volatility=0.012, liquidity="normal",
-                            is_synthetic=False, source="live feed")
-    engine.world.set_market("BTCUSD", 96000.0, is_synthetic=True,
-                            source="synthetic generator")
+    engine.world.set_market(
+        "XAUUSD",
+        2650.40,
+        regime="trending_up",
+        volatility=0.012,
+        liquidity="normal",
+        is_synthetic=False,
+        source="live feed",
+    )
+    engine.world.set_market("BTCUSD", 96000.0, is_synthetic=True, source="synthetic generator")
     engine.world.observe("open_positions", 2, confidence=0.95, source="broker")
     print(f"  markets tracked   : {len(engine.world.market_snapshot())}")
-    print(f"  synthetic markets : {len(engine.world.synthetic_markets())} "
-          f"(flagged, never silently trusted)")
+    print(f"  synthetic markets : {len(engine.world.synthetic_markets())} (flagged, never silently trusted)")
     for issue in engine.world.consistency_check():
         print(f"  ⚠ {issue}")
 
@@ -113,11 +134,9 @@ def main() -> int:
         objective="Produce evidence-backed findings and recommendations; change nothing",
         constraints=["advisory only", "no live trading"],
     )
-    print(f"  completed in {result.duration_ms:.0f}ms across "
-          f"{len(result.team.results)} agent runs\n")
+    print(f"  completed in {result.duration_ms:.0f}ms across {len(result.team.results)} agent runs\n")
     for r in result.team.results:
-        print(f"  ▸ {r.agent_role:<13} {r.status:<10} "
-              f"{len(r.findings)} findings  confidence {r.confidence:.2f}")
+        print(f"  ▸ {r.agent_role:<13} {r.status:<10} {len(r.findings)} findings  confidence {r.confidence:.2f}")
     print(f"\n  FINDINGS ({len(result.findings)}):")
     for f in result.findings[:6]:
         print(f"    • {f[:100]}")
@@ -153,13 +172,17 @@ def main() -> int:
     )
     print(f"  gap noted    : {gap.wanted} ({gap.severity.value})")
     print(f"  proposal     : {prop.capability_name} — state '{prop.state}'")
-    print(f"  capability registered? {engine.evolution.capability('arbitrage_scan') is not None}"
-          "  ← proposing grants nothing")
+    print(
+        f"  capability registered? {engine.evolution.capability('arbitrage_scan') is not None}"
+        "  ← proposing grants nothing"
+    )
 
     _hr("8. AGENT BOUNDARIES HOLD")
-    for role, tool in [(AgentRole.RESEARCH, "place_order"),
-                       (AgentRole.TRADING, "place_order"),
-                       (AgentRole.TRADING, "get_price")]:
+    for role, tool in [
+        (AgentRole.RESEARCH, "place_order"),
+        (AgentRole.TRADING, "place_order"),
+        (AgentRole.TRADING, "get_price"),
+    ]:
         out = engine.agent_tool(role, tool, operator="demo")
         verdict = "ALLOWED" if out["allowed"] else "DENIED"
         print(f"  {role.value:<10} → {tool:<12} {verdict}")
@@ -193,7 +216,7 @@ def main() -> int:
     # Now verify knowledge the way an operator would, and re-curate.
     verified = 0
     for node in engine.knowledge.query_by_type("knowledge"):
-        if verified >= 12:
+        if verified >= _VERIFIED_THRESHOLD:
             break
         engine.knowledge.verify_node(node.node_id, True)
         verified += 1
@@ -208,23 +231,32 @@ def main() -> int:
 
     if ok:
         from ai.learning.finetune_pipeline import LoRAConfig as _C
+
         job = engine.finetune.create_job("demo_job", ds, _C(base_model="llama3"))
         print(f"  training job state               : {job.state.value}")
-        report = engine.finetune.evaluate_adapter(job, {
-            "accuracy": 0.86, "faithfulness": 0.91,
-            "hallucination_rate": 0.04, "domain_relevance": 0.88,
-        }, baseline_accuracy=0.86)
-        print(f"  evaluation                       : "
-              f"{'PASSED' if report.passed else 'FAILED'} "
-              f"(acc {report.accuracy:.2f}, faith {report.faithfulness:.2f}, "
-              f"halluc {report.hallucination_rate:.2f})")
+        report = engine.finetune.evaluate_adapter(
+            job,
+            {
+                "accuracy": 0.86,
+                "faithfulness": 0.91,
+                "hallucination_rate": 0.04,
+                "domain_relevance": 0.88,
+            },
+            baseline_accuracy=0.86,
+        )
+        print(
+            f"  evaluation                       : "
+            f"{'PASSED' if report.passed else 'FAILED'} "
+            f"(acc {report.accuracy:.2f}, faith {report.faithfulness:.2f}, "
+            f"halluc {report.hallucination_rate:.2f})"
+        )
         req = engine.finetune.request_promotion(job)
-        print(f"  promotion                        : approved={req['approved']}, "
-              f"owner approval required={req.get('requires_owner_approval')}")
-    print(f"  LoRA config                      : r={LoRAConfig().r}, "
-          f"{LoRAConfig().quantization} quantisation")
-    print("  → training itself needs a GPU and is gated behind evaluation "
-          "thresholds and owner approval")
+        print(
+            f"  promotion                        : approved={req['approved']}, "
+            f"owner approval required={req.get('requires_owner_approval')}"
+        )
+    print(f"  LoRA config                      : r={LoRAConfig().r}, {LoRAConfig().quantization} quantisation")
+    print("  → training itself needs a GPU and is gated behind evaluation thresholds and owner approval")
 
     print(f"\n{'═' * 74}")
     print("  Cycle complete. The system knows more than it did, and its powers")

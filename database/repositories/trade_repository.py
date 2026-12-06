@@ -247,7 +247,7 @@ class TradeRepository(AsyncRepository[Trade]):
             return None
         trade.unrealized_pnl = unrealized_pnl  # type: ignore[assignment]
         if current_price is not None:
-            trade.exit_price = current_price  # type: ignore[assignment]  # track last known price  
+            trade.exit_price = current_price  # type: ignore[assignment]  # track last known price
         session.add(trade)
         await session.flush()
         return trade

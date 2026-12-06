@@ -31,7 +31,6 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 import numpy as np
-import pandas as pd
 
 _ROOT = Path(__file__).resolve().parent.parent
 if str(_ROOT) not in sys.path:
@@ -79,7 +78,6 @@ def _oos_window(csv_path: str | None, oos_years: float):
 
 def _xgb_proba(X_train, y_train, X_oos) -> np.ndarray | None:
     """Score the OOS window with the trained xgb_macro artifact."""
-    import joblib
 
     path = MODEL_DIR / "xgb_macro_oos.pkl"
     if not path.exists():
@@ -133,9 +131,7 @@ def _lstm_proba(X_train, y_train, X_oos, seq_len: int = 60) -> np.ndarray | None
         scaler = StandardScaler().fit(X_train.to_numpy(dtype=np.float64))
         oos_features = scaler.transform(X_oos.to_numpy(dtype=np.float64))
 
-        windows = np.lib.stride_tricks.sliding_window_view(
-            oos_features, window_shape=seq_len, axis=0
-        )
+        windows = np.lib.stride_tricks.sliding_window_view(oos_features, window_shape=seq_len, axis=0)
         windows = np.transpose(windows, (0, 2, 1)).astype(np.float32)
         if len(windows) == 0:
             return None
@@ -221,9 +217,7 @@ def build(csv_path: str, oos_years: float = 3.0) -> dict:
         "oos_p_value_binomial": round(p_value, 4),
         "oos_significant": bool(p_value < 0.05),
         "components_used": sorted(aligned),
-        "effective_weights": {
-            k: round(base_weights[k] / total, 4) for k in sorted(aligned)
-        },
+        "effective_weights": {k: round(base_weights[k] / total, 4) for k in sorted(aligned)},
         "missing_components": sorted(set(base_weights) - set(aligned)),
         "source": "ml/build_hybrid_reference.py",
         "note": (

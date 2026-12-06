@@ -128,9 +128,7 @@ class RedTeamSelfAssessment:
         end = time.time()
         passed = sum(1 for c in checks if c.passed)
         failed = sum(1 for c in checks if not c.passed)
-        critical = sum(
-            1 for c in checks if not c.passed and c.severity == "critical"
-        )
+        critical = sum(1 for c in checks if not c.passed and c.severity == "critical")
 
         return SelfAssessmentReport(
             assessment_id=f"RTSA-{uuid.uuid4().hex[:12]}",
@@ -172,6 +170,7 @@ class RedTeamSelfAssessment:
         """Verify tool registry integrity."""
         try:
             from ai.redteam.capabilities import build_red_team_registry
+
             registry = build_red_team_registry()
             adapter_count = len(registry)
             return [

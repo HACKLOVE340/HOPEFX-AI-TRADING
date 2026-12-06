@@ -252,9 +252,7 @@ class RedTeamSandbox:
             error=error_msg,
             duration_ms=duration_ms,
             evidence_digest=evidence_digest,
-            isolation_transitions=tuple(
-                e.payload for e in evidence.entries() if e.event == "isolation_transitions"
-            ),
+            isolation_transitions=tuple(e.payload for e in evidence.entries() if e.event == "isolation_transitions"),
             chain_valid=chain_valid,
         )
 

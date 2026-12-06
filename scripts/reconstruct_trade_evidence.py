@@ -76,7 +76,7 @@ if str(REPO) not in sys.path:
     sys.path.insert(0, str(REPO))
 
 SERVED_ARTIFACT = REPO / "ml" / "saved_models" / "advanced_oos.dc7454d8b0ca.pkl"
-EXPECTED_SHA256 = "dc7454d8b0cae44e34d2d6b2f2882021e24a01062500cf30792447b546c87ed4"
+EXPECTED_SHA256 = "dc7454d8b0cae44e34d2d6b2f2882021e24a01062500cf30792447b546c87ed4"  # pragma: allowlist secret  (sha256 of the evidence file)
 SIDECAR = REPO / "ml" / "saved_models" / "xgb_horizon5_v3_meta.json"
 EVIDENCE = REPO / "ml" / "saved_models" / "trade_evidence.json"
 MEASUREMENT_SCRIPT = REPO / "scripts" / "measure_served_model_reference.py"
@@ -176,9 +176,7 @@ def build_ledger(*, cost_bps: float) -> dict:
     # settled trade is. No model ever sees this series: the probabilities come from the committed
     # sidecar, produced by a walk-forward split with its own purge. The analyzer's
     # rule ("never shift(-N) in feature engineering") is correct and does not apply.
-    forward = np.log(
-        raw["close"].shift(-MEASURED_HORIZON) / raw["close"]
-    ).reindex(index)  # lookahead-ok
+    forward = np.log(raw["close"].shift(-MEASURED_HORIZON) / raw["close"]).reindex(index)  # lookahead-ok
 
     usable = forward.notna().to_numpy()
     if not usable.any():
@@ -186,9 +184,7 @@ def build_ledger(*, cost_bps: float) -> dict:
 
     cost_fraction = float(cost_bps) / 10_000.0
     rows: list[dict] = []
-    for position, (stamp, probability) in enumerate(
-        zip(index, probabilities, strict=True)
-    ):
+    for position, (stamp, probability) in enumerate(zip(index, probabilities, strict=True)):
         if not usable[position]:
             # The final bar has no next bar to measure against. Dropped rather
             # than zero-filled: a fabricated 0.0 return would move the mean and
@@ -214,9 +210,7 @@ def build_ledger(*, cost_bps: float) -> dict:
     # Reconcile every row before writing. A ledger that does not add up is worse
     # than an absent one, because the gate reports a number either way.
     for row in rows:
-        if not math.isclose(
-            row["raw_return"] - row["cost_return"], row["net_return"], rel_tol=1e-9, abs_tol=1e-12
-        ):
+        if not math.isclose(row["raw_return"] - row["cost_return"], row["net_return"], rel_tol=1e-9, abs_tol=1e-12):
             raise SystemExit(f"REFUSING: row {row['id']} does not reconcile")
 
     returns = np.array([row["net_return"] for row in rows], dtype=float)

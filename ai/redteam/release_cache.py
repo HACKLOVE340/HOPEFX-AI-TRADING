@@ -162,6 +162,7 @@ class ReleaseGateCache:
         # Policy scopes
         try:
             from ai.redteam.policy import RedTeamPolicyGateway
+
             gateway = RedTeamPolicyGateway()
             policy_summary = {"scope_count": len(gateway.scopes())}
         except Exception:
@@ -205,7 +206,8 @@ class ReleaseGateCache:
         ):
             logger.debug(
                 "Release gate cache: returning cached decision %s (fingerprint %s)",
-                self._cached.decision.decision_id, fingerprint[:8],
+                self._cached.decision.decision_id,
+                fingerprint[:8],
             )
             return self._cached.decision, True
 
@@ -224,7 +226,8 @@ class ReleaseGateCache:
 
         logger.debug(
             "Release gate cache: fresh assessment %s (fingerprint %s)",
-            decision.decision_id, fingerprint[:8],
+            decision.decision_id,
+            fingerprint[:8],
         )
         return decision, False
 

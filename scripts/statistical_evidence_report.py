@@ -92,9 +92,7 @@ def _load_gold() -> list[dict[str, Any]]:
         if record.get("oos_p_value_binomial") is None:
             continue
         record["model"] = name
-        record["oos_majority_baseline"] = record.get(
-            "oos_majority_baseline_accuracy"
-        ) or record.get("oos_base_rate")
+        record["oos_majority_baseline"] = record.get("oos_majority_baseline_accuracy") or record.get("oos_base_rate")
         record["_source"] = str(path.relative_to(REPO))
         records.append(record)
     return records
@@ -198,7 +196,9 @@ def _served_cost_analysis() -> dict[str, Any]:
     proba = proba[:, 1] if proba.ndim == 2 and proba.shape[1] > 1 else proba.ravel()
 
     close = ohlcv["close"].reindex(X_oos.index, method="ffill")
-    forward = np.log(close.shift(-1) / close).fillna(0).to_numpy() * 1e4  # lookahead-ok: label construction, not a feature
+    forward = (
+        np.log(close.shift(-1) / close).fillna(0).to_numpy() * 1e4
+    )  # lookahead-ok: label construction, not a feature
 
     result = evaluate_trades(
         proba,
@@ -312,9 +312,7 @@ def _headline(per_symbol_family: dict[str, Any], gold_family: dict[str, Any]) ->
     gold_survivors = gold_family.get("surviving_holm_bonferroni", [])
     return {
         "per_symbol_family": ps_verdict,
-        "per_symbol_survivors_after_correction": per_symbol_family.get(
-            "surviving_holm_bonferroni", []
-        ),
+        "per_symbol_survivors_after_correction": per_symbol_family.get("surviving_holm_bonferroni", []),
         "gold_family": gold_family.get("verdict", "unmeasured"),
         "gold_survivors_after_correction": gold_survivors,
         "summary": (

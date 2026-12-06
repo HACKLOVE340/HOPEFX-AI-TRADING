@@ -507,7 +507,9 @@ class SklearnOnlineLearner:
             # Log returns (last 20 bars)
             if "close" in bars.columns:
                 closes = window["close"].values.astype(float)
-                log_ret = np.nan_to_num(np.diff(np.log(np.maximum(closes, 1e-9))), nan=0.0, posinf=0.0, neginf=0.0)[  # type: ignore[arg-type]
+                log_ret = np.nan_to_num(
+                    np.diff(np.log(np.maximum(closes, 1e-9))), nan=0.0, posinf=0.0, neginf=0.0
+                )[  # type: ignore[arg-type]
                     -20:
                 ]
                 vol = float(np.nan_to_num(np.std(log_ret), nan=0.0)) if len(log_ret) > 1 else 0.0

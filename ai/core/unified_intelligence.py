@@ -34,14 +34,11 @@ from dataclasses import dataclass, field
 from typing import Any, Callable
 
 from ai.agent.agents import (
-    AgentExecutor,
     AgentRole,
     AgentTeam,
     AgentToolBridge,
-    CollaborationLog,
     MissionOrchestrator,
     MissionPlan,
-    create_default_agents,
     department_for,
 )
 from ai.core.world_model import WorldModel
@@ -146,6 +143,7 @@ class UnifiedIntelligenceEngine:
         # Ground agents in institutional memory by default. This is what
         # makes mission N+1 better informed than mission N.
         from ai.memory.knowledge_graph import KnowledgeRetriever
+
         self._retriever = KnowledgeRetriever(self.knowledge)
         self.orchestrator.set_semantic_retriever(self._retriever)
 
@@ -218,10 +216,7 @@ class UnifiedIntelligenceEngine:
         kind = self._outcome_kind(team, errors)
         lessons: list[str] = []
         if errors:
-            lessons.append(
-                f"{len(errors)} agent error(s) during '{mission}' — "
-                f"first: {errors[0]}"
-            )
+            lessons.append(f"{len(errors)} agent error(s) during '{mission}' — first: {errors[0]}")
         outcome = self.experience.record_outcome(
             mission=mission,
             objective=objective,
@@ -232,10 +227,7 @@ class UnifiedIntelligenceEngine:
             recommendations_count=len(team.get_aggregated_recommendations()),
             approved=False,
             detail=f"{len(team.get_aggregated_findings())} findings",
-            lessons=[
-                (LessonCategory.APPROACH, lesson, mission)
-                for lesson in lessons
-            ],
+            lessons=[(LessonCategory.APPROACH, lesson, mission) for lesson in lessons],
         )
 
         # 6. Persist what was learned in the knowledge graph.
@@ -263,7 +255,10 @@ class UnifiedIntelligenceEngine:
         self._missions.append(result)
         logger.info(
             "Mission '%s' complete in %.0fms: %d findings, %d issues",
-            mission, result.duration_ms, len(result.findings), len(world_issues),
+            mission,
+            result.duration_ms,
+            len(result.findings),
+            len(world_issues),
         )
         return result
 
@@ -296,10 +291,7 @@ class UnifiedIntelligenceEngine:
             "findings": team.get_aggregated_findings(),
             "verification": self._extract_verification(team),
             "caveats": self.world.consistency_check(),
-            "confidence": (
-                min((r.confidence for r in team.results), default=0.0)
-                if team.results else 0.0
-            ),
+            "confidence": (min((r.confidence for r in team.results), default=0.0) if team.results else 0.0),
         }
 
     # ── Tool access ───────────────────────────────────────────────────
@@ -314,9 +306,7 @@ class UnifiedIntelligenceEngine:
         **context: Any,
     ) -> dict[str, Any]:
         """Let a specific agent request a specific tool, through the bus."""
-        return self._bridge.invoke(
-            role, tool, operator=operator, approved=approved, **context
-        )
+        return self._bridge.invoke(role, tool, operator=operator, approved=approved, **context)
 
     # ── Introspection ─────────────────────────────────────────────────
 
@@ -438,44 +428,31 @@ class UnifiedIntelligenceEngine:
         for r in team.results:
             for rec in r.recommendations:
                 low = rec.lower()
-                if any(k in low for k in ("live trad", "place order", "deploy",
-                                          "promote", "enable", "execute order")):
-                    requests.append(
-                        f"[{r.agent_role}] requires owner approval: {rec}"
-                    )
+                if any(k in low for k in ("live trad", "place order", "deploy", "promote", "enable", "execute order")):
+                    requests.append(f"[{r.agent_role}] requires owner approval: {rec}")
         if verification.get("challenges"):
             requests.append(
-                "verification raised challenges — findings should be reviewed "
-                "before being treated as established"
+                "verification raised challenges — findings should be reviewed before being treated as established"
             )
         return requests
 
     def _seed_baseline_capabilities(self) -> None:
         """Declare what the system can demonstrably do, at honest maturity."""
         baseline = [
-            ("mission_planning",
-             "Break an objective into specialist-agent tasks and execute them"),
-            ("multi_agent_collaboration",
-             "Eight specialist agents exchanging structured findings"),
-            ("knowledge_persistence",
-             "Verified knowledge, decisions and lessons in a queryable graph"),
-            ("experience_learning",
-             "Outcome recording, lesson extraction and playbook accumulation"),
-            ("world_modelling",
-             "Tracked beliefs with confidence and freshness, stale detection"),
-            ("security_blue_team",
-             "Defensive control assessment and remediation tracking"),
-            ("capability_governance",
-             "Gap identification and owner-approved capability evolution"),
-            ("model_specialisation",
-             "LoRA/QLoRA pipeline with evaluation gates and approval"),
+            ("mission_planning", "Break an objective into specialist-agent tasks and execute them"),
+            ("multi_agent_collaboration", "Eight specialist agents exchanging structured findings"),
+            ("knowledge_persistence", "Verified knowledge, decisions and lessons in a queryable graph"),
+            ("experience_learning", "Outcome recording, lesson extraction and playbook accumulation"),
+            ("world_modelling", "Tracked beliefs with confidence and freshness, stale detection"),
+            ("security_blue_team", "Defensive control assessment and remediation tracking"),
+            ("capability_governance", "Gap identification and owner-approved capability evolution"),
+            ("model_specialisation", "LoRA/QLoRA pipeline with evaluation gates and approval"),
         ]
         from ai.learning.capability_evolution import CapabilityMaturity
+
         for name, desc in baseline:
             if self.evolution.capability(name) is None:
-                self.evolution.register(
-                    name, desc, maturity=CapabilityMaturity.PROTOTYPED
-                )
+                self.evolution.register(name, desc, maturity=CapabilityMaturity.PROTOTYPED)
 
     def _seed_baseline_world_state(self) -> None:
         """Record the standing operational truths that must not be assumed away."""

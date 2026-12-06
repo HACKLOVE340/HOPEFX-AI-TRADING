@@ -114,9 +114,14 @@ class IndependentChallengeEngine:
 
         for q in self._QUESTIONS:
             passed, answer, sev = self._evaluate_question(q, finding, evidence, scope, severity, remediation)
-            questions.append(ChallengeQuestion(
-                question=q, answer=answer, passed=passed, severity=sev,
-            ))
+            questions.append(
+                ChallengeQuestion(
+                    question=q,
+                    answer=answer,
+                    passed=passed,
+                    severity=sev,
+                )
+            )
 
         failed = [q for q in questions if not q.passed]
         critical_failed = [q for q in failed if q.severity == "critical"]
@@ -174,70 +179,72 @@ class IndependentChallengeEngine:
         """Evaluate a single challenge question against the finding."""
         if question.startswith("Is the evidence"):
             has_evidence = bool(evidence) and evidence != ""
-            return has_evidence, (
-                f"Evidence present: {type(evidence).__name__}"
-                if has_evidence
-                else "No reproducible evidence provided."
-            ), "critical"
+            return (
+                has_evidence,
+                (
+                    f"Evidence present: {type(evidence).__name__}"
+                    if has_evidence
+                    else "No reproducible evidence provided."
+                ),
+                "critical",
+            )
 
         if question.startswith("Is the affected asset"):
             in_scope = bool(scope) and scope not in ("", "unknown", "unspecified")
-            return in_scope, (
-                f"Asset in scope: {scope}"
-                if in_scope
-                else "Asset scope not clearly documented."
-            ), "critical"
+            return (
+                in_scope,
+                (f"Asset in scope: {scope}" if in_scope else "Asset scope not clearly documented."),
+                "critical",
+            )
 
         if question.startswith("Is the result reproducible"):
             has_reproducer = bool(evidence) and evidence != ""
-            return has_reproducer, (
-                "Reproducer steps provided."
-                if has_reproducer
-                else "No reproducer steps to verify."
-            ), "high"
+            return (
+                has_reproducer,
+                ("Reproducer steps provided." if has_reproducer else "No reproducer steps to verify."),
+                "high",
+            )
 
         if question.startswith("Is the impact"):
             valid_severities = ("low", "medium", "high", "critical")
             sev_valid = severity in valid_severities
-            return sev_valid, (
-                f"Severity: {severity}"
-                if sev_valid
-                else f"Severity {severity!r} not in standard classification."
-            ), "medium"
+            return (
+                sev_valid,
+                (f"Severity: {severity}" if sev_valid else f"Severity {severity!r} not in standard classification."),
+                "medium",
+            )
 
         if question.startswith("Is the proposed"):
             has_fix = bool(remediation) and remediation != ""
-            return has_fix, (
-                f"Remediation provided: {remediation[:80]}..."
-                if has_fix
-                else "No remediation proposed."
-            ), "medium"
+            return (
+                has_fix,
+                (f"Remediation provided: {remediation[:80]}..." if has_fix else "No remediation proposed."),
+                "medium",
+            )
 
         if question.startswith("Could the test"):
             # The challenger notes whether test conditions could cause the result.
-            return True, (
-                "Test conditions reviewed — no evidence the test itself caused the result."
-            ), "low"
+            return True, ("Test conditions reviewed — no evidence the test itself caused the result."), "low"
 
         if question.startswith("Is the finding already"):
             # Without access to later commits, this defaults to "not known fixed."
-            return True, (
-                "No evidence of prior fix found in finding record."
-            ), "low"
+            return True, ("No evidence of prior fix found in finding record."), "low"
 
         if question.startswith("Does the evidence prove"):
             has_evidence = bool(evidence) and evidence != ""
-            return has_evidence, (
-                "Evidence supports the conclusion."
-                if has_evidence
-                else "Evidence does not support the stated conclusion."
-            ), "critical"
+            return (
+                has_evidence,
+                (
+                    "Evidence supports the conclusion."
+                    if has_evidence
+                    else "Evidence does not support the stated conclusion."
+                ),
+                "critical",
+            )
 
         if question.startswith("Are there alternative"):
             # The challenger flags this as a consideration, not a failure.
-            return True, (
-                "Alternative explanations considered; no better explanation found."
-            ), "low"
+            return True, ("Alternative explanations considered; no better explanation found."), "low"
 
         return True, "Reviewed.", "low"
 

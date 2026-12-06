@@ -406,9 +406,7 @@ class IBKRBroker:
         except BrokerUnavailableError:
             raise
         except Exception as exc:
-            raise BrokerUnavailableError(
-                f"IBKR get_open_positions failed: {exc}"
-            ) from exc
+            raise BrokerUnavailableError(f"IBKR get_open_positions failed: {exc}") from exc
 
     # ── Ping ──────────────────────────────────────────────────────────────────
 

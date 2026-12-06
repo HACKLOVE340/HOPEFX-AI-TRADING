@@ -177,9 +177,7 @@ class DetectionEngineeringEngine:
         for control_id, description in _KNOWN_CONTROLS.items():
             obs_list = control_data.get(control_id, [])
             if obs_list:
-                avg_effectiveness = sum(
-                    o.get("effectiveness", 1.0) for o in obs_list
-                ) / len(obs_list)
+                avg_effectiveness = sum(o.get("effectiveness", 1.0) for o in obs_list) / len(obs_list)
                 last_observed = obs_list[-1].get("observation", "")
                 if avg_effectiveness >= _COVERED_THRESHOLD:
                     status = "covered"
@@ -189,31 +187,44 @@ class DetectionEngineeringEngine:
                 else:
                     status = "gap"
                     gap_count += 1
-                    gaps.append(self._make_gap(
-                        control_id, description, avg_effectiveness,
-                        findings,
-                    ))
-                controls.append(DetectionCoverage(
-                    control_id=control_id,
-                    effectiveness=avg_effectiveness,
-                    observations_count=len(obs_list),
-                    last_observed=last_observed,
-                    status=status,
-                ))
+                    gaps.append(
+                        self._make_gap(
+                            control_id,
+                            description,
+                            avg_effectiveness,
+                            findings,
+                        )
+                    )
+                controls.append(
+                    DetectionCoverage(
+                        control_id=control_id,
+                        effectiveness=avg_effectiveness,
+                        observations_count=len(obs_list),
+                        last_observed=last_observed,
+                        status=status,
+                    )
+                )
             else:
                 # No observations at all — this is a coverage gap
                 status = "gap"
                 gap_count += 1
-                gaps.append(self._make_gap(
-                    control_id, description, 0.0, findings,
-                ))
-                controls.append(DetectionCoverage(
-                    control_id=control_id,
-                    effectiveness=0.0,
-                    observations_count=0,
-                    last_observed="never",
-                    status=status,
-                ))
+                gaps.append(
+                    self._make_gap(
+                        control_id,
+                        description,
+                        0.0,
+                        findings,
+                    )
+                )
+                controls.append(
+                    DetectionCoverage(
+                        control_id=control_id,
+                        effectiveness=0.0,
+                        observations_count=0,
+                        last_observed="never",
+                        status=status,
+                    )
+                )
 
         return DetectionCoverageReport(
             report_id=report_id,

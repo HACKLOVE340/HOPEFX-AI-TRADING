@@ -1665,9 +1665,7 @@ class ModelRegistry:
         # one. `require_realized=False` here, and `sharpe_gate_passed` below is
         # still whatever the numbers say — a derivation can lower a claim, which
         # is all this method is for.
-        verified, detail, metrics = validate_trade_evidence(
-            Path(evidence_path), digest, require_realized=False
-        )
+        verified, detail, metrics = validate_trade_evidence(Path(evidence_path), digest, require_realized=False)
         if not metrics:
             raise RuntimeError(
                 f"Refusing to correct '{name}': the supplied ledger does not bind this "

@@ -194,7 +194,6 @@ def evaluate_trades(
     n_traded = int(traded.sum())
 
     # Direction the model called, and whether it was right.
-    called_up = long_mask  # short implies a call for down, i.e. "not up"
     correct_all = ((probs >= 0.5) & (labels == 1.0)) | ((probs < 0.5) & (labels == 0.0))
 
     base_rate = float(labels.mean())
@@ -218,9 +217,7 @@ def evaluate_trades(
     if n_traded:
         trade_accuracy = float(correct_all[traded].mean())  # noqa: nan-ok — bool-mask count, NaN cannot survive a comparison
         result["trade_accuracy"] = round(trade_accuracy, 4)
-        result["trade_accuracy_se"] = round(
-            math.sqrt(trade_accuracy * (1 - trade_accuracy) / n_traded), 4
-        )
+        result["trade_accuracy_se"] = round(math.sqrt(trade_accuracy * (1 - trade_accuracy) / n_traded), 4)
     else:
         result["trade_accuracy"] = None
         result["trade_accuracy_se"] = None
@@ -250,8 +247,7 @@ def evaluate_trades(
             return {
                 "status": "invalid",
                 "reason": (
-                    f"forward returns length {returns.size} does not match "
-                    f"probabilities length {len(probabilities)}"
+                    f"forward returns length {returns.size} does not match probabilities length {len(probabilities)}"
                 ),
             }
         returns = returns[finite]
@@ -295,11 +291,7 @@ def evaluate_trades(
     std_net = float(net_traded.std(ddof=1)) if n_traded > 1 else float("nan")
     sharpe = float(mean_net / std_net) if std_net and std_net > 0 else None
     # Standard error of a per-trade Sharpe (Lo 2002, iid approximation).
-    sharpe_se = (
-        math.sqrt((1.0 + 0.5 * sharpe**2) / n_traded)
-        if sharpe is not None and n_traded > 1
-        else None
-    )
+    sharpe_se = math.sqrt((1.0 + 0.5 * sharpe**2) / n_traded) if sharpe is not None and n_traded > 1 else None
 
     win_rate = float((net_traded > 0).mean())  # noqa: nan-ok — bool-mask count, NaN cannot survive a comparison
     result.update(
@@ -318,8 +310,7 @@ def evaluate_trades(
     if sharpe is not None and sharpe_se is not None and annualisation_bars:
         result["sharpe_annualised_estimate"] = round(sharpe * math.sqrt(annualisation_bars), 3)
         result["sharpe_annualised_note"] = (
-            "implied from the per-trade Sharpe; carries the same standard error and is "
-            "not a separate measurement"
+            "implied from the per-trade Sharpe; carries the same standard error and is not a separate measurement"
         )
 
     # ── Is the net expectancy distinguishable from zero? ────────────────────
@@ -335,9 +326,7 @@ def evaluate_trades(
         try:
             from scipy import stats as _stats
 
-            p_value = float(
-                2.0 * (1.0 - _stats.t.cdf(abs(t_stat), df=n_traded - 1))
-            )
+            p_value = float(2.0 * (1.0 - _stats.t.cdf(abs(t_stat), df=n_traded - 1)))
         except Exception:  # pragma: no cover - scipy is a hard dependency elsewhere
             p_value = None
     result["net_expectancy_t_stat"] = round(t_stat, 4) if t_stat is not None else None
@@ -392,8 +381,7 @@ def evaluate_trades(
             )
         else:
             result["verdict"] = (
-                f"net expectancy {mean_net:+.2f} bps per trade does not beat the "
-                "breakeven accuracy implied by the cost"
+                f"net expectancy {mean_net:+.2f} bps per trade does not beat the breakeven accuracy implied by the cost"
             )
 
         # Accuracy and P&L can disagree, and when they do the reason is the

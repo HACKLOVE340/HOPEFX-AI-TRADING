@@ -438,7 +438,7 @@ async def get_tick_bar_status(user: TokenPayload = Depends(get_current_user)) ->
         from data_layer import get_tick_bar_collector
 
         return {"available": True, **get_tick_bar_collector().status()}
-    except Exception as exc:  # noqa: BLE001
+    except Exception as exc:
         logger.error("tick-bar status error: %s", exc)
         return {
             "available": False,

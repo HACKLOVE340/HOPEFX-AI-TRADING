@@ -75,9 +75,7 @@ def _version_tuple(value: Any) -> tuple[int, ...] | None:
     return tuple(int(part) for part in match.group(1).split("."))
 
 
-def _depends_on_unpatchable(
-    entry: dict[str, Any], entries: dict[str, Any], seen: frozenset[str] = frozenset()
-) -> bool:
+def _depends_on_unpatchable(entry: dict[str, Any], entries: dict[str, Any], seen: frozenset[str] = frozenset()) -> bool:
     """True when this package is vulnerable only THROUGH one that cannot be patched.
 
     `npm audit` marks `tinyglobby`, `fdir`, `readdirp`, `anymatch` and a dozen
@@ -112,9 +110,7 @@ def _depends_on_unpatchable(
     return True
 
 
-def _remediation_is_forward(
-    entry: dict[str, Any], entries: dict[str, Any], installed: dict[str, str]
-) -> bool:
+def _remediation_is_forward(entry: dict[str, Any], entries: dict[str, Any], installed: dict[str, str]) -> bool:
     """True only when a published fix exists AND moving to it is an upgrade."""
     if not entry.get("fixAvailable"):
         return False

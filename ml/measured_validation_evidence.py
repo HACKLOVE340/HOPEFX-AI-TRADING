@@ -31,7 +31,6 @@ a candidate was rejected because it lost money or because nobody measured it.
 
 from __future__ import annotations
 
-import math
 from dataclasses import dataclass, field
 from typing import Any, Mapping, Sequence
 
@@ -92,7 +91,7 @@ def _check_from_evidence(
         )
     try:
         ok = bool(pass_condition(evidence))
-    except Exception as exc:  # noqa: BLE001 - a broken predicate is a failed check
+    except Exception as exc:  # a broken predicate is a failed check
         return Check(
             name=name,
             outcome="failed",
@@ -112,14 +111,14 @@ def replay_check(replay: Mapping[str, Any] | None) -> Check:
     return _check_from_evidence(
         "replay",
         replay,
-        pass_condition=lambda e: bool(e.get("deterministic"))
-        and bool(e.get("matches_reported", False)),
+        pass_condition=lambda e: bool(e.get("deterministic")) and bool(e.get("matches_reported", False)),
         description="deterministic replay matching the reported result",
     )
 
 
 def walk_forward_check(walk_forward: Mapping[str, Any] | None) -> Check:
     """Walk-forward produced at least one out-of-sample fold that held up."""
+
     def _passes(evidence: Mapping[str, Any]) -> bool:
         folds = int(evidence.get("n_folds") or 0)
         oos = int(evidence.get("n_oos_folds") or 0)
@@ -138,8 +137,7 @@ def leakage_check(leakage: Mapping[str, Any] | None) -> Check:
     return _check_from_evidence(
         "leakage_check",
         leakage,
-        pass_condition=lambda e: bool(e.get("checked", False))
-        and not bool(e.get("contaminated", True)),
+        pass_condition=lambda e: bool(e.get("checked", False)) and not bool(e.get("contaminated", True)),
         description="no train/evaluation contamination detected",
     )
 
@@ -151,6 +149,7 @@ def cost_check(costs: Mapping[str, Any] | None) -> Check:
     ``net_expectancy_bps`` and a trade count; a bar-level accuracy figure cannot
     satisfy it, because accuracy does not know what a round trip costs.
     """
+
     def _passes(evidence: Mapping[str, Any]) -> bool:
         net = evidence.get("net_expectancy_bps")
         trades = int(evidence.get("n_trades") or 0)
@@ -162,9 +161,7 @@ def cost_check(costs: Mapping[str, Any] | None) -> Check:
         "slippage_costs",
         costs,
         pass_condition=_passes,
-        description=(
-            f"positive net expectancy after costs over at least {MIN_TRADES} trades"
-        ),
+        description=(f"positive net expectancy after costs over at least {MIN_TRADES} trades"),
     )
 
 
@@ -176,6 +173,7 @@ def quality_check(quality: Mapping[str, Any] | None) -> Check:
     A model measured in isolation cannot satisfy the second half, which is the
     point: significance claimed without a family is significance presumed.
     """
+
     def _passes(evidence: Mapping[str, Any]) -> bool:
         se = evidence.get("sharpe_se")
         if se is None or float(se) > MAX_SHARPE_SE:
@@ -183,9 +181,7 @@ def quality_check(quality: Mapping[str, Any] | None) -> Check:
         family = evidence.get("family")
         if not isinstance(family, Mapping):
             return False
-        return bool(family.get("surviving_benjamini_hochberg")) or bool(
-            family.get("surviving_holm_bonferroni")
-        )
+        return bool(family.get("surviving_benjamini_hochberg")) or bool(family.get("surviving_holm_bonferroni"))
 
     return _check_from_evidence(
         "model_quality",

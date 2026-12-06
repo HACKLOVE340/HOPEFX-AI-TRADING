@@ -168,8 +168,7 @@ def main(argv: list[str] | None = None) -> int:
     errors, readable = check(repo)
     if not readable:
         print(
-            "[gate-frontend-initial-payload] UNVERIFIED — frontend/vite.config.ts not found "
-            f"under {repo}",
+            f"[gate-frontend-initial-payload] UNVERIFIED — frontend/vite.config.ts not found under {repo}",
             file=sys.stderr,
         )
         return 2

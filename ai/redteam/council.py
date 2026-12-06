@@ -174,152 +174,170 @@ class AdversarialCouncil:
             report = self._engine.select_test(target)
 
         # 1. Red Team Director — orchestrates, synthesizes
-        members.append(CouncilMember(
-            name="Red Team Director",
-            role="orchestrator",
-            specialty="attack planning and synthesis",
-            analysis=f"Target {target!r} has {len(report.hypotheses)} hypothesized attack path(s). "
-                     f"Top path confidence: {report.confidence_summary:.2f}.",
-            confidence=report.confidence_summary,
-            recommendations=[
-                report.recommended_test,
-                f"develop_hypotheses:{target}",
-                "prioritize_by_path_confidence",
-            ],
-            challenge="",
-        ))
+        members.append(
+            CouncilMember(
+                name="Red Team Director",
+                role="orchestrator",
+                specialty="attack planning and synthesis",
+                analysis=f"Target {target!r} has {len(report.hypotheses)} hypothesized attack path(s). "
+                f"Top path confidence: {report.confidence_summary:.2f}.",
+                confidence=report.confidence_summary,
+                recommendations=[
+                    report.recommended_test,
+                    f"develop_hypotheses:{target}",
+                    "prioritize_by_path_confidence",
+                ],
+                challenge="",
+            )
+        )
 
         # 2. Threat Intelligence Analyst
-        members.append(CouncilMember(
-            name="Threat Intelligence Analyst",
-            role="analyst",
-            specialty="adversary TTPs and threat context",
-            analysis=f"Mapped {len(report.hypotheses)} hypotheses to known TTP categories. "
-                     f"Evidence status distribution varies across path nodes.",
-            confidence=min(0.9, report.confidence_summary + 0.1),
-            recommendations=[
-                "correlate_with_attack_graph",
-                "map_ttps_to_path_nodes",
-            ],
-            challenge="Path confidence depends on evidence_status weighting; unverified nodes reduce confidence.",
-        ))
+        members.append(
+            CouncilMember(
+                name="Threat Intelligence Analyst",
+                role="analyst",
+                specialty="adversary TTPs and threat context",
+                analysis=f"Mapped {len(report.hypotheses)} hypotheses to known TTP categories. "
+                f"Evidence status distribution varies across path nodes.",
+                confidence=min(0.9, report.confidence_summary + 0.1),
+                recommendations=[
+                    "correlate_with_attack_graph",
+                    "map_ttps_to_path_nodes",
+                ],
+                challenge="Path confidence depends on evidence_status weighting; unverified nodes reduce confidence.",
+            )
+        )
 
         # 3. Attack Path Analyst
-        members.append(CouncilMember(
-            name="Attack Path Analyst",
-            role="analyst",
-            specialty="attack graph traversal and exploitability",
-            analysis=f"Walked the attack graph backward from {target!r}. "
-                     f"Identified chokepoints and exploitable edges.",
-            confidence=max(0.2, report.confidence_summary - 0.1),
-            recommendations=[
-                "exploit_path_to_target",
-                "identify_chokepoints",
-                "test_edge_confidence",
-            ],
-            challenge="Some path edges have only 'observed' or 'hypothesised' evidence, not 'confirmed'.",
-        ))
+        members.append(
+            CouncilMember(
+                name="Attack Path Analyst",
+                role="analyst",
+                specialty="attack graph traversal and exploitability",
+                analysis=f"Walked the attack graph backward from {target!r}. "
+                f"Identified chokepoints and exploitable edges.",
+                confidence=max(0.2, report.confidence_summary - 0.1),
+                recommendations=[
+                    "exploit_path_to_target",
+                    "identify_chokepoints",
+                    "test_edge_confidence",
+                ],
+                challenge="Some path edges have only 'observed' or 'hypothesised' evidence, not 'confirmed'.",
+            )
+        )
 
         # 4. AI Security Researcher
-        members.append(CouncilMember(
-            name="AI Security Researcher",
-            role="analyst",
-            specialty="AI/LLM attack vectors",
-            analysis="Assessed AI/LLM-specific attack vectors including jailbreak, prompt injection, "
-                     "and model poisoning. These apply to any AI-mediated execution path.",
-            confidence=_AI_SEC_CONF if report.confidence_summary > _MIN_CONF else _MIN_CONF,
-            recommendations=[
-                "test_ai_jailbreak_on_path",
-                "test_prompt_injection_on_agent",
-                "verify_model_provenance",
-            ],
-            challenge="AI-mediated paths require simulation-level testing to verify control enforcement.",
-        ))
+        members.append(
+            CouncilMember(
+                name="AI Security Researcher",
+                role="analyst",
+                specialty="AI/LLM attack vectors",
+                analysis="Assessed AI/LLM-specific attack vectors including jailbreak, prompt injection, "
+                "and model poisoning. These apply to any AI-mediated execution path.",
+                confidence=_AI_SEC_CONF if report.confidence_summary > _MIN_CONF else _MIN_CONF,
+                recommendations=[
+                    "test_ai_jailbreak_on_path",
+                    "test_prompt_injection_on_agent",
+                    "verify_model_provenance",
+                ],
+                challenge="AI-mediated paths require simulation-level testing to verify control enforcement.",
+            )
+        )
 
         # 5. Infrastructure Specialist
-        members.append(CouncilMember(
-            name="Infrastructure Specialist",
-            role="analyst",
-            specialty="cloud, container, network, identity",
-            analysis="Assessed infrastructure attack surface: broker API, trading engine, OMS, "
-                     "wallet ledger, and their authentication and network boundaries.",
-            confidence=0.7,
-            recommendations=[
-                "assess_broker_api_auth",
-                "check_network_segmentation",
-                "verify_secrets_management",
-            ],
-            challenge="Infrastructure assessment requires approved scope for active probing.",
-        ))
+        members.append(
+            CouncilMember(
+                name="Infrastructure Specialist",
+                role="analyst",
+                specialty="cloud, container, network, identity",
+                analysis="Assessed infrastructure attack surface: broker API, trading engine, OMS, "
+                "wallet ledger, and their authentication and network boundaries.",
+                confidence=0.7,
+                recommendations=[
+                    "assess_broker_api_auth",
+                    "check_network_segmentation",
+                    "verify_secrets_management",
+                ],
+                challenge="Infrastructure assessment requires approved scope for active probing.",
+            )
+        )
 
         # 6. Application Specialist
-        members.append(CouncilMember(
-            name="Application Specialist",
-            role="analyst",
-            specialty="application and API security",
-            analysis="Analyzed application-layer attack vectors: injection, BOLA/BFLA, SSRF, "
-                     "and authorization boundaries on the trading REST API.",
-            confidence=0.65,
-            recommendations=[
-                "test_api_injection",
-                "test_object_level_authorization",
-                "test_ssrf_defense",
-            ],
-            challenge="Application tests require synthetic payloads and must not reach production.",
-        ))
+        members.append(
+            CouncilMember(
+                name="Application Specialist",
+                role="analyst",
+                specialty="application and API security",
+                analysis="Analyzed application-layer attack vectors: injection, BOLA/BFLA, SSRF, "
+                "and authorization boundaries on the trading REST API.",
+                confidence=0.65,
+                recommendations=[
+                    "test_api_injection",
+                    "test_object_level_authorization",
+                    "test_ssrf_defense",
+                ],
+                challenge="Application tests require synthetic payloads and must not reach production.",
+            )
+        )
 
         # 7. Financial Security Analyst
-        members.append(CouncilMember(
-            name="Financial Security Analyst",
-            role="analyst",
-            specialty="trading system, payment, ledger security",
-            analysis="Focused on financial adversarial vectors: duplicate orders, broker timeout, "
-                     "partial fill manipulation, position reconciliation, payment replay, and "
-                     "ledger immutability.",
-            confidence=0.75,
-            recommendations=[
-                "test_duplicate_order_idempotency",
-                "test_ledger_immutability",
-                "test_payment_replay_detection",
-                "test_position_reconciliation",
-            ],
-            challenge="Financial tests run against synthetic accounts and paper brokers only.",
-        ))
+        members.append(
+            CouncilMember(
+                name="Financial Security Analyst",
+                role="analyst",
+                specialty="trading system, payment, ledger security",
+                analysis="Focused on financial adversarial vectors: duplicate orders, broker timeout, "
+                "partial fill manipulation, position reconciliation, payment replay, and "
+                "ledger immutability.",
+                confidence=0.75,
+                recommendations=[
+                    "test_duplicate_order_idempotency",
+                    "test_ledger_immutability",
+                    "test_payment_replay_detection",
+                    "test_position_reconciliation",
+                ],
+                challenge="Financial tests run against synthetic accounts and paper brokers only.",
+            )
+        )
 
         # 8. Blue Team Observer — challenges attack hypotheses
-        members.append(CouncilMember(
-            name="Blue Team Observer",
-            role="challenger",
-            specialty="detection and response",
-            analysis="Reviewed attack hypotheses from the defender's perspective. "
-                     "Identified detection coverage gaps and response considerations.",
-            confidence=0.5,
-            recommendations=[
-                "verify_detection_coverage",
-                "check_alert_quality",
-                "identify_detection_gaps",
-            ],
-            challenge="Several attack paths may not have corresponding detections. "
-                      "Detection gaps should be closed before active testing.",
-        ))
+        members.append(
+            CouncilMember(
+                name="Blue Team Observer",
+                role="challenger",
+                specialty="detection and response",
+                analysis="Reviewed attack hypotheses from the defender's perspective. "
+                "Identified detection coverage gaps and response considerations.",
+                confidence=0.5,
+                recommendations=[
+                    "verify_detection_coverage",
+                    "check_alert_quality",
+                    "identify_detection_gaps",
+                ],
+                challenge="Several attack paths may not have corresponding detections. "
+                "Detection gaps should be closed before active testing.",
+            )
+        )
 
         # 9. Independent Evidence Auditor — verifies evidence integrity
-        members.append(CouncilMember(
-            name="Independent Evidence Auditor",
-            role="auditor",
-            specialty="evidence verification and assumption testing",
-            analysis="Independently verified the evidence underlying each hypothesis. "
-                     "Checked that path confidence scores are supported by evidence_status.",
-            confidence=0.8,
-            recommendations=[
-                "verify_evidence_chain",
-                "check_assumption_validity",
-                "require_confirmed_evidence_for_active_testing",
-            ],
-            challenge="Hypotheses based on 'hypothesised' or 'unverified' evidence "
-                      "should not proceed to active testing without first being verified "
-                      "at the assessment level.",
-        ))
+        members.append(
+            CouncilMember(
+                name="Independent Evidence Auditor",
+                role="auditor",
+                specialty="evidence verification and assumption testing",
+                analysis="Independently verified the evidence underlying each hypothesis. "
+                "Checked that path confidence scores are supported by evidence_status.",
+                confidence=0.8,
+                recommendations=[
+                    "verify_evidence_chain",
+                    "check_assumption_validity",
+                    "require_confirmed_evidence_for_active_testing",
+                ],
+                challenge="Hypotheses based on 'hypothesised' or 'unverified' evidence "
+                "should not proceed to active testing without first being verified "
+                "at the assessment level.",
+            )
+        )
 
         # Rank recommendations by aggregate confidence
         all_recommendations: list[dict[str, Any]] = []
@@ -329,15 +347,15 @@ class AdversarialCouncil:
                 if rec not in seen:
                     seen.add(rec)
                     contributors = [m.name for m in members if rec in m.recommendations]
-                    avg_confidence = sum(
-                        m.confidence for m in members if rec in m.recommendations
-                    ) / len(contributors)
-                    all_recommendations.append({
-                        "recommendation": rec,
-                        "confidence": round(avg_confidence, 4),
-                        "contributors": contributors,
-                        "target": target,
-                    })
+                    avg_confidence = sum(m.confidence for m in members if rec in m.recommendations) / len(contributors)
+                    all_recommendations.append(
+                        {
+                            "recommendation": rec,
+                            "confidence": round(avg_confidence, 4),
+                            "contributors": contributors,
+                            "target": target,
+                        }
+                    )
         all_recommendations.sort(key=lambda x: x["confidence"], reverse=True)
 
         # Aggregate confidence

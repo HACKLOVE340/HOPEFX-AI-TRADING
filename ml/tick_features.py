@@ -30,7 +30,6 @@ from __future__ import annotations
 
 import argparse
 import glob
-import gzip
 import json
 import logging
 from pathlib import Path
@@ -178,8 +177,7 @@ def main() -> None:
         "min_ticks_per_day": MIN_TICKS_PER_DAY,
         "columns": list(frame.columns),
         "note": (
-            "Measured from quoted ticks, not a proxy from bars. Days below "
-            "MIN_TICKS_PER_DAY are absent, not filled."
+            "Measured from quoted ticks, not a proxy from bars. Days below MIN_TICKS_PER_DAY are absent, not filled."
         ),
     }
     prov_path = out_path.with_suffix(".provenance.json")

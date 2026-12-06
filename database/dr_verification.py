@@ -174,11 +174,18 @@ class DRVerifier:
                 # Determine which tables to verify
                 if test_tables is None:
                     test_tables = [
-                        t for t in Base.metadata.tables.keys()
-                        if t in (
-                            "users", "accounts", "ledger_transactions",
-                            "ledger_entries", "orders", "positions",
-                            "risk_decisions", "event_outbox",
+                        t
+                        for t in Base.metadata.tables
+                        if t
+                        in (
+                            "users",
+                            "accounts",
+                            "ledger_transactions",
+                            "ledger_entries",
+                            "orders",
+                            "positions",
+                            "risk_decisions",
+                            "event_outbox",
                         )
                     ]
 
@@ -189,9 +196,7 @@ class DRVerifier:
 
                 for table in test_tables:
                     if table in available_tables:
-                        count = session.execute(
-                            text(f"SELECT COUNT(*) FROM {table}")
-                        ).scalar() or 0
+                        count = session.execute(text(f"SELECT COUNT(*) FROM {table}")).scalar() or 0
                         pre_counts[table] = count
 
                 # Step 2: Simulate failure — drop a disposable table
@@ -217,10 +222,7 @@ class DRVerifier:
                 rpo_actual_seconds = 0.0
 
                 # Determine status
-                if rto_actual_ms <= (target.rto_seconds * 1000.0):
-                    status = DRStatus.VERIFIED
-                else:
-                    status = DRStatus.FAILED
+                status = DRStatus.VERIFIED if rto_actual_ms <= (target.rto_seconds * 1000.0) else DRStatus.FAILED
 
                 restore_completed_at = datetime.now(UTC)
 
@@ -236,8 +238,7 @@ class DRVerifier:
 
                 if status == DRStatus.VERIFIED:
                     logger.info(
-                        "DR verification PASSED for %s: RTO=%.0fms (target=%ds), "
-                        "RPO=%.0fs, verified %d tables",
+                        "DR verification PASSED for %s: RTO=%.0fms (target=%ds), RPO=%.0fs, verified %d tables",
                         scenario,
                         rto_actual_ms,
                         target.rto_seconds,
@@ -246,8 +247,7 @@ class DRVerifier:
                     )
                 else:
                     logger.error(
-                        "DR verification FAILED for %s: RTO=%.0fms exceeds "
-                        "target=%ds",
+                        "DR verification FAILED for %s: RTO=%.0fms exceeds target=%ds",
                         scenario,
                         rto_actual_ms,
                         target.rto_seconds,

@@ -36,7 +36,7 @@ class ControlCategory(str, Enum):
     AUTHENTICATION = "authentication"
     AUTHORIZATION = "authorization"
     INPUT_VALIDATION = "input_validation"
-    SECRETS = "secrets"
+    SECRETS = "secrets"  # pragma: allowlist secret  (an enum value, not a credential)
     RATE_LIMITING = "rate_limiting"
     AUDIT_LOGGING = "audit_logging"
     EXECUTION_GUARD = "execution_guard"
@@ -134,12 +134,14 @@ class Remediation:
             self.created_at = time.time()
 
     def transition(self, state: RemediationState, note: str = "") -> None:
-        self.history.append({
-            "from": self.state.value,
-            "to": state.value,
-            "note": note,
-            "at": time.time(),
-        })
+        self.history.append(
+            {
+                "from": self.state.value,
+                "to": state.value,
+                "note": note,
+                "at": time.time(),
+            }
+        )
         self.state = state
 
     def to_dict(self) -> dict[str, Any]:
@@ -237,9 +239,9 @@ class BlueTeam:
     def weak_controls(self, min_effectiveness: float = 0.6) -> list[ControlAssessment]:
         """Controls that are present but not effective enough."""
         return [
-            c for c in self._controls.values()
-            if c.status in (ControlStatus.PARTIAL, ControlStatus.PRESENT)
-            and c.effectiveness < min_effectiveness
+            c
+            for c in self._controls.values()
+            if c.status in (ControlStatus.PARTIAL, ControlStatus.PRESENT) and c.effectiveness < min_effectiveness
         ]
 
     def coverage_report(self) -> dict[str, Any]:
@@ -257,15 +259,10 @@ class BlueTeam:
 
         for bucket in by_category.values():
             if bucket["count"]:
-                bucket["avg_effectiveness"] = round(
-                    bucket["avg_effectiveness"] / bucket["count"], 3
-                )
+                bucket["avg_effectiveness"] = round(bucket["avg_effectiveness"] / bucket["count"], 3)
 
         total = len(self._controls)
-        present = sum(
-            1 for c in self._controls.values()
-            if c.status in (ControlStatus.PRESENT, ControlStatus.PARTIAL)
-        )
+        present = sum(1 for c in self._controls.values() if c.status in (ControlStatus.PRESENT, ControlStatus.PARTIAL))
 
         return {
             "controls_assessed": total,
@@ -340,8 +337,7 @@ class BlueTeam:
 
     def open_remediations(self) -> list[Remediation]:
         return [
-            r for r in self._remediations.values()
-            if r.state in (RemediationState.PROPOSED, RemediationState.APPROVED)
+            r for r in self._remediations.values() if r.state in (RemediationState.PROPOSED, RemediationState.APPROVED)
         ]
 
     def remediation_stats(self) -> dict[str, Any]:

@@ -262,10 +262,7 @@ def _connector_for(venue: str) -> Any:
     # KeyError is not a refusal — it exits through a traceback that says nothing
     # about what was wrong or what is allowed.
     if venue not in KNOWN_VENUES:
-        raise Refused(
-            f"unknown venue {venue!r}; known venues are "
-            f"{', '.join(sorted(KNOWN_VENUES))}"
-        )
+        raise Refused(f"unknown venue {venue!r}; known venues are {', '.join(sorted(KNOWN_VENUES))}")
 
     module_name, _, attribute = KNOWN_VENUES[venue]["connector"].partition(":")
     module = importlib.import_module(module_name)

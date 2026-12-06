@@ -58,17 +58,21 @@ def dispatch_research(
     The dispatch is recorded durably in the shared config store so
     any worker can read the acknowledgment.
     """
-    dispatch_id = f"rdispatch-{hashlib.sha256(repr([query, connector_id, operator, task_id]).encode()).hexdigest()[:12]}"
+    dispatch_id = (
+        f"rdispatch-{hashlib.sha256(repr([query, connector_id, operator, task_id]).encode()).hexdigest()[:12]}"
+    )
     dispatched_at = datetime.now(UTC).isoformat()
 
     # Check that the connector is authorized
-    connector_status = config_store.get(
-        "safe_platform:integrations", default=[]
+    connector_status = config_store.get("safe_platform:integrations", default=[])
+    connector = (
+        next(
+            (c for c in connector_status if c.get("id") == connector_id),
+            None,
+        )
+        if connector_status
+        else None
     )
-    connector = next(
-        (c for c in connector_status if c.get("id") == connector_id),
-        None,
-    ) if connector_status else None
 
     if not connector or connector.get("status") not in {"authorized", "available"}:
         record = {

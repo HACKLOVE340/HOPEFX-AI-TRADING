@@ -38,22 +38,24 @@ class ReleaseAssuranceAdapter(RedTeamAdapter):
     """
 
     def __init__(self) -> None:
-        super().__init__(RedTeamAdapterSpec(
-            adapter_id="redteam.release_assurance",
-            version="1.0.0",
-            title="Independent Release Assurance",
-            division=20,
-            division_name="Purple Team & Remediation Verification",
-            level=OperatingLevel.INTELLIGENCE,
-            capabilities=(
-                "run_release_gate",
-                "plan_adaptive_tests",
-                "assess_detection_coverage",
-                "recommend_detections",
-            ),
-            provenance="Internal deterministic release assurance logic with independent re-derivation from security memory, campaign ledger, and evidence chain.",
-            license="AGPL-3.0",
-        ))
+        super().__init__(
+            RedTeamAdapterSpec(
+                adapter_id="redteam.release_assurance",
+                version="1.0.0",
+                title="Independent Release Assurance",
+                division=20,
+                division_name="Purple Team & Remediation Verification",
+                level=OperatingLevel.INTELLIGENCE,
+                capabilities=(
+                    "run_release_gate",
+                    "plan_adaptive_tests",
+                    "assess_detection_coverage",
+                    "recommend_detections",
+                ),
+                provenance="Internal deterministic release assurance logic with independent re-derivation from security memory, campaign ledger, and evidence chain.",
+                license="AGPL-3.0",
+            )
+        )
 
     def _execute(self, operation: str, params: dict[str, Any]) -> dict[str, Any]:
         # Each adapter instance gets its own assurance layer
@@ -76,10 +78,7 @@ class ReleaseAssuranceAdapter(RedTeamAdapter):
                 "digest": decision.digest,
                 "passed_gates": decision.passed_gates,
                 "failed_gates": decision.failed_gates,
-                "critical_failures": [
-                    {"gate": g.gate, "message": g.message}
-                    for g in decision.critical_failures
-                ],
+                "critical_failures": [{"gate": g.gate, "message": g.message} for g in decision.critical_failures],
                 "gates": [
                     {
                         "gate": g.gate,

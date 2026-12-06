@@ -654,7 +654,8 @@ class SharedRLServingAdapter:
         source_bar = ordered_candles[-1]
         normalized_source_bar = {str(key).lower(): value for key, value in source_bar.items()}
         source_values = {
-            name: float(normalized_source_bar.get(name)) for name in ("open", "high", "low", "close", "volume")  # type: ignore[arg-type]
+            name: float(normalized_source_bar.get(name))
+            for name in ("open", "high", "low", "close", "volume")  # type: ignore[arg-type]
         }
         if not np.isfinite(list(source_values.values())).all():
             raise ValueError("latest closed OHLCV source bar is incomplete or non-finite")

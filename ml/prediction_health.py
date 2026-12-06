@@ -116,9 +116,7 @@ def check_probabilities(
     if health.n_non_finite:
         # Named before anything else: NaN comparisons silently make the share
         # checks meaningless, and a caller that drops them hides the fault.
-        health.findings.append(
-            f"{health.n_non_finite} of {health.n} predictions are not finite"
-        )
+        health.findings.append(f"{health.n_non_finite} of {health.n} predictions are not finite")
     if not finite.any():
         return health
 

@@ -34,6 +34,7 @@ In-memory only; not wired into trading.
 from __future__ import annotations
 
 import base64
+import contextlib
 import hashlib
 import hmac
 import json
@@ -196,22 +197,17 @@ class CredentialAuthority:
                 # Fail-open on load: start with empty state, log the error.
                 # The signing key requirement below still applies.
                 import logging
-                logging.getLogger(__name__).warning(
-                    "CredentialAuthority: failed to load durable state: %s", exc
-                )
+
+                logging.getLogger(__name__).warning("CredentialAuthority: failed to load durable state: %s", exc)
 
         if key is not None or os.getenv(SIGNING_KEY_ENV):
             self._keys.append(_resolve_key(key))
 
         # ── Persist signing keys if ConfigStore is available ───────────────
         if _CONFIG_STORE_AVAILABLE and self._keys:
-            try:
-                persisted_keys = [
-                    base64.b64encode(k).decode("ascii") for k in self._keys
-                ]
+            with contextlib.suppress(Exception):
+                persisted_keys = [base64.b64encode(k).decode("ascii") for k in self._keys]
                 config_store.set(_KEY_SIGNING, persisted_keys)
-            except Exception:
-                pass
 
     # -- internals -----------------------------------------------------------
 
@@ -220,7 +216,7 @@ class CredentialAuthority:
         self._audit.append(entry)
         # Persist to durable store
         if _CONFIG_STORE_AVAILABLE:
-            try:
+            with contextlib.suppress(Exception):
                 serializable = [
                     {
                         "timestamp": e.timestamp,
@@ -233,8 +229,6 @@ class CredentialAuthority:
                     for e in self._audit
                 ]
                 config_store.set(_KEY_AUDIT, serializable)
-            except Exception:
-                pass
 
     def _current_key(self) -> bytes:
         if not self._keys:
@@ -390,10 +384,8 @@ class CredentialAuthority:
             self._revoked.add(credential_id)
             # Persist revoked set to durable store
             if _CONFIG_STORE_AVAILABLE:
-                try:
+                with contextlib.suppress(Exception):
                     config_store.set(_KEY_REVOKED, sorted(self._revoked))
-                except Exception:
-                    pass
             self._record("revoke", credential_id, None, actor, reason=reason)
 
     def is_revoked(self, credential_id: str) -> bool:
@@ -407,13 +399,9 @@ class CredentialAuthority:
             self._keys = [key, *self._keys[:1]] if keep_previous else [key]
             # Persist signing keys to durable store
             if _CONFIG_STORE_AVAILABLE:
-                try:
-                    persisted_keys = [
-                        base64.b64encode(k).decode("ascii") for k in self._keys
-                    ]
+                with contextlib.suppress(Exception):
+                    persisted_keys = [base64.b64encode(k).decode("ascii") for k in self._keys]
                     config_store.set(_KEY_SIGNING, persisted_keys)
-                except Exception:
-                    pass
             self._record("rotate", None, None, actor, keep_previous=keep_previous)
 
     def audit(self) -> tuple[CredentialAuditEntry, ...]:

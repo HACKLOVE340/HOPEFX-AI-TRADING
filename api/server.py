@@ -393,7 +393,7 @@ def _build_auth_deps(bearer: Any) -> Any:
     """
     _role_rank = {"user": 0, "trader": 1, "admin": 2, "superadmin": 3}
 
-    def _get_current_user(credentials: Any =Depends(bearer)) -> Any:
+    def _get_current_user(credentials: Any = Depends(bearer)) -> Any:
         try:
             from api.auth import _decode_token
 
@@ -406,7 +406,7 @@ def _build_auth_deps(bearer: Any) -> Any:
                 headers={"WWW-Authenticate": "Bearer"},
             ) from exc
 
-    def _require_admin(credentials: Any =Depends(bearer)) -> Any:
+    def _require_admin(credentials: Any = Depends(bearer)) -> Any:
         user = _get_current_user(credentials)
         if _role_rank.get(user.role, -1) < _role_rank["admin"]:
             raise HTTPException(status_code=403, detail="Role 'admin' required")
@@ -459,17 +459,11 @@ def _register_probe_routes(app: Any, trading_app: Any, health_checker: Any) -> A
             return JSONResponse(content={"ok": False, "error": safe_error(exc)}, status_code=503)
 
 
-
-
-
-
-
-
 def _register_brain_routes(app: Any, trading_app: Any, get_current_user: Any, require_admin: Any) -> Any:
     """Register brain control and state endpoints."""
 
     @app.post("/api/v1/brain/pause")
-    async def pause_brain(user: Any =Depends(require_admin)) -> Any:
+    async def pause_brain(user: Any = Depends(require_admin)) -> Any:
         if not trading_app or not trading_app.brain:
             raise HTTPException(status_code=503, detail="Brain not available")
         trading_app.brain.pause()
@@ -477,7 +471,7 @@ def _register_brain_routes(app: Any, trading_app: Any, get_current_user: Any, re
         return {"status": "paused"}
 
     @app.post("/api/v1/brain/resume")
-    async def resume_brain(user: Any =Depends(require_admin)) -> Any:
+    async def resume_brain(user: Any = Depends(require_admin)) -> Any:
         if not trading_app or not trading_app.brain:
             raise HTTPException(status_code=503, detail="Brain not available")
         trading_app.brain.resume()
@@ -485,7 +479,7 @@ def _register_brain_routes(app: Any, trading_app: Any, get_current_user: Any, re
         return {"status": "resumed"}
 
     @app.get("/api/v1/brain/state")
-    async def get_brain_state(user: Any =Depends(get_current_user)) -> Any:
+    async def get_brain_state(user: Any = Depends(get_current_user)) -> Any:
         if not trading_app or not trading_app.brain:
             raise HTTPException(status_code=503, detail="Brain not available")
         return {
@@ -495,7 +489,7 @@ def _register_brain_routes(app: Any, trading_app: Any, get_current_user: Any, re
         }
 
     @app.get("/api/v1/metrics/json")
-    async def get_metrics_json(user: Any =Depends(require_admin)) -> Any:
+    async def get_metrics_json(user: Any = Depends(require_admin)) -> Any:
         return get_metrics_registry().get_all_metrics()
 
 
@@ -503,7 +497,7 @@ def _register_system_routes(app: Any, trading_app: Any, require_admin: Any) -> A
     """Register logs and system-control endpoints."""
 
     @app.get("/api/v1/logs/recent")
-    async def get_recent_logs(lines: int = 100, user: Any =Depends(require_admin)) -> Any:
+    async def get_recent_logs(lines: int = 100, user: Any = Depends(require_admin)) -> Any:
         import json as _json
         import os as _os
         from pathlib import Path as _Path
@@ -538,7 +532,7 @@ def _register_system_routes(app: Any, trading_app: Any, require_admin: Any) -> A
             return {"logs": [], "source": str(log_path), "error": "Log file unavailable — check server logs"}
 
     @app.post("/api/v1/system/shutdown")
-    async def shutdown_system(background_tasks: BackgroundTasks, user: Any =Depends(require_admin)) -> Any:
+    async def shutdown_system(background_tasks: BackgroundTasks, user: Any = Depends(require_admin)) -> Any:
         if not trading_app:
             raise HTTPException(status_code=503, detail="Trading app not available")
         logger.critical("System shutdown initiated by user=%s", user.sub)
@@ -547,7 +541,7 @@ def _register_system_routes(app: Any, trading_app: Any, require_admin: Any) -> A
 
 
 # Standalone server starter
-async def start_api_server(host: str = "0.0.0.0", port: int = 8000, trading_app: Any =None) -> Any:  # nosec B104 - host configurable via parameter
+async def start_api_server(host: str = "0.0.0.0", port: int = 8000, trading_app: Any = None) -> Any:  # nosec B104 - host configurable via parameter
     """Start API server"""
     if not FASTAPI_AVAILABLE:
         logger.error(

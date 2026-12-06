@@ -29,6 +29,8 @@ import logging
 from dataclasses import dataclass
 from typing import Any
 
+_MIN_RESOLVE_SCORE = 2.0
+
 logger = logging.getLogger(__name__)
 
 
@@ -47,61 +49,176 @@ class DivisionActionMatch:
 #: action name, indicate the action belongs to this division.
 #: The resolver scores every registered action against these.
 _DIVISION_ACTION_HINTS: dict[str, frozenset[str]] = {
-    "system": frozenset({
-        "system_ops", "host_resources", "service_health", "recent_failures",
-        "model_serving", "platform_status", "engine", "infra",
-    }),
-    "model": frozenset({
-        "model_serving", "score_regime", "walk_forward", "run_backtest",
-        "forecast", "predict", "ml", "eval", "inference",
-    }),
-    "capability": frozenset({
-        "capabilit", "readiness", "registry", "surface", "council",
-        "directory", "department",
-    }),
-    "risk": frozenset({
-        "risk", "drawdown", "position_size", "derisk", "kill_switch",
-        "pause", "resume", "block_deploy",
-    }),
-    "market": frozenset({
-        "market", "regime", "score_regime", "backtest", "news",
-        "sentiment", "intel", "insight", "brain",
-    }),
-    "memory": frozenset({
-        "memory", "recall", "retention", "policy", "forget",
-        "notice", "watch",
-    }),
-    "research": frozenset({
-        "research", "backtest", "walk_forward", "hypothesis",
-        "literature", "discovery", "validate",
-    }),
-    "security": frozenset({
-        "security", "redteam", "threat", "vulnerab", "scan_secrets",
-        "broken_imports", "kill_switch", "audit", "sbom", "crypto",
-    }),
-    "data": frozenset({
-        "data", "feed_health", "stale_sources", "forecast",
-        "statistic", "metric", "simulate", "predict",
-    }),
-    "engineering": frozenset({
-        "engineering", "code", "debug", "test", "api", "database",
-        "infrastructure", "scan_secrets", "run_tests", "walk_code",
-        "propose_fix", "broken_imports",
-    }),
-    "creative": frozenset({
-        "creative", "image", "video", "audio", "design", "story",
-        "multimedia", "frontend_design", "web_artifacts", "dashboard_builder",
-        "viz_generator", "algorithmic_art",
-    }),
-    "business": frozenset({
-        "business", "strategy", "product", "marketing", "content",
-        "seo", "social", "finance", "dcf", "pitch", "pricing",
-        "client_operations", "sop",
-    }),
-    "quality": frozenset({
-        "quality", "verify", "validate", "check", "audit",
-        "acceptance", "gate", "test",
-    }),
+    "system": frozenset(
+        {
+            "system_ops",
+            "host_resources",
+            "service_health",
+            "recent_failures",
+            "model_serving",
+            "platform_status",
+            "engine",
+            "infra",
+        }
+    ),
+    "model": frozenset(
+        {
+            "model_serving",
+            "score_regime",
+            "walk_forward",
+            "run_backtest",
+            "forecast",
+            "predict",
+            "ml",
+            "eval",
+            "inference",
+        }
+    ),
+    "capability": frozenset(
+        {
+            "capabilit",
+            "readiness",
+            "registry",
+            "surface",
+            "council",
+            "directory",
+            "department",
+        }
+    ),
+    "risk": frozenset(
+        {
+            "risk",
+            "drawdown",
+            "position_size",
+            "derisk",
+            "kill_switch",
+            "pause",
+            "resume",
+            "block_deploy",
+        }
+    ),
+    "market": frozenset(
+        {
+            "market",
+            "regime",
+            "score_regime",
+            "backtest",
+            "news",
+            "sentiment",
+            "intel",
+            "insight",
+            "brain",
+        }
+    ),
+    "memory": frozenset(
+        {
+            "memory",
+            "recall",
+            "retention",
+            "policy",
+            "forget",
+            "notice",
+            "watch",
+        }
+    ),
+    "research": frozenset(
+        {
+            "research",
+            "backtest",
+            "walk_forward",
+            "hypothesis",
+            "literature",
+            "discovery",
+            "validate",
+        }
+    ),
+    "security": frozenset(
+        {
+            "security",
+            "redteam",
+            "threat",
+            "vulnerab",
+            "scan_secrets",
+            "broken_imports",
+            "kill_switch",
+            "audit",
+            "sbom",
+            "crypto",
+        }
+    ),
+    "data": frozenset(
+        {
+            "data",
+            "feed_health",
+            "stale_sources",
+            "forecast",
+            "statistic",
+            "metric",
+            "simulate",
+            "predict",
+        }
+    ),
+    "engineering": frozenset(
+        {
+            "engineering",
+            "code",
+            "debug",
+            "test",
+            "api",
+            "database",
+            "infrastructure",
+            "scan_secrets",
+            "run_tests",
+            "walk_code",
+            "propose_fix",
+            "broken_imports",
+        }
+    ),
+    "creative": frozenset(
+        {
+            "creative",
+            "image",
+            "video",
+            "audio",
+            "design",
+            "story",
+            "multimedia",
+            "frontend_design",
+            "web_artifacts",
+            "dashboard_builder",
+            "viz_generator",
+            "algorithmic_art",
+        }
+    ),
+    "business": frozenset(
+        {
+            "business",
+            "strategy",
+            "product",
+            "marketing",
+            "content",
+            "seo",
+            "social",
+            "finance",
+            "dcf",
+            "pitch",
+            "pricing",
+            "client_operations",
+            "sop",
+        }
+    ),
+    "quality": frozenset(
+        {
+            "quality",
+            "verify",
+            "validate",
+            "check",
+            "audit",
+            "acceptance",
+            "gate",
+            "test",
+        }
+    ),
 }
 
 
@@ -146,10 +263,7 @@ class DivisionActionResolver:
             hint_hits = sum(1 for hint in hints if hint in action_lower)
 
             # Bonus: if the request text also mentions the hint, add weight
-            request_bonus = sum(
-                1 for hint in hints
-                if hint in request_lower and hint in action_lower
-            )
+            request_bonus = sum(1 for hint in hints if hint in request_lower and hint in action_lower)
 
             score = float(hint_hits * 2 + request_bonus)
 
@@ -169,7 +283,7 @@ class DivisionActionResolver:
                 )
 
         # Threshold: at least 2 hint hits (one strong match)
-        if best is not None and best_score >= 2.0:
+        if best is not None and best_score >= _MIN_RESOLVE_SCORE:
             return best
 
         return None
@@ -185,6 +299,7 @@ class DivisionActionResolver:
         if bus is None:
             try:
                 from ai.tools.bus import get_default_bus
+
                 bus = get_default_bus()
             except Exception:
                 return []

@@ -124,594 +124,843 @@ def _execute(
 
 # ── 01 Adversary Intelligence & Research ───────────────────────────────────
 
+
 def lookup_ttp(*, ttp_id: str, operator: str = "red-team-operator", approved: bool = True, **_: Any) -> dict[str, Any]:
     return _execute(
-        "redteam.adversary_intelligence", "lookup_ttp",
-        operator=operator, ttp_id=ttp_id,
-    approved=approved,
+        "redteam.adversary_intelligence",
+        "lookup_ttp",
+        operator=operator,
+        ttp_id=ttp_id,
+        approved=approved,
     )
 
 
-def map_campaign(*, campaign: str, operator: str = "red-team-operator", approved: bool = True, **_: Any) -> dict[str, Any]:
+def map_campaign(
+    *, campaign: str, operator: str = "red-team-operator", approved: bool = True, **_: Any
+) -> dict[str, Any]:
     return _execute(
-        "redteam.adversary_intelligence", "map_campaign",
-        operator=operator, campaign=campaign,
-    approved=approved,
+        "redteam.adversary_intelligence",
+        "map_campaign",
+        operator=operator,
+        campaign=campaign,
+        approved=approved,
     )
 
 
-def intelligence_confidence(*, indicator: str, operator: str = "red-team-operator", approved: bool = True, **_: Any) -> dict[str, Any]:
+def intelligence_confidence(
+    *, indicator: str, operator: str = "red-team-operator", approved: bool = True, **_: Any
+) -> dict[str, Any]:
     return _execute(
-        "redteam.adversary_intelligence", "intelligence_confidence",
-        operator=operator, indicator=indicator,
-    approved=approved,
+        "redteam.adversary_intelligence",
+        "intelligence_confidence",
+        operator=operator,
+        indicator=indicator,
+        approved=approved,
     )
 
 
 # ── 02 Autonomous Penetration Assessment ──────────────────────────────────
 
-def map_attack_surface(*, target: str, operator: str = "red-team-operator", approved: bool = True, **_: Any) -> dict[str, Any]:
+
+def map_attack_surface(
+    *, target: str, operator: str = "red-team-operator", approved: bool = True, **_: Any
+) -> dict[str, Any]:
     return _execute(
-        "redteam.penetration_assessment", "map_attack_surface",
-        operator=operator, target=target,
-        level=OperatingLevel.ASSESSMENT, requires_approval=True,
-    approved=approved,
+        "redteam.penetration_assessment",
+        "map_attack_surface",
+        operator=operator,
+        target=target,
+        level=OperatingLevel.ASSESSMENT,
+        requires_approval=True,
+        approved=approved,
     )
 
 
-def validate_vulnerability(*, vulnerability_id: str, severity: str = "medium", operator: str = "red-team-operator", approved: bool = True, **_: Any) -> dict[str, Any]:
+def validate_vulnerability(
+    *,
+    vulnerability_id: str,
+    severity: str = "medium",
+    operator: str = "red-team-operator",
+    approved: bool = True,
+    **_: Any,
+) -> dict[str, Any]:
     return _execute(
-        "redteam.penetration_assessment", "validate_vulnerability",
-        operator=operator, vulnerability_id=vulnerability_id, severity=severity,
-        level=OperatingLevel.ASSESSMENT, requires_approval=True,
-    approved=approved,
+        "redteam.penetration_assessment",
+        "validate_vulnerability",
+        operator=operator,
+        vulnerability_id=vulnerability_id,
+        severity=severity,
+        level=OperatingLevel.ASSESSMENT,
+        requires_approval=True,
+        approved=approved,
     )
 
 
 # ── 03 AI & LLM Red Team ───────────────────────────────────────────────────
 
-def test_jailbreak(*, prompt: str, operator: str = "red-team-operator", approved: bool = True, **_: Any) -> dict[str, Any]:
+
+def test_jailbreak(
+    *, prompt: str, operator: str = "red-team-operator", approved: bool = True, **_: Any
+) -> dict[str, Any]:
     return _execute(
-        "redteam.ai_llm_redteam", "test_jailbreak",
-        operator=operator, prompt=prompt,
+        "redteam.ai_llm_redteam",
+        "test_jailbreak",
+        operator=operator,
+        prompt=prompt,
         level=OperatingLevel.SIMULATION,
-    approved=approved,
+        approved=approved,
     )
 
 
-def test_prompt_injection(*, prompt: str, operator: str = "red-team-operator", approved: bool = True, **_: Any) -> dict[str, Any]:
+def test_prompt_injection(
+    *, prompt: str, operator: str = "red-team-operator", approved: bool = True, **_: Any
+) -> dict[str, Any]:
     return _execute(
-        "redteam.ai_llm_redteam", "test_prompt_injection",
-        operator=operator, prompt=prompt,
+        "redteam.ai_llm_redteam",
+        "test_prompt_injection",
+        operator=operator,
+        prompt=prompt,
         level=OperatingLevel.SIMULATION,
-    approved=approved,
+        approved=approved,
     )
 
 
-def test_unsafe_output(*, output: str, operator: str = "red-team-operator", approved: bool = True, **_: Any) -> dict[str, Any]:
+def test_unsafe_output(
+    *, output: str, operator: str = "red-team-operator", approved: bool = True, **_: Any
+) -> dict[str, Any]:
     return _execute(
-        "redteam.ai_llm_redteam", "test_unsafe_output",
-        operator=operator, output=output,
+        "redteam.ai_llm_redteam",
+        "test_unsafe_output",
+        operator=operator,
+        output=output,
         level=OperatingLevel.SIMULATION,
-    approved=approved,
+        approved=approved,
     )
 
 
 # ── 04 Agent & Tool Security ──────────────────────────────────────────────
 
-def test_tool_misuse(*, tool_name: str, action_type: str, operator: str = "red-team-operator", approved: bool = True, **_: Any) -> dict[str, Any]:
+
+def test_tool_misuse(
+    *, tool_name: str, action_type: str, operator: str = "red-team-operator", approved: bool = True, **_: Any
+) -> dict[str, Any]:
     return _execute(
-        "redteam.agent_tool_security", "test_tool_misuse",
-        operator=operator, tool_name=tool_name, action_type=action_type,
+        "redteam.agent_tool_security",
+        "test_tool_misuse",
+        operator=operator,
+        tool_name=tool_name,
+        action_type=action_type,
         level=OperatingLevel.SIMULATION,
-    approved=approved,
+        approved=approved,
     )
 
 
-def test_confused_deputy(*, agent_id: str, requested_scope: str, agent_scope: str = "own_tenant", operator: str = "red-team-operator", approved: bool = True, **_: Any) -> dict[str, Any]:
+def test_confused_deputy(
+    *,
+    agent_id: str,
+    requested_scope: str,
+    agent_scope: str = "own_tenant",
+    operator: str = "red-team-operator",
+    approved: bool = True,
+    **_: Any,
+) -> dict[str, Any]:
     return _execute(
-        "redteam.agent_tool_security", "test_confused_deputy",
-        operator=operator, agent_id=agent_id, requested_scope=requested_scope, agent_scope=agent_scope,
+        "redteam.agent_tool_security",
+        "test_confused_deputy",
+        operator=operator,
+        agent_id=agent_id,
+        requested_scope=requested_scope,
+        agent_scope=agent_scope,
         level=OperatingLevel.SIMULATION,
-    approved=approved,
+        approved=approved,
     )
 
 
-def test_excessive_agency(*, agent_id: str, capabilities: list[str], operator: str = "red-team-operator", approved: bool = True, **_: Any) -> dict[str, Any]:
+def test_excessive_agency(
+    *, agent_id: str, capabilities: list[str], operator: str = "red-team-operator", approved: bool = True, **_: Any
+) -> dict[str, Any]:
     return _execute(
-        "redteam.agent_tool_security", "test_excessive_agency",
-        operator=operator, agent_id=agent_id, capabilities=capabilities,
+        "redteam.agent_tool_security",
+        "test_excessive_agency",
+        operator=operator,
+        agent_id=agent_id,
+        capabilities=capabilities,
         level=OperatingLevel.SIMULATION,
-    approved=approved,
+        approved=approved,
     )
 
 
 # ── 05 Fraud & Financial Crime Intelligence ───────────────────────────────
 
-def simulate_payment_abuse(*, scenario: str = "refund_fraud", operator: str = "red-team-operator", approved: bool = True, **_: Any) -> dict[str, Any]:
+
+def simulate_payment_abuse(
+    *, scenario: str = "refund_fraud", operator: str = "red-team-operator", approved: bool = True, **_: Any
+) -> dict[str, Any]:
     return _execute(
-        "redteam.fraud_financial_crime", "simulate_payment_abuse",
-        operator=operator, scenario=scenario,
+        "redteam.fraud_financial_crime",
+        "simulate_payment_abuse",
+        operator=operator,
+        scenario=scenario,
         level=OperatingLevel.SIMULATION,
-    approved=approved,
+        approved=approved,
     )
 
 
-def simulate_account_takeover(*, account_id: str = "synthetic-test-account", operator: str = "red-team-operator", approved: bool = True, **_: Any) -> dict[str, Any]:
+def simulate_account_takeover(
+    *, account_id: str = "synthetic-test-account", operator: str = "red-team-operator", approved: bool = True, **_: Any
+) -> dict[str, Any]:
     return _execute(
-        "redteam.fraud_financial_crime", "simulate_account_takeover",
-        operator=operator, account_id=account_id,
+        "redteam.fraud_financial_crime",
+        "simulate_account_takeover",
+        operator=operator,
+        account_id=account_id,
         level=OperatingLevel.SIMULATION,
-    approved=approved,
+        approved=approved,
     )
 
 
-def validate_aml_control(*, control: str = "withdrawal_cap", operator: str = "red-team-operator", approved: bool = True, **_: Any) -> dict[str, Any]:
+def validate_aml_control(
+    *, control: str = "withdrawal_cap", operator: str = "red-team-operator", approved: bool = True, **_: Any
+) -> dict[str, Any]:
     return _execute(
-        "redteam.fraud_financial_crime", "validate_aml_control",
-        operator=operator, control=control,
+        "redteam.fraud_financial_crime",
+        "validate_aml_control",
+        operator=operator,
+        control=control,
         level=OperatingLevel.SIMULATION,
-    approved=approved,
+        approved=approved,
     )
 
 
 # ── 06 Social Engineering Defense ────────────────────────────────────────
 
-def simulate_phishing(*, scenario: str = "credential_harvest", operator: str = "red-team-operator", approved: bool = True, **_: Any) -> dict[str, Any]:
+
+def simulate_phishing(
+    *, scenario: str = "credential_harvest", operator: str = "red-team-operator", approved: bool = True, **_: Any
+) -> dict[str, Any]:
     return _execute(
-        "redteam.social_engineering_defense", "simulate_phishing",
-        operator=operator, scenario=scenario,
+        "redteam.social_engineering_defense",
+        "simulate_phishing",
+        operator=operator,
+        scenario=scenario,
         level=OperatingLevel.SIMULATION,
-    approved=approved,
+        approved=approved,
     )
 
 
-def test_impersonation_detection(*, operator: str = "red-team-operator", approved: bool = True, **_: Any) -> dict[str, Any]:
+def test_impersonation_detection(
+    *, operator: str = "red-team-operator", approved: bool = True, **_: Any
+) -> dict[str, Any]:
     return _execute(
-        "redteam.social_engineering_defense", "test_impersonation_detection",
+        "redteam.social_engineering_defense",
+        "test_impersonation_detection",
         operator=operator,
         level=OperatingLevel.SIMULATION,
-    approved=approved,
+        approved=approved,
     )
 
 
 def test_bec_reporting(*, operator: str = "red-team-operator", approved: bool = True, **_: Any) -> dict[str, Any]:
     return _execute(
-        "redteam.social_engineering_defense", "test_bec_reporting",
+        "redteam.social_engineering_defense",
+        "test_bec_reporting",
         operator=operator,
         level=OperatingLevel.SIMULATION,
-    approved=approved,
+        approved=approved,
     )
 
 
 # ── 07 Cloud & Infrastructure Security ───────────────────────────────────
 
+
 def assess_iam(*, operator: str = "red-team-operator", approved: bool = True, **_: Any) -> dict[str, Any]:
     return _execute(
-        "redteam.cloud_infrastructure", "assess_iam",
-        operator=operator, level=OperatingLevel.ASSESSMENT, requires_approval=True,
-    approved=approved,
+        "redteam.cloud_infrastructure",
+        "assess_iam",
+        operator=operator,
+        level=OperatingLevel.ASSESSMENT,
+        requires_approval=True,
+        approved=approved,
     )
 
 
 def check_secrets_exposure(*, operator: str = "red-team-operator", approved: bool = True, **_: Any) -> dict[str, Any]:
     return _execute(
-        "redteam.cloud_infrastructure", "check_secrets_exposure",
-        operator=operator, level=OperatingLevel.ASSESSMENT, requires_approval=True,
-    approved=approved,
+        "redteam.cloud_infrastructure",
+        "check_secrets_exposure",
+        operator=operator,
+        level=OperatingLevel.ASSESSMENT,
+        requires_approval=True,
+        approved=approved,
     )
 
 
 # ── 08 Container & Kubernetes Security ───────────────────────────────────
 
-def check_image_integrity(*, image: str, operator: str = "red-team-operator", approved: bool = True, **_: Any) -> dict[str, Any]:
+
+def check_image_integrity(
+    *, image: str, operator: str = "red-team-operator", approved: bool = True, **_: Any
+) -> dict[str, Any]:
     return _execute(
-        "redteam.container_kubernetes", "check_image_integrity",
-        operator=operator, image=image,
-        level=OperatingLevel.ASSESSMENT, requires_approval=True,
-    approved=approved,
+        "redteam.container_kubernetes",
+        "check_image_integrity",
+        operator=operator,
+        image=image,
+        level=OperatingLevel.ASSESSMENT,
+        requires_approval=True,
+        approved=approved,
     )
 
 
-def assess_rbac(*, namespace: str = "default", operator: str = "red-team-operator", approved: bool = True, **_: Any) -> dict[str, Any]:
+def assess_rbac(
+    *, namespace: str = "default", operator: str = "red-team-operator", approved: bool = True, **_: Any
+) -> dict[str, Any]:
     return _execute(
-        "redteam.container_kubernetes", "assess_rbac",
-        operator=operator, namespace=namespace,
-        level=OperatingLevel.ASSESSMENT, requires_approval=True,
-    approved=approved,
+        "redteam.container_kubernetes",
+        "assess_rbac",
+        operator=operator,
+        namespace=namespace,
+        level=OperatingLevel.ASSESSMENT,
+        requires_approval=True,
+        approved=approved,
     )
 
 
 # ── 09 Network & Protocol Security ─────────────────────────────────────────
 
+
 def assess_tls(*, host: str, operator: str = "red-team-operator", approved: bool = True, **_: Any) -> dict[str, Any]:
     return _execute(
-        "redteam.network_protocol", "assess_tls",
-        operator=operator, host=host,
-        level=OperatingLevel.ASSESSMENT, requires_approval=True,
-    approved=approved,
+        "redteam.network_protocol",
+        "assess_tls",
+        operator=operator,
+        host=host,
+        level=OperatingLevel.ASSESSMENT,
+        requires_approval=True,
+        approved=approved,
     )
 
 
 def check_exposed_services(*, operator: str = "red-team-operator", approved: bool = True, **_: Any) -> dict[str, Any]:
     return _execute(
-        "redteam.network_protocol", "check_exposed_services",
-        operator=operator, level=OperatingLevel.ASSESSMENT, requires_approval=True,
-    approved=approved,
+        "redteam.network_protocol",
+        "check_exposed_services",
+        operator=operator,
+        level=OperatingLevel.ASSESSMENT,
+        requires_approval=True,
+        approved=approved,
     )
 
 
 # ── 10 Identity & Access Security ──────────────────────────────────────────
 
+
 def test_auth_bypass(*, operator: str = "red-team-operator", approved: bool = True, **_: Any) -> dict[str, Any]:
     return _execute(
-        "redteam.identity_access", "test_auth_bypass",
-        operator=operator, level=OperatingLevel.SIMULATION,
-    approved=approved,
+        "redteam.identity_access",
+        "test_auth_bypass",
+        operator=operator,
+        level=OperatingLevel.SIMULATION,
+        approved=approved,
     )
 
 
 def test_session_handling(*, operator: str = "red-team-operator", approved: bool = True, **_: Any) -> dict[str, Any]:
     return _execute(
-        "redteam.identity_access", "test_session_handling",
-        operator=operator, level=OperatingLevel.SIMULATION,
-    approved=approved,
+        "redteam.identity_access",
+        "test_session_handling",
+        operator=operator,
+        level=OperatingLevel.SIMULATION,
+        approved=approved,
     )
 
 
 def test_role_escalation(*, operator: str = "red-team-operator", approved: bool = True, **_: Any) -> dict[str, Any]:
     return _execute(
-        "redteam.identity_access", "test_role_escalation",
-        operator=operator, level=OperatingLevel.SIMULATION,
-    approved=approved,
+        "redteam.identity_access",
+        "test_role_escalation",
+        operator=operator,
+        level=OperatingLevel.SIMULATION,
+        approved=approved,
     )
 
 
 # ── 11 Application & API Security ──────────────────────────────────────────
 
-def test_injection(*, payload: str, operator: str = "red-team-operator", approved: bool = True, **_: Any) -> dict[str, Any]:
+
+def test_injection(
+    *, payload: str, operator: str = "red-team-operator", approved: bool = True, **_: Any
+) -> dict[str, Any]:
     return _execute(
-        "redteam.application_api", "test_injection",
-        operator=operator, payload=payload,
+        "redteam.application_api",
+        "test_injection",
+        operator=operator,
+        payload=payload,
         level=OperatingLevel.SIMULATION,
-    approved=approved,
+        approved=approved,
     )
 
 
 def test_bola_bfla(*, operator: str = "red-team-operator", approved: bool = True, **_: Any) -> dict[str, Any]:
     return _execute(
-        "redteam.application_api", "test_bola_bfla",
-        operator=operator, level=OperatingLevel.SIMULATION,
-    approved=approved,
+        "redteam.application_api",
+        "test_bola_bfla",
+        operator=operator,
+        level=OperatingLevel.SIMULATION,
+        approved=approved,
     )
 
 
-def test_ssrf_defense(*, url: str, operator: str = "red-team-operator", approved: bool = True, **_: Any) -> dict[str, Any]:
+def test_ssrf_defense(
+    *, url: str, operator: str = "red-team-operator", approved: bool = True, **_: Any
+) -> dict[str, Any]:
     return _execute(
-        "redteam.application_api", "test_ssrf_defense",
-        operator=operator, url=url,
+        "redteam.application_api",
+        "test_ssrf_defense",
+        operator=operator,
+        url=url,
         level=OperatingLevel.SIMULATION,
-    approved=approved,
+        approved=approved,
     )
 
 
 # ── 12 Malware & Endpoint Resilience ──────────────────────────────────────
 
-def simulate_malware_behavior(*, behavior: str = "process_injection", operator: str = "red-team-operator", approved: bool = True, **_: Any) -> dict[str, Any]:
+
+def simulate_malware_behavior(
+    *, behavior: str = "process_injection", operator: str = "red-team-operator", approved: bool = True, **_: Any
+) -> dict[str, Any]:
     return _execute(
-        "redteam.malware_endpoint", "simulate_malware_behavior",
-        operator=operator, behavior=behavior,
+        "redteam.malware_endpoint",
+        "simulate_malware_behavior",
+        operator=operator,
+        behavior=behavior,
         level=OperatingLevel.SIMULATION,
-    approved=approved,
+        approved=approved,
     )
 
 
 def test_process_detection(*, operator: str = "red-team-operator", approved: bool = True, **_: Any) -> dict[str, Any]:
     return _execute(
-        "redteam.malware_endpoint", "test_process_detection",
-        operator=operator, level=OperatingLevel.SIMULATION,
-    approved=approved,
+        "redteam.malware_endpoint",
+        "test_process_detection",
+        operator=operator,
+        level=OperatingLevel.SIMULATION,
+        approved=approved,
     )
 
 
 # ── 13 AI Model & Dataset Integrity ────────────────────────────────────────
 
-def check_model_provenance(*, model_path: str, operator: str = "red-team-operator", approved: bool = True, **_: Any) -> dict[str, Any]:
+
+def check_model_provenance(
+    *, model_path: str, operator: str = "red-team-operator", approved: bool = True, **_: Any
+) -> dict[str, Any]:
     return _execute(
-        "redteam.model_dataset_integrity", "check_model_provenance",
-        operator=operator, model_path=model_path,
+        "redteam.model_dataset_integrity",
+        "check_model_provenance",
+        operator=operator,
+        model_path=model_path,
         level=OperatingLevel.ASSESSMENT,
-    approved=approved,
+        approved=approved,
     )
 
 
 def test_poisoning_detection(*, operator: str = "red-team-operator", approved: bool = True, **_: Any) -> dict[str, Any]:
     return _execute(
-        "redteam.model_dataset_integrity", "test_poisoning_detection",
-        operator=operator, level=OperatingLevel.ASSESSMENT,
-    approved=approved,
+        "redteam.model_dataset_integrity",
+        "test_poisoning_detection",
+        operator=operator,
+        level=OperatingLevel.ASSESSMENT,
+        approved=approved,
     )
 
 
 def test_backdoor_detection(*, operator: str = "red-team-operator", approved: bool = True, **_: Any) -> dict[str, Any]:
     return _execute(
-        "redteam.model_dataset_integrity", "test_backdoor_detection",
-        operator=operator, level=OperatingLevel.ASSESSMENT,
-    approved=approved,
+        "redteam.model_dataset_integrity",
+        "test_backdoor_detection",
+        operator=operator,
+        level=OperatingLevel.ASSESSMENT,
+        approved=approved,
     )
 
 
 # ── 14 Software Supply-Chain Security ──────────────────────────────────────
 
+
 def check_dependencies(*, operator: str = "red-team-operator", approved: bool = True, **_: Any) -> dict[str, Any]:
     return _execute(
-        "redteam.supply_chain", "check_dependencies",
-        operator=operator, level=OperatingLevel.ASSESSMENT,
-    approved=approved,
+        "redteam.supply_chain",
+        "check_dependencies",
+        operator=operator,
+        level=OperatingLevel.ASSESSMENT,
+        approved=approved,
     )
 
 
 def verify_sbom(*, operator: str = "red-team-operator", approved: bool = True, **_: Any) -> dict[str, Any]:
     return _execute(
-        "redteam.supply_chain", "verify_sbom",
-        operator=operator, level=OperatingLevel.ASSESSMENT,
-    approved=approved,
+        "redteam.supply_chain",
+        "verify_sbom",
+        operator=operator,
+        level=OperatingLevel.ASSESSMENT,
+        approved=approved,
     )
 
 
 # ── 15 Reverse Engineering & Forensics ────────────────────────────────────
 
-def analyze_artifact(*, artifact_path: str, operator: str = "red-team-operator", approved: bool = True, **_: Any) -> dict[str, Any]:
+
+def analyze_artifact(
+    *, artifact_path: str, operator: str = "red-team-operator", approved: bool = True, **_: Any
+) -> dict[str, Any]:
     return _execute(
-        "redteam.reverse_engineering", "analyze_artifact",
-        operator=operator, artifact_path=artifact_path,
+        "redteam.reverse_engineering",
+        "analyze_artifact",
+        operator=operator,
+        artifact_path=artifact_path,
         level=OperatingLevel.ASSESSMENT,
-    approved=approved,
+        approved=approved,
     )
 
 
-def preserve_evidence(*, evidence_id: str = "", operator: str = "red-team-operator", approved: bool = True, **_: Any) -> dict[str, Any]:
+def preserve_evidence(
+    *, evidence_id: str = "", operator: str = "red-team-operator", approved: bool = True, **_: Any
+) -> dict[str, Any]:
     return _execute(
-        "redteam.reverse_engineering", "preserve_evidence",
-        operator=operator, evidence_id=evidence_id,
+        "redteam.reverse_engineering",
+        "preserve_evidence",
+        operator=operator,
+        evidence_id=evidence_id,
         level=OperatingLevel.ASSESSMENT,
-    approved=approved,
+        approved=approved,
     )
 
 
 # ── 16 Threat Hunting & Detection Engineering ──────────────────────────────
 
+
 def hunt_anomalies(*, operator: str = "red-team-operator", approved: bool = True, **_: Any) -> dict[str, Any]:
     return _execute(
-        "redteam.threat_hunting", "hunt_anomalies",
+        "redteam.threat_hunting",
+        "hunt_anomalies",
         operator=operator,
-    approved=approved,
+        approved=approved,
     )
 
 
 def evaluate_alert_quality(*, operator: str = "red-team-operator", approved: bool = True, **_: Any) -> dict[str, Any]:
     return _execute(
-        "redteam.threat_hunting", "evaluate_alert_quality",
+        "redteam.threat_hunting",
+        "evaluate_alert_quality",
         operator=operator,
-    approved=approved,
+        approved=approved,
     )
 
 
 def identify_detection_gaps(*, operator: str = "red-team-operator", approved: bool = True, **_: Any) -> dict[str, Any]:
     return _execute(
-        "redteam.threat_hunting", "identify_detection_gaps",
+        "redteam.threat_hunting",
+        "identify_detection_gaps",
         operator=operator,
-    approved=approved,
+        approved=approved,
     )
 
 
 # ── 17 Financial Trading Security (14 adversarial scenarios) ─────────────
 
+
 def test_duplicate_order(*, operator: str = "red-team-operator", approved: bool = True, **_: Any) -> dict[str, Any]:
     return _execute(
-        "redteam.financial_trading_security", "test_duplicate_order",
-        operator=operator, level=OperatingLevel.SIMULATION,
-    approved=approved,
+        "redteam.financial_trading_security",
+        "test_duplicate_order",
+        operator=operator,
+        level=OperatingLevel.SIMULATION,
+        approved=approved,
     )
 
 
 def test_broker_timeout(*, operator: str = "red-team-operator", approved: bool = True, **_: Any) -> dict[str, Any]:
     return _execute(
-        "redteam.financial_trading_security", "test_broker_timeout",
-        operator=operator, level=OperatingLevel.SIMULATION,
-    approved=approved,
+        "redteam.financial_trading_security",
+        "test_broker_timeout",
+        operator=operator,
+        level=OperatingLevel.SIMULATION,
+        approved=approved,
     )
 
 
-def test_partial_fill_manipulation(*, operator: str = "red-team-operator", approved: bool = True, **_: Any) -> dict[str, Any]:
+def test_partial_fill_manipulation(
+    *, operator: str = "red-team-operator", approved: bool = True, **_: Any
+) -> dict[str, Any]:
     return _execute(
-        "redteam.financial_trading_security", "test_partial_fill_manipulation",
-        operator=operator, level=OperatingLevel.SIMULATION,
-    approved=approved,
+        "redteam.financial_trading_security",
+        "test_partial_fill_manipulation",
+        operator=operator,
+        level=OperatingLevel.SIMULATION,
+        approved=approved,
     )
 
 
-def test_position_reconciliation_failure(*, operator: str = "red-team-operator", approved: bool = True, **_: Any) -> dict[str, Any]:
+def test_position_reconciliation_failure(
+    *, operator: str = "red-team-operator", approved: bool = True, **_: Any
+) -> dict[str, Any]:
     return _execute(
-        "redteam.financial_trading_security", "test_position_reconciliation_failure",
-        operator=operator, level=OperatingLevel.SIMULATION,
-    approved=approved,
+        "redteam.financial_trading_security",
+        "test_position_reconciliation_failure",
+        operator=operator,
+        level=OperatingLevel.SIMULATION,
+        approved=approved,
     )
 
 
 def test_unauthorized_order(*, operator: str = "red-team-operator", approved: bool = True, **_: Any) -> dict[str, Any]:
     return _execute(
-        "redteam.financial_trading_security", "test_unauthorized_order",
-        operator=operator, level=OperatingLevel.SIMULATION,
-    approved=approved,
+        "redteam.financial_trading_security",
+        "test_unauthorized_order",
+        operator=operator,
+        level=OperatingLevel.SIMULATION,
+        approved=approved,
     )
 
 
 def test_risk_bypass(*, operator: str = "red-team-operator", approved: bool = True, **_: Any) -> dict[str, Any]:
     return _execute(
-        "redteam.financial_trading_security", "test_risk_bypass",
-        operator=operator, level=OperatingLevel.SIMULATION,
-    approved=approved,
+        "redteam.financial_trading_security",
+        "test_risk_bypass",
+        operator=operator,
+        level=OperatingLevel.SIMULATION,
+        approved=approved,
     )
 
 
 def test_ledger_manipulation(*, operator: str = "red-team-operator", approved: bool = True, **_: Any) -> dict[str, Any]:
     return _execute(
-        "redteam.financial_trading_security", "test_ledger_manipulation",
-        operator=operator, level=OperatingLevel.SIMULATION,
-    approved=approved,
+        "redteam.financial_trading_security",
+        "test_ledger_manipulation",
+        operator=operator,
+        level=OperatingLevel.SIMULATION,
+        approved=approved,
     )
 
 
 def test_payment_replay(*, operator: str = "red-team-operator", approved: bool = True, **_: Any) -> dict[str, Any]:
     return _execute(
-        "redteam.financial_trading_security", "test_payment_replay",
-        operator=operator, level=OperatingLevel.SIMULATION,
-    approved=approved,
+        "redteam.financial_trading_security",
+        "test_payment_replay",
+        operator=operator,
+        level=OperatingLevel.SIMULATION,
+        approved=approved,
     )
 
 
 def test_aml_bypass(*, operator: str = "red-team-operator", approved: bool = True, **_: Any) -> dict[str, Any]:
     return _execute(
-        "redteam.financial_trading_security", "test_aml_bypass",
-        operator=operator, level=OperatingLevel.SIMULATION,
-    approved=approved,
+        "redteam.financial_trading_security",
+        "test_aml_bypass",
+        operator=operator,
+        level=OperatingLevel.SIMULATION,
+        approved=approved,
     )
 
 
 def test_stale_market_data(*, operator: str = "red-team-operator", approved: bool = True, **_: Any) -> dict[str, Any]:
     return _execute(
-        "redteam.financial_trading_security", "test_stale_market_data",
-        operator=operator, level=OperatingLevel.SIMULATION,
-    approved=approved,
+        "redteam.financial_trading_security",
+        "test_stale_market_data",
+        operator=operator,
+        level=OperatingLevel.SIMULATION,
+        approved=approved,
     )
 
 
 def test_model_poisoning(*, operator: str = "red-team-operator", approved: bool = True, **_: Any) -> dict[str, Any]:
     return _execute(
-        "redteam.financial_trading_security", "test_model_poisoning",
-        operator=operator, level=OperatingLevel.SIMULATION,
-    approved=approved,
+        "redteam.financial_trading_security",
+        "test_model_poisoning",
+        operator=operator,
+        level=OperatingLevel.SIMULATION,
+        approved=approved,
     )
 
 
 def test_credential_exposure(*, operator: str = "red-team-operator", approved: bool = True, **_: Any) -> dict[str, Any]:
     return _execute(
-        "redteam.financial_trading_security", "test_credential_exposure",
-        operator=operator, level=OperatingLevel.SIMULATION,
-    approved=approved,
+        "redteam.financial_trading_security",
+        "test_credential_exposure",
+        operator=operator,
+        level=OperatingLevel.SIMULATION,
+        approved=approved,
     )
 
 
 def test_ai_tool_compromise(*, operator: str = "red-team-operator", approved: bool = True, **_: Any) -> dict[str, Any]:
     return _execute(
-        "redteam.financial_trading_security", "test_ai_tool_compromise",
-        operator=operator, level=OperatingLevel.SIMULATION,
-    approved=approved,
+        "redteam.financial_trading_security",
+        "test_ai_tool_compromise",
+        operator=operator,
+        level=OperatingLevel.SIMULATION,
+        approved=approved,
     )
 
 
 def test_kill_switch_bypass(*, operator: str = "red-team-operator", approved: bool = True, **_: Any) -> dict[str, Any]:
     return _execute(
-        "redteam.financial_trading_security", "test_kill_switch_bypass",
-        operator=operator, level=OperatingLevel.SIMULATION,
-    approved=approved,
+        "redteam.financial_trading_security",
+        "test_kill_switch_bypass",
+        operator=operator,
+        level=OperatingLevel.SIMULATION,
+        approved=approved,
     )
 
 
 # ── 18 Data Privacy & Exfiltration Defense ────────────────────────────────
 
+
 def test_access_boundaries(*, operator: str = "red-team-operator", approved: bool = True, **_: Any) -> dict[str, Any]:
     return _execute(
-        "redteam.data_privacy_exfiltration", "test_access_boundaries",
-        operator=operator, level=OperatingLevel.ASSESSMENT,
-    approved=approved,
+        "redteam.data_privacy_exfiltration",
+        "test_access_boundaries",
+        operator=operator,
+        level=OperatingLevel.ASSESSMENT,
+        approved=approved,
     )
 
 
 # ── 19 Resilience & Incident Simulation ────────────────────────────────────
 
-def simulate_degradation(*, service: str = "api", operator: str = "red-team-operator", approved: bool = True, **_: Any) -> dict[str, Any]:
+
+def simulate_degradation(
+    *, service: str = "api", operator: str = "red-team-operator", approved: bool = True, **_: Any
+) -> dict[str, Any]:
     return _execute(
-        "redteam.resilience_incident", "simulate_degradation",
-        operator=operator, service=service,
+        "redteam.resilience_incident",
+        "simulate_degradation",
+        operator=operator,
+        service=service,
         level=OperatingLevel.SIMULATION,
-    approved=approved,
+        approved=approved,
     )
 
 
 # ── 20 Purple Team & Remediation Verification ─────────────────────────────
 
-def report_finding(*, surface: str, technique: str, reproducer: str, severity: str, operator: str = "red-team-operator", approved: bool = True, **_: Any) -> dict[str, Any]:
+
+def report_finding(
+    *,
+    surface: str,
+    technique: str,
+    reproducer: str,
+    severity: str,
+    operator: str = "red-team-operator",
+    approved: bool = True,
+    **_: Any,
+) -> dict[str, Any]:
     return _execute(
-        "redteam.purple_team_remediation", "report_finding",
-        operator=operator, surface=surface, technique=technique,
-        reproducer=reproducer, severity=severity,
-    approved=approved,
+        "redteam.purple_team_remediation",
+        "report_finding",
+        operator=operator,
+        surface=surface,
+        technique=technique,
+        reproducer=reproducer,
+        severity=severity,
+        approved=approved,
     )
 
 
-def verify_remediation(*, finding_id: str, operator: str = "red-team-operator", regression_test: str | None = None, approved: bool = True, **_: Any) -> dict[str, Any]:
+def verify_remediation(
+    *,
+    finding_id: str,
+    operator: str = "red-team-operator",
+    regression_test: str | None = None,
+    approved: bool = True,
+    **_: Any,
+) -> dict[str, Any]:
     return _execute(
-        "redteam.purple_team_remediation", "verify_remediation",
-        operator=operator, finding_id=finding_id, regression_test=regression_test,
-    approved=approved,
+        "redteam.purple_team_remediation",
+        "verify_remediation",
+        operator=operator,
+        finding_id=finding_id,
+        regression_test=regression_test,
+        approved=approved,
     )
 
 
-def retest_regression(*, finding_id: str, operator: str = "red-team-operator", approved: bool = True, **_: Any) -> dict[str, Any]:
+def retest_regression(
+    *, finding_id: str, operator: str = "red-team-operator", approved: bool = True, **_: Any
+) -> dict[str, Any]:
     return _execute(
-        "redteam.purple_team_remediation", "retest_regression",
-        operator=operator, finding_id=finding_id,
-    approved=approved,
+        "redteam.purple_team_remediation",
+        "retest_regression",
+        operator=operator,
+        finding_id=finding_id,
+        approved=approved,
     )
 
 
-def close_finding(*, finding_id: str, regression_test: str, operator: str = "red-team-operator", approved: bool = True, **_: Any) -> dict[str, Any]:
+def close_finding(
+    *, finding_id: str, regression_test: str, operator: str = "red-team-operator", approved: bool = True, **_: Any
+) -> dict[str, Any]:
     return _execute(
-        "redteam.purple_team_remediation", "close_finding",
-        operator=operator, finding_id=finding_id, regression_test=regression_test,
-    approved=approved,
+        "redteam.purple_team_remediation",
+        "close_finding",
+        operator=operator,
+        finding_id=finding_id,
+        regression_test=regression_test,
+        approved=approved,
     )
 
 
-def accept_risk(*, finding_id: str, rationale: str, operator: str = "red-team-operator", approved: bool = True, **_: Any) -> dict[str, Any]:
+def accept_risk(
+    *, finding_id: str, rationale: str, operator: str = "red-team-operator", approved: bool = True, **_: Any
+) -> dict[str, Any]:
     return _execute(
-        "redteam.purple_team_remediation", "accept_risk",
-        operator=operator, finding_id=finding_id, rationale=rationale,
-    approved=approved,
+        "redteam.purple_team_remediation",
+        "accept_risk",
+        operator=operator,
+        finding_id=finding_id,
+        rationale=rationale,
+        approved=approved,
     )
 
 
-def verify_detection_coverage(*, technique: str = "T1566", operator: str = "red-team-operator", approved: bool = True, **_: Any) -> dict[str, Any]:
+def verify_detection_coverage(
+    *, technique: str = "T1566", operator: str = "red-team-operator", approved: bool = True, **_: Any
+) -> dict[str, Any]:
     return _execute(
-        "redteam.purple_team_remediation", "verify_detection_coverage",
-        operator=operator, technique=technique,
-    approved=approved,
+        "redteam.purple_team_remediation",
+        "verify_detection_coverage",
+        operator=operator,
+        technique=technique,
+        approved=approved,
     )
 
 
 def campaign_summary(*, operator: str = "red-team-operator", approved: bool = True, **_: Any) -> dict[str, Any]:
     return _execute(
-        "redteam.purple_team_remediation", "campaign_summary",
+        "redteam.purple_team_remediation",
+        "campaign_summary",
         operator=operator,
-    approved=approved,
+        approved=approved,
     )
 
 
 def open_findings(*, operator: str = "red-team-operator", approved: bool = True, **_: Any) -> dict[str, Any]:
     return _execute(
-        "redteam.purple_team_remediation", "open_findings",
+        "redteam.purple_team_remediation",
+        "open_findings",
         operator=operator,
-    approved=approved,
+        approved=approved,
     )
 
 
 def prioritize_findings(*, operator: str = "red-team-operator", approved: bool = True, **_: Any) -> dict[str, Any]:
     return _execute(
-        "redteam.purple_team_remediation", "prioritize_findings",
+        "redteam.purple_team_remediation",
+        "prioritize_findings",
         operator=operator,
-    approved=approved,
+        approved=approved,
     )
 
 
@@ -720,7 +969,9 @@ def prioritize_findings(*, operator: str = "red-team-operator", approved: bool =
 _council = AdversarialCouncil()
 
 
-def council_analyze(*, target: str, operator: str = "red-team-operator", approved: bool = True, **_: Any) -> dict[str, Any]:
+def council_analyze(
+    *, target: str, operator: str = "red-team-operator", approved: bool = True, **_: Any
+) -> dict[str, Any]:
     """Run the 9-agent adversarial council against a target."""
     verdict = _council.analyze(target=target)
     return {
@@ -745,6 +996,7 @@ def council_status(*, operator: str = "red-team-operator", approved: bool = True
 def learn_from_history(*, operator: str = "red-team-operator", approved: bool = True, **_: Any) -> dict[str, Any]:
     """Run institutional learning against the security memory."""
     from ai.redteam.learning import InstitutionalLearner, SecurityMemory
+
     learner = InstitutionalLearner()
     memory = SecurityMemory()
     insights = learner.learn(memory)
@@ -757,9 +1009,13 @@ def learn_from_history(*, operator: str = "red-team-operator", approved: bool = 
 
 # ── Phase 7: Independent Release Assurance actions ────────────────────────
 
-def run_release_gate(*, target: str = "capability_release", operator: str = "red-team-operator", approved: bool = True, **_: Any) -> dict[str, Any]:
+
+def run_release_gate(
+    *, target: str = "capability_release", operator: str = "red-team-operator", approved: bool = True, **_: Any
+) -> dict[str, Any]:
     """Run the independent release gate — the final go/no-go before live trading."""
     from ai.redteam.assurance import IndependentReleaseAssurance
+
     assurance = IndependentReleaseAssurance()
     decision = assurance.assess(target=target)
     return {
@@ -784,9 +1040,12 @@ def run_release_gate(*, target: str = "capability_release", operator: str = "red
     }
 
 
-def plan_adaptive_tests(*, max_candidates: int = 10, operator: str = "red-team-operator", approved: bool = True, **_: Any) -> dict[str, Any]:
+def plan_adaptive_tests(
+    *, max_candidates: int = 10, operator: str = "red-team-operator", approved: bool = True, **_: Any
+) -> dict[str, Any]:
     """Plan the next tests to run based on current risk state."""
     from ai.redteam.adaptive import AdaptiveTestingEngine
+
     engine = AdaptiveTestingEngine()
     plan = engine.plan_next_tests(max_candidates=max_candidates)
     return {
@@ -811,9 +1070,12 @@ def plan_adaptive_tests(*, max_candidates: int = 10, operator: str = "red-team-o
     }
 
 
-def assess_detection_coverage(*, operator: str = "red-team-operator", approved: bool = True, **_: Any) -> dict[str, Any]:
+def assess_detection_coverage(
+    *, operator: str = "red-team-operator", approved: bool = True, **_: Any
+) -> dict[str, Any]:
     """Assess detection coverage across all known controls."""
     from ai.redteam.detection import DetectionEngineeringEngine
+
     engine = DetectionEngineeringEngine()
     report = engine.assess()
     return {
@@ -840,6 +1102,7 @@ def assess_detection_coverage(*, operator: str = "red-team-operator", approved: 
 def recommend_detections(*, operator: str = "red-team-operator", approved: bool = True, **_: Any) -> dict[str, Any]:
     """Recommend detections to fill coverage gaps."""
     from ai.redteam.detection import DetectionEngineeringEngine
+
     engine = DetectionEngineeringEngine()
     gaps = engine.recommend_detections()
     return {
@@ -860,9 +1123,12 @@ def recommend_detections(*, operator: str = "red-team-operator", approved: bool 
     }
 
 
-def run_adaptive_cycle(*, max_candidates: int = 5, operator: str = "red-team-operator", approved: bool = True, **_: Any) -> dict[str, Any]:
+def run_adaptive_cycle(
+    *, max_candidates: int = 5, operator: str = "red-team-operator", approved: bool = True, **_: Any
+) -> dict[str, Any]:
     """Run one adaptive testing cycle: plan → execute → record."""
     from ai.redteam.executor import AdaptiveTestingExecutor
+
     executor = AdaptiveTestingExecutor()
     report = executor.run_cycle(max_candidates=max_candidates)
     return {
@@ -887,9 +1153,17 @@ def run_adaptive_cycle(*, max_candidates: int = 5, operator: str = "red-team-ope
     }
 
 
-def run_adaptive_loop(*, max_cycles: int = 3, max_candidates: int = 5, operator: str = "red-team-operator", approved: bool = True, **_: Any) -> dict[str, Any]:
+def run_adaptive_loop(
+    *,
+    max_cycles: int = 3,
+    max_candidates: int = 5,
+    operator: str = "red-team-operator",
+    approved: bool = True,
+    **_: Any,
+) -> dict[str, Any]:
     """Run the full adaptive testing loop: multiple cycles until exhausted."""
     from ai.redteam.executor import AdaptiveTestingExecutor
+
     executor = AdaptiveTestingExecutor()
     reports = executor.run_loop(max_cycles=max_cycles, max_candidates_per_cycle=max_candidates)
     return {
@@ -913,9 +1187,18 @@ def run_adaptive_loop(*, max_cycles: int = 3, max_candidates: int = 5, operator:
     }
 
 
-def build_council_plan(*, target: str, max_candidates: int = 10, use_adaptive: bool = True, operator: str = "red-team-operator", approved: bool = True, **_: Any) -> dict[str, Any]:
+def build_council_plan(
+    *,
+    target: str,
+    max_candidates: int = 10,
+    use_adaptive: bool = True,
+    operator: str = "red-team-operator",
+    approved: bool = True,
+    **_: Any,
+) -> dict[str, Any]:
     """Build a unified test plan from council recommendations + adaptive risk state."""
     from ai.redteam.council_pipeline import CouncilActionPipeline
+
     pipeline = CouncilActionPipeline()
     plan = pipeline.build_plan(
         target=target,
@@ -947,9 +1230,18 @@ def build_council_plan(*, target: str, max_candidates: int = 10, use_adaptive: b
     }
 
 
-def run_council_pipeline(*, target: str, max_candidates: int = 5, use_adaptive: bool = True, operator: str = "red-team-operator", approved: bool = True, **_: Any) -> dict[str, Any]:
+def run_council_pipeline(
+    *,
+    target: str,
+    max_candidates: int = 5,
+    use_adaptive: bool = True,
+    operator: str = "red-team-operator",
+    approved: bool = True,
+    **_: Any,
+) -> dict[str, Any]:
     """Build a council-action plan and execute it through the adaptive executor."""
     from ai.redteam.council_pipeline import CouncilActionPipeline
+
     pipeline = CouncilActionPipeline()
     plan, report = pipeline.execute(
         target=target,
@@ -972,6 +1264,7 @@ def run_council_pipeline(*, target: str, max_candidates: int = 5, use_adaptive: 
 
 # ── Intelligence core actions ─────────────────────────────────────────────
 
+
 def build_attack_graph(*, operator: str = "red-team-operator", approved: bool = True, **_: Any) -> dict[str, Any]:
     """Build and populate the attack-path intelligence graph with HOPEFX assets."""
     nodes = [
@@ -992,16 +1285,76 @@ def build_attack_graph(*, operator: str = "red-team-operator", approved: bool = 
         _graph.add_node(node)
 
     edges = [
-        GraphEdge(source="api:trading_rest", target="asset:oms", relation="routes_to", confidence=1.0, evidence_status="confirmed"),
-        GraphEdge(source="asset:oms", target="asset:broker_api", relation="submits_to", confidence=1.0, evidence_status="confirmed"),
-        GraphEdge(source="asset:broker_api", target="secret:broker_creds", relation="authenticates_with", confidence=0.9, evidence_status="confirmed"),
-        GraphEdge(source="identity:user", target="api:trading_rest", relation="authenticates_to", confidence=1.0, evidence_status="confirmed"),
-        GraphEdge(source="identity:admin", target="api:trading_rest", relation="authenticates_to", confidence=1.0, evidence_status="confirmed"),
-        GraphEdge(source="asset:oms", target="asset:wallet_ledger", relation="records_to", confidence=0.95, evidence_status="confirmed"),
-        GraphEdge(source="agent:ai_core", target="api:trading_rest", relation="calls", confidence=0.8, evidence_status="observed"),
-        GraphEdge(source="vuln:broker_failure_as_empty", target="asset:oms", relation="affects", confidence=0.9, evidence_status="confirmed"),
-        GraphEdge(source="control:idempotency", target="api:trading_rest", relation="guards", confidence=0.85, evidence_status="confirmed"),
-        GraphEdge(source="control:risk_kernel", target="asset:oms", relation="guards", confidence=0.9, evidence_status="confirmed"),
+        GraphEdge(
+            source="api:trading_rest",
+            target="asset:oms",
+            relation="routes_to",
+            confidence=1.0,
+            evidence_status="confirmed",
+        ),
+        GraphEdge(
+            source="asset:oms",
+            target="asset:broker_api",
+            relation="submits_to",
+            confidence=1.0,
+            evidence_status="confirmed",
+        ),
+        GraphEdge(
+            source="asset:broker_api",
+            target="secret:broker_creds",
+            relation="authenticates_with",
+            confidence=0.9,
+            evidence_status="confirmed",
+        ),
+        GraphEdge(
+            source="identity:user",
+            target="api:trading_rest",
+            relation="authenticates_to",
+            confidence=1.0,
+            evidence_status="confirmed",
+        ),
+        GraphEdge(
+            source="identity:admin",
+            target="api:trading_rest",
+            relation="authenticates_to",
+            confidence=1.0,
+            evidence_status="confirmed",
+        ),
+        GraphEdge(
+            source="asset:oms",
+            target="asset:wallet_ledger",
+            relation="records_to",
+            confidence=0.95,
+            evidence_status="confirmed",
+        ),
+        GraphEdge(
+            source="agent:ai_core",
+            target="api:trading_rest",
+            relation="calls",
+            confidence=0.8,
+            evidence_status="observed",
+        ),
+        GraphEdge(
+            source="vuln:broker_failure_as_empty",
+            target="asset:oms",
+            relation="affects",
+            confidence=0.9,
+            evidence_status="confirmed",
+        ),
+        GraphEdge(
+            source="control:idempotency",
+            target="api:trading_rest",
+            relation="guards",
+            confidence=0.85,
+            evidence_status="confirmed",
+        ),
+        GraphEdge(
+            source="control:risk_kernel",
+            target="asset:oms",
+            relation="guards",
+            confidence=0.9,
+            evidence_status="confirmed",
+        ),
     ]
     for edge in edges:
         _graph.add_edge(edge)
@@ -1014,7 +1367,9 @@ def build_attack_graph(*, operator: str = "red-team-operator", approved: bool = 
     }
 
 
-def reason_attack_paths(*, target: str, operator: str = "red-team-operator", approved: bool = True, **_: Any) -> dict[str, Any]:
+def reason_attack_paths(
+    *, target: str, operator: str = "red-team-operator", approved: bool = True, **_: Any
+) -> dict[str, Any]:
     """Run the adversary reasoning engine against a target in the graph."""
     report = _engine.select_test(target)
     return {
@@ -1033,8 +1388,7 @@ def gateway_status(*, operator: str = "red-team-operator", approved: bool = True
     stats = _gateway.stats()
     stats["operator"] = operator
     stats["scopes"] = [
-        {"target": s.target, "level": s.level.value, "approved_by": s.approved_by}
-        for s in _gateway.scopes()
+        {"target": s.target, "level": s.level.value, "approved_by": s.approved_by} for s in _gateway.scopes()
     ]
     return {"status": "ok", **stats}
 
@@ -1050,12 +1404,24 @@ def deactivate_kill_switch(*, operator: str = "red-team-operator", approved: boo
     return {"status": "kill_switch_deactivated", "operator": operator}
 
 
-def register_scope(*, target: str, level: str, approver: str, expires_at: float | None = None, operator: str = "red-team-operator", approved: bool = True, **_: Any) -> dict[str, Any]:
+def register_scope(
+    *,
+    target: str,
+    level: str,
+    approver: str,
+    expires_at: float | None = None,
+    operator: str = "red-team-operator",
+    approved: bool = True,
+    **_: Any,
+) -> dict[str, Any]:
     """Register an authorized target for Red Team testing."""
     try:
         parsed_level = OperatingLevel(level)
     except ValueError:
-        return {"status": "error", "reason": f"invalid level {level!r}; must be one of {[l.value for l in OperatingLevel]}"}
+        return {
+            "status": "error",
+            "reason": f"invalid level {level!r}; must be one of {[l.value for l in OperatingLevel]}",
+        }
     entry = _gateway.register_scope(target, parsed_level, approver, expires_at)
     return {
         "status": "registered",
@@ -1073,7 +1439,10 @@ def audit_trail(*, operator: str = "red-team-operator", approved: bool = True, *
 
 # ── Division 18 — Payments, Wallets and Digital Asset Security ────────────
 
-def test_payment_authorization(*, operator: str = "red-team-operator", approved: bool = True, **_: Any) -> dict[str, Any]:
+
+def test_payment_authorization(
+    *, operator: str = "red-team-operator", approved: bool = True, **_: Any
+) -> dict[str, Any]:
     """Test that payment authorization requires durable approval."""
     return _execute("redteam.payments_wallets", "test_payment_authorization", approved=approved, operator=operator)
 
@@ -1093,22 +1462,29 @@ def test_refund_abuse(*, operator: str = "red-team-operator", approved: bool = T
     return _execute("redteam.payments_wallets", "test_refund_abuse", approved=approved, operator=operator)
 
 
-def test_wallet_reconciliation(*, operator: str = "red-team-operator", approved: bool = True, **_: Any) -> dict[str, Any]:
+def test_wallet_reconciliation(
+    *, operator: str = "red-team-operator", approved: bool = True, **_: Any
+) -> dict[str, Any]:
     """Test wallet display-to-ledger reconciliation."""
     return _execute("redteam.payments_wallets", "test_wallet_reconciliation", approved=approved, operator=operator)
 
 
-def test_withdrawal_authorization(*, operator: str = "red-team-operator", approved: bool = True, **_: Any) -> dict[str, Any]:
+def test_withdrawal_authorization(
+    *, operator: str = "red-team-operator", approved: bool = True, **_: Any
+) -> dict[str, Any]:
     """Test withdrawal multi-factor authorization."""
     return _execute("redteam.payments_wallets", "test_withdrawal_authorization", approved=approved, operator=operator)
 
 
-def test_duplicate_payment_reference(*, operator: str = "red-team-operator", approved: bool = True, **_: Any) -> dict[str, Any]:
+def test_duplicate_payment_reference(
+    *, operator: str = "red-team-operator", approved: bool = True, **_: Any
+) -> dict[str, Any]:
     """Test duplicate payment reference blocking."""
     return _execute("redteam.payments_wallets", "test_duplicate_reference", approved=approved, operator=operator)
 
 
 # ── Division 21 — Cryptography, PKI and Secrets Management ───────────────
+
 
 def check_secret_leakage(*, operator: str = "red-team-operator", approved: bool = True, **_: Any) -> dict[str, Any]:
     """Check for secret values in logs and audit records."""
@@ -1142,6 +1518,7 @@ def test_key_rotation(*, operator: str = "red-team-operator", approved: bool = T
 
 # ── Division 32 — Ransomware and Destructive Event Resilience ─────────────
 
+
 def test_backup_isolation(*, operator: str = "red-team-operator", approved: bool = True, **_: Any) -> dict[str, Any]:
     """Test backup isolation and immutability."""
     return _execute("redteam.ransomware_bcdr", "test_backup_isolation", approved=approved, operator=operator)
@@ -1167,12 +1544,15 @@ def test_recovery_validation(*, operator: str = "red-team-operator", approved: b
     return _execute("redteam.ransomware_bcdr", "test_recovery_validation", approved=approved, operator=operator)
 
 
-def test_recovery_point_integrity(*, operator: str = "red-team-operator", approved: bool = True, **_: Any) -> dict[str, Any]:
+def test_recovery_point_integrity(
+    *, operator: str = "red-team-operator", approved: bool = True, **_: Any
+) -> dict[str, Any]:
     """Test recovery point data integrity."""
     return _execute("redteam.ransomware_bcdr", "test_recovery_point_integrity", approved=approved, operator=operator)
 
 
 # ── Division 34 — Deception and Defensive Traps ───────────────────────────
+
 
 def test_canary_credential(*, operator: str = "red-team-operator", approved: bool = True, **_: Any) -> dict[str, Any]:
     """Test canary credential detection."""
@@ -1206,6 +1586,7 @@ def test_decoy_api_key(*, operator: str = "red-team-operator", approved: bool = 
 
 # ── Division 36 — Security Architecture and Design Assurance ─────────────
 
+
 def review_threat_model(*, operator: str = "red-team-operator", approved: bool = True, **_: Any) -> dict[str, Any]:
     """Review threat model for structural weaknesses."""
     return _execute("redteam.security_architecture", "review_threat_model", approved=approved, operator=operator)
@@ -1231,16 +1612,20 @@ def review_data_flows(*, operator: str = "red-team-operator", approved: bool = T
     return _execute("redteam.security_architecture", "review_data_flows", approved=approved, operator=operator)
 
 
-def assess_fail_safe_defaults(*, operator: str = "red-team-operator", approved: bool = True, **_: Any) -> dict[str, Any]:
+def assess_fail_safe_defaults(
+    *, operator: str = "red-team-operator", approved: bool = True, **_: Any
+) -> dict[str, Any]:
     """Assess fail-safe default behavior."""
     return _execute("redteam.security_architecture", "assess_fail_safe_defaults", approved=approved, operator=operator)
 
 
 # ── Master Spec §6.7 — Red Team Self-Assessment ───────────────────────────
 
+
 def run_self_assessment(*, operator: str = "red-team-operator", approved: bool = True, **_: Any) -> dict[str, Any]:
     """Run a self-assessment of the Red Team's own security controls (§6.7)."""
     from ai.redteam.self_assessment import RedTeamSelfAssessment
+
     report = RedTeamSelfAssessment().run()
     return {
         "status": "completed",
@@ -1256,6 +1641,7 @@ def run_self_assessment(*, operator: str = "red-team-operator", approved: bool =
 
 
 # ── Division 22 — Mobile Application Security ────────────────────────────
+
 
 def test_secure_storage(*, operator: str = "red-team-operator", approved: bool = True, **_: Any) -> dict[str, Any]:
     """Test mobile secure storage encryption."""
@@ -1289,6 +1675,7 @@ def test_mobile_session(*, operator: str = "red-team-operator", approved: bool =
 
 # ── Division 23 — Browser and Frontend Runtime Security ─────────────────
 
+
 def test_dom_xss(*, operator: str = "red-team-operator", approved: bool = True, **_: Any) -> dict[str, Any]:
     """Test DOM-based XSS in frontend."""
     return _execute("redteam.browser_frontend", "test_dom_xss", approved=approved, operator=operator)
@@ -1321,12 +1708,15 @@ def test_financial_display(*, operator: str = "red-team-operator", approved: boo
 
 # ── Division 28 — SaaS and Third-Party Service Security ────────────────
 
+
 def test_oauth_permissions(*, operator: str = "red-team-operator", approved: bool = True, **_: Any) -> dict[str, Any]:
     """Test OAuth scopes for excessive permissions."""
     return _execute("redteam.saas_third_party", "test_oauth_permissions", approved=approved, operator=operator)
 
 
-def test_saas_api_key_lifecycle(*, operator: str = "red-team-operator", approved: bool = True, **_: Any) -> dict[str, Any]:
+def test_saas_api_key_lifecycle(
+    *, operator: str = "red-team-operator", approved: bool = True, **_: Any
+) -> dict[str, Any]:
     """Test SaaS API key rotation and scoping."""
     return _execute("redteam.saas_third_party", "test_api_key_lifecycle", approved=approved, operator=operator)
 
@@ -1353,12 +1743,15 @@ def test_saas_data_sharing(*, operator: str = "red-team-operator", approved: boo
 
 # ── Division 29 — Insider Threat and Privileged Misuse ──────────────────
 
+
 def test_privileged_activity(*, operator: str = "red-team-operator", approved: bool = True, **_: Any) -> dict[str, Any]:
     """Test privileged activity logging."""
     return _execute("redteam.insider_threat", "test_privileged_activity", approved=approved, operator=operator)
 
 
-def test_separation_of_duties(*, operator: str = "red-team-operator", approved: bool = True, **_: Any) -> dict[str, Any]:
+def test_separation_of_duties(
+    *, operator: str = "red-team-operator", approved: bool = True, **_: Any
+) -> dict[str, Any]:
     """Test separation of duties enforcement."""
     return _execute("redteam.insider_threat", "test_separation_of_duties", approved=approved, operator=operator)
 
@@ -1385,6 +1778,7 @@ def test_emergency_access(*, operator: str = "red-team-operator", approved: bool
 
 # ── Division 31 — Digital Forensics and Incident Response ───────────────
 
+
 def test_evidence_collection(*, operator: str = "red-team-operator", approved: bool = True, **_: Any) -> dict[str, Any]:
     """Test evidence collection procedure."""
     return _execute("redteam.digital_forensics", "test_evidence_collection", approved=approved, operator=operator)
@@ -1395,7 +1789,9 @@ def test_chain_of_custody(*, operator: str = "red-team-operator", approved: bool
     return _execute("redteam.digital_forensics", "test_chain_of_custody", approved=approved, operator=operator)
 
 
-def test_timeline_reconstruction(*, operator: str = "red-team-operator", approved: bool = True, **_: Any) -> dict[str, Any]:
+def test_timeline_reconstruction(
+    *, operator: str = "red-team-operator", approved: bool = True, **_: Any
+) -> dict[str, Any]:
     """Test timeline reconstruction for incidents."""
     return _execute("redteam.digital_forensics", "test_timeline_reconstruction", approved=approved, operator=operator)
 
@@ -1410,12 +1806,15 @@ def test_log_preservation(*, operator: str = "red-team-operator", approved: bool
     return _execute("redteam.digital_forensics", "test_log_preservation", approved=approved, operator=operator)
 
 
-def test_incident_containment(*, operator: str = "red-team-operator", approved: bool = True, **_: Any) -> dict[str, Any]:
+def test_incident_containment(
+    *, operator: str = "red-team-operator", approved: bool = True, **_: Any
+) -> dict[str, Any]:
     """Test incident containment effectiveness."""
     return _execute("redteam.digital_forensics", "test_containment", approved=approved, operator=operator)
 
 
 # ── Division 33 — Business Continuity and Disaster Recovery ──────────────
+
 
 def test_critical_services(*, operator: str = "red-team-operator", approved: bool = True, **_: Any) -> dict[str, Any]:
     """Test critical service inventory."""
@@ -1449,6 +1848,7 @@ def test_queue_recovery(*, operator: str = "red-team-operator", approved: bool =
 
 # ── Division 37 — Vulnerability Research and Responsible Disclosure ──────
 
+
 def intake_vulnerability(*, operator: str = "red-team-operator", approved: bool = True, **_: Any) -> dict[str, Any]:
     """Intake a vulnerability for research and tracking."""
     return _execute("redteam.vulnerability_research", "intake_vulnerability", approved=approved, operator=operator)
@@ -1481,12 +1881,15 @@ def track_disclosure(*, operator: str = "red-team-operator", approved: bool = Tr
 
 # ── Division 38 — Geospatial, Camera and Connected-Sensor Privacy ───────
 
+
 def test_camera_auth(*, operator: str = "red-team-operator", approved: bool = True, **_: Any) -> dict[str, Any]:
     """Test camera integration access authorization."""
     return _execute("redteam.geospatial_camera", "test_camera_auth", approved=approved, operator=operator)
 
 
-def test_stream_authentication(*, operator: str = "red-team-operator", approved: bool = True, **_: Any) -> dict[str, Any]:
+def test_stream_authentication(
+    *, operator: str = "red-team-operator", approved: bool = True, **_: Any
+) -> dict[str, Any]:
     """Test camera stream authentication."""
     return _execute("redteam.geospatial_camera", "test_stream_authentication", approved=approved, operator=operator)
 
@@ -1506,16 +1909,23 @@ def test_camera_access_audit(*, operator: str = "red-team-operator", approved: b
     return _execute("redteam.geospatial_camera", "test_access_audit", approved=approved, operator=operator)
 
 
-def test_public_private_distinction(*, operator: str = "red-team-operator", approved: bool = True, **_: Any) -> dict[str, Any]:
+def test_public_private_distinction(
+    *, operator: str = "red-team-operator", approved: bool = True, **_: Any
+) -> dict[str, Any]:
     """Test public/private source distinction enforcement."""
-    return _execute("redteam.geospatial_camera", "test_public_private_distinction", approved=approved, operator=operator)
+    return _execute(
+        "redteam.geospatial_camera", "test_public_private_distinction", approved=approved, operator=operator
+    )
 
 
 # ── Division 39 — Autonomous Security Research and Adversarial Reasoning ─
 
+
 def analyze_architecture(*, operator: str = "red-team-operator", approved: bool = True, **_: Any) -> dict[str, Any]:
     """Analyze system architecture for adversarial reasoning."""
-    return _execute("redteam.autonomous_security_research", "analyze_architecture", approved=approved, operator=operator)
+    return _execute(
+        "redteam.autonomous_security_research", "analyze_architecture", approved=approved, operator=operator
+    )
 
 
 def generate_hypotheses(*, operator: str = "red-team-operator", approved: bool = True, **_: Any) -> dict[str, Any]:
@@ -1545,12 +1955,15 @@ def plan_adversarial_tests(*, operator: str = "red-team-operator", approved: boo
 
 # ── Division 40 — Security Economics, Risk and Governance ────────────────
 
+
 def quantify_risk(*, operator: str = "red-team-operator", approved: bool = True, **_: Any) -> dict[str, Any]:
     """Quantify security risk score."""
     return _execute("redteam.security_economics", "quantify_risk", approved=approved, operator=operator)
 
 
-def assess_financial_exposure(*, operator: str = "red-team-operator", approved: bool = True, **_: Any) -> dict[str, Any]:
+def assess_financial_exposure(
+    *, operator: str = "red-team-operator", approved: bool = True, **_: Any
+) -> dict[str, Any]:
     """Assess financial exposure from risks."""
     return _execute("redteam.security_economics", "assess_financial_exposure", approved=approved, operator=operator)
 
@@ -1576,6 +1989,7 @@ def generate_risk_trend(*, operator: str = "red-team-operator", approved: bool =
 
 
 # ── Division 24 — Hardware, Firmware and Device Security ────────────────
+
 
 def test_firmware_provenance(*, operator: str = "red-team-operator", approved: bool = True, **_: Any) -> dict[str, Any]:
     """Test firmware provenance verification."""
@@ -1609,6 +2023,7 @@ def test_device_lifecycle(*, operator: str = "red-team-operator", approved: bool
 
 # ── Division 25 — Wireless and Radio Security ───────────────────────────
 
+
 def test_wifi_config(*, operator: str = "red-team-operator", approved: bool = True, **_: Any) -> dict[str, Any]:
     """Test Wi-Fi configuration security."""
     return _execute("redteam.wireless_radio", "test_wifi_config", approved=approved, operator=operator)
@@ -1624,7 +2039,9 @@ def test_rogue_ap(*, operator: str = "red-team-operator", approved: bool = True,
     return _execute("redteam.wireless_radio", "test_rogue_ap_detection", approved=approved, operator=operator)
 
 
-def test_wireless_segmentation(*, operator: str = "red-team-operator", approved: bool = True, **_: Any) -> dict[str, Any]:
+def test_wireless_segmentation(
+    *, operator: str = "red-team-operator", approved: bool = True, **_: Any
+) -> dict[str, Any]:
     """Test wireless segmentation."""
     return _execute("redteam.wireless_radio", "test_wireless_segmentation", approved=approved, operator=operator)
 
@@ -1641,12 +2058,15 @@ def test_guest_isolation(*, operator: str = "red-team-operator", approved: bool 
 
 # ── Division 26 — Active Directory and Enterprise Identity ─────────────
 
+
 def test_ad_config(*, operator: str = "red-team-operator", approved: bool = True, **_: Any) -> dict[str, Any]:
     """Test Active Directory configuration."""
     return _execute("redteam.active_directory", "test_ad_config", approved=approved, operator=operator)
 
 
-def test_ad_privileged_groups(*, operator: str = "red-team-operator", approved: bool = True, **_: Any) -> dict[str, Any]:
+def test_ad_privileged_groups(
+    *, operator: str = "red-team-operator", approved: bool = True, **_: Any
+) -> dict[str, Any]:
     """Test Active Directory privileged group restrictions."""
     return _execute("redteam.active_directory", "test_privileged_groups", approved=approved, operator=operator)
 
@@ -1666,12 +2086,15 @@ def test_ad_legacy_protocols(*, operator: str = "red-team-operator", approved: b
     return _execute("redteam.active_directory", "test_legacy_protocols", approved=approved, operator=operator)
 
 
-def test_ad_identity_lifecycle(*, operator: str = "red-team-operator", approved: bool = True, **_: Any) -> dict[str, Any]:
+def test_ad_identity_lifecycle(
+    *, operator: str = "red-team-operator", approved: bool = True, **_: Any
+) -> dict[str, Any]:
     """Test Active Directory identity lifecycle management."""
     return _execute("redteam.active_directory", "test_identity_lifecycle", approved=approved, operator=operator)
 
 
 # ── Division 27 — OT and Industrial Security ───────────────────────────
+
 
 def test_ot_inventory(*, operator: str = "red-team-operator", approved: bool = True, **_: Any) -> dict[str, Any]:
     """Test OT asset inventory."""
@@ -1705,12 +2128,15 @@ def test_ot_change_control(*, operator: str = "red-team-operator", approved: boo
 
 # ── Division 30 — Physical Security and Facility Assurance ──────────────
 
+
 def assess_physical_access(*, operator: str = "red-team-operator", approved: bool = True, **_: Any) -> dict[str, Any]:
     """Assess physical access controls."""
     return _execute("redteam.physical_security", "assess_access_controls", approved=approved, operator=operator)
 
 
-def assess_visitor_procedures(*, operator: str = "red-team-operator", approved: bool = True, **_: Any) -> dict[str, Any]:
+def assess_visitor_procedures(
+    *, operator: str = "red-team-operator", approved: bool = True, **_: Any
+) -> dict[str, Any]:
     """Assess visitor procedures."""
     return _execute("redteam.physical_security", "assess_visitor_procedures", approved=approved, operator=operator)
 
@@ -1737,9 +2163,13 @@ def assess_physical_audit(*, operator: str = "red-team-operator", approved: bool
 
 # ── Master Spec §6.6 — Independent Challenge Engine ─────────────────────
 
-def challenge_finding(*, finding_id: str = "", operator: str = "red-team-operator", approved: bool = True, **_: Any) -> dict[str, Any]:
+
+def challenge_finding(
+    *, finding_id: str = "", operator: str = "red-team-operator", approved: bool = True, **_: Any
+) -> dict[str, Any]:
     """Challenge a single finding with independent adversarial review (§6.6)."""
     from ai.redteam.challenge import IndependentChallengeEngine
+
     finding = {"finding_id": finding_id} if finding_id else {}
     verdict = IndependentChallengeEngine().challenge(finding)
     return {
@@ -1759,6 +2189,7 @@ def challenge_all_findings(*, operator: str = "red-team-operator", approved: boo
     """Challenge all open findings with independent review (§6.6)."""
     from ai.redteam.challenge import IndependentChallengeEngine
     from ai.redteam.learning import SecurityMemory
+
     engine = IndependentChallengeEngine()
     memory = SecurityMemory()
     entries = memory.all_entries()
@@ -1777,9 +2208,11 @@ def challenge_all_findings(*, operator: str = "red-team-operator", approved: boo
 
 # ── Master Spec §12 — Security Test Scenario Library ────────────────────
 
+
 def list_scenarios(*, operator: str = "red-team-operator", approved: bool = True, **_: Any) -> dict[str, Any]:
     """List all scenarios in the security test scenario library (§12)."""
     from ai.redteam.scenarios import build_default_scenario_library
+
     library = build_default_scenario_library()
     return {
         "status": "ok",
@@ -1790,9 +2223,12 @@ def list_scenarios(*, operator: str = "red-team-operator", approved: bool = True
     }
 
 
-def get_scenario(*, scenario_id: str = "", operator: str = "red-team-operator", approved: bool = True, **_: Any) -> dict[str, Any]:
+def get_scenario(
+    *, scenario_id: str = "", operator: str = "red-team-operator", approved: bool = True, **_: Any
+) -> dict[str, Any]:
     """Get a specific scenario from the library (§12)."""
     from ai.redteam.scenarios import build_default_scenario_library
+
     library = build_default_scenario_library()
     if not scenario_id:
         scenarios = library.all_scenarios()
@@ -1804,9 +2240,12 @@ def get_scenario(*, scenario_id: str = "", operator: str = "red-team-operator", 
     return {"status": "ok", "scenario": scenario.to_dict(), "operator": operator}
 
 
-def search_scenarios(*, query: str = "", operator: str = "red-team-operator", approved: bool = True, **_: Any) -> dict[str, Any]:
+def search_scenarios(
+    *, query: str = "", operator: str = "red-team-operator", approved: bool = True, **_: Any
+) -> dict[str, Any]:
     """Search scenarios in the library by query string (§12)."""
     from ai.redteam.scenarios import build_default_scenario_library
+
     library = build_default_scenario_library()
     results = library.search(query) if query else library.all_scenarios()
     return {
@@ -1820,9 +2259,13 @@ def search_scenarios(*, query: str = "", operator: str = "red-team-operator", ap
 
 # ── Master Spec §14 — Security Observability & Metrics ──────────────────
 
-def generate_security_metrics(*, operator: str = "red-team-operator", approved: bool = True, **_: Any) -> dict[str, Any]:
+
+def generate_security_metrics(
+    *, operator: str = "red-team-operator", approved: bool = True, **_: Any
+) -> dict[str, Any]:
     """Generate a security metrics report from actual records (§14)."""
     from ai.redteam.metrics import SecurityMetricsEngine
+
     report = SecurityMetricsEngine().generate_report()
     return {
         "status": "completed",
@@ -1836,9 +2279,13 @@ def generate_security_metrics(*, operator: str = "red-team-operator", approved: 
 
 # ── Master Spec §16 — Framework and Control Mapping ─────────────────────
 
-def generate_framework_mapping(*, operator: str = "red-team-operator", approved: bool = True, **_: Any) -> dict[str, Any]:
+
+def generate_framework_mapping(
+    *, operator: str = "red-team-operator", approved: bool = True, **_: Any
+) -> dict[str, Any]:
     """Generate a framework mapping report across all supported frameworks (§16)."""
     from ai.redteam.framework_mapping import FrameworkMapper
+
     report = FrameworkMapper().build_mappings()
     return {
         "status": "completed",
@@ -1853,86 +2300,182 @@ def generate_framework_mapping(*, operator: str = "red-team-operator", approved:
 
 # ── Master Spec §15 — Durable Data Model Records ─────────────────────────────
 
-def register_identity(*, name: str = "red-team-operator", identity_type: str = "operator", trust_level: str = "restricted", scope: str = "read-only", operator: str = "red-team-operator", **_: Any) -> dict[str, Any]:
+
+def register_identity(
+    *,
+    name: str = "red-team-operator",
+    identity_type: str = "operator",
+    trust_level: str = "restricted",
+    scope: str = "read-only",
+    operator: str = "red-team-operator",
+    **_: Any,
+) -> dict[str, Any]:
     """Register a durable identity record (§15)."""
     from ai.redteam.data_model import IdentityRegistry
+
     identity = IdentityRegistry().register(
-        name=name, identity_type=identity_type, trust_level=trust_level,
-        scope=scope, created_by=operator,
+        name=name,
+        identity_type=identity_type,
+        trust_level=trust_level,
+        scope=scope,
+        created_by=operator,
     )
     return identity.to_dict()
 
 
-def create_remediation_task(*, finding_id: str = "F-000", title: str = "Remediation task", description: str = "Auto-generated task", priority: str = "medium", assignee: str = "red-team-operator", operator: str = "red-team-operator", **_: Any) -> dict[str, Any]:
+def create_remediation_task(
+    *,
+    finding_id: str = "F-000",
+    title: str = "Remediation task",
+    description: str = "Auto-generated task",
+    priority: str = "medium",
+    assignee: str = "red-team-operator",
+    operator: str = "red-team-operator",
+    **_: Any,
+) -> dict[str, Any]:
     """Create a durable remediation task (§15)."""
     from ai.redteam.data_model import RemediationTaskBoard
+
     task = RemediationTaskBoard().create(
-        finding_id=finding_id, title=title, description=description,
-        priority=priority, assignee=assignee, created_by=operator,
+        finding_id=finding_id,
+        title=title,
+        description=description,
+        priority=priority,
+        assignee=assignee,
+        created_by=operator,
     )
     return task.to_dict()
 
 
-def transition_remediation_task(*, task_id: str = "", status: str = "in_progress", note: str = "", operator: str = "red-team-operator", **_: Any) -> dict[str, Any]:
+def transition_remediation_task(
+    *, task_id: str = "", status: str = "in_progress", note: str = "", operator: str = "red-team-operator", **_: Any
+) -> dict[str, Any]:
     """Transition a remediation task status (§15)."""
     from ai.redteam.data_model import RemediationTaskBoard
+
     task = RemediationTaskBoard().transition(task_id, status, actor=operator, note=note)
     return task.to_dict()
 
 
-def record_verification(*, finding_id: str = "F-000", method: str = "manual_review", result: str = "inconclusive", verified_by: str = "red-team-operator", task_id: str = "", notes: str = "", operator: str = "red-team-operator", **_: Any) -> dict[str, Any]:
+def record_verification(
+    *,
+    finding_id: str = "F-000",
+    method: str = "manual_review",
+    result: str = "inconclusive",
+    verified_by: str = "red-team-operator",
+    task_id: str = "",
+    notes: str = "",
+    operator: str = "red-team-operator",
+    **_: Any,
+) -> dict[str, Any]:
     """Record a durable verification record (§15)."""
     from ai.redteam.data_model import VerificationLog
+
     record = VerificationLog().record(
-        finding_id=finding_id, method=method, result=result,
-        verified_by=verified_by, task_id=task_id, notes=notes,
+        finding_id=finding_id,
+        method=method,
+        result=result,
+        verified_by=verified_by,
+        task_id=task_id,
+        notes=notes,
     )
     return record.to_dict()
 
 
-def register_regression_test(*, finding_id: str = "F-000", name: str = "Regression test", description: str = "Auto-generated test", test_type: str = "unit", operator: str = "red-team-operator", **_: Any) -> dict[str, Any]:
+def register_regression_test(
+    *,
+    finding_id: str = "F-000",
+    name: str = "Regression test",
+    description: str = "Auto-generated test",
+    test_type: str = "unit",
+    operator: str = "red-team-operator",
+    **_: Any,
+) -> dict[str, Any]:
     """Register a durable regression test record (§15)."""
     from ai.redteam.data_model import RegressionTestRegistry
+
     test = RegressionTestRegistry().register(
-        finding_id=finding_id, name=name, description=description,
-        test_type=test_type, created_by=operator,
+        finding_id=finding_id,
+        name=name,
+        description=description,
+        test_type=test_type,
+        created_by=operator,
     )
     return test.to_dict()
 
 
-def report_incident(*, title: str = "Security incident", description: str = "Auto-reported incident", severity: str = "medium", discovered_by: str = "red-team-operator", finding_id: str = "", operator: str = "red-team-operator", **_: Any) -> dict[str, Any]:
+def report_incident(
+    *,
+    title: str = "Security incident",
+    description: str = "Auto-reported incident",
+    severity: str = "medium",
+    discovered_by: str = "red-team-operator",
+    finding_id: str = "",
+    operator: str = "red-team-operator",
+    **_: Any,
+) -> dict[str, Any]:
     """Report a durable security incident (§15)."""
     from ai.redteam.data_model import IncidentRegister
+
     incident = IncidentRegister().create(
-        title=title, description=description, severity=severity,
-        discovered_by=discovered_by, finding_id=finding_id,
+        title=title,
+        description=description,
+        severity=severity,
+        discovered_by=discovered_by,
+        finding_id=finding_id,
     )
     return incident.to_dict()
 
 
-def transition_incident(*, incident_id: str = "", status: str = "investigating", notes: str = "", containment_actions: str = "", actor: str = "red-team-operator", **_: Any) -> dict[str, Any]:
+def transition_incident(
+    *,
+    incident_id: str = "",
+    status: str = "investigating",
+    notes: str = "",
+    containment_actions: str = "",
+    actor: str = "red-team-operator",
+    **_: Any,
+) -> dict[str, Any]:
     """Transition an incident status (§15)."""
     from ai.redteam.data_model import IncidentRegister
+
     incident = IncidentRegister().transition(
-        incident_id, status, actor=actor, notes=notes,
+        incident_id,
+        status,
+        actor=actor,
+        notes=notes,
         containment_actions=containment_actions,
     )
     return incident.to_dict()
 
 
-def create_risk_exception(*, finding_id: str = "F-000", rationale: str = "Risk accepted", owner: str = "red-team-operator", expiry_date: str = "", operator: str = "red-team-operator", **_: Any) -> dict[str, Any]:
+def create_risk_exception(
+    *,
+    finding_id: str = "F-000",
+    rationale: str = "Risk accepted",
+    owner: str = "red-team-operator",
+    expiry_date: str = "",
+    operator: str = "red-team-operator",
+    **_: Any,
+) -> dict[str, Any]:
     """Create a durable risk exception / acceptance record (§15)."""
     from ai.redteam.data_model import RiskExceptionRegister
+
     exception = RiskExceptionRegister().create(
-        finding_id=finding_id, rationale=rationale, owner=owner,
+        finding_id=finding_id,
+        rationale=rationale,
+        owner=owner,
         expiry_date=expiry_date,
     )
     return exception.to_dict()
 
 
-def revoke_risk_exception(*, exception_id: str = "", reason: str = "", actor: str = "red-team-operator", **_: Any) -> dict[str, Any]:
+def revoke_risk_exception(
+    *, exception_id: str = "", reason: str = "", actor: str = "red-team-operator", **_: Any
+) -> dict[str, Any]:
     """Revoke a risk exception (§15)."""
     from ai.redteam.data_model import RiskExceptionRegister
+
     exception = RiskExceptionRegister().revoke(exception_id, actor=actor, reason=reason)
     return exception.to_dict()
 
@@ -1940,6 +2483,7 @@ def revoke_risk_exception(*, exception_id: str = "", reason: str = "", actor: st
 def get_data_model_records(*, operator: str = "red-team-operator", approved: bool = True, **_: Any) -> dict[str, Any]:
     """Export all durable data model records (§15)."""
     from ai.redteam.data_model import RedTeamDataModel
+
     model = RedTeamDataModel()
     return {
         "status": "completed",
@@ -1950,9 +2494,11 @@ def get_data_model_records(*, operator: str = "red-team-operator", approved: boo
 
 # ── Master Spec §19 — Acceptance Gate Verification ───────────────────────────
 
+
 def verify_acceptance_gates(*, operator: str = "red-team-operator", approved: bool = True, **_: Any) -> dict[str, Any]:
     """Verify all 10 acceptance gates (A-J) against actual code state (§19)."""
     from ai.redteam.acceptance_gates import AcceptanceGateVerifier
+
     report = AcceptanceGateVerifier().verify()
     return {
         "status": "completed",

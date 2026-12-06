@@ -27,6 +27,8 @@ from dataclasses import dataclass, field
 from enum import Enum
 from typing import Any
 
+_MIN_WORD_LEN = 3
+
 logger = logging.getLogger(__name__)
 
 
@@ -38,13 +40,13 @@ class OutcomeKind(str, Enum):
 
 
 class LessonCategory(str, Enum):
-    APPROACH = "approach"          # What method worked or didn't
-    DATA = "data"                  # Data quality or availability issues
-    TIMING = "timing"              # Sequencing or latency issues
-    SAFETY = "safety"              # Risk or governance issues
-    TOOLING = "tooling"            # Tool reliability or misuse
+    APPROACH = "approach"  # What method worked or didn't
+    DATA = "data"  # Data quality or availability issues
+    TIMING = "timing"  # Sequencing or latency issues
+    SAFETY = "safety"  # Risk or governance issues
+    TOOLING = "tooling"  # Tool reliability or misuse
     COMMUNICATION = "communication"  # Agent coordination issues
-    MODEL = "model"                # Model capability or quality issues
+    MODEL = "model"  # Model capability or quality issues
 
 
 @dataclass
@@ -235,7 +237,7 @@ class ExperienceLearningEngine:
             detail=detail,
         )
 
-        for category, title, detail_text in (lessons or []):
+        for category, title, detail_text in lessons or []:
             lesson = self._absorb_lesson(
                 category=category,
                 title=title,
@@ -247,7 +249,9 @@ class ExperienceLearningEngine:
         self._outcomes.append(outcome)
         logger.info(
             "Recorded outcome %s (%s) with %d lessons",
-            outcome.outcome_id, kind.value, len(outcome.lessons),
+            outcome.outcome_id,
+            kind.value,
+            len(outcome.lessons),
         )
         return outcome
 
@@ -332,12 +336,9 @@ class ExperienceLearningEngine:
         """Get playbook entries relevant to a situation, ranked by reliability."""
         situation_lower = situation.lower()
         matches = [
-            e for e in self._playbook.values()
-            if any(
-                word in e.situation.lower()
-                for word in situation_lower.split()
-                if len(word) > 3
-            )
+            e
+            for e in self._playbook.values()
+            if any(word in e.situation.lower() for word in situation_lower.split() if len(word) > _MIN_WORD_LEN)
             and e.reliability >= min_reliability
         ]
         matches.sort(key=lambda e: (e.reliability, e.success_count), reverse=True)
@@ -347,21 +348,15 @@ class ExperienceLearningEngine:
         """Get counter-playbook entries: approaches that failed for a situation."""
         situation_lower = situation.lower()
         return [
-            e for e in self._playbook.values()
+            e
+            for e in self._playbook.values()
             if not e.worked
-            and any(
-                word in e.situation.lower()
-                for word in situation_lower.split()
-                if len(word) > 3
-            )
+            and any(word in e.situation.lower() for word in situation_lower.split() if len(word) > _MIN_WORD_LEN)
         ]
 
     def promotable_lessons(self) -> list[Lesson]:
         """Get lessons confident enough to promote into governing documents."""
-        return [
-            l for l in self._lessons.values()
-            if not l.promoted and l.confidence >= self._min_promotion_confidence
-        ]
+        return [l for l in self._lessons.values() if not l.promoted and l.confidence >= self._min_promotion_confidence]
 
     def promote_lesson(self, lesson_id: str) -> bool:
         """Promote a lesson (requires it to meet the confidence threshold)."""
@@ -375,11 +370,7 @@ class ExperienceLearningEngine:
 
     def feedback_training_examples(self, verified_only: bool = True) -> list[dict[str, str]]:
         """Convert verified feedback into training examples."""
-        return [
-            s.to_training_example()
-            for s in self._feedback
-            if not verified_only or s.verified
-        ]
+        return [s.to_training_example() for s in self._feedback if not verified_only or s.verified]
 
     def get_lessons(self, category: LessonCategory | None = None) -> list[Lesson]:
         """Get lessons, optionally filtered by category."""
@@ -408,7 +399,7 @@ class ExperienceLearningEngine:
             "playbook_entries": len(self._playbook),
             "feedback_signals": len(self._feedback),
             "verified_feedback": sum(1 for s in self._feedback if s.verified),
-            "avg_lesson_confidence": round(
-                sum(l.confidence for l in self._lessons.values()) / len(self._lessons), 3
-            ) if self._lessons else 0.0,
+            "avg_lesson_confidence": round(sum(l.confidence for l in self._lessons.values()) / len(self._lessons), 3)
+            if self._lessons
+            else 0.0,
         }

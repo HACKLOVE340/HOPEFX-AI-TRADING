@@ -69,6 +69,7 @@ TOP_FRACTION = 0.20
 
 # ── regime labels (prior-only) ─────────────────────────────────────────────────
 
+
 def regime_features(ohlcv: pd.DataFrame, *, lookback: int = 60) -> pd.DataFrame:
     """Labels computed from information strictly before each bar.
 
@@ -131,6 +132,7 @@ def _label(
 
 # ── folds ──────────────────────────────────────────────────────────────────────
 
+
 @dataclass
 class Fold:
     index: int
@@ -166,9 +168,7 @@ def run_walk_forward(X: pd.DataFrame, y: pd.Series, regimes: pd.DataFrame, folds
         if ytr.nunique() < 2 or yte.nunique() < 2:
             continue
 
-        model = RandomForestClassifier(
-            n_estimators=300, max_depth=8, min_samples_leaf=20, random_state=42, n_jobs=-1
-        )
+        model = RandomForestClassifier(n_estimators=300, max_depth=8, min_samples_leaf=20, random_state=42, n_jobs=-1)
         model.fit(Xtr, ytr)
         proba = model.predict_proba(Xte)[:, 1]
         pred = (proba >= 0.5).astype(int)
@@ -248,10 +248,7 @@ def _separation(folds: list[Fold], key: str) -> dict[str, Any]:
 
     if len(populated) < 2:
         verdict = "unproven"
-        why = (
-            f"only {len(populated)} regime group(s) carry 2+ folds; a comparison needs two. "
-            f"Thin group(s): {thin}"
-        )
+        why = f"only {len(populated)} regime group(s) carry 2+ folds; a comparison needs two. Thin group(s): {thin}"
         spread = 0.0
         pair = None
     else:
@@ -500,14 +497,18 @@ def main(argv: list[str] | None = None) -> int:
 
     print(f"walk-forward folds : {out['folds']}")
     print(f"majority baseline  : {out['baseline_majority']:.4f}")
-    print(f"selective accuracy : mean {out['selective_mean']:.4f} ± {out['selective_std']:.4f}, "
-          f"range {out['selective_range']}")
+    print(
+        f"selective accuracy : mean {out['selective_mean']:.4f} ± {out['selective_std']:.4f}, "
+        f"range {out['selective_range']}"
+    )
     print()
     print(f"{'fold':>4} {'n':>5} {'acc':>6} {'sel-acc':>8}  {'vol':<8} {'trend':<8} {'compress':<8}")
     for d in out["detail"]:
         r = d["regimes"]
-        print(f"{d['fold']:>4} {d['n_eval']:>5} {d['accuracy']:>6.3f} {d['selective_accuracy']:>8.3f}  "
-              f"{r.get('vol',''):<8} {r.get('trend',''):<8} {r.get('compression',''):<8}")
+        print(
+            f"{d['fold']:>4} {d['n_eval']:>5} {d['accuracy']:>6.3f} {d['selective_accuracy']:>8.3f}  "
+            f"{r.get('vol', ''):<8} {r.get('trend', ''):<8} {r.get('compression', ''):<8}"
+        )
     print()
     for key, sep in out["separation"].items():
         print(f"{key:<12}: {sep['verdict'].upper():<12} {sep['why']}")

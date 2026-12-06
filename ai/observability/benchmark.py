@@ -13,6 +13,7 @@ Measures:
 All benchmarks are deterministic and reproducible. Results can be
 exported to JSON for comparison across runs.
 """
+
 from __future__ import annotations
 
 import logging
@@ -27,6 +28,7 @@ logger = logging.getLogger(__name__)
 @dataclass
 class BenchmarkResult:
     """Results of a benchmark run."""
+
     backend: str
     operation: str
     samples: int
@@ -54,6 +56,7 @@ class BenchmarkResult:
 @dataclass
 class BenchmarkReport:
     """Aggregate benchmark report."""
+
     results: list[BenchmarkResult] = field(default_factory=list)
     timestamp: float = 0.0
     total_samples: int = 0
@@ -110,10 +113,15 @@ class PerformanceBenchmark:
         valid_latencies = [l for l in latencies if l > 0]
         if not valid_latencies:
             return BenchmarkResult(
-                backend=backend, operation=operation, samples=samples,
+                backend=backend,
+                operation=operation,
+                samples=samples,
                 latency_ms={"p50": 0, "p95": 0, "p99": 0, "mean": 0, "min": 0, "max": 0},
-                tokens_per_second=0, total_tokens=0,
-                success_rate=0, errors=errors, duration_ms=duration_ms,
+                tokens_per_second=0,
+                total_tokens=0,
+                success_rate=0,
+                errors=errors,
+                duration_ms=duration_ms,
             )
 
         sorted_lat = sorted(valid_latencies)
@@ -161,7 +169,6 @@ class PerformanceBenchmark:
         """
         import threading
 
-        latencies: list[float] = []
         errors = 0
         lock = threading.Lock()
         start_all = time.time()
@@ -171,7 +178,7 @@ class PerformanceBenchmark:
             for _ in range(num_requests // concurrency):
                 start = time.time()
                 try:
-                    response = generate_fn("What is a stop-loss?")
+                    generate_fn("What is a stop-loss?")
                     latency = (time.time() - start) * 1000
                     with lock:
                         results.append(latency)

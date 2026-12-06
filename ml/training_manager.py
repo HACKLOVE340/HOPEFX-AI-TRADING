@@ -255,9 +255,7 @@ class TrainingManager:
             try:
                 from ml.train_lstm_signal import train as _train_lstm
             except ImportError as exc:  # torch is optional
-                raise RuntimeError(
-                    f"lstm_signal training needs PyTorch, which is not installed: {exc}"
-                ) from exc
+                raise RuntimeError(f"lstm_signal training needs PyTorch, which is not installed: {exc}") from exc
 
             import os as _os
 

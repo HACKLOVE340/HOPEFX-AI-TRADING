@@ -45,6 +45,7 @@ from typing import Any
 
 # ── Operating levels ────────────────────────────────────────────────────────
 
+
 class OperatingLevel(Enum):
     """The four distinct authority levels of the Red Team.
 
@@ -72,12 +73,12 @@ _LEVEL_RANK = {
 def _require_level(level: OperatingLevel, required: OperatingLevel) -> None:
     if _LEVEL_RANK[level] < _LEVEL_RANK[required]:
         raise PermissionError(
-            f"Red Team operating level {level.value!r} is below the required "
-            f"{required.value!r}; refusing to execute."
+            f"Red Team operating level {level.value!r} is below the required {required.value!r}; refusing to execute."
         )
 
 
 # ── Attack-path graph ──────────────────────────────────────────────────────
+
 
 @dataclass(frozen=True)
 class GraphNode:
@@ -221,6 +222,7 @@ def _require_edge_nodes(nodes: dict[str, GraphNode], edge: GraphEdge) -> None:
 
 # ── Evidence model ────────────────────────────────────────────────────────
 
+
 @dataclass(frozen=True)
 class EvidenceRecord:
     """A structured evidence record with provenance and challenge lifecycle."""
@@ -287,6 +289,7 @@ class EvidenceRecord:
 
 # ── Adversary reasoning engine ─────────────────────────────────────────────
 
+
 @dataclass(frozen=True)
 class AttackHypothesis:
     """A competing explanation for a potential weakness.
@@ -343,11 +346,7 @@ class AttackHypothesis:
         """A hypothesis is confirmed only when supported evidence exists
         and no contradictory evidence outweighs it — not merely because
         agents repeat it."""
-        return (
-            self.status == "confirmed"
-            and bool(self.supporting_evidence)
-            and not bool(self.contradictory_evidence)
-        )
+        return self.status == "confirmed" and bool(self.supporting_evidence) and not bool(self.contradictory_evidence)
 
 
 @dataclass(frozen=True)
@@ -419,8 +418,7 @@ class AdversaryReasoningEngine:
                 AttackHypothesis(
                     id=f"hyp-{uuid.uuid4().hex[:8]}",
                     description=(
-                        f"Path from {path[0].source} to {target_id} via "
-                        f"{' → '.join(e.relation for e in path)}"
+                        f"Path from {path[0].source} to {target_id} via {' → '.join(e.relation for e in path)}"
                     ),
                     prerequisites=tuple(e.source for e in path),
                     attack_path=path_ids,
@@ -434,9 +432,7 @@ class AdversaryReasoningEngine:
             self._hypotheses[h.id] = h
         return tuple(hypotheses)
 
-    def _walk_backward(
-        self, source_id: str, target_id: str, path: list[GraphEdge]
-    ) -> list[GraphEdge]:
+    def _walk_backward(self, source_id: str, target_id: str, path: list[GraphEdge]) -> list[GraphEdge]:
         """Extend the path backward from source_id, stopping at a known root."""
         visited: set[str] = {target_id}
         current = source_id
@@ -506,18 +502,14 @@ class AdversaryReasoningEngine:
             ),
         )
 
-    def update_with_evidence(
-        self, hypothesis_id: str, evidence: EvidenceRecord
-    ) -> AttackHypothesis:
+    def update_with_evidence(self, hypothesis_id: str, evidence: EvidenceRecord) -> AttackHypothesis:
         """Update a hypothesis status based on new evidence."""
         hypothesis = self._hypotheses.get(hypothesis_id)
         if hypothesis is None:
             raise KeyError(f"hypothesis {hypothesis_id!r} not found")
 
         self._evidence[evidence.id] = evidence
-        evidence_ids = tuple(
-            set(hypothesis.evidence) | {evidence.id}
-        )
+        evidence_ids = tuple(set(hypothesis.evidence) | {evidence.id})
 
         if evidence.verified and evidence.confidence >= _MIN_CONFIDENCE_CONFIRMED:
             status = "confirmed"
@@ -549,6 +541,7 @@ class AdversaryReasoningEngine:
 
 
 # ── Mission planner ───────────────────────────────────────────────────────
+
 
 @dataclass(frozen=True)
 class MissionPhase:

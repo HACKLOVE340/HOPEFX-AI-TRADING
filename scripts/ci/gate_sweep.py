@@ -96,6 +96,7 @@ def _git_state() -> dict[str, Any]:
             capture_output=True,
             text=True,
             timeout=60,
+            check=False,
         )
         if done.returncode == 0:
             changed = [line[3:].strip() for line in done.stdout.splitlines() if line.strip()]

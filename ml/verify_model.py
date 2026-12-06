@@ -214,8 +214,7 @@ def validate_trade_evidence(
         if str(plane) not in EVIDENCE_PLANES:
             return (
                 False,
-                f"trade evidence declares evidence_plane {plane!r}, which is not one of "
-                f"{sorted(EVIDENCE_PLANES)}",
+                f"trade evidence declares evidence_plane {plane!r}, which is not one of {sorted(EVIDENCE_PLANES)}",
                 empty,
             )
         if str(plane) == "venue_practice":
@@ -510,8 +509,7 @@ def verify(*, ci_quarantine: bool = False) -> list[str]:
             )
     else:
         failures.append(
-            f"{meta_path.name} not found at {meta_path} — the active artifact has no "
-            f"sidecar recording its measurements"
+            f"{meta_path.name} not found at {meta_path} — the active artifact has no sidecar recording its measurements"
         )
 
     evidence_path = meta_path.parent / "trade_evidence.json"
