@@ -315,7 +315,11 @@ def build_mtf_features(df: pd.DataFrame) -> pd.DataFrame:
     # ── MTF-5: HTF volatility regime ─────────────────────────────────────────
     for prefix, htf in [("w", w), ("m", m)]:
         atr = _atr(htf["high"], htf["low"], htf["close"], 14)
-        atr_pct = atr.rank(pct=True)  # percentile rank
+        # Expanding (past-only) percentile rank: the value at bar i ranks atr[i]
+        # against bars <= i.  A full-sample ``rank(pct=True)`` ranks against
+        # future bars too, so a past day's feature changed when later bars were
+        # appended (look-ahead).  Pinned by tests/unit/test_mtf_features_are_causal.py.
+        atr_pct = atr.expanding(min_periods=1).rank(pct=True)
         atr_aligned = atr_pct.reindex(daily_idx, method="ffill").fillna(0.5)
         d[f"mtf_{prefix}_atr_pct"] = atr_aligned
         d[f"mtf_{prefix}_high_vol"] = (atr_aligned > 0.75).astype(int)

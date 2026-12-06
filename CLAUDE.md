@@ -1513,3 +1513,18 @@ commit as this section; tests were written first.
   `deactivate` must not clear it; `Idempotency-Key` required on every order route with the frontend sending it; hedge
   route gated like `POST /orders`; 30 s single-use WebSocket ticket; React wins `/docs`, `/pricing`, `/status`. All are
   open work in §A31; nothing in this paragraph is implemented.
+
+
+## MTF volatility-regime features no longer read future bars — 2026-12-06
+
+`ml/mtf_features.py::build_mtf_features` (block MTF-5) ranked each weekly/monthly
+ATR against the whole series (`atr.rank(pct=True)`), so a past day's
+`mtf_{w,m}_atr_pct`, `_high_vol`, `_low_vol` and `_vol_z20` changed when later bars
+were appended (look-ahead). It now uses `atr.expanding(min_periods=1).rank(pct=True)`;
+the 0.5 fill and the 0.25 / 0.75 thresholds are unchanged. Evidence:
+`tests/unit/test_mtf_features_are_causal.py` (prefix-truncation over every column;
+8 columns failed on the pre-fix tree). **Impact:** feature distributions change for
+those 8 columns, so any model trained on them must be retrained; no committed
+artifact uses them (`advanced_oos.pkl`, `stacking_ensemble.pkl`, `current.pkl` carry
+only `mtf_alignment`). Callers: `scripts/retrain_mtf_accuracy.py` is the only
+production path that calls `build_mtf_features`.
