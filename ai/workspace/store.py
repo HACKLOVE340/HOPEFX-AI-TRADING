@@ -26,8 +26,8 @@ from __future__ import annotations
 import threading
 import time
 import uuid
-from collections import OrderedDict, deque
-from dataclasses import dataclass, field
+from collections import deque
+from dataclasses import dataclass
 from typing import Any
 
 #: Maximum entries retained per agent.
@@ -104,8 +104,10 @@ class WorkspaceStore:
         max_total: int = MAX_TOTAL_ENTRIES,
     ) -> None:
         self._lock = threading.RLock()
+        # The total is derived from the queues, never kept as a separate counter: a
+        # counter drifted whenever a per-agent deque evicted silently via maxlen, and
+        # the global-bound loop then evicted other agents' entries below max_total.
         self._entries: dict[str, deque[WorkspaceEntry]] = {}
-        self._total_entries = 0
         self._max_per_agent = max_per_agent
         self._max_total = max_total
 
@@ -150,16 +152,16 @@ class WorkspaceStore:
 
             agent_entries = self._entries.setdefault(agent_id, deque(maxlen=self._max_per_agent))
             agent_entries.append(entry)
-            self._total_entries += 1
 
-            # Enforce global bound: drop oldest from any agent.
-            # When a deque evicts (via maxlen), the count must be decremented.
-            while self._total_entries > self._max_total:
+            # Enforce global bound: drop oldest from any agent. The size is counted
+            # from the queues, so a per-agent maxlen eviction is already reflected.
+            total = sum(len(q) for q in self._entries.values())
+            while total > self._max_total:
                 found_queue = False
                 for queue in self._entries.values():
                     if queue:
-                        evicted = queue.popleft()
-                        self._total_entries -= 1
+                        queue.popleft()
+                        total -= 1
                         found_queue = True
                         break
                 if not found_queue:
@@ -213,9 +215,7 @@ class WorkspaceStore:
         """Return workspace statistics."""
         with self._lock:
             total = sum(len(q) for q in self._entries.values())
-            verified = sum(
-                1 for q in self._entries.values() for e in q if e.verified
-            )
+            verified = sum(1 for q in self._entries.values() for e in q if e.verified)
             divisions: dict[str, int] = {}
             for q in self._entries.values():
                 for e in q:
@@ -239,12 +239,12 @@ class WorkspaceStore:
             for agent_id in list(self._entries.keys()):
                 queue = self._entries[agent_id]
                 remaining = deque(
-                    e for e in queue if e.evidence.operator_id != operator_id
+                    (e for e in queue if e.evidence.operator_id != operator_id),
+                    maxlen=self._max_per_agent,
                 )
                 removed += len(queue) - len(remaining)
                 if remaining:
                     self._entries[agent_id] = remaining
                 else:
                     del self._entries[agent_id]
-            self._total_entries -= removed
             return removed

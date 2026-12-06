@@ -60,23 +60,50 @@ def _allowed_prefixes() -> tuple[str, ...]:
     return tuple(p.strip() for p in raw.split(",") if p.strip())
 
 
+def _matches_allowlist_entry(parsed, entry: str) -> bool:
+    """True when *parsed* has exactly the scheme, host (and port/path, if given) of *entry*.
+
+    Compared on parsed components, never as a string prefix: ``url.startswith``
+    let ``http://localhost:80@evil.example/`` (real host ``evil.example``) through.
+    An entry without a port (``http://localhost:``) allows any port.
+    """
+    try:
+        allowed = urlparse(entry)
+        allowed_port = allowed.port
+    except Exception:
+        return False
+    if not allowed.hostname or allowed.scheme != parsed.scheme:
+        return False
+    if allowed.hostname != parsed.hostname:
+        return False
+    if allowed_port is not None and allowed_port != parsed.port:
+        return False
+    allowed_path = allowed.path.rstrip("/")
+    return not allowed_path or parsed.path == allowed_path or parsed.path.startswith(allowed_path + "/")
+
+
 def _is_url_allowed(url: str) -> bool:
     """Validate *url* against the allowlist and private-deployment policy."""
     try:
         parsed = urlparse(url)
+        _ = parsed.port  # raises ValueError on a malformed or out-of-range port
     except Exception:
         return False
 
     if parsed.scheme not in ("http", "https"):
         return False
 
+    # No credentials in the URL: userinfo is how a foreign host hides behind an allowed one.
+    if parsed.username is not None or parsed.password is not None:
+        return False
+
     host = parsed.hostname or ""
     if not host:
         return False
 
-    # Allowlist prefixes
-    for prefix in _allowed_prefixes():
-        if url.startswith(prefix):
+    # Allowlist entries, matched on parsed scheme + host (+ port, + path)
+    for entry in _allowed_prefixes():
+        if _matches_allowlist_entry(parsed, entry):
             return True
 
     # Private-range IP addresses
@@ -84,7 +111,8 @@ def _is_url_allowed(url: str) -> bool:
         ip = ipaddress.ip_address(host)
         if ip.is_private or ip.is_loopback:
             return True
-    except ValueError:
+    # A hostname is not an IP literal; it falls through to the refusal below.
+    except ValueError:  # healer: ignore: non-IP host is refused by the return below
         pass
 
     return False
@@ -111,8 +139,7 @@ def _http_get(url: str, timeout: float) -> tuple[int, bytes]:
         body = response.read(_MAX_RESPONSE_BYTES + 1)
         if len(body) > _MAX_RESPONSE_BYTES:
             raise ValueError(
-                f"Osiris response exceeded {_MAX_RESPONSE_BYTES} bytes — "
-                "response truncated and request refused"
+                f"Osiris response exceeded {_MAX_RESPONSE_BYTES} bytes — response truncated and request refused"
             )
         return status, body
 
@@ -243,11 +270,7 @@ class OsirisReferenceAdapter:
         if request.operation == "lookup" and request.arguments:
             from urllib.parse import urlencode
 
-            params = {
-                k: str(v)
-                for k, v in request.arguments.items()
-                if isinstance(v, (str, int, float, bool))
-            }
+            params = {k: str(v) for k, v in request.arguments.items() if isinstance(v, (str, int, float, bool))}
             if params:
                 target = f"{target}?{urlencode(params)}"
 

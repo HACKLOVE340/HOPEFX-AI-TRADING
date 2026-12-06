@@ -54,8 +54,7 @@ def _http_get(url: str, timeout: float) -> tuple[int, bytes]:
         body = response.read(_MAX_RESPONSE_BYTES + 1)
         if len(body) > _MAX_RESPONSE_BYTES:
             raise ValueError(
-                f"Ahmia response exceeded {_MAX_RESPONSE_BYTES} bytes — "
-                "response truncated and request refused"
+                f"Ahmia response exceeded {_MAX_RESPONSE_BYTES} bytes — response truncated and request refused"
             )
         return status, body
 
@@ -155,9 +154,7 @@ class AhmiaReferenceAdapter:
                             uri=base_uri,
                         ),
                     ),
-                    limitations=(
-                        "Reference metadata only; no hosted search was performed.",
-                    ),
+                    limitations=("Reference metadata only; no hosted search was performed.",),
                 )
                 return InvokeResult(ok=True, reason_code="ok", data=data, observation=observation)
 
@@ -179,9 +176,7 @@ class AhmiaReferenceAdapter:
                         uri=base_uri,
                     ),
                 ),
-                limitations=(
-                    "Reference metadata only; no hosted search was performed.",
-                ),
+                limitations=("Reference metadata only; no hosted search was performed.",),
             )
             return InvokeResult(ok=True, reason_code="ok", data=data, observation=observation)
 
@@ -204,9 +199,7 @@ class AhmiaReferenceAdapter:
                         uri=base_uri,
                     ),
                 ),
-                limitations=(
-                    "Reference metadata only; no hosted search was performed.",
-                ),
+                limitations=("Reference metadata only; no hosted search was performed.",),
             )
             return InvokeResult(ok=True, reason_code="ok", data=data, observation=observation)
 
@@ -224,9 +217,7 @@ class AhmiaReferenceAdapter:
                             uri=base_uri,
                         ),
                     ),
-                    limitations=(
-                        "Only 'search' and 'lookup' operations are available.",
-                    ),
+                    limitations=("Only 'search' and 'lookup' operations are available.",),
                 ),
             )
 
@@ -246,9 +237,7 @@ class AhmiaReferenceAdapter:
                             uri=base_uri,
                         ),
                     ),
-                    limitations=(
-                        "A search query string is required for the search operation.",
-                    ),
+                    limitations=("A search query string is required for the search operation.",),
                 ),
             )
 

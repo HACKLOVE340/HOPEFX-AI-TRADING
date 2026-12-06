@@ -172,6 +172,23 @@ def _isolated_db():
                 pass
 
 
+@pytest.fixture(autouse=True)
+def _no_broker_retry_backoff(monkeypatch):
+    """Skip kombu's reconnect back-off sleeps; the retries themselves still happen.
+
+    With no Redis broker in the test environment, ``probe_celery`` fails with
+    "connection refused" and kombu's ``retry_over_time`` sleeps between its
+    reconnect attempts (about 2 s per probe attempt, twice because the probe
+    retries a refused connection once). That wall-clock wait added ~4 s to every
+    request that runs the Celery probe and nothing here asserts on it: the probe
+    still attempts to connect, still fails, still reports the same status and
+    detail. Only the delay between attempts is removed.
+    """
+    import kombu.utils.functional as kombu_functional
+
+    monkeypatch.setattr(kombu_functional, "sleep", lambda _seconds: None)
+
+
 @pytest.fixture(scope="module")
 def sa_client():
     # The `with` is the point: the isolation has to end when the module's tests do, so the fixture

@@ -76,15 +76,36 @@ def _make_macro(index: pd.DatetimeIndex, seed: int = 7) -> pd.DataFrame:
     )
 
 
+_BUILT: dict[tuple[int, int], tuple[pd.DataFrame, pd.Series]] = {}
+
+
+def _build_advanced(df: pd.DataFrame) -> tuple[pd.DataFrame, pd.Series]:
+    """The REAL `build_advanced_features(df, macro_df=None)`, built once per
+    distinct price series.
+
+    Ten tests here build the same matrix from the same seeded 200-bar series,
+    and each build costs about a second (its rolling Hurst exponent is a
+    per-bar Python loop). The builder is a pure function of its input, so each
+    distinct series is still built by the real code exactly once; every caller
+    gets copies, so a test that rebalances `y` cannot change what another reads.
+    """
+    from ml.advanced_features import build_advanced_features
+
+    key = (len(df), int(pd.util.hash_pandas_object(df, index=True).sum()))
+    if key not in _BUILT:
+        _BUILT[key] = build_advanced_features(df, macro_df=None)
+    X, y = _BUILT[key]
+    return X.copy(), y.copy()
+
+
 # ── Feature engineering ───────────────────────────────────────────────────────
 
 
 class TestBuildAdvancedFeatures:
     def test_feature_count_no_macro(self):
-        from ml.advanced_features import build_advanced_features
 
         df = _make_ohlcv()
-        X, _ = build_advanced_features(df, macro_df=None)
+        X, _ = _build_advanced(df)
         assert X.shape[1] == 100, f"Expected 100 features without macro, got {X.shape[1]}"
 
     def test_feature_count_with_macro(self):
@@ -99,32 +120,28 @@ class TestBuildAdvancedFeatures:
         assert X.shape[1] == 131, f"Expected 131 features with macro, got {X.shape[1]}"
 
     def test_no_nan_in_features(self):
-        from ml.advanced_features import build_advanced_features
 
         df = _make_ohlcv()
-        X, _ = build_advanced_features(df, macro_df=None)
+        X, _ = _build_advanced(df)
         assert not X.isnull().any().any(), "NaN values found in feature matrix"
 
     def test_no_inf_in_features(self):
-        from ml.advanced_features import build_advanced_features
 
         df = _make_ohlcv()
-        X, _ = build_advanced_features(df, macro_df=None)
+        X, _ = _build_advanced(df)
         assert not np.isinf(X.values).any(), "Inf values found in feature matrix"
 
     def test_binary_target(self):
-        from ml.advanced_features import build_advanced_features
 
         df = _make_ohlcv()
-        _, y = build_advanced_features(df, macro_df=None)
+        _, y = _build_advanced(df)
         assert set(y.unique()).issubset({0, 1}), f"Target has non-binary values: {y.unique()}"
 
     def test_no_close_lag_features(self):
         """Raw price lags are non-stationary — must not appear in feature matrix."""
-        from ml.advanced_features import build_advanced_features
 
         df = _make_ohlcv()
-        X, _ = build_advanced_features(df, macro_df=None)
+        X, _ = _build_advanced(df)
         lag_cols = [c for c in X.columns if "close_lag" in c]
         assert lag_cols == [], f"Non-stationary close_lag features found: {lag_cols}"
 
@@ -135,10 +152,9 @@ class TestBuildAdvancedFeatures:
 class TestWalkForwardEval:
     @pytest.fixture(scope="class")
     def xy(self):
-        from ml.advanced_features import build_advanced_features
 
         df = _make_ohlcv(n=200)
-        X, y = build_advanced_features(df, macro_df=None)
+        X, y = _build_advanced(df)
         # Force balanced classes so XGBoost classifier does not raise on single-class splits.
         y = y.copy()
         y.iloc[::2] = 0
@@ -241,10 +257,9 @@ class TestOosEvalAdvanced:
 
 
 def _make_cv_oos_split():
-    from ml.advanced_features import build_advanced_features
 
     df = _make_ohlcv(n=200)
-    X, y = build_advanced_features(df, macro_df=None)
+    X, y = _build_advanced(df)
     # Force balanced classes so XGBoost classifier does not raise on single-class splits.
     y = y.copy()
     y.iloc[::2] = 0
@@ -260,7 +275,6 @@ class TestTrainFinalModel:
     @pytest.fixture(scope="class")
     def trained(self, tmp_path_factory):
         import ml.train_advanced as ta
-        from ml.advanced_features import build_advanced_features
         from ml.train_advanced import train_final_model
 
         tmp = tmp_path_factory.mktemp("models_final")
@@ -268,7 +282,7 @@ class TestTrainFinalModel:
         ta.MODEL_DIR = tmp
 
         df = _make_ohlcv(n=200)
-        X, y = build_advanced_features(df, macro_df=None)
+        X, y = _build_advanced(df)
         # Force balanced classes so XGBoost classifier does not raise on single-class splits.
         y = y.copy()
         y.iloc[::2] = 0
@@ -301,14 +315,13 @@ class TestTrainFinalModel:
 class TestExtractFeatureImportance:
     def test_returns_nonempty_dict(self, tmp_path):
         import ml.train_advanced as ta
-        from ml.advanced_features import build_advanced_features
         from ml.train_advanced import extract_feature_importance, train_final_model
 
         original = ta.MODEL_DIR
         ta.MODEL_DIR = tmp_path
         try:
             df = _make_ohlcv(n=200)
-            X, y = build_advanced_features(df, macro_df=None)
+            X, y = _build_advanced(df)
             y = y.copy()
             y.iloc[::2] = 0
             y.iloc[1::2] = 1
@@ -321,14 +334,13 @@ class TestExtractFeatureImportance:
 
     def test_importance_values_are_floats(self, tmp_path):
         import ml.train_advanced as ta
-        from ml.advanced_features import build_advanced_features
         from ml.train_advanced import extract_feature_importance, train_final_model
 
         original = ta.MODEL_DIR
         ta.MODEL_DIR = tmp_path
         try:
             df = _make_ohlcv(n=200)
-            X, y = build_advanced_features(df, macro_df=None)
+            X, y = _build_advanced(df)
             y = y.copy()
             y.iloc[::2] = 0
             y.iloc[1::2] = 1

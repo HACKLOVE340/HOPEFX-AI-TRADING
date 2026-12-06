@@ -145,7 +145,8 @@ def to_daily(h1: pd.DataFrame, boundary: str, shift_days: int = 0) -> pd.DataFra
             "high": g["high"].max(),
             "low": g["low"].min(),
             "close": g["close"].last(),
-            "volume": g["volume"].sum(),
+            # groupby().sum() skips NaN; loaders fill missing volume before this point
+            "volume": g["volume"].sum(),  # healer: ignore: groupby sum skips NaN
             "n_bars": g["close"].size(),
         }
     )

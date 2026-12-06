@@ -162,18 +162,110 @@ _TODO_RE = re.compile(r"""#\s*(TODO|FIXME|HACK|XXX)\b""", re.IGNORECASE)
 # NaN leak patterns — numeric/dataframe operations that silently propagate NaN.
 # Restricted to pandas/numpy contexts to avoid false positives on string methods
 # (e.g. str.join(), list comprehensions, color hex ops).
+#
+# pd.concat / .merge were matched here until 2026-12-06. They combine frames
+# and do no arithmetic; on that day all 5 of their findings repo-wide were
+# loaders, and the NaN handling (if any is needed) belongs where the frame is
+# consumed — which this rule still scans.
 _NAN_LEAK_RE = re.compile(
     r"""(?x)
     # Pandas aggregations — only flag when preceded by ] or ) to indicate a Series/DataFrame
-    (?:[\]\)]\.(?:mean|std|var|sum|cumsum|cumprod)\(\))
+    (?:[\]\)]\.(?P<agg>mean|std|var|sum|cumsum|cumprod)\(\))
     # NumPy math that silently produces NaN for invalid inputs
     |np\.(?:log|sqrt|exp)\(
-    # Pandas concat/merge — always operate on DataFrames
-    |pd\.concat\(
-    # DataFrame .merge() — must be preceded by ) or identifier, not a string literal
-    |(?<=[)\w])\.merge\(
     """,
 )
+
+# Calls whose result is a boolean mask. A .sum()/.mean() of one is a count or a
+# share: a NaN input compares False (or is what isna() reports), so it cannot
+# propagate into the aggregate. Matched by the name immediately before "(",
+# whether a method (df.isna()) or a function (np.isnan(x)).
+_BOOL_MASK_CALLS = frozenset(
+    {
+        "isna",
+        "isnull",
+        "notna",
+        "notnull",
+        "isnan",
+        "isinf",
+        "isfinite",
+        "duplicated",
+        "any",
+        "all",
+        "isin",
+        "between",
+        "eq",
+        "ne",
+        "lt",
+        "le",
+        "gt",
+        "ge",
+        "logical_and",
+        "logical_or",
+        "logical_not",
+        "logical_xor",
+    }
+)
+_BOOL_SAFE_AGGS = frozenset({"sum", "mean"})
+_TOP_LEVEL_BOOL_OP_RE = re.compile(r"==|!=|<=|>=|<|>|&|\|")
+
+
+def _matching_open(text: str, close: int) -> int | None:
+    """Index of the bracket that opens the one at ``close``, or None."""
+    pairs = {")": "(", "]": "["}
+    stack: list[str] = []
+    for j in range(close, -1, -1):
+        ch = text[j]
+        if ch in pairs:
+            stack.append(pairs[ch])
+        elif ch in "([":
+            if not stack or stack.pop() != ch:
+                return None
+            if not stack:
+                return j
+    return None
+
+
+def _top_level(text: str) -> str:
+    """``text`` with everything nested inside (), [] or {} removed."""
+    out: list[str] = []
+    depth = 0
+    for ch in text:
+        if ch in "([{":
+            depth += 1
+        elif ch in ")]}":
+            depth -= 1
+        elif depth == 0:
+            out.append(ch)
+    return "".join(out)
+
+
+def _is_boolean_mask_aggregate(probe: str, match: re.Match[str]) -> bool:
+    """True when ``match`` is a .sum()/.mean() whose receiver is a boolean mask.
+
+    Decided on the RECEIVER only — never on "a comparison appears on the
+    line": ``y[syms == s].mean()`` averages values, and must still be flagged.
+    Anything that cannot be parsed from the text is not exempt.
+    """
+    if match.group("agg") not in _BOOL_SAFE_AGGS:
+        return False
+    close = match.start()  # the ")" or "]" before ".sum()"
+    if probe[close] != ")":
+        return False  # x[...].sum() aggregates selected VALUES
+    open_ = _matching_open(probe, close)
+    if open_ is None:
+        return False
+    name = re.search(r"([A-Za-z_]\w*)\s*$", probe[:open_])
+    if name is not None:
+        # A call: a predicate returns a mask; anything else is unknown.
+        return name.group(1) in _BOOL_MASK_CALLS
+    # A grouping parenthesis: a mask if its top level is a comparison, ~, & or |.
+    inner = _top_level(probe[open_ + 1 : close]).strip()
+    if not inner or "," in inner or re.search(r"\b(?:if|else|lambda|for)\b", inner):
+        return False
+    return inner.startswith("~") or bool(_TOP_LEVEL_BOOL_OP_RE.search(inner))
+
+
 # `isfinite(` is accepted alongside `isnan(` because it is a strictly stronger
 # guard: it excludes NaN *and* ±inf, where isnan() lets an infinity through.
 # Without it, code that guards correctly —
@@ -768,7 +860,10 @@ def _analyze_file_regex(path: Path) -> list[CodeIssue]:
         _hash = _code_only.find("#")
         _leak_probe = line[:_hash] if _hash != -1 else line
         _leak_probe = _NAN_SAFE_LITERAL_CALL_RE.sub("", _leak_probe)
-        if _NAN_LEAK_RE.search(_leak_probe) and not is_test and not in_doc:
+        # A boolean-mask count/share is not a leak; every other match on the
+        # line still is.
+        _leaks = [m for m in _NAN_LEAK_RE.finditer(_leak_probe) if not _is_boolean_mask_aggregate(_leak_probe, m)]
+        if _leaks and not is_test and not in_doc:
             # Check a window of ±5 lines for a NaN guard
             window_start = max(0, i - 6)
             window_end = min(len(lines), i + 5)

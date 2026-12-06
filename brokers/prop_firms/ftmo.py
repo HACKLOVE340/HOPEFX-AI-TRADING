@@ -67,10 +67,9 @@ def _client_session(**kwargs: Any) -> aiohttp.ClientSession:
     instead of having to trust a `setdefault` three lines up. A request that genuinely
     needs longer (a bulk export) passes its own `timeout=` and is respected.
     """
-    timeout = kwargs.pop("timeout", None) or aiohttp.ClientTimeout(
-        total=_REQUEST_TIMEOUT_S, connect=_CONNECT_TIMEOUT_S
-    )
+    timeout = kwargs.pop("timeout", None) or aiohttp.ClientTimeout(total=_REQUEST_TIMEOUT_S, connect=_CONNECT_TIMEOUT_S)
     return aiohttp.ClientSession(timeout=timeout, **kwargs)
+
 
 class FTMOPhase(Enum):
     """FTMO Account Phases"""

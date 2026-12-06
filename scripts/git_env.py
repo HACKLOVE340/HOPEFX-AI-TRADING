@@ -86,7 +86,7 @@ def local_env_vars() -> tuple[str, ...]:
         )
         if done.returncode == 0:
             names.update(line.strip() for line in done.stdout.splitlines() if line.strip().startswith("GIT_"))
-    except (OSError, subprocess.SubprocessError):  # no usable git: the fallback list stands
+    except (OSError, subprocess.SubprocessError):  # healer: ignore: no usable git: the fallback list stands
         pass
     names.update(_EXTRA)
     _cached = tuple(sorted(names))

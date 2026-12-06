@@ -22,6 +22,7 @@ Design:
   on order-related actions; tool calls that would place orders are rejected
   at the gate, not just at the registry.
 """
+
 from __future__ import annotations
 
 import json
@@ -38,6 +39,7 @@ logger = logging.getLogger(__name__)
 
 # ── Tool schema ────────────────────────────────────────────────────────────
 
+
 @dataclass(frozen=True)
 class ToolSpec:
     """Explicit declaration of a tool the assistant may call.
@@ -46,9 +48,10 @@ class ToolSpec:
     ``risk`` maps to the existing ``ToolRisk`` tier vocabulary.
     ``description`` tells the model what the tool does and when to use it.
     """
+
     name: str
     description: str
-    parameters: dict[str, Any]   # JSON Schema
+    parameters: dict[str, Any]  # JSON Schema
     risk: ToolRisk
     version: str = "1.0.0"
     returns: dict[str, Any] = field(default_factory=dict)
@@ -80,8 +83,14 @@ class ToolSpec:
                 return False, f"Unknown parameter: {field_name}"
             expected_type = properties.get(field_name, {}).get("type")
             if expected_type:
-                type_map = {"string": str, "number": (int, float), "integer": int,
-                            "boolean": bool, "object": dict, "array": list}
+                type_map = {
+                    "string": str,
+                    "number": (int, float),
+                    "integer": int,
+                    "boolean": bool,
+                    "object": dict,
+                    "array": list,
+                }
                 if expected_type in type_map and not isinstance(value, type_map[expected_type]):
                     return False, f"Parameter '{field_name}' must be {expected_type}"
         return True, ""
@@ -157,7 +166,6 @@ _TOOL_SPECS: dict[str, ToolSpec] = {
         },
         risk=ToolRisk.READ_ONLY,
     ),
-
     # ── Write tools (gated on approval + risk engine) ──
     "place_order": ToolSpec(
         name="place_order",
@@ -201,21 +209,25 @@ def list_tool_schemas() -> list[dict[str, Any]]:
 
 def get_available_tools(max_risk: ToolRisk = ToolRisk.READ_ONLY) -> list[dict[str, Any]]:
     """Return tool schemas filtered by maximum allowed risk tier."""
-    from core.ai_tool_permissions import ToolRisk as TR
+    from core.ai_tool_permissions import ToolRisk as _ToolRisk
 
-    rank = {TR.READ_ONLY: 0, TR.PAPER_TRADING: 1, TR.LIVE_TRADING: 2, TR.IRREVERSIBLE: 3}
+    rank = {
+        _ToolRisk.READ_ONLY: 0,
+        _ToolRisk.PAPER_TRADING: 1,
+        _ToolRisk.LIVE_TRADING: 2,
+        _ToolRisk.IRREVERSIBLE: 3,
+    }
     max_rank = rank.get(max_risk, 0)
-    return [
-        spec.schema() for spec in _TOOL_SPECS.values()
-        if rank.get(spec.risk, 0) <= max_rank
-    ]
+    return [spec.schema() for spec in _TOOL_SPECS.values() if rank.get(spec.risk, 0) <= max_rank]
 
 
 # ── Governed tool-calling ──────────────────────────────────────────────────
 
+
 @dataclass
 class ToolCallResult:
     """Result of a governed tool call."""
+
     success: bool
     tool_name: str
     result: Any = None
@@ -246,8 +258,7 @@ class ToolCaller:
     def __init__(self, registry: AgentRegistry | None = None):
         self._registry = registry or get_agent_registry()
 
-    def call(self, tool_name: str, args: dict[str, Any],
-             agent_id: str = "", operator: str = "") -> ToolCallResult:
+    def call(self, tool_name: str, args: dict[str, Any], agent_id: str = "", operator: str = "") -> ToolCallResult:
         """Execute a tool call through the governed path.
 
         Steps:
@@ -264,42 +275,45 @@ class ToolCaller:
         spec = get_tool_spec(tool_name)
         if spec is None:
             return ToolCallResult(
-                success=False, tool_name=tool_name,
+                success=False,
+                tool_name=tool_name,
                 error=f"Unknown tool: {tool_name}",
             )
 
         is_valid, err = spec.validate_args(args)
         if not is_valid:
             return ToolCallResult(
-                success=False, tool_name=tool_name,
+                success=False,
+                tool_name=tool_name,
                 error=f"Invalid arguments: {err}",
             )
 
         # 2. Registry authorization
         if agent_id:
             try:
-                allowed = self._registry.authorize_tool(
-                    agent_id, tool_name, raise_on_deny=False)
+                allowed = self._registry.authorize_tool(agent_id, tool_name, raise_on_deny=False)
                 if not allowed:
                     return ToolCallResult(
-                        success=False, tool_name=tool_name,
+                        success=False,
+                        tool_name=tool_name,
                         error=f"Agent {agent_id} is not authorized for {tool_name}",
                     )
             except Exception as exc:
                 return ToolCallResult(
-                    success=False, tool_name=tool_name,
+                    success=False,
+                    tool_name=tool_name,
                     error=f"Authorization check failed: {exc}",
                 )
 
         # 3. Risk engine gate for write tools
-        if spec.risk in (ToolRisk.PAPER_TRADING, ToolRisk.LIVE_TRADING,
-                         ToolRisk.IRREVERSIBLE):
+        if spec.risk in (ToolRisk.PAPER_TRADING, ToolRisk.LIVE_TRADING, ToolRisk.IRREVERSIBLE):
             risk_ok, risk_msg = self._check_risk_engine(tool_name, args)
             if not risk_ok:
                 # Record the refused call
                 self._audit(tool_name, args, False, risk_msg, operator)
                 return ToolCallResult(
-                    success=False, tool_name=tool_name,
+                    success=False,
+                    tool_name=tool_name,
                     error=f"Risk engine refused: {risk_msg}",
                 )
 
@@ -308,13 +322,15 @@ class ToolCaller:
             result = self._execute(tool_name, args)
             self._audit(tool_name, args, True, "", operator)
             return ToolCallResult(
-                success=True, tool_name=tool_name,
+                success=True,
+                tool_name=tool_name,
                 result=result,
             )
         except Exception as exc:
             self._audit(tool_name, args, False, str(exc), operator)
             return ToolCallResult(
-                success=False, tool_name=tool_name,
+                success=False,
+                tool_name=tool_name,
                 error=f"Execution failed: {exc}",
             )
 
@@ -347,6 +363,7 @@ class ToolCaller:
         """Read from the backend API. Best-effort: returns None on failure."""
         try:
             from ai.assistant.operational import _fetch
+
             return _fetch(path)
         except Exception as exc:
             logger.debug("Backend read %s failed: %s", path, exc)
@@ -362,17 +379,15 @@ class ToolCaller:
         try:
             # Check if live trading is enabled
             status = self._read_backend("/api/trading/status")
-            if status and isinstance(status, dict):
-                if not status.get("live_trading_enabled", False):
-                    return False, "Live trading is disabled — write actions are refused"
+            if status and isinstance(status, dict) and not status.get("live_trading_enabled", False):
+                return False, "Live trading is disabled — write actions are refused"
             # Even if live trading were enabled, the risk engine gate chain
             # in api/trading.py is the final authority. We check it here.
             return False, "Write actions require risk engine approval and live trading"
         except Exception as exc:
             return False, f"Risk engine check failed: {exc}"
 
-    def _audit(self, tool_name: str, args: dict[str, Any],
-               success: bool, error: str, operator: str) -> str:
+    def _audit(self, tool_name: str, args: dict[str, Any], success: bool, error: str, operator: str) -> str:
         """Record the tool call in the registry's audit trail."""
         try:
             self._registry.audit_tool_call(
@@ -391,6 +406,7 @@ class ToolCaller:
     def _hash_args(args: dict[str, Any]) -> str:
         """SHA-256 of arguments (never stores the actual args)."""
         import hashlib
+
         raw = json.dumps(args, sort_keys=True, default=str)
         return hashlib.sha256(raw.encode()).hexdigest()[:16]
 

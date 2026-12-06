@@ -90,7 +90,7 @@ def train_student(
 def _teacher(seed: int = 123):
     r = np.random.default_rng(seed)
     d, h, k = N_FEATURES, TEACHER_HIDDEN, N_CLASSES
-    w1 = r.normal(size=(d, h)) / np.sqrt(d) * 2
+    w1 = r.normal(size=(d, h)) / np.sqrt(d) * 2  # healer: ignore: d is a positive layer dimension
     b1 = r.normal(size=h) * 0.3
     w2 = r.normal(size=(h, k)) * 1.5
     return lambda X: np.tanh(X @ w1 + b1) @ w2

@@ -16,7 +16,7 @@ TARGET = 0.40  # MOP 2012 per-asset ex-ante vol target; Sharpe is invariant to i
 
 
 def returns(closes: pd.DataFrame) -> pd.DataFrame:
-    return np.log(closes).diff()
+    return np.log(closes).diff()  # healer: ignore: log of closes; assumes close > 0
 
 
 def ann_factor(sym: str) -> float:
@@ -46,7 +46,8 @@ def tsmom(closes: pd.DataFrame, months: int) -> pd.DataFrame:
     r = returns(closes)
     vol = ewma_vol(r)
     me = month_ends(closes.index)
-    look = np.log(closes).ffill().reindex(me)
+    # assumes close > 0; ffill carries the last observed price
+    look = np.log(closes).ffill().reindex(me)  # healer: ignore
     past = look - look.shift(months)
     w = np.sign(past) * TARGET / vol.reindex(me)
     return hold_monthly(w, closes.index)
@@ -70,7 +71,8 @@ def xsmom(closes: pd.DataFrame, months: int = 12, k: int = 3) -> pd.DataFrame:
 
 
 def _phi(y: pd.DataFrame) -> pd.DataFrame:
-    return y * np.exp(-(y**2) / 4.0) / 0.89
+    # exp(-y**2/4) is in (0, 1] for finite y; warm-up NaN in y means no position yet
+    return y * np.exp(-(y**2) / 4.0) / 0.89  # healer: ignore
 
 
 def macd_trend(closes: pd.DataFrame) -> pd.DataFrame:
@@ -80,9 +82,12 @@ def macd_trend(closes: pd.DataFrame) -> pd.DataFrame:
     sig = []
     for s, lng in ((8, 24), (16, 48), (32, 96)):
         a_s, a_l = 1 / s, 1 / lng  # Lim et al. (2019): EWMA with alpha = 1/n
-        m = px.ewm(alpha=a_s).mean() - px.ewm(alpha=a_l).mean()
-        q = m / px.rolling(63).std()
-        y = q / q.rolling(252).std()
+        # EWMA warm-up NaN is intended: no signal until the window fills
+        m = px.ewm(alpha=a_s).mean() - px.ewm(alpha=a_l).mean()  # healer: ignore
+        # rolling warm-up NaN is intended: no signal until the window fills
+        q = m / px.rolling(63).std()  # healer: ignore
+        # rolling warm-up NaN is intended: no signal until the window fills
+        y = q / q.rolling(252).std()  # healer: ignore
         sig.append(_phi(y))
     w = (sum(sig) / 3.0) * TARGET / vol
     return w.shift(1)
@@ -105,7 +110,8 @@ def vol_managed(closes: pd.DataFrame) -> tuple[pd.DataFrame, pd.DataFrame]:
 def faber(closes: pd.DataFrame, months: int = 10) -> pd.DataFrame:
     me = month_ends(closes.index)
     c = closes.ffill().reindex(me)
-    w = (c > c.rolling(months).mean()).astype(float).where(c.rolling(months).count() == months)
+    # warm-up masked explicitly by .where(count == months)
+    w = (c > c.rolling(months).mean()).astype(float).where(c.rolling(months).count() == months)  # healer: ignore
     return hold_monthly(w, closes.index)
 
 

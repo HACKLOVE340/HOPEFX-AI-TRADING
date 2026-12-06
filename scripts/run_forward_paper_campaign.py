@@ -113,7 +113,8 @@ def save_state(path: Path, state: dict[str, Any]) -> None:
             os.fsync(dir_fd)
         finally:
             os.close(dir_fd)
-    except OSError:
+    # directory fsync after an atomic rename is best-effort; unsupported on some platforms
+    except OSError:  # healer: ignore
         pass
 
 
@@ -292,7 +293,8 @@ async def fetch_recent_bars(symbol: str, limit: int = FEED_HISTORY_BARS) -> list
         source = getattr(bar, "source", None)
         if source is not None and "synthetic" in str(source).lower():
             raise FeedUnavailable(
-                f"the feed returned a bar whose source is {source!r}; a synthetic price is not "
+                # error text that REFUSES a synthetic price
+                f"the feed returned a bar whose source is {source!r}; a synthetic price is not "  # healer: ignore
                 "a forward observation and must not enter release evidence"
             )
         row = {

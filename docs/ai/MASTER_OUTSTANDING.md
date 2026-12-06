@@ -9,7 +9,7 @@
 This is the single place that answers "what is outstanding". It has two halves and
 they are not equally trustworthy, so they are separated:
 
-* **§A — Decisions only the owner can make.** 23 of them; A30 (2026-12-04) lists, in one place, every decision open at the usage-limit handover; A29 (2026-12-04) records the owner's storage-volume decisions, A28 (2026-12-04) records ten owner decisions taken that day, A27 (2026-11-17) is open as this is written, and the last three decided were A6, A16 and A17 on 2026-10-24. Nothing below them
+* **§A — Decisions only the owner can make.** 24 of them; A31 (2026-12-06) records the owner's merge, order-safety, research and approval decisions and the open work they leave; A30 (2026-12-04) lists, in one place, every decision open at the usage-limit handover; A29 (2026-12-04) records the owner's storage-volume decisions, A28 (2026-12-04) records ten owner decisions taken that day, A27 (2026-11-17) is open as this is written, and the last three decided were A6, A16 and A17 on 2026-10-24. Nothing below them
   moves until they are picked, and each is stated with what it costs either way.
   This read "Four of them" until 2026-09-13, when there were already seventeen —
   a reader who trusted it would have believed the owner's queue was a quarter of
@@ -2776,6 +2776,10 @@ test made the AML daily-count rule refuse the sixth with 403. See
 `docs/decisions/outcomes/0021.md` and
 `docs/audit/plans/2026-09-18-wallet-becomes-the-ledger.md`.
 
+> **DECIDED 2026-12-06 (owner):** the ledger is the balance authority, after a reconciliation against broker and payments;
+> then switch the `/billing/balance` display and enable `WITHDRAWAL_DEBITS_LEDGER`. Until then withdrawals stay off the
+> ledger. Directive 80; open work item in §A31.
+
 **Still open:** the debit flag defaults off. `/billing/balance` reads the broker
 account or subscription manager, not the wallet. Existing balances need a
 reconciliation and an authoritative display source before enabling debits;
@@ -3021,6 +3025,12 @@ A free-form AI code terminal was considered and **not built**.
 > stored and revocable, with a privacy and retention design before build.
 > **Open defect, not changed:** hard-coded `consented: true` in
 > `frontend/src/components/intelligence/VisualIntelligenceWorkspaces.tsx`.
+>
+> **Self-approval, reconfirmed 2026-12-06:** ONE named owner account only; other superadmins keep two-person
+> approval. This is what [ADR 0062](../decisions/0062-governed-writes-for-every-ai-surface-tenant-ai-core-design-a-provider-universe-and-ai-authored-pull-requests.md)
+> item 6 already decided (narrowing 0060 answer 1) and ADR 0065 section 2 pinned, so no new ADR was written (an ADR
+> needs two real options). The "every superadmin can self-approve" caveat above is no longer a decision. The
+> account is still unverified, so self-approval fails closed for everyone. Directive 82.
 
 **Catalogue widened, 2026-11-24 (owner decision: too small for an institutional
 platform): 17 jobs, ten of them new** and all read-only, measure or verify:
@@ -3150,7 +3160,7 @@ disciplined is the shape this register keeps recording as a dead control.
 
 Recorded as given (session question dialog, relayed by the orchestrating agent). Each is binding on later phases.
 
-1. **Gate M stays RED and untouched** until the edge-diagnosis phase reports; any change to it needs an ADR.
+1. **Gate M stays RED and untouched** until the edge-diagnosis phase reports; any change to it needs an ADR. **2026-12-06:** the merge of PR #420 goes ahead with Gates D and M failing; see §A31.1.
 2. **Lower timeframes:** the owner wants a licensed multi-asset (FX + gold + crypto) minute/tick source; a separate research agent is shortlisting providers. M5/M15 stay out of `ml/mtf_features.py` (which refuses sub-H1).
 3. **Weights:** the plan for the full Qwen3 set (4B, 8B, 32B, 30B-A3B; about 151 GB bf16) is approved, owner volume primary, a private HF repo as backup. **Each download still needs its own per-run approval (directive 63)**; nothing was downloaded.
 4. **CI-GATES-NEVER-RAN** closes only when every non-Gate-M job is green, and then only with owner confirmation. Status 2026-12-04: still OPEN — run 47250410883 collected the suite (networkx fix) but both test jobs hit the 60-minute job timeout at 27% / 21%, and the 70% coverage gate was skipped. Sharded run 47288838320 (commit 0f9e0a09d): 15 of 16 test shards finished inside the timeout; test (3.12, 6) was cancelled at the 60-minute limit at 70% (3.11's shard 6 took 56 min), because `tests/unit/test_correction_register_gate.py` (~39 min on its own) had no measured duration and shared that shard. The `coverage` jobs nevertheless reported 82.26% (3.11) and 77.58% (3.12) and passed: the shard manifest was written at collection, so the verifier counted the cancelled shard as run. Fixed in the follow-up: the plugin marks a manifest `completed` only at session end and `--verify` refuses a shard without it, and `scripts/ci/test_durations.json` is re-measured from all 2,055 files of this run (LPT now isolates that file in its own shard, ~39 min planned; every other shard ~16 min). Every shard also failed. Two causes were the sharding's own: each shard inherited `.coveragerc`'s `fail_under = 70` and failed on its partial figure (shard 0: 2 passed, "18.73 is less than fail-under=70"), and Gate B refused the new `COVERAGE_FILE` variable; both fixed in the follow-up commit (`--cov-fail-under=0` per shard; `COVERAGE_FILE` classified as test-tool config). The rest is pre-existing suite rot that had never run hosted: 160 failing node ids across 49 files (e.g. frontend page-shell/size ratchets with no frontend build, psycopg/onnxruntime absent, the hedge route hitting the 10-orders/60s limiter across tests, `oauthlib` 4.0.0 below its floor, networkx 3.7 pinned for the 3.11 job, the drifted corpus pin, stale generated artifacts). Gate M is red as required. Re-run 47319785208 (commit 1d430b2fd): all 16 shards ran to the end inside the timeout (shard 0, which now holds `test_correction_register_gate.py` alone, took 33-36 min; the rest 9-25 min), no shard failed on coverage any more, and Gate B passed; the shards still fail on 173 pre-existing failing node ids across 59 files. Both `coverage` jobs were NOT STARTED (GitHub: "recent account payments have failed or your spending limit needs to be increased"), so the combined figure for this run is UNMEASURED, and the run for 66c59c3f6 was refused the same way. Still OPEN. Order contamination (2026-12-04, follow-up): 17 of those ids in shards 2, 5, 6 and 7 (both Pythons) passed in isolation. Reproduced locally on 3.12 with Postgres 16 and Redis and fixed in the test harness only, each with a polluter-then-victim test that failed first (`tests/unit/test_order_contamination_pairs.py`): a module-scoped app lifespan (`tests/integration/test_authority_ladder_routes.py`) left the AI gateway HTTP pool closed and `app_state.db_session_factory` bound to the database (gateway egress x3, brain runtime, every-AI-surface, calibration gaps, device ledger), now restored per module by `tests/conftest.py::_restore_app_lifespan_globals_per_module`; `test_register_custom_broker` left `CustomBroker` registered (hedge pin); `TestOHLCVStore` left current-time XAUUSD bars in Redis (slippage store). Two more were not order: `_no_yfinance` never hid an installed yfinance from `importlib.import_module`, so the macro tests downloaded live data on networked runners (helper fixed); `test_reset_password_success_200` failed because `itsdangerous` was absent on that runner (environment, c21361409). The five `test_component_experience.py` failures (guardrail registry holding `CONFIG_ENCRYPTION_KEY`) did NOT reproduce locally in shard order; the module-scope restore covers the registry too, but that case is unverified until a hosted run. After the fix the four local shards show none of these ids; hosted CI cannot confirm it while billing blocks jobs. Frontend CI job (owner decision 2026-12-04): `ci.yml` gained `frontend-build` (existing job names unchanged): Node 20 and `npm ci --legacy-peer-deps` as the Dockerfile's frontend-builder stage, `npm run typecheck && npm run build && npm test`, all six `scripts/frontend_*ratchet*.py --check`, `scripts/frontend_artifact.py --require-build-output`, and the build-dependent pytest files with `HOPEFX_REQUIRE_FRONTEND_BUILD=1`; `tests/unit/test_frontend_build_ci_job.py` holds that contract. Not run hosted (billing) and not built locally (disk: `npm ci` fits only the dry run, 835 packages resolved). Known red on arrival: `frontend_light_palette_ratchet.py --check` fails at this commit (five files grew fixed-palette classes, e.g. `RedTeam.tsx` 0 -> 25), and it was never in pre-commit, so nothing had run it.
@@ -3207,6 +3217,85 @@ referenced, not repeated.
     stash is kept. The owner decides between: land only per file as each file's ruff debt and coverage are
     paid down (the ruff ratchet's own route), or accept a reformat commit that also fixes the lint
     findings with tests. Details: `docs/ai/HANDOVER_2026-12-04.md`, "Owner decisions of 2026-12-04".
+
+### A31. Owner decisions of 2026-12-06 *(new, 2026-12-06; recorded by an agent, decisions are the owner's)*
+
+Recorded as given (session pop-ups). Directives 68 to 87 in `docs/ai/OWNER_DIRECTIVES.md` hold the wording. Everything
+marked "decided, not built" is **open work**: no code, test or configuration was changed for it by this record. No gate,
+kill switch, staleness or drift check, or the frozen split is weakened by any item.
+
+**Merge**
+
+1. **Gates D and M are EXPECTED, known-red failures at merge time.** Both require the ML model to beat its baseline.
+   They clear only when a model with measured edge is registered, and they are **not weakened**. A red D or M at the
+   merge of PR #420 is not a regression to chase (directive 68; extends §A28.1).
+2. **CI evidence for PR #420 is local CI**, `python scripts/local_ci.py` on Python 3.12 and 3.11, with the hash-chained
+   records under `docs/audit/evidence/local-ci/` (`--verify`). Hosted GitHub Actions is billing-blocked, so no hosted
+   result exists and none is claimed. The merge itself is performed by the owner (directive 69).
+
+**Decided, not built (open work items)**
+
+3. **`huggingface_hub` upgrade AFTER the merge**: pinned, lockfile refreshed, full suite on 3.11 and 3.12 (directive 70).
+4. **HF bucket-scoped write token** at the first approved backup run: fine-grained, HOPEFX backup bucket only, requested
+   through the secure credential form (`request_credential`); each upload still needs its own per-run approval
+   (directives 63.7, 71). Related: the old broad HF token still needs revoking (§A30.8).
+5. **Route collisions:** React wins `/docs`, `/pricing`, `/status`; Swagger moves to `/api/docs`. The three collisions are
+   pinned by `tests/unit/test_the_server_serves_the_app_it_claims.py` (CLAUDE.md, "Why did a green suite still ship a
+   broken deployment"); resolving them means updating those pins in the same change (directive 81).
+6. **Hedge route** (`POST /positions/{id}/hedge`): gate it like `POST /orders` (risk checks, ledger, `Idempotency-Key`),
+   and label it a close on netting venues (OANDA). Settles owner decision (1) in CLAUDE.md "Hedge, engine and router
+   outcomes require broker confirmation" (directive 79).
+7. **`Idempotency-Key` REQUIRED on every order route, paper and live**, with the frontend sending it in the SAME change
+   (otherwise every order from the UI fails). This is stricter than the recommended option and settles
+   the "not covered" note in CLAUDE.md "An ambiguous broker outcome keeps the Idempotency-Key reserved" (directive 78).
+8. **Ledger as balance authority** after reconciliation (§A20 step order); then switch the `/billing/balance` display and
+   enable `WITHDRAWAL_DEBITS_LEDGER`. Withdrawals stay off the ledger until then (directive 80; `BALANCE-SOURCE-SPLIT`).
+9. **Proved 2FA on all user-initiated LIVE order paths** (engine, SmartRouter, mobile, copy-trading, hedge); paper
+   unaffected; automated engine paths stay under the live-trading gate (directive 75).
+10. **30 s single-use WebSocket ticket** from an authenticated endpoint replaces `?token=` (JWT) on the market-data
+    socket; retire `?token=` (directive 76).
+11. **Kill switch clearing stays explicit** (operator action plus fresh 2FA); the authority-ladder `deactivate` must NOT
+    clear it. Needs a pinning test and a CLAUDE.md note (directive 77).
+12. **Third-party dataset licence rule:** any validated dataset may be used for research measurement; a model trained on it
+    may be registered only if the licence permits commercial use. The 2026-12-06 research datasets carry NEEDS-REVIEW
+    licences, so they are research only (directive 72).
+13. **Gate C: the frozen window (from 2024-07-10) stays SEALED** until ONE final pre-registered candidate exists; it is
+    then opened once (directives 66, 73).
+14. **Macro and cross-asset research is IN PROGRESS** (directive 74): a dollar proxy from EUR/JPY/CHF, silver, BTC and
+    rolling correlations, all lagged for timezone look-ahead; FRED DGS10, DFII10, T10YIE, DGS2, DTWEXBGS and CPIAUCNS
+    (non-seasonally-adjusted, joined only from its release date). Pre-registered run; **no result exists yet and none is
+    recorded here.**
+
+**Approvals**
+
+15. **ADR 0060 amendment: self-approval for ONE named owner account only; other superadmins keep two-person approval**
+    (directive 82). ADR 0062 item 6 already made this decision and ADR 0065 section 2 recorded the account name as
+    UNVERIFIED, so no new ADR was created. The account must still be confirmed against the real superadmin subject id and
+    written to protected configuration before self-approval or kill-switch clearing work; until then both fail closed
+    for everyone.
+
+**Recorded from the owner's note (not re-measured here)**
+
+16. Research of 2026-12-06 (`scripts/research/gold_model_2026_12_06/`): 23 pre-registered trials, none passes after correction
+    (best DSR 0.0008). The H1 one-bar reversal is statistically real (AUC 0.528, lower bound 0.521) but loses after 2 bp
+    costs (Sharpe -4.95 per year). Datasets used carry NEEDS-REVIEW licences: research only. This is consistent with
+    Gates D and M staying red (item 1).
+
+**Code quality (details in CLAUDE.md, "Code-analyzer findings driven to zero")**
+
+17. `nan_leak` rule narrowed with tests; scan at 0 findings (directive 83). The held-back `ml/advanced_features.py`
+    reformat must restore the `# lookahead-ok` marker on the shift line (the owner's note names :596 and :700) before it
+    lands.
+18. `ai/agent/credentials.py` revocation and audit fail closed; the signing key is no longer copied into `config_store`
+    (directive 84).
+19. Defects found by the verification and coverage agents, fixed test-first: `evidence.py` registry citations, B1 to B7
+    (directive 85). **Still open:** the credential audit list is rewritten whole and unbounded on every event;
+    `ml/drift_detector.py` (about line 526) empties the accepted-symbol set when the registry entry cannot be read, so
+    the instrument check is skipped; the admin gate's slow tests (directive 86); the presence worktree
+    `claude/fix-presence-page`, left for later (directive 87).
+
+**Operator action:** delete any stored `agent_credentials:signing_keys` value in `config_store` and rotate
+`AGENT_CREDENTIAL_SIGNING_KEY`, because earlier versions copied the key there.
 
 ## §B — Work, ranked
 

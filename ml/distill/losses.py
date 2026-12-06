@@ -32,14 +32,15 @@ def _check_t(t: float) -> float:
 def softmax(z: np.ndarray, temperature: float = 1.0) -> np.ndarray:
     z = np.asarray(z, dtype=float) / _check_t(temperature)
     z = z - z.max(axis=1, keepdims=True)
-    e = np.exp(z)  # max-subtracted: z <= 0
+    e = np.exp(z)  # healer: ignore: max-subtracted logits, z <= 0, so exp(z) is in (0, 1]
     return e / e.sum(axis=1, keepdims=True)
 
 
 def log_softmax(z: np.ndarray, temperature: float = 1.0) -> np.ndarray:
     z = np.asarray(z, dtype=float) / _check_t(temperature)
     z = z - z.max(axis=1, keepdims=True)
-    return z - np.log(np.exp(z).sum(axis=1, keepdims=True))
+    # z <= 0 after max-subtraction and each row has a 0, so the sum is >= 1
+    return z - np.log(np.exp(z).sum(axis=1, keepdims=True))  # healer: ignore
 
 
 def _pair(student: np.ndarray, teacher: np.ndarray) -> tuple[np.ndarray, np.ndarray]:

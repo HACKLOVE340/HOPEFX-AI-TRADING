@@ -123,6 +123,15 @@ def test_close_only_entry_straddles_the_bar() -> None:
     np.testing.assert_allclose(y_reg.loc[common].to_numpy(), expected.loc[common].to_numpy(), rtol=1e-9)
 
 
+#: Bars for the LSTM width tests. The serving layer needs ``LSTM_MIN_BARS``
+#: (120) bars and at least ``seq_len`` (60 by default) feature rows after the
+#: builder's warm-up, and 250 bars leave 182. The feature WIDTH, which is all
+#: these tests measure, does not depend on the length: the same 100 columns, in
+#: the same order, at 250 bars as at the 400 used before. Every build runs a per-bar
+#: rolling Hurst loop, so the length was most of the run time.
+_LSTM_FRAME_BARS = 250
+
+
 class TestLstmFeatureWidthMatchesServing:
     """The LSTM must be trained on the feature matrix it will be scored on.
 
@@ -140,7 +149,7 @@ class TestLstmFeatureWidthMatchesServing:
         from ml.advanced_features import build_advanced_features
         from ml.lstm_signal_layer import LSTMSignalLayer
 
-        frame = _ohlc_frame(n=400)
+        frame = _ohlc_frame(n=_LSTM_FRAME_BARS)
         X, _ = build_advanced_features(
             frame,
             macro_df=None,
@@ -181,7 +190,7 @@ class TestLstmFeatureWidthMatchesServing:
         from ml.lstm_signal_layer import LSTMSignalLayer
         from research.pipeline.models_deep import DeepPredictor
 
-        frame = _ohlc_frame(n=400, seed=21)
+        frame = _ohlc_frame(n=_LSTM_FRAME_BARS, seed=21)
         X, _ = build_advanced_features(
             frame,
             macro_df=None,

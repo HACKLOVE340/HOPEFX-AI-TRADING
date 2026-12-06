@@ -22,6 +22,34 @@ KEY = "k" * 40
 TOOLS = {"t_read": ToolRisk.READ_ONLY, "t_chart": ToolRisk.READ_ONLY, "t_bal": ToolRisk.READ_ONLY}
 
 
+class _MemoryConfigStore:
+    """A config store whose writes succeed, so a revocation here is durable.
+
+    The process-wide ``core.config_store`` has no database under pytest, and
+    ``CredentialAuthority.revoke`` refuses (``RevocationNotPersisted``) when the
+    durable write fails. Isolating each test also stops revocations leaking
+    between tests through a real store.
+    """
+
+    def __init__(self) -> None:
+        self.d: dict = {}
+
+    def get(self, key, default=None):
+        return self.d.get(key, default)
+
+    def set(self, key, value, changed_by="system"):
+        self.d[key] = value
+        return True
+
+
+@pytest.fixture(autouse=True)
+def _isolated_credential_store(monkeypatch):
+    from ai.agent import credentials
+
+    monkeypatch.setattr(credentials, "config_store", _MemoryConfigStore(), raising=False)
+    monkeypatch.setattr(credentials, "_CONFIG_STORE_AVAILABLE", True)
+
+
 class Clock:
     def __init__(self) -> None:
         self.now = 1_000.0

@@ -406,3 +406,85 @@ Relayed by the owner's orchestrating session; the original messages are not in t
     forecast is the product use; direction is the labelled research lane, now limited to pre-registered experiments on
     development rows, and nothing is registered unless it beats the base rate with an AUC lower bound above 0.5.
     (MASTER_OUTSTANDING §A28.10)
+
+## Merge, research, order safety, approvals and code quality (2026-12-06)
+
+Owner answers of 2026-12-06 (session pop-ups), recorded by an agent; the owner made the decisions. Source:
+`owner_decisions_2026-12-06.md` in the session scratchpad. Each entry names its scope. Nothing here weakens a risk gate,
+the kill switch, a staleness or drift check, or the frozen split; live trading stays disabled until the release gates and
+the owner's separate activation. Tracked as open work in MASTER_OUTSTANDING §A31.
+
+### Merge
+
+68. **Gates D and M (ML must beat baseline) merge failing.** They are expected, known-red failures at merge time and
+    clear only when a model with measured edge is registered. They are recorded as such in MASTER_OUTSTANDING and are
+    **not weakened** (scope: the merge of PR #420; gate logic unchanged).
+69. **CI evidence for PR #420 is local CI**, `scripts/local_ci.py` on Python 3.12 and 3.11, with the hash-chained
+    records; hosted CI is billing-blocked. **The owner performs the merge himself** (scope: PR #420 only).
+
+### Data, models and research
+
+70. **`huggingface_hub` is upgraded after the merge**, pinned, lockfile refreshed, full suite on 3.11 and 3.12
+    (scope: dependency pins; not before the merge).
+71. **A Hugging Face write token is approved**: fine-grained, scoped to the HOPEFX backup bucket only, requested through
+    the secure credential form at the first approved backup run. Directive 63.7 still applies: each upload needs its own
+    per-run approval, and trading data, user data, credentials, Dukascopy and CANDOR never go to an HF bucket.
+72. **Third-party datasets: any validated dataset may be used for research measurement; a model trained on it may be
+    registered only if the licence permits commercial use** (scope: all third-party datasets; refines directive 63.3,
+    the named exceptions for the HF trading mirrors and Dukascopy are unchanged).
+73. **Gate C: the frozen test window (from 2024-07-10) stays SEALED.** The next research adds macro features (real
+    yields, dollar index, CPI/NFP/FOMC calendar, joined only after publication time). The window is then opened ONCE,
+    for the single best pre-registered candidate (extends directive 66).
+74. **Cross-asset and macro research approved** (owner, 2026-12-06, asked why the gold model uses gold alone):
+    (a) other markets as gold predictors, in research only: a dollar proxy from EUR/JPY/CHF, silver, BTC and rolling
+    correlations, all lagged to avoid timezone look-ahead; (b) macro data: real and nominal yields (FRED DGS10, DFII10,
+    T10YIE, DGS2), the broad dollar index (DTWEXBGS) and CPI (CPIAUCNS, non-seasonally-adjusted because it is not
+    revised, joined only from its release/availability date). Both are measured in a pre-registered research run
+    (scope: research only; registers nothing; no result is recorded here).
+
+### Order, session and account safety
+
+75. **Proved 2FA is required on ALL user-initiated LIVE order paths** (engine, SmartRouter, mobile, copy-trading, hedge
+    routes). Paper is unaffected; automated engine paths are covered by the live-trading gate (scope: live order
+    routes; decided, not built).
+76. **Market-data WebSocket authentication: a short-lived (30 s), single-use ticket** from an authenticated endpoint,
+    passed in the URL; `?token=` carrying a JWT is retired (scope: market-data WebSocket; decided, not built).
+77. **Kill switch: clearing stays explicit** (operator action plus fresh 2FA). The authority-ladder `deactivate` must
+    NOT clear it; pin that with a test and a CLAUDE.md note (scope: kill switch and `ai/authority`; extends directive 64
+    and ADR 0060 answer 7; decided, not built).
+78. **`Idempotency-Key` is REQUIRED on every order route, paper and live.** The owner chose the stricter option than
+    recommended; every client must send it, and the frontend is changed in the same change (scope: all order routes;
+    decided, not built).
+79. **Hedge route: gated like `POST /orders`** (risk checks, ledger, `Idempotency-Key`); on netting venues (OANDA) it is
+    labelled a close (scope: `POST /positions/{id}/hedge`; decided, not built).
+80. **Balance authority: the ledger**, after a reconciliation against broker and payments; then switch the
+    `/billing/balance` display and enable `WITHDRAWAL_DEBITS_LEDGER`. Until then withdrawals stay off the ledger
+    (scope: wallet and billing; ADR 0021, `BALANCE-SOURCE-SPLIT`).
+81. **Route collisions: the React pages win for `/docs`, `/pricing` and `/status`; Swagger moves to `/api/docs`**
+    (scope: server route table; decided, not built).
+
+### Approvals
+
+82. **Self-approval is for ONE named owner account only; other superadmins keep two-person approval** (owner,
+    2026-12-06, "ADR 0060 amendment"). This confirms what ADR 0062 item 6 already decided (it narrowed ADR 0060 answer 1)
+    and ADR 0065 section 2 pinned; no new ADR was needed. The account is still UNVERIFIED and unwritten to protected
+    configuration, so self-approval and kill-switch clearing still fail closed for everyone until it is (scope: all
+    self-approval sites listed in `docs/security/OWNER_SELF_APPROVAL.md`; never financial, model-promotion,
+    trading-intervention, HRI, AI-code-quorum, authorized-scan or red-team-closure sites).
+
+### Code quality and defects
+
+83. **Code analyzer: narrow the `nan_leak` rule** (pandas skipna aggregations, concat/merge, boolean-mask counts), each
+    narrowing with a test proving real leaks are still caught; reason-marker the remaining false positives; the gate
+    stays at zero findings. When the held-back `ml/advanced_features.py` reformat lands, the `# lookahead-ok` marker
+    must be put back on the shift line at :596 and :700 (scope: `security/code_analyzer.py`).
+84. **`ai/agent/credentials.py`: fix both now.** `revoke()` and the audit persistence fail closed, the constructor load
+    fails closed, and the two signing-key writes are deleted; tests fail first (scope: `ai/agent/credentials.py`).
+85. **Verified defects fixed test-first:** `ai/verification/evidence.py::_check_registry_entry` was always False
+    (real defect 1); B1 osiris SSRF userinfo bypass; B2 emailosint configured check; B3 deepeval context included the
+    response; B4 redteam coverage summary read from the wrong place; B5/B6 workspace store eviction drift and a `clear()`
+    that dropped `maxlen`; B7 `trigger_backup` reported ok with nothing backed up. Follow-up, not decided: the
+    `ml/drift_detector.py` accepted-symbol set empties when the registry entry cannot be read.
+86. **Admin gate: speed up the slow tests** (health-probe connect timeouts near zero in tests); the budget is unchanged.
+87. **The presence worktree `claude/fix-presence-page`** (commit `ffb69a19e` plus uncommitted `api/ai_core.py` and
+    a presence-risk-headroom test, neither in this tree): **leave for later.**

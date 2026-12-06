@@ -248,15 +248,18 @@ class TestCredentialPersistence(unittest.TestCase):
         ca = self._make_authority()
         self.assertEqual(len(ca._audit), 1)
 
-    def test_signing_keys_persisted(self) -> None:
-        """Signing keys are persisted to ConfigStore."""
+    def test_signing_keys_are_not_persisted(self) -> None:
+        """The HMAC signing key is never copied into ConfigStore (owner decision 2026-12-06).
+
+        This test used to assert the opposite. Storing the key beside the
+        credentials it signs lets anyone who can read the store mint tokens.
+        """
         self.mock_store.get.return_value = None
         self._make_authority()
 
-        # Signing keys should have been persisted
         set_calls = [call.args for call in self.mock_store.set.call_args_list]
         signing_calls = [v for k, v in set_calls if k == "agent_credentials:signing_keys"]
-        self.assertGreater(len(signing_calls), 0)
+        self.assertEqual(signing_calls, [])
 
     def test_revocation_persisted(self) -> None:
         """Revoking a credential persists the revoked set."""

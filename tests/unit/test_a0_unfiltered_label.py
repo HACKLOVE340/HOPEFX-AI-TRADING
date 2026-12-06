@@ -31,7 +31,21 @@ import pytest
 H = 5
 
 
-def _rising(n: int = 340) -> pd.DataFrame:
+#: Bars for the label and newest-bar tests. Both inference paths require 100
+#: bars (`_MIN_BARS` in ml/inference_engine.py and ml/live_inference.py) and
+#: the builders' longest trailing window is 100, so 220 bars leave well over a
+#: hundred feature-complete rows (the warm-up is 60-70 bars, depending on the
+#: builder). What these tests assert -- the newest bar is
+#: scored, the last H bars carry no label, no knowable label is 0 -- is about
+#: the tail and does not depend on length; 320/340 made every build slower
+#: (a per-bar rolling Hurst loop) and decided nothing. Checked by mutating the
+#: builders at 220 bars: dropping the newest row fails all five tests, and
+#: labelling the unknowable tail 0 fails the three label tests (the two
+#: newest-bar tests read no label, so they rightly ignore it).
+_BARS = 220
+
+
+def _rising(n: int = _BARS) -> pd.DataFrame:
     """Strictly rising closes AND opens: every knowable label is 1."""
     rng = np.random.default_rng(11)
     close = 1500.0 * np.exp(np.cumsum(np.full(n, 0.004)))
@@ -94,7 +108,7 @@ def test_unknowable_rows_are_kept_for_inference_only_when_asked():
 def test_inference_engine_builds_features_for_the_newest_bar():
     from ml.inference_engine import InferenceEngine
 
-    df = _walk(320)
+    df = _walk(_BARS)
     X = InferenceEngine()._build_features(df, None, None, "XAU_USD")
     assert X is not None, "feature build failed"
     assert X.index[-1] == df.index[-1], (
@@ -113,7 +127,7 @@ def test_live_scorer_builds_features_for_the_newest_bar():
         def set(self, symbol, last_ts, features):
             return None
 
-    df = _walk(320)
+    df = _walk(_BARS)
     p = AdvancedModelPredictor(cache=_NoCache())
     X = p._build_features(df, symbol="TEST_NEWEST_BAR")
     assert X is not None
@@ -140,6 +154,23 @@ def test_advanced_predictor_and_lstm_callers_request_unlabelled_rows():
 
 # ── no look-ahead ─────────────────────────────────────────────────────────────
 
+#: Bars in the short frame, and in the frame with future bars appended. The
+#: longest trailing window in the builders is 100 bars (`vwap_100`) and the
+#: widest centred one is the swing detector's `2 * window + 1`
+#: (ml/advanced_features.py, `rolling(..., center=True)`), so 220 bars give
+#: every window more than twice its length of history and the 60 appended bars
+#: reach past any centred or forward window. These were 360/420; every build
+#: runs a per-bar rolling Hurst loop, so the size was most of the run time and
+#: decided nothing the assertions check. The shrink was checked by injecting
+#: leaks into the builder — a shift(-1) column, a shift(-5) column, a centred
+#: 11-bar mean, a whole-series z-score, and a label flipped by the whole-series
+#: median — and each failed these tests at 220/280 exactly as at 360/420.
+_SHORT_BARS = 220
+_FULL_BARS = 280
+#: Feature-complete rows the comparison must actually cover, so the check can
+#: never pass by comparing nothing. build_extended_features' warm-up is 60 bars.
+_MIN_COMPARED_ROWS = _SHORT_BARS - 60
+
 
 @pytest.mark.parametrize("horizon", [1, H])
 def test_appending_future_bars_changes_no_earlier_feature(horizon):
@@ -150,8 +181,8 @@ def test_appending_future_bars_changes_no_earlier_feature(horizon):
     survived next to a 5-bar label."""
     from ml.features_extended import build_extended_features
 
-    full = _walk(420)
-    short = full.iloc[:360]
+    full = _walk(_FULL_BARS)
+    short = full.iloc[:_SHORT_BARS]
     kw = {"horizon": horizon, "use_filtered_target": False, "smoke": False, "drop_unlabelled": False}
     X_s, _ = build_extended_features(short, **kw)
     X_f, _ = build_extended_features(full, **kw)
@@ -159,6 +190,7 @@ def test_appending_future_bars_changes_no_earlier_feature(horizon):
     assert X_s.index[-1] == short.index[-1]
     common = X_s.index.intersection(X_f.index)
     assert len(common) == len(X_s), "a row present in the short frame vanished when bars were appended"
+    assert len(common) >= _MIN_COMPARED_ROWS, f"only {len(common)} rows were compared"
     a, b = X_s.loc[common], X_f.loc[common, X_s.columns]
     diff = (a - b).abs().max()
     changed = diff[diff > 1e-9]
@@ -171,9 +203,13 @@ def test_appending_future_bars_changes_no_earlier_label(filtered):
     unknowable are absent, and simply become labelled once the bars exist."""
     from ml.features_extended import build_extended_features
 
-    full = _walk(420)
-    short = full.iloc[:360]
+    full = _walk(_FULL_BARS)
+    short = full.iloc[:_SHORT_BARS]
     _, y_s = build_extended_features(short, horizon=H, use_filtered_target=filtered, smoke=True)
     _, y_f = build_extended_features(full, horizon=H, use_filtered_target=filtered, smoke=True)
     assert y_s.index[-1] <= short.index[-(H + 1)], "a label was emitted for a bar whose forward return is unknowable"
+    # The filtered target drops low-move bars, so it keeps fewer rows.
+    assert len(y_s) >= (_MIN_COMPARED_ROWS // 2 if filtered else _MIN_COMPARED_ROWS - H), (
+        f"only {len(y_s)} labels were compared"
+    )
     pd.testing.assert_series_equal(y_s, y_f.loc[y_s.index], check_names=False)

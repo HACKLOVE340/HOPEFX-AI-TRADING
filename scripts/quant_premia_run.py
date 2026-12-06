@@ -104,7 +104,8 @@ def main() -> int:
             candidate=P.stats(j.iloc[:, 0]),
             baseline=P.stats(j.iloc[:, 1]),
             turnover_candidate=float(turns[c].mean()),
-            turnover_baseline=float(turns[b].mean()),
+            # turnover is a pandas Series from w.fillna(0) in premia.portfolio: finite
+            turnover_baseline=float(turns[b].mean()),  # healer: ignore
         )
         res.append(r)
     res.append(

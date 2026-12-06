@@ -102,7 +102,7 @@ def _git_state() -> dict[str, Any]:
             changed = [line[3:].strip() for line in done.stdout.splitlines() if line.strip()]
             state["dirty"] = bool(changed)
             state["dirty_paths"] = changed[:50]
-    except (OSError, subprocess.TimeoutExpired):
+    except (OSError, subprocess.TimeoutExpired):  # healer: ignore: dirty stays None (unmeasured), never False
         pass
     return state
 

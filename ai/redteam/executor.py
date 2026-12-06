@@ -145,6 +145,7 @@ class AdaptiveTestingExecutor:
     def _get_registry(self) -> dict[str, Any]:
         if self._registry is None:
             from ai.redteam.capabilities import build_red_team_registry
+
             self._registry = build_red_team_registry()
         return self._registry
 
@@ -185,7 +186,9 @@ class AdaptiveTestingExecutor:
         for candidate in plan.candidates:
             # Find the adapter for this candidate's capability
             target_adapter = self._find_adapter_for_capability(
-                candidate.capability, registry, adapter_id,
+                candidate.capability,
+                registry,
+                adapter_id,
             )
             if target_adapter is None:
                 report.skipped_count += 1
@@ -206,8 +209,11 @@ class AdaptiveTestingExecutor:
 
         logger.info(
             "Adaptive testing cycle %s: %d passed, %d failed, %d skipped (%.1f%% pass rate)",
-            cycle_id, report.passed_count, report.failed_count,
-            report.skipped_count, report.passed_ratio * 100,
+            cycle_id,
+            report.passed_count,
+            report.failed_count,
+            report.skipped_count,
+            report.passed_ratio * 100,
         )
 
         return report
@@ -254,7 +260,9 @@ class AdaptiveTestingExecutor:
 
         for candidate in candidates:
             target_adapter = self._find_adapter_for_capability(
-                candidate.capability, registry, None,
+                candidate.capability,
+                registry,
+                None,
             )
             if target_adapter is None:
                 report.skipped_count += 1
@@ -274,8 +282,11 @@ class AdaptiveTestingExecutor:
 
         logger.info(
             "Adaptive testing cycle %s: %d passed, %d failed, %d skipped (%.1f%% pass rate)",
-            cycle_id, report.passed_count, report.failed_count,
-            report.skipped_count, report.passed_ratio * 100,
+            cycle_id,
+            report.passed_count,
+            report.failed_count,
+            report.skipped_count,
+            report.passed_ratio * 100,
         )
 
         return report
@@ -383,7 +394,8 @@ class AdaptiveTestingExecutor:
             duration_ms = (time.time() - start) * 1000
             logger.warning(
                 "Adaptive testing: candidate %s failed with exception: %s",
-                candidate.test_id, exc,
+                candidate.test_id,
+                exc,
             )
             return TestExecutionRecord(
                 test_id=candidate.test_id,
@@ -404,8 +416,7 @@ class AdaptiveTestingExecutor:
         """Record the execution outcome in security memory."""
         result_id = f"EXEC-{uuid.uuid4().hex[:12]}"
         summary = (
-            f"Executed {execution.capability} on {candidate.target} — "
-            f"{'passed' if execution.passed else 'failed'}"
+            f"Executed {execution.capability} on {candidate.target} — {'passed' if execution.passed else 'failed'}"
         )
         if execution.error:
             summary += f" (error: {execution.error})"

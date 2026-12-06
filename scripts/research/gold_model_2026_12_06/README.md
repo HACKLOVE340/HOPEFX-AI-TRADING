@@ -3,7 +3,7 @@
 Pre-registered trials on validated Hugging Face XAUUSD data. Results are in `RESULTS.md`
 and `summary.json`; none passes after correction (best deflated Sharpe 0.0008 against 0.95).
 
-The trials ran from `research/2026-12-06-gold-model/`. The folder was moved here because
+The trials ran from a dated folder under the top-level `research` package. It was moved here because
 the `research` package may not import `ml` (see `package_register.toml`). `PREREG.md` and
 `experiment_ledger_runs.jsonl` keep the original paths because they are records.
 `run_trials.py` keeps the original `ENTRYPOINT` string, so a rerun counts in the same

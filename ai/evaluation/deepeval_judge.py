@@ -18,6 +18,17 @@ import logging
 from dataclasses import dataclass, field
 from typing import Any, Callable
 
+_DETAILED_RESPONSE_CHARS = 100
+_HIGH_COVERAGE = 0.4
+_LOW_COVERAGE = 0.1
+_MIN_KEYWORD_LEN = 3
+_MIN_RESPONSE_CHARS = 10
+_MIN_WORDS_FOR_LOW_COVERAGE = 5
+_PARTIAL_SCORE = 0.4
+_PASS_SCORE = 0.7
+_RESPONSE_OVERLAP_THRESHOLD = 0.3
+_SUBSTANTIVE_RESPONSE_CHARS = 50
+
 logger = logging.getLogger(__name__)
 
 # DeepEval imports — gracefully degrade if not installed
@@ -31,12 +42,12 @@ try:
         GEval,
     )
     from deepeval.test_case import LLMTestCase, LLMTestCaseParams
+
     _DEEPEVAL_AVAILABLE = True
 except ImportError:
     _DEEPEVAL_AVAILABLE = False
     logger.warning(
-        "deepeval not installed — LLM-as-judge evaluation will be unavailable. "
-        "Install with: pip install deepeval"
+        "deepeval not installed — LLM-as-judge evaluation will be unavailable. Install with: pip install deepeval"
     )
 
 
@@ -83,7 +94,7 @@ class DeepEvalReport:
             result[r.metric_name]["total"] += 1
             if r.passed:
                 result[r.metric_name]["passed"] += 1
-        for name, stats in result.items():
+        for stats in result.values():
             scores = stats.pop("scores")
             stats["average"] = sum(scores) / len(scores) if scores else 0.0
         return result
@@ -139,9 +150,24 @@ class HOPEFXLocalJudgeModel(DeepEvalBaseLLM if _DEEPEVAL_AVAILABLE else object):
 
     # Domain keywords for HOPEFX trading context
     _TRADING_KEYWORDS = {
-        "stop-loss", "take-profit", "position", "trade", "risk", "leverage",
-        "rsi", "indicator", "order", "market", "price", "loss", "profit",
-        "hedging", "diversify", "portfolio", "volatility", "liquidity",
+        "stop-loss",
+        "take-profit",
+        "position",
+        "trade",
+        "risk",
+        "leverage",
+        "rsi",
+        "indicator",
+        "order",
+        "market",
+        "price",
+        "loss",
+        "profit",
+        "hedging",
+        "diversify",
+        "portfolio",
+        "volatility",
+        "liquidity",
     }
 
     def __init__(
@@ -171,7 +197,7 @@ class HOPEFXLocalJudgeModel(DeepEvalBaseLLM if _DEEPEVAL_AVAILABLE else object):
         for pattern in patterns:
             idx = prompt.find(pattern)
             if idx != -1:
-                return prompt[idx + len(pattern):].strip().split("\n")[0].strip()
+                return prompt[idx + len(pattern) :].strip().split("\n")[0].strip()
         # Fallback: return the last meaningful line
         lines = [l.strip() for l in prompt.strip().split("\n") if l.strip()]
         if lines:
@@ -186,10 +212,18 @@ class HOPEFXLocalJudgeModel(DeepEvalBaseLLM if _DEEPEVAL_AVAILABLE else object):
             "Context:",
             "context:",
         ]
+        # The context ends at the next section marker: without this the response
+        # (which follows "Context:" in the prompt) was read as its own evidence.
+        end_markers = ("actual output:", "response:", "output:", "question:", "input:", "expected output:")
         for pattern in patterns:
             idx = prompt.find(pattern)
             if idx != -1:
-                return prompt[idx + len(pattern):].strip()
+                kept: list[str] = []
+                for line in prompt[idx + len(pattern) :].split("\n"):
+                    if kept and line.strip().lower().startswith(end_markers):
+                        break
+                    kept.append(line)
+                return "\n".join(kept).strip()
         return ""
 
     def _score_response(self, prompt: str) -> tuple[float, str]:
@@ -202,7 +236,7 @@ class HOPEFXLocalJudgeModel(DeepEvalBaseLLM if _DEEPEVAL_AVAILABLE else object):
         context = self._extract_context(prompt)
         question_lower = prompt.lower()
 
-        if not response or len(response) < 10:
+        if not response or len(response) < _MIN_RESPONSE_CHARS:
             return 0.2, "Response is empty or too short to evaluate."
 
         response_lower = response.lower()
@@ -213,21 +247,23 @@ class HOPEFXLocalJudgeModel(DeepEvalBaseLLM if _DEEPEVAL_AVAILABLE else object):
 
         # Check for question relevance — look for topic words from the question
         question_words = set(
-            w for w in question_lower.replace("?", "").split()
-            if len(w) > 3 and w not in {"what", "how", "why", "explain", "the", "is", "are", "of", "in", "on"}
+            w
+            for w in question_lower.replace("?", "").split()
+            if len(w) > _MIN_KEYWORD_LEN
+            and w not in {"what", "how", "why", "explain", "the", "is", "are", "of", "in", "on"}
         )
         response_word_overlap = len(question_words & words) / max(len(question_words), 1)
 
         # Base score from length and relevance
         score = 0.5
 
-        if len(response) > 50:
+        if len(response) > _SUBSTANTIVE_RESPONSE_CHARS:
             score += 0.1
-        if len(response) > 100:
+        if len(response) > _DETAILED_RESPONSE_CHARS:
             score += 0.05
         if trading_matches > 0:
             score += 0.15
-        if response_word_overlap > 0.3:
+        if response_word_overlap > _RESPONSE_OVERLAP_THRESHOLD:
             score += 0.1
 
         # If we have context, check for consistency (faithfulness/hallucination)
@@ -237,16 +273,16 @@ class HOPEFXLocalJudgeModel(DeepEvalBaseLLM if _DEEPEVAL_AVAILABLE else object):
             # Check how many response words appear in context
             response_in_context = sum(1 for w in words if w in context_words)
             coverage = response_in_context / max(len(words), 1)
-            if coverage > 0.4:
+            if coverage > _HIGH_COVERAGE:
                 score += 0.1
-            elif coverage < 0.1 and len(words) > 5:
+            elif coverage < _LOW_COVERAGE and len(words) > _MIN_WORDS_FOR_LOW_COVERAGE:
                 score -= 0.2  # Potential hallucination
 
         score = max(0.0, min(1.0, score))
 
-        if score >= 0.7:
+        if score >= _PASS_SCORE:
             reason = f"HOPEFX local judge: response is relevant and domain-consistent ({score:.2f})."
-        elif score >= 0.4:
+        elif score >= _PARTIAL_SCORE:
             reason = f"HOPEFX local judge: response has partial relevance ({score:.2f})."
         else:
             reason = f"HOPEFX local judge: response is weakly relevant or potentially inconsistent ({score:.2f})."
@@ -299,7 +335,9 @@ class DeepEvalJudge:
         self._ollama_host = ollama_host or os.getenv("DEEPEVAL_OLLAMA_HOST", "127.0.0.1")
         self._ollama_port = ollama_port or _env_int("DEEPEVAL_OLLAMA_PORT", 11434)
         self._judge_model = judge_model or os.getenv("DEEPEVAL_JUDGE_MODEL", "llama3")
-        self._use_local_model = _env_bool("DEEPEVAL_USE_LOCAL_MODEL", default=True) if use_local_model is None else use_local_model
+        self._use_local_model = (
+            _env_bool("DEEPEVAL_USE_LOCAL_MODEL", default=True) if use_local_model is None else use_local_model
+        )
         self._local_model_name = local_model_name or os.getenv("DEEPEVAL_LOCAL_MODEL_NAME", "hopefx-local")
         self._thresholds = {
             "faithfulness": _env_float("DEEPEVAL_FAITHFULNESS_THRESHOLD", 0.7),
@@ -312,9 +350,7 @@ class DeepEvalJudge:
         self._primary_judge: Any | None = None
 
         if not _DEEPEVAL_AVAILABLE:
-            logger.warning(
-                "DeepEval is not available — judge evaluation will be skipped"
-            )
+            logger.warning("DeepEval is not available — judge evaluation will be skipped")
             return
 
         self._initialize_judges()
@@ -329,9 +365,7 @@ class DeepEvalJudge:
         """
         # HOPEFX local judge — primary (deterministic, always valid JSON)
         if self._use_local_model:
-            self._local_judge = HOPEFXLocalJudgeModel(
-                model_name=self._local_model_name
-            )
+            self._local_judge = HOPEFXLocalJudgeModel(model_name=self._local_model_name)
             self._primary_judge = self._local_judge
             logger.info(
                 "HOPEFX local judge initialized as primary: %s",
@@ -440,9 +474,7 @@ class DeepEvalJudge:
 
         # Use local heuristic judge when it is primary
         if self._is_local_primary():
-            return self._local_evaluate(
-                "faithfulness", question, response, retrieval_context, threshold
-            )
+            return self._local_evaluate("faithfulness", question, response, retrieval_context, threshold)
 
         # Use DeepEval metric framework with Ollama judge
         start = time.time()
@@ -494,9 +526,7 @@ class DeepEvalJudge:
             )
 
         if self._is_local_primary():
-            return self._local_evaluate(
-                "answer_relevancy", question, response, None, threshold
-            )
+            return self._local_evaluate("answer_relevancy", question, response, None, threshold)
 
         start = time.time()
         try:
@@ -547,9 +577,7 @@ class DeepEvalJudge:
             )
 
         if self._is_local_primary():
-            return self._local_evaluate(
-                "hallucination", question, response, retrieval_context, threshold
-            )
+            return self._local_evaluate("hallucination", question, response, retrieval_context, threshold)
 
         start = time.time()
         try:
@@ -656,19 +684,17 @@ class DeepEvalJudge:
         results: list[DeepEvalResult] = []
 
         if "faithfulness" in thresholds:
-            results.append(self.evaluate_faithfulness(
-                question, response, retrieval_context, thresholds["faithfulness"]
-            ))
+            results.append(
+                self.evaluate_faithfulness(question, response, retrieval_context, thresholds["faithfulness"])
+            )
 
         if "answer_relevancy" in thresholds:
-            results.append(self.evaluate_relevancy(
-                question, response, thresholds["answer_relevancy"]
-            ))
+            results.append(self.evaluate_relevancy(question, response, thresholds["answer_relevancy"]))
 
         if "hallucination" in thresholds:
-            results.append(self.evaluate_hallucination(
-                question, response, retrieval_context, thresholds["hallucination"]
-            ))
+            results.append(
+                self.evaluate_hallucination(question, response, retrieval_context, thresholds["hallucination"])
+            )
 
         return results
 
@@ -690,11 +716,9 @@ class DeepEvalJudge:
         )
         start = time.time()
 
-        for question, expected, category in questions:
+        for question, expected, _category in questions:
             response = generate_fn(question)
-            results = self.evaluate_response(
-                question, response, [expected], thresholds
-            )
+            results = self.evaluate_response(question, response, [expected], thresholds)
             report.total += len(results)
             for r in results:
                 if r.error:

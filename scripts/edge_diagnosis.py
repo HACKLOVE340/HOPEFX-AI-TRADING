@@ -89,7 +89,7 @@ def information_content(symbol: str) -> dict:
     bars = bdata.load_h1(symbol)  # default end = frozen-split start: development rows only
     assert bars.frame.index.max() < bdata.FROZEN_TEST_START_TS
     d, _ = bdata.daily_from_h1(bars)
-    r = np.diff(np.log(d["close"].to_numpy()))
+    r = np.diff(np.log(d["close"].to_numpy()))  # healer: ignore: closes of recorded daily bars; assumes close > 0
     a = np.abs(r)
     crit = 18.307  # chi-square 0.95 quantile, 10 degrees of freedom
     absr = float(np.mean(a))

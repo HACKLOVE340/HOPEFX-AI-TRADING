@@ -275,7 +275,7 @@ class LSTMPricePredictor(BaseMLModel):
                 X_seq.append(X_scaled[i - self.sequence_length : i, 0])
 
             X_seq_arr = np.array(X_seq)
-            X_seq = X_seq_arr.reshape(X_seq_arr.shape[0], X_seq_arr.shape[1], 1)  # type: ignore[assignment]  # pylint: disable=too-many-function-args  
+            X_seq = X_seq_arr.reshape(X_seq_arr.shape[0], X_seq_arr.shape[1], 1)  # type: ignore[assignment]  # pylint: disable=too-many-function-args
 
             # Predict
             predictions_scaled = self.model.predict(X_seq, verbose=0)  # type: ignore[union-attr]

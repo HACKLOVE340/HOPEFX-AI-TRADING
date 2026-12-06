@@ -128,7 +128,7 @@ class EventDispatcher:
             # Store event (bounded)
             self._events.append(event)
             if len(self._events) > self._max_events:
-                self._events = self._events[-self._max_events:]
+                self._events = self._events[-self._max_events :]
 
             # Dispatch to handlers
             handlers = list(self._handlers.get(event_type, []))
@@ -143,7 +143,9 @@ class EventDispatcher:
             except Exception as exc:
                 logger.warning(
                     "Handler for %s on task %s failed: %s",
-                    event_type, task_id, exc,
+                    event_type,
+                    task_id,
+                    exc,
                 )
 
         return event
@@ -233,10 +235,7 @@ class EventDispatcher:
     def history(self, task_id: str | None = None, limit: int = 50) -> list[OrchestrationEvent]:
         """Return event history, optionally filtered by task."""
         with self._lock:
-            if task_id:
-                events = [e for e in self._events if e.task_id == task_id]
-            else:
-                events = list(self._events)
+            events = [e for e in self._events if e.task_id == task_id] if task_id else list(self._events)
             events.sort(key=lambda e: e.created_at, reverse=True)
             return events[:limit]
 
@@ -251,9 +250,7 @@ class EventDispatcher:
             return {
                 "total_events": len(self._events),
                 "events_by_type": by_type,
-                "registered_handlers": {
-                    str(et): len(h) for et, h in self._handlers.items()
-                },
+                "registered_handlers": {str(et): len(h) for et, h in self._handlers.items()},
                 "tasks": len(self._task_order),
             }
 

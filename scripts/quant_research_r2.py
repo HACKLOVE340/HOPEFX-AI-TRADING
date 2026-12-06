@@ -31,7 +31,7 @@ def quality(sym, bars, daily, raw_dir):
     h = bars.frame
     gap = h.index.to_series().diff().dt.total_seconds() / 3600
     wk = h.index.dayofweek < 4
-    r = np.log(h["close"]).diff()
+    r = np.log(h["close"]).diff()  # healer: ignore: log of H1 closes; assumes close > 0 (load_h1 does not enforce it)
     q = {
         "h1_rows": len(h),
         "first": str(h.index.min()),

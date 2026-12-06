@@ -82,7 +82,8 @@ def main() -> int:
             candidate=P.stats(j["cand"]),
             a1=P.stats(j["a1"]),
             a2=P.stats(j["a2"]),
-            turnover_daily=float(turn[turn.index > first].mean()),
+            # turnover is a pandas Series from w.fillna(0) in premia.portfolio: finite
+            turnover_daily=float(turn[turn.index > first].mean()),  # healer: ignore
             ic_mean=ic(sc, panel, h),
         )
         res.append(r)

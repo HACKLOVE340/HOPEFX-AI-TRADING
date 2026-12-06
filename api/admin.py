@@ -1024,7 +1024,9 @@ def get_redteam_observability(user: TokenPayload = Depends(require_role("superad
         "policy_gateway": gateway_status,
         "adapter_health": adapter_health,
         "findings": findings_summary,
-        "overall_status": "healthy" if (gate_summary["all_passed"] and not gateway_status["kill_switch_active"]) else "degraded",
+        "overall_status": "healthy"
+        if (gate_summary["all_passed"] and not gateway_status["kill_switch_active"])
+        else "degraded",
     }
 
 
@@ -1812,12 +1814,16 @@ async def trigger_backup(
     except Exception as exc:
         logger.warning("backup db_store: %s", exc)
 
-    return {
-        "ok": True,
+    result = {
+        "ok": bool(backed_up),
         "backup_id": backup_id,
         "backed_up": backed_up,
         "created_at": _import_datetime().now(_import_utc()).isoformat(),
     }
+    if not backed_up:
+        # Nothing was written: reporting success here would hide a failed backup.
+        result["error"] = "Backup failed: neither the config nor the store snapshot was written"
+    return result
 
 
 _SYSTEM_SETTINGS_DEFAULTS: dict = {

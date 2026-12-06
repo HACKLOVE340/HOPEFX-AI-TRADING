@@ -80,16 +80,20 @@ def regime_features(ohlcv: pd.DataFrame, *, lookback: int = 60) -> pd.DataFrame:
     close = ohlcv["close"].astype(float)
     high = ohlcv["high"].astype(float)
     low = ohlcv["low"].astype(float)
-    ret = np.log(close).diff()
+    ret = np.log(close).diff()  # healer: ignore: assumes close > 0 (OHLCV is not validated here)
 
     prior_ret = ret.shift(1)
-    prior_vol = prior_ret.rolling(lookback).std()
-    prior_mean_ret = prior_ret.rolling(lookback).mean()
+    # rolling warm-up NaN intended: only completed windows count
+    prior_vol = prior_ret.rolling(lookback).std()  # healer: ignore
+    # rolling warm-up NaN intended: only completed windows count
+    prior_mean_ret = prior_ret.rolling(lookback).mean()  # healer: ignore
     # Trend strength: net move over the window divided by the sum of absolute
     # moves — 1.0 is a perfect straight line, 0 is pure chop. Shifted so only
     # completed windows count.
-    abs_sum = prior_ret.abs().rolling(lookback).sum()
-    net = prior_ret.rolling(lookback).sum()
+    # rolling warm-up NaN intended: only completed windows count
+    abs_sum = prior_ret.abs().rolling(lookback).sum()  # healer: ignore
+    # rolling warm-up NaN intended: only completed windows count
+    net = prior_ret.rolling(lookback).sum()  # healer: ignore
     # No `.shift(1)` here, and that is deliberate rather than an oversight:
     # `prior_ret` is already `ret.shift(1)`, so a window ending at t covers returns
     # t-lookback..t-1 and excludes bar t. An extra shift would only offset the
@@ -348,7 +352,8 @@ def _permutation_p(folds: list[Fold], key: str, pair: list[str] | None) -> dict[
         hits = 0
         for _ in range(_N_PERMUTATIONS):
             idx = rng.permutation(n)
-            if abs(pooled[idx[:n_a]].mean() - pooled[idx[n_a:]].mean()) >= observed:
+            # permutation over per-fold accuracies: finite
+            if abs(pooled[idx[:n_a]].mean() - pooled[idx[n_a:]].mean()) >= observed:  # healer: ignore
                 hits += 1
         # +1 smoothing: a sampled p-value of exactly 0 claims more precision than
         # 20,000 draws can support.
@@ -435,7 +440,8 @@ def minimum_detectable_effect(folds: int, n_eval_bars: int) -> dict[str, Any]:
             hits_p = 0
             for _ in range(400):
                 idx = rng.permutation(total)
-                if abs(pool[idx[:na]].mean() - pool[idx[na:]].mean()) >= obs:
+                # permutation over per-fold accuracies: finite
+                if abs(pool[idx[:na]].mean() - pool[idx[na:]].mean()) >= obs:  # healer: ignore
                     hits_p += 1
             if (hits_p + 1) / 401 <= 0.05 / 3:
                 hits += 1

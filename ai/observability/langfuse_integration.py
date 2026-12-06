@@ -16,25 +16,26 @@ Environment variables:
 
 from __future__ import annotations
 
+import contextlib
 import os
 import time
 import json
 import logging
 from contextlib import contextmanager
 from dataclasses import dataclass, field
-from typing import Any, Callable, Generator
+from typing import Any, Generator
 
 logger = logging.getLogger(__name__)
 
 # Langfuse SDK — gracefully degrade if not installed or not configured
 try:
-    from langfuse import Langfuse, observe, get_client
+    from langfuse import Langfuse, observe, get_client  # noqa: F401  # availability probe: older SDKs lacking these names must stay 'unavailable'
+
     _LANGFUSE_AVAILABLE = True
 except ImportError:
     _LANGFUSE_AVAILABLE = False
     logger.warning(
-        "langfuse not installed — external observability will be unavailable. "
-        "Install with: pip install langfuse"
+        "langfuse not installed — external observability will be unavailable. Install with: pip install langfuse"
     )
 
 # OpenTelemetry — gracefully degrade
@@ -46,12 +47,12 @@ try:
     )
     from opentelemetry import trace
     from opentelemetry.trace import SpanKind
+
     _OTEL_AVAILABLE = True
 except ImportError:
     _OTEL_AVAILABLE = False
     logger.warning(
-        "opentelemetry not installed — OTel spans will be unavailable. "
-        "Install with: pip install opentelemetry-sdk"
+        "opentelemetry not installed — OTel spans will be unavailable. Install with: pip install opentelemetry-sdk"
     )
 
 
@@ -147,21 +148,15 @@ class LangfuseObservability:
                         secret_key=self._secret_key,
                         host=self._host,
                     )
-                    logger.info(
-                        "Langfuse client initialized: %s", self._host
-                    )
+                    logger.info("Langfuse client initialized: %s", self._host)
                 except Exception as exc:
                     logger.warning(
-                        "Failed to initialize Langfuse client: %s — "
-                        "using local-only mode",
+                        "Failed to initialize Langfuse client: %s — using local-only mode",
                         exc,
                     )
                     self._enabled = False
             else:
-                logger.info(
-                    "LANGFUSE_ENABLED=true but keys not set — "
-                    "using local-only mode (capturing traces)"
-                )
+                logger.info("LANGFUSE_ENABLED=true but keys not set — using local-only mode (capturing traces)")
                 # Still create a client in disabled mode to capture locally
                 try:
                     self._langfuse = Langfuse(
@@ -178,9 +173,7 @@ class LangfuseObservability:
             try:
                 self._otel_exporter = InMemorySpanExporter()
                 self._otel_provider = TracerProvider()
-                self._otel_provider.add_span_processor(
-                    SimpleSpanProcessor(self._otel_exporter)
-                )
+                self._otel_provider.add_span_processor(SimpleSpanProcessor(self._otel_exporter))
                 trace.set_tracer_provider(self._otel_provider)
                 logger.info("OpenTelemetry provider initialized")
             except Exception as exc:
@@ -238,14 +231,10 @@ class LangfuseObservability:
         span_id = ""
 
         if self._langfuse is not None:
-            try:
+            with contextlib.suppress(Exception):
                 # Use the Langfuse context to get trace IDs
-                ctx = self._langfuse.get_current_trace_id() if hasattr(
-                    self._langfuse, "get_current_trace_id"
-                ) else ""
+                ctx = self._langfuse.get_current_trace_id() if hasattr(self._langfuse, "get_current_trace_id") else ""
                 trace_id = ctx or ""
-            except Exception:
-                pass
 
         record = TraceRecord(
             name=name,
@@ -361,10 +350,8 @@ class LangfuseObservability:
             raise
         finally:
             if otel_span is not None:
-                try:
+                with contextlib.suppress(Exception):
                     otel_span.end()
-                except Exception:
-                    pass
 
     def trace_llm_call(
         self,

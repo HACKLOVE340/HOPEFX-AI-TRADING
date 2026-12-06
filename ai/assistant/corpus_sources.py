@@ -400,7 +400,7 @@ class CorpusGate:
         try:
             self.registry.get_source(entry.source_id)
             return
-        except KeyError:
+        except KeyError:  # healer: ignore: KeyError means not registered yet; add_source follows
             pass
         try:
             self.registry.add_source(

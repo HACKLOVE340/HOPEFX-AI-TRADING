@@ -7478,3 +7478,35 @@ subject = "dependency_triage_2026_11_30"
 owner = "hacklove340"
 state = "draft"
 note = "Dated triage (2026-11-30) of the 165 open Dependabot alerts: 66 critical/high stale against the pre-67fac37a8 uv.lock, dev/CI lock drift fixed, chromadb and ecdsa unfixed upstream and not reached."
+
+[[document]]
+path = "scripts/research/gold_model_2026_12_06/DATA_VALIDATION.md"
+tier = "T3"
+subject = "research_gold_model_2026_12_06_data_validation"
+owner = "hacklove340"
+state = "active"
+note = "Validation of the Hugging Face XAUUSD datasets used by the 2026-12-06 trials: integrity, cross-source agreement, licences (NEEDS-REVIEW, research only)."
+
+[[document]]
+path = "scripts/research/gold_model_2026_12_06/PREREG.md"
+tier = "T3"
+subject = "research_gold_model_2026_12_06_prereg"
+owner = "hacklove340"
+state = "active"
+note = "Pre-registration of the 2026-12-06 gold-model trials, written before results; a record, paths kept as run."
+
+[[document]]
+path = "scripts/research/gold_model_2026_12_06/README.md"
+tier = "T3"
+subject = "research_gold_model_2026_12_06_readme"
+owner = "hacklove340"
+state = "active"
+note = "Index of the 2026-12-06 gold-model research folder and how to rerun it without doubling the trial count."
+
+[[document]]
+path = "scripts/research/gold_model_2026_12_06/RESULTS.md"
+tier = "T3"
+subject = "research_gold_model_2026_12_06_results"
+owner = "hacklove340"
+state = "active"
+note = "Results of 23 pre-registered gold-model trials: none passes after correction (best DSR 0.0008). Snapshot; summary.json is the source."

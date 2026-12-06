@@ -76,9 +76,7 @@ def load_daily_bars(csv_path: str | None) -> pd.DataFrame:
     return fetch_gold_ohlcv("GC=F", 50)
 
 
-def build_sequences(
-    features: np.ndarray, labels: np.ndarray, seq_len: int
-) -> tuple[np.ndarray, np.ndarray]:
+def build_sequences(features: np.ndarray, labels: np.ndarray, seq_len: int) -> tuple[np.ndarray, np.ndarray]:
     """Stack ``seq_len`` consecutive feature rows per sample.
 
     Sample i covers rows ``[i, i + seq_len)`` and takes the label of the last
@@ -89,9 +87,7 @@ def build_sequences(
     if len(features) <= seq_len:
         return np.empty((0, seq_len, features.shape[1])), np.empty((0,))
 
-    windows = np.lib.stride_tricks.sliding_window_view(
-        features, window_shape=seq_len, axis=0
-    )
+    windows = np.lib.stride_tricks.sliding_window_view(features, window_shape=seq_len, axis=0)
     # sliding_window_view yields (n - seq_len + 1, n_features, seq_len)
     windows = np.transpose(windows, (0, 2, 1))
     aligned_labels = labels[seq_len - 1 :]
@@ -109,10 +105,7 @@ def train(
     """Train, evaluate on a held-out window, and write model + reference."""
     ohlcv = load_daily_bars(csv_path)
     if len(ohlcv) < seq_len * 4:
-        raise ValueError(
-            f"need at least {seq_len * 4} bars to train a {seq_len}-step sequence "
-            f"model; got {len(ohlcv)}"
-        )
+        raise ValueError(f"need at least {seq_len * 4} bars to train a {seq_len}-step sequence model; got {len(ohlcv)}")
 
     # The feature builder is the one the SERVING layer uses, not merely "one of
     # the project's builders". ml/lstm_signal_layer._build_sequence calls
@@ -151,9 +144,7 @@ def train(
     # reason that has nothing to do with this check. Ask the narrow question.
     from ml.lstm_signal_layer import _serving_feature_width
 
-    serving_width = _serving_feature_width(
-        ohlcv.tail(seq_len * 2), None, seq_len
-    )
+    serving_width = _serving_feature_width(ohlcv.tail(seq_len * 2), None, seq_len)
     if serving_width is None:
         raise RuntimeError(
             "the serving layer's feature builder could not produce a sequence from "
@@ -204,8 +195,7 @@ def train(
     logger.info("Sequences: train=%d oos=%d", len(X_tr), len(X_te))
     if len(X_tr) < 200 or len(X_te) < 100:
         raise ValueError(
-            f"not enough sequences (train={len(X_tr)}, oos={len(X_te)}); "
-            "shorten --seq-len or provide more history"
+            f"not enough sequences (train={len(X_tr)}, oos={len(X_te)}); shorten --seq-len or provide more history"
         )
 
     from research.pipeline.models_deep import DeepPredictor
@@ -223,9 +213,7 @@ def train(
 
     # Reserve the last slice of the training window for early stopping.
     val_cut = int(len(X_tr) * 0.85)
-    history = predictor.fit(
-        X_tr[:val_cut], y_tr[:val_cut], X_val=X_tr[val_cut:], y_val=y_tr[val_cut:]
-    )
+    history = predictor.fit(X_tr[:val_cut], y_tr[:val_cut], X_val=X_tr[val_cut:], y_val=y_tr[val_cut:])
 
     proba = np.asarray(predictor.predict_proba(X_te), dtype=float).ravel()
     preds = (proba >= 0.5).astype(int)
@@ -294,12 +282,9 @@ def train(
         probe_raw = X_oos_raw.to_numpy(dtype=np.float64)[: min(64, len(X_oos_raw))]
         scaled = reloaded.transform(probe_raw)
         if not np.allclose(scaled, scaler.transform(probe_raw), atol=1e-5):
-            raise RuntimeError(
-                "the reloaded preprocessing does not reproduce the trainer's scaling"
-            )
+            raise RuntimeError("the reloaded preprocessing does not reproduce the trainer's scaling")
         logger.info(
-            "Parity OK: reloaded checkpoint reproduces probabilities (max |Δ| = %.2e) "
-            "and preprocessing",
+            "Parity OK: reloaded checkpoint reproduces probabilities (max |Δ| = %.2e) and preprocessing",
             float(np.max(np.abs(before - after))) if before.size else 0.0,
         )
     except Exception:

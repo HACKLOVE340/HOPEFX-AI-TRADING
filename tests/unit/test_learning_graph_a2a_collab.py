@@ -30,6 +30,35 @@ from ai.knowledge.registry import Asset
 from ai.knowledge.sources import LicenceReview, Source, SourceType
 from core.ai_tool_permissions import ToolRisk
 
+
+class _MemoryConfigStore:
+    """A config store whose writes succeed, so a revocation here is durable.
+
+    The process-wide ``core.config_store`` has no database under pytest, and
+    ``CredentialAuthority.revoke`` refuses (``RevocationNotPersisted``) when the
+    durable write fails. Isolating each test also stops revocations leaking
+    between tests through a real store.
+    """
+
+    def __init__(self) -> None:
+        self.d: dict = {}
+
+    def get(self, key, default=None):
+        return self.d.get(key, default)
+
+    def set(self, key, value, changed_by="system"):
+        self.d[key] = value
+        return True
+
+
+@pytest.fixture(autouse=True)
+def _isolated_credential_store(monkeypatch):
+    from ai.agent import credentials
+
+    monkeypatch.setattr(credentials, "config_store", _MemoryConfigStore(), raising=False)
+    monkeypatch.setattr(credentials, "_CONFIG_STORE_AVAILABLE", True)
+
+
 TOPICS = {
     "rates": ["central bank raises interest rates", "rate hike by the fed", "yields climb after rate decision"],
     "jobs": ["payrolls beat estimates", "unemployment falls as hiring grows", "jobs report shows strong hiring"],

@@ -188,9 +188,7 @@ class AdaptiveTestingEngine:
                 "created_at": now - 1,
                 "exploitability": 0.5,
             }
-            priority = self._prioritizer.prioritize(
-                [finding_dict], now=now
-            )
+            priority = self._prioritizer.prioritize([finding_dict], now=now)
             if priority:
                 scored_findings.append((priority[0].total_score, f, priority[0].priority_rank))
 
@@ -202,7 +200,7 @@ class AdaptiveTestingEngine:
             detail = tr.detail if hasattr(tr, "detail") else {}
             passed = detail.get("passed", False)
             adapter = detail.get("adapter_id", "")
-            summary = detail.get("summary", "")
+            summary = getattr(tr, "summary", "") or ""  # stored on the entry, not in detail
             surface = self._surface_from_adapter(adapter, summary)
             if surface:
                 if passed:
@@ -231,40 +229,41 @@ class AdaptiveTestingEngine:
             capability = self._find_capability_for_surface(surface)
             if capability:
                 covered = self._find_covering_test(finding_id, test_results)
-                candidates.append(TestCandidate(
-                    test_id=f"TEST-{finding_id}-{int(now)}",
-                    capability=capability,
-                    rationale=f"Open finding {finding_id} ({rank}) on surface '{surface}' requires {capability}.",
-                    finding_id=finding_id,
-                    priority_score=score,
-                    severity=detail.get("severity", "medium"),
-                    target=surface,
-                    confidence=min(1.0, score + 0.2),
-                    covered_by=covered,
-                ))
+                candidates.append(
+                    TestCandidate(
+                        test_id=f"TEST-{finding_id}-{int(now)}",
+                        capability=capability,
+                        rationale=f"Open finding {finding_id} ({rank}) on surface '{surface}' requires {capability}.",
+                        finding_id=finding_id,
+                        priority_score=score,
+                        severity=detail.get("severity", "medium"),
+                        target=surface,
+                        confidence=min(1.0, score + 0.2),
+                        covered_by=covered,
+                    )
+                )
 
         # Candidates from coverage gaps — surfaces with findings but
         # no passing test
-        finding_surfaces = {
-            (f.detail if hasattr(f, "detail") else {}).get("surface", "unknown")
-            for f in open_findings
-        }
+        finding_surfaces = {(f.detail if hasattr(f, "detail") else {}).get("surface", "unknown") for f in open_findings}
         for surface in finding_surfaces:
             if surface in passing_surfaces:
                 continue
             capability = self._find_capability_for_surface(surface)
             if capability:
-                candidates.append(TestCandidate(
-                    test_id=f"TEST-GAP-{surface}-{int(now)}",
-                    capability=capability,
-                    rationale=f"Surface '{surface}' has findings but no passing test coverage.",
-                    finding_id=None,
-                    priority_score=0.5,
-                    severity="medium",
-                    target=surface,
-                    confidence=0.7,
-                    covered_by=None,
-                ))
+                candidates.append(
+                    TestCandidate(
+                        test_id=f"TEST-GAP-{surface}-{int(now)}",
+                        capability=capability,
+                        rationale=f"Surface '{surface}' has findings but no passing test coverage.",
+                        finding_id=None,
+                        priority_score=0.5,
+                        severity="medium",
+                        target=surface,
+                        confidence=0.7,
+                        covered_by=None,
+                    )
+                )
 
         # Candidates from failing tests — retest
         for tr in test_results:
@@ -272,21 +271,23 @@ class AdaptiveTestingEngine:
             if detail.get("passed", False):
                 continue
             adapter = detail.get("adapter_id", "")
-            summary = detail.get("summary", "")
+            summary = getattr(tr, "summary", "") or ""  # stored on the entry, not in detail
             surface = self._surface_from_adapter(adapter, summary)
             capability = self._capability_from_adapter(adapter)
             if surface and capability:
-                candidates.append(TestCandidate(
-                    test_id=f"TEST-RETEST-{tr.entry_id}-{int(now)}",
-                    capability=capability,
-                    rationale=f"Previous test failed on '{surface}'. Retest recommended.",
-                    finding_id=None,
-                    priority_score=0.6,
-                    severity="medium",
-                    target=surface,
-                    confidence=0.8,
-                    covered_by=None,
-                ))
+                candidates.append(
+                    TestCandidate(
+                        test_id=f"TEST-RETEST-{tr.entry_id}-{int(now)}",
+                        capability=capability,
+                        rationale=f"Previous test failed on '{surface}'. Retest recommended.",
+                        finding_id=None,
+                        priority_score=0.6,
+                        severity="medium",
+                        target=surface,
+                        confidence=0.8,
+                        covered_by=None,
+                    )
+                )
 
         # 5. Filter out covered candidates and sort
         candidates = [c for c in candidates if c.covered_by is None]
@@ -377,7 +378,7 @@ class AdaptiveTestingEngine:
         """Check if a passing test already covers this finding."""
         for tr in test_results:
             detail = tr.detail if hasattr(tr, "detail") else {}
-            if detail.get("passed", False) and finding_id in detail.get("summary", ""):
+            if detail.get("passed", False) and finding_id in (getattr(tr, "summary", "") or ""):
                 return tr.entry_id
         return None
 

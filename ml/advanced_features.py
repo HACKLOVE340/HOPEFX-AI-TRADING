@@ -592,7 +592,8 @@ def build_filtered_target(
     # being predicted into — the only price that neither side of the trade is
     # favoured at when the bar is one print rather than a range.
     if len(df) and float((o == c).mean()) > 0.99:
-        entry_price = (c + c.shift(-1)) / 2.0  # straddle mid of bar t+1  # lookahead-ok: label construction, not a feature
+        next_close = c.shift(-1)  # lookahead-ok: label construction, not a feature
+        entry_price = (c + next_close) / 2.0  # straddle mid of bar t+1
 
     # Return from realistic entry to exit
     future_ret = (exit_price - entry_price) / entry_price.replace(0, np.nan)
@@ -694,7 +695,8 @@ def build_advanced_features(
         # fallback — entry becomes the straddle mid so the label is not
         # identically zero.
         if len(d) and float((d["open"] == d["close"]).mean()) > 0.99:
-            entry_price = (d["close"] + d["close"].shift(-1)) / 2.0  # straddle mid  # lookahead-ok: label construction, not a feature
+            next_close = d["close"].shift(-1)  # lookahead-ok: label construction, not a feature
+            entry_price = (d["close"] + next_close) / 2.0  # straddle mid
         future_ret = (exit_price - entry_price) / entry_price.replace(0, np.nan)
         # A0 D1: the last `horizon` bars have no knowable forward return. They
         # used to become 0 ("down"), because `NaN > 0` is False before any

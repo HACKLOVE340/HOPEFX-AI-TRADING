@@ -61,7 +61,8 @@ def triple_barrier(h1: pd.DataFrame, daily: pd.DataFrame, *, horizon: int = H, w
     NaN when both are touched in one H1 bar or the window is incomplete.
     """
     c = daily["close"]
-    sig = np.sqrt(daily["rv"].rolling(horizon).mean() * horizon)
+    # rv > 0 (daily_from_h1 filter); warm-up NaN gives the documented NaN label
+    sig = np.sqrt(daily["rv"].rolling(horizon).mean() * horizon)  # healer: ignore
     days = daily.index
     hday = h1.index.floor("D")
     out = pd.Series(np.nan, index=days)
@@ -89,7 +90,8 @@ def triple_barrier(h1: pd.DataFrame, daily: pd.DataFrame, *, horizon: int = H, w
 
 
 def sma_side(close: pd.Series) -> pd.Series:
-    s = np.sign(close.rolling(20).mean() - close.rolling(50).mean())
+    # warm-up NaN masked by .where(close.rolling(50).count() == 50) below
+    s = np.sign(close.rolling(20).mean() - close.rolling(50).mean())  # healer: ignore
     return s.where(close.rolling(50).count() == 50)
 
 
@@ -354,7 +356,7 @@ def intraday_features(h1: pd.DataFrame, daily: pd.DataFrame) -> pd.DataFrame:
     """Per kept day: last-1/last-4 H1 log returns, day range and close location (bars <= t only)."""
     c = h1["close"]
     day = h1.index.floor("D")
-    lr = np.log(c)
+    lr = np.log(c)  # healer: ignore: log of H1 closes; assumes close > 0
     last = lr.groupby(day).last()
     lag1 = lr.groupby(day).nth(-2)
     lag4 = lr.groupby(day).nth(-5)

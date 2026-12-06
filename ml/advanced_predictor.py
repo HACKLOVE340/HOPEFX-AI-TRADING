@@ -1004,7 +1004,7 @@ class HybridEnsemblePredictor:
             logger.warning("HybridEnsemble: xgboost not available")
 
         try:
-            import torch  # type: ignore[import-not-found]  # pylint: disable=unused-import    # noqa: F401  
+            import torch  # type: ignore[import-not-found]  # pylint: disable=unused-import    # noqa: F401
 
             self._has_lstm = True
         except ImportError:
@@ -1012,7 +1012,7 @@ class HybridEnsemblePredictor:
             logger.debug("HybridEnsemble: torch not available — LSTM disabled")
 
         try:
-            import stable_baselines3  # type: ignore[import-not-found]  # pylint: disable=unused-import    # noqa: F401  
+            import stable_baselines3  # type: ignore[import-not-found]  # pylint: disable=unused-import    # noqa: F401
 
             self._has_rl = True
         except ImportError:

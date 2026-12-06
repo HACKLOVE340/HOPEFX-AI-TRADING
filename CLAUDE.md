@@ -1481,3 +1481,35 @@ pre-fix tree; the 4th pins the model). `test_tick_bar_collector_attach_edges.py`
 `test_minute_candles_exist_and_move.py` asserted the
 ISO strings and now asserts seconds. The frontend parser (`frontend/src/lib/chartTime.ts`)
 already accepts seconds. No live feed or browser run.
+
+
+## Code-analyzer findings driven to zero; credential revocation fails closed — 2026-12-06
+
+Owner decisions of 2026-12-06 (MASTER_OUTSTANDING §A31, directives 68 to 87). The code changes below land in the same
+commit as this section; tests were written first.
+
+* **`ai/agent/credentials.py`.** `revoke()` now raises `RevocationNotPersisted` if the durable write fails. It still
+  revokes in memory and audits `durable=False`, so a failed write never leaves the credential usable. The audit trail
+  now persists: it previously read fields that do not exist and every write was swallowed. The HMAC signing key is no
+  longer copied into `config_store`. **Operators:** delete any stored `agent_credentials:signing_keys` value and rotate
+  `AGENT_CREDENTIAL_SIGNING_KEY`.
+* **`ai/verification/evidence.py`.** Registry citations are looked up for real: capability `REGISTRY` ids,
+  `ModelRegistry.get_version` (exact match) and the agent registry. Before, every citation read "not found". A lookup
+  that raises is reported as "Registry lookup failed (...)", not "not found".
+* **`security/code_analyzer.py` `nan_leak` rule narrowed:** `pd.concat` and `.merge` removed; `.sum()` and `.mean()` are
+  exempt only on boolean masks. Real leaks are still caught (`tests/unit/test_nan_leak_rule_scans_code_not_prose.py`);
+  the scan is at 0 findings. Do not widen the exemptions to quiet a finding.
+* **`ai/nucleus/planner.py`** logs an unresolved agent instead of swallowing it.
+* **Bug fixes (test-first):** B1 `ai/capabilities/adapters/osiris_reference.py` SSRF userinfo bypass
+  (`http://localhost:80@evil.example` passed a `startswith` check; now compared on the parsed host and port); B2
+  `emailosint_reference.py` `_is_configured` checks values, not key presence; B3 `ai/evaluation/deepeval_judge.py`
+  `_extract_context` no longer includes the response; B4 `ai/redteam/adaptive.py` reads the coverage summary from the
+  entry; B5 and B6 `ai/workspace/store.py` eviction no longer drifts and `clear()` keeps `maxlen`; B7 `api/admin.py`
+  `trigger_backup` no longer reports ok with nothing backed up.
+* **Open follow-ups, not changed:** the credential audit list is rewritten whole and unbounded on every event;
+  `ml/drift_detector.py` (about line 526) leaves the accepted-symbol set empty when the registry entry cannot be read, so
+  the instrument check is skipped.
+* **Decided, not built (same day):** kill-switch clearing stays explicit with fresh 2FA and the authority-ladder
+  `deactivate` must not clear it; `Idempotency-Key` required on every order route with the frontend sending it; hedge
+  route gated like `POST /orders`; 30 s single-use WebSocket ticket; React wins `/docs`, `/pricing`, `/status`. All are
+  open work in §A31; nothing in this paragraph is implemented.

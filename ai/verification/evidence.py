@@ -31,7 +31,6 @@ independently check claims.
 
 from __future__ import annotations
 
-import contextlib
 import logging
 import re
 from dataclasses import dataclass
@@ -123,8 +122,33 @@ _URL_PATTERN = re.compile(r"https?://[^\s)>\]\"']+")
 #: File path pattern (relative paths like docs/... or ai/...)
 _PATH_PATTERN = re.compile(r"\b(?:docs|ai|api|core|execution|ml|data|tests|scripts|strategies)/[a-zA-Z0-9_/.-]+")
 
-#: Registry entry pattern (e.g. registry:capability, model:xgb_v3)
-_REGISTRY_PATTERN = re.compile(r"\b(?:registry|model|capability|agent):[a-zA-Z0-9_-]+")
+#: Registry entry pattern (e.g. registry:capability, model:xgb_v3,
+#: capability:arch.layer_a.presence). Dots are allowed inside a name, because
+#: capability ids are dotted, but never at its end, so a citation that closes
+#: a sentence ("... model:xgb_v3.") does not carry the full stop.
+_REGISTRY_PATTERN = re.compile(r"\b(?:registry|model|capability|agent):[a-zA-Z0-9_-]+(?:\.[a-zA-Z0-9_-]+)*")
+
+
+def _capability_exists(name: str) -> bool:
+    from ai.hub.capabilities import REGISTRY
+
+    return any(cap.id == name for cap in REGISTRY)
+
+
+def _model_exists(name: str) -> bool:
+    from ml.model_registry import ModelRegistry
+
+    # Exact version name only. entry_for_model also matches by symbol prefix
+    # and artifact stem, which would let "model:XAU_USD_<anything>" resolve
+    # to whatever is active for XAU_USD.
+    return ModelRegistry().get_version(name) is not None
+
+
+def _agent_exists(name: str) -> bool:
+    from ai.agent.registry import get_agent_registry
+
+    return any(spec.agent_id == name for spec in get_agent_registry().list())
+
 
 #: Numeric claim pattern — captures "X is Y%", "X scored Y%", "X = Y",
 #: "X: Y%", "X was Y%", "X at Y%" etc.
@@ -340,13 +364,14 @@ class EvidenceVerifier:
             )
 
         # Registry entries
-        for reg in _REGISTRY_PATTERN.findall(finding):
-            resolved = self._check_registry_entry(reg)
+        for match in _REGISTRY_PATTERN.finditer(finding):
+            reg = match.group(0)
+            resolved, detail = self._check_registry_entry(reg)
             sources.append(
                 SourceVerification(
                     source=reg,
                     resolved=resolved,
-                    detail="Registry entry exists" if resolved else "Registry entry not found",
+                    detail=detail,
                     kind="registry",
                 )
             )
@@ -362,33 +387,39 @@ class EvidenceVerifier:
         except Exception:
             return False
 
-    def _check_registry_entry(self, entry: str) -> bool:
-        """Check if a registry entry exists.
+    def _check_registry_entry(self, entry: str) -> tuple[bool, str]:
+        """Check whether a cited registry entry exists.
 
-        Checks the AI capability registry and the model registry.
-        Returns True if the entry is found in either.
+        ``entry`` is ``<kind>:<name>``. ``model:`` is looked up in the model
+        registry (exact version name, ``ModelRegistry.get_version``), ``capability:`` in the
+        AI capability registry (``ai.hub.capabilities.REGISTRY`` ids),
+        ``agent:`` in the process-wide agent registry, and ``registry:`` in
+        the capability and model registries.
+
+        Returns ``(resolved, detail)``. A lookup that raises is NOT reported as
+        "not found": it stays unresolved (an unverified source never passes)
+        but its detail says the lookup failed and why, and it is logged.
         """
-        with contextlib.suppress(Exception):
-            from ai.hub.capabilities import verify as cap_verify
+        kind, _, name = entry.partition(":")
+        lookups: list[tuple[str, Callable[[str], bool]]] = []
+        if kind in ("capability", "registry"):
+            lookups.append(("capability registry", _capability_exists))
+        if kind in ("model", "registry"):
+            lookups.append(("model registry", _model_exists))
+        if kind == "agent":
+            lookups.append(("agent registry", _agent_exists))
 
-            result = cap_verify()
-            # result is a dict with capability status; we check if the
-            # entry name appears in any capability row
-            if isinstance(result, dict):
-                for key, val in result.items():
-                    if entry in str(val) or entry in str(key):
-                        return True
-
-        # Check the model registry
-        with contextlib.suppress(Exception):
-            from ml.model_registry import ModelRegistry
-
-            reg = ModelRegistry()
-            if hasattr(reg, "get"):
-                reg.get(entry)
-                return True
-
-        return False
+        errors: list[str] = []
+        for label, exists in lookups:
+            try:
+                if exists(name):
+                    return True, f"Registry entry exists in the {label}"
+            except Exception as exc:
+                logger.warning("EvidenceVerifier: %s lookup for %r failed: %s", label, entry, exc, exc_info=True)
+                errors.append(f"{label}: {type(exc).__name__}: {exc}")
+        if errors:
+            return False, "Registry lookup failed (" + "; ".join(errors) + ")"
+        return False, "Registry entry not found"
 
     def _verify_calculations(
         self,

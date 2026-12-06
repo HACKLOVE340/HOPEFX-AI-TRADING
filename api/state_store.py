@@ -33,6 +33,7 @@ revision differs, the write is refused.
 
 from __future__ import annotations
 
+import contextlib
 import logging
 import threading
 import uuid
@@ -161,15 +162,11 @@ class SafePlatformState:
         try:
             blob = json.dumps(values, default=str)
             if not config_store.set(staging_key, blob, changed_by=changed_by):
-                raise StateUnavailableError(
-                    "SafePlatformState: staging write failed — state not committed"
-                )
+                raise StateUnavailableError("SafePlatformState: staging write failed — state not committed")
         except Exception:
             # Clean up staging if it was partially written
-            try:
+            with contextlib.suppress(Exception):
                 config_store.delete(staging_key)
-            except Exception:
-                pass
             raise
 
         # Commit: promote each staged value to its final key.
@@ -181,9 +178,7 @@ class SafePlatformState:
             for key, value in values.items():
                 previous_values[key] = config_store.get(key, default=None)
                 if not config_store.set(key, value, changed_by=changed_by):
-                    raise StateUnavailableError(
-                        f"SafePlatformState: commit write failed for {key}"
-                    )
+                    raise StateUnavailableError(f"SafePlatformState: commit write failed for {key}")
                 committed_keys.append(key)
         except Exception as exc:
             # Rollback: restore previous values for already-committed keys
@@ -194,25 +189,20 @@ class SafePlatformState:
                         config_store.set(key, prev, changed_by=changed_by)
                     except Exception:
                         logger.error(
-                            "SafePlatformState: rollback failed for %s — "
-                            "state may be partially updated",
+                            "SafePlatformState: rollback failed for %s — state may be partially updated",
                             key,
                         )
             # Clean up staging
-            try:
+            with contextlib.suppress(Exception):
                 config_store.delete(staging_key)
-            except Exception:
-                pass
             raise StateUnavailableError(
                 f"SafePlatformState: transactional commit failed: {exc}. "
                 f"Previous state restored for {len(committed_keys)} keys."
             ) from exc
 
         # Clean up staging on success
-        try:
+        with contextlib.suppress(Exception):
             config_store.delete(staging_key)
-        except Exception:
-            pass
 
     def mutate(
         self,
@@ -327,9 +317,8 @@ class SafePlatformState:
 
     def get_task(self, task_id: str, created_by: str | None = None) -> dict[str, Any] | None:
         for t in self.get_tasks():
-            if t.get("id") == task_id:
-                if created_by is None or t.get("created_by") == created_by:
-                    return t
+            if t.get("id") == task_id and (created_by is None or t.get("created_by") == created_by):
+                return t
         return None
 
     # ── Convenience: route operations ───────────────────────────────────────
@@ -378,10 +367,7 @@ class SafePlatformState:
         else:
             raise KeyError(f"Integration not found: {integration_id}")
         # Strip secrets before persisting
-        clean = [
-            {k: v for k, v in item.items() if k not in self._SECRET_FIELDS}
-            for item in integrations
-        ]
+        clean = [{k: v for k, v in item.items() if k not in self._SECRET_FIELDS} for item in integrations]
         return self.mutate({self.KEY_INTEGRATIONS: clean}, changed_by, expected_revision=expected_revision)
 
 

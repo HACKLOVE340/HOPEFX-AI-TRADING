@@ -14,6 +14,7 @@ Model lifecycle: loading, startup, shutdown, and recovery are all
 handled here. A failed load of one backend falls through to the next
 without affecting the others.
 """
+
 from __future__ import annotations
 
 import logging
@@ -27,9 +28,11 @@ logger = logging.getLogger("ai.assistant.inference")
 
 # ── Health reporting ────────────────────────────────────────────────────────
 
+
 @dataclass
 class BackendHealth:
     """Health status of a single inference backend."""
+
     name: str
     available: bool
     detail: str = ""
@@ -49,7 +52,8 @@ class BackendHealth:
 @dataclass
 class InferenceStatus:
     """Overall inference engine status."""
-    backend: str          # Which backend is actively serving
+
+    backend: str  # Which backend is actively serving
     healthy: bool
     backends: list[BackendHealth] = field(default_factory=list)
     model_name: str = ""
@@ -68,6 +72,7 @@ class InferenceStatus:
 
 
 # ── Inference engine ───────────────────────────────────────────────────────
+
 
 class InferenceEngine:
     """Manages the fallback chain of inference backends."""
@@ -102,6 +107,7 @@ class InferenceEngine:
                 continue
             try:
                 from llama_cpp import Llama
+
                 logger.info("Loading GGUF model from %s", path)
                 self._gguf_llm = Llama(model_path=path, n_ctx=2048, n_threads=4)
                 self._gguf_path = path
@@ -153,6 +159,7 @@ class InferenceEngine:
 
         try:
             from neural_text_model import TextGenerator
+
             self._lstm_generator = TextGenerator(self._lstm_path)
             if not self._lstm_generator.available:
                 health = BackendHealth(
@@ -270,6 +277,7 @@ class InferenceEngine:
 
         # Deterministic fallback — always available
         from ollama_server import generate_deterministic
+
         return generate_deterministic(prompt)
 
 
@@ -277,6 +285,7 @@ def _gguf_version() -> str:
     """Get llama-cpp-python version."""
     try:
         import llama_cpp
+
         return getattr(llama_cpp, "__version__", "unknown")
     except ImportError:
         return "unavailable"
@@ -286,6 +295,7 @@ def _lstm_version(path: str) -> str:
     """Get LSTM model version from checkpoint metadata."""
     try:
         import torch
+
         checkpoint = torch.load(path, map_location="cpu", weights_only=False)
         return checkpoint.get("version", "1.0")
     except Exception:

@@ -33,7 +33,6 @@ Three levels, each with a different execution strategy:
 
 from __future__ import annotations
 
-import contextlib
 import json
 import logging
 import uuid
@@ -389,11 +388,13 @@ def select_agents(
 
         # If registry is available, try to resolve a real agent
         if registry is not None:
-            with contextlib.suppress(Exception):
+            try:
                 resolved = registry.resolve(agent_id)
                 if resolved is not None:
                     role = resolved.purpose or role
                     agent_id = resolved.agent_id
+            except Exception as exc:
+                logger.warning("planner: could not resolve %s; using the default agent id: %s", agent_id, exc)
 
         assignments.append(
             AgentAssignment(

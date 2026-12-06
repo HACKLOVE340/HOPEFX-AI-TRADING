@@ -37,6 +37,15 @@ from dataclasses import dataclass, field
 from enum import StrEnum
 from typing import Any
 
+_CORROBORATION_CONFIDENCE_MIN = 0.7
+_MIN_TASK_ENTRIES = 2
+_MIN_WORD_LEN = 2
+_MIN_WORD_OVERLAP = 2
+_OVERCONFIDENT_MIN = 0.9
+_SHORT_FINDING_CHARS = 30
+_UNSUPPORTED_CONFIDENCE_MIN = 0.7
+_UNVERIFIED_CONFIDENCE_MIN = 0.8
+
 logger = logging.getLogger(__name__)
 
 
@@ -131,21 +140,15 @@ class VerificationChecker:
         confidence = getattr(entry, "confidence", 0.0)
         finding_text = getattr(entry, "finding", "")
 
-        if confidence > 0.9 and len(finding_text) < 30:
-            issues.append(
-                f"High confidence ({confidence:.0%}) on a short finding "
-                "without supporting detail"
-            )
+        if confidence > _OVERCONFIDENT_MIN and len(finding_text) < _SHORT_FINDING_CHARS:
+            issues.append(f"High confidence ({confidence:.0%}) on a short finding without supporting detail")
             if status == VerificationStatus.PASSED:
                 status = VerificationStatus.WARNING
 
         # 3. Evidence quality — check for verifiable markers
-        evidence_markers = ("http", "source", "data", "measured", "observed",
-                            "tested", "verified", "calculated")
-        has_evidence_marker = any(
-            marker in finding_text.lower() for marker in evidence_markers
-        )
-        if confidence > 0.7 and not has_evidence_marker:
+        evidence_markers = ("http", "source", "data", "measured", "observed", "tested", "verified", "calculated")
+        has_evidence_marker = any(marker in finding_text.lower() for marker in evidence_markers)
+        if confidence > _UNSUPPORTED_CONFIDENCE_MIN and not has_evidence_marker:
             issues.append(
                 f"Confidence {confidence:.0%} without verifiable evidence "
                 "markers (no source, data, measurement, or test cited)"
@@ -154,21 +157,18 @@ class VerificationChecker:
                 status = VerificationStatus.WARNING
 
         # 4. Unverified high-confidence claims
-        if confidence > 0.8 and not getattr(entry, "verified", False):
-            issues.append(
-                f"High confidence ({confidence:.0%}) claim not independently verified"
-            )
+        if confidence > _UNVERIFIED_CONFIDENCE_MIN and not getattr(entry, "verified", False):
+            issues.append(f"High confidence ({confidence:.0%}) claim not independently verified")
             if status == VerificationStatus.PASSED:
                 status = VerificationStatus.WARNING
 
         # 5. Placeholder detection — reject findings that are obviously
         #    placeholder text rather than real analysis
-        placeholder_patterns = ("analysis complete", "no blocking issues",
-                                "result:", "findings: the")
+        placeholder_patterns = ("analysis complete", "no blocking issues", "result:", "findings: the")
         is_placeholder = (
-            confidence >= 0.7 and
-            not has_evidence_marker and
-            any(p in finding_text.lower() for p in placeholder_patterns)
+            confidence >= _CORROBORATION_CONFIDENCE_MIN
+            and not has_evidence_marker
+            and any(p in finding_text.lower() for p in placeholder_patterns)
         )
         if is_placeholder:
             issues.append(
@@ -213,7 +213,7 @@ class VerificationChecker:
                 by_task.setdefault(task_id, []).append(entry)
 
         for task_id, task_entries in by_task.items():
-            if len(task_entries) < 2:
+            if len(task_entries) < _MIN_TASK_ENTRIES:
                 continue
 
             # 1. Explicit disagreements (declared by the agent)
@@ -227,7 +227,7 @@ class VerificationChecker:
             #    two entries on the same task address the same topic with
             #    opposite conclusions.
             for i, entry_a in enumerate(task_entries):
-                for entry_b in task_entries[i + 1:]:
+                for entry_b in task_entries[i + 1 :]:
                     topic_a = self._extract_topic(getattr(entry_a, "finding", ""))
                     topic_b = self._extract_topic(getattr(entry_b, "finding", ""))
 
@@ -235,7 +235,7 @@ class VerificationChecker:
                     if not topic_a or not topic_b:
                         continue
                     overlap = len(topic_a & topic_b)
-                    if overlap < 2:
+                    if overlap < _MIN_WORD_OVERLAP:
                         continue  # Different aspects — not a contradiction
 
                     # Check for opposing conclusions on the same topic
@@ -243,10 +243,15 @@ class VerificationChecker:
                     text_b = getattr(entry_b, "finding", "").lower()
 
                     negation_pairs = [
-                        ("ok", "fail"), ("pass", "fail"), ("good", "bad"),
-                        ("healthy", "degraded"), ("ready", "not ready"),
-                        ("secure", "vulnerable"), ("in range", "exceeds"),
-                        ("no issue", "issue"), ("normal", "abnormal"),
+                        ("ok", "fail"),
+                        ("pass", "fail"),
+                        ("good", "bad"),
+                        ("healthy", "degraded"),
+                        ("ready", "not ready"),
+                        ("secure", "vulnerable"),
+                        ("in range", "exceeds"),
+                        ("no issue", "issue"),
+                        ("normal", "abnormal"),
                     ]
                     for neg_a, neg_b in negation_pairs:
                         if neg_a in text_a and neg_b in text_b:
@@ -272,19 +277,68 @@ class VerificationChecker:
 
         Returns a set of meaningful keywords. Stop words are removed.
         """
-        stop_words = frozenset({
-            "the", "a", "an", "is", "are", "was", "were", "be", "been",
-            "being", "to", "of", "in", "on", "at", "for", "with", "and",
-            "or", "but", "not", "no", "this", "that", "it", "as", "by",
-            "from", "has", "have", "had", "do", "does", "did", "will",
-            "can", "could", "should", "would", "may", "might", "must",
-            "we", "you", "they", "i", "result", "finding", "analysis",
-            "complete", "task", "agent", "division", "scope",
-        })
+        stop_words = frozenset(
+            {
+                "the",
+                "a",
+                "an",
+                "is",
+                "are",
+                "was",
+                "were",
+                "be",
+                "been",
+                "being",
+                "to",
+                "of",
+                "in",
+                "on",
+                "at",
+                "for",
+                "with",
+                "and",
+                "or",
+                "but",
+                "not",
+                "no",
+                "this",
+                "that",
+                "it",
+                "as",
+                "by",
+                "from",
+                "has",
+                "have",
+                "had",
+                "do",
+                "does",
+                "did",
+                "will",
+                "can",
+                "could",
+                "should",
+                "would",
+                "may",
+                "might",
+                "must",
+                "we",
+                "you",
+                "they",
+                "i",
+                "result",
+                "finding",
+                "analysis",
+                "complete",
+                "task",
+                "agent",
+                "division",
+                "scope",
+            }
+        )
         words = set()
-        for word in finding.lower().split():
-            word = word.strip(".,;:!?()[]\"'")
-            if len(word) > 2 and word not in stop_words:
+        for raw_word in finding.lower().split():
+            word = raw_word.strip(".,;:!?()[]\"'")
+            if len(word) > _MIN_WORD_LEN and word not in stop_words:
                 words.add(word)
         return frozenset(words)
 

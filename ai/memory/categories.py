@@ -131,10 +131,8 @@ class MemoryCategoryPolicy:
         if target_category in (MemoryCategory.KNOWLEDGE, MemoryCategory.LEARNING):
             return True
         # Operational is shared within division (checked at query time)
-        if target_category == MemoryCategory.OPERATIONAL:
-            return True
         # Working memory is never shared
-        return False
+        return target_category == MemoryCategory.OPERATIONAL
 
     @staticmethod
     def validate_write(category: MemoryCategory, verified: bool) -> None:
@@ -235,9 +233,7 @@ class MemoryCategoryManager:
         try:
             from database.models import MemoryCategoryEntry
 
-            query = session.query(MemoryCategoryEntry).filter(
-                MemoryCategoryEntry.category == category.value
-            )
+            query = session.query(MemoryCategoryEntry).filter(MemoryCategoryEntry.category == category.value)
 
             # Working memory is private — only the creating agent's entries
             if category == MemoryCategory.WORKING:
@@ -274,11 +270,7 @@ class MemoryCategoryManager:
         try:
             from database.models import MemoryCategoryEntry
 
-            entry = (
-                session.query(MemoryCategoryEntry)
-                .filter(MemoryCategoryEntry.entry_id == entry_id)
-                .first()
-            )
+            entry = session.query(MemoryCategoryEntry).filter(MemoryCategoryEntry.entry_id == entry_id).first()
             if not entry:
                 return False
             if not MemoryCategoryPolicy.requires_verification(MemoryCategory(entry.category)):

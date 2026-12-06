@@ -163,27 +163,53 @@ def test_every_status_branch_reports_through_venue_error(rel: str) -> None:
     assert not offenders, f"{rel}: status branches that parse the error body as JSON only: {offenders}"
 
 
+# The original defect, embedded so the proof does not depend on git history:
+# `git show HEAD:<connector>` stopped containing it the moment the fix was committed.
+# Both shapes the connectors had: the one-line raise, and the two-statement split.
+_ORIGINAL_DEFECT_SRC = """\
+async def place_order(session, url, payload):
+    async with session.post(url, json=payload) as resp:
+        if resp.status != 200:
+            raise RuntimeError(await resp.json())
+        return await resp.json()
+
+
+async def close_position(session, url):
+    async with session.delete(url) as resp:
+        if resp.status >= 400:
+            error = await resp.json()
+            raise RuntimeError(f"close failed: {error}")
+        return await resp.json()
+"""
+
+# The corrected shape: every status branch reports through venue_error.
+_CORRECTED_SRC = """\
+async def place_order(session, url, payload):
+    async with session.post(url, json=payload) as resp:
+        if resp.status != 200:
+            raise await venue_error(resp)
+        return await resp.json()
+
+
+async def close_position(session, url):
+    async with session.delete(url) as resp:
+        if resp.status >= 400:
+            raise await venue_error(resp)
+        return await resp.json()
+"""
+
+
 def test_the_branch_rule_would_have_caught_the_original_defect() -> None:
-    """Falsifiability, measured on the tree this fix started from.
+    """Falsifiability: the rule flags both original shapes, and not the corrected one.
 
     Without this the rule above is a test that passes because the source got easier to
-    read. It runs the checker against `git show HEAD:` copies, where the defect still
-    lives — and asserts it FINDS offenders there.
+    read. It runs the checker against an embedded copy of the defect, so it does not
+    rot when the fix reaches HEAD.
     """
-    import subprocess
-
-    for rel in sorted(CONNECTORS):
-        shown = subprocess.run(
-            ["git", "show", f"HEAD:{rel}"],
-            cwd=Path(__file__).resolve().parents[2],
-            capture_output=True,
-            text=True,
-            check=False,
-        )
-        if shown.returncode != 0:
-            pytest.skip(f"no HEAD revision for {rel} on this tree cut")
-        offenders = _status_branches_without_venue_error(shown.stdout)
-        assert offenders, f"the branch rule cannot see the defect on {rel} — it is not a rule yet"
+    assert _status_branches_without_venue_error(_ORIGINAL_DEFECT_SRC) == [3, 10], (
+        "the branch rule cannot see the defect — it is not a rule yet"
+    )
+    assert _status_branches_without_venue_error(_CORRECTED_SRC) == []
 
 
 @pytest.mark.parametrize("rel", list(CONNECTORS))

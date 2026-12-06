@@ -159,14 +159,12 @@ def load_gold_ohlcv_from_csv(path: str, resample: str = "1D") -> pd.DataFrame:
     frame.columns = [str(c).strip().lower() for c in frame.columns]
 
     time_col = next(
-        (c for c in ("datetime", "date", "time", "timestamp", "datetime_utc")
-         if c in frame.columns),
+        (c for c in ("datetime", "date", "time", "timestamp", "datetime_utc") if c in frame.columns),
         None,
     )
     if time_col is None:
         raise ValueError(
-            f"{path}: no datetime column (looked for datetime/date/time/timestamp); "
-            f"found {list(frame.columns)}"
+            f"{path}: no datetime column (looked for datetime/date/time/timestamp); found {list(frame.columns)}"
         )
     # Some authoritative series are a single official fix per day rather than
     # a traded bar: the LBMA gold PM fix is one price, and the whole published
@@ -192,8 +190,7 @@ def load_gold_ohlcv_from_csv(path: str, resample: str = "1D") -> pd.DataFrame:
             if col not in frame.columns:
                 frame[col] = frame["close"]
         logger.info(
-            "%s: close-only series; open/high/low set to the daily fix "
-            "(flat bars, not traded ranges)",
+            "%s: close-only series; open/high/low set to the daily fix (flat bars, not traded ranges)",
             path,
         )
 
@@ -231,27 +228,21 @@ def load_gold_ohlcv_from_csv(path: str, resample: str = "1D") -> pd.DataFrame:
         # span: six months of 1-minute bars spans six months and would pass
         # a span-based check while still being 179,662 rows the daily
         # trainer cannot use. The median gap is what distinguishes the two.
-        if len(frame) > 1:
-            median_gap_s = float(
-                pd.Series(frame.index).diff().dt.total_seconds().median()
-            )
-        else:
-            median_gap_s = 86400.0
+        median_gap_s = float(pd.Series(frame.index).diff().dt.total_seconds().median()) if len(frame) > 1 else 86400.0
         intraday = median_gap_s < 86400 * 0.9
         if intraday and rule in {"1D", "D"}:
-            frame = frame.resample("1D").agg(
-                {"open": "first", "high": "max", "low": "min",
-                 "close": "last", "volume": "sum"}
-            ).dropna(how="any")
+            frame = (
+                frame.resample("1D")
+                .agg({"open": "first", "high": "max", "low": "min", "close": "last", "volume": "sum"})
+                .dropna(how="any")
+            )
             logger.info("%s: resampled intraday to daily, %d bars", path, len(frame))
 
     frame.index = pd.to_datetime(frame.index).tz_localize(None)
 
     from ml.train_advanced import _assert_price_history_is_plausible
 
-    _assert_price_history_is_plausible(
-        frame, f"csv:{path}", close_only_source=close_only
-    )
+    _assert_price_history_is_plausible(frame, f"csv:{path}", close_only_source=close_only)
     logger.info(
         "Loaded %d bars from %s (%s → %s)",
         len(frame),
@@ -725,9 +716,7 @@ def oos_eval(
         # The measured held-out distribution, kept so the drift detector has a
         # reference. Rounded to 6dp: a 504-element list of 17-digit floats is
         # noise in a report nobody diffs at that precision.
-        "oos_probabilities": (
-            [round(float(v), 6) for v in proba] if proba is not None else []
-        ),
+        "oos_probabilities": ([round(float(v), 6) for v in proba] if proba is not None else []),
     }
 
 
@@ -746,8 +735,7 @@ def _write_drift_reference_sidecars(report: dict[str, Any]) -> None:
         probs = oos.get("oos_probabilities") or []
         if not probs:
             logger.warning(
-                "%s: no OOS probabilities in the evaluation result; "
-                "writing no reference rather than an invented one",
+                "%s: no OOS probabilities in the evaluation result; writing no reference rather than an invented one",
                 model_type,
             )
             continue

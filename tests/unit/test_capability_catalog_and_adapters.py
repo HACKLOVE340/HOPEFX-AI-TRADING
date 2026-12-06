@@ -106,7 +106,9 @@ class TestOsirisAdapter:
         monkeypatch.setenv("OSIRIS_ALLOWED_URLS", "http://127.0.0.1:8080")
         adapter = OsirisReferenceAdapter(service_url="http://127.0.0.1:8080")
 
-        with patch("ai.capabilities.adapters.osiris_reference._http_get", return_value=(200, b'{"status":"ok"}')) as mock_get:
+        with patch(
+            "ai.capabilities.adapters.osiris_reference._http_get", return_value=(200, b'{"status":"ok"}')
+        ) as mock_get:
             result = adapter.health(HealthRequest())
             mock_get.assert_called_once()
             assert result.healthy
@@ -217,9 +219,7 @@ class TestAhmiaAdapter:
             "ai.capabilities.adapters.ahmia_reference._http_get",
             return_value=(200, b'{"results":[{"title":"test"}]}'),
         ) as mock_get:
-            result = adapter.invoke(
-                InvokeRequest(operation="search", arguments={"query": "test"})
-            )
+            result = adapter.invoke(InvokeRequest(operation="search", arguments={"query": "test"}))
             mock_get.assert_called_once()
             assert result.ok
             assert result.data["network_request_performed"] is True
@@ -239,9 +239,7 @@ class TestAhmiaAdapter:
             "ai.capabilities.adapters.ahmia_reference._http_get",
             side_effect=urllib.error.URLError("timeout"),
         ):
-            result = adapter.invoke(
-                InvokeRequest(operation="search", arguments={"query": "test"})
-            )
+            result = adapter.invoke(InvokeRequest(operation="search", arguments={"query": "test"}))
             assert not result.ok
             assert result.reason_code == "service_unreachable"
 
@@ -249,7 +247,7 @@ class TestAhmiaAdapter:
         adapter = AhmiaReferenceAdapter(api_url="https://ahmia.fi/api/search/")
         with patch(
             "ai.capabilities.adapters.ahmia_reference._http_get",
-            return_value=(200, b'{}'),
+            return_value=(200, b"{}"),
         ) as mock_get:
             result = adapter.health(HealthRequest())
             mock_get.assert_called_once()
@@ -277,7 +275,7 @@ class TestEmailOSINTAdapter:
 
     def test_health_probes_provider_when_configured(self):
         """Health must actually probe the provider API when configured."""
-        config = dict.fromkeys(_REQUIRED_CONFIG_KEYS, "test")
+        config = {**dict.fromkeys(_REQUIRED_CONFIG_KEYS, "test"), "emailosint_authorized": True}
         adapter = EmailOSINTReferenceAdapter(config=config)
         with patch(
             "ai.capabilities.adapters.emailosint_reference._http_get",
@@ -290,7 +288,7 @@ class TestEmailOSINTAdapter:
 
     def test_lookup_makes_real_http_request(self):
         """When configured, lookup must actually query the provider API."""
-        config = dict.fromkeys(_REQUIRED_CONFIG_KEYS, "test")
+        config = {**dict.fromkeys(_REQUIRED_CONFIG_KEYS, "test"), "emailosint_authorized": True}
         config["emailosint_api_url"] = "https://osint.tools/api/email"
         adapter = EmailOSINTReferenceAdapter(config=config)
 
@@ -311,18 +309,16 @@ class TestEmailOSINTAdapter:
             assert result.data["retention"] == "test"
 
     def test_lookup_rejects_invalid_email(self):
-        config = dict.fromkeys(_REQUIRED_CONFIG_KEYS, "test")
+        config = {**dict.fromkeys(_REQUIRED_CONFIG_KEYS, "test"), "emailosint_authorized": True}
         adapter = EmailOSINTReferenceAdapter(config=config)
-        result = adapter.invoke(
-            InvokeRequest(operation="lookup_email", arguments={"email": "not-an-email"})
-        )
+        result = adapter.invoke(InvokeRequest(operation="lookup_email", arguments={"email": "not-an-email"}))
         assert not result.ok
         assert result.reason_code == "invalid_email"
 
     def test_lookup_handles_network_error(self):
         import urllib.error
 
-        config = dict.fromkeys(_REQUIRED_CONFIG_KEYS, "test")
+        config = {**dict.fromkeys(_REQUIRED_CONFIG_KEYS, "test"), "emailosint_authorized": True}
         adapter = EmailOSINTReferenceAdapter(config=config)
         with patch(
             "ai.capabilities.adapters.emailosint_reference._http_get",
@@ -352,7 +348,7 @@ class TestEmailOSINTAdapter:
         assert result.reason_code == "installation_not_supported"
 
     def test_rejects_non_lookup_operations(self):
-        config = dict.fromkeys(_REQUIRED_CONFIG_KEYS, "test")
+        config = {**dict.fromkeys(_REQUIRED_CONFIG_KEYS, "test"), "emailosint_authorized": True}
         adapter = EmailOSINTReferenceAdapter(config=config)
         result = adapter.invoke(InvokeRequest(operation="batch_lookup"))
         assert not result.ok

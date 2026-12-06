@@ -19,7 +19,6 @@ actions require an explicit human approval token.
 
 from __future__ import annotations
 
-import hashlib
 import secrets
 import time
 from dataclasses import dataclass, field
@@ -81,9 +80,7 @@ class ApprovalToken:
         now = now if now is not None else time.time()
         if now > self.expires_at:
             return False
-        if action != self.action:
-            return False
-        return True
+        return action == self.action
 
 
 def issue_approval(
@@ -176,32 +173,30 @@ class AuthorityGate:
         now = now if now is not None else time.time()
 
         # 2FA enforcement for production-grade actions
-        if self.require_2fa and required_level in (
-            AuthorityLevel.EXECUTE_APPROVED,
-            AuthorityLevel.RESTRICTED,
+        if (
+            self.require_2fa
+            and required_level
+            in (
+                AuthorityLevel.EXECUTE_APPROVED,
+                AuthorityLevel.RESTRICTED,
+            )
+            and not _2fa_verified
         ):
-            if not _2fa_verified:
-                raise AuthorityError(
-                    f"Action '{action}' at {required_level} level requires "
-                    "two-factor authentication verification."
-                )
+            raise AuthorityError(
+                f"Action '{action}' at {required_level} level requires two-factor authentication verification."
+            )
 
         # Restricted always requires an approval token
         if required_level == AuthorityLevel.RESTRICTED:
             if not approval_token:
                 raise AuthorityError(
-                    f"Action '{action}' requires RESTRICTED authority, "
-                    "which needs a human approval token."
+                    f"Action '{action}' requires RESTRICTED authority, which needs a human approval token."
                 )
             token = self._tokens.get(approval_token)
             if token is None:
-                raise AuthorityError(
-                    f"No approval token found for '{action}'."
-                )
+                raise AuthorityError(f"No approval token found for '{action}'.")
             if not token.is_valid(action, now):
-                raise AuthorityError(
-                    f"Approval token for '{action}' is expired or invalid."
-                )
+                raise AuthorityError(f"Approval token for '{action}' is expired or invalid.")
             # Token must match the operator and the required level
             if token.operator_id != self.operator_id:
                 raise AuthorityError(
@@ -209,10 +204,7 @@ class AuthorityGate:
                     f"match context operator '{self.operator_id}'."
                 )
             if token.granted_level != AuthorityLevel.RESTRICTED:
-                raise AuthorityError(
-                    f"Approval token for '{action}' grants "
-                    f"{token.granted_level}, not RESTRICTED."
-                )
+                raise AuthorityError(f"Approval token for '{action}' grants {token.granted_level}, not RESTRICTED.")
             # Token is valid — consume it (single-use)
             del self._tokens[approval_token]
             return True
@@ -229,13 +221,9 @@ class AuthorityGate:
                 )
             token = self._tokens.get(approval_token)
             if token is None:
-                raise AuthorityError(
-                    f"No approval token found for '{action}'."
-                )
+                raise AuthorityError(f"No approval token found for '{action}'.")
             if not token.is_valid(action, now):
-                raise AuthorityError(
-                    f"Approval token for '{action}' is expired or invalid."
-                )
+                raise AuthorityError(f"Approval token for '{action}' is expired or invalid.")
             if token.operator_id != self.operator_id:
                 raise AuthorityError(
                     f"Approval token operator '{token.operator_id}' does not "
@@ -243,8 +231,7 @@ class AuthorityGate:
                 )
             if token.granted_level != AuthorityLevel.EXECUTE_APPROVED:
                 raise AuthorityError(
-                    f"Approval token for '{action}' grants "
-                    f"{token.granted_level}, not EXECUTE_APPROVED."
+                    f"Approval token for '{action}' grants {token.granted_level}, not EXECUTE_APPROVED."
                 )
             del self._tokens[approval_token]
             return True
@@ -254,8 +241,7 @@ class AuthorityGate:
             return True
 
         raise AuthorityError(
-            f"Action '{action}' requires {required_level} authority, "
-            f"but context only grants {self.max_level}."
+            f"Action '{action}' requires {required_level} authority, but context only grants {self.max_level}."
         )
 
     @staticmethod

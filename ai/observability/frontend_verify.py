@@ -16,6 +16,7 @@ This module provides both programmatic verification (testing the HTTP
 streaming protocol) and a verification report that can be used as evidence
 for acceptance gates.
 """
+
 from __future__ import annotations
 
 import json
@@ -24,7 +25,8 @@ import time
 import urllib.request
 from dataclasses import dataclass, field
 from typing import Any
-from urllib.parse import urlencode
+
+_MIN_CONTENT_CHARS = 20
 
 logger = logging.getLogger(__name__)
 
@@ -32,6 +34,7 @@ logger = logging.getLogger(__name__)
 @dataclass
 class StreamVerificationResult:
     """Result of verifying a streaming endpoint."""
+
     endpoint: str
     passed: bool
     total_chunks: int = 0
@@ -61,6 +64,7 @@ class StreamVerificationResult:
 @dataclass
 class FrontendVerificationReport:
     """Aggregate frontend verification report."""
+
     results: list[StreamVerificationResult] = field(default_factory=list)
     timestamp: float = field(default_factory=time.time)
 
@@ -108,11 +112,13 @@ class FrontendVerifier:
         """
         result = StreamVerificationResult(endpoint=endpoint, passed=False)
 
-        data = json.dumps({
-            "model": "llama3",
-            "prompt": prompt,
-            "stream": stream,
-        }).encode("utf-8")
+        data = json.dumps(
+            {
+                "model": "llama3",
+                "prompt": prompt,
+                "stream": stream,
+            }
+        ).encode("utf-8")
 
         req = urllib.request.Request(
             f"{self.base_url}{endpoint}",
@@ -159,11 +165,9 @@ class FrontendVerifier:
                 )
 
             # Check content integrity: reconstruct and verify non-empty
-            reconstructed = "".join(
-                c.get("response", "") for c in chunks
-            )
+            reconstructed = "".join(c.get("response", "") for c in chunks)
             result.reconstructed_text = reconstructed
-            result.content_integrity = len(reconstructed) > 20
+            result.content_integrity = len(reconstructed) > _MIN_CONTENT_CHARS
 
             if not result.content_integrity:
                 result.errors.append("Reconstructed content is too short")
@@ -206,9 +210,7 @@ class FrontendVerifier:
         endpoint_label: str | None = None,
     ) -> StreamVerificationResult:
         """Generic streaming verification for any endpoint."""
-        result = StreamVerificationResult(
-            endpoint=endpoint_label or endpoint, passed=False
-        )
+        result = StreamVerificationResult(endpoint=endpoint_label or endpoint, passed=False)
 
         data = json.dumps(payload).encode("utf-8")
 
@@ -245,8 +247,9 @@ class FrontendVerifier:
             result.first_chunk_ms = result.total_duration_ms / result.total_chunks
 
             # Check incremental delivery
-            content_chunks = [c for c in chunks if c.get("response", "").strip()
-                              or c.get("message", {}).get("content", "").strip()]
+            content_chunks = [
+                c for c in chunks if c.get("response", "").strip() or c.get("message", {}).get("content", "").strip()
+            ]
             result.chunks_are_incremental = len(content_chunks) > 1
 
             if not result.chunks_are_incremental:
@@ -256,12 +259,9 @@ class FrontendVerifier:
                 )
 
             # Check content integrity
-            reconstructed = "".join(
-                c.get("response", "") or c.get("message", {}).get("content", "")
-                for c in chunks
-            )
+            reconstructed = "".join(c.get("response", "") or c.get("message", {}).get("content", "") for c in chunks)
             result.reconstructed_text = reconstructed
-            result.content_integrity = len(reconstructed) > 20
+            result.content_integrity = len(reconstructed) > _MIN_CONTENT_CHARS
 
             if not result.content_integrity:
                 result.errors.append("Reconstructed content is too short")
@@ -288,11 +288,13 @@ class FrontendVerifier:
         """Verify that non-streaming responses still work correctly."""
         result = StreamVerificationResult(endpoint="/api/generate", passed=False)
 
-        data = json.dumps({
-            "model": "llama3",
-            "prompt": prompt,
-            "stream": False,
-        }).encode("utf-8")
+        data = json.dumps(
+            {
+                "model": "llama3",
+                "prompt": prompt,
+                "stream": False,
+            }
+        ).encode("utf-8")
 
         req = urllib.request.Request(
             f"{self.base_url}/api/generate",
@@ -311,7 +313,7 @@ class FrontendVerifier:
             result.reconstructed_text = response_text
             result.total_chunks = 1
             result.total_bytes = len(response_text)
-            result.content_integrity = len(response_text) > 20
+            result.content_integrity = len(response_text) > _MIN_CONTENT_CHARS
             result.passed = result.content_integrity and payload.get("done", False)
 
             if not result.content_integrity:

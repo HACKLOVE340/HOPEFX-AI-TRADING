@@ -28,16 +28,24 @@ from ``ai.learning`` (anything with ``list_events``), never self-reported --
 an event whose verifier is the agent itself is ignored.
 
 Every issue, verification failure and revocation is appended to an audit log.
-In-memory only; not wired into trading.
+Not wired into trading.
+
+Durability: when ``core.config_store`` is importable, the revoked set and the
+audit log are written to it and reloaded on construction. A revocation whose
+durable write fails is applied in memory and then REFUSED as done: ``revoke``
+raises ``RevocationNotPersisted`` and logs at ERROR, because a revocation that
+silently evaporates at the next restart lets the revoked credential verify
+again. A failed audit write is logged at ERROR. The signing key is never
+persisted: it comes only from the caller or ``AGENT_CREDENTIAL_SIGNING_KEY``.
 """
 
 from __future__ import annotations
 
 import base64
-import contextlib
 import hashlib
 import hmac
 import json
+import logging
 import os
 import secrets
 import threading
@@ -56,10 +64,15 @@ try:
 except ImportError:
     _CONFIG_STORE_AVAILABLE = False
 
+logger = logging.getLogger(__name__)
+
 # ── Durable persistence keys ─────────────────────────────────────────────────
+# There is deliberately no key for the signing key: it was once written here
+# base64 in plaintext (DB and Redis) and never read back. A deployment that ran
+# that code may still hold "agent_credentials:signing_keys" in its config
+# store; that value is a live secret and should be deleted and the key rotated.
 _KEY_REVOKED = "agent_credentials:revoked"
 _KEY_AUDIT = "agent_credentials:audit"
-_KEY_SIGNING = "agent_credentials:signing_keys"
 
 SIGNING_KEY_ENV = "AGENT_CREDENTIAL_SIGNING_KEY"
 _MIN_KEY_BYTES = 32
@@ -87,6 +100,14 @@ class CredentialInvalid(CredentialError):
 
 class DelegationRefused(CredentialError):
     pass
+
+
+class RevocationNotPersisted(CredentialError):
+    """The revocation took effect in this process but could not be made durable.
+
+    It is NOT done: after a restart the credential would verify again. The
+    caller must retry, or treat the credential as live everywhere else.
+    """
 
 
 @dataclass(frozen=True)
@@ -194,41 +215,50 @@ class CredentialAuthority:
                         if isinstance(entry, dict)
                     ]
             except Exception as exc:
-                # Fail-open on load: start with empty state, log the error.
-                # The signing key requirement below still applies.
-                import logging
-
-                logging.getLogger(__name__).warning("CredentialAuthority: failed to load durable state: %s", exc)
+                # Start with empty state and say so: revocations made before
+                # this restart are not loaded.
+                logger.error("CredentialAuthority: failed to load durable state: %s", exc)
 
         if key is not None or os.getenv(SIGNING_KEY_ENV):
             self._keys.append(_resolve_key(key))
-
-        # ── Persist signing keys if ConfigStore is available ───────────────
-        if _CONFIG_STORE_AVAILABLE and self._keys:
-            with contextlib.suppress(Exception):
-                persisted_keys = [base64.b64encode(k).decode("ascii") for k in self._keys]
-                config_store.set(_KEY_SIGNING, persisted_keys)
 
     # -- internals -----------------------------------------------------------
 
     def _record(self, action: str, cid: str | None, agent: str | None, actor: str, **detail: Any) -> None:
         entry = CredentialAuditEntry(self._clock(), action, cid, agent, actor, MappingProxyType(dict(detail)))
         self._audit.append(entry)
-        # Persist to durable store
         if _CONFIG_STORE_AVAILABLE:
-            with contextlib.suppress(Exception):
-                serializable = [
-                    {
-                        "timestamp": e.timestamp,
-                        "action": e.action,
-                        "credential_id": e.credential_id,
-                        "agent": e.agent,
-                        "actor": e.actor,
-                        "detail": dict(e.detail),
-                    }
-                    for e in self._audit
-                ]
-                config_store.set(_KEY_AUDIT, serializable)
+            # The persisted field names ("timestamp", "agent") are what the
+            # loader in __init__ reads.
+            serializable = [
+                {
+                    "timestamp": e.at,
+                    "action": e.action,
+                    "credential_id": e.credential_id,
+                    "agent": e.agent_id,
+                    "actor": e.actor,
+                    "detail": dict(e.detail),
+                }
+                for e in self._audit
+            ]
+            self._persist(_KEY_AUDIT, serializable)
+
+    @staticmethod
+    def _persist(key: str, value: Any) -> bool:
+        """Write ``value`` to the config store; True only if the write succeeded.
+
+        ``config_store.set`` returns False when its DB write fails, and may
+        raise. Both are logged at ERROR and reported to the caller.
+        """
+        try:
+            ok = config_store.set(key, value)
+        except Exception as exc:
+            logger.error("CredentialAuthority: durable write of %s raised: %s", key, exc)
+            return False
+        if ok is not True:
+            logger.error("CredentialAuthority: durable write of %s failed (config_store.set returned %r)", key, ok)
+            return False
+        return True
 
     def _current_key(self) -> bytes:
         if not self._keys:
@@ -380,13 +410,27 @@ class CredentialAuthority:
             return out
 
     def revoke(self, credential_id: str, *, actor: str, reason: str = "") -> None:
+        """Revoke ``credential_id`` (and with it every delegation beneath it).
+
+        The revocation takes effect in this process immediately, whatever
+        happens next. If a durable store is configured and the write to it
+        fails, ``RevocationNotPersisted`` is raised: the revocation would be
+        lost at the next restart, so it is not reported as done.
+        """
         with self._lock:
             self._revoked.add(credential_id)
-            # Persist revoked set to durable store
+            durable = True
             if _CONFIG_STORE_AVAILABLE:
-                with contextlib.suppress(Exception):
-                    config_store.set(_KEY_REVOKED, sorted(self._revoked))
-            self._record("revoke", credential_id, None, actor, reason=reason)
+                durable = self._persist(_KEY_REVOKED, sorted(self._revoked))
+            self._record("revoke", credential_id, None, actor, reason=reason, durable=durable)
+            if not durable:
+                logger.error(
+                    "CredentialAuthority: revocation of %s is in memory only; it will be lost at restart",
+                    credential_id,
+                )
+                raise RevocationNotPersisted(
+                    f"credential {credential_id} is revoked in this process only; the durable write failed"
+                )
 
     def is_revoked(self, credential_id: str) -> bool:
         with self._lock:
@@ -397,11 +441,6 @@ class CredentialAuthority:
         key = _resolve_key(new_key)
         with self._lock:
             self._keys = [key, *self._keys[:1]] if keep_previous else [key]
-            # Persist signing keys to durable store
-            if _CONFIG_STORE_AVAILABLE:
-                with contextlib.suppress(Exception):
-                    persisted_keys = [base64.b64encode(k).decode("ascii") for k in self._keys]
-                    config_store.set(_KEY_SIGNING, persisted_keys)
             self._record("rotate", None, None, actor, keep_previous=keep_previous)
 
     def audit(self) -> tuple[CredentialAuditEntry, ...]:
@@ -448,6 +487,7 @@ __all__ = [
     "CredentialInvalid",
     "DelegationRefused",
     "Reputation",
+    "RevocationNotPersisted",
     "SIGNING_KEY_ENV",
     "SigningKeyMissing",
     "VERIFIED_OUTCOME_EVENT",

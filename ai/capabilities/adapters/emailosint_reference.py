@@ -68,8 +68,7 @@ def _http_get(url: str, api_key: str, timeout: float) -> tuple[int, bytes]:
         body = response.read(_MAX_RESPONSE_BYTES + 1)
         if len(body) > _MAX_RESPONSE_BYTES:
             raise ValueError(
-                f"EmailOSINT response exceeded {_MAX_RESPONSE_BYTES} bytes — "
-                "response truncated and request refused"
+                f"EmailOSINT response exceeded {_MAX_RESPONSE_BYTES} bytes — response truncated and request refused"
             )
         return status, body
 
@@ -107,15 +106,23 @@ class EmailOSINTReferenceAdapter:
             },
         )
 
+    def _missing_keys(self) -> tuple[str, ...]:
+        missing = set(_REQUIRED_CONFIG_KEYS - set(self._config.keys()))
+        # Authorization must be given explicitly: presence of the key is not consent,
+        # so anything but the literal True (False, None, "true", 1) counts as missing.
+        if self._config.get("emailosint_authorized") is not True:
+            missing.add("emailosint_authorized")
+        return tuple(sorted(missing))
+
     def _is_configured(self) -> bool:
-        return all(key in self._config for key in _REQUIRED_CONFIG_KEYS)
+        return not self._missing_keys()
 
     def _api_url(self) -> str:
         return self._config.get("emailosint_api_url", _DEFAULT_API_URL)
 
     def health(self, request: HealthRequest) -> HealthResult:
         if not self._is_configured():
-            missing = sorted(_REQUIRED_CONFIG_KEYS - set(self._config.keys()))
+            missing = self._missing_keys()
             return HealthResult(
                 healthy=False,
                 reason_code="not_configured",
@@ -160,7 +167,7 @@ class EmailOSINTReferenceAdapter:
 
     def invoke(self, request: InvokeRequest) -> InvokeResult:
         if not self._is_configured():
-            missing = sorted(_REQUIRED_CONFIG_KEYS - set(self._config.keys()))
+            missing = self._missing_keys()
             return InvokeResult(
                 ok=False,
                 reason_code="not_configured",
@@ -168,8 +175,10 @@ class EmailOSINTReferenceAdapter:
                 observation=ProviderObservation(
                     data={"enabled": False, "missing_keys": tuple(missing)},
                     sources=(),
-                    limitations=("EmailOSINT adapter is disabled: server-side key, purpose,",
-                                 "quota/terms, retention, authorization, and API URL are all required."),
+                    limitations=(
+                        "EmailOSINT adapter is disabled: server-side key, purpose,",
+                        "quota/terms, retention, authorization, and API URL are all required.",
+                    ),
                 ),
             )
 
@@ -194,9 +203,7 @@ class EmailOSINTReferenceAdapter:
                 observation=ProviderObservation(
                     data={"enabled": True, "email": email},
                     sources=(),
-                    limitations=(
-                        "A valid email address is required for the lookup operation.",
-                    ),
+                    limitations=("A valid email address is required for the lookup operation.",),
                 ),
             )
 

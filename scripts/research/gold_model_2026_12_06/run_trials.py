@@ -79,15 +79,21 @@ H1_FEATURES = (
 
 
 def h1_features(f: pd.DataFrame) -> pd.DataFrame:
+    # Warm-up rows are NaN by construction; the caller keeps only rows where every
+    # feature is finite (the `ok` mask in the trial loop), so no NaN reaches a model.
     c, h, lo, o = (f[k].astype(float) for k in ("close", "high", "low", "open"))
-    r = np.log(c).diff()
+    r = np.log(c).diff()  # healer: ignore: warm-up NaN rows are dropped by the caller's finite mask
     out = pd.DataFrame(index=f.index)
     for k in (1, 2, 4, 8, 24, 120):
-        out[f"ret_{k}"] = np.log(c / c.shift(k))
-    out["vol_24"] = r.rolling(24).std()
-    out["vol_120"] = r.rolling(120).std()
+        out[f"ret_{k}"] = np.log(
+            c / c.shift(k)
+        )  # healer: ignore: warm-up NaN rows are dropped by the caller's finite mask
+    out["vol_24"] = r.rolling(24).std()  # healer: ignore: warm-up NaN rows are dropped by the caller's finite mask
+    out["vol_120"] = r.rolling(120).std()  # healer: ignore: warm-up NaN rows are dropped by the caller's finite mask
     out["vol_ratio"] = out["vol_24"] / out["vol_120"]
-    out["close_sma24"] = c / c.rolling(24).mean() - 1
+    out["close_sma24"] = (
+        c / c.rolling(24).mean() - 1
+    )  # healer: ignore: warm-up NaN rows are dropped by the caller's finite mask
     out["close_sma120"] = c / c.rolling(120).mean() - 1
     out["range_hl"] = (h - lo) / c
     out["body"] = (c - o) / c

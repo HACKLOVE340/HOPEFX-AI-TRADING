@@ -190,8 +190,7 @@ def train_symbol(
 
     if X.empty or y.nunique() < 2:
         raise ValueError(
-            f"{symbol}: feature matrix is empty or the target has a single class "
-            f"({len(X)} rows, {y.nunique()} classes)"
+            f"{symbol}: feature matrix is empty or the target has a single class ({len(X)} rows, {y.nunique()} classes)"
         )
 
     # Date-anchored window: everything after `cutoff` is held out. Anchoring on
@@ -272,11 +271,7 @@ def train_symbol(
         est.fit(X_tr, y_train.to_numpy())
         preds = est.predict(X_te)
         proba_matrix = est.predict_proba(X_te)
-        proba = (
-            proba_matrix[:, 1]
-            if proba_matrix.ndim == 2 and proba_matrix.shape[1] > 1
-            else proba_matrix[:, 0]
-        )
+        proba = proba_matrix[:, 1] if proba_matrix.ndim == 2 and proba_matrix.shape[1] > 1 else proba_matrix[:, 0]
 
         accuracy = float(accuracy_score(y_oos, preds))
         n = int(len(y_oos))
@@ -410,9 +405,7 @@ def main() -> None:
     for symbol in symbols:
         logger.info("── %s " + "─" * 50, symbol)
         try:
-            report["symbols"][symbol] = train_symbol(
-                symbol, oos_years=args.oos_years, models=models
-            )
+            report["symbols"][symbol] = train_symbol(symbol, oos_years=args.oos_years, models=models)
         except Exception as exc:
             # A symbol that cannot be trained is recorded with its reason.
             # Dropping it silently would make the coverage look complete.
@@ -442,7 +435,14 @@ def main() -> None:
     logger.info("\n%s", "=" * 78)
     logger.info(
         "%-14s %-5s %8s %8s %8s %9s %9s %s",
-        "symbol", "model", "acc", "p", "sig", "majority", "edge", "beats?",
+        "symbol",
+        "model",
+        "acc",
+        "p",
+        "sig",
+        "majority",
+        "edge",
+        "beats?",
     )
     logger.info("%s", "-" * 78)
     for symbol, model_type, m in sorted(rows):

@@ -179,3 +179,99 @@ def f(df):
     return df['x'].mean()  # no guard anywhere
 """
     assert scan(source)
+
+
+# ── Narrowing (2026-12-06): constructs that cannot propagate a NaN ───────────
+#
+# On commit b08b1258d the rule raised 78 nan_leak findings repo-wide; triage
+# found none of them a NaN leak. Two shapes were provably safe from the text
+# alone and are no longer matched:
+#
+# * an aggregation (.sum()/.mean()) whose RECEIVER is a boolean mask: a
+#   comparison, ~ / & / |, or a call to isna/notna/duplicated/any/all/isin and
+#   friends. A comparison with NaN is False, so a NaN input cannot survive into
+#   the count or share. (A .mean() of an EMPTY mask is NaN; that is an empty-
+#   input defect, which this rule never detected for any .mean().)
+# * pd.concat / .merge: they combine frames and do no arithmetic.
+#
+# Pandas' skipna aggregations were NOT exempted generically: a line scanner
+# cannot tell a Series from an ndarray, and `df['x'].mean()` above is pinned as
+# the case this rule exists for. Each must-still-fire case below sits beside
+# the exemption it could be mistaken for.
+
+
+@pytest.mark.parametrize(
+    "expr",
+    [
+        "int(df.index.duplicated().sum())",
+        "int(df[['open', 'close']].isna().any(axis=1).sum())",
+        "int((df['high'] < df[['open', 'close']].max(axis=1)).sum())",
+        "float((pred == y_true).mean())",
+        "int((~keep).sum())",
+        "float((x & y).sum() / max(1, (x | y).sum()))",
+        "f'{int((gap_days > 10).sum())} gap(s)'",
+        "float((((v >= 0.5).astype(int)) == y).mean())",
+        "int(((gap > 3) & wk).sum())",
+        "int(np.isnan(arr).sum())",
+        "float(df['x'].notna().mean())",
+    ],
+)
+def test_an_aggregation_of_a_boolean_mask_is_not_a_finding(scan, expr):
+    source = f"""
+import numpy as np
+
+
+def f(df, pred, y_true, keep, x, y, gap_days, v, gap, wk, arr):
+    return {expr}
+"""
+    assert scan(source) == [], f"a boolean-mask count/share was flagged: {expr}"
+
+
+@pytest.mark.parametrize(
+    "expr",
+    [
+        "pd.concat(parts, ignore_index=True)",
+        "left.merge(right, on='t')",
+        "pd.concat(parts).sort_index()",
+    ],
+)
+def test_concat_and_merge_are_not_findings(scan, expr):
+    source = f"""
+import pandas as pd
+
+
+def f(parts, left, right):
+    return {expr}
+"""
+    assert scan(source) == [], f"a frame combinator was flagged: {expr}"
+
+
+@pytest.mark.parametrize(
+    "expr",
+    [
+        # a comparison inside the INDEX selects rows; the VALUES are averaged
+        "y[syms == s].mean()",
+        "turn[turn.index > first].mean()",
+        # a comparison inside a conditional expression does not make a mask
+        "(a if flag > 0 else b).mean()",
+        # arithmetic on columns, no guard: the case the rule exists for
+        "(df['a'] - df['b']).mean()",
+        "np.log(df['close'])",
+        # a safe aggregation does not hide an unsafe one on the same line
+        "(a > b).sum() + c[d].mean()",
+        # neither does a combinator
+        "pd.concat([np.log(x)])",
+        # a call that is not a boolean predicate
+        "df['x'].rolling(5).mean()",
+    ],
+)
+def test_a_real_leak_beside_an_exempt_shape_is_still_a_finding(scan, expr):
+    source = f"""
+import numpy as np
+import pandas as pd
+
+
+def f(y, syms, s, turn, first, a, b, flag, df, c, d, x):
+    return {expr}
+"""
+    assert scan(source), f"the narrowing swallowed a genuine finding: {expr}"

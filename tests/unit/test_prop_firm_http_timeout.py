@@ -186,21 +186,34 @@ def test_no_call_site_reintroduces_a_hard_ceiling(rel: str) -> None:
     assert not offenders, f"{rel}: hard-coded ClientTimeout totals at lines {offenders}"
 
 
-@pytest.mark.parametrize("rel", [FILES[0]])
-def test_the_ceiling_rule_would_have_caught_the_original_defect(rel: str) -> None:
-    """The literal ceilings existed at HEAD, so the rule that bans them can fail."""
-    import subprocess
+# The original defect, embedded so the proof does not depend on git history:
+# `git show HEAD:<file>` stopped containing it the moment the fix was committed.
+_ORIGINAL_DEFECT_SRC = """\
+import aiohttp
 
-    shown = subprocess.run(
-        ["git", "show", f"HEAD:{rel}"],
-        cwd=Path(__file__).resolve().parents[2],
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-    if shown.returncode != 0:
-        pytest.skip(f"no HEAD revision for {rel} on this tree cut")
-    assert _literal_timeouts(shown.stdout), "the rule cannot see a defect it was written for"
+_REQUEST_TIMEOUT_S = 30.0
+
+
+async def place_order(session, url, payload):
+    async with session.post(url, json=payload, timeout=aiohttp.ClientTimeout(total=30)) as resp:
+        return await resp.json()
+
+
+async def get_account(session, url):
+    async with session.get(url, timeout=aiohttp.ClientTimeout(total=12.5)) as resp:
+        return await resp.json()
+
+
+async def get_positions(session, url):
+    async with session.get(url, timeout=aiohttp.ClientTimeout(total=_REQUEST_TIMEOUT_S)) as resp:
+        return await resp.json()
+"""
+
+
+def test_the_ceiling_rule_would_have_caught_the_original_defect() -> None:
+    """The rule that bans literal ceilings flags the original shape, and only that shape."""
+    # Lines 7 and 12 write a literal total; line 17 names the module constant (the fix).
+    assert _literal_timeouts(_ORIGINAL_DEFECT_SRC) == [7, 12], "the rule cannot see a defect it was written for"
 
 
 @pytest.mark.parametrize("rel", FILES)

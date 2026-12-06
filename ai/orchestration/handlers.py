@@ -87,35 +87,29 @@ def handle_verification_requested(
                 if not entries:
                     status = "unmeasured"
                     details = "No entries found for task"
+                # Prefer the EvidenceVerifier's full verification
+                elif hasattr(verifier, "verify_all"):
+                    result = verifier.verify_all(entries=entries)
+                    status = result.get("overall_status", "unmeasured")
+                    n = result.get("total_checked", 0)
+                    contradictions = result.get("contradictions", [])
+                    details = f"Evidence-verified {n} entries (sources, calculations, corroboration)"
+                    if contradictions:
+                        details += f"; {len(contradictions)} contradictions"
                 else:
-                    # Prefer the EvidenceVerifier's full verification
-                    if hasattr(verifier, "verify_all"):
-                        result = verifier.verify_all(entries=entries)
-                        status = result.get("overall_status", "unmeasured")
-                        n = result.get("total_checked", 0)
-                        contradictions = result.get("contradictions", [])
-                        details = (
-                            f"Evidence-verified {n} entries "
-                            f"(sources, calculations, corroboration)"
-                        )
-                        if contradictions:
-                            details += f"; {len(contradictions)} contradictions"
+                    # Fallback to heuristic checker
+                    results = []
+                    for entry in entries:
+                        r = verifier.check_entry(entry)
+                        results.append(r.to_dict() if hasattr(r, "to_dict") else dict(r))
+                    statuses = [r.get("status", "unknown") for r in results]
+                    if "failed" in statuses:
+                        status = "failed"
+                    elif "warning" in statuses:
+                        status = "warning"
                     else:
-                        # Fallback to heuristic checker
-                        results = []
-                        for entry in entries:
-                            r = verifier.check_entry(entry)
-                            results.append(
-                                r.to_dict() if hasattr(r, "to_dict") else dict(r)
-                            )
-                        statuses = [r.get("status", "unknown") for r in results]
-                        if "failed" in statuses:
-                            status = "failed"
-                        elif "warning" in statuses:
-                            status = "warning"
-                        else:
-                            status = "passed"
-                        details = f"Heuristic-verified {len(results)} entries"
+                        status = "passed"
+                    details = f"Heuristic-verified {len(results)} entries"
             else:
                 # No workspace evidence — run the checker's verify()
                 if hasattr(verifier, "verify_all"):

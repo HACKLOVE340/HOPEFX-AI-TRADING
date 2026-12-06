@@ -137,9 +137,7 @@ class IndependenceGuard:
                 ]
                 for pattern in patterns:
                     if pattern.search(text):
-                        violations.append(
-                            f"{module_path} imports forbidden module '{forbidden}'"
-                        )
+                        violations.append(f"{module_path} imports forbidden module '{forbidden}'")
                         break
         except Exception as exc:
             logger.warning("Failed to check module imports for %s: %s", module_path, exc)
@@ -223,11 +221,7 @@ class RedTeamCouncil:
         try:
             from database.models import RedTeamFinding
 
-            finding = (
-                session.query(RedTeamFinding)
-                .filter(RedTeamFinding.finding_id == finding_id)
-                .first()
-            )
+            finding = session.query(RedTeamFinding).filter(RedTeamFinding.finding_id == finding_id).first()
             if not finding:
                 raise IndependenceViolation(f"Finding not found: {finding_id}")
 
@@ -241,9 +235,7 @@ class RedTeamCouncil:
             finding.reviewed_by = reviewer
             finding.review_decision = decision
             finding.review_notes = notes
-            finding.reviewed_at = __import__("datetime").datetime.now(
-                __import__("datetime").UTC
-            )
+            finding.reviewed_at = __import__("datetime").datetime.now(__import__("datetime").UTC)
             session.commit()
 
             return {

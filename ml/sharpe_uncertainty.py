@@ -102,7 +102,4 @@ def meets_gate(sharpe: float, n_trades: int, *, required_se: float = REQUIRED_SH
     if se <= required_se:
         return True, f"SE={se:.4f} meets {required_se}"
     needed = required_n_for(sharpe, required_se=required_se)
-    return False, (
-        f"SE={se:.4f} exceeds {required_se} at n={n_trades}; "
-        f"{needed} trades are needed at this Sharpe"
-    )
+    return False, (f"SE={se:.4f} exceeds {required_se} at n={n_trades}; {needed} trades are needed at this Sharpe")

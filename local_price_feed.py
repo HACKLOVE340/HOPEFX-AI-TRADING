@@ -58,9 +58,9 @@ Usage (called from run_dev.py startup):
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import csv
 import logging
-import math
 import os
 import random
 import time
@@ -69,6 +69,9 @@ from pathlib import Path
 from typing import Any
 
 logger = logging.getLogger(__name__)
+
+# Cap on the per-symbol price history kept by the MultiSourceFeed state.
+_MAX_STATE_HISTORY = 5000
 
 # ── Synthetic data constants (provenance) ───────────────────────────────────
 
@@ -110,7 +113,7 @@ def _seed_xau_price() -> float:
     if not csv_path.exists():
         return _SYMBOL_CONFIG["XAUUSD"]["base"]
     try:
-        with open(csv_path, "r") as f:
+        with open(csv_path) as f:
             reader = csv.DictReader(f)
             last_close: float | None = None
             for row in reader:
@@ -273,18 +276,19 @@ class LocalPriceFeed:
             )
 
             # ── Gold symbol → GoldFeedManager consensus slot ────────────────
-            if is_gold:
-                if hasattr(orchestrator, "_gold_feed") and orchestrator._gold_feed is not None:
-                    try:
-                        orchestrator._gold_feed._consensus_tick = tick
-                        orchestrator._gold_feed._last_consensus_at = time.time()
-                    except Exception:
-                        pass
+            if is_gold and hasattr(orchestrator, "_gold_feed") and orchestrator._gold_feed is not None:
+                try:
+                    orchestrator._gold_feed._consensus_tick = tick
+                    orchestrator._gold_feed._last_consensus_at = time.time()
+                # dev-only simulator (run_dev.py); best-effort private-attribute write
+                except Exception as exc:
+                    logger.debug("LocalPriceFeed: gold consensus-slot write failed for %s: %s", symbol, exc)
 
             # ── Non-gold symbols → MultiSourceFeed state ─────────────────────
             if not is_gold:
                 try:
                     from data_feed.multi_source_feed import _feed_instance as msf
+
                     if msf is not None:
                         state = msf._states.get(symbol)
                         if state is not None:
@@ -292,10 +296,14 @@ class LocalPriceFeed:
                             state.last_update = tick.timestamp
                             state.active_source = "local_feed"
                             state.history.append((tick.mid, tick.timestamp))
-                            if len(state.history) > state.__class__.__slots__.__len__() and len(state.history) > 5000:
-                                state.history = state.history[-5000:]
-                except Exception:
-                    pass
+                            if (
+                                len(state.history) > state.__class__.__slots__.__len__()
+                                and len(state.history) > _MAX_STATE_HISTORY
+                            ):
+                                state.history = state.history[-_MAX_STATE_HISTORY:]
+                except Exception as exc:
+                    # dev-only simulator (run_dev.py); best-effort feed-state write
+                    logger.debug("LocalPriceFeed: multi-source feed-state write failed for %s: %s", symbol, exc)
 
             # Run the full _on_tick pipeline: microstructure, cache, lineage, WS
             orchestrator._on_tick(tick)
@@ -304,20 +312,22 @@ class LocalPriceFeed:
             # Re-raise the live-execution block — this is a safety violation
             raise
         except Exception as exc:
-            logger.debug("LocalPriceFeed: orchestrator injection failed for %s: %s",
-                         tick_data.get("symbol"), exc)
+            logger.debug("LocalPriceFeed: orchestrator injection failed for %s: %s", tick_data.get("symbol"), exc)
 
     async def _wait_for_orchestrator(self, timeout_s: float = 30.0) -> bool:
         """Wait until the orchestrator is started and ready for ticks."""
         import time
+
         deadline = time.time() + timeout_s
         while time.time() < deadline:
             try:
                 from data_layer.orchestrator import orchestrator
+
                 if orchestrator._started:
                     return True
-            except Exception:
-                pass
+            except Exception as exc:
+                # readiness poll; retried until the deadline, then a WARNING is logged
+                logger.debug("LocalPriceFeed: orchestrator readiness probe failed: %s", exc)
             await asyncio.sleep(0.5)
         logger.warning("LocalPriceFeed: orchestrator not ready after %.0fs", timeout_s)
         return False
@@ -326,8 +336,7 @@ class LocalPriceFeed:
         """Main generation loop."""
         self._running = True
         logger.info(
-            "LocalPriceFeed loop started | interval=%.1fs symbols=%d | "
-            "synthetic=%s env=%s live_trading=%s",
+            "LocalPriceFeed loop started | interval=%.1fs symbols=%d | synthetic=%s env=%s live_trading=%s",
             _TICK_INTERVAL_S,
             len(self._prices),
             SYNTHETIC_SOURCE_TYPE,
@@ -359,10 +368,9 @@ class LocalPriceFeed:
         self._running = False
         if self._task is not None:
             self._task.cancel()
-            try:
+            # awaiting a task just cancelled; CancelledError is the expected outcome
+            with contextlib.suppress(asyncio.CancelledError):
                 await self._task
-            except asyncio.CancelledError:
-                pass
             self._task = None
         logger.info("LocalPriceFeed stopped — %d synthetic ticks generated", self._tick_count)
 

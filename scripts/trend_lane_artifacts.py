@@ -62,14 +62,15 @@ def panel(c: pd.DataFrame) -> pd.DataFrame:
     r = P.returns(c)
     vol = P.ewma_vol(r)
     me = P.month_ends(c.index)
-    lc = np.log(c.ffill()).reindex(me)
+    lc = np.log(c.ffill()).reindex(me)  # healer: ignore: assumes close > 0; ffill carries the last observed price
     dvol = (vol / np.sqrt(252)).reindex(me)  # daily vol at the decision date
-    macd = P.macd_trend(c).shift(-1) * vol / P.TARGET  # undo the t+1 shift and sizing: signal known at t
+    macd = P.macd_trend(c).shift(-1) * vol / P.TARGET  # lookahead-ok: undo the t+1 shift and sizing: signal known at t
     rows = []
     for s in c.columns:
         f = pd.DataFrame(index=me)
         for m in (1, 3, 6, 12):
-            f[f"vnret_{m}m"] = (lc[s] - lc[s].shift(m)) / (dvol[s] * np.sqrt(21 * m))
+            # sqrt(21 * m), m a positive month count
+            f[f"vnret_{m}m"] = (lc[s] - lc[s].shift(m)) / (dvol[s] * np.sqrt(21 * m))  # healer: ignore
         f["macd"] = macd[s].reindex(me)
         for h in HORIZONS:
             f[f"tgt_{h}m"] = (lc[s].shift(-h) - lc[s]) / (dvol[s] * np.sqrt(21 * h))

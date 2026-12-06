@@ -114,7 +114,7 @@ def load_h1(
 def daily_from_h1(bars: H1Bars) -> tuple[pd.DataFrame, dict[str, int]]:
     """UTC-date bars with realised variance from H1 close-to-close log returns."""
     h = bars.frame
-    r = np.log(h["close"]).diff()
+    r = np.log(h["close"]).diff()  # healer: ignore: log of H1 closes; assumes close > 0 (load_h1 does not enforce it)
     gap_h = h.index.to_series().diff().dt.total_seconds() / 3600.0
     r[gap_h > MAX_GAP_HOURS] = np.nan
     date = h.index.floor("D")
@@ -186,13 +186,19 @@ def symbol_table(daily: pd.DataFrame, symbol: str, *, horizons: tuple[int, ...] 
     d = daily
     rv, c = d["rv"], d["close"]
     t = pd.DataFrame(index=d.index)
-    t["lrv_d"] = np.log(rv)
-    t["lrv_w"] = np.log(rv.rolling(5).mean())
-    t["lrv_m"] = np.log(rv.rolling(22).mean())
-    pk = np.log(d["high"] / d["low"]) ** 2 / (4 * math.log(2))
-    t["lpark"] = np.log(pk.where(pk > 0))
-    lr = np.log(c).diff()
-    t["ret_1"], t["ret_5"], t["ret_20"] = lr, np.log(c / c.shift(5)), np.log(c / c.shift(20))
+    t["lrv_d"] = np.log(rv)  # healer: ignore: rv > 0 and finite: daily_from_h1 keeps only such days
+    # rv > 0; rolling warm-up NaN is dropped by harness dropna(subset=VOL_X)
+    t["lrv_w"] = np.log(rv.rolling(5).mean())  # healer: ignore
+    # rv > 0; rolling warm-up NaN is dropped by harness dropna(subset=VOL_X)
+    t["lrv_m"] = np.log(rv.rolling(22).mean())  # healer: ignore
+    # assumes high >= low > 0 (bars are not validated here)
+    pk = np.log(d["high"] / d["low"]) ** 2 / (4 * math.log(2))  # healer: ignore
+    # pk.where(pk > 0) makes non-positive values NaN on purpose; harness drops them
+    t["lpark"] = np.log(pk.where(pk > 0))  # healer: ignore
+    # assumes close > 0 (load_h1 does not enforce it); first row is diff() warm-up NaN
+    lr = np.log(c).diff()  # healer: ignore
+    # assumes close > 0 (load_h1 does not enforce it); shift warm-up NaN is dropped by harness dropna(subset=VOL_X)
+    t["ret_1"], t["ret_5"], t["ret_20"] = lr, np.log(c / c.shift(5)), np.log(c / c.shift(20))  # healer: ignore
     t["absret"], t["negret"] = lr.abs(), (-lr).clip(lower=0)
     t["lrv_d_minus_m"] = t["lrv_d"] - t["lrv_m"]
     crypto = symbol in CRYPTO
@@ -204,10 +210,14 @@ def symbol_table(daily: pd.DataFrame, symbol: str, *, horizons: tuple[int, ...] 
     for j in range(1, 7 if crypto else 5):
         t[f"ndow_{j}"] = (dow == j).astype(float)
     t["symbol"], t["date"] = symbol, d.index
-    t["sq_d"], t["sq_w"], t["sq_m"] = np.sqrt(rv), np.sqrt(rv.rolling(5).mean()), np.sqrt(rv.rolling(22).mean())
+    # rv > 0 (daily_from_h1 filter); rolling warm-up NaN is expected
+    t["sq_d"] = np.sqrt(rv)  # healer: ignore
+    t["sq_w"] = np.sqrt(rv.rolling(5).mean())  # healer: ignore
+    t["sq_m"] = np.sqrt(rv.rolling(22).mean())  # healer: ignore
     for h in horizons:
         # vol: log mean RV over t+1..t+h (h=1: next day's log RV)
-        t[f"y_vol{h}"] = np.log(_fwd_mean(rv, h))
+        # label: forward-window NaN at the series end is intended; harness drops it with dropna(subset=[ycol])
+        t[f"y_vol{h}"] = np.log(_fwd_mean(rv, h))  # healer: ignore
         # regime: tercile of the forward h-day log mean RV vs trailing thresholds known at t
         zh = np.log(rv.rolling(h).mean())
         fwd = np.log(_fwd_mean(rv, h))
@@ -231,7 +241,8 @@ def symbol_table(daily: pd.DataFrame, symbol: str, *, horizons: tuple[int, ...] 
         t[f"adv{h}_lag"] = dd.shift(h)
         # direction: close[t+h] > close[t]; forward log return for the sign strategy
         t[f"y_dir{h}"] = build_labels(d, h)
-        t[f"fwdret{h}"] = np.log(c.shift(-h) / c)
+        # forward-return label: tail NaN intended; assumes close > 0 (load_h1 does not enforce it)
+        t[f"fwdret{h}"] = np.log(c.shift(-h) / c)  # healer: ignore
     f = build_features(d[["open", "high", "low", "close"]])
     for col in f.columns:
         t[f"dir_{col}"] = f[col]

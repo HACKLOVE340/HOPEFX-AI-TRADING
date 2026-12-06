@@ -53,8 +53,7 @@ class ConfigKey:
     required: bool = False
     description: str = ""
     environments: list[ConfigEnv] = field(
-        default_factory=lambda: [ConfigEnv.DEVELOPMENT, ConfigEnv.TEST,
-                                  ConfigEnv.STAGING, ConfigEnv.PRODUCTION]
+        default_factory=lambda: [ConfigEnv.DEVELOPMENT, ConfigEnv.TEST, ConfigEnv.STAGING, ConfigEnv.PRODUCTION]
     )
     constraints: dict[str, Any] = field(default_factory=dict)  # e.g. {"min": 0, "max": 100}
 
@@ -69,13 +68,13 @@ class ConfigKey:
                 return False, f"Config '{self.name}' is required but got None"
             return True, ""
 
-        if self.type == str and not isinstance(value, str):
+        if self.type is str and not isinstance(value, str):
             return False, f"Config '{self.name}' must be str, got {type(value).__name__}"
-        if self.type == int and not isinstance(value, int):
+        if self.type is int and not isinstance(value, int):
             return False, f"Config '{self.name}' must be int, got {type(value).__name__}"
-        if self.type == float and not isinstance(value, (int, float)):
+        if self.type is float and not isinstance(value, (int, float)):
             return False, f"Config '{self.name}' must be float, got {type(value).__name__}"
-        if self.type == bool and not isinstance(value, bool):
+        if self.type is bool and not isinstance(value, bool):
             return False, f"Config '{self.name}' must be bool, got {type(value).__name__}"
         if self.type == json and not isinstance(value, (dict, list)):
             return False, f"Config '{self.name}' must be JSON (dict/list), got {type(value).__name__}"
@@ -85,15 +84,16 @@ class ConfigKey:
             return False, f"Config '{self.name}' value {value} below minimum {self.constraints['min']}"
         if "max" in self.constraints and value > self.constraints["max"]:
             return False, f"Config '{self.name}' value {value} above maximum {self.constraints['max']}"
-        if "pattern" in self.constraints and isinstance(value, str):
-            if not re.match(self.constraints["pattern"], value):
-                return False, f"Config '{self.name}' value does not match required pattern"
-        if "choices" in self.constraints:
-            if value not in self.constraints["choices"]:
-                return False, (
-                    f"Config '{self.name}' value {value!r} not in allowed choices: "
-                    f"{self.constraints['choices']}"
-                )
+        if (
+            "pattern" in self.constraints
+            and isinstance(value, str)
+            and not re.match(self.constraints["pattern"], value)
+        ):
+            return False, f"Config '{self.name}' value does not match required pattern"
+        if "choices" in self.constraints and value not in self.constraints["choices"]:
+            return False, (
+                f"Config '{self.name}' value {value!r} not in allowed choices: {self.constraints['choices']}"
+            )
 
         return True, ""
 
@@ -202,15 +202,16 @@ class ConfigGovernor:
         self._change_history.append(record)
         logger.info(
             "Config '%s' changed from %r to %r by %s (reason: %s)",
-            name, old_value, value, changed_by, reason,
+            name,
+            old_value,
+            value,
+            changed_by,
+            reason,
         )
 
     def get_change_history(self, key: str | None = None, limit: int = 50) -> list[dict[str, Any]]:
         """Get change history for a key or all keys."""
-        if key:
-            records = [r for r in self._change_history if r.key == key]
-        else:
-            records = self._change_history
+        records = [r for r in self._change_history if r.key == key] if key else self._change_history
         return [r.to_dict() for r in records[-limit:]]
 
     def get_all_keys(self) -> dict[str, dict[str, Any]]:
@@ -256,62 +257,74 @@ class ConfigGovernor:
 config_governor = ConfigGovernor()
 
 # Register canonical HOPEFX config keys
-config_governor.register(ConfigKey(
-    name="trading.mode",
-    type=str,
-    owner="trading-ops",
-    default="paper",
-    required=True,
-    description="Active trading mode: paper, shadow, or live",
-    constraints={"choices": ["paper", "shadow", "live"]},
-))
+config_governor.register(
+    ConfigKey(
+        name="trading.mode",
+        type=str,
+        owner="trading-ops",
+        default="paper",
+        required=True,
+        description="Active trading mode: paper, shadow, or live",
+        constraints={"choices": ["paper", "shadow", "live"]},
+    )
+)
 
-config_governor.register(ConfigKey(
-    name="risk.max_drawdown_pct",
-    type=float,
-    owner="risk-management",
-    default=10.0,
-    required=True,
-    description="Maximum allowed drawdown percentage before risk halt",
-    constraints={"min": 0.0, "max": 100.0},
-))
+config_governor.register(
+    ConfigKey(
+        name="risk.max_drawdown_pct",
+        type=float,
+        owner="risk-management",
+        default=10.0,
+        required=True,
+        description="Maximum allowed drawdown percentage before risk halt",
+        constraints={"min": 0.0, "max": 100.0},
+    )
+)
 
-config_governor.register(ConfigKey(
-    name="risk.max_daily_loss_pct",
-    type=float,
-    owner="risk-management",
-    default=5.0,
-    required=True,
-    description="Maximum allowed daily loss percentage",
-    constraints={"min": 0.0, "max": 100.0},
-))
+config_governor.register(
+    ConfigKey(
+        name="risk.max_daily_loss_pct",
+        type=float,
+        owner="risk-management",
+        default=5.0,
+        required=True,
+        description="Maximum allowed daily loss percentage",
+        constraints={"min": 0.0, "max": 100.0},
+    )
+)
 
-config_governor.register(ConfigKey(
-    name="slo.market_data_freshness_ms",
-    type=int,
-    owner="platform-infra",
-    default=2000,
-    required=True,
-    description="SLO target for market data freshness in milliseconds",
-    constraints={"min": 100, "max": 60000},
-))
+config_governor.register(
+    ConfigKey(
+        name="slo.market_data_freshness_ms",
+        type=int,
+        owner="platform-infra",
+        default=2000,
+        required=True,
+        description="SLO target for market data freshness in milliseconds",
+        constraints={"min": 100, "max": 60000},
+    )
+)
 
-config_governor.register(ConfigKey(
-    name="dr.rto_seconds",
-    type=int,
-    owner="platform-infra",
-    default=300,
-    required=True,
-    description="Disaster recovery RTO target in seconds",
-    constraints={"min": 60, "max": 86400},
-))
+config_governor.register(
+    ConfigKey(
+        name="dr.rto_seconds",
+        type=int,
+        owner="platform-infra",
+        default=300,
+        required=True,
+        description="Disaster recovery RTO target in seconds",
+        constraints={"min": 60, "max": 86400},
+    )
+)
 
-config_governor.register(ConfigKey(
-    name="dr.rpo_seconds",
-    type=int,
-    owner="platform-infra",
-    default=60,
-    required=True,
-    description="Disaster recovery RPO target in seconds",
-    constraints={"min": 10, "max": 86400},
-))
+config_governor.register(
+    ConfigKey(
+        name="dr.rpo_seconds",
+        type=int,
+        owner="platform-infra",
+        default=60,
+        required=True,
+        description="Disaster recovery RPO target in seconds",
+        constraints={"min": 10, "max": 86400},
+    )
+)
