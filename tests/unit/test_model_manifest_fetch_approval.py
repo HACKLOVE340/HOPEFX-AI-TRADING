@@ -118,15 +118,22 @@ def test_execute_refused_when_unapproved_model(tmp_path, capsys):
     assert "download_approved" in capsys.readouterr().err and not (tmp_path / "d").exists()
 
 
-def test_execute_refused_when_unapproved_dataset(tmp_path):
+def test_execute_refused_when_unapproved_dataset(tmp_path, capsys):
     rc, srv = _run(tmp_path, ["--dataset", "org/d", "--execute"], _mf(tmp_path))
-    assert rc == 4 and srv.calls == []
+    err = capsys.readouterr().err
+    assert rc == f.EXIT_APPROVAL_REFUSED == 4
+    assert "REFUSED: download_approved is false for org/d" in err
+    assert "--i-have-read-the-licence" in err and "--approved-run" in err
+    assert srv.calls == [] and not (tmp_path / "d").exists()
 
 
-def test_missing_flag_is_treated_as_unapproved(tmp_path):
+def test_missing_flag_is_treated_as_unapproved(tmp_path, capsys):
     mf = _mf(tmp_path, model_approved=None)
     rc, srv = _run(tmp_path, ["--model", "org/m", "--execute"], mf)
-    assert rc == 4 and srv.calls == []
+    err = capsys.readouterr().err
+    assert rc == f.EXIT_APPROVAL_REFUSED
+    assert "REFUSED: download_approved is false for org/m" in err
+    assert srv.calls == []
 
 
 def test_only_one_of_the_two_flags_is_not_enough(tmp_path, capsys):
@@ -150,14 +157,18 @@ def test_both_flags_allow_download_and_are_recorded(tmp_path):
     }
 
 
-def test_blank_or_bad_run_id_is_refused(tmp_path):
+def test_blank_or_bad_run_id_is_refused(tmp_path, capsys):
     for bad in ("", "  ", "a b", "x" * 200):
         rc, srv = _run(
             tmp_path,
             ["--model", "org/m", "--execute", "--i-have-read-the-licence", "--approved-run", bad],
             _mf(tmp_path),
         )
-        assert rc == 4 and srv.calls == [], bad
+        err = capsys.readouterr().err
+        assert rc == f.EXIT_APPROVAL_REFUSED, bad
+        # the licence flag WAS given, so the refusal must name only the run id as missing
+        assert "missing --approved-run <id>" in err and "--i-have-read-the-licence" not in err, bad
+        assert srv.calls == [], bad
 
 
 def test_approved_record_needs_no_flags(tmp_path):
@@ -198,7 +209,10 @@ def test_free_space_refusal_still_applies_after_approval(tmp_path, capsys):
         opener=srv,
         disk_free=lambda _p: 10,
     )
-    assert rc == 2 and srv.calls == []
+    err = capsys.readouterr().err
+    assert rc == 2
+    assert "REFUSED: insufficient free space" in err and "have 10" in err
+    assert srv.calls == []
 
 
 def test_unknown_dataset_is_an_error(tmp_path):

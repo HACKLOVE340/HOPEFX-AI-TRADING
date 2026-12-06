@@ -661,9 +661,14 @@ def test_the_phase_b_rows_evidence_resolves_and_their_state_matches_who_calls_th
 
     assert capabilities.verify().discrepancies == ()
     rows = {c.id: c for c in capabilities.REGISTRY}
-    screened = {r.capability: r for r in sweep()}
+    phase_b = ("parallel.priority_queues", "parallel.event_triggered", "agents.orchestrator")
+    # Screen only the three rows asserted below. The full sweep took 122-174 s on
+    # 2026-12-06 and tripped the 120 s pytest-timeout on hosted 3.11; it is faster
+    # now, but three rows need not pay for ~160. Each row is screened by the same
+    # code either way.
+    screened = {r.capability: r for r in sweep(ids=phase_b)}
 
-    for row in ("parallel.priority_queues", "parallel.event_triggered", "agents.orchestrator"):
+    for row in phase_b:
         cap = rows[row]
         assert cap.state in {"live", "staged"}, f"{row} is {cap.state}, so Phase B did not land it"
         assert cap.evidence, f"{row} claims {cap.state} with no evidence locator"

@@ -88,6 +88,10 @@ def _write_h1(root, sym, start, end, seed):
 
 
 def test_forward_builder_reads_only_bars_from_forward_start(tmp_path):
+    # ml/forward/features.py reads the forward H1 bars as parquet. pyarrow is an OPTIONAL research
+    # dependency (in no requirements file, the CI lock or the image); same convention as
+    # tests/unit/test_eval_pack.py.
+    pytest.importorskip("pyarrow", reason="pyarrow is not installed (optional research dependency)")
     import pandas as pd
 
     from ml.forward import features as FF

@@ -3641,7 +3641,7 @@ def _p_f258() -> tuple[str, str]:
     if not test:
         return OPEN, "no test makes the remaining blockers measurable"
     for needed in (
-        "test_ci_still_executes_zero_steps",
+        "test_the_register_agrees_with_what_ci_actually_does",
         "test_the_forward_campaign_has_no_evidence_yet",
         "test_gate_d_fails_for_the_reason_the_register_states",
         "test_the_register_no_longer_cites_the_resolved_provenance_dispute",
@@ -9649,23 +9649,34 @@ def _p_restore_proof_names_the_client_gap() -> tuple[str, str]:
     ci = _read(".github/workflows/ci.yml")
     if not ci:
         return UNVERIFIED, ".github/workflows/ci.yml could not be read — nothing was measured"
-    if "postgresql-client" not in ci:
+    # The client used to come from apt (`postgresql-client-16`). ubuntu-latest 26.04 has no such
+    # package, the `|| postgresql-client` fallback installed 18.7, and a pg_dump 17+ dump does not
+    # restore into the 16 server (`transaction_timeout`, hosted runs of 2026-12-04 and 2026-12-06).
+    # The client now comes from the service's own image; what must hold is that one is provided at
+    # all AND that the job refuses a client whose major differs from the server's.
+    if "postgres:16 $tool" not in ci and "postgresql-client" not in ci:
         return PARTIAL, (
-            "the fixture is honest about a missing client, but no CI step installs one, so the proof "
+            "the fixture is honest about a missing client, but no CI step provides one, so the proof "
             "skips on the runner with the message instead of running"
         )
     if "pg_dump --version" not in ci:
         return PARTIAL, (
-            "CI installs a client but never prints `pg_dump --version`; a client older than the "
+            "CI provides a client but never prints `pg_dump --version`; a client older than the "
             "`postgres:16` service refuses to dump it, and the version mismatch is worth seeing in the "
             "log rather than inside a traceback"
+        )
+    if "client_major" not in ci or "server_major" not in ci:
+        return PARTIAL, (
+            "CI provides a client but does not refuse one whose major differs from the service's; a "
+            "newer pg_dump writes `SET transaction_timeout` and the restore into postgres:16 fails"
         )
     return FIXED, (
         "the restore proof separates an absent server (skip, UNPROVEN) from an absent client (its own "
         "message, a failure under HOPEFX_REQUIRE_POSTGRES), handles the socket-only URI a hand-built "
-        "psql argument list drops, and the CI job installs postgresql-client-16 and prints both "
-        "versions; measured here: 3 passed with no DATABASE_URL at all, and the client-missing branch "
-        "errors rather than skips when HOPEFX_REQUIRE_POSTGRES=1"
+        "psql argument list drops, and the CI job runs psql/pg_dump from the service's own postgres:16 "
+        "image, prints both versions and refuses a client/server major mismatch; measured here: 3 "
+        "passed with no DATABASE_URL at all, and the client-missing branch errors rather than skips "
+        "when HOPEFX_REQUIRE_POSTGRES=1"
     )
 
 
@@ -11239,7 +11250,10 @@ FINDINGS: list[Finding] = [
         "environment at all; with the client hidden, the same 3 skip naming `psql/pg_dump`, and error with that same message once "
         "`HOPEFX_REQUIRE_POSTGRES=1`; with a URL naming a dead port they fail instead of skipping. The CI job now installs "
         "`postgresql-client-16` \u2014 pinned to the service's major because `pg_dump` refuses a newer server \u2014 and prints `psql --version` "
-        "and `pg_dump --version` so a mismatch is a log line rather than a traceback.",
+        "and `pg_dump --version` so a mismatch is a log line rather than a traceback. Superseded 2026-12-06: the runner image became "
+        "Ubuntu 26.04, which has no `postgresql-client-16`, and the apt fallback installed client 18, whose `pg_dump` writes "
+        "`SET transaction_timeout` that the postgres:16 server rejects on restore. The job now runs `psql`/`pg_dump` from the "
+        "service's own `postgres:16` image and fails unless the client and server majors are equal.",
         "The two branches are the test: a suite that skips for a missing client and a suite that skips for a missing server must not print "
         "the same sentence, because only one of them is fixed by `apt-get install`. Both were run before and after the edit rather than "
         "reasoned about, including the falsification (hide the client, set the require flag, point the URL at a dead port).",

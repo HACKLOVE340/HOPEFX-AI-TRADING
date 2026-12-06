@@ -179,6 +179,53 @@ class GoldTick:
         return -_FUTURE_SKEW_TOLERANCE_S() <= age <= budget
 
 
+# ── Provenance across serialised copies ───────────────────────────────────────
+
+#: ``data_quality`` set on a tick restored from a record that did not prove its
+#: provenance (written before provenance was persisted, or with a malformed flag).
+PROVENANCE_UNKNOWN = "provenance_unknown"
+
+PROVENANCE_FIELDS = ("is_synthetic", "source_type", "source_id", "environment", "data_quality")
+
+
+def provenance_record(tick: GoldTick) -> dict[str, Any]:
+    """The provenance fields of ``tick``, for any serialised copy of it (Redis, pub/sub)."""
+    return {
+        "is_synthetic": bool(tick.is_synthetic),
+        "source_type": tick.source_type,
+        "source_id": tick.source_id,
+        "environment": tick.environment,
+        "data_quality": tick.data_quality,
+    }
+
+
+def provenance_from_record(record: dict[str, Any]) -> dict[str, Any]:
+    """Restore provenance from a serialised record, failing closed.
+
+    A record whose ``is_synthetic`` is absent or is not a real boolean has not
+    proven that its price came from a real feed. It is restored as
+    ``is_synthetic=True`` with ``data_quality=PROVENANCE_UNKNOWN`` so that the
+    live-order synthetic-data guard refuses it, rather than reading it as the
+    dataclass default ``False`` (proven real).
+    """
+    flag = record.get("is_synthetic")
+    if not isinstance(flag, bool):
+        return {
+            "is_synthetic": True,
+            "source_type": record.get("source_type"),
+            "source_id": record.get("source_id"),
+            "environment": record.get("environment"),
+            "data_quality": PROVENANCE_UNKNOWN,
+        }
+    return {
+        "is_synthetic": flag,
+        "source_type": record.get("source_type"),
+        "source_id": record.get("source_id"),
+        "environment": record.get("environment"),
+        "data_quality": record.get("data_quality"),
+    }
+
+
 # ── OHLCV bar ─────────────────────────────────────────────────────────────────
 
 

@@ -376,7 +376,9 @@ class TestRoleRules:
         ],
     )
     def test_allowed(self, caller, target):
-        admin._assert_can_manage(caller, target)
+        assert admin._assert_can_manage(caller, target) is None
+        # the rule it applies: a superadmin manages anyone, everyone else only strictly lower ranks
+        assert caller == "superadmin" or admin._user_rank(target) < admin._user_rank(caller)
 
     @pytest.mark.parametrize(
         ("caller", "target", "fragment"),

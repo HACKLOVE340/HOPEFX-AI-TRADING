@@ -40,12 +40,16 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 import argparse
+import os
 import re
 import subprocess
 from functools import lru_cache
 import sys
 from pathlib import Path
-from typing import Final
+from collections import Counter
+from collections.abc import Iterable
+from concurrent.futures import ThreadPoolExecutor
+from typing import Any, Final
 
 REPO = Path(__file__).resolve().parent.parent
 
@@ -252,10 +256,43 @@ def _symbol_use_count_in_file(path: str, symbol: str) -> int:
     except OSError:
         return 0
     if file.suffix == ".py":
-        return _count_python_name_occurrences(text, symbol)
+        names = _python_name_tokens(path)
+        if names is None:
+            # Unparseable: the same text-count fallback as
+            # `_count_python_name_occurrences`.
+            return text.count(symbol)
+        return names[symbol]
     if file.suffix in {".ts", ".tsx", ".js", ".jsx"}:
         return _count_js_name_occurrences(text, symbol)
     return text.count(symbol)
+
+
+@lru_cache(maxsize=4096)
+def _python_name_tokens(path: str) -> Counter[str] | None:
+    """Every NAME token in one Python file, counted; ``None`` if it does not tokenize.
+
+    The sweep asks about ~160 symbols, and the same file is a ripgrep hit for
+    many of them. Tokenizing the file once per (file, symbol) pair was most of
+    the sweep's cost (9,582 tokenizations, ~100 s of a 174 s profiled run on
+    2026-12-06), which put the full sweep over pytest's 120 s timeout on hosted
+    CI. The count for a symbol is ``Counter[symbol]`` — the same NAME-token
+    count `_count_python_name_occurrences` returns, taken from one pass.
+    """
+    import io
+    import tokenize
+
+    try:
+        text = Path(path).read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        return Counter()
+    try:
+        return Counter(
+            token.string
+            for token in tokenize.generate_tokens(io.StringIO(text).readline)
+            if token.type == tokenize.NAME
+        )
+    except (tokenize.TokenError, IndentationError, SyntaxError):
+        return None
 
 
 def _count_python_name_occurrences(text: str, symbol: str) -> int:
@@ -541,15 +578,27 @@ def _symbol_used_in_own_module(evidence: str, symbol: str, *, repo: Path) -> boo
     return file.endswith(".py") and _is_decorated_route_handler(file, symbol)
 
 
-def sweep(repo: Path | None = None) -> list[Row]:
-    """Every live or staged capability whose evidence names a symbol, with caller counts."""
+def sweep(repo: Path | None = None, *, ids: Iterable[str] | None = None) -> list[Row]:
+    """Every live or staged capability whose evidence names a symbol, with caller counts.
+
+    *ids*, when given, screens only those capability ids. Each row costs several
+    ripgrep passes over the whole repository and the registry has ~160 screenable
+    rows: the full sweep took 122-174 s on 2026-12-06 before rows were screened
+    concurrently and each file tokenized once, and 40-47 s after (cold, this
+    sandbox, 3.11 and 3.12). A caller that asks about three rows must still not
+    pay for all of them. A row is screened by exactly the same code either way,
+    and the control check still runs first.
+    """
     base = repo or REPO
     assert_sweep_works(base)
 
     from ai.hub.capabilities import REGISTRY, ROLLUP_IDS
 
-    rows: list[Row] = []
+    wanted = None if ids is None else set(ids)
+    screened: list[tuple[Any, str]] = []
     for cap in REGISTRY:
+        if wanted is not None and cap.id not in wanted:
+            continue
         if cap.state not in {"live", "staged"} or ":" not in (cap.evidence or ""):
             continue
         # A derived roll-up has no caller of its id BY DESIGN — `layer_state()`
@@ -561,18 +610,25 @@ def sweep(repo: Path | None = None) -> list[Row]:
         symbol = cap.evidence.split(":")[-1]
         if not symbol or not symbol[0].isalpha():
             continue
-        rows.append(
-            Row(
-                capability=cap.id,
-                section=cap.section,
-                symbol=symbol,
-                production_files=len(_files_naming(symbol, exclude_tests=True, repo=base)),
-                any_files=len(_files_naming(symbol, exclude_tests=False, repo=base)),
-                module_reached=_module_is_reached(cap.evidence, repo=base),
-                called_in_own_module=_symbol_used_in_own_module(cap.evidence, symbol, repo=base),
-            )
+        screened.append((cap, symbol))
+
+    def _screen(item: tuple[Any, str]) -> Row:
+        cap, symbol = item
+        return Row(
+            capability=cap.id,
+            section=cap.section,
+            symbol=symbol,
+            production_files=len(_files_naming(symbol, exclude_tests=True, repo=base)),
+            any_files=len(_files_naming(symbol, exclude_tests=False, repo=base)),
+            module_reached=_module_is_reached(cap.evidence, repo=base),
+            called_in_own_module=_symbol_used_in_own_module(cap.evidence, symbol, repo=base),
         )
-    return rows
+
+    # Rows are independent and most of each row's time is spent waiting on a
+    # ripgrep subprocess, so they are screened concurrently. `map` keeps the
+    # registry's order, and an exception in any row is re-raised here.
+    with ThreadPoolExecutor(max_workers=min(8, os.cpu_count() or 1)) as pool:
+        return list(pool.map(_screen, screened))
 
 
 def main(argv: list[str] | None = None) -> int:

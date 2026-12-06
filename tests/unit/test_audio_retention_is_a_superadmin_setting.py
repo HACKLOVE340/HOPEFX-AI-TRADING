@@ -72,9 +72,12 @@ def test_purge_keeps_clips_inside_the_window(tmp_path):
 def test_purge_never_follows_a_path_outside_the_audio_dir(tmp_path):
     outside = tmp_path / "keep.wav"
     outside.write_bytes(b"x")
-    (tmp_path / "audio" / "link.wav").symlink_to(outside)
-    ar.purge(now=10**10)
-    assert outside.exists()
+    link = tmp_path / "audio" / "link.wav"
+    link.symlink_to(outside)
+    # the link itself is removed (and counted); its target outside the audio dir is untouched
+    assert ar.purge(now=10**10) == 1
+    assert not link.is_symlink()
+    assert outside.read_bytes() == b"x"
 
 
 def test_an_unreadable_setting_is_none(tmp_path):

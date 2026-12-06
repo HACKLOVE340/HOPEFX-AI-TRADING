@@ -152,6 +152,11 @@ EXPECTED_GUARD_NAMES: frozenset[str] = frozenset(
         "ck_training_manifest_sha256_len",
         # Trunk's Stripe webhook de-duplication key (alembic v2s3t4r5i6p7), likewise absent there.
         "pk_stripe_webhook_events",
+        # The spent-TOTP-step replay guard (alembic a7t8o9t0p1s2): the composite primary key on
+        # (user_id, step) in `database/user_models.py` is what refuses a second use of one code
+        # across API workers. A primary key has no CHECK or UNIQUE recipe; it is held by the
+        # presence tier, as `pk_stripe_webhook_events` is.
+        "pk_totp_used_steps",
         "uq_approval_revocations_approval_id",
         "uq_calibration_agent_key",
         "uq_event_consumer_scope_event",

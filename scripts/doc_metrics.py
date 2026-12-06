@@ -376,6 +376,26 @@ def _branch_distance_at(repo: Path, rev: str) -> dict[str, int]:
 _COMMIT_BOUNDARY: Final = frozenset({"commits_ahead", "files_ahead", "commits_behind"})
 
 
+def _previous_on_branch(repo: Path) -> str:
+    """The branch's own previous commit: ``HEAD~1``, except in a PR merge checkout.
+
+    Hosted CI on a pull request checks out ``refs/pull/<n>/merge``, a synthetic
+    merge whose FIRST parent is the tip of `main` and whose SECOND is the
+    branch. There ``HEAD~1`` is `main`, at distance 0, and the one-commit
+    tolerance compared the branch's figure with main's (PR 420: ``0`` against
+    ``963 - 1``). In that shape — a merge whose first parent is already in
+    `origin/main` and whose second is not — the branch's previous commit is
+    ``HEAD^2``. Every other shape, including `main` merged INTO the branch
+    (first parent the branch), keeps ``HEAD~1``.
+    """
+    second = _git_in(repo, "rev-parse", "--verify", "--quiet", "HEAD^2")
+    if second is None:
+        return "HEAD~1"
+    first_in_main = _git_in(repo, "merge-base", "--is-ancestor", "HEAD^1", "origin/main") is not None
+    second_in_main = _git_in(repo, "merge-base", "--is-ancestor", "HEAD^2", "origin/main") is not None
+    return "HEAD^2" if first_in_main and not second_in_main else "HEAD~1"
+
+
 def _accepted(metric: str, measured: int, repo: Path) -> set[int]:
     """Every value a document may correctly state for *metric*.
 
@@ -392,11 +412,12 @@ def _accepted(metric: str, measured: int, repo: Path) -> set[int]:
 
     So the distance at HEAD's parent is accepted too: exactly one commit of
     staleness, expressed in git's own terms rather than as a ±1 fudge, and
-    nothing beyond it. Two commits stale is still drift.
+    nothing beyond it. Two commits stale is still drift. "HEAD's parent" is
+    the branch's own previous commit — see :func:`_previous_on_branch`.
     """
     if metric not in _COMMIT_BOUNDARY:
         return {measured}
-    previous = _branch_distance_at(repo, "HEAD~1")
+    previous = _branch_distance_at(repo, _previous_on_branch(repo))
     return {measured} | ({previous[metric]} if metric in previous else set())
 
 

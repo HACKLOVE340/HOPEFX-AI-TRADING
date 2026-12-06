@@ -66,10 +66,17 @@ minutes later looking like flaky tests.
 repository's definition of done, so they were all executed locally:
 `python3 scripts/ci/gate_sweep.py` runs every gate and records the result in
 `artifacts/gate_sweep_latest.json`, and a probe refuses a STALE sweep by digesting
-the gate sources. That is 20 of 21 runnable gates passing, on the record, without
+the gate sources. That is 19 of 21 runnable gates passing, on the record, without
 a runner. It is a substitute for the *signal*, not for CI. (Re-measured 2026-11-28 on the merged
 tree: trunk's `gate_sweep.py` counts three more gates than the 18 this sentence was written
-against, and the sole red one is still gate D.)
+against, and the sole red one was then gate D. Corrected 2026-12-06: the committed sweep
+records a second red gate. The red gates are `gate_d_model_accuracy` and `gate_m_ml_edge`,
+and both are red by verdict, not by defect: gate D for the reasons in section 2, gate M because
+no model beats the rule baseline on development data — ML accuracy 0.503 against 0.508, Sharpe
+-0.03 against 0.50 — which `docs/ai/HANDOVER_2026-12-04.md` section 4.1 records as the correct
+answer. Neither gate is to be moved without an ADR. Hosted CI, once it ran, failed the two tests
+that still said gate D was the only red one; the tests and this paragraph were corrected, not
+the gates.)
 
 **How you close it:** attach a payment method, or register the self-hosted runner.
 Then re-measure — `tests/unit/test_the_open_items_need_the_world_not_a_patch.py`

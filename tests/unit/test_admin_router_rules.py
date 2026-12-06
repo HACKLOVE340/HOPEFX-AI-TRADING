@@ -138,7 +138,9 @@ class TestSwitchToLive:
         ],
     )
     def test_other_transitions_are_allowed(self, current, new):
-        admin._check_no_switch_to_live(current, new)
+        before = (copy.deepcopy(current), copy.deepcopy(new))
+        assert admin._check_no_switch_to_live(current, new) is None
+        assert (current, new) == before  # the check only reads; it never rewrites the request
 
 
 class TestPushToManager:
@@ -179,10 +181,17 @@ class TestPushToManager:
         monkeypatch.setattr(admin, "app_state", Exploding())
         admin._push_risk_settings_to_manager({"x": 1})  # logged, not raised
 
-    def test_legacy_push_without_state_or_manager_is_a_noop(self, monkeypatch):
-        admin._push_risk_settings_to_manager({"x": 1})
-        monkeypatch.setattr(admin, "app_state", SimpleNamespace(risk_manager=None))
-        admin._push_risk_settings_to_manager({"x": 1})
+    def test_legacy_push_without_state_or_manager_is_a_noop(self, monkeypatch, caplog):
+        monkeypatch.setattr(admin, "app_state", None)
+        with caplog.at_level("DEBUG", logger=admin.logger.name):
+            assert admin._push_risk_settings_to_manager({"x": 1}) is None
+        state = SimpleNamespace(risk_manager=None)
+        monkeypatch.setattr(admin, "app_state", state)
+        with caplog.at_level("DEBUG", logger=admin.logger.name):
+            assert admin._push_risk_settings_to_manager({"x": 1}) is None
+        # nothing was set and nothing failed: no "set risk_manager" and no "update failed" record
+        assert state.risk_manager is None
+        assert not [r for r in caplog.records if "risk_manager" in r.getMessage() or "failed" in r.getMessage()]
 
 
 # ── persistence ───────────────────────────────────────────────────────────────

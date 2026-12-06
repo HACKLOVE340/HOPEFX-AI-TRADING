@@ -11,6 +11,9 @@ from ml.benchmark.data import daily_from_h1
 from ml.benchmark.harness import BenchmarkSpec
 from ml.validation import trial_ledger
 
+#: Why a parquet-reading test skips: pyarrow is optional research tooling, not a platform dependency.
+_NO_PARQUET = "pyarrow is not installed (optional research dependency for the parquet data mirror)"
+
 SPEC = BenchmarkSpec(n_boot=200, min_train=300)
 
 
@@ -151,6 +154,9 @@ def test_load_unit_reads_only_before_the_frozen_split(tmp_path):
 
 
 def test_mirror_loader_cuts_frozen_split_and_features_are_causal(tmp_path):
+    # pyarrow is an OPTIONAL research dependency (the HF OANDA mirror is parquet); it is in no
+    # requirements file, the CI lock or the image. Same convention as tests/unit/test_eval_pack.py.
+    pytest.importorskip("pyarrow", reason=_NO_PARQUET)
     idx = pd.date_range("2024-05-01", "2024-08-01", freq="h", tz="UTC")
     c = 2300 + np.arange(len(idx)) * 0.01
     d = tmp_path / "XAUUSD" / "60"
@@ -189,7 +195,7 @@ def test_treasury_features_are_lagged_one_day(tmp_path):
     assert np.isnan(f["y2_d1"].iloc[1]) and f["y2_d1"].iloc[2] == 1.0 and f["slope_d1"].iloc[3] == 1.0
 
 
-def test_round3_treasury_cot_and_m1_rv(tmp_path):
+def test_round3_treasury_and_cot(tmp_path):
     tdir = tmp_path / "t"
     tdir.mkdir()
     dates = pd.date_range("2020-01-01", periods=8, freq="D")
@@ -214,6 +220,10 @@ def test_round3_treasury_cot_and_m1_rv(tmp_path):
     assert c.loc["2020-01-10", "cot_missing"] == 1.0 and c.loc["2020-01-11", "cot_net"] == -0.2
     assert c.loc["2020-01-18", "cot_d1"] == pytest.approx(-0.1)
 
+
+def test_round3_m1_rv_from_the_parquet_mirror(tmp_path):
+    # Split from the treasury/COT test above so a missing optional pyarrow skips only this half.
+    pytest.importorskip("pyarrow", reason=_NO_PARQUET)
     idx = pd.date_range("2020-01-06", periods=3 * 1440, freq="min", tz="UTC")
     d = tmp_path / "m" / "XAUUSD" / "1"
     d.mkdir(parents=True)

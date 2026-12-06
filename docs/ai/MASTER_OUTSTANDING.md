@@ -3315,6 +3315,33 @@ kill switch, staleness or drift check, or the frozen split is weakened by any it
     full-sample `rank(pct=True)`; no CI test truncates the series for every feature builder. The
     `ml/mtf_features.py` look-ahead IS fixed (directive 93).
 
+**Found by the first hosted CI run and the Codex review, later the same day (CLAUDE.md, "Hosted CI ran for the first time on this branch" and "Codex findings")**
+
+24. **The approval token cannot reach the live-order gate.** `api/trading.py::_check_authority_ladder` builds a fresh
+    `AuthorityGate` per call, `OrderRequest` has no `approval_token`, and tokens from `/authority/approval` are consumed
+    only by `/authority/execute`, so every non-paper order is refused. Wiring it is live-milestone work (owner decision
+    2026-12-06). `tests/unit/test_live_orders_need_a_proved_second_factor.py` patches `AuthorityGate.check` and so did
+    not see it. Item 9 (proved 2FA on every user-initiated live order path) is related and equally open.
+25. **Two tick writers do not stamp provenance**, so live non-gold orders are refused (the guard fails closed on a tick
+    that does not prove it is real): `data_feed/redis_tick_writer.py` and `cache/market_data_cache.py`. Evidence:
+    `tests/unit/test_synthetic_provenance_survives_the_tick_cache.py`, gate row `synthetic_provenance_survives_tick_cache`.
+    Also open there: a hedging venue's genuine opposite open is recorded as unresolved, no exposure latch is set for an
+    unresolved fill, and the trace reaches the JSONL file only (gate row `unproven_opposite_fill_not_booked_as_open`).
+26. **The app and celery image has no `pg_dump`**, so the daily `celery_app.database_backup` task cannot run in the
+    container, and `docs/runbooks/database-restore.md` pins no client version. A client 17 or later writes
+    `SET transaction_timeout`, which a 16 server rejects; CI now forces the server's own major.
+27. **`dashboard/dist` does not reproduce from source** (not even at the old lockfile) and still carries react-router
+    7.18.2 code. The lockfile and `package.json` were updated to 7.18.5 and ws 8.23.0, but the committed bundle was not
+    rebuilt. Owner decision needed: rebuild and commit a new bundle, or stop committing it.
+28. **The approved-export loader does no content check:** it serves any file named `XAUUSD_H1.csv.gz` in the approved
+    directory, with no hash or content verification.
+29. **Capability sweep counts differ between Python 3.11 and 3.12 on four rows** (PEP 701 f-string tokenizer);
+    `scripts/capability_callers.py`. The rows are identical before and after the speed-up on one interpreter.
+30. **Re-measure `CI-GATES-NEVER-RAN`** in `docs/audit/CORRECTION_REGISTER.md` now that a hosted runner has executed
+    steps. Item 2 above ("Hosted GitHub Actions is billing-blocked, so no hosted result exists") is superseded: billing
+    was unblocked on 2026-12-06 and the run on `17791342d` failed every `test` shard, `frontend`, `frontend-build`,
+    `typecheck` and `dependency-scan`; no hosted rerun of the fixes exists yet, so no hosted pass is claimed.
+
 ## §B — Work, ranked
 
 Numbers measured 2026-09-08. Re-run `scripts/backlog_report.py` for current ones.

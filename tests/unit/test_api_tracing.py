@@ -32,25 +32,33 @@ class TestNoOpSpan:
         from api.tracing import _NoOpSpan
 
         span = _NoOpSpan()
-        span.set_attribute("http.method", "GET")
+        assert span.set_attribute("http.method", "GET") is None
+        # a no-op span records nothing: it keeps the all-zero ids and gains no state
+        assert (span.trace_id, span.span_id) == ("0" * 32, "0" * 16) and vars(span) == {}
 
     def test_add_event_does_not_raise(self):
         from api.tracing import _NoOpSpan
 
         span = _NoOpSpan()
-        span.add_event("test_event")
+        assert span.add_event("test_event") is None
+        # a no-op span records nothing: it keeps the all-zero ids and gains no state
+        assert (span.trace_id, span.span_id) == ("0" * 32, "0" * 16) and vars(span) == {}
 
     def test_record_exception_does_not_raise(self):
         from api.tracing import _NoOpSpan
 
         span = _NoOpSpan()
-        span.record_exception(ValueError("test"))
+        assert span.record_exception(ValueError("test")) is None
+        # a no-op span records nothing: it keeps the all-zero ids and gains no state
+        assert (span.trace_id, span.span_id) == ("0" * 32, "0" * 16) and vars(span) == {}
 
     def test_set_status_does_not_raise(self):
         from api.tracing import _NoOpSpan
 
         span = _NoOpSpan()
-        span.set_status("OK")
+        assert span.set_status("OK") is None
+        # a no-op span records nothing: it keeps the all-zero ids and gains no state
+        assert (span.trace_id, span.span_id) == ("0" * 32, "0" * 16) and vars(span) == {}
 
     def test_context_manager(self):
         from api.tracing import _NoOpSpan

@@ -18,9 +18,15 @@ from __future__ import annotations
 
 
 def test_1_a_lifespan_shutdown_closes_the_pool():
+    import pytest
+
     from ai.gateway import adapters
 
     adapters.close_http_clients()
+    # closed as shutdown leaves it: a borrow now is refused, which is the state test_2 inherits
+    with pytest.raises(RuntimeError, match="shutting down"):
+        with adapters._borrow_http_client(trust_environment=False):
+            pass
 
 
 def test_2_the_next_test_can_still_borrow_a_transport():

@@ -11,6 +11,7 @@ read is reported absent rather than as zero, and that it parses the right table.
 
 from __future__ import annotations
 
+import functools
 from pathlib import Path
 
 import pytest
@@ -21,13 +22,28 @@ from scripts.backlog_report import (
     _group4_preservation,
     _group4_verifiers,
     _ranked_gaps,
-    build,
     render,
 )
+from scripts.backlog_report import build as _build_report
 
 pytestmark = [pytest.mark.unit]
 
 SPECS = Path(__file__).resolve().parent.parent.parent / "docs" / "ai" / "specs"
+
+
+@functools.cache
+def build() -> tuple[Section, ...]:
+    """The real report, built once for this module.
+
+    `build()` runs the full capability-caller sweep (~160 rows of ripgrep passes)
+    plus the registry and specification reads. Eight tests here asked for it one
+    after another, so the module built the same report eight times, and on hosted
+    CI each build passed pytest's 120 s timeout on its own (3.11 shard 1,
+    2026-12-06). The tests that call this only READ the sections; the ones that
+    need a different input use the `_ranked_gaps` / `_group4_*` helpers on a
+    `tmp_path`, which are untouched. The cache is this module's, not the script's.
+    """
+    return tuple(_build_report())
 
 
 class TestItSeparatesMeasuredFromTold:
@@ -106,7 +122,7 @@ class TestItParsesTheRightTable:
 
 class TestTheRenderedReport:
     def test_it_names_every_section_and_ends_with_the_re_run_instruction(self) -> None:
-        text = render(build())
+        text = render(list(build()))
         assert "WHAT IS LEFT TO BUILD OR FIX" in text
         # The whole point: a copy of this output goes stale, the command does not.
         assert "Re-run rather than trusting a copy" in text

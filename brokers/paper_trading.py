@@ -281,6 +281,37 @@ def _stamps_match(a: float | None, b: float | None) -> bool:
     return a is not None and b is not None and abs(a - b) <= _STAMP_MATCH_TOLERANCE
 
 
+def _open_order_key(pos_dict) -> datetime:
+    """Sort key putting persisted position dicts back in the order they opened.
+
+    A missing or unreadable ``timestamp`` sorts first rather than raising here;
+    the restore below judges the record itself.
+    """
+    raw = pos_dict.get("timestamp") if isinstance(pos_dict, dict) else None
+    try:
+        value = datetime.fromisoformat(raw) if isinstance(raw, str) and raw else None
+    except ValueError:
+        value = None
+    if value is None:
+        return datetime.min.replace(tzinfo=timezone.utc)
+    return value if value.tzinfo is not None else value.replace(tzinfo=timezone.utc)
+
+
+def _close_order_key(record) -> tuple[datetime, datetime]:
+    """Sort key putting closed-trade records back in the order they closed.
+
+    A naive timestamp (a record written before every stamp carried a zone) is
+    read as UTC, so a mixed history sorts instead of raising.
+    """
+
+    def _aware(value) -> datetime:
+        if not isinstance(value, datetime):
+            return datetime.min.replace(tzinfo=timezone.utc)
+        return value if value.tzinfo is not None else value.replace(tzinfo=timezone.utc)
+
+    return (_aware(getattr(record, "exit_time", None)), _aware(getattr(record, "entry_time", None)))
+
+
 def _tick_stamp_seconds(tick) -> float | None:
     """A tick's timestamp as epoch seconds, whether stored as float or datetime."""
     stamp = getattr(tick, "timestamp", None)
@@ -644,6 +675,12 @@ class PaperTradingBroker(BrokerConnector):
                     # restore rebuilds every order from that snapshot — so a field
                     # missing here is a field missing after every restart.
                     "metadata": getattr(order, "metadata", None),
+                    # Whether the caller's stop/take-profit was asked for and applied.
+                    # Every invoke_consistent() rebuilds orders from this snapshot, so
+                    # without these two fields an order sent with a stop read back as
+                    # brackets_requested=False after the next account operation.
+                    "brackets_requested": bool(getattr(order, "brackets_requested", False)),
+                    "brackets_applied": bool(getattr(order, "brackets_applied", False)),
                     "timestamp": order.timestamp.isoformat() if getattr(order, "timestamp", None) else None,  # type: ignore[union-attr]
                 }
             )
@@ -851,6 +888,10 @@ class PaperTradingBroker(BrokerConnector):
                     filled_quantity=float(raw.get("filled_quantity", 0)),
                     timestamp=(datetime.fromisoformat(raw["timestamp"]) if raw.get("timestamp") else datetime.now(UTC)),
                     metadata=raw.get("metadata"),
+                    # A record written before these fields existed restores as
+                    # "not recorded" (the dataclass default), never as protected.
+                    brackets_requested=raw.get("brackets_requested") is True,
+                    brackets_applied=raw.get("brackets_applied") is True,
                 )
             load_history = getattr(self._redis_state, "load_paper_trades", None)
             if load_history is not None:
@@ -871,6 +912,12 @@ class PaperTradingBroker(BrokerConnector):
                     self._history_restore_failed = True
                     self._account_restore_failed = True
                     logger.error("Paper history restore unavailable: %s", type(exc).__name__)
+                # The history is a Redis HASH, and a hash returns its values in no
+                # defined order (a real Redis switches to an unordered encoding once
+                # the JSON values pass 64 bytes, which every trade record does). In
+                # memory the list is in close order, so restore it in close order:
+                # without this a restore reshuffled the book's history.
+                self._closed_trades.sort(key=_close_order_key)
             load_equity = getattr(self._redis_state, "load_equity_history", None)
             if load_equity is not None:
                 try:
@@ -883,7 +930,11 @@ class PaperTradingBroker(BrokerConnector):
                     logger.error("Paper equity history restore unavailable: %s", type(exc).__name__)
 
             restored_positions = 0
-            for pos_dict in state.get("positions", []):
+            # The open book is indexed by a Redis SET, which returns its members
+            # in no defined order, and `close_all_positions` closes in the book's
+            # order. In memory the book is in the order positions opened, so
+            # restore it in that order.
+            for pos_dict in sorted(state.get("positions", []), key=_open_order_key):
                 sym = pos_dict.get("symbol")
                 measurements = {
                     "entry_price": pos_dict.get("entry_price"),
@@ -1330,6 +1381,8 @@ class PaperTradingBroker(BrokerConnector):
                         # intent it answered, and a retry after a reboot executes a
                         # second fill — the exact case the guard exists for.
                         "metadata": getattr(order, "metadata", None),
+                        "brackets_requested": bool(getattr(order, "brackets_requested", False)),
+                        "brackets_applied": bool(getattr(order, "brackets_applied", False)),
                         "timestamp": (
                             order.timestamp.isoformat()  # type: ignore[union-attr]
                             if hasattr(order.timestamp, "isoformat")

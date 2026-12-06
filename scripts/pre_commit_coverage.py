@@ -91,7 +91,22 @@ _TOTAL_TIMEOUT_SECONDS = int(os.getenv("COVERAGE_TOTAL_TIMEOUT_SECONDS", "3600")
 #: core/router_registry.py: 23 paired test files, timed out at 180 s on 2026-12-01.
 #: database/user_models.py: 30 paired test files, timed out at 180 s on 2026-12-06
 #: (the commit that added the Stripe lease columns touched it).
-LARGE_MODULES: frozenset[str] = frozenset({"auth/service.py", "core/router_registry.py", "database/user_models.py"})
+#: auth/jwt.py: 34 paired test files, timed out at 180 s on an idle machine on
+#: 2026-12-06 (the revocation fail-closed fix touched it). Owner decision 2026-12-06.
+#: brokers/paper_trading.py: 71 paired test files, timed out at 180 s on 2026-12-06
+#: (the Redis-restore fixes touched it). Owner decision 2026-12-06.
+#: risk/manager.py: 88 paired test files; measured once at 418 s for 91% against
+#: its 90% floor on 2026-12-06. Owner decision 2026-12-06.
+LARGE_MODULES: frozenset[str] = frozenset(
+    {
+        "auth/jwt.py",
+        "auth/service.py",
+        "brokers/paper_trading.py",
+        "core/router_registry.py",
+        "database/user_models.py",
+        "risk/manager.py",
+    }
+)
 _LARGE_MODULE_TIMEOUT_SECONDS = 600
 _MODULE_TIMEOUT_CAP_SECONDS = 180
 

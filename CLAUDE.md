@@ -30,9 +30,10 @@ is always today's. Everything below is the shape; that command is the state.
 |---|---|
 | **I am taking over after the 2026-12 usage limit — where do I start?** | **`docs/ai/HANDOVER_2026-12-04.md`** — orientation, what was built (with commits and proofs), the measured truth (Gate M RED, no model has edge, Gate C closed), what is NOT verified, the open owner decisions, an ordered next-work list and the traps already fallen into. Raw notes and one deliberately NOT-applied patch: `docs/audit/handover-2026-12/` (its README says why). `MASTER_OUTSTANDING.md` §A30 is the decision list. |
 | **Did the audit branch land?** | **Yes — PR #315 merged 2026-09-18**, merge commit `9cdc37a`: 666 commits and 1,561 files, in ONE merge, not nine slices. `docs/audit/LANDING_PLAN.md` is now a RECORD, not a plan — read its top box first, because everything below it is written in the present tense about a state that no longer holds. Follow-up work continues on `claude/add-new-skills-lys862`; measure its current gap with `git rev-list --count origin/main..HEAD` and `git diff --name-only origin/main...HEAD` while checked out on that branch. The merge was verified locally on Python 3.11 and 3.12. GitHub Actions runs now exist; check the current run and readable job evidence before claiming CI passed. |
-| **GitHub Actions cannot run (billing blocked) — what is CI evidence now?** | `python scripts/local_ci.py` on a clean tree — the ci.yml jobs on every local interpreter (`--setup` builds 3.11/3.12 venvs under `.local_ci/`), per-job PASSED / FAILED / UNMEASURED (could-not-run is never passed), records in `docs/audit/evidence/local-ci/<commit>.json` hash-chained through `INDEX.jsonl` (`--verify`), HMAC only with `LOCAL_CI_SIGNING_KEY`. Opt-in pre-push hook: `--install-hook`. Register rows may be `VERIFIED_EXISTING` only via `runtime_evidence = ["local-ci:<commit>:tests/...py"]` that verifies. `docs/LOCAL_CI.md` · `pytest tests/unit/test_local_ci.py` |
+| **GitHub Actions cannot run (billing blocked) — what is CI evidence now?** (Update 2026-12-06: billing was unblocked and hosted runs now execute; see "Hosted CI ran for the first time on this branch" at the end of this file. The local-CI evidence below stays valid as a second measurement.) | `python scripts/local_ci.py` on a clean tree — the ci.yml jobs on every local interpreter (`--setup` builds 3.11/3.12 venvs under `.local_ci/`), per-job PASSED / FAILED / UNMEASURED (could-not-run is never passed), records in `docs/audit/evidence/local-ci/<commit>.json` hash-chained through `INDEX.jsonl` (`--verify`), HMAC only with `LOCAL_CI_SIGNING_KEY`. Opt-in pre-push hook: `--install-hook`. Register rows may be `VERIFIED_EXISTING` only via `runtime_evidence = ["local-ci:<commit>:tests/...py"]` that verifies. `docs/LOCAL_CI.md` · `pytest tests/unit/test_local_ci.py` |
 | **Why is the hosted `test` job split into 16 jobs?** | The single job per interpreter hit the 60-minute timeout at 27% / 21% of the suite (run 47250410883), so the 70% gate never ran. `tests.yml` and `ci.yml` now run 8 shards per Python (`python -m pytest tests/ -p scripts.ci.shard_tests --shard-count 8 --shard-index N`): each collects the whole suite and keeps its files, balanced on measured per-file durations (`scripts/ci/test_durations.json`); the `coverage` job refuses unless every shard reported with none lost or run twice (`scripts/ci/shard_tests.py --verify`), then combines and enforces 70% and the per-package floors. Each shard passes `--cov-fail-under=0`, because `.coveragerc`'s `fail_under = 70` otherwise fails every shard on its partial figure (measured in run 47288838320). A shard counts only if its manifest says `completed` (written at session end), so a shard cancelled by the job timeout makes the coverage job refuse rather than gate a figure missing its tests. `python scripts/ci/shard_tests.py --shards 8 --plan` · `pytest --noconftest tests/unit/test_ci_test_sharding.py` |
 | **Why is `ruff check .` not clean, and what stops it getting worse?** | 364 findings across 102 files under ruff 0.16.0 on 2026-12-04, recorded per file and per rule in `docs/RUFF_DEBT.json`; `scripts/ruff_ratchet.py --check` (pre-commit `ruff-ratchet`, which installs the pinned ruff) blocks any rise or new file and refuses as UNMEASURED under another ruff version. The owner chose a ratchet over a bulk cleanup. `--report` · `--update` to bank progress · `pytest tests/unit/test_ruff_ratchet.py` |
+| Is the test-quality ratchet measuring what it says? | Test-quality register: `scripts/audit_test_quality.py` counts an imported `scripts.*` module (including the `sys.path`-insert form) and a root-level product module (e.g. `ollama_server`) as repository code, as a script launched by path already was (owner decision 2026-12-06). The NO-PRODUCTION ceiling in `tests/integration/test_test_quality_ratchet.py` is 94, measured with that rule on 63c0e2aef, the commit that pinned the old 191. Four pure repository-config guards are owner-waived in `NO_PRODUCTION_WAIVERS` in the same file; a waiver applies to that kind only, a stale one fails the ratchet, and the list can only change by editing that file. `pytest tests/integration/test_test_quality_ratchet.py` |
 | **What do I fix next?** | **`docs/audit/CORRECTION_REGISTER.md`** — one entry per finding, each with the fix, the test to write first and the command that proves it. Status is probed from the code by `python scripts/correction_register.py`, not typed, so it cannot quietly go stale. **Start here.** |
 | **I am picking up the frontend / AI-presence work — what is done and what is next?** | **`docs/audit/FRONTEND_HANDOVER.md`** — what was built and why it is shaped that way, what is left in the order to do it, what is deliberately NOT worth doing, and the six traps this thread actually fell into. Start there before the plan. |
 | What was the frontend plan, and which parts are done? | `docs/audit/plans/2026-09-15-frontend-ultra.md` — Tasks 1–2 landed, 3–11 open. The handover above supersedes it where they differ, because it was measured later. |
@@ -1448,6 +1449,16 @@ pre-fix tree; the other 2 are positive controls). Not covered: other order-submi
 SmartRouter, mobile, copy-trading) have their own routes and were not changed; no browser or
 broker run.
 
+**Correction, later 2026-12-06:** "the superadmin-issued single-use approval token is still required on
+top" above reads as though a caller can satisfy that token. None can.
+`api/trading.py::_check_authority_ladder` builds a fresh `AuthorityGate` on every call, so its token
+table is empty; `OrderRequest` has no `approval_token` field (`getattr(order, "approval_token", None)`
+is always empty); and tokens issued through `/authority/approval` live in a store that only
+`/authority/execute` consumes. So EVERY non-paper order is refused with "No approval token found".
+`tests/unit/test_live_orders_need_a_proved_second_factor.py` patches `AuthorityGate.check`, which is
+why no test saw it. Owner decision 2026-12-06: record it and wire it at the live milestone; nothing
+changed here. MASTER_OUTSTANDING §A31.
+
 
 ## The market-data WebSocket needs a token like the REST routes beside it — 2026-12-06
 
@@ -1541,3 +1552,156 @@ The frozen window from 2024-07-10 was not opened; nothing was registered or prom
 are research-only (licence unverified). Owner decisions: directives 88 to 93; open work: MASTER_OUTSTANDING §A31
 items 20 to 23. Related reviews: `docs/ai/research/HF_USE_OF_ASSETS_2026-12-06.md`,
 `docs/ai/research/INTRADAY_FEED_OPTIONS_2026-12-06.md`.
+
+
+## Hosted CI ran for the first time on this branch; what it found — 2026-12-06
+
+GitHub Actions billing was unblocked on 2026-12-06 and the run on `17791342d` was the first to execute steps on a
+hosted runner. Every `test` shard on 3.11 and 3.12, `frontend`, `frontend-build`, `typecheck` and `dependency-scan`
+failed. Earlier red marks had been attributed to billing without the job logs being opened; they were not all billing.
+The changes below land with this section, in the working tree, uncommitted at the time of writing. **No hosted rerun
+has happened since**, so none of them is shown to clear its job.
+
+* **Lint and types.** flake8-bugbear B023 in `ml/timeframe_contract.py`: the loop variables the inner `outcome()`
+  closed over are now bound as default arguments (it is called only inside the same iteration, so values are
+  unchanged). B036 in `core/event_bus.py`: the two `except BaseException` blocks in `_release_pubsub` are a deliberate
+  teardown catch that must also swallow cancellation, now `# noqa: B036`, with `external = ["B036"]` in `ruff.toml`
+  because ruff does not implement the rule and otherwise reports the noqa as RUF102. mypy: `core/router_registry.py`
+  (`str(...)` around the header), `core/startup_factories.py` (the startup-hook type widened to
+  `Callable[..., Any]`; the call was already correct at runtime) and `core/mcc/master_control.py` (`return None`).
+* **`dependency-scan` (Trivy).** `dashboard`: react-router and react-router-dom 7.18.2 to 7.18.5, ws 8.21.0 to
+  8.23.0. `mobile-app`: cross-spawn 7.0.6 to 7.1.1, ws 8.22.0 to 8.23.0, and the nested ws 7.5.13 to 7.5.14 (five
+  lockfile entries). The mobile-app lockfile entries were edited by hand from `npm view` dist values; `npm ci`
+  accepts both lockfiles. Trivy was not rerun locally. **`dashboard/dist` was NOT rebuilt:** the committed bundle does
+  not reproduce from source even at the old lockfile (owner decision open), so it still contains the old react-router
+  code.
+* **Frontend.** On Node 20 under jsdom `crypto.subtle.digest` rejects a bare `ArrayBuffer` from another realm. The
+  sha256 pin helpers in `frontend/src/hub/character/loadRose.ts`, `characterOrder.ts` and `frontend/src/hub/smartTurn.ts`
+  now pass `new Uint8Array(buf)`: the same bytes, and the pin comparison is unchanged. Five failures reproduced on
+  Node 20.20.2 and pass after. The full frontend suite on Node 20 here still had 3 timing-related failures that passed
+  on the hosted runner.
+* **Paper broker restore from Redis.** CI has a real Redis and local runs did not, which exposed three defects in
+  `brokers/paper_trading.py`: `brackets_requested` / `brackets_applied` were in neither the snapshot nor `save_order`,
+  so a restored order looked unprotected (a record that lacks them now reads False, never protected); the closed-trade
+  history was restored in Redis hash order (now sorted by exit time, then entry time); open positions were restored in
+  Redis set order, so `close_all_positions` order varied (now by open timestamp). No fee is double counted. Evidence:
+  `tests/unit/test_paper_order_brackets_survive_redis_restore.py` (5 failed on the pre-fix tree) and
+  `tests/unit/test_paper_history_restores_in_close_order.py`.
+* **`scripts/doc_metrics.py`.** On a pull-request merge checkout `HEAD~1` is `main`, so the one-commit tolerance
+  compared the branch's figure with main's. `_previous_on_branch` uses `HEAD^2` in that shape (first parent already
+  in `origin/main`, second not) and `HEAD~1` otherwise. Evidence: `tests/unit/test_doc_metrics_pr_merge_checkout.py`.
+* **Gates D and M are both red by verdict** (ML accuracy 0.503 against a 0.508 baseline; Sharpe -0.03 against the
+  required 0.50; 19 of 21 runnable gates pass in `artifacts/gate_sweep_latest.json`). Two tests and
+  `docs/audit/THE-THREE-REMAINING-FINDINGS.md` still said "only gate D" or "20 of 21"; they were corrected
+  (`test_the_blocked_findings_document_stays_true.py`, `test_the_open_items_need_the_world_not_a_patch.py`). Neither
+  gate was touched, and any change to gate M still needs an ADR.
+* **`scripts/capability_callers.py`.** Each Python file is tokenized once (`_python_name_tokens`), `sweep(ids=...)`
+  screens only the rows asked for, and rows are screened on a thread pool. The full sweep went from 122 to 174 s
+  (over pytest's 120 s timeout on hosted CI) to 40 to 47 s, with identical rows. `tests/unit/test_backlog_report.py`
+  now builds the report once per module.
+* **`tests/integration/test_api_routing.py`.** Three tests assumed no Redis; CI has one. The new fixture
+  `revocation_store_unreachable` points a fresh blacklist at an unreachable address. Probed by hand against a live
+  Redis: a valid token was accepted and a revoked one refused on the WebSocket, GraphQL and `/me` paths; no fail-open
+  was found there. The 1h OHLCV test asked for a timeframe only a gitignored local file can serve (the approved H1
+  export was removed from git by owner decision); it now asks for 1d, and a new test pins the honest 503
+  `ohlcv_unavailable` for 1h.
+* **CI workflows** (`.github/workflows/ci.yml`, `tests.yml`). Node 20 and `npm ci --legacy-peer-deps` in `frontend/`
+  run before the Python shards, because two test files need `frontend/node_modules/typescript`. `psql` and `pg_dump`
+  now run from the service's own `postgres:16` image through two wrapper scripts, and the step refuses the job if the
+  client and server majors differ: the hosted runner moved to an archive with no `postgresql-client-16`, the fallback
+  installed 18.x, and pg_dump 17 and later writes `SET transaction_timeout`, which a 16 server rejects.
+  `HOPEFX_REQUIRE_FRONTEND_BUILD` is documented in `.env.example`. pyarrow is optional: three research tests use
+  `pytest.importorskip("pyarrow")`. **Neither workflow change has run on a hosted runner yet.**
+* **Test-quality ratchet** (owner decision 2026-12-06, "count scripts as code, record waiver").
+  `scripts/audit_test_quality.py` counts an imported `scripts.*` module and a root product module as repository code.
+  The NO-PRODUCTION ceiling is 94, measured with that rule on `63c0e2aef`, where the old 191 was pinned; the branch
+  measures 98, and four pure repository-config guards are waived in `NO_PRODUCTION_WAIVERS` in
+  `tests/integration/test_test_quality_ratchet.py` (a stale waiver fails the ratchet). `test_hdwallet_uses_coincurve_not_ecdsa.py`
+  was repaired instead of waived. `docs/assurance/WEAK_TEST_REGISTER.md` carries the regenerated counts.
+* **`tests/integration/test_schema_constraints_enforced_on_real_postgres.py`.** `pk_totp_used_steps` added to the guard
+  inventory; run on a local PostgreSQL 16.
+
+**Not done / open.** No hosted rerun yet. `dashboard/dist` still carries the pre-fix react-router. The app and celery
+image installs no `pg_dump`, so the daily `celery_app.database_backup` task cannot run in the container, and
+`docs/runbooks/database-restore.md` pins no client version (a host client 17 or later produces dumps a 16 server
+rejects). The approved-export loader serves whatever file is named `XAUUSD_H1.csv.gz` with no content or hash check.
+The capability sweep counts differ between 3.11 and 3.12 on four rows (the PEP 701 f-string tokenizer).
+`CI-GATES-NEVER-RAN` in the correction register should be re-measured now that a runner has executed steps. The
+frontend suite's 3 timing failures on Node 20 here are unexplained beyond "passed on hosted".
+
+
+## Codex findings: synthetic provenance and unproven opposite fills — 2026-12-06
+
+**Synthetic-data provenance did not survive the tick cache.** `MarketDataOrchestrator._on_tick` wrote the Redis tick
+record without `is_synthetic`, `source_type`, `source_id`, `environment` or `data_quality`, and `get_latest_tick`
+rebuilt the tick from that record, so a synthetic EURUSD tick came back `is_synthetic=False` and
+`api/trading.py::_check_synthetic_data_source` let a LIVE order through. `normalize_tick` and the quality engine's
+`validate_tick` and `_reject` dropped the same fields by rebuilding the tick field by field; the gold consensus was
+always marked real; and the guard also passed when there was no tick at all. Provenance is now written and restored
+through `data_layer/types.py::provenance_record` and `provenance_from_record`; a record without a boolean
+`is_synthetic` restores as `is_synthetic=True`, `data_quality="provenance_unknown"` (`PROVENANCE_UNKNOWN`, read by
+`api/` through `data_layer.orchestrator`, the public surface); rebuilds use `dataclasses.replace`; a consensus with any
+synthetic contributor is synthetic. An order that resolves to a non-paper broker is refused 503 on no tick or on
+unknown provenance. Paper accounts are unchanged: only a tick proven synthetic refuses them.
+Evidence: `tests/unit/test_synthetic_provenance_survives_the_tick_cache.py` (13 of 20 failed on the pre-fix tree);
+gate row `synthetic_provenance_survives_tick_cache`.
+
+**An opposite fill the route could not prove was booked as an open.** `_find_open_position_by_symbol` returned None
+for any broker without `get_closed_trades`, so on a netting venue BUY 2.0 followed by SELL 2.0 was posted as
+`trade_open SELL 2.0` and opened a SELL position the venue does not hold. The pre-order position is now read on every
+venue (`_venue_pre_order_snapshot`, which accepts the adapters' real shapes; a failed read is an UNKNOWN sentinel, not
+"no position"). `_record_fill` neither posts nor opens an opposite or unclassifiable fill without closed-trade proof:
+it writes the existing unconfirmed-fill trace (`finance/fill_posting.py::trace_unconfirmed_fill`, read by
+`find_unresolved_fills`) and answers `accounting_state="unconfirmed"`, `position_state="unresolved"`. The paper broker,
+same-side adds and fills with no prior position are unchanged. Evidence:
+`tests/unit/test_an_unproven_opposite_fill_is_not_booked_as_an_open.py` (12 of 15 failed on the pre-fix tree); gate row
+`unproven_opposite_fill_not_booked_as_open`.
+
+**Recorded, not fixed (owner decision 2026-12-06: fix at the live milestone).** The live-order `AuthorityGate` in
+`api/trading.py` is built fresh per call and nothing can supply its approval token, so every non-paper order is
+refused. See the dated correction under "A live order needs a PROVED second factor" above, which also records that
+the test for that gate patches `AuthorityGate.check`.
+
+**Not done.** Every live non-gold order is refused until `data_feed/redis_tick_writer.py` and
+`cache/market_data_cache.py` stamp provenance. On a hedging venue a genuine opposite open is recorded as unresolved.
+No exposure latch is set for an unresolved fill. The trace goes to the JSONL file only, because the REST route passes
+no session factory. `get_ohlcv_from_ticks` and the replay paths were not audited for provenance. No broker, Redis or
+venue run.
+
+
+## A missing revocation module no longer accepts the token; the training-window pin no longer depends on the CPU — 2026-12-06
+
+**Revocation.** `auth/jwt.py::decode_access_token` wrapped the revocation check
+in `except ImportError: ...`, so if `auth.service` could not be imported, or an
+ImportError escaped `is_access_token_revoked`, a validly signed token was
+returned as accepted with no revocation check. Hosted CI did not reach this
+path; it was found while tracing the WebSocket revocation test. The branch now
+logs at ERROR and raises `jwt.InvalidTokenError("revocation check unavailable")`,
+the family every caller already answers with 401 or `AUTH_FAILED`. No import
+cycle was hidden by the `except`: `auth.jwt` imports `auth.service` only inside
+the function. Evidence: `tests/unit/test_revocation_check_unavailable_refuses_the_token.py`
+(3 of 5 failed on the pre-fix tree; the 2 that passed are controls) and 471
+passing tests across the 21 files that touch the revocation path, on 3.11 and
+3.12. One row in `docs/GATE_EVIDENCE.toml`.
+
+**Training-window pin.** `tests/unit/test_cached_series_is_multi_symbol.py`
+pinned a sha256 of the feature matrix. On a CPU without AVX-512 numpy's `log`
+differs by 1 ULP in 222 cells of the return features, so the hash differed
+while the window (`data_end` 2024-07-09, shape (1040, 15)) and the labels were
+identical. The test now pins what is invariant: the dates, shapes, a hash of
+the source OHLC values, a hash of `y`, and the features against a committed
+reference (`tests/unit/fixtures/xauusd_h1_direction_features.npz`) with
+`np.allclose(rtol=1e-12, atol=0)`. No second hash is accepted and nothing is
+rounded. Mutations on a scratch copy: moving the frozen start by one bar fails
+on `data_end`; a 1e-6 relative change to one close fails the OHLC hash and the
+feature comparison. The window, the data and the loader are unchanged; the
+frozen test window from 2024-07-10 stays sealed.
+
+**Not done:** `TokenRevocationUnavailable` (Redis cannot answer) still
+propagates out of `decode_access_token`; it fails closed, but the GraphQL
+context catches only `PyJWTError`, so it probably surfaces as an internal error
+rather than 401 or 503 (not verified by execution). `content_sha256` is still
+recorded as `dataset_sha256` provenance in `ml/trainers/direction.py`, so that
+provenance hash still differs between CPUs. No hosted run on a runner without
+AVX-512 (simulated with `NPY_DISABLE_CPU_FEATURES`), no Redis server or
+deployed route.

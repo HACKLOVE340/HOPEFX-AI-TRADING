@@ -1784,3 +1784,24 @@ kind = "runtime_guard"
 runs = "core/router_registry.py:_require_ws_handshake_token; _require_ws_token"
 evidence = "tests/unit/test_market_data_websocket_requires_a_token.py"
 injected = "T0-02 / Greptile P2 on PR 420. _require_on_every_route only reaches APIRoute, so the APIWebSocketRoute /api/stream/{symbol}/ws accepted anonymous handshakes and streamed ticks. Measured on the real data.streaming router: without _require_ws_token an anonymous socket was ACCEPTED, with it the handshake was refused with code 1008 before accept(). The tests refuse no token and a bad token, accept a valid token in ?token= and in Authorization: Bearer (positive controls, so a gate that refuses everything fails them), and pin that attaching twice does not stack the dependency."
+
+[[gate]]
+id = "synthetic_provenance_survives_tick_cache"
+kind = "runtime_guard"
+runs = "api/trading.py:_check_synthetic_data_source; data_layer/orchestrator.py:_on_tick/get_latest_tick; data_layer/types.py:provenance_from_record"
+evidence = "tests/unit/test_synthetic_provenance_survives_the_tick_cache.py"
+injected = "Pre-fix 13 of 20 failed (a synthetic EURUSD tick came back from Redis is_synthetic=False and a live order passed). Mutations on a scratch copy: drop provenance_record from _on_tick: 4 fail; remove the no-tick refusal: 1 fails; remove the whole force_live block: 2 fail; restore the field-by-field normaliser rebuild: 1 fails. Controls: a real tick passes the live guard; paper accounts (env flag on or off) pass on synthetic, legacy and missing ticks."
+
+[[gate]]
+id = "unproven_opposite_fill_not_booked_as_open"
+kind = "runtime_guard"
+runs = "api/trading.py:_find_open_position_by_symbol; _venue_pre_order_snapshot; _record_fill (_unproven_fill)"
+evidence = "tests/unit/test_an_unproven_opposite_fill_is_not_booked_as_an_open.py"
+injected = "Pre-fix 12 of 15 failed (netting broker BUY 2.0 + SELL 2.0 fill posted trade_open SELL and opened SELL 2.0). Mutations on a scratch copy: disable _unproven_fill: 7 fail; restore the get_closed_trades early return: 8 fail; bypass the venue-shape matcher: 4 fail. Controls: same-side add, no pre-order position, and paper close still post as before."
+
+[[gate]]
+id = "access_token_revocation_check_fails_closed"
+kind = "runtime_guard"
+runs = "auth/jwt.py:decode_access_token (callers: api/graphql_schema.py, api/ws_live.py, core/router_registry.py, charting/websocket_server.py, portfolio/strategy_allocator.py, security/self_healer.py, security/antivirus.py)"
+evidence = "tests/unit/test_revocation_check_unavailable_refuses_the_token.py"
+injected = "Force sys.modules['auth.service']=None, and separately make is_access_token_revoked raise ImportError: before the fix a validly signed token was returned as accepted (3 tests failed with DID NOT RAISE); now jwt.InvalidTokenError('revocation check unavailable') is raised. Control: the same token is accepted with the real _TokenBlacklist over an answering fake store, and a JTI present in that store is refused as revoked. No Redis server or deployed route was exercised."

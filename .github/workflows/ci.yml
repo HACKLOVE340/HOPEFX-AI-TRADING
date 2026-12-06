@@ -475,29 +475,68 @@ jobs:
 
       # The backup/restore proof shells out to the real `pg_dump` and `psql`; the `postgres:16`
       # service above is a container with a server in it, which puts no client on this runner's PATH.
-      # Without the client, that test skipped here while a comment in this file claimed it ran — the
+      # Without a client, that test skipped here while a comment in this file claimed it ran — the
       # `server` fixture caught `FileNotFoundError` and reported "PostgreSQL not reachable", which was
-      # false: the server was reachable, the tool was missing. It is pinned to the service's major
-      # because `pg_dump` refuses to dump a server newer than itself; the unpinned fallback keeps the
-      # step working if the image has no `postgresql-client-16`, and if that fallback is older than
-      # the service the test now fails with the client's own message instead of skipping quietly.
-      - name: Install PostgreSQL client (for the backup/restore proof)
-        run: |
-          sudo apt-get update -qq
-          sudo apt-get install -y --no-install-recommends postgresql-client-16 \
-            || sudo apt-get install -y --no-install-recommends postgresql-client
-          # The runner image already has a NEWER psql/pg_dump earlier on PATH than the apt-installed
-          # client-16 (Debian puts the versioned binaries under /usr/lib/postgresql/16/bin and only a
-          # wrapper in /usr/bin). Hosted run 47319785208 (2026-12-04): the postgres:16 server logged
-          # `ERROR: unrecognized configuration parameter "transaction_timeout"` for `SET
-          # transaction_timeout = 0;` — a statement only pg_dump 17+ writes — so the backup/restore
-          # round trip failed on the version mismatch the comment above warns about. Put 16 first.
-          if [ -d /usr/lib/postgresql/16/bin ]; then
-            echo "/usr/lib/postgresql/16/bin" >> "$GITHUB_PATH"
-            export PATH="/usr/lib/postgresql/16/bin:$PATH"
-          fi
+      # false: the server was reachable, the tool was missing.
+      #
+      # The client must be the SERVER'S major, not merely "a" client. A newer pg_dump writes settings
+      # an older server rejects: hosted runs 47319785208 (2026-12-04) and the 2026-12-06 run both
+      # failed the round trip with `ERROR: unrecognized configuration parameter "transaction_timeout"`
+      # for `SET transaction_timeout = 0;`, a line only pg_dump 17+ writes. The apt route cannot pin
+      # the major any more: ubuntu-latest moved to 26.04 ("resolute"), whose archive has no
+      # postgresql-client-16 (2026-12-06 log: "Unable to locate package postgresql-client-16"), so
+      # the `|| postgresql-client` fallback installed 18.7 and put it on PATH. So the client now
+      # comes from the service's OWN image (`postgres:16`, the major production runs:
+      # docker-compose.yml and deployments/docker-compose.hostinger.yml use postgres:16-alpine), run
+      # through two thin wrappers on PATH that forward arguments, stdin/stdout and the PG* variables
+      # the fixture and database/backup.py set. The last lines refuse the job if the client and
+      # server majors ever differ again, so a future image bump fails here, in the log, rather than
+      # inside the restore test's traceback.
+      - name: PostgreSQL client from the service's own image (for the backup/restore proof)
+        run: |  # pragma: allowlist secret
+          docker pull -q postgres:16
+          bin_dir="$RUNNER_TEMP/pg-client-16"
+          mkdir -p "$bin_dir"
+          for tool in psql pg_dump; do
+            printf '%s\n' '#!/bin/sh' \
+              "exec docker run --rm -i --network host -e PGPASSWORD -e PGHOST -e PGPORT -e PGUSER -e PGDATABASE postgres:16 $tool \"\$@\"" \
+              > "$bin_dir/$tool"
+            chmod +x "$bin_dir/$tool"
+          done
+          echo "$bin_dir" >> "$GITHUB_PATH"
+          export PATH="$bin_dir:$PATH"
           psql --version
           pg_dump --version
+          client_major="$(pg_dump --version | sed -E 's/^[^0-9]*([0-9]+).*/\1/')"
+          server_major="$(PGPASSWORD=postgres psql --no-password -h localhost -U postgres -d hopefx -tAc 'SHOW server_version_num' | cut -c1-2)"  # pragma: allowlist secret
+          echo "pg_dump major ${client_major}, server major ${server_major}"
+          if [ "$client_major" != "$server_major" ]; then
+            echo "::error::pg_dump ${client_major} does not match the PostgreSQL ${server_major} service; a newer client writes dumps the server cannot restore"
+            exit 1
+          fi
+
+      # Python tests that drive the frontend's own tooling need `frontend/node_modules`:
+      # tests/unit/test_frontend_page_shell_ratchet.py loads the TypeScript compiler through
+      # scripts/frontend_page_shell_ratchet.py (which refuses, by design, to fall back to a regex),
+      # and tests/unit/test_fontsize_codemod_only_touches_styles.py runs
+      # frontend/scripts/fontsize_to_tokens.cjs, which requires `typescript`. The runner image has
+      # Node but no node_modules, so every shard holding those files failed with "Cannot find module
+      # 'typescript'" (hosted run of 2026-12-06, test (3.12, 6)) — the 30 failures were never green
+      # hosted. `scripts/local_ci.py` runs the same pytest in a tree that has node_modules, which is
+      # why they pass there. Installed in EVERY shard, not only the one that holds them today: the
+      # shard a file lands in follows scripts/ci/test_durations.json and moves when it is re-measured.
+      # Node major and `npm ci` flags are the Dockerfile frontend-builder stage's, as in
+      # `frontend-build` below.
+      - name: Set up Node.js (for the Python tests that drive frontend tooling)
+        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020  # v7.0.0
+        with:
+          node-version: "20"
+          cache: "npm"
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install frontend dependencies (Dockerfile flags) for those tests
+        working-directory: frontend
+        run: npm ci --legacy-peer-deps
 
       # ── Dead-file gate ────────────────────────────────────────────────────
       # Scan root-level *.py files for STATUS: SUPERSEDED or

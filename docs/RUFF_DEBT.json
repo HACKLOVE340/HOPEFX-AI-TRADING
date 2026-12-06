@@ -1,7 +1,7 @@
 {
  "_comment": "`ruff check .` findings per file and per rule, measured by scripts/ruff_ratchet.py under the ruff version below. A file's count may only fall; a file reaching zero must be DELETED from `files`. Per-rule counts are recorded for reading, the gate is per file.",
- "_files": 47,
- "_total": 121,
+ "_files": 46,
+ "_total": 118,
  "files": {
   "backtesting/enhanced_engine.py": 2,
   "data_layer/mixed_source.py": 1,
@@ -47,7 +47,6 @@
   "tests/unit/test_the_dataset_finding_is_judged_by_the_file_that_trains.py": 2,
   "tests/unit/test_the_dataset_freezer_refuses_a_degraded_source.py": 2,
   "tests/unit/test_the_five_execution_paths_hold.py": 1,
-  "tests/unit/test_the_open_items_need_the_world_not_a_patch.py": 3,
   "tests/unit/test_toolcalling.py": 2,
   "tests/unit/test_unified_gateway.py": 1
  },
@@ -57,11 +56,11 @@
   "B011": 4,
   "B017": 7,
   "C414": 1,
-  "F401": 61,
+  "F401": 60,
   "F841": 5,
   "PLR0402": 3,
   "PLR2004": 4,
-  "PLW1510": 11,
+  "PLW1510": 9,
   "RUF100": 15,
   "SIM115": 1,
   "SIM300": 2,

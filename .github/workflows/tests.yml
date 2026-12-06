@@ -116,6 +116,22 @@ jobs:
         sudo apt-get install -y --no-install-recommends ripgrep
         rg --version
 
+    # Python tests that drive the frontend's own tooling need `frontend/node_modules`
+    # (the page-shell ratchet loads the TypeScript compiler; the fontsize codemod requires
+    # `typescript`). Installed in every shard because a file's shard moves with
+    # scripts/ci/test_durations.json. Same Node major and `npm ci` flags as the Dockerfile
+    # frontend-builder stage; ci.yml's `test` job carries the full reasoning.
+    - name: Set up Node.js (for the Python tests that drive frontend tooling)
+      uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020  # v7.0.0
+      with:
+        node-version: "20"
+        cache: "npm"
+        cache-dependency-path: frontend/package-lock.json
+
+    - name: Install frontend dependencies (Dockerfile flags) for those tests
+      working-directory: frontend
+      run: npm ci --legacy-peer-deps
+
     # One shard of the full suite. `pytest tests/` still collects everything —
     # same testpaths, markers and conftest ignores — and the shard plugin then
     # deselects the files that belong to other shards and writes a manifest. No

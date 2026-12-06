@@ -46,7 +46,7 @@ REPO = Path(__file__).resolve().parents[2]
 
 
 def _gh(*args: str) -> subprocess.CompletedProcess:
-    return subprocess.run(["gh", *args], capture_output=True, text=True, timeout=180)
+    return subprocess.run(["gh", *args], capture_output=True, text=True, timeout=180, check=False)
 
 
 def _ci_job_evidence() -> tuple[int, int, str]:
@@ -69,22 +69,31 @@ def _ci_job_evidence() -> tuple[int, int, str]:
     pytest.skip("no completed run with job detail to inspect")
 
 
-def test_ci_still_executes_zero_steps():
-    """The finding's whole content. A non-zero result means GitHub assigned a runner.
+def test_the_register_agrees_with_what_ci_actually_does():
+    """CI-GATES-NEVER-RAN is a measurement, so it must follow the runners.
 
-    This failing is GOOD NEWS and means CI-GATES-NEVER-RAN must be re-measured:
-    the blocker has cleared, and the register should stop saying it has not.
+    Until 2026-12-06 no job executed a step (account billing), and this test
+    asserted exactly that, failing as the signal to re-measure once a runner
+    appeared. One did: the first hosted run executed steps on 2026-12-06. The
+    test now holds the register to whichever state the jobs API reports, so the
+    finding can be neither left open on a stale reading nor closed while no
+    runner is assigned.
     """
     jobs, steps, workflow = _ci_job_evidence()
     assert jobs > 0
+    sys.path.insert(0, str(REPO))
+    from scripts import correction_register as register
+
+    status, measured = register._p_github_actions_runs()
     if steps > 0:
-        pytest.fail(
-            f"{workflow}: a runner executed {steps} step(s) across {jobs} job(s). CI is "
-            "working — CI-GATES-NEVER-RAN should be re-measured and closed, not left open "
-            "on a stale reading."
+        assert status == register.FIXED, (
+            f"{workflow}: a runner executed {steps} step(s) across {jobs} job(s), but the "
+            f"register still reports CI-GATES-NEVER-RAN as {status}: {measured}"
         )
-    # The defect, stated as a measurement.
-    assert steps == 0, "jobs exist but not one step ran"
+    else:
+        assert status != register.FIXED, (
+            f"jobs exist but not one step ran, yet the register reports the finding FIXED: {measured}"
+        )
 
 
 def test_the_ci_blocker_is_named_as_billing_or_runner_provisioning():
@@ -104,9 +113,7 @@ def test_the_ci_blocker_is_named_as_billing_or_runner_provisioning():
                 _ = step
             # The annotation lives on the check run, queried separately below.
             break
-    annotation = _gh(
-        "api", f"repos/{{owner}}/{{repo}}/actions/runs/{runs[0]['databaseId']}/annotations"
-    )
+    annotation = _gh("api", f"repos/{{owner}}/{{repo}}/actions/runs/{runs[0]['databaseId']}/annotations")
     text = (annotation.stdout or "") + (annotation.stderr or "")
     # GitHub's own wording, if we can read it. Absence is not a failure — the
     # annotation endpoint needs permissions a fork may not grant.
@@ -166,16 +173,25 @@ def test_the_campaign_runner_refuses_to_be_fast():
 # ---------------------------------------------------------------------------
 
 
-def test_gate_d_is_the_only_failing_gate():
-    """If a second gate goes red, GATES-UNOBSERVED is a different problem than it says."""
+#: The gates that are red BY VERDICT, each for a documented reason that no commit can fix:
+#: gate D because a modelled Sharpe is not an executed one (GATES-UNOBSERVED, F240), and
+#: gate M because no model beats the rule baseline on development data
+#: (docs/ai/HANDOVER_2026-12-04.md §4.1, "Gate M is RED, and that is correct"; any change to
+#: it needs an ADR, MASTER_OUTSTANDING §A28.1). This test asserted gate D alone until
+#: 2026-12-06, when hosted CI first ran it and read the committed sweep's two red gates.
+_RED_BY_VERDICT = {"gate_d_model_accuracy", "gate_m_ml_edge"}
+
+
+def test_only_the_gates_red_by_verdict_are_failing():
+    """If any other gate goes red, GATES-UNOBSERVED is a different problem than it says."""
     artifact = REPO / "artifacts" / "gate_sweep_latest.json"
     if not artifact.exists():
         pytest.skip("no gate sweep recorded")
     record = json.loads(artifact.read_text())
     failed = set(record.get("failed") or [])
-    assert failed <= {"gate_d_model_accuracy"}, (
-        f"more than one gate is failing: {sorted(failed)}. GATES-UNOBSERVED describes a "
-        "single red gate; this is now a broader regression."
+    assert failed <= _RED_BY_VERDICT, (
+        f"a gate outside the documented red-by-verdict pair is failing: {sorted(failed - _RED_BY_VERDICT)}. "
+        "Only gates D and M are documented as red by verdict; this is now a broader regression."
     )
 
 
@@ -189,6 +205,7 @@ def test_gate_d_fails_for_the_reason_the_register_states():
         [sys.executable, str(REPO / "scripts" / "ci" / "gate_d_model_accuracy.py")],
         cwd=REPO,
         capture_output=True,
+        check=False,
         text=True,
         timeout=300,
     )
@@ -217,7 +234,7 @@ def test_the_register_no_longer_cites_the_resolved_provenance_dispute():
     served = REPO / "ml" / "saved_models" / "advanced_oos.dc7454d8b0ca.pkl"
     assert served.exists(), "the artifact the registry names is missing from the tree"
     digest = hashlib.sha256(served.read_bytes()).hexdigest()
-    assert digest.startswith("dc7454d8b0ca"), f"the served artifact hashes {digest[:16]}"
+    assert digest.startswith("dc7454d8b0ca"), f"the served artifact hashes {digest[:16]}"  # pragma: allowlist secret
 
 
 def test_the_documented_ci_annotation_is_still_billing_not_labels():
@@ -230,7 +247,6 @@ def test_the_documented_ci_annotation_is_still_billing_not_labels():
     this test should fail and the document should be rewritten rather than keep
     telling readers to go and fix the labels.
     """
-    import subprocess
 
     workflow = REPO / ".github" / "workflows" / "ci.yml"
     text = workflow.read_text()

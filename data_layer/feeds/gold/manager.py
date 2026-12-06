@@ -45,7 +45,7 @@ from data_layer.feeds.gold.metals_api import MetalsAPIFeed
 from data_layer.feeds.gold.metals_dev import MetalsDevFeed
 from data_layer.feeds.gold.yahoo import YahooGoldFeed
 from data_layer.quality.engine import dqe
-from data_layer.types import FeedSource, GoldTick, TickQuality
+from data_layer.types import FeedSource, GoldTick, TickQuality, provenance_record
 
 logger = logging.getLogger(__name__)
 
@@ -413,6 +413,20 @@ class GoldFeedManager:
         # every source froze. `live` is non-empty (checked above).
         newest_ts = max(t.timestamp for t in live.values())
 
+        # A consensus is only as real as its least-real contributor: if any
+        # live source is synthetic, so is the price derived from it. Without
+        # this the consensus was always is_synthetic=False, whatever fed it.
+        synthetic = [t for t in live.values() if t.is_synthetic]
+        provenance: dict[str, object] = {}
+        if synthetic:
+            provenance = {
+                "is_synthetic": True,
+                "source_type": synthetic[0].source_type or "synthetic",
+                "source_id": ",".join(sorted({str(t.source_id or t.source.value) for t in synthetic})),
+                "environment": synthetic[0].environment,
+                "data_quality": "synthetic_contributor",
+            }
+
         self._consensus_tick = GoldTick(
             symbol="XAU_USD",
             timestamp=newest_ts,
@@ -423,6 +437,7 @@ class GoldFeedManager:
             confidence=round(confidence, 4),
             spread=round(half_spread * 2, 4),
             lineage_id=str(uuid.uuid4()),
+            **provenance,  # type: ignore[arg-type]
         )
         self._last_consensus_at = time.time()
 
@@ -451,6 +466,7 @@ class GoldFeedManager:
                         "spread": self._consensus_tick.spread,
                         "lineage_id": self._consensus_tick.lineage_id,
                         "epoch": self._consensus_tick.timestamp.timestamp(),
+                        **provenance_record(self._consensus_tick),
                     }
                 )
                 _r, _p = self._redis, payload
@@ -480,6 +496,7 @@ class GoldFeedManager:
                 "spread": tick.spread,
                 "lineage_id": tick.lineage_id,
                 "epoch": tick.timestamp.timestamp(),
+                **provenance_record(tick),
             }
             serialised = json.dumps(payload)
             loop = asyncio.get_running_loop()

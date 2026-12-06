@@ -2849,10 +2849,10 @@ async def init_outbox_relay(s: Any) -> Any:
 # The hook is registered by `finance/__init__.py`, which core reaches through
 # the broker's and API's imports of finance at normal startup. Calling
 # `register_startup_hook` is idempotent per name.
-_STARTUP_HOOKS: dict[str, Callable[[Any], Any]] = {}
+_STARTUP_HOOKS: dict[str, Callable[..., Any]] = {}
 
 
-def register_startup_hook(name: str, factory: Callable[[Any], Any]) -> None:
+def register_startup_hook(name: str, factory: Callable[..., Any]) -> None:
     """Register an ``async def factory(app_state)`` under *name*.
 
     Idempotent: registering the same name twice keeps the last registration, so
@@ -2864,12 +2864,12 @@ def register_startup_hook(name: str, factory: Callable[[Any], Any]) -> None:
     _STARTUP_HOOKS[name] = factory
 
 
-def registered_startup_hooks() -> dict[str, Callable[[Any], Any]]:
+def registered_startup_hooks() -> dict[str, Callable[..., Any]]:
     """Return a copy of the registered hooks (name -> factory)."""
     return dict(_STARTUP_HOOKS)
 
 
-def _startup_hook(name: str) -> Callable[[Any], Any]:
+def _startup_hook(name: str) -> Callable[..., Any]:
     """Resolve a late-bound hook, or fail closed if nothing registered it.
 
     Returns a factory that raises rather than a silent no-op: a missing

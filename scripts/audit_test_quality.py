@@ -490,6 +490,86 @@ def _module_import_line(tree: ast.AST) -> int:
     return 1
 
 
+#: Files at the repository root that are not product code although they sit beside it.
+_NON_PRODUCT_ROOT_MODULES = frozenset({"conftest", "setup", "__init__"})
+
+
+@lru_cache(maxsize=1)
+def _root_modules() -> frozenset[str]:
+    """Product modules that are single files at the repository root (`ollama_server.py`, `kill_switch.py`).
+
+    `_product_roots` reads directories only, so `import ollama_server` — a module the server process
+    runs — was reported as touching no repository code. The test suite's `conftest` and the packaging
+    `setup` are not product and stay excluded.
+    """
+    return frozenset(p.stem for p in REPO.glob("*.py") if p.stem not in _NON_PRODUCT_ROOT_MODULES)
+
+
+@lru_cache(maxsize=1)
+def _script_modules() -> frozenset[str]:
+    """Names importable from `scripts/` once that directory is on `sys.path` (files and packages)."""
+    base = REPO / "scripts"
+    if not base.is_dir():
+        return frozenset()
+    names = {p.stem for p in base.glob("*.py") if p.stem != "__init__"}
+    names |= {d.name for d in base.iterdir() if d.is_dir() and (d / "__init__.py").exists()}
+    return frozenset(names)
+
+
+def _puts_scripts_on_path(tree: ast.AST) -> bool:
+    """Does the module call `sys.path.insert(...)` / `sys.path.append(...)` with a path naming `scripts`?
+
+    The path may sit behind a module constant (`ROOT / "scripts"` via `SCRIPTS = ...`), read one level
+    deep like `launches_repo_source` does.
+    """
+    consts = _module_paths(tree)
+    for node in ast.walk(tree):
+        if not (isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)):
+            continue
+        if node.func.attr not in ("insert", "append") or ast.unparse(node.func.value) != "sys.path":
+            continue
+        text = ast.unparse(node)
+        for sub in ast.walk(node):
+            if isinstance(sub, ast.Name) and sub.id in consts:
+                text += f" {consts[sub.id]}"
+        if any(m in text for m in ('"scripts"', "'scripts'", '/scripts"', "/scripts'", '"scripts/', "'scripts/")):
+            return True
+    return False
+
+
+def _absolute_imports(tree: ast.AST) -> set[str]:
+    """Top-level names of ABSOLUTE imports only: `from .helpers import x` names a tests-local module."""
+    roots: set[str] = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            roots.update(a.name.split(".")[0] for a in node.names)
+        elif isinstance(node, ast.ImportFrom) and node.module and not node.level:
+            roots.add(node.module.split(".")[0])
+    return roots
+
+
+def imports_repo_tooling(tree: ast.AST, roots: set[str] | None = None) -> list[str]:
+    """Repository modules this file IMPORTS that `_product_roots` does not list (owner decision 2026-12-06).
+
+    `launches_repo_source` already counted `scripts/foo.py` launched by path as production code, while
+    `from scripts import foo` — the same code, reached the more direct way — was reported as reaching
+    none. The rule was inconsistent with itself. Three import shapes now count:
+
+    * `import scripts.foo` / `from scripts import foo` / `from scripts.foo import x`;
+    * `sys.path.insert(0, ".../scripts")` followed by `import foo`, ONLY when `scripts/foo.py` (or a
+      package of that name) exists — a stdlib or unknown name after the insert is still reported;
+    * a root-level product module such as `import ollama_server` (not `conftest`, not `setup`).
+    """
+    roots = _absolute_imports(tree) if roots is None else roots & _absolute_imports(tree)
+    hits: list[str] = []
+    if "scripts" in roots:
+        hits.append("scripts")
+    hits.extend(sorted(roots & _root_modules()))
+    if _puts_scripts_on_path(tree):
+        hits.extend(f"scripts/{name}" for name in sorted(roots & _script_modules()))
+    return hits
+
+
 def check_no_production(file: str, tree: ast.AST) -> list[Finding]:
     roots = _imports(tree)
     if roots & (set(PRODUCTION_ROOTS) | set(_product_roots())):
@@ -499,6 +579,8 @@ def check_no_production(file: str, tree: ast.AST) -> list[Finding]:
         return []
     if launches_repo_source(tree):
         return []
+    if imports_repo_tooling(tree, roots):
+        return []
     return [
         Finding(
             "NO-PRODUCTION",
@@ -506,7 +588,7 @@ def check_no_production(file: str, tree: ast.AST) -> list[Finding]:
             _module_import_line(tree),
             f"{len(tests)} test(s)",
             ", ".join(sorted(roots - {"pytest", "os", "sys", "json", "pathlib", "typing"}))[:120],
-            'the module imports no repository package and launches no source by path, so no production code path "is exercised',
+            "the module imports no repository package or module (product, root module or scripts/) and launches no source by path, so no repository code is exercised",
             {"roots": sorted(roots)},
         )
     ]
@@ -716,6 +798,35 @@ def test_cache_reads_the_key_it_writes():
 """,
         "NO-PRODUCTION",
         False,
+    ),
+    # The two sides of the tooling-import rule (owner decision 2026-12-06): an imported `scripts.*`
+    # module is repository code, as a launched one already was; a stdlib import placed after a
+    # `sys.path` insert of `scripts/` is not.
+    "an_imported_script_is_repository_code": (
+        """
+from scripts import ruff_ratchet
+
+
+def test_the_ratchet_counts():
+    assert ruff_ratchet is not None
+""",
+        "NO-PRODUCTION",
+        False,
+    ),
+    "a_stdlib_import_after_a_scripts_path_insert_is_still_reported": (
+        """
+import sys
+
+sys.path.insert(0, "scripts")
+
+import json
+
+
+def test_json_round_trips():
+    assert json.loads("1") == 1
+""",
+        "NO-PRODUCTION",
+        True,
     ),
 }
 

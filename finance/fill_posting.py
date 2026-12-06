@@ -30,6 +30,7 @@ __all__ = [
     "resolve_trade_account_pk",
     "read_unconfirmed_fills",
     "resolve_unconfirmed_fill",
+    "trace_unconfirmed_fill",
     "unconfirmed_fill_path",
 ]
 
@@ -785,6 +786,38 @@ def _unconfirmed_after_failure(
     # back. That is the only way the event survives the rollback it must perform.
     return _trace_unconfirmed(
         f"{type(exc).__name__}: {exc}",
+        order_ref=order_ref,
+        account_id=account_id,
+        symbol=symbol,
+        side=side,
+        quantity=quantity,
+        price=price,
+        session_factory=session_factory,
+    )
+
+
+def trace_unconfirmed_fill(
+    reason: str,
+    *,
+    order_ref: str,
+    account_id: str,
+    symbol: str,
+    side: str,
+    quantity: Any,
+    price: Any,
+    session_factory: Any = None,
+) -> tuple[str, str]:
+    """Record a venue fill the caller cannot classify, WITHOUT posting it.
+
+    For a fill whose effect on the book is not proven (e.g. an opposite-side
+    fill on a venue with no closed-trade record: a close, a reduce or a
+    reversal). It goes to the same durable trace a failed posting goes to,
+    which `ReconciliationService.find_unresolved_fills` reads, so the
+    operator resolves it against the venue instead of the route guessing.
+    Returns ``(unconfirmed, reason)``. Never raises.
+    """
+    return _trace_unconfirmed(
+        reason,
         order_ref=order_ref,
         account_id=account_id,
         symbol=symbol,

@@ -117,7 +117,7 @@ def _require_on_every_route(router: Any, dependency: Any) -> None:
 
 def _ws_access_token(websocket: Any) -> str:
     """The access token a WebSocket handshake carries: Authorization header or ``?token=``."""
-    header = websocket.headers.get("authorization", "")
+    header = str(websocket.headers.get("authorization", ""))
     if header.lower().startswith("bearer "):
         return header[7:].strip()
     return str(websocket.query_params.get("token", "") or "")

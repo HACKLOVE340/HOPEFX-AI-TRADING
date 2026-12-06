@@ -421,20 +421,20 @@ class MasterControlCore:
                 "MCC._execute_signal: no BrokerManager available — signal %s discarded",
                 action,
             )
-            return
+            return None
 
         # --- Map action → OrderSide -------------------------------------------
         try:
             from brokers.base import OrderSide, OrderType  # lazy import
         except ImportError as _imp_exc2:
             logger.error("Cannot import OrderSide/OrderType: %s", _imp_exc2)
-            return
+            return None
 
         side_map = {"BUY": OrderSide.BUY, "SELL": OrderSide.SELL}
         order_side = side_map.get(action)
         if order_side is None:
             logger.debug("_execute_signal: unexpected action '%s' — ignoring", action)
-            return
+            return None
 
         # Determine the primary symbol being traded (first in current_prices,
         # or fall back to "XAU_USD" which is the default trading pair).

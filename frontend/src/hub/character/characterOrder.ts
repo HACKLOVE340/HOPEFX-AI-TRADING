@@ -69,7 +69,9 @@ async function defaultGet(url: string) {
 }
 
 async function sha256Hex(buf: ArrayBuffer): Promise<string> {
-  const d = await crypto.subtle.digest('SHA-256', buf);
+  // A view over the whole buffer: hashes identical bytes, and unlike a bare
+  // ArrayBuffer it is accepted across realms (jsdom test env, Node 20 webcrypto).
+  const d = await crypto.subtle.digest('SHA-256', new Uint8Array(buf));
   return [...new Uint8Array(d)].map((b) => b.toString(16).padStart(2, '0')).join('');
 }
 

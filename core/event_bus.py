@@ -535,7 +535,7 @@ async def _release_pubsub(pubsub: Any) -> None:
     async def _release() -> None:
         try:
             await pubsub.unsubscribe()
-        except BaseException as exc:  # teardown must not raise
+        except BaseException as exc:  # noqa: B036 - teardown must not raise, cancellation included (see docstring)
             logger.debug("EventBus: pubsub unsubscribe failed during release: %s", exc)
         close = getattr(pubsub, "aclose", None) or getattr(pubsub, "close", None)
         if close is None:
@@ -544,7 +544,7 @@ async def _release_pubsub(pubsub: Any) -> None:
             result = close()
             if asyncio.iscoroutine(result):
                 await result
-        except BaseException as exc:  # teardown must not raise
+        except BaseException as exc:  # noqa: B036 - teardown must not raise, cancellation included (see docstring)
             logger.debug("EventBus: pubsub close failed during release: %s", exc)
 
     release = asyncio.ensure_future(_release())

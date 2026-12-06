@@ -9,7 +9,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { CHARACTER_ORDER, PRIVATE_CHARACTER_ROUTE, loadPrivateCharacterBytes, resolveCharacter } from '../hub/character/characterOrder';
 
 async function sha(buf: ArrayBuffer): Promise<string> {
-  const d = await crypto.subtle.digest('SHA-256', buf);
+  const d = await crypto.subtle.digest('SHA-256', new Uint8Array(buf));
   return [...new Uint8Array(d)].map((b) => b.toString(16).padStart(2, '0')).join('');
 }
 

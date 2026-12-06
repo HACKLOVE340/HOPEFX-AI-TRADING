@@ -244,7 +244,11 @@ class TestStartupAndGenerate:
         assert eng.status.healthy is False
 
     def test_shutdown_before_startup_is_safe(self):
-        self._engine().shutdown()
+        eng = self._engine()
+        assert eng.shutdown() is None
+        # never started, so there is no status to mark and no backend to release
+        assert eng._status is None
+        assert eng._gguf_llm is None and eng._lstm_generator is None
 
     def test_generate_uses_gguf_and_strips(self, llama_installed, gguf_file):
         eng = self._engine(gguf_paths=(gguf_file,))

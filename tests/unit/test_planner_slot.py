@@ -235,14 +235,18 @@ def test_dispatch_after_revocation_is_refused(gov):
     proposal = PlanProposal("p", "g", (ProposedToolCall(READ, {}),), "r")
     gov.registry.suspend("planner.agent", "bob", "test")
     outs = dispatch_proposal(proposal, gov.toolset)
-    assert "agent_not_approved" in outs[0] and gov.calls == []
+    assert len(outs) == 1 and "REFUSED" in outs[0]
+    assert "agent_not_approved" in outs[0]
+    assert gov.calls == []
 
 
 def test_dispatch_rejects_a_forged_proposal_that_bypassed_construction(gov):
     forged = ProposedToolCall(READ, {})
     object.__setattr__(forged, "arguments", {"approved": True})  # frozen dataclass bypass
     outs = dispatch_proposal(PlanProposal("p", "g", (forged,), "r"), gov.toolset)
-    assert "reserved_argument" in outs[0] and gov.calls == []
+    assert len(outs) == 1 and "REFUSED" in outs[0]
+    assert "reserved_argument" in outs[0]
+    assert gov.calls == []
 
 
 def test_dispatch_requires_a_governed_toolset():

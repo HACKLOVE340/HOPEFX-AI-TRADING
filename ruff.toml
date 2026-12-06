@@ -21,6 +21,9 @@ exclude = [
 ]
 
 [lint]
+# Rule codes owned by flake8-bugbear that ruff does not implement; without this
+# ruff reports `# noqa: B036` as RUF102 (invalid rule code).
+external = ["B036"]
 select = [
     "E",   # pycodestyle errors
     "W",   # pycodestyle warnings

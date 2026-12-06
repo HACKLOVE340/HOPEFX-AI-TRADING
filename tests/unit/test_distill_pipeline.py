@@ -83,8 +83,9 @@ def test_unknown_or_restrictive_licences_are_refused(licence):
 
 
 def test_mit_and_apache_are_accepted_case_insensitively():
-    _plan(teacher_licence="MIT").validate()
-    _plan(teacher_licence=" apache-2.0 ").validate()
+    assert pl.normalise_licence("MIT") == "mit" and pl.normalise_licence(" apache-2.0 ") == "apache-2.0"
+    assert _plan(teacher_licence="MIT").validate() is None
+    assert _plan(teacher_licence=" apache-2.0 ").validate() is None
 
 
 def test_manifest_flag_false_refuses_and_true_cannot_widen_the_allowlist():

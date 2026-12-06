@@ -213,10 +213,16 @@ class TestFlush:
         obs.flush()
         assert FakeLangfuse.instances[0].flushed == 1
 
-    def test_flush_error_is_swallowed(self, sdk):
+    def test_flush_error_is_swallowed(self, sdk, caplog):
         obs = LangfuseObservability(enabled=True, public_key="pk", secret_key="sk")
         FakeLangfuse.instances[0].flush_exc = RuntimeError("net")
-        obs.flush()  # must not raise
+        with caplog.at_level("DEBUG"):
+            assert obs.flush() is None  # must not raise
+        assert any("Langfuse flush error: net" in r.getMessage() for r in caplog.records)
+        # the client is kept, so the next flush still reaches it
+        FakeLangfuse.instances[0].flush_exc = None
+        obs.flush()
+        assert FakeLangfuse.instances[0].flushed == 1
 
 
 class TestCapture:

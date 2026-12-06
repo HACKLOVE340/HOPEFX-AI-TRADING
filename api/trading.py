@@ -33,6 +33,7 @@ from functools import lru_cache
 UTC = timezone.utc
 from pathlib import Path as _Path
 from collections.abc import Awaitable, Callable
+from types import SimpleNamespace as _SimpleNamespace
 from typing import Annotated, Any, cast
 
 # Imported only under the underscored alias. It used to be imported under both
@@ -280,10 +281,37 @@ def _check_synthetic_data_source(*, symbol: str, force_live: bool = False) -> No
         return  # Paper trading mode — synthetic data is expected and safe  # healer: ignore — the guard that blocks synthetic data from live trading
 
     try:
-        from data_layer.orchestrator import orchestrator
+        from data_layer.orchestrator import PROVENANCE_UNKNOWN, orchestrator
 
         tick = orchestrator.get_latest_tick(symbol)
-        if tick is not None and getattr(tick, "is_synthetic", False):
+        if force_live:
+            # The order reaches a non-paper broker. Only a tick that PROVES it
+            # came from a real feed authorises it: no tick, or a tick whose
+            # provenance was not recorded, is refused, not waved through.
+            if tick is None:
+                raise HTTPException(
+                    status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                    detail=(
+                        f"Order refused: no market data for {symbol}, so its provenance cannot be "
+                        "checked. Live execution requires authoritative (non-synthetic) prices."
+                    ),
+                )
+            flag = getattr(tick, "is_synthetic", None)
+            if not isinstance(flag, bool) or getattr(tick, "data_quality", None) == PROVENANCE_UNKNOWN:
+                raise HTTPException(
+                    status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                    detail=(
+                        f"Order refused: the provenance of the market data for {symbol} is unknown "
+                        "(it was not recorded). Live execution requires authoritative (non-synthetic) prices."
+                    ),
+                )
+        # Env-only live flag on a paper account: unchanged — only a tick that
+        # is PROVEN synthetic refuses; unknown provenance does not.
+        if (
+            tick is not None
+            and getattr(tick, "is_synthetic", False) is True
+            and getattr(tick, "data_quality", None) != PROVENANCE_UNKNOWN
+        ):
             raise HTTPException(
                 status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
                 detail=(
@@ -2201,6 +2229,47 @@ async def _record_fill(
             if _reversal_open_qty is None:
                 _reversal_rec = None
 
+    # ── An opposite fill the route cannot PROVE, on a non-paper venue ───────
+    # On a venue without a closed-trade record (OANDA, MT5, ...) the fallback
+    # below booked an opposite fill as `trade_open` on the closing side: a
+    # netting venue holding BUY 2.0 that received SELL 2.0 closed the position,
+    # and the books gained a SELL 2.0 the venue does not hold. That fill is a
+    # close, a reduce or a reversal -- which one, and at what P&L, only the
+    # venue can say -- so it is neither posted nor opened here: it is written
+    # to the durable unconfirmed-fill trace for reconciliation, and the
+    # response says it is unresolved. Same-side adds, fills with no pre-order
+    # position, and the paper broker (which proves its closes) are unchanged.
+    _pre_venue_is_paper = (
+        pre_order_position is not None and getattr(pre_order_position, "venue_is_paper", False) is True
+    )
+    _pre_unknown = pre_order_position is not None and getattr(pre_order_position, "unknown", False) is True
+    _unproven_fill = (
+        pre_order_position is not None
+        and not _pre_venue_is_paper
+        and _close_rec is None
+        and _reversal_rec is None
+        and (_pre_unknown or _pre_side is None or _order_side is None or _pre_side != _order_side)
+    )
+    _unproven_reason: str | None = None
+    if _unproven_fill:
+        _unproven_reason = (
+            "unproven opposite/unknown pre-order fill: the pre-order position "
+            + (
+                "could not be read"
+                if _pre_unknown
+                else f"was {_pre_side or 'an unreadable side'} {_pre_qty if _pre_qty is not None else '?'}"
+            )
+            + f" and this {order.side.upper()} {filled_qty} fill has no closed-trade proof from the venue. "
+            "Do NOT recover it as trade_open; reconcile it as a close, reduce or reversal against the venue."
+        )
+        logger.error(
+            "REST path: fill NOT classified for user=%s order=%s symbol=%s: %s",
+            user_id,
+            order_id,
+            order.symbol,
+            _unproven_reason,
+        )
+
     # ── Record the fill in the position manager (P0 partial-fill) ───────────
     # The REST order path previously returned the fill result to the caller
     # without recording the position in PositionManager. A filled or
@@ -2240,6 +2309,11 @@ async def _record_fill(
             fill_price=fill_price,
             closed_position_id=str(getattr(pre_order_position, "id", "") or "") or None,
         )
+    elif _unproven_fill:
+        # Not opened on the closing side: the manager would then track a
+        # position the venue does not hold.
+        position_state = "unresolved"
+        position_error = _unproven_reason
     else:
         try:
             from execution.position_manager import position_manager as _pm
@@ -2326,8 +2400,10 @@ async def _record_fill(
         # item 9) -- post the close it actually measured, never a guess.
         # Without that evidence (a broker with no `get_closed_trades`, a
         # record that does not match this fill, a stop-loss race between the
-        # pre-order read and this fill), this falls through to the ordinary
-        # `trade_open` posting below, unchanged from before this fix: a
+        # pre-order read and this fill), on the PAPER broker this falls
+        # through to the ordinary `trade_open` posting below, unchanged; on any
+        # other venue an unproven opposite fill is traced as unresolved
+        # (`_unproven_fill`), never posted as an open on the closing side. A
         # fill this route cannot PROVE was a close must not be posted as one
         # on a guess, and must not go unposted either.
         _pre_position_id = str(getattr(pre_order_position, "id", "") or "") or None
@@ -2399,6 +2475,18 @@ async def _record_fill(
                 for leg, state, err in (("close", _close_state, _close_error), ("open", _open_state, _open_error))
                 if state != "posted"
             )
+    elif _unproven_fill:
+        from finance.fill_posting import trace_unconfirmed_fill
+
+        accounting_state, accounting_error = trace_unconfirmed_fill(
+            _unproven_reason or "unproven opposite/unknown pre-order fill",
+            order_ref=order_id,
+            account_id=str(user_id),
+            symbol=order.symbol,
+            side=order.side.upper(),
+            quantity=filled_qty,
+            price=fill_price,
+        )
     else:
         accounting_state, accounting_error = record_fill_in_one_transaction(
             order_ref=order_id,
@@ -2770,9 +2858,10 @@ async def _run_order_lifecycle(
     # Read the pre-order position BEFORE the broker is asked (Lane 2 item 9):
     # once the broker fills an order whose side is opposite an existing
     # position, that position is already reduced or merged away, and there
-    # is nothing left to read to tell a close from an open. Best-effort -- an
-    # unreadable pre-order position just means this fill is posted as an
-    # open, same as before.
+    # is nothing left to read to tell a close from an open. On the paper
+    # broker an unreadable pre-order position means this fill is posted as an
+    # open, same as before; on any other venue it is UNKNOWN, and an opposite
+    # or unclassifiable fill is recorded as unresolved, not as an open.
     pre_order_position = await _find_open_position_by_symbol(user.sub, order.symbol)
 
     reconcile_by = f" Reconcile it at the broker by client order id {client_order_id}."
@@ -3481,11 +3570,20 @@ async def _find_open_position_by_symbol(user_id: str, symbol: str) -> Any | None
     than by id (the route has no position id yet when the order is placed),
     is what lets the caller tell the two apart afterwards.
 
-    Only called when the broker can later produce matching evidence of the
-    close (see `_closed_trade_record_for_symbol`); a broker without
-    `get_closed_trades` returns None immediately rather than paying for a
-    read nothing downstream could use.
+    Read on EVERY venue. It used to return None at once for a broker without
+    `get_closed_trades`, so on such a venue (OANDA, MT5, ...) an opposite
+    fill that closed a position was booked as a new open on the closing
+    side. The snapshot carries ``venue_is_paper``; `_record_fill` uses it to
+    refuse to classify an unproven opposite fill on a non-paper venue.
+
+    Returns None when there is no position (or, on the paper broker, when it
+    cannot be read -- unchanged). On a non-paper or unresolvable venue a read
+    that fails returns `_PRE_ORDER_POSITION_UNKNOWN`: the position that stood
+    there is unknown, which is not the same as "there was none".
     """
+    from brokers.paper_trading import PaperTradingBroker
+
+    venue_is_paper = False
     try:
         resolution = await _resolve_account(user_id)
         broker = getattr(resolution, "broker", None) if resolution is not None else None
@@ -3493,13 +3591,16 @@ async def _find_open_position_by_symbol(user_id: str, symbol: str) -> Any | None
             broker = getattr(app_state, "broker", None)
         if broker is None:
             return None
-        if not callable(getattr(broker, "get_closed_trades", None)):
+        venue_is_paper = isinstance(broker, PaperTradingBroker)
+        if venue_is_paper and not callable(getattr(broker, "get_closed_trades", None)):
             return None
         from types import SimpleNamespace
 
         from execution.broker_call import call_broker
 
         positions = await call_broker(broker.get_positions)
+        if not venue_is_paper:
+            return _venue_pre_order_snapshot(positions, symbol)
         for position in positions or []:
             if str(getattr(position, "symbol", "")).upper() == str(symbol).upper():
                 # Snapshot the fields this caller needs as plain values. The
@@ -3515,11 +3616,117 @@ async def _find_open_position_by_symbol(user_id: str, symbol: str) -> Any | None
                     quantity=getattr(position, "quantity", None),
                     entry_price=getattr(position, "entry_price", None),
                     entry_commission=getattr(position, "entry_commission", None),
+                    venue_is_paper=venue_is_paper,
+                    unknown=False,
                 )
         return None
     except Exception as exc:
-        logger.warning("Could not read pre-order position for %s: %s", symbol, exc)
+        if venue_is_paper:
+            logger.warning("Could not read pre-order position for %s: %s", symbol, exc)
+            return None
+        logger.error(
+            "Could not read the pre-order position for %s on a non-paper venue: %s -- this order's "
+            "fill cannot be classified as an open or a close and will be recorded as unresolved",
+            symbol,
+            exc,
+        )
+        return _PRE_ORDER_POSITION_UNKNOWN
+
+
+def _venue_symbol_key(value: Any) -> str:
+    """`XAU_USD`, `XAU/USD`, `xauusd` -> `XAUUSD`: venues spell instruments differently."""
+    return "".join(ch for ch in str(value or "").upper() if ch.isalnum())
+
+
+def _venue_pre_order_snapshot(positions: Any, symbol: str) -> Any | None:
+    """The pre-order snapshot from a NON-PAPER venue's `get_positions()` answer.
+
+    Adapters disagree on shape: `brokers.base.Position` objects (OANDA's
+    `XAU_USD` spelling), or dicts carrying `instrument`/`symbol` and a SIGNED
+    size (`net_units`, `long_units`+`short_units`, IBKR's `position`). An exact
+    attribute match on `.symbol` saw none of them, which reads as "no position"
+    and books an opposite fill as an open. An entry whose instrument cannot be
+    read, or an answer that is not a list, makes the position UNKNOWN; a
+    matching entry whose side or size cannot be read is returned with side
+    None, which `_record_fill` treats as unclassifiable.
+    """
+    from core.side import UnknownSideError, normalise_side
+
+    if positions is None:
         return None
+    if not isinstance(positions, (list, tuple)):
+        return _PRE_ORDER_POSITION_UNKNOWN
+
+    def _field(obj: Any, *names: str) -> Any:
+        for name in names:
+            value = obj.get(name) if isinstance(obj, dict) else getattr(obj, name, None)
+            if value is not None:
+                return value
+        return None
+
+    def _number(value: Any) -> float | None:
+        if isinstance(value, bool):
+            return None
+        try:
+            number = float(value)
+        except (TypeError, ValueError, OverflowError):
+            return None
+        return number if math.isfinite(number) else None
+
+    wanted = _venue_symbol_key(symbol)
+    for position in positions:
+        instrument = _field(position, "symbol", "instrument")
+        if not instrument:
+            return _PRE_ORDER_POSITION_UNKNOWN
+        if _venue_symbol_key(instrument) != wanted:
+            continue
+        side: Any = None
+        quantity: float | None = None
+        raw_side = _field(position, "side", "direction")
+        if raw_side is not None:
+            try:
+                side = normalise_side(raw_side)
+            except UnknownSideError:
+                side = None
+            raw_qty = _number(_field(position, "quantity", "units", "size"))
+            quantity = abs(raw_qty) if raw_qty is not None else None
+        else:
+            signed = _number(_field(position, "net_units", "position", "units"))
+            if signed is None:
+                long_units = _number(_field(position, "long_units"))
+                short_units = _number(_field(position, "short_units"))
+                if long_units is not None or short_units is not None:
+                    signed = (long_units or 0.0) + (short_units or 0.0)
+            if signed is not None:
+                if signed == 0:
+                    continue  # a net-flat record is not a position
+                side = "BUY" if signed > 0 else "SELL"
+                quantity = abs(signed)
+        return _SimpleNamespace(
+            id=_field(position, "id", "position_id", "trade_id"),
+            symbol=instrument,
+            side=side,
+            quantity=quantity,
+            entry_price=_field(position, "entry_price", "average_price", "avg_cost"),
+            entry_commission=_field(position, "entry_commission"),
+            venue_is_paper=False,
+            unknown=False,
+        )
+    return None
+
+
+#: The pre-order position on a non-paper venue could not be read. Distinct from
+#: None ("no position"): a fill against it is not booked as an open.
+_PRE_ORDER_POSITION_UNKNOWN: Any = _SimpleNamespace(
+    id=None,
+    symbol=None,
+    side=None,
+    quantity=None,
+    entry_price=None,
+    entry_commission=None,
+    venue_is_paper=False,
+    unknown=True,
+)
 
 
 async def _post_rest_close_to_ledger(

@@ -1,17 +1,17 @@
 {
- "audited_files": 2015,
+ "audited_files": 2159,
  "by_file": {
   "tests/e2e/test_auth_billing_trading.py": 20,
   "tests/e2e/test_dashboard_realtime.py": 23,
   "tests/e2e/test_e2e_wiring.py": 3,
   "tests/e2e/test_full_pipeline_wiring.py": 2,
-  "tests/e2e/test_websocket_e2e.py": 4,
-  "tests/integration/test_api.py": 8,
+  "tests/e2e/test_websocket_e2e.py": 3,
+  "tests/integration/test_api.py": 7,
   "tests/integration/test_api_db_flow.py": 1,
   "tests/integration/test_authority_ladder_routes.py": 2,
-  "tests/integration/test_compliance_risk.py": 23,
+  "tests/integration/test_compliance_risk.py": 22,
   "tests/integration/test_copy_trading_routes.py": 3,
-  "tests/integration/test_crypto_order_cancel.py": 3,
+  "tests/integration/test_crypto_order_cancel.py": 2,
   "tests/integration/test_declared_route_paths_for_money_and_halt.py": 1,
   "tests/integration/test_ledger_guards_on_real_postgres.py": 1,
   "tests/integration/test_mcc_signal_pipeline.py": 2,
@@ -21,7 +21,7 @@
   "tests/integration/test_profiles_relation_routes.py": 2,
   "tests/integration/test_rebalancer_routes.py": 4,
   "tests/integration/test_support_desk_end_to_end.py": 1,
-  "tests/system/test_connect_to_life.py": 5,
+  "tests/system/test_connect_to_life.py": 4,
   "tests/system/test_core_system.py": 7,
   "tests/system/test_deployment_gates.py": 5,
   "tests/system/test_deployment_infrastructure.py": 25,
@@ -31,10 +31,8 @@
   "tests/system/test_proof_artifacts.py": 5,
   "tests/system/test_smoke_critical.py": 1,
   "tests/unit/bug_fixes/test_bug_fixes.py": 1,
-  "tests/unit/test_a0_direction_research2_finite.py": 1,
   "tests/unit/test_a0_feature_defects.py": 3,
   "tests/unit/test_a0_feature_set_compat.py": 2,
-  "tests/unit/test_a0_target_research_finite_guards.py": 1,
   "tests/unit/test_a_refused_order_leaves_a_record.py": 1,
   "tests/unit/test_action_dispatcher.py": 4,
   "tests/unit/test_action_journal_install_is_retried.py": 1,
@@ -47,16 +45,13 @@
   "tests/unit/test_agent_network_agents_delegate_and_never_invent.py": 1,
   "tests/unit/test_agent_scaler_budget_recovery.py": 12,
   "tests/unit/test_agentphone_adapter.py": 1,
-  "tests/unit/test_ai_acceptance_evidence.py": 1,
   "tests/unit/test_ai_cache.py": 1,
-  "tests/unit/test_ai_capability_crosswalk.py": 4,
+  "tests/unit/test_ai_capability_crosswalk.py": 3,
   "tests/unit/test_ai_core_tasks.py": 2,
-  "tests/unit/test_ai_domain_capabilities.py": 1,
   "tests/unit/test_ai_frameworks.py": 1,
   "tests/unit/test_ai_gateway.py": 4,
   "tests/unit/test_ai_hub_is_superadmin_only.py": 1,
   "tests/unit/test_ai_operations_surface_api.py": 5,
-  "tests/unit/test_ai_platform_evidence_report.py": 1,
   "tests/unit/test_ai_presence_signals.py": 1,
   "tests/unit/test_ai_rate_limit_is_shared_across_workers.py": 2,
   "tests/unit/test_alert_engine.py": 1,
@@ -68,9 +63,7 @@
   "tests/unit/test_anatomy_drilldown_join.py": 1,
   "tests/unit/test_anomaly_weighting.py": 1,
   "tests/unit/test_api.py": 3,
-  "tests/unit/test_api_doc_summaries.py": 1,
   "tests/unit/test_api_exception_leak_fixes.py": 7,
-  "tests/unit/test_api_tracing.py": 4,
   "tests/unit/test_approval_db_adapter.py": 2,
   "tests/unit/test_async_engine.py": 3,
   "tests/unit/test_async_engine_comprehensive.py": 2,
@@ -82,15 +75,12 @@
   "tests/unit/test_auto_heal_github_pr.py": 6,
   "tests/unit/test_auto_rollback_strategies.py": 2,
   "tests/unit/test_background_task_references_only_fall.py": 1,
-  "tests/unit/test_backlog_report.py": 1,
-  "tests/unit/test_backlog_report_split.py": 1,
   "tests/unit/test_backtest.py": 7,
   "tests/unit/test_backtest_cannot_see_the_future.py": 1,
   "tests/unit/test_backtesting_ext.py": 1,
-  "tests/unit/test_balance_source_dry_run.py": 2,
+  "tests/unit/test_balance_source_dry_run.py": 1,
   "tests/unit/test_billing_webhook.py": 2,
   "tests/unit/test_body_size_limit_preserves_the_body.py": 1,
-  "tests/unit/test_bootstrap_installs_hooks.py": 1,
   "tests/unit/test_bootstrap_master_key_decodes.py": 1,
   "tests/unit/test_bootstrap_prod_seeds_a_usable_account.py": 1,
   "tests/unit/test_brain.py": 10,
@@ -112,12 +102,8 @@
   "tests/unit/test_bug_fixes_session2.py": 3,
   "tests/unit/test_bug_fixes_session3.py": 1,
   "tests/unit/test_cache_config.py": 5,
-  "tests/unit/test_calibration_tail_is_sized_per_symbol.py": 1,
-  "tests/unit/test_candidate_is_scored_at_its_own_break_even.py": 1,
-  "tests/unit/test_celery_app_redis_lock.py": 1,
-  "tests/unit/test_celery_app_tasks.py": 4,
+  "tests/unit/test_celery_app_tasks.py": 3,
   "tests/unit/test_change_record_gate_injections.py": 1,
-  "tests/unit/test_change_records.py": 1,
   "tests/unit/test_chaos.py": 12,
   "tests/unit/test_chart_analysis.py": 1,
   "tests/unit/test_chart_history_and_training_data.py": 6,
@@ -125,13 +111,12 @@
   "tests/unit/test_child_order_fill_aggregation.py": 1,
   "tests/unit/test_chip_spacing_token.py": 1,
   "tests/unit/test_ci_checkout_prerequisites.py": 1,
-  "tests/unit/test_ci_deploy_evidence.py": 1,
+  "tests/unit/test_ci_lock_carries_published_security_fixes.py": 1,
   "tests/unit/test_ci_postgres_driver_contract.py": 1,
   "tests/unit/test_ci_workflow_capacity.py": 1,
   "tests/unit/test_ci_workflow_parity.py": 1,
   "tests/unit/test_circuit_breaker_deep.py": 1,
   "tests/unit/test_claude_md_lists_the_installed_skills.py": 1,
-  "tests/unit/test_cli.py": 1,
   "tests/unit/test_cme_comex_connector.py": 1,
   "tests/unit/test_committed_eval_cases.py": 1,
   "tests/unit/test_committed_registry_matches_committed_bytes.py": 1,
@@ -140,9 +125,8 @@
   "tests/unit/test_compliance_full.py": 2,
   "tests/unit/test_config.py": 1,
   "tests/unit/test_configmaps_do_not_contradict_on_safety.py": 1,
-  "tests/unit/test_connect_to_life_supervisor.py": 7,
+  "tests/unit/test_connect_to_life_supervisor.py": 6,
   "tests/unit/test_connector_hub.py": 3,
-  "tests/unit/test_contract_docs_match_the_packages.py": 1,
   "tests/unit/test_core_acceleration_engines.py": 1,
   "tests/unit/test_core_all.py": 7,
   "tests/unit/test_core_component_registry.py": 1,
@@ -171,14 +155,13 @@
   "tests/unit/test_coverage_boost_sltp_tca.py": 6,
   "tests/unit/test_coverage_gate_can_fail.py": 1,
   "tests/unit/test_coverage_gate_can_measure.py": 1,
-  "tests/unit/test_coverage_gate_says_why_it_could_not_measure.py": 1,
-  "tests/unit/test_coverage_gate_states_its_scope.py": 1,
   "tests/unit/test_coverage_omit_does_not_hide_the_risk_core.py": 1,
   "tests/unit/test_coveragerc_exclusions_are_honest.py": 1,
   "tests/unit/test_cpu_reading_carries_its_window.py": 1,
   "tests/unit/test_creator_ledger_schema.py": 1,
   "tests/unit/test_critical_paths.py": 2,
   "tests/unit/test_currency_exposure.py": 2,
+  "tests/unit/test_data_layer_normalization_pipeline_rules.py": 1,
   "tests/unit/test_data_layer_startup_retries.py": 1,
   "tests/unit/test_data_layer_summaries_resolve.py": 1,
   "tests/unit/test_data_layer_validation_contract.py": 2,
@@ -191,7 +174,7 @@
   "tests/unit/test_dependency_scan_reads_the_pins.py": 1,
   "tests/unit/test_deploy_py_flow.py": 4,
   "tests/unit/test_deploy_workflow_is_gated_and_pinned.py": 1,
-  "tests/unit/test_deployment_alternates_fit.py": 2,
+  "tests/unit/test_deployment_alternates_fit.py": 1,
   "tests/unit/test_deployment_docs_name_the_real_interpreter.py": 1,
   "tests/unit/test_deployment_guide_checks.py": 1,
   "tests/unit/test_deployment_identity.py": 1,
@@ -199,21 +182,13 @@
   "tests/unit/test_dev_bootstrap_enrols_the_superadmin_totp.py": 1,
   "tests/unit/test_devices_operative_api.py": 1,
   "tests/unit/test_disaster_recovery.py": 1,
-  "tests/unit/test_distributed_approval_credentials.py": 10,
-  "tests/unit/test_doc_metrics.py": 1,
-  "tests/unit/test_docs_checkers_skip_agent_worktrees.py": 1,
-  "tests/unit/test_docs_freshness.py": 1,
-  "tests/unit/test_docs_owner_tier_rule.py": 1,
-  "tests/unit/test_docs_registry.py": 1,
+  "tests/unit/test_distributed_approval_credentials.py": 9,
   "tests/unit/test_drift_guard_watches_scored_features.py": 2,
   "tests/unit/test_dynamic_registry_is_memory_only.py": 1,
   "tests/unit/test_email_env_names_match_reader.py": 1,
-  "tests/unit/test_emoji_codemod_only_touches_jsx.py": 1,
-  "tests/unit/test_engine_books_only_confirmed_outcomes.py": 1,
   "tests/unit/test_engine_equity_update.py": 4,
-  "tests/unit/test_enhanced_ml_predictor.py": 2,
+  "tests/unit/test_enhanced_ml_predictor.py": 1,
   "tests/unit/test_env_auth_contract.py": 1,
-  "tests/unit/test_env_example_documents_real_variables.py": 1,
   "tests/unit/test_env_pollution_is_contained.py": 3,
   "tests/unit/test_event_bus.py": 3,
   "tests/unit/test_event_bus_redis_paths.py": 1,
@@ -233,49 +208,37 @@
   "tests/unit/test_execution_slippage_estimates.py": 21,
   "tests/unit/test_execution_wiring.py": 12,
   "tests/unit/test_experiment_lineage.py": 1,
-  "tests/unit/test_feature_stability.py": 1,
-  "tests/unit/test_fill_tracker.py": 3,
+  "tests/unit/test_fill_tracker.py": 2,
   "tests/unit/test_fill_wiring.py": 4,
-  "tests/unit/test_filtered_position_close_probe.py": 1,
   "tests/unit/test_finance_foundation.py": 18,
   "tests/unit/test_fix_cfg_data_dictionary_resolves.py": 1,
   "tests/unit/test_fix_message_rate_limits.py": 2,
   "tests/unit/test_fix_router_has_a_risk_gate.py": 1,
   "tests/unit/test_fixes.py": 2,
-  "tests/unit/test_frontend_canonical_artifact.py": 1,
+  "tests/unit/test_frontend_build_ci_job.py": 1,
   "tests/unit/test_frontend_lockfile_installs_cleanly.py": 1,
-  "tests/unit/test_frontend_semantic_colours.py": 1,
   "tests/unit/test_frontend_token_codemod.py": 1,
-  "tests/unit/test_frozen_dataset_is_reproducible_and_honest.py": 4,
-  "tests/unit/test_frozen_dataset_verify_is_safe_to_run_concurrently.py": 1,
-  "tests/unit/test_gate_a_factory_branches.py": 1,
-  "tests/unit/test_gate_a_resolves_auth_aliases.py": 1,
+  "tests/unit/test_frozen_dataset_is_reproducible_and_honest.py": 3,
   "tests/unit/test_gate_boundaries_score_recon_drift.py": 4,
-  "tests/unit/test_gate_evidence.py": 1,
   "tests/unit/test_gate_m_ml_edge_injections.py": 1,
-  "tests/unit/test_gate_sweep_artifact_is_not_stale.py": 1,
   "tests/unit/test_gatekeeper_deep.py": 1,
   "tests/unit/test_gateway_can_carry_an_image.py": 4,
   "tests/unit/test_gateway_genai_semconv.py": 1,
   "tests/unit/test_gateway_legs_have_circuit_breakers.py": 1,
   "tests/unit/test_gateway_sampling_controls.py": 3,
-  "tests/unit/test_generate_sbom.py": 1,
   "tests/unit/test_generated_env_loads_identically_everywhere.py": 2,
   "tests/unit/test_geopolitical_risk.py": 1,
   "tests/unit/test_geospatial_surface_api.py": 1,
   "tests/unit/test_graphql_idempotency_and_hedge_checks.py": 2,
-  "tests/unit/test_group4_index.py": 1,
-  "tests/unit/test_group4_preservation.py": 1,
   "tests/unit/test_hdwallet_marker_skips_windows.py": 1,
   "tests/unit/test_health_result_cache.py": 1,
   "tests/unit/test_hopefx_brain.py": 3,
-  "tests/unit/test_hopefx_engine_brain_without_stats.py": 1,
-  "tests/unit/test_horizon5_oos_split.py": 1,
   "tests/unit/test_hostinger_compose_drift.py": 1,
   "tests/unit/test_hyperopt_routes_are_reachable.py": 1,
   "tests/unit/test_ibkr_broker_extended.py": 13,
   "tests/unit/test_ibkr_connector.py": 3,
   "tests/unit/test_ibkr_fix_bridge.py": 4,
+  "tests/unit/test_image_installs_the_audited_lock.py": 1,
   "tests/unit/test_image_provenance_hardening.py": 1,
   "tests/unit/test_immutable_deployment_release_gate.py": 1,
   "tests/unit/test_inference_engine_lifecycle.py": 1,
@@ -285,16 +248,12 @@
   "tests/unit/test_job_progress_is_pushed_privately.py": 1,
   "tests/unit/test_jwt_pyjwt.py": 1,
   "tests/unit/test_k6_load_tests.py": 3,
-  "tests/unit/test_kill_switch_activation_state.py": 3,
-  "tests/unit/test_kill_switch_async_activation.py": 1,
-  "tests/unit/test_kill_switch_broadcast_visibility.py": 2,
+  "tests/unit/test_kill_switch_activation_state.py": 2,
+  "tests/unit/test_kill_switch_broadcast_visibility.py": 1,
   "tests/unit/test_kill_switch_broker_cancel_resolution.py": 3,
-  "tests/unit/test_kill_switch_cancel_is_confirmed.py": 1,
-  "tests/unit/test_kill_switch_clear_is_audited.py": 1,
-  "tests/unit/test_kill_switch_env_and_flag_file.py": 13,
-  "tests/unit/test_kill_switch_layers_survive_deployment.py": 1,
+  "tests/unit/test_kill_switch_env_and_flag_file.py": 12,
   "tests/unit/test_kill_switch_load.py": 5,
-  "tests/unit/test_kill_switch_redis_latch.py": 16,
+  "tests/unit/test_kill_switch_redis_latch.py": 15,
   "tests/unit/test_kill_switch_routes_say_when_they_failed.py": 1,
   "tests/unit/test_kill_switch_stops_the_ai.py": 4,
   "tests/unit/test_langfuse_observability.py": 1,
@@ -302,13 +261,9 @@
   "tests/unit/test_ledger_outbox_delivery.py": 3,
   "tests/unit/test_live_feed_starts_and_keys_take_effect.py": 2,
   "tests/unit/test_live_safe_threshold.py": 7,
-  "tests/unit/test_load_tests_target_real_routes.py": 1,
-  "tests/unit/test_local_ci.py": 1,
-  "tests/unit/test_local_ci_mutation.py": 1,
-  "tests/unit/test_local_ci_postgres.py": 1,
-  "tests/unit/test_local_ci_supply_chain_job.py": 1,
   "tests/unit/test_lockfile_marker_propagation.py": 1,
   "tests/unit/test_loop_trainers.py": 2,
+  "tests/unit/test_lstm_price_predictor_keras_faked.py": 1,
   "tests/unit/test_main_loop_checksum_mismatch_fails_closed.py": 3,
   "tests/unit/test_main_loop_router_is_gated.py": 1,
   "tests/unit/test_market_data_feed.py": 3,
@@ -318,7 +273,6 @@
   "tests/unit/test_mcp_readonly.py": 1,
   "tests/unit/test_media_permissions_policy_contract.py": 1,
   "tests/unit/test_memory_governance_boundaries.py": 1,
-  "tests/unit/test_memory_session.py": 1,
   "tests/unit/test_metrics_registry_export_and_collection.py": 1,
   "tests/unit/test_migrations_run_over_a_create_all_database.py": 1,
   "tests/unit/test_ml.py": 1,
@@ -346,12 +300,11 @@
   "tests/unit/test_ml_signal_filter.py": 2,
   "tests/unit/test_ml_signal_scorer.py": 1,
   "tests/unit/test_ml_train_rl_nuclear.py": 5,
-  "tests/unit/test_ml_train_with_macro.py": 5,
+  "tests/unit/test_ml_train_with_macro.py": 4,
   "tests/unit/test_ml_training_manager.py": 1,
   "tests/unit/test_ml_training_pipeline.py": 3,
   "tests/unit/test_mobile.py": 1,
   "tests/unit/test_model_accuracy_assertion.py": 5,
-  "tests/unit/test_model_bundle.py": 1,
   "tests/unit/test_model_card.py": 1,
   "tests/unit/test_model_output_cannot_leak_credentials.py": 3,
   "tests/unit/test_model_promotion_metric_bounds.py": 8,
@@ -366,19 +319,15 @@
   "tests/unit/test_monte_carlo.py": 1,
   "tests/unit/test_mt5_bridge.py": 2,
   "tests/unit/test_mt5_connect_failure_paths.py": 8,
-  "tests/unit/test_mtf_ensemble_leakage.py": 1,
   "tests/unit/test_mtf_fusion_behaviour.py": 4,
   "tests/unit/test_multi_source_feed.py": 3,
   "tests/unit/test_multisymbol_adaptive.py": 2,
   "tests/unit/test_mypy_strict_override_is_scoped.py": 1,
-  "tests/unit/test_neural_lm.py": 1,
   "tests/unit/test_news_blackout_windows.py": 4,
   "tests/unit/test_news_feed_manager.py": 1,
   "tests/unit/test_news_sentiment_engine.py": 1,
   "tests/unit/test_nginx_is_not_started_by_default.py": 1,
   "tests/unit/test_no_credential_reaches_a_model.py": 1,
-  "tests/unit/test_no_metric_is_measured_on_invalid_bars.py": 1,
-  "tests/unit/test_no_model_call_bypasses_the_gateway.py": 1,
   "tests/unit/test_no_model_is_promoted_and_the_platform_says_so.py": 2,
   "tests/unit/test_no_module_uses_an_undefined_name.py": 1,
   "tests/unit/test_no_shared_broker_in_handlers.py": 1,
@@ -390,19 +339,17 @@
   "tests/unit/test_nuclear_supervisor_rl.py": 13,
   "tests/unit/test_nuclear_ws_server.py": 2,
   "tests/unit/test_nucleus_routes_and_approval_store.py": 1,
-  "tests/unit/test_numeric_spacing_reaches_the_density_scale.py": 1,
   "tests/unit/test_oanda_factory_connector_contract.py": 1,
   "tests/unit/test_oanda_paper_clock_full.py": 3,
   "tests/unit/test_ohlc_clamp_and_clean_window.py": 1,
-  "tests/unit/test_ollama_server.py": 1,
   "tests/unit/test_oms_comprehensive.py": 3,
-  "tests/unit/test_one_declaration_of_the_frontend_artifact.py": 1,
   "tests/unit/test_online_learning.py": 2,
   "tests/unit/test_oos_skill_probability_bounds.py": 2,
   "tests/unit/test_operative_journal_path_is_writable_in_deployments.py": 1,
   "tests/unit/test_operator_close_is_allowed_under_a_halt.py": 1,
   "tests/unit/test_operator_interventions_are_authorized.py": 1,
   "tests/unit/test_orchestrator_symbol_isolation.py": 1,
+  "tests/unit/test_order_contamination_pairs.py": 1,
   "tests/unit/test_order_enums_and_broker_registry.py": 1,
   "tests/unit/test_order_fill_eligibility.py": 1,
   "tests/unit/test_order_gateway_integration.py": 1,
@@ -412,8 +359,7 @@
   "tests/unit/test_order_route_gate_matrix.py": 1,
   "tests/unit/test_outbox_idempotency_key_unique_migration.py": 1,
   "tests/unit/test_outbox_relay_against_a_real_db.py": 1,
-  "tests/unit/test_package_model_bundle.py": 5,
-  "tests/unit/test_package_ownership_gate.py": 1,
+  "tests/unit/test_package_model_bundle.py": 4,
   "tests/unit/test_paper_runner.py": 1,
   "tests/unit/test_paper_runner_loop_paths.py": 7,
   "tests/unit/test_paper_runner_signal_paths.py": 3,
@@ -434,7 +380,6 @@
   "tests/unit/test_price_engine_tick_flush_retry.py": 1,
   "tests/unit/test_price_engine_tick_persistence_and_validation.py": 4,
   "tests/unit/test_price_feeds_websocket_and_rest.py": 1,
-  "tests/unit/test_price_history_import_refuses_bad_bars.py": 1,
   "tests/unit/test_private_dependency_survives_checkout.py": 1,
   "tests/unit/test_production_validation_checks_what_it_names.py": 1,
   "tests/unit/test_prom_metrics.py": 2,
@@ -453,20 +398,15 @@
   "tests/unit/test_read_runtime_proof.py": 1,
   "tests/unit/test_readiness_probes_target_ready.py": 1,
   "tests/unit/test_real_backup_restore_cycle.py": 5,
-  "tests/unit/test_real_data_backtest.py": 1,
   "tests/unit/test_reconciliation_integration.py": 2,
   "tests/unit/test_reconciliation_loop_and_records.py": 1,
   "tests/unit/test_redis_client_pipeline_and_lua.py": 1,
-  "tests/unit/test_redis_from_url_applies_password.py": 1,
   "tests/unit/test_redis_tick_writer.py": 1,
   "tests/unit/test_redis_tls.py": 1,
   "tests/unit/test_redis_url_password_injection.py": 2,
   "tests/unit/test_refund_policy_setting.py": 1,
-  "tests/unit/test_regime_labels_use_only_prior_information.py": 1,
   "tests/unit/test_regime_router.py": 1,
-  "tests/unit/test_regime_thresholds_are_prior_only.py": 1,
   "tests/unit/test_reliability_and_audit_defects.py": 1,
-  "tests/unit/test_repo_scan_git_tracked_only.py": 1,
   "tests/unit/test_requirements_ci_lock.py": 1,
   "tests/unit/test_resave_models_preserves_manifest.py": 1,
   "tests/unit/test_research_pipeline_wiring.py": 1,
@@ -493,16 +433,13 @@
   "tests/unit/test_rl_oof_evidence.py": 1,
   "tests/unit/test_rl_shared_learning_state.py": 1,
   "tests/unit/test_robust_predictor_branches.py": 1,
-  "tests/unit/test_route_policy_by_category.py": 1,
   "tests/unit/test_runtime_invariant_regressions.py": 1,
   "tests/unit/test_runtime_preflight.py": 1,
   "tests/unit/test_runtime_verify_refusals.py": 1,
-  "tests/unit/test_scheduled_backup_verifies.py": 2,
-  "tests/unit/test_secrets_management.py": 1,
-  "tests/unit/test_security_audit_detects.py": 2,
+  "tests/unit/test_scheduled_backup_verifies.py": 1,
+  "tests/unit/test_security_audit_detects.py": 1,
   "tests/unit/test_security_ext.py": 1,
   "tests/unit/test_security_global_fortress_actions_and_approval.py": 2,
-  "tests/unit/test_security_lock_delta.py": 1,
   "tests/unit/test_sentry_config.py": 2,
   "tests/unit/test_sentry_scrubs_sensitive_data.py": 1,
   "tests/unit/test_sentry_wiring.py": 2,
@@ -516,8 +453,6 @@
   "tests/unit/test_signal_engine_shared_rl_advisory.py": 1,
   "tests/unit/test_signal_execution_score_contract.py": 4,
   "tests/unit/test_simple_backtesting_modules.py": 3,
-  "tests/unit/test_size_codemod_approved_mapping.py": 1,
-  "tests/unit/test_size_codemod_only_touches_css.py": 1,
   "tests/unit/test_sltp_monitor_accepts_both_position_shapes.py": 3,
   "tests/unit/test_sltp_monitor_comprehensive.py": 8,
   "tests/unit/test_smart_router_comprehensive.py": 2,
@@ -525,7 +460,7 @@
   "tests/unit/test_sniper_entry_engine_batch4.py": 1,
   "tests/unit/test_soupsieve_floor_is_installable.py": 1,
   "tests/unit/test_spec_document_structure.py": 1,
-  "tests/unit/test_stack_dump_signal.py": 2,
+  "tests/unit/test_stack_dump_signal.py": 1,
   "tests/unit/test_stage_completion.py": 22,
   "tests/unit/test_startup_factories.py": 1,
   "tests/unit/test_startup_helpers_contracts.py": 4,
@@ -535,7 +470,6 @@
   "tests/unit/test_strategy_manager.py": 2,
   "tests/unit/test_strategy_profit_factor_json.py": 2,
   "tests/unit/test_stream_publisher_paths.py": 4,
-  "tests/unit/test_stress_test.py": 1,
   "tests/unit/test_stripe_webhook_handlers_do_the_work.py": 1,
   "tests/unit/test_superadmin.py": 18,
   "tests/unit/test_superadmin_ai_operations_routes.py": 1,
@@ -551,15 +485,11 @@
   "tests/unit/test_tca_comprehensive.py": 3,
   "tests/unit/test_the_annualisation_convention_cannot_change_silently.py": 1,
   "tests/unit/test_the_campaign_execution_integrity_holds.py": 1,
-  "tests/unit/test_the_commands_we_tell_operators_to_run_work.py": 1,
-  "tests/unit/test_the_deployed_chart_carries_the_safety_posture.py": 1,
   "tests/unit/test_the_engine_reports_a_brain_it_cannot_count.py": 1,
   "tests/unit/test_the_lint_scope_covers_the_operative_packages.py": 1,
   "tests/unit/test_the_lock_is_installable_where_it_claims.py": 1,
   "tests/unit/test_the_open_items_need_the_world_not_a_patch.py": 1,
-  "tests/unit/test_the_study_reports_its_own_power.py": 1,
   "tests/unit/test_tick_feed.py": 4,
-  "tests/unit/test_trade_count_sharpe_se.py": 1,
   "tests/unit/test_trade_executor_comprehensive.py": 1,
   "tests/unit/test_trade_executor_ledger_integration.py": 5,
   "tests/unit/test_trading_auth.py": 6,
@@ -573,7 +503,6 @@
   "tests/unit/test_ui_reported_defects.py": 2,
   "tests/unit/test_ultimate_helpers.py": 1,
   "tests/unit/test_unmeasured_ml_score_is_not_blended.py": 1,
-  "tests/unit/test_validation.py": 1,
   "tests/unit/test_vault_initialisation.py": 7,
   "tests/unit/test_vps_bootstrap_starts_the_proxy_it_needs.py": 1,
   "tests/unit/test_whitelabel_api_auth.py": 1,
@@ -595,13 +524,13 @@
  },
  "counts": {
   "MOCK-ONLY": 293,
-  "NO-PRODUCTION": 191,
+  "NO-PRODUCTION": 98,
   "RANGE-OK-4XX": 110,
   "RANGE-OK-5XX": 49,
-  "SKIP-SKIPIF": 33,
-  "SKIP-XFAIL": 1,
+  "SKIP-SKIPIF": 32,
+  "SKIP-XFAIL": 3,
   "TAUTOLOGY": 98,
-  "VACUOUS": 830
+  "VACUOUS": 826
  },
  "findings": [
   {
@@ -680,7 +609,7 @@
    "extra": {},
    "file": "tests/e2e/test_e2e_wiring.py",
    "kind": "VACUOUS",
-   "line": 597,
+   "line": 605,
    "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
    "snippet": "def test_startup_validator_passes_in_dev_with_jwt_only(self, monkeypatch):",
    "test": "test_startup_validator_passes_in_dev_with_jwt_only"
@@ -1292,7 +1221,7 @@
    "extra": {},
    "file": "tests/unit/test_api.py",
    "kind": "VACUOUS",
-   "line": 1166,
+   "line": 1174,
    "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
    "snippet": "async def test_disconnect_nonexistent_is_noop(self):",
    "test": "test_disconnect_nonexistent_is_noop"
@@ -1301,46 +1230,10 @@
    "extra": {},
    "file": "tests/unit/test_api.py",
    "kind": "VACUOUS",
-   "line": 1207,
+   "line": 1215,
    "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
    "snippet": "async def test_subscribe_unknown_connection_is_noop(self):",
    "test": "test_subscribe_unknown_connection_is_noop"
-  },
-  {
-   "extra": {},
-   "file": "tests/unit/test_api_tracing.py",
-   "kind": "VACUOUS",
-   "line": 31,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "def test_set_attribute_does_not_raise(self):",
-   "test": "test_set_attribute_does_not_raise"
-  },
-  {
-   "extra": {},
-   "file": "tests/unit/test_api_tracing.py",
-   "kind": "VACUOUS",
-   "line": 37,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "def test_add_event_does_not_raise(self):",
-   "test": "test_add_event_does_not_raise"
-  },
-  {
-   "extra": {},
-   "file": "tests/unit/test_api_tracing.py",
-   "kind": "VACUOUS",
-   "line": 43,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "def test_record_exception_does_not_raise(self):",
-   "test": "test_record_exception_does_not_raise"
-  },
-  {
-   "extra": {},
-   "file": "tests/unit/test_api_tracing.py",
-   "kind": "VACUOUS",
-   "line": 49,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "def test_set_status_does_not_raise(self):",
-   "test": "test_set_status_does_not_raise"
   },
   {
    "extra": {},
@@ -1859,7 +1752,7 @@
    "extra": {},
    "file": "tests/unit/test_broker_order_state_and_serialisation.py",
    "kind": "VACUOUS",
-   "line": 622,
+   "line": 644,
    "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
    "snippet": "def test_check_prop_firm_rules_no_config(self):",
    "test": "test_check_prop_firm_rules_no_config"
@@ -3117,6 +3010,15 @@
   },
   {
    "extra": {},
+   "file": "tests/unit/test_data_layer_normalization_pipeline_rules.py",
+   "kind": "VACUOUS",
+   "line": 257,
+   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
+   "snippet": "def test_input_frame_is_not_mutated() -> None:",
+   "test": "test_input_frame_is_not_mutated"
+  },
+  {
+   "extra": {},
    "file": "tests/unit/test_data_layer_startup_retries.py",
    "kind": "VACUOUS",
    "line": 115,
@@ -3227,16 +3129,7 @@
    "extra": {},
    "file": "tests/unit/test_distributed_approval_credentials.py",
    "kind": "VACUOUS",
-   "line": 251,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "def test_signing_keys_persisted(self) -> None:",
-   "test": "test_signing_keys_persisted"
-  },
-  {
-   "extra": {},
-   "file": "tests/unit/test_distributed_approval_credentials.py",
-   "kind": "VACUOUS",
-   "line": 261,
+   "line": 264,
    "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
    "snippet": "def test_revocation_persisted(self) -> None:",
    "test": "test_revocation_persisted"
@@ -3245,7 +3138,7 @@
    "extra": {},
    "file": "tests/unit/test_distributed_approval_credentials.py",
    "kind": "VACUOUS",
-   "line": 276,
+   "line": 279,
    "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
    "snippet": "def test_audit_append_persisted(self) -> None:",
    "test": "test_audit_append_persisted"
@@ -3443,7 +3336,7 @@
    "extra": {},
    "file": "tests/unit/test_execution_engine_gates.py",
    "kind": "VACUOUS",
-   "line": 305,
+   "line": 307,
    "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
    "snippet": "@pytest.mark.asyncio",
    "test": "test_a_closed_breaker_lets_the_check_through"
@@ -4638,6 +4531,15 @@
   },
   {
    "extra": {},
+   "file": "tests/unit/test_lstm_price_predictor_keras_faked.py",
+   "kind": "VACUOUS",
+   "line": 217,
+   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
+   "snippet": "@pytest.mark.xfail(strict=True, raises=IndexError, reason='ml/models/lstm.py: predict_next() hands predict() exactly seq",
+   "test": "test_predict_next_currently_cannot_produce_a_forecast"
+  },
+  {
+   "extra": {},
    "file": "tests/unit/test_main_loop_checksum_mismatch_fails_closed.py",
    "kind": "VACUOUS",
    "line": 78,
@@ -4883,7 +4785,7 @@
    "extra": {},
    "file": "tests/unit/test_ml_continuous_learning.py",
    "kind": "VACUOUS",
-   "line": 703,
+   "line": 712,
    "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
    "snippet": "@pytest.mark.asyncio",
    "test": "test_the_history_is_json_serialisable"
@@ -4892,7 +4794,7 @@
    "extra": {},
    "file": "tests/unit/test_ml_continuous_learning.py",
    "kind": "VACUOUS",
-   "line": 722,
+   "line": 731,
    "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
    "snippet": "def test_health_is_json_serialisable(self):",
    "test": "test_health_is_json_serialisable"
@@ -5000,7 +4902,7 @@
    "extra": {},
    "file": "tests/unit/test_ml_macro_features.py",
    "kind": "VACUOUS",
-   "line": 319,
+   "line": 349,
    "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
    "snippet": "def test_it_does_not_look_ahead(self):",
    "test": "test_it_does_not_look_ahead"
@@ -5153,16 +5055,7 @@
    "extra": {},
    "file": "tests/unit/test_ml_train_with_macro.py",
    "kind": "VACUOUS",
-   "line": 626,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "def test_the_metrics_are_json_serialisable(self, twm: Any, sandbox: pathlib.Path) -> None:",
-   "test": "test_the_metrics_are_json_serialisable"
-  },
-  {
-   "extra": {},
-   "file": "tests/unit/test_ml_train_with_macro.py",
-   "kind": "VACUOUS",
-   "line": 690,
+   "line": 739,
    "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
    "snippet": "def test_an_undefined_auc_never_reaches_the_report_as_nan(self, twm: Any, sandbox) -> None:",
    "test": "test_an_undefined_auc_never_reaches_the_report_as_nan"
@@ -5171,7 +5064,7 @@
    "extra": {},
    "file": "tests/unit/test_ml_train_with_macro.py",
    "kind": "VACUOUS",
-   "line": 766,
+   "line": 815,
    "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
    "snippet": "def test_the_whole_result_is_json_serialisable(self, twm: Any, sandbox, split) -> None:",
    "test": "test_the_whole_result_is_json_serialisable"
@@ -5405,7 +5298,7 @@
    "extra": {},
    "file": "tests/unit/test_mt5_connect_failure_paths.py",
    "kind": "VACUOUS",
-   "line": 1011,
+   "line": 1012,
    "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
    "snippet": "def test_publish_signal_no_pub_socket(self):",
    "test": "test_publish_signal_no_pub_socket"
@@ -5414,7 +5307,7 @@
    "extra": {},
    "file": "tests/unit/test_mt5_connect_failure_paths.py",
    "kind": "VACUOUS",
-   "line": 1135,
+   "line": 1136,
    "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
    "snippet": "def test_publish_signal_exception_suppressed(self):",
    "test": "test_publish_signal_exception_suppressed"
@@ -5423,7 +5316,7 @@
    "extra": {},
    "file": "tests/unit/test_mt5_connect_failure_paths.py",
    "kind": "VACUOUS",
-   "line": 1179,
+   "line": 1180,
    "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
    "snippet": "def test_dispatch_tick_callback_exception_suppressed(self):",
    "test": "test_dispatch_tick_callback_exception_suppressed"
@@ -5432,7 +5325,7 @@
    "extra": {},
    "file": "tests/unit/test_mt5_connect_failure_paths.py",
    "kind": "VACUOUS",
-   "line": 1214,
+   "line": 1215,
    "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
    "snippet": "def test_dispatch_unknown_type(self):",
    "test": "test_dispatch_unknown_type"
@@ -5441,7 +5334,7 @@
    "extra": {},
    "file": "tests/unit/test_mt5_connect_failure_paths.py",
    "kind": "VACUOUS",
-   "line": 1747,
+   "line": 1748,
    "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
    "snippet": "def test_write_json_locked_atomic_rename_fallback(self, tmp_path):",
    "test": "test_write_json_locked_atomic_rename_fallback"
@@ -6710,7 +6603,7 @@
    "extra": {},
    "file": "tests/unit/test_risk_enforcement_routes.py",
    "kind": "VACUOUS",
-   "line": 289,
+   "line": 290,
    "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
    "snippet": "def test_gateway_enforcement_wired_in_source(self) -> None:",
    "test": "test_gateway_enforcement_wired_in_source"
@@ -6719,7 +6612,7 @@
    "extra": {},
    "file": "tests/unit/test_risk_enforcement_routes.py",
    "kind": "VACUOUS",
-   "line": 364,
+   "line": 365,
    "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
    "snippet": "def test_oco_enforcement_wired(self) -> None:",
    "test": "test_oco_enforcement_wired"
@@ -6728,7 +6621,7 @@
    "extra": {},
    "file": "tests/unit/test_risk_enforcement_routes.py",
    "kind": "VACUOUS",
-   "line": 370,
+   "line": 371,
    "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
    "snippet": "def test_all_three_advanced_orders_have_enforcement(self) -> None:",
    "test": "test_all_three_advanced_orders_have_enforcement"
@@ -6737,7 +6630,7 @@
    "extra": {},
    "file": "tests/unit/test_risk_enforcement_routes.py",
    "kind": "VACUOUS",
-   "line": 384,
+   "line": 385,
    "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
    "snippet": "def test_all_route_modules_import_enforcement(self) -> None:",
    "test": "test_all_route_modules_import_enforcement"
@@ -6746,7 +6639,7 @@
    "extra": {},
    "file": "tests/unit/test_risk_enforcement_routes.py",
    "kind": "VACUOUS",
-   "line": 401,
+   "line": 402,
    "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
    "snippet": "def test_trading_py_has_equivalent_gates(self) -> None:",
    "test": "test_trading_py_has_equivalent_gates"
@@ -6755,7 +6648,7 @@
    "extra": {},
    "file": "tests/unit/test_risk_enforcement_routes.py",
    "kind": "VACUOUS",
-   "line": 410,
+   "line": 411,
    "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
    "snippet": "def test_graphql_has_equivalent_gates(self) -> None:",
    "test": "test_graphql_has_equivalent_gates"
@@ -7700,7 +7593,7 @@
    "extra": {},
    "file": "tests/unit/test_superadmin.py",
    "kind": "VACUOUS",
-   "line": 444,
+   "line": 461,
    "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
    "snippet": "def test_save_platform_config_noop_when_no_store(self):",
    "test": "test_save_platform_config_noop_when_no_store"
@@ -7709,7 +7602,7 @@
    "extra": {},
    "file": "tests/unit/test_superadmin.py",
    "kind": "VACUOUS",
-   "line": 462,
+   "line": 479,
    "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
    "snippet": "def test_log_superadmin_action_does_not_raise(self):",
    "test": "test_log_superadmin_action_does_not_raise"
@@ -8849,7 +8742,7 @@
    },
    "file": "tests/unit/test_superadmin.py",
    "kind": "RANGE-OK-5XX",
-   "line": 1454,
+   "line": 1471,
    "note": "passing on [404, 503] \u2014 the route refusing to serve is counted as a success",
    "snippet": "resp.status_code in (200, 404, 503)",
    "test": "test_read_route_responds"
@@ -8868,7 +8761,7 @@
    },
    "file": "tests/unit/test_superadmin.py",
    "kind": "RANGE-OK-5XX",
-   "line": 1486,
+   "line": 1503,
    "note": "passing on [400, 404, 422, 503] \u2014 the route refusing to serve is counted as a success",
    "snippet": "resp.status_code in (400, 404, 422, 503)",
    "test": "test_rl_control_rejects_an_unknown_action"
@@ -8886,7 +8779,7 @@
    },
    "file": "tests/unit/test_superadmin.py",
    "kind": "RANGE-OK-5XX",
-   "line": 1517,
+   "line": 1534,
    "note": "passing on [404, 503] \u2014 the route refusing to serve is counted as a success",
    "snippet": "resp.status_code in (200, 404, 503)",
    "test": "test_read_route_responds"
@@ -8905,7 +8798,7 @@
    },
    "file": "tests/unit/test_superadmin.py",
    "kind": "RANGE-OK-5XX",
-   "line": 1542,
+   "line": 1559,
    "note": "passing on [400, 404, 422, 503] \u2014 the route refusing to serve is counted as a success",
    "snippet": "resp.status_code in (400, 404, 422, 503)",
    "test": "test_running_an_unknown_job_is_refused"
@@ -8924,7 +8817,7 @@
    },
    "file": "tests/unit/test_superadmin.py",
    "kind": "RANGE-OK-5XX",
-   "line": 1546,
+   "line": 1563,
    "note": "passing on [400, 404, 422, 503] \u2014 the route refusing to serve is counted as a success",
    "snippet": "resp.status_code in (400, 404, 422, 503)",
    "test": "test_deleting_an_unknown_api_key_is_refused"
@@ -8946,7 +8839,7 @@
    },
    "file": "tests/unit/test_superadmin.py",
    "kind": "RANGE-OK-5XX",
-   "line": 1564,
+   "line": 1581,
    "note": "passing on [400, 403, 500, 503] \u2014 the route refusing to serve is counted as a success",
    "snippet": "resp.status_code in (200, 202, 400, 403, 500, 503)",
    "test": "test_backup_trigger_reports_what_it_did"
@@ -8963,7 +8856,7 @@
    },
    "file": "tests/unit/test_ui_reported_defects.py",
    "kind": "RANGE-OK-5XX",
-   "line": 220,
+   "line": 241,
    "note": "passing on [503] \u2014 the route refusing to serve is counted as a success",
    "snippet": "r.status_code in (200, 503)",
    "test": "test_an_unconfigured_payment_provider_says_so"
@@ -9206,7 +9099,7 @@
    "extra": {},
    "file": "tests/system/test_env_consistency.py",
    "kind": "TAUTOLOGY",
-   "line": 361,
+   "line": 366,
    "note": "the whole test is one existence check: it passes for an empty or wrong file",
    "snippet": "assert ENV_EXAMPLE.exists(), f'.env.example not found at {ENV_EXAMPLE}'",
    "test": "test_env_example_exists"
@@ -9215,7 +9108,7 @@
    "extra": {},
    "file": "tests/system/test_env_consistency.py",
    "kind": "TAUTOLOGY",
-   "line": 366,
+   "line": 371,
    "note": "the whole test is one existence check: it passes for an empty or wrong file",
    "snippet": "assert DOCKER_COMPOSE.exists(), f'docker-compose.yml not found at {DOCKER_COMPOSE}'",
    "test": "test_docker_compose_exists"
@@ -9440,7 +9333,7 @@
    "extra": {},
    "file": "tests/unit/test_gate_m_ml_edge_injections.py",
    "kind": "TAUTOLOGY",
-   "line": 72,
+   "line": 76,
    "note": "the whole test is one existence check: it passes for an empty or wrong file",
    "snippet": "assert DATASET.exists(), f'{DATASET.relative_to(REPO)} is missing'",
    "test": "test_the_dataset_is_present"
@@ -9611,7 +9504,7 @@
    "extra": {},
    "file": "tests/unit/test_ml_train_with_macro.py",
    "kind": "TAUTOLOGY",
-   "line": 596,
+   "line": 643,
    "note": "the whole test is one existence check: it passes for an empty or wrong file",
    "snippet": "assert (sandbox / 'xgb_macro.pkl').exists()",
    "test": "test_the_model_is_written_where_the_report_says"
@@ -9764,7 +9657,7 @@
    "extra": {},
    "file": "tests/unit/test_the_open_items_need_the_world_not_a_patch.py",
    "kind": "TAUTOLOGY",
-   "line": 114,
+   "line": 121,
    "note": "asserts a literal",
    "snippet": "assert True, 'the provider names billing as the cause'",
    "test": "test_the_ci_blocker_is_named_as_billing_or_runner_provisioning"
@@ -9773,7 +9666,7 @@
    "extra": {},
    "file": "tests/unit/test_train_advanced.py",
    "kind": "TAUTOLOGY",
-   "line": 238,
+   "line": 254,
    "note": "the whole test is one existence check: it passes for an empty or wrong file",
    "snippet": "assert (tmp_path / 'advanced_oos.pkl').exists(), 'advanced_oos.pkl not saved'",
    "test": "test_saves_advanced_oos_pkl"
@@ -9782,7 +9675,7 @@
    "extra": {},
    "file": "tests/unit/test_train_advanced.py",
    "kind": "TAUTOLOGY",
-   "line": 287,
+   "line": 301,
    "note": "the whole test is one existence check: it passes for an empty or wrong file",
    "snippet": "assert (tmp / 'stacking_ensemble.pkl').exists()",
    "test": "test_saves_stacking_ensemble"
@@ -9791,7 +9684,7 @@
    "extra": {},
    "file": "tests/unit/test_train_advanced.py",
    "kind": "TAUTOLOGY",
-   "line": 291,
+   "line": 305,
    "note": "the whole test is one existence check: it passes for an empty or wrong file",
    "snippet": "assert (tmp / 'feature_scaler.pkl').exists(), 'feature_scaler.pkl not saved'",
    "test": "test_saves_feature_scaler"
@@ -9827,7 +9720,7 @@
    "extra": {},
    "file": "tests/unit/test_two_factor.py",
    "kind": "TAUTOLOGY",
-   "line": 92,
+   "line": 118,
    "note": "`assert X or True` is unconditionally true \u2014 this pattern has been deleted once already",
    "snippet": "assert code_now != code_later or True",
    "test": "test_different_time_steps_produce_different_codes"
@@ -9836,7 +9729,7 @@
    "extra": {},
    "file": "tests/unit/test_two_factor.py",
    "kind": "TAUTOLOGY",
-   "line": 100,
+   "line": 126,
    "note": "`assert X or True` is unconditionally true \u2014 this pattern has been deleted once already",
    "snippet": "assert _totp(s1, t) != _totp(s2, t) or True",
    "test": "test_different_secrets_produce_different_codes"
@@ -9845,7 +9738,7 @@
    "extra": {},
    "file": "tests/unit/test_two_factor.py",
    "kind": "TAUTOLOGY",
-   "line": 129,
+   "line": 155,
    "note": "`assert X or True` is unconditionally true \u2014 this pattern has been deleted once already",
    "snippet": "assert _verify_totp(secret, '000000') is False or True",
    "test": "test_rejects_wrong_code"
@@ -9867,7 +9760,7 @@
    },
    "file": "tests/integration/test_modify_order_risk_gate.py",
    "kind": "MOCK-ONLY",
-   "line": 469,
+   "line": 482,
    "note": "all 1 assertion(s) are about a double; nothing checks a value the production code produced",
    "snippet": "assert reads_first, f'the risk reads must precede the modify; got {venue.calls}'",
    "test": "test_the_decision_is_made_before_the_venue_is_called"
@@ -9900,7 +9793,7 @@
    },
    "file": "tests/unit/test_action_dispatcher.py",
    "kind": "MOCK-ONLY",
-   "line": 136,
+   "line": 138,
    "note": "all 1 assertion(s) are about a double; nothing checks a value the production code produced",
    "snippet": "mock_rm.activate_kill_switch.assert_called_once_with(reason='manual test')",
    "test": "test_kill_switch_activates_halt"
@@ -9911,7 +9804,7 @@
    },
    "file": "tests/unit/test_action_dispatcher.py",
    "kind": "MOCK-ONLY",
-   "line": 152,
+   "line": 154,
    "note": "all 1 assertion(s) are about a double; nothing checks a value the production code produced",
    "snippet": "mock_rm.activate_kill_switch.assert_called_once_with(reason='critical incident')",
    "test": "test_emergency_stop_halts_trading"
@@ -9922,7 +9815,7 @@
    },
    "file": "tests/unit/test_action_dispatcher.py",
    "kind": "MOCK-ONLY",
-   "line": 168,
+   "line": 170,
    "note": "all 1 assertion(s) are about a double; nothing checks a value the production code produced",
    "snippet": "mock_rm.deactivate_kill_switch.assert_called_once_with(reason='safe to resume')",
    "test": "test_deactivate_kill_switch_resets_halt"
@@ -11726,7 +11619,7 @@
    },
    "file": "tests/unit/test_live_safe_threshold.py",
    "kind": "MOCK-ONLY",
-   "line": 498,
+   "line": 503,
    "note": "all 1 assertion(s) are about a double; nothing checks a value the production code produced",
    "snippet": "mock_escalate.assert_called_once()",
    "test": "test_broker_level_cancel_called_when_positions_remain"
@@ -11737,7 +11630,7 @@
    },
    "file": "tests/unit/test_live_safe_threshold.py",
    "kind": "MOCK-ONLY",
-   "line": 522,
+   "line": 527,
    "note": "all 1 assertion(s) are about a double; nothing checks a value the production code produced",
    "snippet": "ib_mock.reqGlobalCancel.assert_called_once()",
    "test": "test_broker_level_cancel_calls_ibkr_global_cancel"
@@ -11748,7 +11641,7 @@
    },
    "file": "tests/unit/test_live_safe_threshold.py",
    "kind": "MOCK-ONLY",
-   "line": 538,
+   "line": 543,
    "note": "all 1 assertion(s) are about a double; nothing checks a value the production code produced",
    "snippet": "broker.cancel_all_orders.assert_called_once()",
    "test": "test_broker_level_cancel_falls_back_to_cancel_all_orders"
@@ -11979,7 +11872,7 @@
    },
    "file": "tests/unit/test_mt5_connect_failure_paths.py",
    "kind": "MOCK-ONLY",
-   "line": 1130,
+   "line": 1131,
    "note": "all 1 assertion(s) are about a double; nothing checks a value the production code produced",
    "snippet": "b._pub.send_string.assert_called_once()",
    "test": "test_publish_signal"
@@ -12837,7 +12730,7 @@
    },
    "file": "tests/unit/test_startup_factories.py",
    "kind": "MOCK-ONLY",
-   "line": 335,
+   "line": 343,
    "note": "all 1 assertion(s) are about a double; nothing checks a value the production code produced",
    "snippet": "mock_start.assert_not_called()",
    "test": "test_registry_is_not_started"
@@ -12903,7 +12796,7 @@
    },
    "file": "tests/unit/test_superadmin.py",
    "kind": "MOCK-ONLY",
-   "line": 605,
+   "line": 622,
    "note": "all 1 assertion(s) are about a double; nothing checks a value the production code produced",
    "snippet": "mock_store.set.assert_called()",
    "test": "test_patch_platform_config_saves_to_store"
@@ -13077,103 +12970,6 @@
    "extra": {
     "roots": [
      "__future__",
-     "app",
-     "json",
-     "os",
-     "pytest",
-     "starlette",
-     "uuid"
-    ]
-   },
-   "file": "tests/e2e/test_websocket_e2e.py",
-   "kind": "NO-PRODUCTION",
-   "line": 21,
-   "note": "the module imports no repository package and launches no source by path, so no production code path \"is exercised",
-   "snippet": "__future__, app, starlette, uuid",
-   "test": "7 test(s)"
-  },
-  {
-   "extra": {
-    "roots": [
-     "app",
-     "fastapi",
-     "jwt",
-     "os",
-     "pytest",
-     "time"
-    ]
-   },
-   "file": "tests/integration/test_api.py",
-   "kind": "NO-PRODUCTION",
-   "line": 10,
-   "note": "the module imports no repository package and launches no source by path, so no production code path \"is exercised",
-   "snippet": "app, fastapi, jwt, time",
-   "test": "10 test(s)"
-  },
-  {
-   "extra": {
-    "roots": [
-     "__future__",
-     "app",
-     "fastapi",
-     "jwt",
-     "os",
-     "pytest",
-     "time",
-     "typing"
-    ]
-   },
-   "file": "tests/integration/test_compliance_risk.py",
-   "kind": "NO-PRODUCTION",
-   "line": 29,
-   "note": "the module imports no repository package and launches no source by path, so no production code path \"is exercised",
-   "snippet": "__future__, app, fastapi, jwt, time",
-   "test": "57 test(s)"
-  },
-  {
-   "extra": {
-    "roots": [
-     "__future__",
-     "app",
-     "copy",
-     "fastapi",
-     "jwt",
-     "os",
-     "pytest",
-     "time"
-    ]
-   },
-   "file": "tests/integration/test_crypto_order_cancel.py",
-   "kind": "NO-PRODUCTION",
-   "line": 23,
-   "note": "the module imports no repository package and launches no source by path, so no production code path \"is exercised",
-   "snippet": "__future__, app, copy, fastapi, jwt, time",
-   "test": "13 test(s)"
-  },
-  {
-   "extra": {
-    "roots": [
-     "__future__",
-     "asyncio",
-     "connect_to_life",
-     "datetime",
-     "json",
-     "os",
-     "pytest",
-     "unittest"
-    ]
-   },
-   "file": "tests/system/test_connect_to_life.py",
-   "kind": "NO-PRODUCTION",
-   "line": 13,
-   "note": "the module imports no repository package and launches no source by path, so no production code path \"is exercised",
-   "snippet": "__future__, asyncio, connect_to_life, datetime, unittest",
-   "test": "21 test(s)"
-  },
-  {
-   "extra": {
-    "roots": [
-     "__future__",
      "pathlib",
      "pytest",
      "re",
@@ -13183,7 +12979,7 @@
    "file": "tests/system/test_docker_smoke.py",
    "kind": "NO-PRODUCTION",
    "line": 56,
-   "note": "the module imports no repository package and launches no source by path, so no production code path \"is exercised",
+   "note": "the module imports no repository package or module (product, root module or scripts/) and launches no source by path, so no repository code is exercised",
    "snippet": "__future__, re, yaml",
    "test": "17 test(s)"
   },
@@ -13201,7 +12997,7 @@
    "file": "tests/system/test_env_consistency.py",
    "kind": "NO-PRODUCTION",
    "line": 56,
-   "note": "the module imports no repository package and launches no source by path, so no production code path \"is exercised",
+   "note": "the module imports no repository package or module (product, root module or scripts/) and launches no source by path, so no repository code is exercised",
    "snippet": "__future__, re, yaml",
    "test": "20 test(s)"
   },
@@ -13221,103 +13017,9 @@
    "file": "tests/system/test_proof_artifacts.py",
    "kind": "NO-PRODUCTION",
    "line": 25,
-   "note": "the module imports no repository package and launches no source by path, so no production code path \"is exercised",
+   "note": "the module imports no repository package or module (product, root module or scripts/) and launches no source by path, so no repository code is exercised",
    "snippet": "__future__, importlib, math, numpy, pandas",
    "test": "18 test(s)"
-  },
-  {
-   "extra": {
-    "roots": [
-     "__future__",
-     "numpy",
-     "pandas",
-     "pytest",
-     "scripts"
-    ]
-   },
-   "file": "tests/unit/test_a0_direction_research2_finite.py",
-   "kind": "NO-PRODUCTION",
-   "line": 3,
-   "note": "the module imports no repository package and launches no source by path, so no production code path \"is exercised",
-   "snippet": "__future__, numpy, pandas, scripts",
-   "test": "2 test(s)"
-  },
-  {
-   "extra": {
-    "roots": [
-     "numpy",
-     "pandas",
-     "pytest",
-     "scripts"
-    ]
-   },
-   "file": "tests/unit/test_a0_target_research_finite_guards.py",
-   "kind": "NO-PRODUCTION",
-   "line": 3,
-   "note": "the module imports no repository package and launches no source by path, so no production code path \"is exercised",
-   "snippet": "numpy, pandas, scripts",
-   "test": "3 test(s)"
-  },
-  {
-   "extra": {
-    "roots": [
-     "__future__",
-     "pathlib",
-     "scripts"
-    ]
-   },
-   "file": "tests/unit/test_ai_acceptance_evidence.py",
-   "kind": "NO-PRODUCTION",
-   "line": 1,
-   "note": "the module imports no repository package and launches no source by path, so no production code path \"is exercised",
-   "snippet": "__future__, scripts",
-   "test": "2 test(s)"
-  },
-  {
-   "extra": {
-    "roots": [
-     "__future__",
-     "pathlib",
-     "scripts"
-    ]
-   },
-   "file": "tests/unit/test_ai_capability_crosswalk.py",
-   "kind": "NO-PRODUCTION",
-   "line": 3,
-   "note": "the module imports no repository package and launches no source by path, so no production code path \"is exercised",
-   "snippet": "__future__, scripts",
-   "test": "22 test(s)"
-  },
-  {
-   "extra": {
-    "roots": [
-     "__future__",
-     "pathlib",
-     "scripts"
-    ]
-   },
-   "file": "tests/unit/test_ai_domain_capabilities.py",
-   "kind": "NO-PRODUCTION",
-   "line": 3,
-   "note": "the module imports no repository package and launches no source by path, so no production code path \"is exercised",
-   "snippet": "__future__, scripts",
-   "test": "9 test(s)"
-  },
-  {
-   "extra": {
-    "roots": [
-     "__future__",
-     "pathlib",
-     "pytest",
-     "scripts"
-    ]
-   },
-   "file": "tests/unit/test_ai_platform_evidence_report.py",
-   "kind": "NO-PRODUCTION",
-   "line": 1,
-   "note": "the module imports no repository package and launches no source by path, so no production code path \"is exercised",
-   "snippet": "__future__, scripts",
-   "test": "5 test(s)"
   },
   {
    "extra": {
@@ -13334,7 +13036,7 @@
    "file": "tests/unit/test_alertmanager_config.py",
    "kind": "NO-PRODUCTION",
    "line": 49,
-   "note": "the module imports no repository package and launches no source by path, so no production code path \"is exercised",
+   "note": "the module imports no repository package or module (product, root module or scripts/) and launches no source by path, so no repository code is exercised",
    "snippet": "__future__, shutil, subprocess, yaml",
    "test": "13 test(s)"
   },
@@ -13352,25 +13054,9 @@
    "file": "tests/unit/test_anatomy_drilldown_join.py",
    "kind": "NO-PRODUCTION",
    "line": 7,
-   "note": "the module imports no repository package and launches no source by path, so no production code path \"is exercised",
+   "note": "the module imports no repository package or module (product, root module or scripts/) and launches no source by path, so no repository code is exercised",
    "snippet": "__future__, importlib, subprocess",
    "test": "4 test(s)"
-  },
-  {
-   "extra": {
-    "roots": [
-     "__future__",
-     "pathlib",
-     "pytest",
-     "scripts"
-    ]
-   },
-   "file": "tests/unit/test_api_doc_summaries.py",
-   "kind": "NO-PRODUCTION",
-   "line": 18,
-   "note": "the module imports no repository package and launches no source by path, so no production code path \"is exercised",
-   "snippet": "__future__, scripts",
-   "test": "12 test(s)"
   },
   {
    "extra": {
@@ -13383,41 +13069,9 @@
    "file": "tests/unit/test_background_task_references_only_fall.py",
    "kind": "NO-PRODUCTION",
    "line": 34,
-   "note": "the module imports no repository package and launches no source by path, so no production code path \"is exercised",
+   "note": "the module imports no repository package or module (product, root module or scripts/) and launches no source by path, so no repository code is exercised",
    "snippet": "__future__, re",
    "test": "2 test(s)"
-  },
-  {
-   "extra": {
-    "roots": [
-     "__future__",
-     "pathlib",
-     "pytest",
-     "scripts"
-    ]
-   },
-   "file": "tests/unit/test_backlog_report.py",
-   "kind": "NO-PRODUCTION",
-   "line": 12,
-   "note": "the module imports no repository package and launches no source by path, so no production code path \"is exercised",
-   "snippet": "__future__, scripts",
-   "test": "26 test(s)"
-  },
-  {
-   "extra": {
-    "roots": [
-     "__future__",
-     "pytest",
-     "scripts",
-     "types"
-    ]
-   },
-   "file": "tests/unit/test_backlog_report_split.py",
-   "kind": "NO-PRODUCTION",
-   "line": 7,
-   "note": "the module imports no repository package and launches no source by path, so no production code path \"is exercised",
-   "snippet": "__future__, scripts, types",
-   "test": "4 test(s)"
   },
   {
    "extra": {
@@ -13431,43 +13085,9 @@
    "file": "tests/unit/test_backtesting_ext.py",
    "kind": "NO-PRODUCTION",
    "line": 11,
-   "note": "the module imports no repository package and launches no source by path, so no production code path \"is exercised",
+   "note": "the module imports no repository package or module (product, root module or scripts/) and launches no source by path, so no repository code is exercised",
    "snippet": "examples",
    "test": "12 test(s)"
-  },
-  {
-   "extra": {
-    "roots": [
-     "__future__",
-     "hashlib",
-     "pathlib",
-     "scripts",
-     "sqlite3",
-     "sys"
-    ]
-   },
-   "file": "tests/unit/test_balance_source_dry_run.py",
-   "kind": "NO-PRODUCTION",
-   "line": 3,
-   "note": "the module imports no repository package and launches no source by path, so no production code path \"is exercised",
-   "snippet": "__future__, hashlib, scripts, sqlite3",
-   "test": "8 test(s)"
-  },
-  {
-   "extra": {
-    "roots": [
-     "__future__",
-     "logging",
-     "pytest",
-     "scripts"
-    ]
-   },
-   "file": "tests/unit/test_bootstrap_installs_hooks.py",
-   "kind": "NO-PRODUCTION",
-   "line": 29,
-   "note": "the module imports no repository package and launches no source by path, so no production code path \"is exercised",
-   "snippet": "__future__, logging, scripts",
-   "test": "5 test(s)"
   },
   {
    "extra": {
@@ -13485,80 +13105,9 @@
    "file": "tests/unit/test_bootstrap_prod_seeds_a_usable_account.py",
    "kind": "NO-PRODUCTION",
    "line": 47,
-   "note": "the module imports no repository package and launches no source by path, so no production code path \"is exercised",
+   "note": "the module imports no repository package or module (product, root module or scripts/) and launches no source by path, so no repository code is exercised",
    "snippet": "__future__, ast, subprocess, textwrap",
    "test": "9 test(s)"
-  },
-  {
-   "extra": {
-    "roots": [
-     "__future__",
-     "pandas",
-     "pytest",
-     "scripts"
-    ]
-   },
-   "file": "tests/unit/test_calibration_tail_is_sized_per_symbol.py",
-   "kind": "NO-PRODUCTION",
-   "line": 18,
-   "note": "the module imports no repository package and launches no source by path, so no production code path \"is exercised",
-   "snippet": "__future__, pandas, scripts",
-   "test": "6 test(s)"
-  },
-  {
-   "extra": {
-    "roots": [
-     "__future__",
-     "pandas",
-     "pathlib",
-     "pytest",
-     "scripts",
-     "sys"
-    ]
-   },
-   "file": "tests/unit/test_candidate_is_scored_at_its_own_break_even.py",
-   "kind": "NO-PRODUCTION",
-   "line": 18,
-   "note": "the module imports no repository package and launches no source by path, so no production code path \"is exercised",
-   "snippet": "__future__, pandas, scripts",
-   "test": "11 test(s)"
-  },
-  {
-   "extra": {
-    "roots": [
-     "__future__",
-     "celery_app",
-     "pytest",
-     "sys",
-     "types",
-     "typing"
-    ]
-   },
-   "file": "tests/unit/test_celery_app_redis_lock.py",
-   "kind": "NO-PRODUCTION",
-   "line": 8,
-   "note": "the module imports no repository package and launches no source by path, so no production code path \"is exercised",
-   "snippet": "__future__, celery_app, types",
-   "test": "7 test(s)"
-  },
-  {
-   "extra": {
-    "roots": [
-     "__future__",
-     "celery_app",
-     "contextlib",
-     "importlib",
-     "pytest",
-     "sys",
-     "types"
-    ]
-   },
-   "file": "tests/unit/test_celery_app_tasks.py",
-   "kind": "NO-PRODUCTION",
-   "line": 7,
-   "note": "the module imports no repository package and launches no source by path, so no production code path \"is exercised",
-   "snippet": "__future__, celery_app, contextlib, importlib, types",
-   "test": "39 test(s)"
   },
   {
    "extra": {
@@ -13571,26 +13120,9 @@
    "file": "tests/unit/test_change_record_gate_injections.py",
    "kind": "NO-PRODUCTION",
    "line": 17,
-   "note": "the module imports no repository package and launches no source by path, so no production code path \"is exercised",
+   "note": "the module imports no repository package or module (product, root module or scripts/) and launches no source by path, so no repository code is exercised",
    "snippet": "__future__, deployment",
    "test": "19 test(s)"
-  },
-  {
-   "extra": {
-    "roots": [
-     "__future__",
-     "deployment",
-     "pytest",
-     "scripts",
-     "subprocess"
-    ]
-   },
-   "file": "tests/unit/test_change_records.py",
-   "kind": "NO-PRODUCTION",
-   "line": 41,
-   "note": "the module imports no repository package and launches no source by path, so no production code path \"is exercised",
-   "snippet": "__future__, deployment, scripts, subprocess",
-   "test": "27 test(s)"
   },
   {
    "extra": {
@@ -13607,7 +13139,7 @@
    "file": "tests/unit/test_chart_shared_scaling.py",
    "kind": "NO-PRODUCTION",
    "line": 6,
-   "note": "the module imports no repository package and launches no source by path, so no production code path \"is exercised",
+   "note": "the module imports no repository package or module (product, root module or scripts/) and launches no source by path, so no repository code is exercised",
    "snippet": "__future__, shutil, subprocess, yaml",
    "test": "10 test(s)"
   },
@@ -13622,7 +13154,7 @@
    "file": "tests/unit/test_chip_spacing_token.py",
    "kind": "NO-PRODUCTION",
    "line": 13,
-   "note": "the module imports no repository package and launches no source by path, so no production code path \"is exercised",
+   "note": "the module imports no repository package or module (product, root module or scripts/) and launches no source by path, so no repository code is exercised",
    "snippet": "__future__, re",
    "test": "4 test(s)"
   },
@@ -13637,7 +13169,7 @@
    "file": "tests/unit/test_ci_checkout_prerequisites.py",
    "kind": "NO-PRODUCTION",
    "line": 8,
-   "note": "the module imports no repository package and launches no source by path, so no production code path \"is exercised",
+   "note": "the module imports no repository package or module (product, root module or scripts/) and launches no source by path, so no repository code is exercised",
    "snippet": "__future__",
    "test": "1 test(s)"
   },
@@ -13645,19 +13177,18 @@
    "extra": {
     "roots": [
      "__future__",
+     "packaging",
      "pathlib",
      "pytest",
-     "scripts",
-     "typing",
-     "yaml"
+     "re"
     ]
    },
-   "file": "tests/unit/test_ci_deploy_evidence.py",
+   "file": "tests/unit/test_ci_lock_carries_published_security_fixes.py",
    "kind": "NO-PRODUCTION",
-   "line": 3,
-   "note": "the module imports no repository package and launches no source by path, so no production code path \"is exercised",
-   "snippet": "__future__, scripts, yaml",
-   "test": "7 test(s)"
+   "line": 23,
+   "note": "the module imports no repository package or module (product, root module or scripts/) and launches no source by path, so no repository code is exercised",
+   "snippet": "__future__, packaging, re",
+   "test": "2 test(s)"
   },
   {
    "extra": {
@@ -13670,7 +13201,7 @@
    "file": "tests/unit/test_ci_postgres_driver_contract.py",
    "kind": "NO-PRODUCTION",
    "line": 3,
-   "note": "the module imports no repository package and launches no source by path, so no production code path \"is exercised",
+   "note": "the module imports no repository package or module (product, root module or scripts/) and launches no source by path, so no repository code is exercised",
    "snippet": "importlib",
    "test": "2 test(s)"
   },
@@ -13686,7 +13217,7 @@
    "file": "tests/unit/test_ci_workflow_capacity.py",
    "kind": "NO-PRODUCTION",
    "line": 40,
-   "note": "the module imports no repository package and launches no source by path, so no production code path \"is exercised",
+   "note": "the module imports no repository package or module (product, root module or scripts/) and launches no source by path, so no repository code is exercised",
    "snippet": "__future__, yaml",
    "test": "14 test(s)"
   },
@@ -13703,7 +13234,7 @@
    "file": "tests/unit/test_ci_workflow_parity.py",
    "kind": "NO-PRODUCTION",
    "line": 27,
-   "note": "the module imports no repository package and launches no source by path, so no production code path \"is exercised",
+   "note": "the module imports no repository package or module (product, root module or scripts/) and launches no source by path, so no repository code is exercised",
    "snippet": "__future__, re, yaml",
    "test": "8 test(s)"
   },
@@ -13719,30 +13250,9 @@
    "file": "tests/unit/test_claude_md_lists_the_installed_skills.py",
    "kind": "NO-PRODUCTION",
    "line": 20,
-   "note": "the module imports no repository package and launches no source by path, so no production code path \"is exercised",
+   "note": "the module imports no repository package or module (product, root module or scripts/) and launches no source by path, so no repository code is exercised",
    "snippet": "__future__, re",
    "test": "4 test(s)"
-  },
-  {
-   "extra": {
-    "roots": [
-     "__future__",
-     "argparse",
-     "cli",
-     "logging",
-     "os",
-     "pytest",
-     "sys",
-     "types",
-     "unittest"
-    ]
-   },
-   "file": "tests/unit/test_cli.py",
-   "kind": "NO-PRODUCTION",
-   "line": 16,
-   "note": "the module imports no repository package and launches no source by path, so no production code path \"is exercised",
-   "snippet": "__future__, argparse, cli, logging, types, unittest",
-   "test": "39 test(s)"
   },
   {
    "extra": {
@@ -13757,7 +13267,7 @@
    "file": "tests/unit/test_committed_registry_matches_committed_bytes.py",
    "kind": "NO-PRODUCTION",
    "line": 25,
-   "note": "the module imports no repository package and launches no source by path, so no production code path \"is exercised",
+   "note": "the module imports no repository package or module (product, root module or scripts/) and launches no source by path, so no repository code is exercised",
    "snippet": "__future__, hashlib",
    "test": "5 test(s)"
   },
@@ -13774,47 +13284,9 @@
    "file": "tests/unit/test_configmaps_do_not_contradict_on_safety.py",
    "kind": "NO-PRODUCTION",
    "line": 40,
-   "note": "the module imports no repository package and launches no source by path, so no production code path \"is exercised",
+   "note": "the module imports no repository package or module (product, root module or scripts/) and launches no source by path, so no repository code is exercised",
    "snippet": "__future__, yaml",
    "test": "7 test(s)"
-  },
-  {
-   "extra": {
-    "roots": [
-     "__future__",
-     "asyncio",
-     "connect_to_life",
-     "contextlib",
-     "datetime",
-     "json",
-     "pytest",
-     "sys",
-     "types"
-    ]
-   },
-   "file": "tests/unit/test_connect_to_life_supervisor.py",
-   "kind": "NO-PRODUCTION",
-   "line": 11,
-   "note": "the module imports no repository package and launches no source by path, so no production code path \"is exercised",
-   "snippet": "__future__, asyncio, connect_to_life, contextlib, datetime, types",
-   "test": "65 test(s)"
-  },
-  {
-   "extra": {
-    "roots": [
-     "__future__",
-     "pathlib",
-     "pytest",
-     "re",
-     "scripts"
-    ]
-   },
-   "file": "tests/unit/test_contract_docs_match_the_packages.py",
-   "kind": "NO-PRODUCTION",
-   "line": 34,
-   "note": "the module imports no repository package and launches no source by path, so no production code path \"is exercised",
-   "snippet": "__future__, re, scripts",
-   "test": "4 test(s)"
   },
   {
    "extra": {
@@ -13828,7 +13300,7 @@
    "file": "tests/unit/test_council_text_contrast.py",
    "kind": "NO-PRODUCTION",
    "line": 8,
-   "note": "the module imports no repository package and launches no source by path, so no production code path \"is exercised",
+   "note": "the module imports no repository package or module (product, root module or scripts/) and launches no source by path, so no repository code is exercised",
    "snippet": "__future__, re",
    "test": "2 test(s)"
   },
@@ -13845,42 +13317,8 @@
    "file": "tests/unit/test_coverage_gate_can_fail.py",
    "kind": "NO-PRODUCTION",
    "line": 24,
-   "note": "the module imports no repository package and launches no source by path, so no production code path \"is exercised",
+   "note": "the module imports no repository package or module (product, root module or scripts/) and launches no source by path, so no repository code is exercised",
    "snippet": "__future__, re, yaml",
-   "test": "6 test(s)"
-  },
-  {
-   "extra": {
-    "roots": [
-     "__future__",
-     "pathlib",
-     "pytest",
-     "scripts"
-    ]
-   },
-   "file": "tests/unit/test_coverage_gate_says_why_it_could_not_measure.py",
-   "kind": "NO-PRODUCTION",
-   "line": 28,
-   "note": "the module imports no repository package and launches no source by path, so no production code path \"is exercised",
-   "snippet": "__future__, scripts",
-   "test": "9 test(s)"
-  },
-  {
-   "extra": {
-    "roots": [
-     "__future__",
-     "configparser",
-     "fnmatch",
-     "pathlib",
-     "pytest",
-     "scripts"
-    ]
-   },
-   "file": "tests/unit/test_coverage_gate_states_its_scope.py",
-   "kind": "NO-PRODUCTION",
-   "line": 39,
-   "note": "the module imports no repository package and launches no source by path, so no production code path \"is exercised",
-   "snippet": "__future__, configparser, fnmatch, scripts",
    "test": "6 test(s)"
   },
   {
@@ -13896,7 +13334,7 @@
    "file": "tests/unit/test_coverage_omit_does_not_hide_the_risk_core.py",
    "kind": "NO-PRODUCTION",
    "line": 34,
-   "note": "the module imports no repository package and launches no source by path, so no production code path \"is exercised",
+   "note": "the module imports no repository package or module (product, root module or scripts/) and launches no source by path, so no repository code is exercised",
    "snippet": "__future__, configparser, re",
    "test": "6 test(s)"
   },
@@ -13913,7 +13351,7 @@
    "file": "tests/unit/test_coveragerc_exclusions_are_honest.py",
    "kind": "NO-PRODUCTION",
    "line": 32,
-   "note": "the module imports no repository package and launches no source by path, so no production code path \"is exercised",
+   "note": "the module imports no repository package or module (product, root module or scripts/) and launches no source by path, so no repository code is exercised",
    "snippet": "__future__, re, subprocess",
    "test": "5 test(s)"
   },
@@ -13930,7 +13368,7 @@
    "file": "tests/unit/test_data_plane_is_not_published.py",
    "kind": "NO-PRODUCTION",
    "line": 19,
-   "note": "the module imports no repository package and launches no source by path, so no production code path \"is exercised",
+   "note": "the module imports no repository package or module (product, root module or scripts/) and launches no source by path, so no repository code is exercised",
    "snippet": "__future__, re, yaml",
    "test": "8 test(s)"
   },
@@ -13946,7 +13384,7 @@
    "file": "tests/unit/test_db_fixture_driver.py",
    "kind": "NO-PRODUCTION",
    "line": 3,
-   "note": "the module imports no repository package and launches no source by path, so no production code path \"is exercised",
+   "note": "the module imports no repository package or module (product, root module or scripts/) and launches no source by path, so no repository code is exercised",
    "snippet": "__future__, subprocess",
    "test": "1 test(s)"
   },
@@ -13962,7 +13400,7 @@
    "file": "tests/unit/test_dead_file_detection.py",
    "kind": "NO-PRODUCTION",
    "line": 62,
-   "note": "the module imports no repository package and launches no source by path, so no production code path \"is exercised",
+   "note": "the module imports no repository package or module (product, root module or scripts/) and launches no source by path, so no repository code is exercised",
    "snippet": "__future__, re",
    "test": "5 test(s)"
   },
@@ -13985,7 +13423,7 @@
    "file": "tests/unit/test_dependency_audit_cannot_pass_unmeasured.py",
    "kind": "NO-PRODUCTION",
    "line": 24,
-   "note": "the module imports no repository package and launches no source by path, so no production code path \"is exercised",
+   "note": "the module imports no repository package or module (product, root module or scripts/) and launches no source by path, so no repository code is exercised",
    "snippet": "__future__, re, shutil, stat, subprocess, yaml",
    "test": "6 test(s)"
   },
@@ -14002,7 +13440,7 @@
    "file": "tests/unit/test_dependency_scan_reads_the_pins.py",
    "kind": "NO-PRODUCTION",
    "line": 25,
-   "note": "the module imports no repository package and launches no source by path, so no production code path \"is exercised",
+   "note": "the module imports no repository package or module (product, root module or scripts/) and launches no source by path, so no repository code is exercised",
    "snippet": "__future__, re, yaml",
    "test": "8 test(s)"
   },
@@ -14023,7 +13461,7 @@
    "file": "tests/unit/test_deploy_py_flow.py",
    "kind": "NO-PRODUCTION",
    "line": 7,
-   "note": "the module imports no repository package and launches no source by path, so no production code path \"is exercised",
+   "note": "the module imports no repository package or module (product, root module or scripts/) and launches no source by path, so no repository code is exercised",
    "snippet": "__future__, importlib, runpy, subprocess, types, urllib",
    "test": "34 test(s)"
   },
@@ -14040,30 +13478,9 @@
    "file": "tests/unit/test_deploy_workflow_is_gated_and_pinned.py",
    "kind": "NO-PRODUCTION",
    "line": 30,
-   "note": "the module imports no repository package and launches no source by path, so no production code path \"is exercised",
+   "note": "the module imports no repository package or module (product, root module or scripts/) and launches no source by path, so no repository code is exercised",
    "snippet": "__future__, re, yaml",
    "test": "7 test(s)"
-  },
-  {
-   "extra": {
-    "roots": [
-     "__future__",
-     "deploy",
-     "deployment_guide",
-     "glob",
-     "pathlib",
-     "pytest",
-     "re",
-     "subprocess",
-     "sys"
-    ]
-   },
-   "file": "tests/unit/test_deployment_alternates_fit.py",
-   "kind": "NO-PRODUCTION",
-   "line": 10,
-   "note": "the module imports no repository package and launches no source by path, so no production code path \"is exercised",
-   "snippet": "__future__, deploy, deployment_guide, glob, re, subprocess",
-   "test": "19 test(s)"
   },
   {
    "extra": {
@@ -14077,7 +13494,7 @@
    "file": "tests/unit/test_deployment_docs_name_the_real_interpreter.py",
    "kind": "NO-PRODUCTION",
    "line": 31,
-   "note": "the module imports no repository package and launches no source by path, so no production code path \"is exercised",
+   "note": "the module imports no repository package or module (product, root module or scripts/) and launches no source by path, so no repository code is exercised",
    "snippet": "__future__, re",
    "test": "3 test(s)"
   },
@@ -14098,7 +13515,7 @@
    "file": "tests/unit/test_deployment_guide_checks.py",
    "kind": "NO-PRODUCTION",
    "line": 8,
-   "note": "the module imports no repository package and launches no source by path, so no production code path \"is exercised",
+   "note": "the module imports no repository package or module (product, root module or scripts/) and launches no source by path, so no repository code is exercised",
    "snippet": "__future__, importlib, socket, subprocess, types",
    "test": "45 test(s)"
   },
@@ -14115,7 +13532,7 @@
    "file": "tests/unit/test_deployment_identity.py",
    "kind": "NO-PRODUCTION",
    "line": 12,
-   "note": "the module imports no repository package and launches no source by path, so no production code path \"is exercised",
+   "note": "the module imports no repository package or module (product, root module or scripts/) and launches no source by path, so no repository code is exercised",
    "snippet": "__future__, re, yaml",
    "test": "7 test(s)"
   },
@@ -14134,89 +13551,9 @@
    "file": "tests/unit/test_dev_bootstrap_enrols_the_superadmin_totp.py",
    "kind": "NO-PRODUCTION",
    "line": 25,
-   "note": "the module imports no repository package and launches no source by path, so no production code path \"is exercised",
+   "note": "the module imports no repository package or module (product, root module or scripts/) and launches no source by path, so no repository code is exercised",
    "snippet": "__future__, subprocess, textwrap",
    "test": "4 test(s)"
-  },
-  {
-   "extra": {
-    "roots": [
-     "__future__",
-     "pathlib",
-     "pytest",
-     "re",
-     "scripts",
-     "subprocess"
-    ]
-   },
-   "file": "tests/unit/test_doc_metrics.py",
-   "kind": "NO-PRODUCTION",
-   "line": 20,
-   "note": "the module imports no repository package and launches no source by path, so no production code path \"is exercised",
-   "snippet": "__future__, re, scripts, subprocess",
-   "test": "46 test(s)"
-  },
-  {
-   "extra": {
-    "roots": [
-     "__future__",
-     "pathlib",
-     "scripts"
-    ]
-   },
-   "file": "tests/unit/test_docs_checkers_skip_agent_worktrees.py",
-   "kind": "NO-PRODUCTION",
-   "line": 15,
-   "note": "the module imports no repository package and launches no source by path, so no production code path \"is exercised",
-   "snippet": "__future__, scripts",
-   "test": "3 test(s)"
-  },
-  {
-   "extra": {
-    "roots": [
-     "__future__",
-     "pathlib",
-     "pytest",
-     "scripts"
-    ]
-   },
-   "file": "tests/unit/test_docs_freshness.py",
-   "kind": "NO-PRODUCTION",
-   "line": 16,
-   "note": "the module imports no repository package and launches no source by path, so no production code path \"is exercised",
-   "snippet": "__future__, scripts",
-   "test": "22 test(s)"
-  },
-  {
-   "extra": {
-    "roots": [
-     "__future__",
-     "pytest",
-     "scripts"
-    ]
-   },
-   "file": "tests/unit/test_docs_owner_tier_rule.py",
-   "kind": "NO-PRODUCTION",
-   "line": 7,
-   "note": "the module imports no repository package and launches no source by path, so no production code path \"is exercised",
-   "snippet": "__future__, scripts",
-   "test": "4 test(s)"
-  },
-  {
-   "extra": {
-    "roots": [
-     "__future__",
-     "pathlib",
-     "pytest",
-     "scripts"
-    ]
-   },
-   "file": "tests/unit/test_docs_registry.py",
-   "kind": "NO-PRODUCTION",
-   "line": 22,
-   "note": "the module imports no repository package and launches no source by path, so no production code path \"is exercised",
-   "snippet": "__future__, scripts",
-   "test": "21 test(s)"
   },
   {
    "extra": {
@@ -14229,63 +13566,9 @@
    "file": "tests/unit/test_email_env_names_match_reader.py",
    "kind": "NO-PRODUCTION",
    "line": 8,
-   "note": "the module imports no repository package and launches no source by path, so no production code path \"is exercised",
+   "note": "the module imports no repository package or module (product, root module or scripts/) and launches no source by path, so no repository code is exercised",
    "snippet": "__future__, re",
    "test": "3 test(s)"
-  },
-  {
-   "extra": {
-    "roots": [
-     "__future__",
-     "pathlib",
-     "pytest",
-     "scripts",
-     "sys"
-    ]
-   },
-   "file": "tests/unit/test_emoji_codemod_only_touches_jsx.py",
-   "kind": "NO-PRODUCTION",
-   "line": 30,
-   "note": "the module imports no repository package and launches no source by path, so no production code path \"is exercised",
-   "snippet": "__future__, scripts",
-   "test": "17 test(s)"
-  },
-  {
-   "extra": {
-    "roots": [
-     "__future__",
-     "asyncio",
-     "hopefx_engine",
-     "pytest",
-     "types"
-    ]
-   },
-   "file": "tests/unit/test_engine_books_only_confirmed_outcomes.py",
-   "kind": "NO-PRODUCTION",
-   "line": 22,
-   "note": "the module imports no repository package and launches no source by path, so no production code path \"is exercised",
-   "snippet": "__future__, asyncio, hopefx_engine, types",
-   "test": "6 test(s)"
-  },
-  {
-   "extra": {
-    "roots": [
-     "datetime",
-     "enhanced_ml_predictor",
-     "importlib",
-     "numpy",
-     "pandas",
-     "pytest",
-     "unittest",
-     "warnings"
-    ]
-   },
-   "file": "tests/unit/test_enhanced_ml_predictor.py",
-   "kind": "NO-PRODUCTION",
-   "line": 13,
-   "note": "the module imports no repository package and launches no source by path, so no production code path \"is exercised",
-   "snippet": "datetime, enhanced_ml_predictor, importlib, numpy, pandas, unittest, warnings",
-   "test": "41 test(s)"
   },
   {
    "extra": {
@@ -14300,79 +13583,9 @@
    "file": "tests/unit/test_env_auth_contract.py",
    "kind": "NO-PRODUCTION",
    "line": 9,
-   "note": "the module imports no repository package and launches no source by path, so no production code path \"is exercised",
+   "note": "the module imports no repository package or module (product, root module or scripts/) and launches no source by path, so no repository code is exercised",
    "snippet": "__future__, ast, re",
    "test": "4 test(s)"
-  },
-  {
-   "extra": {
-    "roots": [
-     "__future__",
-     "pathlib",
-     "re",
-     "scripts"
-    ]
-   },
-   "file": "tests/unit/test_env_example_documents_real_variables.py",
-   "kind": "NO-PRODUCTION",
-   "line": 51,
-   "note": "the module imports no repository package and launches no source by path, so no production code path \"is exercised",
-   "snippet": "__future__, re, scripts",
-   "test": "3 test(s)"
-  },
-  {
-   "extra": {
-    "roots": [
-     "__future__",
-     "json",
-     "numpy",
-     "pandas",
-     "pathlib",
-     "pytest",
-     "scripts",
-     "sys"
-    ]
-   },
-   "file": "tests/unit/test_feature_stability.py",
-   "kind": "NO-PRODUCTION",
-   "line": 16,
-   "note": "the module imports no repository package and launches no source by path, so no production code path \"is exercised",
-   "snippet": "__future__, numpy, pandas, scripts",
-   "test": "15 test(s)"
-  },
-  {
-   "extra": {
-    "roots": [
-     "__future__",
-     "json",
-     "pathlib",
-     "pytest",
-     "scripts",
-     "sys",
-     "unittest"
-    ]
-   },
-   "file": "tests/unit/test_fill_tracker.py",
-   "kind": "NO-PRODUCTION",
-   "line": 11,
-   "note": "the module imports no repository package and launches no source by path, so no production code path \"is exercised",
-   "snippet": "__future__, scripts, unittest",
-   "test": "16 test(s)"
-  },
-  {
-   "extra": {
-    "roots": [
-     "__future__",
-     "pytest",
-     "scripts"
-    ]
-   },
-   "file": "tests/unit/test_filtered_position_close_probe.py",
-   "kind": "NO-PRODUCTION",
-   "line": 3,
-   "note": "the module imports no repository package and launches no source by path, so no production code path \"is exercised",
-   "snippet": "__future__, scripts",
-   "test": "3 test(s)"
   },
   {
    "extra": {
@@ -14386,7 +13599,7 @@
    "file": "tests/unit/test_fix_cfg_data_dictionary_resolves.py",
    "kind": "NO-PRODUCTION",
    "line": 9,
-   "note": "the module imports no repository package and launches no source by path, so no production code path \"is exercised",
+   "note": "the module imports no repository package or module (product, root module or scripts/) and launches no source by path, so no repository code is exercised",
    "snippet": "__future__, configparser",
    "test": "3 test(s)"
   },
@@ -14394,19 +13607,18 @@
    "extra": {
     "roots": [
      "__future__",
-     "deployments",
-     "json",
      "pathlib",
      "pytest",
-     "scripts"
+     "re",
+     "yaml"
     ]
    },
-   "file": "tests/unit/test_frontend_canonical_artifact.py",
+   "file": "tests/unit/test_frontend_build_ci_job.py",
    "kind": "NO-PRODUCTION",
-   "line": 3,
-   "note": "the module imports no repository package and launches no source by path, so no production code path \"is exercised",
-   "snippet": "__future__, deployments, scripts",
-   "test": "5 test(s)"
+   "line": 26,
+   "note": "the module imports no repository package or module (product, root module or scripts/) and launches no source by path, so no repository code is exercised",
+   "snippet": "__future__, re, yaml",
+   "test": "7 test(s)"
   },
   {
    "extra": {
@@ -14424,26 +13636,9 @@
    "file": "tests/unit/test_frontend_lockfile_installs_cleanly.py",
    "kind": "NO-PRODUCTION",
    "line": 39,
-   "note": "the module imports no repository package and launches no source by path, so no production code path \"is exercised",
+   "note": "the module imports no repository package or module (product, root module or scripts/) and launches no source by path, so no repository code is exercised",
    "snippet": "__future__, re, shutil, subprocess, tempfile",
    "test": "5 test(s)"
-  },
-  {
-   "extra": {
-    "roots": [
-     "__future__",
-     "pathlib",
-     "pytest",
-     "scripts",
-     "sys"
-    ]
-   },
-   "file": "tests/unit/test_frontend_semantic_colours.py",
-   "kind": "NO-PRODUCTION",
-   "line": 17,
-   "note": "the module imports no repository package and launches no source by path, so no production code path \"is exercised",
-   "snippet": "__future__, scripts",
-   "test": "20 test(s)"
   },
   {
    "extra": {
@@ -14457,133 +13652,9 @@
    "file": "tests/unit/test_frontend_token_codemod.py",
    "kind": "NO-PRODUCTION",
    "line": 12,
-   "note": "the module imports no repository package and launches no source by path, so no production code path \"is exercised",
+   "note": "the module imports no repository package or module (product, root module or scripts/) and launches no source by path, so no repository code is exercised",
    "snippet": "__future__, importlib",
    "test": "3 test(s)"
-  },
-  {
-   "extra": {
-    "roots": [
-     "__future__",
-     "hashlib",
-     "json",
-     "numpy",
-     "pandas",
-     "pytest",
-     "scripts"
-    ]
-   },
-   "file": "tests/unit/test_frozen_dataset_is_reproducible_and_honest.py",
-   "kind": "NO-PRODUCTION",
-   "line": 17,
-   "note": "the module imports no repository package and launches no source by path, so no production code path \"is exercised",
-   "snippet": "__future__, hashlib, numpy, pandas, scripts",
-   "test": "13 test(s)"
-  },
-  {
-   "extra": {
-    "roots": [
-     "__future__",
-     "pathlib",
-     "pytest",
-     "scripts",
-     "shutil",
-     "threading"
-    ]
-   },
-   "file": "tests/unit/test_frozen_dataset_verify_is_safe_to_run_concurrently.py",
-   "kind": "NO-PRODUCTION",
-   "line": 17,
-   "note": "the module imports no repository package and launches no source by path, so no production code path \"is exercised",
-   "snippet": "__future__, scripts, shutil, threading",
-   "test": "2 test(s)"
-  },
-  {
-   "extra": {
-    "roots": [
-     "ast",
-     "asyncio",
-     "fastapi",
-     "pathlib",
-     "pytest",
-     "scripts",
-     "sys",
-     "textwrap",
-     "types"
-    ]
-   },
-   "file": "tests/unit/test_gate_a_factory_branches.py",
-   "kind": "NO-PRODUCTION",
-   "line": 3,
-   "note": "the module imports no repository package and launches no source by path, so no production code path \"is exercised",
-   "snippet": "ast, asyncio, fastapi, scripts, textwrap, types",
-   "test": "4 test(s)"
-  },
-  {
-   "extra": {
-    "roots": [
-     "ast",
-     "scripts",
-     "textwrap"
-    ]
-   },
-   "file": "tests/unit/test_gate_a_resolves_auth_aliases.py",
-   "kind": "NO-PRODUCTION",
-   "line": 21,
-   "note": "the module imports no repository package and launches no source by path, so no production code path \"is exercised",
-   "snippet": "ast, scripts, textwrap",
-   "test": "6 test(s)"
-  },
-  {
-   "extra": {
-    "roots": [
-     "__future__",
-     "pathlib",
-     "pytest",
-     "scripts"
-    ]
-   },
-   "file": "tests/unit/test_gate_evidence.py",
-   "kind": "NO-PRODUCTION",
-   "line": 23,
-   "note": "the module imports no repository package and launches no source by path, so no production code path \"is exercised",
-   "snippet": "__future__, scripts",
-   "test": "13 test(s)"
-  },
-  {
-   "extra": {
-    "roots": [
-     "__future__",
-     "hashlib",
-     "json",
-     "pathlib",
-     "pytest",
-     "scripts"
-    ]
-   },
-   "file": "tests/unit/test_gate_sweep_artifact_is_not_stale.py",
-   "kind": "NO-PRODUCTION",
-   "line": 19,
-   "note": "the module imports no repository package and launches no source by path, so no production code path \"is exercised",
-   "snippet": "__future__, hashlib, scripts",
-   "test": "4 test(s)"
-  },
-  {
-   "extra": {
-    "roots": [
-     "__future__",
-     "json",
-     "pathlib",
-     "pytest",
-     "scripts"
-    ]
-   },
-   "file": "tests/unit/test_generate_sbom.py",
-   "kind": "NO-PRODUCTION",
-   "line": 7,
-   "note": "the module imports no repository package and launches no source by path, so no production code path \"is exercised",
-   "snippet": "__future__, scripts",
-   "test": "6 test(s)"
   },
   {
    "extra": {
@@ -14603,38 +13674,8 @@
    "file": "tests/unit/test_generated_env_loads_identically_everywhere.py",
    "kind": "NO-PRODUCTION",
    "line": 34,
-   "note": "the module imports no repository package and launches no source by path, so no production code path \"is exercised",
+   "note": "the module imports no repository package or module (product, root module or scripts/) and launches no source by path, so no repository code is exercised",
    "snippet": "__future__, dotenv, importlib, shutil, sqlalchemy, subprocess",
-   "test": "8 test(s)"
-  },
-  {
-   "extra": {
-    "roots": [
-     "__future__",
-     "pytest",
-     "scripts"
-    ]
-   },
-   "file": "tests/unit/test_group4_index.py",
-   "kind": "NO-PRODUCTION",
-   "line": 12,
-   "note": "the module imports no repository package and launches no source by path, so no production code path \"is exercised",
-   "snippet": "__future__, scripts",
-   "test": "7 test(s)"
-  },
-  {
-   "extra": {
-    "roots": [
-     "__future__",
-     "pytest",
-     "scripts"
-    ]
-   },
-   "file": "tests/unit/test_group4_preservation.py",
-   "kind": "NO-PRODUCTION",
-   "line": 17,
-   "note": "the module imports no repository package and launches no source by path, so no production code path \"is exercised",
-   "snippet": "__future__, scripts",
    "test": "8 test(s)"
   },
   {
@@ -14649,43 +13690,9 @@
    "file": "tests/unit/test_hdwallet_marker_skips_windows.py",
    "kind": "NO-PRODUCTION",
    "line": 38,
-   "note": "the module imports no repository package and launches no source by path, so no production code path \"is exercised",
+   "note": "the module imports no repository package or module (product, root module or scripts/) and launches no source by path, so no repository code is exercised",
    "snippet": "__future__, packaging",
    "test": "4 test(s)"
-  },
-  {
-   "extra": {
-    "roots": [
-     "hopefx_engine"
-    ]
-   },
-   "file": "tests/unit/test_hopefx_engine_brain_without_stats.py",
-   "kind": "NO-PRODUCTION",
-   "line": 12,
-   "note": "the module imports no repository package and launches no source by path, so no production code path \"is exercised",
-   "snippet": "hopefx_engine",
-   "test": "3 test(s)"
-  },
-  {
-   "extra": {
-    "roots": [
-     "__future__",
-     "inspect",
-     "json",
-     "pathlib",
-     "pytest",
-     "scripts",
-     "sys",
-     "tempfile",
-     "unittest"
-    ]
-   },
-   "file": "tests/unit/test_horizon5_oos_split.py",
-   "kind": "NO-PRODUCTION",
-   "line": 26,
-   "note": "the module imports no repository package and launches no source by path, so no production code path \"is exercised",
-   "snippet": "__future__, inspect, scripts, tempfile, unittest",
-   "test": "22 test(s)"
   },
   {
    "extra": {
@@ -14698,9 +13705,24 @@
    "file": "tests/unit/test_hostinger_compose_drift.py",
    "kind": "NO-PRODUCTION",
    "line": 8,
-   "note": "the module imports no repository package and launches no source by path, so no production code path \"is exercised",
+   "note": "the module imports no repository package or module (product, root module or scripts/) and launches no source by path, so no repository code is exercised",
    "snippet": "__future__",
    "test": "3 test(s)"
+  },
+  {
+   "extra": {
+    "roots": [
+     "__future__",
+     "pathlib",
+     "re"
+    ]
+   },
+   "file": "tests/unit/test_image_installs_the_audited_lock.py",
+   "kind": "NO-PRODUCTION",
+   "line": 16,
+   "note": "the module imports no repository package or module (product, root module or scripts/) and launches no source by path, so no repository code is exercised",
+   "snippet": "__future__, re",
+   "test": "4 test(s)"
   },
   {
    "extra": {
@@ -14715,7 +13737,7 @@
    "file": "tests/unit/test_image_provenance_hardening.py",
    "kind": "NO-PRODUCTION",
    "line": 3,
-   "note": "the module imports no repository package and launches no source by path, so no production code path \"is exercised",
+   "note": "the module imports no repository package or module (product, root module or scripts/) and launches no source by path, so no repository code is exercised",
    "snippet": "__future__, re, yaml",
    "test": "9 test(s)"
   },
@@ -14734,7 +13756,7 @@
    "file": "tests/unit/test_immutable_deployment_release_gate.py",
    "kind": "NO-PRODUCTION",
    "line": 3,
-   "note": "the module imports no repository package and launches no source by path, so no production code path \"is exercised",
+   "note": "the module imports no repository package or module (product, root module or scripts/) and launches no source by path, so no repository code is exercised",
    "snippet": "__future__, subprocess, yaml",
    "test": "6 test(s)"
   },
@@ -14754,7 +13776,7 @@
    "file": "tests/unit/test_jwt_pyjwt.py",
    "kind": "NO-PRODUCTION",
    "line": 13,
-   "note": "the module imports no repository package and launches no source by path, so no production code path \"is exercised",
+   "note": "the module imports no repository package or module (product, root module or scripts/) and launches no source by path, so no repository code is exercised",
    "snippet": "__future__, datetime, importlib, jwt, time",
    "test": "10 test(s)"
   },
@@ -14770,251 +13792,9 @@
    "file": "tests/unit/test_k6_load_tests.py",
    "kind": "NO-PRODUCTION",
    "line": 23,
-   "note": "the module imports no repository package and launches no source by path, so no production code path \"is exercised",
+   "note": "the module imports no repository package or module (product, root module or scripts/) and launches no source by path, so no repository code is exercised",
    "snippet": "__future__, stat",
    "test": "17 test(s)"
-  },
-  {
-   "extra": {
-    "roots": [
-     "__future__",
-     "datetime",
-     "kill_switch",
-     "pathlib",
-     "pytest",
-     "tempfile"
-    ]
-   },
-   "file": "tests/unit/test_kill_switch_activation_state.py",
-   "kind": "NO-PRODUCTION",
-   "line": 5,
-   "note": "the module imports no repository package and launches no source by path, so no production code path \"is exercised",
-   "snippet": "__future__, datetime, kill_switch, tempfile",
-   "test": "35 test(s)"
-  },
-  {
-   "extra": {
-    "roots": [
-     "asyncio",
-     "kill_switch",
-     "pytest",
-     "unittest"
-    ]
-   },
-   "file": "tests/unit/test_kill_switch_async_activation.py",
-   "kind": "NO-PRODUCTION",
-   "line": 3,
-   "note": "the module imports no repository package and launches no source by path, so no production code path \"is exercised",
-   "snippet": "asyncio, kill_switch, unittest",
-   "test": "4 test(s)"
-  },
-  {
-   "extra": {
-    "roots": [
-     "__future__",
-     "ast",
-     "inspect",
-     "kill_switch",
-     "logging",
-     "pytest",
-     "textwrap"
-    ]
-   },
-   "file": "tests/unit/test_kill_switch_broadcast_visibility.py",
-   "kind": "NO-PRODUCTION",
-   "line": 32,
-   "note": "the module imports no repository package and launches no source by path, so no production code path \"is exercised",
-   "snippet": "__future__, ast, inspect, kill_switch, logging, textwrap",
-   "test": "7 test(s)"
-  },
-  {
-   "extra": {
-    "roots": [
-     "__future__",
-     "asyncio",
-     "kill_switch",
-     "pytest"
-    ]
-   },
-   "file": "tests/unit/test_kill_switch_cancel_is_confirmed.py",
-   "kind": "NO-PRODUCTION",
-   "line": 15,
-   "note": "the module imports no repository package and launches no source by path, so no production code path \"is exercised",
-   "snippet": "__future__, asyncio, kill_switch",
-   "test": "5 test(s)"
-  },
-  {
-   "extra": {
-    "roots": [
-     "__future__",
-     "fastapi",
-     "httpx",
-     "kill_switch",
-     "pytest",
-     "unittest"
-    ]
-   },
-   "file": "tests/unit/test_kill_switch_clear_is_audited.py",
-   "kind": "NO-PRODUCTION",
-   "line": 7,
-   "note": "the module imports no repository package and launches no source by path, so no production code path \"is exercised",
-   "snippet": "__future__, fastapi, httpx, kill_switch, unittest",
-   "test": "4 test(s)"
-  },
-  {
-   "extra": {
-    "roots": [
-     "__future__",
-     "asyncio",
-     "datetime",
-     "json",
-     "kill_switch",
-     "sys",
-     "types"
-    ]
-   },
-   "file": "tests/unit/test_kill_switch_env_and_flag_file.py",
-   "kind": "NO-PRODUCTION",
-   "line": 19,
-   "note": "the module imports no repository package and launches no source by path, so no production code path \"is exercised",
-   "snippet": "__future__, asyncio, datetime, kill_switch, types",
-   "test": "28 test(s)"
-  },
-  {
-   "extra": {
-    "roots": [
-     "__future__",
-     "kill_switch",
-     "logging",
-     "pathlib",
-     "pytest",
-     "yaml"
-    ]
-   },
-   "file": "tests/unit/test_kill_switch_layers_survive_deployment.py",
-   "kind": "NO-PRODUCTION",
-   "line": 40,
-   "note": "the module imports no repository package and launches no source by path, so no production code path \"is exercised",
-   "snippet": "__future__, kill_switch, logging, yaml",
-   "test": "10 test(s)"
-  },
-  {
-   "extra": {
-    "roots": [
-     "__future__",
-     "asyncio",
-     "contextlib",
-     "datetime",
-     "fastapi",
-     "httpx",
-     "json",
-     "kill_switch",
-     "logging",
-     "os",
-     "pathlib",
-     "pytest",
-     "unittest"
-    ]
-   },
-   "file": "tests/unit/test_kill_switch_redis_latch.py",
-   "kind": "NO-PRODUCTION",
-   "line": 15,
-   "note": "the module imports no repository package and launches no source by path, so no production code path \"is exercised",
-   "snippet": "__future__, asyncio, contextlib, datetime, fastapi, httpx, kill_switch, logging, unittest",
-   "test": "46 test(s)"
-  },
-  {
-   "extra": {
-    "roots": [
-     "__future__",
-     "pathlib",
-     "pytest",
-     "re",
-     "scripts"
-    ]
-   },
-   "file": "tests/unit/test_load_tests_target_real_routes.py",
-   "kind": "NO-PRODUCTION",
-   "line": 29,
-   "note": "the module imports no repository package and launches no source by path, so no production code path \"is exercised",
-   "snippet": "__future__, re, scripts",
-   "test": "3 test(s)"
-  },
-  {
-   "extra": {
-    "roots": [
-     "__future__",
-     "json",
-     "pathlib",
-     "pytest",
-     "scripts",
-     "subprocess",
-     "sys"
-    ]
-   },
-   "file": "tests/unit/test_local_ci.py",
-   "kind": "NO-PRODUCTION",
-   "line": 3,
-   "note": "the module imports no repository package and launches no source by path, so no production code path \"is exercised",
-   "snippet": "__future__, scripts, subprocess",
-   "test": "16 test(s)"
-  },
-  {
-   "extra": {
-    "roots": [
-     "__future__",
-     "configparser",
-     "os",
-     "pathlib",
-     "pytest",
-     "scripts",
-     "shutil",
-     "subprocess",
-     "sys"
-    ]
-   },
-   "file": "tests/unit/test_local_ci_mutation.py",
-   "kind": "NO-PRODUCTION",
-   "line": 9,
-   "note": "the module imports no repository package and launches no source by path, so no production code path \"is exercised",
-   "snippet": "__future__, configparser, scripts, shutil, subprocess",
-   "test": "9 test(s)"
-  },
-  {
-   "extra": {
-    "roots": [
-     "__future__",
-     "pathlib",
-     "pytest",
-     "scripts",
-     "sys"
-    ]
-   },
-   "file": "tests/unit/test_local_ci_postgres.py",
-   "kind": "NO-PRODUCTION",
-   "line": 9,
-   "note": "the module imports no repository package and launches no source by path, so no production code path \"is exercised",
-   "snippet": "__future__, scripts",
-   "test": "6 test(s)"
-  },
-  {
-   "extra": {
-    "roots": [
-     "__future__",
-     "os",
-     "pathlib",
-     "pickle",
-     "scripts",
-     "subprocess",
-     "sys"
-    ]
-   },
-   "file": "tests/unit/test_local_ci_supply_chain_job.py",
-   "kind": "NO-PRODUCTION",
-   "line": 12,
-   "note": "the module imports no repository package and launches no source by path, so no production code path \"is exercised",
-   "snippet": "__future__, pickle, scripts, subprocess",
-   "test": "9 test(s)"
   },
   {
    "extra": {
@@ -15028,7 +13808,7 @@
    "file": "tests/unit/test_lockfile_marker_propagation.py",
    "kind": "NO-PRODUCTION",
    "line": 36,
-   "note": "the module imports no repository package and launches no source by path, so no production code path \"is exercised",
+   "note": "the module imports no repository package or module (product, root module or scripts/) and launches no source by path, so no repository code is exercised",
    "snippet": "__future__, packaging, re",
    "test": "2 test(s)"
   },
@@ -15042,24 +13822,9 @@
    "file": "tests/unit/test_media_permissions_policy_contract.py",
    "kind": "NO-PRODUCTION",
    "line": 3,
-   "note": "the module imports no repository package and launches no source by path, so no production code path \"is exercised",
+   "note": "the module imports no repository package or module (product, root module or scripts/) and launches no source by path, so no repository code is exercised",
    "snippet": "__future__",
    "test": "2 test(s)"
-  },
-  {
-   "extra": {
-    "roots": [
-     "ollama_server",
-     "pytest",
-     "time"
-    ]
-   },
-   "file": "tests/unit/test_memory_session.py",
-   "kind": "NO-PRODUCTION",
-   "line": 2,
-   "note": "the module imports no repository package and launches no source by path, so no production code path \"is exercised",
-   "snippet": "ollama_server, time",
-   "test": "15 test(s)"
   },
   {
    "extra": {
@@ -15071,7 +13836,7 @@
    "file": "tests/unit/test_mobile.py",
    "kind": "NO-PRODUCTION",
    "line": 10,
-   "note": "the module imports no repository package and launches no source by path, so no production code path \"is exercised",
+   "note": "the module imports no repository package or module (product, root module or scripts/) and launches no source by path, so no repository code is exercised",
    "snippet": "mobile",
    "test": "14 test(s)"
   },
@@ -15088,51 +13853,9 @@
    "file": "tests/unit/test_model_accuracy_assertion.py",
    "kind": "NO-PRODUCTION",
    "line": 58,
-   "note": "the module imports no repository package and launches no source by path, so no production code path \"is exercised",
+   "note": "the module imports no repository package or module (product, root module or scripts/) and launches no source by path, so no repository code is exercised",
    "snippet": "__future__, re",
    "test": "14 test(s)"
-  },
-  {
-   "extra": {
-    "roots": [
-     "__future__",
-     "gzip",
-     "hashlib",
-     "json",
-     "pathlib",
-     "pytest",
-     "scripts"
-    ]
-   },
-   "file": "tests/unit/test_model_bundle.py",
-   "kind": "NO-PRODUCTION",
-   "line": 1,
-   "note": "the module imports no repository package and launches no source by path, so no production code path \"is exercised",
-   "snippet": "__future__, gzip, hashlib, scripts",
-   "test": "3 test(s)"
-  },
-  {
-   "extra": {
-    "roots": [
-     "__future__",
-     "importlib",
-     "numpy",
-     "pandas",
-     "pathlib",
-     "pytest",
-     "scripts",
-     "sys",
-     "types",
-     "unittest",
-     "xgboost"
-    ]
-   },
-   "file": "tests/unit/test_mtf_ensemble_leakage.py",
-   "kind": "NO-PRODUCTION",
-   "line": 23,
-   "note": "the module imports no repository package and launches no source by path, so no production code path \"is exercised",
-   "snippet": "__future__, importlib, numpy, pandas, scripts, types, unittest, xgboost",
-   "test": "22 test(s)"
   },
   {
    "extra": {
@@ -15146,29 +13869,9 @@
    "file": "tests/unit/test_mypy_strict_override_is_scoped.py",
    "kind": "NO-PRODUCTION",
    "line": 1,
-   "note": "the module imports no repository package and launches no source by path, so no production code path \"is exercised",
+   "note": "the module imports no repository package or module (product, root module or scripts/) and launches no source by path, so no repository code is exercised",
    "snippet": "__future__, tomllib",
    "test": "2 test(s)"
-  },
-  {
-   "extra": {
-    "roots": [
-     "json",
-     "neural_text_model",
-     "os",
-     "pathlib",
-     "pytest",
-     "random",
-     "tempfile",
-     "torch"
-    ]
-   },
-   "file": "tests/unit/test_neural_lm.py",
-   "kind": "NO-PRODUCTION",
-   "line": 11,
-   "note": "the module imports no repository package and launches no source by path, so no production code path \"is exercised",
-   "snippet": "neural_text_model, random, tempfile, torch",
-   "test": "25 test(s)"
   },
   {
    "extra": {
@@ -15181,44 +13884,9 @@
    "file": "tests/unit/test_nginx_is_not_started_by_default.py",
    "kind": "NO-PRODUCTION",
    "line": 26,
-   "note": "the module imports no repository package and launches no source by path, so no production code path \"is exercised",
+   "note": "the module imports no repository package or module (product, root module or scripts/) and launches no source by path, so no repository code is exercised",
    "snippet": "__future__",
    "test": "5 test(s)"
-  },
-  {
-   "extra": {
-    "roots": [
-     "__future__",
-     "ast",
-     "pandas",
-     "pathlib",
-     "pytest",
-     "re",
-     "scripts"
-    ]
-   },
-   "file": "tests/unit/test_no_metric_is_measured_on_invalid_bars.py",
-   "kind": "NO-PRODUCTION",
-   "line": 35,
-   "note": "the module imports no repository package and launches no source by path, so no production code path \"is exercised",
-   "snippet": "__future__, ast, pandas, re, scripts",
-   "test": "6 test(s)"
-  },
-  {
-   "extra": {
-    "roots": [
-     "__future__",
-     "ast",
-     "pathlib",
-     "scripts"
-    ]
-   },
-   "file": "tests/unit/test_no_model_call_bypasses_the_gateway.py",
-   "kind": "NO-PRODUCTION",
-   "line": 23,
-   "note": "the module imports no repository package and launches no source by path, so no production code path \"is exercised",
-   "snippet": "__future__, ast, scripts",
-   "test": "4 test(s)"
   },
   {
    "extra": {
@@ -15234,7 +13902,7 @@
    "file": "tests/unit/test_no_module_uses_an_undefined_name.py",
    "kind": "NO-PRODUCTION",
    "line": 24,
-   "note": "the module imports no repository package and launches no source by path, so no production code path \"is exercised",
+   "note": "the module imports no repository package or module (product, root module or scripts/) and launches no source by path, so no repository code is exercised",
    "snippet": "__future__, shutil, subprocess",
    "test": "4 test(s)"
   },
@@ -15250,7 +13918,7 @@
    "file": "tests/unit/test_no_shared_broker_in_handlers.py",
    "kind": "NO-PRODUCTION",
    "line": 25,
-   "note": "the module imports no repository package and launches no source by path, so no production code path \"is exercised",
+   "note": "the module imports no repository package or module (product, root module or scripts/) and launches no source by path, so no repository code is exercised",
    "snippet": "__future__, ast",
    "test": "4 test(s)"
   },
@@ -15267,64 +13935,9 @@
    "file": "tests/unit/test_no_stdlib_package_shadowing.py",
    "kind": "NO-PRODUCTION",
    "line": 31,
-   "note": "the module imports no repository package and launches no source by path, so no production code path \"is exercised",
+   "note": "the module imports no repository package or module (product, root module or scripts/) and launches no source by path, so no repository code is exercised",
    "snippet": "__future__, importlib, websocket",
    "test": "3 test(s)"
-  },
-  {
-   "extra": {
-    "roots": [
-     "__future__",
-     "pathlib",
-     "pytest",
-     "re",
-     "scripts"
-    ]
-   },
-   "file": "tests/unit/test_numeric_spacing_reaches_the_density_scale.py",
-   "kind": "NO-PRODUCTION",
-   "line": 23,
-   "note": "the module imports no repository package and launches no source by path, so no production code path \"is exercised",
-   "snippet": "__future__, re, scripts",
-   "test": "6 test(s)"
-  },
-  {
-   "extra": {
-    "roots": [
-     "ollama_server",
-     "pathlib",
-     "sys",
-     "threading",
-     "time"
-    ]
-   },
-   "file": "tests/unit/test_ollama_server.py",
-   "kind": "NO-PRODUCTION",
-   "line": 16,
-   "note": "the module imports no repository package and launches no source by path, so no production code path \"is exercised",
-   "snippet": "ollama_server, threading, time",
-   "test": "39 test(s)"
-  },
-  {
-   "extra": {
-    "roots": [
-     "__future__",
-     "deployments",
-     "json",
-     "pathlib",
-     "pytest",
-     "scripts",
-     "shutil",
-     "subprocess",
-     "sys"
-    ]
-   },
-   "file": "tests/unit/test_one_declaration_of_the_frontend_artifact.py",
-   "kind": "NO-PRODUCTION",
-   "line": 27,
-   "note": "the module imports no repository package and launches no source by path, so no production code path \"is exercised",
-   "snippet": "__future__, deployments, scripts, shutil, subprocess",
-   "test": "21 test(s)"
   },
   {
    "extra": {
@@ -15340,9 +13953,27 @@
    "file": "tests/unit/test_operative_journal_path_is_writable_in_deployments.py",
    "kind": "NO-PRODUCTION",
    "line": 20,
-   "note": "the module imports no repository package and launches no source by path, so no production code path \"is exercised",
+   "note": "the module imports no repository package or module (product, root module or scripts/) and launches no source by path, so no repository code is exercised",
    "snippet": "__future__, copy, deployments, yaml",
    "test": "9 test(s)"
+  },
+  {
+   "extra": {
+    "roots": [
+     "__future__",
+     "os",
+     "pathlib",
+     "pytest",
+     "subprocess",
+     "sys"
+    ]
+   },
+   "file": "tests/unit/test_order_contamination_pairs.py",
+   "kind": "NO-PRODUCTION",
+   "line": 33,
+   "note": "the module imports no repository package or module (product, root module or scripts/) and launches no source by path, so no repository code is exercised",
+   "snippet": "__future__, subprocess",
+   "test": "1 test(s)"
   },
   {
    "extra": {
@@ -15358,66 +13989,9 @@
    "file": "tests/unit/test_order_route_gate_matrix.py",
    "kind": "NO-PRODUCTION",
    "line": 41,
-   "note": "the module imports no repository package and launches no source by path, so no production code path \"is exercised",
+   "note": "the module imports no repository package or module (product, root module or scripts/) and launches no source by path, so no repository code is exercised",
    "snippet": "__future__, ast, dataclasses",
    "test": "10 test(s)"
-  },
-  {
-   "extra": {
-    "roots": [
-     "__future__",
-     "datetime",
-     "hashlib",
-     "json",
-     "pathlib",
-     "scripts",
-     "tempfile",
-     "unittest",
-     "zipfile"
-    ]
-   },
-   "file": "tests/unit/test_package_model_bundle.py",
-   "kind": "NO-PRODUCTION",
-   "line": 8,
-   "note": "the module imports no repository package and launches no source by path, so no production code path \"is exercised",
-   "snippet": "__future__, datetime, hashlib, scripts, tempfile, unittest, zipfile",
-   "test": "5 test(s)"
-  },
-  {
-   "extra": {
-    "roots": [
-     "__future__",
-     "ast",
-     "pathlib",
-     "scripts",
-     "textwrap",
-     "tomllib"
-    ]
-   },
-   "file": "tests/unit/test_package_ownership_gate.py",
-   "kind": "NO-PRODUCTION",
-   "line": 3,
-   "note": "the module imports no repository package and launches no source by path, so no production code path \"is exercised",
-   "snippet": "__future__, ast, scripts, textwrap, tomllib",
-   "test": "7 test(s)"
-  },
-  {
-   "extra": {
-    "roots": [
-     "__future__",
-     "import_price_history",
-     "json",
-     "pathlib",
-     "pytest",
-     "sys"
-    ]
-   },
-   "file": "tests/unit/test_price_history_import_refuses_bad_bars.py",
-   "kind": "NO-PRODUCTION",
-   "line": 22,
-   "note": "the module imports no repository package and launches no source by path, so no production code path \"is exercised",
-   "snippet": "__future__, import_price_history",
-   "test": "16 test(s)"
   },
   {
    "extra": {
@@ -15431,7 +14005,7 @@
    "file": "tests/unit/test_private_dependency_survives_checkout.py",
    "kind": "NO-PRODUCTION",
    "line": 3,
-   "note": "the module imports no repository package and launches no source by path, so no production code path \"is exercised",
+   "note": "the module imports no repository package or module (product, root module or scripts/) and launches no source by path, so no repository code is exercised",
    "snippet": "__future__, subprocess",
    "test": "1 test(s)"
   },
@@ -15450,7 +14024,7 @@
    "file": "tests/unit/test_production_validation_checks_what_it_names.py",
    "kind": "NO-PRODUCTION",
    "line": 31,
-   "note": "the module imports no repository package and launches no source by path, so no production code path \"is exercised",
+   "note": "the module imports no repository package or module (product, root module or scripts/) and launches no source by path, so no repository code is exercised",
    "snippet": "__future__, importlib, inspect, re",
    "test": "13 test(s)"
   },
@@ -15465,7 +14039,7 @@
    "file": "tests/unit/test_push_reports_what_happened.py",
    "kind": "NO-PRODUCTION",
    "line": 27,
-   "note": "the module imports no repository package and launches no source by path, so no production code path \"is exercised",
+   "note": "the module imports no repository package or module (product, root module or scripts/) and launches no source by path, so no repository code is exercised",
    "snippet": "__future__, mobile",
    "test": "7 test(s)"
   },
@@ -15480,7 +14054,7 @@
    "file": "tests/unit/test_pyjwt_security_pin.py",
    "kind": "NO-PRODUCTION",
    "line": 1,
-   "note": "the module imports no repository package and launches no source by path, so no production code path \"is exercised",
+   "note": "the module imports no repository package or module (product, root module or scripts/) and launches no source by path, so no repository code is exercised",
    "snippet": "__future__",
    "test": "1 test(s)"
   },
@@ -15500,7 +14074,7 @@
    "file": "tests/unit/test_python_pin_matches_the_runtime.py",
    "kind": "NO-PRODUCTION",
    "line": 40,
-   "note": "the module imports no repository package and launches no source by path, so no production code path \"is exercised",
+   "note": "the module imports no repository package or module (product, root module or scripts/) and launches no source by path, so no repository code is exercised",
    "snippet": "__future__, ast, packaging, re, tomllib, urllib",
    "test": "11 test(s)"
   },
@@ -15524,7 +14098,7 @@
    "file": "tests/unit/test_python_security_dependency_refresh.py",
    "kind": "NO-PRODUCTION",
    "line": 3,
-   "note": "the module imports no repository package and launches no source by path, so no production code path \"is exercised",
+   "note": "the module imports no repository package or module (product, root module or scripts/) and launches no source by path, so no repository code is exercised",
    "snippet": "__future__, gc, importlib, multidict, oauthlib, packaging, requests_oauthlib, types, werkzeug",
    "test": "5 test(s)"
   },
@@ -15541,7 +14115,7 @@
    "file": "tests/unit/test_quickfix_marker_skips_apple_silicon.py",
    "kind": "NO-PRODUCTION",
    "line": 38,
-   "note": "the module imports no repository package and launches no source by path, so no production code path \"is exercised",
+   "note": "the module imports no repository package or module (product, root module or scripts/) and launches no source by path, so no repository code is exercised",
    "snippet": "__future__, packaging, re",
    "test": "6 test(s)"
   },
@@ -15559,7 +14133,7 @@
    "file": "tests/unit/test_quickstart_flow.py",
    "kind": "NO-PRODUCTION",
    "line": 7,
-   "note": "the module imports no repository package and launches no source by path, so no production code path \"is exercised",
+   "note": "the module imports no repository package or module (product, root module or scripts/) and launches no source by path, so no repository code is exercised",
    "snippet": "__future__, importlib, types",
    "test": "20 test(s)"
   },
@@ -15576,97 +14150,9 @@
    "file": "tests/unit/test_readiness_probes_target_ready.py",
    "kind": "NO-PRODUCTION",
    "line": 29,
-   "note": "the module imports no repository package and launches no source by path, so no production code path \"is exercised",
+   "note": "the module imports no repository package or module (product, root module or scripts/) and launches no source by path, so no repository code is exercised",
    "snippet": "__future__, re, yaml",
    "test": "3 test(s)"
-  },
-  {
-   "extra": {
-    "roots": [
-     "__future__",
-     "inspect",
-     "numpy",
-     "pandas",
-     "pathlib",
-     "real_data_backtest",
-     "sys",
-     "unittest"
-    ]
-   },
-   "file": "tests/unit/test_real_data_backtest.py",
-   "kind": "NO-PRODUCTION",
-   "line": 22,
-   "note": "the module imports no repository package and launches no source by path, so no production code path \"is exercised",
-   "snippet": "__future__, inspect, numpy, pandas, real_data_backtest, unittest",
-   "test": "31 test(s)"
-  },
-  {
-   "extra": {
-    "roots": [
-     "__future__",
-     "ast",
-     "pathlib",
-     "pytest",
-     "redis_url"
-    ]
-   },
-   "file": "tests/unit/test_redis_from_url_applies_password.py",
-   "kind": "NO-PRODUCTION",
-   "line": 9,
-   "note": "the module imports no repository package and launches no source by path, so no production code path \"is exercised",
-   "snippet": "__future__, ast, redis_url",
-   "test": "7 test(s)"
-  },
-  {
-   "extra": {
-    "roots": [
-     "__future__",
-     "numpy",
-     "pandas",
-     "pytest",
-     "scripts"
-    ]
-   },
-   "file": "tests/unit/test_regime_labels_use_only_prior_information.py",
-   "kind": "NO-PRODUCTION",
-   "line": 16,
-   "note": "the module imports no repository package and launches no source by path, so no production code path \"is exercised",
-   "snippet": "__future__, numpy, pandas, scripts",
-   "test": "12 test(s)"
-  },
-  {
-   "extra": {
-    "roots": [
-     "__future__",
-     "numpy",
-     "pandas",
-     "pytest",
-     "scripts"
-    ]
-   },
-   "file": "tests/unit/test_regime_thresholds_are_prior_only.py",
-   "kind": "NO-PRODUCTION",
-   "line": 6,
-   "note": "the module imports no repository package and launches no source by path, so no production code path \"is exercised",
-   "snippet": "__future__, numpy, pandas, scripts",
-   "test": "5 test(s)"
-  },
-  {
-   "extra": {
-    "roots": [
-     "__future__",
-     "pathlib",
-     "pytest",
-     "scripts",
-     "subprocess"
-    ]
-   },
-   "file": "tests/unit/test_repo_scan_git_tracked_only.py",
-   "kind": "NO-PRODUCTION",
-   "line": 22,
-   "note": "the module imports no repository package and launches no source by path, so no production code path \"is exercised",
-   "snippet": "__future__, scripts, subprocess",
-   "test": "5 test(s)"
   },
   {
    "extra": {
@@ -15680,7 +14166,7 @@
    "file": "tests/unit/test_requirements_ci_lock.py",
    "kind": "NO-PRODUCTION",
    "line": 9,
-   "note": "the module imports no repository package and launches no source by path, so no production code path \"is exercised",
+   "note": "the module imports no repository package or module (product, root module or scripts/) and launches no source by path, so no repository code is exercised",
    "snippet": "__future__, re",
    "test": "4 test(s)"
   },
@@ -15699,7 +14185,7 @@
    "file": "tests/unit/test_resave_models_preserves_manifest.py",
    "kind": "NO-PRODUCTION",
    "line": 18,
-   "note": "the module imports no repository package and launches no source by path, so no production code path \"is exercised",
+   "note": "the module imports no repository package or module (product, root module or scripts/) and launches no source by path, so no repository code is exercised",
    "snippet": "__future__, hashlib, importlib, logging",
    "test": "6 test(s)"
   },
@@ -15716,7 +14202,7 @@
    "file": "tests/unit/test_retrain_workflow_checks_its_own_output.py",
    "kind": "NO-PRODUCTION",
    "line": 31,
-   "note": "the module imports no repository package and launches no source by path, so no production code path \"is exercised",
+   "note": "the module imports no repository package or module (product, root module or scripts/) and launches no source by path, so no repository code is exercised",
    "snippet": "__future__, re, yaml",
    "test": "10 test(s)"
   },
@@ -15729,7 +14215,7 @@
    "file": "tests/unit/test_risk_calculations.py",
    "kind": "NO-PRODUCTION",
    "line": 6,
-   "note": "the module imports no repository package and launches no source by path, so no production code path \"is exercised",
+   "note": "the module imports no repository package or module (product, root module or scripts/) and launches no source by path, so no repository code is exercised",
    "snippet": "unittest",
    "test": "6 test(s)"
   },
@@ -15743,7 +14229,7 @@
    "file": "tests/unit/test_risk_manager_position_size_fails_closed.py",
    "kind": "NO-PRODUCTION",
    "line": 13,
-   "note": "the module imports no repository package and launches no source by path, so no production code path \"is exercised",
+   "note": "the module imports no repository package or module (product, root module or scripts/) and launches no source by path, so no repository code is exercised",
    "snippet": "__future__",
    "test": "3 test(s)"
   },
@@ -15763,7 +14249,7 @@
    "file": "tests/unit/test_rl_oof_evidence.py",
    "kind": "NO-PRODUCTION",
    "line": 8,
-   "note": "the module imports no repository package and launches no source by path, so no production code path \"is exercised",
+   "note": "the module imports no repository package or module (product, root module or scripts/) and launches no source by path, so no repository code is exercised",
    "snippet": "__future__, datetime, importlib, math",
    "test": "17 test(s)"
   },
@@ -15783,23 +14269,8 @@
    "file": "tests/unit/test_rl_shared_learning_state.py",
    "kind": "NO-PRODUCTION",
    "line": 1,
-   "note": "the module imports no repository package and launches no source by path, so no production code path \"is exercised",
+   "note": "the module imports no repository package or module (product, root module or scripts/) and launches no source by path, so no repository code is exercised",
    "snippet": "__future__, datetime, importlib, numpy, pandas, types",
-   "test": "4 test(s)"
-  },
-  {
-   "extra": {
-    "roots": [
-     "__future__",
-     "pytest",
-     "scripts"
-    ]
-   },
-   "file": "tests/unit/test_route_policy_by_category.py",
-   "kind": "NO-PRODUCTION",
-   "line": 23,
-   "note": "the module imports no repository package and launches no source by path, so no production code path \"is exercised",
-   "snippet": "__future__, scripts",
    "test": "4 test(s)"
   },
   {
@@ -15817,7 +14288,7 @@
    "file": "tests/unit/test_runtime_preflight.py",
    "kind": "NO-PRODUCTION",
    "line": 3,
-   "note": "the module imports no repository package and launches no source by path, so no production code path \"is exercised",
+   "note": "the module imports no repository package or module (product, root module or scripts/) and launches no source by path, so no repository code is exercised",
    "snippet": "__future__, deployments, subprocess",
    "test": "6 test(s)"
   },
@@ -15837,76 +14308,9 @@
    "file": "tests/unit/test_runtime_verify_refusals.py",
    "kind": "NO-PRODUCTION",
    "line": 3,
-   "note": "the module imports no repository package and launches no source by path, so no production code path \"is exercised",
+   "note": "the module imports no repository package or module (product, root module or scripts/) and launches no source by path, so no repository code is exercised",
    "snippet": "__future__, deployments, subprocess, types, yaml",
    "test": "21 test(s)"
-  },
-  {
-   "extra": {
-    "roots": [
-     "__future__",
-     "celery_app",
-     "gzip",
-     "pathlib",
-     "pytest",
-     "sqlite3",
-     "typing"
-    ]
-   },
-   "file": "tests/unit/test_scheduled_backup_verifies.py",
-   "kind": "NO-PRODUCTION",
-   "line": 18,
-   "note": "the module imports no repository package and launches no source by path, so no production code path \"is exercised",
-   "snippet": "__future__, celery_app, gzip, sqlite3",
-   "test": "3 test(s)"
-  },
-  {
-   "extra": {
-    "roots": [
-     "__future__",
-     "pathlib",
-     "scripts",
-     "sys"
-    ]
-   },
-   "file": "tests/unit/test_secrets_management.py",
-   "kind": "NO-PRODUCTION",
-   "line": 17,
-   "note": "the module imports no repository package and launches no source by path, so no production code path \"is exercised",
-   "snippet": "__future__, scripts",
-   "test": "18 test(s)"
-  },
-  {
-   "extra": {
-    "roots": [
-     "__future__",
-     "functools",
-     "pathlib",
-     "pytest",
-     "scripts"
-    ]
-   },
-   "file": "tests/unit/test_security_audit_detects.py",
-   "kind": "NO-PRODUCTION",
-   "line": 27,
-   "note": "the module imports no repository package and launches no source by path, so no production code path \"is exercised",
-   "snippet": "__future__, functools, scripts",
-   "test": "16 test(s)"
-  },
-  {
-   "extra": {
-    "roots": [
-     "__future__",
-     "pytest",
-     "scripts"
-    ]
-   },
-   "file": "tests/unit/test_security_lock_delta.py",
-   "kind": "NO-PRODUCTION",
-   "line": 3,
-   "note": "the module imports no repository package and launches no source by path, so no production code path \"is exercised",
-   "snippet": "__future__, scripts",
-   "test": "3 test(s)"
   },
   {
    "extra": {
@@ -15921,7 +14325,7 @@
    "file": "tests/unit/test_setup_docs_name_a_working_env_generator.py",
    "kind": "NO-PRODUCTION",
    "line": 22,
-   "note": "the module imports no repository package and launches no source by path, so no production code path \"is exercised",
+   "note": "the module imports no repository package or module (product, root module or scripts/) and launches no source by path, so no repository code is exercised",
    "snippet": "__future__, re, subprocess",
    "test": "2 test(s)"
   },
@@ -15941,7 +14345,7 @@
    "file": "tests/unit/test_setup_py_metadata.py",
    "kind": "NO-PRODUCTION",
    "line": 15,
-   "note": "the module imports no repository package and launches no source by path, so no production code path \"is exercised",
+   "note": "the module imports no repository package or module (product, root module or scripts/) and launches no source by path, so no repository code is exercised",
    "snippet": "__future__, ast, re, runpy, tomllib, unittest",
    "test": "6 test(s)"
   },
@@ -15964,7 +14368,7 @@
    "file": "tests/unit/test_shared_rl_candidate_lifecycle.py",
    "kind": "NO-PRODUCTION",
    "line": 1,
-   "note": "the module imports no repository package and launches no source by path, so no production code path \"is exercised",
+   "note": "the module imports no repository package or module (product, root module or scripts/) and launches no source by path, so no repository code is exercised",
    "snippet": "__future__, importlib, math, numpy, pandas, sqlalchemy, types",
    "test": "4 test(s)"
   },
@@ -15984,42 +14388,9 @@
    "file": "tests/unit/test_shared_state_integrity.py",
    "kind": "NO-PRODUCTION",
    "line": 13,
-   "note": "the module imports no repository package and launches no source by path, so no production code path \"is exercised",
+   "note": "the module imports no repository package or module (product, root module or scripts/) and launches no source by path, so no repository code is exercised",
    "snippet": "__future__, dataclasses, datetime, importlib, types",
    "test": "22 test(s)"
-  },
-  {
-   "extra": {
-    "roots": [
-     "__future__",
-     "pathlib",
-     "scripts",
-     "sys"
-    ]
-   },
-   "file": "tests/unit/test_size_codemod_approved_mapping.py",
-   "kind": "NO-PRODUCTION",
-   "line": 16,
-   "note": "the module imports no repository package and launches no source by path, so no production code path \"is exercised",
-   "snippet": "__future__, scripts",
-   "test": "6 test(s)"
-  },
-  {
-   "extra": {
-    "roots": [
-     "__future__",
-     "pathlib",
-     "pytest",
-     "scripts",
-     "sys"
-    ]
-   },
-   "file": "tests/unit/test_size_codemod_only_touches_css.py",
-   "kind": "NO-PRODUCTION",
-   "line": 20,
-   "note": "the module imports no repository package and launches no source by path, so no production code path \"is exercised",
-   "snippet": "__future__, scripts",
-   "test": "20 test(s)"
   },
   {
    "extra": {
@@ -16032,7 +14403,7 @@
    "file": "tests/unit/test_soupsieve_floor_is_installable.py",
    "kind": "NO-PRODUCTION",
    "line": 40,
-   "note": "the module imports no repository package and launches no source by path, so no production code path \"is exercised",
+   "note": "the module imports no repository package or module (product, root module or scripts/) and launches no source by path, so no repository code is exercised",
    "snippet": "__future__, re",
    "test": "5 test(s)"
   },
@@ -16049,29 +14420,8 @@
    "file": "tests/unit/test_spec_document_structure.py",
    "kind": "NO-PRODUCTION",
    "line": 16,
-   "note": "the module imports no repository package and launches no source by path, so no production code path \"is exercised",
+   "note": "the module imports no repository package or module (product, root module or scripts/) and launches no source by path, so no repository code is exercised",
    "snippet": "__future__, itertools, re",
-   "test": "5 test(s)"
-  },
-  {
-   "extra": {
-    "roots": [
-     "__future__",
-     "app",
-     "faulthandler",
-     "inspect",
-     "pathlib",
-     "pytest",
-     "subprocess",
-     "sys",
-     "textwrap"
-    ]
-   },
-   "file": "tests/unit/test_stack_dump_signal.py",
-   "kind": "NO-PRODUCTION",
-   "line": 35,
-   "note": "the module imports no repository package and launches no source by path, so no production code path \"is exercised",
-   "snippet": "__future__, app, faulthandler, inspect, subprocess, textwrap",
    "test": "5 test(s)"
   },
   {
@@ -16086,24 +14436,9 @@
    "file": "tests/unit/test_statistical_evidence_report.py",
    "kind": "NO-PRODUCTION",
    "line": 13,
-   "note": "the module imports no repository package and launches no source by path, so no production code path \"is exercised",
+   "note": "the module imports no repository package or module (product, root module or scripts/) and launches no source by path, so no repository code is exercised",
    "snippet": "__future__",
    "test": "7 test(s)"
-  },
-  {
-   "extra": {
-    "roots": [
-     "__future__",
-     "pytest",
-     "scripts"
-    ]
-   },
-   "file": "tests/unit/test_stress_test.py",
-   "kind": "NO-PRODUCTION",
-   "line": 9,
-   "note": "the module imports no repository package and launches no source by path, so no production code path \"is exercised",
-   "snippet": "__future__, scripts",
-   "test": "2 test(s)"
   },
   {
    "extra": {
@@ -16116,7 +14451,7 @@
    "file": "tests/unit/test_stripe_webhook_handlers_do_the_work.py",
    "kind": "NO-PRODUCTION",
    "line": 32,
-   "note": "the module imports no repository package and launches no source by path, so no production code path \"is exercised",
+   "note": "the module imports no repository package or module (product, root module or scripts/) and launches no source by path, so no repository code is exercised",
    "snippet": "__future__",
    "test": "10 test(s)"
   },
@@ -16133,7 +14468,7 @@
    "file": "tests/unit/test_symlink_integrity.py",
    "kind": "NO-PRODUCTION",
    "line": 14,
-   "note": "the module imports no repository package and launches no source by path, so no production code path \"is exercised",
+   "note": "the module imports no repository package or module (product, root module or scripts/) and launches no source by path, so no repository code is exercised",
    "snippet": "__future__, unittest",
    "test": "2 test(s)"
   },
@@ -16151,46 +14486,8 @@
    "file": "tests/unit/test_the_annualisation_convention_cannot_change_silently.py",
    "kind": "NO-PRODUCTION",
    "line": 17,
-   "note": "the module imports no repository package and launches no source by path, so no production code path \"is exercised",
+   "note": "the module imports no repository package or module (product, root module or scripts/) and launches no source by path, so no repository code is exercised",
    "snippet": "__future__, math, re",
-   "test": "6 test(s)"
-  },
-  {
-   "extra": {
-    "roots": [
-     "__future__",
-     "ast",
-     "builtins",
-     "functools",
-     "pathlib",
-     "pytest",
-     "re",
-     "scripts",
-     "sys"
-    ]
-   },
-   "file": "tests/unit/test_the_commands_we_tell_operators_to_run_work.py",
-   "kind": "NO-PRODUCTION",
-   "line": 28,
-   "note": "the module imports no repository package and launches no source by path, so no production code path \"is exercised",
-   "snippet": "__future__, ast, builtins, functools, re, scripts",
-   "test": "8 test(s)"
-  },
-  {
-   "extra": {
-    "roots": [
-     "__future__",
-     "pathlib",
-     "pytest",
-     "scripts",
-     "yaml"
-    ]
-   },
-   "file": "tests/unit/test_the_deployed_chart_carries_the_safety_posture.py",
-   "kind": "NO-PRODUCTION",
-   "line": 67,
-   "note": "the module imports no repository package and launches no source by path, so no production code path \"is exercised",
-   "snippet": "__future__, scripts, yaml",
    "test": "6 test(s)"
   },
   {
@@ -16205,7 +14502,7 @@
    "file": "tests/unit/test_the_engine_reports_a_brain_it_cannot_count.py",
    "kind": "NO-PRODUCTION",
    "line": 21,
-   "note": "the module imports no repository package and launches no source by path, so no production code path \"is exercised",
+   "note": "the module imports no repository package or module (product, root module or scripts/) and launches no source by path, so no repository code is exercised",
    "snippet": "__future__, asyncio, logging",
    "test": "8 test(s)"
   },
@@ -16223,7 +14520,7 @@
    "file": "tests/unit/test_the_lint_scope_covers_the_operative_packages.py",
    "kind": "NO-PRODUCTION",
    "line": 32,
-   "note": "the module imports no repository package and launches no source by path, so no production code path \"is exercised",
+   "note": "the module imports no repository package or module (product, root module or scripts/) and launches no source by path, so no repository code is exercised",
    "snippet": "__future__, re, shutil, subprocess",
    "test": "4 test(s)"
   },
@@ -16241,42 +14538,9 @@
    "file": "tests/unit/test_the_lock_is_installable_where_it_claims.py",
    "kind": "NO-PRODUCTION",
    "line": 40,
-   "note": "the module imports no repository package and launches no source by path, so no production code path \"is exercised",
+   "note": "the module imports no repository package or module (product, root module or scripts/) and launches no source by path, so no repository code is exercised",
    "snippet": "__future__, re, urllib",
    "test": "7 test(s)"
-  },
-  {
-   "extra": {
-    "roots": [
-     "__future__",
-     "numpy",
-     "pytest",
-     "scripts"
-    ]
-   },
-   "file": "tests/unit/test_the_study_reports_its_own_power.py",
-   "kind": "NO-PRODUCTION",
-   "line": 18,
-   "note": "the module imports no repository package and launches no source by path, so no production code path \"is exercised",
-   "snippet": "__future__, numpy, scripts",
-   "test": "7 test(s)"
-  },
-  {
-   "extra": {
-    "roots": [
-     "__future__",
-     "math",
-     "numpy",
-     "pandas",
-     "real_data_backtest"
-    ]
-   },
-   "file": "tests/unit/test_trade_count_sharpe_se.py",
-   "kind": "NO-PRODUCTION",
-   "line": 20,
-   "note": "the module imports no repository package and launches no source by path, so no production code path \"is exercised",
-   "snippet": "__future__, math, numpy, pandas, real_data_backtest",
-   "test": "26 test(s)"
   },
   {
    "extra": {
@@ -16289,25 +14553,9 @@
    "file": "tests/unit/test_tutorials_generator.py",
    "kind": "NO-PRODUCTION",
    "line": 15,
-   "note": "the module imports no repository package and launches no source by path, so no production code path \"is exercised",
+   "note": "the module imports no repository package or module (product, root module or scripts/) and launches no source by path, so no repository code is exercised",
    "snippet": "__future__, tutorials",
    "test": "6 test(s)"
-  },
-  {
-   "extra": {
-    "roots": [
-     "pathlib",
-     "pytest",
-     "sys",
-     "validation"
-    ]
-   },
-   "file": "tests/unit/test_validation.py",
-   "kind": "NO-PRODUCTION",
-   "line": 11,
-   "note": "the module imports no repository package and launches no source by path, so no production code path \"is exercised",
-   "snippet": "validation",
-   "test": "14 test(s)"
   },
   {
    "extra": {
@@ -16322,7 +14570,7 @@
    "file": "tests/unit/test_vps_bootstrap_starts_the_proxy_it_needs.py",
    "kind": "NO-PRODUCTION",
    "line": 27,
-   "note": "the module imports no repository package and launches no source by path, so no production code path \"is exercised",
+   "note": "the module imports no repository package or module (product, root module or scripts/) and launches no source by path, so no repository code is exercised",
    "snippet": "__future__, re, yaml",
    "test": "3 test(s)"
   },
@@ -16341,7 +14589,7 @@
    "file": "tests/unit/test_whitelabel_api_auth.py",
    "kind": "NO-PRODUCTION",
    "line": 10,
-   "note": "the module imports no repository package and launches no source by path, so no production code path \"is exercised",
+   "note": "the module imports no repository package or module (product, root module or scripts/) and launches no source by path, so no repository code is exercised",
    "snippet": "__future__, asyncio, collections, fastapi, logging, whitelabel",
    "test": "22 test(s)"
   },
@@ -16358,7 +14606,7 @@
    "file": "tests/unit/test_whitelabel_rate_limiting.py",
    "kind": "NO-PRODUCTION",
    "line": 21,
-   "note": "the module imports no repository package and launches no source by path, so no production code path \"is exercised",
+   "note": "the module imports no repository package or module (product, root module or scripts/) and launches no source by path, so no repository code is exercised",
    "snippet": "__future__, starlette, time, whitelabel",
    "test": "13 test(s)"
   },
@@ -16375,7 +14623,7 @@
    "file": "tests/unit/test_worker_count_fits_the_cpu_quota.py",
    "kind": "NO-PRODUCTION",
    "line": 35,
-   "note": "the module imports no repository package and launches no source by path, so no production code path \"is exercised",
+   "note": "the module imports no repository package or module (product, root module or scripts/) and launches no source by path, so no repository code is exercised",
    "snippet": "__future__, re, yaml",
    "test": "8 test(s)"
   },
@@ -16392,7 +14640,7 @@
    "file": "tests/unit/test_workflows_trigger_on_any_feature_branch.py",
    "kind": "NO-PRODUCTION",
    "line": 16,
-   "note": "the module imports no repository package and launches no source by path, so no production code path \"is exercised",
+   "note": "the module imports no repository package or module (product, root module or scripts/) and launches no source by path, so no repository code is exercised",
    "snippet": "__future__, re, yaml",
    "test": "4 test(s)"
   },
@@ -16411,7 +14659,7 @@
    "file": "tests/unit/test_write_route_reachability_is_measured.py",
    "kind": "NO-PRODUCTION",
    "line": 35,
-   "note": "the module imports no repository package and launches no source by path, so no production code path \"is exercised",
+   "note": "the module imports no repository package or module (product, root module or scripts/) and launches no source by path, so no repository code is exercised",
    "snippet": "__future__, importlib, subprocess",
    "test": "10 test(s)"
   },
@@ -16826,7 +15074,7 @@
    },
    "file": "tests/integration/test_authority_ladder_routes.py",
    "kind": "RANGE-OK-4XX",
-   "line": 182,
+   "line": 197,
    "note": "passing on [401, 403]",
    "snippet": "response.status_code in (401, 403)",
    "test": "test_anonymous_callers_get_no_ladder"
@@ -16841,7 +15089,7 @@
    },
    "file": "tests/integration/test_authority_ladder_routes.py",
    "kind": "RANGE-OK-4XX",
-   "line": 197,
+   "line": 212,
    "note": "passing on [401, 403]",
    "snippet": "response.status_code in (403, 401)",
    "test": "test_a_superuser_in_another_role_cannot_approve_its_own_execution"
@@ -17126,7 +15374,7 @@
    },
    "file": "tests/integration/test_money_and_access_boundaries.py",
    "kind": "RANGE-OK-4XX",
-   "line": 121,
+   "line": 144,
    "note": "passing on [401, 403]",
    "snippet": "client.delete('/api/auth/account').status_code in (401, 403)",
    "test": "test_anonymous_is_refused"
@@ -17141,7 +15389,7 @@
    },
    "file": "tests/integration/test_money_and_access_boundaries.py",
    "kind": "RANGE-OK-4XX",
-   "line": 125,
+   "line": 148,
    "note": "passing on [401, 403]",
    "snippet": "r.status_code in (401, 403)",
    "test": "test_the_bare_prefix_is_the_api_and_not_the_spa_catchall"
@@ -17156,7 +15404,7 @@
    },
    "file": "tests/integration/test_money_and_access_boundaries.py",
    "kind": "RANGE-OK-4XX",
-   "line": 241,
+   "line": 264,
    "note": "passing on [401, 403]",
    "snippet": "client.delete('/api/auth/sessions/anything').status_code in (401, 403)",
    "test": "test_anonymous_is_refused"
@@ -17171,7 +15419,7 @@
    },
    "file": "tests/integration/test_money_and_access_boundaries.py",
    "kind": "RANGE-OK-4XX",
-   "line": 323,
+   "line": 346,
    "note": "passing on [401, 403]",
    "snippet": "r.status_code in (401, 403)",
    "test": "test_anonymous_is_refused"
@@ -17819,7 +16067,7 @@
    },
    "file": "tests/unit/test_superadmin.py",
    "kind": "RANGE-OK-4XX",
-   "line": 500,
+   "line": 517,
    "note": "passing on [401, 403, 422]",
    "snippet": "resp.status_code in (401, 403, 422)",
    "test": "test_get_overview_unauthenticated_returns_403"
@@ -17834,7 +16082,7 @@
    },
    "file": "tests/unit/test_superadmin.py",
    "kind": "RANGE-OK-4XX",
-   "line": 983,
+   "line": 1000,
    "note": "passing on [404]",
    "snippet": "resp.status_code in (200, 404)",
    "test": "test_get_user_not_found"
@@ -17849,7 +16097,7 @@
    },
    "file": "tests/unit/test_superadmin.py",
    "kind": "RANGE-OK-4XX",
-   "line": 987,
+   "line": 1004,
    "note": "passing on [404]",
    "snippet": "resp.status_code in (200, 404)",
    "test": "test_delete_user_not_found"
@@ -17864,7 +16112,7 @@
    },
    "file": "tests/unit/test_superadmin.py",
    "kind": "RANGE-OK-4XX",
-   "line": 995,
+   "line": 1012,
    "note": "passing on [404]",
    "snippet": "resp.status_code in (200, 404)",
    "test": "test_set_user_role"
@@ -17879,7 +16127,7 @@
    },
    "file": "tests/unit/test_superadmin.py",
    "kind": "RANGE-OK-4XX",
-   "line": 1003,
+   "line": 1020,
    "note": "passing on [404]",
    "snippet": "resp.status_code in (200, 404)",
    "test": "test_ban_user"
@@ -17894,7 +16142,7 @@
    },
    "file": "tests/unit/test_superadmin.py",
    "kind": "RANGE-OK-4XX",
-   "line": 1008,
+   "line": 1025,
    "note": "passing on [404]",
    "snippet": "resp.status_code in (200, 404)",
    "test": "test_unban_user"
@@ -17909,7 +16157,7 @@
    },
    "file": "tests/unit/test_superadmin.py",
    "kind": "RANGE-OK-4XX",
-   "line": 1481,
+   "line": 1498,
    "note": "passing on [404, 422]",
    "snippet": "resp.status_code in (404, 422)",
    "test": "test_retrain_refuses_a_model_name_that_is_not_an_identifier"
@@ -17924,7 +16172,7 @@
    },
    "file": "tests/unit/test_superadmin.py",
    "kind": "RANGE-OK-4XX",
-   "line": 1492,
+   "line": 1509,
    "note": "passing on [401, 403]",
    "snippet": "resp.status_code in (401, 403)",
    "test": "test_deploy_still_requires_two_factor"
@@ -17939,7 +16187,7 @@
    },
    "file": "tests/unit/test_superadmin.py",
    "kind": "RANGE-OK-4XX",
-   "line": 1497,
+   "line": 1514,
    "note": "passing on [401, 403]",
    "snippet": "resp.status_code in (401, 403)",
    "test": "test_rollback_still_requires_two_factor"
@@ -18075,7 +16323,7 @@
    },
    "file": "tests/unit/test_ui_reported_defects.py",
    "kind": "RANGE-OK-4XX",
-   "line": 176,
+   "line": 197,
    "note": "passing on [401, 403]",
    "snippet": "r.status_code in (307, 401, 403)",
    "test": "test_no_api_route_is_reachable_only_with_a_trailing_slash"
@@ -18122,7 +16370,7 @@
    "extra": {},
    "file": "tests/unit/test_cached_series.py",
    "kind": "SKIP-XFAIL",
-   "line": 252,
+   "line": 257,
    "note": "the committed model was built on feature set 1; this code produces feature set 2 (removed inst_poc/inst_vah/inst_val, redefined breakout/swing/ri features). Fea",
    "snippet": "pytest.mark.xfail(strict=True, reason='the committed model was built on feature set 1; this code produces feature set 2 ",
    "test": "test_inference_engine_serves_a_real_prediction"
@@ -18140,19 +16388,10 @@
    "extra": {},
    "file": "tests/unit/test_gate_frontend_initial_payload.py",
    "kind": "SKIP-SKIPIF",
-   "line": 164,
+   "line": 166,
    "note": "measurement helper absent on this tree cut",
    "snippet": "pytest.mark.skipif(not MEASURE.is_file(), reason='measurement helper absent on this tree cut')",
    "test": "test_the_eager_rel_set_and_the_pattern_agree"
-  },
-  {
-   "extra": {},
-   "file": "tests/unit/test_gate_frontend_initial_payload.py",
-   "kind": "SKIP-SKIPIF",
-   "line": 181,
-   "note": "no frontend build in this checkout",
-   "snippet": "pytest.mark.skipif(not (REPO / 'static' / 'index.html').is_file(), reason='no frontend build in this checkout')",
-   "test": "test_the_measured_payload_is_reported_from_the_real_build"
   },
   {
    "extra": {},
@@ -18201,6 +16440,15 @@
   },
   {
    "extra": {},
+   "file": "tests/unit/test_lstm_price_predictor_keras_faked.py",
+   "kind": "SKIP-XFAIL",
+   "line": 217,
+   "note": "ml/models/lstm.py: predict_next() hands predict() exactly sequence_length points, but predict() builds windows with range(sequence_length, len(X)) and so gets z",
+   "snippet": "pytest.mark.xfail(strict=True, raises=IndexError, reason='ml/models/lstm.py: predict_next() hands predict() exactly sequ",
+   "test": "test_predict_next_currently_cannot_produce_a_forecast"
+  },
+  {
+   "extra": {},
    "file": "tests/unit/test_ml_training_pipeline.py",
    "kind": "SKIP-SKIPIF",
    "line": 252,
@@ -18243,6 +16491,15 @@
    "note": "advanced_training_report.json absent \u2014 run: python ml/train_advanced.py --smoke",
    "snippet": "pytest.mark.skipif(not (MODELS / 'advanced_training_report.json').exists(), reason='advanced_training_report.json absent",
    "test": "test_advanced_training_report_feature_count"
+  },
+  {
+   "extra": {},
+   "file": "tests/unit/test_ollama_server_paths.py",
+   "kind": "SKIP-XFAIL",
+   "line": 318,
+   "note": "DEFECT: stream_response's GGUF branch streams the model reply word by word and then falls through to the shared 'stream the deterministic response sentence by s",
+   "snippet": "pytest.mark.xfail(strict=True, reason=\"DEFECT: stream_response's GGUF branch streams the model reply word by word and th",
+   "test": "test_gguf_reply_is_streamed_exactly_once"
   },
   {
    "extra": {},
@@ -18389,5 +16646,5 @@
    "test": "test_a_real_client_crosses_loops_with_the_factory_and_only_with_it"
   }
  ],
- "test_functions": 35244
+ "test_functions": 37139
 }

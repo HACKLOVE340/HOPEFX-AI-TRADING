@@ -22,10 +22,37 @@ FX_AND_METALS = ("EURUSD", "GBPUSD", "USDJPY", "USDCHF", "AUDUSD")
 CRYPTO = ("BTCUSD", "ETHUSD")
 
 # The XAUUSD h=1 training set. Deliberately re-pinned 2026-11-29 when gold took the
-# frozen-test-split cutoff (owner decision); before that it was da018b4c215bacfc,
-# a window that reached 2026-10-30; then 8d34e790fc98adff until flat (close-only)
-# bars were excluded the same day (tests/unit/test_flat_bars_are_excluded_from_training.py).
-XAUUSD_H1_DATASET_SHA256_PREFIX = "5ec222e5cdee04dd"  # pragma: allowlist secret
+# frozen-test-split cutoff (owner decision); before that its content_sha256 began
+# da018b4c215bacfc, a window that reached 2026-10-30; then 8d34e790fc98adff until
+# flat (close-only) bars were excluded the same day
+# (tests/unit/test_flat_bars_are_excluded_from_training.py); then 5ec222e5cdee04dd.
+#
+# That sha256 covers the float64 feature bytes, and the np.log return features
+# (columns 0-5) differ by 1 ULP in 222 cells between CPUs with and without
+# AVX-512 (numpy dispatches log by CPU feature; reproduce with
+# NPY_DISABLE_CPU_FEATURES="X86_V4 AVX512_ICL AVX512_SPR", which gives
+# e5b586986d9a58e6...). The window was identical in both. So the pin is now what
+# is invariant across hardware: the window bounds, the hashed source OHLC (raw
+# values, no transcendental), the hashed labels, and the features against a
+# committed reference at rtol=1e-12 (1 ULP is ~2.2e-16).
+XAUUSD_H1_DATA_END = "2024-07-09"
+XAUUSD_H1_SOURCE_START = "2020-01-02"
+XAUUSD_H1_SOURCE_ROWS = 1090
+XAUUSD_H1_FIRST_ROW = "2020-03-16"
+XAUUSD_H1_LAST_ROW = "2024-07-08"
+XAUUSD_H1_SHAPE = (1040, 15)
+# sha256 of the ISO dates joined by "\n" then the open/high/low/close values as
+# contiguous little-endian float64.
+XAUUSD_H1_SOURCE_OHLC_SHA256 = (
+    "7d592d9852d535616c099ff9f80dadf64d169c950132a08c3b53b0ca198a98e0"  # pragma: allowlist secret
+)
+# sha256 of ds.y as little-endian int64.
+XAUUSD_H1_LABELS_SHA256 = "181dee62d01323f97b2c85f6f2d4178dbbbdb5e4c975997f7c4433d068847036"  # pragma: allowlist secret
+# Generated 2026-12-06 from this tree with .local_ci/venvs/py3.12 (numpy 2.4.6,
+# AVX-512 available) as np.savez_compressed(path, X=ds.X) for
+# DirectionDataset.from_cached("XAUUSD", horizon=1). Regenerate ONLY with a
+# deliberate, owner-approved change of the training window.
+XAUUSD_H1_FEATURES_REFERENCE = Path(__file__).resolve().parent / "fixtures" / "xauusd_h1_direction_features.npz"
 
 
 def _local_only_absent(symbol: str) -> None:
@@ -100,11 +127,71 @@ def test_a_seven_day_market_keeps_its_weekends(symbol):
     assert series.off_session_dropped == 0
 
 
+def _xauusd_h1_source_frame():
+    """The OHLC frame DirectionDataset.from_cached("XAUUSD") builds from.
+
+    The test below asserts that from_frame on this frame reproduces from_cached
+    exactly, so this copy of the loading steps cannot drift from the real one
+    unnoticed."""
+    from ml.benchmark.data import FROZEN_TEST_START_TS
+    from ml.cached_series import clean_since, load_cached_daily
+
+    series = load_cached_daily("XAUUSD", since=clean_since("XAUUSD"), exclude_flat=True)
+    return series.frame[series.frame.index < FROZEN_TEST_START_TS]
+
+
+def _ohlc_sha256(frame) -> str:
+    import hashlib
+
+    import numpy as np
+
+    h = hashlib.sha256()
+    h.update("\n".join(ts.strftime("%Y-%m-%d") for ts in frame.index).encode())
+    h.update(np.ascontiguousarray(frame[["open", "high", "low", "close"]].to_numpy("<f8")).tobytes())
+    return h.hexdigest()
+
+
 def test_the_xauusd_training_set_is_the_pinned_development_window():
+    import hashlib
+
+    import numpy as np
+
     from ml.trainers.direction import DirectionDataset
 
     ds = DirectionDataset.from_cached("XAUUSD", horizon=1)
-    assert ds.content_sha256.startswith(XAUUSD_H1_DATASET_SHA256_PREFIX)
+
+    # The window: where it ends, where it starts, how many rows.
+    assert ds.data_end == XAUUSD_H1_DATA_END
+    assert ds.index[0].date().isoformat() == XAUUSD_H1_FIRST_ROW
+    assert ds.index[-1].date().isoformat() == XAUUSD_H1_LAST_ROW
+    assert ds.X.shape == XAUUSD_H1_SHAPE
+    assert ds.y.shape == (XAUUSD_H1_SHAPE[0],)
+    assert len(ds.index) == XAUUSD_H1_SHAPE[0]
+
+    # The source bars, byte for byte (raw values: no transcendental function).
+    frame = _xauusd_h1_source_frame()
+    assert len(frame) == XAUUSD_H1_SOURCE_ROWS
+    assert frame.index[0].date().isoformat() == XAUUSD_H1_SOURCE_START
+    assert frame.index[-1].date().isoformat() == XAUUSD_H1_DATA_END
+    assert _ohlc_sha256(frame) == XAUUSD_H1_SOURCE_OHLC_SHA256
+    # ...and that frame is the one the dataset was built from.
+    rebuilt = DirectionDataset.from_frame(frame, horizon=1)
+    assert rebuilt.data_end == ds.data_end
+    assert np.array_equal(rebuilt.y, ds.y)
+    assert np.array_equal(rebuilt.X, ds.X)
+
+    # The labels, exactly (comparisons, not transcendental).
+    assert hashlib.sha256(ds.y.astype("<i8").tobytes()).hexdigest() == XAUUSD_H1_LABELS_SHA256
+
+    # The features, to within rounding of np.log across CPU feature tiers.
+    with np.load(XAUUSD_H1_FEATURES_REFERENCE, allow_pickle=False) as ref_file:
+        ref = ref_file["X"]
+    assert ref.dtype == np.float64
+    assert ref.shape == ds.X.shape == XAUUSD_H1_SHAPE
+    assert ds.X.dtype == np.float64
+    assert np.isfinite(ds.X).all()
+    worst = np.abs(ds.X - ref) / np.maximum(np.abs(ref), np.finfo(float).tiny)
+    assert np.allclose(ds.X, ref, rtol=1e-12, atol=0), f"max relative deviation per column: {worst.max(axis=0)}"
 
 
 @pytest.mark.parametrize("symbol", ("XAUUSD", "EURUSD", "BTCUSD"))

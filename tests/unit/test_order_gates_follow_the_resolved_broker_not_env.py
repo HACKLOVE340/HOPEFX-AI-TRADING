@@ -36,9 +36,14 @@ def test_authority_ladder_demands_approval_when_the_resolved_broker_is_live_desp
     assert "Authority ladder" in str(refusal.value.detail)
 
 
-def test_authority_ladder_still_exempts_a_genuinely_paper_account():
+def test_authority_ladder_still_exempts_a_genuinely_paper_account(monkeypatch):
+    monkeypatch.setenv("BROKER_TYPE", "paper")
     order = SimpleNamespace(symbol="XAUUSD", approval_token=None)
-    trading._check_authority_ladder(_user(), order)  # no refusal
+    # no approval token and no second factor, yet no refusal: the paper exemption returned first
+    assert trading._check_authority_ladder(_user(), order) is None
+    with pytest.raises(HTTPException) as refusal:
+        trading._check_authority_ladder(_user(), order, force_live=True)
+    assert refusal.value.status_code == 403
 
 
 def test_synthetic_data_is_refused_when_the_resolved_broker_is_live_despite_paper_env(monkeypatch):

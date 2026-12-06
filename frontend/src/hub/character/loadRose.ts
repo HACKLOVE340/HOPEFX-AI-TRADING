@@ -14,7 +14,9 @@ export type Loaded<T> = { ok: true; value: T } | { ok: false; reason: string };
 const NOT_HERE = 'Rose is not on this host; run `python scripts/fetch_presence_character.py` to fetch the pinned file';
 
 async function sha256Hex(buf: ArrayBuffer): Promise<string> {
-  const d = await crypto.subtle.digest('SHA-256', buf);
+  // A view over the whole buffer: hashes identical bytes, and unlike a bare
+  // ArrayBuffer it is accepted across realms (jsdom test env, Node 20 webcrypto).
+  const d = await crypto.subtle.digest('SHA-256', new Uint8Array(buf));
   return [...new Uint8Array(d)].map((b) => b.toString(16).padStart(2, '0')).join('');
 }
 

@@ -181,16 +181,21 @@ def decode_access_token(token: str) -> dict:
     )
     if payload.get("type") != "access":
         raise jwt.InvalidTokenError("Not an access token")
-    # Check revocation list (Redis-backed blacklist)
+    # Check revocation list (Redis-backed blacklist).  Fail closed: if the
+    # revocation check cannot be imported or run, the token's revoked state is
+    # unknown, so it is refused (callers map InvalidTokenError to 401) rather
+    # than accepted unchecked.
     jti = payload.get("jti")
     if jti:
         try:
             from auth.service import is_access_token_revoked
 
-            if is_access_token_revoked(jti):
-                raise jwt.InvalidTokenError("Token has been revoked")
+            revoked = is_access_token_revoked(jti)
         except ImportError:
-            ...  # nosec B110
+            logger.error("Access-token revocation check unavailable (ImportError); refusing the token")
+            raise jwt.InvalidTokenError("revocation check unavailable") from None
+        if revoked:
+            raise jwt.InvalidTokenError("Token has been revoked")
     return payload
 
 

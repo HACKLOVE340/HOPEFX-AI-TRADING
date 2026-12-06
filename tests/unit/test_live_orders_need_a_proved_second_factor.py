@@ -55,6 +55,12 @@ def test_the_refusal_names_the_way_forward():
     assert "enrol" in str(refusal.value.detail).lower()
 
 
-def test_paper_orders_are_still_exempt(monkeypatch):
+def test_paper_orders_are_still_exempt(monkeypatch, _live_and_approval_ok):
+    unproved = _user(verified=False, required=False)
     monkeypatch.setenv("BROKER_TYPE", "paper")
-    trading._check_authority_ladder(_user(verified=False, required=False), ORDER)  # no refusal
+    assert trading._check_authority_ladder(unproved, ORDER) is None  # no refusal
+    assert _live_and_approval_ok.call_count == 0  # returned before the gate was built
+    # the exemption is what let it through: the same unproved user is refused once the broker is live
+    with pytest.raises(HTTPException) as refusal:
+        trading._check_authority_ladder(unproved, ORDER, force_live=True)
+    assert refusal.value.status_code == 403

@@ -156,6 +156,33 @@ def client():
         pass
 
 
+@pytest.fixture
+def revocation_store_unreachable(monkeypatch):
+    """Make the token-revocation store unreachable for one test, whatever the machine provides.
+
+    Three tests below pin the fail-closed contract: a validly-minted token whose `jti` cannot be
+    checked against the revocation store is refused. They used to rely on "no Redis in this
+    environment", which held on a laptop and was false on hosted CI, where the `test` job runs a
+    real `redis:7` service and exports `REDIS_URL=redis://localhost:6379/0`. There the store
+    answered, the token was correctly accepted, and all three failed (3.12 shard 4, 2026-12-06) —
+    the product was right and the precondition was the machine's, not the test's.
+
+    The precondition is now forced: a fresh `auth.service._TokenBlacklist` (the process-wide one
+    may already hold a live client, and it caches it) pointed at a port nothing listens on, with
+    no password for it to inject. `monkeypatch` restores the real store afterwards. The reachable
+    case is not asserted in this file; it was probed by hand on 2026-12-06 against a live Redis: a
+    valid token was accepted on all three paths and a revoked one refused on all three.
+    """
+    import auth.service as auth_service
+
+    monkeypatch.setenv("REDIS_URL", "redis://127.0.0.1:1/0")
+    monkeypatch.delenv("REDIS_PASSWORD", raising=False)
+    store = auth_service._TokenBlacklist()
+    monkeypatch.setattr(auth_service, "_blacklist", store)
+    yield store
+    assert store._redis is None, "the forced-unreachable revocation store connected to something"
+
+
 # ── 1. Health and root endpoints ──────────────────────────────────────────────
 
 
@@ -238,7 +265,9 @@ class TestAuthEndpoints:
         # rather than merged into a range that neither of them can fail.
         _refused(client.get("/api/auth/me"), 401, says="not authenticated")
 
-    def test_me_endpoint_with_a_well_formed_token_refuses_loudly_when_the_service_is_down(self, client):
+    def test_me_endpoint_with_a_well_formed_token_refuses_loudly_when_the_service_is_down(
+        self, client, revocation_store_unreachable
+    ):
         """A token that verifies, against a service that cannot answer, must not look like no token.
 
         The measured refusal names the actual cause — the token-revocation store is unreachable, so
@@ -246,7 +275,11 @@ class TestAuthEndpoints:
         This is the half of the contract the websocket path does not honour (see
         `tests/integration/test_ws_live_auth_outage_is_not_reported_as_a_bad_token`).
 
-        Measured: 503 "Auth service not initialised". The distinction is the whole point — a client
+        The store's outage is forced by `revocation_store_unreachable`, not assumed: hosted CI runs a
+        real Redis, and against a store that answers this valid token is accepted and the request
+        reaches `_svc()`, which answers 503 "Auth service not initialised" (no lifespan here) — a
+        different outage, so `says="revocation"` would fail for a reason that is not this contract's.
+        The distinction is the whole point — a client
         that reads 401 will drop the session and send the user to the login screen, which is the wrong
         reaction to a server-side outage. `says=` is what pins it.
         """
@@ -391,10 +424,11 @@ class TestTradingEndpoints:
         assert 0.0 <= float(body["confidence"]) <= 1.0, body["confidence"]
 
     def test_ohlcv_endpoint(self, client):
-        # Route is /api/trading/ohlcv/{symbol}
+        # Route is /api/trading/ohlcv/{symbol}. Daily bars are the timeframe the bundled XAUUSD
+        # history serves with no feed configured, so this is the positive control.
         r = client.get(
             "/api/trading/ohlcv/XAUUSD",
-            params={"timeframe": "1h", "limit": 10},
+            params={"timeframe": "1d", "limit": 10},
             headers=_trader_headers(),
         )
         # Each bar carries its source: the difference between a bundled export and a live feed is the
@@ -403,6 +437,41 @@ class TestTradingEndpoints:
         assert isinstance(bars, list) and bars, f"10 bars of XAUUSD from the bundled export, got {bars!r:.80}"
         assert all({"timestamp", "open", "high", "low", "close", "source"} <= set(b) for b in bars), bars[0]
         assert bars[0]["high"] >= bars[0]["low"], bars[0]
+
+    def test_ohlcv_at_1h_without_a_feed_refuses_and_names_what_history_can_serve(self, client, monkeypatch, tmp_path):
+        """XAUUSD has no intraday source in the committed tree, and the route must say so, not invent one.
+
+        This test used to ask for 1h and expect 200 "from the bundled export". That export was
+        `data/approved_sources/ohlcv/XAUUSD_H1.csv.gz`, Dukascopy data, taken out of git by owner
+        decision on 2026-11-30 (e3c773266: personal, non-commercial licence). A developer's local copy
+        is gitignored and still served 1h, so the test passed on a machine that had one and failed on
+        hosted CI's clean checkout, which measured the honest answer: 503 `ohlcv_unavailable`
+        (3.12 shard 4, 2026-12-06). No environment variable or service made the difference — the
+        untracked file did. The yfinance ticker for XAUUSD is deliberately empty and the other bundled
+        history is daily/weekly, so the refusal is the contract. The part an operator acts on is
+        `available_timeframes`, which tells a broken timeframe from a broken instrument.
+
+        The committed tree's state is forced, not assumed: the approved-exports directory is pointed
+        at an empty folder (a local Dukascopy copy must not decide the outcome), and the two sources a
+        process can acquire at runtime — the price engine and the live tick store — are emptied.
+        """
+        from ml import approved_exports
+        from api import trading
+
+        monkeypatch.setattr(approved_exports, "APPROVED_DIR", tmp_path)
+        monkeypatch.setattr(trading, "app_state", None)
+        monkeypatch.setattr(trading, "_live_tick_bars", lambda *_a, **_k: [])
+        detail = _refused(
+            client.get(
+                "/api/trading/ohlcv/XAUUSD",
+                params={"timeframe": "1h", "limit": 10},
+                headers=_trader_headers(),
+            ),
+            503,
+        )
+        assert detail["error"] == "ohlcv_unavailable", detail
+        assert "1d" in detail["available_timeframes"], detail
+        assert "1h" not in detail["available_timeframes"], detail
 
     def test_risk_metrics_alias_refuses_instead_of_answering_zeroes(self, client):
         """The alias route is the one this programme repaired; its contract is the refusal, not a 200.
@@ -584,13 +653,16 @@ class TestGraphQLEndpoints:
         )
         return r.json().get("errors") or []
 
-    def test_graphql_protected_fields_refuse_as_unauthorized_not_internal_error(self, client):
+    def test_graphql_protected_fields_refuse_as_unauthorized_not_internal_error(
+        self, client, revocation_store_unreachable
+    ):
         """A validly-minted token still cannot clear the GraphQL gate here, and must say UNAUTHORIZED.
 
         `api/graphql_schema.py::_get_current_user` goes through `auth.jwt.decode_access_token`, which
         consults the revocation store whenever the token carries a `jti` — and the platform's own
-        factory always injects one. With no Redis in this environment the store cannot answer, so the
-        token's revocation status is unknown and the request is refused. That fail-closed behaviour is
+        factory always injects one. The `revocation_store_unreachable` fixture makes the store unable to
+        answer (it is NOT the environment's absence of Redis: hosted CI runs one), so the token's
+        revocation status is unknown and the request is refused. That fail-closed behaviour is
         the product contract; the *message* is the part that regressed historically, when a PyJWTError
         escaped the handler and `_format_error` labelled an expired or unverifiable session
         INTERNAL_ERROR. `code` is pinned against exactly that.
@@ -1174,12 +1246,15 @@ class TestWebSocketConnectivity:
                 ws.receive_text()
             assert exc.value.code == 4001, f"expected the auth-failure close code, got {exc.value.code}"
 
-    def test_ws_live_refuses_a_valid_token_while_the_revocation_store_is_unreachable(self, client, _reset_ws_limiter):
+    def test_ws_live_refuses_a_valid_token_while_the_revocation_store_is_unreachable(
+        self, client, _reset_ws_limiter, revocation_store_unreachable
+    ):
         """Fail-closed, and it must say so in a frame before it hangs up.
 
         `api/ws_live.py::_validate_ws_token` delegates to `auth.jwt.decode_access_token`, which
-        consults the shared revocation store for the token's `jti`; with no Redis in this environment
-        the store cannot answer, the status is unknown, and an unknown status is a refusal. So the
+        consults the shared revocation store for the token's `jti`; the `revocation_store_unreachable`
+        fixture makes the store unable to answer (hosted CI has a real Redis, so this is forced rather
+        than assumed), the status is unknown, and an unknown status is a refusal. So the
         socket accepts the platform's own `create_access_token` output and still rejects it — measured
         `{"type": "error", "code": "AUTH_FAILED"}` then close 4001.
 

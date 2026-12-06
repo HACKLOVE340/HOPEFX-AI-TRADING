@@ -135,7 +135,9 @@ def test_execute_requires_explicit_selection(tmp_path, capsys):
     rc = f.main(
         ["--manifest", str(mf), "--dest", str(tmp_path / "d"), "--execute"], opener=srv, disk_free=_free(10**15)
     )
-    assert rc != 0 and srv.calls == []
+    assert rc == 1
+    assert "--execute needs --model, --tier, --dataset, --all or --all-datasets" in capsys.readouterr().err
+    assert srv.calls == []
 
 
 def test_insufficient_space_refuses_before_any_request(tmp_path, capsys):

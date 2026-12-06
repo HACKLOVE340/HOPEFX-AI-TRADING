@@ -30,3 +30,21 @@ def test_secp256k1_keys_are_coincurve_objects():
         assert "ecdsa" not in source_module.rsplit(".", 1)[-1], source_module
         impl = importlib.import_module(source_module)
         assert hasattr(impl, "coincurve"), f"{source_module} does not use coincurve"
+
+
+def test_the_product_derives_deposit_addresses_through_this_hdwallet():
+    """The acceptance is about the product's own derivation, so pin that the product uses this hdwallet.
+
+    `payments/crypto/address_generator.py` is the platform's one hdwallet consumer (BIP44/BIP84 deposit
+    addresses). If it stopped importing hdwallet, or fell back to its "missing" branch, the two
+    backend checks above would still pass while guarding nothing the platform runs.
+    """
+    import sys
+
+    import payments.crypto.address_generator  # noqa: F401  (the package re-exports an instance under this name)
+
+    gen = sys.modules["payments.crypto.address_generator"]
+    assert gen._HDWALLET_AVAILABLE is True, "the address generator is on its hdwallet-missing branch"
+    assert gen._hdwallet is hdwallet, "the address generator imported a different hdwallet module"
+    derivers = (gen._BIP44HD, gen._BIP84HD, gen._HDWallet)
+    assert [cls.__module__.split(".")[0] for cls in derivers] == ["hdwallet"] * 3, [c.__module__ for c in derivers]

@@ -128,15 +128,23 @@ def test_the_document_does_not_claim_a_count_the_ledger_disagrees_with():
 
 
 # ---------------------------------------------------------------------------
-# Claim: the sweep has exactly one red gate
+# Claim: the sweep's red gates are gate D and gate M, and the document names both
 # ---------------------------------------------------------------------------
 
 
-def test_exactly_one_gate_is_red_and_it_is_gate_d():
+#: The sentence in the document that names the red gates. Gate M joined gate D when it was
+#: re-anchored to development data only and no model beat the rule baseline there
+#: (docs/ai/HANDOVER_2026-12-04.md §4.1); this test said "exactly one, gate D" until hosted CI
+#: first ran it on 2026-12-06 and read the committed sweep's two.
+_RED_GATES_SENTENCE = "The red gates are `gate_d_model_accuracy` and `gate_m_ml_edge`"
+
+
+def test_the_red_gates_are_gate_d_and_gate_m_and_the_document_says_so():
     record = json.loads((REPO / "artifacts" / "gate_sweep_latest.json").read_text())
-    assert record.get("failed") == ["gate_d_model_accuracy"], (
-        f"the sweep's failures are {record.get('failed')}; the document says gate D is the only one"
+    assert sorted(record.get("failed") or []) == ["gate_d_model_accuracy", "gate_m_ml_edge"], (
+        f"the sweep's failures are {record.get('failed')}; the document says gates D and M are the red ones"
     )
+    assert _RED_GATES_SENTENCE in DOC.read_text(), "the document no longer names the two red gates"
 
 
 def test_the_document_still_argues_the_gate_is_correctly_red():

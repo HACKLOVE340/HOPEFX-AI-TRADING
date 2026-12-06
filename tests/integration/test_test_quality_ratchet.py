@@ -92,7 +92,7 @@ MUST_STAY_CLEAN = [
 #: Measured on 2026-11-19 with `scripts/audit_test_quality.py --write artifacts/test_quality_audit.json`
 #: — each ceiling is that measurement, so the first new weak assertion of the class is a failure.
 #:
-#: NO-PRODUCTION has been corrected twice rather than re-pinned upward. It was 432 before the auditor
+#: NO-PRODUCTION has been corrected three times rather than re-pinned upward. It was 432 before the auditor
 #: learned that a test which launches `scripts/foo.py` in a subprocess, or loads it with
 #: `spec_from_file_location`, does execute production code — 67 findings, all in ratchet-style
 #: meta-tests. It is 171 now because the *other* half of the rule was wrong: "imports no repository
@@ -102,7 +102,8 @@ MUST_STAY_CLEAN = [
 #: own snippet as the contradiction. `scripts/audit_test_quality.py::_product_roots` now derives the set
 #: from the tree, which released 194 false positives. Correcting the rule is what a register is for;
 #: inflating the ceiling would have been the alternative, and deleting the finding from the file would
-#: have been worse.
+#: have been worse. The third correction (2026-12-06, 191 -> 94) is described at its entry below: an
+#: imported `scripts.*` module or root-level product module now counts as the launched one already did.
 CEILINGS = {
     # Each of these moved UP on 2026-11-19 by exactly the number of findings a blind spot in the
     # instrument had never reported — see the `parametrize` correction below. That is the one
@@ -123,7 +124,14 @@ CEILINGS = {
     # (a `== 504` assertion and the `(502, 504)` range it replaced had both survived the union; the
     # range was deleted, which is why the ceiling is still 49).
     "VACUOUS": 830,  # 817 + 13
-    "NO-PRODUCTION": 191,  # 174 + 17
+    # 2026-12-06, 191 -> 94: an instrument correction, not test work (owner decision "count scripts as
+    # code, record waiver"). The auditor counted `scripts/foo.py` launched by path as repository code
+    # but reported `from scripts import foo` as reaching none, and read root modules (`kill_switch.py`,
+    # `app.py`, `ollama_server.py`) not at all. Set from the BASELINE population, never the branch: the
+    # new rule run over `git archive 63c0e2aef` (the commit that pinned 191, 2,015 test modules) gives
+    # 94. The branch measures 98 under the same rule; the 4 above the ceiling are pure repository-config
+    # guards waived by the owner in `NO_PRODUCTION_WAIVERS` below, which subtracts from this kind only.
+    "NO-PRODUCTION": 94,
     "MOCK-ONLY": 293,  # 280 + 13
     "TAUTOLOGY": 98,  # 97 + 1
     "RANGE-OK-5XX": 49,  # 45 + 4, unchanged by the merge (the +1 was repaired)
@@ -201,13 +209,122 @@ CLEAN_LIST_WAIVERS = {
 }
 
 
+#: The ONE kind a waiver may apply to, and the only place waivers are kept.
+WAIVED_KIND = "NO-PRODUCTION"
+
+#: Owner-approved waivers for test files with no product code to call — pure repository-configuration
+#: guards (a workflow file, a lock, the Dockerfile, test ordering). Decided by the owner on 2026-12-06
+#: ("count scripts as code, record waiver"). Rules, each enforced by a test below:
+#:   * a waiver removes that file's finding from the NO-PRODUCTION count only; every other kind found in
+#:     the file still counts against its ceiling;
+#:   * a waiver whose file is gone, or is no longer NO-PRODUCTION, fails the ratchet and must be deleted;
+#:   * the list is a literal here and nowhere else, so it cannot grow without an edit to this file, and
+#:     every entry carries a reason, `approved_by: owner` and the decision date.
+#: A test that CAN call product code is repaired, not waived: `test_hdwallet_uses_coincurve_not_ecdsa.py`
+#: was on the candidate list and now asserts that `payments/crypto/address_generator.py` derives
+#: through the hdwallet it guards.
+NO_PRODUCTION_WAIVERS: dict[str, dict[str, str]] = {
+    "tests/unit/test_ci_lock_carries_published_security_fixes.py": {
+        "reason": "reads pins and environment markers from requirements*.txt and the CI/production locks; "
+        "the files under test are dependency declarations, and no product module parses them",
+        "approved_by": "owner",
+        "date": "2026-12-06",
+    },
+    "tests/unit/test_frontend_build_ci_job.py": {
+        "reason": "pins the contract of the `frontend-build` job in .github/workflows/ci.yml against the "
+        "Dockerfile; the subject is a workflow file, which no Python module reads or runs",
+        "approved_by": "owner",
+        "date": "2026-12-06",
+    },
+    "tests/unit/test_image_installs_the_audited_lock.py": {
+        "reason": "pins the Dockerfile's install of requirements.lock and its GPU-wheel filter pattern; "
+        "the subject is the image build file, which no Python module reads",
+        "approved_by": "owner",
+        "date": "2026-12-06",
+    },
+    "tests/unit/test_order_contamination_pairs.py": {
+        "reason": "runs polluter/victim test pairs in a fresh pytest subprocess; it reaches product code "
+        "only transitively through those test files, and has no product function of its own to call",
+        "approved_by": "owner",
+        "date": "2026-12-06",
+    },
+}
+
+
+def _apply_waivers(findings: list, waivers: dict[str, dict[str, str]] = NO_PRODUCTION_WAIVERS) -> list:
+    """Drop a waived file's finding of `WAIVED_KIND` only; every other finding is kept."""
+    return [f for f in findings if not (f.kind == WAIVED_KIND and f.file in waivers)]
+
+
+def _stale_waivers(waivers: dict[str, dict[str, str]], repo: Path = REPO) -> list[str]:
+    """Waivers that no longer describe a finding: the file is gone, or it is not NO-PRODUCTION any more."""
+    stale: list[str] = []
+    for rel in sorted(waivers):
+        path = repo / rel
+        if not path.is_file():
+            stale.append(f"{rel}: file no longer exists")
+        elif not any(f.kind == WAIVED_KIND for f in audit.audit_source(rel, path.read_text(encoding="utf-8"))):
+            stale.append(f"{rel}: no longer {WAIVED_KIND}")
+    return stale
+
+
 @pytest.fixture(scope="module")
 def counts() -> dict[str, int]:
-    findings = audit.scan(audit._test_paths(REPO / "tests"))
+    findings = _apply_waivers(audit.scan(audit._test_paths(REPO / "tests")))
     tally: dict[str, int] = {}
     for f in findings:
         tally[f.kind] = tally.get(f.kind, 0) + 1
     return {k: tally.get(k, 0) for k in CEILINGS}
+
+
+def _finding(kind: str, file: str):
+    return audit.Finding(kind, file, 1, "t", "s", "n")
+
+
+def test_a_waiver_removes_only_its_own_kind():
+    waivers = {"tests/unit/test_cfg.py": {"reason": "x", "approved_by": "owner", "date": "2026-12-06"}}
+    findings = [
+        _finding("NO-PRODUCTION", "tests/unit/test_cfg.py"),
+        _finding("VACUOUS", "tests/unit/test_cfg.py"),
+        _finding("NO-PRODUCTION", "tests/unit/test_other.py"),
+    ]
+    kept = sorted((f.kind, f.file) for f in _apply_waivers(findings, waivers))
+    assert kept == [("NO-PRODUCTION", "tests/unit/test_other.py"), ("VACUOUS", "tests/unit/test_cfg.py")]
+
+
+def test_a_stale_waiver_is_reported(tmp_path: Path):
+    tests_dir = tmp_path / "tests"
+    tests_dir.mkdir()
+    (tests_dir / "test_cfg.py").write_text("def test_x():\n    assert 'a'.upper() == 'A'\n", encoding="utf-8")
+    (tests_dir / "test_fixed.py").write_text(
+        "from scripts import ruff_ratchet\n\n\ndef test_x():\n    assert ruff_ratchet.main\n", encoding="utf-8"
+    )
+    entry = {"reason": "x", "approved_by": "owner", "date": "2026-12-06"}
+    waivers = {"tests/test_cfg.py": entry, "tests/test_fixed.py": entry, "tests/test_gone.py": entry}
+    assert _stale_waivers(waivers, tmp_path) == [
+        "tests/test_fixed.py: no longer NO-PRODUCTION",
+        "tests/test_gone.py: file no longer exists",
+    ]
+
+
+def test_every_waiver_is_still_earning_its_place():
+    stale = _stale_waivers(NO_PRODUCTION_WAIVERS)
+    assert not stale, f"delete these waivers: {stale}"
+
+
+def test_waivers_are_a_reviewed_literal_in_this_file():
+    """The list can only change by editing this file, and every entry is an owner decision with a reason."""
+    tree = ast.parse(Path(__file__).read_text(encoding="utf-8"))
+    literal = None
+    for node in tree.body:
+        if isinstance(node, ast.AnnAssign) and getattr(node.target, "id", "") == "NO_PRODUCTION_WAIVERS":
+            literal = ast.literal_eval(node.value)
+    assert literal == NO_PRODUCTION_WAIVERS, "NO_PRODUCTION_WAIVERS must be a literal, not built at runtime"
+    for rel, entry in NO_PRODUCTION_WAIVERS.items():
+        assert rel.startswith("tests/") and rel.endswith(".py"), rel
+        assert set(entry) == {"reason", "approved_by", "date"}, (rel, sorted(entry))
+        assert entry["approved_by"] == "owner" and entry["date"] == "2026-12-06", (rel, entry)
+        assert len(entry["reason"]) > 40, f"{rel}: a waiver needs a real reason"
 
 
 def test_the_auditor_catches_each_class_it_claims():
@@ -223,6 +340,12 @@ def test_the_auditor_catches_each_class_it_claims():
         f"these rules are registered but find nothing on their own fixture: {missing} — the register "
         "under-reports; fix the detector rather than deleting the seed"
     )
+
+
+def test_every_exemption_control_holds_in_both_directions():
+    """`run_negative_controls()` was reachable only through `--self-test`; run it here too."""
+    wrong = audit.run_negative_controls()
+    assert wrong == [], f"an exemption forgives too much or too little: {wrong}"
 
 
 def test_every_ceiling_is_held(counts: dict[str, int]):
@@ -324,6 +447,139 @@ def test_the_auditor_releases_a_test_that_launches_source_by_path():
     assert "NO-PRODUCTION" in _kinds(_SNIPPET_STDLIB_ONLY), (
         "a stdlib-only test stopped being reported: the rule now forgives the case it exists for"
     )
+
+
+#: Owner decision 2026-12-06 ("count scripts as code, record waiver"): importing repository tooling is
+#: reaching repository code exactly as launching it by path already was. Each form below must be
+#: released; each control beside it must still be reported, so the release cannot become a pardon.
+_SNIPPET_FROM_SCRIPTS = """from scripts import ruff_ratchet as rr
+
+
+def test_the_ratchet_counts():
+    assert rr is not None
+"""
+
+_SNIPPET_IMPORT_SCRIPTS_DOTTED = """import scripts.ruff_ratchet
+
+
+def test_the_ratchet_counts():
+    assert scripts.ruff_ratchet is not None
+"""
+
+_SNIPPET_FROM_SCRIPTS_MODULE = """from scripts.ruff_ratchet import main
+
+
+def test_the_ratchet_counts():
+    assert main is not None
+"""
+
+_SNIPPET_SYS_PATH_SCRIPT = """import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "scripts"))
+
+import audit_test_quality as auditor
+
+
+def test_the_auditor_loads():
+    assert auditor is not None
+"""
+
+_SNIPPET_ROOT_MODULE = """import app
+
+
+def test_the_app_module_loads():
+    assert app is not None
+"""
+
+#: Controls: the sys.path form releases only a name that IS a script; a stdlib import after the same
+#: insert, a name that is not a file under scripts/, the test suite's own conftest, a scripts-named import
+#: WITHOUT the sys.path insert (a bare `import audit_test_quality` cannot resolve), and a RELATIVE import
+#: spelled like a root module (`from .app import x` names a tests-local file) all stay reported.
+_SNIPPET_SYS_PATH_STDLIB = """import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).parent / "scripts"))
+
+import json
+
+
+def test_json_round_trips():
+    assert json.loads("1") == 1
+"""
+
+_SNIPPET_SYS_PATH_NOT_A_SCRIPT = """import sys
+
+sys.path.insert(0, "scripts")
+
+import no_such_script_module_xyz
+
+
+def test_nothing_real():
+    assert no_such_script_module_xyz is not None
+"""
+
+_SNIPPET_SCRIPT_NAME_WITHOUT_PATH = """import audit_test_quality
+
+
+def test_unreachable_name():
+    assert audit_test_quality is not None
+"""
+
+_SNIPPET_RELATIVE_ROOT_NAME = """from .app import helper
+
+
+def test_local_helper():
+    assert helper() == 1
+"""
+
+_SNIPPET_CONFTEST_ONLY = """import conftest
+
+
+def test_fixture_module():
+    assert conftest is not None
+"""
+
+
+@pytest.mark.parametrize(
+    "src",
+    [
+        _SNIPPET_FROM_SCRIPTS,
+        _SNIPPET_IMPORT_SCRIPTS_DOTTED,
+        _SNIPPET_FROM_SCRIPTS_MODULE,
+        _SNIPPET_SYS_PATH_SCRIPT,
+        _SNIPPET_ROOT_MODULE,
+    ],
+    ids=["from-scripts", "import-scripts-dotted", "from-scripts-module", "sys-path-script", "root-module"],
+)
+def test_the_auditor_counts_an_imported_repository_module_as_production(src: str):
+    kinds = _kinds(src)
+    assert "NO-PRODUCTION" not in kinds, f"an import of repository code was still reported: {sorted(kinds)}"
+
+
+@pytest.mark.parametrize(
+    "src",
+    [
+        _SNIPPET_SYS_PATH_STDLIB,
+        _SNIPPET_SYS_PATH_NOT_A_SCRIPT,
+        _SNIPPET_SCRIPT_NAME_WITHOUT_PATH,
+        _SNIPPET_CONFTEST_ONLY,
+        _SNIPPET_RELATIVE_ROOT_NAME,
+        _SNIPPET_STDLIB_ONLY,
+    ],
+    ids=[
+        "sys-path-then-stdlib",
+        "sys-path-then-unknown",
+        "script-name-no-path",
+        "conftest",
+        "relative-root-name",
+        "stdlib-only",
+    ],
+)
+def test_the_auditor_still_reports_a_test_that_reaches_no_repository_code(src: str):
+    kinds = _kinds(src)
+    assert "NO-PRODUCTION" in kinds, f"a test reaching no repository code was released: {sorted(kinds)}"
 
 
 def _test_names(tree: ast.AST) -> set[str]:
