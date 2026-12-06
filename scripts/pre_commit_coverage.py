@@ -89,7 +89,9 @@ _TOTAL_TIMEOUT_SECONDS = int(os.getenv("COVERAGE_TOTAL_TIMEOUT_SECONDS", "3600")
 #: The floor is the same, nothing is skipped, and every other module keeps the cap.
 #: Adding a module here is a reviewed change, not an environment variable.
 #: core/router_registry.py: 23 paired test files, timed out at 180 s on 2026-12-01.
-LARGE_MODULES: frozenset[str] = frozenset({"auth/service.py", "core/router_registry.py"})
+#: database/user_models.py: 30 paired test files, timed out at 180 s on 2026-12-06
+#: (the commit that added the Stripe lease columns touched it).
+LARGE_MODULES: frozenset[str] = frozenset({"auth/service.py", "core/router_registry.py", "database/user_models.py"})
 _LARGE_MODULE_TIMEOUT_SECONDS = 600
 _MODULE_TIMEOUT_CAP_SECONDS = 180
 

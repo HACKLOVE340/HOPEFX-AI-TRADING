@@ -1366,30 +1366,45 @@ async def stripe_webhook(request: Request) -> Any:
     # An event whose processing cannot be recorded is not processed: 503, and
     # Stripe redelivers it later.
     event_id = payload.get("id")
-    if event_id:
-        from monetization.durable_state import WebhookLedgerUnavailable, record_stripe_event
+    if not event_id:
+        return _apply_stripe_event(event_type, event_data)
 
-        try:
-            is_new = record_stripe_event(str(event_id), event_type, consumer="monetization_webhook")
-        except WebhookLedgerUnavailable as exc:
-            logger.error("stripe_webhook: processed-event record unavailable (%s); asking for redelivery", exc)
-            raise HTTPException(
-                status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-                detail="Webhook record temporarily unavailable; please redeliver this event",
-            ) from None
-        if not is_new:
-            logger.info("stripe_webhook: duplicate event_id=%s skipped", event_id)
-            return {"received": True, "event_type": event_type, "result": {"status": "duplicate"}}
+    from monetization.durable_state import (
+        ClaimOutcome,
+        WebhookLedgerUnavailable,
+        claim_stripe_event,
+        complete_stripe_event,
+        release_stripe_event,
+    )
 
     try:
-        return _apply_stripe_event(event_type, event_data)
+        outcome = claim_stripe_event(str(event_id), event_type, consumer="monetization_webhook")
+    except WebhookLedgerUnavailable as exc:
+        logger.error("stripe_webhook: processed-event record unavailable (%s); asking for redelivery", exc)
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Webhook record temporarily unavailable; please redeliver this event",
+        ) from None
+    if outcome is ClaimOutcome.DUPLICATE:
+        logger.info("stripe_webhook: duplicate event_id=%s skipped", event_id)
+        return {"received": True, "event_type": event_type, "result": {"status": "duplicate"}}
+    if outcome is ClaimOutcome.IN_PROGRESS:
+        # Not 2xx: if the worker holding the lease died, Stripe's redelivery must reach
+        # us after the lease expires instead of being told the event is handled.
+        logger.info("stripe_webhook: event_id=%s is being processed elsewhere; asking for redelivery", event_id)
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Event is being processed; please redeliver it",
+        )
+
+    try:
+        result = _apply_stripe_event(event_type, event_data)
     except Exception:
         # Release the claim so Stripe's retry is processed, not skipped as a duplicate.
-        if event_id:
-            from monetization.durable_state import release_stripe_event
-
-            release_stripe_event(str(event_id), consumer="monetization_webhook")
+        release_stripe_event(str(event_id), consumer="monetization_webhook")
         raise
+    complete_stripe_event(str(event_id), consumer="monetization_webhook")
+    return result
 
 
 def _apply_stripe_event(event_type: str, event_data: dict) -> Any:

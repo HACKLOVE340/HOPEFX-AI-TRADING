@@ -234,6 +234,10 @@ class StripeWebhookEvent(Base):
     key is the guard: a second insert of the same (consumer, event_id) is refused
     by the database, not only by the read that precedes it. ``consumer`` keeps
     two code paths that receive the same event from skipping each other's work.
+
+    A row is a LEASE until its effect is applied (``state`` / ``lease_expires_at``):
+    a worker killed after claiming cannot leave the event "processed" forever, because
+    a claim whose lease has expired is taken over by the retry.
     """
 
     __tablename__ = "stripe_webhook_events"
@@ -242,5 +246,10 @@ class StripeWebhookEvent(Base):
     event_id = Column(String(255), nullable=False)
     event_type = Column(String(100), nullable=False, default="")
     processed_at = Column(DateTime(timezone=True), nullable=False, default=lambda: datetime.now(UTC))
+    # ``claimed`` while a worker holds the lease, ``done`` once its effect is applied.
+    # Rows written before these columns existed read as ``done`` (the server default),
+    # which is what they were: the old code recorded an event only as processed.
+    state = Column(String(16), nullable=False, default="done", server_default="done")
+    lease_expires_at = Column(DateTime(timezone=True), nullable=True)
 
     __table_args__ = (PrimaryKeyConstraint("consumer", "event_id", name="pk_stripe_webhook_events"),)

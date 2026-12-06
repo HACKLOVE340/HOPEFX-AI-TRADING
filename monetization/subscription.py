@@ -572,27 +572,38 @@ class SubscriptionManager:
             logger.warning("stripe.webhook.invalid_signature: %s", exc)
             raise ValueError("Invalid Stripe webhook signature") from exc
 
-        # Idempotency: skip events already processed (Stripe retries/replays).
-        # Durable, so it holds across restarts and workers. If the record cannot
-        # be written the event is NOT processed (WebhookLedgerUnavailable is a
-        # RuntimeError): the caller answers 5xx and Stripe redelivers later.
+        # Idempotency: a claim is a lease. Durable, so it holds across restarts and
+        # workers. A claim that cannot be recorded means the event is NOT processed
+        # (WebhookLedgerUnavailable is a RuntimeError): the caller answers 5xx and
+        # Stripe redelivers later. A live lease held by another worker is the same
+        # answer; a lease whose worker died expires and the redelivery takes it over.
         event_id = event.get("id")
-        if event_id:
-            from monetization.durable_state import record_stripe_event
+        if not event_id:
+            return self._process_stripe_event(event)
 
-            if not record_stripe_event(event_id, event.get("type", ""), consumer="subscription_manager"):
-                logger.info("stripe.webhook.duplicate event_id=%s — skipping", event_id)
-                return {"status": "duplicate", "event_type": event["type"]}
+        from monetization.durable_state import (
+            ClaimOutcome,
+            WebhookEventInProgress,
+            claim_stripe_event,
+            complete_stripe_event,
+            release_stripe_event,
+        )
+
+        outcome = claim_stripe_event(event_id, event.get("type", ""), consumer="subscription_manager")
+        if outcome is ClaimOutcome.DUPLICATE:
+            logger.info("stripe.webhook.duplicate event_id=%s — skipping", event_id)
+            return {"status": "duplicate", "event_type": event["type"]}
+        if outcome is ClaimOutcome.IN_PROGRESS:
+            raise WebhookEventInProgress(f"event {event_id} is being processed by another worker")
 
         try:
-            return self._process_stripe_event(event)
+            result = self._process_stripe_event(event)
         except Exception:
             # The claim is released so Stripe's retry is processed, not skipped.
-            if event_id:
-                from monetization.durable_state import release_stripe_event
-
-                release_stripe_event(event_id, consumer="subscription_manager")
+            release_stripe_event(event_id, consumer="subscription_manager")
             raise
+        complete_stripe_event(event_id, consumer="subscription_manager")
+        return result
 
     def _process_stripe_event(self, event: dict) -> dict:
         """Apply one verified, newly claimed Stripe event."""

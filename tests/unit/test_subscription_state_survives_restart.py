@@ -130,11 +130,24 @@ def test_a_replayed_checkout_after_a_restart_does_not_extend_end_date(db, fake_s
 
 def test_the_database_constraint_refuses_a_duplicate_without_the_python_check(db, monkeypatch):
     from monetization import durable_state
+    from monetization.durable_state import ClaimOutcome
 
-    monkeypatch.setattr(durable_state, "_already_recorded", lambda session, consumer, event_id: False)
+    assert (
+        durable_state.claim_stripe_event("evt_c1", "checkout.session.completed", consumer="t") is ClaimOutcome.CLAIMED
+    )
 
-    assert durable_state.record_stripe_event("evt_c1", "checkout.session.completed", consumer="t") is True
-    assert durable_state.record_stripe_event("evt_c1", "checkout.session.completed", consumer="t") is False
+    real = durable_state._load_event
+    seen = {"n": 0}
+
+    def blind_first_read(session, consumer, event_id):  # the Python check says "no row"
+        seen["n"] += 1
+        return None if seen["n"] == 1 else real(session, consumer, event_id)
+
+    monkeypatch.setattr(durable_state, "_load_event", blind_first_read)
+    assert (
+        durable_state.claim_stripe_event("evt_c1", "checkout.session.completed", consumer="t")
+        is not ClaimOutcome.CLAIMED
+    )
     with db.engine.connect() as c:
         n = c.execute(text("SELECT COUNT(*) FROM stripe_webhook_events WHERE event_id='evt_c1'")).scalar()
     assert n == 1
