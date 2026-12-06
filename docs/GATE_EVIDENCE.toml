@@ -1777,3 +1777,10 @@ kind = "runtime_guard"
 runs = "risk/pre_trade_gate.py:PreTradeGate._check_cvar; PreTradeGate._check_position_state"
 evidence = "tests/unit/test_pre_trade_gate_refuses_unmeasured_checks.py"
 injected = "RISK-GATE-001. A risk manager without check_cvar_pre_trade or position_state_unknown formerly passed both checks; on the pre-fix tree both tests failed with DID NOT RAISE. Now they refuse with CVAR_UNMEASURED / POSITION_STATE_UNMEASURED. RiskManager implements both, so its behaviour is unchanged."
+
+[[gate]]
+id = "market_data_websocket_requires_token"
+kind = "runtime_guard"
+runs = "core/router_registry.py:_require_ws_handshake_token; _require_ws_token"
+evidence = "tests/unit/test_market_data_websocket_requires_a_token.py"
+injected = "T0-02 / Greptile P2 on PR 420. _require_on_every_route only reaches APIRoute, so the APIWebSocketRoute /api/stream/{symbol}/ws accepted anonymous handshakes and streamed ticks. Measured on the real data.streaming router: without _require_ws_token an anonymous socket was ACCEPTED, with it the handshake was refused with code 1008 before accept(). The tests refuse no token and a bad token, accept a valid token in ?token= and in Authorization: Bearer (positive controls, so a gate that refuses everything fails them), and pin that attaching twice does not stack the dependency."
