@@ -133,7 +133,8 @@ def test_the_database_constraint_refuses_a_duplicate_without_the_python_check(db
     from monetization.durable_state import ClaimOutcome
 
     assert (
-        durable_state.claim_stripe_event("evt_c1", "checkout.session.completed", consumer="t") is ClaimOutcome.CLAIMED
+        durable_state.claim_stripe_event("evt_c1", "checkout.session.completed", consumer="t").outcome
+        is ClaimOutcome.CLAIMED
     )
 
     real = durable_state._load_event
@@ -145,7 +146,7 @@ def test_the_database_constraint_refuses_a_duplicate_without_the_python_check(db
 
     monkeypatch.setattr(durable_state, "_load_event", blind_first_read)
     assert (
-        durable_state.claim_stripe_event("evt_c1", "checkout.session.completed", consumer="t")
+        durable_state.claim_stripe_event("evt_c1", "checkout.session.completed", consumer="t").outcome
         is not ClaimOutcome.CLAIMED
     )
     with db.engine.connect() as c:
@@ -314,4 +315,4 @@ def test_start_trial_reports_no_user_and_an_unavailable_database(db, monkeypatch
 
     monkeypatch.setattr(conn, "SessionLocal", broken)
     assert durable_state.start_trial("u9", 14) == ("unavailable", None)
-    durable_state.release_stripe_event("evt_x", consumer="t")  # logs, never raises
+    durable_state.release_stripe_event("evt_x", consumer="t", token="x")  # logs, never raises

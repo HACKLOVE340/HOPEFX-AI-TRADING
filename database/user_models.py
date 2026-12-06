@@ -251,5 +251,7 @@ class StripeWebhookEvent(Base):
     # which is what they were: the old code recorded an event only as processed.
     state = Column(String(16), nullable=False, default="done", server_default="done")
     lease_expires_at = Column(DateTime(timezone=True), nullable=True)
+    # Fences complete/release: only the worker holding the current claim may act on it.
+    claim_token = Column(String(36), nullable=True)
 
     __table_args__ = (PrimaryKeyConstraint("consumer", "event_id", name="pk_stripe_webhook_events"),)

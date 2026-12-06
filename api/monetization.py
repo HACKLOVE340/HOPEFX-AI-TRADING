@@ -1378,7 +1378,7 @@ async def stripe_webhook(request: Request) -> Any:
     )
 
     try:
-        outcome = claim_stripe_event(str(event_id), event_type, consumer="monetization_webhook")
+        outcome, token = claim_stripe_event(str(event_id), event_type, consumer="monetization_webhook")
     except WebhookLedgerUnavailable as exc:
         logger.error("stripe_webhook: processed-event record unavailable (%s); asking for redelivery", exc)
         raise HTTPException(
@@ -1401,9 +1401,9 @@ async def stripe_webhook(request: Request) -> Any:
         result = _apply_stripe_event(event_type, event_data)
     except Exception:
         # Release the claim so Stripe's retry is processed, not skipped as a duplicate.
-        release_stripe_event(str(event_id), consumer="monetization_webhook")
+        release_stripe_event(str(event_id), consumer="monetization_webhook", token=token)
         raise
-    complete_stripe_event(str(event_id), consumer="monetization_webhook")
+    complete_stripe_event(str(event_id), consumer="monetization_webhook", token=token)
     return result
 
 

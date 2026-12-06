@@ -589,7 +589,7 @@ class SubscriptionManager:
             release_stripe_event,
         )
 
-        outcome = claim_stripe_event(event_id, event.get("type", ""), consumer="subscription_manager")
+        outcome, token = claim_stripe_event(event_id, event.get("type", ""), consumer="subscription_manager")
         if outcome is ClaimOutcome.DUPLICATE:
             logger.info("stripe.webhook.duplicate event_id=%s — skipping", event_id)
             return {"status": "duplicate", "event_type": event["type"]}
@@ -600,9 +600,9 @@ class SubscriptionManager:
             result = self._process_stripe_event(event)
         except Exception:
             # The claim is released so Stripe's retry is processed, not skipped.
-            release_stripe_event(event_id, consumer="subscription_manager")
+            release_stripe_event(event_id, consumer="subscription_manager", token=token)
             raise
-        complete_stripe_event(event_id, consumer="subscription_manager")
+        complete_stripe_event(event_id, consumer="subscription_manager", token=token)
         return result
 
     def _process_stripe_event(self, event: dict) -> dict:

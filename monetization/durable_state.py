@@ -34,7 +34,7 @@ import logging
 import os
 from datetime import UTC, datetime, timedelta
 from enum import Enum
-from typing import Any
+from typing import Any, NamedTuple
 
 logger = logging.getLogger(__name__)
 
@@ -49,6 +49,19 @@ class ClaimOutcome(str, Enum):
     CLAIMED = "claimed"
     DUPLICATE = "duplicate"
     IN_PROGRESS = "in_progress"
+
+
+class ClaimResult(NamedTuple):
+    """The outcome of a claim plus the token that fences it.
+
+    ``token`` is set only for ``CLAIMED``. ``complete_stripe_event`` and
+    ``release_stripe_event`` act only on a row still carrying that token, so a worker
+    whose lease expired and was taken over can neither finish nor delete the new
+    owner's claim.
+    """
+
+    outcome: ClaimOutcome
+    token: str | None = None
 
 
 class WebhookLedgerUnavailable(RuntimeError):
@@ -90,7 +103,9 @@ def _load_event(session: Any, consumer: str, event_id: str) -> Any:
     )
 
 
-def _try_takeover(session: Any, consumer: str, event_id: str, observed_lease: Any, new_lease: datetime) -> bool:
+def _try_takeover(
+    session: Any, consumer: str, event_id: str, observed_lease: Any, new_lease: datetime, new_token: str | None = None
+) -> bool:
     """Take over a claim whose lease expired, in ONE conditional UPDATE.
 
     The WHERE clause names the lease this worker observed, so when two workers both
@@ -107,7 +122,10 @@ def _try_takeover(session: Any, consumer: str, event_id: str, observed_lease: An
             StripeWebhookEvent.state == STATE_CLAIMED,
             StripeWebhookEvent.lease_expires_at == observed_lease,
         )
-        .update({"lease_expires_at": new_lease, "processed_at": _now()}, synchronize_session=False)
+        .update(
+            {"lease_expires_at": new_lease, "processed_at": _now(), "claim_token": new_token},
+            synchronize_session=False,
+        )
     )
     session.commit()
     return updated == 1
@@ -115,11 +133,12 @@ def _try_takeover(session: Any, consumer: str, event_id: str, observed_lease: An
 
 def claim_stripe_event(
     event_id: str, event_type: str, *, consumer: str, lease_seconds: int | None = None
-) -> ClaimOutcome:
+) -> ClaimResult:
     """Claim ``event_id`` for ``consumer`` under a lease.
 
     * ``CLAIMED``: this caller owns the event and must apply it, then call
-      ``complete_stripe_event`` (or ``release_stripe_event`` if applying raised).
+      ``complete_stripe_event`` (or ``release_stripe_event`` if applying raised),
+      passing the returned ``token``.
     * ``DUPLICATE``: its effect was already applied (state ``done``): answer 2xx.
     * ``IN_PROGRESS``: another worker holds a live lease: answer 5xx so Stripe
       redelivers. If that worker died, the lease expires and the redelivery takes
@@ -128,6 +147,8 @@ def claim_stripe_event(
     A claim that cannot be read or written raises ``WebhookLedgerUnavailable``: an
     event whose state cannot be recorded is not processed.
     """
+    import uuid
+
     from sqlalchemy.exc import IntegrityError
 
     from database.user_models import StripeWebhookEvent
@@ -139,6 +160,7 @@ def claim_stripe_event(
     try:
         now = _now()
         lease = timedelta(seconds=lease_seconds if lease_seconds is not None else _lease_seconds())
+        token = uuid.uuid4().hex
         row = _load_event(session, consumer, event_id)
         if row is None:
             session.add(
@@ -149,11 +171,12 @@ def claim_stripe_event(
                     processed_at=now,
                     state=STATE_CLAIMED,
                     lease_expires_at=now + lease,
+                    claim_token=token,
                 )
             )
             try:
                 session.commit()
-                return ClaimOutcome.CLAIMED
+                return ClaimResult(ClaimOutcome.CLAIMED, token)
             except IntegrityError:
                 # Another worker inserted first: the primary key let exactly one in.
                 session.rollback()
@@ -162,16 +185,16 @@ def claim_stripe_event(
                 if row is None:
                     raise
         if row.state != STATE_CLAIMED:
-            return ClaimOutcome.DUPLICATE
+            return ClaimResult(ClaimOutcome.DUPLICATE)
         observed = row.lease_expires_at
         if observed is not None and _aware(observed) > now:
-            return ClaimOutcome.IN_PROGRESS
-        if _try_takeover(session, consumer, event_id, observed, now + lease):
+            return ClaimResult(ClaimOutcome.IN_PROGRESS)
+        if _try_takeover(session, consumer, event_id, observed, now + lease, token):
             logger.warning(
                 "stripe.webhook.claim took over an expired lease consumer=%s event_id=%s", consumer, event_id
             )
-            return ClaimOutcome.CLAIMED
-        return ClaimOutcome.IN_PROGRESS
+            return ClaimResult(ClaimOutcome.CLAIMED, token)
+        return ClaimResult(ClaimOutcome.IN_PROGRESS)
     except Exception as exc:
         session.rollback()
         raise WebhookLedgerUnavailable(str(exc)) from exc
@@ -179,7 +202,7 @@ def claim_stripe_event(
         session.close()
 
 
-def complete_stripe_event(event_id: str, *, consumer: str) -> bool:
+def complete_stripe_event(event_id: str, *, consumer: str, token: str | None) -> bool:
     """Mark a claimed event ``done`` once its effect has been applied.
 
     Never raises. If it cannot be written the event stays ``claimed``; its lease
@@ -200,8 +223,12 @@ def complete_stripe_event(event_id: str, *, consumer: str) -> bool:
                 StripeWebhookEvent.consumer == consumer,
                 StripeWebhookEvent.event_id == event_id,
                 StripeWebhookEvent.state == STATE_CLAIMED,
+                StripeWebhookEvent.claim_token == token,
             )
-            .update({"state": STATE_DONE, "lease_expires_at": None, "processed_at": _now()}, synchronize_session=False)
+            .update(
+                {"state": STATE_DONE, "lease_expires_at": None, "claim_token": None, "processed_at": _now()},
+                synchronize_session=False,
+            )
         )
         session.commit()
         return updated == 1
@@ -213,11 +240,12 @@ def complete_stripe_event(event_id: str, *, consumer: str) -> bool:
         session.close()
 
 
-def release_stripe_event(event_id: str, *, consumer: str) -> None:
+def release_stripe_event(event_id: str, *, consumer: str, token: str | None) -> None:
     """Undo a claim whose processing raised, so Stripe's retry is processed.
 
-    Only a ``claimed`` row is deleted: an event whose effect was already applied
-    (``done``) is never released. A release that cannot be written is logged at
+    Only a ``claimed`` row still carrying THIS caller's token is deleted: an event
+    whose effect was already applied (``done``), or one a later worker took over after
+    this caller's lease expired, is never released. A release that cannot be written is logged at
     ERROR; the lease then expires and the retry takes the claim over.
     """
     from database.user_models import StripeWebhookEvent
@@ -232,6 +260,7 @@ def release_stripe_event(event_id: str, *, consumer: str) -> None:
             StripeWebhookEvent.consumer == consumer,
             StripeWebhookEvent.event_id == event_id,
             StripeWebhookEvent.state == STATE_CLAIMED,
+            StripeWebhookEvent.claim_token == token,
         ).delete(synchronize_session=False)
         session.commit()
     except Exception as exc:

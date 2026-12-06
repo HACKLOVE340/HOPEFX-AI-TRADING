@@ -4,7 +4,8 @@
 it. A worker killed between the commit and the purchase or subscription update left
 the event "processed" forever, and Stripe's retry read "duplicate" and skipped the
 paid action (Greptile P1 on PR 420). A row is now ``claimed`` with a lease until its
-effect is applied, then ``done``; a claim whose lease expired is taken over.
+effect is applied, then ``done``; a claim whose lease expired is taken over, and a per-claim token stops a worker
+whose lease expired from completing or deleting the new owner's claim.
 
 Existing rows were written by code that recorded an event only as processed, so
 they become ``done`` (the server default) with no lease.
@@ -43,11 +44,15 @@ def upgrade() -> None:
             batch.add_column(sa.Column("state", sa.String(16), nullable=False, server_default="done"))
         if "lease_expires_at" not in cols:
             batch.add_column(sa.Column("lease_expires_at", sa.DateTime(timezone=True), nullable=True))
+        if "claim_token" not in cols:
+            batch.add_column(sa.Column("claim_token", sa.String(36), nullable=True))
 
 
 def downgrade() -> None:
     cols = _columns()
     with op.batch_alter_table(_TABLE) as batch:
+        if "claim_token" in cols:
+            batch.drop_column("claim_token")
         if "lease_expires_at" in cols:
             batch.drop_column("lease_expires_at")
         if "state" in cols:
