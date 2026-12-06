@@ -1,0 +1,483 @@
+{
+  "branch": "claude/stripe-lease",
+  "commit": "01380b7ab9ab54128edc475a95c74011e9c5b770",
+  "dirty": false,
+  "dirty_after_run": [],
+  "finished_at": "2026-12-06T08:31:15+00:00",
+  "host": {
+    "machine": "x86_64",
+    "platform": "Linux-6.18.44-fc-v1252-x86_64-with-glibc2.39"
+  },
+  "interpreters": [
+    {
+      "full_version": "3.12.3",
+      "has_deps": true,
+      "path": "/home/user/w-stripe/.local_ci/venvs/py3.12/bin/python",
+      "reason": "",
+      "version": "3.12"
+    }
+  ],
+  "jobs": [
+    {
+      "argv": [
+        "/root/.local/bin/ruff",
+        "check",
+        "."
+      ],
+      "duration_s": 0.09,
+      "exit_code": 1,
+      "log_path": ".local_ci/runs/01380b7ab9ab-1796542342/ruff-check-any.log",
+      "log_sha256": "8fdf2702afdb743ab2804d3390fca0c9c80646b293e1b40e1e3a27ff28f2486c",
+      "log_tail": "ive\n   |\n58 |         asyncio.run(b.disconnect())\n   -     except Exception:  # noqa: BLE001 - teardown must not mask the assertion\n59 +     except Exception:\n60 |         pass\n   |\n\nPLW1510 `subprocess.run` without explicit `check` argument\n  --> tests/unit/test_the_open_items_need_the_world_not_a_patch.py:49:12\n   |\n48 | def _gh(*args: str) -> subprocess.CompletedProcess:\n49 |     return subprocess.run([\"gh\", *args], capture_output=True, text=True, timeout=180)\n   |            ^^^^^^^^^^^^^^\nhelp: Add explicit `check=False`\n\nPLW1510 `subprocess.run` without explicit `check` argument\n   --> tests/unit/test_the_open_items_need_the_world_not_a_patch.py:188:12\n    |\n186 |     already been resolved. This test is what stops that recurring.\n187 |     \"\"\"\n188 |     done = subprocess.run(\n    |            ^^^^^^^^^^^^^^\n189 |         [sys.executable, str(REPO / \"scripts\" / \"ci\" / \"gate_d_model_accuracy.py\")],\n190 |         cwd=REPO,\n    |\nhelp: Add explicit `check=False`\n\nF401 [*] `subprocess` imported but unused\n   --> tests/unit/test_the_open_items_need_the_world_not_a_patch.py:233:12\n    |\n231 |     telling readers to go and fix the labels.\n232 |     \"\"\"\n233 |     import subprocess\n    |            ^^^^^^^^^^\n234 |\n235 |     workflow = REPO / \".github\" / \"workflows\" / \"ci.yml\"\n    |\nhelp: Remove unused import: `subprocess`\n    |\n232 |     \"\"\"\n    -     import subprocess\n233 |\n    |\n\nF401 [*] `pytest` imported but unused\n --> tests/unit/test_toolcalling.py:2:8\n  |\n1 | \"\"\"Tests for governed tool-calling module.\"\"\"\n2 | import pytest\n  |        ^^^^^^\n3 |\n4 | from ai.assistant.toolcalling import (\n  |\nhelp: Remove unused import: `pytest`\n  |\n1 | \"\"\"Tests for governed tool-calling module.\"\"\"\n  - import pytest\n2 |\n  |\n\nF401 [*] `ai.assistant.toolcalling.ToolSpec` imported but unused\n --> tests/unit/test_toolcalling.py:7:5\n  |\n5 |     ToolCaller,\n6 |     ToolCallResult,\n7 |     ToolSpec,\n  |     ^^^^^^^^\n8 |     get_available_tools,\n9 |     get_tool_caller,\n  |\nhelp: Remove unused import: `ai.assistant.toolcalling.ToolSpec`\n  |\n6 |     ToolCallResult,\n  -     ToolSpec,\n7 |     get_available_tools,\n  |\n\nF401 [*] `pytest` imported but unused\n --> tests/unit/test_unified_gateway.py:2:8\n  |\n1 | \"\"\"Tests for the unified model-provider gateway.\"\"\"\n2 | import pytest\n  |        ^^^^^^\n3 |\n4 | from ai.gateway.unified import (\n  |\nhelp: Remove unused import: `pytest`\n  |\n1 | \"\"\"Tests for the unified model-provider gateway.\"\"\"\n  - import pytest\n2 |\n  |\n\nFound 358 errors.\n[*] 150 fixable with the `--fix` option (57 hidden fixes can be enabled with the `--unsafe-fixes` option).\nwarning: Invalid `# noqa` directive on ml/build_hybrid_reference.py:195: expected a comma-separated list of codes (e.g., `# noqa: F401, F841`).\nwarning: Invalid `# noqa` directive on ml/cost_aware_evaluation.py:219: expected a comma-separated list of codes (e.g., `# noqa: F401, F841`).\nwarning: Invalid `# noqa` directive on ml/cost_aware_evaluation.py:304: expected a comma-separated list of codes (e.g., `# noqa: F401, F841`).\nwarning: Invalid `# noqa` directive on ml/cost_aware_evaluation.py:402: expected a comma-separated list of codes (e.g., `# noqa: F401, F841`).\nwarning: Invalid `# noqa` directive on ml/cost_aware_evaluation.py:403: expected a comma-separated list of codes (e.g., `# noqa: F401, F841`).\nwarning: Invalid `# noqa` directive on ml/cost_aware_evaluation.py:446: expected a comma-separated list of codes (e.g., `# noqa: F401, F841`).\nwarning: Invalid `# noqa` directive on ml/tick_features.py:82: expected a comma-separated list of codes (e.g., `# noqa: F401, F841`).\nwarning: Invalid `# noqa` directive on ml/tick_features.py:86: expected a comma-separated list of codes (e.g., `# noqa: F401, F841`).\nwarning: Invalid `# noqa` directive on ml/tick_features.py:87: expected a comma-separated list of codes (e.g., `# noqa: F401, F841`).\nwarning: Invalid `# noqa` directive on ml/train_with_macro.py:224: expected a comma-separated list of codes (e.g., `# noqa: F401, F841`).\n",
+      "name": "ruff-check",
+      "python": null,
+      "reason": "",
+      "status": "FAILED"
+    },
+    {
+      "argv": [
+        "/root/.local/bin/ruff",
+        "format",
+        "--check",
+        "."
+      ],
+      "duration_s": 0.18,
+      "exit_code": 1,
+      "log_path": ".local_ci/runs/01380b7ab9ab-1796542342/ruff-format-check-any.log",
+      "log_sha256": "975e5501b27a831d6ae08e48deaa2354a00df775f7fa6b8f10ba6f7430a40c64",
+      "log_tail": "|         result = engine.run_mission(\"assess trading strategy\", \"review\")\n--------------------------------------------------------------------------------\n347 |                     reason_codes = ()\n348 +\n349 |                 return R()\n--------------------------------------------------------------------------------\n362 |         s = engine.summary()\n    -         for key in (\"agents\", \"tool_bus_attached\", \"knowledge\", \"experience\",\n    -                     \"world\", \"capabilities\", \"blue_team\", \"missions_run\"):\n363 +         for key in (\n364 +             \"agents\",\n365 +             \"tool_bus_attached\",\n366 +             \"knowledge\",\n367 +             \"experience\",\n368 +             \"world\",\n369 +             \"capabilities\",\n370 +             \"blue_team\",\n371 +             \"missions_run\",\n372 +         ):\n373 |             assert key in s\n--------------------------------------------------------------------------------\n377 |         d = engine.to_dict()\n    -         for key in (\"summary\", \"agents\", \"world\", \"capabilities\",\n    -                     \"blue_team\", \"missions\"):\n378 +         for key in (\"summary\", \"agents\", \"world\", \"capabilities\", \"blue_team\", \"missions\"):\n379 |             assert key in d\n    |\n\nunformatted: File would be reformatted\n  --> tests/unit/test_unmeasured_drift_refuses_the_real_order_route.py:73:22\n   |\n72 |     # have made these tests pass for the wrong reason.\n   -     return GateOrder(\n   -         symbol=\"XAUUSD\", side=\"BUY\", quantity=0.05, price=2000.0, stop_loss=1998.0\n   -     )\n73 +     return GateOrder(symbol=\"XAUUSD\", side=\"BUY\", quantity=0.05, price=2000.0, stop_loss=1998.0)\n74 |\n   |\n\nunformatted: File would be reformatted\n   --> tests/unit/test_venue_evidence_recorder.py:262:33\n    |\n261 |             [sys.executable, str(root / \"scripts\" / \"record_venue_evidence.py\"), \"--list\"],\n    -             capture_output=True, text=True, check=False, cwd=str(root),\n262 +             capture_output=True,\n263 +             text=True,\n264 +             check=False,\n265 +             cwd=str(root),\n266 |         )\n--------------------------------------------------------------------------------\n276 |         result = subprocess.run(  # nosec B603 \u2014 fixed argument list\n    -             [sys.executable, str(root / \"scripts\" / \"record_venue_evidence.py\"),\n    -              \"--venue\", \"not_a_venue\", \"--apply\"],\n    -             capture_output=True, text=True, check=False, cwd=str(root),\n277 +             [sys.executable, str(root / \"scripts\" / \"record_venue_evidence.py\"), \"--venue\", \"not_a_venue\", \"--apply\"],\n278 +             capture_output=True,\n279 +             text=True,\n280 +             check=False,\n281 +             cwd=str(root),\n282 |         )\n    |\n\nunformatted: File would be reformatted\n   --> tests/unit/test_zeroshot_classifier.py:64:34\n    |\n63  |         # Identical descriptions produce identical scores \u2192 margin 0 \u2192 abstain.\n    -         clf = ZeroShotClassifier(\n    -             {\"a\": \"same text\", \"b\": \"same text\"}, min_score=0.0, min_margin=0.0\n    -         )\n64  +         clf = ZeroShotClassifier({\"a\": \"same text\", \"b\": \"same text\"}, min_score=0.0, min_margin=0.0)\n65  |         result = clf.classify(\"same text\")\n--------------------------------------------------------------------------------\n129 |         def embed(text: str) -> dict[str, float]:\n    -             return {\"greeting\": 1.0 if \"greet\" in text else 0.0,\n    -                     \"farewell\": 1.0 if \"farewell\" in text else 0.0}\n130 +             return {\"greeting\": 1.0 if \"greet\" in text else 0.0, \"farewell\": 1.0 if \"farewell\" in text else 0.0}\n131 |\n    -         clf = ZeroShotClassifier(\n    -             {\"greeting\": \"greeting\", \"farewell\": \"farewell\"}, embed=embed\n    -         )\n132 +         clf = ZeroShotClassifier({\"greeting\": \"greeting\", \"farewell\": \"farewell\"}, embed=embed)\n133 |         assert clf.classify(\"a greeting\").label == \"greeting\"\n    |\n\n228 files would be reformatted, 4562 files already formatted\n",
+      "name": "ruff-format-check",
+      "python": null,
+      "reason": "",
+      "status": "FAILED"
+    },
+    {
+      "argv": [
+        "/home/user/w-stripe/.local_ci/venvs/py3.12/bin/python",
+        "-c",
+        "import subprocess,sys\nfiles=subprocess.run(['git','ls-files','*.py'],capture_output=True,text=True).stdout.split()\nbad=0\nfor f in files:\n    try: compile(open(f,'rb').read(),f,'exec',dont_inherit=True)\n    except Exception as e: bad+=1; print(e)\nprint(len(files),'files',bad,'failed'); sys.exit(1 if bad else 0)\n"
+      ],
+      "duration_s": 7.65,
+      "exit_code": 0,
+      "log_path": ".local_ci/runs/01380b7ab9ab-1796542342/compile-3.12.log",
+      "log_sha256": "a35f816596d7beaf2735fd3a473592c1e20f88c89043bc96a0ddfdc2be80a893",
+      "log_tail": "3990 files 0 failed\n",
+      "name": "compile",
+      "python": "3.12",
+      "reason": "",
+      "status": "PASSED"
+    },
+    {
+      "argv": [
+        "/home/user/w-stripe/.local_ci/venvs/py3.12/bin/python",
+        "scripts/docs_registry.py",
+        "--check"
+      ],
+      "duration_s": 0.32,
+      "exit_code": 0,
+      "log_path": ".local_ci/runs/01380b7ab9ab-1796542342/docs-registry-3.12.log",
+      "log_sha256": "f320dc5cc9441932fd9981f1581a573e9d64f6090c80480bd5355b2b95c79b2d",
+      "log_tail": "registry: clean\n\n0 blocking, 0 baselined\n",
+      "name": "docs-registry",
+      "python": "3.12",
+      "reason": "",
+      "status": "PASSED"
+    },
+    {
+      "argv": [
+        "/home/user/w-stripe/.local_ci/venvs/py3.12/bin/python",
+        "scripts/docs_freshness.py",
+        "--check"
+      ],
+      "duration_s": 14.09,
+      "exit_code": 0,
+      "log_path": ".local_ci/runs/01380b7ab9ab-1796542342/docs-freshness-3.12.log",
+      "log_sha256": "6bd744cc4a4845d7176fbd30dcd212f020b4603cfdea02b64b8149d942c62775",
+      "log_tail": "\n0 blocking, 0 baselined\n",
+      "name": "docs-freshness",
+      "python": "3.12",
+      "reason": "",
+      "status": "PASSED"
+    },
+    {
+      "argv": [
+        "/home/user/w-stripe/.local_ci/venvs/py3.12/bin/python",
+        "scripts/gate_evidence.py",
+        "--check"
+      ],
+      "duration_s": 0.09,
+      "exit_code": 0,
+      "log_path": ".local_ci/runs/01380b7ab9ab-1796542342/gate-evidence-3.12.log",
+      "log_sha256": "c0b1433176540cf91a3b842fce8493038e5dbd9a9c5b882a5a74176c7d978900",
+      "log_tail": "gate evidence: 49 gates \u00b7 49 proven able to fail \u00b7 0 unproven\n",
+      "name": "gate-evidence",
+      "python": "3.12",
+      "reason": "",
+      "status": "PASSED"
+    },
+    {
+      "argv": [
+        "/home/user/w-stripe/.local_ci/venvs/py3.12/bin/python",
+        "scripts/doc_metrics.py",
+        "--check"
+      ],
+      "duration_s": 1.62,
+      "exit_code": 0,
+      "log_path": ".local_ci/runs/01380b7ab9ab-1796542342/doc-metrics-3.12.log",
+      "log_sha256": "c83301b06f3e6b1839dc01c09fc82b6e5932f7d9cbfe6cbd980d9b7dee8417a2",
+      "log_tail": "doc metrics: 13 living documents \u00b7 56 stated figures \u00b7 0 drifted\n",
+      "name": "doc-metrics",
+      "python": "3.12",
+      "reason": "",
+      "status": "PASSED"
+    },
+    {
+      "argv": [
+        "/home/user/w-stripe/.local_ci/venvs/py3.12/bin/python",
+        "scripts/correction_register.py",
+        "--check"
+      ],
+      "duration_s": 180.65,
+      "exit_code": 0,
+      "log_path": ".local_ci/runs/01380b7ab9ab-1796542342/correction-register-3.12.log",
+      "log_sha256": "29b6747cc71484ab243e8e6fb0bf656097db85354edae2eb71f1816ab8e5a92d",
+      "log_tail": "correction register: 252 findings \u00b7 OPEN 23 \u00b7 PARTIAL 5 \u00b7 OWNER 6 \u00b7 UNVERIFIED 2 \u00b7 FIXED 216 \u00b7 document agrees\nib_insync not installed. Install with: pip install ib_insync==0.9.86\nPyTorch is not installed. The following ML components will be disabled: LSTM signal layer, RL/PPO agent (RLAgent), EWC online learner. Install with: pip install torch>=2.1.1  These components will fall back to stubs \u2014 predictions may be degraded.\nPyTorch not installed \u2014 deep models unavailable\n",
+      "name": "correction-register",
+      "python": "3.12",
+      "reason": "",
+      "status": "PASSED"
+    },
+    {
+      "argv": [
+        "/home/user/w-stripe/.local_ci/venvs/py3.12/bin/python",
+        "scripts/frontend_colour_ratchet.py",
+        "--check"
+      ],
+      "duration_s": 0.0,
+      "exit_code": null,
+      "log_sha256": "",
+      "log_tail": "",
+      "name": "frontend-colour-ratchet",
+      "python": "3.12",
+      "reason": "frontend/node_modules absent; run `npm ci` in frontend/",
+      "status": "UNMEASURED"
+    },
+    {
+      "argv": [
+        "/home/user/w-stripe/.local_ci/venvs/py3.12/bin/python",
+        "scripts/frontend_size_ratchet.py",
+        "--check"
+      ],
+      "duration_s": 0.0,
+      "exit_code": null,
+      "log_sha256": "",
+      "log_tail": "",
+      "name": "frontend-size-ratchet",
+      "python": "3.12",
+      "reason": "frontend/node_modules absent; run `npm ci` in frontend/",
+      "status": "UNMEASURED"
+    },
+    {
+      "argv": [
+        "/home/user/w-stripe/.local_ci/venvs/py3.12/bin/python",
+        "scripts/frontend_page_shell_ratchet.py",
+        "--check"
+      ],
+      "duration_s": 0.0,
+      "exit_code": null,
+      "log_sha256": "",
+      "log_tail": "",
+      "name": "frontend-page-shell-ratchet",
+      "python": "3.12",
+      "reason": "frontend/node_modules absent; run `npm ci` in frontend/",
+      "status": "UNMEASURED"
+    },
+    {
+      "argv": [
+        "/home/user/w-stripe/.local_ci/venvs/py3.12/bin/python",
+        "scripts/frontend_emoji_ratchet.py",
+        "--check"
+      ],
+      "duration_s": 0.0,
+      "exit_code": null,
+      "log_sha256": "",
+      "log_tail": "",
+      "name": "frontend-emoji-ratchet",
+      "python": "3.12",
+      "reason": "frontend/node_modules absent; run `npm ci` in frontend/",
+      "status": "UNMEASURED"
+    },
+    {
+      "argv": [
+        "/home/user/w-stripe/.local_ci/venvs/py3.12/bin/python",
+        "scripts/ai_platform_catalogue.py",
+        "--check"
+      ],
+      "duration_s": 0.03,
+      "exit_code": 0,
+      "log_path": ".local_ci/runs/01380b7ab9ab-1796542342/ai-platform-catalogue-3.12.log",
+      "log_sha256": "a5fc89f6eb501e5b70733b151a861e8d1c18f2d6979d061c1f612ca3c23ca561",
+      "log_tail": "ai/assistant/platform_pages.json matches the navigation source (63 pages)\n",
+      "name": "ai-platform-catalogue",
+      "python": "3.12",
+      "reason": "",
+      "status": "PASSED"
+    },
+    {
+      "argv": [
+        "/home/user/w-stripe/.local_ci/venvs/py3.12/bin/python",
+        "scripts/model_provenance_report.py",
+        "--check"
+      ],
+      "duration_s": 0.4,
+      "exit_code": 0,
+      "log_path": ".local_ci/runs/01380b7ab9ab-1796542342/model-provenance-ratchet-3.12.log",
+      "log_sha256": "49ed2af6d307e90a138c1608cb20f5be397e5b3c487e75b335e4ae895c8a26b4",
+      "log_tail": "model provenance: 0 ungated loader(s), 0 unlisted artifact(s) (baseline 0 / 0)\nmodel provenance: supply-chain scan: 44 artifact(s), 0 denylisted callable(s), 21 partly-scannable\n",
+      "name": "model-provenance-ratchet",
+      "python": "3.12",
+      "reason": "",
+      "status": "PASSED"
+    },
+    {
+      "argv": [
+        "/home/user/w-stripe/.local_ci/venvs/py3.12/bin/python",
+        "scripts/schema_migration_check.py",
+        "--check"
+      ],
+      "duration_s": 0.14,
+      "exit_code": 0,
+      "log_path": ".local_ci/runs/01380b7ab9ab-1796542342/schema-migration-check-3.12.log",
+      "log_sha256": "ada4f2e29523c21a5f933baa22b93bfcedd6275d747fdb8cb382b3a55cc56354",
+      "log_tail": "schema migrations: 77 ORM table(s), 77 created by a migration\n",
+      "name": "schema-migration-check",
+      "python": "3.12",
+      "reason": "",
+      "status": "PASSED"
+    },
+    {
+      "argv": [
+        "/home/user/w-stripe/.local_ci/venvs/py3.12/bin/python",
+        "scripts/spatial_capabilities.py",
+        "--check"
+      ],
+      "duration_s": 0.06,
+      "exit_code": 0,
+      "log_path": ".local_ci/runs/01380b7ab9ab-1796542342/spatial-capabilities-3.12.log",
+      "log_sha256": "4f4d9d5c8c31598e0305cd85952e112c0f1ea9310ef77eeaf27ace6bb1d85298",
+      "log_tail": "spatial capabilities: 16 capabilities \u00b7 1 built \u00b7 9 partial \u00b7 6 planned (29 evidence locators resolved)\n",
+      "name": "spatial-capabilities",
+      "python": "3.12",
+      "reason": "",
+      "status": "PASSED"
+    },
+    {
+      "argv": [
+        "/home/user/w-stripe/.local_ci/venvs/py3.12/bin/python",
+        "scripts/aos_conformance.py",
+        "--check"
+      ],
+      "duration_s": 0.06,
+      "exit_code": 0,
+      "log_path": ".local_ci/runs/01380b7ab9ab-1796542342/aos-conformance-3.12.log",
+      "log_sha256": "6ecf763570b7acc02d0971fc96867fbed2032de5cd8476934ee903afc52be68a",
+      "log_tail": "AOS conformance: 26 invariants \u00b7 4 covered \u00b7 14 partial \u00b7 8 absent (resolved against 347 live predicate definitions, 346 distinct names)\n",
+      "name": "aos-conformance",
+      "python": "3.12",
+      "reason": "",
+      "status": "PASSED"
+    },
+    {
+      "argv": [
+        "/home/user/w-stripe/.local_ci/venvs/py3.12/bin/python",
+        "scripts/ai_domain_capabilities.py",
+        "--check"
+      ],
+      "duration_s": 0.11,
+      "exit_code": 0,
+      "log_path": ".local_ci/runs/01380b7ab9ab-1796542342/ai-domain-capabilities-3.12.log",
+      "log_sha256": "8926206da1b7a5c68972fcf30d2f9902f67e8a8d1ecfe0ef5a98a3aa839419df",
+      "log_tail": "60 domains \u00b7 PARTIALLY_IMPLEMENTED 57 \u00b7 EXPERIMENTAL 3 \u00b7 199 evidence paths resolve\n",
+      "name": "ai-domain-capabilities",
+      "python": "3.12",
+      "reason": "",
+      "status": "PASSED"
+    },
+    {
+      "argv": [
+        "/home/user/w-stripe/.local_ci/venvs/py3.12/bin/python",
+        "scripts/ai_capability_crosswalk.py",
+        "--check"
+      ],
+      "duration_s": 0.12,
+      "exit_code": 0,
+      "log_path": ".local_ci/runs/01380b7ab9ab-1796542342/ai-capability-crosswalk-3.12.log",
+      "log_sha256": "5c9edb10c2ac70f3f00143b022132339ccf2ac0e2fbdb68c22ce7ce5f23ae972",
+      "log_tail": "320 capabilities \u00b7 16 original domains \u00b7 PARTIALLY_IMPLEMENTED 320 \u00b7 746 evidence paths resolve\n",
+      "name": "ai-capability-crosswalk",
+      "python": "3.12",
+      "reason": "",
+      "status": "PASSED"
+    },
+    {
+      "argv": [
+        "/home/user/w-stripe/.local_ci/venvs/py3.12/bin/python",
+        "scripts/invariant_coverage.py"
+      ],
+      "duration_s": 0.06,
+      "exit_code": 0,
+      "log_path": ".local_ci/runs/01380b7ab9ab-1796542342/invariant-coverage-3.12.log",
+      "log_sha256": "6964969075cca73985346bd93c05e162d70e139b7b35e4def2892b3128dc35d2",
+      "log_tail": "HOPEFX Invariant Coverage Report\n================================================\nMEASURED \u2014 invariant registry, discovered by introspection this run\nRegistry: 347 predicates across 35 modules\n    21  ai\n    16  ai_governance\n    11  ai_quality\n     9  assurance\n    10  business_logic\n     9  compliance\n    12  constitution\n     3  derivatives\n     7  drift\n     6  economic\n     6  execution\n    14  governance\n    12  integrations\n    10  jobs\n     6  knowledge\n     9  market\n    10  market_lifecycle\n     6  market_structure\n    12  meta\n     8  ml_pipeline\n     7  multi_agent\n     9  operations\n    10  ops_extended\n    10  payments\n    15  platform_auth\n    15  platform_data\n    17  platform_web\n     9  portfolio\n     8  reconciliation\n     6  replay\n     8  resilience\n    11  risk\n     8  security\n     6  spatial\n    11  systems\n------------------------------------------------\nDECLARED \u2014 critical-component matrix (not a measurement)\n  These flags are hand-maintained declarations in invariants/registry.py.\n  They are NOT verified by probe: this report calls no predicate against a\n  running component, so nothing below can fail on evidence.\n   declared protected    12/12\n   declared monitored    12/12\n   declared alerted      12/12\n   declared recoverable  10/12\n  Probed for real: none of the 12 components.\n------------------------------------------------\nCritical components (declared flags):\n   order_execution      [P M A R]\n   risk_engine          [P M A R]\n   reconciliation       [P M A R]\n   kill_switch          [P M A R]\n   market_data_feed     [P M A R]\n   ml_inference         [P M A R]\n   audit_log            [P M A R]\n   database             [P M A -r]\n   redis_cache          [P M A -r]\n   broker_connection    [P M A R]\n   ledger_treasury      [P M A R]\n   ai_agents            [P M A R]\n------------------------------------------------\n   \u26a0\ufe0f  recovery: recovery coverage 10/12 (83%) below required 100%\n================================================\nDeclaration internally complete (1 declared warning(s)) \u2014 every critical component\ndeclares the protections the meta-invariants require.\nThis is NOT a verification: no component was probed.\n",
+      "name": "invariant-coverage",
+      "python": "3.12",
+      "reason": "",
+      "status": "PASSED"
+    },
+    {
+      "argv": [
+        "/home/user/w-stripe/.local_ci/venvs/py3.12/bin/python",
+        "scripts/verify_skill_claims.py"
+      ],
+      "duration_s": 20.44,
+      "exit_code": 1,
+      "log_path": ".local_ci/runs/01380b7ab9ab-1796542342/verify-skill-claims-3.12.log",
+      "log_sha256": "c48a88a77102a499d7d443b24bd7031322308fccb158f6adf0f0d1759e6e478b",
+      "log_tail": "HOPEFX custom-skill claim verification\n========================================================\n\nAGENTS.md\n    ok   skill count is 71\n\nCLAUDE.md\n    ok   skill count is 71\n\nhopefx-money-precision\n    ok   SKILL.md exists\n    ok   frontmatter names the directory\n    ok   frontmatter has a description\n\nhopefx-invariants\n    ok   SKILL.md exists\n    ok   frontmatter names the directory\n    ok   frontmatter has a description\n\nhopefx-fix-bridge\n    ok   SKILL.md exists\n    ok   frontmatter names the directory\n    ok   frontmatter has a description\n\nhopefx-dead-controls\n    ok   SKILL.md exists\n    ok   frontmatter names the directory\n    ok   frontmatter has a description\n\nhopefx-invariants\n    ok   predicate count is 347\n    ok   module count is 35\n    ok   HOPEFX_INVARIANT_MODE defaults to 'monitor'\n    ok   enforcement.py is the decision layer\n\nhopefx-money-precision\n    ok   execution/oms.py exists\n    ok   the OMS still uses Decimal\n    ok   the reconciliation tolerance is still 0.01\n    ok   risk/manager.py is still float-based\n\nhopefx-fix-bridge\n    ok   brokers/ibkr_fix_bridge.py exists\n    ok   is_paper still keys off ports 4002/7497\n    ok   IBKR_FIX_PORT default is 4002 (paper)\n    ok   IBKR_FIX_STORE_PATH is still the sequence-number store\n    ok   latency_threshold_ms is still a configured limit\n\nhopefx-dead-controls\n    ok   F84: the data-layer gate no longer depends on _started\n    ok   F159: send_alert no longer delegates by identity comparison\n    ok   F176: the coverage report does not claim FULL COVERAGE\n    ok   F176: the report labels the matrix as DECLARED\n    ok   F81: activate_hedge_mode reports whether the hedge opened\n    ok   F252: deactivate_hedge_mode no longer clears unconditionally\n    ok   F80: the wordmap matches on word boundaries\n    ok   F255: the nan_leak rule consults the docstring exemption\n  STALE  the repo still scans to zero analyzer findings  (111 found)\n\nhopefx-money-precision\n    ok   cited path exists: brokers/smart_router.py\n    ok   cited path exists: execution/fix_adapter.py\n    ok   cited path exists: execution/oms.py\n    ok   cited path exists: execution/position_tracker.py\n    ok   cited path exists: execution/tca.py\n    ok   cited path exists: invariants/constitution.py\n    ok   cited path exists: portfolio/manager.py\n    ok   cited path exists: portfolio/pms.py\n    ok   cited path exists: risk/manager.py\n    ok   cited path exists: risk/position_sizing.py\n    ok   cited path exists: scripts/verify_skill_claims.py\n\nhopefx-invariants\n    ok   cited path exists: api/server.py\n    ok   cited path exists: api/transparency.py\n    ok   cited path exists: invariants/enforcement.py\n    ok   cited path exists: risk/manager.py\n\nhopefx-fix-bridge\n    ok   cited path exists: brokers/ibkr_fix_bridge.py\n    ok   cited path exists: execution/fix_adapter.py\n    ok   cited path exists: execution/oms.py\n\nhopefx-dead-controls\n    ok   cited path exists: scripts/verify_skill_claims.py\n    ok   cited path exists: security/code_analyzer.py\n\n========================================================\n56 claims checked, 1 stale\nA skill citing a stale constant is worse than no skill \u2014 it is believed.\n",
+      "name": "verify-skill-claims",
+      "python": "3.12",
+      "reason": "",
+      "status": "FAILED"
+    },
+    {
+      "argv": [
+        "/home/user/w-stripe/.local_ci/venvs/py3.12/bin/python",
+        "scripts/ci/gate_d_model_accuracy.py",
+        "--ci-quarantine"
+      ],
+      "duration_s": 3.76,
+      "exit_code": 0,
+      "log_path": ".local_ci/runs/01380b7ab9ab-1796542342/model-verify-3.12.log",
+      "log_sha256": "09230c25f4f7bee472558094a6219f7b0ac59bd81b861ae38ea29479712821ef",
+      "log_tail": "[verify_model] PAPER QUARANTINE (no live evidence) \u2014 active=xgb_horizon5_v3 sharpe=0.6822 n_trades=752 horizon=5 state=quarantined\nGate D PASSED \u2014 paper evidence quarantine (live validation pending).\nib_insync not installed. Install with: pip install ib_insync==0.9.86\nPyTorch is not installed. The following ML components will be disabled: LSTM signal layer, RL/PPO agent (RLAgent), EWC online learner. Install with: pip install torch>=2.1.1  These components will fall back to stubs \u2014 predictions may be degraded.\nPyTorch not installed \u2014 deep models unavailable\n",
+      "name": "model-verify",
+      "python": "3.12",
+      "reason": "",
+      "status": "PASSED"
+    },
+    {
+      "argv": [
+        "/home/user/w-stripe/.local_ci/venvs/py3.12/bin/python",
+        "-c",
+        "import sys\ntry:\n    from ai.supply_chain import scan_directory\nexcept Exception as e:\n    print('UNMEASURED: could not import ai.supply_chain:', e)\n    sys.exit(2)\nrows = []\nfor root in ('ml/saved_models', 'ml/rl_models'):\n    rows += scan_directory(root, suffixes=('.pkl', '.pickle', '.joblib'))\nif not rows:\n    print('UNMEASURED: 0 artifacts found -- the scan target moved or is empty, not clean')\n    sys.exit(2)\ndangerous = sum(len(r.dangerous) for r in rows)\npartial = sum(1 for r in rows if not r.clean)\nprint(f'files={len(rows)} dangerous={dangerous} partly_scannable={partial}')\nfor r in rows:\n    for f in r.dangerous:\n        print(f'DANGEROUS {r.path}: {f.module}.{f.name}')\nsys.exit(1 if dangerous else 0)\n"
+      ],
+      "duration_s": 0.2,
+      "exit_code": 0,
+      "log_path": ".local_ci/runs/01380b7ab9ab-1796542342/supply-chain-scan-3.12.log",
+      "log_sha256": "0fac2aa10c8a234121db520997ddd4276ee01933d300b49b32bf613846b306a5",
+      "log_tail": "files=44 dangerous=0 partly_scannable=21\n",
+      "name": "supply-chain-scan",
+      "python": "3.12",
+      "reason": "",
+      "status": "PASSED"
+    },
+    {
+      "argv": [
+        "/home/user/w-stripe/.local_ci/venvs/py3.12/bin/python",
+        "-m",
+        "pytest",
+        "tests/",
+        "-m",
+        "not slow and not e2e",
+        "--asyncio-mode=auto",
+        "--timeout=120",
+        "-q",
+        "-p",
+        "no:cacheprovider",
+        "--junitxml=/home/user/w-stripe/.local_ci/runs/01380b7ab9ab-1796542342/junit-3.12.xml",
+        "--basetemp=/home/user/w-stripe/.local_ci/runs/01380b7ab9ab-1796542342/tmp-3.12"
+      ],
+      "duration_s": 3300.19,
+      "exit_code": null,
+      "junit_path": ".local_ci/runs/01380b7ab9ab-1796542342/junit-3.12.xml",
+      "log_path": ".local_ci/runs/01380b7ab9ab-1796542342/pytest-fast-3.12.log",
+      "log_sha256": "668c94e0fcd9a75b8c53cfd698afb5ca513b66e83a9b7f2efe8a1766980b1a3a",
+      "log_tail": "                                 [ 25%]\\ntests/unit/test_core_acceleration.py .........                           [ 25%]\\ntests/unit/test_core_acceleration_engines.py ................            [ 25%]\\ntests/unit/test_core_adapts_depth_without_changing_the_answer.py ....... [ 25%]\\n...............................                                          [ 25%]\\ntests/unit/test_core_all.py ..........................                   [ 25%]\\ntests/unit/test_core_circuit_breaker.py ..................               [ 25%]\\ntests/unit/test_core_compat_router.py .................................. [ 25%]\\n..........................                                               [ 26%]\\ntests/unit/test_core_component_registry.py ...................           [ 26%]\\ntests/unit/test_core_config_store.py ......................              [ 26%]\\ntests/unit/test_core_domain.py ..............................            [ 26%]\\ntests/unit/test_core_email_service.py ................                   [ 26%]\\ntests/unit/test_core_env_validator.py ................                   [ 26%]\\ntests/unit/test_core_event_bus.py ..................................     [ 26%]\\ntests/unit/test_core_event_bus_legacy.py .............                   [ 26%]\\ntests/unit/test_core_full.py ........................................... [ 26%]\\n....................................                                     [ 26%]\\ntests/unit/test_core_health.py ......................................... [ 26%]\\n.....                                                                    [ 26%]\\ntests/unit/test_core_live_trading_gate.py .............................  [ 26%]\\ntests/unit/test_core_main_loop.py .......................                [ 26%]\\ntests/unit/test_core_metrics.py .....................                    [ 26%]\\ntests/unit/test_core_outbox_extended.py ..................               [ 26%]\\ntests/unit/test_core_position_reconciler_extended.py ................... [ 26%]\\n......                                                                   [ 26%]\\ntests/unit/test_core_risk_advanced_engine.py .......                     [ 26%]\\ntests/unit/test_core_risk_exports_the_fixed_engine.py .............      [ 27%]\\ntests/unit/test_core_risk_init.py ................                       [ 27%]\\ntests/unit/test_core_router_registry.py .............                    [ 27%]\\ntests/unit/test_core_safety_config_report.py ....................        [ 27%]\\ntests/unit/test_core_secrets_manager.py ................................ [ 27%]\\n...                                                                      [ 27%]\\ntests/unit/test_core_self_healer_shim.py ...........                     [ 27%]\\ntests/unit/test_core_signal_engine.py .................................. [ 27%]\\n....................                                                     [ 27%]\\ntests/unit/test_core_startup_factories.py ...........................    [ 27%]\\ntests/unit/test_core_startup_factories2.py ............................. [ 27%]\\n......                                                                   [ 27%]\\ntests/unit/test_core_startup_factories3.py ............................. [ 27%]\\n.................................                                        [ 27%]\\ntests/unit/test_core_strategy_engine.py ................................ [ 27%]\\n...                                                                      [ 27%]\\ntests/unit/test_core_strategy_orchestra.py ............................. [ 27%]\\n..........                                                               [ 27%]\\ntests/unit/test_corpus_durable_registration.py ..............            [ 27%]\\ntests/unit/test_corpus_pins_and_licence_approver.py .................... [ 27%]\\n                                                                         [ 27%]\\ntests/unit/test_corpus_pins_are_current.py ...                           [ 27%]\\ntests/unit/test_correction_register_gate.py ......'\nTIMEOUT after 3300s",
+      "name": "pytest-fast",
+      "python": "3.12",
+      "reason": "timed out after 3300s",
+      "status": "UNMEASURED"
+    },
+    {
+      "argv": [],
+      "duration_s": 0.0,
+      "exit_code": null,
+      "log_sha256": "",
+      "log_tail": "",
+      "name": "postgres-tests",
+      "python": "3.12",
+      "reason": "LOCAL_CI_POSTGRES_URL (or TEST_POSTGRES_URL / HOPEFX_TEST_PG_URL) is not set: Postgres-marked tests were not run against a server",
+      "status": "UNMEASURED"
+    },
+    {
+      "argv": [
+        "npm",
+        "run",
+        "typecheck"
+      ],
+      "duration_s": 0.0,
+      "exit_code": null,
+      "log_sha256": "",
+      "log_tail": "",
+      "name": "frontend-typecheck",
+      "python": null,
+      "reason": "frontend/node_modules absent; run `npm ci` in frontend/",
+      "status": "UNMEASURED"
+    },
+    {
+      "argv": [
+        "npm",
+        "run",
+        "test",
+        "--",
+        "--run"
+      ],
+      "duration_s": 0.0,
+      "exit_code": null,
+      "log_sha256": "",
+      "log_tail": "",
+      "name": "frontend-test",
+      "python": null,
+      "reason": "frontend/node_modules absent; run `npm ci` in frontend/",
+      "status": "UNMEASURED"
+    }
+  ],
+  "not_reproduced": [
+    "redis service (tests needing it skip)",
+    "postgres is reproduced only when LOCAL_CI_POSTGRES_URL is set (see the postgres-tests job)",
+    "mutation testing unless --profile mutation was run (see the mutation:* jobs)",
+    "coverage floors (--cov-fail-under=70 and per-package gates)",
+    "mypy, pylint W1300, flake8-bugbear, bandit, pip-audit, trivy, codeql",
+    "playwright e2e (UNMEASURED: no browser runner here)",
+    "docker image builds (UNMEASURED: no docker daemon here), cmake C++ shim"
+  ],
+  "prev_record_sha256": "30c55964f606f8ede4cb1883bc3d90b96849791afd5e9941fa2e17a695364a6c",
+  "profile": "full",
+  "schema": "hopefx.local-ci/1",
+  "signature": {
+    "reason": "LOCAL_CI_SIGNING_KEY not set; record is self-attested",
+    "status": "unsigned"
+  },
+  "started_by": "unknown",
+  "summary": {
+    "FAILED": 3,
+    "PASSED": 16,
+    "UNMEASURED": 8
+  },
+  "tools": {
+    "node": "v22.23.5",
+    "ruff": "ruff 0.16.9"
+  },
+  "tree": "e8cd2efe280b9c2e6b5a85263c8e930bdc46e9e1",
+  "verdict": "FAILED"
+}
