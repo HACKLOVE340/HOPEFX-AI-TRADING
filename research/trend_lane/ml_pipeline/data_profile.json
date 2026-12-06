@@ -1,0 +1,163 @@
+{
+  "schema_version": "1",
+  "created": "2026-11-30",
+  "shape": {
+    "n_rows": 3327,
+    "n_cols": 11,
+    "memory_mb": 0.32,
+    "sampled": false,
+    "sample_rows": null
+  },
+  "target": {
+    "name": "tgt_1m",
+    "task": "regression",
+    "n_classes": null,
+    "class_balance": null,
+    "minority_frac": null
+  },
+  "columns": {
+    "vnret_1m": {
+      "kind": "numeric",
+      "missing_frac": 0.0,
+      "n_unique": 3312,
+      "unique_frac": 0.9955,
+      "min": -5.0666,
+      "median": 0.0687,
+      "max": 3.0277,
+      "skew": -0.1722,
+      "outlier_frac": 0.0072
+    },
+    "vnret_3m": {
+      "kind": "numeric",
+      "missing_frac": 0.0,
+      "n_unique": 3320,
+      "unique_frac": 0.9979,
+      "min": -4.0359,
+      "median": 0.1094,
+      "max": 3.4255,
+      "skew": -0.2033,
+      "outlier_frac": 0.0078
+    },
+    "vnret_6m": {
+      "kind": "numeric",
+      "missing_frac": 0.0,
+      "n_unique": 3327,
+      "unique_frac": 1.0,
+      "min": -3.6868,
+      "median": 0.1582,
+      "max": 3.3324,
+      "skew": -0.1229,
+      "outlier_frac": 0.0066
+    },
+    "vnret_12m": {
+      "kind": "numeric",
+      "missing_frac": 0.0,
+      "n_unique": 3322,
+      "unique_frac": 0.9985,
+      "min": -3.2631,
+      "median": 0.1826,
+      "max": 3.8072,
+      "skew": 0.0343,
+      "outlier_frac": 0.0081
+    },
+    "macd": {
+      "kind": "numeric",
+      "missing_frac": 0.0,
+      "n_unique": 3327,
+      "unique_frac": 1.0,
+      "min": -0.9623,
+      "median": 0.1826,
+      "max": 0.9637,
+      "skew": -0.2099,
+      "outlier_frac": 0.0
+    },
+    "tgt_1m": {
+      "kind": "numeric",
+      "missing_frac": 0.0,
+      "n_unique": 3298,
+      "unique_frac": 0.9913,
+      "min": -8.8458,
+      "median": 0.0615,
+      "max": 5.1021,
+      "skew": -0.6269,
+      "outlier_frac": 0.0201
+    },
+    "tgt_3m": {
+      "kind": "numeric",
+      "missing_frac": 0.0126,
+      "n_unique": 3276,
+      "unique_frac": 0.9847,
+      "min": -7.7521,
+      "median": 0.1033,
+      "max": 4.1497,
+      "skew": -1.0883,
+      "outlier_frac": 0.0329
+    },
+    "tgt_6m": {
+      "kind": "numeric",
+      "missing_frac": 0.0316,
+      "n_unique": 3220,
+      "unique_frac": 0.9678,
+      "min": -9.6861,
+      "median": 0.1397,
+      "max": 4.7186,
+      "skew": -1.1678,
+      "outlier_frac": 0.0363
+    },
+    "tgt_12m": {
+      "kind": "numeric",
+      "missing_frac": 0.0694,
+      "n_unique": 3090,
+      "unique_frac": 0.9288,
+      "min": -13.0158,
+      "median": 0.1586,
+      "max": 6.7764,
+      "skew": -1.3638,
+      "outlier_frac": 0.0404
+    },
+    "date": {
+      "kind": "datetime",
+      "missing_frac": 0.0,
+      "n_unique": 238,
+      "unique_frac": 0.0715,
+      "start": "2004-09-30",
+      "end": "2024-06-30"
+    },
+    "asset_id": {
+      "kind": "numeric",
+      "missing_frac": 0.0,
+      "n_unique": 21,
+      "unique_frac": 0.0063,
+      "min": 0.0,
+      "median": 13.0,
+      "max": 20.0,
+      "skew": -0.3768,
+      "outlier_frac": 0.0
+    }
+  },
+  "duplicates": {
+    "exact_row_frac": 0.0
+  },
+  "constant_columns": [],
+  "high_cardinality_categoricals": [],
+  "datetime_columns": [
+    "date"
+  ],
+  "time_col": "date",
+  "group_col": null,
+  "entity_candidates": [
+    "asset_id"
+  ],
+  "leakage_suspects": [],
+  "traits": {
+    "n_rows": 3327,
+    "n_features": 10,
+    "task": "regression",
+    "minority_frac": null,
+    "has_datetime": true,
+    "has_groups": false,
+    "small_data": true,
+    "imbalanced": false,
+    "high_card_categoricals": []
+  }
+}

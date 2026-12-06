@@ -7385,3 +7385,87 @@ subject = "handover_2026_12_triage_state"
 owner = "hacklove340"
 state = "draft"
 note = "Handover snapshot rescued from the agent scratchpad on 2026-12-04; figures may be stale, scripts and registers are the source of truth. See docs/audit/handover-2026-12/README.md."
+
+[[document]]
+path = "docs/ai/research/QUANT_RESEARCH_2026-11-30.md"
+tier = "T3"
+owner = "hacklove340"
+state = "draft"
+note = "Quant research lane log (2026-11-30): pre-registered trial family Q01-Q13 on development data only (before 2024-07-10), HF model licence survey, results with CIs, Holm and DSR, and verdicts; nothing registered or promoted."
+
+[[document]]
+path = "docs/ai/research/QUANT_RESEARCH_2026-11-30_R2.md"
+tier = "T3"
+owner = "hacklove340"
+state = "draft"
+note = "Quant research round 2 (2026-11-30): data-gap fetch record (HF mirrors, Treasury CC0, refused sources, blocked hosts) and the pre-registered per-symbol and pooled intraday-direction and vol-sizing family; development data only; nothing registered."
+
+[[document]]
+path = "docs/ai/research/QUANT_RESEARCH_2026-11-30_R3.md"
+tier = "T3"
+owner = "hacklove340"
+state = "draft"
+note = "Quant research round 3 (2026-11-30): primary-source fetch record (Treasury real/nominal yields, CFTC COT; FRED, WGC, Cboe, SPDR, iShares, IMF refused or blocked with reasons) and the pre-registered per-symbol and pooled macro-direction and M1-volatility sizing family; development data only."
+
+[[document]]
+path = "docs/ai/research/QUANT_RESEARCH_2026-11-30_C1.md"
+tier = "T3"
+owner = "hacklove340"
+state = "draft"
+note = "Pre-registered single GBPUSD confirmation trial C1 on the frozen round-3 spec (explicitly not independent), how a true out-of-sample test can be run without opening the frozen split, and the Exness/Cboe/SPDR terms checks that stopped round 4."
+
+[[document]]
+path = "ml_pipeline/PIPELINE.md"
+tier = "T3"
+owner = "hacklove340"
+state = "draft"
+note = "ml-pipeline record for the single frozen GBPUSD C1 forward fit: steps 1-8 with figures, model rationale and the owner's Gate A/B record (scope: that one fit; never registered, promoted or traded)."
+
+[[document]]
+path = "docs/ai/research/QUANT_VOLTARGET_REDUCE_ONLY_2026-11-30.md"
+tier = "T3"
+owner = "hacklove340"
+state = "active"
+note = "Pre-registered T0/T0b: B4 re-measured with a reduce-only clip [0,1] (T0) and a covariance-based ex-ante portfolio vol (T0b); decision rule gates the build of ADR 0071's vol-target layer on T0b."
+
+[[document]]
+path = "docs/ai/research/QUANT_PREMIA_REPLICATION_2026-11-30.md"
+tier = "T3"
+owner = "hacklove340"
+state = "draft"
+note = "Pre-registered replication audit (MOP 2012 TSMOM, Baz et al. MACD trend, Moreira-Muir vol-managed, Faber SMA; DMN not run) and portfolio premia study across 9 symbols with results; development data only."
+
+[[document]]
+path = "docs/ai/research/QUANT_GAP_ANALYSIS_2026-11-30.md"
+tier = "T3"
+owner = "hacklove340"
+state = "draft"
+note = "Ranked gap analysis (2026-11-30) of our ML/quant pipeline against published trend and premia pipelines: universe, framing, horizon, portfolio construction, carry data, costs, validation, data depth, training gates."
+
+[[document]]
+path = "docs/ai/research/QUANT_ROUND5_2026-11-30.md"
+tier = "T3"
+owner = "hacklove340"
+state = "draft"
+note = "Round 5 (2026-11-30): universe sources and licences checked, pre-registered B5b equal-risk combination rerun after a test-first fix, and the trend-signal ML lane plan; development data only."
+
+[[document]]
+path = "research/trend_lane/ml_pipeline/PIPELINE.md"
+tier = "T3"
+owner = "hacklove340"
+state = "draft"
+note = "ml-pipeline record (steps 1-8, figures, model rationale) for the trend-signal lane: continuous vol-scaled signal, 1-12 month horizons, 21-asset month-end panel; development data only; no gate lines written by the agent."
+
+[[document]]
+path = "docs/ai/research/QUANT_TREND_LANE_2026-11-30.md"
+tier = "T3"
+owner = "hacklove340"
+state = "draft"
+note = "Pre-registered trend-lane trials T1-T8 (ridge then HGB, 1/3/6/12-month vol-normalised targets, costed portfolio Sharpe vs TSMOM-12 and MACD rule books) and their results; development data only."
+
+[[document]]
+path = "docs/ai/research/QUANT_UNIVERSE21_2026-11-30.md"
+tier = "T3"
+owner = "hacklove340"
+state = "draft"
+note = "Pre-registered family U1-U4: TSMOM-12 and MACD on the 21-asset universe, each with and without the T0b reduce-only covariance vol-target overlay, with per-asset-class results; development data only."
