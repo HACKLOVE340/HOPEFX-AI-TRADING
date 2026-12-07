@@ -3483,8 +3483,13 @@ check is weakened by any item, and nothing here enables live trading.
    `type == "access"`, which those tokens never carried (on main too), and the mounted app has no `db`, so mobile
    register/login answer 503 and issue nothing. Orders use a canonical `/api/auth/login` token with the user's real
    role. **Owner decision if mobile-native login is wanted:** the mobile user store has no role, and minting `trader`
-   for a self-registered account is a privilege choice. Separately, `/api/v2/auth/refresh` decodes any HS256 token
-   signed with the secret, with no `type`/`iss`/`aud` check, and re-mints; not changed here.
+   for a self-registered account is a privilege choice. `/mobile/api/v2/auth/refresh` used to decode any HS256 token
+   signed with the secret, with no `type`/`iss`/`aud` check, and re-mint a 24 h access and 7-day refresh token for its
+   `sub`. It now hands the presented token (JSON body only) to `AuthService.refresh`, the same session-backed rotation
+   as `POST /api/auth/refresh`, and refuses anything else (2026-12-07, branch `claude/arena-followups`;
+   `tests/unit/test_mobile_refresh_accepts_only_a_real_refresh_token.py`). No mobile client called it: the mobile
+   app refreshes through `/api/auth/refresh`. The other authenticated mobile routes (`_verify_token`) stay CLOSED to
+   every token, canonical ones included (`docs/ROUTE_AUTH_MATRIX.json`); only the order route reads canonical tokens.
    `tests/unit/test_mobile_issued_tokens_cannot_place_orders.py` pins both facts.
 3. **The old direct-broker order route in `mobile/api.py` is retired.** Its `POST /api/v2/orders` called
    `broker.place_order` around every gate; `core/startup_factories.py::init_mobile` mounted that server at

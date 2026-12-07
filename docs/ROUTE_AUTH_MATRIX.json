@@ -2763,7 +2763,7 @@
   "POST /kyc/webhooks/onfido": {"auth": "webhook", "reason": "WEBHOOK: the caller is an external provider; authenticity is the handler's signature check, and tests/unit/test_route_authorization_matrix.py sends each one a forged signature"},
   "POST /kyc/webhooks/sumsub": {"auth": "webhook", "reason": "WEBHOOK: the caller is an external provider; authenticity is the handler's signature check, and tests/unit/test_route_authorization_matrix.py sends each one a forged signature"},
   "POST /mobile/api/v2/auth/login": {"auth": "anonymous", "reason": "PUBLIC: sign-in, sign-up or recovery flow; the caller has no token yet (auth/router.py, mobile/api_v2.py)"},
-  "POST /mobile/api/v2/auth/refresh": {"auth": "anonymous", "reason": "PUBLIC: sign-in, sign-up or recovery flow; the caller has no token yet (auth/router.py, mobile/api_v2.py)"},
+  "POST /mobile/api/v2/auth/refresh": {"auth": "anonymous", "reason": "PUBLIC: token rotation; the presented refresh token (JSON body) is checked by AuthService.refresh against its UserSession row, exactly as POST /api/auth/refresh; any JWT signed with the secret is refused (mobile/api_v2.py)"},
   "POST /mobile/api/v2/auth/register": {"auth": "anonymous", "reason": "PUBLIC: sign-in, sign-up or recovery flow; the caller has no token yet (auth/router.py, mobile/api_v2.py)"},
   "POST /mobile/api/v2/notifications/preferences": {"auth": "closed", "reason": "CLOSED: mobile/api_v2.py::_verify_token decodes without an audience and requires type=access, so platform tokens (which carry aud) and the module's own _generate_token tokens (no type) are both refused"},
   "POST /mobile/api/v2/orders": {"auth": "token", "kyc": false, "min_role": "trader", "plan": null, "two_factor": false},
