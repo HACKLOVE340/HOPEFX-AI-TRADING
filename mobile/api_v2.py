@@ -540,6 +540,17 @@ class MobileAPIServer:
             order is refused.
             """
             user_id = str(claims["sub"])
+            if order.order_type != "MARKET":
+                # The REST order path this route delegates to is market-only by
+                # design and answers 422 for LIMIT/STOP after the gates ran. Say
+                # so here, before anything is sent (Codex P2, PR #434).
+                raise HTTPException(
+                    status_code=422,
+                    detail=(
+                        f"{order.order_type} orders are not available on mobile: orders are market-only. "
+                        "Order not sent."
+                    ),
+                )
             handler = ORDER_HANDLER
             if handler is None:
                 import core.order_handlers as _order_handlers
@@ -548,8 +559,6 @@ class MobileAPIServer:
             if handler is None:
                 logger.error("Mobile order refused for %s: no platform order handler registered", user_id)
                 raise HTTPException(status_code=503, detail="Order path unavailable — order not sent")
-            if order.order_type in ("LIMIT", "STOP") and order.price is None:
-                raise HTTPException(status_code=400, detail="Price required for LIMIT/STOP orders")
             payload = {
                 "symbol": order.symbol,
                 "side": order.side.lower(),

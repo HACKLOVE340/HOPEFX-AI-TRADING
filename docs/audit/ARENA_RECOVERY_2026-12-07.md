@@ -268,3 +268,30 @@ published UK retail gold rate: "Non-major forex & gold 20:1 5.00%", from
 https://www.oanda.com/uk-en/trading/spreads-margin/, retrieved 2026-12-07. The
 commission is unchanged, because no OANDA page states a gold CFD commission. Every
 other row keeps the labelled 0.02 placeholder. Details are in §A33.4.
+
+## Codex re-review at 950cb99da (four P2 findings, fixed)
+
+Each fix has a test that failed on 950cb99da
+(`tests/unit/test_reduce_contract_and_mobile_type_refusals.py`) and a row in
+`docs/GATE_EVIDENCE.toml`.
+
+1. **A reduce trusted the manager's quantity.** `_record_close_in_position_manager`
+   lowered the tracked quantity by the fill without checking that the manager had
+   tracked what the broker held before the order. A mismatch, or no pre-order
+   quantity, now answers `unresolved` with both figures and changes nothing.
+2. **No contract spec still filled at zero commission.** `PaperTradingBroker.place_order`
+   reads the spec before the fee and the fill and raises `ContractSpecMissing` (a
+   `StalePriceError`); REST answers 422 `no_contract_spec`.
+3. **Mobile LIMIT/STOP could never succeed.** The REST order path is market-only, so
+   `POST /mobile/api/v2/orders` now refuses LIMIT/STOP with 422 before the order
+   handler ("orders are market-only. Order not sent."). They were not routed to the
+   advanced-order path: that path has its own lifecycle, and this route's contract is
+   the REST order path's gates and Idempotency-Key. Owner decision if mobile resting
+   orders are wanted. The mobile app itself posts to `/api/trading/order`.
+4. **A failed position write looked recorded.** `AsyncRedisStateStore.save_position`
+   and `remove_position` raise `PositionStateWriteError` instead of logging and
+   returning, so the position manager's open/reduce/close rollbacks (written for a
+   raise that never came) run, and the REST path answers `unresolved`.
+   `update_position` still logs a failed write of a stop/target/mark change as a
+   warning (unchanged). The synchronous `RedisStateStore` used by the paper broker
+   still logs and returns; its callers were not changed.

@@ -125,6 +125,16 @@ class StalePriceError(RuntimeError):
     """
 
 
+class ContractSpecMissing(StalePriceError):
+    """An order refused: the contract spec has no row for the instrument.
+
+    Raised before any fee, fill or state change. Without a row there is no lot,
+    commission or margin basis, so nothing is assumed (Codex P2, PR #434: with
+    ``commission_per_lot=0`` the spec was never read and XPTUSD filled). A
+    ``StalePriceError`` so callers treat it as a designed, not-executed refusal.
+    """
+
+
 # ── Per-symbol spread table (bid-ask half-spread in price units) ──────────────
 # Sources: typical retail broker spreads during liquid hours.
 # Used as the base spread; actual slippage adds a random component on top.
@@ -1122,6 +1132,14 @@ class PaperTradingBroker(BrokerConnector):
         for value in (price, stop_price, stop_loss, take_profit):
             if value is not None and (not math.isfinite(value) or value <= 0):
                 raise ValueError("Order prices must be finite and positive")
+        # Read the contract spec whatever the commission: an instrument with no
+        # row has no lot or margin basis and is refused before anything fills.
+        from core.contract_spec import UnknownInstrumentError, contract_spec
+
+        try:
+            contract_spec(symbol)
+        except UnknownInstrumentError as exc:
+            raise ContractSpecMissing(f"{exc.args[0] if exc.args else exc}; not filled") from None
 
         # A RETRIED SUBMISSION MUST NOT EXECUTE TWICE.
         #
