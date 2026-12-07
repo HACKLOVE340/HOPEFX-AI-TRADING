@@ -67,5 +67,6 @@ async def test_regime_status_skips_remote_fetch_in_testing(monkeypatch: pytest.M
 
     result = await get_regime_status(user=TokenPayload(sub="runtime-test-user"))
 
-    assert result["data_source"] == "fallback"
-    assert result["current_regime"] == result["regime"]
+    # 2026-12-07: with no spot bars nothing is measured — no defaults, no futures.
+    assert result["data_source"] == "unavailable"
+    assert result["regime"] is None and result["current_regime"] is None

@@ -874,6 +874,9 @@ class LLMAgent:
         # the authenticated subject so their own ceiling and audit trail apply.
         self.operator = operator or "strategy-agent"
         self.timeout_s = float(timeout_s)
+        #: Per-model cap while another model in the chain can still answer
+        #: (`ModelRequest.leg_timeout_s`). None: one deadline for the turn.
+        self.leg_timeout_s: float | None = None
         #: Callable(question) -> str. The platform reference handed to the model
         #: with every chat turn (ai/assistant/knowledge.py). None keeps the
         #: agent's prior behaviour for callers that never asked for it.
@@ -1433,6 +1436,7 @@ class LLMAgent:
                 prompt=prompt,
                 timeout_s=max(0.001, float(timeout_s if timeout_s is not None else self.timeout_s)),
                 images=tuple(images),
+                leg_timeout_s=self.leg_timeout_s,
             )
         except ValueError as exc:
             self.last_error = f"LLM call refused: {exc}"
@@ -1547,7 +1551,13 @@ class LLMAgent:
 
         client = GatewayClient(providers)
         try:
-            request = ModelRequest(role=role, prompt=prompt, timeout_s=self.timeout_s, images=tuple(images))
+            request = ModelRequest(
+                role=role,
+                prompt=prompt,
+                timeout_s=self.timeout_s,
+                images=tuple(images),
+                leg_timeout_s=self.leg_timeout_s,
+            )
         except ValueError as exc:
             return "", f"LLM call refused: {exc}"
         try:
@@ -1589,15 +1599,18 @@ def make_chat_agent(*, operator: str) -> LLMAgent:
     timeout sits just inside the route's own (`CHAT_TIMEOUT_S`), so the gateway
     gives up before the route does and the reply can say so.
     """
-    from ai.assistant.knowledge import platform_brief
-    from ai.assistant.service import chat_timeout_s
+    from ai.assistant.knowledge import chat_brief
+    from ai.assistant.service import chat_leg_timeout_s, chat_timeout_s
 
-    return LLMAgent(
+    agent = LLMAgent(
         backend="gateway",
-        platform_context=platform_brief,
+        platform_context=chat_brief,
         operator=operator,
         timeout_s=max(10.0, chat_timeout_s() - 5.0),
     )
+    # A slow local model hands the turn to the next one (owner, 2026-12-07).
+    agent.leg_timeout_s = chat_leg_timeout_s()
+    return agent
 
 
 def create_agent(

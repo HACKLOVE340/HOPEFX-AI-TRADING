@@ -124,6 +124,95 @@ def vision_leg():
         return None
 
 
+#: A readiness probe slower than this marks a local model slow (seconds).
+SLOW_PROBE_S = 2.0
+
+#: Last-attempt reasons that mean the model was too slow, not absent.
+_SLOW_REASONS = frozenset({"timeout"})
+
+
+def _same_model(wanted: str, listed: str) -> bool:
+    """Ollama lists `llama3:latest` for a model asked for as `llama3`."""
+
+    def norm(name: str) -> str:
+        name = name.strip()
+        return name if ":" in name else f"{name}:latest"
+
+    return norm(wanted) == norm(listed)
+
+
+def candidates(built: dict[str, Any], egress: dict[str, Any], probe: dict[str, Any] | None) -> list[dict[str, Any]]:
+    """Every model that could answer chat, in the order it would be tried, with its state.
+
+    Owner decision 2026-12-07: the owner sees which model answers and why the
+    others do not. States: ``ready``, ``slow`` (the probe or its last real
+    attempt timed out / was slow), ``not_pulled`` (the server does not list
+    it), ``unreachable``, ``not_configured`` (no adapter), and
+    ``blocked_by_egress`` (a hosted vendor with a key the egress policy does
+    not let answer). ``answering`` marks the first ``ready`` one; when none
+    is ready, the first ``slow`` one is tried. Built only from measurements
+    already taken — nothing here generates text or opens a new connection.
+    Names and milliseconds only, never a URL or key.
+    """
+    from ai.gateway import breakers
+    from ai.gateway.chain import LOCAL_PROVIDER, _credentialed_providers, resolve_chain
+    from ai.gateway.client import breaker_key, leg_outcomes
+
+    outcomes = leg_outcomes()
+    rows: list[dict[str, Any]] = []
+    legs = list(resolve_chain("reasoning"))
+    for leg in legs:
+        last = outcomes.get((leg.provider, leg.model))
+        row: dict[str, Any] = {
+            "provider": leg.provider,
+            "model": leg.model,
+            "local": leg.provider == LOCAL_PROVIDER,
+            "probe_ms": None,
+            "last_attempt": last,
+        }
+        if leg.provider not in built:
+            state = "not_configured"
+        elif leg.provider == LOCAL_PROVIDER:
+            if probe is not None and probe.get("took_s") is not None:
+                row["probe_ms"] = round(float(probe["took_s"]) * 1000, 1)
+            listed = probe.get("models") if probe else None
+            if probe is None or not probe.get("reachable"):
+                state = "unreachable"
+            elif listed is not None and not any(_same_model(leg.model, name) for name in listed):
+                state = "not_pulled"
+            elif breakers.is_open(breaker_key(leg)):
+                state = "unreachable"
+            elif (last and last.get("reason") in _SLOW_REASONS) or float(probe.get("took_s") or 0) > SLOW_PROBE_S:
+                state = "slow"
+            else:
+                state = "ready"
+        else:
+            state = "unreachable" if breakers.is_open(breaker_key(leg)) else "ready"
+        row["state"] = state
+        rows.append(row)
+
+    if not egress.get("hosted_allowed"):
+        in_chain = {leg.provider for leg in legs}
+        for provider in sorted(_credentialed_providers() - in_chain - {LOCAL_PROVIDER}):
+            rows.append(
+                {
+                    "provider": provider,
+                    "model": None,
+                    "local": False,
+                    "probe_ms": None,
+                    "last_attempt": None,
+                    "state": "blocked_by_egress",
+                }
+            )
+
+    answering = next((r for r in rows if r["state"] == "ready"), None) or next(
+        (r for r in rows if r["state"] == "slow"), None
+    )
+    for row in rows:
+        row["answering"] = row is answering
+    return rows
+
+
 def routing_status() -> dict[str, Any]:
     """Everything an AI page needs to tell the user who will answer, and why not.
 
@@ -165,7 +254,11 @@ def routing_status() -> dict[str, Any]:
             logger.warning("assistant routing: chain %s unavailable (%s)", role, exc)
             chains[role] = []
 
-    first = _first_answerable("reasoning", built)
+    try:
+        first = _first_answerable("reasoning", built)
+    except Exception as exc:  # a status read must never fail the page
+        logger.warning("assistant routing: reasoning chain unavailable (%s)", exc)
+        first = None
     try:
         sight = _first_answerable("vision", built, needs_images=True)
     except Exception:
@@ -175,6 +268,14 @@ def routing_status() -> dict[str, Any]:
     except Exception as exc:
         egress = {"state": "unknown", "hosted_allowed": False, "detail": f"egress policy unreadable ({exc})"}
     local_ready = bool(_local_is_ready())
+    try:
+        from ai.local_model import last_probe
+
+        # The measurement behind `ready`: when, how long it took, and the
+        # reason it failed (the adapter's words — never a URL or key).
+        local_probe = last_probe()
+    except Exception:
+        local_probe = None
 
     detail = None
     if first is None:
@@ -193,7 +294,8 @@ def routing_status() -> dict[str, Any]:
             "provider": sight.provider if sight else None,
             "model": sight.model if sight else None,
         },
-        "local": {"ready": local_ready},
+        "local": {"ready": local_ready, "probe": local_probe},
+        "candidates": _safe_candidates(built, egress, local_probe),
         "retention": retention.state(),
         "egress": {
             "state": egress.get("state"),
@@ -204,7 +306,16 @@ def routing_status() -> dict[str, Any]:
     }
 
 
+def _safe_candidates(built: dict[str, Any], egress: dict[str, Any], probe: dict[str, Any] | None) -> list:
+    try:
+        return candidates(built, egress, probe)
+    except Exception as exc:  # a status read must never fail the page
+        logger.warning("assistant routing: candidates unavailable (%s)", exc)
+        return []
+
+
 __all__ = [
+    "candidates",
     "IMAGE_GENERATION_HELP",
     "NO_MODEL_HELP",
     "image_generation_status",

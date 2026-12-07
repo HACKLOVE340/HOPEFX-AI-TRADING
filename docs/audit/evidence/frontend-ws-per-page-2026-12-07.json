@@ -1,0 +1,34 @@
+{
+ "/ai-workspace?tab=assistant": {
+  "opened": {
+   "/": 1,
+   "/ws/live": 1
+  },
+  "maxConcurrent": 3,
+  "openAtEnd": 3
+ },
+ "/admin": {
+  "opened": {
+   "/": 1,
+   "/ws/live": 1
+  },
+  "maxConcurrent": 5,
+  "openAtEnd": 5
+ },
+ "/master-control": {
+  "opened": {
+   "/": 1,
+   "/ws/live": 1
+  },
+  "maxConcurrent": 7,
+  "openAtEnd": 7
+ },
+ "/trading-terminal": {
+  "opened": {
+   "/": 1,
+   "/ws/live": 1
+  },
+  "maxConcurrent": 9,
+  "openAtEnd": 9
+ }
+}

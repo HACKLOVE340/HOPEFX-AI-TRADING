@@ -92,7 +92,10 @@ def test_offline_stream_when_no_model_can_answer(client):
     assert r.status_code == 200
     assert r.headers["content-type"].startswith("application/x-ndjson")
     lines = _lines(r)
-    assert [line["type"] for line in lines] == ["delta", "done"]
+    # The first frame says where the turn is saved before any work is done
+    # (docs/ai/CHAT_CONTRACT.md); no "working" frame when no model is asked.
+    assert [line["type"] for line in lines] == ["status", "delta", "done"]
+    assert lines[0]["state"] == "accepted"
     done = lines[-1]
     assert done["mode"] == "offline"
     assert done["grounded"] is True
