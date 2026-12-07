@@ -1819,3 +1819,17 @@ kind = "runtime_guard"
 runs = "security/self_healer.py:_build_eager_heal_router, SelfHealer._build_router; security/antivirus.py:_build_eager_av_router, AntivirusScanner._build_router (router-level Depends(api.auth.require_role('admin')))"
 evidence = "tests/unit/test_security_routes_refuse_non_admins.py"
 injected = "Page audit 2026-12 S-01: a starter token got 200 from 11 GET routes under /api/security/heal/* and /api/security/av/* (file paths, YARA matches). Pre-fix (security/*.py stashed) 22 of 108 cases failed: exactly those 11 routes for a starter and a professional token. The route list is read from the five /api/security routers (heal, av, dashboard, fortress, fixes), so a route added later without a gate fails. Control: an admin token gets 200 on all 11. No deployed server was exercised."
+
+[[gate]]
+id = "reconciler_unadopted_latch_tracks_the_live_snapshot"
+kind = "runtime_guard"
+runs = "core/position_reconciler.py:PositionReconciler._reconcile_once via _still_held"
+evidence = "tests/unit/test_unadopted_broker_positions_block_new_risk.py"
+injected = "Codex P2 on PR #434: an unadopted EURUSD recorded at startup and since closed at the broker (absent from the live snapshot) kept the position-state-unknown latch set on every cycle; pre-fix test_an_unadopted_position_the_broker_later_closed_no_longer_holds_the_latch failed (marked, never cleared). Guards that the latch is never cleared while exposure may exist: the same instrument held in another spelling (EUR_USD, eurusd, EUR/USD), an entry with no usable symbol, and the original still-held case all keep it set. No broker run."
+
+[[gate]]
+id = "fix_new_ack_keeps_the_order_pending"
+kind = "runtime_guard"
+runs = "execution/fix_adapter.py:FIXAdapter._dispatch_exec_report (read by execution/fix_router.py:FIXRouter._send_fix)"
+evidence = "tests/unit/test_fix_new_ack_keeps_the_order_pending.py"
+injected = "Codex P1 on PR #434: a stubbed quickfix wire send dispatches ExecType=NEW then FILL; pre-fix the NEW popped the pending future, the router halted with FIXOrderOutcomeUnknown and the FILL was dropped as unsolicited (2 of 4 failed: NEW->FILL lost the fill, NEW->REJECTED did not raise the rejection). The halt guards pass before and after: NEW then silence still times out to outcome unknown, halts and never calls REST; a NEW carrying quantity still halts. No venue or quickfix session run."

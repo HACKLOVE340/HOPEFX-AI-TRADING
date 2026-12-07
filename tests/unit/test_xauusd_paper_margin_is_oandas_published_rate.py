@@ -55,3 +55,14 @@ def test_margin_required_for_gold_uses_the_published_rate():
     from core.contract_spec import margin_required
 
     assert margin_required("XAUUSD", 10, 2000.0) == pytest.approx(1000.0)
+
+
+def test_the_architecture_row_states_the_xauusd_rate_and_its_source():
+    """Codex P1 on PR #436: ARCHITECTURE.md still called every row's rate the 0.02 placeholder."""
+    from pathlib import Path
+
+    text = (Path(__file__).resolve().parents[2] / "ARCHITECTURE.md").read_text(encoding="utf-8")
+    row = next(line for line in text.splitlines() if line.startswith("| `core/contract_spec.py` |"))
+    assert "XAUUSD `paper_margin_rate` is 0.05" in row, row[:400]
+    assert "spreads-margin" in row and "2026-12-07" in row
+    assert "that is the 0.02 paper PLACEHOLDER" not in row
