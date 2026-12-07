@@ -1,0 +1,876 @@
+{
+ "measured_on": "2026-12-07",
+ "what": "Prompt sizes and modelled prefill from a real-socket Ollama stub (tests/support/fake_ollama.py) behind the real route, gateway and OllamaAdapter. Token counts are chars/4 estimates; modelled seconds are arithmetic at the owner's measured 11.8 prompt tokens/s. NOT a real-hardware measurement.",
+ "owner_box": {
+  "cores": 6,
+  "model": "llama3.2:1b",
+  "prefill_tps": 11.8,
+  "decode_tps": 8.0,
+  "num_ctx": 4096,
+  "direct_6_word_generate_s": 7.97
+ },
+ "regimes": {
+  "development": {
+   "before": {
+    "prompts": [
+     {
+      "case": "platform question (user)",
+      "model_calls": 1,
+      "mode": "model",
+      "prompt_tokens_est": [
+       4324
+      ],
+      "modelled_prefill_s_cold": [
+       366.4
+      ],
+      "modelled_prefill_s_prefix_cached": [
+       366.4
+      ],
+      "exceeds_num_ctx_4096": [
+       true
+      ],
+      "options": {},
+      "keep_alive": null,
+      "sections_tokens_est": [
+       484,
+       3839
+      ]
+     },
+     {
+      "case": "same conversation, 2nd turn (user)",
+      "model_calls": 1,
+      "mode": "model",
+      "prompt_tokens_est": [
+       4338
+      ],
+      "modelled_prefill_s_cold": [
+       367.6
+      ],
+      "modelled_prefill_s_prefix_cached": [
+       326.4
+      ],
+      "exceeds_num_ctx_4096": [
+       true
+      ],
+      "options": {},
+      "keep_alive": null,
+      "sections_tokens_est": [
+       500,
+       14,
+       3823
+      ]
+     },
+     {
+      "case": "lookup question (user)",
+      "model_calls": 1,
+      "mode": "model",
+      "prompt_tokens_est": [
+       4319
+      ],
+      "modelled_prefill_s_cold": [
+       366.0
+      ],
+      "modelled_prefill_s_prefix_cached": [
+       324.9
+      ],
+      "exceeds_num_ctx_4096": [
+       true
+      ],
+      "options": {},
+      "keep_alive": null,
+      "sections_tokens_est": [
+       484,
+       3834
+      ]
+     },
+     {
+      "case": "SuperAdmin assistant question",
+      "model_calls": 1,
+      "mode": "model",
+      "prompt_tokens_est": [
+       4596
+      ],
+      "modelled_prefill_s_cold": [
+       389.5
+      ],
+      "modelled_prefill_s_prefix_cached": [
+       249.7
+      ],
+      "exceeds_num_ctx_4096": [
+       true
+      ],
+      "options": {},
+      "keep_alive": null,
+      "sections_tokens_est": [
+       484,
+       4111
+      ]
+     },
+     {
+      "case": "SuperAdmin 2nd turn",
+      "model_calls": 1,
+      "mode": "model",
+      "prompt_tokens_est": [
+       4555
+      ],
+      "modelled_prefill_s_cold": [
+       386.0
+      ],
+      "modelled_prefill_s_prefix_cached": [
+       344.9
+      ],
+      "exceeds_num_ctx_4096": [
+       true
+      ],
+      "options": {},
+      "keep_alive": null,
+      "sections_tokens_est": [
+       500,
+       14,
+       4040
+      ]
+     },
+     {
+      "case": "greeting",
+      "model_calls": 1,
+      "mode": "model",
+      "prompt_tokens_est": [
+       726
+      ],
+      "modelled_prefill_s_cold": [
+       61.5
+      ],
+      "modelled_prefill_s_prefix_cached": [
+       20.5
+      ],
+      "exceeds_num_ctx_4096": [
+       false
+      ],
+      "options": {},
+      "keep_alive": null,
+      "sections_tokens_est": [
+       484,
+       242
+      ]
+     }
+    ],
+    "legs": [
+     {
+      "case": "keys set, no egress policy saved (fresh server)",
+      "chain": [
+       "ollama/llama3.2:1b"
+      ],
+      "hosted_budgets_s": {},
+      "local_budget_s_with_hosted_wait_capped_at_6s": 84.99990744399838,
+      "local_budget_s_if_hosted_hang_for_their_full_budget": 85.0,
+      "elapsed_s_with_hosted_wait_capped_at_6s": 0.0,
+      "answer": "ok"
+     },
+     {
+      "case": "keys set, policy saved local_only=true",
+      "chain": [
+       "ollama/llama3.2:1b"
+      ],
+      "hosted_budgets_s": {},
+      "local_budget_s_with_hosted_wait_capped_at_6s": 84.99996841599932,
+      "local_budget_s_if_hosted_hang_for_their_full_budget": 85.0,
+      "elapsed_s_with_hosted_wait_capped_at_6s": 0.0,
+      "answer": "ok"
+     },
+     {
+      "case": "keys set, policy saved hosted allowed, hosted hosts hang",
+      "chain": [
+       "anthropic/claude-opus-5",
+       "openai/gpt-5.5",
+       "google/gemini-3.1-pro",
+       "ollama/llama3.2:1b"
+      ],
+      "hosted_budgets_s": {
+       "anthropic": [
+        60.0
+       ],
+       "openai": [
+        60.0
+       ],
+       "google": [
+        60.0
+       ]
+      },
+      "local_budget_s_with_hosted_wait_capped_at_6s": 66.99831533299948,
+      "local_budget_s_if_hosted_hang_for_their_full_budget": 0.0,
+      "elapsed_s_with_hosted_wait_capped_at_6s": 18.0,
+      "answer": "ok"
+     },
+     {
+      "case": "no keys, hosted allowed",
+      "chain": [
+       "anthropic/claude-opus-5",
+       "openai/gpt-5.5",
+       "google/gemini-3.1-pro",
+       "ollama/llama3.2:1b"
+      ],
+      "hosted_budgets_s": {},
+      "local_budget_s_with_hosted_wait_capped_at_6s": 84.99988213600045,
+      "local_budget_s_if_hosted_hang_for_their_full_budget": 85.0,
+      "elapsed_s_with_hosted_wait_capped_at_6s": 0.0,
+      "answer": "ok"
+     }
+    ]
+   },
+   "after": {
+    "prompts": [
+     {
+      "case": "platform question (user)",
+      "model_calls": 1,
+      "mode": "model",
+      "prompt_tokens_est": [
+       902
+      ],
+      "modelled_prefill_s_cold": [
+       76.4
+      ],
+      "modelled_prefill_s_prefix_cached": [
+       76.4
+      ],
+      "exceeds_num_ctx_4096": [
+       false
+      ],
+      "options": {
+       "num_ctx": 4096,
+       "num_predict": 400
+      },
+      "keep_alive": "30m",
+      "sections_tokens_est": [
+       484,
+       240,
+       176
+      ]
+     },
+     {
+      "case": "same conversation, 2nd turn (user)",
+      "model_calls": 1,
+      "mode": "model",
+      "prompt_tokens_est": [
+       1074
+      ],
+      "modelled_prefill_s_cold": [
+       91.0
+      ],
+      "modelled_prefill_s_prefix_cached": [
+       29.5
+      ],
+      "exceeds_num_ctx_4096": [
+       false
+      ],
+      "options": {
+       "num_ctx": 4096,
+       "num_predict": 400
+      },
+      "keep_alive": "30m",
+      "sections_tokens_est": [
+       484,
+       256,
+       14,
+       318
+      ]
+     },
+     {
+      "case": "lookup question (user)",
+      "model_calls": 1,
+      "mode": "model",
+      "prompt_tokens_est": [
+       1347
+      ],
+      "modelled_prefill_s_cold": [
+       114.2
+      ],
+      "modelled_prefill_s_prefix_cached": [
+       52.6
+      ],
+      "exceeds_num_ctx_4096": [
+       false
+      ],
+      "options": {
+       "num_ctx": 4096,
+       "num_predict": 400
+      },
+      "keep_alive": "30m",
+      "sections_tokens_est": [
+       484,
+       240,
+       621
+      ]
+     },
+     {
+      "case": "SuperAdmin assistant question",
+      "model_calls": 1,
+      "mode": "model",
+      "prompt_tokens_est": [
+       1174
+      ],
+      "modelled_prefill_s_cold": [
+       99.5
+      ],
+      "modelled_prefill_s_prefix_cached": [
+       37.3
+      ],
+      "exceeds_num_ctx_4096": [
+       false
+      ],
+      "options": {
+       "num_ctx": 4096,
+       "num_predict": 400
+      },
+      "keep_alive": "30m",
+      "sections_tokens_est": [
+       484,
+       240,
+       448
+      ]
+     },
+     {
+      "case": "SuperAdmin 2nd turn",
+      "model_calls": 1,
+      "mode": "model",
+      "prompt_tokens_est": [
+       1370
+      ],
+      "modelled_prefill_s_cold": [
+       116.1
+      ],
+      "modelled_prefill_s_prefix_cached": [
+       54.6
+      ],
+      "exceeds_num_ctx_4096": [
+       false
+      ],
+      "options": {
+       "num_ctx": 4096,
+       "num_predict": 400
+      },
+      "keep_alive": "30m",
+      "sections_tokens_est": [
+       484,
+       256,
+       14,
+       614
+      ]
+     },
+     {
+      "case": "greeting",
+      "model_calls": 1,
+      "mode": "model",
+      "prompt_tokens_est": [
+       726
+      ],
+      "modelled_prefill_s_cold": [
+       61.5
+      ],
+      "modelled_prefill_s_prefix_cached": [
+       0.1
+      ],
+      "exceeds_num_ctx_4096": [
+       false
+      ],
+      "options": {
+       "num_ctx": 4096,
+       "num_predict": 400
+      },
+      "keep_alive": "30m",
+      "sections_tokens_est": [
+       484,
+       242
+      ]
+     }
+    ],
+    "legs": [
+     {
+      "case": "keys set, no egress policy saved (fresh server)",
+      "chain": [
+       "ollama/llama3.2:1b"
+      ],
+      "hosted_budgets_s": {},
+      "local_budget_s_with_hosted_wait_capped_at_6s": 84.99983953899937,
+      "local_budget_s_if_hosted_hang_for_their_full_budget": 85.0,
+      "elapsed_s_with_hosted_wait_capped_at_6s": 0.0,
+      "answer": "ok"
+     },
+     {
+      "case": "keys set, policy saved local_only=true",
+      "chain": [
+       "ollama/llama3.2:1b"
+      ],
+      "hosted_budgets_s": {},
+      "local_budget_s_with_hosted_wait_capped_at_6s": 84.99987633300043,
+      "local_budget_s_if_hosted_hang_for_their_full_budget": 85.0,
+      "elapsed_s_with_hosted_wait_capped_at_6s": 0.0,
+      "answer": "ok"
+     },
+     {
+      "case": "keys set, policy saved hosted allowed, hosted hosts hang",
+      "chain": [
+       "anthropic/claude-opus-5",
+       "openai/gpt-5.5",
+       "google/gemini-3.1-pro",
+       "ollama/llama3.2:1b"
+      ],
+      "hosted_budgets_s": {
+       "anthropic": [
+        12.0
+       ],
+       "openai": [
+        12.0
+       ],
+       "google": [
+        12.0
+       ]
+      },
+      "local_budget_s_with_hosted_wait_capped_at_6s": 66.99814023900035,
+      "local_budget_s_if_hosted_hang_for_their_full_budget": 49.0,
+      "elapsed_s_with_hosted_wait_capped_at_6s": 18.0,
+      "answer": "ok"
+     },
+     {
+      "case": "no keys, hosted allowed",
+      "chain": [
+       "anthropic/claude-opus-5",
+       "openai/gpt-5.5",
+       "google/gemini-3.1-pro",
+       "ollama/llama3.2:1b"
+      ],
+      "hosted_budgets_s": {},
+      "local_budget_s_with_hosted_wait_capped_at_6s": 84.99989002099755,
+      "local_budget_s_if_hosted_hang_for_their_full_budget": 85.0,
+      "elapsed_s_with_hosted_wait_capped_at_6s": 0.0,
+      "answer": "ok"
+     }
+    ]
+   }
+  },
+  "production": {
+   "before": {
+    "prompts": [
+     {
+      "case": "platform question (user)",
+      "model_calls": 1,
+      "mode": "model",
+      "prompt_tokens_est": [
+       1248
+      ],
+      "modelled_prefill_s_cold": [
+       105.8
+      ],
+      "modelled_prefill_s_prefix_cached": [
+       105.8
+      ],
+      "exceeds_num_ctx_4096": [
+       false
+      ],
+      "options": {},
+      "keep_alive": null,
+      "sections_tokens_est": [
+       484,
+       763
+      ]
+     },
+     {
+      "case": "same conversation, 2nd turn (user)",
+      "model_calls": 1,
+      "mode": "model",
+      "prompt_tokens_est": [
+       1271
+      ],
+      "modelled_prefill_s_cold": [
+       107.7
+      ],
+      "modelled_prefill_s_prefix_cached": [
+       66.6
+      ],
+      "exceeds_num_ctx_4096": [
+       false
+      ],
+      "options": {},
+      "keep_alive": null,
+      "sections_tokens_est": [
+       500,
+       14,
+       756
+      ]
+     },
+     {
+      "case": "lookup question (user)",
+      "model_calls": 1,
+      "mode": "model",
+      "prompt_tokens_est": [
+       1243
+      ],
+      "modelled_prefill_s_cold": [
+       105.3
+      ],
+      "modelled_prefill_s_prefix_cached": [
+       64.2
+      ],
+      "exceeds_num_ctx_4096": [
+       false
+      ],
+      "options": {},
+      "keep_alive": null,
+      "sections_tokens_est": [
+       484,
+       758
+      ]
+     },
+     {
+      "case": "SuperAdmin assistant question",
+      "model_calls": 1,
+      "mode": "model",
+      "prompt_tokens_est": [
+       1520
+      ],
+      "modelled_prefill_s_cold": [
+       128.8
+      ],
+      "modelled_prefill_s_prefix_cached": [
+       57.5
+      ],
+      "exceeds_num_ctx_4096": [
+       false
+      ],
+      "options": {},
+      "keep_alive": null,
+      "sections_tokens_est": [
+       484,
+       1035
+      ]
+     },
+     {
+      "case": "SuperAdmin 2nd turn",
+      "model_calls": 1,
+      "mode": "model",
+      "prompt_tokens_est": [
+       1544
+      ],
+      "modelled_prefill_s_cold": [
+       130.8
+      ],
+      "modelled_prefill_s_prefix_cached": [
+       89.8
+      ],
+      "exceeds_num_ctx_4096": [
+       false
+      ],
+      "options": {},
+      "keep_alive": null,
+      "sections_tokens_est": [
+       500,
+       14,
+       1030
+      ]
+     },
+     {
+      "case": "greeting",
+      "model_calls": 1,
+      "mode": "model",
+      "prompt_tokens_est": [
+       726
+      ],
+      "modelled_prefill_s_cold": [
+       61.5
+      ],
+      "modelled_prefill_s_prefix_cached": [
+       20.5
+      ],
+      "exceeds_num_ctx_4096": [
+       false
+      ],
+      "options": {},
+      "keep_alive": null,
+      "sections_tokens_est": [
+       484,
+       242
+      ]
+     }
+    ],
+    "legs": [
+     {
+      "case": "keys set, no egress policy saved (fresh server)",
+      "chain": [
+       "ollama/llama3.2:1b"
+      ],
+      "hosted_budgets_s": {},
+      "local_budget_s_with_hosted_wait_capped_at_6s": 84.9999124119986,
+      "local_budget_s_if_hosted_hang_for_their_full_budget": 85.0,
+      "elapsed_s_with_hosted_wait_capped_at_6s": 0.0,
+      "answer": "ok"
+     },
+     {
+      "case": "keys set, policy saved local_only=true",
+      "chain": [
+       "ollama/llama3.2:1b"
+      ],
+      "hosted_budgets_s": {},
+      "local_budget_s_with_hosted_wait_capped_at_6s": 84.99995223900078,
+      "local_budget_s_if_hosted_hang_for_their_full_budget": 85.0,
+      "elapsed_s_with_hosted_wait_capped_at_6s": 0.0,
+      "answer": "ok"
+     },
+     {
+      "case": "keys set, policy saved hosted allowed, hosted hosts hang",
+      "chain": [
+       "anthropic/claude-opus-5",
+       "openai/gpt-5.5",
+       "google/gemini-3.1-pro",
+       "ollama/llama3.2:1b"
+      ],
+      "hosted_budgets_s": {},
+      "local_budget_s_with_hosted_wait_capped_at_6s": null,
+      "local_budget_s_if_hosted_hang_for_their_full_budget": 85.0,
+      "elapsed_s_with_hosted_wait_capped_at_6s": 0.0,
+      "answer": "<BudgetExceeded>"
+     },
+     {
+      "case": "no keys, hosted allowed",
+      "chain": [
+       "anthropic/claude-opus-5",
+       "openai/gpt-5.5",
+       "google/gemini-3.1-pro",
+       "ollama/llama3.2:1b"
+      ],
+      "hosted_budgets_s": {},
+      "local_budget_s_with_hosted_wait_capped_at_6s": 84.99991425500048,
+      "local_budget_s_if_hosted_hang_for_their_full_budget": 85.0,
+      "elapsed_s_with_hosted_wait_capped_at_6s": 0.0,
+      "answer": "ok"
+     }
+    ]
+   },
+   "after": {
+    "prompts": [
+     {
+      "case": "platform question (user)",
+      "model_calls": 1,
+      "mode": "model",
+      "prompt_tokens_est": [
+       793
+      ],
+      "modelled_prefill_s_cold": [
+       67.2
+      ],
+      "modelled_prefill_s_prefix_cached": [
+       67.2
+      ],
+      "exceeds_num_ctx_4096": [
+       false
+      ],
+      "options": {
+       "num_ctx": 4096,
+       "num_predict": 400
+      },
+      "keep_alive": "30m",
+      "sections_tokens_est": [
+       484,
+       256,
+       22,
+       29
+      ]
+     },
+     {
+      "case": "same conversation, 2nd turn (user)",
+      "model_calls": 1,
+      "mode": "model",
+      "prompt_tokens_est": [
+       816
+      ],
+      "modelled_prefill_s_cold": [
+       69.2
+      ],
+      "modelled_prefill_s_prefix_cached": [
+       1.9
+      ],
+      "exceeds_num_ctx_4096": [
+       false
+      ],
+      "options": {
+       "num_ctx": 4096,
+       "num_predict": 400
+      },
+      "keep_alive": "30m",
+      "sections_tokens_est": [
+       484,
+       256,
+       22,
+       29,
+       22
+      ]
+     },
+     {
+      "case": "lookup question (user)",
+      "model_calls": 1,
+      "mode": "model",
+      "prompt_tokens_est": [
+       1155
+      ],
+      "modelled_prefill_s_cold": [
+       97.9
+      ],
+      "modelled_prefill_s_prefix_cached": [
+       36.4
+      ],
+      "exceeds_num_ctx_4096": [
+       false
+      ],
+      "options": {
+       "num_ctx": 4096,
+       "num_predict": 400
+      },
+      "keep_alive": "30m",
+      "sections_tokens_est": [
+       484,
+       251,
+       14,
+       404
+      ]
+     },
+     {
+      "case": "SuperAdmin assistant question",
+      "model_calls": 1,
+      "mode": "model",
+      "prompt_tokens_est": [
+       1069
+      ],
+      "modelled_prefill_s_cold": [
+       90.6
+      ],
+      "modelled_prefill_s_prefix_cached": [
+       29.1
+      ],
+      "exceeds_num_ctx_4096": [
+       false
+      ],
+      "options": {
+       "num_ctx": 4096,
+       "num_predict": 400
+      },
+      "keep_alive": "30m",
+      "sections_tokens_est": [
+       484,
+       256,
+       24,
+       14,
+       289
+      ]
+     },
+     {
+      "case": "SuperAdmin 2nd turn",
+      "model_calls": 1,
+      "mode": "model",
+      "prompt_tokens_est": [
+       1179
+      ],
+      "modelled_prefill_s_cold": [
+       99.9
+      ],
+      "modelled_prefill_s_prefix_cached": [
+       33.8
+      ],
+      "exceeds_num_ctx_4096": [
+       false
+      ],
+      "options": {
+       "num_ctx": 4096,
+       "num_predict": 400
+      },
+      "keep_alive": "30m",
+      "sections_tokens_est": [
+       484,
+       256,
+       24,
+       29,
+       14,
+       369
+      ]
+     },
+     {
+      "case": "greeting",
+      "model_calls": 1,
+      "mode": "model",
+      "prompt_tokens_est": [
+       742
+      ],
+      "modelled_prefill_s_cold": [
+       62.9
+      ],
+      "modelled_prefill_s_prefix_cached": [
+       1.4
+      ],
+      "exceeds_num_ctx_4096": [
+       false
+      ],
+      "options": {
+       "num_ctx": 4096,
+       "num_predict": 400
+      },
+      "keep_alive": "30m",
+      "sections_tokens_est": [
+       484,
+       242,
+       15
+      ]
+     }
+    ],
+    "legs": [
+     {
+      "case": "keys set, no egress policy saved (fresh server)",
+      "chain": [
+       "ollama/llama3.2:1b"
+      ],
+      "hosted_budgets_s": {},
+      "local_budget_s_with_hosted_wait_capped_at_6s": 84.99991594899984,
+      "local_budget_s_if_hosted_hang_for_their_full_budget": 85.0,
+      "elapsed_s_with_hosted_wait_capped_at_6s": 0.0,
+      "answer": "ok"
+     },
+     {
+      "case": "keys set, policy saved local_only=true",
+      "chain": [
+       "ollama/llama3.2:1b"
+      ],
+      "hosted_budgets_s": {},
+      "local_budget_s_with_hosted_wait_capped_at_6s": 84.99993239499963,
+      "local_budget_s_if_hosted_hang_for_their_full_budget": 85.0,
+      "elapsed_s_with_hosted_wait_capped_at_6s": 0.0,
+      "answer": "ok"
+     },
+     {
+      "case": "keys set, policy saved hosted allowed, hosted hosts hang",
+      "chain": [
+       "anthropic/claude-opus-5",
+       "openai/gpt-5.5",
+       "google/gemini-3.1-pro",
+       "ollama/llama3.2:1b"
+      ],
+      "hosted_budgets_s": {},
+      "local_budget_s_with_hosted_wait_capped_at_6s": null,
+      "local_budget_s_if_hosted_hang_for_their_full_budget": 85.0,
+      "elapsed_s_with_hosted_wait_capped_at_6s": 0.0,
+      "answer": "<BudgetExceeded>"
+     },
+     {
+      "case": "no keys, hosted allowed",
+      "chain": [
+       "anthropic/claude-opus-5",
+       "openai/gpt-5.5",
+       "google/gemini-3.1-pro",
+       "ollama/llama3.2:1b"
+      ],
+      "hosted_budgets_s": {},
+      "local_budget_s_with_hosted_wait_capped_at_6s": 84.99991218899959,
+      "local_budget_s_if_hosted_hang_for_their_full_budget": 85.0,
+      "elapsed_s_with_hosted_wait_capped_at_6s": 0.0,
+      "answer": "ok"
+     }
+    ]
+   }
+  }
+ }
+}

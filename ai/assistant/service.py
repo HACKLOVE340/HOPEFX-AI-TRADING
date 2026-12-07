@@ -131,6 +131,13 @@ def _wants_tools(message: str, images: tuple[Any, ...], caller: Any, agent: Any)
 
         if is_small_talk(message):
             return False
+        # On a local model the protocol is ~400 prompt tokens (~35 s at the
+        # measured 11.8 tokens/s) and a tool turn costs a second model call; a
+        # question that names no live account or platform state cannot use it.
+        from ai.assistant import latency
+
+        if latency.local_profile() and not latency.needs_lookup(message):
+            return False
     return True
 
 

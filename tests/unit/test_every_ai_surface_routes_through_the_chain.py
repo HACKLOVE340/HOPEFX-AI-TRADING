@@ -247,6 +247,10 @@ def test_with_no_model_at_all_the_reply_says_why_and_names_real_pages(client, mo
 
 
 def test_the_model_is_told_what_the_platform_is(client, monkeypatch):
+    # The full brief (page catalogue, live routing) is what a hosted first leg is
+    # sent. A local first leg gets the compact one, pinned in
+    # test_chat_is_fast_on_a_slow_local_model.py.
+    monkeypatch.setenv("CHAT_LOCAL_PROFILE", "0")
     local = RecordingProvider("ollama")
     _install(monkeypatch, {"ollama": local}, local_ready=True)
 

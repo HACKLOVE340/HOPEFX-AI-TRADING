@@ -40,12 +40,25 @@ def test_greetings_get_only_the_rules(message):
         "thanks, and what does the drift guard measure?",
     ],
 )
-def test_questions_still_get_the_full_brief(message):
+def test_questions_still_get_the_full_brief(message, monkeypatch):
+    # The full brief is what a hosted first leg is sent; a local one gets the
+    # compact brief (test_chat_is_fast_on_a_slow_local_model.py). Forced here so
+    # the test does not depend on which model the test environment resolves.
+    monkeypatch.setenv("CHAT_LOCAL_PROFILE", "0")
     from brain.llm_agent import make_chat_agent
 
     brief = make_chat_agent(operator="u1")._platform_context_for(message)
     assert len(brief) > 2 * len(knowledge.RULES)
     assert "## Platform facts" in brief
+
+
+@pytest.mark.parametrize("message", ["what is the kill switch", "hello how do I set a stop loss"])
+def test_questions_get_more_than_the_rules_even_on_the_compact_local_brief(message, monkeypatch):
+    monkeypatch.setenv("CHAT_LOCAL_PROFILE", "1")
+    brief = knowledge.chat_brief(message)
+    assert brief.startswith(knowledge.rules_block())
+    assert len(brief) > len(knowledge.rules_block()) + 200, "a question was sent the rules only"
+    assert len(brief) <= 2_400
 
 
 def test_the_operator_can_lower_the_brief_but_never_below_the_rules(monkeypatch):

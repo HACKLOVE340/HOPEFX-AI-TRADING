@@ -30,6 +30,7 @@ import contextlib
 import json
 import logging
 import os
+import time
 from collections.abc import AsyncIterator
 from datetime import timezone
 from typing import Any, Literal
@@ -39,6 +40,7 @@ UTC = timezone.utc
 
 from api.auth import TokenPayload, get_current_user
 from core.ai_quota import ai_quota
+from ai.assistant import latency
 from ai.assistant.hub_context import HubChatContext
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from fastapi.responses import StreamingResponse
@@ -560,6 +562,97 @@ async def ai_chat_feedback(
     return {"recorded": True, "feedback_event_id": event_id}
 
 
+async def warm_chat_prefix() -> dict[str, Any]:
+    """Evaluate the fixed opening of every chat prompt once, so the first real turn reuses it.
+
+    The system prompt and the rules are byte-identical on every turn and open the
+    prompt, so Ollama's KV cache can serve them: ~724 estimated tokens, ~61 s of
+    prefill at the owner's measured 11.8 tokens/s that the first person otherwise
+    waits through. Runs through the gateway like any model call. Local first leg
+    only: otherwise it does nothing, so it can never spend on a hosted vendor.
+    Opt-in (``CHAT_WARM_PREFIX``); never raises.
+    """
+    if not latency.local_profile():
+        return {"warmed": False, "reason": "first leg is not local"}
+    started = time.monotonic()
+    try:
+        from ai.assistant.knowledge import rules_block
+        from brain.llm_agent import _CHAT_SYSTEM_PROMPT, make_chat_agent
+
+        agent = make_chat_agent(operator="platform:warmup")
+        messages = [
+            {"role": "system", "content": _CHAT_SYSTEM_PROMPT},
+            {"role": "system", "content": rules_block()},
+            {"role": "user", "content": "Reply with the single word ready."},
+        ]
+        _text, error = await agent._call_gateway(messages, update_history=False)
+    except Exception as exc:
+        return {"warmed": False, "reason": type(exc).__name__}
+    return {"warmed": error is None, "seconds": round(time.monotonic() - started, 2), "reason": error}
+
+
+_warm_task: asyncio.Task[Any] | None = None
+
+
+def _start_prefix_warm_once() -> None:
+    """With ``CHAT_WARM_PREFIX=true``, warm the prompt prefix once per process.
+
+    Started when the chat page first asks for status, so the model reads the
+    fixed opening of the prompt while the person is still typing. A hook in
+    ``app.py`` was avoided on purpose: that module's coverage run is the whole
+    suite. Never raises, never blocks the response.
+    """
+    global _warm_task
+    if _warm_task is not None or not latency.warm_enabled():
+        return
+    try:
+        _warm_task = asyncio.get_running_loop().create_task(warm_chat_prefix(), name="chat-warm-prefix")
+    except RuntimeError:
+        _warm_task = None
+
+
+def _turn_timing(agent: Any, *, started: float, first_delta: float | None, mode: str) -> dict[str, Any]:
+    """What this turn cost, for the ``done`` frame, the UI and ``GET /api/chat/status``.
+
+    ``first_token_ms`` is what the person waited (request to first text);
+    ``gateway_first_chunk_ms`` is the same measured at the model call, so the two
+    show how much of the wait was before the model was asked. ``prompt_tokens``
+    is the count the model server REPORTED, None when it did not.
+    """
+    from ai.assistant import latency
+
+    response = getattr(agent, "last_response", None)
+    now = time.monotonic()
+    timing = {
+        "first_token_ms": None if first_delta is None else round((first_delta - started) * 1000, 1),
+        "total_ms": round((now - started) * 1000, 1),
+        "gateway_first_chunk_ms": getattr(response, "time_to_first_chunk_ms", None),
+        "prompt_tokens": (getattr(response, "tokens_in", 0) or None) if response is not None else None,
+        "tokens_out": (getattr(response, "tokens_out", 0) or None) if response is not None else None,
+        "leg": (
+            {"provider": getattr(response, "provider", None), "model": getattr(response, "model", None)}
+            if response is not None
+            else None
+        ),
+        "profile": "local" if latency.local_profile() else "full",
+    }
+    try:
+        latency.record_turn(
+            provider=getattr(response, "provider", None),
+            model=getattr(response, "model", None),
+            local=getattr(response, "provider", None) == "ollama",
+            prompt_tokens=timing["prompt_tokens"],
+            first_token_ms=timing["first_token_ms"],
+            total_ms=timing["total_ms"],
+            tokens_out=timing["tokens_out"],
+            mode=mode,
+            profile=timing["profile"],
+        )
+    except Exception:  # a metric never fails a turn
+        logger.debug("chat latency record failed", exc_info=True)
+    return timing
+
+
 @router.post("/stream", summary="Stream a message from the AI assistant")
 async def ai_chat_stream(
     body: ChatRequest,
@@ -618,6 +711,8 @@ async def ai_chat_stream(
         # First frame, before any model work: where this turn is saved, so a
         # client that leaves can come back to it (GET /api/chat/conversations/{id}).
         yield encode({"type": "status", "state": "accepted", **turn.frame()})
+        started = time.monotonic()
+        first_delta: float | None = None
         try:
             if not await asyncio.to_thread(routing.can_answer, "reasoning"):
                 status_now = await asyncio.to_thread(routing.routing_status)
@@ -724,10 +819,12 @@ async def ai_chat_stream(
             # completes and is saved (page audit C-02).
             _BACKGROUND_TURNS.add(task)
             task.add_done_callback(_BACKGROUND_TURNS.discard)
+            beat = latency.heartbeat_s()
             while not task.done() or not queue.empty():
                 if not queue.empty():
                     piece = queue.get_nowait()
                     emitted.append(piece)
+                    first_delta = first_delta or time.monotonic()
                     yield encode({"type": "delta", "text": piece})
                     continue
 
@@ -736,15 +833,33 @@ async def ai_chat_stream(
                     done, _pending = await asyncio.wait(
                         {next_piece, task},
                         return_when=asyncio.FIRST_COMPLETED,
+                        # A slow local model is silent through its whole prefill
+                        # (measured: minutes). A frame every few seconds keeps the
+                        # connection and the person informed; it carries no text.
+                        timeout=beat if beat > 0 and first_delta is None else None,
                     )
                 except asyncio.CancelledError:
                     # The client left. The turn is NOT cancelled: it finishes
                     # and saves its answer for the client to fetch.
                     next_piece.cancel()
                     raise
+                if not done:
+                    next_piece.cancel()
+                    with contextlib.suppress(asyncio.CancelledError):
+                        await next_piece
+                    yield encode(
+                        {
+                            "type": "status",
+                            "state": "waiting",
+                            "elapsed_s": round(time.monotonic() - started, 1),
+                            "detail": "The model is reading the question; the first words have not arrived yet.",
+                        }
+                    )
+                    continue
                 if next_piece in done:
                     piece = next_piece.result()
                     emitted.append(piece)
+                    first_delta = first_delta or time.monotonic()
                     yield encode({"type": "delta", "text": piece})
                 else:
                     next_piece.cancel()
@@ -762,6 +877,7 @@ async def ai_chat_stream(
                             else "The model stream stopped before it completed."
                         ),
                         "partial": True,
+                        "timing": _turn_timing(agent, started=started, first_delta=first_delta, mode="partial"),
                         **turn.frame(),
                     }
                 )
@@ -796,6 +912,7 @@ async def ai_chat_stream(
                         "images_seen": False if images else None,
                         "tools": [],
                         "experience_event_id": experience_event_id,
+                        "timing": _turn_timing(agent, started=started, first_delta=first_delta, mode="offline"),
                         **turn.frame(),
                     }
                 )
@@ -852,6 +969,7 @@ async def ai_chat_stream(
                     "images_seen": reply.images_seen,
                     "tools": list(reply.tools),
                     "experience_event_id": experience_event_id,
+                    "timing": _turn_timing(agent, started=started, first_delta=first_delta, mode=reply.mode),
                     **turn.frame(),
                 }
             )
@@ -1057,6 +1175,7 @@ async def chat_status(user: TokenPayload = Depends(get_current_user)) -> dict[st
     llm_error = await asyncio.to_thread(_agent_importable)
     llm_available = llm_error is None
 
+    _start_prefix_warm_once()
     # Count active sessions for this user
     user_sessions = [k for k in _agents if k.startswith(f"{user.sub}:") or k == user.sub]
 
@@ -1079,6 +1198,9 @@ async def chat_status(user: TokenPayload = Depends(get_current_user)) -> dict[st
         "active_sessions": len(user_sessions),
         "max_history_turns": int(os.getenv("CHAT_MAX_HISTORY_TURNS", "20")),
         "streaming": True,
+        # Measured on this process: time to first token, prompt tokens and the
+        # answering leg of recent turns, and the prompt profile in force.
+        "latency": latency.snapshot(),
         "fallback": fallback,
         # The chat profile this caller gets, decided from the token's role
         # (ai/assistant/conversations.py::profile_for_role), never by the client.
