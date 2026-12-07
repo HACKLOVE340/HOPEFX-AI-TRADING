@@ -52,7 +52,7 @@ def main() -> int:
     for a in inst["annotations"]:
         if a["image_id"] in want and not a["iscrowd"]:
             x, y, w, h = a["bbox"]
-            gt[a["image_id"]].append((names[a["category_id"]], (x, y, x + w, y + h)))
+            gt[a["image_id"]].append((rtdetr.coco_name(names[a["category_id"]]), (x, y, x + w, y + h)))
     yolox = YoloxOnnxProvider(score_threshold=0.05)
     rt = rtdetr.RTDetrProvider(score_threshold=0.05)
     preds = {"yolox_nano": {}, "rtdetr_r18": {}}
@@ -64,7 +64,7 @@ def main() -> int:
             t0 = time.perf_counter()
             labels = run()
             lat[name].append(time.perf_counter() - t0)
-            preds[name][m["image_id"]] = [(lab.label, lab.confidence, lab.box) for lab in labels]
+            preds[name][m["image_id"]] = [(rtdetr.coco_name(lab.label), lab.confidence, lab.box) for lab in labels]
     res = {k: {"ap50": round(rtdetr.ap50(gt, preds[k]), 3), "median_latency_s": round(statistics.median(lat[k]), 3)}
            for k in preds}  # fmt: skip
     adopt = (
@@ -72,6 +72,12 @@ def main() -> int:
     )
     report = {
         "date": "2026-11-30",
+        "class_names": "normalised by rtdetr.coco_name for both models and the ground truth",
+        "superseded_first_run": {
+            "yolox_nano_ap50": 0.36,
+            "rtdetr_r18_ap50": 0.612,
+            "defect": "class names not normalised: yolox 15 underscore names, RT-DETR 6 VOC names",
+        },
         "images": len(man),
         "gt_boxes": sum(len(v) for v in gt.values()),
         "results": res,

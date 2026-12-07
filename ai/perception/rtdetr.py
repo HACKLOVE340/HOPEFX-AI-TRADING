@@ -72,6 +72,16 @@ def available() -> bool:
     return True
 
 
+_ALIASES = {"aeroplane": "airplane", "motorbike": "motorcycle", "sofa": "couch", "tvmonitor": "tv",
+            "diningtable": "dining table", "pottedplant": "potted plant"}  # fmt: skip
+
+
+def coco_name(name: str) -> str:
+    """One vocabulary for scoring: yolox_nano writes ``dining_table``, RT-DETR's config ``diningtable``."""
+    n = name.strip().lower().replace("_", " ")
+    return _ALIASES.get(n, n)
+
+
 def _iou(a: Sequence[float], b: Sequence[float]) -> float:
     iw = max(0.0, min(a[2], b[2]) - max(a[0], b[0]))
     ih = max(0.0, min(a[3], b[3]) - max(a[1], b[1]))
@@ -151,8 +161,15 @@ class RTDetrProvider:
             return self._model
 
     def detect_array(self, rgb: np.ndarray) -> list[Label]:
-        dets = self._load().detect(rgb, self.score_threshold)
-        return [Label(c, min(1.0, max(0.0, s)), box=tuple(b)) for c, s, b in dets if s >= self.score_threshold]
+        from ai.perception.providers import _clip_box  # the same clip yolox_nano uses
+
+        h, w = rgb.shape[:2]
+        out: list[Label] = []
+        for c, s, b in self._load().detect(rgb, self.score_threshold):
+            box = _clip_box(b, w, h)
+            if s >= self.score_threshold and box is not None:
+                out.append(Label(c, min(1.0, max(0.0, s)), box=box))
+        return out
 
     def run(self, request: PerceptionRequest) -> Sequence[Label]:
         px = request.frames[0].pixels

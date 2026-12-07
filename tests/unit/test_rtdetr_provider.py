@@ -160,3 +160,36 @@ def test_available_true_when_pins_verify(monkeypatch):
 
 def test_ap50_with_no_ground_truth_is_zero():
     assert rtdetr.ap50({}, {1: [("cat", 0.9, (0, 0, 1, 1))]}) == 0.0
+
+
+def test_an_adopted_rtdetr_serves_detection_before_yolox(monkeypatch):
+    from ai.perception import providers
+
+    monkeypatch.setattr(providers, "_has", lambda m: True)
+    monkeypatch.setattr(providers.weights, "locate", lambda k: k)
+    monkeypatch.setattr(rtdetr, "available", lambda: True)
+    monkeypatch.setattr(rtdetr, "adopted", lambda: True)
+    names = [p.name for p in providers.available_providers()]
+    assert "yolox_onnx" in names and names.index("rtdetr_r18") < names.index("yolox_onnx")
+
+
+def test_boxes_past_the_frame_are_clipped_and_pass_the_registry_contract():
+    from ai.perception.contract import PerceptionRegistry, PerceptionRequest, PerceptionTask
+    from ai.vision.contract import ImageInput
+
+    class _M:
+        def detect(self, rgb, threshold):
+            return [("person", 0.9, (-3.0, 2.0, 70.0, 40.0)), ("cat", 0.9, (60.0, 60.0, 80.0, 80.0))]
+
+    reg = PerceptionRegistry()
+    reg.register(rtdetr.RTDetrProvider(model=_M()))
+    req = PerceptionRequest(PerceptionTask.OBJECT_DETECTION, frames=(ImageInput(np.zeros((50, 50, 3), np.uint8), "t"),))
+    res = reg.run(req)
+    assert [(lab.label, lab.box) for lab in res.labels] == [("person", (0.0, 2.0, 50.0, 40.0))]
+
+
+def test_class_names_are_normalised_to_coco_for_both_models():
+    n = rtdetr.coco_name
+    assert n("dining_table") == n("diningtable") == "dining table"
+    assert n("aeroplane") == "airplane" and n("tvmonitor") == "tv" and n("sofa") == "couch"
+    assert n("motorbike") == "motorcycle" and n("pottedplant") == "potted plant" and n("person") == "person"

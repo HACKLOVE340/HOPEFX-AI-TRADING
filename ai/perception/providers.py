@@ -539,7 +539,9 @@ def available_providers() -> list[Any]:
     elif not rtdetr.adopted():
         skip("rtdetr_r18", "no measured win over yolox_nano recorded in rtdetr_verdict.json")
     else:
-        found.append(rtdetr.RTDetrProvider())
+        # measured win over yolox_nano: serve detection first (the registry uses the
+        # first provider that supports a task); yolox_nano stays registered behind it
+        found.insert(0, rtdetr.RTDetrProvider())
     mp_reason = mediapipe_legacy_solutions_reason()
     if mp_reason is None:
         found.extend([MediaPipeHandsProvider(), MediaPipeFaceExpressionProvider()])
