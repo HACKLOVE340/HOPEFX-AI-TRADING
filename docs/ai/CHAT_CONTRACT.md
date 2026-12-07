@@ -193,6 +193,8 @@ prefix caching on, as Ollama does.
 | Same model, system prompt + rules + "hi" (what a greeting now sends, 602 tokens) | — | first token 11.2 s (cold rules), 0.6 s for the 399-token system-prompt part when cached |
 | Same model, "hi" end to end through the API | 85–115 s, ending in an offline abstention | not re-measured end to end after the change (see report) |
 
+| Two local models, the first accepts the request and never answers (Ollama-shaped HTTP shim, real `OllamaAdapter`, local-only policy, 20 s turn) | 20.0 s, then no answer (`NoProviderAvailable`): the first model spent the whole deadline | 5.26 s with a 5 s cap, 2.26 s with a 2 s cap, answered by the second model; first call in a cold process 8.9 s (module start-up) |
+
 Generation ran at about 2.5 tokens/s on this box. The prompt, not the reply,
 is what made "hi" take minutes.
 
