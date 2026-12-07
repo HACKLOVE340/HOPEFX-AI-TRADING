@@ -1589,12 +1589,12 @@ def make_chat_agent(*, operator: str) -> LLMAgent:
     timeout sits just inside the route's own (`CHAT_TIMEOUT_S`), so the gateway
     gives up before the route does and the reply can say so.
     """
-    from ai.assistant.knowledge import platform_brief
+    from ai.assistant.knowledge import chat_brief
     from ai.assistant.service import chat_timeout_s
 
     return LLMAgent(
         backend="gateway",
-        platform_context=platform_brief,
+        platform_context=chat_brief,
         operator=operator,
         timeout_s=max(10.0, chat_timeout_s() - 5.0),
     )

@@ -92,6 +92,23 @@ def chat_tools_enabled() -> bool:
     return os.getenv("CHAT_TOOLS_ENABLED", "true").strip().lower() not in ("0", "false", "no", "off")
 
 
+def _wants_tools(message: str, images: tuple[Any, ...], caller: Any, agent: Any) -> bool:
+    """Whether this turn runs the tool planner.
+
+    Not for small talk: "hi" has no lookup to plan, and the tool protocol adds
+    ~400 prompt tokens a CPU model must evaluate before its first word
+    (``ai.assistant.turn_kind``). An image turn keeps the planner as before.
+    """
+    if caller is None or not chat_tools_enabled() or not hasattr(agent, "remember_exchange"):
+        return False
+    if not images:
+        from ai.assistant.turn_kind import is_small_talk
+
+        if is_small_talk(message):
+            return False
+    return True
+
+
 async def _maybe_hand_off(message: str, steps: Any, caller: Any) -> dict[str, Any] | None:
     """Run declared specialist steps for this turn, or None.
 
@@ -212,7 +229,7 @@ async def converse(
             images_seen = False
             notice = f"Your image was not read. {VISION_HELP}"
 
-    if caller is not None and chat_tools_enabled() and hasattr(agent, "remember_exchange"):
+    if _wants_tools(message, images, caller, agent):
         from ai.assistant.agentic import converse_with_tools
 
         text, tools = await converse_with_tools(
@@ -295,7 +312,7 @@ async def converse_stream(
             images_seen = False
             notice = f"Your image was not read. {VISION_HELP}"
 
-    if caller is not None and chat_tools_enabled() and hasattr(agent, "remember_exchange"):
+    if _wants_tools(message, images, caller, agent):
         from ai.assistant.agentic import converse_with_tools_stream
 
         text, tools = await converse_with_tools_stream(
@@ -373,6 +390,34 @@ _LIFECYCLE_TOPIC = re.compile(
 )
 
 
+_SMALL_TALK_OPENERS: dict[str, str] = {
+    "greeting": "Hello.",
+    "thanks": "You're welcome.",
+    "goodbye": "Goodbye.",
+}
+
+
+def _small_talk_reply(message: str) -> str | None:
+    """A fixed, labelled answer to "hi" / "thanks" / "bye" when no model answers.
+
+    Retrieval abstained on "hi" ("I could not find an answer to that ... so I
+    will not guess") — true, and useless as a reply to a greeting. This says
+    what the platform can do instead, and carries the same label as every
+    retrieval answer: it is not a language model speaking.
+    """
+    from ai.assistant.retrieval import LABEL
+    from ai.assistant.turn_kind import small_talk_kind
+
+    kind = small_talk_kind(message)
+    if kind is None:
+        return None
+    return (
+        f"{_SMALL_TALK_OPENERS[kind]} I can answer questions about this platform's pages, risk controls, "
+        "AI models and features from its own reference. Ask about one by name."
+        f"\n\n_{LABEL}_"
+    )
+
+
 def offline_text(message: str) -> str:
     """The platform answering from its own reference, with no model at all.
 
@@ -382,6 +427,10 @@ def offline_text(message: str) -> str:
     page it names is a page that exists.
     """
     from ai.assistant.knowledge import facts_matching, pages_matching
+
+    small_talk = _small_talk_reply(message)
+    if small_talk is not None:
+        return small_talk
 
     facts = facts_matching(message, limit=1)
     # The shared-learning lifecycle is a technical, code-backed fact rather
