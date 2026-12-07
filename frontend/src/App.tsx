@@ -77,7 +77,6 @@ const AlertDetail      = React.lazy(() => import('./pages/AlertDetail'));
 // pages: durable, linkable, and guarded to the surfaces that may read them.
 const AlertIncident       = React.lazy(() => import('./pages/AlertIncident'));
 const AlertRuleIncidents  = React.lazy(() => import('./pages/AlertRuleIncidents'));
-const Hub              = React.lazy(() => import('./pages/Hub'));
 const WatchlistPage    = React.lazy(() => import('./pages/Watchlist'));
 const EconomicCalendar = React.lazy(() => import('./pages/EconomicCalendar'));
 const PriceAlerts      = React.lazy(() => import('./pages/PriceAlerts'));
@@ -602,15 +601,16 @@ const AppShell: React.FC = () => {
                 portfolio content. */}
             <Route path="/positions/:id" element={wrap(gated('portfolio',    <PositionDetail />))} />
 
-            {/* Hubs. One component, five routes: the page behind a sidebar
-                entry, listing what used to be fifty more sidebar entries.
-                Content comes from navConfig, so a page cannot exist in the
-                app while being invisible in it. */}
+            {/* The old hubs. Each was a page whose only content was cards
+                linking to other pages; the owner rejected that (2026-12-07):
+                one sidebar entry is one real page. The paths redirect to the
+                first page of the group they stood for, so bookmarks land
+                somewhere real. See docs/frontend/INSTITUTIONAL_PAGE_STANDARD.md. */}
             <Route path="/ai"          element={<Navigate to="/ai-core" replace />} />
-            <Route path="/analytics"   element={wrap(<AuthGuard><Hub /></AuthGuard>)} />
-            <Route path="/community"   element={wrap(<AuthGuard><Hub /></AuthGuard>)} />
-            <Route path="/account"     element={wrap(<AuthGuard><Hub /></AuthGuard>)} />
-            <Route path="/operations"  element={wrap(adminOnly(<Hub />))} />
+            <Route path="/analytics"   element={<Navigate to="/performance" replace />} />
+            <Route path="/community"   element={<Navigate to="/leaderboard" replace />} />
+            <Route path="/account"     element={<Navigate to="/profile" replace />} />
+            <Route path="/operations"  element={<Navigate to="/admin" replace />} />
             <Route path="/watchlist"    element={wrap(gated('watchlist',    <WatchlistPage />))} />
             <Route path="/calendar"     element={wrap(gated('calendar',     <EconomicCalendar />))} />
             <Route path="/alerts"       element={wrap(gated('alerts',       <PriceAlerts />))} />
@@ -709,6 +709,8 @@ const AppShell: React.FC = () => {
             <Route path="/notifications"   element={wrap(<AuthGuard><NotificationsPage /></AuthGuard>)} />
             <Route path="/support"         element={wrap(<AuthGuard><Support /></AuthGuard>)} />
             <Route path="/kyc"             element={wrap(<AuthGuard><KYCPage /></AuthGuard>)} />
+            {/* The one assistant page for traders (owner, 2026-12-07). */}
+            <Route path="/assistant"       element={wrap(<AuthGuard><AIAssistant /></AuthGuard>)} />
             <Route path="/chat"            element={wrap(<AuthGuard><UnifiedChatPage /></AuthGuard>)} />
             <Route path="/ai-assistant"    element={<LegacyTab tab="assistant" />} />
             <Route path="/mobile-app"      element={wrap(<AuthGuard><MobilePage /></AuthGuard>)} />

@@ -1,42 +1,11 @@
 {
  "_generated_by": "scripts/ai_platform_catalogue.py — do not edit by hand; run with --write",
- "hubs": [
-  {
-   "id": "ai",
-   "path": "/ai-core",
-   "label": "AI Core",
-   "description": "The AI control plane, for the Super Admin alone: the live presence, every AI destination, and the platform-wide view of what the AI can see and do."
-  },
-  {
-   "id": "analytics",
-   "path": "/analytics",
-   "label": "Analytics",
-   "description": "What happened and what is about to: performance, P&L, execution quality, correlation, calendar and research."
-  },
-  {
-   "id": "community",
-   "path": "/community",
-   "label": "Community",
-   "description": "Other traders — leaderboard, marketplace, copy trading, teams and chat."
-  },
-  {
-   "id": "account",
-   "path": "/account",
-   "label": "Account",
-   "description": "You, your money and your plan: profile, wallet, verification, billing, and how to learn the product."
-  },
-  {
-   "id": "operations",
-   "path": "/operations",
-   "label": "Operations",
-   "description": "Running the platform rather than trading on it: admin, audit, security, observability and ML-Ops."
-  }
- ],
+ "hubs": [],
  "pages": [
   {
    "path": "/dashboard",
    "label": "Dashboard",
-   "group": "core",
+   "group": "trading",
    "hub": "",
    "plan": "free",
    "access": "user",
@@ -45,7 +14,7 @@
   {
    "path": "/trading-terminal",
    "label": "Trading terminal",
-   "group": "core",
+   "group": "trading",
    "hub": "",
    "plan": "free",
    "access": "user",
@@ -54,83 +23,11 @@
   {
    "path": "/trade",
    "label": "Trade",
-   "group": "core",
+   "group": "trading",
    "hub": "",
    "plan": "free",
    "access": "user",
    "description": "Place, size and close a position, with the risk it costs shown before you commit."
-  },
-  {
-   "path": "/portfolio",
-   "label": "Portfolio",
-   "group": "core",
-   "hub": "",
-   "plan": "free",
-   "access": "user",
-   "description": "Everything you are holding, what it is worth now, and what it has cost you."
-  },
-  {
-   "path": "/watchlist",
-   "label": "Watchlist",
-   "group": "core",
-   "hub": "",
-   "plan": "free",
-   "access": "user",
-   "description": "The instruments you are tracking, with the levels you said mattered."
-  },
-  {
-   "path": "/orders",
-   "label": "Orders",
-   "group": "core",
-   "hub": "",
-   "plan": "free",
-   "access": "user",
-   "description": "Every order you have sent — working, filled, cancelled — with the cancel control still live on the working ones."
-  },
-  {
-   "path": "/calendar",
-   "label": "Economic Calendar",
-   "group": "core",
-   "hub": "analytics",
-   "plan": "free",
-   "access": "user",
-   "description": "Scheduled releases that move the market, with prior impact."
-  },
-  {
-   "path": "/ai-workspace",
-   "label": "AI Workspace",
-   "group": "core",
-   "hub": "",
-   "plan": "free",
-   "access": "user",
-   "description": "Chart analysis, strategy generation and the assistant, in one place."
-  },
-  {
-   "path": "/alerts",
-   "label": "Price Alerts",
-   "group": "core",
-   "hub": "",
-   "plan": "starter",
-   "access": "user",
-   "description": "Price and condition alerts you have set, and the ones that have fired."
-  },
-  {
-   "path": "/system-status",
-   "label": "System Status",
-   "group": "core",
-   "hub": "",
-   "plan": "free",
-   "access": "user",
-   "description": "Live component status, as customers see it."
-  },
-  {
-   "path": "/docs",
-   "label": "Documentation",
-   "group": "core",
-   "hub": "account",
-   "plan": "free",
-   "access": "user",
-   "description": "Reference for every endpoint, flag and setting."
   },
   {
    "path": "/terminal",
@@ -142,13 +39,31 @@
    "description": "The full trading terminal: chart, book, ticket and positions on one surface."
   },
   {
-   "path": "/nuclear",
-   "label": "Nuclear AI",
+   "path": "/orders",
+   "label": "Orders",
    "group": "trading",
-   "hub": "analytics",
-   "plan": "professional",
+   "hub": "",
+   "plan": "free",
    "access": "user",
-   "description": "The high-conviction engine and what it is currently refusing."
+   "description": "Every order you have sent — working, filled, cancelled — with the cancel control still live on the working ones."
+  },
+  {
+   "path": "/watchlist",
+   "label": "Watchlist",
+   "group": "trading",
+   "hub": "",
+   "plan": "free",
+   "access": "user",
+   "description": "The instruments you are tracking, with the levels you said mattered."
+  },
+  {
+   "path": "/alerts",
+   "label": "Price Alerts",
+   "group": "trading",
+   "hub": "",
+   "plan": "starter",
+   "access": "user",
+   "description": "Price and condition alerts you have set, and the ones that have fired."
   },
   {
    "path": "/bot",
@@ -162,62 +77,26 @@
   {
    "path": "/journal",
    "label": "Trade Journal",
-   "group": "tools",
+   "group": "trading",
    "hub": "",
    "plan": "free",
    "access": "user",
    "description": "Why you took each trade, written down while it is still true."
   },
   {
-   "path": "/prop-firm",
-   "label": "Prop Firm",
-   "group": "tools",
-   "hub": "analytics",
-   "plan": "professional",
+   "path": "/portfolio",
+   "label": "Portfolio",
+   "group": "portfolio",
+   "hub": "",
+   "plan": "free",
    "access": "user",
-   "description": "Challenge progress against the daily loss and drawdown rules."
-  },
-  {
-   "path": "/copy-trading",
-   "label": "Copy Trading",
-   "group": "tools",
-   "hub": "community",
-   "plan": "professional",
-   "access": "user",
-   "description": "Mirror another trader, with your own sizing and limits."
-  },
-  {
-   "path": "/risk-calculator",
-   "label": "Risk Calculator",
-   "group": "tools",
-   "hub": "analytics",
-   "plan": "starter",
-   "access": "user",
-   "description": "Size a position from your stop and the risk you accept."
-  },
-  {
-   "path": "/strategy-builder",
-   "label": "Strategy Builder",
-   "group": "tools",
-   "hub": "analytics",
-   "plan": "professional",
-   "access": "user",
-   "description": "Compose entry, exit and sizing rules without writing code."
-  },
-  {
-   "path": "/intelligence",
-   "label": "AI Intelligence",
-   "group": "analytics",
-   "hub": "analytics",
-   "plan": "professional",
-   "access": "user",
-   "description": "Regime, sentiment and flow read together rather than separately."
+   "description": "Everything you are holding, what it is worth now, and what it has cost you."
   },
   {
    "path": "/performance",
    "label": "Performance",
-   "group": "analytics",
-   "hub": "analytics",
+   "group": "portfolio",
+   "hub": "",
    "plan": "free",
    "access": "user",
    "description": "Win rate, drawdown and risk-adjusted return over time."
@@ -225,98 +104,89 @@
   {
    "path": "/pnl",
    "label": "P&L Dashboard",
-   "group": "analytics",
-   "hub": "analytics",
+   "group": "portfolio",
+   "hub": "",
    "plan": "free",
    "access": "user",
    "description": "Realised and unrealised profit, by day, instrument and strategy."
   },
   {
-   "path": "/transparency",
-   "label": "Transparency",
-   "group": "analytics",
-   "hub": "analytics",
-   "plan": "free",
-   "access": "user",
-   "description": "Every claim this platform makes, with the measurement behind it."
-  },
-  {
-   "path": "/news",
-   "label": "News & Sentiment",
-   "group": "analytics",
-   "hub": "analytics",
-   "plan": "free",
-   "access": "user",
-   "description": "Headlines scored for sentiment, newest first."
-  },
-  {
-   "path": "/backtest",
-   "label": "Backtest",
-   "group": "analytics",
-   "hub": "analytics",
-   "plan": "professional",
-   "access": "user",
-   "description": "Run one strategy over a range on this deployment's own history."
-  },
-  {
-   "path": "/correlation",
-   "label": "Correlation",
-   "group": "analytics",
-   "hub": "analytics",
-   "plan": "professional",
-   "access": "user",
-   "description": "What in your book moves together — and is therefore one bet."
-  },
-  {
-   "path": "/indicators",
-   "label": "Indicators",
-   "group": "analytics",
-   "hub": "analytics",
-   "plan": "professional",
-   "access": "user",
-   "description": "Build and test your own indicators against real history."
-  },
-  {
-   "path": "/pattern-detector",
-   "label": "Pattern Detector",
-   "group": "analytics",
-   "hub": "analytics",
-   "plan": "professional",
-   "access": "user",
-   "description": "Recurring formations the model has found in this instrument."
-  },
-  {
-   "path": "/walk-forward",
-   "label": "Walk-Forward",
-   "group": "analytics",
-   "hub": "analytics",
-   "plan": "professional",
-   "access": "user",
-   "description": "Does the strategy survive out of sample, or only in it?"
-  },
-  {
-   "path": "/ab-testing",
-   "label": "A/B Testing",
-   "group": "analytics",
-   "hub": "analytics",
-   "plan": "professional",
-   "access": "user",
-   "description": "Two strategies, the same market, side by side."
-  },
-  {
    "path": "/tca",
    "label": "TCA",
-   "group": "analytics",
-   "hub": "analytics",
+   "group": "portfolio",
+   "hub": "",
    "plan": "professional",
    "access": "user",
    "description": "Execution quality: slippage, spread and commission versus expected."
   },
   {
+   "path": "/transparency",
+   "label": "Transparency",
+   "group": "portfolio",
+   "hub": "",
+   "plan": "free",
+   "access": "user",
+   "description": "Every claim this platform makes, with the measurement behind it."
+  },
+  {
+   "path": "/risk-calculator",
+   "label": "Risk Calculator",
+   "group": "risk",
+   "hub": "",
+   "plan": "starter",
+   "access": "user",
+   "description": "Size a position from your stop and the risk you accept."
+  },
+  {
+   "path": "/prop-firm",
+   "label": "Prop Firm",
+   "group": "risk",
+   "hub": "",
+   "plan": "professional",
+   "access": "user",
+   "description": "Challenge progress against the daily loss and drawdown rules."
+  },
+  {
+   "path": "/correlation",
+   "label": "Correlation",
+   "group": "risk",
+   "hub": "",
+   "plan": "professional",
+   "access": "user",
+   "description": "What in your book moves together — and is therefore one bet."
+  },
+  {
+   "path": "/calendar",
+   "label": "Economic Calendar",
+   "group": "markets",
+   "hub": "",
+   "plan": "free",
+   "access": "user",
+   "description": "Scheduled releases that move the market, with prior impact."
+  },
+  {
+   "path": "/news",
+   "label": "News & Sentiment",
+   "group": "markets",
+   "hub": "",
+   "plan": "free",
+   "access": "user",
+   "description": "Headlines scored for sentiment, newest first."
+  },
+  {
+   "path": "/signals",
+   "label": "Signal Feed",
+   "group": "markets",
+   "hub": "",
+   "plan": "professional",
+   "access": "user",
+   "description": "Live model signals with confidence, entry and bracket."
+  },
+  {
    "path": "/geopolitical",
    "label": "Geopolitical Research",
-   "group": "analytics",
-   "hub": "analytics",
+   "group": "markets",
+   "hub": "",
    "plan": "professional",
    "access": "user",
    "description": "Events that move gold, and how much they have historically."
@@ -324,8 +194,8 @@
   {
    "path": "/research",
    "label": "Research",
-   "group": "analytics",
-   "hub": "analytics",
+   "group": "markets",
+   "hub": "",
    "plan": "enterprise",
    "access": "user",
    "description": "Long-form analysis and the data behind it."
@@ -333,155 +203,164 @@
   {
    "path": "/replay",
    "label": "Market Replay",
-   "group": "analytics",
-   "hub": "analytics",
+   "group": "markets",
+   "hub": "",
    "plan": "enterprise",
    "access": "user",
    "description": "Replay a session tick by tick and watch the decisions again."
   },
   {
+   "path": "/backtest",
+   "label": "Backtest",
+   "group": "strategy",
+   "hub": "",
+   "plan": "professional",
+   "access": "user",
+   "description": "Run one strategy over a range on this deployment's own history."
+  },
+  {
+   "path": "/walk-forward",
+   "label": "Walk-Forward",
+   "group": "strategy",
+   "hub": "",
+   "plan": "professional",
+   "access": "user",
+   "description": "Does the strategy survive out of sample, or only in it?"
+  },
+  {
+   "path": "/ab-testing",
+   "label": "A/B Testing",
+   "group": "strategy",
+   "hub": "",
+   "plan": "professional",
+   "access": "user",
+   "description": "Two strategies, the same market, side by side."
+  },
+  {
+   "path": "/strategy-builder",
+   "label": "Strategy Builder",
+   "group": "strategy",
+   "hub": "",
+   "plan": "professional",
+   "access": "user",
+   "description": "Compose entry, exit and sizing rules without writing code."
+  },
+  {
+   "path": "/indicators",
+   "label": "Indicators",
+   "group": "strategy",
+   "hub": "",
+   "plan": "professional",
+   "access": "user",
+   "description": "Build and test your own indicators against real history."
+  },
+  {
+   "path": "/pattern-detector",
+   "label": "Pattern Detector",
+   "group": "strategy",
+   "hub": "",
+   "plan": "professional",
+   "access": "user",
+   "description": "Recurring formations the model has found in this instrument."
+  },
+  {
+   "path": "/assistant",
+   "label": "Assistant",
+   "group": "ai",
+   "hub": "",
+   "plan": "free",
+   "access": "user",
+   "description": "Ask the platform assistant about your account, risk and the market; it can look things up, not trade."
+  },
+  {
+   "path": "/ai-workspace",
+   "label": "AI Workspace",
+   "group": "ai",
+   "hub": "",
+   "plan": "free",
+   "access": "user",
+   "description": "Chart analysis and strategy generation."
+  },
+  {
+   "path": "/intelligence",
+   "label": "AI Intelligence",
+   "group": "ai",
+   "hub": "",
+   "plan": "professional",
+   "access": "user",
+   "description": "Regime, sentiment and flow read together rather than separately."
+  },
+  {
+   "path": "/nuclear",
+   "label": "Nuclear AI",
+   "group": "ai",
+   "hub": "",
+   "plan": "professional",
+   "access": "user",
+   "description": "The high-conviction engine and what it is currently refusing."
+  },
+  {
    "path": "/leaderboard",
    "label": "Leaderboard",
    "group": "community",
-   "hub": "community",
+   "hub": "",
    "plan": "free",
    "access": "user",
    "description": "Who is performing, over what period, on what risk."
   },
   {
-   "path": "/signals",
-   "label": "Signal Feed",
+   "path": "/copy-trading",
+   "label": "Copy Trading",
    "group": "community",
    "hub": "",
    "plan": "professional",
    "access": "user",
-   "description": "Live model signals with confidence, entry and bracket."
+   "description": "Mirror another trader, with your own sizing and limits."
   },
   {
    "path": "/marketplace",
    "label": "Marketplace",
    "group": "community",
-   "hub": "community",
+   "hub": "",
    "plan": "free",
    "access": "user",
    "description": "Strategies and indicators published by other traders."
   },
   {
-   "path": "/affiliate",
-   "label": "Affiliate",
-   "group": "community",
-   "hub": "community",
-   "plan": "free",
-   "access": "user",
-   "description": "Your referrals, conversions and commission."
-  },
-  {
    "path": "/teams",
    "label": "Teams",
    "group": "community",
-   "hub": "community",
+   "hub": "",
    "plan": "enterprise",
    "access": "user",
    "description": "Shared books and desks you belong to."
   },
   {
    "path": "/chat",
-   "label": "Chat",
+   "label": "Community Rooms",
    "group": "community",
-   "hub": "community",
+   "hub": "",
    "plan": "free",
    "access": "user",
-   "description": "Unified chat: AI assistant, community, and admin — all in one place."
+   "description": "Community rooms: talk with other traders. The assistant has its own page."
+  },
+  {
+   "path": "/affiliate",
+   "label": "Affiliate",
+   "group": "community",
+   "hub": "",
+   "plan": "free",
+   "access": "user",
+   "description": "Your referrals, conversions and commission."
   },
   {
    "path": "/profile",
    "label": "Profile",
    "group": "account",
-   "hub": "account",
+   "hub": "",
    "plan": "free",
    "access": "user",
    "description": "Your public trader profile and what others can see."
-  },
-  {
-   "path": "/wallet",
-   "label": "Wallet",
-   "group": "account",
-   "hub": "account",
-   "plan": "starter",
-   "access": "user",
-   "description": "Balance, deposits, withdrawals and payout history."
-  },
-  {
-   "path": "/notifications",
-   "label": "Notifications",
-   "group": "account",
-   "hub": "account",
-   "plan": "free",
-   "access": "user",
-   "description": "What you are told about, and where it reaches you."
-  },
-  {
-   "path": "/support",
-   "label": "Support",
-   "group": "account",
-   "hub": "account",
-   "plan": "free",
-   "access": "user",
-   "description": "Reach a human, and see your open tickets."
-  },
-  {
-   "path": "/kyc",
-   "label": "KYC Verification",
-   "group": "account",
-   "hub": "account",
-   "plan": "free",
-   "access": "user",
-   "description": "Identity verification — required before a withdrawal."
-  },
-  {
-   "path": "/academy",
-   "label": "Academy",
-   "group": "account",
-   "hub": "account",
-   "plan": "free",
-   "access": "user",
-   "description": "Learn the platform and the strategy behind it."
-  },
-  {
-   "path": "/mobile-app",
-   "label": "Mobile App",
-   "group": "account",
-   "hub": "account",
-   "plan": "free",
-   "access": "user",
-   "description": "Get the app, and pair this account with it."
-  },
-  {
-   "path": "/sub-accounts",
-   "label": "Sub-Accounts",
-   "group": "account",
-   "hub": "account",
-   "plan": "elite",
-   "access": "user",
-   "description": "Separate books under one login."
-  },
-  {
-   "path": "/elite",
-   "label": "Elite Hub",
-   "group": "account",
-   "hub": "account",
-   "plan": "elite",
-   "access": "user",
-   "description": "Elite tier tools and the desk that comes with them."
-  },
-  {
-   "path": "/upgrade",
-   "label": "Upgrade Plan",
-   "group": "account",
-   "hub": "account",
-   "plan": "free",
-   "access": "user",
-   "description": "Compare plans and change yours."
   },
   {
    "path": "/settings",
@@ -493,10 +372,109 @@
    "description": "Your account, security, notifications and how the platform behaves for you."
   },
   {
+   "path": "/wallet",
+   "label": "Wallet",
+   "group": "account",
+   "hub": "",
+   "plan": "starter",
+   "access": "user",
+   "description": "Balance, deposits, withdrawals and payout history."
+  },
+  {
+   "path": "/notifications",
+   "label": "Notifications",
+   "group": "account",
+   "hub": "",
+   "plan": "free",
+   "access": "user",
+   "description": "What you are told about, and where it reaches you."
+  },
+  {
+   "path": "/kyc",
+   "label": "KYC Verification",
+   "group": "account",
+   "hub": "",
+   "plan": "free",
+   "access": "user",
+   "description": "Identity verification — required before a withdrawal."
+  },
+  {
+   "path": "/sub-accounts",
+   "label": "Sub-Accounts",
+   "group": "account",
+   "hub": "",
+   "plan": "elite",
+   "access": "user",
+   "description": "Separate books under one login."
+  },
+  {
+   "path": "/elite",
+   "label": "Elite Hub",
+   "group": "account",
+   "hub": "",
+   "plan": "elite",
+   "access": "user",
+   "description": "Elite tier tools and the desk that comes with them."
+  },
+  {
+   "path": "/upgrade",
+   "label": "Upgrade Plan",
+   "group": "account",
+   "hub": "",
+   "plan": "free",
+   "access": "user",
+   "description": "Compare plans and change yours."
+  },
+  {
+   "path": "/support",
+   "label": "Support",
+   "group": "account",
+   "hub": "",
+   "plan": "free",
+   "access": "user",
+   "description": "Reach a human, and see your open tickets."
+  },
+  {
+   "path": "/academy",
+   "label": "Academy",
+   "group": "account",
+   "hub": "",
+   "plan": "free",
+   "access": "user",
+   "description": "Learn the platform and the strategy behind it."
+  },
+  {
+   "path": "/mobile-app",
+   "label": "Mobile App",
+   "group": "account",
+   "hub": "",
+   "plan": "free",
+   "access": "user",
+   "description": "Get the app, and pair this account with it."
+  },
+  {
+   "path": "/docs",
+   "label": "Documentation",
+   "group": "account",
+   "hub": "",
+   "plan": "free",
+   "access": "user",
+   "description": "Reference for every endpoint, flag and setting."
+  },
+  {
+   "path": "/system-status",
+   "label": "System Status",
+   "group": "account",
+   "hub": "",
+   "plan": "free",
+   "access": "user",
+   "description": "Live component status, as customers see it."
+  },
+  {
    "path": "/admin",
    "label": "Admin Panel",
-   "group": "admin",
-   "hub": "operations",
+   "group": "operations",
+   "hub": "",
    "plan": "",
    "access": "admin",
    "description": "User, plan and platform administration."
@@ -504,8 +482,8 @@
   {
    "path": "/audit",
    "label": "Audit Log",
-   "group": "admin",
-   "hub": "operations",
+   "group": "operations",
+   "hub": "",
    "plan": "",
    "access": "admin",
    "description": "Every privileged action, who took it and when."
@@ -513,8 +491,8 @@
   {
    "path": "/security",
    "label": "Security Operations",
-   "group": "admin",
-   "hub": "operations",
+   "group": "operations",
+   "hub": "",
    "plan": "",
    "access": "admin",
    "description": "Threats seen, blocked and pending review."
@@ -522,8 +500,8 @@
   {
    "path": "/auto-heal",
    "label": "Auto-Heal",
-   "group": "admin",
-   "hub": "operations",
+   "group": "operations",
+   "hub": "",
    "plan": "",
    "access": "admin",
    "description": "What the platform repaired without being asked."
@@ -531,8 +509,8 @@
   {
    "path": "/observability",
    "label": "Observability",
-   "group": "admin",
-   "hub": "operations",
+   "group": "operations",
+   "hub": "",
    "plan": "",
    "access": "admin",
    "description": "Metrics, traces and the health of every component."
@@ -540,26 +518,17 @@
   {
    "path": "/ml-ops",
    "label": "ML-Ops",
-   "group": "admin",
-   "hub": "operations",
+   "group": "operations",
+   "hub": "",
    "plan": "",
    "access": "admin",
    "description": "Training runs, model registry and promotion gates."
   },
   {
-   "path": "/ai-core",
-   "label": "AI Core",
-   "group": "superadmin",
-   "hub": "operations",
-   "plan": "",
-   "access": "superadmin",
-   "description": "Which model answered, what it cost, and what was refused."
-  },
-  {
    "path": "/red-team",
    "label": "Red Team",
-   "group": "admin",
-   "hub": "operations",
+   "group": "operations",
+   "hub": "",
    "plan": "",
    "access": "admin",
    "description": "Adversarial probes against the model chain and the risk gates, and what each one found."
@@ -567,8 +536,8 @@
   {
    "path": "/support-console",
    "label": "Support Console",
-   "group": "admin",
-   "hub": "operations",
+   "group": "operations",
+   "hub": "",
    "plan": "",
    "access": "admin",
    "description": "The operator side of the support queue."
@@ -576,17 +545,26 @@
   {
    "path": "/whitelabel",
    "label": "Whitelabel",
-   "group": "admin",
-   "hub": "operations",
+   "group": "operations",
+   "hub": "",
    "plan": "",
    "access": "admin",
    "description": "Tenant branding and per-tenant configuration."
   },
   {
+   "path": "/ai-core",
+   "label": "AI Core",
+   "group": "superadmin",
+   "hub": "",
+   "plan": "",
+   "access": "superadmin",
+   "description": "Which model answered, what it cost, and what was refused."
+  },
+  {
    "path": "/master-control",
    "label": "Master Control",
    "group": "superadmin",
-   "hub": "operations",
+   "hub": "",
    "plan": "",
    "access": "superadmin",
    "description": "Superadmin control plane."
@@ -595,7 +573,7 @@
    "path": "/reliability",
    "label": "Reliability",
    "group": "superadmin",
-   "hub": "operations",
+   "hub": "",
    "plan": "",
    "access": "superadmin",
    "description": "SLOs, error budgets and incident history."

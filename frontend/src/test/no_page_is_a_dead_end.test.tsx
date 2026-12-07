@@ -85,8 +85,8 @@ describe('no page is a dead end', () => {
     }
   });
 
-  it('does not show the same siblings on every page of one hub', () => {
-    // A hub of fifteen that surfaced the same three pages on all fifteen
+  it('does not show the same siblings on every page of one group', () => {
+    // A group that surfaced the same three pages on all fifteen
     // would be a footer that is technically present and practically useless.
     const a = relatedFor('/tca').map((l) => l.to).join();
     const b = relatedFor('/correlation').map((l) => l.to).join();
@@ -102,14 +102,15 @@ describe('no page is a dead end', () => {
     // A detail page like /positions/P-8841 is in no nav item and never will
     // be — and an exact-match lookup derived NOTHING for it, so the one kind
     // of page most likely to be a leaf was the one kind that stayed a dead
-    // end. Prefix first, then the hubs, which are always a correct answer.
+    // end. Prefix first, then the first page of each member group.
     const detail = relatedFor('/positions/P-8841');
     expect(detail.length).toBeGreaterThan(0);
     for (const l of detail) expect(l.hint.length).toBeGreaterThan(10);
 
     const nowhere = relatedFor('/a-route-that-does-not-exist');
     expect(nowhere.length).toBeGreaterThan(0);
-    // Admin hubs are not offered to a reader who probably cannot open them.
+    // Admin pages are not offered to a reader who probably cannot open them.
     expect(nowhere.map((l) => l.to)).not.toContain('/operations');
+    expect(nowhere.map((l) => l.to)).not.toContain('/admin');
   });
 });

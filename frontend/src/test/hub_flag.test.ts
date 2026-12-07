@@ -1,7 +1,7 @@
 /**
  * The AI Hub presence flag, read in isolation.
  *
- * The flag gates the AI Core sidebar entry (visibleHubs). These tests pin how
+ * The flag no longer gates the sidebar (2026-12-07, hub rows removed). These tests pin how
  * the value is parsed, so a typo cannot switch the gate on. The gate itself is
  * tested in hub_flag_gates_sidebar.test.ts.
  */

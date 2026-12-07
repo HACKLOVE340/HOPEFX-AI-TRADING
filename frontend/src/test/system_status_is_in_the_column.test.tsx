@@ -11,7 +11,7 @@ import { describe, it, expect, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 
-import { topLevelItems, itemsInHub } from '../components/sidebar/navConfig';
+import { NAV_ITEMS } from '../components/sidebar/navConfig';
 
 vi.mock('../hooks/useApi', () => ({
   notificationsApi: { list: vi.fn(async () => ({ data: { total: 0 } })) },
@@ -22,9 +22,10 @@ import Sidebar from '../components/sidebar/Sidebar';
 import { useStore } from '../store';
 
 describe('System Status for members', () => {
-  it('is a column item, not hidden in the admin-only Operations hub', () => {
-    expect(topLevelItems().map((i) => i.path)).toContain('/system-status');
-    expect(itemsInHub('operations').map((i) => i.path)).not.toContain('/system-status');
+  it('is a member row, not in the admin-only Operations group', () => {
+    const item = NAV_ITEMS.find((i) => i.path === '/system-status');
+    expect(item?.adminOnly ?? false).toBe(false);
+    expect(item?.group).not.toBe('operations');
   });
 
   it('a member sees a System Status row in the sidebar', () => {

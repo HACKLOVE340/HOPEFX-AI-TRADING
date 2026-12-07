@@ -1,9 +1,10 @@
 /**
  * Volume 01 sidebar defects, each proven against the real Sidebar.
  *
- * V1-08: a hub row shows the pin button, but pins were resolved only against
- *        NAV_ITEMS, so a pinned hub (/analytics, /community, /account,
- *        /operations) was stored and never shown under Favorites.
+ * V1-08: pins were resolved against a list that did not hold every row, so a
+ *        pinned row was stored and never shown under Favorites. The hubs that
+ *        caused it are gone (2026-12-07); a pin saved for one of them must
+ *        not render as a dead link either.
  * V1-10: active state and Recent matched by string prefix, so
  *        /support-console lit Support and was recorded as a visit to it.
  */
@@ -38,11 +39,16 @@ beforeEach(() => {
   vi.stubGlobal('fetch', vi.fn(async () => ({ ok: false, json: async () => ({}) })));
 });
 
-describe('V1-08: a pinned hub appears under Favorites', () => {
-  it('shows /analytics in Favorites once pinned', () => {
-    renderSidebar('/dashboard', ['/analytics']);
+describe('V1-08: a pinned page appears under Favorites', () => {
+  it('shows /performance in Favorites once pinned', () => {
+    renderSidebar('/dashboard', ['/performance']);
     const favourites = screen.getByText('Favorites').parentElement as HTMLElement;
-    expect(within(favourites).getByRole('link', { name: /analytics/i }).getAttribute('href')).toBe('/analytics');
+    expect(within(favourites).getByRole('link', { name: /performance/i }).getAttribute('href')).toBe('/performance');
+  });
+
+  it('a pin saved for a removed hub renders nothing, not a dead link', () => {
+    renderSidebar('/dashboard', ['/analytics']);
+    expect(screen.queryByText('Favorites')).toBeNull();
   });
 });
 

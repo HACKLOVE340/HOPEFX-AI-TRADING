@@ -18,7 +18,7 @@ The five capsules and meaningful landmarks are accessible DOM controls; the deco
 
 | Path | Purpose |
 |---|---|
-| `frontend/src/pages/Hub.tsx` | Delegates only the existing `ai` hub to the new experience; other hubs keep their current shell and behavior. |
+| frontend/src/pages/Hub.tsx (deleted 2026-12-07 by ADR 0073; the sidebar no longer has hubs) | Delegates only the existing `ai` hub to the new experience; other hubs keep their current shell and behavior. |
 | AIHubScene.tsx (removed 2026-10-23, see `docs/ai/OWNER_DIRECTIVES.md`) / `.css` | Semantic scene, five portals, seven landmarks, context-preserving routes, details, zoom/pan, command search, mobile rail and responsive treatment. |
 | `frontend/src/hub/AIHubThreeScene.tsx` | Lazy-loaded, reduced-motion-aware Three.js outer architecture and inner chamber, renderer cleanup and WebGL fallback. |
 | the concept WebP in the public folder | Approved 2560×1440 concept image, optimized to about 702 KiB and included in the static PWA precache. |
