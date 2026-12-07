@@ -113,7 +113,7 @@ const AIChat: React.FC<AIChatProps> = ({ sessionId, hubContext, generationId, in
                 onSelect={(id) => { chat.selectConversation(id); }}
                 onNew={() => { void chat.newConversation(); }}
                 refreshKey={`${chat.serverConversationId ?? ''}:${chat.sending ? 1 : 0}`}
-                busy={chat.sending}
+                busy={chat.sending || chat.creating}
               />
             </div>
           </details>

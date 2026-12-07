@@ -27,6 +27,8 @@ export interface ServerMessage {
   tools: ChatToolOutcome[];
   created_at: string | null;
   completed_at: string | null;
+  /** Names the reply in POST /api/chat/feedback; absent on user rows. */
+  experience_event_id?: string | null;
 }
 
 export interface ServerConversationDetail extends ServerConversation {
@@ -59,6 +61,7 @@ export function turnFromServer(m: ServerMessage): ChatTurn {
     notice: m.notice ?? (pending ? 'Still being answered — this page checks again shortly.' : undefined),
     failed,
     tools: Array.isArray(m.tools) && m.tools.length ? m.tools : undefined,
+    experienceEventId: m.role === 'assistant' ? m.experience_event_id ?? undefined : undefined,
     streaming: pending,
   };
 }
@@ -86,7 +89,7 @@ export function mergeServerTurns(local: ChatTurn[], messages: ServerMessage[]): 
       ...saved,
       id: mine.id,
       images: mine.images,
-      experienceEventId: mine.experienceEventId,
+      experienceEventId: mine.experienceEventId ?? saved.experienceEventId,
       feedback: mine.feedback,
       feedbackError: mine.feedbackError,
       // A reply this browser finished keeps its own text if the saved copy is still pending.

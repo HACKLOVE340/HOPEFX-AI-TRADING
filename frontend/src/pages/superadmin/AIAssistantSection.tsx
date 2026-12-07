@@ -54,6 +54,34 @@ interface ChatMessage {
   notice?: string;
   failed?: boolean;
   streaming?: boolean;
+  /** The saved message this is; absent for lookup and control results, which are made here and never saved. */
+  serverMessageId?: string;
+}
+
+/**
+ * The saved conversation, with this page's unsaved messages (lookup and
+ * control results, a turn the store could not save) kept where they were:
+ * each stays after the saved message that preceded it.
+ */
+function mergeAdminMessages(prev: ChatMessage[], saved: ChatMessage[]): ChatMessage[] {
+  const savedIds = new Set(saved.map((m) => m.serverMessageId));
+  const after = new Map<string | null, ChatMessage[]>();
+  let anchor: string | null = null;
+  for (const m of prev) {
+    if (m.serverMessageId) {
+      if (savedIds.has(m.serverMessageId)) anchor = m.serverMessageId;
+      continue;
+    }
+    const list = after.get(anchor) ?? [];
+    list.push(m);
+    after.set(anchor, list);
+  }
+  const out: ChatMessage[] = [...(after.get(null) ?? [])];
+  for (const m of saved) {
+    out.push(m);
+    out.push(...(after.get(m.serverMessageId ?? '') ?? []));
+  }
+  return out;
 }
 
 interface SubTab {
@@ -421,6 +449,12 @@ function AIChatPanel() {
   const [busy, setBusy] = useState(false);
   // A saved-history read that lands while a reply is arriving must not replace it.
   busyRef.current = busy;
+  // Releases the send/create lock. A plain function, so the reset after an
+  // await is one synchronous write of a lock flag, not a read-modify-write.
+  const releaseBusy = useCallback(() => {
+    busyRef.current = false;
+    setBusy(false);
+  }, []);
   const [streaming, setStreaming] = useState(false);
   const [pending, setPending] = useState<{ id: string; command: ControlCommand } | null>(null);
   const [pendingBusy, setPendingBusy] = useState(false);
@@ -458,10 +492,11 @@ function AIChatPanel() {
           return;
         }
         const saved = (res.data as ServerConversationDetail)?.messages ?? [];
-        setMessages(saved.map((m) => {
+        const fromServer: ChatMessage[] = saved.map((m) => {
           const t = turnFromServer(m);
-          return { id: t.id, role: t.role, content: t.content, ts: t.ts, servedBy: t.servedBy, notice: t.notice, failed: t.failed, streaming: t.streaming };
-        }));
+          return { id: t.id, role: t.role, content: t.content, ts: t.ts, servedBy: t.servedBy, notice: t.notice, failed: t.failed, streaming: t.streaming, serverMessageId: t.serverMessageId };
+        });
+        setMessages((prev) => mergeAdminMessages(prev, fromServer));
         setHistoryError(null);
         if (hasPendingReply(saved) && attempt < 50) timer = setTimeout(() => { void load(attempt + 1); }, 3000);
       } catch (err) {
@@ -479,22 +514,35 @@ function AIChatPanel() {
     return () => { cancelled = true; if (timer) clearTimeout(timer); };
   }, [serverId, setServerId, historyTick]);
 
-  const selectConversation = useCallback((id: string | null) => {
-    if (busyRef.current || id === serverIdRef.current) return;
+  const applySelection = useCallback((id: string | null) => {
+    if (id === serverIdRef.current) return;
     setMessages([]);
     setHistoryError(null);
     setServerId(id);
   }, [setServerId]);
 
+  const selectConversation = useCallback((id: string | null) => {
+    if (busyRef.current) return;
+    applySelection(id);
+  }, [applySelection]);
+
+  // Busy while the conversation is created: a prompt typed meanwhile stays in
+  // the box instead of going to the old conversation. The transcript is
+  // cleared only once the new conversation exists, so a failure leaves the
+  // current one on screen.
   const newConversation = useCallback(async () => {
     if (busyRef.current) return;
+    busyRef.current = true;
+    setBusy(true);
     try {
       const res = await aiAssistantApi.createConversation('');
-      selectConversation((res.data as { conversation_id?: string })?.conversation_id ?? null);
+      applySelection((res.data as { conversation_id?: string })?.conversation_id ?? null);
     } catch (err) {
       setHistoryError(`A new conversation could not be started: ${extractApiError(err, 'unknown error')}`);
+    } finally {
+      releaseBusy();
     }
-  }, [selectConversation]);
+  }, [applySelection, releaseBusy]);
 
   // ── Item 6: Cross-tab AI awareness ────────────────────────────────────────
   // Build hub context that includes the active superadmin tab's live status,
@@ -615,7 +663,7 @@ function AIChatPanel() {
 
   const send = useCallback(async () => {
     const text = input.trim();
-    if (!text || busy || pending) return;
+    if (!text || busy || busyRef.current || pending) return;
     const parsed = parseChatCommand(text);
 
     const userMsg: ChatMessage = {
@@ -656,8 +704,7 @@ function AIChatPanel() {
             : m
         )
       );
-      setBusy(false);
-      busyRef.current = false;
+      releaseBusy();
       settle();
       return;
     }
@@ -682,6 +729,12 @@ function AIChatPanel() {
         async (event) => {
           if (event.type === 'status') {
             if (event.reply_message_id) accepted = true;
+            // Tie both messages to their saved copies, so a later read merges
+            // them instead of showing them twice.
+            setMessages((prev) => prev.map((m) => (
+              m.id === userMsg.id && event.user_message_id ? { ...m, serverMessageId: event.user_message_id }
+                : m.id === assistantMsg.id && event.reply_message_id ? { ...m, serverMessageId: event.reply_message_id }
+                  : m)));
             if (event.conversation_id && event.conversation_id !== serverIdRef.current) {
               // Remember it, but do not re-read: this stream delivers the reply.
               serverIdRef.current = event.conversation_id;
@@ -784,12 +837,11 @@ function AIChatPanel() {
       }
     } finally {
       setStreaming(false);
-      setBusy(false);
-      busyRef.current = false;
+      releaseBusy();
       abortRef.current = null;
       settle();
     }
-  }, [input, busy, pending, runLookup, buildHubContext, threadKey, updateThread]);
+  }, [input, busy, pending, runLookup, buildHubContext, threadKey, updateThread, releaseBusy]);
 
   const cancel = useCallback(() => {
     abortRef.current?.abort();
@@ -848,8 +900,8 @@ function AIChatPanel() {
               cancel();
               setPending(null);
               setPendingBusy(false);
-              setMessages([]);
               await settling;
+              // newConversation clears the screen only once the new one exists.
               void newConversation();
             }}
             className="inline-flex items-center gap-1 text-xs text-[var(--text-muted)] hover:text-[var(--text)] bg-transparent border-0 cursor-pointer"

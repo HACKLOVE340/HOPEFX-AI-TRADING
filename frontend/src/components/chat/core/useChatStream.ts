@@ -70,6 +70,8 @@ export interface ChatStream {
   selectConversation: (id: string | null) => boolean;
   /** Start a new saved conversation. */
   newConversation: () => Promise<void>;
+  /** A new saved conversation is being created; sends are refused meanwhile. */
+  creating: boolean;
   /** Why saved history could not be read or this turn was not saved, in the server's words. */
   historyError: string | null;
   historyLoading: boolean;
@@ -147,6 +149,10 @@ export function useChatStream(opts: ChatStreamOptions): ChatStream {
   }, [threadKey, updateThread]);
   const [historyError, setHistoryError] = useState<string | null>(null);
   const [historyLoading, setHistoryLoading] = useState(false);
+  // Bumped to read the saved conversation again: a stream that drops after the
+  // server accepted its turn leaves the reply to be read back, not re-sent.
+  const [historyTick, setHistoryTick] = useState(0);
+  const [creating, setCreating] = useState(false);
   const [, forceRender] = useState(0);
   const canCancel = sending && IN_FLIGHT.has(threadKey);
   const [clearing, setClearing] = useState(false);
@@ -234,7 +240,7 @@ export function useChatStream(opts: ChatStreamOptions): ChatStream {
     };
     void load(0);
     return () => { cancelled = true; if (timer) clearTimeout(timer); };
-  }, [serverHistory, serverId, threadKey, historyPollMs, setTurns, setServerId]);
+  }, [serverHistory, serverId, threadKey, historyPollMs, setTurns, setServerId, historyTick]);
 
   const feedback = useCallback(async (turnId: string, eventId: string, label: FeedbackLabel) => {
     if (feedbackPending) return;
@@ -266,6 +272,9 @@ export function useChatStream(opts: ChatStreamOptions): ChatStream {
     const assistantId = 'a-' + Date.now();
     let receivedStreamText = false;
     let replyMessageId: string | undefined;
+    // The server accepted the turn: it finishes and saves it even if this
+    // stream drops, so a drop is answered by reading it back.
+    let accepted = false;
     const sendConversationId = serverHistory ? serverIdRef.current ?? undefined : undefined;
 
     const finishStream = (data: ChatReply, failed = false) => {
@@ -318,6 +327,7 @@ export function useChatStream(opts: ChatStreamOptions): ChatStream {
                     : t.id === assistantId && event.reply_message_id ? { ...t, serverMessageId: event.reply_message_id }
                       : t)));
                 replyMessageId = event.reply_message_id ?? undefined;
+                if (replyMessageId) accepted = true;
                 if (event.persisted === false) {
                   setHistoryError(`This turn is answered but not saved: ${event.unsaved_reason || 'the conversation store could not be reached'}.`);
                 }
@@ -411,6 +421,13 @@ export function useChatStream(opts: ChatStreamOptions): ChatStream {
         });
         return;
       }
+      if (accepted) {
+        setTurns(prev => prev.map(t => (t.id === assistantId
+          ? { ...t, streaming: false, notice: 'The connection dropped after the server accepted this turn. Reading the saved reply…' }
+          : t)));
+        setHistoryTick(n => n + 1);
+        return;
+      }
       const failure = describeFailure(err);
       const failureStatus = (err as { response?: { status?: number } })?.response?.status;
       setTurns(prev => {
@@ -492,32 +509,44 @@ export function useChatStream(opts: ChatStreamOptions): ChatStream {
     }
   }, [sessionId, releaseOperation, setTurns, serverHistory, setServerId]);
 
-  const selectConversation = useCallback((id: string | null) => {
-    if (!serverHistory || operationRef.current || IN_FLIGHT.has(threadKey)) return false;
-    if (id === serverIdRef.current) return true;
+  const applySelection = useCallback((id: string | null) => {
+    if (id === serverIdRef.current) return;
     serverIdRef.current = id;
     setTurns([]);
     setHistoryError(null);
     setServerId(id);
-    return true;
-  }, [serverHistory, threadKey, setTurns, setServerId]);
+  }, [setTurns, setServerId]);
 
+  const selectConversation = useCallback((id: string | null) => {
+    if (!serverHistory || operationRef.current || IN_FLIGHT.has(threadKey)) return false;
+    applySelection(id);
+    return true;
+  }, [serverHistory, threadKey, applySelection]);
+
+  // Holds the same lock as send and clear while the conversation is created,
+  // so a prompt typed meanwhile is refused (it stays in the composer) instead
+  // of going to the old conversation, and the new one is always selected.
   const newConversation = useCallback(async () => {
     if (!serverHistory || operationRef.current || IN_FLIGHT.has(threadKey)) return;
+    operationRef.current = true;
+    setCreating(true);
     try {
       const created = await aiAssistantApi.createConversation('');
       const id = (created?.data as { conversation_id?: string } | undefined)?.conversation_id ?? null;
-      selectConversation(id);
+      applySelection(id);
     } catch (err) {
       if (mountedRef.current) setHistoryError(`A new conversation could not be started. ${describeFailure(err)}`);
+    } finally {
+      releaseOperation();
+      if (mountedRef.current) setCreating(false);
     }
-  }, [serverHistory, threadKey, selectConversation]);
+  }, [serverHistory, threadKey, applySelection, releaseOperation]);
 
   const stop = useCallback(() => { IN_FLIGHT.get(threadKey)?.abort(); }, [threadKey]);
 
   return {
     turns, send, stop, clear, feedback, sending, canCancel, clearing, clearError,
     feedbackPending, notices, dismissNotice,
-    serverConversationId: serverId, selectConversation, newConversation, historyError, historyLoading,
+    serverConversationId: serverId, selectConversation, newConversation, historyError, historyLoading, creating,
   };
 }

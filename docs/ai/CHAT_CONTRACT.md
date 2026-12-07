@@ -77,7 +77,27 @@ Rules added after review (pull request 433):
   frame named a `reply_message_id` is not re-sent (the server finishes and
   saves that turn); the page re-reads the conversation instead.
 * "New conversation" on `/admin/assistant` waits for a cancelled reply to
-  settle, then creates the new conversation.
+  settle, then creates the new conversation. The transcript is replaced only
+  after the `POST` succeeds; a failed create leaves it on screen with the error.
+
+Second review round (pull request 433, Codex at `83a0276db`):
+
+* `/assistant` treats a stream that drops after its `status` frame named a
+  `reply_message_id` like `/admin/assistant` does: it does not fall back to
+  the buffered `POST /api/chat` (which would save the turn twice); it marks
+  the reply as reading the saved copy and re-reads the conversation.
+* Both pages refuse a send while `POST /conversations` is in flight (the
+  conversation list is disabled too), so a prompt cannot land in the
+  conversation being left.
+* A saved assistant message carries `experience_event_id`, so a reloaded
+  reply can still be rated (`POST /api/chat/feedback`).
+* A refresh on `/admin/assistant` merges the saved messages with the
+  page's own lookup and control-command results, which are never saved;
+  each local result stays after the saved message it followed.
+* A conversation created empty (`POST /conversations` with `title: ""`) is
+  named by its first prompt on the server, at the first turn. The page does
+  not defer the create to the first send, because a send without an id falls
+  back to the `session_id` label's conversation, which may be the old one.
 
 `POST /api/chat` saves its turns exactly as the stream route does, and returns
 `conversation_id`, `reply_message_id` and `persisted` in its body.
@@ -171,10 +191,14 @@ There is no cancel route. A turn that should stop costs at most
  "status": "complete" | "pending" | "partial" | "failed",
  "mode": "model" | "offline" | "partial" | null, "provider": "ollama" | null,
  "model": "llama3" | null, "notice": "..." | null, "tools": [],
+ "experience_event_id": "..." | null,
  "created_at": "...", "completed_at": "..." | null}
 ```
 
 `failed` means the turn ended without an answer (`notice` says why).
+`experience_event_id` is set on a finished assistant reply whose output was
+recorded for feedback (migration `7f896d29f196`); it is the id
+`POST /api/chat/feedback` takes. Older replies and failed turns have `null`.
 
 Errors on these routes: 404 `{"detail": "Conversation not found."}` for
 another user's id and for a missing one alike; 503 `{"detail": "Saved
@@ -187,7 +211,7 @@ reached.
   conversation id is indistinguishable from a missing one
   (`tests/unit/test_assistant_conversations_are_saved.py`).
 * Conversations are in the database (`assistant_conversations`,
-  `assistant_messages`, migration `c8h9a0t1c2v3`), so they survive a restart.
+  `assistant_messages`, migrations `c8h9a0t1c2v3` and `7f896d29f196`), so they survive a restart.
   A resumed conversation's first turn after a restart re-reads its last 20
   finished exchanges into the model's context.
 * A retrieval answer keeps its "not a language model" label when saved.
