@@ -219,6 +219,15 @@ store directly):
   3. *A globally banned user could create rooms* (4826819749, 4826819800), public or private, which
      everyone else then saw listed. `create_room` refuses with 403 `banned`, as `send_dm` does. A ban in
      one room does not.
+  4. *A pending invite could not be accepted from the UI* (4826819769, 4826819822). `list_rooms` listed
+     only active memberships, and ChatPage ignored the notification's `?room=` link. A pending private
+     room is now listed to the invitee with `"invited": true` (a ban still hides it); ChatPage opens the
+     room `?room=` names when it is listed, marks a pending room "Invited", and shows a "Join room"
+     button that calls `POST /rooms/{id}/join`. It loads no history, sends no read mark and opens no
+     socket for a pending room, since all three answer 404 until the join. Tests:
+     `tests/unit/test_community_pending_invites_are_listed.py` (the listing test failed on `84f20b565`;
+     5 guards passed there too) and
+     `frontend/src/test/community_pending_invites_and_room_switches.test.tsx` (6 of 7 failed there).
   5. *Default-room seeding raced across workers* (4826819784, 4826819841): the loser's insert raised
      IntegrityError outside the route's error mapping (500). Each default room now commits on its own;
      a duplicate key means another worker made it, and theirs is kept.
@@ -229,6 +238,9 @@ store directly):
      after a removal or ban. `post` now re-runs `resolve()`'s rule (`CommunityStore._access`, shared by
      both) in its own transaction and answers 404. A ban that commits while that transaction is open can
      still be missed: this narrows the window to one transaction, it does not lock the membership row.
+  6. *A send answered after a room switch landed in the new room* (4826819857). ChatPage now applies a
+     send's saved message only while its room is still the active one, and a failed send restores its
+     draft only into the room it was written for. Same vitest file as 4.
   Tests for 2, 3, 5, 7 and 8: `tests/unit/test_community_store_write_path_is_rechecked.py` (12 of 14
   failed on `84f20b565`; the 2 that passed are positive controls).
 * **Frontend (minimal).** ChatPage still reads the nested `message` frame; it now replaces a message
@@ -253,7 +265,7 @@ store directly):
   support rooms moved to an explicit grant. On deploy, a superadmin must grant support staff, or no one
   reads customers' Community support rooms.
 * Frontend: ChatPage reads the same `message` frame (pinned), but there is no UI yet for reporting,
-  the moderator queue, sanctions, slow mode, invites, search, `message_deleted` tombstones or the
+  the moderator queue, sanctions, slow mode, sending invites, search, `message_deleted` tombstones or the
   `evicted` frame. Listed for the pages agent.
 * The existing Redis data is not migrated; a deployment that wants it needs a one-off import.
 * Known limits, not fixed: an anonymous socket (`WS_AUTH_REQUIRED=false`) to `support` creates an empty

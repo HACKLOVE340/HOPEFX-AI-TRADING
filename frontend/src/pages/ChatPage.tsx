@@ -5,11 +5,16 @@
  *   GET  /api/chat/rooms           — list chat rooms
  *   GET  /api/chat/rooms/:id/messages — message history
  *   POST /api/chat/rooms/:id/messages — send message
+ *   POST /api/chat/rooms/:id/join    — accept a pending invite
  *   WS   /ws/chat/:room_id          — real-time messages
+ *
+ * `?room=<id>` opens that room when it is listed (the invite notification
+ * links here). A room listed with `invited: true` reads nothing until it is
+ * joined: history, the read mark and the socket all answer 404 before then.
  */
 import { PageShell } from '../components/system/PageShell';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { chatApi } from '../hooks/useApi';
 import { useStore, selectUser } from '../store';
 import { openAuthenticatedWebSocket } from '../lib/ws';
@@ -25,6 +30,8 @@ interface ChatRoom {
   unread_count: number;
   last_message?: string;
   last_message_at?: string;
+  /** A private room the user is invited to and has not joined yet. */
+  invited?: boolean;
 }
 
 interface ChatMessage {
@@ -68,6 +75,8 @@ const RoomIcon: React.FC<{ type: string }> = ({ type }) => {
 
 const ChatPage: React.FC = () => {
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const requestedRoom = searchParams.get('room');
   const user = useStore(selectUser);
   const token = useStore(s => s.token);
 
@@ -82,6 +91,11 @@ const ChatPage: React.FC = () => {
   const [sending, setSending]       = useState(false);
   const [loadingRooms, setLoadingRooms] = useState(true);
   const [loadingMsgs, setLoadingMsgs]   = useState(false);
+  const [joining, setJoining]           = useState(false);
+  /** The room on screen now: a send answered later applies only while it still is. */
+  const activeRoomIdRef = useRef<string | null>(null);
+  activeRoomIdRef.current = activeRoom?.id ?? null;
+  const readable = activeRoom && !activeRoom.invited ? activeRoom : null;
   const wsRef = useRef<WebSocket | null>(null);
   const bottomRef = useRef<HTMLDivElement | null>(null);
   const inputRef  = useRef<HTMLInputElement | null>(null);
@@ -104,13 +118,14 @@ const ChatPage: React.FC = () => {
         const r = Array.isArray(d) ? d : (d.rooms ?? []);
         setRooms(r);
         // Bind rather than index: r.length > 0 does not narrow r[0] (audit #38).
-        const firstRoom = r[0];
+        // An unlisted ?room= is ignored: the list is what the server lets us reach.
+        const firstRoom = r.find(room => room.id === requestedRoom) ?? r[0];
         if (firstRoom) setActiveRoom(firstRoom);
       } catch { if (mounted) setRooms([]); }
       finally { if (mounted) setLoadingRooms(false); }
     })();
     return () => { mounted = false; };
-  }, []);
+  }, [requestedRoom]);
 
   // Load messages when room changes
   const loadMessages = useCallback(async (roomId: string) => {
@@ -125,17 +140,17 @@ const ChatPage: React.FC = () => {
   }, []);
 
   useEffect(() => {
-    if (!activeRoom) return;
-    loadMessages(activeRoom.id);
+    if (!readable) { setMessages([]); return; }
+    loadMessages(readable.id);
     // Opening a room reads it. UnifiedChatPage did this and ChatPage did not,
     // so merging the two kept the unread badge stuck (2026-12-07 consolidation).
-    const roomId = activeRoom.id;
+    const roomId = readable.id;
     chatApi.markRead(roomId)
       .then(() => {
         if (mountedRef.current) setRooms(prev => prev.map(r => (r.id === roomId ? { ...r, unread_count: 0 } : r)));
       })
       .catch(() => { /* the badge stays; the server count is still right */ });
-  }, [activeRoom, loadMessages]);
+  }, [readable, loadMessages]);
 
   // Scroll to bottom on new messages
   useEffect(() => {
@@ -144,11 +159,11 @@ const ChatPage: React.FC = () => {
 
   // WebSocket for real-time messages
   useEffect(() => {
-    if (!activeRoom || !token) return;
+    if (!readable || !token) return;
     wsRef.current?.close();
     let ws: WebSocket | null = null;
     try {
-      ws = openAuthenticatedWebSocket(`/ws/chat/${activeRoom.id}`, token);
+      ws = openAuthenticatedWebSocket(`/ws/chat/${readable.id}`, token);
       wsRef.current = ws;
       ws.onmessage = (ev) => {
         try {
@@ -163,17 +178,33 @@ const ChatPage: React.FC = () => {
       };
     } catch { /* WS unavailable */ }
     return () => { ws?.close(); };
-  }, [activeRoom, token]);
+  }, [readable, token]);
+
+  const handleJoin = async () => {
+    if (!activeRoom?.invited || joining) return;
+    const roomId = activeRoom.id;
+    setJoining(true);
+    try {
+      await chatApi.joinRoom(roomId);
+      if (!mountedRef.current) return;
+      const joined = { ...activeRoom, invited: false };
+      setRooms(prev => prev.map(r => (r.id === roomId ? joined : r)));
+      if (activeRoomIdRef.current === roomId) setActiveRoom(joined);
+    } catch (err) {
+      toast.error(sendFailure(err));
+    } finally { if (mountedRef.current) setJoining(false); }
+  };
 
   const handleSend = async () => {
-    if (!input.trim() || !activeRoom || sending) return;
+    if (!input.trim() || !readable || sending) return;
+    const roomId = readable.id;
     const content = input.trim();
     setInput('');
     setSending(true);
     // Optimistic update
     const optimistic: ChatMessage = {
       id: `opt-${Date.now()}`,
-      room_id: activeRoom.id,
+      room_id: roomId,
       user_id: user?.id ?? '',
       username: user?.username ?? user?.email ?? 'You',
       content,
@@ -181,14 +212,20 @@ const ChatPage: React.FC = () => {
     };
     setMessages(prev => [...prev, optimistic]);
     try {
-      const res = await chatApi.sendMessage(activeRoom.id, content);
+      const res = await chatApi.sendMessage(roomId, content);
       const saved = (res as { data?: ChatMessage } | undefined)?.data;
       // The live frame may already have delivered this message: keep one copy.
-      if (saved?.id) setMessages(prev => upsertMessage(prev.filter(m => m.id !== optimistic.id), saved));
+      // After a room switch the list on screen is another room's: leave it alone.
+      if (saved?.id && activeRoomIdRef.current === roomId) {
+        setMessages(prev => upsertMessage(prev.filter(m => m.id !== optimistic.id), saved));
+      }
     } catch (err) {
-      // Remove optimistic message, restore the draft, and tell the user why.
-      setMessages(prev => prev.filter(m => m.id !== optimistic.id));
-      setInput(content);
+      // Remove optimistic message, restore the draft, and tell the user why;
+      // the draft goes back only into the room it was written for.
+      if (activeRoomIdRef.current === roomId) {
+        setMessages(prev => prev.filter(m => m.id !== optimistic.id));
+        setInput(content);
+      }
       toast.error(sendFailure(err));
     } finally { setSending(false); inputRef.current?.focus(); }
   };
@@ -223,6 +260,9 @@ const ChatPage: React.FC = () => {
                 <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-8)' }}>
                   <span style={{ fontSize: 'var(--fs-value)'}}><RoomIcon type={room.type} /></span>
                   <span style={{ fontSize: 'var(--fs-body)', fontWeight: 600, color: 'var(--text-strong)' }}>{room.name}</span>
+                  {room.invited && (
+                    <span style={{ fontSize: 'var(--fs-label)', color: 'var(--text-muted)' }}>Invited</span>
+                  )}
                 </div>
                 {room.unread_count > 0 && (
                   <span style={{ background: 'var(--link)', color: 'var(--accent-ink)', borderRadius: 10, fontSize: 'var(--fs-label)', fontWeight: 700, padding: '1px 6px' }}>
@@ -268,7 +308,7 @@ const ChatPage: React.FC = () => {
         {/* Messages */}
         <div style={{ flex: 1, overflowY: 'auto', padding: '16px 20px', display: 'flex', flexDirection: 'column', gap: 'var(--space-12)' }}>
           {loadingMsgs && <div style={{ color: 'var(--text-muted)', fontSize: 'var(--fs-body)', textAlign: 'center' }}>Loading messages…</div>}
-          {!loadingMsgs && messages.length === 0 && (
+          {!loadingMsgs && readable && messages.length === 0 && (
             <div style={{ color: 'var(--text-faint)', fontSize: 'var(--fs-body)', textAlign: 'center', marginTop: 'var(--space-40)' }}>
               No messages yet. Be the first to say something!
             </div>
@@ -303,8 +343,25 @@ const ChatPage: React.FC = () => {
           <div ref={bottomRef} />
         </div>
 
+        {/* A pending invite: nothing to read until it is accepted */}
+        {activeRoom?.invited && (
+          <div style={{ padding: '12px 20px', borderTop: '1px solid var(--border)', display: 'flex', alignItems: 'center', gap: 'var(--space-10)' }}>
+            <span style={{ flex: 1, fontSize: 'var(--fs-body)', color: 'var(--text-muted)' }}>
+              You have been invited to {activeRoom.name}.
+            </span>
+            <button
+              onClick={handleJoin}
+              disabled={joining}
+              aria-label={`Join ${activeRoom.name}`}
+              style={{ background: 'var(--link)', border: 'none', borderRadius: 10, color: 'var(--accent-ink)', cursor: joining ? 'wait' : 'pointer', fontSize: 'var(--fs-body)', fontWeight: 700, padding: '10px 20px' }}
+            >
+              {joining ? 'Joining…' : 'Join room'}
+            </button>
+          </div>
+        )}
+
         {/* Input bar */}
-        {activeRoom && (
+        {readable && (
           <div style={{ padding: '12px 20px', borderTop: '1px solid var(--border)', display: 'flex', gap: 'var(--space-10)' }}>
             <input
               ref={inputRef}
@@ -313,7 +370,7 @@ const ChatPage: React.FC = () => {
               value={input}
               onChange={e => setInput(e.target.value)}
               onKeyDown={handleKeyDown}
-              placeholder={`Message #${activeRoom.name}…`}
+              placeholder={`Message #${readable.name}…`}
               style={{ flex: 1, background: 'var(--raised)', border: '1px solid var(--border-strong)', borderRadius: 10, color: 'var(--text-strong)', fontSize: 'var(--fs-body)', outline: 'none', padding: '10px 14px' }}
             />
             <button

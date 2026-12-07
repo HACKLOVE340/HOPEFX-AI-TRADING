@@ -492,14 +492,23 @@ class CommunityStore:
         """Public rooms, the caller's own private rooms and their own support room.
 
         A moderator is not shown other people's private rooms: listing is not
-        moderation. Support staff see every support room (their queue).
+        moderation. Support staff see every support room (their queue). A private
+        room the caller is invited to but has not joined is listed with
+        ``"invited": True``, so the invite can be accepted from the list (Codex
+        review of PR #438); it reads nothing until ``/join``.
         """
         with self._session_factory() as session:
             member_rooms = select(CommunityRoomMember.room_id).where(
                 CommunityRoomMember.tenant_id == self.tenant,
                 CommunityRoomMember.user_sub == caller.sub,
-                CommunityRoomMember.state == "active",
+                CommunityRoomMember.state.in_(("active", "invited")),
             )
+            invited = {
+                r.room_id
+                for r in session.query(CommunityRoomMember.room_id).filter_by(
+                    tenant_id=self.tenant, user_sub=caller.sub, state="invited"
+                )
+            }
             staff = self._is_support_staff(session, caller)
             support_clause = CommunityRoom.kind == "support"
             if not staff:
@@ -520,7 +529,7 @@ class CommunityStore:
             banned = self._banned_room_ids(session, caller.sub)
             # A global ban (None) leaves only the caller's own support room.
             out = [
-                room_view(r)
+                {**room_view(r), "invited": True} if r.id in invited and r.kind == "private" else room_view(r)
                 for r in rows
                 if self._own_support_room(r, caller) or (banned is not None and r.id not in banned)
             ]
