@@ -200,6 +200,15 @@ store directly):
   `test_community_on_the_migrated_schema.py` (also asserts the new primary key and the grant audit rows on
   the Alembic-built schema), `test_community_chat_private_rooms.py` (asserts 404 before the grant) and
   `test_user_resources_are_owner_scoped.py::test_an_admin_moderates_only_with_a_grant`.
+* **Codex review of PR #438 (2026-12-07)**, eight findings, each fixed test-first (red on a
+  `git archive` copy of `84f20b565`):
+  1. *A revoked grant closed no socket* (4826819711). A socket is authorised once when it subscribes, so
+     a former support agent kept receiving a customer's support-room frames, and a former moderator a
+     private room's. `_revoke` now awaits `_fanout_reauthorise`: every room the user holds a socket in is
+     re-checked through `resolve()` on this worker and, via a `reauthorise` envelope, on the others; the
+     refused ones are closed with 4403, a failed check closes too. Their own support room, public rooms
+     and private rooms they belong to stay open. `tests/unit/test_community_revoked_grants_close_sockets.py`
+     (5 of 9 failed on `84f20b565`; the 4 that passed are positive controls).
 * **Frontend (minimal).** ChatPage still reads the nested `message` frame; it now replaces a message
   in place on `message_deleted`, keeps one copy when its own echo arrives, renders tombstones as
   "Message deleted" / "Message removed by a moderator", clears the room on `evicted`, and shows the

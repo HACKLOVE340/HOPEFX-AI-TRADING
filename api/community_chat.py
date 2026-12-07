@@ -245,26 +245,61 @@ async def _evict_local(target: str, room_id: str | None) -> int:
     "Everywhere" excludes the target's own support room: a global ban keeps
     support open (owner decision 2026-12-07).
     """
-    closed = 0
     own_support = CommunityStore.support_room_id(target)
     rooms = [room_id] if room_id else [r for r in _CHAT_CONNECTIONS if r != own_support]
+    closed = 0
     for rid in rooms:
-        conns = _CHAT_CONNECTIONS.get(rid, [])
-        for ws in [w for w in conns if _SOCKET_OWNER.get(w) == target]:
-            conns.remove(ws)
-            _SOCKET_OWNER.pop(ws, None)
-            closed += 1
-            try:
-                await ws.send_json({"type": "evicted", "room_id": rid})
-                await ws.close(code=WS_EVICTED)
-            except Exception:  # noqa: S110  # nosec B110 — the client may already be gone
-                pass
+        closed += await _close_room_sockets(target, rid)
+    return closed
+
+
+async def _close_room_sockets(target: str, rid: str) -> int:
+    conns = _CHAT_CONNECTIONS.get(rid, [])
+    closed = 0
+    for ws in [w for w in conns if _SOCKET_OWNER.get(w) == target]:
+        conns.remove(ws)
+        _SOCKET_OWNER.pop(ws, None)
+        closed += 1
+        try:
+            await ws.send_json({"type": "evicted", "room_id": rid})
+            await ws.close(code=WS_EVICTED)
+        except Exception:  # noqa: S110  # nosec B110 — the client may already be gone
+            pass
+    return closed
+
+
+async def _reauthorise_local(target: str) -> int:
+    """Re-check every room *target* holds a socket in; close those they can no longer read.
+
+    A socket is authorised when it subscribes and frames reach it later without
+    a new check, so a revoked grant has to reach the open sockets too (Codex
+    review of PR #438). Their own support room, public rooms and private rooms
+    they belong to stay open: those were never the grant's to give. A room that
+    cannot be checked is closed: the client can reconnect, which re-checks.
+    """
+    rooms = [
+        rid for rid, conns in list(_CHAT_CONNECTIONS.items()) if any(_SOCKET_OWNER.get(w) == target for w in conns)
+    ]
+    closed = 0
+    caller = Caller(target, None, target)
+    for rid in rooms:
+        try:
+            found = await run_in_threadpool(_store().resolve, caller, rid)
+        except Exception as exc:
+            logger.error("community chat: socket re-check failed, closing: %s", type(exc).__name__)
+            found = None
+        # "moderator" access is the grant itself: after a moderator revoke it is gone,
+        # and before one it still reads (the revoke has committed when this runs).
+        if found is None:
+            closed += await _close_room_sockets(target, rid)
     return closed
 
 
 async def _apply(envelope: dict) -> None:
     if envelope.get("kind") == "evict":
         await _evict_local(str(envelope.get("target")), envelope.get("room_id"))
+    elif envelope.get("kind") == "reauthorise":
+        await _reauthorise_local(str(envelope.get("target")))
     else:
         await _deliver_local(str(envelope.get("room_id")), envelope.get("frame") or {})
 
@@ -362,6 +397,12 @@ async def _fanout(room_id: str, frame: dict) -> None:
 async def _fanout_evict(target: str, room_id: str | None) -> None:
     envelope = {"kind": "evict", "target": target, "room_id": room_id}
     await _evict_local(target, room_id)
+    await run_in_threadpool(_publish, envelope)
+
+
+async def _fanout_reauthorise(target: str) -> None:
+    envelope = {"kind": "reauthorise", "target": target}
+    await _reauthorise_local(target)
     await run_in_threadpool(_publish, envelope)
 
 
@@ -903,6 +944,17 @@ async def _grant(user: TokenPayload, target_user_id: str, kind: str, body: Grant
     )
 
 
+async def _revoke(user: TokenPayload, target_user_id: str, kind: str, reason: str) -> dict:
+    """Revoke, then close the sockets the grant was keeping open, on every worker.
+
+    Awaited rather than spawned: the revoke answers only once this worker's
+    sockets are re-checked, and the envelope carries it to the others.
+    """
+    result = await _call(_store().set_grant, _caller(user), target_user_id, kind, False, reason)
+    await _fanout_reauthorise(target_user_id)
+    return result
+
+
 @router.post("/moderation/moderators/{target_user_id}")
 async def moderation_grant(
     target_user_id: str, body: GrantBody, user: TokenPayload = Depends(require_role("superadmin"))
@@ -914,7 +966,7 @@ async def moderation_grant(
 async def moderation_revoke(
     target_user_id: str, body: ReasonBody, user: TokenPayload = Depends(require_role("superadmin"))
 ) -> dict:
-    return await _call(_store().set_grant, _caller(user), target_user_id, "moderator", False, body.reason)
+    return await _revoke(user, target_user_id, "moderator", body.reason)
 
 
 @router.post("/moderation/support-staff/{target_user_id}")
@@ -928,7 +980,7 @@ async def moderation_grant_support(
 async def moderation_revoke_support(
     target_user_id: str, body: ReasonBody, user: TokenPayload = Depends(require_role("superadmin"))
 ) -> dict:
-    return await _call(_store().set_grant, _caller(user), target_user_id, "support", False, body.reason)
+    return await _revoke(user, target_user_id, "support", body.reason)
 
 
 # ── WebSocket real-time chat ─────────────────────────────────────────────────
