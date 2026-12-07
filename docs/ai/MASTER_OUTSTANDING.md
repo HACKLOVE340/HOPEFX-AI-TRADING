@@ -209,6 +209,28 @@ store directly):
      refused ones are closed with 4403, a failed check closes too. Their own support room, public rooms
      and private rooms they belong to stay open. `tests/unit/test_community_revoked_grants_close_sockets.py`
      (5 of 9 failed on `84f20b565`; the 4 that passed are positive controls).
+  2. *Flood control was check-then-insert* (4826819730). Concurrent sends from one user each counted
+     under the limit and all inserted. `post` and `send_dm` now take `_sender_lock` inside their
+     transaction before counting: `pg_advisory_xact_lock` keyed by tenant and sender on PostgreSQL
+     (released by the commit), a per-sender process lock elsewhere. Reproduced on SQLite (8 sends held
+     between count and insert wrote 8 against a burst limit of 3; now 3, with 5 refused 429).
+     **PostgreSQL was not run:** that branch is pinned by the statement it issues. The same lock also
+     closes the identical race in slow mode.
+  3. *A globally banned user could create rooms* (4826819749, 4826819800), public or private, which
+     everyone else then saw listed. `create_room` refuses with 403 `banned`, as `send_dm` does. A ban in
+     one room does not.
+  5. *Default-room seeding raced across workers* (4826819784, 4826819841): the loser's insert raised
+     IntegrityError outside the route's error mapping (500). Each default room now commits on its own;
+     a duplicate key means another worker made it, and theirs is kept.
+  7. *Removal kept the room-moderator role* (4826819870): a removed moderator re-invited (or re-joining
+     a public room, or leaving and re-joining) came back as moderator. `remove_member`, `leave` and
+     `invite` now set the role to `member`; moderation needs a new appointment.
+  8. *`post()` did not re-check access* (4826819901): a send already past the route's check still wrote
+     after a removal or ban. `post` now re-runs `resolve()`'s rule (`CommunityStore._access`, shared by
+     both) in its own transaction and answers 404. A ban that commits while that transaction is open can
+     still be missed: this narrows the window to one transaction, it does not lock the membership row.
+  Tests for 2, 3, 5, 7 and 8: `tests/unit/test_community_store_write_path_is_rechecked.py` (12 of 14
+  failed on `84f20b565`; the 2 that passed are positive controls).
 * **Frontend (minimal).** ChatPage still reads the nested `message` frame; it now replaces a message
   in place on `message_deleted`, keeps one copy when its own echo arrives, renders tombstones as
   "Message deleted" / "Message removed by a moderator", clears the room on `evicted`, and shows the
@@ -236,8 +258,9 @@ store directly):
 * The existing Redis data is not migrated; a deployment that wants it needs a one-off import.
 * Known limits, not fixed: an anonymous socket (`WS_AUTH_REQUIRED=false`) to `support` creates an empty
   support room row per attempt; a room moderator can sanction the room's owner; `/online` does one
-  user lookup per online user; flood control is check-then-insert, so concurrent requests from one
-  user can exceed it by the number in flight; each moderator read of a private room writes an audit
+  user lookup per online user; flood control serialises one sender's sends with a process lock when
+  the database is not PostgreSQL, so several workers sharing a SQLite file are not serialised against
+  each other (production is PostgreSQL); each moderator read of a private room writes an audit
   row; a platform moderator's report queue includes private rooms' reported messages without the
   private-room access log line.
 * Answered 2026-12-07 (directives 107 and 108, built above): only a superadmin sanctions staff; a global

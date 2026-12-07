@@ -23,16 +23,21 @@ Rules this module keeps, each pinned by a test:
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import re
+import threading
 import uuid
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
 from sqlalchemy import and_, func, or_, select
+from sqlalchemy import text as sql_text
+from sqlalchemy.exc import IntegrityError
 
 from database.community_models import (
     CommunityDirectMessage,
@@ -271,6 +276,8 @@ class CommunityStore:
         self._session_factory = session_factory
         self.tenant = tenant or tenant_id()
         self.defaults_seeded = False
+        self._locks_guard = threading.Lock()
+        self._sender_locks: dict[str, threading.Lock] = {}
 
     # ── plumbing ──────────────────────────────────────────────────────────
 
@@ -357,28 +364,35 @@ class CommunityStore:
     # ── rooms and access ──────────────────────────────────────────────────
 
     def seed_defaults(self) -> None:
+        """Create the default rooms that are missing. Safe when workers race.
+
+        Each worker seeds on its first request, so two can both see a room
+        missing. Each room is committed on its own and a duplicate key means
+        another worker made it first: that one is kept (Codex review of PR #438).
+        """
         with self._session_factory() as session:
             have = {r.id for r in session.query(CommunityRoom.id).filter_by(tenant_id=self.tenant)}
             now = _now()
-            added = False
             for rid, name, desc, pinned in _DEFAULT_ROOMS:
-                if rid not in have:
-                    session.add(
-                        CommunityRoom(
-                            id=rid,
-                            tenant_id=self.tenant,
-                            name=name,
-                            description=desc,
-                            kind="public",
-                            pinned=pinned,
-                            slow_mode_s=0,
-                            created_at=now,
-                            last_message_at=now,
-                        )
+                if rid in have:
+                    continue
+                session.add(
+                    CommunityRoom(
+                        id=rid,
+                        tenant_id=self.tenant,
+                        name=name,
+                        description=desc,
+                        kind="public",
+                        pinned=pinned,
+                        slow_mode_s=0,
+                        created_at=now,
+                        last_message_at=now,
                     )
-                    added = True
-            if added:
-                session.commit()
+                )
+                try:
+                    session.commit()
+                except IntegrityError:
+                    session.rollback()
 
     @staticmethod
     def support_room_id(owner: str) -> str:
@@ -395,8 +409,6 @@ class CommunityStore:
         rid = self.support_room_id(owner)
         row = self._room(session, rid)
         if row is None and create:
-            from sqlalchemy.exc import IntegrityError
-
             now = _now()
             row = CommunityRoom(
                 id=rid,
@@ -437,31 +449,37 @@ class CommunityStore:
                 room = self._support_room(session, caller.sub, create=True)
             else:
                 room = self._room(session, room_id)
-            if room is None or room.archived_at is not None:
+            access = self._access(session, caller, room, invited_ok=invited_ok)
+            if access is None:
                 return None
-            own_support = self._own_support_room(room, caller)
-            if not own_support and self._active_sanction(session, caller.sub, "ban", room.id) is not None:
-                return None
-            if room.kind == "public":
-                access = "open"
-            elif room.kind == "support":
-                if own_support:
-                    access = "member"
-                elif self._is_support_staff(session, caller):
-                    access = "staff"
-                else:
-                    return None
-            else:
-                member = self._member(session, room.id, caller.sub)
-                if member is not None and member.state == "active":
-                    access = "member"
-                elif invited_ok and member is not None and member.state == "invited":
-                    access = "invited"
-                elif self._is_platform_moderator(session, caller):
-                    access = "moderator"
-                else:
-                    return None
             return room_view(room), access
+
+    def _access(
+        self, session: Any, caller: Caller, room: CommunityRoom | None, *, invited_ok: bool = False
+    ) -> str | None:
+        """The access rule `resolve` applies, for any transaction that must re-check it.
+
+        None when *caller* may not read *room*. `post` calls this inside its own
+        write, so a removal or ban that lands after the route's check still stops
+        the message (Codex review of PR #438).
+        """
+        if room is None or room.archived_at is not None:
+            return None
+        own_support = self._own_support_room(room, caller)
+        if not own_support and self._active_sanction(session, caller.sub, "ban", room.id) is not None:
+            return None
+        if room.kind == "public":
+            return "open"
+        if room.kind == "support":
+            if own_support:
+                return "member"
+            return "staff" if self._is_support_staff(session, caller) else None
+        member = self._member(session, room.id, caller.sub)
+        if member is not None and member.state == "active":
+            return "member"
+        if invited_ok and member is not None and member.state == "invited":
+            return "invited"
+        return "moderator" if self._is_platform_moderator(session, caller) else None
 
     def record_private_access(self, caller: Caller, room_id: str, action: str) -> None:
         with self._session_factory() as session:
@@ -551,6 +569,10 @@ class CommunityStore:
         resolved = "public" if normal in ("public", "community") else "private"
         now = _now()
         with self._session_factory() as session:
+            # A globally banned user has lost public chat: a room they create would
+            # still be listed to everyone else (Codex review of PR #438).
+            if self._active_sanction(session, caller.sub, "ban", None) is not None:
+                raise Refused(403, "You are banned from the community.", code="banned")
             row = CommunityRoom(
                 id=str(uuid.uuid4()),
                 tenant_id=self.tenant,
@@ -635,6 +657,8 @@ class CommunityStore:
             if member.role == "owner":
                 raise Refused(409, "The owner cannot leave their room.", code="owner_cannot_leave")
             member.state = "left"
+            # Leaving ends a room-moderator appointment: coming back needs a new one.
+            member.role = "member"
             session.commit()
             return {"room_id": room_id, "state": "left"}
 
@@ -654,6 +678,7 @@ class CommunityStore:
                 member = CommunityRoomMember(tenant_id=self.tenant, room_id=room.id, user_sub=invitee, role="member")
                 session.add(member)
             member.state = "invited"
+            member.role = "member"
             member.invited_by = caller.sub
             session.commit()
             return {"room_id": room.id, "user_id": invitee, "state": "invited", "room_name": room.name}
@@ -674,6 +699,9 @@ class CommunityStore:
             if member.role == "owner":
                 raise Refused(409, "The owner cannot be removed.", code="owner")
             member.state = "removed"
+            # A removal ends a room-moderator appointment; a re-invite or re-join
+            # must not bring it back (Codex review of PR #438).
+            member.role = "member"
             self._audit(
                 session, actor=caller.sub, action="remove_member", target=target, room_id=room.id, reason=reason
             )
@@ -831,6 +859,31 @@ class CommunityStore:
 
     # ── messages ─────────────────────────────────────────────────────────
 
+    def _sender_key(self, sub: str) -> int:
+        """A signed 64-bit key for *sub* in this tenant, stable across workers."""
+        digest = hashlib.sha256(f"community-send:{self.tenant}:{sub}".encode()).digest()
+        return int.from_bytes(digest[:8], "big", signed=True)
+
+    @contextmanager
+    def _sender_lock(self, session: Any, sub: str) -> Iterator[None]:
+        """Serialise one sender's sends, so the flood count and the insert are one step.
+
+        Counting and then inserting let concurrent sends each see a count under
+        the limit (Codex review of PR #438). On PostgreSQL a transaction-scoped
+        advisory lock covers every worker and is released by the commit or
+        rollback. Elsewhere (SQLite, development and tests) a per-sender lock in
+        this process, held until the caller's block, which contains the commit,
+        exits.
+        """
+        if session.get_bind().dialect.name == "postgresql":
+            session.execute(sql_text("SELECT pg_advisory_xact_lock(:key)"), {"key": self._sender_key(sub)})
+            yield
+            return
+        with self._locks_guard:
+            lock = self._sender_locks.setdefault(sub, threading.Lock())
+        with lock:
+            yield
+
     def _flood(self, session: Any, sub: str) -> None:
         """Burst and rate, counted in rows (rooms and DMs together), so every worker agrees."""
         now = _now()
@@ -869,10 +922,12 @@ class CommunityStore:
         attachments: list[str] | None = None,
         reply_to: str | None = None,
     ) -> dict[str, Any]:
-        text, items = validate_content(content, attachments)
-        with self._session_factory() as session:
+        body, items = validate_content(content, attachments)
+        with self._session_factory() as session, self._sender_lock(session, caller.sub):
             room = self._room(session, room_id)
-            if room is None:
+            # Re-checked here, in the write: the route's check ran in another
+            # transaction, and a removal or ban may have landed since.
+            if self._access(session, caller, room) is None:
                 raise Refused(404, NOT_FOUND)
             moderator = self._is_room_moderator(session, caller, room)
             mute = self._active_sanction(session, caller.sub, "mute", room.id)
@@ -913,7 +968,7 @@ class CommunityStore:
                 room_id=room.id,
                 author_sub=caller.sub,
                 author_name=caller.name[:100],
-                content=text,
+                content=body,
                 attachments_json=json.dumps(items),
                 reply_to=reply_to,
                 created_at=now,
@@ -1075,9 +1130,9 @@ class CommunityStore:
     def send_dm(self, caller: Caller, recipient: str, content: str) -> dict[str, Any]:
         if recipient == caller.sub:
             raise Refused(422, "You cannot send a direct message to yourself.", code="self")
-        text, _ = validate_content(content)
+        body, _ = validate_content(content)
         low, high = sorted((caller.sub, recipient))
-        with self._session_factory() as session:
+        with self._session_factory() as session, self._sender_lock(session, caller.sub):
             if self._active_sanction(session, caller.sub, "ban", None) is not None:
                 raise Refused(403, "You are banned from the community.", code="banned")
             if self._active_sanction(session, caller.sub, "mute", None) is not None:
@@ -1095,7 +1150,7 @@ class CommunityStore:
                 user_high=high,
                 sender_sub=caller.sub,
                 recipient_sub=recipient,
-                content=text,
+                content=body,
                 created_at=_now(),
             )
             session.add(row)
