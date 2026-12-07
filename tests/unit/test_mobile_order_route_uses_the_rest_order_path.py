@@ -139,7 +139,9 @@ def test_an_unavailable_revocation_store_refuses(server, monkeypatch):
 
     monkeypatch.setattr(m, "ORDER_HANDLER", handler)
     r = _post(srv, _token())
-    assert r.status_code in (401, 503)
+    # Revocation status unknown is "cannot verify", not "not authenticated": 503.
+    assert r.status_code == 503, r.text
+    assert "revocation" in r.json()["detail"].lower()
 
 
 def test_importing_the_rest_order_module_registers_the_handler(monkeypatch):

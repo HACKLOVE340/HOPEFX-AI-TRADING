@@ -1,5 +1,5 @@
 {
- "audited_files": 2171,
+ "audited_files": 2188,
  "by_file": {
   "tests/e2e/test_auth_billing_trading.py": 20,
   "tests/e2e/test_dashboard_realtime.py": 23,
@@ -528,7 +528,7 @@
   "RANGE-OK-4XX": 110,
   "RANGE-OK-5XX": 49,
   "SKIP-SKIPIF": 33,
-  "SKIP-XFAIL": 7,
+  "SKIP-XFAIL": 6,
   "TAUTOLOGY": 98,
   "VACUOUS": 826
  },
@@ -1797,7 +1797,7 @@
    "extra": {},
    "file": "tests/unit/test_brokers_connectors_full.py",
    "kind": "VACUOUS",
-   "line": 637,
+   "line": 641,
    "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
    "snippet": "def test_get_market_data_translates_symbol(self):",
    "test": "test_get_market_data_translates_symbol"
@@ -4056,7 +4056,7 @@
    "extra": {},
    "file": "tests/unit/test_ibkr_broker_extended.py",
    "kind": "VACUOUS",
-   "line": 472,
+   "line": 473,
    "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
    "snippet": "def test_on_order_status_logs_without_raising(self):",
    "test": "test_on_order_status_logs_without_raising"
@@ -4065,7 +4065,7 @@
    "extra": {},
    "file": "tests/unit/test_ibkr_broker_extended.py",
    "kind": "VACUOUS",
-   "line": 477,
+   "line": 478,
    "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
    "snippet": "def test_on_exec_details_calls_fill_callbacks(self):",
    "test": "test_on_exec_details_calls_fill_callbacks"
@@ -4074,7 +4074,7 @@
    "extra": {},
    "file": "tests/unit/test_ibkr_broker_extended.py",
    "kind": "VACUOUS",
-   "line": 490,
+   "line": 491,
    "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
    "snippet": "def test_on_exec_details_suppresses_callback_exception(self):",
    "test": "test_on_exec_details_suppresses_callback_exception"
@@ -4083,7 +4083,7 @@
    "extra": {},
    "file": "tests/unit/test_ibkr_broker_extended.py",
    "kind": "VACUOUS",
-   "line": 502,
+   "line": 503,
    "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
    "snippet": "def test_on_error_ignores_informational_codes(self):",
    "test": "test_on_error_ignores_informational_codes"
@@ -4092,7 +4092,7 @@
    "extra": {},
    "file": "tests/unit/test_ibkr_broker_extended.py",
    "kind": "VACUOUS",
-   "line": 507,
+   "line": 508,
    "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
    "snippet": "def test_on_error_logs_real_errors(self):",
    "test": "test_on_error_logs_real_errors"
@@ -10200,7 +10200,7 @@
    },
    "file": "tests/unit/test_brokers_connectors_full.py",
    "kind": "MOCK-ONLY",
-   "line": 637,
+   "line": 641,
    "note": "all 1 assertion(s) are about a double; nothing checks a value the production code produced",
    "snippet": "c._ccxt.get_market_data.assert_called_once_with('XAUUSDT', '1h', 100)",
    "test": "test_get_market_data_translates_symbol"
@@ -11355,7 +11355,7 @@
    },
    "file": "tests/unit/test_ibkr_broker_extended.py",
    "kind": "MOCK-ONLY",
-   "line": 477,
+   "line": 478,
    "note": "all 1 assertion(s) are about a double; nothing checks a value the production code produced",
    "snippet": "cb.assert_called_once_with(trade, fill)",
    "test": "test_on_exec_details_calls_fill_callbacks"
@@ -11366,7 +11366,7 @@
    },
    "file": "tests/unit/test_ibkr_broker_extended.py",
    "kind": "MOCK-ONLY",
-   "line": 605,
+   "line": 606,
    "note": "all 1 assertion(s) are about a double; nothing checks a value the production code produced",
    "snippet": "mock_mo.assert_called_once_with('BUY', 1.0)",
    "test": "test_build_ib_order_market"
@@ -11377,7 +11377,7 @@
    },
    "file": "tests/unit/test_ibkr_broker_extended.py",
    "kind": "MOCK-ONLY",
-   "line": 614,
+   "line": 615,
    "note": "all 1 assertion(s) are about a double; nothing checks a value the production code produced",
    "snippet": "mock_lo.assert_called_once_with('BUY', 1.0, 1800.0)",
    "test": "test_build_ib_order_limit"
@@ -11388,7 +11388,7 @@
    },
    "file": "tests/unit/test_ibkr_broker_extended.py",
    "kind": "MOCK-ONLY",
-   "line": 623,
+   "line": 624,
    "note": "all 1 assertion(s) are about a double; nothing checks a value the production code produced",
    "snippet": "mock_so.assert_called_once_with('SELL', 1.0, 1790.0)",
    "test": "test_build_ib_order_stop"
@@ -11399,7 +11399,7 @@
    },
    "file": "tests/unit/test_ibkr_broker_extended.py",
    "kind": "MOCK-ONLY",
-   "line": 632,
+   "line": 633,
    "note": "all 1 assertion(s) are about a double; nothing checks a value the production code produced",
    "snippet": "mock_slo.assert_called_once_with('BUY', 1.0, 1800.0, 1790.0)",
    "test": "test_build_ib_order_stop_limit"
@@ -11410,7 +11410,7 @@
    },
    "file": "tests/unit/test_ibkr_broker_extended.py",
    "kind": "MOCK-ONLY",
-   "line": 641,
+   "line": 642,
    "note": "all 1 assertion(s) are about a double; nothing checks a value the production code produced",
    "snippet": "mock_mo.assert_called_once()",
    "test": "test_build_ib_order_unknown_type_falls_back_to_market"
@@ -11421,7 +11421,7 @@
    },
    "file": "tests/unit/test_ibkr_broker_extended.py",
    "kind": "MOCK-ONLY",
-   "line": 650,
+   "line": 651,
    "note": "all 1 assertion(s) are about a double; nothing checks a value the production code produced",
    "snippet": "mock_future.assert_called_once_with(symbol='GC', exchange='NYMEX', currency='USD')",
    "test": "test_build_gold_contract_futures"
@@ -11432,7 +11432,7 @@
    },
    "file": "tests/unit/test_ibkr_broker_extended.py",
    "kind": "MOCK-ONLY",
-   "line": 659,
+   "line": 660,
    "note": "all 1 assertion(s) are about a double; nothing checks a value the production code produced",
    "snippet": "mock_commodity.assert_called_once_with('XAUUSD', 'SMART', 'USD')",
    "test": "test_build_gold_contract_spot"
@@ -16539,15 +16539,6 @@
   },
   {
    "extra": {},
-   "file": "tests/unit/test_ollama_server_paths.py",
-   "kind": "SKIP-XFAIL",
-   "line": 318,
-   "note": "DEFECT: stream_response's GGUF branch streams the model reply word by word and then falls through to the shared 'stream the deterministic response sentence by s",
-   "snippet": "pytest.mark.xfail(strict=True, reason=\"DEFECT: stream_response's GGUF branch streams the model reply word by word and th",
-   "test": "test_gguf_reply_is_streamed_exactly_once"
-  },
-  {
-   "extra": {},
    "file": "tests/unit/test_online_learner.py",
    "kind": "SKIP-SKIPIF",
    "line": 347,
@@ -16691,5 +16682,5 @@
    "test": "test_a_real_client_crosses_loops_with_the_factory_and_only_with_it"
   }
  ],
- "test_functions": 37451
+ "test_functions": 37540
 }

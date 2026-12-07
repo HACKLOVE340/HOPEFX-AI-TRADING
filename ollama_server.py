@@ -1235,35 +1235,44 @@ def stream_response(prompt: str, session_id: str | None = None, token: str = "")
     if status.backend == "gguf" and engine._gguf_llm is not None:
         # GGUF models can stream via llama-cpp-python callbacks
         try:
-            full_response = engine.generate(full_prompt, max_tokens=600, temperature=0.8)
-            # Stream word by word for incremental delivery
-            words = full_response.split()
+            model_text = engine.generate(full_prompt, max_tokens=600, temperature=0.8)
+        except Exception as exc:
+            logger.warning("GGUF streaming failed: %s — falling back", exc)
+            model_text = None
+        if model_text is not None:
+            # Masked before anything is sent, as the non-streaming path does,
+            # and streamed once: falling through to the sentence streamer below
+            # used to send the same answer a second time.
+            model_text = mask_sensitive(model_text)
             buf = ""
-            for word in words:
+            for word in model_text.split():
                 buf = (buf + " " + word).strip()
                 if len(buf) >= _WORD_STREAM_CHUNK_CHARS:
                     yield buf + " "
                     buf = ""
             if buf:
                 yield buf
-            response = full_response
-        except Exception as exc:
-            logger.warning("GGUF streaming failed: %s — falling back", exc)
-            response = generate_deterministic(prompt)
+            if session_id:
+                get_session(session_id).add_turn(prompt, model_text.strip())
+            return
+        response = generate_deterministic(prompt)
     elif status.backend == "lstm" and engine._lstm_generator is not None:
         # LSTM can stream character by character
         try:
             text = engine._lstm_generator.generate(full_prompt, max_length=600, temperature=0.8)
-            if text and len(text.strip()) > _MIN_MODEL_RESPONSE_CHARS:
-                response = text
-                chunk_size = 50
-                for i in range(0, len(response), chunk_size):
-                    yield response[i : i + chunk_size]
-                return
-            response = generate_deterministic(prompt)
         except Exception as exc:
             logger.warning("LSTM streaming failed: %s — falling back", exc)
-            response = generate_deterministic(prompt)
+            text = None
+        if text and len(text.strip()) > _MIN_MODEL_RESPONSE_CHARS:
+            # Masked before it is sent, and the turn recorded, as on every other path.
+            masked = mask_sensitive(text)
+            chunk_size = 50
+            for i in range(0, len(masked), chunk_size):
+                yield masked[i : i + chunk_size]
+            if session_id:
+                get_session(session_id).add_turn(prompt, masked.strip())
+            return
+        response = generate_deterministic(prompt)
     else:
         # Deterministic backend: stream sentence by sentence
         response = generate_deterministic(prompt)

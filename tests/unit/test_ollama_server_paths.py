@@ -307,14 +307,6 @@ class TestStreamResponseBackends:
         assert "".join(chunks).startswith("word word word")
         assert len(engine.sessions["g1"].turns) == 1
 
-    @pytest.mark.xfail(
-        strict=True,
-        reason=(
-            "DEFECT: stream_response's GGUF branch streams the model reply word by word and then "
-            "falls through to the shared 'stream the deterministic response sentence by sentence' "
-            "loop, which re-yields the same text, so the client receives the reply twice."
-        ),
-    )
     def test_gguf_reply_is_streamed_exactly_once(self, srv, engine, monkeypatch):
         reply = "Sentence one is here. Sentence two is here."
         monkeypatch.setattr(srv, "_engine", FakeEngine("gguf", reply=reply))
