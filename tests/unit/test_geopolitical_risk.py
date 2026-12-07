@@ -472,8 +472,28 @@ class TestGetRiskAssessment:
         from news.geopolitical_risk import GeopoliticalRiskProvider
 
         p = GeopoliticalRiskProvider()
-        assessment = await p.get_risk_assessment()
-        assert 0.0 <= assessment.global_risk_score <= 100.0
+        # Nothing cached in CI = nothing measured: no score, said explicitly (was a fabricated 20.0 baseline).
+        unmeasured = await p.get_risk_assessment()
+        assert unmeasured.data_available is False
+        assert unmeasured.global_risk_score is None
+
+        from news.geopolitical_risk import GeopoliticalEvent, GeopoliticalEventType, RiskSeverity
+
+        p._cache["events"] = [
+            GeopoliticalEvent(
+                event_type=GeopoliticalEventType.CONFLICT,
+                severity=RiskSeverity.HIGH,
+                title="t",
+                description="d",
+                region="R",
+                countries=[],
+                source="worldmonitor/acled",
+                risk_score=70.0,
+            )
+        ]
+        measured = await p.get_risk_assessment()
+        assert measured.data_available is True
+        assert 0.0 <= measured.global_risk_score <= 100.0
 
     @pytest.mark.asyncio
     async def test_gold_outlook_is_gold_impact(self, monkeypatch):

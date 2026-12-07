@@ -1956,7 +1956,8 @@ result of any test is unchanged, only the wall time (32.2 s afterwards).
 `alembic upgrade head` in a subprocess per test (about 1.7 s apiece); the chain now runs once per process and each test
 copies the migrated file. The gate skips files under `tests/`, so it is not measured.
 
-**Production defects the new tests pin and do not fix** (none was changed here):
+**Production defects the new tests pin and do not fix** (none was changed here; the four geopolitical ones were fixed
+later the same day — see "No geopolitical data is no geopolitical signal — 2026-12-07" below):
 
 * `news/geopolitical_risk.py`, four `xfail(strict=True)` tests in
   `tests/unit/test_geopolitical_risk_sources_and_clients.py`, each flips to a failure when fixed:
@@ -1989,31 +1990,38 @@ called `validate_record`, now assert what it returns and that the working copy h
 gained one that runs the repository's own `scripts/ci/gate_c_docker_compose.py` on the main file. VACUOUS is now 826.
 
 
-## The coverage gate pairs a test file only with a module it names — 2026-12-07
+## No geopolitical data is no geopolitical signal — 2026-12-07
 
-`scripts/pre_commit_coverage.py::_imports_module` decides which test files the per-module coverage gate runs for a
-module (and so its time cap, `max(60, min(180, 10 × files))` s). Its dotted-name forms were bare substrings:
-`f"{dotted}."` found `finance.` inside `yfinance.download(...)`, so ten test files that import no `finance` module were
-charged to `finance/__init__.py` (about 145 s of unrelated model training) and its run timed out; `import {dotted}`
-had no right-hand boundary either (`import finance_tools`). Owner decision 2026-12-07: fix the match.
+`news/geopolitical_risk.py` read "nothing measured" as a measurement. With every source down,
+`WorldMonitorAPIClient.calculate_gold_risk_score()` scored 0 and reported `gold_outlook` "bearish"; and the path the
+API and the frontend actually use was worse — measured before the fix, `GeopoliticalRiskProvider.get_gold_trading_signal()`
+scored the hard-coded static baseline as live and answered **BUY / strongly_bullish / risk 100 / confidence ~1.0**.
+Three more defects: serving the stale cache re-stamped it `now()` on every poll, so `stale_cache_max_age_s` never
+tripped; `CustomDataLayerConfig.__init__` shallow-copied `LAYER_CONFIGS`, so one instance's changes leaked into the
+class and every later instance; and through that, `get_custom_layer_config()` damped layer weights again on each call
+(`natural` 0.5 → 0.35 → 0.245).
 
-* **The rule now.** A dotted name pairs only where it starts after a character that is neither an identifier
-  character nor a dot (`metadata.x` is not `data.x`, `legacy.acct.x` is not `acct.x`); `import <name>` pairs only
-  where the name ends; `from <name> import`, `from <package> import <stem>` (one line or parenthesised) and the
-  name-matched files are unchanged; `importlib.import_module("<name>")` and `__import__("<name>")` now pair too.
-* **Evidence.** `tests/unit/test_coverage_gate_pairs_only_real_imports.py`: 10 of 35 failed against the pre-fix
-  function (six longer-name refusals, four `import_module`/`__import__` positive controls), 35 pass with the fix;
-  the other 25 positive controls pass both ways. `docs/GATE_EVIDENCE.toml` `coverage-gate` row.
-* **Blast radius, computed statically over every module the gate could measure:** 80 modules changed; 961 pairs
-  removed across 69 modules, each checked by AST (no file imports the module it lost; 43 name it only as a plain
-  string, e.g. a `sys.modules` key the test replaces); 31 pairs added across 13 modules, all real
-  `import_module`/`__import__` calls but one docstring. **No module went to zero paired files.**
-* **Measured by the gate's own functions:** `finance/__init__.py` 45 files (was 55), 100.0 % at 104 s (load 4.2) and
-  141 s (load 9.6); its held-back lint-only edit was then applied and re-measured at 100.0 % in 94 s (load 5.1).
-  `kill_switch.py` (Tier-1, floor 85), 80 files (was 87), **timed out** at 180.2 s (load 6.5).
+* Nothing measured is now explicit: `GoldImpact.UNKNOWN` (`"unknown"`), no score (`None`), `data_available: false`
+  and `unavailable_reason`. The client returns that when no layer answered; `get_risk_assessment` returns it when
+  there are no events, only the static baseline, or a live cache older than `stale_cache_max_age_s`
+  (`_measurement_gap`), and otherwise scores live events only. `get_gold_trading_signal` then answers HOLD with
+  strength and confidence 0 — never BUY or SELL. A measured low score still reads "bearish".
+* `_fetch_events_from_source` flags when it serves the stale cache; `_refresh_cache` then keeps the cache timestamp,
+  does not reset the recovery warning or failure counters, and does not re-add the events to history.
+* `CustomDataLayerConfig` deep-copies its table (and copies a caller's override dict).
+* `api/news.py::get_sentiment_for_symbol` skips an unmeasured assessment explicitly (it was safe only because
+  `float(None)` raised inside a bare `except`).
 
-**Not done.** `kill_switch.py` has no figure, and whether it timed out before the fix was not measured;
-`LARGE_MODULES` was not changed. The other 78 changed modules were not measured: a module that lost files may now
-read lower, and a small set also gets a smaller cap (`ops/__init__.py` 48 to 7 files, 180 to 70 s). A module with no
-paired file is still skipped silently by `main()`. The rule is narrower, not exact: a local variable named like a
-root module (`app.x`) or `from x import <name>` still pairs. `docs/ai/MASTER_OUTSTANDING.md` §A31 items 35, 36, 39.
+Evidence: the four former `xfail(strict=True)` tests in `tests/unit/test_geopolitical_risk_sources_and_clients.py`
+xfailed on the pre-fix module and pass now; `TestNothingMeasuredIsNoSignal` (all sources down, kill switch, a 2-hour
+live cache, the module helper — failed on the pre-fix tree with `'BUY' not in ('BUY', 'SELL')`) and two stale-cache
+tests were added. Two assertions encoded a fabricated score for no data and were corrected:
+`test_no_data_at_all_scores_zero` (now `..._has_no_score`, `None`) and
+`test_geopolitical_risk.py::test_global_risk_score_in_range` (unmeasured is `None`; a measured case keeps the range
+check). Coverage of the module by the gate's own method: 98.25%.
+
+Not done: `/api/news/geopolitical/events` still serves the static baseline for display; `NewsSentimentEngine
+.get_geopolitical_risk_score` (read only by its `health()`) still scores whatever is cached, static baseline
+included; the frontend's `GeopoliticalPanel` does not read `data_available`, and `chart-api.ts` still types `risk_score` /
+`global_risk_score` as `number` (by reading, not run: the panel shows HOLD, an "UNKNOWN" badge and a `—` gauge
+label for a `null` score, and does not crash). No live World Monitor, GDELT, ACLED or ReliefWeb run.

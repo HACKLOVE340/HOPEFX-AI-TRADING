@@ -3382,22 +3382,27 @@ kill switch, staleness or drift check, or the frozen split is weakened by any it
     applied and re-measured (see the 2026-12-07 section at the end of CLAUDE.md). `LARGE_MODULES` is unchanged.
 36. ~~**`scripts/pre_commit_coverage.py::_imports_module` treats `yfinance.` as an import of `finance` (2026-12-07).**
     The dotted-name match is a substring, so ten unrelated test files are charged to `finance/__init__.py`. Anchoring
-    it changes which tests the gate runs for every module; owner decision.~~ **Resolved 2026-12-07** (owner decision:
-    fix the match). A dotted name now pairs only where it starts after a character that is neither an identifier
-    character nor a dot, `import <name>` only where the name ends there, and `importlib.import_module("<name>")` /
-    `__import__("<name>")` pair on their own. `tests/unit/test_coverage_gate_pairs_only_real_imports.py`: 10 of 35
-    failed against the pre-fix function, 35 pass with it. Static blast radius over every module the gate could
-    measure: 80 modules changed, 961 test-file pairs removed (each checked: no `import`/`from` of the module in the
-    file's AST; 43 name it only as a plain string such as a `sys.modules` key or a dict key) and 31 added (all real
-    `import_module`/`__import__` calls except one, a docstring in `test_spatial_capabilities.py`); no module went to
-    zero paired files. Open consequences are item 39.
-37. **Defects in `news/geopolitical_risk.py` pinned by strict `xfail`, not fixed (2026-12-07).** All four are in
+    it changes which tests the gate runs for every module; owner decision.
+37. ~~**Defects in `news/geopolitical_risk.py` pinned by strict `xfail`, not fixed (2026-12-07).** All four are in
     `tests/unit/test_geopolitical_risk_sources_and_clients.py`: with every source down the outlook reads "bearish"
     (`test_no_data_is_not_a_bearish_signal`); a stale cache is re-stamped fresh on each poll
     (`test_serving_the_stale_cache_does_not_make_it_fresh`); layer weights are damped again on every
     `get_custom_layer_config()` call (`test_the_gold_optimised_factory_is_repeatable`); one `CustomDataLayerConfig`
     instance's config leaks into others (`test_one_instance_does_not_change_another`). A "bearish" reading with no
-    data is a trading-signal input defect; fixing it is a behaviour change for the owner to schedule.
+    data is a trading-signal input defect; fixing it is a behaviour change for the owner to schedule.~~
+    **Fixed 2026-12-07.** All four xfail markers removed; the four tests fail on the pre-fix module and pass now.
+    Nothing measured is now `gold_outlook: "unknown"`, no score, `data_available: false` and a reason, on both paths:
+    `WorldMonitorAPIClient.calculate_gold_risk_score` (no layer answered) and the provider's
+    `get_risk_assessment` / `get_gold_trading_signal` (no events, static baseline only, or a live cache past
+    `stale_cache_max_age_s`) — the signal is then HOLD with strength and confidence 0. Measured before the fix: with
+    every source down the provider answered **BUY / strongly_bullish / risk 100 / confidence ~1.0** from the
+    hard-coded static baseline, which the pinned test did not cover; `TestNothingMeasuredIsNoSignal` now does.
+    Serving the stale cache no longer re-stamps it, resets the recovery flag or re-adds it to history;
+    `CustomDataLayerConfig` deep-copies its table. `test_no_data_at_all_scores_zero` and
+    `test_global_risk_score_in_range` asserted a fabricated score for no data and were corrected. Not done: the
+    static baseline is still served by `/api/news/geopolitical/events` for display, and
+    `NewsSentimentEngine.get_geopolitical_risk_score` (read only by its `health()`) still scores whatever is cached,
+    static baseline included.
 38. **Defects in `research/pipeline/models_deep.py` pinned, not fixed (2026-12-07).** A checkpoint of a non-default
     network size cannot be reloaded (`save` omits the width/depth arguments; pinned by a passing test,
     `test_load_cannot_restore_a_network_built_with_non_default_sizes`, which must be rewritten when fixed), and
