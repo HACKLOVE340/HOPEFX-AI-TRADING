@@ -333,9 +333,15 @@ const MAX_PERSISTED_TURNS = 100;
 function persistableThreads(threads: Record<string, ChatThreadState>): Record<string, ChatThreadState> {
   const out: Record<string, ChatThreadState> = {};
   for (const [key, thread] of Object.entries(threads ?? {})) {
+    if (thread.serverConversationId) {
+      // Saved server-side: keep only the id. A reload reads the conversation
+      // from GET /api/chat/conversations/{id}, not from browser storage, so
+      // its messages are not copied into this browser (CHAT_CONTRACT.md).
+      out[key] = { sending: false, serverConversationId: thread.serverConversationId, turns: [] };
+      continue;
+    }
     out[key] = {
       sending: false,
-      ...(thread.serverConversationId ? { serverConversationId: thread.serverConversationId } : {}),
       turns: thread.turns.slice(-MAX_PERSISTED_TURNS).map((t) => {
         const { images, ...rest } = t;
         return {

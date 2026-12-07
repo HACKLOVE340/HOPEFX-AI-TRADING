@@ -2118,10 +2118,13 @@ export const aiAssistantApi = {
                   generationId?: string,
                   hubContext?: HubChatContext,
                   signal?: AbortSignal,
+                  conversationId?: string,
                 ) =>
                   api.post(
                     '/chat',
-                    { message, session_id: sessionId, ...(images && images.length ? { images } : {}),
+                    { message, session_id: sessionId,
+                      ...(conversationId ? { conversation_id: conversationId } : {}),
+                      ...(images && images.length ? { images } : {}),
                       ...(generationId ? { generation_id: generationId } : {}),
                       ...(hubContext ? { hub_context: hubContext } : {}) },
                     { timeout: 130_000, signal },

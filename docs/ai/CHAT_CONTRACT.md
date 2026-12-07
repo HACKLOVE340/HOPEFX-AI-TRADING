@@ -63,6 +63,22 @@ label already maps to. The floating widget, Ask AI, the Workbench and the
 presence still use browser-only threads with a `session_id` label
 (`useChatStream` without `serverHistory`).
 
+Rules added after review (pull request 433):
+
+* A server-backed thread persists **only** its id: `persistableThreads` in
+  `frontend/src/store/index.ts` writes `turns: []` for it, so a reload reads
+  the messages from the server, never from browser storage.
+* A history read that lands during a local send is scheduled again rather
+  than dropped, so a reply pending from another device still finishes.
+* Clear forgets the conversation as soon as its `DELETE` succeeds; if the
+  replacement `POST /conversations` then fails, the next send starts one.
+* The buffered `POST /api/chat` sends the same `conversation_id` as the
+  stream. On `/admin/assistant`, a stream that drops **after** its `status`
+  frame named a `reply_message_id` is not re-sent (the server finishes and
+  saves that turn); the page re-reads the conversation instead.
+* "New conversation" on `/admin/assistant` waits for a cancelled reply to
+  settle, then creates the new conversation.
+
 `POST /api/chat` saves its turns exactly as the stream route does, and returns
 `conversation_id`, `reply_message_id` and `persisted` in its body.
 

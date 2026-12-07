@@ -426,6 +426,12 @@ function AIChatPanel() {
   const [pendingBusy, setPendingBusy] = useState(false);
   const scrollRef = useRef<HTMLDivElement>(null);
   const abortRef = useRef<AbortController | null>(null);
+  // Settles when the current send has fully finished (its handlers included),
+  // so "New conversation" can wait for a cancelled reply before switching.
+  const inFlightRef = useRef<Promise<void> | null>(null);
+  // Bumped to read the saved conversation again (a turn the server accepted
+  // whose stream then dropped: the server finishes it, so read, do not re-send).
+  const [historyTick, setHistoryTick] = useState(0);
 
   useEffect(() => {
     if (scrollRef.current) {
@@ -444,7 +450,13 @@ function AIChatPanel() {
     const load = async (attempt: number) => {
       try {
         const res = await aiAssistantApi.conversation(serverId);
-        if (cancelled || busyRef.current) return;
+        if (cancelled) return;
+        if (busyRef.current) {
+          // A reply arriving here owns the screen; look again once it settles,
+          // so a reply pending from another device does not stay pending.
+          if (attempt + 1 < 50) timer = setTimeout(() => { void load(attempt + 1); }, 3000);
+          return;
+        }
         const saved = (res.data as ServerConversationDetail)?.messages ?? [];
         setMessages(saved.map((m) => {
           const t = turnFromServer(m);
@@ -465,7 +477,7 @@ function AIChatPanel() {
     };
     void load(0);
     return () => { cancelled = true; if (timer) clearTimeout(timer); };
-  }, [serverId, setServerId]);
+  }, [serverId, setServerId, historyTick]);
 
   const selectConversation = useCallback((id: string | null) => {
     if (busyRef.current || id === serverIdRef.current) return;
@@ -631,6 +643,9 @@ function AIChatPanel() {
     setMessages((prev) => [...prev, userMsg, assistantMsg]);
     setInput('');
     setBusy(true);
+    busyRef.current = true;
+    let settle: () => void = () => {};
+    inFlightRef.current = new Promise<void>((resolve) => { settle = resolve; });
 
     if (parsed?.kind === 'lookup') {
       const result = await runLookup(parsed.command);
@@ -642,6 +657,8 @@ function AIChatPanel() {
         )
       );
       setBusy(false);
+      busyRef.current = false;
+      settle();
       return;
     }
 
@@ -650,6 +667,11 @@ function AIChatPanel() {
     const controller = new AbortController();
     abortRef.current = controller;
     const hubContext = buildHubContext();
+    // The conversation this turn belongs to, fixed at send time.
+    const sendConversationId = serverIdRef.current ?? undefined;
+    // Set once the server has accepted the turn: it then finishes and saves the
+    // reply even if this stream drops, so a retry would ask twice.
+    let accepted = false;
 
     try {
       await aiAssistantApi.stream(
@@ -659,6 +681,7 @@ function AIChatPanel() {
         undefined,
         async (event) => {
           if (event.type === 'status') {
+            if (event.reply_message_id) accepted = true;
             if (event.conversation_id && event.conversation_id !== serverIdRef.current) {
               // Remember it, but do not re-read: this stream delivers the reply.
               serverIdRef.current = event.conversation_id;
@@ -698,7 +721,7 @@ function AIChatPanel() {
         },
         controller.signal,
         hubContext as never,
-        serverIdRef.current ?? undefined,
+        sendConversationId,
       );
     } catch (err: unknown) {
       // If streaming fails, fall back to buffered send
@@ -710,6 +733,19 @@ function AIChatPanel() {
               : m
           )
         );
+      } else if (accepted) {
+        setMessages((prev) =>
+          prev.map((m) =>
+            m.id === assistantMsg.id
+              ? {
+                ...m,
+                streaming: false,
+                notice: 'The connection dropped after the server accepted this turn. The reply is read from the saved conversation.',
+              }
+              : m
+          )
+        );
+        setHistoryTick((n) => n + 1);
       } else {
         try {
           const resp = await aiAssistantApi.send(
@@ -718,6 +754,8 @@ function AIChatPanel() {
             undefined,
             undefined,
             hubContext as never,
+            undefined,
+            sendConversationId,
           );
           const reply = resp.data;
           const content = reply.response || reply.reply || reply.content || 'No response received.';
@@ -747,7 +785,9 @@ function AIChatPanel() {
     } finally {
       setStreaming(false);
       setBusy(false);
+      busyRef.current = false;
       abortRef.current = null;
+      settle();
     }
   }, [input, busy, pending, runLookup, buildHubContext, threadKey, updateThread]);
 
@@ -755,6 +795,7 @@ function AIChatPanel() {
     abortRef.current?.abort();
     abortRef.current = null;
     setBusy(false);
+    busyRef.current = false;
     setStreaming(false);
     setMessages((prev) =>
       prev.map((m) =>
@@ -800,7 +841,17 @@ function AIChatPanel() {
             // Starts a new saved conversation. The old one stays in the list
             // below (delete it there): clearing only the screen would bring it
             // back on the next reload.
-            onClick={() => { cancel(); setPending(null); setPendingBusy(false); setMessages([]); void newConversation(); }}
+            onClick={async () => {
+              // Wait for a cancelled reply to settle (its handlers may still
+              // name the old conversation) before switching to a new one.
+              const settling = inFlightRef.current;
+              cancel();
+              setPending(null);
+              setPendingBusy(false);
+              setMessages([]);
+              await settling;
+              void newConversation();
+            }}
             className="inline-flex items-center gap-1 text-xs text-[var(--text-muted)] hover:text-[var(--text)] bg-transparent border-0 cursor-pointer"
           >
             <RefreshCw size={13} /> New conversation

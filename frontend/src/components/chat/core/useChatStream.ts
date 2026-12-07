@@ -206,8 +206,13 @@ export function useChatStream(opts: ChatStreamOptions): ChatStream {
         if (cancelled) return;
         const detail = res.data as ServerConversationDetail;
         const messages = Array.isArray(detail?.messages) ? detail.messages : [];
-        // A send that started meanwhile owns the turns; it will deliver its reply.
-        if (useStore.getState().chatThreads[threadKey]?.sending) return;
+        // A send that started meanwhile owns the turns; it will deliver its
+        // reply. Look again once it settles, so a reply pending from another
+        // device or an earlier visit does not stay "pending" until a reload.
+        if (useStore.getState().chatThreads[threadKey]?.sending) {
+          if (attempt + 1 < MAX_HISTORY_POLLS) timer = setTimeout(() => { void load(attempt + 1); }, historyPollMs);
+          return;
+        }
         setTurns((prev) => mergeServerTurns(prev, messages));
         setHistoryError(null);
         if (hasPendingReply(messages) && attempt + 1 < MAX_HISTORY_POLLS) {
@@ -369,9 +374,12 @@ export function useChatStream(opts: ChatStreamOptions): ChatStream {
         const controller = new AbortController();
         IN_FLIGHT.set(threadKey, controller);
         forceRender((n) => n + 1);
+        // A saved conversation is appended only when there is one, so other
+        // callers send exactly as before.
+        const withConversation = sendConversationId ? [sendConversationId] as const : [] as const;
         const res = generationId
-          ? await aiAssistantApi.send(content, sessionId, imagesPayload, generationId, hubContext, controller.signal)
-          : await aiAssistantApi.send(content, sessionId, imagesPayload, undefined, hubContext, controller.signal);
+          ? await aiAssistantApi.send(content, sessionId, imagesPayload, generationId, hubContext, controller.signal, ...withConversation)
+          : await aiAssistantApi.send(content, sessionId, imagesPayload, undefined, hubContext, controller.signal, ...withConversation);
         const data = (res.data ?? {}) as ChatReply & { conversation_id?: string; reply_message_id?: string };
         if (serverHistory && data.conversation_id && data.conversation_id !== serverIdRef.current) {
           serverIdRef.current = data.conversation_id;
@@ -452,8 +460,22 @@ export function useChatStream(opts: ChatStreamOptions): ChatStream {
           } catch (err) {
             if (statusOf(err) !== 404) throw err;
           }
+          // Gone on the server: forget it now, so a failed replacement below
+          // cannot leave the next send aimed at a deleted conversation.
+          serverIdRef.current = null;
+          setServerId(null);
+          setTurns([]);
         }
-        const created = await aiAssistantApi.createConversation('');
+        let created;
+        try {
+          created = await aiAssistantApi.createConversation('');
+        } catch (err) {
+          // The next send starts a conversation on the server by itself.
+          if (mountedRef.current) {
+            setClearError(`The conversation was deleted, but a new conversation could not be started. ${describeFailure(err)}`);
+          }
+          return;
+        }
         const nextId = (created?.data as { conversation_id?: string } | undefined)?.conversation_id ?? null;
         serverIdRef.current = nextId;
         setServerId(nextId);
