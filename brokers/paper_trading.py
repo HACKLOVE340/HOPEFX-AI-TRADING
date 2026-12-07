@@ -1148,13 +1148,25 @@ class PaperTradingBroker(BrokerConnector):
             if value is not None and (not math.isfinite(value) or value <= 0):
                 raise ValueError("Order prices must be finite and positive")
         # Read the contract spec whatever the commission: an instrument with no
-        # row has no lot or margin basis and is refused before anything fills.
+        # row has no lot or margin basis, so an order that OPENS or INCREASES
+        # exposure in it is refused before anything fills. An order that only
+        # reduces or closes an existing position is let through -- refusing it
+        # would strand a restored position (and its stop) open forever. Its fee
+        # cannot be measured without a lot size, so none is charged and the
+        # order carries ``fee_unmeasured`` instead of a guessed one.
         from core.contract_spec import UnknownInstrumentError, contract_spec
 
+        spec_missing = False
         try:
             contract_spec(symbol)
         except UnknownInstrumentError as exc:
-            raise ContractSpecMissing(f"{exc.args[0] if exc.args else exc}; not filled") from None
+            held = self.positions.get(symbol)
+            if held is None or held.side == side or quantity > float(held.quantity) + 1e-12:
+                raise ContractSpecMissing(
+                    f"{exc.args[0] if exc.args else exc}; not filled (only a reduce or close of an existing "
+                    "position is accepted for an instrument with no contract-spec row)"
+                ) from None
+            spec_missing = True
 
         # A RETRIED SUBMISSION MUST NOT EXECUTE TWICE.
         #
@@ -1353,7 +1365,17 @@ class PaperTradingBroker(BrokerConnector):
             order.average_price = fill_price
 
             # Deduct opening commission
-            commission = self._deduct_commission(quantity, symbol)
+            if spec_missing:
+                # A reduce/close of a position with no contract-spec row: there is
+                # no lot size, so the fee is UNKNOWN -- not charged, and marked.
+                commission = 0.0
+                if self._commission_per_lot > 0:
+                    order.metadata = {**(order.metadata or {}), "fee_unmeasured": True}
+                    logger.warning(
+                        "Paper %s reduce of %s filled with fee UNMEASURED: no contract-spec row", symbol, quantity
+                    )
+            else:
+                commission = self._deduct_commission(quantity, symbol)
             # The fill reports the fee it was charged, so the open can post it as
             # its own ledger line. Without this the REST route read `commission`
             # from an object that had none and posted no fee at all.
@@ -2151,17 +2173,33 @@ class PaperTradingBroker(BrokerConnector):
         USD rate, leaves no free margin (fail closed): new risk is refused
         until it is priced, rather than measured as free.
         """
+        return self._margin_measurement(positions, equity)[:2]
+
+    def _margin_measurement(self, positions: list, equity: float) -> tuple[float, float, tuple[str, ...]]:
+        """``(used, available, unmeasured_symbols)``.
+
+        ``used`` sums only the positions the spec can price; a position it cannot
+        (no contract-spec row, no live USD rate) is named in
+        ``unmeasured_symbols`` rather than given an invented margin figure (it
+        used to report ``margin_used = equity``). While any is unmeasured,
+        ``available`` is 0.0: free margin cannot be proven, so new risk stays
+        refused (fail closed) -- that 0.0 is a refusal, not a measurement.
+        """
         from core.contract_spec import UnknownInstrumentError, margin_required
 
         used = 0.0
+        unmeasured: list[str] = []
         for p in positions:
             price = getattr(p, "current_price", None) or getattr(p, "entry_price", None)
             try:
                 used += margin_required(p.symbol, float(p.quantity), float(price), usd_rate=self._live_usd_rate)
             except (UnknownInstrumentError, TypeError, ValueError):
-                logger.error("Paper margin: cannot price %s -- free margin reported as 0", getattr(p, "symbol", "?"))
-                return equity, 0.0
-        return used, equity - used
+                sym = str(getattr(p, "symbol", "?"))
+                logger.error("Paper margin: cannot price %s -- margin UNMEASURED, no free margin", sym)
+                unmeasured.append(sym)
+        if unmeasured:
+            return used, 0.0, tuple(unmeasured)
+        return used, equity - used, ()
 
     @_consistent_account
     def _get_account_info_sync(self) -> AccountInfo:
@@ -2170,12 +2208,13 @@ class PaperTradingBroker(BrokerConnector):
         unmeasured = tuple(p.symbol for p in positions if p.unrealized_pnl is None)
         total_unrealized = sum(p.unrealized_pnl for p in positions if p.unrealized_pnl is not None)
         equity = self.balance + total_unrealized
-        margin_used, margin_available = self._margin_snapshot(positions, equity)
+        margin_used, margin_available, margin_unmeasured = self._margin_measurement(positions, equity)
         return AccountInfo(
             balance=self.balance,
             equity=equity,
             margin_used=margin_used,
             margin_available=margin_available,
+            margin_unmeasured_symbols=margin_unmeasured,
             positions_count=len(self.positions),
             account_id=self._user_id,
             unrealized_pnl=total_unrealized,

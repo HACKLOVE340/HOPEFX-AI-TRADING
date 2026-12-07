@@ -208,3 +208,74 @@ def test_a_reduce_whose_save_fails_is_not_reported_recorded(monkeypatch):
     # persisted state is recorded (test_a_closed_position_is_not_resurrected_by_a_failed_write).
     assert pm.get_position("XAUUSD").quantity == pytest.approx(5.0)
     assert "XAUUSD" in pm.unresolved_persistence()
+
+
+# -- 1b. no spec row: a close still fills, margin is not invented -------------
+# Independent review of ab440644e: the spec check above refused EVERY order, so
+# a restored XPTUSD position could not be closed, its stop could not fire, and
+# the account reported margin_used == equity for a figure nobody measured.
+
+
+def _restored_no_spec_broker(commission_per_lot=0.0):
+    from datetime import UTC, datetime
+
+    from brokers.base import OrderSide, Position
+    from brokers.paper_trading import PaperTradingBroker
+
+    broker = PaperTradingBroker(initial_balance=10_000.0, slippage_model="zero", commission_per_lot=commission_per_lot)
+    broker.connected = True
+    broker.update_market_price("XPTUSD", 950.0)
+    broker.positions["XPTUSD"] = Position(
+        id="r1",
+        symbol="XPTUSD",
+        side=OrderSide.BUY,
+        quantity=1.0,
+        entry_price=900.0,
+        current_price=950.0,
+        unrealized_pnl=50.0,
+        timestamp=datetime.now(UTC),
+    )
+    return broker
+
+
+def test_a_restored_position_without_a_spec_row_can_be_closed():
+    broker = _restored_no_spec_broker()
+    assert broker.close_position("XPTUSD") is True
+    assert "XPTUSD" not in broker.positions
+    assert broker.balance == pytest.approx(10_050.0)
+
+
+def test_a_partial_reduce_without_a_spec_row_fills_and_marks_the_fee_unmeasured():
+    from brokers.base import OrderSide, OrderType
+
+    broker = _restored_no_spec_broker(commission_per_lot=7.0)
+    order = broker.place_order("XPTUSD", OrderSide.SELL, OrderType.MARKET, 0.4)
+    assert broker.positions["XPTUSD"].quantity == pytest.approx(0.6)
+    assert order.commission == 0.0 and order.metadata.get("fee_unmeasured") is True
+
+
+@pytest.mark.parametrize(("side", "qty"), [("BUY", 1.0), ("SELL", 1.5)])
+def test_adding_to_or_reversing_a_no_spec_position_is_still_refused(side, qty):
+    from brokers.base import OrderSide, OrderType
+    from brokers.paper_trading import ContractSpecMissing
+
+    broker = _restored_no_spec_broker()
+    with pytest.raises(ContractSpecMissing):
+        broker.place_order("XPTUSD", OrderSide[side], OrderType.MARKET, qty)
+    assert broker.positions["XPTUSD"].quantity == 1.0 and broker.orders == {}
+
+
+def test_margin_of_a_no_spec_position_is_unmeasured_not_invented():
+    broker = _restored_no_spec_broker()
+    info = broker._get_account_info_sync()
+    assert info.margin_unmeasured_symbols == ("XPTUSD",)
+    assert info.margin_used == 0.0  # nothing measured; not the whole equity
+    assert info.margin_available == 0.0  # fail closed for new risk
+
+
+def test_the_stop_of_a_no_spec_position_still_fires():
+    broker = _restored_no_spec_broker()
+    broker.positions["XPTUSD"].stop_loss = 920.0
+    broker.update_market_price("XPTUSD", 910.0)
+    assert "XPTUSD" not in broker.positions
+    assert broker.balance == pytest.approx(10_010.0)

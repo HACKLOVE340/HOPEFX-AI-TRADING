@@ -364,6 +364,10 @@ class AccountInfo:
     #: (a paper cross pair with no live quote->USD rate). Their P&L is left
     #: out of ``unrealized_pnl`` and ``equity``, which are then incomplete.
     pnl_unmeasured_symbols: tuple[str, ...] = ()
+    # Positions whose margin could not be measured (no contract-spec row, or no
+    # live USD rate). ``margin_used`` excludes them rather than inventing a
+    # figure, and ``margin_available`` is then 0.0 as a refusal, not a measure.
+    margin_unmeasured_symbols: tuple[str, ...] = ()
 
     @property
     def nav(self) -> float:

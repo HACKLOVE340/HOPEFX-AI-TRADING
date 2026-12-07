@@ -1896,3 +1896,10 @@ kind = "runtime_guard"
 runs = "execution/position_manager.py:PositionManager.close_position, reduce_position, open_position (unresolved refusal), retry_unresolved_persistence; api/trading.py:_record_close_in_position_manager"
 evidence = "tests/unit/test_a_closed_position_is_not_resurrected_by_a_failed_write.py"
 injected = "Independent review of ab440644e: a Redis store whose writes raise PositionStateWriteError after a broker-proven close/reduce. Pre-fix the manager rolled back, so a closed XAUUSD 8.0 came back open and a reduce of 3 left 8 tracked where the broker held 5 (4 of 4 failed on 00ce0144e). Now the close/reduce stays in memory, the symbol is listed in unresolved_persistence(), PositionStateUnresolved is raised, open_position in that symbol is refused until retry_unresolved_persistence() succeeds, and the REST close answers 'unresolved ... reconcile' without reopening. No Redis server run."
+
+[[gate]]
+id = "a_no_spec_position_can_still_be_reduced_and_its_margin_is_unmeasured"
+kind = "runtime_guard"
+runs = "brokers/paper_trading.py:PaperTradingBroker.place_order (spec_missing reduce path), _margin_measurement, _get_account_info_sync (margin_unmeasured_symbols)"
+evidence = "tests/unit/test_reduce_contract_and_mobile_type_refusals.py"
+injected = "Independent review of ab440644e: a restored XPTUSD BUY 1.0 (no contract-spec row). Pre-fix, close_position, a 0.4 SELL reduce and a stop hit through update_market_price all raised ContractSpecMissing and left the position open, and the account reported margin_used == equity (4 of 6 tests failed). Now the reduce/close fills with no fee charged and fee_unmeasured marked, the stop fires, and margin_used excludes the position, which is named in margin_unmeasured_symbols, with margin_available 0.0 as a refusal. Controls passing before and after: a same-side add and a reversal are still refused with ContractSpecMissing. No broker run."
