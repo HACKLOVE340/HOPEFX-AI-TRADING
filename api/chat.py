@@ -44,6 +44,10 @@ from fastapi import APIRouter, Depends, HTTPException, Request, status
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 
+# Registers the saved-conversation tables on Base.metadata (migration
+# c8h9a0t1c2v3), so a create_all() run after the routers load creates them too.
+import database.assistant_models  # noqa: F401  # pylint: disable=unused-import
+
 logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/api/chat", tags=["AI Chat"])
@@ -66,6 +70,15 @@ class ChatRequest(BaseModel):
         None,
         max_length=128,
         description="Optional session ID for history isolation",
+    )
+    conversation_id: str | None = Field(
+        None,
+        min_length=1,
+        max_length=64,
+        description=(
+            "A saved conversation of yours to continue (GET /api/chat/conversations). "
+            "Omitted: the conversation your session_id label maps to, created on first use."
+        ),
     )
     images: list[ChatImage] = Field(
         default_factory=list,
@@ -99,6 +112,10 @@ class ChatResponse(BaseModel):
     tools: list[dict] = Field(default_factory=list)
     #: Opaque durable output event to which explicit helpfulness feedback can link.
     experience_event_id: str | None = None
+    #: Where this turn is saved (GET /api/chat/conversations/{id}); None when not saved.
+    conversation_id: str | None = None
+    reply_message_id: str | None = None
+    persisted: bool = False
 
 
 class ChatFeedbackRequest(BaseModel):
@@ -152,13 +169,118 @@ def _get_agent(session_id: str | None = None) -> tuple[object, str]:
     return _agents[key], key
 
 
+# ── saved conversations (ai/assistant/conversations.py) ──────────────────────
+
+#: Turns still running after their client left (C-02). Held so the event loop
+#: does not garbage-collect them; each removes itself when it finishes.
+_BACKGROUND_TURNS: set[asyncio.Task] = set()
+
+
+def _conversations() -> Any:
+    """The conversation store. A function so tests can inject one."""
+    from ai.assistant.conversations import default_store
+
+    return default_store()
+
+
+class _Turn:
+    """Where one turn is saved, or why it is not."""
+
+    def __init__(self) -> None:
+        self.store: Any = None
+        self.conversation_id: str | None = None
+        self.user_message_id: str | None = None
+        self.reply_message_id: str | None = None
+        self.exchanges: list[tuple[str, str]] = []
+        self.unsaved_reason: str | None = None
+
+    @property
+    def saved(self) -> bool:
+        return self.reply_message_id is not None
+
+    def frame(self) -> dict[str, Any]:
+        return {
+            "conversation_id": self.conversation_id,
+            "user_message_id": self.user_message_id,
+            "reply_message_id": self.reply_message_id,
+            "persisted": self.saved,
+            "unsaved_reason": self.unsaved_reason,
+        }
+
+    async def finish(self, owner: str, **fields: Any) -> None:
+        """Finish the pending reply. Never raises: the answer still reaches the user."""
+        if not self.saved:
+            return
+        try:
+            await asyncio.to_thread(self.store.finish_reply, owner, self.reply_message_id, **fields)
+        except Exception as exc:
+            logger.error("chat: reply %s was not saved (%s)", self.reply_message_id, type(exc).__name__)
+
+
+async def _begin_turn(user: TokenPayload, body: ChatRequest) -> _Turn:
+    """Open (or create) the caller's conversation and record the question.
+
+    A `conversation_id` that is not the caller's is a 404, identical to one
+    that does not exist. A store that cannot be reached does not stop the chat:
+    the turn is answered, `persisted` is false and the reason is logged at ERROR.
+    """
+    from ai.assistant.conversations import profile_for_role
+
+    turn = _Turn()
+    try:
+        store = _conversations()
+        profile = profile_for_role(getattr(user, "role", None))
+        if body.conversation_id:
+            conv = await asyncio.to_thread(store.get, user.sub, body.conversation_id)
+            if conv is None:
+                raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Conversation not found.")
+        else:
+            conv = await asyncio.to_thread(
+                store.for_client_session,
+                owner=user.sub,
+                profile=profile,
+                client_session=body.session_id or "",
+                title=body.message,
+            )
+        turn.exchanges = await asyncio.to_thread(store.exchanges, user.sub, conv.conversation_id)
+        ids = await asyncio.to_thread(store.start_turn, user.sub, conv.conversation_id, body.message)
+        if ids is None:
+            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Conversation not found.")
+        turn.store = store
+        turn.conversation_id = conv.conversation_id
+        turn.user_message_id, turn.reply_message_id = ids
+    except HTTPException:
+        raise
+    except Exception as exc:
+        logger.error("chat: conversation store unavailable (%s); this turn is not saved", type(exc).__name__)
+        turn.unsaved_reason = f"conversation store unavailable ({type(exc).__name__})"
+    return turn
+
+
+def _agent_for_turn(turn: _Turn, session_key: str) -> tuple[Any, str]:
+    """The agent for a saved conversation, told its saved exchanges when it is new.
+
+    Keyed on the conversation id, so a restart (or eviction) resumes from the
+    database instead of starting blank.
+    """
+    if not turn.saved:
+        return _get_agent(session_key)
+    owner = session_key.split(":", 1)[0]
+    agent, key = _get_agent(f"{owner}:conv:{turn.conversation_id}")
+    if not getattr(agent, "_history", None) and turn.exchanges and hasattr(agent, "remember_exchange"):
+        for question, answer in turn.exchanges:
+            agent.remember_exchange(question, answer)
+    return agent, key
+
+
 # ── routes ────────────────────────────────────────────────────────────────────
 
 
 @router.post(
     "",
     response_model=ChatResponse,
-    summary="Send a message to the AI assistant",
+    summary="Send a message to the AI assistant (deprecated: use POST /api/chat/stream)",
+    deprecated=True,
 )
 async def ai_chat(
     body: ChatRequest,
@@ -200,6 +322,13 @@ async def ai_chat(
     except ValueError as exc:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from None
 
+    turn = await _begin_turn(user, body)
+    saved = {
+        "conversation_id": turn.conversation_id,
+        "reply_message_id": turn.reply_message_id,
+        "persisted": turn.saved,
+    }
+
     try:
         from ai.assistant.workbench import WorkbenchContextError, conversation_message
 
@@ -237,19 +366,22 @@ async def ai_chat(
                 source="api.chat:offline",
                 channel="chat",
             )
+            notice = status_now.get("detail") or routing.NO_MODEL_HELP
+            await turn.finish(user.sub, text=offline_reply, status="complete", mode="offline", notice=notice)
             return ChatResponse(
                 response=offline_reply,
                 session_id=session_key,
                 mode="offline",
                 grounded=True,
-                notice=status_now.get("detail") or routing.NO_MODEL_HELP,
+                notice=notice,
                 images_seen=False if images else None,
                 experience_event_id=experience_event_id,
+                **saved,
             )
 
         # Scope session key to the authenticated user so histories never bleed
         # across accounts even when callers omit session_id.
-        agent, key = _get_agent(session_key)
+        agent, key = _agent_for_turn(turn, session_key)
         lock = _agent_locks.setdefault(key, asyncio.Lock())
 
         try:
@@ -290,18 +422,21 @@ async def ai_chat(
                 source="api.chat:offline",
                 channel="chat",
             )
+            notice = (
+                f"The AI model did not answer within {service.chat_timeout_s():.0f}s."
+                if isinstance(exc, TimeoutError | asyncio.TimeoutError)
+                else "The AI model failed to answer; this is the platform's own reference."
+            )
+            await turn.finish(user.sub, text=offline_reply, status="complete", mode="offline", notice=notice)
             return ChatResponse(
                 response=offline_reply,
                 session_id=key,
                 mode="offline",
                 grounded=True,
-                notice=(
-                    f"The AI model did not answer within {service.chat_timeout_s():.0f}s."
-                    if isinstance(exc, TimeoutError | asyncio.TimeoutError)
-                    else "The AI model failed to answer; this is the platform's own reference."
-                ),
+                notice=notice,
                 images_seen=False if images else None,
                 experience_event_id=experience_event_id,
+                **saved,
             )
 
         try_remember_assistant_reply(
@@ -325,6 +460,16 @@ async def ai_chat(
             if reply.mode != "partial"
             else None
         )
+        await turn.finish(
+            user.sub,
+            text=reply.text,
+            status="partial" if reply.mode == "partial" else "complete",
+            mode=reply.mode,
+            provider=reply.provider,
+            model=reply.model,
+            notice=reply.notice,
+            tools=list(reply.tools),
+        )
         return ChatResponse(
             response=reply.text,
             session_id=key,
@@ -336,8 +481,13 @@ async def ai_chat(
             images_seen=reply.images_seen,
             tools=list(reply.tools),
             experience_event_id=experience_event_id,
+            **saved,
         )
     finally:
+        # A turn that ended without an answer (a refused workbench id, an
+        # unexpected error) is recorded as failed rather than left pending.
+        # `finish_reply` never overwrites a finished reply.
+        await turn.finish(user.sub, text="", status="failed", notice="The turn ended before an answer.")
         # Only the authenticated caller's current session: another tab may
         # still be mid-turn. The unscoped memory entries belong to other
         # lifecycles and are not part of this endpoint's cleanup.
@@ -433,8 +583,17 @@ async def ai_chat_stream(
     except WorkbenchContextError as exc:
         raise HTTPException(status_code=exc.status_code, detail=str(exc)) from None
 
+    turn = await _begin_turn(user, body)
+
     def encode(payload: dict) -> bytes:
         return (json.dumps(payload, default=str, separators=(",", ":")) + "\n").encode("utf-8")
+
+    def timeout_notice(exc: BaseException) -> str:
+        return (
+            f"The AI model did not answer within {service.chat_timeout_s():.0f}s."
+            if isinstance(exc, (TimeoutError, asyncio.TimeoutError))
+            else "The AI model failed to answer; this is the platform's own reference."
+        )
 
     async def events() -> AsyncIterator[bytes]:
         try_remember_user_message(
@@ -444,10 +603,15 @@ async def ai_chat_stream(
             source="api.chat:stream",
             channel="chat",
         )
+        # First frame, before any model work: where this turn is saved, so a
+        # client that leaves can come back to it (GET /api/chat/conversations/{id}).
+        yield encode({"type": "status", "state": "accepted", **turn.frame()})
         try:
             if not await asyncio.to_thread(routing.can_answer, "reasoning"):
                 status_now = await asyncio.to_thread(routing.routing_status)
                 offline_reply = await _fallback_reply(body.message, request, user.sub)
+                notice = status_now.get("detail") or routing.NO_MODEL_HELP
+                await turn.finish(user.sub, text=offline_reply, status="complete", mode="offline", notice=notice)
                 experience_event_id = await asyncio.to_thread(
                     service.record_component_experience_output,
                     tenant_id=user.sub,
@@ -471,91 +635,126 @@ async def ai_chat_stream(
                         "session_id": session_key,
                         "mode": "offline",
                         "grounded": True,
-                        "notice": status_now.get("detail") or routing.NO_MODEL_HELP,
+                        "notice": notice,
                         "images_seen": False if images else None,
                         "tools": [],
                         "experience_event_id": experience_event_id,
+                        **turn.frame(),
                     }
                 )
                 return
 
-            agent, key = _get_agent(session_key)
+            yield encode({"type": "status", "state": "working"})
+            agent, key = _agent_for_turn(turn, session_key)
             lock = _agent_locks.setdefault(key, asyncio.Lock())
             queue: asyncio.Queue[str] = asyncio.Queue()
             emitted: list[str] = []
+            produced: list[str] = []
 
             async def emit(piece: str) -> None:
                 if piece:
+                    produced.append(piece)
                     await queue.put(piece)
 
-            async def invoke() -> Any:
-                async with lock:
-                    return await asyncio.wait_for(
-                        service.converse_stream(
-                            agent,
-                            message,
-                            images,
-                            extra_context=hub_context,
-                            caller=caller_mod.from_request(request, user.sub),
-                            emit=emit,
-                        ),
-                        timeout=service.chat_timeout_s(),
+            async def invoke() -> tuple[str, Any]:
+                """Run the turn to its end and save it, whether or not the client is still here.
+
+                Returns ("model", reply), ("partial", exc) or ("offline", (text, notice)).
+                """
+                try:
+                    async with lock:
+                        reply = await asyncio.wait_for(
+                            service.converse_stream(
+                                agent,
+                                message,
+                                images,
+                                extra_context=hub_context,
+                                caller=caller_mod.from_request(request, user.sub),
+                                emit=emit,
+                            ),
+                            timeout=service.chat_timeout_s(),
+                        )
+                except Exception as exc:
+                    logger.warning("Streaming LLM chat unavailable (%s)", type(exc).__name__)
+                    if produced:
+                        await turn.finish(
+                            user.sub,
+                            text="".join(produced),
+                            status="partial",
+                            mode="partial",
+                            notice="The model stream stopped before it completed.",
+                        )
+                        return "partial", exc
+                    offline_reply = await _fallback_reply(body.message, request, user.sub)
+                    notice = timeout_notice(exc)
+                    await turn.finish(user.sub, text=offline_reply, status="complete", mode="offline", notice=notice)
+                    return "offline", (offline_reply, notice)
+                if reply is None:
+                    await turn.finish(
+                        user.sub, text="", status="failed", notice="The model stream returned no response."
                     )
+                else:
+                    await turn.finish(
+                        user.sub,
+                        text=reply.text,
+                        status="partial" if reply.mode == "partial" else "complete",
+                        mode=reply.mode,
+                        provider=reply.provider,
+                        model=reply.model,
+                        notice=reply.notice,
+                        tools=list(reply.tools),
+                    )
+                return "model", reply
 
             task = asyncio.create_task(invoke(), name=f"chat-stream:{user.sub}")
-            try:
-                while not task.done() or not queue.empty():
-                    if not queue.empty():
-                        piece = queue.get_nowait()
-                        emitted.append(piece)
-                        yield encode({"type": "delta", "text": piece})
-                        continue
+            # Kept until it finishes: if the client leaves, the turn still
+            # completes and is saved (page audit C-02).
+            _BACKGROUND_TURNS.add(task)
+            task.add_done_callback(_BACKGROUND_TURNS.discard)
+            while not task.done() or not queue.empty():
+                if not queue.empty():
+                    piece = queue.get_nowait()
+                    emitted.append(piece)
+                    yield encode({"type": "delta", "text": piece})
+                    continue
 
-                    next_piece = asyncio.create_task(queue.get())
+                next_piece = asyncio.create_task(queue.get())
+                try:
                     done, _pending = await asyncio.wait(
                         {next_piece, task},
                         return_when=asyncio.FIRST_COMPLETED,
                     )
-                    if next_piece in done:
-                        piece = next_piece.result()
-                        emitted.append(piece)
-                        yield encode({"type": "delta", "text": piece})
-                    else:
-                        next_piece.cancel()
-                        with contextlib.suppress(asyncio.CancelledError):
-                            await next_piece
+                except asyncio.CancelledError:
+                    # The client left. The turn is NOT cancelled: it finishes
+                    # and saves its answer for the client to fetch.
+                    next_piece.cancel()
+                    raise
+                if next_piece in done:
+                    piece = next_piece.result()
+                    emitted.append(piece)
+                    yield encode({"type": "delta", "text": piece})
+                else:
+                    next_piece.cancel()
+                    with contextlib.suppress(asyncio.CancelledError):
+                        await next_piece
 
-                reply = await task
-                if reply is None:
-                    yield encode(
-                        {
-                            "type": "error",
-                            "message": "The model stream returned no response.",
-                            "partial": True,
-                        }
-                    )
-                    return
-            except asyncio.CancelledError:
-                task.cancel()
-                raise
-            except Exception as exc:
-                task.cancel()
-                logger.warning("Streaming LLM chat unavailable (%s)", type(exc).__name__)
-                if emitted:
-                    yield encode(
-                        {
-                            "type": "error",
-                            "message": (
-                                f"The model stream stopped before it completed within {service.chat_timeout_s():.0f}s."
-                                if isinstance(exc, (TimeoutError, asyncio.TimeoutError))
-                                else "The model stream stopped before it completed."
-                            ),
-                            "partial": True,
-                        }
-                    )
-                    return
-
-                offline_reply = await _fallback_reply(body.message, request, user.sub)
+            outcome, value = await task
+            if outcome == "partial":
+                yield encode(
+                    {
+                        "type": "error",
+                        "message": (
+                            f"The model stream stopped before it completed within {service.chat_timeout_s():.0f}s."
+                            if isinstance(value, (TimeoutError, asyncio.TimeoutError))
+                            else "The model stream stopped before it completed."
+                        ),
+                        "partial": True,
+                        **turn.frame(),
+                    }
+                )
+                return
+            if outcome == "offline":
+                offline_reply, notice = value
                 experience_event_id = await asyncio.to_thread(
                     service.record_component_experience_output,
                     tenant_id=user.sub,
@@ -579,14 +778,23 @@ async def ai_chat_stream(
                         "session_id": key,
                         "mode": "offline",
                         "grounded": True,
-                        "notice": (
-                            f"The AI model did not answer within {service.chat_timeout_s():.0f}s."
-                            if isinstance(exc, (TimeoutError, asyncio.TimeoutError))
-                            else "The AI model failed to answer; this is the platform's own reference."
-                        ),
+                        "notice": notice,
                         "images_seen": False if images else None,
                         "tools": [],
                         "experience_event_id": experience_event_id,
+                        **turn.frame(),
+                    }
+                )
+                return
+
+            reply = value
+            if reply is None:
+                yield encode(
+                    {
+                        "type": "error",
+                        "message": "The model stream returned no response.",
+                        "partial": True,
+                        **turn.frame(),
                     }
                 )
                 return
@@ -629,6 +837,7 @@ async def ai_chat_stream(
                     "images_seen": reply.images_seen,
                     "tools": list(reply.tools),
                     "experience_event_id": experience_event_id,
+                    **turn.frame(),
                 }
             )
         finally:
@@ -639,6 +848,107 @@ async def ai_chat_stream(
         media_type="application/x-ndjson",
         headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
     )
+
+
+class ConversationCreate(BaseModel):
+    title: str = Field("", max_length=200)
+
+
+class ConversationRename(BaseModel):
+    title: str = Field(..., min_length=1, max_length=200)
+
+
+def _profile_of(user: Any) -> str:
+    from ai.assistant.conversations import profile_for_role
+
+    return profile_for_role(getattr(user, "role", None))
+
+
+def _not_found() -> HTTPException:
+    # Someone else's conversation and a missing one answer identically.
+    return HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Conversation not found.")
+
+
+async def _store_call(fn: Any, *args: Any, **kwargs: Any) -> Any:
+    try:
+        return await asyncio.to_thread(fn, *args, **kwargs)
+    except HTTPException:
+        raise
+    except Exception as exc:
+        logger.error("chat: conversation store unavailable (%s)", type(exc).__name__)
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+            detail="Saved conversations are temporarily unavailable.",
+        ) from None
+
+
+@router.get("/conversations", summary="Your saved assistant conversations, most recent first")
+async def list_conversations(
+    limit: int = 100,
+    user: TokenPayload = Depends(get_current_user),
+) -> dict[str, Any]:
+    store = _conversations()
+    rows = await _store_call(store.list_for, user.sub, limit=limit)
+    return {"conversations": [r.as_dict() for r in rows]}
+
+
+@router.post("/conversations", status_code=status.HTTP_201_CREATED, summary="Start a new saved conversation")
+async def create_conversation(
+    body: ConversationCreate,
+    user: TokenPayload = Depends(get_current_user),
+) -> dict[str, Any]:
+    from ai.assistant.conversations import profile_for_role
+
+    store = _conversations()
+    conv = await _store_call(
+        store.create, owner=user.sub, profile=profile_for_role(getattr(user, "role", None)), title=body.title
+    )
+    return conv.as_dict()
+
+
+@router.get("/conversations/{conversation_id}", summary="One of your conversations, with its messages")
+async def get_conversation(
+    conversation_id: str,
+    user: TokenPayload = Depends(get_current_user),
+) -> dict[str, Any]:
+    """Messages oldest first. An assistant message with `status: "pending"` is
+    still being answered (the turn runs to its end even if the client left);
+    fetch again to read it."""
+    store = _conversations()
+    conv = await _store_call(store.get, user.sub, conversation_id)
+    if conv is None:
+        raise _not_found()
+    messages = await _store_call(store.messages, user.sub, conversation_id)
+    if messages is None:
+        raise _not_found()
+    return {**conv.as_dict(), "messages": [m.as_dict() for m in messages]}
+
+
+@router.patch("/conversations/{conversation_id}", summary="Rename one of your conversations")
+async def rename_conversation(
+    conversation_id: str,
+    body: ConversationRename,
+    user: TokenPayload = Depends(get_current_user),
+) -> dict[str, Any]:
+    store = _conversations()
+    conv = await _store_call(store.rename, user.sub, conversation_id, body.title)
+    if conv is None:
+        raise _not_found()
+    return conv.as_dict()
+
+
+@router.delete("/conversations/{conversation_id}", summary="Delete one of your conversations and its messages")
+async def delete_conversation(
+    conversation_id: str,
+    user: TokenPayload = Depends(get_current_user),
+) -> dict[str, Any]:
+    store = _conversations()
+    if not await _store_call(store.delete, user.sub, conversation_id):
+        raise _not_found()
+    key = f"{user.sub}:conv:{conversation_id}"
+    _agents.pop(key, None)
+    _agent_locks.pop(key, None)
+    return {"deleted": True, "conversation_id": conversation_id}
 
 
 @router.delete("/history", summary="Clear conversation history for a session")
@@ -752,6 +1062,9 @@ async def chat_status(user: TokenPayload = Depends(get_current_user)) -> dict[st
         "max_history_turns": int(os.getenv("CHAT_MAX_HISTORY_TURNS", "20")),
         "streaming": True,
         "fallback": fallback,
+        # The chat profile this caller gets, decided from the token's role
+        # (ai/assistant/conversations.py::profile_for_role), never by the client.
+        "profile": _profile_of(user),
         "error": llm_error,
         "checked_at": datetime.now(UTC).isoformat(),
     }

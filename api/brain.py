@@ -726,7 +726,8 @@ def _reset_chat_agents_for_test() -> None:
     _chat_conversations.clear()
 
 
-@router.post("/chat", response_model=ChatResponse)
+# Deprecated: use POST /api/chat/stream (docs/ai/CHAT_CONTRACT.md).
+@router.post("/chat", response_model=ChatResponse, deprecated=True)
 async def chat(
     req: ChatRequest,
     # Optional so the route can be called directly (tests do); FastAPI
@@ -869,7 +870,7 @@ async def chat(
         )
 
 
-@router.delete("/chat/history")
+@router.delete("/chat/history", deprecated=True)  # use DELETE /api/chat/conversations/{id}
 async def clear_chat_history(
     session_id: str | None = None,
     user: TokenPayload = Depends(get_current_user),
