@@ -81,11 +81,14 @@ def upgrade() -> None:
             "community_moderators",
             sa.Column("tenant_id", sa.String(length=64), nullable=False),
             sa.Column("user_sub", sa.String(length=64), nullable=False),
+            # "moderator" or "support": both are explicit grants (owner decision 2026-12-07).
+            sa.Column("kind", sa.String(length=16), nullable=False),
             sa.Column("granted_by", sa.String(length=64), nullable=False),
             sa.Column("granted_at", sa.DateTime(timezone=True), nullable=False),
             sa.Column("revoked_by", sa.String(length=64), nullable=True),
             sa.Column("revoked_at", sa.DateTime(timezone=True), nullable=True),
-            sa.PrimaryKeyConstraint("tenant_id", "user_sub"),
+            sa.PrimaryKeyConstraint("tenant_id", "user_sub", "kind"),
+            sa.CheckConstraint("kind IN ('moderator', 'support')", name="ck_community_moderators_kind"),
         )
     if "community_messages" not in existing:
         op.create_table(

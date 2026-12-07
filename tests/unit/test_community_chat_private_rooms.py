@@ -16,8 +16,9 @@ signed-in users before the fix: Bob, who had never been told the room existed,
 
 The data model has no membership list, join or invite. The rule enforced here is
 the smallest one that is certainly correct for that model: a private room
-belongs to its creator; admins and superadmins may moderate it (every such
-access is logged); everyone else gets the same 404 a missing room gives, so a
+belongs to its creator; a community moderator may read it (every such access is
+logged) — since 2026-12-07 only by an explicit, audited grant, never because the
+account is an admin or superadmin; everyone else gets the same 404 a missing room gives, so a
 refusal does not confirm that the room exists. Public rooms are unchanged.
 
 Every route reaches the rule through one helper, ``_room_for(user, room_id)``;
@@ -56,6 +57,14 @@ def _token(sub: str, role: str = "trader") -> str:
 
 def _h(sub: str, role: str = "trader") -> dict[str, str]:
     return {"Authorization": "Bearer " + _token(sub, role)}
+
+
+def _grant_moderator(sub: str) -> None:
+    """Owner decision 2026-12-07: moderating is an explicit grant by a superadmin."""
+    from api import community_chat as cc
+    from api.community_store import Caller
+
+    cc._STORE.set_grant(Caller("boss-x", "superadmin", "boss"), sub, "moderator", True, "staff rota")
 
 
 ALICE = "alice-0001"
@@ -202,6 +211,10 @@ class TestTheOwnerAndModeratorsStillReachIt:
     @pytest.mark.parametrize("role", ["admin", "superadmin"])
     def test_a_moderator_can_read_and_the_access_is_logged(self, client, private_room, role, caplog):
         room_id, msg_id = private_room
+        assert client.get(f"/api/chat/rooms/{room_id}/messages", headers=_h("mod-9", role)).status_code == 404, (
+            "the account role alone opened a private room"
+        )
+        _grant_moderator("mod-9")
         with caplog.at_level("WARNING", logger="api.community_chat"):
             r = client.get(f"/api/chat/rooms/{room_id}/messages", headers=_h("mod-9", role))
         assert r.status_code == 200
@@ -214,6 +227,7 @@ class TestTheOwnerAndModeratorsStillReachIt:
         """Decision pinned here: listing is not moderation. A moderator reaches a
         private room by id (logged); the sidebar does not list or poll it."""
         room_id, _ = private_room
+        _grant_moderator("mod-9")
         rooms = client.get("/api/chat/rooms", headers=_h("mod-9", "superadmin")).json()["rooms"]
         assert room_id not in {r["id"] for r in rooms}
 
@@ -225,6 +239,7 @@ class TestTheOwnerAndModeratorsStillReachIt:
 
         monkeypatch.setattr(shared, "_log_superadmin_action", _boom)
         room_id, _ = private_room
+        _grant_moderator("mod-9")
         assert client.get(f"/api/chat/rooms/{room_id}/messages", headers=_h("mod-9", "admin")).status_code == 200
 
     def test_an_anonymous_socket_never_reaches_a_private_room(self, client, private_room, monkeypatch):

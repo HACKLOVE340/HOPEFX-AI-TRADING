@@ -27,7 +27,7 @@ injected = "Use two actual runners over one store: the reader formerly reported 
 id = "community_room_privacy"
 kind = "runtime_guard"
 runs = "api/community_chat.py:_room_for; _ws_room_for; api/community_store.py:CommunityStore.resolve; CommunityStore.search; CommunityStore.mark_read"
-evidence = "tests/unit/test_community_foundation.py; tests/unit/test_community_chat_private_rooms.py; tests/unit/test_community_cross_worker_and_privacy.py"
+evidence = "tests/unit/test_community_foundation.py; tests/unit/test_community_chat_private_rooms.py; tests/unit/test_community_cross_worker_and_privacy.py; tests/unit/test_community_fanout_through_real_redis.py"
 injected = "Against the pre-change router (tagged stash of api/community_chat.py): Bob read Alice's support-room message through the shared 'support' room, /api/chat/online returned raw user ids, a DM to a nonexistent user and to oneself returned 200, and search/mention/invite routes did not exist; all now refuse (404/422/503) or filter in SQL. A moderator's read of a private room no longer creates a membership row. Second pass: a non-staff community moderator read support content through the report queue, a globally banned user could DM, and a member who left kept their socket; each failed against 4ee06df98 and now refuses or evicts. Positive controls: the owner, an invited-then-joined member and support staff still read."
 [[gate]]
 id = "community_moderation_audit"
@@ -35,6 +35,12 @@ kind = "runtime_guard"
 runs = "api/community_store.py:CommunityStore._audit; sanction; lift; resolve_report; delete; set_platform_moderator"
 evidence = "tests/unit/test_community_foundation.py"
 injected = "Replace _audit with one that writes an invalid row (actor NULL): the ban request is 503 and no community_sanctions row exists, so no action commits without its audit row. Self-sanction, lifting a sanction on oneself, resolving a report on one's own message and self-grant are each refused 403; a moderator delete without a reason is 422."
+[[gate]]
+id = "community_staff_powers_by_grant"
+kind = "runtime_guard"
+runs = "api/community_store.py:CommunityStore._is_platform_moderator; _is_support_staff; set_grant; sanction; resolve; list_rooms; search; dms; api/community_chat.py:_evict_local; moderation_sanction"
+evidence = "tests/unit/test_community_staff_powers_are_granted.py; tests/unit/test_community_on_the_migrated_schema.py"
+injected = "Owner decisions 2026-12-07. Tagged stash owner-decisions-impl-20261207 of the store, router, model and migration with the tests kept: 26 of 31 failed. An admin or superadmin with no grant deleted messages, read the report queue, banned users, read private and support rooms; an admin granted moderation; a moderator muted or banned an admin or superadmin; an unknown or unlookupable target was sanctioned; a globally banned user lost their own support room, its socket and DM reads stayed open. Positive controls passed both ways: a granted moderator acts, a superadmin holding the moderator grant sanctions an admin (audited), self-sanction and self-grant are refused."
 [[gate]]
 id = "helm_shared_scale_configuration"
 kind = "runtime_guard"

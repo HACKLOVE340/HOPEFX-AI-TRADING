@@ -306,6 +306,7 @@ They are excluded from the OpenAPI schema for the same reason.
 | `POST` | `/api/chat/feedback` | JWT | Attach explicit feedback to one assistant answer | AI Chat |
 | `DELETE` | `/api/chat/history` | JWT | Clear conversation history for a session | AI Chat |
 | `GET` | `/api/chat/moderation/actions` | JWT |  | Community Chat |
+| `GET` | `/api/chat/moderation/grants` | JWT |  | Community Chat |
 | `GET` | `/api/chat/moderation/me` | JWT |  | Community Chat |
 | `POST` | `/api/chat/moderation/moderators/{target_user_id}` | JWT |  | Community Chat |
 | `POST` | `/api/chat/moderation/moderators/{target_user_id}/revoke` | JWT |  | Community Chat |
@@ -314,6 +315,8 @@ They are excluded from the OpenAPI schema for the same reason.
 | `GET` | `/api/chat/moderation/sanctions` | JWT |  | Community Chat |
 | `POST` | `/api/chat/moderation/sanctions` | JWT |  | Community Chat |
 | `POST` | `/api/chat/moderation/sanctions/{sanction_id}/lift` | JWT |  | Community Chat |
+| `POST` | `/api/chat/moderation/support-staff/{target_user_id}` | JWT |  | Community Chat |
+| `POST` | `/api/chat/moderation/support-staff/{target_user_id}/revoke` | JWT |  | Community Chat |
 | `GET` | `/api/chat/notices` | JWT | What the assistant raised on its own since you last looked | AI Chat |
 | `POST` | `/api/chat/notices/seen` | JWT | Mark proactive notices seen | AI Chat |
 | `GET` | `/api/chat/online` | JWT | Who was seen in the last 60 s, as display names — never raw user ids. | Community Chat |

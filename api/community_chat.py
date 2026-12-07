@@ -240,9 +240,14 @@ async def _deliver_local(room_id: str, frame: dict) -> None:
 
 
 async def _evict_local(target: str, room_id: str | None) -> int:
-    """Close every socket of *target* (in *room_id*, or everywhere when None)."""
+    """Close every socket of *target* (in *room_id*, or everywhere when None).
+
+    "Everywhere" excludes the target's own support room: a global ban keeps
+    support open (owner decision 2026-12-07).
+    """
     closed = 0
-    rooms = [room_id] if room_id else list(_CHAT_CONNECTIONS)
+    own_support = CommunityStore.support_room_id(target)
+    rooms = [room_id] if room_id else [r for r in _CHAT_CONNECTIONS if r != own_support]
     for rid in rooms:
         conns = _CHAT_CONNECTIONS.get(rid, [])
         for ws in [w for w in conns if _SOCKET_OWNER.get(w) == target]:
@@ -809,11 +814,15 @@ async def moderation_sanction(body: SanctionBody, user: TokenPayload = Depends(g
         # Resolve the scope through the one helper, so "support" and a room the
         # moderator cannot reach behave exactly as everywhere else.
         room_id = (await _room_for(user, room_id, "sanction"))["id"]
+    # The target's account role decides who may sanction it (owner decision
+    # 2026-12-07): unknown -> 404, directory down -> 503, never a guess.
+    target = await _known_user(body.target_user_id)
     row = await _call(
         _store().sanction,
         _caller(user),
         kind=body.kind,
-        target=body.target_user_id,
+        target=target.sub,
+        target_role=target.role,
         room_id=room_id,
         minutes=body.minutes,
         reason=body.reason,
@@ -836,19 +845,45 @@ async def moderation_actions(
     return {"actions": rows, "total": len(rows)}
 
 
+# Owner decision 2026-12-07: no account role is a moderator or support staff.
+# Each right is an explicit, audited grant; only a superadmin grants or revokes,
+# never to itself, and granting gives the superadmin no power of its own.
+
+
+@router.get("/moderation/grants")
+async def moderation_grants(user: TokenPayload = Depends(require_role("superadmin"))) -> dict:
+    rows = await _call(_store().grants, _caller(user))
+    return {"grants": rows, "total": len(rows)}
+
+
 @router.post("/moderation/moderators/{target_user_id}")
 async def moderation_grant(
-    target_user_id: str, body: ReasonBody, user: TokenPayload = Depends(require_role("admin"))
+    target_user_id: str, body: ReasonBody, user: TokenPayload = Depends(require_role("superadmin"))
 ) -> dict:
     target = await _known_user(target_user_id)
-    return await _call(_store().set_platform_moderator, _caller(user), target.sub, True, body.reason)
+    return await _call(_store().set_grant, _caller(user), target.sub, "moderator", True, body.reason)
 
 
 @router.post("/moderation/moderators/{target_user_id}/revoke")
 async def moderation_revoke(
-    target_user_id: str, body: ReasonBody, user: TokenPayload = Depends(require_role("admin"))
+    target_user_id: str, body: ReasonBody, user: TokenPayload = Depends(require_role("superadmin"))
 ) -> dict:
-    return await _call(_store().set_platform_moderator, _caller(user), target_user_id, False, body.reason)
+    return await _call(_store().set_grant, _caller(user), target_user_id, "moderator", False, body.reason)
+
+
+@router.post("/moderation/support-staff/{target_user_id}")
+async def moderation_grant_support(
+    target_user_id: str, body: ReasonBody, user: TokenPayload = Depends(require_role("superadmin"))
+) -> dict:
+    target = await _known_user(target_user_id)
+    return await _call(_store().set_grant, _caller(user), target.sub, "support", True, body.reason)
+
+
+@router.post("/moderation/support-staff/{target_user_id}/revoke")
+async def moderation_revoke_support(
+    target_user_id: str, body: ReasonBody, user: TokenPayload = Depends(require_role("superadmin"))
+) -> dict:
+    return await _call(_store().set_grant, _caller(user), target_user_id, "support", False, body.reason)
 
 
 # ── WebSocket real-time chat ─────────────────────────────────────────────────

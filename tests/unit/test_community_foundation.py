@@ -21,7 +21,7 @@ import pytest
 from starlette.websockets import WebSocketDisconnect
 
 from tests.unit import _community as K
-from tests.unit._community import ADMIN, ALICE, BOB, CAROL, DIRECTORY, MOD, h
+from tests.unit._community import ADMIN, ALICE, BOB, CAROL, DIRECTORY, MOD, SUPER, h
 
 pytestmark = pytest.mark.unit
 
@@ -43,8 +43,8 @@ def _private_room(c, owner=ALICE, name="desk"):
 
 
 def _make_moderator(c, who=MOD):
-    r = c.post(f"/api/chat/moderation/moderators/{who}", json={"reason": "trusted member"}, headers=h(ADMIN))
-    assert r.status_code == 200, r.text
+    # Owner decision 2026-12-07: an explicit grant by a superadmin, never a role.
+    K.grant(c, who)
 
 
 # ── 1. durable storage ───────────────────────────────────────────────────────
@@ -160,7 +160,7 @@ class TestModeration:
         c = env["client"]
         body = {"kind": "mute", "target_user_id": BOB, "reason": "spamming"}
         assert c.post("/api/chat/moderation/sanctions", json=body, headers=h(MOD)).status_code == 403
-        # Only an admin grants it.
+        # Only a superadmin grants it (owner decision 2026-12-07).
         r = c.post(f"/api/chat/moderation/moderators/{MOD}", json={"reason": "trusted"}, headers=h(CAROL))
         assert r.status_code == 403
         _make_moderator(c)
@@ -215,12 +215,13 @@ class TestModeration:
             s.commit()
         assert _post(c, BOB).status_code == 200
 
-    def test_a_global_ban_hides_every_room_and_can_be_lifted(self, env):
+    def test_a_global_ban_hides_every_room_but_support_and_can_be_lifted(self, env):
         c = env["client"]
         _make_moderator(c)
         body = {"kind": "ban", "target_user_id": BOB, "reason": "repeated abuse"}
         sid = c.post("/api/chat/moderation/sanctions", json=body, headers=h(MOD)).json()["id"]
-        assert c.get("/api/chat/rooms", headers=h(BOB)).json()["rooms"] == []
+        # Owner decision 2026-12-07: a global ban keeps the user's own support room.
+        assert [r["type"] for r in c.get("/api/chat/rooms", headers=h(BOB)).json()["rooms"]] == ["support"]
         assert c.get("/api/chat/rooms/general/messages", headers=h(BOB)).status_code == 404
         assert c.get("/api/chat/search?q=hello", headers=h(BOB)).json()["results"] == []
         lift = c.post(f"/api/chat/moderation/sanctions/{sid}/lift", json={"reason": "appeal upheld"}, headers=h(MOD))
@@ -287,15 +288,22 @@ class TestModeration:
         )
         assert res.status_code == 403
         # A sanction ON a moderator cannot be lifted by that moderator.
+        _make_moderator(c, ADMIN)
         other = store.sanction(
-            Caller(ADMIN, "admin", "root"), kind="mute", target=MOD, room_id=None, minutes=None, reason="cool off"
+            Caller(ADMIN, "admin", "root"),
+            kind="mute",
+            target=MOD,
+            target_role="trader",
+            room_id=None,
+            minutes=None,
+            reason="cool off",
         )
         lift = c.post(f"/api/chat/moderation/sanctions/{other['id']}/lift", json={"reason": "mine"}, headers=h(MOD))
         assert lift.status_code == 403
-        # Nor can an admin grant or revoke their own moderator status.
+        # Nor can a superadmin grant or revoke its own moderator status.
         assert (
             c.post(
-                f"/api/chat/moderation/moderators/{ADMIN}", json={"reason": "granting myself"}, headers=h(ADMIN)
+                f"/api/chat/moderation/moderators/{SUPER}", json={"reason": "granting myself"}, headers=h(SUPER)
             ).status_code
             == 403
         )
@@ -340,6 +348,7 @@ class TestPrivacy:
         alice_room = c.get("/api/chat/rooms/support", headers=h(ALICE)).json()["id"]
         assert alice_room != "support"
         assert c.get(f"/api/chat/rooms/{alice_room}/messages", headers=h(BOB)).status_code == 404
+        K.grant(c, ADMIN, "support")  # support staff by explicit grant only (2026-12-07)
         staff = c.get(f"/api/chat/rooms/{alice_room}/messages", headers=h(ADMIN))
         assert staff.status_code == 200 and "4411" in staff.text
         assert alice_room in {r["id"] for r in c.get("/api/chat/rooms", headers=h(ADMIN)).json()["rooms"]}
@@ -374,6 +383,7 @@ class TestPrivacy:
     def test_a_moderator_reading_a_private_room_does_not_become_a_member(self, env):
         c = env["client"]
         rid = _private_room(c)
+        _make_moderator(c, ADMIN)
         assert c.post(f"/api/chat/rooms/{rid}/read", headers=h(ADMIN)).status_code == 200
         assert rid not in {r["id"] for r in c.get("/api/chat/rooms", headers=h(ADMIN)).json()["rooms"]}
         members = c.get(f"/api/chat/rooms/{rid}/members", headers=h(ALICE)).json()["members"]
@@ -468,6 +478,7 @@ class TestFrames:
         app.include_router(router)
         app.include_router(ws_router)
         with TestClient(app) as tc:
+            K.grant(tc, ADMIN)
             with pytest.raises(WebSocketDisconnect) as exc:
                 with tc.websocket_connect("/ws/chat/general", subprotocols=["hopefx.auth.bearer", K.token(BOB)]) as ws:
                     body = {"kind": "ban", "target_user_id": BOB, "room_id": "general", "reason": "abuse"}

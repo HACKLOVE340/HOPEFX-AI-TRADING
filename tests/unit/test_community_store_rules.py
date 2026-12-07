@@ -21,6 +21,7 @@ A = Caller("a-1", "trader", "alice")
 B = Caller("b-2", "trader", "bob")
 C = Caller("c-3", "trader", "carol")
 ADMIN = Caller("root-1", "admin", "root")
+SUPER = Caller("boss-1", "superadmin", "boss")
 
 
 @pytest.fixture
@@ -28,6 +29,10 @@ def store() -> CommunityStore:
     s, _ = make_store()
     s.seed_defaults()
     s.seed_defaults()  # idempotent
+    # Owner decision 2026-12-07: the admin account below moderates and reads
+    # support only because a superadmin granted it both, never by its role.
+    s.set_grant(SUPER, ADMIN.sub, "moderator", True, "staff rota")
+    s.set_grant(SUPER, ADMIN.sub, "support", True, "staff rota")
     return s
 
 
@@ -88,19 +93,31 @@ class TestMembership:
         assert store.set_room_moderator(A, rid, B.sub, True, "trusted")["role"] == "moderator"
         assert store.is_moderator_anywhere(B)
         # A room moderator sanctions in their room and reads only that room's log.
-        store.sanction(B, kind="mute", target=C.sub, room_id=rid, minutes=10, reason="spam")
+        store.sanction(B, kind="mute", target=C.sub, target_role="trader", room_id=rid, minutes=10, reason="spam")
         assert [s["target_id"] for s in store.sanctions(B)] == [C.sub]
         assert all(a["room_id"] == rid for a in store.actions(B))
-        _refused(store.sanction, B, kind="mute", target=C.sub, room_id="general", minutes=1, reason="x" * 5, status=403)
+        _refused(
+            store.sanction,
+            B,
+            kind="mute",
+            target=C.sub,
+            target_role="trader",
+            room_id="general",
+            minutes=1,
+            reason="x" * 5,
+            status=403,
+        )
         assert store.set_room_moderator(A, rid, B.sub, False, "stepping down")["role"] == "member"
         assert not store.is_moderator_anywhere(B)
 
     def test_platform_moderator_grant_and_revoke(self, store):
-        _refused(store.set_platform_moderator, ADMIN, B.sub, False, "never was", status=404)
-        store.set_platform_moderator(ADMIN, B.sub, True, "trusted member")
-        store.set_platform_moderator(ADMIN, B.sub, True, "regranted again")
+        _refused(store.set_platform_moderator, SUPER, B.sub, False, "never was", status=404)
+        _refused(store.set_platform_moderator, ADMIN, B.sub, True, "not a granter", status=403)
+        _refused(store.set_grant, SUPER, B.sub, "owner", True, "no such kind", status=422)
+        store.set_platform_moderator(SUPER, B.sub, True, "trusted member")
+        store.set_platform_moderator(SUPER, B.sub, True, "regranted again")
         assert store.is_moderator_anywhere(B)
-        store.set_platform_moderator(ADMIN, B.sub, False, "stepped down")
+        store.set_platform_moderator(SUPER, B.sub, False, "stepped down")
         assert not store.is_moderator_anywhere(B)
         _refused(store.reports, B, status=403)
         _refused(store.sanctions, B, status=403)
@@ -117,11 +134,49 @@ class TestBounds:
         _refused(store.set_slow_mode, ADMIN, "general", 10, "", status=422)
 
     def test_sanction_and_report_inputs(self, store):
-        _refused(store.sanction, ADMIN, kind="kick", target=B.sub, room_id=None, minutes=None, reason="abc", status=422)
-        _refused(store.sanction, ADMIN, kind="ban", target=B.sub, room_id=None, minutes=0, reason="abc", status=422)
-        _refused(store.sanction, A, kind="ban", target=B.sub, room_id=None, minutes=None, reason="abc", status=403)
         _refused(
-            store.sanction, ADMIN, kind="ban", target=B.sub, room_id="nope", minutes=None, reason="abc", status=403
+            store.sanction,
+            ADMIN,
+            kind="kick",
+            target=B.sub,
+            target_role="trader",
+            room_id=None,
+            minutes=None,
+            reason="abc",
+            status=422,
+        )
+        _refused(
+            store.sanction,
+            ADMIN,
+            kind="ban",
+            target=B.sub,
+            target_role="trader",
+            room_id=None,
+            minutes=0,
+            reason="abc",
+            status=422,
+        )
+        _refused(
+            store.sanction,
+            A,
+            kind="ban",
+            target=B.sub,
+            target_role="trader",
+            room_id=None,
+            minutes=None,
+            reason="abc",
+            status=403,
+        )
+        _refused(
+            store.sanction,
+            ADMIN,
+            kind="ban",
+            target=B.sub,
+            target_role="trader",
+            room_id="nope",
+            minutes=None,
+            reason="abc",
+            status=403,
         )
         _refused(store.lift, ADMIN, "no-such-sanction", "abc", status=404)
         mid = store.post(A, "general", "hello")["id"]
@@ -182,7 +237,9 @@ class TestMessages:
         assert [m["id"] for m in older["messages"]] == ids[:1] and not older["has_more"]
         _refused(store.dms, B, A.sub, before="missing", status=422)
         _refused(store.send_dm, A, A.sub, "me", status=422)
-        store.sanction(ADMIN, kind="mute", target=A.sub, room_id=None, minutes=None, reason="global mute")
+        store.sanction(
+            ADMIN, kind="mute", target=A.sub, target_role="trader", room_id=None, minutes=None, reason="global mute"
+        )
         _refused(store.send_dm, A, B.sub, "muted", status=403)
 
     def test_mark_read_and_staff_listing(self, store):

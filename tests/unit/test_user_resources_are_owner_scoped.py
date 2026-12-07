@@ -305,12 +305,17 @@ class TestChatMessagesCanOnlyBeDeletedByTheirAuthor:
 
         assert chat_client.delete(f"/api/chat/rooms/{room_id}/messages/{message_id}", headers=alice).status_code == 200
 
-    def test_an_admin_can_moderate(self, chat_client, alice):
+    def test_an_admin_moderates_only_with_a_grant(self, chat_client, alice):
+        from api import community_chat as cc
+
         room_id, message_id = _post_message(chat_client, alice)
         admin = _headers("root", role="admin")
+        path = f"/api/chat/rooms/{room_id}/messages/{message_id}"
+        # Owner decision 2026-12-07: the admin role alone is not a moderator.
+        assert chat_client.delete(path + "?reason=spam+link", headers=admin).status_code == 404
+        cc._STORE.set_grant(cc.Caller("boss", "superadmin", "boss"), "root", "moderator", True, "staff rota")
 
         # A moderator's delete must say why (it is audited); without a reason it is refused.
-        path = f"/api/chat/rooms/{room_id}/messages/{message_id}"
         assert chat_client.delete(path, headers=admin).status_code == 422
         assert chat_client.delete(path + "?reason=spam+link", headers=admin).status_code == 200
 

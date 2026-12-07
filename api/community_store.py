@@ -62,11 +62,14 @@ ALLOWED_REACTIONS: tuple[str, ...] = ("👍", "👎", "❤️", "😂", "🎯", 
 
 REPORT_REASONS = ("spam", "abuse", "financial_promotion", "impersonation", "off_topic", "other")
 
-#: Platform roles that moderate every room by default (owner question: keep?).
-PLATFORM_MODERATOR_ROLES = frozenset({"admin", "superadmin"})
-#: Who reads every customer's support room: the same floor as the support queue
-#: (`api/support.py::_OPERATOR_ROLE`).
-SUPPORT_STAFF_ROLES = frozenset({"admin", "superadmin"})
+#: Account roles that are STAFF for the purpose of being sanctioned: only a
+#: superadmin may mute or ban one (owner decision 2026-12-07). These roles carry
+#: NO community power of their own: moderating and reading support rooms are
+#: explicit grants (`CommunityModerator.kind`), made only by a superadmin.
+STAFF_ROLES = frozenset({"admin", "superadmin"})
+#: The one account role that may grant or revoke a community right, and the only
+#: one that may sanction a staff account (it must also hold the moderator grant).
+GRANTER_ROLE = "superadmin"
 
 SUPPORT_ROOM_ID = "support"
 _DEFAULT_ROOMS = (
@@ -133,13 +136,11 @@ NOT_FOUND = "Room not found"
 
 @dataclass(frozen=True)
 class Caller:
+    """Who is acting. ``role`` is the ACCOUNT role: it grants no community power."""
+
     sub: str
     role: str | None
     name: str
-
-    @property
-    def is_staff(self) -> bool:
-        return (self.role or "") in SUPPORT_STAFF_ROLES
 
 
 # ── shapes ───────────────────────────────────────────────────────────────────
@@ -328,11 +329,21 @@ class CommunityStore:
         live = [r for r in rows if r.expires_at is None or _aware(r.expires_at) > now]
         return max(live, key=lambda r: _aware(r.expires_at) or datetime.max.replace(tzinfo=UTC)) if live else None
 
-    def _is_platform_moderator(self, session: Any, caller: Caller) -> bool:
-        if (caller.role or "") in PLATFORM_MODERATOR_ROLES:
-            return True
-        row = session.query(CommunityModerator).filter_by(tenant_id=self.tenant, user_sub=caller.sub).one_or_none()
+    def _has_grant(self, session: Any, sub: str, kind: str) -> bool:
+        row = session.query(CommunityModerator).filter_by(tenant_id=self.tenant, user_sub=sub, kind=kind).one_or_none()
         return row is not None and row.revoked_at is None
+
+    def _is_platform_moderator(self, session: Any, caller: Caller) -> bool:
+        """An explicit moderator grant; no account role is one (owner decision 2026-12-07)."""
+        return self._has_grant(session, caller.sub, "moderator")
+
+    def _is_support_staff(self, session: Any, caller: Caller) -> bool:
+        """An explicit support grant; no account role is one (owner decision 2026-12-07)."""
+        return self._has_grant(session, caller.sub, "support")
+
+    @staticmethod
+    def _own_support_room(room: CommunityRoom, caller: Caller) -> bool:
+        return room.kind == "support" and room.owner_sub == caller.sub
 
     def _is_room_moderator(self, session: Any, caller: Caller, room: CommunityRoom) -> bool:
         if self._is_platform_moderator(session, caller):
@@ -411,7 +422,9 @@ class CommunityStore:
 
         Access is "open", "member", "staff" (support staff in a customer's support
         room) or "moderator" (a platform moderator in a private room, logged by the
-        caller). A ban — in this room or global — hides the room.
+        caller). A ban — in this room or global — hides the room, except the
+        caller's OWN support room, which no sanction reaches (owner decision
+        2026-12-07: a globally banned user keeps support).
         The legacy id ``support`` resolves to the caller's OWN support room.
         ``invited_ok`` lets an invited (not yet joined) caller see the room, for
         the join route only: access "invited" reads nothing.
@@ -423,14 +436,15 @@ class CommunityStore:
                 room = self._room(session, room_id)
             if room is None or room.archived_at is not None:
                 return None
-            if self._active_sanction(session, caller.sub, "ban", room.id) is not None:
+            own_support = self._own_support_room(room, caller)
+            if not own_support and self._active_sanction(session, caller.sub, "ban", room.id) is not None:
                 return None
             if room.kind == "public":
                 access = "open"
             elif room.kind == "support":
-                if room.owner_sub == caller.sub:
+                if own_support:
                     access = "member"
-                elif caller.is_staff:
+                elif self._is_support_staff(session, caller):
                     access = "staff"
                 else:
                     return None
@@ -465,8 +479,9 @@ class CommunityStore:
                 CommunityRoomMember.user_sub == caller.sub,
                 CommunityRoomMember.state == "active",
             )
+            staff = self._is_support_staff(session, caller)
             support_clause = CommunityRoom.kind == "support"
-            if not caller.is_staff:
+            if not staff:
                 support_clause = and_(support_clause, CommunityRoom.owner_sub == caller.sub)
             rows = (
                 session.query(CommunityRoom)
@@ -482,10 +497,13 @@ class CommunityStore:
                 .all()
             )
             banned = self._banned_room_ids(session, caller.sub)
-            if banned is None:
-                return []
-            out = [room_view(r) for r in rows if r.id not in banned]
-            if not caller.is_staff and not any(r["type"] == "support" for r in out):
+            # A global ban (None) leaves only the caller's own support room.
+            out = [
+                room_view(r)
+                for r in rows
+                if self._own_support_room(r, caller) or (banned is not None and r.id not in banned)
+            ]
+            if not staff and not any(r["type"] == "support" for r in out):
                 out.append(
                     {
                         "id": SUPPORT_ROOM_ID,
@@ -695,33 +713,67 @@ class CommunityStore:
     # ── platform moderators ──────────────────────────────────────────────
 
     def set_platform_moderator(self, caller: Caller, target: str, grant: bool, reason: str) -> dict[str, Any]:
+        return self.set_grant(caller, target, "moderator", grant, reason)
+
+    def set_grant(self, caller: Caller, target: str, kind: str, grant: bool, reason: str) -> dict[str, Any]:
+        """Grant or revoke ``kind`` ("moderator" or "support"), audited in the same transaction.
+
+        Owner decision 2026-12-07 — the bootstrap: only a superadmin grants or
+        revokes, never to or from itself, and granting gives the granter no power.
+        The router also requires the role; this check holds for any other caller.
+        """
         reason = _reason(reason)
+        if kind not in ("moderator", "support"):
+            raise Refused(422, "kind must be moderator or support", code="bad_kind")
+        if (caller.role or "") != GRANTER_ROLE:
+            raise Refused(403, "Only a superadmin can grant or revoke community rights.", code="not_granter")
         if target == caller.sub:
-            raise Refused(403, "You cannot moderate yourself.", code="self_moderation")
+            raise Refused(403, "You cannot grant or revoke your own community rights.", code="self_moderation")
         with self._session_factory() as session:
-            row = session.query(CommunityModerator).filter_by(tenant_id=self.tenant, user_sub=target).one_or_none()
+            row = (
+                session.query(CommunityModerator)
+                .filter_by(tenant_id=self.tenant, user_sub=target, kind=kind)
+                .one_or_none()
+            )
             now = _now()
             if grant:
                 if row is None:
                     row = CommunityModerator(
-                        tenant_id=self.tenant, user_sub=target, granted_by=caller.sub, granted_at=now
+                        tenant_id=self.tenant, user_sub=target, kind=kind, granted_by=caller.sub, granted_at=now
                     )
                     session.add(row)
                 else:
                     row.granted_by, row.granted_at, row.revoked_by, row.revoked_at = caller.sub, now, None, None
             else:
                 if row is None or row.revoked_at is not None:
-                    raise Refused(404, "That user is not a community moderator.", code="not_moderator")
+                    raise Refused(404, f"That user does not hold the {kind} grant.", code="not_granted")
                 row.revoked_by, row.revoked_at = caller.sub, now
             self._audit(
                 session,
                 actor=caller.sub,
-                action="grant_moderator" if grant else "revoke_moderator",
+                action=f"{'grant' if grant else 'revoke'}_{kind}",
                 target=target,
                 reason=reason,
             )
             session.commit()
-            return {"user_id": target, "moderator": grant}
+            return {"user_id": target, "kind": kind, "granted": grant, kind: grant}
+
+    def grants(self, caller: Caller) -> list[dict[str, Any]]:
+        """Current (unrevoked) grants, for the superadmin who must be able to revoke them."""
+        if (caller.role or "") != GRANTER_ROLE:
+            raise Refused(403, "Only a superadmin can list community grants.", code="not_granter")
+        with self._session_factory() as session:
+            rows = (
+                session.query(CommunityModerator)
+                .filter_by(tenant_id=self.tenant)
+                .filter(CommunityModerator.revoked_at.is_(None))
+                .order_by(CommunityModerator.granted_at)
+                .all()
+            )
+            return [
+                {"user_id": r.user_sub, "kind": r.kind, "granted_by": r.granted_by, "granted_at": _iso(r.granted_at)}
+                for r in rows
+            ]
 
     def is_moderator_anywhere(self, caller: Caller) -> bool:
         with self._session_factory() as session:
@@ -1006,6 +1058,8 @@ class CommunityStore:
     def dms(self, caller: Caller, other: str, *, limit: int = 50, before: str | None = None) -> dict[str, Any]:
         low, high = sorted((caller.sub, other))
         with self._session_factory() as session:
+            if self._active_sanction(session, caller.sub, "ban", None) is not None:
+                raise Refused(403, "You are banned from the community.", code="banned")
             query = session.query(CommunityDirectMessage).filter_by(tenant_id=self.tenant, user_low=low, user_high=high)
             if before:
                 anchor = query.filter_by(public_id=before).one_or_none()
@@ -1077,7 +1131,7 @@ class CommunityStore:
                 if not rooms:
                     raise Refused(403, "Only moderators can read the report queue.", code="not_moderator")
                 query = query.filter(CommunityReport.room_id.in_(rooms))
-            if not caller.is_staff:
+            if not self._is_support_staff(session, caller):
                 # A support conversation is the customer's and support staff's alone:
                 # a community moderator does not see it through the queue either.
                 support_rooms = select(CommunityRoom.id).where(
@@ -1108,7 +1162,7 @@ class CommunityStore:
             room = self._room(session, report.room_id)
             if room is None or not self._is_room_moderator(session, caller, room):
                 raise Refused(404, "Report not found")
-            if room.kind == "support" and not caller.is_staff:
+            if room.kind == "support" and not self._is_support_staff(session, caller):
                 raise Refused(404, "Report not found")
             msg = (
                 session.query(CommunityMessage)
@@ -1150,8 +1204,23 @@ class CommunityStore:
             return view
 
     def sanction(
-        self, caller: Caller, *, kind: str, target: str, room_id: str | None, minutes: int | None, reason: str
+        self,
+        caller: Caller,
+        *,
+        kind: str,
+        target: str,
+        target_role: str | None,
+        room_id: str | None,
+        minutes: int | None,
+        reason: str,
     ) -> dict[str, Any]:
+        """Mute or ban *target*. ``target_role`` is the target's ACCOUNT role, looked up
+        by the caller of this method; it has no default so nothing can skip it.
+
+        Owner decision 2026-12-07: a staff account (admin or superadmin) can be
+        sanctioned only by a superadmin who holds the moderator right for the
+        scope. A sanction never reaches a customer's support room.
+        """
         reason = _reason(reason)
         if kind not in ("mute", "ban"):
             raise Refused(422, "kind must be mute or ban", code="bad_kind")
@@ -1167,8 +1236,16 @@ class CommunityStore:
                     )
             else:
                 room = self._room(session, room_id)
+                if room is not None and room.kind == "support":
+                    raise Refused(
+                        422, "A sanction cannot be scoped to a support room: support stays open.", code="support_room"
+                    )
                 if room is None or not self._is_room_moderator(session, caller, room):
                     raise Refused(403, "Only a moderator of this room can sanction in it.", code="not_moderator")
+            if (target_role or "") in STAFF_ROLES and (caller.role or "") != GRANTER_ROLE:
+                raise Refused(
+                    403, "Only a superadmin can mute or ban an admin or superadmin account.", code="staff_target"
+                )
             now = _now()
             row = CommunitySanction(
                 id=str(uuid.uuid4()),
@@ -1248,24 +1325,26 @@ class CommunityStore:
             raise Refused(422, "Search text is 2 to 200 characters.", code="bad_query")
         with self._session_factory() as session:
             banned = self._banned_room_ids(session, caller.sub)
-            if banned is None:
-                return []
             member_rooms = select(CommunityRoomMember.room_id).where(
                 CommunityRoomMember.tenant_id == self.tenant,
                 CommunityRoomMember.user_sub == caller.sub,
                 CommunityRoomMember.state == "active",
             )
-            support = and_(CommunityRoom.kind == "support", CommunityRoom.owner_sub == caller.sub)
-            if caller.is_staff:
-                support = CommunityRoom.kind == "support"
-            readable = select(CommunityRoom.id).where(
-                CommunityRoom.tenant_id == self.tenant,
-                CommunityRoom.archived_at.is_(None),
-                or_(
+            own_support = and_(CommunityRoom.kind == "support", CommunityRoom.owner_sub == caller.sub)
+            if banned is None:
+                # Globally banned: only the caller's own support room stays readable.
+                readable_rooms = own_support
+            else:
+                support = CommunityRoom.kind == "support" if self._is_support_staff(session, caller) else own_support
+                readable_rooms = or_(
                     CommunityRoom.kind == "public",
                     support,
                     and_(CommunityRoom.kind == "private", CommunityRoom.id.in_(member_rooms)),
-                ),
+                )
+            readable = select(CommunityRoom.id).where(
+                CommunityRoom.tenant_id == self.tenant,
+                CommunityRoom.archived_at.is_(None),
+                readable_rooms,
             )
             escaped = text.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
             query = session.query(CommunityMessage).filter(

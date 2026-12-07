@@ -86,13 +86,24 @@ class CommunityRoomMember(Base):
     )
 
 
+#: The two staff rights a superadmin grants (owner decision 2026-12-07): no
+#: account role carries either one.
+GRANT_KINDS = ("moderator", "support")
+
+
 class CommunityModerator(Base):
-    """A platform-wide community moderator, granted explicitly by an admin."""
+    """An explicit, audited community grant: platform moderator or support staff.
+
+    Owner decision 2026-12-07: an admin or superadmin account holds neither right
+    by its role. A superadmin grants each one to someone else (never to itself).
+    """
 
     __tablename__ = "community_moderators"
+    __table_args__ = (CheckConstraint(_in("kind", GRANT_KINDS), name="ck_community_moderators_kind"),)
 
     tenant_id = Column(String(64), primary_key=True)
     user_sub = Column(String(64), primary_key=True)
+    kind = Column(String(16), primary_key=True, default="moderator")
     granted_by = Column(String(64), nullable=False)
     granted_at = Column(DateTime(timezone=True), nullable=False, default=_utcnow)
     revoked_by = Column(String(64), nullable=True)

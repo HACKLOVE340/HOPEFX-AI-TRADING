@@ -532,3 +532,10 @@ MASTER_OUTSTANDING §A32.
 104. **Upgrade the npm dependencies with known vulnerabilities in `dashboard/` and `mobile-app/`** (decided, not built).
 105. **Market data: wait for OANDA's written permission** (directive 91); the owner sends the drafted request; no feed
      is bought now; intraday charts keep saying unavailable, with the reason.
+106. **Community: explicit grant only.** Admin and superadmin accounts are NOT community moderators or support staff
+     by their role. Every moderator or support right is an explicit, audited grant. Bootstrap: a superadmin may grant
+     (audited) but holds no moderator power itself until granted (scope: Community; built 2026-12-07).
+107. **Community: only a superadmin can sanction staff.** A moderator cannot mute or ban an admin or superadmin account;
+     only a superadmin can, audited. Self-sanction stays refused (scope: Community; built 2026-12-07).
+108. **Community: a global ban keeps support open.** A globally banned user loses public rooms and DMs, and can still
+     read and post in their own support room with staff (scope: Community; built 2026-12-07).

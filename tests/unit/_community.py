@@ -19,6 +19,9 @@ BOB = "bob-0002"
 CAROL = "carol-0003"
 MOD = "mod-0009"
 ADMIN = "admin-0010"
+#: Two superadmins: grants are never self-granted, so one grants the other.
+SUPER = "super-0011"
+SUPER2 = "super-0012"
 
 #: sub -> (username, role)
 DIRECTORY = {
@@ -27,6 +30,8 @@ DIRECTORY = {
     CAROL: ("carol", "trader"),
     MOD: ("mia", "trader"),
     ADMIN: ("root", "admin"),
+    SUPER: ("boss", "superadmin"),
+    SUPER2: ("ops", "superadmin"),
 }
 
 
@@ -121,6 +126,13 @@ def token(sub: str, role: str | None = None, email: str | None = None) -> str:
 
 def h(sub: str, role: str | None = None, email: str | None = None) -> dict[str, str]:
     return {"Authorization": "Bearer " + token(sub, role, email)}
+
+
+def grant(c, who: str, kind: str = "moderator", by: str = SUPER) -> None:
+    """Explicit, audited grant (owner decision 2026-12-07: no power by role alone)."""
+    path = "moderators" if kind == "moderator" else "support-staff"
+    r = c.post(f"/api/chat/moderation/{path}/{who}", json={"reason": f"granting {kind}"}, headers=h(by))
+    assert r.status_code == 200, r.text
 
 
 def client() -> TestClient:

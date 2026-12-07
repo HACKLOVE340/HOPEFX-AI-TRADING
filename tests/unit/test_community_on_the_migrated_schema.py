@@ -44,7 +44,7 @@ def wired(monkeypatch, tmp_path):
     monkeypatch.setattr(cc, "_notify", lambda *a: None)
     ids = {}
     with factory() as s:
-        for name, role in (("alice", "trader"), ("bob", "trader"), ("root", "admin")):
+        for name, role in (("alice", "trader"), ("bob", "trader"), ("root", "admin"), ("boss", "superadmin")):
             uid = str(uuid.uuid4())
             s.add(User(id=uid, email=f"{name}@example.test", username=name, hashed_password="x", role=role))
             ids[name] = uid
@@ -61,6 +61,8 @@ def test_the_migration_keys_rooms_by_tenant(wired):
         "room_id",
         "user_sub",
     ]
+    # Moderator and support are separate explicit grants (owner decision 2026-12-07).
+    assert insp.get_pk_constraint("community_moderators")["constrained_columns"] == ["tenant_id", "user_sub", "kind"]
 
 
 def test_the_production_wiring_posts_pages_dms_and_moderates(wired):
@@ -77,7 +79,17 @@ def test_the_production_wiring_posts_pages_dms_and_moderates(wired):
     online = c.get("/api/chat/online", headers=K.h(alice, "trader")).json()
     assert online["online_users"] == [{"username": "alice"}]
     ban = {"kind": "ban", "target_user_id": bob, "room_id": "general", "reason": "migrated schema check"}
+    assert c.post("/api/chat/moderation/sanctions", json=ban, headers=K.h(root, "admin")).status_code == 403
+    boss = ids["boss"]
+    for path in ("moderators", "support-staff"):
+        granted = c.post(
+            f"/api/chat/moderation/{path}/{root}", json={"reason": "rota"}, headers=K.h(boss, "superadmin")
+        )
+        assert granted.status_code == 200, granted.text
+    grants = c.get("/api/chat/moderation/grants", headers=K.h(boss, "superadmin")).json()["grants"]
+    assert {(g["user_id"], g["kind"]) for g in grants} == {(root, "moderator"), (root, "support")}
     assert c.post("/api/chat/moderation/sanctions", json=ban, headers=K.h(root, "admin")).status_code == 200
     assert c.get("/api/chat/rooms/general/messages", headers=K.h(bob, "trader")).status_code == 404
     log = c.get("/api/chat/moderation/actions", headers=K.h(root, "admin")).json()["actions"]
     assert log[0]["action"] == "ban" and log[0]["target_id"] == bob
+    assert {a["action"] for a in log} >= {"grant_moderator", "grant_support"}

@@ -126,12 +126,12 @@ store directly):
   needs a reason and leaves a tombstone. Every action writes `community_moderation_actions` (actor,
   target, room, message, report, reason, time) in the same transaction — proven by making the audit row
   unwritable and seeing the sanction roll back. Moderators are explicit: room owner/moderator members,
-  or a platform moderator granted by an admin (`POST /api/chat/moderation/moderators/{id}`). Nobody
-  sanctions, lifts, resolves a report on, or grants moderation to themselves.
+  or a platform moderator granted by a superadmin (`POST /api/chat/moderation/moderators/{id}`; see the
+  owner decisions below). Nobody sanctions, lifts, resolves a report on, or grants moderation to themselves.
 * **Privacy.** A DM to an unknown user is 404, to yourself 422, and a failed user lookup is 503 (fail
   closed). The DM pair is two columns, so `("a_b","c")` and `("a","b_c")` cannot collide.
   `/api/chat/online` returns display names only. "support" resolves to each customer's own room,
-  readable by them and support staff (admin+); the WebSocket keys on the resolved room. A private room
+  readable by them and support staff (an explicit grant, below); the WebSocket keys on the resolved room. A private room
   is readable only by active members; an invitation must be joined; a moderator reading a private room
   is logged and does not become a member.
 * **Membership, search, mentions.** Invite / join / leave / remove / room moderators; search filtered
@@ -140,7 +140,7 @@ store directly):
 * **Fan-out.** Redis pub/sub across workers, each frame delivered once per worker; a ban, a removal or
   leaving a private room closes the target's sockets (close 4403). Measured with a second process
   publishing through a real local `redis-server`, including a Redis restart that the subscriber
-  survives (`tests/unit/test_community_cross_worker_and_privacy.py`) — two processes on one host, not
+  survives (`tests/unit/test_community_fanout_through_real_redis.py`) — two processes on one host, not
   two deployed API workers. Without Redis it is per process; `GET /api/chat/community/status` says so and
   reports whether this worker's subscriber is connected.
 * **Second pass (review of the first commit).** A community moderator who is not support staff could
@@ -159,6 +159,36 @@ store directly):
   derived from the owner and a lost insert re-reads the winner (both tests failed first). The production wiring
   (`default_store()`, the real `UserDirectory`, the Alembic-built tables) is exercised by
   `tests/unit/test_community_on_the_migrated_schema.py`. **PostgreSQL was not run.**
+* **Owner decisions of 2026-12-07, built the same day** (directives 106 to 108, §A32 item 13). Tests:
+  `tests/unit/test_community_staff_powers_are_granted.py` — 26 of its 31 failed with the implementation
+  stashed (tagged stash `owner-decisions-impl-20261207`, tests kept in place); the 5 that passed are
+  positive controls (a granted moderator acts, a superadmin moderator sanctions staff, self-sanction and
+  self-grant of a moderator are refused, a moderator grant does not open support rooms).
+  1. *Explicit grant only.* `community_moderators` gained `kind` (`moderator` | `support`) in its primary
+     key (migration `cm1a2b3c4d5e`, unmerged, edited in place). No account role carries either right:
+     `Caller.is_staff`, `PLATFORM_MODERATOR_ROLES` and `SUPPORT_STAFF_ROLES` are gone, so a leftover use
+     fails instead of granting. The two are separate: a moderator grant does not open support rooms, a
+     support grant does not moderate. Routes, all `require_role("superadmin")`:
+     `POST /api/chat/moderation/moderators/{id}[/revoke]`, `POST /api/chat/moderation/support-staff/{id}[/revoke]`,
+     `GET /api/chat/moderation/grants`. Each grant and revoke writes `grant_<kind>` / `revoke_<kind>` to
+     `community_moderation_actions` in the same transaction. **Bootstrap:** only a superadmin grants or
+     revokes; never to or from itself; granting gives the granter nothing. The store refuses a non-superadmin
+     too (`set_grant`), not only the route.
+  2. *Only a superadmin sanctions staff.* `store.sanction` takes a required `target_role` (no default);
+     the route looks the target up through `_known_user` (unknown 404, directory failure 503, no row
+     written). A mute or ban on an admin or superadmin account, global or per room, needs the caller to be
+     a superadmin AND hold the moderator right for that scope; otherwise 403 `staff_target`. Self-sanction
+     is still refused first.
+  3. *A global ban keeps support open.* No ban reaches the user's OWN support room: `resolve`, `list_rooms`
+     (shows only that room), `search` (only that room) and the WebSocket all keep it; a global eviction
+     skips that room's socket. A sanction scoped to a support room is refused (422 `support_room`). A
+     globally banned user can no longer READ DMs either (`GET /api/chat/dm/{id}` 403); sending was
+     already refused.
+  Existing tests that assumed admin-by-role were changed to grant first: `test_community_foundation.py`,
+  `test_community_store_rules.py`, `test_community_cross_worker_and_privacy.py`,
+  `test_community_on_the_migrated_schema.py` (also asserts the new primary key and the grant audit rows on
+  the Alembic-built schema), `test_community_chat_private_rooms.py` (asserts 404 before the grant) and
+  `test_user_resources_are_owner_scoped.py::test_an_admin_moderates_only_with_a_grant`.
 * **Frontend (minimal).** ChatPage still reads the nested `message` frame; it now replaces a message
   in place on `message_deleted`, keeps one copy when its own echo arrives, renders tombstones as
   "Message deleted" / "Message removed by a moderator", clears the room on `evicted`, and shows the
@@ -167,8 +197,20 @@ store directly):
 
 **Still open:**
 
-* Owner question: admin and superadmin are platform moderators and support staff by role. Keep that,
-  or require an explicit grant for them too?
+* **Flag — bootstrap with one superadmin.** Self-grant is refused (approver ≠ proposer; owner
+  self-approval needs the fresh 2FA step of ADR 0060, which is not built). So a deployment with one
+  superadmin can grant moderators and support staff (no lockout), but that superadmin can never moderate
+  itself, and therefore nobody can sanction an admin or superadmin account until a SECOND superadmin
+  exists to grant the first one the moderator right. Say if the owner should be able to self-grant with
+  a fresh 2FA step instead.
+* **Not covered by decision 2 (rules as written, say if they should change):** a moderator can still
+  delete a staff account's message and remove a staff account from a private room it moderates; lifting
+  a sanction on a staff account needs only the scope's moderator right.
+* **Global mute still blocks posting in the user's own support room** (only the BAN was exempted, as
+  decided). Say if a mute should spare support too.
+* The support queue in `api/support.py` (`_OPERATOR_ROLE`) is still role-based; only the Community
+  support rooms moved to an explicit grant. On deploy, a superadmin must grant support staff, or no one
+  reads customers' Community support rooms.
 * Frontend: ChatPage reads the same `message` frame (pinned), but there is no UI yet for reporting,
   the moderator queue, sanctions, slow mode, invites, search, `message_deleted` tombstones or the
   `evicted` frame. Listed for the pages agent.
@@ -179,9 +221,8 @@ store directly):
   user can exceed it by the number in flight; each moderator read of a private room writes an audit
   row; a platform moderator's report queue includes private rooms' reported messages without the
   private-room access log line.
-* Owner questions: a granted community moderator can globally ban an admin, and the admin cannot lift
-  a sanction on themselves (another admin must); a globally banned user cannot reach their own support
-  room either. Both follow the rules as written; say if either should change.
+* Answered 2026-12-07 (directives 107 and 108, built above): only a superadmin sanctions staff; a global
+  ban keeps the user's own support room.
 * Other first-write races (a duplicate report, reaction or first mark-read arriving together) answer
   503 once instead of 409; the database keeps one row.
 * `api/community_chat.py` coverage times out in the pre-commit gate and stays on
@@ -3544,6 +3585,12 @@ or the frozen split is weakened by any item.
 11. **npm vulnerabilities in `dashboard/` and `mobile-app/`: upgrade them.** *Decided, not built.*
 12. **Market data:** wait for OANDA's written permission (directive 91); the owner sends the drafted request. No feed is
     purchased now. Intraday charts keep saying unavailable, with the reason. *Decided; waiting on OANDA.*
+13. **Community staff powers** (directives 106 to 108): (a) explicit grant only — admin and superadmin are not
+    moderators or support staff by role; every right is an explicit, audited grant; a superadmin grants but holds no
+    power until granted; (b) only a superadmin can mute or ban an admin or superadmin account, audited; self-sanction
+    stays refused; (c) a global ban removes public rooms and DMs but keeps the user's own support room.
+    *Decided and built 2026-12-07* on `claude/community-foundation` (see "Community foundation" above, including the
+    one-superadmin bootstrap flag).
 
 Later the same day the owner also decided four trading items (nuclear snapshot gate kept at trader login; mobile v2
 order route accepted, paper only; the old `mobile/api.py` order route retired; paper margin and commission from OANDA's
