@@ -32,6 +32,7 @@ import base64
 import hashlib
 import json
 import logging
+import math
 import os
 from dataclasses import dataclass
 from datetime import datetime, timezone
@@ -85,6 +86,30 @@ def chat_timeout_s() -> float:
         return max(5.0, float(os.getenv("CHAT_TIMEOUT_S", "90") or 90))
     except ValueError:
         return 90.0
+
+
+#: Default per-model cap. On the owner's CPU sandbox a 3B model evaluated
+#: prompts at ~13 tokens/s (3,700 tokens took 278 s), so a ~1,000-token chat
+#: prompt needs ~75 s before its first token: 60 s hands a stalled model over
+#: and still leaves the next one time inside CHAT_TIMEOUT_S=120.
+DEFAULT_CHAT_LEG_TIMEOUT_S = 60.0
+
+
+def chat_leg_timeout_s() -> float | None:
+    """How long one model may take before the next local model is asked.
+
+    Applies only while another model can still answer (`ai.gateway.client`);
+    the last one always gets the whole turn. ``CHAT_LEG_TIMEOUT_S=0`` turns it
+    off, leaving one deadline for the turn.
+    """
+    raw = (os.getenv("CHAT_LEG_TIMEOUT_S", "") or "").strip()
+    if not raw:
+        return DEFAULT_CHAT_LEG_TIMEOUT_S
+    try:
+        value = float(raw)
+    except ValueError:
+        return DEFAULT_CHAT_LEG_TIMEOUT_S
+    return value if math.isfinite(value) and value > 0 else None
 
 
 def chat_tools_enabled() -> bool:

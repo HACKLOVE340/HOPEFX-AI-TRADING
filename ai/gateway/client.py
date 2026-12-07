@@ -33,7 +33,7 @@ from typing import Any, Protocol
 from ai.cache.store import ResponseCache
 from ai.gateway import audit, breakers, budget
 from ai.gateway import retention, sampling
-from ai.gateway.chain import ChainLeg, resolve_chain, should_fall_through
+from ai.gateway.chain import LOCAL_PROVIDER, ChainLeg, resolve_chain, should_fall_through
 from ai.guardrails.input import screen_input
 from ai.guardrails.output import GuardrailViolation, StreamScanner, scan_output, validate_output
 
@@ -172,6 +172,13 @@ class ModelRequest:
     #: Which of N samples this is. Part of the cache key, so N samples are never
     #: served as one cached answer. Never sent to a vendor.
     sample_index: int = 0
+    #: The most one leg may spend while a later leg could still answer
+    #: (owner decision 2026-12-07: a slow model hands over to the next). On a
+    #: stream it bounds the wait for the first token and between tokens, never
+    #: a splice: after the first token there is no fall-through. None leaves
+    #: one request-wide deadline, exactly as before; the last dispatchable leg
+    #: always gets all the time that remains.
+    leg_timeout_s: float | None = None
 
     def __post_init__(self) -> None:
         if not self.prompt.strip():
@@ -187,6 +194,8 @@ class ModelRequest:
             raise TypeError("require_durable_audit must be boolean")
         if self.max_cache_age_s is not None and (not math.isfinite(self.max_cache_age_s) or self.max_cache_age_s < 0):
             raise ValueError("max_cache_age_s must be finite and non-negative")
+        if self.leg_timeout_s is not None and (not math.isfinite(self.leg_timeout_s) or self.leg_timeout_s <= 0):
+            raise ValueError("leg_timeout_s must be finite and positive")
         sampling.validate(
             temperature=self.temperature,
             top_p=self.top_p,
@@ -241,6 +250,25 @@ class Provider(Protocol):
     """What the gateway needs from a vendor adapter."""
 
     def complete(self, *, model: str, prompt: str, timeout_s: float) -> Any: ...
+
+
+def breaker_key(leg: ChainLeg) -> str:
+    """Which circuit breaker a leg reports to.
+
+    A hosted vendor is one service: when it is down, every model it serves is
+    down. Local models are not: the owner's own import can be unpulled or too
+    slow while a stock model on the same server answers, so each local model
+    has its own breaker. Keyed on the provider alone, four bad turns on one
+    local model took every local model out of rotation.
+    """
+    return f"{leg.provider}:{leg.model}" if leg.provider == LOCAL_PROVIDER else leg.provider
+
+
+def _leg_budget(request: ModelRequest, remaining: float, has_next: bool) -> float:
+    """Seconds this leg may use: the per-leg cap only while a later leg can answer."""
+    if request.leg_timeout_s is None or not has_next:
+        return remaining
+    return min(remaining, float(request.leg_timeout_s))
 
 
 def _leg_sees_images(provider: Any, model: str) -> bool:
@@ -323,6 +351,13 @@ class GatewayClient:
     def cache(self) -> ResponseCache | None:
         return self._cache
 
+    def _has_next(self, chain_legs: tuple[ChainLeg, ...], index: int) -> bool:
+        """Whether any leg after `index` could be dispatched now."""
+        return any(
+            leg.provider in self._providers and not breakers.is_open(breaker_key(leg))
+            for leg in chain_legs[index + 1 :]
+        )
+
     def available_providers(self) -> frozenset[str]:
         """Vendors this deployment can actually reach.
 
@@ -382,7 +417,7 @@ class GatewayClient:
         deadline = started + max(0.001, float(request.timeout_s))
 
         chain_legs = resolve_chain(request.role)
-        for leg in chain_legs:
+        for index, leg in enumerate(chain_legs):
             provider = self._providers.get(leg.provider)
             if provider is None:
                 attempts.append({"provider": leg.provider, "reason": "no_credentials", "skipped": True})
@@ -391,7 +426,7 @@ class GatewayClient:
             # being dialled. Without this a comprehensively dead primary was
             # contacted on every single call and every call paid its timeout
             # before reaching a leg that works.
-            if breakers.is_open(leg.provider):
+            if breakers.is_open(breaker_key(leg)):
                 attempts.append({"provider": leg.provider, "model": leg.model, "reason": "circuit_open"})
                 continue
             # A leg that cannot see is SKIPPED, never handed a blind prompt.
@@ -431,7 +466,7 @@ class GatewayClient:
                 kwargs: dict[str, Any] = {
                     "model": leg.model,
                     "prompt": request.prompt,
-                    "timeout_s": max(0.001, remaining),
+                    "timeout_s": max(0.001, _leg_budget(request, remaining, self._has_next(chain_legs, index))),
                 }
                 if request.images:
                     kwargs["images"] = request.images
@@ -452,7 +487,7 @@ class GatewayClient:
                 # Only a transport failure counts against the vendor. A refusal
                 # or a 400 means it answered, and marking a working vendor down
                 # for a malformed prompt would remove a leg the chain needs.
-                breakers.record_outcome(leg.provider, reason=exc.reason)
+                breakers.record_outcome(breaker_key(leg), reason=exc.reason)
                 if should_fall_through(exc.reason):
                     if time.perf_counter() >= deadline:
                         logger.info(
@@ -474,7 +509,7 @@ class GatewayClient:
                         "elapsed_ms": (time.perf_counter() - provider_started) * 1000,
                     }
                 )
-                breakers.record_outcome(leg.provider, reason="adapter_error")
+                breakers.record_outcome(breaker_key(leg), reason="adapter_error")
                 logger.exception("ai.gateway: adapter raised for %s: %s", leg.provider, exc)
                 continue
             finally:
@@ -503,7 +538,7 @@ class GatewayClient:
             attempts.append(
                 {"provider": leg.provider, "model": leg.model, "reason": "served", "elapsed_ms": provider_call_ms}
             )
-            breakers.record_outcome(leg.provider, reason=None)
+            breakers.record_outcome(breaker_key(leg), reason=None)
             if reservation is None:
                 budget.charge(operator, cost)
             sampling_block = sampling.report(request, sampling_sent, sampling_unsupported)
@@ -633,12 +668,12 @@ class GatewayClient:
         deadline = started + max(0.001, float(request.timeout_s))
 
         chain_legs = resolve_chain(request.role)
-        for leg in chain_legs:
+        for index, leg in enumerate(chain_legs):
             provider = self._providers.get(leg.provider)
             if provider is None:
                 attempts.append({"provider": leg.provider, "reason": "no_credentials", "skipped": True})
                 continue
-            if breakers.is_open(leg.provider):
+            if breakers.is_open(breaker_key(leg)):
                 attempts.append({"provider": leg.provider, "model": leg.model, "reason": "circuit_open"})
                 continue
             if request.images and not _leg_sees_images(provider, leg.model):
@@ -673,6 +708,7 @@ class GatewayClient:
                 reservation,
                 chain_legs[0] if chain_legs else None,
                 deadline,
+                self._has_next(chain_legs, index),
             )
             if served:
                 return
@@ -698,6 +734,7 @@ class GatewayClient:
         reservation: budget.Reservation | None = None,
         primary_leg: ChainLeg | None = None,
         deadline: float | None = None,
+        has_next: bool = False,
     ) -> Any:
         """Run one leg. Yields text; returns (served, may_fall_through).
 
@@ -814,6 +851,10 @@ class GatewayClient:
             )
             if remaining <= 0:
                 raise ProviderError("timeout", provider=leg.provider, model=leg.model)
+            # While a later leg can still answer, this one gets only its cap.
+            # The adapter applies it as its read timeout, so it bounds the wait
+            # for the first token; after that the no-splice rule below holds.
+            remaining = _leg_budget(request, remaining, has_next)
 
             if getattr(provider, "supports_streaming", False):
                 kwargs: dict[str, Any] = {
@@ -871,7 +912,7 @@ class GatewayClient:
                 yield text
             completed = True
         except ProviderError as exc:
-            breakers.record_outcome(leg.provider, reason=exc.reason)
+            breakers.record_outcome(breaker_key(leg), reason=exc.reason)
             if spoke:
                 # Already partway through this vendor's answer. Continuing it
                 # with a different model would splice two opinions and present
@@ -894,7 +935,7 @@ class GatewayClient:
             attempts.append(_attempt_payload("guardrail_rejected"))
             raise
         except Exception as exc:  # an adapter bug must not look like a refusal
-            breakers.record_outcome(leg.provider, reason="adapter_error")
+            breakers.record_outcome(breaker_key(leg), reason="adapter_error")
             attempts.append(_attempt_payload("adapter_error"))
             logger.exception("ai.gateway: adapter raised while streaming from %s: %s", leg.provider, exc)
             if spoke:
@@ -902,7 +943,7 @@ class GatewayClient:
             return False, True
         finally:
             if completed:
-                breakers.record_outcome(leg.provider, reason=None)
+                breakers.record_outcome(breaker_key(leg), reason=None)
                 _settle("served")
             elif spoke or tokens_out:
                 # Abandoned, or failed after generating tokens. Either way the
