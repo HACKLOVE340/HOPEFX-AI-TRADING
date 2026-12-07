@@ -57,13 +57,39 @@ interface AdminOverview {
   unmeasured?: string[];
 }
 
+/** Shape sent by `api/admin.py::_normalise_audit_row` / `_normalise_audit_dict`. */
 interface AuditEvent {
-  event_id: string;
-  user_id: string;
+  id?: string;
+  /** Legacy name; the serializer sends `id`. */
+  event_id?: string;
+  user_id: string | null;
   event_type: string;
-  detail: string;
-  ip_address: string;
-  created_at: string;
+  /** Usually a JSON string (`data_json`), sometimes plain text, sometimes null. */
+  detail: string | Record<string, unknown> | null;
+  ip_address: string | null;
+  timestamp?: string | null;
+  /** Legacy name; the serializer sends `timestamp`. */
+  created_at?: string | null;
+}
+
+/** One line from an audit `detail`: `key: value · key: value`, never raw JSON. */
+export function summariseAuditDetail(detail: AuditEvent['detail']): string {
+  if (detail == null || detail === '') return '';
+  let obj: unknown = detail;
+  if (typeof detail === 'string') {
+    const t = detail.trim();
+    if (!(t.startsWith('{') || t.startsWith('['))) return detail;
+    try { obj = JSON.parse(t); } catch { return detail; }
+  }
+  if (Array.isArray(obj)) return `${obj.length} item${obj.length === 1 ? '' : 's'}`;
+  if (obj && typeof obj === 'object') {
+    const parts = Object.entries(obj as Record<string, unknown>)
+      .filter(([, v]) => v !== null && v !== undefined && typeof v !== 'object')
+      .slice(0, 4)
+      .map(([k, v]) => `${k}: ${String(v)}`);
+    return parts.join(' · ');
+  }
+  return String(obj);
 }
 
 interface AdminAlert {
@@ -86,14 +112,14 @@ const fmtUSD = (n: number) =>
     ? `$${(n / 1_000).toFixed(1)}K`
     : `$${n.toFixed(2)}`;
 
-const fmtDate = (iso: string) => {
-  try {
-    return new Date(iso).toLocaleString('en-US', {
-      month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit',
-    });
-  } catch {
-    return iso;
-  }
+const fmtDate = (iso: string | null | undefined) => {
+  // `new Date(undefined)` does not throw — it prints "Invalid Date" (A-01).
+  if (!iso) return '—';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '—';
+  return d.toLocaleString('en-US', {
+    month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit',
+  });
 };
 
 const severityColor = (sev: string) =>
@@ -326,6 +352,12 @@ const AdminPanel: React.FC = () => {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const mountedRef = useRef(true);
+  // `/admin/overview` defaults ml_model_accuracy to 0.0 and keeps it when no
+  // evaluation exists, so 0 cannot be told from "never measured" (A-01).
+  const mlAccuracyMeasured = !!overview && Number.isFinite(overview.ml_model_accuracy) && overview.ml_model_accuracy > 0
+    && !overview.unmeasured?.includes('ml_model_accuracy');
+  const flaggedMeasured = !!overview && Number.isFinite(overview.flagged_accounts)
+    && !overview.unmeasured?.includes('flagged_accounts');
 
   useEffect(() => {
     mountedRef.current = true;
@@ -408,7 +440,8 @@ const AdminPanel: React.FC = () => {
             <KpiCard label="Revenue Today"    value={overview ? fmtUSD(overview.revenue_today_usd) : '—'}              sub={overview ? `MTD: ${fmtUSD(overview.revenue_mtd_usd)}` : undefined}                               accent="var(--warn)" />
             <KpiCard label="Active Subs"      value={overview && Number.isFinite(overview.active_subscriptions) ? overview.active_subscriptions.toLocaleString() : '—'}  sub={overview ? (overview.unmeasured?.includes('pending_withdrawals') ? 'withdrawals: not measured' : `${overview.pending_withdrawals} pending withdrawals`) : undefined}                    accent='var(--accent)' />
             <KpiCard label="Platform Uptime"  value={overview && overview.platform_uptime_pct != null && Number.isFinite(overview.platform_uptime_pct) ? `${overview.platform_uptime_pct.toFixed(2)}%` : '—'}   sub={overview ? (overview.unmeasured?.includes('ws_connections') ? 'WS connections: not measured' : `${overview.ws_connections} WS connections`) : undefined}                              accent='var(--link)' />
-            <KpiCard label="ML Accuracy"      value={overview && Number.isFinite(overview.ml_model_accuracy) ? `${(overview.ml_model_accuracy * 100).toFixed(1)}%` : '—'} sub={overview && overview.flagged_accounts > 0 ? <span style={{ display: 'inline-flex', alignItems: 'center', gap: 'var(--space-4)' }}><AlertTriangle size="1em" aria-hidden="true" />{`${overview.flagged_accounts} flagged`}</span> : 'No flagged accounts'} accent={overview && overview.flagged_accounts > 0 ? 'var(--loss)' : 'var(--gain)'} />
+            <KpiCard label="ML Accuracy"      value={mlAccuracyMeasured ? `${(overview!.ml_model_accuracy * 100).toFixed(1)}%` : 'Unavailable'} sub={!overview ? undefined : !mlAccuracyMeasured ? 'no evaluation recorded' : undefined} accent="var(--link)" />
+            <KpiCard label="Flagged Accounts" value={flaggedMeasured ? overview!.flagged_accounts.toLocaleString() : 'Unavailable'} sub={overview && !flaggedMeasured ? 'not measured by the server' : undefined} accent={flaggedMeasured && overview!.flagged_accounts > 0 ? 'var(--loss)' : 'var(--text-dim)'} />
           </div>
 
           {/* Active Alerts */}
@@ -443,13 +476,13 @@ const AdminPanel: React.FC = () => {
             </div>
             {auditEvents.length === 0 ? (
               <div style={{ padding: '24px 20px', color: 'var(--text-faint)', fontSize: 'var(--fs-body)'}}>No recent audit events.</div>
-            ) : auditEvents.map(ev => (
-              <div key={ev.event_id} style={rowStyle}>
+            ) : auditEvents.map((ev, i) => (
+              <div key={ev.id ?? ev.event_id ?? `${ev.event_type}-${i}`} style={rowStyle}>
                 <span style={{ width: 8, height: 8, borderRadius: '50%', background: eventColor(ev.event_type), flexShrink: 0 }} />
                 <span style={{ fontSize: 'var(--fs-label)', fontWeight: 600, color: eventColor(ev.event_type), minWidth: 160, flexShrink: 0 }}>{ev.event_type}</span>
-                <span style={{ flex: 1, color: 'var(--text-dim)', fontSize: 'var(--fs-body)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{ev.detail}</span>
+                <span style={{ flex: 1, color: 'var(--text-dim)', fontSize: 'var(--fs-body)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{summariseAuditDetail(ev.detail)}</span>
                 <span style={{ fontSize: 'var(--fs-label)', color: 'var(--text-faint)', flexShrink: 0 }}>{ev.ip_address}</span>
-                <span style={{ fontSize: 'var(--fs-label)', color: 'var(--text-faint)', flexShrink: 0 }}>{fmtDate(ev.created_at)}</span>
+                <span style={{ fontSize: 'var(--fs-label)', color: 'var(--text-faint)', flexShrink: 0 }}>{fmtDate(ev.timestamp ?? ev.created_at)}</span>
               </div>
             ))}
           </div>
