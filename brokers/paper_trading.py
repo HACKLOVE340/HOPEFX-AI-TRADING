@@ -2024,13 +2024,24 @@ class PaperTradingBroker(BrokerConnector):
             )
             return False
 
-    @staticmethod
-    def _margin_snapshot(positions: list, equity: float) -> tuple[float, float]:
-        """Margin the open positions use, from the contract spec (WP-H).
+    def _live_usd_rate(self, pair: str) -> float | None:
+        """A conversion rate only from a source-backed, age-valid quote.
+
+        The seeded ``market_prices`` table is not market data (see
+        ``has_live_price``), so a pair without a live quote has no rate.
+        """
+        for alias in (pair, f"{pair[:3]}_{pair[3:]}"):
+            if self.has_live_price(alias):
+                return self.market_prices.get(alias)
+        return None
+
+    def _margin_snapshot(self, positions: list, equity: float) -> tuple[float, float]:
+        """Margin the open positions use, from the contract spec (WP-H), in USD.
 
         It was ``margin_used=0.0, margin_available=equity`` whatever was open.
-        A position the spec cannot price leaves no free margin (fail closed):
-        new risk is refused until it is priced, rather than measured as free.
+        A position the spec cannot price, or whose quote currency has no live
+        USD rate, leaves no free margin (fail closed): new risk is refused
+        until it is priced, rather than measured as free.
         """
         from core.contract_spec import UnknownInstrumentError, margin_required
 
@@ -2038,7 +2049,7 @@ class PaperTradingBroker(BrokerConnector):
         for p in positions:
             price = getattr(p, "current_price", None) or getattr(p, "entry_price", None)
             try:
-                used += margin_required(p.symbol, float(p.quantity), float(price))
+                used += margin_required(p.symbol, float(p.quantity), float(price), usd_rate=self._live_usd_rate)
             except (UnknownInstrumentError, TypeError, ValueError):
                 logger.error("Paper margin: cannot price %s -- free margin reported as 0", getattr(p, "symbol", "?"))
                 return equity, 0.0

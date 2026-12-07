@@ -17,12 +17,15 @@ a lot-derived figure can say which spec produced it.
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass
 from decimal import Decimal
 
 __all__ = [
     "CONTRACT_SPEC_VERSION",
+    "ACCOUNT_CURRENCY",
     "ContractSpec",
+    "MarginConversionUnavailable",
     "UnknownInstrumentError",
     "contract_spec",
     "lots_to_units",
@@ -99,8 +102,61 @@ def lots_to_units(symbol: str, lots: float) -> float:
     return float(Decimal(repr(float(lots))) * Decimal(units_per_lot(symbol)))
 
 
-def margin_required(symbol: str, units: float, price: float) -> float:
-    """Paper initial margin for ``units`` at ``price``: |units| x price x rate."""
+class MarginConversionUnavailable(ValueError):
+    """The margin's quote currency cannot be converted to USD; nothing is assumed."""
+
+
+#: The paper account's currency. Margin is reported in it.
+ACCOUNT_CURRENCY = "USD"
+
+
+def _usd_per_quote_unit(quote: str, usd_rate: Callable[[str], object] | None) -> Decimal:
+    """USD value of one unit of ``quote`` from a caller-supplied live rate, or refuse."""
+
+    def _usable(value: object) -> Decimal | None:
+        if isinstance(value, bool):
+            return None
+        try:
+            rate = Decimal(repr(float(value)))  # type: ignore[arg-type]
+        except (TypeError, ValueError, ArithmeticError):
+            return None
+        return rate if rate.is_finite() and rate > 0 else None
+
+    if usd_rate is not None:
+        direct = _usable(usd_rate(f"{quote}USD"))  # e.g. GBPUSD: USD per GBP
+        if direct is not None:
+            return direct
+        inverse = _usable(usd_rate(f"USD{quote}"))  # e.g. USDJPY: JPY per USD
+        if inverse is not None:
+            return Decimal(1) / inverse
+    raise MarginConversionUnavailable(
+        f"no live {quote}->{ACCOUNT_CURRENCY} rate; margin in {quote} is not reported as {ACCOUNT_CURRENCY}"
+    )
+
+
+def margin_required(
+    symbol: str,
+    units: float,
+    price: float,
+    *,
+    usd_rate: Callable[[str], object] | None = None,
+) -> float:
+    """Paper initial margin in the account currency (USD) for ``units`` at ``price``.
+
+    |units| x price is a QUOTE-currency notional (Codex P2, PR #434: USDJPY at
+    150 was reported as 150x its USD margin). USD-quoted rows use it as is; a
+    USD-base row's notional is its units exactly; any other quote currency needs
+    a live rate from ``usd_rate(pair)`` for ``<Q>USD`` or ``USD<Q>`` and raises
+    :class:`MarginConversionUnavailable` without one -- never a rate of 1.0.
+    """
     spec = contract_spec(symbol)
-    notional = abs(Decimal(repr(float(units)))) * Decimal(repr(float(price)))
+    key = _canonical(symbol)
+    qty = abs(Decimal(repr(float(units))))
+    base, quote = key[:3], key[-3:]
+    if quote == ACCOUNT_CURRENCY:
+        notional = qty * Decimal(repr(float(price)))
+    elif base == ACCOUNT_CURRENCY:
+        notional = qty
+    else:
+        notional = qty * Decimal(repr(float(price))) * _usd_per_quote_unit(quote, usd_rate)
     return float(notional * spec.paper_margin_rate)

@@ -90,6 +90,38 @@ def _unadopted_broker_positions() -> tuple[list, str | None]:
         return [], f"cannot read unadopted broker positions: {type(exc).__name__}"
 
 
+def _symbol_key(symbol: Any) -> str:
+    try:
+        from utils.symbol import canonical
+
+        return str(canonical(str(symbol).strip())).upper()
+    except Exception:
+        return str(symbol).strip().upper().replace("_", "").replace("/", "")
+
+
+def _still_held(unadopted: list, raw_positions: list) -> list:
+    """Unadopted entries whose exposure the live broker snapshot still shows.
+
+    Conservative by construction: only an entry with a usable symbol that is
+    absent from every record of the snapshot is dropped. Anything else -- a
+    non-dict entry, a missing or blank symbol, a snapshot record without a
+    readable symbol -- keeps the entry, so the latch is never cleared while
+    exposure may exist.
+    """
+    held: set[str] = set()
+    for position in raw_positions:
+        sym = position.get("symbol") if isinstance(position, dict) else getattr(position, "symbol", None)
+        if not sym or not str(sym).strip():
+            return list(unadopted)  # an unreadable record could be the exposure
+        held.add(_symbol_key(sym))
+    kept = []
+    for entry in unadopted:
+        sym = entry.get("symbol") if isinstance(entry, dict) else None
+        if not sym or not str(sym).strip() or _symbol_key(sym) in held:
+            kept.append(entry)
+    return kept
+
+
 class PositionReconciler:
     """
     Lightweight reconciler that keeps the DB positions table in sync with
@@ -177,6 +209,11 @@ class PositionReconciler:
                     # K5: exposure the PositionManager could not adopt is real and
                     # untracked; it keeps the latch set instead of being cleared.
                     unadopted, why = _unadopted_broker_positions()
+                    # The list is written at startup restore only. An entry
+                    # whose instrument this live snapshot no longer holds (the
+                    # operator closed it) is stale; one still held in any
+                    # spelling, or with no usable symbol, keeps the latch.
+                    unadopted = _still_held(unadopted, raw_positions)
                     if why is not None:
                         self._risk_manager.mark_position_state_unknown(why)
                     elif unadopted:

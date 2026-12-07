@@ -3478,6 +3478,14 @@ check is weakened by any item, and nothing here enables live trading.
    (`mobile/api_v2.py`, D1, 96578a1df) runs the kill switch, every pre-trade gate, the per-user account and the
    Idempotency-Key. Live stays behind the existing live-trading gates (`LIVE_TRADING_ENABLED` and the deployment
    gates); nothing was added that enables live. Decided and built.
+   *Review follow-up (Codex P1, PR #434):* tokens minted by `MobileAPIServer._generate_token` (`sub`/`exp`/`iat`
+   only) are refused by this route (401). Kept, not loosened: every other authenticated mobile route already required
+   `type == "access"`, which those tokens never carried (on main too), and the mounted app has no `db`, so mobile
+   register/login answer 503 and issue nothing. Orders use a canonical `/api/auth/login` token with the user's real
+   role. **Owner decision if mobile-native login is wanted:** the mobile user store has no role, and minting `trader`
+   for a self-registered account is a privilege choice. Separately, `/api/v2/auth/refresh` decodes any HS256 token
+   signed with the secret, with no `type`/`iss`/`aud` check, and re-mints; not changed here.
+   `tests/unit/test_mobile_issued_tokens_cannot_place_orders.py` pins both facts.
 3. **The old direct-broker order route in `mobile/api.py` is retired.** Its `POST /api/v2/orders` called
    `broker.place_order` around every gate; `core/startup_factories.py::init_mobile` mounted that server at
    `/api/mobile` (built with no broker, so it answered 503). The route, its request model and the mount are removed;

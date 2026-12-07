@@ -1321,7 +1321,19 @@ class FIXAdapter:
         REJECTED reports set an exception on the future so the caller receives
         a RuntimeError immediately rather than waiting for the 30 s timeout.
         """
+        # A bare NEW acknowledgement (ExecType 0, nothing filled) says the venue
+        # accepted the order; the fill report follows. Popping the future on it
+        # resolved send_order with a non-fill, the router latched an unknown
+        # outcome, and the real FILL arrived to an empty slot and was dropped as
+        # unsolicited (Codex P1, PR #434). Leave the order pending: the next
+        # report resolves it, and silence still ends in send_order's timeout ->
+        # FIXOrderOutcomeUnknown. A NEW claiming any quantity is contradictory
+        # and resolves as before, which the router reads as unknown.
+        bare_ack = report.exec_type == FIXExecType.NEW and report.cum_qty == 0.0 and report.filled_qty == 0.0
         with self._pending_lock:
+            if bare_ack and report.cl_ord_id in self._pending:
+                logger.info("fix_adapter: NEW acknowledgement for cl_ord_id=%s; awaiting fill", report.cl_ord_id)
+                return
             future = self._pending.pop(report.cl_ord_id, None)
 
         if future is None:
