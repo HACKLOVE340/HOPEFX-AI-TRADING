@@ -1,5 +1,5 @@
 {
- "audited_files": 2172,
+ "audited_files": 2174,
  "by_file": {
   "tests/e2e/test_auth_billing_trading.py": 20,
   "tests/e2e/test_dashboard_realtime.py": 23,
@@ -371,6 +371,7 @@
   "tests/unit/test_performance_monitor.py": 7,
   "tests/unit/test_performance_monitor_ext.py": 10,
   "tests/unit/test_phase_gates_actually_gate.py": 1,
+  "tests/unit/test_pii_filter.py": 1,
   "tests/unit/test_pnl_reconciler.py": 2,
   "tests/unit/test_portfolio_factor_model.py": 3,
   "tests/unit/test_position_event_integration.py": 1,
@@ -530,7 +531,7 @@
   "SKIP-SKIPIF": 33,
   "SKIP-XFAIL": 3,
   "TAUTOLOGY": 98,
-  "VACUOUS": 826
+  "VACUOUS": 827
  },
  "findings": [
   {
@@ -6139,6 +6140,15 @@
    "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
    "snippet": "def test_a_passed_gate_enables_online_learning(monkeypatch):",
    "test": "test_a_passed_gate_enables_online_learning"
+  },
+  {
+   "extra": {},
+   "file": "tests/unit/test_pii_filter.py",
+   "kind": "VACUOUS",
+   "line": 71,
+   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
+   "snippet": "def test_unreadable_json_is_ignored_by_the_remote_code_check(tmp_path):",
+   "test": "test_unreadable_json_is_ignored_by_the_remote_code_check"
   },
   {
    "extra": {},
@@ -16655,5 +16665,5 @@
    "test": "test_a_real_client_crosses_loops_with_the_factory_and_only_with_it"
   }
  ],
- "test_functions": 37462
+ "test_functions": 37493
 }
