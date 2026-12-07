@@ -171,3 +171,44 @@ def test_xauusd_yfinance_ticker_stays_empty():
     with open("config/multi_source_feed.yaml", encoding="utf-8") as fh:
         cfg = yaml.safe_load(fh)
     assert cfg["multi_source_feed"]["symbols"]["XAUUSD"]["yfinance_ticker"] == ""
+
+
+@pytest.mark.asyncio
+async def test_injection_without_the_freshness_guard_the_search_stops_at_stale_bars(monkeypatch, chain):
+    """Rule 1 evidence for ``_regime_staleness``.
+
+    Switch the per-candidate guard off: the stale hourly series is accepted as the
+    candidate, daily bars are never asked for, and the route falls back to its
+    second line (the post-selection staleness check in ``get_regime_status``),
+    which still refuses — so stale bars are never reported as current, but a
+    current daily series is missed. That is exactly the pre-2026-12-07 defect.
+    """
+    chain(set())
+    now = time.time()
+    stale_h1 = _bars(100, step=2.0, end_ts=now - 30 * DAY, spacing=3600, source="bundled_history")
+    fresh_d1 = _bars(100, step=-2.0, end_ts=now - 3600, spacing=DAY, source="bundled_history")
+    asked: list[str] = []
+
+    def bundled(symbol: str, timeframe: str, limit: int) -> list[dict]:
+        asked.append(timeframe)
+        return stale_h1 if timeframe == "1h" else fresh_d1
+
+    monkeypatch.setattr(trading, "_bundled_history_bars", bundled)
+
+    guarded = await trading.get_regime_status(symbol="XAUUSD", user=USER)
+    assert asked == ["1h", "1d"]
+    assert guarded["timeframe"] == "1d" and guarded["regime"] == "trending_down"
+
+    calls: list[str] = []
+
+    def no_guard(usable: list[dict], source: str) -> None:
+        calls.append(source)
+
+    monkeypatch.setattr(trading, "_regime_staleness", no_guard)
+    asked.clear()
+    injected = await trading.get_regime_status(symbol="XAUUSD", user=USER)
+
+    assert calls, "the injection did not apply: _regime_staleness was never consulted"
+    assert asked == ["1h"], "with the guard removed the stale hourly series ends the search"
+    assert injected["data_source"] == "unavailable" and injected["regime"] is None
+    assert "old" in injected["reason"], "the post-selection check is the only thing left refusing"
