@@ -3,7 +3,10 @@
  * user surface at /assistant (the old /ai-assistant redirects there); it is not part of the Super Admin's AI Hub
  * (AI_HUB_DECISIONS D5).
  *
- * Wraps the shared <AIChat> core (POST /api/chat). The answering model is the
+ * Wraps the shared <AIChat> core (POST /api/chat/stream). The conversation is
+ * the one saved server-side, so it survives a reload, another device and a
+ * reply that finished after the user left; saved conversations can be
+ * resumed, renamed and deleted. The answering model is the
  * gateway chain provided by AI Core — a hosted vendor or a local Ollama
  * model, with fall-through — and <ModelRouteBadge> shows which, measured.
  * Images can be attached; with no model able to answer, the platform's own
@@ -57,7 +60,7 @@ const AIAssistant: React.FC = () => {
         </div>
       </div>
       <div style={{ flex: 1, minHeight: 0 }}>
-        <AIChat sessionId="assistant" hubContext={hubContext} intro={INTRO} suggestions={SUGGESTIONS} placeholder="Ask anything — general questions, platform, account, markets, code…" />
+        <AIChat sessionId="assistant" serverHistory hubContext={hubContext} intro={INTRO} suggestions={SUGGESTIONS} placeholder="Ask anything — general questions, platform, account, markets, code…" />
       </div>
 
 
