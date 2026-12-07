@@ -265,6 +265,26 @@ def _router_refusal_is_terminal(reason: object) -> bool:
     return reason.strip().split(":", 1)[0] not in _ROUTER_TRANSPORT_GAPS
 
 
+class EquityUnknownError(RuntimeError):
+    """A broker connected but did not report a positive, finite equity.
+
+    Raised at startup instead of passing 0 (or nothing) to
+    ``RiskManager.update_equity``, where it would halt trading by accident and
+    be indistinguishable from a real loss. The engine refuses to start.
+    """
+
+
+def _reported_equity(value: Any) -> float:
+    """The broker's equity as a positive finite float, or raise EquityUnknownError."""
+    try:
+        equity = float(value)
+    except (TypeError, ValueError):
+        raise EquityUnknownError(f"broker reported equity {value!r}") from None
+    if not math.isfinite(equity) or equity <= 0:
+        raise EquityUnknownError(f"broker reported equity {value!r}")
+    return equity
+
+
 async def _connect_candidate(candidate: Any) -> bool:
     """Connect a fallback broker; True only for an explicit ``True`` answer.
 
@@ -669,13 +689,16 @@ class HopeFXEngine:
                     account.balance,
                     account.equity,
                 )
-                risk_manager.update_equity(account.equity)
+                risk_manager.update_equity(_reported_equity(account.equity))
                 trade_logger.log_equity(
                     equity=account.equity,
                     balance=account.balance,
                 )
             self._broker = broker
             logger.info("OANDA execution broker ready (streaming via NuclearStreamer)")
+        except EquityUnknownError as exc:
+            logger.critical("OANDA connected but equity is unknown (%s) — refusing to start", exc)
+            raise
         except Exception as exc:
             logger.error("OANDA init failed: %s — falling back to paper", exc)
             self._init_generic_broker()
@@ -697,10 +720,13 @@ class HopeFXEngine:
                     acct.get("equity", 0),
                     acct.get("server", "?"),
                 )
-                risk_manager.update_equity(acct.get("equity", 0))
+                risk_manager.update_equity(_reported_equity(acct.get("equity")))
             else:
                 logger.warning("MT5 connect failed — running in signal-export mode")
             logger.info("MT5Bridge ready")
+        except EquityUnknownError as exc:
+            logger.critical("MT5 connected but equity is unknown (%s) — refusing to start", exc)
+            raise
         except Exception as exc:
             logger.error("MT5 init failed: %s — falling back to paper", exc)
             self._init_generic_broker()
