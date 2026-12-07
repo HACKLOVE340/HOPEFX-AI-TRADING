@@ -216,10 +216,14 @@ async def ai_chat(
             channel="chat",
         )
 
-        if not routing.can_answer("reasoning"):
-            status_now = routing.routing_status()
+        # Off the event loop: both may probe the local model server, and a
+        # server that accepts connections but does not answer held every other
+        # request on this worker for the length of each probe.
+        if not await asyncio.to_thread(routing.can_answer, "reasoning"):
+            status_now = await asyncio.to_thread(routing.routing_status)
             offline_reply = await _fallback_reply(body.message, request, user.sub)
-            experience_event_id = service.record_component_experience_output(
+            experience_event_id = await asyncio.to_thread(
+                service.record_component_experience_output,
                 tenant_id=user.sub,
                 text=offline_reply,
                 mode="offline",
@@ -271,7 +275,8 @@ async def ai_chat(
                 type(exc).__name__,
             )
             offline_reply = await _fallback_reply(body.message, request, user.sub)
-            experience_event_id = service.record_component_experience_output(
+            experience_event_id = await asyncio.to_thread(
+                service.record_component_experience_output,
                 tenant_id=user.sub,
                 text=offline_reply,
                 mode="offline",
@@ -307,7 +312,8 @@ async def ai_chat(
             channel="chat",
         )
         experience_event_id = (
-            service.record_component_experience_output(
+            await asyncio.to_thread(
+                service.record_component_experience_output,
                 tenant_id=user.sub,
                 text=reply.text,
                 mode=reply.mode,
@@ -345,7 +351,8 @@ async def _fallback_reply(message: str, request: Request | None, subject: str) -
     ``api.brain._keyless_chat_reply`` so there is one offline wording."""
     from api import brain
 
-    text = brain._keyless_chat_reply(message)
+    # Off the event loop: retrieval builds its index on first use (seconds, cold).
+    text = await asyncio.to_thread(brain._keyless_chat_reply, message)
     try:
         from ai.assistant import caller as caller_mod
         from ai.assistant.retrieval import lookup, lookup_intent
@@ -438,10 +445,11 @@ async def ai_chat_stream(
             channel="chat",
         )
         try:
-            if not routing.can_answer("reasoning"):
-                status_now = routing.routing_status()
+            if not await asyncio.to_thread(routing.can_answer, "reasoning"):
+                status_now = await asyncio.to_thread(routing.routing_status)
                 offline_reply = await _fallback_reply(body.message, request, user.sub)
-                experience_event_id = service.record_component_experience_output(
+                experience_event_id = await asyncio.to_thread(
+                    service.record_component_experience_output,
                     tenant_id=user.sub,
                     text=offline_reply,
                     mode="offline",
@@ -548,7 +556,8 @@ async def ai_chat_stream(
                     return
 
                 offline_reply = await _fallback_reply(body.message, request, user.sub)
-                experience_event_id = service.record_component_experience_output(
+                experience_event_id = await asyncio.to_thread(
+                    service.record_component_experience_output,
                     tenant_id=user.sub,
                     text=offline_reply,
                     mode="offline",
@@ -594,7 +603,8 @@ async def ai_chat_stream(
                     source="api.chat:stream:model" if reply.mode == "model" else "api.chat:stream:offline",
                     channel="chat",
                 )
-                experience_event_id = service.record_component_experience_output(
+                experience_event_id = await asyncio.to_thread(
+                    service.record_component_experience_output,
                     tenant_id=user.sub,
                     text=reply.text,
                     mode=reply.mode,
@@ -702,19 +712,25 @@ async def chat_status(user: TokenPayload = Depends(get_current_user)) -> dict[st
 
     from ai.assistant.routing import routing_status
 
-    routing = routing_status()
+    # Off the event loop (it probes the local model server); see ai_chat.
+    routing = await asyncio.to_thread(routing_status)
+    # Cold, this builds the retrieval index and reads corpus governance:
+    # measured 6.9 s on the event loop the first time.
+    fallback = await asyncio.to_thread(_fallback_status)
     api_key_set = bool(routing["available"])
     model = routing["model"]
 
-    llm_available = False
-    llm_error: str | None = None
-    try:
-        import brain.llm_agent  # availability check only  # pylint: disable=unused-import  # noqa: F401
+    def _agent_importable() -> str | None:
+        try:
+            import brain.llm_agent  # availability check only  # pylint: disable=unused-import  # noqa: F401
+        except ImportError as exc:
+            logger.debug("LLM agent import failed: %s", exc)
+            return "LLM agent unavailable — check server logs"
+        return None
 
-        llm_available = True
-    except ImportError as exc:
-        logger.debug("LLM agent import failed: %s", exc)
-        llm_error = "LLM agent unavailable — check server logs"
+    # A cold import of the agent module is seconds of work; not on the loop.
+    llm_error = await asyncio.to_thread(_agent_importable)
+    llm_available = llm_error is None
 
     # Count active sessions for this user
     user_sessions = [k for k in _agents if k.startswith(f"{user.sub}:") or k == user.sub]
@@ -735,7 +751,7 @@ async def chat_status(user: TokenPayload = Depends(get_current_user)) -> dict[st
         "active_sessions": len(user_sessions),
         "max_history_turns": int(os.getenv("CHAT_MAX_HISTORY_TURNS", "20")),
         "streaming": True,
-        "fallback": _fallback_status(),
+        "fallback": fallback,
         "error": llm_error,
         "checked_at": datetime.now(UTC).isoformat(),
     }

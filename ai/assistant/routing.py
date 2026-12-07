@@ -165,7 +165,11 @@ def routing_status() -> dict[str, Any]:
             logger.warning("assistant routing: chain %s unavailable (%s)", role, exc)
             chains[role] = []
 
-    first = _first_answerable("reasoning", built)
+    try:
+        first = _first_answerable("reasoning", built)
+    except Exception as exc:  # a status read must never fail the page
+        logger.warning("assistant routing: reasoning chain unavailable (%s)", exc)
+        first = None
     try:
         sight = _first_answerable("vision", built, needs_images=True)
     except Exception:
@@ -175,6 +179,14 @@ def routing_status() -> dict[str, Any]:
     except Exception as exc:
         egress = {"state": "unknown", "hosted_allowed": False, "detail": f"egress policy unreadable ({exc})"}
     local_ready = bool(_local_is_ready())
+    try:
+        from ai.local_model import last_probe
+
+        # The measurement behind `ready`: when, how long it took, and the
+        # reason it failed (the adapter's words — never a URL or key).
+        local_probe = last_probe()
+    except Exception:
+        local_probe = None
 
     detail = None
     if first is None:
@@ -193,7 +205,7 @@ def routing_status() -> dict[str, Any]:
             "provider": sight.provider if sight else None,
             "model": sight.model if sight else None,
         },
-        "local": {"ready": local_ready},
+        "local": {"ready": local_ready, "probe": local_probe},
         "retention": retention.state(),
         "egress": {
             "state": egress.get("state"),

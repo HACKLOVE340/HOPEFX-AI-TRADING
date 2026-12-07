@@ -332,8 +332,8 @@ async def generate_strategy(
     from ai.assistant import routing
     from ai.gateway import budget
 
-    if not routing.can_answer("reasoning"):
-        detail = routing.routing_status().get("detail") or routing.NO_MODEL_HELP
+    if not await asyncio.to_thread(routing.can_answer, "reasoning"):
+        detail = (await asyncio.to_thread(routing.routing_status)).get("detail") or routing.NO_MODEL_HELP
         _audit_strategy_request(user, req, outcome="refused_no_model", detail=str(detail)[:200])
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
@@ -773,7 +773,7 @@ async def chat(
     # `_detect_llm_backend` is kept as a second witness: it can only name a
     # backend whose key the gateway would also build an adapter for.
     backend, _api_key = _detect_llm_backend()
-    if not backend and not routing.can_answer("reasoning"):
+    if not backend and not await asyncio.to_thread(routing.can_answer, "reasoning"):
         offline_reply = _keyless_chat_reply(req.message)
         experience_event_id = service.record_component_experience_output(
             tenant_id=key[0], text=offline_reply, mode="offline", images_attached=bool(images)
@@ -790,7 +790,7 @@ async def chat(
             reply=offline_reply,
             mode="offline",
             grounded=True,
-            notice=routing.routing_status().get("detail") or routing.NO_MODEL_HELP,
+            notice=(await asyncio.to_thread(routing.routing_status)).get("detail") or routing.NO_MODEL_HELP,
             images_seen=False if images else None,
             experience_event_id=experience_event_id,
         )
