@@ -39,22 +39,41 @@ interface BroadcastForm {
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
+// Every figure is null when the server did not measure it (pull request 428); then
+// `unmeasured` names it and `unmeasured_reasons[field]` says why.
 interface AdminOverview {
-  total_users: number;
-  active_users_24h: number;
-  total_trades_today: number;
-  open_positions: number;
-  revenue_today_usd: number;
-  revenue_mtd_usd: number;
+  total_users: number | null;
+  active_users_24h: number | null;
+  total_trades_today: number | null;
+  open_positions: number | null;
+  revenue_today_usd: number | null;
+  revenue_mtd_usd: number | null;
   /** null: the API has no availability probe, so uptime is not reported. */
   platform_uptime_pct: number | null;
-  active_subscriptions: number;
-  pending_withdrawals: number;
-  flagged_accounts: number;
-  ml_model_accuracy: number;
-  ws_connections: number;
-  /** Fields the API could not measure; they read 0 and must not be shown as real counts. */
+  active_subscriptions: number | null;
+  pending_withdrawals: number | null;
+  flagged_accounts: number | null;
+  ml_model_accuracy: number | null;
+  ws_connections: number | null;
+  /** Fields the API could not measure; never show them as real counts. */
   unmeasured?: string[];
+  unmeasured_reasons?: Record<string, string>;
+}
+
+type OverviewField = Exclude<keyof AdminOverview, 'unmeasured' | 'unmeasured_reasons'>;
+
+/** The figure, or null when the server did not measure it (null, non-finite, or listed in `unmeasured`). */
+export function measuredFigure(ov: AdminOverview | null, field: OverviewField): number | null {
+  if (!ov) return null;
+  const v = ov[field];
+  if (typeof v !== 'number' || !Number.isFinite(v)) return null;
+  if (ov.unmeasured?.includes(field)) return null;
+  return v;
+}
+
+/** Why the server did not measure `field`, in its own words when it gave them. */
+export function unmeasuredReason(ov: AdminOverview | null, field: OverviewField, fallback = 'not measured by the server'): string {
+  return ov?.unmeasured_reasons?.[field] || fallback;
 }
 
 /** Shape sent by `api/admin.py::_normalise_audit_row` / `_normalise_audit_dict`. */
@@ -103,8 +122,8 @@ interface AdminAlert {
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
-const fmtUSD = (n: number) =>
-  !Number.isFinite(n)
+const fmtUSD = (n: number | null) =>
+  n == null || !Number.isFinite(n)
     ? '—'
     : n >= 1_000_000
     ? `$${(n / 1_000_000).toFixed(2)}M`
@@ -136,8 +155,9 @@ const eventColor = (type: string) => {
 // ── Sub-components ────────────────────────────────────────────────────────────
 
 const KpiCard: React.FC<{
-  label: string; value: string; sub?: React.ReactNode; accent?: string;
-}> = ({ label, value, sub, accent }) => (
+  /** valueTitle: why the value is "—" (the server's reason), shown on hover. */
+  label: string; value: string; sub?: React.ReactNode; accent?: string; valueTitle?: string;
+}> = ({ label, value, sub, accent, valueTitle }) => (
   <div style={{
     background: 'var(--raised)', border: '1px solid var(--border-strong)', borderRadius: 10,
     padding: '18px 20px', borderTop: accent ? `3px solid ${accent}` : undefined,
@@ -145,7 +165,7 @@ const KpiCard: React.FC<{
     <div style={{ fontSize: 'var(--fs-label)', color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: 'var(--space-6)' }}>
       {label}
     </div>
-    <div style={{ fontSize: 'var(--fs-hero)', fontWeight: 800, color: 'var(--text-strong)', lineHeight: 1 }}>{value}</div>
+    <div title={valueTitle} style={{ fontSize: 'var(--fs-hero)', fontWeight: 800, color: 'var(--text-strong)', lineHeight: 1 }}>{value}</div>
     {sub && <div style={{ fontSize: 'var(--fs-body)', color: 'var(--text-dim)', marginTop: 'var(--space-4)' }}>{sub}</div>}
   </div>
 );
@@ -354,10 +374,26 @@ const AdminPanel: React.FC = () => {
   const mountedRef = useRef(true);
   // `/admin/overview` defaults ml_model_accuracy to 0.0 and keeps it when no
   // evaluation exists, so 0 cannot be told from "never measured" (A-01).
-  const mlAccuracyMeasured = !!overview && Number.isFinite(overview.ml_model_accuracy) && overview.ml_model_accuracy > 0
-    && !overview.unmeasured?.includes('ml_model_accuracy');
-  const flaggedMeasured = !!overview && Number.isFinite(overview.flagged_accounts)
-    && !overview.unmeasured?.includes('flagged_accounts');
+  const fig = (f: OverviewField) => measuredFigure(overview, f);
+  const why = (f: OverviewField, fallback?: string) => unmeasuredReason(overview, f, fallback);
+  /** A sub-label: the measured text, or "Unavailable — <reason>". */
+  const subOf = (f: OverviewField, text: (n: number) => string, fallback?: string) => {
+    if (!overview) return undefined;
+    const n = fig(f);
+    return n == null ? `Unavailable — ${why(f, fallback)}` : text(n);
+  };
+  /** A main value: the measured text, or "—" whose title is the reason. */
+  const valueOf = (f: OverviewField, text: (n: number) => string) => {
+    const n = fig(f);
+    return n == null
+      ? { value: '—', valueTitle: overview ? why(f) : undefined }
+      : { value: text(n), valueTitle: undefined };
+  };
+  // An accuracy of exactly 0 is the old "no evaluation" default, not a reading.
+  const mlAccuracy = fig('ml_model_accuracy');
+  const mlAccuracyMeasured = mlAccuracy != null && mlAccuracy > 0;
+  const flagged = fig('flagged_accounts');
+  const flaggedMeasured = flagged != null;
 
   useEffect(() => {
     mountedRef.current = true;
@@ -435,13 +471,13 @@ const AdminPanel: React.FC = () => {
         <>
           {/* KPI Grid */}
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(200px, 1fr))', gap: 'var(--space-16)', padding: '0 24px 24px' }}>
-            <KpiCard label="Total Users"      value={overview && Number.isFinite(overview.total_users) ? overview.total_users.toLocaleString() : '—'}          sub={overview ? `${overview.active_users_24h} active (24h)` : undefined}                                accent='var(--link)' />
-            <KpiCard label="Trades Today"     value={overview && Number.isFinite(overview.total_trades_today) ? overview.total_trades_today.toLocaleString() : '—'}    sub={overview ? `${overview.open_positions} open positions` : undefined}                              accent="var(--gain)" />
-            <KpiCard label="Revenue Today"    value={overview ? fmtUSD(overview.revenue_today_usd) : '—'}              sub={overview ? `MTD: ${fmtUSD(overview.revenue_mtd_usd)}` : undefined}                               accent="var(--warn)" />
-            <KpiCard label="Active Subs"      value={overview && Number.isFinite(overview.active_subscriptions) ? overview.active_subscriptions.toLocaleString() : '—'}  sub={overview ? (overview.unmeasured?.includes('pending_withdrawals') ? 'withdrawals: not measured' : `${overview.pending_withdrawals} pending withdrawals`) : undefined}                    accent='var(--accent)' />
-            <KpiCard label="Platform Uptime"  value={overview && overview.platform_uptime_pct != null && Number.isFinite(overview.platform_uptime_pct) ? `${overview.platform_uptime_pct.toFixed(2)}%` : '—'}   sub={overview ? (overview.unmeasured?.includes('ws_connections') ? 'WS connections: not measured' : `${overview.ws_connections} WS connections`) : undefined}                              accent='var(--link)' />
-            <KpiCard label="ML Accuracy"      value={mlAccuracyMeasured ? `${(overview!.ml_model_accuracy * 100).toFixed(1)}%` : 'Unavailable'} sub={!overview ? undefined : !mlAccuracyMeasured ? 'no evaluation recorded' : undefined} accent="var(--link)" />
-            <KpiCard label="Flagged Accounts" value={flaggedMeasured ? overview!.flagged_accounts.toLocaleString() : 'Unavailable'} sub={overview && !flaggedMeasured ? 'not measured by the server' : undefined} accent={flaggedMeasured && overview!.flagged_accounts > 0 ? 'var(--loss)' : 'var(--text-dim)'} />
+            <KpiCard label="Total Users"      {...valueOf('total_users', (n) => n.toLocaleString())}          sub={subOf('active_users_24h', (n) => `${n.toLocaleString()} active (24h)`)}  accent='var(--link)' />
+            <KpiCard label="Trades Today"     {...valueOf('total_trades_today', (n) => n.toLocaleString())}   sub={subOf('open_positions', (n) => `${n.toLocaleString()} open positions`)}  accent="var(--gain)" />
+            <KpiCard label="Revenue Today"    {...valueOf('revenue_today_usd', (n) => fmtUSD(n))}             sub={subOf('revenue_mtd_usd', (n) => `MTD: ${fmtUSD(n)}`)}                   accent="var(--warn)" />
+            <KpiCard label="Active Subs"      {...valueOf('active_subscriptions', (n) => n.toLocaleString())} sub={subOf('pending_withdrawals', (n) => `${n} pending withdrawals`)}          accent='var(--accent)' />
+            <KpiCard label="Platform Uptime"  {...valueOf('platform_uptime_pct', (n) => `${n.toFixed(2)}%`)}  sub={subOf('ws_connections', (n) => `${n} WS connections`)}                    accent='var(--link)' />
+            <KpiCard label="ML Accuracy"      value={mlAccuracyMeasured ? `${(mlAccuracy! * 100).toFixed(1)}%` : 'Unavailable'} sub={!overview ? undefined : !mlAccuracyMeasured ? why('ml_model_accuracy', 'no evaluation recorded') : undefined} accent="var(--link)" />
+            <KpiCard label="Flagged Accounts" value={flaggedMeasured ? flagged!.toLocaleString() : 'Unavailable'} sub={overview && !flaggedMeasured ? why('flagged_accounts') : undefined} accent={flaggedMeasured && flagged! > 0 ? 'var(--loss)' : 'var(--text-dim)'} />
           </div>
 
           {/* Active Alerts */}
