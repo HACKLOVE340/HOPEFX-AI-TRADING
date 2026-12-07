@@ -67,8 +67,14 @@ def _row(**extra) -> dict:
 
 def test_pinned_row_verifies_against_the_commit_even_though_the_file_changed(repo):
     root, first, blob = repo
-    validate_record(_record(_row(git_revision=first, git_blob=blob)), repo=root)
-    validate_record(_record(_row(git_revision=first)), repo=root)
+    # The working copy really has moved on, so only the pin can make the recorded hash true.
+    assert (root / "registry.json").read_bytes() == NEW
+    with_blob = _record(_row(git_revision=first, git_blob=blob))
+    assert validate_record(with_blob, repo=root) is with_blob
+    without_blob = _record(_row(git_revision=first))
+    accepted = validate_record(without_blob, repo=root)
+    assert accepted["artifacts"][0]["git_revision"] == first
+    assert accepted["artifacts"][0]["sha256"] == hashlib.sha256(OLD).hexdigest()
 
 
 def test_pinned_row_with_wrong_sha256_is_refused(repo):
@@ -137,7 +143,11 @@ def test_pin_in_a_dataset_row_and_model_row_is_honoured(repo):
     record["artifacts"] = []
     record["datasets"] = [_row(role="dataset", git_revision=first)]
     record["model"] = _row(role="model", git_revision=first)
-    validate_record(record, repo=root)
+    accepted = validate_record(record, repo=root)
+    assert accepted["datasets"][0]["git_revision"] == first
+    assert accepted["model"]["git_revision"] == first
+    # Each pinned row was checked against the commit, not the rewritten working copy.
+    assert (root / "registry.json").read_bytes() == NEW
 
 
 def test_check_store_reports_a_missing_pinned_commit(repo, tmp_path_factory):

@@ -742,34 +742,35 @@ class TestSwitchOn:
         assert seen == ["XAU_USD"]
 
 
+def _assert_fallback(r, caplog, reason_prefix):
+    base = _off_result(_case())
+    assert r.vol_f == 1.0
+    assert r.vol_targeting["state"].startswith(f"fallback:{reason_prefix}"), r.vol_targeting
+    assert r.notional_usd == base.notional_usd
+    assert r.quantity == base.quantity
+    errors = [rec for rec in caplog.records if rec.levelno >= logging.ERROR and "vol" in rec.getMessage().lower()]
+    assert errors, "a fallback must be logged at ERROR"
+    assert reason_prefix in errors[-1].getMessage()
+
+
 class TestSwitchOnFallbacks:
     """Never size up when the forecast cannot be computed; log ERROR; say why."""
 
-    def _assert_fallback(self, r, caplog, reason_prefix):
-        base = _off_result(_case())
-        assert r.vol_f == 1.0
-        assert r.vol_targeting["state"].startswith(f"fallback:{reason_prefix}"), r.vol_targeting
-        assert r.notional_usd == base.notional_usd
-        assert r.quantity == base.quantity
-        errors = [rec for rec in caplog.records if rec.levelno >= logging.ERROR and "vol" in rec.getMessage().lower()]
-        assert errors, "a fallback must be logged at ERROR"
-        assert reason_prefix in errors[-1].getMessage()
-
     def test_no_provider_wired(self, on, caplog):
-        self._assert_fallback(grid.size(_rm(None), _case()), caplog, "no_provider")
+        _assert_fallback(grid.size(_rm(None), _case()), caplog, "no_provider")
 
     def test_provider_raises(self, on, caplog):
         def boom(symbol):
             raise ConnectionError("redis down")
 
-        self._assert_fallback(grid.size(_rm(boom), _case()), caplog, "provider_error")
+        _assert_fallback(grid.size(_rm(boom), _case()), caplog, "provider_error")
 
     def test_short_history(self, on, caplog):
-        self._assert_fallback(grid.size(_rm(lambda s: _calm()[-100:]), _case()), caplog, "short_history")
+        _assert_fallback(grid.size(_rm(lambda s: _calm()[-100:]), _case()), caplog, "short_history")
 
     def test_stale_bars(self, on, caplog):
         stale = _bars([0.01] * 670 + [0.003] * 30, end_ts=time.time() - 30 * DAY)
-        self._assert_fallback(grid.size(_rm(lambda s: stale), _case()), caplog, "stale_bars")
+        _assert_fallback(grid.size(_rm(lambda s: stale), _case()), caplog, "stale_bars")
 
     @pytest.mark.parametrize("tail", [1, 3, 10])
     def test_a_dead_feeds_flat_tail_is_sized_at_one_never_up(self, on, caplog, tail):
@@ -777,12 +778,12 @@ class TestSwitchOnFallbacks:
         px = bars[-tail - 1]["close"]
         for b in bars[-tail:]:
             b.update(open=px, high=px, low=px, close=px)
-        self._assert_fallback(grid.size(_rm(lambda s: bars), _case()), caplog, "floored_recent_bars")
+        _assert_fallback(grid.size(_rm(lambda s: bars), _case()), caplog, "floored_recent_bars")
 
     def test_nan_bars(self, on, caplog):
         bars = _calm()
         bars[-1]["close"] = float("nan")
-        self._assert_fallback(grid.size(_rm(lambda s: bars), _case()), caplog, "invalid_bars")
+        _assert_fallback(grid.size(_rm(lambda s: bars), _case()), caplog, "invalid_bars")
 
     def test_a_fallback_from_the_module_that_claims_more_than_one_is_clamped(self, on, caplog, monkeypatch):
         """Mutation guard: the manager's min(1.0, ...) must hold whatever evaluate returns."""
@@ -817,4 +818,4 @@ class TestSwitchOnFallbacks:
             raise RuntimeError("bug")
 
         monkeypatch.setattr(vt, "evaluate", kaboom)
-        self._assert_fallback(grid.size(_rm(lambda s: _calm()), _case()), caplog, "error")
+        _assert_fallback(grid.size(_rm(lambda s: _calm()), _case()), caplog, "error")

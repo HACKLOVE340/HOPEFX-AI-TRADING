@@ -21,12 +21,12 @@ What the recovery must not become:
 from __future__ import annotations
 
 import os
-import subprocess
-import sys
 
 import pytest
 from sqlalchemy import create_engine, event
 from sqlalchemy.orm import sessionmaker
+
+from tests.unit._migrated_database import copy_migrated_database
 
 pytestmark = pytest.mark.unit
 
@@ -38,15 +38,7 @@ def service(tmp_path, monkeypatch):
     from finance.reconciliation import ReconciliationService
 
     url = f"sqlite:///{tmp_path / 'recovery.db'}"
-    result = subprocess.run(
-        [sys.executable, "-m", "alembic", "upgrade", "head"],
-        cwd=REPO,
-        env=dict(os.environ, DATABASE_URL=url),
-        capture_output=True,
-        check=False,
-        text=True,
-    )
-    assert result.returncode == 0, result.stderr[-800:]
+    copy_migrated_database(url)
     engine = create_engine(url)
 
     @event.listens_for(engine, "connect")
@@ -161,12 +153,8 @@ def test_replaying_the_same_recovery_does_not_double_post(service):
     try:
         # One position, closed once: the realised P&L is 10.0, not 20.0.
         trade = session.query(Trade).filter(Trade.client_order_id == "pos-2").first()
-        assert float(trade.realized_pnl) == pytest.approx(10.0), (
-            "the replay double-counted the recovered P&L"
-        )
-        assert float(trade.exit_quantity) == pytest.approx(1.0), (
-            "the replay closed the position twice"
-        )
+        assert float(trade.realized_pnl) == pytest.approx(10.0), "the replay double-counted the recovered P&L"
+        assert float(trade.exit_quantity) == pytest.approx(1.0), "the replay closed the position twice"
     finally:
         session.close()
 
@@ -217,9 +205,7 @@ def test_a_complete_scan_says_so(service):
     from finance.reconciliation import ReconciliationService
 
     svc, sf = service
-    with_reader = ReconciliationService(
-        session_factory=svc._session_factory, intent_reader=lambda: []
-    )
+    with_reader = ReconciliationService(session_factory=svc._session_factory, intent_reader=lambda: [])
     report = with_reader.find_unresolved_fills(account_id="acct-1")
     assert report["unresolved"] == []
     assert report["complete"] is True, report["signals"]
@@ -274,13 +260,11 @@ def test_a_risk_manager_with_no_figures_is_unmeasurable_not_zero():
     # The fallback must TERMINATE AT None. A first version of this test searched
     # the wrong slice of the function and passed with `0.0` restored — a probe
     # that cannot fail is not a probe, so it now reads the exact expression.
-    assert 'next((v for v in _equity_candidates if v is not None), None)' in body, (
+    assert "next((v for v in _equity_candidates if v is not None), None)" in body, (
         "the equity fallback chain no longer terminates at None; a missing figure can become 0.0 "
         "and reconcile as a clean match against a near-zero broker balance"
     )
-    assert "exposes no equity/balance figure" in body, (
-        "an unmeasurable risk manager is not reported as such"
-    )
+    assert "exposes no equity/balance figure" in body, "an unmeasurable risk manager is not reported as such"
     # And nothing may re-introduce a numeric default on that path.
     equity_region = body[body.index("_equity_candidates") : body.index("exposes no equity")]
     assert "0.0" not in equity_region, f"a literal numeric default is back in the equity fallback: {equity_region!r}"

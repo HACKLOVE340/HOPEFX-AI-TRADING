@@ -10,12 +10,11 @@ Regression tests for the fixes applied in this session:
 2. data/validator.py  — 3% clamp for close/open outside [low, high]
 3. api/auth.py        — cookie fallback in get_current_user
 4. security/code_analyzer.py — 0 issues after swallowed-exception fixes
-5. news/geopolitical_risk.py — singleton provider, _all_sources_warned
+5. (moved to tests/unit/test_geopolitical_warn_once.py) news/geopolitical risk singleton
 """
 
 from __future__ import annotations
 
-import asyncio
 import sys
 from pathlib import Path
 from unittest.mock import MagicMock, patch
@@ -214,11 +213,18 @@ class TestCodeAnalyzerClean:
         "security/code_analyzer.py — do not relax this gate."
     )
 
-    def test_no_high_severity_issues(self):
-        """After fixes, code_analyzer must report 0 critical/high issues."""
+    # One repository scan for both tests. Each used to call `scan_codebase()` itself — the same
+    # whole-tree walk twice (about 25 s each on a loaded 4-core box), which with this file's
+    # paired modules pushed `scripts/pre_commit_coverage.py` past its 60 s budget for
+    # news/geopolitical_risk.py. Both assertions below still read the full, unfiltered result.
+    @pytest.fixture(scope="class")
+    def issues(self):
         from security.code_analyzer import scan_codebase
 
-        issues = scan_codebase()
+        return scan_codebase()
+
+    def test_no_high_severity_issues(self, issues):
+        """After fixes, code_analyzer must report 0 critical/high issues."""
         high_or_critical = [i for i in issues if i.severity in ("critical", "high")]
         assert high_or_critical == [], (
             f"Expected 0 critical/high issues, found {len(high_or_critical)}:\n"
@@ -226,11 +232,8 @@ class TestCodeAnalyzerClean:
             + self._HOW_TO_SUPPRESS
         )
 
-    def test_total_issues_zero(self):
+    def test_total_issues_zero(self, issues):
         """After fixes, code_analyzer must report 0 total issues."""
-        from security.code_analyzer import scan_codebase
-
-        issues = scan_codebase()
         assert len(issues) == 0, (
             f"Expected 0 issues, found {len(issues)}:\n"
             + "\n".join(f"  {i.severity} | {i.category} | {i.file}:{i.line}" for i in issues)
@@ -241,83 +244,11 @@ class TestCodeAnalyzerClean:
 # ---------------------------------------------------------------------------
 # 5. news/geopolitical_risk.py — singleton and _all_sources_warned
 # ---------------------------------------------------------------------------
-
-
-class TestGeopoliticalSingleton:
-    def test_get_geopolitical_provider_returns_singleton(self):
-        """get_geopolitical_provider() must return the same instance every call."""
-        from news.geopolitical_risk import get_geopolitical_provider
-
-        p1 = get_geopolitical_provider()
-        p2 = get_geopolitical_provider()
-        assert p1 is p2, "get_geopolitical_provider() must return the same singleton"
-
-    def test_sentiment_engine_uses_singleton(self):
-        """NewsSentimentEngine must use the singleton, not a new instance."""
-        from news.geopolitical_risk import get_geopolitical_provider
-
-        singleton = get_geopolitical_provider()
-        # Mark the singleton's warned flag
-        singleton._all_sources_warned = False
-
-        # Import the engine — it should grab the same singleton
-        try:
-            from data_layer.sentiment.engine import NewsSentimentEngine
-
-            engine = NewsSentimentEngine.__new__(NewsSentimentEngine)
-            engine._tasks = []
-            engine._running = False
-            engine._redis = None
-            engine._lineage = None
-            engine._lock = asyncio.Lock()
-            engine._article_count = 0
-            engine._last_fetch_at = {}
-            engine._seen_urls = {}
-            engine._prom_sentiment = None
-            engine._prom_art_count = None
-            engine._prom_bull_ratio = None
-
-            from news.geopolitical_risk import get_geopolitical_provider as _get_geo
-
-            engine._geo_provider = _get_geo()
-
-            assert engine._geo_provider is singleton, "NewsSentimentEngine._geo_provider must be the singleton"
-        except ImportError:
-            pytest.skip("NewsSentimentEngine not importable in this environment")
-
-    def test_all_sources_warned_fires_once(self):
-        """_all_sources_warned flag prevents duplicate offline log messages."""
-        from news.geopolitical_risk import GeopoliticalRiskProvider
-
-        provider = GeopoliticalRiskProvider()
-        provider._all_sources_warned = False
-
-        log_count = 0
-        import logging
-
-        class _Counter(logging.Handler):
-            def emit(self, record):
-                nonlocal log_count
-                if "geopolitical data sources unavailable" in record.getMessage():
-                    log_count += 1
-
-        handler = _Counter()
-        geo_logger = logging.getLogger("news.geopolitical_risk")
-        geo_logger.addHandler(handler)
-        # Ensure the logger propagates at INFO level so our handler sees it
-        original_level = geo_logger.level
-        geo_logger.setLevel(logging.DEBUG)
-        try:
-            # Simulate the offline branch 3 times — should only log once
-            for _ in range(3):
-                if not provider._all_sources_warned:
-                    geo_logger.info("All geopolitical data sources unavailable and cache empty — returning no events.")
-                    provider._all_sources_warned = True
-        finally:
-            geo_logger.removeHandler(handler)
-            geo_logger.setLevel(original_level)
-
-        assert log_count == 1, f"Expected 1 log message, got {log_count}"
+# These three tests now live in tests/unit/test_geopolitical_warn_once.py
+# (class TestGeopoliticalSingleton). They were here only by history, and importing the module
+# here paired this file — whose TestCodeAnalyzerClean scans the whole repository — with
+# news/geopolitical_risk.py in scripts/pre_commit_coverage.py, so every edit to that module ran
+# the repository scan under coverage tracing (63 s) and timed out the 60 s gate.
 
 
 # ---------------------------------------------------------------------------

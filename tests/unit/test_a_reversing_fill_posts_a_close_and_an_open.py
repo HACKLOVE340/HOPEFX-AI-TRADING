@@ -29,7 +29,6 @@ real-database test.
 
 from __future__ import annotations
 
-import os
 from decimal import Decimal
 from types import SimpleNamespace
 
@@ -37,6 +36,8 @@ import pytest
 from fastapi import Response
 
 from api.auth import TokenPayload
+
+from tests.unit._migrated_database import copy_migrated_database
 
 pytestmark = pytest.mark.unit
 
@@ -242,23 +243,12 @@ async def test_a_fill_equal_to_the_position_is_still_a_plain_full_close(monkeypa
 
 @pytest.fixture
 def real_database(tmp_path, monkeypatch):
-    import subprocess
-    import sys
 
     from sqlalchemy import create_engine
     from sqlalchemy.orm import sessionmaker
 
-    repo = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
     url = f"sqlite:///{tmp_path / 'reversal.db'}"
-    result = subprocess.run(  # nosec B603 - fixed argv, test-only migration of a temp database
-        [sys.executable, "-m", "alembic", "upgrade", "head"],
-        cwd=repo,
-        env=dict(os.environ, DATABASE_URL=url),
-        capture_output=True,
-        check=False,
-        text=True,
-    )
-    assert result.returncode == 0, result.stderr[-600:]
+    copy_migrated_database(url)
     factory = sessionmaker(bind=create_engine(url))
     import finance.fill_posting as fp
 

@@ -37,6 +37,9 @@ from typing import Any
 
 logger = logging.getLogger(__name__)
 
+# A record that has failed this many publish attempts moves to the dead-letter queue.
+_MAX_PUBLISH_ATTEMPTS = 5
+
 
 class OutboxError(Exception):
     """Raised when an outbox operation fails."""
@@ -198,7 +201,7 @@ class OutboxPublisher:
                     published += 1
                 except Exception as exc:
                     record.attempt_count += 1
-                    if record.attempt_count >= 5:
+                    if record.attempt_count >= _MAX_PUBLISH_ATTEMPTS:
                         record.status = "dead_letter"
                         record.error_json = json.dumps({"error": str(exc)})
                         record.claimed_by = None
@@ -299,11 +302,7 @@ class OutboxPublisher:
         try:
             from database.models import EventOutbox
 
-            record = (
-                session.query(EventOutbox)
-                .filter(EventOutbox.event_id == event_id)
-                .first()
-            )
+            record = session.query(EventOutbox).filter(EventOutbox.event_id == event_id).first()
             if not record:
                 return False
             if record.status != "dead_letter":

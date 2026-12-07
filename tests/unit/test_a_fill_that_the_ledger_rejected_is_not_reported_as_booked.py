@@ -16,10 +16,11 @@ design can be verified.
 
 from __future__ import annotations
 
-import os
 from unittest.mock import patch
 
 import pytest
+
+from tests.unit._migrated_database import copy_migrated_database
 
 pytestmark = pytest.mark.unit
 
@@ -42,23 +43,12 @@ def _real_database(tmp_path, monkeypatch):
     weakening what is asserted: the returned state still comes from the real
     writer.
     """
-    import subprocess
-    import sys
 
     from sqlalchemy import create_engine, event
     from sqlalchemy.orm import sessionmaker
 
-    repo = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
     url = f"sqlite:///{tmp_path / 'exec.db'}"
-    result = subprocess.run(
-        [sys.executable, "-m", "alembic", "upgrade", "head"],
-        cwd=repo,
-        env=dict(os.environ, DATABASE_URL=url),
-        capture_output=True,
-        check=False,
-        text=True,
-    )
-    assert result.returncode == 0, result.stderr[-600:]
+    copy_migrated_database(url)
 
     engine = create_engine(url)
 
@@ -88,6 +78,7 @@ def _post(**overrides):
 
 
 # ── the contract ──────────────────────────────────────────────────────────────
+
 
 def test_a_successful_post_reports_posted():
     with patch("finance.ledger.LedgerService.create_transaction", return_value={"status": "posted"}):
@@ -129,15 +120,25 @@ def test_the_result_exposes_fully_recorded():
     from execution.trade_executor import AccountingState, ExecutionResult, OrderStatus
 
     posted = ExecutionResult(
-        success=True, order_id="x", filled_quantity=1.0, average_price=1500.0,
-        commission=0.0, status=OrderStatus.FILLED, message="m",
+        success=True,
+        order_id="x",
+        filled_quantity=1.0,
+        average_price=1500.0,
+        commission=0.0,
+        status=OrderStatus.FILLED,
+        message="m",
         accounting_state=AccountingState.POSTED,
     )
     assert posted.fully_recorded is True
 
     unconfirmed = ExecutionResult(
-        success=True, order_id="x", filled_quantity=1.0, average_price=1500.0,
-        commission=0.0, status=OrderStatus.FILLED, message="m",
+        success=True,
+        order_id="x",
+        filled_quantity=1.0,
+        average_price=1500.0,
+        commission=0.0,
+        status=OrderStatus.FILLED,
+        message="m",
         accounting_state=AccountingState.UNCONFIRMED,
     )
     assert unconfirmed.success is True, "the broker DID fill it"
@@ -149,14 +150,20 @@ def test_the_default_state_is_unknown_never_posted():
     from execution.trade_executor import AccountingState, ExecutionResult, OrderStatus
 
     result = ExecutionResult(
-        success=True, order_id="x", filled_quantity=1.0, average_price=1500.0,
-        commission=0.0, status=OrderStatus.FILLED, message="m",
+        success=True,
+        order_id="x",
+        filled_quantity=1.0,
+        average_price=1500.0,
+        commission=0.0,
+        status=OrderStatus.FILLED,
+        message="m",
     )
     assert result.accounting_state is AccountingState.UNKNOWN
     assert result.fully_recorded is False
 
 
 # ── the caller threads it through ─────────────────────────────────────────────
+
 
 def test_the_executor_returns_the_state_it_received():
     """The fill path must not discard the accounting outcome."""

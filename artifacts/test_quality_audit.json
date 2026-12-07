@@ -1,5 +1,5 @@
 {
- "audited_files": 2163,
+ "audited_files": 2171,
  "by_file": {
   "tests/e2e/test_auth_billing_trading.py": 20,
   "tests/e2e/test_dashboard_realtime.py": 23,
@@ -123,7 +123,6 @@
   "tests/unit/test_compliance_all.py": 1,
   "tests/unit/test_compliance_coverage_ext.py": 4,
   "tests/unit/test_compliance_full.py": 2,
-  "tests/unit/test_compose_pids_limits_agree.py": 1,
   "tests/unit/test_config.py": 1,
   "tests/unit/test_configmaps_do_not_contradict_on_safety.py": 1,
   "tests/unit/test_connect_to_life_supervisor.py": 6,
@@ -505,7 +504,6 @@
   "tests/unit/test_ultimate_helpers.py": 1,
   "tests/unit/test_unmeasured_ml_score_is_not_blended.py": 1,
   "tests/unit/test_vault_initialisation.py": 7,
-  "tests/unit/test_vol_targeted_sizing.py": 7,
   "tests/unit/test_vps_bootstrap_starts_the_proxy_it_needs.py": 1,
   "tests/unit/test_whitelabel_api_auth.py": 1,
   "tests/unit/test_whitelabel_rate_limiting.py": 1,
@@ -526,13 +524,13 @@
  },
  "counts": {
   "MOCK-ONLY": 293,
-  "NO-PRODUCTION": 99,
+  "NO-PRODUCTION": 98,
   "RANGE-OK-4XX": 110,
   "RANGE-OK-5XX": 49,
   "SKIP-SKIPIF": 33,
-  "SKIP-XFAIL": 3,
+  "SKIP-XFAIL": 7,
   "TAUTOLOGY": 98,
-  "VACUOUS": 833
+  "VACUOUS": 826
  },
  "findings": [
   {
@@ -6407,7 +6405,7 @@
    "extra": {},
    "file": "tests/unit/test_reconciliation_loop_and_records.py",
    "kind": "VACUOUS",
-   "line": 167,
+   "line": 168,
    "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
    "snippet": "def test_no_broker_means_no_cycle(monkeypatch):",
    "test": "test_no_broker_means_no_cycle"
@@ -7833,69 +7831,6 @@
    "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
    "snippet": "def test_valid_mobile_cors_passes(self):",
    "test": "test_valid_mobile_cors_passes"
-  },
-  {
-   "extra": {},
-   "file": "tests/unit/test_vol_targeted_sizing.py",
-   "kind": "VACUOUS",
-   "line": 758,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "def test_no_provider_wired(self, on, caplog):",
-   "test": "test_no_provider_wired"
-  },
-  {
-   "extra": {},
-   "file": "tests/unit/test_vol_targeted_sizing.py",
-   "kind": "VACUOUS",
-   "line": 761,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "def test_provider_raises(self, on, caplog):",
-   "test": "test_provider_raises"
-  },
-  {
-   "extra": {},
-   "file": "tests/unit/test_vol_targeted_sizing.py",
-   "kind": "VACUOUS",
-   "line": 767,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "def test_short_history(self, on, caplog):",
-   "test": "test_short_history"
-  },
-  {
-   "extra": {},
-   "file": "tests/unit/test_vol_targeted_sizing.py",
-   "kind": "VACUOUS",
-   "line": 770,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "def test_stale_bars(self, on, caplog):",
-   "test": "test_stale_bars"
-  },
-  {
-   "extra": {},
-   "file": "tests/unit/test_vol_targeted_sizing.py",
-   "kind": "VACUOUS",
-   "line": 775,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "@pytest.mark.parametrize('tail', [1, 3, 10])",
-   "test": "test_a_dead_feeds_flat_tail_is_sized_at_one_never_up"
-  },
-  {
-   "extra": {},
-   "file": "tests/unit/test_vol_targeted_sizing.py",
-   "kind": "VACUOUS",
-   "line": 782,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "def test_nan_bars(self, on, caplog):",
-   "test": "test_nan_bars"
-  },
-  {
-   "extra": {},
-   "file": "tests/unit/test_vol_targeted_sizing.py",
-   "kind": "VACUOUS",
-   "line": 813,
-   "note": "no assertion, no pytest.raises, no fail \u2014 this test cannot fail",
-   "snippet": "def test_evaluate_raising_is_a_fallback_not_a_crash(self, on, caplog, monkeypatch):",
-   "test": "test_evaluate_raising_is_a_fallback_not_a_crash"
   },
   {
    "extra": {},
@@ -11233,7 +11168,7 @@
    },
    "file": "tests/unit/test_fixes.py",
    "kind": "MOCK-ONLY",
-   "line": 170,
+   "line": 169,
    "note": "all 1 assertion(s) are about a double; nothing checks a value the production code produced",
    "snippet": "mock_decode.assert_called_once_with('fake-token')",
    "test": "test_get_current_user_reads_cookie_when_no_bearer"
@@ -11244,7 +11179,7 @@
    },
    "file": "tests/unit/test_fixes.py",
    "kind": "MOCK-ONLY",
-   "line": 182,
+   "line": 181,
    "note": "all 1 assertion(s) are about a double; nothing checks a value the production code produced",
    "snippet": "mock_decode.assert_called_once_with('bearer-token')",
    "test": "test_bearer_takes_precedence_over_cookie"
@@ -13335,24 +13270,6 @@
    "note": "the module imports no repository package or module (product, root module or scripts/) and launches no source by path, so no repository code is exercised",
    "snippet": "__future__, hashlib",
    "test": "5 test(s)"
-  },
-  {
-   "extra": {
-    "roots": [
-     "__future__",
-     "pathlib",
-     "pytest",
-     "shutil",
-     "subprocess",
-     "yaml"
-    ]
-   },
-   "file": "tests/unit/test_compose_pids_limits_agree.py",
-   "kind": "NO-PRODUCTION",
-   "line": 19,
-   "note": "the module imports no repository package or module (product, root module or scripts/) and launches no source by path, so no repository code is exercised",
-   "snippet": "__future__, shutil, subprocess, yaml",
-   "test": "3 test(s)"
   },
   {
    "extra": {
@@ -16462,7 +16379,7 @@
    "extra": {},
    "file": "tests/unit/test_compose_pids_limits_agree.py",
    "kind": "SKIP-SKIPIF",
-   "line": 88,
+   "line": 100,
    "note": "docker CLI not installed",
    "snippet": "pytest.mark.skipif(shutil.which('docker') is None, reason='docker CLI not installed')",
    "test": "test_compose_itself_accepts_the_main_file"
@@ -16502,6 +16419,42 @@
    "note": "needs PowerShell (pwsh); set HOPEFX_PWSH to run it",
    "snippet": "pytest.mark.skipif(PWSH is None, reason='needs PowerShell (pwsh); set HOPEFX_PWSH to run it')",
    "test": "test_start_ps1_loads_a_quoted_value_without_its_quotes"
+  },
+  {
+   "extra": {},
+   "file": "tests/unit/test_geopolitical_risk_sources_and_clients.py",
+   "kind": "SKIP-XFAIL",
+   "line": 737,
+   "note": "DEFECT: the stale-cache age limit never trips in the poll loop. With every source down, _fetch_events_from_source returns the stale cached events (source is not",
+   "snippet": "pytest.mark.xfail(strict=True, reason=\"DEFECT: the stale-cache age limit never trips in the poll loop. With every source",
+   "test": "test_serving_the_stale_cache_does_not_make_it_fresh"
+  },
+  {
+   "extra": {},
+   "file": "tests/unit/test_geopolitical_risk_sources_and_clients.py",
+   "kind": "SKIP-XFAIL",
+   "line": 1390,
+   "note": "DEFECT: with every source down, calculate_gold_risk_score() reports gold_outlook 'bearish' (score 0 < _RISK_LOW). Reproduce: WorldMonitorAPIClient(); await calc",
+   "snippet": "pytest.mark.xfail(strict=True, reason=\"DEFECT: with every source down, calculate_gold_risk_score() reports gold_outlook ",
+   "test": "test_no_data_is_not_a_bearish_signal"
+  },
+  {
+   "extra": {},
+   "file": "tests/unit/test_geopolitical_risk_sources_and_clients.py",
+   "kind": "SKIP-XFAIL",
+   "line": 1536,
+   "note": "DEFECT: __init__ shallow-copies LAYER_CONFIGS, so every instance mutates the class-level layer dicts. Reproduce: a = CustomDataLayerConfig(); a.disable_layer('c",
+   "snippet": "pytest.mark.xfail(strict=True, reason=\"DEFECT: __init__ shallow-copies LAYER_CONFIGS, so every instance mutates the clas",
+   "test": "test_one_instance_does_not_change_another"
+  },
+  {
+   "extra": {},
+   "file": "tests/unit/test_geopolitical_risk_sources_and_clients.py",
+   "kind": "SKIP-XFAIL",
+   "line": 1549,
+   "note": "DEFECT: get_custom_layer_config() feeds the damped weights back through the leaking constructor, so each call damps again: 'natural' goes 0.5 -> 0.35 -> 0.245 -",
+   "snippet": "pytest.mark.xfail(strict=True, reason=\"DEFECT: get_custom_layer_config() feeds the damped weights back through the leaki",
+   "test": "test_the_gold_optimised_factory_is_repeatable"
   },
   {
    "extra": {},
@@ -16738,5 +16691,5 @@
    "test": "test_a_real_client_crosses_loops_with_the_factory_and_only_with_it"
   }
  ],
- "test_functions": 37207
+ "test_functions": 37451
 }

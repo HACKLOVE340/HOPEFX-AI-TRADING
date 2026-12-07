@@ -22,6 +22,8 @@ from decimal import Decimal
 import pytest
 from sqlalchemy import text as sa_text
 
+from tests.unit._migrated_database import copy_migrated_database
+
 pytestmark = pytest.mark.unit
 
 REPO = __import__("pathlib").Path(__file__).resolve().parents[2]
@@ -40,9 +42,6 @@ def ledger(tmp_path, monkeypatch):
 
     Using the migrations here means this suite fails if that drift returns.
     """
-    import os
-    import subprocess
-    import sys
 
     import uuid
 
@@ -59,21 +58,14 @@ def ledger(tmp_path, monkeypatch):
     monkeypatch.setenv("DATABASE_URL", url)
     monkeypatch.setenv("SQLALCHEMY_DATABASE_URL", url)
 
-    result = subprocess.run(
-        [sys.executable, "-m", "alembic", "upgrade", "head"],
-        capture_output=True,
-        text=True,
-        env={**os.environ, "DATABASE_URL": url, "SQLALCHEMY_DATABASE_URL": url},
-        cwd=str(REPO),
-    )
-    assert result.returncode == 0, f"alembic upgrade head failed:\n{result.stderr[-2000:]}"
+    copy_migrated_database(url)
 
     engine = create_engine(url)
 
     # Mirror production's SQLite hardening: foreign keys are ON there, so a test
     # that leaves them off would not exercise the constraints the model declares.
     @event.listens_for(engine, "connect")
-    def _fk_on(dbapi_conn, _record):  # noqa: ANN001
+    def _fk_on(dbapi_conn, _record):
         cur = dbapi_conn.cursor()
         cur.execute("PRAGMA foreign_keys=ON")
         cur.close()
@@ -100,10 +92,20 @@ def _open(svc, *, notional="1500", account="acct-1"):
     return svc.create_transaction(
         account_id=account,
         entries=[
-            {"entry_type": "debit", "amount": Decimal(notional), "currency": "USD",
-             "ledger_account": "position_margin", "memo": "Open BUY XAUUSD"},
-            {"entry_type": "credit", "amount": Decimal(notional), "currency": "USD",
-             "ledger_account": "trading_capital", "memo": "Margin reserved"},
+            {
+                "entry_type": "debit",
+                "amount": Decimal(notional),
+                "currency": "USD",
+                "ledger_account": "position_margin",
+                "memo": "Open BUY XAUUSD",
+            },
+            {
+                "entry_type": "credit",
+                "amount": Decimal(notional),
+                "currency": "USD",
+                "ledger_account": "trading_capital",
+                "memo": "Margin reserved",
+            },
         ],
         reference=ref,
         idempotency_key=f"trade_open:{ref}",
@@ -112,6 +114,7 @@ def _open(svc, *, notional="1500", account="acct-1"):
 
 
 # ── the defect ────────────────────────────────────────────────────────────────
+
 
 def test_a_balanced_pair_nets_to_zero_when_no_account_is_named(ledger):
     """The old behaviour, preserved explicitly rather than by accident.
@@ -166,8 +169,7 @@ def test_the_balance_query_executes_at_all(ledger):
     _open(ledger, notional="2500")
     total = ledger.get_account_balance("acct-1", ledger_account="position_margin")
     assert total == Decimal("4000"), (
-        f"expected 4000 from two postings, got {total}. A zero here means the query "
-        "failed and something swallowed it."
+        f"expected 4000 from two postings, got {total}. A zero here means the query failed and something swallowed it."
     )
 
 
@@ -186,14 +188,34 @@ def test_a_close_reverses_the_open(ledger):
     ledger.create_transaction(
         account_id="acct-1",
         entries=[
-            {"entry_type": "debit", "amount": Decimal("1500"), "currency": "USD",
-             "ledger_account": "trading_capital", "memo": "margin released"},
-            {"entry_type": "credit", "amount": Decimal("1500"), "currency": "USD",
-             "ledger_account": "position_margin", "memo": "position closed"},
-            {"entry_type": "debit", "amount": Decimal("200"), "currency": "USD",
-             "ledger_account": "trading_capital", "memo": "pnl in"},
-            {"entry_type": "credit", "amount": Decimal("200"), "currency": "USD",
-             "ledger_account": "realized_pnl", "memo": "pnl"},
+            {
+                "entry_type": "debit",
+                "amount": Decimal("1500"),
+                "currency": "USD",
+                "ledger_account": "trading_capital",
+                "memo": "margin released",
+            },
+            {
+                "entry_type": "credit",
+                "amount": Decimal("1500"),
+                "currency": "USD",
+                "ledger_account": "position_margin",
+                "memo": "position closed",
+            },
+            {
+                "entry_type": "debit",
+                "amount": Decimal("200"),
+                "currency": "USD",
+                "ledger_account": "trading_capital",
+                "memo": "pnl in",
+            },
+            {
+                "entry_type": "credit",
+                "amount": Decimal("200"),
+                "currency": "USD",
+                "ledger_account": "realized_pnl",
+                "memo": "pnl",
+            },
         ],
         reference="ord-1-close",
         idempotency_key="trade_close:ord-1",
@@ -219,6 +241,7 @@ def test_balances_are_scoped_to_the_account(ledger):
 
 # ── the guards ────────────────────────────────────────────────────────────────
 
+
 def test_an_entry_without_a_ledger_account_is_rejected(ledger):
     """You cannot post a transaction that does not say what it did."""
     from finance.ledger import LedgerTransactionError
@@ -241,10 +264,18 @@ def test_an_unknown_ledger_account_is_rejected(ledger):
         ledger.create_transaction(
             account_id="acct-1",
             entries=[
-                {"entry_type": "debit", "amount": Decimal("10"), "currency": "USD",
-                 "ledger_account": "made_up_account"},
-                {"entry_type": "credit", "amount": Decimal("10"), "currency": "USD",
-                 "ledger_account": "trading_capital"},
+                {
+                    "entry_type": "debit",
+                    "amount": Decimal("10"),
+                    "currency": "USD",
+                    "ledger_account": "made_up_account",
+                },
+                {
+                    "entry_type": "credit",
+                    "amount": Decimal("10"),
+                    "currency": "USD",
+                    "ledger_account": "trading_capital",
+                },
             ],
             idempotency_key="bogus-account-1",
         )
@@ -258,10 +289,13 @@ def test_unclassified_cannot_be_posted_deliberately(ledger):
         ledger.create_transaction(
             account_id="acct-1",
             entries=[
-                {"entry_type": "debit", "amount": Decimal("10"), "currency": "USD",
-                 "ledger_account": "unclassified"},
-                {"entry_type": "credit", "amount": Decimal("10"), "currency": "USD",
-                 "ledger_account": "trading_capital"},
+                {"entry_type": "debit", "amount": Decimal("10"), "currency": "USD", "ledger_account": "unclassified"},
+                {
+                    "entry_type": "credit",
+                    "amount": Decimal("10"),
+                    "currency": "USD",
+                    "ledger_account": "trading_capital",
+                },
             ],
             idempotency_key="unclassified-post-1",
         )
@@ -319,14 +353,30 @@ def test_unclassified_total_measures_the_premigration_gap(ledger):
             description="pre-migration",
         )
         session.add(txn)
-        session.add_all([
-            LedgerEntry(entry_id="le-1", transaction_id="legacy-txn-1", account_id="acct-1",
-                        ledger_account=UNCLASSIFIED_LEDGER_ACCOUNT, entry_type="debit",
-                        amount=Decimal("700"), currency="USD", memo="old"),
-            LedgerEntry(entry_id="le-2", transaction_id="legacy-txn-1", account_id="acct-1",
-                        ledger_account=UNCLASSIFIED_LEDGER_ACCOUNT, entry_type="credit",
-                        amount=Decimal("700"), currency="USD", memo="old"),
-        ])
+        session.add_all(
+            [
+                LedgerEntry(
+                    entry_id="le-1",
+                    transaction_id="legacy-txn-1",
+                    account_id="acct-1",
+                    ledger_account=UNCLASSIFIED_LEDGER_ACCOUNT,
+                    entry_type="debit",
+                    amount=Decimal("700"),
+                    currency="USD",
+                    memo="old",
+                ),
+                LedgerEntry(
+                    entry_id="le-2",
+                    transaction_id="legacy-txn-1",
+                    account_id="acct-1",
+                    ledger_account=UNCLASSIFIED_LEDGER_ACCOUNT,
+                    entry_type="credit",
+                    amount=Decimal("700"),
+                    currency="USD",
+                    memo="old",
+                ),
+            ]
+        )
         session.commit()
     finally:
         session.close()

@@ -3373,6 +3373,26 @@ kill switch, staleness or drift check, or the frozen split is weakened by any it
 34. **The PR quality gate lints with an unpinned ruff** (`ruff>=0.9.0`, 0.17.6 on the runner) over every changed
     production file, so it can fail on rules the pinned 0.16.0 hook does not have. Pin it to the hook's version
     or keep it stricter: owner decision.
+35. **`finance/__init__.py` is held back from the lint commit (2026-12-07).** Its lint-only edit (a blank line and an
+    import-order change) was not taken because the coverage gate cannot measure the module inside its 180 s cap: the
+    gate pairs it with ten test files that merely use `yfinance` (item 36). Owner decision: fix the pairing, raise the
+    module's allowance, or accept the edit without a measurement. `tests/unit/test_finance_package_startup_hook.py`
+    covers the registered startup hook meanwhile.
+36. **`scripts/pre_commit_coverage.py::_imports_module` treats `yfinance.` as an import of `finance` (2026-12-07).**
+    The dotted-name match is a substring, so ten unrelated test files are charged to `finance/__init__.py`. Anchoring
+    it changes which tests the gate runs for every module; owner decision.
+37. **Defects in `news/geopolitical_risk.py` pinned by strict `xfail`, not fixed (2026-12-07).** All four are in
+    `tests/unit/test_geopolitical_risk_sources_and_clients.py`: with every source down the outlook reads "bearish"
+    (`test_no_data_is_not_a_bearish_signal`); a stale cache is re-stamped fresh on each poll
+    (`test_serving_the_stale_cache_does_not_make_it_fresh`); layer weights are damped again on every
+    `get_custom_layer_config()` call (`test_the_gold_optimised_factory_is_repeatable`); one `CustomDataLayerConfig`
+    instance's config leaks into others (`test_one_instance_does_not_change_another`). A "bearish" reading with no
+    data is a trading-signal input defect; fixing it is a behaviour change for the owner to schedule.
+38. **Defects in `research/pipeline/models_deep.py` pinned, not fixed (2026-12-07).** A checkpoint of a non-default
+    network size cannot be reloaded (`save` omits the width/depth arguments; pinned by a passing test,
+    `test_load_cannot_restore_a_network_built_with_non_default_sizes`, which must be rewritten when fixed), and
+    `evaluate()` yields a NaN AUC for single-class input on the installed scikit-learn (described in a docstring,
+    not pinned by any test).
 
 ## §B — Work, ranked
 

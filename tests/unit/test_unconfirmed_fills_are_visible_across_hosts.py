@@ -18,12 +18,12 @@ sources and de-duplicate by trace id; a resolution written to either clears it.
 from __future__ import annotations
 
 import os
-import subprocess
-import sys
 
 import pytest
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
+
+from tests.unit._migrated_database import copy_migrated_database
 
 pytestmark = pytest.mark.unit
 
@@ -34,15 +34,7 @@ REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)
 def sf(tmp_path, monkeypatch):
     monkeypatch.setenv("HOPEFX_UNCONFIRMED_FILLS_PATH", str(tmp_path / "host-a.jsonl"))
     url = f"sqlite:///{tmp_path / 'traces.db'}"
-    result = subprocess.run(
-        [sys.executable, "-m", "alembic", "upgrade", "head"],
-        cwd=REPO,
-        env=dict(os.environ, DATABASE_URL=url),
-        capture_output=True,
-        check=False,
-        text=True,
-    )
-    assert result.returncode == 0, result.stderr[-800:]
+    copy_migrated_database(url)
     return sessionmaker(bind=create_engine(url))
 
 

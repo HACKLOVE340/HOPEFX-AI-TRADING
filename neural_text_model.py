@@ -19,6 +19,7 @@ Usage:
     python3 neural_text_model.py test
     python3 neural_text_model.py generate "A stop-loss is"
 """
+
 from __future__ import annotations
 
 import argparse
@@ -28,12 +29,12 @@ import random
 import re
 import time
 import logging
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
 import torch
-import torch.nn as nn
+from torch import nn
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
 logger = logging.getLogger("neural-lm")
@@ -45,12 +46,19 @@ PROVENANCE_PATH = BASE_DIR / ".neural_lm_provenance.json"
 
 MODEL_VERSION = "1.0.0"
 
+# Thresholds used by generation / self-check below.
+_MIN_PROMPT_IDS = 2  # the model needs at least two prompt characters of context
+_MIN_GENERATED_CHARS = 100  # stop early once this much text has been produced
+_MIN_SENTENCE_CHARS = 10  # shorter fragments are not counted as sentences
+
 
 # ── Training configuration ────────────────────────────────────────────────
+
 
 @dataclass
 class TrainingConfig:
     """Configuration for model training."""
+
     epochs: int = 30
     seq_len: int = 120
     batch_size: int = 64
@@ -71,21 +79,25 @@ class TrainingConfig:
         return {k: v for k, v in self.__dict__.items()}
 
     @classmethod
-    def from_dict(cls, d: dict) -> "TrainingConfig":
+    def from_dict(cls, d: dict) -> TrainingConfig:
         return cls(**{k: v for k, v in d.items() if k in cls.__dataclass_fields__})
 
 
 # ── Model definition ───────────────────────────────────────────────────────
 
+
 class LanguageModel(nn.Module):
     """Character-level LSTM language model."""
 
-    def __init__(self, vocab_size: int, embed_dim: int = 128, hidden_dim: int = 256,
-                 num_layers: int = 2, dropout: float = 0.3):
+    def __init__(
+        self, vocab_size: int, embed_dim: int = 128, hidden_dim: int = 256, num_layers: int = 2, dropout: float = 0.3
+    ):
         super().__init__()
         self.embedding = nn.Embedding(vocab_size, embed_dim)
         self.lstm = nn.LSTM(
-            embed_dim, hidden_dim, num_layers=num_layers,
+            embed_dim,
+            hidden_dim,
+            num_layers=num_layers,
             dropout=dropout if num_layers > 1 else 0,
             batch_first=True,
         )
@@ -167,13 +179,14 @@ I can cover a pretty wide ground. On the trading side, I can explain concepts li
 def build_corpus() -> str:
     """Normalize and write the corpus to a file."""
     text = CORPUS.strip()
-    text = re.sub(r'\s+', ' ', text)
-    with open(CORPUS_PATH, 'w') as f:
+    text = re.sub(r"\s+", " ", text)
+    with open(CORPUS_PATH, "w") as f:
         f.write(text)
     return text
 
 
 # ── Training ────────────────────────────────────────────────────────────────
+
 
 def set_seed(seed: int) -> None:
     """Set all random seeds for reproducibility."""
@@ -192,9 +205,9 @@ def split_dataset(data: torch.Tensor, val_split: float, test_split: float, seed:
 
     # Use a fixed offset based on seed for deterministic split
     offset = seed % 100
-    train_data = data[offset:offset + n_train]
-    val_data = data[offset + n_train:offset + n_train + n_val]
-    test_data = data[offset + n_train + n_val:offset + n_train + n_val + n_test]
+    train_data = data[offset : offset + n_train]
+    val_data = data[offset + n_train : offset + n_train + n_val]
+    test_data = data[offset + n_train + n_val : offset + n_train + n_val + n_test]
 
     return train_data, val_data, test_data
 
@@ -209,7 +222,7 @@ def train_model(config: TrainingConfig | None = None):
     logger.info("Corpus size: %d characters", len(text))
 
     # Build character vocabulary
-    chars = sorted(list(set(text)))
+    chars = sorted(set(text))
     char_to_idx = {c: i for i, c in enumerate(chars)}
     idx_to_char = {i: c for i, c in enumerate(chars)}
     vocab_size = len(chars)
@@ -227,9 +240,7 @@ def train_model(config: TrainingConfig | None = None):
 
     # Convert text to tensor
     full_data = torch.tensor([char_to_idx[c] for c in text], dtype=torch.long)
-    train_data, val_data, test_data = split_dataset(
-        full_data, config.val_split, config.test_split, config.seed
-    )
+    train_data, val_data, test_data = split_dataset(full_data, config.val_split, config.test_split, config.seed)
     logger.info("Split: train=%d, val=%d, test=%d", len(train_data), len(val_data), len(test_data))
 
     optimizer = torch.optim.Adam(model.parameters(), lr=config.lr)
@@ -247,7 +258,7 @@ def train_model(config: TrainingConfig | None = None):
 
         for _ in range(config.batches_per_epoch):
             start = random.randint(0, max(total_chars - config.seq_len - 2, 0))
-            batch_data = train_data[start:start + config.seq_len + 1]
+            batch_data = train_data[start : start + config.seq_len + 1]
 
             inputs = batch_data[:-1].unsqueeze(0)
             targets = batch_data[1:].unsqueeze(0)
@@ -272,7 +283,7 @@ def train_model(config: TrainingConfig | None = None):
         with torch.no_grad():
             for _ in range(min(50, max(len(val_data) // (config.seq_len * 2), 1))):
                 start = random.randint(0, max(len(val_data) - config.seq_len - 2, 0))
-                batch_data = val_data[start:start + config.seq_len + 1]
+                batch_data = val_data[start : start + config.seq_len + 1]
                 inputs = batch_data[:-1].unsqueeze(0)
                 targets = batch_data[1:].unsqueeze(0)
                 outputs, _ = model(inputs)
@@ -285,7 +296,11 @@ def train_model(config: TrainingConfig | None = None):
         elapsed = time.time() - t0
         logger.info(
             "Epoch %d/%d — Train Loss: %.4f — Val Loss: %.4f — Time: %.1fs",
-            epoch + 1, config.epochs, train_loss, val_loss, elapsed
+            epoch + 1,
+            config.epochs,
+            train_loss,
+            val_loss,
+            elapsed,
         )
 
     # Overfitting detection
@@ -295,7 +310,9 @@ def train_model(config: TrainingConfig | None = None):
     if overfitting_detected:
         logger.warning(
             "Overfitting detected: val_loss (%.4f) exceeds train_loss (%.4f) by more than %.0f%%",
-            final_val, final_train, config.overfit_threshold * 100
+            final_val,
+            final_train,
+            config.overfit_threshold * 100,
         )
     else:
         logger.info("No overfitting detected (val_loss %.4f, train_loss %.4f)", final_val, final_train)
@@ -307,7 +324,7 @@ def train_model(config: TrainingConfig | None = None):
     with torch.no_grad():
         for _ in range(min(50, max(len(test_data) // (config.seq_len * 2), 1))):
             start = random.randint(0, max(len(test_data) - config.seq_len - 2, 0))
-            batch_data = test_data[start:start + config.seq_len + 1]
+            batch_data = test_data[start : start + config.seq_len + 1]
             inputs = batch_data[:-1].unsqueeze(0)
             targets = batch_data[1:].unsqueeze(0)
             outputs, _ = model(inputs)
@@ -350,7 +367,7 @@ def train_model(config: TrainingConfig | None = None):
     logger.info("Model saved to %s (version %s)", MODEL_PATH, config.version)
 
     # Save provenance
-    with open(PROVENANCE_PATH, 'w') as f:
+    with open(PROVENANCE_PATH, "w") as f:
         json.dump(checkpoint["provenance"], f, indent=2)
     logger.info("Provenance saved to %s", PROVENANCE_PATH)
 
@@ -358,6 +375,7 @@ def train_model(config: TrainingConfig | None = None):
 
 
 # ── Generation ──────────────────────────────────────────────────────────────
+
 
 class TextGenerator:
     """Loads a trained model and generates text from a prompt."""
@@ -398,10 +416,7 @@ class TextGenerator:
             )
             self.model.load_state_dict(checkpoint["model_state"])
             self.model.eval()
-            logger.info(
-                "Loaded neural language model v%s: %d chars in vocab",
-                self.version, self.vocab_size
-            )
+            logger.info("Loaded neural language model v%s: %d chars in vocab", self.version, self.vocab_size)
         except Exception as exc:
             logger.error("Failed to load model: %s", exc)
             self.model = None
@@ -415,11 +430,10 @@ class TextGenerator:
         if self.model is None:
             return ""
 
-        device = torch.device("cpu")
         model = self.model
 
         prompt_ids = [self.char_to_idx.get(c, 0) for c in prompt]
-        if len(prompt_ids) < 2:
+        if len(prompt_ids) < _MIN_PROMPT_IDS:
             prompt_ids = [0, 0]
 
         context = prompt_ids[-120:]
@@ -445,17 +459,13 @@ class TextGenerator:
                 generated.append(next_idx)
 
                 if len(generated) > len(context) + 10:
-                    char = self.idx_to_char.get(next_idx, '')
-                    if char in '.!?':
-                        text_so_far = ''.join(
-                            self.idx_to_char.get(i, '') for i in generated[len(context):]
-                        )
-                        if len(text_so_far.strip()) > 100:
+                    char = self.idx_to_char.get(next_idx, "")
+                    if char in ".!?":
+                        text_so_far = "".join(self.idx_to_char.get(i, "") for i in generated[len(context) :])
+                        if len(text_so_far.strip()) > _MIN_GENERATED_CHARS:
                             break
 
-        new_text = ''.join(
-            self.idx_to_char.get(i, '') for i in generated[len(context):]
-        )
+        new_text = "".join(self.idx_to_char.get(i, "") for i in generated[len(context) :])
         return new_text.strip()
 
     def test_quality(self, prompts: list[str] | None = None, repetition_threshold: float = 0.5) -> dict[str, Any]:
@@ -470,20 +480,22 @@ class TextGenerator:
         for prompt in prompts:
             text = self.generate(prompt, max_length=400, temperature=0.8)
             # Repetition detection: check if any sentence repeats
-            sentences = [s.strip() for s in re.split(r'(?<=[.!?])\s+', text) if len(s.strip()) > 10]
+            sentences = [s.strip() for s in re.split(r"(?<=[.!?])\s+", text) if len(s.strip()) > _MIN_SENTENCE_CHARS]
             repeat_count = 0
             for i, s in enumerate(sentences):
-                if s in sentences[i+1:]:
+                if s in sentences[i + 1 :]:
                     repeat_count += 1
             repetition_rate = repeat_count / max(len(sentences), 1)
-            results.append({
-                "prompt": prompt,
-                "response": text[:300],
-                "length": len(text),
-                "sentences": len(sentences),
-                "repetition_rate": repetition_rate,
-                "has_repetition": repetition_rate > repetition_threshold,
-            })
+            results.append(
+                {
+                    "prompt": prompt,
+                    "response": text[:300],
+                    "length": len(text),
+                    "sentences": len(sentences),
+                    "repetition_rate": repetition_rate,
+                    "has_repetition": repetition_rate > repetition_threshold,
+                }
+            )
 
         avg_repetition = sum(r["repetition_rate"] for r in results) / len(results)
         return {
@@ -496,6 +508,7 @@ class TextGenerator:
 
 
 # ── CLI ─────────────────────────────────────────────────────────────────────
+
 
 def main():
     parser = argparse.ArgumentParser(description="Neural text model for HOPEFX AI Assistant")
@@ -538,7 +551,7 @@ def main():
         if gen.available:
             print(gen.generate(args.prompt, max_length=500))
         else:
-            print("Model not loaded. Run: python3 neural_text_model.py train", file=__import__('sys').stderr)
+            print("Model not loaded. Run: python3 neural_text_model.py train", file=__import__("sys").stderr)
     else:
         parser.print_help()
 

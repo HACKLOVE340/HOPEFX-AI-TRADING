@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import shutil
 import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -29,6 +30,8 @@ ROOT = Path(__file__).resolve().parents[2]
 COMPOSE_FILES = sorted(
     p for p in [*ROOT.glob("docker-compose*.yml"), *(ROOT / "deployments").glob("docker-compose*.yml")] if p.is_file()
 )
+
+GATE_C = ROOT / "scripts" / "ci" / "gate_c_docker_compose.py"
 
 _SMOKE_ENV = {
     "POSTGRES_USER": "hopefx",
@@ -71,6 +74,17 @@ def test_the_main_compose_file_still_limits_pids():
     """The fix must not be 'delete the limit': the four app services keep 256."""
     pairs = {name: top for name, top, _ in _pids_pairs(ROOT / "docker-compose.yml")}
     assert pairs == {"app": 256, "trading": 256, "celery-worker": 256, "celery-beat": 256}
+
+
+def test_the_repositorys_own_compose_gate_still_passes_on_the_main_file():
+    """Editing the limits must not disturb the structural safety defaults gate C holds.
+
+    `scripts/ci/gate_c_docker_compose.py` is the repository's own check of the main compose file
+    (paper trading defaults to true, the TLS defaults, the alertmanager build). The pids fix touched
+    four services in that file; running the gate proves it did not move any of those.
+    """
+    result = subprocess.run([sys.executable, str(GATE_C)], capture_output=True, text=True, check=False, timeout=60)
+    assert result.returncode == 0, (result.stdout + result.stderr)[-800:]
 
 
 @pytest.mark.parametrize("path", COMPOSE_FILES, ids=lambda p: p.name)

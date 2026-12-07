@@ -1924,3 +1924,64 @@ Evidence: `tests/unit/test_experiment_lineage_pinned_revision.py` (21 of 25 fail
 `test_experiment_lineage.py` and `test_experiment_lineage_refusals.py`; `check` exits 0. **Not done:** no hosted
 runner run (billing is blocked); the model-row pin extends the owner's registry decision and awaits confirmation; the
 workflow already uses `fetch-depth: 0`, so a shallow clone is the only way a pinned commit goes missing, and it fails.
+
+
+## Lint edits and coverage tests for five modules; `finance/__init__.py` held back — 2026-12-07
+
+Six production files carried lint-only edits (import order, blank lines, a stray unused name) that the PR quality gate
+wants, and the per-module coverage gate (`scripts/pre_commit_coverage.py`) measures every touched non-test module. Five
+now pass it with tests that exercise behaviour; the sixth, **`finance/__init__.py`, stays at HEAD**. Its coverage run is
+charged ten unrelated test files and cannot finish inside the gate's 180 s cap (next paragraph), and what to do about
+that is the owner's. `tests/unit/test_finance_package_startup_hook.py` is kept: it runs the registered
+`financial_integrity_loop` startup hook and asserts what it hands to `finance.reconciliation.run_forever`.
+
+Measured with the gate's own functions (`_find_test_files` + `_run_coverage`, per module, floor 80 %), 4-core host,
+load average 1.1 to 3.4, `nice -n 10`:
+
+| Module | Tests charged | Coverage | Wall / cap |
+|---|---:|---:|---:|
+| `finance/outbox.py` | 4 | 97.84 % | 15.9 s / 60 s |
+| `finance/risk_enforcement.py` | 2 | 98.65 % | 13.1 s / 60 s |
+| `neural_text_model.py` | 1 | 84.94 % | 17.5 s / 60 s |
+| `news/geopolitical_risk.py` | 3 | 98.08 % | 15.9 s / 60 s |
+| `research/pipeline/models_deep.py` | 7 | 95.58 % | 32.2 s / 70 s |
+
+`models_deep.py` first **timed out** (70.1 s of 70 s, no figure) and the repeat passed at 69.3 s: the new tests train
+4-unit LSTMs, and with every core of a busy host working on them one LSTM step took 0.34 s (two tests: 17 s on four
+threads, 4 s on one). The test file now fixes torch to one thread for its duration (`_single_torch_thread`); the
+result of any test is unchanged, only the wall time (32.2 s afterwards).
+
+`tests/unit/_migrated_database.py` is the new shared helper: thirteen ledger and fill-posting files each ran
+`alembic upgrade head` in a subprocess per test (about 1.7 s apiece); the chain now runs once per process and each test
+copies the migrated file. The gate skips files under `tests/`, so it is not measured.
+
+**Production defects the new tests pin and do not fix** (none was changed here):
+
+* `news/geopolitical_risk.py`, four `xfail(strict=True)` tests in
+  `tests/unit/test_geopolitical_risk_sources_and_clients.py`, each flips to a failure when fixed:
+  `test_no_data_is_not_a_bearish_signal` (with every source down the outlook reads "bearish"),
+  `test_serving_the_stale_cache_does_not_make_it_fresh` (a stale cache is re-stamped fresh on each poll),
+  `test_the_gold_optimised_factory_is_repeatable` (`get_custom_layer_config()` damps the layer weights again on every
+  call: `natural` 0.5 to 0.35 to 0.245), `test_one_instance_does_not_change_another` (`__init__` shallow-copies
+  `LAYER_CONFIGS`, so one instance's config leaks into the others).
+* `research/pipeline/models_deep.py`: `DeepPredictor.save` does not store the width/depth arguments, so a checkpoint of
+  a non-default network cannot be reloaded (`RuntimeError: size mismatch`). Pinned as a PASSING test of the present
+  behaviour, `test_load_cannot_restore_a_network_built_with_non_default_sizes` (not an `xfail`, so fixing it makes that
+  test fail and it must be rewritten). `evaluate()` returns a NaN AUC for single-class input on the installed
+  scikit-learn (older versions raised); this is recorded in the docstring of
+  `test_evaluate_falls_back_to_chance_auc_when_the_metric_cannot_be_computed`, which simulates the raise, so **no test
+  pins the NaN itself**.
+
+**Open owner decision: the coverage gate pairs `finance/__init__.py` with ten unrelated test files.**
+`scripts/pre_commit_coverage.py::_imports_module` matches the dotted name `finance.` as a substring, so
+`yfinance.` (and any other name ending in `finance.`) counts as an import of the `finance` package. Ten test files that
+only use `yfinance` are charged to `finance/__init__.py`, which is why its run exceeds 180 s. Fixing the match (anchor
+it at a word boundary) changes which tests the gate runs for every module, so it is not done here; holding back the
+production edit keeps the gate honest meanwhile.
+
+**Test-quality ratchet.** At HEAD it failed: VACUOUS 833 against 830, and NO-PRODUCTION 95 against 94 (the second from
+`tests/unit/test_compose_pids_limits_agree.py`, which imported nothing from the repository). Repaired, ceilings
+untouched: nine vacuous tests were made to assert (seven in `test_vol_targeted_sizing.py` delegated to a helper method
+the auditor cannot see, now a module-level helper it can; two in `test_experiment_lineage_pinned_revision.py` only
+called `validate_record`, now assert what it returns and that the working copy had moved on), and the compose test
+gained one that runs the repository's own `scripts/ci/gate_c_docker_compose.py` on the main file. VACUOUS is now 826.

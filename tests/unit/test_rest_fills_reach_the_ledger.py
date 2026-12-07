@@ -18,13 +18,13 @@ arithmetic I wrote.
 from __future__ import annotations
 
 import os
-import subprocess
-import sys
 from decimal import Decimal
 
 import pytest
 from sqlalchemy import create_engine, event
 from sqlalchemy.orm import sessionmaker
+
+from tests.unit._migrated_database import copy_migrated_database
 
 pytestmark = pytest.mark.unit
 
@@ -36,16 +36,7 @@ def ledger(tmp_path, monkeypatch):
     """A database built by the REAL migration chain, plus a LedgerService on it."""
     db = tmp_path / "books.db"
     url = f"sqlite:///{db}"
-    env = dict(os.environ, DATABASE_URL=url)
-    result = subprocess.run(
-        [sys.executable, "-m", "alembic", "upgrade", "head"],
-        cwd=REPO,
-        env=env,
-        capture_output=True,
-        check=False,
-        text=True,
-    )
-    assert result.returncode == 0, f"migration failed: {result.stderr[-800:]}"
+    copy_migrated_database(url)
 
     engine = create_engine(url)
 
@@ -76,6 +67,7 @@ def _post(ledger, **kw):
 
 # ── the postings balance ─────────────────────────────────────────────────────
 
+
 def test_an_open_post_reserves_margin_and_nets_to_zero(ledger):
     state, error = _post(ledger)
     assert state == "posted", error
@@ -88,9 +80,7 @@ def test_an_open_post_reserves_margin_and_nets_to_zero(ledger):
 
 def test_a_close_releases_margin_and_books_profit(ledger):
     _post(ledger, order_ref="o1")
-    state, error = _post(
-        ledger, order_ref="o2", entry_type="trade_close", realized_pnl=200.0
-    )
+    state, error = _post(ledger, order_ref="o2", entry_type="trade_close", realized_pnl=200.0)
     assert state == "posted", error
     assert ledger.get_account_balance("trader-1", ledger_account="position_margin") == 0
     # Credit-normal: a profit is a credit, so the balance is negative.
@@ -99,18 +89,14 @@ def test_a_close_releases_margin_and_books_profit(ledger):
 
 def test_a_loss_is_a_debit_to_realized_pnl(ledger):
     _post(ledger, order_ref="o1")
-    state, error = _post(
-        ledger, order_ref="o2", entry_type="trade_close", realized_pnl=-200.0
-    )
+    state, error = _post(ledger, order_ref="o2", entry_type="trade_close", realized_pnl=-200.0)
     assert state == "posted", error
     assert ledger.get_account_balance("trader-1", ledger_account="realized_pnl") == Decimal("200")
 
 
 def test_commission_is_booked_as_a_cost(ledger):
     _post(ledger, order_ref="o1")
-    state, error = _post(
-        ledger, order_ref="o2", entry_type="trade_close", realized_pnl=0.0, commission=15.0
-    )
+    state, error = _post(ledger, order_ref="o2", entry_type="trade_close", realized_pnl=0.0, commission=15.0)
     assert state == "posted", error
     assert ledger.get_account_balance("trader-1", ledger_account="commission") == Decimal("15")
 
@@ -147,8 +133,12 @@ def test_a_close_releases_the_margin_it_reserved(ledger):
     """
     _post(ledger, order_ref="o1", price=1500.0)
     state, error = _post(
-        ledger, order_ref="o1", entry_type="trade_close", price=1550.0,
-        entry_price=1500.0, realized_pnl=50.0,
+        ledger,
+        order_ref="o1",
+        entry_type="trade_close",
+        price=1550.0,
+        entry_price=1500.0,
+        realized_pnl=50.0,
     )
     assert state == "posted", error
     assert ledger.get_account_balance("trader-1", ledger_account="position_margin") == 0, (
@@ -169,8 +159,15 @@ def test_the_profit_is_counted_once_not_twice(ledger):
         ],
     )
     _post(ledger, order_ref="o1", price=1500.0)
-    _post(ledger, order_ref="o1", entry_type="trade_close", price=1550.0,
-          entry_price=1500.0, realized_pnl=50.0, commission=2.0)
+    _post(
+        ledger,
+        order_ref="o1",
+        entry_type="trade_close",
+        price=1550.0,
+        entry_price=1500.0,
+        realized_pnl=50.0,
+        commission=2.0,
+    )
 
     figures = ledger_account_figures("trader-1", service=ledger)
     assert figures["equity"] == Decimal("100048")
@@ -179,6 +176,7 @@ def test_the_profit_is_counted_once_not_twice(ledger):
 
 
 # ── idempotency ──────────────────────────────────────────────────────────────
+
 
 def test_replaying_the_same_fill_does_not_double_post(ledger):
     """A lost response and a retry must not create two margin reservations."""
@@ -196,6 +194,7 @@ def test_distinct_partial_fills_post_separately(ledger):
 
 # ── refusals carry a reason ──────────────────────────────────────────────────
 
+
 def test_a_zero_notional_fill_is_refused_not_posted(ledger):
     """A zero-value row reconciles against nothing; it must not enter the book."""
     state, error = _post(ledger, price=0.0)
@@ -206,6 +205,7 @@ def test_a_zero_notional_fill_is_refused_not_posted(ledger):
 
 def test_a_ledger_failure_returns_unconfirmed_with_the_reason(ledger, monkeypatch):
     """The caller must learn the books do not contain this fill."""
+
     def boom(*_a, **_k):
         raise RuntimeError("disk full")
 
@@ -216,6 +216,7 @@ def test_a_ledger_failure_returns_unconfirmed_with_the_reason(ledger, monkeypatc
 
 
 # ── both routes go through it ────────────────────────────────────────────────
+
 
 def test_the_rest_route_posts_to_the_ledger():
     """The route that never wrote a ledger entry now does."""
@@ -240,9 +241,7 @@ def test_the_executor_posts_through_the_same_bridge():
     src = inspect.getsource(TradeExecutor._post_trade_to_ledger)
     # The executor now uses the ATOMIC writer, which itself calls the shared
     # spec — one definition of the postings, reached through one boundary.
-    assert (
-        "record_fill_in_one_transaction" in src or "post_fill" in src
-    ), "the executor posts nothing"
+    assert "record_fill_in_one_transaction" in src or "post_fill" in src, "the executor posts nothing"
     assert "LedgerService()" not in src, "the executor still holds its own posting code"
 
 

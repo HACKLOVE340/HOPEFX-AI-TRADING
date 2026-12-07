@@ -18,13 +18,13 @@ looked up and treated as already posted. Stored keys are never rewritten.
 from __future__ import annotations
 
 import os
-import subprocess
-import sys
 from decimal import Decimal
 
 import pytest
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
+
+from tests.unit._migrated_database import copy_migrated_database
 
 pytestmark = pytest.mark.unit
 
@@ -34,15 +34,7 @@ REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)
 @pytest.fixture()
 def factory(tmp_path):
     url = f"sqlite:///{tmp_path / 'keys.db'}"
-    result = subprocess.run(
-        [sys.executable, "-m", "alembic", "upgrade", "head"],
-        cwd=REPO,
-        env=dict(os.environ, DATABASE_URL=url),
-        capture_output=True,
-        check=False,
-        text=True,
-    )
-    assert result.returncode == 0, result.stderr[-800:]
+    copy_migrated_database(url)
     engine = create_engine(url)
     return engine, sessionmaker(bind=engine)
 

@@ -23,12 +23,12 @@ pin the properties that make that worth having:
 from __future__ import annotations
 
 import os
-import subprocess
-import sys
 
 import pytest
 from sqlalchemy import create_engine, event
 from sqlalchemy.orm import sessionmaker
+
+from tests.unit._migrated_database import copy_migrated_database
 
 pytestmark = pytest.mark.unit
 
@@ -38,15 +38,7 @@ REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)
 @pytest.fixture()
 def session(tmp_path):
     url = f"sqlite:///{tmp_path / 'identity.db'}"
-    result = subprocess.run(
-        [sys.executable, "-m", "alembic", "upgrade", "head"],
-        cwd=REPO,
-        env=dict(os.environ, DATABASE_URL=url),
-        capture_output=True,
-        check=False,
-        text=True,
-    )
-    assert result.returncode == 0, result.stderr[-800:]
+    copy_migrated_database(url)
     engine = create_engine(url)
 
     @event.listens_for(engine, "connect")
@@ -82,9 +74,7 @@ def _account(db, *, account_id, user_id):
     from database.models import Account
 
     _user(db, user_id=user_id)
-    row = Account(
-        account_id=account_id, user_id=user_id, broker="paper", balance=0.0, equity=0.0
-    )
+    row = Account(account_id=account_id, user_id=user_id, broker="paper", balance=0.0, equity=0.0)
     db.add(row)
     db.commit()
     return row
@@ -169,15 +159,7 @@ def test_a_fill_posts_under_the_canonical_string_whatever_alias_it_is_given(tmp_
     from sqlalchemy.orm import sessionmaker as _sm
 
     url = f"sqlite:///{tmp_path / 'post.db'}"
-    result = subprocess.run(
-        [sys.executable, "-m", "alembic", "upgrade", "head"],
-        cwd=REPO,
-        env=dict(os.environ, DATABASE_URL=url),
-        capture_output=True,
-        check=False,
-        text=True,
-    )
-    assert result.returncode == 0, result.stderr[-800:]
+    copy_migrated_database(url)
 
     engine = _ce(url)
 
@@ -204,9 +186,7 @@ def test_a_fill_posts_under_the_canonical_string_whatever_alias_it_is_given(tmp_
             )
         )
         db.commit()
-        account = Account(
-            account_id="acct-canon", user_id="user-canon", broker="paper", balance=0.0, equity=0.0
-        )
+        account = Account(account_id="acct-canon", user_id="user-canon", broker="paper", balance=0.0, equity=0.0)
         db.add(account)
         db.commit()
 

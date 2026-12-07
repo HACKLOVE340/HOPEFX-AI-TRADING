@@ -52,7 +52,7 @@ import numpy as np
 # so the checksum baseline cannot be reached from here. `ml` installs its verifier
 # on this module when it is imported; `load` refuses rather than proceeding
 # without one, because the very next thing it does is deserialise a pickle.
-_INTEGRITY_VERIFIER: "Any | None" = None
+_INTEGRITY_VERIFIER: Any | None = None
 
 
 def install_integrity_verifier(verifier: Any) -> None:
@@ -68,6 +68,7 @@ def install_integrity_verifier(verifier: Any) -> None:
 
 def _integrity_verifier() -> Any | None:
     return _INTEGRITY_VERIFIER
+
 
 logger = logging.getLogger(__name__)
 
@@ -722,10 +723,7 @@ class DeepPredictor:
             )
         columns = np.asarray(self.scaler.mean_).shape[0]
         if array.ndim != 2 or array.shape[1] != columns:
-            raise ValueError(
-                f"expected a 2-D array with {columns} feature columns, got "
-                f"shape {array.shape}"
-            )
+            raise ValueError(f"expected a 2-D array with {columns} feature columns, got shape {array.shape}")
         return np.asarray(self.scaler.transform(array), dtype=np.float32)
 
     def save(self, path: str | Path) -> None:
@@ -798,8 +796,7 @@ class DeepPredictor:
             verified = bool(verifier(path))
         except Exception as exc:
             raise RuntimeError(
-                f"refusing to torch.load {path.name}: the integrity baseline could "
-                f"not be consulted ({exc})"
+                f"refusing to torch.load {path.name}: the integrity baseline could not be consulted ({exc})"
             ) from exc
         if not verified:
             raise RuntimeError(

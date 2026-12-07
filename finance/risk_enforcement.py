@@ -132,15 +132,27 @@ class RiskEnforcementService:
             reason_codes.append("no_risk_manager_configured")
             message = "Risk enforcement fail-closed: no risk manager or gatekeeper configured"
             logger.critical(
-                "Risk enforcement: rejecting order for account %s — no risk validator "
-                "configured (fail-closed default)",
+                "Risk enforcement: rejecting order for account %s — no risk validator configured (fail-closed default)",
                 account_id,
             )
             # Still persist the rejection so the decision is auditable
             return self._persist_and_build(
-                account_id, symbol, side, quantity, notional, order_id,
-                reason_codes, limits, approved, message, order_type,
-                reference_price, correlation_id, decision_ttl_minutes, decided_by, caller,
+                account_id,
+                symbol,
+                side,
+                quantity,
+                notional,
+                order_id,
+                reason_codes,
+                limits,
+                approved,
+                message,
+                order_type,
+                reference_price,
+                correlation_id,
+                decision_ttl_minutes,
+                decided_by,
+                caller,
             )
 
         # ── Evaluate via the gatekeeper (if wired) ────────────────────────
@@ -163,8 +175,7 @@ class RiskEnforcementService:
                     # sync evaluation if async. The caller (async engine)
                     # should use enforce_async() instead.
                     logger.debug(
-                        "Risk enforcement: gatekeeper.evaluate is async; "
-                        "use enforce_async for full gate evaluation."
+                        "Risk enforcement: gatekeeper.evaluate is async; use enforce_async for full gate evaluation."
                     )
                 else:
                     result = self._gate.evaluate(gate_input)
@@ -189,9 +200,7 @@ class RiskEnforcementService:
         rm_passed: bool | None = None
         if self._risk is not None:
             try:
-                rm_result = self._evaluate_risk_manager(
-                    account_id, symbol, side, quantity, notional, order_id
-                )
+                rm_result = self._evaluate_risk_manager(account_id, symbol, side, quantity, notional, order_id)
                 if rm_result is not None:
                     rm_passed = bool(rm_result.get("approved", False))
                     reason_codes.extend(rm_result.get("reason_codes", []))
@@ -264,9 +273,7 @@ class RiskEnforcementService:
             # If we cannot persist the decision, we must NOT approve —
             # an unrecorded approval is not an approval.
             logger.error("Risk enforcement: failed to persist decision: %s", exc)
-            raise RiskEnforcementError(
-                f"Risk decision persistence failed: {exc}"
-            ) from exc
+            raise RiskEnforcementError(f"Risk decision persistence failed: {exc}") from exc
 
         result = RiskEnforcementResult(
             approved=approved,
@@ -343,9 +350,7 @@ class RiskEnforcementService:
             )
             decision_id = record.get("decision_id", decision_id)
         except Exception as exc:
-            raise RiskEnforcementError(
-                f"Risk decision persistence failed: {exc}"
-            ) from exc
+            raise RiskEnforcementError(f"Risk decision persistence failed: {exc}") from exc
 
         result = RiskEnforcementResult(
             approved=approved,
@@ -373,8 +378,6 @@ class RiskEnforcementService:
         **kwargs: Any,
     ) -> RiskEnforcementResult:
         """Async version that fully evaluates an async gatekeeper."""
-        from finance.risk_decision import risk_decision_service
-
         symbol = kwargs.get("symbol", "")
         side = kwargs.get("side", "")
         quantity = kwargs.get("quantity")
@@ -396,8 +399,16 @@ class RiskEnforcementService:
                 account_id,
             )
             return self._persist_and_build(
-                account_id, symbol, side, quantity, notional, order_id,
-                reason_codes, limits, approved, message,
+                account_id,
+                symbol,
+                side,
+                quantity,
+                notional,
+                order_id,
+                reason_codes,
+                limits,
+                approved,
+                message,
                 kwargs.get("order_type", "market"),
                 kwargs.get("reference_price"),
                 kwargs.get("correlation_id"),
@@ -440,9 +451,7 @@ class RiskEnforcementService:
         rm_passed: bool | None = None
         if self._risk is not None:
             try:
-                rm_result = self._evaluate_risk_manager(
-                    account_id, symbol, side, quantity, notional, order_id
-                )
+                rm_result = self._evaluate_risk_manager(account_id, symbol, side, quantity, notional, order_id)
                 if rm_result is not None:
                     rm_passed = bool(rm_result.get("approved", False))
                     reason_codes.extend(rm_result.get("reason_codes", []))
@@ -475,8 +484,16 @@ class RiskEnforcementService:
 
         # ── Persist via helper ───────────────────────────────────────────
         return self._persist_and_build(
-            account_id, symbol, side, quantity, notional, order_id,
-            reason_codes, limits, approved, message,
+            account_id,
+            symbol,
+            side,
+            quantity,
+            notional,
+            order_id,
+            reason_codes,
+            limits,
+            approved,
+            message,
             kwargs.get("order_type", "market"),
             kwargs.get("reference_price"),
             kwargs.get("correlation_id"),

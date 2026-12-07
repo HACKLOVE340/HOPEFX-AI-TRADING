@@ -31,6 +31,8 @@ import pytest
 from sqlalchemy import create_engine, event, text
 from sqlalchemy.orm import sessionmaker
 
+from tests.unit._migrated_database import copy_migrated_database
+
 pytestmark = pytest.mark.unit
 
 REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -39,15 +41,7 @@ REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)
 @pytest.fixture()
 def factory(tmp_path):
     url = f"sqlite:///{tmp_path / 'atomic.db'}"
-    result = subprocess.run(
-        [sys.executable, "-m", "alembic", "upgrade", "head"],
-        cwd=REPO,
-        env=dict(os.environ, DATABASE_URL=url),
-        capture_output=True,
-        check=False,
-        text=True,
-    )
-    assert result.returncode == 0, result.stderr[-800:]
+    copy_migrated_database(url)
     engine = create_engine(url)
 
     @event.listens_for(engine, "connect")
@@ -102,6 +96,7 @@ def _fill_rows(sf, ref="o1"):
 
 # ── the success path ─────────────────────────────────────────────────────────
 
+
 def test_a_successful_post_writes_both_the_fill_and_the_ledger(factory):
     engine, sf = factory
     _fund(engine)
@@ -122,6 +117,7 @@ def test_the_fill_record_carries_the_order_reference(factory):
 
 
 # ── the failure path, which is the whole point ───────────────────────────────
+
 
 def test_a_ledger_failure_rolls_the_fill_record_back(factory):
     """THE core assertion of the same-transaction design.
@@ -240,12 +236,11 @@ def test_a_fill_insert_failure_also_rolls_back_the_ledger_post(factory):
         session.close()
 
     assert fills == 0
-    assert ledger_rows == 1, (
-        f"the ledger post committed while the fill insert failed — orphan rows ({ledger_rows})"
-    )
+    assert ledger_rows == 1, f"the ledger post committed while the fill insert failed — orphan rows ({ledger_rows})"
 
 
 # ── the boundary is honestly described ───────────────────────────────────────
+
 
 def test_the_module_states_what_the_transaction_cannot_do():
     """The broker filled before this runs; no local txn can undo that."""
@@ -269,9 +264,7 @@ def test_both_paths_still_shallow_the_shared_spec():
 
     src = inspect.getsource(fill_posting.record_fill_in_one_transaction)
     assert "post_fill(" in src, "the atomic path reimplemented the postings"
-    assert "from finance.posting_spec import" in src, (
-        "the atomic path does not use the shared posting spec"
-    )
+    assert "from finance.posting_spec import" in src, "the atomic path does not use the shared posting spec"
 
 
 def test_there_is_exactly_one_definition_of_the_postings():
@@ -289,15 +282,11 @@ def test_there_is_exactly_one_definition_of_the_postings():
     src = inspect.getsource(posting_spec)
     assert "def post_fill(" in src
     repo = __import__("pathlib").Path(__file__).resolve().parents[2]
-    assert not (repo / "execution" / "accounting_bridge.py").exists(), (
-        "a second posting module has reappeared"
-    )
+    assert not (repo / "execution" / "accounting_bridge.py").exists(), "a second posting module has reappeared"
 
 
 def test_the_layering_gate_permits_every_edge_used():
     """finance must not import execution; the postings live in finance for that reason."""
-    import subprocess
-    import sys
 
     result = subprocess.run(
         [sys.executable, "scripts/ci/gate_package_ownership.py"],

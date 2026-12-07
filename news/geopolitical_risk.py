@@ -2463,7 +2463,7 @@ class CustomDataLayerConfig:
                 gold_config[name] = {
                     **cfg,
                     "enabled": True,
-                    "weight": cfg["weight"] * 0.7,  # type: ignore[operator]  # Reduce weight  
+                    "weight": cfg["weight"] * 0.7,  # type: ignore[operator]  # Reduce weight
                 }
             else:
                 gold_config[name] = {**cfg, "enabled": False}

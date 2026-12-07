@@ -32,14 +32,14 @@ every posting passes through, rather than in whichever callers remembered.
 
 from __future__ import annotations
 
-import os
-import subprocess
 import sys
 from pathlib import Path
 
 import pytest
 from sqlalchemy import create_engine, event, text
 from sqlalchemy.orm import sessionmaker
+
+from tests.unit._migrated_database import copy_migrated_database
 
 pytestmark = pytest.mark.unit
 
@@ -52,15 +52,7 @@ if str(REPO) not in sys.path:
 def ledger_db(tmp_path, monkeypatch):
     """A migrated database with the ledger module pointed at it."""
     url = f"sqlite:///{tmp_path / 'identity.db'}"
-    result = subprocess.run(
-        [sys.executable, "-m", "alembic", "upgrade", "head"],
-        cwd=REPO,
-        env=dict(os.environ, DATABASE_URL=url),
-        capture_output=True,
-        check=False,
-        text=True,
-    )
-    assert result.returncode == 0, result.stderr[-800:]
+    copy_migrated_database(url)
 
     engine = create_engine(url)
 
@@ -118,9 +110,7 @@ def _post(account_id: str, ref: str):
 def _books(sf) -> list[str]:
     session = sf()
     try:
-        rows = session.execute(
-            text("select distinct account_id from ledger_transactions")
-        ).fetchall()
+        rows = session.execute(text("select distinct account_id from ledger_transactions")).fetchall()
         return sorted(str(r[0]) for r in rows)
     finally:
         session.close()
@@ -155,9 +145,7 @@ def test_the_split_is_visible_in_the_balance(ledger_db, account):
     session = ledger_db()
     try:
         # Margin is debited on an open, so the total is what was reserved.
-        total = session.execute(
-            text("select sum(amount) from ledger_entries where account_id = 'ACCT-A'")
-        ).scalar()
+        total = session.execute(text("select sum(amount) from ledger_entries where account_id = 'ACCT-A'")).scalar()
         rows = session.execute(
             text("select account_id, sum(amount) from ledger_entries group by account_id")
         ).fetchall()
@@ -177,9 +165,7 @@ def test_a_replay_under_another_spelling_does_not_double_post(ledger_db, account
     # assertion that matters is the row count.
     session = ledger_db()
     try:
-        count = session.execute(
-            text("select count(*) from ledger_transactions where account_id = 'ACCT-A'")
-        ).scalar()
+        count = session.execute(text("select count(*) from ledger_transactions where account_id = 'ACCT-A'")).scalar()
     finally:
         session.close()
     assert count == 1, f"a replay under an alias posted {count} times"
@@ -248,9 +234,7 @@ def test_resolution_does_not_rewrite_an_already_canonical_account(ledger_db, acc
     _post(account["canonical"], "ord-plain")
     session = ledger_db()
     try:
-        row = session.execute(
-            text("select account_id from ledger_transactions")
-        ).fetchone()
+        row = session.execute(text("select account_id from ledger_transactions")).fetchone()
     finally:
         session.close()
     assert row[0] == "ACCT-A"

@@ -17,7 +17,6 @@ from __future__ import annotations
 
 import asyncio
 import os
-import subprocess
 import sys
 from decimal import Decimal
 from types import SimpleNamespace
@@ -27,6 +26,8 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 
 import finance.reconciliation as rec
+
+from tests.unit._migrated_database import copy_migrated_database
 
 pytestmark = pytest.mark.unit
 
@@ -225,15 +226,7 @@ def test_no_reader_is_not_measured(no_traces, db):
 @pytest.fixture()
 def db(tmp_path):
     url = f"sqlite:///{tmp_path / 'rec.db'}"
-    result = subprocess.run(
-        [sys.executable, "-m", "alembic", "upgrade", "head"],
-        cwd=REPO,
-        env=dict(os.environ, DATABASE_URL=url),
-        capture_output=True,
-        check=False,
-        text=True,
-    )
-    assert result.returncode == 0, result.stderr[-800:]
+    copy_migrated_database(url)
     return rec.ReconciliationService(session_factory=sessionmaker(bind=create_engine(url)))
 
 

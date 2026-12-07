@@ -8,10 +8,9 @@ Covers:
   - Text generation
   - Missing model fallback
 """
+
 import json
 import os
-import tempfile
-from pathlib import Path
 
 import pytest
 
@@ -44,6 +43,7 @@ from neural_text_model import (
 
 # ── LSTM initialization ─────────────────────────────────────────────────────
 
+
 class TestLSTMInitialization:
     """Test that the LSTM model initializes correctly."""
 
@@ -62,6 +62,7 @@ class TestLSTMInitialization:
 
     def test_model_forward(self):
         import torch
+
         model = LanguageModel(vocab_size=40, embed_dim=32, hidden_dim=64, num_layers=1)
         x = torch.randint(0, 40, (1, 10))
         outputs, hidden = model(x)
@@ -92,7 +93,37 @@ class TestLSTMInitialization:
         assert config2.seed == 99
 
 
+# ── One small training run, shared ─────────────────────────────────────────
+#
+# Each of the five tests below that needs a trained model used to train its own: 120 s and 67 s
+# for the two `TestTraining` cases and 60 s / 48 s / 19 s of fixture setup in `TestGeneration`
+# on a loaded 4-core box, with the DEFAULT 128/256x2 network and 120-character sequences. That
+# is what made `scripts/pre_commit_coverage.py` time out at 60 s for neural_text_model.py.
+# What the assertions prove (a checkpoint with its fields, a provenance record, a loadable
+# generator) does not depend on the network being large, so the run is now ONE training of a
+# deliberately tiny network, shared by every test that needs a trained model. The default
+# (production) configuration is still pinned by `test_training_config_defaults`.
+
+TINY = dict(embed_dim=16, hidden_dim=32, num_layers=1, seq_len=40, epochs=2, batches_per_epoch=5, seed=42)
+
+
+@pytest.fixture(scope="module")
+def trained(tmp_path_factory):
+    """Train once into a private directory; returns (dir, (model, char_to_idx, idx_to_char, checkpoint))."""
+    out = tmp_path_factory.mktemp("neural_lm")
+    mp = pytest.MonkeyPatch()
+    try:
+        mp.setattr("neural_text_model.MODEL_PATH", out / "test_model.pt")
+        mp.setattr("neural_text_model.PROVENANCE_PATH", out / "test_prov.json")
+        mp.setattr("neural_text_model.CORPUS_PATH", out / "test_corpus.txt")
+        result = train_model(TrainingConfig(**TINY))
+    finally:
+        mp.undo()
+    return out, result
+
+
 # ── Training and checkpoint creation ───────────────────────────────────────
+
 
 class TestTraining:
     """Test training pipeline and checkpoint creation."""
@@ -101,6 +132,7 @@ class TestTraining:
         set_seed(42)
         import random
         import torch
+
         r1 = random.random()
         t1 = torch.randn(3)
         set_seed(42)
@@ -111,6 +143,7 @@ class TestTraining:
 
     def test_split_dataset(self):
         import torch
+
         data = torch.arange(1000)
         train, val, test = split_dataset(data, 0.15, 0.10, 42)
         assert len(train) > 0
@@ -120,6 +153,7 @@ class TestTraining:
 
     def test_split_dataset_deterministic(self):
         import torch
+
         data = torch.arange(1000)
         train1, val1, test1 = split_dataset(data, 0.15, 0.10, 42)
         train2, val2, test2 = split_dataset(data, 0.15, 0.10, 42)
@@ -129,28 +163,21 @@ class TestTraining:
 
     def test_split_dataset_different_seeds(self):
         import torch
+
         data = torch.arange(1000)
         train1, _, _ = split_dataset(data, 0.15, 0.10, 42)
         train2, _, _ = split_dataset(data, 0.15, 0.10, 99)
         # Different seeds should produce different splits
         assert not torch.equal(train1, train2)
 
-    def test_train_model_creates_checkpoint(self, tmp_path, monkeypatch):
+    def test_train_model_creates_checkpoint(self, trained):
         """Train a small model and verify checkpoint is created."""
-        from neural_text_model import MODEL_PATH, PROVENANCE_PATH, CORPUS_PATH
-
-        # Redirect paths to tmp
-        monkeypatch.setattr("neural_text_model.MODEL_PATH", tmp_path / "test_model.pt")
-        monkeypatch.setattr("neural_text_model.PROVENANCE_PATH", tmp_path / "test_prov.json")
-        monkeypatch.setattr("neural_text_model.CORPUS_PATH", tmp_path / "test_corpus.txt")
-
-        config = TrainingConfig(epochs=2, batches_per_epoch=10, seed=42)
-        model, char_to_idx, idx_to_char, checkpoint = train_model(config)
+        out, (_model, _c2i, _i2c, checkpoint) = trained
 
         # Verify checkpoint file exists
-        assert os.path.isfile(tmp_path / "test_model.pt")
+        assert os.path.isfile(out / "test_model.pt")
         # Verify provenance file exists
-        assert os.path.isfile(tmp_path / "test_prov.json")
+        assert os.path.isfile(out / "test_prov.json")
         # Verify checkpoint has required fields
         assert "model_state" in checkpoint
         assert "char_to_idx" in checkpoint
@@ -164,18 +191,10 @@ class TestTraining:
         assert "final_test_loss" in checkpoint["metrics"]
         assert "overfitting_detected" in checkpoint["metrics"]
 
-    def test_train_model_records_provenance(self, tmp_path, monkeypatch):
+    def test_train_model_records_provenance(self, trained):
         """Verify provenance metadata is recorded."""
-        from neural_text_model import PROVENANCE_PATH
-
-        monkeypatch.setattr("neural_text_model.MODEL_PATH", tmp_path / "test_model.pt")
-        monkeypatch.setattr("neural_text_model.PROVENANCE_PATH", tmp_path / "test_prov.json")
-        monkeypatch.setattr("neural_text_model.CORPUS_PATH", tmp_path / "test_corpus.txt")
-
-        config = TrainingConfig(epochs=2, batches_per_epoch=10, seed=42)
-        train_model(config)
-
-        with open(tmp_path / "test_prov.json") as f:
+        out, _ = trained
+        with open(out / "test_prov.json") as f:
             prov = json.load(f)
         assert "corpus_size" in prov
         assert "vocab_size" in prov
@@ -183,9 +202,11 @@ class TestTraining:
         assert "trained_at" in prov
         assert "torch_version" in prov
         assert "model_version" in prov
+        assert prov["seed"] == TINY["seed"]
 
 
 # ── Model loading and recovery ─────────────────────────────────────────────
+
 
 class TestModelLoading:
     """Test model loading and checkpoint compatibility."""
@@ -194,19 +215,10 @@ class TestModelLoading:
         gen = TextGenerator(tmp_path / "nonexistent.pt")
         assert not gen.available
 
-    def test_load_valid_model(self, tmp_path, monkeypatch):
-        """Train a model then load it."""
-        from neural_text_model import MODEL_PATH
-
-        model_path = tmp_path / "test_model.pt"
-        monkeypatch.setattr("neural_text_model.MODEL_PATH", model_path)
-        monkeypatch.setattr("neural_text_model.CORPUS_PATH", tmp_path / "corpus.txt")
-
-        config = TrainingConfig(epochs=2, batches_per_epoch=10, seed=42)
-        train_model(config)
-
-        # Load the trained model
-        gen = TextGenerator(model_path)
+    def test_load_valid_model(self, trained):
+        """Load the model the shared training run saved."""
+        out, _ = trained
+        gen = TextGenerator(out / "test_model.pt")
         assert gen.available
         assert gen.vocab_size > 0
         assert gen.version == MODEL_VERSION
@@ -214,6 +226,7 @@ class TestModelLoading:
     def test_load_incompatible_checkpoint(self, tmp_path):
         """Verify loading a checkpoint without required fields fails gracefully."""
         import torch
+
         bad_path = tmp_path / "bad_model.pt"
         torch.save({"invalid": "data"}, bad_path)
         gen = TextGenerator(bad_path)
@@ -230,21 +243,15 @@ class TestModelLoading:
 
 # ── Text generation ─────────────────────────────────────────────────────────
 
+
 class TestGeneration:
     """Test text generation quality."""
 
-    @pytest.fixture
-    def trained_generator(self, tmp_path, monkeypatch):
-        """Train and return a generator for testing."""
-        from neural_text_model import MODEL_PATH
-
-        model_path = tmp_path / "test_model.pt"
-        monkeypatch.setattr("neural_text_model.MODEL_PATH", model_path)
-        monkeypatch.setattr("neural_text_model.CORPUS_PATH", tmp_path / "corpus.txt")
-
-        config = TrainingConfig(epochs=3, batches_per_epoch=20, seed=42)
-        train_model(config)
-        return TextGenerator(model_path)
+    @pytest.fixture(scope="class")
+    def trained_generator(self, trained):
+        """A generator over the shared trained checkpoint."""
+        out, _ = trained
+        return TextGenerator(out / "test_model.pt")
 
     def test_generate_returns_string(self, trained_generator):
         result = trained_generator.generate("A stop-loss is", max_length=200)
@@ -278,6 +285,7 @@ class TestGeneration:
 
 # ── Missing model fallback ──────────────────────────────────────────────────
 
+
 class TestMissingModelFallback:
     """Test behavior when model is not available."""
 
@@ -295,11 +303,11 @@ class TestMissingModelFallback:
 
 # ── Corpus building ────────────────────────────────────────────────────────
 
+
 class TestCorpus:
     """Test corpus building."""
 
     def test_build_corpus_returns_string(self, tmp_path, monkeypatch):
-        from neural_text_model import CORPUS_PATH
 
         monkeypatch.setattr("neural_text_model.CORPUS_PATH", tmp_path / "corpus.txt")
         text = build_corpus()
@@ -307,7 +315,6 @@ class TestCorpus:
         assert len(text) > 1000
 
     def test_build_corpus_writes_file(self, tmp_path, monkeypatch):
-        from neural_text_model import CORPUS_PATH
 
         corpus_path = tmp_path / "corpus.txt"
         monkeypatch.setattr("neural_text_model.CORPUS_PATH", corpus_path)
