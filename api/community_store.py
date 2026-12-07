@@ -106,6 +106,11 @@ def rate_limit() -> tuple[int, int]:
     return _int_env("COMMUNITY_RATE_MESSAGES", 30), _int_env("COMMUNITY_RATE_WINDOW_S", 60)
 
 
+def rooms_per_day() -> int:
+    """How many rooms one user may create in 24 hours."""
+    return _int_env("COMMUNITY_ROOMS_PER_DAY", 10)
+
+
 def tenant_id() -> str:
     return (os.getenv("COMMUNITY_TENANT_ID", "") or "default").strip()[:64] or "default"
 
@@ -358,6 +363,15 @@ class CommunityStore:
     def _is_room_moderator(self, session: Any, caller: Caller, room: CommunityRoom) -> bool:
         if self._is_platform_moderator(session, caller):
             return True
+        return self._is_member_moderator(session, caller, room)
+
+    def _is_member_moderator(self, session: Any, caller: Caller, room: CommunityRoom) -> bool:
+        """An active owner or moderator MEMBERSHIP of *room*; the platform grant does not count.
+
+        Inviting someone into a private room, or appointing its moderators, gives
+        other people its history: that is the room's to give, not a platform
+        moderator's (independent review of PR #438).
+        """
         member = self._member(session, room.id, caller.sub)
         return bool(member and member.state == "active" and member.role in ("owner", "moderator"))
 
@@ -582,6 +596,23 @@ class CommunityStore:
             # still be listed to everyone else (Codex review of PR #438).
             if self._active_sanction(session, caller.sub, "ban", None) is not None:
                 raise Refused(403, "You are banned from the community.", code="banned")
+            # A globally muted user has lost public speech, and a room name and
+            # description are public text (independent review of PR #438).
+            if self._active_sanction(session, caller.sub, "mute", None) is not None:
+                raise Refused(403, "You are muted.", code="muted")
+            limit = rooms_per_day()
+            made = (
+                session.query(func.count(CommunityRoom.id))
+                .filter(
+                    CommunityRoom.tenant_id == self.tenant,
+                    CommunityRoom.created_by == caller.sub,
+                    CommunityRoom.created_at >= now - timedelta(days=1),
+                )
+                .scalar()
+                or 0
+            )
+            if made >= limit:
+                raise Refused(429, f"At most {limit} new rooms a day.", code="room_limit", retry_after=24 * 3600)
             row = CommunityRoom(
                 id=str(uuid.uuid4()),
                 tenant_id=self.tenant,
@@ -678,7 +709,7 @@ class CommunityStore:
             room = self._room(session, room_id)
             if room is None or room.kind != "private":
                 raise Refused(404, NOT_FOUND)
-            if not self._is_room_moderator(session, caller, room):
+            if not self._is_member_moderator(session, caller, room):
                 raise Refused(403, "Only the owner or a moderator of this room can invite.", code="not_moderator")
             member = self._member(session, room.id, invitee)
             if member is not None and member.state == "active":
@@ -689,6 +720,8 @@ class CommunityStore:
             member.state = "invited"
             member.role = "member"
             member.invited_by = caller.sub
+            # An invite opens the room's history to someone: always on the record.
+            self._audit(session, actor=caller.sub, action="invite", target=invitee, room_id=room.id, reason="invite")
             session.commit()
             return {"room_id": room.id, "user_id": invitee, "state": "invited", "room_name": room.name}
 
@@ -726,13 +759,9 @@ class CommunityStore:
             if room is None:
                 raise Refused(404, NOT_FOUND)
             owner = self._member(session, room.id, caller.sub)
-            if not (
-                self._is_platform_moderator(session, caller)
-                or (owner and owner.role == "owner" and owner.state == "active")
-            ):
-                raise Refused(
-                    403, "Only the room owner or a platform moderator can appoint room moderators.", code="not_owner"
-                )
+            # The owner's membership, not the platform grant (independent review of PR #438).
+            if not (owner and owner.role == "owner" and owner.state == "active"):
+                raise Refused(403, "Only the room owner can appoint room moderators.", code="not_owner")
             member = self._member(session, room.id, target)
             if member is None or member.state != "active":
                 raise Refused(404, "That user is not a member of this room.", code="not_member")
@@ -1033,7 +1062,7 @@ class CommunityStore:
                 if room
                 else None
             )
-            if row is None:
+            if row is None or self._access(session, caller, room) is None:
                 raise Refused(404, "Message not found")
             own = row.author_sub == caller.sub
             if not own:
@@ -1087,8 +1116,14 @@ class CommunityStore:
                 .filter_by(tenant_id=self.tenant, room_id=room_id, public_id=message_id)
                 .one_or_none()
             )
-            if msg is None or msg.deleted_at is not None:
+            if (
+                msg is None
+                or msg.deleted_at is not None
+                or self._access(session, caller, self._room(session, room_id)) is None
+            ):
                 raise Refused(404, "Message not found")
+            if self._active_sanction(session, caller.sub, "mute", room_id) is not None:
+                raise Refused(403, "You are muted here.", code="muted")
             row = (
                 session.query(CommunityReaction)
                 .filter_by(tenant_id=self.tenant, message_id=message_id, user_sub=caller.sub, emoji=emoji)
@@ -1197,7 +1232,7 @@ class CommunityStore:
                 .filter_by(tenant_id=self.tenant, room_id=room_id, public_id=message_id)
                 .one_or_none()
             )
-            if msg is None:
+            if msg is None or self._access(session, caller, self._room(session, room_id)) is None:
                 raise Refused(404, "Message not found")
             if msg.author_sub == caller.sub:
                 raise Refused(409, "You cannot report your own message.", code="self")
@@ -1250,6 +1285,27 @@ class CommunityStore:
                 )
                 query = query.filter(CommunityReport.room_id.notin_(support_rooms))
             rows = query.order_by(CommunityReport.created_at).limit(200).all()
+            # Reading a private room's reported message through the queue is a read
+            # of that room: log it as a direct read is logged, once per room per
+            # call, unless the reader belongs to the room (independent review of PR #438).
+            logged: set[str] = set()
+            for r in rows:
+                if r.room_id in logged:
+                    continue
+                room = self._room(session, r.room_id)
+                if room is not None and room.kind == "private":
+                    member = self._member(session, room.id, caller.sub)
+                    if member is None or member.state != "active":
+                        self._audit(
+                            session,
+                            actor=caller.sub,
+                            action="private_room_access",
+                            room_id=room.id,
+                            reason="moderator read_report_queue",
+                        )
+                        logged.add(room.id)
+            if logged:
+                session.commit()
             out = []
             for r in rows:
                 view = report_view(r)
@@ -1353,9 +1409,18 @@ class CommunityStore:
                     )
                 if room is None or not self._is_room_moderator(session, caller, room):
                     raise Refused(403, "Only a moderator of this room can sanction in it.", code="not_moderator")
-            if (target_role or "") in STAFF_ROLES and (caller.role or "") != GRANTER_ROLE:
+                owner = self._member(session, room.id, target)
+                if owner is not None and owner.role == "owner":
+                    raise Refused(409, "The owner of a room cannot be sanctioned in it.", code="owner")
+            # A staff target needs the superadmin ROLE and the moderator GRANT in every
+            # scope: room ownership is not the grant (independent review of PR #438).
+            if (target_role or "") in STAFF_ROLES and (
+                (caller.role or "") != GRANTER_ROLE or not self._is_platform_moderator(session, caller)
+            ):
                 raise Refused(
-                    403, "Only a superadmin can mute or ban an admin or superadmin account.", code="staff_target"
+                    403,
+                    "Only a superadmin holding the moderator grant can mute or ban an admin or superadmin account.",
+                    code="staff_target",
                 )
             now = _now()
             row = CommunitySanction(

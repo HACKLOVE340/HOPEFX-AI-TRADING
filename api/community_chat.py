@@ -295,6 +295,45 @@ async def _reauthorise_local(target: str) -> int:
     return closed
 
 
+def _recheck_interval() -> float:
+    """Seconds between an open socket's access re-checks; also the heartbeat interval."""
+    try:
+        value = float(os.getenv("COMMUNITY_WS_RECHECK_S", "") or 30.0)
+    except ValueError:
+        return 30.0
+    return value if value > 0 else 30.0
+
+
+async def _still_allowed(sub: str | None, role: str | None, room_id: str) -> bool:
+    """Whether the socket's owner may still read *room_id*. Writes no access row.
+
+    A check that raises answers False: the socket closes and the client's
+    reconnect checks again.
+    """
+    anonymous = sub is None
+    caller = Caller(f"anonymous-{uuid.uuid4().hex}", None, "anonymous") if anonymous else Caller(sub, role, sub)
+    try:
+        found = await run_in_threadpool(_store().resolve, caller, room_id)
+    except Exception as exc:
+        logger.error("community chat: socket re-check failed, closing: %s", type(exc).__name__)
+        return False
+    if found is None:
+        return False
+    return not anonymous or found[1] == "open"
+
+
+async def _close_socket(ws: WebSocket, rid: str) -> None:
+    conns = _CHAT_CONNECTIONS.get(rid, [])
+    if ws in conns:
+        conns.remove(ws)
+    _SOCKET_OWNER.pop(ws, None)
+    try:
+        await ws.send_json({"type": "evicted", "room_id": rid})
+        await ws.close(code=WS_EVICTED)
+    except Exception:  # noqa: S110  # nosec B110 — the client may already be gone
+        pass
+
+
 async def _apply(envelope: dict) -> None:
     if envelope.get("kind") == "evict":
         await _evict_local(str(envelope.get("target")), envelope.get("room_id"))
@@ -394,16 +433,32 @@ async def _fanout(room_id: str, frame: dict) -> None:
     await run_in_threadpool(_publish, envelope)
 
 
+async def _publish_or_warn(envelope: dict) -> None:
+    """Publish an access change; a failure is an ERROR, not a quiet warning.
+
+    Other workers then keep the affected sockets open until each one's next
+    re-check (`_recheck_interval`), which closes them: the envelope is the fast
+    path, not the only one (independent review of PR #438).
+    """
+    if not await run_in_threadpool(_publish, envelope) and _redis() is not None:
+        logger.error(
+            "community chat: %s for a user was not published; other workers close their sockets "
+            "at the next re-check (within %ss)",
+            envelope.get("kind"),
+            _recheck_interval(),
+        )
+
+
 async def _fanout_evict(target: str, room_id: str | None) -> None:
     envelope = {"kind": "evict", "target": target, "room_id": room_id}
     await _evict_local(target, room_id)
-    await run_in_threadpool(_publish, envelope)
+    await _publish_or_warn(envelope)
 
 
 async def _fanout_reauthorise(target: str) -> None:
     envelope = {"kind": "reauthorise", "target": target}
     await _reauthorise_local(target)
-    await run_in_threadpool(_publish, envelope)
+    await _publish_or_warn(envelope)
 
 
 def _spawn(coro: Any, name: str) -> None:
@@ -1055,10 +1110,20 @@ async def chat_ws(room_id: str, websocket: WebSocket) -> None:
     _SOCKET_OWNER[websocket] = chat_user_id
     _ensure_subscriber()
 
+    interval = _recheck_interval()
+    last_check = time.monotonic()
     try:
         while True:
+            # Authorised at subscribe, and again every interval: a lost evict or
+            # reauthorise envelope heals within one interval (independent review
+            # of PR #438).
+            if time.monotonic() - last_check >= interval:
+                last_check = time.monotonic()
+                if not await _still_allowed(chat_user_id, chat_role, key):
+                    await _close_socket(websocket, key)
+                    break
             try:
-                raw = await asyncio.wait_for(websocket.receive_text(), timeout=30.0)
+                raw = await asyncio.wait_for(websocket.receive_text(), timeout=interval)
                 try:
                     data = json.loads(raw)
                     if data.get("type") == "ping":

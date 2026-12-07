@@ -243,6 +243,34 @@ store directly):
      still be missed: this narrows the window to one transaction, it does not lock the membership row.
   Tests for 2, 3, 5, 7 and 8: `tests/unit/test_community_store_write_path_is_rechecked.py` (12 of 14
   failed on `84f20b565`; the 2 that passed are positive controls).
+* **Independent review of PR #438 at `743d1adef` (2026-12-07)**, each fixed test-first (red on a
+  `git archive` copy of `743d1adef`):
+  1. *Two Alembic heads once merged.* main gained `7f896d29f196` (PR #433) with the same parent as
+     `cm1a2b3c4d5e`. origin/main merged in; `cm1a2b3c4d5e` now revises `7f896d29f196`; one head;
+     upgrade, downgrade and re-upgrade run on SQLite.
+  2. *Rule 2 hole.* A room-scoped sanction took its authority from room ownership, and the staff check
+     asked only for the superadmin role, so a superadmin with no moderator grant banned an admin in a
+     room it owned. A staff target now needs the superadmin role AND the moderator grant in every scope.
+  3. *The moderator grant leaked private rooms.* A platform moderator could invite anyone into anyone's
+     private room (the invitee then read its history; only the moderator's own read was logged) and
+     appoint its moderators. Inviting now needs an active owner or moderator MEMBERSHIP of the room
+     (`_is_member_moderator`), appointing needs the owner, and every invite writes an `invite` audit row.
+  4. *A lost evict or reauthorise envelope left sockets open on other workers.* Each socket now re-runs
+     `resolve()` every `COMMUNITY_WS_RECHECK_S` (30 s, the heartbeat) and closes with 4403 when its room
+     no longer resolves; the re-check writes no access row. A failed publish of either envelope logs
+     ERROR. Revocation therefore reaches every worker within one interval at worst.
+  5. Also fixed: a room moderator can no longer ban or mute the room's owner in it (409); a globally
+     muted user cannot create rooms, and nobody can create more than `COMMUNITY_ROOMS_PER_DAY` (10) a
+     day (429); a platform moderator's report-queue read of a private room writes the same
+     `private_room_access` row a direct read does; `delete`, `react` and `report` re-check access in
+     their own write, and `react` refuses a muted user; ChatPage drops a late frame from the socket of
+     the room just left (compared by socket, since `support` resolves to another id).
+  Tests: `tests/unit/test_community_room_authority_is_not_borrowed.py` (14 of 18 failed; the 4 that
+  passed are positive controls), `tests/unit/test_community_sockets_are_rechecked.py` (3 of 4 failed;
+  the positive control passed), and the last test in
+  `frontend/src/test/community_pending_invites_and_room_switches.test.tsx`.
+  `test_community_store_rules.py` expected a platform moderator appointing on the owner to reach the
+  owner check (409); it is now refused first (403).
 * **Frontend (minimal).** ChatPage still reads the nested `message` frame; it now replaces a message
   in place on `message_deleted`, keeps one copy when its own echo arrives, renders tombstones as
   "Message deleted" / "Message removed by a moderator", clears the room on `evicted`, and shows the
@@ -250,6 +278,12 @@ store directly):
   page appends.
 
 **Still open:**
+
+* **Ban eviction has a small race (follow-up).** A ban commits, then the route schedules the eviction;
+  a frame fanned out between the two still reaches the banned user's socket. The per-interval
+  re-check bounds it; nothing closes it exactly.
+* **Room creation limit is per user per 24 h, not per tenant.** Many accounts can still create many
+  rooms; say if a tenant-wide cap is wanted.
 
 * **Self-revoke is refused.** A superadmin cannot revoke its own grant (another superadmin must). This
   predates directive 109, which asked that self-revoke "stay allowed as before"; it was never allowed, so
@@ -269,18 +303,17 @@ store directly):
   `evicted` frame. Listed for the pages agent.
 * The existing Redis data is not migrated; a deployment that wants it needs a one-off import.
 * Known limits, not fixed: an anonymous socket (`WS_AUTH_REQUIRED=false`) to `support` creates an empty
-  support room row per attempt; a room moderator can sanction the room's owner; `/online` does one
+  support room row per attempt; `/online` does one
   user lookup per online user; flood control serialises one sender's sends with a process lock when
   the database is not PostgreSQL, so several workers sharing a SQLite file are not serialised against
   each other (production is PostgreSQL); each moderator read of a private room writes an audit
-  row; a platform moderator's report queue includes private rooms' reported messages without the
-  private-room access log line.
+  row (a report-queue read of a private room now writes one too).
 * Answered 2026-12-07 (directives 107 and 108, built above): only a superadmin sanctions staff; a global
   ban keeps the user's own support room.
 * Other first-write races (a duplicate report, reaction or first mark-read arriving together) answer
   503 once instead of 409; the database keeps one row.
-* `api/community_chat.py` coverage times out in the pre-commit gate and stays on
-  `docs/COVERAGE_UNMEASURABLE.txt` (it was there before this change).
+* `api/community_chat.py` is measured now: 84% in the pre-commit gate (2026-12-07, after the review
+  tests above), so it left `docs/COVERAGE_UNMEASURABLE.txt`, where it had been since before this work.
 * Migration `cm1a2b3c4d5e` now follows PR #433's `7f896d29f196` (re-pointed when #433 merged, which
   itself follows #425's `c8h9a0t1c2v3`); `alembic heads` shows one head, `cm1a2b3c4d5e`.
 
@@ -3782,7 +3815,7 @@ is the baseline, new violations block, and the baseline may only fall.
 | Stale references in living documents | 41 | `scripts/docs_freshness.py` |
 | Live capabilities with no production caller | 37 flagged of 154 | `scripts/capability_callers.py` |
 | Contested document subjects | 3 | named in `docs/REGISTRY.toml` |
-| Modules with recorded coverage debt | 199 | `docs/COVERAGE_UNMEASURABLE.txt` · `scripts/pre_commit_coverage.py` |
+| Modules with recorded coverage debt | 198 | `docs/COVERAGE_UNMEASURABLE.txt` · `scripts/pre_commit_coverage.py` |
 
 **The 223 is not 223 untested modules.** Every entry was recorded because
 measurement returned `None`, and until §E20 measurement returned `None` for

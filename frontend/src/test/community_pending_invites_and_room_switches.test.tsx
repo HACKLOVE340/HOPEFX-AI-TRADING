@@ -13,11 +13,16 @@
  * while its room is still the active one, and a failed send does not restore
  * its draft into another room's input.
  *
- * Every test here failed on 84f20b565.
+ * A frame from the previous room's socket, delivered after the switch, is
+ * dropped too (independent review of PR 438, follow-up): the page reads frames
+ * only from the socket it currently holds.
+ *
+ * Every test here failed on 84f20b565, except the last, added later, which
+ * failed on 743d1adef.
  */
 import React from 'react';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { render, screen, waitFor, fireEvent } from '@testing-library/react';
+import { render, screen, waitFor, fireEvent, act } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 
 const ROOMS = [
@@ -36,10 +41,13 @@ const chat = vi.hoisted(() => ({
 vi.mock('../hooks/useApi', () => ({ chatApi: chat }));
 
 const opened: string[] = [];
+const socketsByPath: Record<string, { onmessage: ((ev: { data: string }) => void) | null }> = {};
 vi.mock('../lib/ws', () => ({
   openAuthenticatedWebSocket: vi.fn((path: string) => {
     opened.push(path);
-    return { onmessage: null, close: vi.fn() };
+    const ws = { onmessage: null, close: vi.fn() };
+    socketsByPath[path] = ws;
+    return ws;
   }),
 }));
 
@@ -139,5 +147,23 @@ describe('a send answered after a room switch stays in its own room', () => {
     pending.reject({ response: { data: { detail: 'Slow mode' } } });
     await new Promise(r => setTimeout(r, 20));
     expect((screen.getByRole('textbox', { name: 'Message' }) as HTMLInputElement).value).toBe('');
+  });
+});
+
+describe("a frame from the previous room's socket is dropped", () => {
+  it('does not show a late frame from the socket of the room just left', async () => {
+    renderAt('/chat');
+    await waitFor(() => expect(opened).toContain('/ws/chat/r1'));
+    const old = socketsByPath['/ws/chat/r1']!;
+    fireEvent.click(await screen.findByText('Metals'));
+    await waitFor(() => expect(opened).toContain('/ws/chat/r2'));
+    act(() => old.onmessage?.({
+      data: JSON.stringify({
+        type: 'message',
+        message: { id: 'late', room_id: 'r1', user_id: 'u2', username: 'bob', content: 'from the old room', created_at: '2026-12-07T10:00:00Z' },
+      }),
+    }));
+    await new Promise(r => setTimeout(r, 20));
+    expect(screen.queryByText('from the old room')).toBeNull();
   });
 });

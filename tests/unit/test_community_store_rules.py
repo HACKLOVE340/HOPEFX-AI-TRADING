@@ -89,7 +89,9 @@ class TestMembership:
         _refused(store.set_room_moderator, A, rid, A.sub, True, "promote", status=403)
         _refused(store.set_room_moderator, A, rid, "ghost", True, "promote", status=404)
         _refused(store.set_room_moderator, A, "nope", B.sub, True, "promote", status=404)
-        _refused(store.set_room_moderator, ADMIN, rid, A.sub, True, "promote", status=409)
+        # A platform moderator is not the room's owner: appointing is the owner's alone
+        # (independent review of PR #438; this was 409, reaching the owner check).
+        _refused(store.set_room_moderator, ADMIN, rid, A.sub, True, "promote", status=403)
         assert store.set_room_moderator(A, rid, B.sub, True, "trusted")["role"] == "moderator"
         assert store.is_moderator_anywhere(B)
         # A room moderator sanctions in their room and reads only that room's log.

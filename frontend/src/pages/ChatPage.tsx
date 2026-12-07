@@ -165,7 +165,11 @@ const ChatPage: React.FC = () => {
     try {
       ws = openAuthenticatedWebSocket(`/ws/chat/${readable.id}`, token);
       wsRef.current = ws;
+      const own = ws;
       ws.onmessage = (ev) => {
+        // A late frame from the socket of the room just left is not this room's.
+        // Compared by socket, not room id: "support" resolves to another id.
+        if (wsRef.current !== own) return;
         try {
           const msg = JSON.parse(ev.data as string) as { type?: string; message?: ChatMessage };
           if ((msg.type === 'message' || msg.type === 'message_deleted') && msg.message) {
