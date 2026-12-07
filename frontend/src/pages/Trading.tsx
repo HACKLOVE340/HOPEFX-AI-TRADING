@@ -75,9 +75,12 @@ interface ClosedTrade {
   opened_at: string; closed_at: string; duration_minutes?: number;
 }
 
+// Every figure is null when `/trading/regime` measured nothing (no current
+// spot bars); `reason` then says why. Never render a null as 0%.
 interface MarketRegime {
-  regime: string; confidence: number; volatility: string;
-  trend: string; description?: string; updated_at?: string;
+  regime: string | null; confidence: number | null; volatility: string | null;
+  trend: string | null; description?: string; updated_at?: string;
+  data_source?: string; reason?: string | null;
 }
 
 interface BrainState {
@@ -856,7 +859,7 @@ function SignalsSummaryPanel({ symbol }: { symbol: string }) {
 
 // ── MarketRegimePanel ─────────────────────────────────────────────────────────
 
-function MarketRegimePanel({ symbol }: { symbol: string }) {
+export function MarketRegimePanel({ symbol }: { symbol: string }) {
   const isAuth   = useStore(selectIsAuth);
   const hydrated = useHasHydrated();
 
@@ -895,7 +898,7 @@ function MarketRegimePanel({ symbol }: { symbol: string }) {
     <Panel title="Market Regime">
       {isLoading ? <PanelSkeleton rows={3} /> : (
         <div className="flex flex-col gap-3">
-          {data ? (
+          {data?.regime ? (
             <>
               <div className="flex items-center justify-between">
                 <span className="text-[11px] text-[var(--text-muted)]">Regime</span>
@@ -905,25 +908,31 @@ function MarketRegimePanel({ symbol }: { symbol: string }) {
               </div>
               <div className="flex items-center justify-between">
                 <span className="text-[11px] text-[var(--text-muted)]">Confidence</span>
-                <span className="text-[12px] font-semibold tabular-nums" style={{ color: data.confidence >= 0.7 ? 'var(--bull)' : 'var(--warn)' }}>
-                  {(data.confidence * 100).toFixed(0)}%
+                <span className="text-[12px] font-semibold tabular-nums" style={{ color: (data.confidence ?? 0) >= 0.7 ? 'var(--bull)' : 'var(--warn)' }}>
+                  {data.confidence != null ? `${(data.confidence * 100).toFixed(0)}%` : 'Unavailable'}
                 </span>
               </div>
-              <div className="h-1.5 bg-[var(--border)] rounded-full overflow-hidden">
-                <div className="h-full rounded-full transition-all duration-500" style={{ width: `${data.confidence * 100}%`, backgroundColor: regimeColor(data.regime) }} />
-              </div>
+              {data.confidence != null && (
+                <div className="h-1.5 bg-[var(--border)] rounded-full overflow-hidden">
+                  <div className="h-full rounded-full transition-all duration-500" style={{ width: `${data.confidence * 100}%`, backgroundColor: regimeColor(data.regime) }} />
+                </div>
+              )}
               <div className="flex items-center justify-between">
                 <span className="text-[11px] text-[var(--text-muted)]">Volatility</span>
-                <span className="text-[11px] text-[var(--text)] font-semibold uppercase">{data.volatility}</span>
+                <span className="text-[11px] text-[var(--text)] font-semibold uppercase">{data.volatility ?? 'Unavailable'}</span>
               </div>
               <div className="flex items-center justify-between">
                 <span className="text-[11px] text-[var(--text-muted)]">Trend</span>
-                <span className="text-[11px] text-[var(--text)] font-semibold uppercase">{data.trend}</span>
+                <span className="text-[11px] text-[var(--text)] font-semibold uppercase">{data.trend ?? 'Unavailable'}</span>
               </div>
               {data.description && (
                 <p className="text-[10px] text-[var(--text-muted)] leading-relaxed border-t border-[var(--border)] pt-2">{data.description}</p>
               )}
             </>
+          ) : data ? (
+            <span className="text-[11px] text-[var(--text-muted)]">
+              Regime unavailable{data.reason ? ` — ${data.reason}` : ''}
+            </span>
           ) : (
             <span className="text-[11px] text-[var(--text-muted)]">No regime data</span>
           )}

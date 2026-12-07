@@ -420,8 +420,15 @@ class TestTradingEndpoints:
         assert body["mode"] in ("paper", "live"), f"the brain must name the venue it thinks it is in: {body['mode']}"
 
     def test_regime_endpoint(self, client):
+        # 2026-12-07: measured from the platform's own spot bars or not at all. With no feed the
+        # bundled history is days old, so nothing is measured: every figure is None and the reason
+        # says why. It used to answer ranging / 0.5 / medium / neutral, which nobody measured.
         body = _answer(client.get("/api/trading/regime", headers=_trader_headers()), 200, "regime", "confidence")
-        assert 0.0 <= float(body["confidence"]) <= 1.0, body["confidence"]
+        if body["data_source"] == "unavailable":
+            assert body["confidence"] is None and body["regime"] is None, body
+            assert str(body.get("reason") or "").strip(), body
+        else:
+            assert 0.0 <= float(body["confidence"]) <= 1.0, body["confidence"]
 
     def test_ohlcv_endpoint(self, client):
         # Route is /api/trading/ohlcv/{symbol}. Daily bars are the timeframe the bundled XAUUSD
