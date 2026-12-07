@@ -1955,7 +1955,8 @@ result of any test is unchanged, only the wall time (32.2 s afterwards).
 `alembic upgrade head` in a subprocess per test (about 1.7 s apiece); the chain now runs once per process and each test
 copies the migrated file. The gate skips files under `tests/`, so it is not measured.
 
-**Production defects the new tests pin and do not fix** (none was changed here):
+**Production defects the new tests pin and do not fix** (none was changed here; the four geopolitical ones were fixed
+later the same day — see "No geopolitical data is no geopolitical signal — 2026-12-07" below):
 
 * `news/geopolitical_risk.py`, four `xfail(strict=True)` tests in
   `tests/unit/test_geopolitical_risk_sources_and_clients.py`, each flips to a failure when fixed:
@@ -1985,3 +1986,40 @@ untouched: nine vacuous tests were made to assert (seven in `test_vol_targeted_s
 the auditor cannot see, now a module-level helper it can; two in `test_experiment_lineage_pinned_revision.py` only
 called `validate_record`, now assert what it returns and that the working copy had moved on), and the compose test
 gained one that runs the repository's own `scripts/ci/gate_c_docker_compose.py` on the main file. VACUOUS is now 826.
+
+
+## No geopolitical data is no geopolitical signal — 2026-12-07
+
+`news/geopolitical_risk.py` read "nothing measured" as a measurement. With every source down,
+`WorldMonitorAPIClient.calculate_gold_risk_score()` scored 0 and reported `gold_outlook` "bearish"; and the path the
+API and the frontend actually use was worse — measured before the fix, `GeopoliticalRiskProvider.get_gold_trading_signal()`
+scored the hard-coded static baseline as live and answered **BUY / strongly_bullish / risk 100 / confidence ~1.0**.
+Three more defects: serving the stale cache re-stamped it `now()` on every poll, so `stale_cache_max_age_s` never
+tripped; `CustomDataLayerConfig.__init__` shallow-copied `LAYER_CONFIGS`, so one instance's changes leaked into the
+class and every later instance; and through that, `get_custom_layer_config()` damped layer weights again on each call
+(`natural` 0.5 → 0.35 → 0.245).
+
+* Nothing measured is now explicit: `GoldImpact.UNKNOWN` (`"unknown"`), no score (`None`), `data_available: false`
+  and `unavailable_reason`. The client returns that when no layer answered; `get_risk_assessment` returns it when
+  there are no events, only the static baseline, or a live cache older than `stale_cache_max_age_s`
+  (`_measurement_gap`), and otherwise scores live events only. `get_gold_trading_signal` then answers HOLD with
+  strength and confidence 0 — never BUY or SELL. A measured low score still reads "bearish".
+* `_fetch_events_from_source` flags when it serves the stale cache; `_refresh_cache` then keeps the cache timestamp,
+  does not reset the recovery warning or failure counters, and does not re-add the events to history.
+* `CustomDataLayerConfig` deep-copies its table (and copies a caller's override dict).
+* `api/news.py::get_sentiment_for_symbol` skips an unmeasured assessment explicitly (it was safe only because
+  `float(None)` raised inside a bare `except`).
+
+Evidence: the four former `xfail(strict=True)` tests in `tests/unit/test_geopolitical_risk_sources_and_clients.py`
+xfailed on the pre-fix module and pass now; `TestNothingMeasuredIsNoSignal` (all sources down, kill switch, a 2-hour
+live cache, the module helper — failed on the pre-fix tree with `'BUY' not in ('BUY', 'SELL')`) and two stale-cache
+tests were added. Two assertions encoded a fabricated score for no data and were corrected:
+`test_no_data_at_all_scores_zero` (now `..._has_no_score`, `None`) and
+`test_geopolitical_risk.py::test_global_risk_score_in_range` (unmeasured is `None`; a measured case keeps the range
+check). Coverage of the module by the gate's own method: 98.25%.
+
+Not done: `/api/news/geopolitical/events` still serves the static baseline for display; `NewsSentimentEngine
+.get_geopolitical_risk_score` (read only by its `health()`) still scores whatever is cached, static baseline
+included; the frontend's `GeopoliticalPanel` does not read `data_available`, and `chart-api.ts` still types `risk_score` /
+`global_risk_score` as `number` (by reading, not run: the panel shows HOLD, an "UNKNOWN" badge and a `—` gauge
+label for a `null` score, and does not crash). No live World Monitor, GDELT, ACLED or ReliefWeb run.

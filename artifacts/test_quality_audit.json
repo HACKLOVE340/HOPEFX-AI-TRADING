@@ -528,7 +528,7 @@
   "RANGE-OK-4XX": 110,
   "RANGE-OK-5XX": 49,
   "SKIP-SKIPIF": 33,
-  "SKIP-XFAIL": 7,
+  "SKIP-XFAIL": 3,
   "TAUTOLOGY": 98,
   "VACUOUS": 826
  },
@@ -16422,42 +16422,6 @@
   },
   {
    "extra": {},
-   "file": "tests/unit/test_geopolitical_risk_sources_and_clients.py",
-   "kind": "SKIP-XFAIL",
-   "line": 737,
-   "note": "DEFECT: the stale-cache age limit never trips in the poll loop. With every source down, _fetch_events_from_source returns the stale cached events (source is not",
-   "snippet": "pytest.mark.xfail(strict=True, reason=\"DEFECT: the stale-cache age limit never trips in the poll loop. With every source",
-   "test": "test_serving_the_stale_cache_does_not_make_it_fresh"
-  },
-  {
-   "extra": {},
-   "file": "tests/unit/test_geopolitical_risk_sources_and_clients.py",
-   "kind": "SKIP-XFAIL",
-   "line": 1390,
-   "note": "DEFECT: with every source down, calculate_gold_risk_score() reports gold_outlook 'bearish' (score 0 < _RISK_LOW). Reproduce: WorldMonitorAPIClient(); await calc",
-   "snippet": "pytest.mark.xfail(strict=True, reason=\"DEFECT: with every source down, calculate_gold_risk_score() reports gold_outlook ",
-   "test": "test_no_data_is_not_a_bearish_signal"
-  },
-  {
-   "extra": {},
-   "file": "tests/unit/test_geopolitical_risk_sources_and_clients.py",
-   "kind": "SKIP-XFAIL",
-   "line": 1536,
-   "note": "DEFECT: __init__ shallow-copies LAYER_CONFIGS, so every instance mutates the class-level layer dicts. Reproduce: a = CustomDataLayerConfig(); a.disable_layer('c",
-   "snippet": "pytest.mark.xfail(strict=True, reason=\"DEFECT: __init__ shallow-copies LAYER_CONFIGS, so every instance mutates the clas",
-   "test": "test_one_instance_does_not_change_another"
-  },
-  {
-   "extra": {},
-   "file": "tests/unit/test_geopolitical_risk_sources_and_clients.py",
-   "kind": "SKIP-XFAIL",
-   "line": 1549,
-   "note": "DEFECT: get_custom_layer_config() feeds the damped weights back through the leaking constructor, so each call damps again: 'natural' goes 0.5 -> 0.35 -> 0.245 -",
-   "snippet": "pytest.mark.xfail(strict=True, reason=\"DEFECT: get_custom_layer_config() feeds the damped weights back through the leaki",
-   "test": "test_the_gold_optimised_factory_is_repeatable"
-  },
-  {
-   "extra": {},
    "file": "tests/unit/test_integration_pipeline.py",
    "kind": "SKIP-SKIPIF",
    "line": 608,
@@ -16691,5 +16655,5 @@
    "test": "test_a_real_client_crosses_loops_with_the_factory_and_only_with_it"
   }
  ],
- "test_functions": 37451
+ "test_functions": 37462
 }
