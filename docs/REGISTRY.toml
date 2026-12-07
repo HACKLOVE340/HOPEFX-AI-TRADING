@@ -5273,6 +5273,12 @@ owner = "hacklove340"
 state = "draft"
 
 [[document]]
+path = "docs/audit/ARENA_RECOVERY_2026-12-07.md"
+tier = "T3"
+owner = "hacklove340"
+state = "draft"
+
+[[document]]
 path = "docs/audit/BALANCE_SOURCE_MEASUREMENT_2026-10-28.md"
 tier = "T3"
 owner = "hacklove340"
