@@ -263,7 +263,30 @@ def _imports_module(text: str, module_path: Path) -> bool:
         posix = posix.removesuffix("/__init__")
 
     dotted = posix.replace("/", ".")
-    if f"from {dotted} import" in text or f"import {dotted}" in text or f"{dotted}." in text:
+    # Boundaries, not bare substrings. `f"{dotted}."` found `finance.` inside
+    # `yfinance.download(...)`, so ten test files that import no `finance`
+    # module were charged to `finance/__init__.py` — about 145 s of unrelated
+    # model training, and the module's run timed out (owner decision
+    # 2026-12-07). The name must start where the text is neither an identifier
+    # character nor a dot (`metadata.x` is not `data.x`, `legacy.finance.x` is
+    # not `finance.x`), and `import {dotted}` must end where the name does
+    # (`import finance_tools` is not `import finance`). `from {dotted} import`
+    # is already bounded on both sides by the keywords.
+    #
+    # `importlib.import_module("redis")` is the fifth form. It names the module
+    # exactly, with no trailing dot, so neither the old substrings nor the
+    # bounded ones see it; the old rule paired
+    # tests/unit/test_jobs_shared_worker_ownership.py with redis/__init__.py
+    # only by accident, through `fakeredis.`. Recognising the call keeps that
+    # pair for the right reason. (`import_module("pkg.mod")` already pairs
+    # `pkg/__init__.py` through the dotted form: the quote is a boundary.)
+    name = re.escape(dotted)
+    if dotted in text and (
+        f"from {dotted} import" in text
+        or re.search(rf"import {name}(?!\w)", text)
+        or re.search(rf"(?<![\w.]){name}\.", text)
+        or re.search(rf"""(?:import_module|__import__)\(\s*["']{name}["']""", text)
+    ):
         return True
 
     package, _, stem = posix.rpartition("/")

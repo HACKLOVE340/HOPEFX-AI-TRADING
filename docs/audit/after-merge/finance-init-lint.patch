@@ -1,0 +1,548 @@
+diff --git a/finance/__init__.py b/finance/__init__.py
+index ce492edf5..9eb9eaedf 100644
+--- a/finance/__init__.py
++++ b/finance/__init__.py
+@@ -12,7 +12,6 @@ outbox, and unified risk enforcement.
+ All services use Decimal-only arithmetic for financial amounts.
+ """
+ 
+-
+ # ── Startup hook registration ────────────────────────────────────────────────
+ # `core` may not import `finance` (package_register.toml), so the startup
+ # composition root keeps no reference to this package. Instead finance
+@@ -25,9 +24,9 @@ All services use Decimal-only arithmetic for financial amounts.
+ # `finance.reconciliation` at this point would pull the database and broker
+ # stack into every `import finance`. The factory imports it on first call
+ # instead, which only happens during real startup.
+-from typing import Any as _Any  # noqa: E402
++from typing import Any as _Any
+ 
+-from core.startup_factories import register_startup_hook as _register_startup_hook  # noqa: E402
++from core.startup_factories import register_startup_hook as _register_startup_hook
+ 
+ 
+ async def _financial_integrity_loop(s: _Any, stop_event: _Any = None) -> _Any:
+diff --git a/finance/outbox.py b/finance/outbox.py
+index fc05d7737..d92a0edaa 100644
+--- a/finance/outbox.py
++++ b/finance/outbox.py
+@@ -37,6 +37,9 @@ from typing import Any
+ 
+ logger = logging.getLogger(__name__)
+ 
++# A record that has failed this many publish attempts moves to the dead-letter queue.
++_MAX_PUBLISH_ATTEMPTS = 5
++
+ 
+ class OutboxError(Exception):
+     """Raised when an outbox operation fails."""
+@@ -198,7 +201,7 @@ class OutboxPublisher:
+                     published += 1
+                 except Exception as exc:
+                     record.attempt_count += 1
+-                    if record.attempt_count >= 5:
++                    if record.attempt_count >= _MAX_PUBLISH_ATTEMPTS:
+                         record.status = "dead_letter"
+                         record.error_json = json.dumps({"error": str(exc)})
+                         record.claimed_by = None
+@@ -299,11 +302,7 @@ class OutboxPublisher:
+         try:
+             from database.models import EventOutbox
+ 
+-            record = (
+-                session.query(EventOutbox)
+-                .filter(EventOutbox.event_id == event_id)
+-                .first()
+-            )
++            record = session.query(EventOutbox).filter(EventOutbox.event_id == event_id).first()
+             if not record:
+                 return False
+             if record.status != "dead_letter":
+diff --git a/finance/risk_enforcement.py b/finance/risk_enforcement.py
+index 26171242e..8afe57465 100644
+--- a/finance/risk_enforcement.py
++++ b/finance/risk_enforcement.py
+@@ -132,15 +132,27 @@ class RiskEnforcementService:
+             reason_codes.append("no_risk_manager_configured")
+             message = "Risk enforcement fail-closed: no risk manager or gatekeeper configured"
+             logger.critical(
+-                "Risk enforcement: rejecting order for account %s — no risk validator "
+-                "configured (fail-closed default)",
++                "Risk enforcement: rejecting order for account %s — no risk validator configured (fail-closed default)",
+                 account_id,
+             )
+             # Still persist the rejection so the decision is auditable
+             return self._persist_and_build(
+-                account_id, symbol, side, quantity, notional, order_id,
+-                reason_codes, limits, approved, message, order_type,
+-                reference_price, correlation_id, decision_ttl_minutes, decided_by, caller,
++                account_id,
++                symbol,
++                side,
++                quantity,
++                notional,
++                order_id,
++                reason_codes,
++                limits,
++                approved,
++                message,
++                order_type,
++                reference_price,
++                correlation_id,
++                decision_ttl_minutes,
++                decided_by,
++                caller,
+             )
+ 
+         # ── Evaluate via the gatekeeper (if wired) ────────────────────────
+@@ -163,8 +175,7 @@ class RiskEnforcementService:
+                     # sync evaluation if async. The caller (async engine)
+                     # should use enforce_async() instead.
+                     logger.debug(
+-                        "Risk enforcement: gatekeeper.evaluate is async; "
+-                        "use enforce_async for full gate evaluation."
++                        "Risk enforcement: gatekeeper.evaluate is async; use enforce_async for full gate evaluation."
+                     )
+                 else:
+                     result = self._gate.evaluate(gate_input)
+@@ -189,9 +200,7 @@ class RiskEnforcementService:
+         rm_passed: bool | None = None
+         if self._risk is not None:
+             try:
+-                rm_result = self._evaluate_risk_manager(
+-                    account_id, symbol, side, quantity, notional, order_id
+-                )
++                rm_result = self._evaluate_risk_manager(account_id, symbol, side, quantity, notional, order_id)
+                 if rm_result is not None:
+                     rm_passed = bool(rm_result.get("approved", False))
+                     reason_codes.extend(rm_result.get("reason_codes", []))
+@@ -264,9 +273,7 @@ class RiskEnforcementService:
+             # If we cannot persist the decision, we must NOT approve —
+             # an unrecorded approval is not an approval.
+             logger.error("Risk enforcement: failed to persist decision: %s", exc)
+-            raise RiskEnforcementError(
+-                f"Risk decision persistence failed: {exc}"
+-            ) from exc
++            raise RiskEnforcementError(f"Risk decision persistence failed: {exc}") from exc
+ 
+         result = RiskEnforcementResult(
+             approved=approved,
+@@ -343,9 +350,7 @@ class RiskEnforcementService:
+             )
+             decision_id = record.get("decision_id", decision_id)
+         except Exception as exc:
+-            raise RiskEnforcementError(
+-                f"Risk decision persistence failed: {exc}"
+-            ) from exc
++            raise RiskEnforcementError(f"Risk decision persistence failed: {exc}") from exc
+ 
+         result = RiskEnforcementResult(
+             approved=approved,
+@@ -373,8 +378,6 @@ class RiskEnforcementService:
+         **kwargs: Any,
+     ) -> RiskEnforcementResult:
+         """Async version that fully evaluates an async gatekeeper."""
+-        from finance.risk_decision import risk_decision_service
+-
+         symbol = kwargs.get("symbol", "")
+         side = kwargs.get("side", "")
+         quantity = kwargs.get("quantity")
+@@ -396,8 +399,16 @@ class RiskEnforcementService:
+                 account_id,
+             )
+             return self._persist_and_build(
+-                account_id, symbol, side, quantity, notional, order_id,
+-                reason_codes, limits, approved, message,
++                account_id,
++                symbol,
++                side,
++                quantity,
++                notional,
++                order_id,
++                reason_codes,
++                limits,
++                approved,
++                message,
+                 kwargs.get("order_type", "market"),
+                 kwargs.get("reference_price"),
+                 kwargs.get("correlation_id"),
+@@ -440,9 +451,7 @@ class RiskEnforcementService:
+         rm_passed: bool | None = None
+         if self._risk is not None:
+             try:
+-                rm_result = self._evaluate_risk_manager(
+-                    account_id, symbol, side, quantity, notional, order_id
+-                )
++                rm_result = self._evaluate_risk_manager(account_id, symbol, side, quantity, notional, order_id)
+                 if rm_result is not None:
+                     rm_passed = bool(rm_result.get("approved", False))
+                     reason_codes.extend(rm_result.get("reason_codes", []))
+@@ -475,8 +484,16 @@ class RiskEnforcementService:
+ 
+         # ── Persist via helper ───────────────────────────────────────────
+         return self._persist_and_build(
+-            account_id, symbol, side, quantity, notional, order_id,
+-            reason_codes, limits, approved, message,
++            account_id,
++            symbol,
++            side,
++            quantity,
++            notional,
++            order_id,
++            reason_codes,
++            limits,
++            approved,
++            message,
+             kwargs.get("order_type", "market"),
+             kwargs.get("reference_price"),
+             kwargs.get("correlation_id"),
+diff --git a/neural_text_model.py b/neural_text_model.py
+index ef66d1831..a41ca67a3 100644
+--- a/neural_text_model.py
++++ b/neural_text_model.py
+@@ -19,6 +19,7 @@ Usage:
+     python3 neural_text_model.py test
+     python3 neural_text_model.py generate "A stop-loss is"
+ """
++
+ from __future__ import annotations
+ 
+ import argparse
+@@ -28,12 +29,12 @@ import random
+ import re
+ import time
+ import logging
+-from dataclasses import dataclass, field
++from dataclasses import dataclass
+ from pathlib import Path
+ from typing import Any
+ 
+ import torch
+-import torch.nn as nn
++from torch import nn
+ 
+ logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
+ logger = logging.getLogger("neural-lm")
+@@ -45,12 +46,19 @@ PROVENANCE_PATH = BASE_DIR / ".neural_lm_provenance.json"
+ 
+ MODEL_VERSION = "1.0.0"
+ 
++# Thresholds used by generation / self-check below.
++_MIN_PROMPT_IDS = 2  # the model needs at least two prompt characters of context
++_MIN_GENERATED_CHARS = 100  # stop early once this much text has been produced
++_MIN_SENTENCE_CHARS = 10  # shorter fragments are not counted as sentences
++
+ 
+ # ── Training configuration ────────────────────────────────────────────────
+ 
++
+ @dataclass
+ class TrainingConfig:
+     """Configuration for model training."""
++
+     epochs: int = 30
+     seq_len: int = 120
+     batch_size: int = 64
+@@ -71,21 +79,25 @@ class TrainingConfig:
+         return {k: v for k, v in self.__dict__.items()}
+ 
+     @classmethod
+-    def from_dict(cls, d: dict) -> "TrainingConfig":
++    def from_dict(cls, d: dict) -> TrainingConfig:
+         return cls(**{k: v for k, v in d.items() if k in cls.__dataclass_fields__})
+ 
+ 
+ # ── Model definition ───────────────────────────────────────────────────────
+ 
++
+ class LanguageModel(nn.Module):
+     """Character-level LSTM language model."""
+ 
+-    def __init__(self, vocab_size: int, embed_dim: int = 128, hidden_dim: int = 256,
+-                 num_layers: int = 2, dropout: float = 0.3):
++    def __init__(
++        self, vocab_size: int, embed_dim: int = 128, hidden_dim: int = 256, num_layers: int = 2, dropout: float = 0.3
++    ):
+         super().__init__()
+         self.embedding = nn.Embedding(vocab_size, embed_dim)
+         self.lstm = nn.LSTM(
+-            embed_dim, hidden_dim, num_layers=num_layers,
++            embed_dim,
++            hidden_dim,
++            num_layers=num_layers,
+             dropout=dropout if num_layers > 1 else 0,
+             batch_first=True,
+         )
+@@ -167,14 +179,15 @@ I can cover a pretty wide ground. On the trading side, I can explain concepts li
+ def build_corpus() -> str:
+     """Normalize and write the corpus to a file."""
+     text = CORPUS.strip()
+-    text = re.sub(r'\s+', ' ', text)
+-    with open(CORPUS_PATH, 'w') as f:
++    text = re.sub(r"\s+", " ", text)
++    with open(CORPUS_PATH, "w") as f:
+         f.write(text)
+     return text
+ 
+ 
+ # ── Training ────────────────────────────────────────────────────────────────
+ 
++
+ def set_seed(seed: int) -> None:
+     """Set all random seeds for reproducibility."""
+     random.seed(seed)
+@@ -192,9 +205,9 @@ def split_dataset(data: torch.Tensor, val_split: float, test_split: float, seed:
+ 
+     # Use a fixed offset based on seed for deterministic split
+     offset = seed % 100
+-    train_data = data[offset:offset + n_train]
+-    val_data = data[offset + n_train:offset + n_train + n_val]
+-    test_data = data[offset + n_train + n_val:offset + n_train + n_val + n_test]
++    train_data = data[offset : offset + n_train]
++    val_data = data[offset + n_train : offset + n_train + n_val]
++    test_data = data[offset + n_train + n_val : offset + n_train + n_val + n_test]
+ 
+     return train_data, val_data, test_data
+ 
+@@ -209,7 +222,7 @@ def train_model(config: TrainingConfig | None = None):
+     logger.info("Corpus size: %d characters", len(text))
+ 
+     # Build character vocabulary
+-    chars = sorted(list(set(text)))
++    chars = sorted(set(text))
+     char_to_idx = {c: i for i, c in enumerate(chars)}
+     idx_to_char = {i: c for i, c in enumerate(chars)}
+     vocab_size = len(chars)
+@@ -227,9 +240,7 @@ def train_model(config: TrainingConfig | None = None):
+ 
+     # Convert text to tensor
+     full_data = torch.tensor([char_to_idx[c] for c in text], dtype=torch.long)
+-    train_data, val_data, test_data = split_dataset(
+-        full_data, config.val_split, config.test_split, config.seed
+-    )
++    train_data, val_data, test_data = split_dataset(full_data, config.val_split, config.test_split, config.seed)
+     logger.info("Split: train=%d, val=%d, test=%d", len(train_data), len(val_data), len(test_data))
+ 
+     optimizer = torch.optim.Adam(model.parameters(), lr=config.lr)
+@@ -247,7 +258,7 @@ def train_model(config: TrainingConfig | None = None):
+ 
+         for _ in range(config.batches_per_epoch):
+             start = random.randint(0, max(total_chars - config.seq_len - 2, 0))
+-            batch_data = train_data[start:start + config.seq_len + 1]
++            batch_data = train_data[start : start + config.seq_len + 1]
+ 
+             inputs = batch_data[:-1].unsqueeze(0)
+             targets = batch_data[1:].unsqueeze(0)
+@@ -272,7 +283,7 @@ def train_model(config: TrainingConfig | None = None):
+         with torch.no_grad():
+             for _ in range(min(50, max(len(val_data) // (config.seq_len * 2), 1))):
+                 start = random.randint(0, max(len(val_data) - config.seq_len - 2, 0))
+-                batch_data = val_data[start:start + config.seq_len + 1]
++                batch_data = val_data[start : start + config.seq_len + 1]
+                 inputs = batch_data[:-1].unsqueeze(0)
+                 targets = batch_data[1:].unsqueeze(0)
+                 outputs, _ = model(inputs)
+@@ -285,7 +296,11 @@ def train_model(config: TrainingConfig | None = None):
+         elapsed = time.time() - t0
+         logger.info(
+             "Epoch %d/%d — Train Loss: %.4f — Val Loss: %.4f — Time: %.1fs",
+-            epoch + 1, config.epochs, train_loss, val_loss, elapsed
++            epoch + 1,
++            config.epochs,
++            train_loss,
++            val_loss,
++            elapsed,
+         )
+ 
+     # Overfitting detection
+@@ -295,7 +310,9 @@ def train_model(config: TrainingConfig | None = None):
+     if overfitting_detected:
+         logger.warning(
+             "Overfitting detected: val_loss (%.4f) exceeds train_loss (%.4f) by more than %.0f%%",
+-            final_val, final_train, config.overfit_threshold * 100
++            final_val,
++            final_train,
++            config.overfit_threshold * 100,
+         )
+     else:
+         logger.info("No overfitting detected (val_loss %.4f, train_loss %.4f)", final_val, final_train)
+@@ -307,7 +324,7 @@ def train_model(config: TrainingConfig | None = None):
+     with torch.no_grad():
+         for _ in range(min(50, max(len(test_data) // (config.seq_len * 2), 1))):
+             start = random.randint(0, max(len(test_data) - config.seq_len - 2, 0))
+-            batch_data = test_data[start:start + config.seq_len + 1]
++            batch_data = test_data[start : start + config.seq_len + 1]
+             inputs = batch_data[:-1].unsqueeze(0)
+             targets = batch_data[1:].unsqueeze(0)
+             outputs, _ = model(inputs)
+@@ -350,7 +367,7 @@ def train_model(config: TrainingConfig | None = None):
+     logger.info("Model saved to %s (version %s)", MODEL_PATH, config.version)
+ 
+     # Save provenance
+-    with open(PROVENANCE_PATH, 'w') as f:
++    with open(PROVENANCE_PATH, "w") as f:
+         json.dump(checkpoint["provenance"], f, indent=2)
+     logger.info("Provenance saved to %s", PROVENANCE_PATH)
+ 
+@@ -359,6 +376,7 @@ def train_model(config: TrainingConfig | None = None):
+ 
+ # ── Generation ──────────────────────────────────────────────────────────────
+ 
++
+ class TextGenerator:
+     """Loads a trained model and generates text from a prompt."""
+ 
+@@ -398,10 +416,7 @@ class TextGenerator:
+             )
+             self.model.load_state_dict(checkpoint["model_state"])
+             self.model.eval()
+-            logger.info(
+-                "Loaded neural language model v%s: %d chars in vocab",
+-                self.version, self.vocab_size
+-            )
++            logger.info("Loaded neural language model v%s: %d chars in vocab", self.version, self.vocab_size)
+         except Exception as exc:
+             logger.error("Failed to load model: %s", exc)
+             self.model = None
+@@ -415,11 +430,10 @@ class TextGenerator:
+         if self.model is None:
+             return ""
+ 
+-        device = torch.device("cpu")
+         model = self.model
+ 
+         prompt_ids = [self.char_to_idx.get(c, 0) for c in prompt]
+-        if len(prompt_ids) < 2:
++        if len(prompt_ids) < _MIN_PROMPT_IDS:
+             prompt_ids = [0, 0]
+ 
+         context = prompt_ids[-120:]
+@@ -445,17 +459,13 @@ class TextGenerator:
+                 generated.append(next_idx)
+ 
+                 if len(generated) > len(context) + 10:
+-                    char = self.idx_to_char.get(next_idx, '')
+-                    if char in '.!?':
+-                        text_so_far = ''.join(
+-                            self.idx_to_char.get(i, '') for i in generated[len(context):]
+-                        )
+-                        if len(text_so_far.strip()) > 100:
++                    char = self.idx_to_char.get(next_idx, "")
++                    if char in ".!?":
++                        text_so_far = "".join(self.idx_to_char.get(i, "") for i in generated[len(context) :])
++                        if len(text_so_far.strip()) > _MIN_GENERATED_CHARS:
+                             break
+ 
+-        new_text = ''.join(
+-            self.idx_to_char.get(i, '') for i in generated[len(context):]
+-        )
++        new_text = "".join(self.idx_to_char.get(i, "") for i in generated[len(context) :])
+         return new_text.strip()
+ 
+     def test_quality(self, prompts: list[str] | None = None, repetition_threshold: float = 0.5) -> dict[str, Any]:
+@@ -470,20 +480,22 @@ class TextGenerator:
+         for prompt in prompts:
+             text = self.generate(prompt, max_length=400, temperature=0.8)
+             # Repetition detection: check if any sentence repeats
+-            sentences = [s.strip() for s in re.split(r'(?<=[.!?])\s+', text) if len(s.strip()) > 10]
++            sentences = [s.strip() for s in re.split(r"(?<=[.!?])\s+", text) if len(s.strip()) > _MIN_SENTENCE_CHARS]
+             repeat_count = 0
+             for i, s in enumerate(sentences):
+-                if s in sentences[i+1:]:
++                if s in sentences[i + 1 :]:
+                     repeat_count += 1
+             repetition_rate = repeat_count / max(len(sentences), 1)
+-            results.append({
+-                "prompt": prompt,
+-                "response": text[:300],
+-                "length": len(text),
+-                "sentences": len(sentences),
+-                "repetition_rate": repetition_rate,
+-                "has_repetition": repetition_rate > repetition_threshold,
+-            })
++            results.append(
++                {
++                    "prompt": prompt,
++                    "response": text[:300],
++                    "length": len(text),
++                    "sentences": len(sentences),
++                    "repetition_rate": repetition_rate,
++                    "has_repetition": repetition_rate > repetition_threshold,
++                }
++            )
+ 
+         avg_repetition = sum(r["repetition_rate"] for r in results) / len(results)
+         return {
+@@ -497,6 +509,7 @@ class TextGenerator:
+ 
+ # ── CLI ─────────────────────────────────────────────────────────────────────
+ 
++
+ def main():
+     parser = argparse.ArgumentParser(description="Neural text model for HOPEFX AI Assistant")
+     sub = parser.add_subparsers(dest="command")
+@@ -538,7 +551,7 @@ def main():
+         if gen.available:
+             print(gen.generate(args.prompt, max_length=500))
+         else:
+-            print("Model not loaded. Run: python3 neural_text_model.py train", file=__import__('sys').stderr)
++            print("Model not loaded. Run: python3 neural_text_model.py train", file=__import__("sys").stderr)
+     else:
+         parser.print_help()
+ 
+diff --git a/news/geopolitical_risk.py b/news/geopolitical_risk.py
+index 1df83d3f3..7b12e012d 100644
+--- a/news/geopolitical_risk.py
++++ b/news/geopolitical_risk.py
+@@ -2463,7 +2463,7 @@ class CustomDataLayerConfig:
+                 gold_config[name] = {
+                     **cfg,
+                     "enabled": True,
+-                    "weight": cfg["weight"] * 0.7,  # type: ignore[operator]  # Reduce weight  
++                    "weight": cfg["weight"] * 0.7,  # type: ignore[operator]  # Reduce weight
+                 }
+             else:
+                 gold_config[name] = {**cfg, "enabled": False}
+diff --git a/research/pipeline/models_deep.py b/research/pipeline/models_deep.py
+index b7ab32604..3e1af2f89 100644
+--- a/research/pipeline/models_deep.py
++++ b/research/pipeline/models_deep.py
+@@ -52,7 +52,7 @@ import numpy as np
+ # so the checksum baseline cannot be reached from here. `ml` installs its verifier
+ # on this module when it is imported; `load` refuses rather than proceeding
+ # without one, because the very next thing it does is deserialise a pickle.
+-_INTEGRITY_VERIFIER: "Any | None" = None
++_INTEGRITY_VERIFIER: Any | None = None
+ 
+ 
+ def install_integrity_verifier(verifier: Any) -> None:
+@@ -69,6 +69,7 @@ def install_integrity_verifier(verifier: Any) -> None:
+ def _integrity_verifier() -> Any | None:
+     return _INTEGRITY_VERIFIER
+ 
++
+ logger = logging.getLogger(__name__)
+ 
+ # ── PyTorch (preferred; lighter than TF for this use-case) ───────────────────
+@@ -722,10 +723,7 @@ class DeepPredictor:
+             )
+         columns = np.asarray(self.scaler.mean_).shape[0]
+         if array.ndim != 2 or array.shape[1] != columns:
+-            raise ValueError(
+-                f"expected a 2-D array with {columns} feature columns, got "
+-                f"shape {array.shape}"
+-            )
++            raise ValueError(f"expected a 2-D array with {columns} feature columns, got shape {array.shape}")
+         return np.asarray(self.scaler.transform(array), dtype=np.float32)
+ 
+     def save(self, path: str | Path) -> None:
+@@ -798,8 +796,7 @@ class DeepPredictor:
+             verified = bool(verifier(path))
+         except Exception as exc:
+             raise RuntimeError(
+-                f"refusing to torch.load {path.name}: the integrity baseline could "
+-                f"not be consulted ({exc})"
++                f"refusing to torch.load {path.name}: the integrity baseline could not be consulted ({exc})"
+             ) from exc
+         if not verified:
+             raise RuntimeError(

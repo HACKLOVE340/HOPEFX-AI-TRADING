@@ -226,8 +226,8 @@ injected = "Five ways the register can stop being true, each refused: a headline
 id = "coverage-gate"
 kind = "precommit_hook"
 runs = "scripts/pre_commit_coverage.py"
-evidence = "tests/unit/test_coverage_gate_injections.py"
-injected = "A module at 25% fails and a well-covered one passes; the defect found here is that a module at 0% PASSED, as did one whose test file could not be imported — coverage produced no TOTAL line, the parser returned None, and None meant 'warn but do not block'. An unmeasurable module now fails; SKIP_COVERAGE_GATE=1 remains the documented bypass"
+evidence = "tests/unit/test_coverage_gate_injections.py; tests/unit/test_coverage_gate_pairs_only_real_imports.py"
+injected = "A module at 25% fails and a well-covered one passes; the defect found here is that a module at 0% PASSED, as did one whose test file could not be imported — coverage produced no TOTAL line, the parser returned None, and None meant 'warn but do not block'. An unmeasurable module now fails; SKIP_COVERAGE_GATE=1 remains the documented bypass. 2026-12-07 (test pairing): `_imports_module` matched dotted names as bare substrings, so `yfinance.` paired ten unrelated test files (about 145 s of model training) with finance/__init__.py and its run timed out. test_coverage_gate_pairs_only_real_imports.py run against the pre-fix script: 10 of 35 failed — the six longer-name refusals (`yacct.` / `vendor.sources.yacct.` / `legacy.acct.books.` / `metaacct.books.` / `import acct_tools` / the three real yfinance-importing test files) and four `import_module`/`__import__` positive controls the old rule never recognised; the other 25 positive controls passed before and after, so the narrowing removes no legitimate form"
 
 [[gate]]
 id = "doc-metrics"
