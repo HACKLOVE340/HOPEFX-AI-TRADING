@@ -3431,9 +3431,9 @@ or the frozen split is weakened by any item.
 1. **Merge order: #421, then #422, then #423.** The orchestrator resolves conflicts between merges; the owner performs
    each merge. *Decided; the owner's action.*
 2. **Corpus pins for #423** (`page_catalogue`, `document_registry` in `ai/assistant/corpus_pins.toml`): the
-   orchestrator prepared a review of the drift; the owner approves after reading it. **Not yet approved.** No agent runs
-   `--reapprove`; until the owner does, `test_the_brief_names_only_pages_that_exist` stays red on the branch.
-   *Decided, not done.*
+   orchestrator prepared a review of the drift; the owner read it and approved the pins in session. The orchestrator
+   applied them with `corpus_pins.py --reapprove` (the actor records the owner) in commit `f52f913f0`, PR #424. No other
+   agent re-approves pins. *Decided and done (PR #424).*
 3. **Community: foundation first**, in this order: database storage; moderation (report, mute, ban, slow mode);
    message length and flood limits; privacy fixes (a DM recipient must exist, no raw user ids on the online list,
    support-room access); then membership, search and mentions; the market context rail and an AI participant later.

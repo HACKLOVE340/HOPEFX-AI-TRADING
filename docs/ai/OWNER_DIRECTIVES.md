@@ -512,8 +512,9 @@ MASTER_OUTSTANDING §A32.
 
 94. **Merge order: #421, then #422, then #423.** The orchestrator resolves conflicts between merges; the owner merges
     (scope: those three PRs).
-95. **Corpus pins for #423 are approved by the owner after reading the orchestrator's drift review.** No agent runs
-    `--reapprove` (scope: `page_catalogue`, `document_registry` in `ai/assistant/corpus_pins.toml`; not yet approved).
+95. **Corpus pins for #423 are approved by the owner after reading the orchestrator's drift review** — approved in
+    session 2026-12-07 and applied by the orchestrator with `corpus_pins.py --reapprove` (actor: the owner) in commit
+    `f52f913f0`, PR #424. No other agent runs `--reapprove` (scope: `page_catalogue`, `document_registry`).
 96. **Community: foundation first** — database storage; moderation (report, mute, ban, slow mode); message length and
     flood limits; privacy fixes (DM recipient must exist, no raw user ids on the online list, support-room access); then
     membership, search and mentions; market context rail and AI participant later (scope: Community; decided, not built).
