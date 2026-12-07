@@ -65,8 +65,8 @@ except ImportError:
     warnings.warn("Numba unavailable - performance degraded", stacklevel=2)
 
 try:
-    import cupy as cp  # type: ignore[import-not-found]  # pylint: disable=unused-import    # noqa: F401  
-    from cupy.cuda import Device  # type: ignore[import-not-found]  # pylint: disable=unused-import    # noqa: F401  
+    import cupy as cp  # type: ignore[import-not-found]  # pylint: disable=unused-import    # noqa: F401
+    from cupy.cuda import Device  # type: ignore[import-not-found]  # pylint: disable=unused-import    # noqa: F401
 
     CUDA_AVAILABLE = True
 except ImportError:

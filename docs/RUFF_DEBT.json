@@ -1,18 +1,14 @@
 {
  "_comment": "`ruff check .` findings per file and per rule, measured by scripts/ruff_ratchet.py under the ruff version below. A file's count may only fall; a file reaching zero must be DELETED from `files`. Per-rule counts are recorded for reading, the gate is per file.",
- "_files": 46,
- "_total": 118,
+ "_files": 42,
+ "_total": 112,
  "files": {
-  "backtesting/enhanced_engine.py": 2,
-  "data_layer/mixed_source.py": 1,
-  "events/idempotent_consumer.py": 2,
   "finance/__init__.py": 2,
   "finance/outbox.py": 1,
   "finance/risk_enforcement.py": 1,
   "neural_text_model.py": 8,
   "news/geopolitical_risk.py": 1,
   "research/pipeline/models_deep.py": 1,
-  "run_dev.py": 1,
   "tests/integration/test_chat_inference.py": 5,
   "tests/unit/test_a_bar_carries_its_own_timestamp.py": 2,
   "tests/unit/test_a_failed_scan_does_not_hide_drift.py": 1,
@@ -56,8 +52,8 @@
   "B011": 4,
   "B017": 7,
   "C414": 1,
-  "F401": 60,
-  "F841": 5,
+  "F401": 57,
+  "F841": 4,
   "PLR0402": 3,
   "PLR2004": 4,
   "PLW1510": 9,
@@ -66,6 +62,6 @@
   "SIM300": 2,
   "UP037": 2,
   "UP041": 1,
-  "W291": 3
+  "W291": 1
  }
 }

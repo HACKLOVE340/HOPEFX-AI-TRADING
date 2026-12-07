@@ -91,7 +91,6 @@ import logging as _logging
 from dataclasses import dataclass as _dataclass
 from pathlib import Path as _Path
 from typing import Any as _Any
-from api.error_details import safe_error
 
 _ml_logger = _logging.getLogger(__name__)
 from ml.model_paths import model_dir as _model_dir
@@ -1286,6 +1285,11 @@ def create_ml_router(feature_engineer: "TechnicalFeatureEngineer"):
                 "model_count": len(models),
             }
         except Exception as exc:
+            # Imported here, not at module level: ``api/__init__`` pulls in the whole
+            # FastAPI app, and ``import ml`` must work without the web framework
+            # (stdlib-only tooling such as scripts/experiment_lineage.py).
+            from api.error_details import safe_error
+
             return {"status": "unavailable", "error": safe_error(exc)}
 
     @router.post("/rl/train")

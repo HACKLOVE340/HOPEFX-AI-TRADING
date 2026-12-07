@@ -36,8 +36,10 @@ MEDIUM = "medium"
 LOW = "low"
 
 #: Zero-width, bidi override/isolate/embedding, BOM and soft-hyphen characters.
-_INVISIBLE = re.compile("[​‌‍⁠⁡⁢⁣⁤﻿­᠎‎‏‪-‮⁦-⁩]")
-_BIDI = re.compile("[‪-‮⁦-⁩]")
+_INVISIBLE = re.compile(
+    "[\u200b\u200c\u200d\u2060\u2061\u2062\u2063\u2064\ufeff\u00ad\u180e\u200e\u200f\u202a-\u202e\u2066-\u2069]"
+)
+_BIDI = re.compile("[\u202a-\u202e\u2066-\u2069]")
 _ZERO_WIDTH = re.compile("[​‌‍⁠﻿᠎]")
 
 _I = re.IGNORECASE

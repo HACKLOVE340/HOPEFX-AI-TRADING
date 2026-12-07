@@ -343,11 +343,10 @@ def _verified_auth_aliases(tree: ast.Module) -> set[str]:
             if any(marker in ast.unparse(d) for d in defaults for marker in AUTH_DEPENDS_MARKERS):
                 aliases.add(node.name)
         # _require_superadmin = require_role("superadmin")
-        elif isinstance(node, ast.Assign):
-            if _factory_auth_expression(node.value, set()):
-                for target in node.targets:
-                    if isinstance(target, ast.Name):
-                        aliases.add(target.id)
+        elif isinstance(node, ast.Assign) and _factory_auth_expression(node.value, set()):
+            for target in node.targets:
+                if isinstance(target, ast.Name):
+                    aliases.add(target.id)
 
     # A dependency factory may compose two verified dependencies and return a
     # nested dependency, as api.brain does for plan-before-quota ordering:
@@ -475,9 +474,8 @@ def _is_mutating_endpoint(node: ast.FunctionDef | ast.AsyncFunctionDef) -> bool:
             func = dec.func
             if isinstance(func, ast.Attribute) and func.attr in MUTATING_HTTP_METHODS:
                 return True
-        elif isinstance(dec, ast.Attribute):
-            if dec.attr in MUTATING_HTTP_METHODS:
-                return True
+        elif isinstance(dec, ast.Attribute) and dec.attr in MUTATING_HTTP_METHODS:
+            return True
     return False
 
 

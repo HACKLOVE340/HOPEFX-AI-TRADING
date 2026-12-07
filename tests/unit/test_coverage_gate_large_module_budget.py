@@ -44,7 +44,18 @@ def test_the_long_budget_never_exceeds_600_seconds():
 def test_every_other_module_keeps_the_180_second_cap():
     g = _gate()
     assert g._module_timeout(Path("ml/benchmark/harness.py"), 10_000) == 180
-    assert g._module_timeout(Path("risk/manager.py"), 50) == 180
+    assert g._module_timeout(Path("execution/oms.py"), 50) == 180
+
+
+def test_the_modules_the_owner_added_on_2026_12_06_get_the_long_budget():
+    # Hosted CI, 2026-12-06: this file still asserted risk/manager.py was capped
+    # at 180 s after the owner approved it, auth/jwt.py and
+    # brokers/paper_trading.py for the long budget (each timed out at 180 s
+    # with its floor still enforced). The stale line failed shard 4.
+    g = _gate()
+    for module in ("risk/manager.py", "auth/jwt.py", "brokers/paper_trading.py"):
+        assert module in g.LARGE_MODULES
+        assert g._module_timeout(Path(module), 50) == 600
 
 
 def test_a_small_pairing_keeps_the_base_budget():

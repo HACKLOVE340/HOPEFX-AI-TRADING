@@ -1754,3 +1754,75 @@ against an independent per-origin transcription of the addendum, on synthetic
 bars. Not done: a production daily-bar provider; floored bars inside the
 TRAINING rows (older than 22 sessions, under the 10% fraction guard) change the
 fitted coefficients, untested on real data.
+
+
+## Second hosted run: thirteen failures, and hosted CI stopped again — 2026-12-07
+
+The first hosted run that executed tests (PR head `d5be1543d`) passed shards 1,
+2, 5 and 6 on both interpreters and failed on the items below. **The run after
+it (`855cb1bae`) executed nothing:** every job ended in two seconds with
+GitHub's annotation "The job was not started because recent account payments
+have failed or your spending limit needs to be increased". So nothing in this
+section is verified on a hosted runner yet; each item states what was measured
+locally.
+
+* **The main compose file was invalid under Docker Compose v5.** Four services
+  set `pids_limit: 256` beside a `deploy.resources.limits` block with no
+  `pids`; Compose v5.7.1 reads the missing value as 0 and refuses the project
+  ("can't set distinct values on 'pids_limit' and
+  'deploy.resources.limits.pids'"), so `config`, `up`, `logs` and `down` all
+  failed. Both keys now carry 256. The limit was not removed.
+  `tests/unit/test_compose_pids_limits_agree.py` (2 of 9 failed on the old file;
+  one test asks Compose itself where Docker exists, one reads the YAML and needs
+  no Docker).
+* **`import ml` needed FastAPI.** `ml/__init__.py` imported
+  `api.error_details.safe_error` at module level, which runs `api/__init__.py`
+  and the whole web surface; the stdlib-only lineage workflow installs nothing
+  and failed at import. The import now sits in the one `except` arm that uses
+  it. No integrity check or message changed.
+  `tests/unit/test_ml_package_imports_without_web_framework.py` (2 of 3 failed
+  before). **Still failing in that workflow:** `scripts/experiment_lineage.py
+  check` reports a sha256 mismatch for `ml/saved_models/registry.json` in
+  `ml/experiments/xgb-horizon5-v3-quarantined.json`; the record pins a mutable
+  file that later commits changed legitimately. Owner decision,
+  MASTER_OUTSTANDING §A31 item 31.
+* **Dependency audits.** `cross-spawn` 7.0.6 → 7.1.1 in the frontend and
+  dashboard lockfiles (lock entry only; `dashboard/dist` untouched).
+  `filelock` 4.2.9 → 4.3.0 in `requirements.lock` through
+  `scripts/refresh_security_lock.py`, floor raised in `requirements.txt`; the
+  job's own audit went from 30 blocking to 0 locally. Two tests added to
+  `tests/unit/test_ci_lock_carries_published_security_fixes.py`.
+* **PR quality gate (`codacy.yml`).** It installs `ruff>=0.9.0` (0.17.6 on the
+  runner, not the pinned 0.16.0) and lints all 816 changed production files, so
+  it reports findings the repository's own hook does not. The findings in
+  files with adequate coverage are fixed by hand with behaviour unchanged. Six
+  lint-only files are NOT changed (`finance/__init__.py`, `finance/outbox.py`
+  78%, `finance/risk_enforcement.py` 50%, `neural_text_model.py`,
+  `news/geopolitical_risk.py`, `research/pipeline/models_deep.py` 51%): the
+  coverage gate refuses a touched module below 80% or whose run times out, so
+  they need tests first and that gate stays red on them. Bandit, hidden behind the ruff
+  failure, had one HIGH finding (B613): literal bidi and zero-width characters
+  in the regexes of `ai/guardrails/untrusted.py`. They are now `\uXXXX`
+  escapes; the evaluated patterns are byte-identical.
+* **The backup/restore test used a newer client than the server.** `tests.yml`
+  runs the same shards as `ci.yml` and had no client step, so the runner's
+  PostgreSQL 18 `pg_dump` wrote `SET transaction_timeout`, which the
+  `postgres:16` service refuses. Both workflows now take `psql` and `pg_dump`
+  from the service's own running image and fail in that step when client and
+  server majors differ. `tests/unit/test_ci_workflow_parity.py` (3 new cases
+  fail without it). The Docker wrapper has not run anywhere yet.
+* **A stale coverage-budget test.** It still asserted `risk/manager.py` was
+  capped at 180 s after the owner approved the long budget for it.
+* **A frontend test raced the UI.** The screen-share button's `aria-pressed`
+  is set after `getDisplayMedia` resolves; the test asserted it as soon as the
+  mock was called. It now waits for the state. Not a product defect.
+
+* **A data-quality test built its "future" tick at collection time.** In a
+  long shard the 120 s margin had expired before the test ran, so the tick was
+  inside the engine's 5 s tolerance and correctly judged good. The tick is now
+  built inside the test (a 130 s delay after collection reproduces the hosted
+  failure on the old file). `data_layer/quality/engine.py` is unchanged.
+
+Not in this commit, being worked: the correction-register gate tests (45
+minutes on the runner, and a verdict that differs from the committed register
+there).

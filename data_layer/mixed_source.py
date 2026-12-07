@@ -17,11 +17,11 @@ This is the framework for §10's "mixed-source scenarios" and "simulator
 profiles" — the core provenance isolation was implemented in commit
 `69339ef`. This module adds the multi-source orchestration layer.
 """
+
 from __future__ import annotations
 
 import logging
 import time
-import uuid
 from dataclasses import dataclass, field
 from enum import Enum
 from typing import Any
@@ -33,6 +33,7 @@ logger = logging.getLogger(__name__)
 
 # ── Source types ────────────────────────────────────────────────────────────
 
+
 class SourceType(str, Enum):
     SYNTHETIC = "synthetic"
     LIVE = "live"
@@ -41,23 +42,25 @@ class SourceType(str, Enum):
 
 
 class SimulatorProfile(str, Enum):
-    NORMAL = "normal"           # Standard random walk + mean reversion
-    STRESS = "stress"           # High volatility, large jumps
-    GAP_FILL = "gap_fill"       # Fill missing historical gaps
-    VOLATILITY = "volatility"   # Elevated volatility regime
+    NORMAL = "normal"  # Standard random walk + mean reversion
+    STRESS = "stress"  # High volatility, large jumps
+    GAP_FILL = "gap_fill"  # Fill missing historical gaps
+    VOLATILITY = "volatility"  # Elevated volatility regime
     LOW_VOLATILITY = "low_vol"  # Quiet market conditions
 
 
 # ── Source configuration ──────────────────────────────────────────────────
 
+
 @dataclass
 class SourceConfig:
     """Configuration for a single data source."""
+
     name: str
     source_type: SourceType
     enabled: bool = True
-    weight: float = 1.0          # Weight in consensus (for mixed-source)
-    priority: int = 0            # Priority for source selection
+    weight: float = 1.0  # Weight in consensus (for mixed-source)
+    priority: int = 0  # Priority for source selection
     environment: str = "paper"
     data_quality: str = "unknown"
     metadata: dict[str, Any] = field(default_factory=dict)
@@ -77,6 +80,7 @@ class SourceConfig:
 @dataclass
 class SourceHealth:
     """Health tracking for a data source."""
+
     name: str
     is_alive: bool = True
     last_tick_time: float = 0.0
@@ -96,6 +100,7 @@ class SourceHealth:
 
 
 # ── Mixed-source feed manager ─────────────────────────────────────────────
+
 
 class MixedSourceFeedManager:
     """Manages multiple data sources and produces ticks with provenance.
@@ -170,8 +175,7 @@ class MixedSourceFeedManager:
         enabled.sort(key=lambda s: (s.priority, s.weight), reverse=True)
         return enabled[0]
 
-    def generate_tick(self, symbol: str, price: float,
-                      bid: float = 0.0, ask: float = 0.0) -> GoldTick:
+    def generate_tick(self, symbol: str, price: float, bid: float = 0.0, ask: float = 0.0) -> GoldTick:
         """Generate a tick with full provenance from the selected source.
 
         The tick's provenance fields are set from the source config and

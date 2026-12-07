@@ -337,5 +337,5 @@ pygments>=2.20.0 # not directly required, pinned by Snyk to avoid a vulnerabilit
 # ── Transitive floors for fixed advisories (pinned in requirements.lock) ──
 brotli>=1.2.1  # PYSEC-2026-4322 / GHSA-9v8h-qqgm-4m35 fixed in 1.2.1
 dnspython>=2.9.2  # CVE-2026-114605 fixed in 2.9.0; CVE-2026-128089 (GHSA-vvf4-9x63-8xvv) fixed in 2.9.2
-filelock>=4.2.1  # CVE-2026-112940, CVE-2026-112913, CVE-2026-112907 fixed in 4.2.1
+filelock>=4.3.0  # CVE-2026-112940, CVE-2026-112913, CVE-2026-112907 fixed in 4.2.1; CVE-2026-144333..144405 (30 advisories) fixed in 4.3.0
 multidict>=6.9.1  # CVE-2026-104874: items-view C-extension reference leak

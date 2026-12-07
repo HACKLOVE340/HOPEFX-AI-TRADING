@@ -61,18 +61,22 @@ def _feed(eng, n, mid=2000.0, source=FeedSource.GOLDAPI):
 # ── rejection ────────────────────────────────────────────────────────────────
 
 
+# Each case is a factory, not a tick: a tick built at parametrize (collection) time
+# carries the wall clock of collection, so by the time a long CI shard reaches it a
+# "120 s in the future" timestamp is already in the past and is rightly accepted.
 @pytest.mark.parametrize(
-    ("tick", "reason"),
+    ("make_tick", "reason"),
     [
-        (GoldTick("XAU_USD", datetime.now(UTC), 0.0, 2000.0, 1000.0, FeedSource.GOLDAPI), "zero_price"),
-        (_tick(mid=100.0), "price_out_of_bounds"),
-        (_tick(mid=50000.0), "price_out_of_bounds"),
-        (GoldTick("XAU_USD", datetime.now(UTC), 2001.0, 1999.0, 2000.0, FeedSource.GOLDAPI), "inverted_spread"),
-        (_tick(mid=2000.0, half=15.0), "excessive_spread"),
-        (_tick(ts=datetime.now(UTC) + timedelta(seconds=120)), "future_timestamp"),
+        (lambda: GoldTick("XAU_USD", datetime.now(UTC), 0.0, 2000.0, 1000.0, FeedSource.GOLDAPI), "zero_price"),
+        (lambda: _tick(mid=100.0), "price_out_of_bounds"),
+        (lambda: _tick(mid=50000.0), "price_out_of_bounds"),
+        (lambda: GoldTick("XAU_USD", datetime.now(UTC), 2001.0, 1999.0, 2000.0, FeedSource.GOLDAPI), "inverted_spread"),
+        (lambda: _tick(mid=2000.0, half=15.0), "excessive_spread"),
+        (lambda: _tick(ts=datetime.now(UTC) + timedelta(seconds=120)), "future_timestamp"),
     ],
 )
-def test_bad_ticks_are_rejected_for_the_right_reason(eng, caplog, tick, reason):
+def test_bad_ticks_are_rejected_for_the_right_reason(eng, caplog, make_tick, reason):
+    tick = make_tick()
     with caplog.at_level("DEBUG", logger="data_layer.quality.engine"):
         out = eng.validate_tick(tick)
     assert out.quality is TickQuality.REJECTED

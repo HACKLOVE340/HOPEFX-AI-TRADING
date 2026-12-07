@@ -30,7 +30,6 @@ exactly once per scope.
 from __future__ import annotations
 
 import logging
-import uuid
 from datetime import UTC, datetime
 from typing import Any, Callable
 
@@ -105,9 +104,7 @@ class IdempotentConsumer:
             session.commit()
         except Exception as exc:
             session.rollback()
-            raise IdempotencyError(
-                f"Failed to mark event {event_id} consumed in scope {self._scope}: {exc}"
-            ) from exc
+            raise IdempotencyError(f"Failed to mark event {event_id} consumed in scope {self._scope}: {exc}") from exc
         finally:
             session.close()
 
@@ -142,7 +139,7 @@ class IdempotentConsumer:
             # Process first, then mark consumed. If processing succeeds
             # but marking fails, the event will be re-processed on retry
             # — which is the safe direction (at-least-once, not at-most-once).
-            result = handler(envelope)
+            handler(envelope)
             self.mark_consumed(event_id)
             return True
         except Exception as exc:

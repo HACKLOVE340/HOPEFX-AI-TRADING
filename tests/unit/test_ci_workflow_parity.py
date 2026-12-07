@@ -191,3 +191,74 @@ def test_the_gate_of_record_fires_where_ci_fires():
         assert pattern in ci, f"ci.yml lost {pattern}; update this test with a reason: {ci}"
     dead = [b for b in gates if _SESSION_BRANCH.match(b)]
     assert not dead, f"hard-coded session branch in the gate of record: {dead}"
+
+
+# --- The PostgreSQL client must match the PostgreSQL service ------------------------------------
+#
+# Hosted run 2026-12-06 (test (3.12, 3), head d5be1543d): tests.yml had no client step, so the
+# restore proof used the runner image's own PostgreSQL 18 `pg_dump`, which writes
+# `SET transaction_timeout = 0;` (a 17+ setting) into a dump the `postgres:16` service then
+# refused. Every workflow that runs the unfiltered-by-slow suite against a Postgres service must
+# put a client of the SERVICE's major on PATH before pytest, and must compare majors in its own step.
+
+_PG_CLIENT_STEP = "PostgreSQL client from the service's own image"
+
+
+def _workflows_running_the_suite_against_postgres() -> list[str]:
+    found = []
+    for path in sorted(_WORKFLOWS.glob("*.yml")):
+        doc = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+        for job in (doc.get("jobs") or {}).values():
+            services = (job or {}).get("services") or {}
+            has_pg = any("postgres" in str((svc or {}).get("image", "")) for svc in services.values())
+            runs_suite = any(
+                "pytest tests/" in str(step.get("run", "")) and "not slow" in str(step.get("run", ""))
+                for step in (job or {}).get("steps") or []
+            )
+            if has_pg and runs_suite:
+                found.append(path.name)
+                break
+    return found
+
+
+def test_the_suite_workflows_with_postgres_are_found():
+    # Guards the guard: an empty list would make the parametrised checks below vacuous.
+    assert {"ci.yml", "tests.yml"} <= set(_workflows_running_the_suite_against_postgres())
+
+
+@pytest.mark.parametrize("filename", ["ci.yml", "tests.yml"])
+def test_postgres_client_comes_from_the_service_image_before_pytest(filename):
+    doc = yaml.safe_load((_WORKFLOWS / filename).read_text(encoding="utf-8"))
+    job = doc["jobs"]["test"]
+    steps = job["steps"]
+    names = [str(s.get("name", "")) for s in steps]
+    idx = next((i for i, n in enumerate(names) if n.startswith(_PG_CLIENT_STEP)), None)
+    assert idx is not None, f"{filename} has no '{_PG_CLIENT_STEP}' step"
+    suite_idx = steps.index(_coverage_step(job))
+    assert idx < suite_idx, "the client step must run before the pytest step"
+
+    run = steps[idx]["run"]
+    service_image = job["services"]["postgres"]["image"]
+    # No hard-coded second copy of the image: it is read from the running service container.
+    assert not re.search(r"postgres:\d", run), "client step hard-codes a postgres image tag"
+    assert "docker ps" in run and "publish=5432" in run
+    # Wrappers for both tools, put on PATH for later steps.
+    assert "psql pg_dump" in run and "$GITHUB_PATH" in run
+    # Majors compared, and a mismatch fails THIS step rather than the restore test's traceback.
+    assert "pg_dump --version" in run and "SHOW server_version_num" in run
+    assert re.search(r'\[ "\$client_major" != "\$server_major" \]', run)
+    mismatch = run.split('"$client_major" != "$server_major"', 1)[1]
+    assert "exit 1" in mismatch
+    # The service really is a PostgreSQL image whose tag fixes a major (what the step derives from).
+    assert re.match(r"postgres:\d+", service_image), service_image
+
+
+def test_every_workflow_that_runs_the_suite_with_postgres_has_the_client_step():
+    for filename in _workflows_running_the_suite_against_postgres():
+        doc = yaml.safe_load((_WORKFLOWS / filename).read_text(encoding="utf-8"))
+        has_step = any(
+            str(step.get("name", "")).startswith(_PG_CLIENT_STEP)
+            for job in doc["jobs"].values()
+            for step in job.get("steps") or []
+        )
+        assert has_step, f"{filename} runs the suite against Postgres without a matching client"

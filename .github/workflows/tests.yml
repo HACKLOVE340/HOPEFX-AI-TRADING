@@ -116,6 +116,42 @@ jobs:
         sudo apt-get install -y --no-install-recommends ripgrep
         rg --version
 
+    # The backup/restore proof (tests/integration/test_database_restore_postgres.py) shells out to the
+    # real `psql` and `pg_dump`. The hosted runner image ships its own PostgreSQL client (18.x on
+    # ubuntu-26.04), which writes `SET transaction_timeout = 0;` — a PostgreSQL 17+ setting the
+    # `postgres:16` service rejects, so the round trip failed with `unrecognized configuration
+    # parameter "transaction_timeout"` (hosted run 2026-12-06, test (3.12, 3)). The client therefore
+    # comes from the service's own image, exactly as in ci.yml, and the step refuses the job if the
+    # majors differ. Same step as ci.yml's; tests/unit/test_ci_workflow_parity.py holds them together.
+    - name: PostgreSQL client from the service's own image (for the backup/restore proof)
+      run: |  # pragma: allowlist secret
+        server_image="$(docker ps --filter publish=5432 --format '{{.Image}}' | head -n1)"
+        if [ -z "$server_image" ]; then
+          echo "::error::no running container publishes port 5432; cannot derive the PostgreSQL client image"
+          exit 1
+        fi
+        echo "PostgreSQL service image: ${server_image}"
+        docker pull -q "$server_image"
+        bin_dir="$RUNNER_TEMP/pg-client"
+        mkdir -p "$bin_dir"
+        for tool in psql pg_dump; do
+          printf '%s\n' '#!/bin/sh' \
+            "exec docker run --rm -i --network host -e PGPASSWORD -e PGHOST -e PGPORT -e PGUSER -e PGDATABASE ${server_image} $tool \"\$@\"" \
+            > "$bin_dir/$tool"
+          chmod +x "$bin_dir/$tool"
+        done
+        echo "$bin_dir" >> "$GITHUB_PATH"
+        export PATH="$bin_dir:$PATH"
+        psql --version
+        pg_dump --version
+        client_major="$(pg_dump --version | sed -E 's/^[^0-9]*([0-9]+).*/\1/')"
+        server_major="$(PGPASSWORD=postgres psql --no-password -h localhost -U postgres -d hopefx -tAc 'SHOW server_version_num' | cut -c1-2)"  # pragma: allowlist secret
+        echo "pg_dump major ${client_major}, server major ${server_major}"
+        if [ "$client_major" != "$server_major" ]; then
+          echo "::error::pg_dump ${client_major} does not match the PostgreSQL ${server_major} service; a newer client writes dumps the server cannot restore"
+          exit 1
+        fi
+
     # Python tests that drive the frontend's own tooling need `frontend/node_modules`
     # (the page-shell ratchet loads the TypeScript compiler; the fontsize codemod requires
     # `typescript`). Installed in every shard because a file's shard moves with

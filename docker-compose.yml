@@ -144,6 +144,9 @@ services:
     deploy:
       resources:
         limits:
+          # Same value as pids_limit above. Compose v5 refuses a service whose
+          # pids_limit differs from deploy.resources.limits.pids (unset counts as 0).
+          pids: 256
           cpus: "1.0"
           memory: 2G
         reservations:
@@ -252,6 +255,9 @@ services:
     deploy:
       resources:
         limits:
+          # Same value as pids_limit above. Compose v5 refuses a service whose
+          # pids_limit differs from deploy.resources.limits.pids (unset counts as 0).
+          pids: 256
           cpus: "1.5"
           memory: 2G
         reservations:
@@ -339,6 +345,9 @@ services:
     deploy:
       resources:
         limits:
+          # Same value as pids_limit above. Compose v5 refuses a service whose
+          # pids_limit differs from deploy.resources.limits.pids (unset counts as 0).
+          pids: 256
           cpus: "1.0"
           memory: 1G
         reservations:
@@ -411,6 +420,9 @@ services:
     deploy:
       resources:
         limits:
+          # Same value as pids_limit above. Compose v5 refuses a service whose
+          # pids_limit differs from deploy.resources.limits.pids (unset counts as 0).
+          pids: 256
           cpus: "0.25"
           memory: 256M
         reservations:

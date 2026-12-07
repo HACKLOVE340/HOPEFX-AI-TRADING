@@ -98,3 +98,40 @@ def test_manifest_floor_refuses_the_vulnerable_versions(manifest, name, fixed, a
         assert not req.specifier.contains(probe, prereleases=True), (
             f"{manifest}: `{req}` still admits {name} {probe} ({advisory})"
         )
+
+
+# filelock: measured 2026-12-06 with the same pip-audit command the hosted
+# ``safety`` job runs. ``requirements.lock`` pinned ``filelock==4.2.9``, which
+# carries 30 advisories (CVE-2026-144333 through CVE-2026-144405; one is also
+# fixed in 4.2.12, the other 29 only in 4.3.0), so the gate reported
+# "30 blocking". 4.3.0 is the first release PyPI lists with none of them.
+# Not in FIXED: ``requirements-ci.lock.txt`` and ``requirements-ci.txt`` pin no
+# filelock, and FIXED asserts all four files. These cover the production lock
+# and its manifest only.
+FILELOCK_FIXED = "4.3.0"
+# 4.2.12, the newest 4.2.x, still carries 29 of the 30 plus one advisory of its own.
+FILELOCK_VULNERABLE = ("4.2.9", "4.2.12")
+
+
+@pytest.mark.parametrize("env", ENVIRONMENTS, ids=lambda e: e["python_full_version"])
+def test_production_lock_pins_filelock_at_or_above_the_fix(env):
+    reqs = _applicable(ROOT / "requirements.lock", "filelock", env)
+    assert reqs, f"requirements.lock pins no filelock for Python {env['python_full_version']}"
+    for req in reqs:
+        (spec,) = req.specifier
+        assert spec.operator == "=="
+        assert Version(spec.version) >= Version(FILELOCK_FIXED), (
+            f"requirements.lock: {req} predates the fix for CVE-2026-144333..144405"
+        )
+
+
+@pytest.mark.parametrize("env", ENVIRONMENTS, ids=lambda e: e["python_full_version"])
+def test_manifest_filelock_floor_refuses_the_vulnerable_releases(env):
+    reqs = _applicable(ROOT / "requirements.txt", "filelock", env)
+    assert reqs, "requirements.txt states no filelock floor; a fresh resolve may pick a vulnerable release"
+    for req in reqs:
+        for probe in FILELOCK_VULNERABLE:
+            assert not req.specifier.contains(probe, prereleases=True), (
+                f"requirements.txt: `{req}` still admits filelock {probe}"
+            )
+        assert req.specifier.contains(FILELOCK_FIXED), f"requirements.txt: `{req}` refuses the fixed release"

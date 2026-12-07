@@ -1,5 +1,5 @@
 {
- "audited_files": 2161,
+ "audited_files": 2163,
  "by_file": {
   "tests/e2e/test_auth_billing_trading.py": 20,
   "tests/e2e/test_dashboard_realtime.py": 23,
@@ -123,6 +123,7 @@
   "tests/unit/test_compliance_all.py": 1,
   "tests/unit/test_compliance_coverage_ext.py": 4,
   "tests/unit/test_compliance_full.py": 2,
+  "tests/unit/test_compose_pids_limits_agree.py": 1,
   "tests/unit/test_config.py": 1,
   "tests/unit/test_configmaps_do_not_contradict_on_safety.py": 1,
   "tests/unit/test_connect_to_life_supervisor.py": 6,
@@ -525,10 +526,10 @@
  },
  "counts": {
   "MOCK-ONLY": 293,
-  "NO-PRODUCTION": 98,
+  "NO-PRODUCTION": 99,
   "RANGE-OK-4XX": 110,
   "RANGE-OK-5XX": 49,
-  "SKIP-SKIPIF": 32,
+  "SKIP-SKIPIF": 33,
   "SKIP-XFAIL": 3,
   "TAUTOLOGY": 98,
   "VACUOUS": 833
@@ -13252,7 +13253,7 @@
    "line": 23,
    "note": "the module imports no repository package or module (product, root module or scripts/) and launches no source by path, so no repository code is exercised",
    "snippet": "__future__, packaging, re",
-   "test": "2 test(s)"
+   "test": "4 test(s)"
   },
   {
    "extra": {
@@ -13300,7 +13301,7 @@
    "line": 27,
    "note": "the module imports no repository package or module (product, root module or scripts/) and launches no source by path, so no repository code is exercised",
    "snippet": "__future__, re, yaml",
-   "test": "8 test(s)"
+   "test": "11 test(s)"
   },
   {
    "extra": {
@@ -13334,6 +13335,24 @@
    "note": "the module imports no repository package or module (product, root module or scripts/) and launches no source by path, so no repository code is exercised",
    "snippet": "__future__, hashlib",
    "test": "5 test(s)"
+  },
+  {
+   "extra": {
+    "roots": [
+     "__future__",
+     "pathlib",
+     "pytest",
+     "shutil",
+     "subprocess",
+     "yaml"
+    ]
+   },
+   "file": "tests/unit/test_compose_pids_limits_agree.py",
+   "kind": "NO-PRODUCTION",
+   "line": 19,
+   "note": "the module imports no repository package or module (product, root module or scripts/) and launches no source by path, so no repository code is exercised",
+   "snippet": "__future__, shutil, subprocess, yaml",
+   "test": "3 test(s)"
   },
   {
    "extra": {
@@ -16441,6 +16460,15 @@
   },
   {
    "extra": {},
+   "file": "tests/unit/test_compose_pids_limits_agree.py",
+   "kind": "SKIP-SKIPIF",
+   "line": 88,
+   "note": "docker CLI not installed",
+   "snippet": "pytest.mark.skipif(shutil.which('docker') is None, reason='docker CLI not installed')",
+   "test": "test_compose_itself_accepts_the_main_file"
+  },
+  {
+   "extra": {},
    "file": "tests/unit/test_compute_planning_and_perception.py",
    "kind": "SKIP-SKIPIF",
    "line": 120,
@@ -16710,5 +16738,5 @@
    "test": "test_a_real_client_crosses_loops_with_the_factory_and_only_with_it"
   }
  ],
- "test_functions": 37195
+ "test_functions": 37207
 }

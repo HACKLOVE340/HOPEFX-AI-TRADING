@@ -3344,6 +3344,24 @@ kill switch, staleness or drift check, or the frozen split is weakened by any it
     steps. Item 2 above ("Hosted GitHub Actions is billing-blocked, so no hosted result exists") is superseded: billing
     was unblocked on 2026-12-06 and the run on `17791342d` failed every `test` shard, `frontend`, `frontend-build`,
     `typecheck` and `dependency-scan`; no hosted rerun of the fixes exists yet, so no hosted pass is claimed.
+31. **OWNER DECISION — the lineage check fails on a pinned mutable file (2026-12-07).**
+    `ml/experiments/xgb-horizon5-v3-quarantined.json` pins `ml/saved_models/registry.json` by sha256
+    (`d14be4b2…`); three commits on 2026-11-18 rewrote the registry legitimately, so
+    `scripts/experiment_lineage.py check` now refuses. Options: pin the registry as it was at the record's
+    commit (an immutable git blob), re-record against today's registry with a note, or drop that artifact row.
+    Nothing was changed; the workflow stays red on this step.
+32. **Nothing pins the PostgreSQL client used for real backups (2026-12-07).** `database/backup.py` runs
+    whatever `pg_dump` is on PATH and the app image ships none. Hosted CI showed the consequence: an 18 client's
+    dump does not restore into the 16 server. CI now takes the client from the server's image; production and
+    `docs/runbooks/database-restore.md` do not. Extends item 26.
+33. **Hosted CI is blocked on billing again (2026-12-07).** Every job on `855cb1bae` ended with "recent account
+    payments have failed or your spending limit needs to be increased". Each of the 16 test shards ran three
+    times on `d5be1543d` (three check runs per shard: `ci.yml` and `tests.yml` carry the same matrix, and one
+    of them is triggered twice); whether that duplication is wanted is an owner decision, and it roughly
+    triples the minutes a push costs.
+34. **The PR quality gate lints with an unpinned ruff** (`ruff>=0.9.0`, 0.17.6 on the runner) over every changed
+    production file, so it can fail on rules the pinned 0.16.0 hook does not have. Pin it to the hook's version
+    or keep it stricter: owner decision.
 
 ## §B — Work, ranked
 
