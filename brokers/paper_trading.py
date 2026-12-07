@@ -1723,6 +1723,7 @@ class PaperTradingBroker(BrokerConnector):
                 unrealized_pnl = (current_price - position.entry_price) * position.quantity
             else:
                 unrealized_pnl = (position.entry_price - current_price) * position.quantity
+            unrealized_pnl = self._pnl_in_account_currency(position.symbol, unrealized_pnl, current_price)
             position.current_price = current_price
             position.unrealized_pnl = unrealized_pnl
             if not hasattr(position, "id") or not position.id:
@@ -2035,6 +2036,25 @@ class PaperTradingBroker(BrokerConnector):
                 return self.market_prices.get(alias)
         return None
 
+    def _pnl_in_account_currency(self, symbol: str, amount_quote: float, price: float) -> float:
+        """Quote-currency P&L in USD, by ``core.contract_spec.pnl_to_usd``.
+
+        (price difference) x units is in the QUOTE currency; it was added to the
+        USD balance and equity as if it were dollars (a 1.00 move on 100,000
+        USDJPY showed +$100,000 instead of +$662). A cross with no live
+        quote->USD rate cannot be converted: the amount is left in its quote
+        currency and logged at ERROR. What to book then is an owner decision
+        (a close cannot be refused); margin for the same position already
+        reports no free margin (``_margin_snapshot``), so no new risk is opened.
+        """
+        from core.contract_spec import MarginConversionUnavailable, pnl_to_usd
+
+        try:
+            return pnl_to_usd(symbol, amount_quote, price, usd_rate=self._live_usd_rate)
+        except MarginConversionUnavailable:
+            logger.error("Paper P&L: no live USD rate for %s -- amount left in its quote currency", symbol)
+            return amount_quote
+
     def _margin_snapshot(self, positions: list, equity: float) -> tuple[float, float]:
         """Margin the open positions use, from the contract spec (WP-H), in USD.
 
@@ -2319,6 +2339,7 @@ class PaperTradingBroker(BrokerConnector):
             entry_fee = getattr(position, "entry_commission", 0.0) * closed_qty / position.quantity
             exit_fee = commission * closed_qty / quantity
             gross = (price - position.entry_price) * closed_qty * (1 if position.side == OrderSide.BUY else -1)
+            gross = self._pnl_in_account_currency(symbol, gross, price)
             closed = Position(
                 id=position.id,
                 symbol=symbol,

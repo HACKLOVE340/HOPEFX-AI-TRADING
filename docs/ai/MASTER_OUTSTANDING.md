@@ -3504,6 +3504,17 @@ check is weakened by any item, and nothing here enables live trading.
    allow `www.oanda.com` in the session's network settings (or supply the page), then record the source URL, retrieval
    date and exact figure next to the constant and in the docs; use the highest published retail margin if it differs
    by jurisdiction and name the jurisdiction; set commission to 0 if the page says spot gold is spread-only.
+5. **Paper P&L is reported in USD (follow-up, 2026-12-07, branch `claude/arena-followups`).** Not an owner decision
+   but a defect found beside the margin fix: (price difference) x units is in the QUOTE currency, and the paper broker
+   added it to the USD balance and equity as dollars — a 1.00 move on 100,000 USDJPY showed +$100,000 of equity and
+   credited +$100,000 on close, where the gain is $662. `core.contract_spec.pnl_to_usd` applies `margin_required`'s
+   rule (USD-quoted unchanged, USD-base divided by the pair's own price, crosses by a live quote→USD rate, never 1.0)
+   to unrealized P&L (`_get_positions_sync`) and realized gross (`_update_position`).
+   `tests/unit/test_paper_pnl_is_in_the_account_currency.py` (4 of 5 failed on the pre-fix tree).
+   `CONTRACT_SPEC_VERSION` is now `2026-11-30.2`. **Owner decision:** a cross (EURGBP, EURJPY, GBPJPY) with no live
+   quote→USD rate cannot be converted; its P&L is left in the quote currency and logged at ERROR, and its margin
+   already reports no free margin. A close cannot be refused, so what to book in that case is the owner's call; the
+   current behaviour is pinned by `test_a_cross_without_a_live_rate_is_left_unconverted_and_opens_no_free_margin`.
 
 ## §B — Work, ranked
 
