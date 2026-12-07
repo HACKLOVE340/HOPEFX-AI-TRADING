@@ -184,8 +184,18 @@ async def _room_for(user: TokenPayload, room_id: str, action: str, *, invited_ok
     return room
 
 
+#: `_ws_room_for`'s answer when the room could not be CHECKED (the store raised),
+#: as opposed to None (not found or refused).
+_CHECK_FAILED: dict = {}
+
+
 async def _ws_room_for(sub: str | None, role: str | None, room_id: str) -> dict | None:
     """The WebSocket form of `_room_for`: None instead of raising.
+
+    `_CHECK_FAILED` (an identity sentinel) when the check itself raised, so the
+    socket closes with `WS_RECHECK_FAILED` and the client keeps backing off,
+    instead of ROOM_NOT_FOUND/4404, which the client treats as final (third
+    independent review of PR #438).
 
     An anonymous socket (``WS_AUTH_REQUIRED=false``) reaches public rooms only,
     and is refused ``support`` before resolving it, because resolving creates
@@ -199,7 +209,7 @@ async def _ws_room_for(sub: str | None, role: str | None, room_id: str) -> dict 
         found = await run_in_threadpool(_store().resolve, caller, room_id)
     except Exception as exc:
         logger.error("community chat: socket room check failed: %s", type(exc).__name__)
-        return None
+        return _CHECK_FAILED
     if found is None:
         return None
     room, access = found
@@ -1083,10 +1093,10 @@ async def chat_ws(room_id: str, websocket: WebSocket) -> None:
                     {"type": "heartbeat"}
     Client sends:   {"type": "ping"}  — server echoes {"type": "pong"}
     """
-    from api.ws_live import ws_accept_subprotocol, ws_auth_token
+    from api.ws_live import ws_accept_subprotocol, ws_auth_required, ws_auth_token
 
     token_param = ws_auth_token(websocket) or ""
-    auth_required = os.getenv("WS_AUTH_REQUIRED", "true").lower() == "true"
+    auth_required = ws_auth_required()
 
     chat_role: str | None = None
     chat_user_id: str | None = None
@@ -1114,6 +1124,13 @@ async def chat_ws(room_id: str, websocket: WebSocket) -> None:
     # Authorise BEFORE registering: a registered socket receives every frame for
     # the room. Refused and missing rooms look the same.
     room = await _ws_room_for(chat_user_id, chat_role, room_id)
+    if room is _CHECK_FAILED:
+        try:
+            await websocket.accept(subprotocol=ws_accept_subprotocol(websocket))
+            await websocket.close(code=WS_RECHECK_FAILED)
+        except Exception:  # noqa: S110  # nosec B110 — client disconnected before we replied
+            pass
+        return
     if room is None:
         try:
             await websocket.accept(subprotocol=ws_accept_subprotocol(websocket))

@@ -170,3 +170,40 @@ def test_the_recheck_interval_is_jittered():
     draws = {round(cc._jittered(30.0), 6) for _ in range(50)}
     assert len(draws) > 1
     assert all(24.0 <= d <= 36.0 for d in draws)
+
+
+@pytest.mark.timeout(10)
+def test_a_reconnect_whose_check_fails_is_not_room_not_found(tc, monkeypatch):
+    """After a 1013 the client reconnects; if the store still raises, the answer is
+    1013 again, not ROOM_NOT_FOUND/4404, which ChatPage treats as terminal
+    (third independent review of PR #438). Failed on 5ef7cb812."""
+    from api import community_chat as cc
+
+    c, store = tc
+
+    def boom(*_a, **_k):
+        raise RuntimeError("database still down")
+
+    monkeypatch.setattr(store, "resolve", boom)
+    with c.websocket_connect("/ws/chat/general", subprotocols=["hopefx.auth.bearer", K.token(ALICE)]) as ws:
+        frames = []
+        code = None
+        for _ in range(5):
+            try:
+                frames.append(ws.receive_json())
+            except WebSocketDisconnect as exc:
+                code = exc.code
+                break
+    assert code == cc.WS_RECHECK_FAILED
+    assert all(f.get("code") != "ROOM_NOT_FOUND" for f in frames)
+
+
+@pytest.mark.timeout(10)
+def test_a_missing_room_is_still_room_not_found(tc):
+    """Positive control (passed before too): a real not-found keeps 4404."""
+    c, _store = tc
+    with c.websocket_connect("/ws/chat/no-such-room", subprotocols=["hopefx.auth.bearer", K.token(ALICE)]) as ws:
+        assert ws.receive_json()["code"] == "ROOM_NOT_FOUND"
+        with pytest.raises(WebSocketDisconnect) as exc:
+            ws.receive_json()
+    assert exc.value.code == 4404

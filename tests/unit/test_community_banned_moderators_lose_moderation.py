@@ -25,6 +25,14 @@ no support room.
 
 Every test failed on 30e0989dc (run on a ``git archive`` copy), except the
 positive controls, which say so.
+
+Third independent review (5ef7cb812): a PLATFORM moderator who is only
+ROOM-banned still moderated that room, because ``_is_room_moderator`` answered
+yes from the platform grant before looking at the room ban, and
+``_moderated_room_ids`` answered "every room" before subtracting banned rooms.
+``TestARoomBanEndsPlatformModerationOfThatRoom`` and
+``TestABannedOwnerCannotAppoint`` failed on 5ef7cb812, except their positive
+controls.
 """
 
 from __future__ import annotations
@@ -228,3 +236,80 @@ class TestAnAnonymousSupportSocketCreatesNothing:
                 assert ws.receive_json()["code"] == "ROOM_NOT_FOUND"
         with store._session_factory() as s:
             assert s.query(CommunityRoom).filter_by(kind="support").count() == 0
+
+
+@pytest.fixture
+def platform_moderator_room_banned(env):
+    """MOD holds the PLATFORM moderator grant and is room-banned from Alice's private room."""
+    c = env["client"]
+    grant(c, MOD)
+    rid = c.post("/api/chat/rooms", json={"name": "desk", "type": "private"}, headers=h(ALICE)).json()["id"]
+    for who in (BOB, CAROL):
+        assert c.post(f"/api/chat/rooms/{rid}/invite", json={"user_id": who}, headers=h(ALICE)).status_code == 200
+        assert c.post(f"/api/chat/rooms/{rid}/join", headers=h(who)).status_code == 200
+    assert _sanction(c, ALICE, MOD, room_id=rid).status_code == 200
+    assert c.get(f"/api/chat/rooms/{rid}/messages", headers=h(MOD)).status_code == 404
+    mid = c.post(f"/api/chat/rooms/{rid}/messages", json={"content": "secret after the ban"}, headers=h(CAROL)).json()[
+        "id"
+    ]
+    report = c.post(f"/api/chat/rooms/{rid}/messages/{mid}/report", json={"reason": "spam"}, headers=h(BOB)).json()
+    mute = _sanction(c, ALICE, CAROL, kind="mute", room_id=rid).json()
+    # Elsewhere he still moderates: a public-room report and a global mute he can see.
+    gid = c.post("/api/chat/rooms/general/messages", json={"content": "public words"}, headers=h(CAROL)).json()["id"]
+    c.post(f"/api/chat/rooms/general/messages/{gid}/report", json={"reason": "spam"}, headers=h(BOB))
+    global_mute = _sanction(c, MOD, BOB, kind="mute").json()
+    return {**env, "rid": rid, "report": report["id"], "mute": mute["id"], "global_mute": global_mute["id"]}
+
+
+class TestARoomBanEndsPlatformModerationOfThatRoom:
+    def test_the_report_queue_hides_the_banned_room(self, platform_moderator_room_banned):
+        r = platform_moderator_room_banned["client"].get("/api/chat/moderation/reports", headers=h(MOD))
+        assert r.status_code == 200
+        assert "secret after the ban" not in r.text
+        assert "public words" in r.text  # positive control: the rest of the queue
+
+    def test_cannot_resolve_a_report_in_the_banned_room(self, platform_moderator_room_banned):
+        e = platform_moderator_room_banned
+        body = {"action": "delete_message", "reason": "spam"}
+        r = e["client"].post(f"/api/chat/moderation/reports/{e['report']}/resolve", json=body, headers=h(MOD))
+        assert r.status_code == 404
+
+    def test_cannot_lift_in_the_banned_room(self, platform_moderator_room_banned):
+        e = platform_moderator_room_banned
+        r = e["client"].post(
+            f"/api/chat/moderation/sanctions/{e['mute']}/lift", json={"reason": "free"}, headers=h(MOD)
+        )
+        assert r.status_code == 403
+
+    def test_sanctions_and_the_log_exclude_the_banned_room(self, platform_moderator_room_banned):
+        e = platform_moderator_room_banned
+        for path in ("sanctions", "actions"):
+            r = e["client"].get(f"/api/chat/moderation/{path}", headers=h(MOD))
+            assert r.status_code == 200
+            assert e["rid"] not in r.text
+        # Positive control: global rows (room_id NULL) are still listed.
+        assert e["global_mute"] in e["client"].get("/api/chat/moderation/sanctions", headers=h(MOD)).text
+
+    def test_he_still_moderates_elsewhere(self, platform_moderator_room_banned):
+        """Positive control (passed before too)."""
+        e = platform_moderator_room_banned
+        assert e["client"].get("/api/chat/moderation/me", headers=h(MOD)).json() == {"moderator": True}
+        r = e["client"].post(
+            f"/api/chat/moderation/sanctions/{e['global_mute']}/lift", json={"reason": "fine"}, headers=h(MOD)
+        )
+        assert r.status_code == 200
+
+
+class TestABannedOwnerCannotAppoint:
+    def test_the_store_refuses_a_globally_banned_owner(self, env):
+        from api.community_store import Caller, Refused
+
+        c, store = env["client"], env["store"]
+        grant(c, MOD)
+        rid = c.post("/api/chat/rooms", json={"name": "desk", "type": "private"}, headers=h(ALICE)).json()["id"]
+        c.post(f"/api/chat/rooms/{rid}/invite", json={"user_id": BOB}, headers=h(ALICE))
+        c.post(f"/api/chat/rooms/{rid}/join", headers=h(BOB))
+        assert _sanction(c, MOD, ALICE).status_code == 200
+        with pytest.raises(Refused):
+            store.set_room_moderator(Caller(ALICE, "trader", ALICE), rid, BOB, True, "sock puppet")
+        assert _member_role(store, rid, BOB) == "member"

@@ -70,3 +70,13 @@ def test_the_floor_is_unchanged():
 def test_the_run_uses_the_module_budget():
     src = (ROOT / "scripts" / "pre_commit_coverage.py").read_text()
     assert "timeout=_module_timeout(module_path, len(test_paths))" in src
+
+
+def test_community_chat_gets_the_long_budget():
+    # 2026-12-07: api/community_chat.py pairs with 10 test files (a 100 s budget)
+    # and measured 96 s for 85% alone; the commit before this one timed out with
+    # its floor still enforced. Added at the coordinator's request in the third
+    # independent review of PR #438. The 80% floor is unchanged.
+    g = _gate()
+    assert "api/community_chat.py" in g.LARGE_MODULES
+    assert g._module_timeout(Path("api/community_chat.py"), 10) == 600

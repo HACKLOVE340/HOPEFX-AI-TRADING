@@ -300,6 +300,37 @@ store directly):
   `frontend/src/test/community_chat_socket_reconnects.test.tsx` (2 of 3 failed; the 4403 guard passed).
   `test_community_revoked_grants_close_sockets.py` expected a socket whose room cannot be checked to
   close with 4403; it now expects 1013 and no frame.
+* **Third independent review of PR #438 at `5ef7cb812` (2026-12-07)**, each fixed test-first (red on a
+  `git archive` copy of `5ef7cb812`):
+  1. *A room-banned PLATFORM moderator kept moderating that room.* The second-review fix covered
+     room-banned membership moderators and globally banned platform moderators, not this combination:
+     `_is_room_moderator` returned yes from the platform grant (which checks only a global ban) before
+     looking at the room ban, and `_moderated_room_ids` returned `None` ("every room"). He read the
+     room's post-ban reports through the queue, resolved them with `delete_message`, lifted its
+     sanctions, and listed its sanctions and log rows. Now `_is_room_moderator` requires no active ban in
+     the room for platform moderators too, and `_moderated_room_ids` returns an explicit `RoomScope`
+     (`everywhere` minus `excluded` for a platform moderator, plus room-less global rows; exactly
+     `included` otherwise; empty for a globally banned caller). The `None` sentinel is gone; its three
+     callers (reports, sanctions, actions) and `is_moderator_anywhere` read the scope. Every other
+     place the platform grant gives authority was re-audited: `_access` checks the ban first; the global
+     sanction and global lift branches need no room and are covered by `_is_platform_moderator`'s global
+     ban check; every room-scoped path goes through `_is_room_moderator`.
+  2. *A globally banned owner could appoint room moderators by calling the store directly* (the route
+     already refused). `set_room_moderator` now checks the owner's ban in its own transaction.
+  3. *A reconnect whose check raised answered ROOM_NOT_FOUND/4404*, which ChatPage treats as final, so
+     one failed check after a 1013 ended retries. It now closes 1013 again; 4404 is kept for a real
+     not-found.
+  4. *`WS_AUTH_REQUIRED` turned socket auth OFF for `1`, `yes`, `on`* (both readers compared to exactly
+     `true`). `api/ws_live.py::ws_auth_required` is now the one parser: only `0`/`false`/`no`/`off`
+     disable it, unset or empty keeps it on, an unrecognised value keeps it on and logs a WARNING. The
+     production guard in `ws_live.py` uses the same parser.
+  5. `api/community_chat.py` is in the coverage gate's `LARGE_MODULES` (600 s): 10 paired test files,
+     96 s of a 100 s budget, 85% measured. The 80% floor is unchanged.
+  Tests: `TestARoomBanEndsPlatformModerationOfThatRoom` and `TestABannedOwnerCannotAppoint` in
+  `test_community_banned_moderators_lose_moderation.py`, the reconnect test in
+  `test_community_sockets_are_rechecked.py`, `tests/unit/test_ws_auth_required_fails_closed.py` (its
+  helper cases failed on import; the behavioural red is a tokenless client let in under `1`/`yes`/`on`),
+  and `test_coverage_gate_large_module_budget.py::test_community_chat_gets_the_long_budget`.
 * **Frontend (minimal).** ChatPage still reads the nested `message` frame; it now replaces a message
   in place on `message_deleted`, keeps one copy when its own echo arrives, renders tombstones as
   "Message deleted" / "Message removed by a moderator", clears the room on `evicted`, and shows the
@@ -325,6 +356,16 @@ store directly):
 * **OWNER DECISION — does a global mute leave the user's own support room open?** A global MUTE blocks
   posting and reacting in their own support room, while a global BAN leaves it open (directive 108).
   Raised again by the second independent review; unchanged, the coordinator will ask the owner.
+* **OWNER DECISION — a room moderator can demote a peer.** One room moderator can room-ban another for
+  1 minute; the ban demotes the target to member, and the demotion persists after the ban expires.
+  Recorded by the third independent review; unchanged.
+* **OWNER DECISION — platform moderators can ban each other.** One platform moderator can globally ban
+  another non-staff platform moderator, which ends that one's moderation while the ban lasts (a
+  superadmin recovers it). Unchanged.
+* **OWNER DECISION — `set_grant` does not check whether the calling superadmin is banned.** Superadmin
+  trust sits above community bans; recorded only.
+* **No per-user WebSocket connection cap or connect rate limit (follow-up, backlog).** Predates this PR;
+  only the per-room cap (500) exists.
 * **Daily room cap (follow-up).** `COMMUNITY_ROOMS_PER_DAY` counts the user's support room too, and the
   count is not locked against concurrent creates (two simultaneous creates can both pass).
 * **A public-room owner cannot be room-sanctioned (follow-up).** The owner guard refuses every room

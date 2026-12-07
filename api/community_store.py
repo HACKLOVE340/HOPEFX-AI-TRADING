@@ -145,6 +145,34 @@ NOT_FOUND = "Room not found"
 
 
 @dataclass(frozen=True)
+class RoomScope:
+    """The rooms a caller moderates, explicitly.
+
+    ``everywhere`` (a platform moderator): every room EXCEPT ``excluded`` (the
+    rooms they are banned from), and rows with no room (global sanctions and
+    actions). Otherwise exactly ``included``. Replaces a ``None`` = "every room"
+    sentinel, which a room-banned platform moderator turned into access to the
+    room that banned them (third independent review of PR #438).
+    """
+
+    everywhere: bool
+    included: frozenset[str] = frozenset()
+    excluded: frozenset[str] = frozenset()
+
+    @property
+    def empty(self) -> bool:
+        return not self.everywhere and not self.included
+
+    def where(self, column: Any) -> Any:
+        """A filter on *column* (a room id) for this scope; None when nothing is filtered."""
+        if not self.everywhere:
+            return column.in_(self.included)
+        if not self.excluded:
+            return None
+        return or_(column.is_(None), column.notin_(self.excluded))
+
+
+@dataclass(frozen=True)
 class Caller:
     """Who is acting. ``role`` is the ACCOUNT role: it grants no community power."""
 
@@ -368,8 +396,14 @@ class CommunityStore:
         return room.kind == "support" and room.owner_sub == caller.sub
 
     def _is_room_moderator(self, session: Any, caller: Caller, room: CommunityRoom) -> bool:
+        """The platform grant or a moderating membership, and never while banned from *room*.
+
+        The platform grant is not unconditional: a platform moderator banned from
+        this room (or globally) does not moderate it (third independent review of
+        PR #438; `_is_platform_moderator` alone covers only the global ban).
+        """
         if self._is_platform_moderator(session, caller):
-            return True
+            return self._active_sanction(session, caller.sub, "ban", room.id) is None
         return self._is_member_moderator(session, caller, room)
 
     def _is_member_moderator(self, session: Any, caller: Caller, room: CommunityRoom) -> bool:
@@ -777,6 +811,10 @@ class CommunityStore:
             # The owner's membership, not the platform grant (independent review of PR #438).
             if not (owner and owner.role == "owner" and owner.state == "active"):
                 raise Refused(403, "Only the room owner can appoint room moderators.", code="not_owner")
+            # A banned owner (here or globally) appoints nobody, checked in the same
+            # transaction as the write, not only at the route (third independent review).
+            if self._active_sanction(session, caller.sub, "ban", room.id) is not None:
+                raise Refused(404, NOT_FOUND)
             member = self._member(session, room.id, target)
             if member is None or member.state != "active":
                 raise Refused(404, "That user is not a member of this room.", code="not_member")
@@ -900,7 +938,7 @@ class CommunityStore:
 
     def is_moderator_anywhere(self, caller: Caller) -> bool:
         with self._session_factory() as session:
-            return self._moderated_room_ids(session, caller) != set()
+            return not self._moderated_room_ids(session, caller).empty
 
     # ── messages ─────────────────────────────────────────────────────────
 
@@ -1265,33 +1303,36 @@ class CommunityStore:
             session.commit()
             return report_view(row)
 
-    def _moderated_room_ids(self, session: Any, caller: Caller) -> set[str] | None:
-        """None = every room (platform moderator); an empty set = none.
+    def _moderated_room_ids(self, session: Any, caller: Caller) -> RoomScope:
+        """The rooms *caller* moderates, as an explicit `RoomScope`.
 
-        A globally banned caller moderates no room (empty, never "every room"),
-        and a room the caller is banned from is dropped (second independent
-        review of PR #438).
+        A globally banned caller moderates no room (empty, never "every room");
+        a platform moderator moderates every room except those they are banned
+        from; anyone else, the rooms they own or moderate, minus banned ones
+        (second and third independent reviews of PR #438).
         """
         banned = self._banned_room_ids(session, caller.sub)
         if banned is None:
-            return set()
+            return RoomScope(everywhere=False)
         if self._is_platform_moderator(session, caller):
-            return None
-        return {
+            return RoomScope(everywhere=True, excluded=frozenset(banned))
+        rooms = {
             r.room_id
             for r in session.query(CommunityRoomMember)
             .filter_by(tenant_id=self.tenant, user_sub=caller.sub, state="active")
             .filter(CommunityRoomMember.role.in_(("owner", "moderator")))
-        } - banned
+        }
+        return RoomScope(everywhere=False, included=frozenset(rooms - banned))
 
     def reports(self, caller: Caller, state: str = "open") -> list[dict[str, Any]]:
         with self._session_factory() as session:
             rooms = self._moderated_room_ids(session, caller)
             query = session.query(CommunityReport).filter_by(tenant_id=self.tenant, state=state)
-            if rooms is not None:
-                if not rooms:
-                    raise Refused(403, "Only moderators can read the report queue.", code="not_moderator")
-                query = query.filter(CommunityReport.room_id.in_(rooms))
+            if rooms.empty:
+                raise Refused(403, "Only moderators can read the report queue.", code="not_moderator")
+            scope = rooms.where(CommunityReport.room_id)
+            if scope is not None:
+                query = query.filter(scope)
             if not self._is_support_staff(session, caller):
                 # A support conversation is the customer's and support staff's alone:
                 # a community moderator does not see it through the queue either.
@@ -1496,10 +1537,11 @@ class CommunityStore:
                 .filter_by(tenant_id=self.tenant)
                 .filter(CommunitySanction.lifted_at.is_(None))
             )
-            if rooms is not None:
-                if not rooms:
-                    raise Refused(403, "Only moderators can read sanctions.", code="not_moderator")
-                query = query.filter(CommunitySanction.room_id.in_(rooms))
+            if rooms.empty:
+                raise Refused(403, "Only moderators can read sanctions.", code="not_moderator")
+            scope = rooms.where(CommunitySanction.room_id)
+            if scope is not None:
+                query = query.filter(scope)
             now = _now()
             return [sanction_view(r) for r in query.all() if r.expires_at is None or _aware(r.expires_at) > now]
 
@@ -1507,10 +1549,11 @@ class CommunityStore:
         with self._session_factory() as session:
             rooms = self._moderated_room_ids(session, caller)
             query = session.query(CommunityModerationAction).filter_by(tenant_id=self.tenant)
-            if rooms is not None:
-                if not rooms:
-                    raise Refused(403, "Only moderators can read the moderation log.", code="not_moderator")
-                query = query.filter(CommunityModerationAction.room_id.in_(rooms))
+            if rooms.empty:
+                raise Refused(403, "Only moderators can read the moderation log.", code="not_moderator")
+            scope = rooms.where(CommunityModerationAction.room_id)
+            if scope is not None:
+                query = query.filter(scope)
             return [action_view(r) for r in query.order_by(CommunityModerationAction.id.desc()).limit(limit)]
 
     # ── search ───────────────────────────────────────────────────────────

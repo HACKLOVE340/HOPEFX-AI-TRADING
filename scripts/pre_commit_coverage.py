@@ -97,8 +97,12 @@ _TOTAL_TIMEOUT_SECONDS = int(os.getenv("COVERAGE_TOTAL_TIMEOUT_SECONDS", "3600")
 #: (the Redis-restore fixes touched it). Owner decision 2026-12-06.
 #: risk/manager.py: 88 paired test files; measured once at 418 s for 91% against
 #: its 90% floor on 2026-12-06. Owner decision 2026-12-06.
+#: api/community_chat.py: 10 paired test files (a 100 s budget); measured alone at
+#: 96 s for 85% on 2026-12-07 and timed out in the hook. Added at the
+#: coordinator's request (third independent review of PR #438).
 LARGE_MODULES: frozenset[str] = frozenset(
     {
+        "api/community_chat.py",
         "auth/jwt.py",
         "auth/service.py",
         "brokers/paper_trading.py",

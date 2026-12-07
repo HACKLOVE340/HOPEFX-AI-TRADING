@@ -96,7 +96,25 @@ _SEND_TIMEOUT_S: float = float(os.getenv("WS_SEND_TIMEOUT_S", "2.0"))
 # Set to "false" to allow unauthenticated connections (dev/demo mode only).
 # In production this MUST be true — all WS data (prices, signals, account
 # updates) would otherwise be broadcast to unauthenticated connections.
-WS_AUTH_REQUIRED: bool = os.getenv("WS_AUTH_REQUIRED", "true").lower() == "true"
+#
+# Fail closed: only an explicit false spelling turns authentication off. An
+# exact "true" comparison made "1", "yes" and "on" turn it OFF (third
+# independent review of PR #438). Every WebSocket reader uses this one parser.
+_WS_AUTH_FALSE = frozenset({"0", "false", "no", "off"})
+_WS_AUTH_TRUE = frozenset({"1", "true", "yes", "on"})
+
+
+def ws_auth_required() -> bool:
+    """WS_AUTH_REQUIRED, read now. False only for 0/false/no/off; anything else requires auth."""
+    raw = (os.getenv("WS_AUTH_REQUIRED") or "").strip().lower()
+    if raw in _WS_AUTH_FALSE:
+        return False
+    if raw and raw not in _WS_AUTH_TRUE:
+        logger.warning("WS_AUTH_REQUIRED=%r is not a recognised boolean; WebSocket auth stays required", raw)
+    return True
+
+
+WS_AUTH_REQUIRED: bool = ws_auth_required()
 
 _APP_ENV: str = os.getenv("APP_ENV", "development").lower()
 if _APP_ENV == "production" and not WS_AUTH_REQUIRED:
