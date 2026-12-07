@@ -19,6 +19,8 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 
 import type { HubChatContext } from '../../../hub/chatContext';
 import { aiAssistantApi } from '../../../hooks/useApi';
+import { useStore } from '../../../store';
+import { chatThreadKey } from '../../../lib/continuity';
 import type { ChatAttachment } from '../../../lib/imageAttach';
 import type { ProactiveNotice } from '../../ai/proactiveNotices';
 import { AI_NOTICE_EVENT } from '../../ai/proactiveNotices';
@@ -80,6 +82,15 @@ function servedByOf(data: ChatReply): string | undefined {
   return data.provider ? data.provider + (data.model ? ' · ' + data.model : '') : undefined;
 }
 
+const NO_TURNS: ChatTurn[] = [];
+
+/**
+ * The request behind each conversation's reply, keyed like the store thread.
+ * Module scope, so it outlives the component that started it: Stop works on
+ * a reply that began before the user navigated away and came back.
+ */
+const IN_FLIGHT = new Map<string, AbortController>();
+
 export function useChatStream(opts: ChatStreamOptions): ChatStream {
   const { profile, conversationId, generationId, hubContext, onSettled, withNotices: wantNotices = true } = opts;
   if (profile !== 'user') {
@@ -87,16 +98,29 @@ export function useChatStream(opts: ChatStreamOptions): ChatStream {
   }
   const sessionId = conversationId ?? undefined;
 
-  const [turns, setTurns] = useState<ChatTurn[]>([]);
-  const [sending, setSending] = useState(false);
-  const [canCancel, setCanCancel] = useState(false);
+  // The conversation lives in the store, not in this component (standard §S,
+  // cause L2): leaving the page used to destroy it, and abort the reply that
+  // was still streaming. Now the reply keeps arriving into the store while no
+  // page shows it, and the page shows it on return or after a reload.
+  const userId = useStore((s) => (s.user as { id?: string | number } | null)?.id);
+  const threadKey = chatThreadKey(userId, profile, conversationId);
+  const turns = useStore((s) => s.chatThreads[threadKey]?.turns ?? NO_TURNS);
+  const sending = useStore((s) => s.chatThreads[threadKey]?.sending ?? false);
+  const updateThread = useStore((s) => s.updateChatThread);
+  const setTurns = useCallback((next: ChatTurn[] | ((prev: ChatTurn[]) => ChatTurn[])) => {
+    updateThread(threadKey, (t) => ({ ...t, turns: typeof next === 'function' ? next(t.turns) : next }));
+  }, [threadKey, updateThread]);
+  const setSending = useCallback((value: boolean) => {
+    updateThread(threadKey, (t) => ({ ...t, sending: value }));
+  }, [threadKey, updateThread]);
+  const [, forceRender] = useState(0);
+  const canCancel = sending && IN_FLIGHT.has(threadKey);
   const [clearing, setClearing] = useState(false);
   const [clearError, setClearError] = useState<string | null>(null);
   const [feedbackPending, setFeedbackPending] = useState<string | null>(null);
   const [notices, setNotices] = useState<ProactiveNotice[]>([]);
 
   const mountedRef = useRef(true);
-  const streamAbortRef = useRef<AbortController | null>(null);
   // Dictation can retain a callback from an older render. This lock is read
   // by every callback, so stale closures cannot overlap send and clear.
   const operationRef = useRef(false);
@@ -106,11 +130,9 @@ export function useChatStream(opts: ChatStreamOptions): ChatStream {
 
   useEffect(() => {
     mountedRef.current = true;
-    return () => {
-      mountedRef.current = false;
-      streamAbortRef.current?.abort();
-      streamAbortRef.current = null;
-    };
+    // Unmounting does NOT abort an in-flight reply any more: it finishes into
+    // the store. Only Stop, or a reload, ends it.
+    return () => { mountedRef.current = false; };
   }, []);
 
   // Fetched on open and again whenever one arrives live; a failed fetch is
@@ -192,15 +214,14 @@ export function useChatStream(opts: ChatStreamOptions): ChatStream {
     try {
       if (typeof aiAssistantApi.stream === 'function') {
         const controller = new AbortController();
-        streamAbortRef.current = controller;
-        setCanCancel(true);
+        IN_FLIGHT.set(threadKey, controller);
+        forceRender((n) => n + 1);
         await aiAssistantApi.stream(
           content,
           sessionId,
           imagesPayload,
           generationId,
           (event) => {
-            if (!mountedRef.current) return;
             if (event.type === 'delta' && event.text) {
               receivedStreamText = true;
               setTurns(prev => {
@@ -248,13 +269,12 @@ export function useChatStream(opts: ChatStreamOptions): ChatStream {
         // to stop it" was a real cost. Hub context fifth, signal sixth, matching
         // `aiAssistantApi.send`.
         const controller = new AbortController();
-        streamAbortRef.current = controller;
-        setCanCancel(true);
+        IN_FLIGHT.set(threadKey, controller);
+        forceRender((n) => n + 1);
         const res = generationId
           ? await aiAssistantApi.send(content, sessionId, imagesPayload, generationId, hubContext, controller.signal)
           : await aiAssistantApi.send(content, sessionId, imagesPayload, undefined, hubContext, controller.signal);
         const data = (res.data ?? {}) as ChatReply;
-        if (!mountedRef.current) return;
         setTurns(prev => [...prev, {
           id: assistantId, role: 'assistant', content: data.response ?? 'No response.', ts: Date.now(),
           servedBy: servedByOf(data), offline: data.mode === 'offline', notice: data.notice ?? undefined,
@@ -264,7 +284,6 @@ export function useChatStream(opts: ChatStreamOptions): ChatStream {
         }]);
       }
     } catch (err) {
-      if (!mountedRef.current) return;
       if ((err as { name?: string })?.name === 'AbortError') {
         setTurns(prev => {
           const index = prev.findIndex(t => t.id === assistantId);
@@ -296,23 +315,22 @@ export function useChatStream(opts: ChatStreamOptions): ChatStream {
         return copy;
       });
     } finally {
-      streamAbortRef.current = null;
+      IN_FLIGHT.delete(threadKey);
       releaseOperation();
-      if (mountedRef.current) {
-        setCanCancel(false);
-        setSending(false);
-        onSettledRef.current?.();
-      }
+      setSending(false);
+      if (mountedRef.current) onSettledRef.current?.();
     }
-  }, [sessionId, generationId, hubContext, releaseOperation]);
+  }, [sessionId, generationId, hubContext, releaseOperation, threadKey, setTurns, setSending]);
 
   const send = useCallback((text: string, images: ChatAttachment[] = []) => {
     const content = text.trim() || (images.length ? DEFAULT_IMAGE_QUESTION : '');
-    if (!content || operationRef.current) return false;
+    // A reply still arriving for this conversation — possibly started before
+    // the user left and came back — holds the lock too.
+    if (!content || operationRef.current || IN_FLIGHT.has(threadKey)) return false;
     operationRef.current = true;
     void run(content, images);
     return true;
-  }, [run]);
+  }, [run, threadKey]);
 
   const clear = useCallback(async () => {
     if (operationRef.current) return;
@@ -321,16 +339,16 @@ export function useChatStream(opts: ChatStreamOptions): ChatStream {
     setClearError(null);
     try {
       await aiAssistantApi.clearHistory(sessionId);
-      if (mountedRef.current) setTurns([]);
+      setTurns([]);
     } catch (err) {
       if (mountedRef.current) setClearError(`Conversation could not be cleared. ${describeFailure(err)}`);
     } finally {
       releaseOperation();
       if (mountedRef.current) { setClearing(false); onSettledRef.current?.(); }
     }
-  }, [sessionId, releaseOperation]);
+  }, [sessionId, releaseOperation, setTurns]);
 
-  const stop = useCallback(() => { streamAbortRef.current?.abort(); }, []);
+  const stop = useCallback(() => { IN_FLIGHT.get(threadKey)?.abort(); }, [threadKey]);
 
   return {
     turns, send, stop, clear, feedback, sending, canCancel, clearing, clearError,

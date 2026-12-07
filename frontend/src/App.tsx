@@ -42,6 +42,7 @@ import { WebVitalsCollector } from './hub/WebVitalsCollector';
 import { useStore, selectIsAuth, selectUser, useHasHydrated } from './store';
 import { isSuperAdmin } from './lib/subscription';
 import { useWebSocket } from './hooks/useWebSocket';
+import { useScrollRestoration } from './lib/continuity';
 import { usePlan } from './hooks/usePlan';
 import { useBootstrapData } from './hooks/useOrchestratorData';
 import { getCsrfToken } from './hooks/useApi';
@@ -522,6 +523,8 @@ const AppShell: React.FC = () => {
   }, []);
 
   useWebSocket(isAuth && hydrated);
+  // Back/forward returns each page at the position it was left at (standard §S).
+  useScrollRestoration();
   usePlan();
   // Bootstrap all global data (orchestrator health, positions, signals, ML health,
   // calendar, feeds, etc.) for every authenticated session — not just TradingDashboard.

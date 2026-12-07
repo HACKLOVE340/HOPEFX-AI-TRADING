@@ -220,8 +220,8 @@ this one group and nowhere else. Plan-locked rows stay visible and route to
 |---|---|---|---|
 | L1 | All page state is held in component `useState`, so it is destroyed when the route changes. Filters, tabs, selection, results and drafts go with it. | every page | Tier 1 is converted in this change (section G). The rest are batched. |
 | L2 | The chat conversation is held in the `useChatStream` component state. Leaving the assistant drops it. The server holds history only in process memory (`api/chat.py` `_agents`) and has no read route, so nothing can reload it. | `components/chat/core/useChatStream.ts`; `api/chat.py` | the frontend half is fixed in this change; the backend contract is S4 |
-| L3 | **Self-triggered reload: stale chunk.** After a deploy, opening any page that has not been visited yet hits a missing chunk, and `tryChunkReload` calls `window.location.reload()`. Everything unsaved is lost. | `frontend/src/lib/chunkReload.ts:39,43` via `App.tsx:243` | tamed: drafts persist (S3), so the reload no longer loses them |
-| L4 | **Self-triggered reload: error boundary reset.** One page render error replaces the whole app, and "Reset" calls `window.location.reload()`. | `frontend/src/App.tsx:224-257` | [SPECIFIED] batch 0: one boundary per page, and reset re-renders that page without a reload |
+| L3 | **Self-triggered reload: stale chunk.** After a deploy, opening any page that has not been visited yet hits a missing chunk, and `tryChunkReload` calls `window.location.reload()`. Everything unsaved is lost. | `frontend/src/lib/chunkReload.ts:39,43` via `App.tsx:245` | tamed: drafts persist (S3), so the reload no longer loses them |
+| L4 | **Self-triggered reload: error boundary reset.** One page render error replaces the whole app, and "Reset" calls `window.location.reload()`. | `frontend/src/App.tsx:225-258` | [SPECIFIED] batch 0: one boundary per page, and reset re-renders that page without a reload |
 | L5 | **Forced navigation: session end.** A definite refresh rejection calls `window.location.replace('/login?next=…')`. This is correct when the session has really ended. The draft survives for the same user and is cleared on logout or when the user changes. | `frontend/src/hooks/useApi.ts:341-345,404,416` | kept on purpose |
 | L6 | Scroll position is not restored on back or forward. | app shell | fixed in this change (S3) |
 
@@ -248,16 +248,45 @@ offer the same order again. The idempotency key and any confirmation state
 are never stored. A restored price is fetched again, and a stale one is
 labelled. No token, password or secret is ever stored by these mechanisms.
 
-### S3. The mechanism — [IMPLEMENTED] in the continuity module under frontend/src/lib (state-continuity commit)
+### S3. The mechanism, [IMPLEMENTED] in `frontend/src/lib/continuity.ts`
 
 - `useUrlState(key, default)` keeps one value in the query string, with
-  `replace` history so the back button is not flooded.
+  `replace` history. The default value is never written to the URL.
 - `usePersistedDraft(scope, initial)` keeps a value in the existing zustand
-  store under `drafts[userId][scope]`. That store is already persisted, so no
-  second state library is added. `clearAuth()` empties it, and a draft written
-  by another user is never read.
-- `useScrollRestoration()` saves and restores the scroll of the app scroller
-  for each history entry.
+  store under `drafts["<userId>:<scope>"]`. That store is already persisted to
+  `localStorage` as `hopefx-store`, so no second state library is added. The
+  hook refuses any value with a field shaped like a secret (password, token,
+  key, OTP, card, PIN, idempotency). `clearAuth()` empties it, and another
+  user's key is never read.
+- Each assistant conversation is stored under
+  `chatThreads["<userId>:<profile>:<conversationId>"]`, written by
+  `components/chat/core/useChatStream.ts`. Leaving the page no longer aborts
+  the reply that is streaming, which finishes into the store. **Stop**
+  still works on return. Persisted conversations keep the last 100 turns,
+  drop image previews, and label a reply that a reload cut off.
+- `useScrollRestoration()` is mounted once in `App.tsx` and restores the
+  scroll position on back and forward.
+
+**Adopted in this change (Tier 1):**
+
+| Page | What now survives leaving and reloading |
+|---|---|
+| order ticket (`OrderEntryForm`, on `/trade`, `/trading-terminal`, `/terminal`) | an unsent ticket, restored and marked, which never submits itself. It is cleared when the order is sent. |
+| `/orders` | tab and page, in the URL |
+| positions (`PositionsTable`, on `/trade` and `/portfolio`) | filters, search and sort. These are per user and never include a selection or an action. |
+| `/risk-calculator` | symbol, risk %, stop, target and leverage. The balance and entry price are read live again. |
+| `/assistant` and every surface on the chat core | the conversation, and a reply that was still streaming |
+| every page | scroll position on back and forward |
+
+`/dashboard` has no input state of its own, and gets scroll restoration only.
+`/bot` engine state is server state and is read again on return.
+
+**Evidence:** `npx vitest run src/test/state_continuity.test.tsx` passes 10
+of 10. On the previous tree 5 failed: draft restore, per-user and logout,
+persisted to storage, ticket restore, and the reply that finishes after
+navigation. The other 5 hold on both trees and are positive controls.
+**Not yet proven in a browser.** The "no self-triggered reload while idle"
+check is owed (section H).
 
 ### S4. What the backend must provide for chat (owner: the chat/backend lane)
 
@@ -326,7 +355,8 @@ into Appendix B and scores them against the checklist.
 | Every route is in exactly one sidebar group or the reasoned list; no hub; every row has a job sentence | `npx vitest run src/test/sidebar_lists_every_page.test.tsx` (13 of 15 failed on the previous tree) |
 | Every page uses the shell | `python scripts/frontend_page_shell_ratchet.py --check` |
 | One assistant route per role | `npx vitest run src/test/one_assistant_page_per_role.test.tsx` (lands with the chat change) |
-| State continuity mechanism | `npx vitest run src/test/state_continuity.test.tsx` |
+| State continuity mechanism | `npx vitest run src/test/state_continuity.test.tsx` (5 of 10 failed on the previous tree) |
+| No self-triggered reload on an idle Tier 1 page | OWED: a Playwright run that watches for a `load` or `beforeunload` event over N minutes idle |
 | Capability ownership (measurement) | `python scripts/frontend_capability_map.py` · `pytest --noconftest tests/unit/test_frontend_capability_map.py` |
 
 ---
