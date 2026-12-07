@@ -9,7 +9,7 @@
 This is the single place that answers "what is outstanding". It has two halves and
 they are not equally trustworthy, so they are separated:
 
-* **§A — Decisions only the owner can make.** 24 of them; A31 (2026-12-06) records the owner's merge, order-safety, research and approval decisions and the open work they leave; A30 (2026-12-04) lists, in one place, every decision open at the usage-limit handover; A29 (2026-12-04) records the owner's storage-volume decisions, A28 (2026-12-04) records ten owner decisions taken that day, A27 (2026-11-17) is open as this is written, and the last three decided were A6, A16 and A17 on 2026-10-24. Nothing below them
+* **§A — Decisions only the owner can make.** 25 of them; A32 (2026-12-07) records the owner's merge order, community, chat-model, presence and housekeeping decisions; A31 (2026-12-06) records the owner's merge, order-safety, research and approval decisions and the open work they leave; A30 (2026-12-04) lists, in one place, every decision open at the usage-limit handover; A29 (2026-12-04) records the owner's storage-volume decisions, A28 (2026-12-04) records ten owner decisions taken that day, A27 (2026-11-17) is open as this is written, and the last three decided were A6, A16 and A17 on 2026-10-24. Nothing below them
   moves until they are picked, and each is stated with what it costs either way.
   This read "Four of them" until 2026-09-13, when there were already seventeen —
   a reader who trusted it would have believed the owner's queue was a quarter of
@@ -3393,6 +3393,45 @@ kill switch, staleness or drift check, or the frozen split is weakened by any it
     `test_load_cannot_restore_a_network_built_with_non_default_sizes`, which must be rewritten when fixed), and
     `evaluate()` yields a NaN AUC for single-class input on the installed scikit-learn (described in a docstring,
     not pinned by any test).
+
+### A32. Owner decisions of 2026-12-07 *(new, 2026-12-07; recorded by the orchestrating agent from session pop-ups; decisions are the owner's)*
+
+Recorded as given. Directives 94 to 105 in `docs/ai/OWNER_DIRECTIVES.md` hold the wording. "Decided, not built" means
+open work: this record changed no code, test or configuration for it. No gate, kill switch, staleness or drift check,
+or the frozen split is weakened by any item.
+
+1. **Merge order: #421, then #422, then #423.** The orchestrator resolves conflicts between merges; the owner performs
+   each merge. *Decided; the owner's action.*
+2. **Corpus pins for #423** (`page_catalogue`, `document_registry` in `ai/assistant/corpus_pins.toml`): the
+   orchestrator prepared a review of the drift; the owner approves after reading it. **Not yet approved.** No agent runs
+   `--reapprove`; until the owner does, `test_the_brief_names_only_pages_that_exist` stays red on the branch.
+   *Decided, not done.*
+3. **Community: foundation first**, in this order: database storage; moderation (report, mute, ban, slow mode);
+   message length and flood limits; privacy fixes (a DM recipient must exist, no raw user ids on the online list,
+   support-room access); then membership, search and mentions; the market context rail and an AI participant later.
+   *Decided, not built.*
+4. **Chat models:** the assistant uses every available model, the owner's own models and Ollama, routed by availability
+   with failover. Hosted egress stays local-only per §A28.5. The `claude/chat-latency` branch builds it.
+   *Decided, not built.*
+5. **GitHub billing:** the owner fixes it. Until then CI evidence is local runs (`python scripts/local_ci.py`).
+   *Decided; the owner's action.*
+6. **Cloudflare "Workers Builds":** the owner disconnects the repository from that Cloudflare project.
+   *Decided; the owner's action.*
+7. **Branches `claude/hf-adoption-2` and `claude/dep-security`:** rebase and open one PR each after #421 to #423 merge.
+   *Decided, not done.*
+8. **Branch cleanup:** the owner deletes 38 listed branches (8 merged, 30 duplicates). Session deletes are refused, so
+   no agent deletes them. *Decided; the owner's action.*
+9. **Presence (ADR 0061): option (a), the rigged 3D character REPLACES the artwork.** Superadmin only; no fabricated
+   thinking, speaking or acting; clearly licensed models before shipping (Mixamo-derived models for private review only,
+   ADR 0060). *Decided, not built.* This confirms what ADR 0066 (accepted 2026-11-27) already recorded: ADR 0061's status
+   on this branch is `superseded by 0066`, not "proposed", and the CLAUDE.md routing row already reads "Decided — ADR
+   0066". So 0061 was **not** re-marked "accepted" (that would contradict the superseding record) and no outcome file
+   was added; `python scripts/adr.py --check` was run on this commit.
+10. **C1 reformat lands file by file**, as each file's lint and coverage debt is paid. No single big-bang commit.
+    *Decided, standing rule.*
+11. **npm vulnerabilities in `dashboard/` and `mobile-app/`: upgrade them.** *Decided, not built.*
+12. **Market data:** wait for OANDA's written permission (directive 91); the owner sends the drafted request. No feed is
+    purchased now. Intraday charts keep saying unavailable, with the reason. *Decided; waiting on OANDA.*
 
 ## §B — Work, ranked
 

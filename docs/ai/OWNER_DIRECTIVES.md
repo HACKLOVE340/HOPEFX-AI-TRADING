@@ -503,3 +503,31 @@ the owner's separate activation. Tracked as open work in MASTER_OUTSTANDING §A3
     `docs/ai/DATA_PLAN_MULTI_SYMBOL.md`, `ai/data_platform/`, MASTER_OUTSTANDING §A29;
     `docs/audit/FRONTEND_HANDOVER.md` and `docs/audit/plans/2026-09-15-frontend-ultra.md` (Tasks 3 to 11 open).
 93. **Fix the `ml/mtf_features.py` look-ahead** (done, commit `0410410d0`).
+
+## Merge order, community, chat models, presence and housekeeping (2026-12-07)
+
+Owner answers of 2026-12-07 (session pop-ups), recorded by the orchestrating agent; the owner made the decisions.
+Nothing here weakens a risk gate, the kill switch, a staleness or drift check, or the frozen split. Tracked in
+MASTER_OUTSTANDING §A32.
+
+94. **Merge order: #421, then #422, then #423.** The orchestrator resolves conflicts between merges; the owner merges
+    (scope: those three PRs).
+95. **Corpus pins for #423 are approved by the owner after reading the orchestrator's drift review.** No agent runs
+    `--reapprove` (scope: `page_catalogue`, `document_registry` in `ai/assistant/corpus_pins.toml`; not yet approved).
+96. **Community: foundation first** — database storage; moderation (report, mute, ban, slow mode); message length and
+    flood limits; privacy fixes (DM recipient must exist, no raw user ids on the online list, support-room access); then
+    membership, search and mentions; market context rail and AI participant later (scope: Community; decided, not built).
+97. **The assistant uses every available model** — the owner's own models and Ollama — routed by availability with
+    failover; hosted egress stays local-only per §A28.5 (scope: chat; built on `claude/chat-latency`; not built).
+98. **GitHub billing is the owner's to fix;** until then CI evidence is local runs (scope: CI evidence).
+99. **The owner disconnects the repository from Cloudflare "Workers Builds"** (scope: that Cloudflare project).
+100. **`claude/hf-adoption-2` and `claude/dep-security` are rebased and opened as one PR each after #421 to #423 merge**
+     (scope: those two branches).
+101. **The owner deletes the 38 listed branches** (8 merged, 30 duplicates); agents do not delete branches.
+102. **Presence: ADR 0061 option (a) — the rigged 3D character replaces the artwork**, superadmin only, no fabricated
+     thinking, speaking or acting, licensed models before shipping (Mixamo-derived models for private review only,
+     ADR 0060). Confirms ADR 0066 (scope: the presence; decided, not built).
+103. **The C1 reformat lands file by file** as each file's lint and coverage debt is paid; no big-bang commit.
+104. **Upgrade the npm dependencies with known vulnerabilities in `dashboard/` and `mobile-app/`** (decided, not built).
+105. **Market data: wait for OANDA's written permission** (directive 91); the owner sends the drafted request; no feed
+     is bought now; intraday charts keep saying unavailable, with the reason.
