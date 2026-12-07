@@ -17,7 +17,7 @@
  */
 
 import { PageShell } from '../components/system/PageShell';
-import React, { useState, useMemo } from 'react';
+import React, { useMemo } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { CrossLinkBar } from '../components';
 import { AlertTriangle, Banknote, BarChart3, BookOpen, Briefcase, Check, ChevronRight, Download, Eye, Inbox, LineChart, NotebookPen, Radar, Shield, TrendingUp, Trophy, X, Zap } from 'lucide-react';
@@ -42,6 +42,7 @@ import {
 } from '../hooks/useOrchestratorData';
 import { EquityCurveChart } from '../components/charts/EquityCurveChart';
 import { PositionsTable } from '../components/panels/PositionsTable';
+import { usePersistedDraft } from '../lib/continuity';
 import { Panel } from '../components/ui/Panel';
 import { PanelSkeleton } from '../components/ui/Skeleton';
 import { tradingApi } from '../hooks/useApi';
@@ -284,6 +285,10 @@ interface TradeRecord {
 
 type TradeFilter = 'all' | 'long' | 'short' | 'win' | 'loss';
 
+interface TradeHistoryView { filter: TradeFilter; search: string; dateFrom: string; dateTo: string }
+const TRADE_HISTORY_VIEW_SCOPE = 'portfolio-trade-history';
+const DEFAULT_TRADE_HISTORY_VIEW: TradeHistoryView = { filter: 'all', search: '', dateFrom: '', dateTo: '' };
+
 const TradeHistory: React.FC = () => {
   const navigate = useNavigate();
   const { data: trades, isLoading, isError, error: tradesError } = useQuery<TradeRecord[]>({
@@ -297,10 +302,16 @@ const TradeHistory: React.FC = () => {
     refetchInterval: 60_000,
   });
 
-  const [filter, setFilter]   = useState<TradeFilter>('all');
-  const [search, setSearch]   = useState('');
-  const [dateFrom, setDateFrom] = useState('');
-  const [dateTo, setDateTo]     = useState('');
+  // The filters survive leaving the page and coming back, by the sidebar or
+  // by back/forward (audit T-01: the symbol filter came back empty). They are
+  // a view choice, not an action, so they are simply restored.
+  const view = usePersistedDraft<TradeHistoryView>(TRADE_HISTORY_VIEW_SCOPE, DEFAULT_TRADE_HISTORY_VIEW);
+  const { filter, search, dateFrom, dateTo } = view.value;
+  const saveView = view.save;
+  const setFilter   = (next: TradeFilter) => saveView({ ...view.value, filter: next });
+  const setSearch   = (next: string)      => saveView({ ...view.value, search: next });
+  const setDateFrom = (next: string)      => saveView({ ...view.value, dateFrom: next });
+  const setDateTo   = (next: string)      => saveView({ ...view.value, dateTo: next });
 
   const filtered = useMemo(() => {
     if (!trades) return [];
@@ -345,7 +356,7 @@ const TradeHistory: React.FC = () => {
       <input type="date" value={dateTo} onChange={e => setDateTo(e.target.value)} style={dateInputStyle}
              title="To date" aria-label="To date" />
       {(dateFrom || dateTo) && (
-        <button onClick={() => { setDateFrom(''); setDateTo(''); }} style={{
+        <button onClick={() => saveView({ ...view.value, dateFrom: '', dateTo: '' })} style={{
           background: 'transparent', border: 'none', color: 'var(--text-faint)', fontSize: 'var(--fs-micro)', cursor: 'pointer', padding: '0 2px',
         }} title="Clear date filter"><X size="1em" aria-hidden /></button>
       )}

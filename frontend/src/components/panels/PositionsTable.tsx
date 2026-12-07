@@ -13,6 +13,7 @@
  */
 
 import React, { useState, useCallback, useMemo, useEffect, useRef, useId } from 'react';
+import { usePersistedDraft } from '../../lib/continuity';
 import { useQueryClient } from '@tanstack/react-query';
 import { useStore, selectFeedLive } from '../../store';
 import { tradingApi } from '../../hooks/useApi';
@@ -24,6 +25,14 @@ import type { Position } from '../../types';
 import { AlertTriangle, ArrowUpDown, ChevronDown, ChevronUp, Hourglass, Inbox, Search } from 'lucide-react';
 import { EmptyState } from '../EmptyState';
 import { filterPositions, finiteNumber, measuredTotal, positionBatchUnchanged, sortPositions, type SortKey, type PositionSideFilter, type PositionStateFilter } from '../../lib/positions';
+
+interface PositionsView {
+  stateFilter: PositionStateFilter;
+  sideFilter: PositionSideFilter;
+  search: string;
+  sort: { key: SortKey; dir: 1 | -1 };
+}
+const DEFAULT_POSITIONS_VIEW: PositionsView = { stateFilter: 'all', sideFilter: 'all', search: '', sort: { key: 'pnl', dir: 1 } };
 
 // ── Inline confirmation dialog ────────────────────────────────────────────────
 
@@ -227,10 +236,18 @@ function PositionsTableInner({ symbol, onClosed }: PositionsTableProps) {
   const [closingAll, setClosingAll]     = useState(false);
   const [error, setError]               = useState<string | null>(null);
   const [closeSnapshot, setCloseSnapshot] = useState<Position[] | null>(null);
-  const [stateFilter, setStateFilter] = useState<PositionStateFilter>('all');
-  const [sideFilter, setSideFilter] = useState<PositionSideFilter>('all');
-  const [search, setSearch] = useState('');
-  const [sort, setSort] = useState<{ key: SortKey; dir: 1 | -1 }>({ key: 'pnl', dir: 1 });
+  // The view (filters, search, sort) is kept per user across navigation and
+  // reload (standard §S2). It is a view only: no selection or close action is
+  // ever restored, and the rows themselves are always read live.
+  const view = usePersistedDraft<PositionsView>('positions-view', DEFAULT_POSITIONS_VIEW);
+  const [stateFilter, setStateFilter] = useState<PositionStateFilter>(view.value.stateFilter);
+  const [sideFilter, setSideFilter] = useState<PositionSideFilter>(view.value.sideFilter);
+  const [search, setSearch] = useState(view.value.search);
+  const [sort, setSort] = useState<{ key: SortKey; dir: 1 | -1 }>(view.value.sort);
+  const { save: saveView } = view;
+  useEffect(() => {
+    saveView({ stateFilter, sideFilter, search, sort });
+  }, [stateFilter, sideFilter, search, sort, saveView]);
   const closeButton = useRef<HTMLButtonElement>(null);
   const controlId = useId();
   // A different view requires a new review. Arrival of a new position does not

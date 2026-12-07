@@ -13,6 +13,7 @@ import { AI_NOTICE_EVENT } from '../components/ai/proactiveNotices';
 import { useStore } from '../store';
 import { tradingApi, refreshSessionOnce } from './useApi';
 import { getWsBase, toSlashSymbol } from '../lib/utils';
+import { mergeRiskFrame } from '../lib/riskSnapshot';
 import type { PriceTick, Position, Signal, AccountMetrics, MicrostructureSnapshot } from '../types';
 import type { EquitySnapshot, RiskSnapshot, VolumeDeltaBar, WsNewsItem, SystemAlert, AiJobUpdate } from '../store';
 
@@ -275,7 +276,9 @@ export function useWebSocket(enabled = true) {
       }
 
       case 'risk_update':
-        setRiskSnapshot(msg.data as RiskSnapshot);
+        // Merge, never replace: a frame often carries only some fields, and
+        // replacing erased the REST-measured zeros (audit R-01).
+        setRiskSnapshot(mergeRiskFrame(useStore.getState().riskSnapshot, msg.data as Partial<RiskSnapshot>));
         break;
 
       case 'equity_update':

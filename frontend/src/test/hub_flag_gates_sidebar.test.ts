@@ -1,54 +1,34 @@
 /**
- * Owner decision 6: VITE_HUB_ENABLED is a real gate, and it gates the sidebar's
- * AI Core entry only. Startup is unchanged (decision D2).
+ * VITE_HUB_ENABLED and the sidebar, after the hubs (2026-12-07).
  *
- * Two kinds of evidence, because either alone can pass while the gate is open:
- *   1. Behaviour: visibleHubs(flag) drops the AI Core hub when the flag is off and
- *      keeps every other hub either way.
- *   2. Wiring: the sidebar builds its column from visibleHubs(hubEnabled()), and
- *      the startup route still opens on Presence (so the gate cannot have
- *      silently changed what the Super Admin sees first).
+ * The flag used to drop the AI Core *hub* row from the column (owner decision
+ * 6, 2026-10-26) while AI Core stayed listed on the Operations hub. With no
+ * hubs, AI Core is a plain Super Admin row; hiding it on the flag would make
+ * it unreachable by clicking. So the flag no longer reaches the sidebar
+ * (standard, decision N4) and still does not choose the startup view.
  */
 import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
-import { HUBS, visibleHubs } from '../components/sidebar/navConfig';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 
-const SRC = resolve(__dirname, '..');
-const read = (relative: string) => readFileSync(resolve(SRC, relative), 'utf8');
+import { NAV_ITEMS, itemVisibleToRole } from '../components/sidebar/navConfig';
 
-describe('visibleHubs', () => {
-  it('drops the AI Core hub when the flag is off', () => {
-    const ids = visibleHubs(false).map((h) => h.id);
-    expect(ids).not.toContain('ai');
+const read = (rel: string) => readFileSync(join(dirname(fileURLToPath(import.meta.url)), '..', rel), 'utf8');
+
+describe('AI Core in the sidebar', () => {
+  it('is a Super Admin row, visible to the Super Admin alone', () => {
+    const item = NAV_ITEMS.find((i) => i.path === '/ai-core');
+    expect(item?.superAdminOnly).toBe(true);
+    expect(itemVisibleToRole(item!, true, true)).toBe(true);
+    expect(itemVisibleToRole(item!, true, false)).toBe(false);
   });
 
-  it('keeps the AI Core hub when the flag is on', () => {
-    const hub = visibleHubs(true).find((h) => h.id === 'ai');
-    expect(hub?.path).toBe('/ai-core');
-  });
-
-  it('never drops any other hub, whatever the flag says', () => {
-    const others = HUBS.filter((h) => h.id !== 'ai').map((h) => h.id);
-    for (const flagOn of [true, false]) {
-      expect(visibleHubs(flagOn).map((h) => h.id).filter((id) => id !== 'ai')).toEqual(others);
-    }
-  });
-
-  it('with the flag on, shows every hub in the config', () => {
-    expect(visibleHubs(true)).toHaveLength(HUBS.length);
-  });
-});
-
-describe('wiring', () => {
-  it('the sidebar column is built from visibleHubs(hubEnabled())', () => {
-    const sidebar = read('components/sidebar/Sidebar.tsx');
-    expect(sidebar).toMatch(/import \{ hubEnabled \} from '\.\.\/\.\.\/hub\/flag'/);
-    expect(sidebar).toMatch(/visibleHubs\(hubEnabled\(\)\)\.map/);
+  it('does not depend on the presence flag', () => {
+    expect(read('components/sidebar/Sidebar.tsx')).not.toMatch(/hubEnabled/);
   });
 
   it('startup still opens on Presence: the AI Core page selects the presence tab, not the flag', () => {
-    const aiCore = read('pages/AICore.tsx');
-    expect(aiCore).not.toMatch(/hubEnabled/);
+    expect(read('pages/AICore.tsx')).not.toMatch(/hubEnabled/);
   });
 });

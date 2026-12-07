@@ -19,8 +19,7 @@ import {
 import { ChevronDown, Star, Search, X, History, Power, LogIn, ArrowLeft } from 'lucide-react';
 import { ThemeToggle } from '../ThemeToggle';
 import { isAdmin, isSuperAdmin, hasFeatureAccess, PLAN_FEATURES, PLAN_LABELS, PLAN_COLORS } from '../../lib/subscription';
-import { NAV_ITEMS, NAV_GROUPS, visibleHubs, topLevelItems } from './navConfig';
-import { hubEnabled } from '../../hub/flag';
+import { NAV_ITEMS, NAV_GROUPS, itemVisibleToRole } from './navConfig';
 import type { NavItem } from './navConfig';
 import { authApi, notificationsApi } from '../../hooks/useApi';
 import BuildStamp from '../system/BuildStamp';
@@ -480,34 +479,21 @@ const Sidebar: React.FC<SidebarProps> = ({ collapsed, onToggle, onNavigate }) =>
   // Build visible groups
   const visibleGroups = NAV_GROUPS.filter((g) => {
     if (g.id === 'superadmin') return superAdmin;
-    if (g.id === 'admin')      return admin;
+    if (g.id === 'operations') return admin;
     return true;
   });
 
   /**
-   * What the column itself shows: the daily destinations, plus one entry per
-   * hub standing in for everything behind it.
+   * Every destination this role may open, as its own row (owner, 2026-12-07).
    *
-   * 61 items became 14. Nothing was removed — an item with a `hub` renders on
-   * that hub's page with a sentence describing it, which is more than a
-   * sidebar line could ever give it. Search below still reaches all 61, and
-   * that is deliberate: collapsing the column must not make anything harder
-   * to find for someone who already knows its name.
+   * The column used to show 14 rows, five of them "hubs" — pages whose only
+   * content was cards linking to other pages. Now one row is one page, inside
+   * a collapsible labelled group; a group's open/closed state persists, and
+   * the group holding the current page is always open.
    */
   const sidebarItems = useMemo<NavItem[]>(
-    () => [
-      ...topLevelItems(),
-      ...visibleHubs(hubEnabled()).map((h) => ({
-        path: h.path,
-        label: h.label,
-        icon: h.icon,
-        group: h.group,
-        plan: h.plan,
-        adminOnly: h.adminOnly,
-        superAdminOnly: h.superAdminOnly,
-      })),
-    ],
-    [],
+    () => NAV_ITEMS.filter((i) => itemVisibleToRole(i, admin, superAdmin)),
+    [admin, superAdmin],
   );
 
   // Filter nav items by search query. Deliberately over ALL items, including
@@ -515,13 +501,11 @@ const Sidebar: React.FC<SidebarProps> = ({ collapsed, onToggle, onNavigate }) =>
   const searchLower = search.toLowerCase().trim();
   const filteredItems = useMemo(() => {
     if (!searchLower) return null;
-    return NAV_ITEMS.filter((item) => {
-      if (item.superAdminOnly && !superAdmin) return false;
-      if (item.adminOnly && !admin) return false;
+    return sidebarItems.filter((item) => {
       return item.label.toLowerCase().includes(searchLower) ||
              item.path.toLowerCase().includes(searchLower);
     });
-  }, [searchLower, admin, superAdmin]);
+  }, [searchLower, sidebarItems]);
 
   // Per-item access/state helpers shared by all render paths.
   const isLocked = (item: NavItem) =>
@@ -536,33 +520,20 @@ const Sidebar: React.FC<SidebarProps> = ({ collapsed, onToggle, onNavigate }) =>
   // Resolve pinned paths back to nav items the user is actually allowed to see.
   const favoriteItems = useMemo(() => {
     if (!favorites.length) return [];
-    // Hubs carry a pin button too, so pins resolve against them as well as
-    // the items (Volume 01, V1-08: a pinned hub was stored and never shown).
-    const pinnable = [...NAV_ITEMS, ...sidebarItems.filter((h) => !NAV_ITEMS.some((i) => i.path === h.path))];
     return favorites
-      .map((p) => pinnable.find((i) => i.path === p))
-      .filter((i): i is NavItem => {
-        if (!i) return false;
-        if (i.superAdminOnly) return superAdmin;
-        if (i.adminOnly)      return admin;
-        return true;
-      });
-  }, [favorites, admin, superAdmin, sidebarItems]);
+      .map((p) => sidebarItems.find((i) => i.path === p))
+      .filter((i): i is NavItem => Boolean(i));
+  }, [favorites, sidebarItems]);
 
   // Recently-visited items: exclude the current page and anything already
   // pinned (to avoid duplication with Favorites), cap at 4.
   const recentItems = useMemo(() => {
     return recentPaths
       .filter((p) => p !== location.pathname && !favoriteSet.has(p))
-      .map((p) => NAV_ITEMS.find((i) => i.path === p))
-      .filter((i): i is NavItem => {
-        if (!i) return false;
-        if (i.superAdminOnly) return superAdmin;
-        if (i.adminOnly)      return admin;
-        return true;
-      })
+      .map((p) => sidebarItems.find((i) => i.path === p))
+      .filter((i): i is NavItem => Boolean(i))
       .slice(0, 4);
-  }, [recentPaths, location.pathname, favoriteSet, admin, superAdmin]);
+  }, [recentPaths, location.pathname, favoriteSet, sidebarItems]);
 
   return (
     <aside ref={asideRef} style={{
@@ -621,7 +592,7 @@ const Sidebar: React.FC<SidebarProps> = ({ collapsed, onToggle, onNavigate }) =>
       )}
 
       {/* Nav */}
-      <nav style={{
+      <nav aria-label="Main navigation" style={{
         flex: 1, padding: '6px 0',
         display: 'flex', flexDirection: 'column',
         overflowY: 'auto', overflowX: 'hidden',
@@ -721,16 +692,15 @@ const Sidebar: React.FC<SidebarProps> = ({ collapsed, onToggle, onNavigate }) =>
             )}
 
             {visibleGroups.map((group) => {
-              const items = sidebarItems.filter((item) => {
-                if (item.group !== group.id)  return false;
-                if (item.superAdminOnly)      return superAdmin;
-                if (item.adminOnly)           return admin;
-                return true;
-              });
+              const items = sidebarItems.filter((item) => item.group === group.id);
 
               if (items.length === 0) return null;
 
-              const groupCollapsed = !collapsed && collapsedGroups.includes(group.id);
+              // The group holding the current page never hides it: a
+              // collapsed group with the active row inside would leave the
+              // reader with no sign of where they are.
+              const holdsActive = items.some(isActive);
+              const groupCollapsed = !collapsed && !holdsActive && collapsedGroups.includes(group.id);
 
               return (
                 <div key={group.id}>

@@ -1,5 +1,6 @@
 /**
- * pages/AIWorkspace.tsx — AI Chart, AI Strategy and the Assistant on one page.
+ * pages/AIWorkspace.tsx — AI Chart and AI Strategy on one page. The assistant
+ * moved to its own page, /assistant, on 2026-12-07 (one assistant page per role).
  *
  * Each tab is an existing page, passed in already wrapped in its own gate by the
  * router. So a plan that cannot see a tab still cannot see it here: this page
@@ -11,7 +12,7 @@
  */
 
 import React, { useRef } from "react";
-import { useSearchParams } from "react-router-dom";
+import { Navigate, useSearchParams } from "react-router-dom";
 
 import { InsideShellContext, PageShell } from "../components/system/PageShell";
 import { useStore, selectPlan, selectUser } from "../store";
@@ -45,6 +46,8 @@ export function AIWorkspace({ tabs: allTabs }: AIWorkspaceProps) {
     (t) => !t.featureKey || (user !== null && hasFeatureAccess(user.role, plan, t.featureKey)),
   );
   const requested = params.get("tab");
+  // The assistant was a tab here; it is now its own page (one per role).
+  if (requested === "assistant") return <Navigate to="/assistant" replace />;
   const active = tabs.find((t) => t.id === requested) ?? tabs[0];
   if (!active) return null;
 
@@ -75,7 +78,7 @@ export function AIWorkspace({ tabs: allTabs }: AIWorkspaceProps) {
   return (
     <PageShell
       title="AI Workspace"
-      subtitle="Chart analysis, strategy generation and the assistant."
+      subtitle="Chart analysis and strategy generation."
       width="full"
     >
       <InsideShellContext.Provider value={true}>

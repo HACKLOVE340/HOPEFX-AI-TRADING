@@ -14,6 +14,7 @@
  *   - ML model accuracy card
  */
 
+import { userFacingNote } from '../lib/userFacingNote';
 import { PageShell } from '../components/system/PageShell';
 import React, { useEffect, useRef, useState } from 'react'
 import { tokenColor } from '../lib/tokenColor';
@@ -532,7 +533,7 @@ export const MlAccuracyCard: React.FC = () => {
   if (safeAccuracy === 0 && safeTotalSigs === 0) {
     return (
       <p style={{ color: 'var(--text-muted)', fontSize: 'var(--fs-body)', padding: '16px 0' }}>
-        {data.note || 'No model metrics available yet.'}
+        {userFacingNote(data.note, 'No model evaluation yet.')}
       </p>
     );
   }
@@ -581,8 +582,8 @@ export const MlAccuracyCard: React.FC = () => {
           </div>
         ))}
       </div>
-      {data.note && (
-        <div style={{ fontSize: 'var(--fs-label)', color: 'var(--text-muted)', marginTop: 'var(--space-10)', fontStyle: 'italic' }}>{data.note}</div>
+      {data.note && userFacingNote(data.note, '') && (
+        <div style={{ fontSize: 'var(--fs-label)', color: 'var(--text-muted)', marginTop: 'var(--space-10)', fontStyle: 'italic' }}>{userFacingNote(data.note, '')}</div>
       )}
       <div style={{ background: 'var(--sunken)', borderRadius: 4, height: 6, marginTop: 'var(--space-12)' }}>
         <div style={{

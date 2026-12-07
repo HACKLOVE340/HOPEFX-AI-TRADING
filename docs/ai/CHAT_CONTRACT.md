@@ -42,12 +42,23 @@ the per-user AI quota (`core/ai_quota.py`, feature `chat`).
 
 Deprecated (still served, marked `deprecated` in OpenAPI):
 
-| Route | Remaining callers (2026-12-07) | Move to |
+| Route | Remaining callers (2026-12-07, after #423) | Move to |
 |---|---|---|
-| `POST /api/chat` (buffered) | `frontend/src/hooks/useApi.ts` `aiAssistantApi.send`, used by `useChatStream.ts` (fallback when `stream` is missing), `pages/UnifiedChatPage.tsx:614`, `pages/superadmin/AIAssistantSection.tsx:632` | `POST /api/chat/stream` |
+| `POST /api/chat` (buffered) | `frontend/src/hooks/useApi.ts` `aiAssistantApi.send`, used by `components/chat/core/useChatStream.ts:275` (fallback when `stream` is missing) and `pages/superadmin/AIAssistantSection.tsx:632` | `POST /api/chat/stream` |
 | `POST /api/brain/chat` | none in `frontend/src` | `POST /api/chat/stream` |
 | `DELETE /api/brain/chat/history` | none in `frontend/src` | `DELETE /api/chat/conversations/{id}` |
-| `DELETE /api/chat/history` | `useApi.ts` (`aiAssistantApi.clearHistory`) | `DELETE /api/chat/conversations/{id}` (the old route still clears the in-memory agent of a `session_id` label; it does not delete saved messages) |
+| `DELETE /api/chat/history` | `useApi.ts` `aiAssistantApi.clearHistory`, called from `useChatStream.ts:341` | `DELETE /api/chat/conversations/{id}` (the old route still clears the in-memory agent of a `session_id` label; it does not delete saved messages) |
+
+**What the client sends today (after #423).** `useChatStream` keeps each
+thread in the persisted client store (`chatThreadKey(user, profile,
+conversation)` in `lib/continuity.ts`) and sends a `session_id` label, not a
+`conversation_id`. The server maps that label, per authenticated subject, to
+one saved conversation (`ConversationStore.for_client_session`). So every turn
+the current client sends is saved server-side unchanged, and the `status` and
+`done` frames carry the `conversation_id`. The client does not yet read
+`GET /api/chat/conversations*`. Wiring server history into the page (so a
+second device or a cleared browser sees it) is frontend work that has not
+been done.
 
 `POST /api/chat` saves its turns exactly as the stream route does, and returns
 `conversation_id`, `reply_message_id` and `persisted` in its body.

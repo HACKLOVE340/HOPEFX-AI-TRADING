@@ -12,6 +12,7 @@
 
 import { useTradingMode } from '../../hooks/useTradingMode';
 import React, { useState, useCallback, useEffect, useRef, useId } from 'react';
+import { usePersistedDraft } from '../../lib/continuity';
 import { useQueryClient } from '@tanstack/react-query';
 import { useStore, selectIsBlackout, selectFeedLive } from '../../store';
 import { tradingApi } from '../../hooks/useApi';
@@ -191,6 +192,15 @@ const ORDER_TYPES: { value: OrderType; label: string }[] = [
   { value: 'stop',   label: 'Stop'   },
 ];
 
+/** Store scope of the one unsent order ticket (standard §S2). */
+export const TICKET_DRAFT_SCOPE = 'order-ticket';
+
+/** What an unsent ticket keeps. Never an idempotency key or a confirmation. */
+interface TicketDraft {
+  symbol: string; side: Side; orderType: OrderType;
+  qty: string; limitPx: string; sl: string; tp: string;
+}
+
 function OrderEntryFormInner({ symbol: symbolProp, defaultSide, defaultLimitPx, defaultSl, defaultTp, defaultQty, onOrderPlaced }: OrderEntryFormProps) {
   const uid        = useId();
   const prices     = useStore((s) => s.prices);
@@ -221,16 +231,61 @@ function OrderEntryFormInner({ symbol: symbolProp, defaultSide, defaultLimitPx, 
   // pressing Buy submitted an order in XAU/USD. The confirmation dialog names
   // the real symbol, which is the only thing that stood between this and a
   // wrong-instrument fill.
-  const [internalSymbol, setInternalSymbol] = useState(symbols[0] ?? 'XAU/USD');
+  // An unsent ticket survives leaving the page and reloading it (standard §S).
+  // It is restored only when the caller did not open the ticket pre-filled,
+  // it comes back MARKED as an unsent draft, and nothing here submits it: the
+  // confirmation and its re-read of the live price still stand between it and
+  // an order. It is cleared the moment the order is SENT — not when it
+  // succeeds — so a reload while the outcome is unknown cannot offer the same
+  // order again.
+  //
+  // A ticket the caller pre-filled (a signal on /trade) keeps its own draft,
+  // keyed by exactly what it was pre-filled with: editing the quantity of the
+  // same signal, leaving and coming back restores the edit (audit T-01), while
+  // a different signal, or a plain ticket, never inherits it.
+  const prefilled = defaultSide !== undefined || defaultQty !== undefined || defaultLimitPx !== undefined
+    || defaultSl !== undefined || defaultTp !== undefined;
+  const prefill = {
+    side: defaultSide ?? 'buy', qty: defaultQty ?? '0.01', limitPx: defaultLimitPx ?? '',
+    sl: defaultSl ?? '', tp: defaultTp ?? '',
+  };
+  const draftScope = prefilled
+    ? `${TICKET_DRAFT_SCOPE}:${symbolProp ?? ''}:${JSON.stringify(prefill)}`
+    : TICKET_DRAFT_SCOPE;
+  const draft = usePersistedDraft<TicketDraft | null>(draftScope, null);
+  const restoredDraft = draft.restored ? draft.value : null;
+  const [showRestored, setShowRestored] = useState(restoredDraft !== null);
+
+  const [internalSymbol, setInternalSymbol] = useState(restoredDraft?.symbol ?? symbols[0] ?? 'XAU/USD');
   const symbol = symbolProp ?? internalSymbol;
   const setSymbol = setInternalSymbol;
-  const [side,      setSide]      = useState<Side>(defaultSide ?? 'buy');
-  const [orderType, setOrderType] = useState<OrderType>('market');
-  const [qty,       setQty]       = useState(defaultQty ?? '0.01');
-  const [limitPx,   setLimitPx]   = useState(defaultLimitPx ?? '');
-  const [sl,        setSl]        = useState(defaultSl ?? '');
-  const [tp,        setTp]        = useState(defaultTp ?? '');
+  const [side,      setSide]      = useState<Side>(restoredDraft?.side ?? defaultSide ?? 'buy');
+  const [orderType, setOrderType] = useState<OrderType>(restoredDraft?.orderType ?? 'market');
+  const [qty,       setQty]       = useState(restoredDraft?.qty ?? defaultQty ?? '0.01');
+  const [limitPx,   setLimitPx]   = useState(restoredDraft?.limitPx ?? defaultLimitPx ?? '');
+  const [sl,        setSl]        = useState(restoredDraft?.sl ?? defaultSl ?? '');
+  const [tp,        setTp]        = useState(restoredDraft?.tp ?? defaultTp ?? '');
   const [submitting, setSubmitting] = useState(false);
+
+  // The fields as they were when an order was last SENT. While the ticket
+  // still holds exactly those, it is not a draft any more.
+  const sentRef = useRef<string | null>(null);
+  const { save: saveDraft, clear: clearDraft } = draft;
+  useEffect(() => {
+    const current: TicketDraft = { symbol: internalSymbol, side, orderType, qty, limitPx, sl, tp };
+    const json = JSON.stringify(current);
+    if (json === sentRef.current) return;
+    sentRef.current = null;
+    // Untouched = exactly what the ticket opened with (the caller's pre-fill,
+    // or the plain defaults). There is nothing to remember then.
+    const untouched = side === prefill.side && orderType === 'market' && qty === prefill.qty
+      && limitPx === prefill.limitPx && sl === prefill.sl && tp === prefill.tp;
+    if (untouched) clearDraft();
+    else saveDraft(current);
+    // prefill is derived from the default* props, which are in draftScope;
+    // saveDraft/clearDraft change with it.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [internalSymbol, side, orderType, qty, limitPx, sl, tp, saveDraft, clearDraft]);
 
   // S10-04: `b` / `s` set the direction without reaching for the mouse. Bare
   // letters are safe here only because `useHotkeys` refuses to fire from inside
@@ -390,6 +445,11 @@ function OrderEntryFormInner({ symbol: symbolProp, defaultSide, defaultLimitPx, 
     });
     if (!ok) return;
 
+    // Sent: from here on this ticket is an order whose outcome may be unknown,
+    // never a draft to offer again.
+    sentRef.current = JSON.stringify({ symbol: internalSymbol, side, orderType, qty, limitPx, sl, tp });
+    clearDraft();
+    setShowRestored(false);
     setSubmitting(true);
     try {
       const res = await tradingApi.placeOrder(payload);
@@ -429,7 +489,7 @@ function OrderEntryFormInner({ symbol: symbolProp, defaultSide, defaultLimitPx, 
   // price rather than the price at the time the callback was last created.
   // Omitting it caused stale-closure bugs where SL/TP validation used an
   // outdated entry price after a price tick updated tick?.ask / tick?.bid.
-  }, [symbol, side, orderType, qty, limitPx, sl, tp, entryPrice, qc, onOrderPlaced, confirm, feedLive, tradingMode]);
+  }, [symbol, internalSymbol, side, orderType, qty, limitPx, sl, tp, entryPrice, qc, onOrderPlaced, confirm, feedLive, tradingMode, clearDraft]);
 
   return (
     <Panel title="Order Entry">
@@ -442,6 +502,22 @@ function OrderEntryFormInner({ symbol: symbolProp, defaultSide, defaultLimitPx, 
           <span className="text-[11px] text-loss font-semibold">
             Trading paused — high-impact event blackout active
           </span>
+        </div>
+      )}
+      {showRestored && (
+        <div role="status" data-testid="order-draft-restored"
+             className="flex items-center justify-between gap-2 px-3 py-2 mb-2 rounded border border-warn bg-warn">
+          <span className="text-[11px] text-warn font-semibold">
+            Unsent draft restored. Nothing has been sent; the price is read live again when you place it.
+          </span>
+          <button type="button" className="text-[11px] underline text-warn"
+                  onClick={() => {
+                    clearDraft(); setShowRestored(false);
+                    setSide(defaultSide ?? 'buy'); setOrderType('market'); setQty(defaultQty ?? '0.01');
+                    setLimitPx(defaultLimitPx ?? ''); setSl(defaultSl ?? ''); setTp(defaultTp ?? '');
+                  }}>
+            Discard draft
+          </button>
         </div>
       )}
       <form onSubmit={handleSubmit} className="flex flex-col gap-3">

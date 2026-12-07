@@ -43,9 +43,11 @@ def _consent(tenant, n=7):
 
 
 def test_catalogue_is_the_platform_page_catalogue():
-    # 63: ai/assistant/platform_pages.json is generated from navConfig and gained a page after
-    # this test pinned 62. The count is a snapshot; a page vanishing still fails here.
-    assert len(CAT) == 63
+    # 65: ai/assistant/platform_pages.json is generated from navConfig. It was 62, then 63;
+    # 2026-12-07 added /assistant and /admin/assistant (one assistant page per role,
+    # docs/frontend/INSTITUTIONAL_PAGE_STANDARD.md). The count is a snapshot; a page
+    # vanishing still fails here.
+    assert len(CAT) == 65
     assert "/journal" in CAT and all(k.startswith("/") for k in CAT)
     fields = {f.name for f in dataclasses.fields(next(iter(CAT.values())))}
     assert fields == {"item_id", "label", "group", "access", "description"}

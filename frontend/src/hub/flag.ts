@@ -6,9 +6,14 @@
  * capability/model/evidence service, and its page remains its operator-facing
  * observability surface.
  *
- * Owner decision 6 (2026-10-26): keep the flag and make it a real gate. It
- * controls the AI Hub entry in the sidebar column (see `visibleHubs` in
- * components/sidebar/navConfig.ts). It does NOT control the startup view: AI
+ * Owner decision 6 (2026-10-26) made it gate the AI Hub entry in the sidebar
+ * column. That entry was a hub row; AI Core was also listed in the Operations
+ * hub whatever the flag said. Since 2026-12-07 there are no hubs (one sidebar
+ * entry is one page), so AI Core is a plain Super Admin row and the flag no
+ * longer changes the sidebar — hiding the row would have made AI Core
+ * unreachable by clicking. Recorded in
+ * docs/frontend/INSTITUTIONAL_PAGE_STANDARD.md (decision N4); the flag is kept
+ * for the presence work that reads it. It does NOT control the startup view: AI
  * Core still opens on Presence for the Super Admin whatever this value is, as
  * decision D2 records, and `ai_core_opens_on_presence.test.tsx` pins that.
  * Non-Super-Admin users never see the tab.

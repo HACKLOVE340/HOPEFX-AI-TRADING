@@ -22,7 +22,7 @@ import { resolve } from 'node:path';
 import { PresenceAnywhereMount } from '../hub/PresenceAnywhereMount';
 import { dismissPresence } from '../hub/presenceSummons';
 import { useStore } from '../store';
-import { HUBS, NAV_ITEMS } from '../components/sidebar/navConfig';
+import { NAV_ITEMS } from '../components/sidebar/navConfig';
 
 const SRC = resolve(__dirname, '..');
 const read = (relative: string) => readFileSync(resolve(SRC, relative), 'utf8');
@@ -93,46 +93,29 @@ describe('wiring: the route, the mount and the nav flag agree', () => {
     expect(app).toMatch(/\{isAuth && hubUser && isSuperAdmin\(hubUser\.role\) && <PresenceAnywhereMount \/>\}/);
   });
 
-  it('the AI hub is flagged superAdminOnly in the nav config', () => {
-    const hub = HUBS.find((h) => h.id === 'ai');
-    expect(hub, 'the ai hub must still exist for the Super Admin').toBeDefined();
-    expect(hub!.superAdminOnly).toBe(true);
+  it('AI Core is flagged superAdminOnly in the nav config', () => {
+    const item = NAV_ITEMS.find((i) => i.path === '/ai-core');
+    expect(item?.superAdminOnly).toBe(true);
   });
 
-  it('the sidebar filters the AI hub by superAdminOnly, not only by route', () => {
+  it('the sidebar filters rows through the role predicate', () => {
     const sidebar = read('components/sidebar/Sidebar.tsx');
-    // The column is built from HUBS; the hub's own flag must reach the filter.
-    expect(sidebar).toMatch(/superAdminOnly:\s*h\.superAdminOnly/);
-    expect(sidebar).toMatch(/if \(item\.superAdminOnly\)\s+return superAdmin;/);
+    expect(sidebar).toMatch(/itemVisibleToRole\(i, admin, superAdmin\)/);
   });
 
-  it('nothing a trader or admin needs is parked on the AI hub', () => {
-    // A trader tool left on a hub that only the Super Admin can open would be
-    // unreachable by clicking for everyone who uses it. The AI hub may hold
-    // only items that are themselves Super Admin only.
-    const onAiHub = NAV_ITEMS.filter((i) => i.hub === 'ai');
-    for (const item of onAiHub) {
-      expect(item.superAdminOnly, `${item.label} is on the AI hub and open to fewer people than it should be`).toBe(true);
-    }
-  });
-
-  it('moves each AI page to the place its audience can reach', () => {
-    const where = (path: string) => {
-      const item = NAV_ITEMS.find((i) => i.path === path);
-      expect(item, `${path} is missing from the nav config`).toBeDefined();
-      return item!.hub ?? 'column';
+  it('puts each AI page where its audience can reach it in one click', () => {
+    const item = (path: string) => {
+      const found = NAV_ITEMS.find((i) => i.path === path);
+      expect(found, `${path} is missing from the nav config`).toBeDefined();
+      return found!;
     };
-    // Traders reach the AI workspace (chart, strategy, assistant tabs) from the column, in one click.
-    expect(where('/ai-workspace')).toBe('column');
-    // Other trader AI tools move to Analytics, so a trader still reaches them in one click.
-    for (const path of [
-      '/nuclear', '/strategy-builder', '/intelligence', '/pattern-detector',
-    ]) {
-      expect(where(path), path).toBe('analytics');
+    // Trader AI pages are member rows in the AI group.
+    for (const path of ['/assistant', '/ai-workspace', '/nuclear', '/intelligence']) {
+      expect(item(path).group, path).toBe('ai');
+      expect(item(path).adminOnly ?? false).toBe(false);
+      expect(item(path).superAdminOnly ?? false).toBe(false);
     }
-    // AI Core is an admin tool. Admins keep it on the Operations hub.
-    expect(where('/ai-core')).toBe('operations');
-    const operations = HUBS.find((h) => h.id === 'operations');
-    expect(operations?.adminOnly).toBe(true);
+    // AI Core is the Super Admin's.
+    expect(item('/ai-core').group).toBe('superadmin');
   });
 });

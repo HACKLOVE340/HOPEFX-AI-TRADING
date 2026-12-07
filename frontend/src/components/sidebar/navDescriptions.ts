@@ -12,7 +12,8 @@
 
 export const NAV_DESCRIPTIONS: Record<string, string> = {
   '/nuclear': 'The high-conviction engine and what it is currently refusing.',
-  '/ai-workspace': 'Chart analysis, strategy generation and the assistant, in one place.',
+  '/assistant': 'Ask the platform assistant about your account, risk and the market; it can look things up, not trade.',
+  '/ai-workspace': 'Chart analysis and strategy generation.',
   '/intelligence': 'Regime, sentiment and flow read together rather than separately.',
   '/pattern-detector': 'Recurring formations the model has found in this instrument.',
   '/strategy-builder': 'Compose entry, exit and sizing rules without writing code.',
@@ -40,7 +41,7 @@ export const NAV_DESCRIPTIONS: Record<string, string> = {
   '/marketplace': 'Strategies and indicators published by other traders.',
   '/affiliate': 'Your referrals, conversions and commission.',
   '/teams': 'Shared books and desks you belong to.',
-  '/chat': 'Unified chat: AI assistant, community, and admin — all in one place.',
+  '/chat': 'Community rooms: talk with other traders. The assistant has its own page.',
   '/copy-trading': 'Mirror another trader, with your own sizing and limits.',
 
   '/profile': 'Your public trader profile and what others can see.',
@@ -69,6 +70,7 @@ export const NAV_DESCRIPTIONS: Record<string, string> = {
   '/whitelabel': 'Tenant branding and per-tenant configuration.',
   '/master-control': 'Superadmin control plane.',
   '/reliability': 'SLOs, error budgets and incident history.',
+  '/admin/assistant': 'The superadmin assistant: ask, look things up, and propose controls that run only after you confirm their card.',
   '/red-team': 'Adversarial probes against the model chain and the risk gates, and what each one found.',
   '/system-status': 'Live component status, as customers see it.',
   '/trading-terminal': 'Chart, ticket, order book and the working position in one workspace. Mode, feed age and risk headroom are shown first.',

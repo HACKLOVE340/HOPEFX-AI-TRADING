@@ -86,3 +86,15 @@ beforeAll(() => {
   };
 });
 afterAll(() => { console.error = originalError; });
+
+// Conversations and drafts now live in the store (lib/continuity.ts), which is
+// a module singleton: without this, one test's conversation is the next test's
+// starting state. A file that mocks the store gets its mock here, so the reset
+// is applied only when the real setState is present.
+import { afterEach as __afterEachContinuity } from 'vitest';
+__afterEachContinuity(async () => {
+  try {
+    const mod = (await import('../store')) as { useStore?: { setState?: (s: object) => void } };
+    mod.useStore?.setState?.({ chatThreads: {}, drafts: {} });
+  } catch { /* a test that replaced the store module entirely */ }
+});

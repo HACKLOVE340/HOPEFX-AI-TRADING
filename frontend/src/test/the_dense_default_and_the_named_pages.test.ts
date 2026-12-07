@@ -15,7 +15,7 @@
 import { describe, it, expect } from 'vitest';
 
 import { densityFor } from '../components/system/PageSurface';
-import { NAV_ITEMS, HUBS } from '../components/sidebar/navConfig';
+import { NAV_ITEMS } from '../components/sidebar/navConfig';
 import { NAV_DESCRIPTIONS } from '../components/sidebar/navDescriptions';
 
 describe('density', () => {
@@ -38,11 +38,6 @@ describe('every destination says what it is', () => {
   it('has a description for each nav item', () => {
     const missing = NAV_ITEMS.filter((i) => !NAV_DESCRIPTIONS[i.path]).map((i) => i.path);
     expect(missing, `no line in navDescriptions.ts for: ${missing.join(', ')}`).toEqual([]);
-  });
-
-  it('has a description for each hub', () => {
-    const missing = HUBS.filter((h) => !h.description).map((h) => h.path);
-    expect(missing).toEqual([]);
   });
 
   it('writes them as sentences, not labels', () => {

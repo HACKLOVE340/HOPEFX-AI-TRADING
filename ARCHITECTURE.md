@@ -27,11 +27,14 @@ does not change routes, authentication, authorization, or any permission.
    the Hub with model routing, capability metadata, telemetry, and evidence;
    it is not the ultimate authority or the primary product interface.
 4. **AI Assistant is one conversational interface.** It is a trader and user
-   surface at `/ai-assistant`, backed by AI Core. It is not part of the AI Hub
-   and is not a separate authority.
+   surface at `/assistant` (`/ai-assistant` redirects there), backed by AI
+   Core. The superadmin's one assistant page is `/admin/assistant`. Every other
+   place that held an assistant chat is now a launcher or a link to the role's
+   page (2026-12-07, `docs/frontend/INSTITUTIONAL_PAGE_STANDARD.md`, Chat). It
+   is not part of the AI Hub and is not a separate authority.
 
-The existing `/ai-core`, `/ai-assistant`, and Hub routes and their auth guards
-remain unchanged. This hierarchy describes responsibility and presentation,
+The `/ai-core` route and its auth guard remain unchanged; the assistant routes
+keep their guards, and the Hub page was replaced by grouped navigation (ADR 0073). This hierarchy describes responsibility and presentation,
 not a new grant of access.
 
 The measured Python package boundary is [`package_register.toml`](package_register.toml).
@@ -322,6 +325,7 @@ this file. Each is a **command**, so its answer is current rather than a snapsho
 | `python scripts/model_provenance_report.py --check` | ml/ modules that load a model and reach no integrity check, and committed artifacts no baseline records; both lists may only fall (A8) |
 | `python scripts/schema_migration_check.py --check` | Every ORM `__tablename__` is created by a migration, not only by `create_all()` (F218) |
 | `python scripts/crypto_address_collision_report.py` | Read-only: which stored crypto deposit addresses (`crypto_payments` table and the billing order store) were issued to more than one payment/order — the BTC-index-0 and ETH/USDT_ERC20 derivation collisions fixed 2026-09-25 (MASTER_OUTSTANDING §A11). Never touches the network; matching an on-chain deposit to a listed payment by amount and time is a manual owner step |
+| `python scripts/frontend_capability_map.py` | Every backend capability against the page that owns it. UNOWNED means no page calls it. Measures and does not block. Standard: `docs/frontend/INSTITUTIONAL_PAGE_STANDARD.md` |
 | `python scripts/frontend_page_shell_ratchet.py --check` | Pages not yet built on `PageShell` — may only fall, and a NEW page that skips it blocks |
 | `python scripts/frontend_data_reachability.py` | Which routed pages reach live data, through the import graph rather than the page file. Reports only — a static page is legitimate |
 | `python scripts/frontend_emoji_codemod.py --check` · `--apply` | Converts an emoji used as an icon to the Lucide element that means it, at `size="1em"` so it follows `data-density`. Only outside string literals, in `.tsx` |
