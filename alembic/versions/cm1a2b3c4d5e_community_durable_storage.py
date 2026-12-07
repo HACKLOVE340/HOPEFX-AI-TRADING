@@ -7,7 +7,7 @@ Every table carries tenant_id. Existing Redis rooms and messages are not
 imported (the seeded rooms are recreated with their legacy ids).
 
 Revision ID: cm1a2b3c4d5e
-Revises: c8h9a0t1c2v3
+Revises: 7f896d29f196
 Create Date: 2026-12-07
 """
 
@@ -17,7 +17,7 @@ import sqlalchemy as sa
 from alembic import op
 
 revision = "cm1a2b3c4d5e"  # pragma: allowlist secret - an alembic revision id
-down_revision = "c8h9a0t1c2v3"  # pragma: allowlist secret - an alembic revision id
+down_revision = "7f896d29f196"  # pragma: allowlist secret - an alembic revision id
 branch_labels = None
 depends_on = None
 

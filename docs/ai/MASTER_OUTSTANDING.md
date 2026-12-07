@@ -281,8 +281,8 @@ store directly):
   503 once instead of 409; the database keeps one row.
 * `api/community_chat.py` coverage times out in the pre-commit gate and stays on
   `docs/COVERAGE_UNMEASURABLE.txt` (it was there before this change).
-* Migration `cm1a2b3c4d5e` now follows PR #425's `c8h9a0t1c2v3` (re-pointed when #425 merged);
-  `alembic heads` shows one head, `cm1a2b3c4d5e`.
+* Migration `cm1a2b3c4d5e` now follows PR #433's `7f896d29f196` (re-pointed when #433 merged, which
+  itself follows #425's `c8h9a0t1c2v3`); `alembic heads` shows one head, `cm1a2b3c4d5e`.
 
 ## Perception providers — 2026-11-09
 
@@ -10783,3 +10783,36 @@ when `auth.jwt` cannot be imported (fail-open `ImportError` branch); with the
 router-level gate this no longer opens a route, but the branch remains. In the
 test harness an admin token got 401 from every `GET /api/security/fixes*` route
 (its own auth helper); not investigated.
+
+## 2026-12-07 — unmeasured figures in `api/trading.py` and `api/admin.py`: fixed, and what is still zero
+
+**Fixed (each with a test that failed on the pre-fix tree):** `/trading/regime` (futures fetch and
+starting defaults → own spot bars or `null` + reason), `/admin/overview` (every failed or unmeasured
+KPI → `null`, `unmeasured`, `unmeasured_reasons`), `/admin/redteam/observability` (unreadable
+findings were "0 open" → `null`, reason, `degraded`), `/trading/performance/{strategy_id}`
+(hard-coded flat record → `null`, `measured: false`), `/trading/brain-state` (confidence 0.75 or
+`1 - latency/1000` → the brain's own reported confidence or `null`). Frontend consumers of the
+regime (`Trading.tsx` regime panel, `AIChartDashboard.tsx` regime strip) now print "Unavailable".
+
+**Still zero-by-default, not changed (larger than this change, or decided earlier):**
+
+1. `GET /api/admin/dashboard-data` (`api/admin.py::get_dashboard_data` and its `_dashboard_*`
+   helpers) starts nine trading figures at `0`/`0.0` (`total_trades`, `open_positions`,
+   `daily_pnl`, `total_pnl`, `win_rate`, `active_orders`, `total_signals`, …) and keeps them when
+   a source is absent or raises (failures logged at DEBUG). `risk_status` defaults
+   `daily_pnl`/`drawdown_pct`/`current_balance` to `0.0`, and `market_data.data_feed` is the
+   literal `"Yahoo Finance"` whatever feed is configured. Its template renders all of them, so
+   changing the contract needs the template changed with it.
+2. `GET /api/trading/risk` keeps zero fields beside `available: false` on its unavailable path —
+   a 2026-10-02 decision "so nothing that renders them breaks". Consumers that ignore
+   `available` still show a flat account.
+3. `/api/admin/redteam/observability` `adapter_health` counts adapters whose spec is intact as
+   "healthy" — a structural check, not a health probe.
+4. ~~Frontend follow-up for PR #427 (`AdminPanel.tsx`): the "Total Users" and "Trades Today"
+   sub-labels printed "null active (24h)" / "null open positions".~~ Fixed on
+   `claude/admin-null-labels`: every KPI reads through `measuredFigure` / `unmeasuredReason`; a null
+   sub-label is "Unavailable — <reason from `unmeasured_reasons`>", a "—" main value carries the
+   reason as its `title`. Evidence: `frontend/src/test/admin_overview_null_is_unavailable_with_reason.test.tsx`
+   (3/3 red on main `fce36dd36`, 3/3 green after).
+
+(This entry was written on PR #428 and did not survive that PR's merge into main; restored here.)

@@ -11,7 +11,9 @@
  *
  * It is not yet on the shared chat core (`components/chat/core/`), because
  * the core refuses the `superadmin` profile until a superadmin backend exists.
- * That gap is listed in docs/frontend/INSTITUTIONAL_PAGE_STANDARD.md.
+ * That gap is listed in docs/frontend/INSTITUTIONAL_PAGE_STANDARD.md. It does
+ * share the core's saved-history reader (`serverHistory.ts`) and conversation
+ * list: the conversation is read from the server, so it survives a reload.
  */
 import React, { Suspense, lazy } from 'react';
 import { Bot, Cpu, Gauge, ShieldCheck } from 'lucide-react';

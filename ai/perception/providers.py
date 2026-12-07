@@ -530,6 +530,34 @@ def available_providers() -> list[Any]:
             skip("yolox_onnx", str(exc))
     else:
         skip("yolox_onnx", "onnxruntime is not installed")
+    from ai.perception import rtdetr  # local: keeps this module importable without the HF pins
+
+    if not _has("transformers"):
+        skip("rtdetr_r18", "transformers is not installed")
+    elif not _has("torch"):
+        # the wrapper imports torch on first load; registering it here would make the
+        # registry pick it for detection and fail there instead of using yolox_nano
+        skip("rtdetr_r18", "torch is not installed (requirements-cpu.txt)")
+    elif not rtdetr.available():
+        skip("rtdetr_r18", "pinned RT-DETR files not cached (scripts/fetch_hf_models.py --group rtdetr)")
+    elif not rtdetr.adopted():
+        skip("rtdetr_r18", "no measured win over yolox_nano recorded in rtdetr_verdict.json")
+    else:
+        # measured win over yolox_nano: serve detection first (the registry uses the
+        # first provider that supports a task); yolox_nano stays registered behind it
+        found.insert(0, rtdetr.RTDetrProvider())
+    from ai.perception import florence  # local: keeps this module importable without the HF pins
+
+    if not _has("transformers"):
+        skip("florence2_ocr", "transformers is not installed")
+    elif not _has("torch"):
+        skip("florence2_ocr", "torch is not installed (requirements-cpu.txt)")
+    elif not florence.available():
+        skip("florence2_ocr", "pinned Florence-2 files not cached (scripts/fetch_hf_models.py --group florence)")
+    elif not florence.adopted():
+        skip("florence2_ocr", "no measured win over rapidocr recorded in florence_verdict.json")
+    else:
+        found.insert(0, florence.FlorenceOcrProvider())
     mp_reason = mediapipe_legacy_solutions_reason()
     if mp_reason is None:
         found.extend([MediaPipeHandsProvider(), MediaPipeFaceExpressionProvider()])

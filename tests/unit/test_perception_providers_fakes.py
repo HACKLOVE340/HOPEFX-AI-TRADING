@@ -259,6 +259,8 @@ def test_nothing_installed_is_recorded(monkeypatch):
         "mediapipe_hands",
         "mediapipe_face_expression",
         "tfidf_toxicity_davidson",
+        "rtdetr_r18",
+        "florence2_ocr",
     }
 
 

@@ -1900,7 +1900,15 @@ export interface ChatImagePayload {
 
 
 export interface AIChatStreamEvent {
-  type: 'delta' | 'done' | 'error';
+  /** `status` is the first frame: the saved conversation and message ids. */
+  type: 'status' | 'delta' | 'done' | 'error';
+  state?: 'accepted' | 'working' | string;
+  conversation_id?: string | null;
+  user_message_id?: string | null;
+  reply_message_id?: string | null;
+  /** false: the conversation store was unreachable; the turn is answered but not saved. */
+  persisted?: boolean;
+  unsaved_reason?: string | null;
   text?: string;
   response?: string;
   session_id?: string | null;
@@ -1924,10 +1932,12 @@ async function _streamChatRequest(
   onEvent: (event: AIChatStreamEvent) => void | Promise<void>,
   signal?: AbortSignal,
   hubContext?: HubChatContext,
+  conversationId?: string,
 ): Promise<void> {
   const body = {
     message,
     session_id: sessionId,
+    ...(conversationId ? { conversation_id: conversationId } : {}),
     ...(images && images.length ? { images } : {}),
     ...(generationId ? { generation_id: generationId } : {}),
     ...(hubContext ? { hub_context: hubContext } : {}),
@@ -2109,10 +2119,13 @@ export const aiAssistantApi = {
                   generationId?: string,
                   hubContext?: HubChatContext,
                   signal?: AbortSignal,
+                  conversationId?: string,
                 ) =>
                   api.post(
                     '/chat',
-                    { message, session_id: sessionId, ...(images && images.length ? { images } : {}),
+                    { message, session_id: sessionId,
+                      ...(conversationId ? { conversation_id: conversationId } : {}),
+                      ...(images && images.length ? { images } : {}),
                       ...(generationId ? { generation_id: generationId } : {}),
                       ...(hubContext ? { hub_context: hubContext } : {}) },
                     { timeout: 130_000, signal },
@@ -2126,10 +2139,23 @@ export const aiAssistantApi = {
                   onEvent: (event: AIChatStreamEvent) => void | Promise<void>,
                   signal?: AbortSignal,
                   hubContext?: HubChatContext,
-                ) => _streamChatRequest(message, sessionId, images, generationId, onEvent, signal, hubContext),
+                  /** Continue this saved conversation (GET /chat/conversations). */
+                  conversationId?: string,
+                ) => _streamChatRequest(message, sessionId, images, generationId, onEvent, signal, hubContext, conversationId),
   /** Clear conversation history for a session. */
   clearHistory: (sessionId?: string) =>
                   api.delete('/chat/history', { params: sessionId ? { session_id: sessionId } : {} }),
+  /** Saved conversations, most recent first (docs/ai/CHAT_CONTRACT.md). */
+  conversations:      (limit?: number) =>
+                        api.get('/chat/conversations', { params: limit ? { limit } : {} }),
+  /** One saved conversation with its messages, oldest first. 404 when it is not yours. */
+  conversation:       (conversationId: string) =>
+                        api.get(`/chat/conversations/${encodeURIComponent(conversationId)}`),
+  createConversation: (title = '') => api.post('/chat/conversations', { title }),
+  renameConversation: (conversationId: string, title: string) =>
+                        api.patch(`/chat/conversations/${encodeURIComponent(conversationId)}`, { title }),
+  deleteConversation: (conversationId: string) =>
+                        api.delete(`/chat/conversations/${encodeURIComponent(conversationId)}`),
   /** Readiness / configured backend probe. */
   status:       () => api.get('/chat/status'),
   /** What the assistant raised on its own (risk thresholds) that this user has not seen. */

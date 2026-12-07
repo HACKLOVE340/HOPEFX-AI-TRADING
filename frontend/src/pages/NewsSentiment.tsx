@@ -18,6 +18,8 @@ interface Sentiment {
 interface Article {
   id?: string; title?: string; source?: string; published_at?: string; url?: string;
   sentiment?: string; impact?: string; nuclear_score?: number; summary?: string;
+  /** Owner decision 2026-11-30: shown only, weight 0, never a trading input. */
+  market_mood?: { label: string | null; status: string; weight: number; scope: string };
 }
 
 const SENT_COLOR: Record<string, string> = {
@@ -109,6 +111,11 @@ const NewsSentiment: React.FC = () => {
                         <span>{a.title || '(untitled)'}</span>
                       </button>
                       {a.sentiment && <span style={{ fontSize: 'var(--fs-label)', fontWeight: 700, textTransform: 'uppercase', color: SENT_COLOR[a.sentiment.toLowerCase()] ?? 'var(--text-dim)' }}>{a.sentiment}</span>}
+                      {a.market_mood?.label && (
+                        <span title={a.market_mood.scope} style={{ fontSize: 'var(--fs-label)', color: 'var(--text-faint)' }}>
+                          Market mood: {a.market_mood.label} <span style={{ fontStyle: 'italic' }}>({a.market_mood.scope})</span>
+                        </span>
+                      )}
                       {a.impact && <span style={{ fontSize: 'var(--fs-label)', fontWeight: 700, textTransform: 'uppercase', color: IMPACT_COLOR[a.impact.toLowerCase()] ?? 'var(--text-muted)' }}>{a.impact}</span>}
                     </div>
                     {a.summary && <div style={{ fontSize: 'var(--fs-body)', color: 'var(--text-dim)', marginTop: 'var(--space-4)' }}>{a.summary}</div>}

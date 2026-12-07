@@ -6660,6 +6660,105 @@ def _live_tick_bars(symbol: str, timeframe: str, limit: int) -> list[dict[str, A
     return [b for b in bars if isinstance(b.get("timestamp"), int | float)]
 
 
+async def _yfinance_bars(symbol: str, timeframe: str, limit: int) -> list[dict[str, Any]]:
+    """Bars from the symbol's configured yfinance ticker, or ``[]``.
+
+    ``[]`` when no ticker is configured (an empty ticker is a configured fact:
+    Yahoo does not serve the instrument — XAUUSD among them, by design) or when
+    the fetch fails. ``get_ohlcv`` tries this after the bundled exports; the
+    regime route also calls it directly when a bundled export is stale, so a
+    configured live source is not hidden behind a frozen file.
+    """
+    # The ticker is resolved *before* the try block on purpose. An empty mapping
+    # entry means "Yahoo does not serve this instrument" — a configured fact, not
+    # a failure — so it must not travel through the `except Exception` below,
+    # which would log it as a fallback error. `_yf_ticker_map` handles its own
+    # I/O errors and always returns a dict, so this lookup cannot raise.
+    ticker_sym = _yf_ticker_map().get(symbol, symbol)
+    if not ticker_sym:
+        # Skip the fetch rather than spend the 20s timeout on a ticker known to
+        # return nothing; the caller falls through to its next source.
+        logger.info("OHLCV: no yfinance ticker configured for %s — skipping to next source", symbol)
+    else:
+        try:
+            _yf = importlib.import_module("yfinance")
+
+            # Map timeframe → (yfinance interval, fetch period).
+            # Periods are capped to avoid slow downloads; 4h is resampled from 1h.
+            # yfinance only provides 1h data for up to 730 days but fetching that
+            # much is slow — cap at 60d which gives ~1440 bars (enough for any chart).
+            _TF_MAP = {
+                # Periods are the maximum each interval supports at the source.
+                # 1h and 4h were pinned to "60d" with the note "~1440 bars —
+                # fast, plenty of history". It is not plenty: 60 days of hourly
+                # candles is what the deployed chart showed on the 1h tab —
+                # roughly Jul→Aug — and there was no way to scroll further back
+                # because the data had never been fetched. Yahoo serves 1h out
+                # to 730 days, so two years were available and unused.
+                #
+                # 1m/5m/15m/30m stay where they are: those are Yahoo's own hard
+                # limits, not ours.
+                "1m": ("1m", "7d"),
+                "5m": ("5m", "60d"),
+                "15m": ("15m", "60d"),
+                "30m": ("30m", "60d"),
+                "1h": ("1h", "730d"),  # Yahoo's maximum for hourly (~2 years)
+                "4h": ("1h", "730d"),  # fetch 1h then resample → 4h
+                "1d": ("1d", "max"),  # full daily history (gold back to ~2000)
+                "1w": ("1wk", "max"),  # full weekly history
+            }
+            interval, period = _TF_MAP.get(timeframe, ("1h", "60d"))
+            resample_4h = timeframe == "4h"
+
+            loop = asyncio.get_running_loop()
+
+            def _fetch_yf() -> list:
+                t = _yf.Ticker(ticker_sym)
+                # NB: no `progress=` argument — that is a yf.download() parameter.
+                # Ticker.history() rejects it with TypeError before any network I/O,
+                # which silently disabled this entire fallback for every symbol.
+                df = t.history(period=period, interval=interval, auto_adjust=True)
+                if df.empty:
+                    return []
+                # Resample 1h → 4h when requested
+                if resample_4h:
+                    df = (
+                        df.resample("4h")
+                        .agg(
+                            {
+                                "Open": "first",
+                                "High": "max",
+                                "Low": "min",
+                                "Close": "last",
+                                "Volume": "sum",
+                            }
+                        )
+                        .dropna(subset=["Open", "Close"])
+                    )
+                df = df.tail(limit)
+                bars = []
+                for ts, row in df.iterrows():
+                    bars.append(
+                        {
+                            "timestamp": int(ts.timestamp()),
+                            "open": round(float(row["Open"]), 5),
+                            "high": round(float(row["High"]), 5),
+                            "low": round(float(row["Low"]), 5),
+                            "close": round(float(row["Close"]), 5),
+                            "volume": round(float(row.get("Volume", 0)), 2),
+                        }
+                    )
+                return bars
+
+            bars = await asyncio.wait_for(loop.run_in_executor(None, _fetch_yf), timeout=20.0)
+            if bars:
+                logger.info("OHLCV yfinance direct: %s %s — %d bars", symbol, timeframe, len(bars))
+                return bars
+        except Exception as exc:
+            logger.warning("OHLCV yfinance direct fallback failed for %s: %s", symbol, exc)
+    return []
+
+
 @router.get(
     "/ohlcv/{symbol:path}",
     response_model=list[OHLCVBar],
@@ -6741,95 +6840,11 @@ async def get_ohlcv(
         return bundled_bars
 
     # ── Direct yfinance fallback ──────────────────────────────────────────────
-    # Used when price engine is unavailable or returns flat bars.
-    #
-    # The ticker is resolved *before* the try block on purpose. An empty mapping
-    # entry means "Yahoo does not serve this instrument" — a configured fact, not
-    # a failure — so it must not travel through the `except Exception` below,
-    # which would log it as a fallback error. `_yf_ticker_map` handles its own
-    # I/O errors and always returns a dict, so this lookup cannot raise.
-    ticker_sym = _yf_ticker_map().get(symbol, symbol)
-    if not ticker_sym:
-        # Skip the fetch rather than spend the 20s timeout on a ticker known to
-        # return nothing; fall through to the CSV history / 503 below.
-        logger.info("OHLCV: no yfinance ticker configured for %s — skipping to next source", symbol)
-    else:
-        try:
-            _yf = importlib.import_module("yfinance")
-
-            # Map timeframe → (yfinance interval, fetch period).
-            # Periods are capped to avoid slow downloads; 4h is resampled from 1h.
-            # yfinance only provides 1h data for up to 730 days but fetching that
-            # much is slow — cap at 60d which gives ~1440 bars (enough for any chart).
-            _TF_MAP = {
-                # Periods are the maximum each interval supports at the source.
-                # 1h and 4h were pinned to "60d" with the note "~1440 bars —
-                # fast, plenty of history". It is not plenty: 60 days of hourly
-                # candles is what the deployed chart showed on the 1h tab —
-                # roughly Jul→Aug — and there was no way to scroll further back
-                # because the data had never been fetched. Yahoo serves 1h out
-                # to 730 days, so two years were available and unused.
-                #
-                # 1m/5m/15m/30m stay where they are: those are Yahoo's own hard
-                # limits, not ours.
-                "1m": ("1m", "7d"),
-                "5m": ("5m", "60d"),
-                "15m": ("15m", "60d"),
-                "30m": ("30m", "60d"),
-                "1h": ("1h", "730d"),  # Yahoo's maximum for hourly (~2 years)
-                "4h": ("1h", "730d"),  # fetch 1h then resample → 4h
-                "1d": ("1d", "max"),  # full daily history (gold back to ~2000)
-                "1w": ("1wk", "max"),  # full weekly history
-            }
-            interval, period = _TF_MAP.get(timeframe, ("1h", "60d"))
-            resample_4h = timeframe == "4h"
-
-            loop = asyncio.get_running_loop()
-
-            def _fetch_yf() -> list:
-                t = _yf.Ticker(ticker_sym)
-                # NB: no `progress=` argument — that is a yf.download() parameter.
-                # Ticker.history() rejects it with TypeError before any network I/O,
-                # which silently disabled this entire fallback for every symbol.
-                df = t.history(period=period, interval=interval, auto_adjust=True)
-                if df.empty:
-                    return []
-                # Resample 1h → 4h when requested
-                if resample_4h:
-                    df = (
-                        df.resample("4h")
-                        .agg(
-                            {
-                                "Open": "first",
-                                "High": "max",
-                                "Low": "min",
-                                "Close": "last",
-                                "Volume": "sum",
-                            }
-                        )
-                        .dropna(subset=["Open", "Close"])
-                    )
-                df = df.tail(limit)
-                bars = []
-                for ts, row in df.iterrows():
-                    bars.append(
-                        {
-                            "timestamp": int(ts.timestamp()),
-                            "open": round(float(row["Open"]), 5),
-                            "high": round(float(row["High"]), 5),
-                            "low": round(float(row["Low"]), 5),
-                            "close": round(float(row["Close"]), 5),
-                            "volume": round(float(row.get("Volume", 0)), 2),
-                        }
-                    )
-                return bars
-
-            bars = await asyncio.wait_for(loop.run_in_executor(None, _fetch_yf), timeout=20.0)
-            if bars:
-                logger.info("OHLCV yfinance direct: %s %s — %d bars", symbol, timeframe, len(bars))
-                return bars
-        except Exception as exc:
-            logger.warning("OHLCV yfinance direct fallback failed for %s: %s", symbol, exc)
+    # Used when price engine is unavailable or returns flat bars. See
+    # `_yfinance_bars` (an empty configured ticker skips Yahoo entirely).
+    yf_bars = await _yfinance_bars(symbol, timeframe, limit)
+    if yf_bars:
+        return yf_bars
 
     # ── Bundled deep-history CSV fallback (gold daily/weekly) ─────────────────
     # When live feeds and yfinance are both unavailable, serve real gold history
@@ -7879,16 +7894,46 @@ def _bar_epoch(ts: Any) -> float | None:
     return None
 
 
-async def _regime_bars(symbol: str, user: TokenPayload) -> tuple[list[dict], str, str | None, str | None]:
-    """Spot bars from the chain ``GET /trading/ohlcv`` serves, or ``([], "", reason, None)``.
+def _regime_usable(bars: Any) -> list[dict]:
+    return [b for b in bars or [] if isinstance(b, dict) and all(k in b for k in ("high", "low", "close"))]
 
-    Price engine, then live tick bars, then the approved bundled exports. Hourly
-    first; daily when hourly is unavailable (XAUUSD has no intraday source without
-    a live feed). For XAUUSD no yfinance ticker is configured, so COMEX futures
-    (``GC=F``) can never stand in for spot here (CLAUDE.md, "Do not put a yfinance
-    ticker back"). Returns ``(bars, source, reason, timeframe)``.
+
+def _regime_staleness(usable: list[dict], source: str) -> str | None:
+    """Why this candidate is not the current market, or ``None`` when it is."""
+    last_ts = _bar_epoch(usable[-1].get("timestamp"))
+    if last_ts is None:
+        return f"{len(usable)} bars from {source} carry no usable timestamp, so their age is unknown"
+    age_s = time.time() - last_ts
+    if age_s > _REGIME_STALE_AFTER_S:
+        as_of = datetime.fromtimestamp(last_ts, tz=timezone.utc).isoformat()
+        return f"newest bar from {source} is {age_s / 86400:.0f} days old (as of {as_of})"
+    return None
+
+
+async def _regime_bars(symbol: str, user: TokenPayload) -> tuple[list[dict], str, str | None, str | None]:
+    """Current spot bars for the regime, judged fresh per candidate.
+
+    Candidates, in order: ``GET /trading/ohlcv``'s chain (price engine, live tick
+    bars, the approved bundled exports, the configured yfinance ticker) at 1h,
+    then at 1d. Each candidate must have ``_REGIME_MIN_BARS`` usable bars AND a
+    newest bar younger than ``_REGIME_STALE_AFTER_S``; a stale one is skipped
+    with its reason and the next is tried. Until 2026-12-07 freshness was judged
+    only after the first candidate with enough bars had been chosen, so a stale
+    hourly export ended the search without trying daily bars or a live source.
+
+    ``get_ohlcv`` serves a bundled export before yfinance, so when the export it
+    returned is stale the symbol's configured yfinance ticker is asked directly
+    for the same timeframe. XAUUSD has no yfinance ticker by design, so COMEX
+    futures (``GC=F``) can never stand in for spot here (CLAUDE.md, "Do not put
+    a yfinance ticker back").
+
+    Returns ``(bars, source, reason, timeframe)``. ``reason`` is ``None`` only
+    for fresh bars. When every candidate fails, the first stale candidate (if
+    any) is returned with the combined reason, so the caller can still report
+    how old the newest bar it saw was.
     """
     reasons: list[str] = []
+    stale: tuple[list[dict], str, str] | None = None
     for timeframe in ("1h", "1d"):
         try:
             bars = await get_ohlcv(symbol, timeframe=timeframe, limit=100, user=user)
@@ -7901,13 +7946,36 @@ async def _regime_bars(symbol: str, user: TokenPayload) -> tuple[list[dict], str
             logger.warning("regime: %s spot bars failed for %s: %s", timeframe, symbol, exc)
             reasons.append(f"{timeframe}: the bar sources failed ({type(exc).__name__})")
             continue
-        usable = [b for b in bars or [] if isinstance(b, dict) and all(k in b for k in ("high", "low", "close"))]
+        usable = _regime_usable(bars)
         if len(usable) < _REGIME_MIN_BARS:
             reasons.append(f"{timeframe}: {len(usable)} usable bars")
             continue
         source = str(usable[-1].get("source") or "price_engine")
-        return usable, source, None, timeframe
-    return [], "", f"No spot bars for {symbol}: " + "; ".join(reasons), None
+        why = _regime_staleness(usable, source)
+        if why is None:
+            return usable, source, None, timeframe
+        reasons.append(f"{timeframe}: {why}")
+        if stale is None:
+            stale = (usable, source, timeframe)
+        if source != "bundled_history":
+            continue
+        # The export is frozen; a configured live source may be current.
+        try:
+            live = _regime_usable(await _yfinance_bars(symbol, timeframe, 100))
+        except Exception as exc:
+            logger.warning("regime: %s yfinance bars failed for %s: %s", timeframe, symbol, exc)
+            live = []
+        if len(live) < _REGIME_MIN_BARS:
+            continue
+        live = [{**b, "source": "yfinance"} for b in live]
+        why_live = _regime_staleness(live, "yfinance")
+        if why_live is None:
+            return live, "yfinance", None, timeframe
+        reasons.append(f"{timeframe}: {why_live}")
+    reason = f"No current spot bars for {symbol}: " + "; ".join(reasons)
+    if stale is not None:
+        return stale[0], stale[1], reason, stale[2]
+    return [], "", reason, None
 
 
 @router.get("/regime", response_model=None, summary="Current market regime and active strategy")
@@ -7933,7 +8001,9 @@ async def get_regime_status(
     last_ts = _bar_epoch(bars[-1].get("timestamp")) if bars else None
     as_of = datetime.fromtimestamp(last_ts, tz=timezone.utc).isoformat() if last_ts is not None else None
 
-    if bars and len(closes) < _REGIME_MIN_BARS:
+    if reason is not None:
+        pass  # _regime_bars already said why these bars are not the current market
+    elif bars and len(closes) < _REGIME_MIN_BARS:
         reason = f"Only {len(closes)} spot bars for {symbol_norm}; the regime needs at least {_REGIME_MIN_BARS}."
     elif bars and last_ts is None:
         reason = f"The spot bars for {symbol_norm} carry no usable timestamp, so their age is unknown."
