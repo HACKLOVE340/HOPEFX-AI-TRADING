@@ -291,3 +291,23 @@ Each fix has a test that failed on 950cb99da
    `update_position` still logs a failed write of a stop/target/mark change as a
    warning (unchanged). The synchronous `RedisStateStore` used by the paper broker
    still logs and returns; its callers were not changed.
+
+### Regression in fix 2, found by an independent review of ab440644e (fixed)
+
+The spec check refused **every** order, closes included. `close_position`,
+`partial_close_position` and the stop/target trigger all go through `place_order`,
+and the default `ALLOWED_SYMBOLS` include instruments with no spec row (XPTUSD,
+USOIL, NAS100, US30). A restored position in one of them could not be closed and
+its stop could not fire, and the account reported `margin_used = equity`, a
+figure nobody had measured.
+
+Now an order with no spec row is refused only when it **opens or increases**
+exposure (no position, same side, or more than the position, i.e. a reversal). A
+reduce or close of an existing position fills. Its fee cannot be measured without
+a lot size, so none is charged and the order carries `fee_unmeasured` (when a
+commission rate is configured). Margin for such a position is not invented:
+`margin_used` sums only what the spec can price, the symbol is named in
+`AccountInfo.margin_unmeasured_symbols`, and `margin_available` is 0.0 as a
+refusal of new risk, not a measurement. On ab440644e, 4 of the 6 new tests failed
+(close, partial reduce, stop, margin). The 2 that passed are the controls: adding
+to and reversing the position are still refused.

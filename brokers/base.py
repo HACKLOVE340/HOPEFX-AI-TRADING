@@ -360,6 +360,10 @@ class AccountInfo:
     account_id: str = ""
     currency: str = "USD"
     unrealized_pnl: float = 0.0
+    # Positions whose margin could not be measured (no contract-spec row, or no
+    # live USD rate). ``margin_used`` excludes them rather than inventing a
+    # figure, and ``margin_available`` is then 0.0 as a refusal, not a measure.
+    margin_unmeasured_symbols: tuple[str, ...] = ()
 
     @property
     def nav(self) -> float:
