@@ -29,7 +29,7 @@ import { render, screen, act } from '@testing-library/react';
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import AISupportWidget, { clampBottom, shouldDock, readPlacement } from '../components/ai/AISupportWidget';
+import AISupportWidget, { OPEN_ASSISTANT_EVENT, clampBottom, shouldDock, readPlacement } from '../components/ai/AISupportWidget';
 
 vi.mock('../components/ai/AIChat', () => ({
   default: () => <div data-testid="chat-core" />,
@@ -37,8 +37,9 @@ vi.mock('../components/ai/AIChat', () => ({
 
 const STORAGE_KEY = 'hopefx.support.launcher';
 
+/** The control in either state, launcher or parked sliver (the old /support chat/ regex matched both). */
 function launcher(): HTMLElement {
-  return screen.getByRole('button', { name: /support chat/i });
+  return screen.getByRole('button', { name: /open the assistant|show the assistant launcher/i });
 }
 
 /** A pointer gesture: press, move, release. */
@@ -93,13 +94,17 @@ describe('moving and parking it', () => {
     expect(launcher()).toHaveClass('support-launcher');
   });
 
-  it('opens the chat on a click', () => {
+  it('opens the assistant PAGE on a click, not a second chat (one per role)', () => {
+    const opened = vi.fn();
+    window.addEventListener(OPEN_ASSISTANT_EVENT, opened);
     render(<AISupportWidget />);
     act(() => {
       launcher().dispatchEvent(new PointerEvent('pointerdown', { pointerId: 1, bubbles: true, clientX: 1240, clientY: 860 }));
       launcher().dispatchEvent(new PointerEvent('pointerup', { pointerId: 1, bubbles: true, clientX: 1240, clientY: 860 }));
     });
-    expect(screen.getByTestId('chat-core')).toBeTruthy();
+    window.removeEventListener(OPEN_ASSISTANT_EVENT, opened);
+    expect(opened).toHaveBeenCalledTimes(1);
+    expect(screen.queryByTestId('chat-core')).toBeNull();
   });
 
   it('moves up the edge when dragged up', () => {
@@ -111,28 +116,31 @@ describe('moving and parking it', () => {
   it('a drag does not also open the chat', () => {
     // The launcher is both draggable and clickable. Without a movement
     // threshold, every drop would open the panel on top of where it landed.
+    const opened = vi.fn();
+    window.addEventListener(OPEN_ASSISTANT_EVENT, opened);
     render(<AISupportWidget />);
     drag(launcher(), { x: 1240, y: 860 }, { x: 1240, y: 500 });
-    expect(screen.queryByTestId('chat-core')).toBeNull();
+    window.removeEventListener(OPEN_ASSISTANT_EVENT, opened);
+    expect(opened).not.toHaveBeenCalled();
   });
 
   it('parks as a sliver when pushed into the edge', () => {
     render(<AISupportWidget />);
     drag(launcher(), { x: 1240, y: 860 }, { x: 1279, y: 700 });
-    expect(screen.getByRole('button', { name: /show support chat/i })).toHaveClass('support-sliver');
+    expect(screen.getByRole('button', { name: /show the assistant launcher/i })).toHaveClass('support-sliver');
   });
 
   it('the parked sliver says what it is and how to get it back', () => {
     render(<AISupportWidget />);
     drag(launcher(), { x: 1240, y: 860 }, { x: 1279, y: 700 });
-    const sliver = screen.getByRole('button', { name: /show support chat/i });
+    const sliver = screen.getByRole('button', { name: /show the assistant launcher/i });
     expect(sliver.getAttribute('title')).toMatch(/drag out/i);
   });
 
   it('comes back when the sliver is clicked', () => {
     render(<AISupportWidget />);
     drag(launcher(), { x: 1240, y: 860 }, { x: 1279, y: 700 });
-    const sliver = screen.getByRole('button', { name: /show support chat/i });
+    const sliver = screen.getByRole('button', { name: /show the assistant launcher/i });
     act(() => {
       sliver.dispatchEvent(new PointerEvent('pointerdown', { pointerId: 1, bubbles: true, clientX: 1277, clientY: 700 }));
       sliver.dispatchEvent(new PointerEvent('pointerup', { pointerId: 1, bubbles: true, clientX: 1277, clientY: 700 }));
@@ -143,20 +151,9 @@ describe('moving and parking it', () => {
   it('comes back when the sliver is dragged away from the edge', () => {
     render(<AISupportWidget />);
     drag(launcher(), { x: 1240, y: 860 }, { x: 1279, y: 700 });
-    const sliver = screen.getByRole('button', { name: /show support chat/i });
+    const sliver = screen.getByRole('button', { name: /show the assistant launcher/i });
     drag(sliver, { x: 1277, y: 700 }, { x: 1180, y: 700 });
     expect(launcher()).toHaveClass('support-launcher');
-  });
-
-  it('parking closes an open panel rather than leaving it orphaned', () => {
-    render(<AISupportWidget />);
-    act(() => {
-      launcher().dispatchEvent(new PointerEvent('pointerdown', { pointerId: 1, bubbles: true, clientX: 1240, clientY: 860 }));
-      launcher().dispatchEvent(new PointerEvent('pointerup', { pointerId: 1, bubbles: true, clientX: 1240, clientY: 860 }));
-    });
-    expect(screen.getByTestId('chat-core')).toBeTruthy();
-    drag(launcher(), { x: 1240, y: 860 }, { x: 1279, y: 700 });
-    expect(screen.queryByTestId('chat-core')).toBeNull();
   });
 });
 
@@ -167,7 +164,7 @@ describe('it stays where it was put', () => {
     unmount();
 
     render(<AISupportWidget />);
-    expect(screen.getByRole('button', { name: /show support chat/i })).toHaveClass('support-sliver');
+    expect(screen.getByRole('button', { name: /show the assistant launcher/i })).toHaveClass('support-sliver');
   });
 
   it('remembers a moved launcher', () => {

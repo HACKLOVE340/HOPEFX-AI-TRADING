@@ -1,24 +1,37 @@
 /**
  * navConfig.ts
  * Single source of truth for sidebar navigation.
- * Each item declares: which plan unlocks it, whether it is admin-only,
- * and which group it belongs to.
+ *
+ * One entry is one page (owner, 2026-12-07; docs/frontend/
+ * INSTITUTIONAL_PAGE_STANDARD.md, section N). Every destination a role may
+ * open is a row in the sidebar, inside a collapsible labelled group. There is
+ * no intermediate "hub" page: the five hubs that used to stand in for fifty
+ * rows (/analytics, /community, /account, /operations, and the AI hub) were
+ * pages whose only content was links to other pages, and the owner rejected
+ * them. Their routes now redirect to a real page (App.tsx).
+ *
+ * Each item declares: which plan unlocks it, whether it is admin-only, and
+ * which group it belongs to. The groups follow how a trading desk is
+ * organised — execution, the book, risk, markets and research, the strategy
+ * lab, AI, community, the account, and running the platform — not how the
+ * code is filed.
  */
 
 export type NavGroup =
-  | 'core'
   | 'trading'
-  | 'tools'
-  | 'analytics'
+  | 'portfolio'
+  | 'risk'
+  | 'markets'
+  | 'strategy'
+  | 'ai'
   | 'community'
   | 'account'
-  | 'admin'
+  | 'operations'
   | 'superadmin';
 
 import type { LucideIcon } from 'lucide-react';
 import {
   Activity,
-  BarChart3,
   Bell,
   BellRing,
   BookOpen,
@@ -36,6 +49,7 @@ import {
   Globe,
   GraduationCap,
   Handshake,
+  Hash,
   Headphones,
   LifeBuoy,
   HeartPulse,
@@ -75,8 +89,6 @@ import {
   Trophy,
   User,
   Users,
-  UserCircle,
-  ServerCog,
   UsersRound,
   Wallet,
   Wrench,
@@ -103,212 +115,119 @@ export interface NavItem {
   /** Feature key used by SubscriptionGate */
   featureKey?: string;
   /**
-   * The hub page that owns this item.
-   *
-   * The sidebar listed 61 destinations in one flat column — 15 under
-   * Analytics alone, and 11 under Account of which Profile, Notifications,
-   * Billing and Privacy already existed as sections inside Settings. A list
-   * that long is not navigation, it is an index, and it hid the eight or nine
-   * things anyone opens daily among fifty they open twice a year.
-   *
-   * An item with a `hub` is NOT removed and NOT unreachable: its route is
-   * untouched, and it renders on that hub's page as a described, clickable
-   * card instead of as one more line in the column.
-   * `nav_hub_reachability.test.ts` fails if any item becomes reachable from
-   * neither place.
+   * Hidden from the Super Admin, who has their own page for the same job.
+   * Only the trader assistant uses it: one assistant page per role.
    */
-  hub?: HubId;
+  hideForSuperAdmin?: boolean;
 }
-
-/** The five pages that hold what the sidebar used to list. */
-export type HubId = 'ai' | 'analytics' | 'community' | 'account' | 'operations';
-
-export interface HubMeta {
-  id: HubId;
-  path: string;
-  label: string;
-  /** One line, from the reader's side: what is behind this, and why go there. */
-  description: string;
-  icon: LucideIcon;
-  group: NavGroup;
-  plan?: Plan;
-  adminOnly?: boolean;
-  /** Only the Super Admin sees this hub or its route (owner decision 2026-10-18, D5). */
-  superAdminOnly?: boolean;
-}
-
-export const HUBS: HubMeta[] = [
-  {
-    id: 'ai', path: '/ai-core', label: 'AI Core',
-    description: 'The AI control plane, for the Super Admin alone: the live presence, every AI destination, and the platform-wide view of what the AI can see and do.',
-    icon: Brain, group: 'admin', superAdminOnly: true,
-  },
-  {
-    id: 'analytics', path: '/analytics', label: 'Analytics',
-    description: 'What happened and what is about to: performance, P&L, execution quality, correlation, calendar and research.',
-    icon: BarChart3, group: 'analytics', plan: 'free',
-  },
-  {
-    id: 'community', path: '/community', label: 'Community',
-    description: 'Other traders — leaderboard, marketplace, copy trading, teams and chat.',
-    icon: Users, group: 'community', plan: 'free',
-  },
-  {
-    id: 'account', path: '/account', label: 'Account',
-    description: 'You, your money and your plan: profile, wallet, verification, billing, and how to learn the product.',
-    icon: UserCircle, group: 'account', plan: 'free',
-  },
-  {
-    id: 'operations', path: '/operations', label: 'Operations',
-    description: 'Running the platform rather than trading on it: admin, audit, security, observability and ML-Ops.',
-    icon: ServerCog, group: 'admin', adminOnly: true,
-  },
-];
-
-/**
- * The hubs the sidebar column shows. The AI Core hub is the AI Hub's entry
- * point, and it is shown only when the presence flag (`VITE_HUB_ENABLED`) is
- * on. The flag hides the column entry only: `/ai-core` still opens on Presence
- * for the Super Admin, as owner decision D2 says, and the Operations hub still
- * lists AI Core for admins.
- */
-export function visibleHubs(flagOn: boolean): HubMeta[] {
-  return HUBS.filter((h) => h.id !== 'ai' || flagOn);
-}
-
-/** Items the sidebar shows directly — the daily ones. */
-export function topLevelItems(): NavItem[] {
-  return NAV_ITEMS.filter((i) => !i.hub);
-}
-
-/** Items a hub page shows. Order follows NAV_ITEMS, which is plan order. */
-export function itemsInHub(id: HubId): NavItem[] {
-  return NAV_ITEMS.filter((i) => i.hub === id);
-}
-
-export function hubByPath(path: string): HubMeta | undefined {
-  return HUBS.find((h) => h.path === path);
-}
-
-/**
- * The Analytics hub page is split into three sections instead of one flat
- * grid of 20 cards (Volume 01, V1-02, owner 2026-11-23: "Analytics holds 20
- * destinations across 5 unrelated jobs... Split into Research, Strategy lab
- * (backtest, walk-forward, A/B, indicators, builder) and Risk tools.").
- *
- * This is NOT three new sidebar hubs — `nav_hub_reachability.test.ts` caps
- * the column at `topLevelItems().length + HUBS.length <= 20`, and HUBS is
- * already at 5. The route, the sidebar's single "Analytics" entry and every
- * child page stay exactly as they are; only the hub PAGE groups its cards.
- */
-export const ANALYTICS_SUBGROUPS: Record<'research' | 'strategyLab' | 'riskTools', readonly string[]> = {
-  research: ['/calendar', '/news', '/geopolitical', '/research', '/transparency', '/performance', '/pnl', '/nuclear', '/replay'],
-  strategyLab: ['/backtest', '/walk-forward', '/ab-testing', '/indicators', '/strategy-builder', '/pattern-detector', '/intelligence'],
-  riskTools: ['/risk-calculator', '/prop-firm', '/correlation', '/tca'],
-};
-
-export const ANALYTICS_SUBGROUP_LABELS: Record<keyof typeof ANALYTICS_SUBGROUPS, string> = {
-  research: 'Research',
-  strategyLab: 'Strategy lab',
-  riskTools: 'Risk tools',
-};
-
-export function analyticsSubgroupOf(path: string): keyof typeof ANALYTICS_SUBGROUPS | null {
-  for (const key of Object.keys(ANALYTICS_SUBGROUPS) as (keyof typeof ANALYTICS_SUBGROUPS)[]) {
-    if (ANALYTICS_SUBGROUPS[key].includes(path)) return key;
-  }
-  return null;
-}
-
 
 export const NAV_GROUPS: { id: NavGroup; label: string }[] = [
-  { id: 'core',       label: 'Overview'    },
-  { id: 'trading',    label: 'Trading'     },
-  { id: 'tools',      label: 'Tools'       },
-  { id: 'analytics',  label: 'Analytics'   },
-  { id: 'community',  label: 'Community'   },
-  { id: 'account',    label: 'Account'     },
-  { id: 'admin',      label: 'Admin'       },
-  { id: 'superadmin', label: 'Super Admin' },
+  { id: 'trading',    label: 'Trading'               },
+  { id: 'portfolio',  label: 'Portfolio & Analytics' },
+  { id: 'risk',       label: 'Risk'                  },
+  { id: 'markets',    label: 'Markets & Research'    },
+  { id: 'strategy',   label: 'Strategy Lab'          },
+  { id: 'ai',         label: 'AI'                    },
+  { id: 'community',  label: 'Community'             },
+  { id: 'account',    label: 'Account'               },
+  { id: 'operations', label: 'Operations'            },
+  { id: 'superadmin', label: 'Super Admin'           },
 ];
 
 export const NAV_ITEMS: NavItem[] = [
-  // ── Core ──────────────────────────────────────────────────────────────────
-  { path: '/dashboard',    label: 'Dashboard',      icon: LayoutDashboard, group: 'core',      plan: 'free',    featureKey: 'dashboard'    },
-  { path: '/trading-terminal', label: 'Trading terminal', icon: TrendingUp, group: 'core', plan: 'free', featureKey: 'trade' },
-  { path: '/trade',        label: 'Trade',          icon: TrendingUp, group: 'core',      plan: 'free',    featureKey: 'trade'        },
-  { path: '/portfolio',    label: 'Portfolio',      icon: Briefcase, group: 'core',      plan: 'free',    featureKey: 'portfolio'    },
-  { path: '/watchlist',    label: 'Watchlist',      icon: Eye, group: 'core',      plan: 'free',    featureKey: 'watchlist'    },
-  { path: '/orders',       label: 'Orders',         icon: ClipboardList, group: 'core', plan: 'free', featureKey: 'trade'     },
-  { path: '/calendar',     label: 'Economic Calendar', icon: Calendar, group: 'core',      plan: 'free',    featureKey: 'calendar', hub: 'analytics' },
-  { path: '/ai-workspace', label: 'AI Workspace', icon: Bot, group: 'core',      plan: 'free',    featureKey: 'dashboard' },
-  { path: '/alerts',       label: 'Price Alerts',   icon: Bell, group: 'core',      plan: 'starter', featureKey: 'alerts'       },
-  { path: '/system-status', label: 'System Status',  icon: Activity, group: 'core',      plan: 'free',    featureKey: 'status' },  // in the Core column for every member (Volume 01, V1-03)
-  { path: '/docs',         label: 'Documentation',  icon: BookOpen, group: 'core',      plan: 'free',    featureKey: 'dashboard', hub: 'account' },
+  // ── Trading: execution and the working blotter ────────────────────────────
+  { path: '/dashboard',        label: 'Dashboard',        icon: LayoutDashboard, group: 'trading', plan: 'free', featureKey: 'dashboard' },
+  { path: '/trading-terminal', label: 'Trading terminal', icon: TrendingUp, group: 'trading', plan: 'free', featureKey: 'trade' },
+  { path: '/trade',            label: 'Trade',            icon: TrendingUp, group: 'trading', plan: 'free', featureKey: 'trade' },
+  { path: '/terminal',         label: 'Terminal',         icon: Terminal, group: 'trading', plan: 'professional', featureKey: 'terminal' },
+  { path: '/orders',           label: 'Orders',           icon: ClipboardList, group: 'trading', plan: 'free', featureKey: 'trade' },
+  { path: '/watchlist',        label: 'Watchlist',        icon: Eye, group: 'trading', plan: 'free', featureKey: 'watchlist' },
+  { path: '/alerts',           label: 'Price Alerts',     icon: Bell, group: 'trading', plan: 'starter', featureKey: 'alerts' },
+  { path: '/bot',              label: 'Bot Operations',   icon: Power, group: 'trading', plan: 'free', featureKey: 'trade' },
+  { path: '/journal',          label: 'Trade Journal',    icon: NotebookPen, group: 'trading', plan: 'free', featureKey: 'journal' },
 
-  // ── Trading ───────────────────────────────────────────────────────────────
-  { path: '/terminal',           label: 'Terminal',          icon: Terminal, group: 'trading', plan: 'professional',      featureKey: 'terminal'          },
-  { path: '/nuclear',            label: 'Nuclear AI',        icon: Radiation, group: 'trading', plan: 'professional', featureKey: 'nuclear', hub: 'analytics' },
-  { path: '/bot',                label: 'Bot Operations',    icon: Power, group: 'trading', plan: 'free', featureKey: 'trade' },
+  // ── Portfolio & Analytics: the book and how it performed ──────────────────
+  { path: '/portfolio',    label: 'Portfolio',      icon: Briefcase, group: 'portfolio', plan: 'free', featureKey: 'portfolio' },
+  { path: '/performance',  label: 'Performance',    icon: Trophy, group: 'portfolio', plan: 'free', featureKey: 'performance' },
+  { path: '/pnl',          label: 'P&L Dashboard',  icon: DollarSign, group: 'portfolio', plan: 'free', featureKey: 'performance' },
+  { path: '/tca',          label: 'TCA',            icon: PieChart, group: 'portfolio', plan: 'professional', featureKey: 'tca' },
+  { path: '/transparency', label: 'Transparency',   icon: ScanSearch, group: 'portfolio', plan: 'free' },
 
-  // ── Tools ─────────────────────────────────────────────────────────────────
-  { path: '/journal',          label: 'Trade Journal',   icon: NotebookPen, group: 'tools', plan: 'free',         featureKey: 'journal'          },
-  { path: '/prop-firm',        label: 'Prop Firm',       icon: Shield, group: 'tools', plan: 'professional', featureKey: 'prop-firm', hub: 'analytics' },
-  { path: '/copy-trading',     label: 'Copy Trading',    icon: Repeat, group: 'tools', plan: 'professional', featureKey: 'copy-trading', hub: 'community' },
-  { path: '/risk-calculator',  label: 'Risk Calculator', icon: Calculator, group: 'tools', plan: 'starter',      featureKey: 'risk-calculator', hub: 'analytics' },
-  { path: '/strategy-builder', label: 'Strategy Builder', icon: Puzzle, group: 'tools', plan: 'professional', featureKey: 'strategy-builder', hub: 'analytics' },
+  // ── Risk ──────────────────────────────────────────────────────────────────
+  { path: '/risk-calculator', label: 'Risk Calculator', icon: Calculator, group: 'risk', plan: 'starter', featureKey: 'risk-calculator' },
+  { path: '/prop-firm',       label: 'Prop Firm',       icon: Shield, group: 'risk', plan: 'professional', featureKey: 'prop-firm' },
+  { path: '/correlation',     label: 'Correlation',     icon: Link2, group: 'risk', plan: 'professional', featureKey: 'correlation' },
 
-  // ── Analytics ─────────────────────────────────────────────────────────────
-  { path: '/intelligence', label: 'AI Intelligence', icon: Sparkles, group: 'analytics', plan: 'professional', featureKey: 'ai-strategy', hub: 'analytics' },
-  { path: '/performance',  label: 'Performance',    icon: Trophy, group: 'analytics', plan: 'free',         featureKey: 'performance', hub: 'analytics' },
-  { path: '/pnl',          label: 'P&L Dashboard',  icon: DollarSign, group: 'analytics', plan: 'free',      featureKey: 'performance', hub: 'analytics' },
-  { path: '/transparency', label: 'Transparency',   icon: ScanSearch, group: 'analytics', plan: 'free', hub: 'analytics' },
-  { path: '/news',         label: 'News & Sentiment', icon: Newspaper, group: 'analytics', plan: 'free', hub: 'analytics' },
-  { path: '/backtest',     label: 'Backtest',       icon: FlaskConical, group: 'analytics', plan: 'professional', featureKey: 'backtest', hub: 'analytics' },
-  { path: '/correlation',  label: 'Correlation',    icon: Link2, group: 'analytics', plan: 'professional', featureKey: 'correlation', hub: 'analytics' },
-  { path: '/indicators',   label: 'Indicators',     icon: Ruler, group: 'analytics', plan: 'professional', featureKey: 'indicators', hub: 'analytics' },
-  { path: '/pattern-detector', label: 'Pattern Detector', icon: Search, group: 'analytics', plan: 'professional', featureKey: 'pattern-detector', hub: 'analytics' },
-  { path: '/walk-forward', label: 'Walk-Forward',   icon: LineChart, group: 'analytics', plan: 'professional', featureKey: 'walk-forward', hub: 'analytics' },
-  { path: '/ab-testing',   label: 'A/B Testing',    icon: FlaskConical, group: 'analytics', plan: 'professional', featureKey: 'ab-testing', hub: 'analytics' },
-  { path: '/tca',          label: 'TCA',            icon: PieChart, group: 'analytics', plan: 'professional', featureKey: 'tca', hub: 'analytics' },
-  { path: '/geopolitical', label: 'Geopolitical Research', icon: Globe, group: 'analytics', plan: 'professional', featureKey: 'geopolitical', hub: 'analytics' },
-  { path: '/research',     label: 'Research',       icon: Microscope, group: 'analytics', plan: 'enterprise',   featureKey: 'research', hub: 'analytics' },
-  { path: '/replay',       label: 'Market Replay',  icon: Rewind, group: 'analytics', plan: 'enterprise',   featureKey: 'replay', hub: 'analytics' },
+  // ── Markets & Research ────────────────────────────────────────────────────
+  { path: '/calendar',     label: 'Economic Calendar',     icon: Calendar, group: 'markets', plan: 'free', featureKey: 'calendar' },
+  { path: '/news',         label: 'News & Sentiment',      icon: Newspaper, group: 'markets', plan: 'free' },
+  { path: '/signals',      label: 'Signal Feed',           icon: Radio, group: 'markets', plan: 'professional', featureKey: 'signals' },
+  { path: '/geopolitical', label: 'Geopolitical Research', icon: Globe, group: 'markets', plan: 'professional', featureKey: 'geopolitical' },
+  { path: '/research',     label: 'Research',              icon: Microscope, group: 'markets', plan: 'enterprise', featureKey: 'research' },
+  { path: '/replay',       label: 'Market Replay',         icon: Rewind, group: 'markets', plan: 'enterprise', featureKey: 'replay' },
+
+  // ── Strategy Lab ──────────────────────────────────────────────────────────
+  { path: '/backtest',         label: 'Backtest',         icon: FlaskConical, group: 'strategy', plan: 'professional', featureKey: 'backtest' },
+  { path: '/walk-forward',     label: 'Walk-Forward',     icon: LineChart, group: 'strategy', plan: 'professional', featureKey: 'walk-forward' },
+  { path: '/ab-testing',       label: 'A/B Testing',      icon: FlaskConical, group: 'strategy', plan: 'professional', featureKey: 'ab-testing' },
+  { path: '/strategy-builder', label: 'Strategy Builder', icon: Puzzle, group: 'strategy', plan: 'professional', featureKey: 'strategy-builder' },
+  { path: '/indicators',       label: 'Indicators',       icon: Ruler, group: 'strategy', plan: 'professional', featureKey: 'indicators' },
+  { path: '/pattern-detector', label: 'Pattern Detector', icon: Search, group: 'strategy', plan: 'professional', featureKey: 'pattern-detector' },
+
+  // ── AI ────────────────────────────────────────────────────────────────────
+  // The one assistant page for traders. The Super Admin has their own
+  // (/admin/assistant), so this row is hidden from them: one page per role.
+  { path: '/assistant',    label: 'Assistant',       icon: MessageSquare, group: 'ai', plan: 'free', hideForSuperAdmin: true },
+  { path: '/ai-workspace', label: 'AI Workspace',    icon: Bot, group: 'ai', plan: 'free', featureKey: 'dashboard' },
+  { path: '/intelligence', label: 'AI Intelligence', icon: Sparkles, group: 'ai', plan: 'professional', featureKey: 'ai-strategy' },
+  { path: '/nuclear',      label: 'Nuclear AI',      icon: Radiation, group: 'ai', plan: 'professional', featureKey: 'nuclear' },
 
   // ── Community ─────────────────────────────────────────────────────────────
-  { path: '/leaderboard',  label: 'Leaderboard',    icon: Medal, group: 'community', plan: 'free',         featureKey: 'leaderboard', hub: 'community' },
-  { path: '/signals',      label: 'Signal Feed',    icon: Radio, group: 'community', plan: 'professional', featureKey: 'signals'      },
-  { path: '/marketplace',  label: 'Marketplace',    icon: ShoppingCart, group: 'community', plan: 'free',         featureKey: 'marketplace', hub: 'community' },
-  { path: '/affiliate',    label: 'Affiliate',      icon: Handshake, group: 'community', plan: 'free',         featureKey: 'affiliate', hub: 'community' },
-  { path: '/teams',        label: 'Teams',          icon: Users, group: 'community', plan: 'enterprise',   featureKey: 'teams', hub: 'community' },
-  { path: '/chat',         label: 'Chat',           icon: MessageSquare, group: 'community', plan: 'free',         featureKey: 'chat', hub: 'community' },
+  { path: '/leaderboard',  label: 'Leaderboard',    icon: Medal, group: 'community', plan: 'free', featureKey: 'leaderboard' },
+  { path: '/copy-trading', label: 'Copy Trading',   icon: Repeat, group: 'community', plan: 'professional', featureKey: 'copy-trading' },
+  { path: '/marketplace',  label: 'Marketplace',    icon: ShoppingCart, group: 'community', plan: 'free', featureKey: 'marketplace' },
+  { path: '/teams',        label: 'Teams',          icon: Users, group: 'community', plan: 'enterprise', featureKey: 'teams' },
+  { path: '/chat',         label: 'Community Rooms', icon: Hash, group: 'community', plan: 'free', featureKey: 'chat' },
+  { path: '/affiliate',    label: 'Affiliate',      icon: Handshake, group: 'community', plan: 'free', featureKey: 'affiliate' },
 
   // ── Account ───────────────────────────────────────────────────────────────
-  { path: '/profile',        label: 'Profile',          icon: User, group: 'account', plan: 'free',     featureKey: 'profile', hub: 'account' },
-  { path: '/wallet',         label: 'Wallet',           icon: Wallet, group: 'account', plan: 'starter',  featureKey: 'wallet', hub: 'account' },
-  { path: '/notifications',  label: 'Notifications',    icon: BellRing, group: 'account', plan: 'free',     featureKey: 'notifications', hub: 'account' },
-  { path: '/support',        label: 'Support',          icon: LifeBuoy, group: 'account', plan: 'free', hub: 'account' },
-  { path: '/kyc',            label: 'KYC Verification', icon: IdCard, group: 'account', plan: 'free',     featureKey: 'kyc', hub: 'account' },
-  { path: '/academy',        label: 'Academy',          icon: GraduationCap, group: 'account', plan: 'free',     featureKey: 'academy', hub: 'account' },
-  { path: '/mobile-app',     label: 'Mobile App',       icon: Smartphone, group: 'account', plan: 'free',     featureKey: 'mobile', hub: 'account' },
-  { path: '/sub-accounts',   label: 'Sub-Accounts',     icon: UsersRound, group: 'account', plan: 'elite',    featureKey: 'sub-accounts', hub: 'account' },
-  { path: '/elite',          label: 'Elite Hub',        icon: Star, group: 'account', plan: 'elite',    featureKey: 'elite', hub: 'account' },
-  { path: '/upgrade',        label: 'Upgrade Plan',     icon: CreditCard, group: 'account', plan: 'free',     featureKey: 'settings', hub: 'account' },
-  { path: '/settings',       label: 'Settings',         icon: Settings, group: 'account', plan: 'free',     featureKey: 'settings'       },
+  { path: '/profile',       label: 'Profile',          icon: User, group: 'account', plan: 'free', featureKey: 'profile' },
+  { path: '/settings',      label: 'Settings',         icon: Settings, group: 'account', plan: 'free', featureKey: 'settings' },
+  { path: '/wallet',        label: 'Wallet',           icon: Wallet, group: 'account', plan: 'starter', featureKey: 'wallet' },
+  { path: '/notifications', label: 'Notifications',    icon: BellRing, group: 'account', plan: 'free', featureKey: 'notifications' },
+  { path: '/kyc',           label: 'KYC Verification', icon: IdCard, group: 'account', plan: 'free', featureKey: 'kyc' },
+  { path: '/sub-accounts',  label: 'Sub-Accounts',     icon: UsersRound, group: 'account', plan: 'elite', featureKey: 'sub-accounts' },
+  { path: '/elite',         label: 'Elite Hub',        icon: Star, group: 'account', plan: 'elite', featureKey: 'elite' },
+  { path: '/upgrade',       label: 'Upgrade Plan',     icon: CreditCard, group: 'account', plan: 'free', featureKey: 'settings' },
+  { path: '/support',       label: 'Support',          icon: LifeBuoy, group: 'account', plan: 'free' },
+  { path: '/academy',       label: 'Academy',          icon: GraduationCap, group: 'account', plan: 'free', featureKey: 'academy' },
+  { path: '/mobile-app',    label: 'Mobile App',       icon: Smartphone, group: 'account', plan: 'free', featureKey: 'mobile' },
+  { path: '/docs',          label: 'Documentation',    icon: BookOpen, group: 'account', plan: 'free', featureKey: 'dashboard' },
+  // Visible to every member (Volume 01, V1-03).
+  { path: '/system-status', label: 'System Status',    icon: Activity, group: 'account', plan: 'free', featureKey: 'status' },
 
-  // ── Admin (admin + superadmin) ────────────────────────────────────────────
-  { path: '/admin',      label: 'Admin Panel',     icon: Wrench, group: 'admin', adminOnly: true, hub: 'operations' },
-  { path: '/audit',      label: 'Audit Log',       icon: ScrollText, group: 'admin', adminOnly: true, hub: 'operations' },
-  { path: '/security',   label: 'Security Operations', icon: ShieldCheck, group: 'admin', adminOnly: true, hub: 'operations' },
-  { path: '/auto-heal',  label: 'Auto-Heal',       icon: HeartPulse, group: 'admin', adminOnly: true, hub: 'operations' },
-  { path: '/observability', label: 'Observability', icon: SatelliteDish, group: 'admin', adminOnly: true, hub: 'operations' },
-  { path: '/ml-ops',        label: 'ML-Ops',        icon: Boxes, group: 'admin', adminOnly: true, hub: 'operations' },
-  { path: '/ai-core',       label: 'AI Core',       icon: Brain, group: 'superadmin', superAdminOnly: true, hub: 'operations' },
-  { path: '/red-team',      label: 'Red Team',      icon: ShieldAlert, group: 'admin', adminOnly: true, hub: 'operations' },
-  { path: '/support-console', label: 'Support Console', icon: Headphones, group: 'admin', adminOnly: true, hub: 'operations' },
-  { path: '/whitelabel', label: 'Whitelabel',      icon: Tag, group: 'admin', adminOnly: true, hub: 'operations' },
+  // ── Operations (admin + superadmin) ───────────────────────────────────────
+  { path: '/admin',           label: 'Admin Panel',         icon: Wrench, group: 'operations', adminOnly: true },
+  { path: '/audit',           label: 'Audit Log',           icon: ScrollText, group: 'operations', adminOnly: true },
+  { path: '/security',        label: 'Security Operations', icon: ShieldCheck, group: 'operations', adminOnly: true },
+  { path: '/auto-heal',       label: 'Auto-Heal',           icon: HeartPulse, group: 'operations', adminOnly: true },
+  { path: '/observability',   label: 'Observability',       icon: SatelliteDish, group: 'operations', adminOnly: true },
+  { path: '/ml-ops',          label: 'ML-Ops',              icon: Boxes, group: 'operations', adminOnly: true },
+  { path: '/red-team',        label: 'Red Team',            icon: ShieldAlert, group: 'operations', adminOnly: true },
+  { path: '/support-console', label: 'Support Console',     icon: Headphones, group: 'operations', adminOnly: true },
+  { path: '/whitelabel',      label: 'Whitelabel',          icon: Tag, group: 'operations', adminOnly: true },
 
   // ── Super Admin (superadmin only) ─────────────────────────────────────────
-  { path: '/master-control', label: 'Master Control', icon: Gauge, group: 'superadmin', superAdminOnly: true, hub: 'operations' },
-  { path: '/reliability',    label: 'Reliability',    icon: Microscope, group: 'superadmin', superAdminOnly: true, hub: 'operations' },
+  { path: '/ai-core',         label: 'AI Core',         icon: Brain, group: 'superadmin', superAdminOnly: true },
+  { path: '/master-control',  label: 'Master Control',  icon: Gauge, group: 'superadmin', superAdminOnly: true },
+  { path: '/reliability',     label: 'Reliability',     icon: Microscope, group: 'superadmin', superAdminOnly: true },
+  { path: '/admin/assistant', label: 'Admin Assistant', icon: MessageSquare, group: 'superadmin', superAdminOnly: true },
 ];
+
+/** True when this role may see the item at all (plan locks are separate). */
+export function itemVisibleToRole(item: NavItem, admin: boolean, superAdmin: boolean): boolean {
+  if (item.superAdminOnly && !superAdmin) return false;
+  if (item.adminOnly && !admin) return false;
+  if (item.hideForSuperAdmin && superAdmin) return false;
+  return true;
+}

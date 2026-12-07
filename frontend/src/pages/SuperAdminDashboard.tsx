@@ -12,7 +12,7 @@ import VoiceTradingPanel from '../components/voice/VoiceTradingPanel';
 import type { SuperAdminTab } from './superadmin/types';
 import { SuperAdminNavContext } from './superadmin/types';
 import { SAStyles, Spinner } from './superadmin/ui';
-import { useSearchParams } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { superadminApi } from '../hooks/useApi';
 import { extractApiError } from '../lib/utils';
 import { Breadcrumb } from '../components/Breadcrumb';
@@ -44,7 +44,6 @@ const AutoHealingSection     = lazy(() => import('./superadmin/AutoHealingSectio
 const SystemReliabilitySection = lazy(() => import('./superadmin/SystemReliabilitySection'));
 const ImproveSection         = lazy(() => import('./superadmin/ImproveSection'));
 const DevicesSection         = lazy(() => import('./superadmin/DevicesSection'));
-const AIAssistantSection     = lazy(() => import('./superadmin/AIAssistantSection'));
 
 const SA_CROSS_LINKS = [
   { label: 'Admin Panel',        href: '/admin',              icon: Wrench, color: 'var(--focus)' },
@@ -331,7 +330,14 @@ const SuperAdminDashboard: React.FC = () => {
       case 'users':             return <UsersSection />;
       case 'platform':          return <PlatformSection />;
       case 'ml-ai':             return <MLAISection />;
-      case 'ai-assistant':      return <AIAssistantSection />;
+      // The superadmin assistant is its own page now (one conversation page per
+      // role, owner 2026-12-07); this tab opens it instead of holding a copy.
+      case 'ai-assistant':      return (
+        <div role="note" style={{ padding: 'var(--space-16)' }}>
+          The assistant has its own page, with its conversation, commands, lookups and confirmation cards.{' '}
+          <Link to="/admin/assistant" data-testid="master-control-opens-admin-assistant">Open the Admin Assistant</Link>
+        </div>
+      );
       case 'trading-engine':    return <><VoiceTradingPanel /><TradingEngineSection /></>;
       case 'financial':         return <FinancialSection />;
       case 'security':          return <SecuritySection />;

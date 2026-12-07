@@ -108,6 +108,14 @@ const ChatPage: React.FC = () => {
   useEffect(() => {
     if (!activeRoom) return;
     loadMessages(activeRoom.id);
+    // Opening a room reads it. UnifiedChatPage did this and ChatPage did not,
+    // so merging the two kept the unread badge stuck (2026-12-07 consolidation).
+    const roomId = activeRoom.id;
+    chatApi.markRead(roomId)
+      .then(() => {
+        if (mountedRef.current) setRooms(prev => prev.map(r => (r.id === roomId ? { ...r, unread_count: 0 } : r)));
+      })
+      .catch(() => { /* the badge stays; the server count is still right */ });
   }, [activeRoom, loadMessages]);
 
   // Scroll to bottom on new messages
@@ -167,7 +175,7 @@ const ChatPage: React.FC = () => {
   const isOwn = (msg: ChatMessage) => msg.user_id === user?.id;
 
   return (
-    <PageShell title="Chat" width="standard">
+    <PageShell title="Community Rooms" width="standard">
       {/* Sidebar — room list */}
       <div style={{ width: 260, borderRight: '1px solid var(--border)', display: 'flex', flexDirection: 'column', flexShrink: 0 }}>
         <div style={{ padding: '16px 16px 12px', borderBottom: '1px solid var(--border)' }}>

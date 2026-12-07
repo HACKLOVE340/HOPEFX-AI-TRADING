@@ -8,6 +8,7 @@
  * to watch the Trade dock to see what they had working.
  */
 import React, { useCallback, useEffect, useState } from 'react';
+import { useUrlState } from '../lib/continuity';
 import { ChevronLeft, ChevronRight, ClipboardList, RefreshCw, XCircle } from 'lucide-react';
 import { api, tradingApi } from '../hooks/useApi';
 import { extractApiError, fmtDateTime } from '../lib/utils';
@@ -51,8 +52,17 @@ const TABS: Array<{ id: Status | 'all'; label: string }> = [
 ];
 
 const Orders: React.FC = () => {
-  const [tab, setTab] = useState<Status | 'all'>('all');
-  const [page, setPage] = useState(0);
+  // In the URL (standard §S2): back/forward, a reload and a shared link all
+  // return to the same tab and page instead of the first page of "all".
+  const [tabParam, setTabParam] = useUrlState('status', 'all');
+  const tab = (TABS.some((t) => t.id === tabParam) ? tabParam : 'all') as Status | 'all';
+  const [pageParam, setPageParam] = useUrlState('page', '1');
+  const page = Math.max(0, (Number.parseInt(pageParam, 10) || 1) - 1);
+  const setTab = useCallback((next: Status | 'all') => { setTabParam(next); setPageParam('1'); }, [setTabParam, setPageParam]);
+  const setPage = useCallback((next: number | ((current: number) => number)) => {
+    const value = typeof next === 'function' ? next(page) : next;
+    setPageParam(String(Math.max(0, value) + 1));
+  }, [page, setPageParam]);
   const [rows, setRows] = useState<OrderRow[]>([]);
   const [total, setTotal] = useState<number | null>(null);
   const [loading, setLoading] = useState(true);

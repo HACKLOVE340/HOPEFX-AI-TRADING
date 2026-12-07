@@ -19,6 +19,7 @@ import {
   Route,
   Navigate,
   useLocation,
+  useNavigate,
 } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 
@@ -31,7 +32,7 @@ import TrialBanner from './components/TrialBanner';
 import MobileDrawer from './components/sidebar/MobileDrawer';
 import Sidebar from './components/sidebar/Sidebar';
 import TopBar from './components/sidebar/TopBar';
-import AISupportWidget from './components/ai/AISupportWidget';
+import AISupportWidget, { OPEN_ASSISTANT_EVENT, assistantPathFor } from './components/ai/AISupportWidget';
 import { PresenceAnywhereMount } from './hub/PresenceAnywhereMount';
 import { ThemeToggle } from './components/ThemeToggle';
 import { ToastProvider } from './components/Toast';
@@ -42,6 +43,7 @@ import { WebVitalsCollector } from './hub/WebVitalsCollector';
 import { useStore, selectIsAuth, selectUser, useHasHydrated } from './store';
 import { isSuperAdmin } from './lib/subscription';
 import { useWebSocket } from './hooks/useWebSocket';
+import { useScrollRestoration } from './lib/continuity';
 import { usePlan } from './hooks/usePlan';
 import { useBootstrapData } from './hooks/useOrchestratorData';
 import { getCsrfToken } from './hooks/useApi';
@@ -77,7 +79,6 @@ const AlertDetail      = React.lazy(() => import('./pages/AlertDetail'));
 // pages: durable, linkable, and guarded to the surfaces that may read them.
 const AlertIncident       = React.lazy(() => import('./pages/AlertIncident'));
 const AlertRuleIncidents  = React.lazy(() => import('./pages/AlertRuleIncidents'));
-const Hub              = React.lazy(() => import('./pages/Hub'));
 const WatchlistPage    = React.lazy(() => import('./pages/Watchlist'));
 const EconomicCalendar = React.lazy(() => import('./pages/EconomicCalendar'));
 const PriceAlerts      = React.lazy(() => import('./pages/PriceAlerts'));
@@ -134,8 +135,8 @@ const Settings            = React.lazy(() => import('./pages/Settings'));
 const TwoFactorSetup      = React.lazy(() => import('./pages/TwoFactorSetup'));
 const NotificationsPage   = React.lazy(() => import('./pages/NotificationsPage'));
 const KYCPage             = React.lazy(() => import('./pages/KYCPage'));
-const UnifiedChatPage     = React.lazy(() => import('./pages/UnifiedChatPage'));
 const ChatPage            = React.lazy(() => import('./pages/ChatPage'));
+const AdminAssistant      = React.lazy(() => import('./pages/AdminAssistant'));
 const AIAssistant         = React.lazy(() => import('./pages/AIAssistant'));
 const AIWorkspace         = React.lazy(() => import('./pages/AIWorkspace').then(m => ({ default: m.AIWorkspace })));
 const MobilePage          = React.lazy(() => import('./pages/MobilePage'));
@@ -418,6 +419,20 @@ const LegacyTab = ({ tab }: { tab: string }) => {
   return <Navigate to={`/ai-workspace?tab=${tab}`} replace state={location.state} />;
 };
 
+/** An old assistant path. Keeps the router state, which carries page context. */
+const AssistantRedirect = () => {
+  const location = useLocation();
+  return <Navigate to="/assistant" replace state={location.state} />;
+};
+
+/** The trader assistant, or the superadmin's own page for a superadmin. */
+const AssistantForRole = () => {
+  const location = useLocation();
+  const role = useStore((s) => (s.user as { role?: string } | null)?.role);
+  if (role === 'superadmin') return <Navigate to="/admin/assistant" replace state={location.state} />;
+  return <AIAssistant />;
+};
+
 const gated = (featureKey: string, el: React.ReactNode) => (
   <AuthGuard>
     <SubscriptionGate featureKey={featureKey}>
@@ -523,6 +538,16 @@ const AppShell: React.FC = () => {
   }, []);
 
   useWebSocket(isAuth && hydrated);
+  // Back/forward returns each page at the position it was left at (standard §S).
+  useScrollRestoration();
+  // The floating launcher opens the role's ONE assistant page.
+  const navigateToAssistant = useNavigate();
+  const shellRole = useStore((s) => (s.user as { role?: string } | null)?.role);
+  useEffect(() => {
+    const open = () => navigateToAssistant(assistantPathFor(shellRole));
+    window.addEventListener(OPEN_ASSISTANT_EVENT, open);
+    return () => window.removeEventListener(OPEN_ASSISTANT_EVENT, open);
+  }, [navigateToAssistant, shellRole]);
   usePlan();
   // Bootstrap all global data (orchestrator health, positions, signals, ML health,
   // calendar, feeds, etc.) for every authenticated session — not just TradingDashboard.
@@ -602,15 +627,16 @@ const AppShell: React.FC = () => {
                 portfolio content. */}
             <Route path="/positions/:id" element={wrap(gated('portfolio',    <PositionDetail />))} />
 
-            {/* Hubs. One component, five routes: the page behind a sidebar
-                entry, listing what used to be fifty more sidebar entries.
-                Content comes from navConfig, so a page cannot exist in the
-                app while being invisible in it. */}
+            {/* The old hubs. Each was a page whose only content was cards
+                linking to other pages; the owner rejected that (2026-12-07):
+                one sidebar entry is one real page. The paths redirect to the
+                first page of the group they stood for, so bookmarks land
+                somewhere real. See docs/frontend/INSTITUTIONAL_PAGE_STANDARD.md. */}
             <Route path="/ai"          element={<Navigate to="/ai-core" replace />} />
-            <Route path="/analytics"   element={wrap(<AuthGuard><Hub /></AuthGuard>)} />
-            <Route path="/community"   element={wrap(<AuthGuard><Hub /></AuthGuard>)} />
-            <Route path="/account"     element={wrap(<AuthGuard><Hub /></AuthGuard>)} />
-            <Route path="/operations"  element={wrap(adminOnly(<Hub />))} />
+            <Route path="/analytics"   element={<Navigate to="/performance" replace />} />
+            <Route path="/community"   element={<Navigate to="/leaderboard" replace />} />
+            <Route path="/account"     element={<Navigate to="/profile" replace />} />
+            <Route path="/operations"  element={<Navigate to="/admin" replace />} />
             <Route path="/watchlist"    element={wrap(gated('watchlist',    <WatchlistPage />))} />
             <Route path="/calendar"     element={wrap(gated('calendar',     <EconomicCalendar />))} />
             <Route path="/alerts"       element={wrap(gated('alerts',       <PriceAlerts />))} />
@@ -634,7 +660,6 @@ const AppShell: React.FC = () => {
                 { id: 'chart', label: 'Chart Bot', featureKey: 'ai-chart', element: gated('ai-chart', <ChartDashboard />) },
                 { id: 'dashboard', label: 'Chart Dashboard', featureKey: 'ai-chart', element: gated('ai-chart', <AIChartDashboard />) },
                 { id: 'strategy', label: 'Strategy', featureKey: 'ai-strategy', element: gated('ai-strategy', <AIStrategyGenerator />) },
-                { id: 'assistant', label: 'Assistant', element: <AuthGuard><AIAssistant /></AuthGuard> },
               ]} />
             )} />
             <Route path="/ai-chart"           element={<LegacyTab tab="chart" />} />
@@ -709,8 +734,17 @@ const AppShell: React.FC = () => {
             <Route path="/notifications"   element={wrap(<AuthGuard><NotificationsPage /></AuthGuard>)} />
             <Route path="/support"         element={wrap(<AuthGuard><Support /></AuthGuard>)} />
             <Route path="/kyc"             element={wrap(<AuthGuard><KYCPage /></AuthGuard>)} />
-            <Route path="/chat"            element={wrap(<AuthGuard><UnifiedChatPage /></AuthGuard>)} />
-            <Route path="/ai-assistant"    element={<LegacyTab tab="assistant" />} />
+            {/* The one assistant page for traders (owner, 2026-12-07). */}
+            {/* One conversation page per role (owner 2026-12-07). The trader's is
+                /assistant; a superadmin is sent to /admin/assistant, which carries
+                the superadmin assistant whole. Old assistant paths redirect. */}
+            <Route path="/assistant"       element={wrap(<AuthGuard><AssistantForRole /></AuthGuard>)} />
+            <Route path="/admin/assistant" element={wrap(superAdminOnly(<AdminAssistant />))} />
+            {/* Community rooms only: people talking to people. The assistant and the
+                admin panels UnifiedChatPage also held live on /assistant,
+                /admin/assistant and /master-control. */}
+            <Route path="/chat"            element={wrap(<AuthGuard><ChatPage /></AuthGuard>)} />
+            <Route path="/ai-assistant"    element={<AssistantRedirect />} />
             <Route path="/mobile-app"      element={wrap(<AuthGuard><MobilePage /></AuthGuard>)} />
             <Route path="/academy"         element={wrap(<AuthGuard><Academy /></AuthGuard>)} />
 

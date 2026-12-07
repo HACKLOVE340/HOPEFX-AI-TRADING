@@ -12,18 +12,19 @@
  * So the relationships come from `navConfig.ts`, which already knows what
  * exists, who owns it and what unlocks it:
  *
- *   1. the page's own hub, so there is always a way back up;
- *   2. its siblings — the pages that answer adjacent questions;
- *   3. the explicit extras a page passes, which take priority because a
+ *   1. its siblings — the pages in the same sidebar group, which answer
+ *      adjacent questions (there are no hub pages any more: one sidebar
+ *      entry is one page, owner 2026-12-07);
+ *   2. the explicit extras a page passes, which take priority because a
  *      hand-picked link is a statement about meaning and a derived one is a
  *      statement about filing.
  *
  * Siblings are capped and rotated by the current path rather than always
- * showing the first three, so a hub of fifteen does not surface the same
- * three on all fifteen of its pages.
+ * showing the first three, so a group of fifteen does not surface the same
+ * three on every page of a group.
  */
 
-import { HUBS, NAV_ITEMS } from '../components/sidebar/navConfig';
+import { NAV_GROUPS, NAV_ITEMS } from '../components/sidebar/navConfig';
 import { NAV_DESCRIPTIONS } from '../components/sidebar/navDescriptions';
 import type { RelatedLink } from '../components/RelatedPages';
 
@@ -58,23 +59,14 @@ export function relatedFor(pathname: string, extra: readonly RelatedLink[] = [])
     (i) => pathname === i.path || pathname.startsWith(`${i.path}/`),
   ).sort((a, b) => b.path.length - a.path.length)[0];
 
-  // 1. The way back up. A page inside a hub should never be a one-way trip.
-  if (self?.hub) {
-    const hub = HUBS.find((h) => h.id === self.hub);
-    if (hub && !seen.has(hub.path)) {
-      out.push({ to: hub.path, label: `All ${hub.label.toLowerCase()}`, hint: hub.description, icon: hub.icon });
-      seen.add(hub.path);
-    }
-  }
-
-  // 2. Siblings. Rotated by where we are, so a hub of fifteen does not show
-  //    the same three pages on every one of them.
+  // Siblings. Rotated by where we are, so a group does not show the same
+  //    three pages on every one of them.
   const pool = NAV_ITEMS.filter(
     (i) =>
       !seen.has(i.path) &&
       !i.adminOnly &&
       !i.superAdminOnly &&
-      (self?.hub ? i.hub === self.hub : i.group === self?.group),
+      i.group === self?.group,
   );
 
   if (pool.length > 0) {
@@ -94,14 +86,17 @@ export function relatedFor(pathname: string, extra: readonly RelatedLink[] = [])
   /**
    * Nothing matched: a page outside the nav tree entirely.
    *
-   * The hubs are always a correct answer — they are the top of every branch —
-   * and "somewhere sensible" beats the cul-de-sac this whole module exists to
-   * remove. Admin hubs are excluded because most readers cannot open them.
+   * The first page of each member-visible group is always a correct answer —
+   * it is where that part of the desk starts — and "somewhere sensible" beats
+   * the cul-de-sac this module exists to remove. Operations and Super Admin
+   * are excluded because most readers cannot open them.
    */
   if (out.length === 0) {
-    for (const hub of HUBS) {
-      if (hub.adminOnly || seen.has(hub.path)) continue;
-      out.push({ to: hub.path, label: hub.label, hint: hub.description, icon: hub.icon });
+    for (const group of NAV_GROUPS) {
+      const head = NAV_ITEMS.find((i) => i.group === group.id && !i.adminOnly && !i.superAdminOnly);
+      if (!head || seen.has(head.path)) continue;
+      out.push(toLink(head.path, head.label, head.icon));
+      seen.add(head.path);
     }
   }
 

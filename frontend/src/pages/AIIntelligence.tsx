@@ -14,7 +14,7 @@ import {
   riskPolicyControl, spotQuoteValue, walkForwardScorecard, UNAVAILABLE, type LiveValue,
 } from '../lib/aiIntelligenceLive';
 import type { GenerationJob } from '../components/ai/GenerationWorkbench';
-import AIChat from '../components/ai/AIChat';
+import { Link } from 'react-router-dom';
 import ModelRouteBadge from '../components/ai/ModelRouteBadge';
 import { useAICommandCenter } from '../hooks/useAICommandCenter';
 import { ModelHealthWorkspace } from '../components/intelligence/ModelHealthWorkspace';
@@ -269,7 +269,9 @@ const AIIntelligence: React.FC = () => {
     if (workspace === 'Agents & Teams') return <Agents teams={commandCenter.sources.teams} />;
     if (workspace === 'Futures & Markets') return <Markets market={commandCenter.sources.prices} symbol={selectedSymbol} />;
     if (workspace === 'Strategy Lab') return <StrategyLab sources={commandCenter.sources} />;
-    if (workspace === 'Ask AI') return <section style={{ ...panel, padding: 'var(--space-16)' }}><ModelRouteBadge /><AIChat sessionId="command-center" intro="Ask about the platform or its available evidence. A model response is identified; unavailable measurements stay unavailable." placeholder="Ask the AI Command Center…" /></section>;
+    // One conversation page per role (owner 2026-12-07): this workspace used to
+    // hold a third chat with its own history. It now opens the assistant page.
+    if (workspace === 'Ask AI') return <section style={{ ...panel, padding: 'var(--space-16)' }}><ModelRouteBadge /><p style={{ margin: 'var(--space-8) 0' }}>Questions go to the assistant, which keeps one conversation and its history.</p><Link to="/assistant" data-testid="ask-ai-opens-assistant">Open the assistant</Link></section>;
     if (workspace === 'Model Health') return <ModelHealthWorkspace />;
     if (workspace === 'AI Hologram') return <HologramPanel degraded={commandCenter.hasDegradedSources} />;
     if (workspace === 'Vision Scanner') return <VisionScanner />;
