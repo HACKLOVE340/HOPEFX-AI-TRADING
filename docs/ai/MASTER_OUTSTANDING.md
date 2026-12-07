@@ -141,13 +141,22 @@ store directly):
   leaving a private room closes the target's sockets (close 4403). Measured with a second process
   publishing through a real local `redis-server`, including a Redis restart that the subscriber
   survives (`tests/unit/test_community_cross_worker_and_privacy.py`) — two processes on one host, not
-  two deployed API workers. Without Redis it is per process; `GET /api/chat/status` says so and
+  two deployed API workers. Without Redis it is per process; `GET /api/chat/community/status` says so and
   reports whether this worker's subscriber is connected.
 * **Second pass (review of the first commit).** A community moderator who is not support staff could
   read support conversations through the report queue; a globally banned user could still DM; leaving
   a private room left the socket subscribed; the subscriber had no reconnect; the DM-pair CHECK was
-  `user_low < user_high`, which a PostgreSQL collation could disagree with (now `<>`). All fixed, each
-  test failed first except the DM-pair one, which SQLite cannot show. The production wiring
+  `user_low < user_high`, which a PostgreSQL collation could disagree with (now `<>`). All fixed. Against
+  the first commit 4 of the 6 new tests failed; the DM-pair test passes on SQLite either way (SQLite
+  cannot show the collation difference), the cross-worker evict test exercised code that already
+  existed, and the real-Redis test failed at its "connected" wait — so it shows the subscriber now
+  works across processes and survives a restart, but does not by itself isolate the missing reconnect.
+* **Third pass.** The community `GET /status` was registered under `/api/chat` after the assistant's
+  `GET /api/chat/status` (`api/chat.py`), so it was never reachable; it is `GET /api/chat/community/status`
+  now, and a test refuses any (method, path) the two routers share. A customer's first support open
+  inserted a room with a random id, so the page's three simultaneous requests could create two rooms,
+  after which every lookup raised and that customer's support was 503 for good; the id is now
+  derived from the owner and a lost insert re-reads the winner (both tests failed first). The production wiring
   (`default_store()`, the real `UserDirectory`, the Alembic-built tables) is exercised by
   `tests/unit/test_community_on_the_migrated_schema.py`. **PostgreSQL was not run.**
 * **Frontend (minimal).** ChatPage still reads the nested `message` frame; it now replaces a message
@@ -170,6 +179,11 @@ store directly):
   user can exceed it by the number in flight; each moderator read of a private room writes an audit
   row; a platform moderator's report queue includes private rooms' reported messages without the
   private-room access log line.
+* Owner questions: a granted community moderator can globally ban an admin, and the admin cannot lift
+  a sanction on themselves (another admin must); a globally banned user cannot reach their own support
+  room either. Both follow the rules as written; say if either should change.
+* Other first-write races (a duplicate report, reaction or first mark-read arriving together) answer
+  503 once instead of 409; the database keeps one row.
 * `api/community_chat.py` coverage times out in the pre-commit gate and stays on
   `docs/COVERAGE_UNMEASURABLE.txt` (it was there before this change).
 * Migration `cm1a2b3c4d5e` and PR #425's `c8h9a0t1c2v3` share the parent `a7t8o9t0p1s2`; whichever

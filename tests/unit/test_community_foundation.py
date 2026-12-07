@@ -516,5 +516,5 @@ class TestFrames:
         assert [f["message"]["id"] for f in got] == ["1", "2"]
 
     def test_status_states_the_fanout_scope(self, env):
-        body = env["client"].get("/api/chat/status", headers=h(ALICE)).json()
+        body = env["client"].get("/api/chat/community/status", headers=h(ALICE)).json()
         assert body["storage"] == "database" and body["fanout"] == "this_process_only"

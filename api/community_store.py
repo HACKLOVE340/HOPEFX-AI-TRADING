@@ -366,14 +366,26 @@ class CommunityStore:
             if added:
                 session.commit()
 
+    @staticmethod
+    def support_room_id(owner: str) -> str:
+        """Deterministic per owner, so concurrent first opens cannot make two rooms.
+
+        The primary key (tenant_id, id) then refuses the second insert, where a
+        random id let several rows exist and every later lookup raise.
+        """
+        import hashlib
+
+        return "support-" + hashlib.sha256(owner.encode("utf-8")).hexdigest()[:40]
+
     def _support_room(self, session: Any, owner: str, *, create: bool) -> CommunityRoom | None:
-        row = (
-            session.query(CommunityRoom).filter_by(tenant_id=self.tenant, kind="support", owner_sub=owner).one_or_none()
-        )
+        rid = self.support_room_id(owner)
+        row = self._room(session, rid)
         if row is None and create:
+            from sqlalchemy.exc import IntegrityError
+
             now = _now()
             row = CommunityRoom(
-                id=f"support-{uuid.uuid4().hex[:24]}",
+                id=rid,
                 tenant_id=self.tenant,
                 name="Support",
                 description="Your conversation with platform support. Only you and support staff can read it.",
@@ -386,7 +398,12 @@ class CommunityStore:
                 last_message_at=now,
             )
             session.add(row)
-            session.commit()
+            try:
+                session.commit()
+            except IntegrityError:
+                # Another request created it first: use theirs.
+                session.rollback()
+                row = self._room(session, rid)
         return row
 
     def resolve(self, caller: Caller, room_id: str, *, invited_ok: bool = False) -> tuple[dict[str, Any], str] | None:

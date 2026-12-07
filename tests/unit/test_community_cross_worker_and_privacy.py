@@ -256,3 +256,77 @@ def test_frames_cross_processes_through_a_real_redis_and_survive_a_restart(monke
         cc._SOCKET_OWNER.clear()
         redis_proc.kill()
         redis_proc.wait()
+
+
+class TestRoutesDoNotCollide:
+    def test_no_community_route_shadows_an_assistant_route(self):
+        """Both routers sit under /api/chat. The assistant's GET /api/chat/status was
+        registered first, so a community GET /status was never reachable."""
+        from api import chat as assistant
+        from api import community_chat as community
+
+        def pairs(router):
+            return {(m, r.path) for r in router.routes for m in getattr(r, "methods", None) or ()}
+
+        assert pairs(assistant.router).isdisjoint(pairs(community.router)), pairs(assistant.router) & pairs(
+            community.router
+        )
+
+
+class TestTheFirstSupportOpenIsRaceSafe:
+    def test_two_concurrent_first_opens_make_one_room(self, tmp_path):
+        """ChatPage opens history, mark-read and the socket at once. With a random
+        room id each request could insert its own support room, after which every
+        lookup for that customer raised and support was 503 for good."""
+        import threading
+
+        from sqlalchemy import create_engine, event
+        from sqlalchemy.orm import sessionmaker
+
+        import database.community_models as cm
+        from api.community_store import Caller, CommunityStore
+
+        engine = create_engine(f"sqlite:///{tmp_path / 'race.db'}", connect_args={"check_same_thread": False})
+        cm.CommunityRoom.metadata.create_all(
+            engine,
+            tables=[
+                cm.CommunityRoom.__table__,
+                cm.CommunityRoomMember.__table__,
+                cm.CommunitySanction.__table__,
+                cm.CommunityModerator.__table__,
+            ],
+        )
+        factory = sessionmaker(bind=engine)
+        barrier = threading.Barrier(2, timeout=10)
+
+        @event.listens_for(factory, "before_flush")
+        def _both_looked_first(session, _ctx, _instances):
+            # Every thread has done its SELECT before any INSERT reaches the database.
+            if any(isinstance(o, cm.CommunityRoom) and o.kind == "support" for o in session.new):
+                try:
+                    barrier.wait()
+                except threading.BrokenBarrierError:
+                    pass
+
+        store = CommunityStore(factory, tenant="race")
+        alice = Caller(ALICE, "trader", "alice")
+        results: list = []
+        errors: list = []
+
+        def open_support():
+            try:
+                results.append(store.resolve(alice, "support"))
+            except Exception as exc:
+                errors.append(exc)
+
+        threads = [threading.Thread(target=open_support) for _ in range(2)]
+        for t in threads:
+            t.start()
+        for t in threads:
+            t.join(30)
+        assert not errors, errors
+        assert len({r[0]["id"] for r in results}) == 1, results
+        with factory() as s:
+            assert s.query(cm.CommunityRoom).filter_by(kind="support", owner_sub=ALICE).count() == 1
+        assert store.resolve(alice, "support") is not None, "the customer's support room stopped resolving"
+        engine.dispose()

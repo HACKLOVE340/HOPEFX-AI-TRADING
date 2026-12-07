@@ -16,7 +16,8 @@ Storage is the database (``api/community_store.py``, tables from migration
   published once; every other worker delivers it to theirs, and the producer
   ignores its own echo, so a socket gets each frame once. Without Redis,
   fan-out is per process: a socket attached to another worker misses frames
-  until it re-reads history. That is stated in ``GET /api/chat/status``.
+  until it re-reads history. That is stated in ``GET /api/chat/community/status``
+  (not ``/api/chat/status``: that path is the AI assistant's, in api/chat.py).
 
 When the database is unreachable a route answers 503; nothing falls back to
 process memory, because a fallback store is a second, divergent truth.
@@ -750,7 +751,7 @@ async def online_users(user: TokenPayload = Depends(get_current_user)) -> dict:
     return {"online_users": [{"username": n} for n in names], "count": len(names), "scope": scope}
 
 
-@router.get("/status")
+@router.get("/community/status")
 async def chat_status(user: TokenPayload = Depends(get_current_user)) -> dict:
     """What this deployment's community chat can and cannot do, measured now."""
     redis_ok = await run_in_threadpool(_redis) is not None
