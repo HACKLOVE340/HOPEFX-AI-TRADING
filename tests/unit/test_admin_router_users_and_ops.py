@@ -1128,10 +1128,12 @@ class TestOverview:
         assert out["revenue_mtd_usd"] == pytest.approx(15.0, abs=0.01)
         assert out["ml_model_accuracy"] == 0.6123
         assert out["platform_uptime_pct"] is None  # no availability probe exists: reported as unknown
-        assert out["unmeasured"] == ["pending_withdrawals", "flagged_accounts", "ws_connections"]
+        assert out["unmeasured"] == sorted(
+            ["pending_withdrawals", "flagged_accounts", "ws_connections", "platform_uptime_pct"]
+        )
         assert db.closed == 1
 
-    def test_every_source_failing_yields_zeros_not_an_error(self, monkeypatch):
+    def test_every_source_failing_yields_none_not_zeros_and_not_an_error(self, monkeypatch):
         app_state_module = _app_state_module()
         from database import connection
 
@@ -1146,11 +1148,16 @@ class TestOverview:
         )
         _fake_module(monkeypatch, "ml.signal_filter", SignalFilter=boom)
         out = admin.get_admin_overview(user=ADMIN)
-        assert out["total_users"] == 0
-        assert out["active_subscriptions"] == 0
-        assert out["revenue_today_usd"] == 0.0
-        assert out["ml_model_accuracy"] == 0.0
-        assert out["open_positions"] == 0
+        # 2026-12-07: a failed source is "not measured" (None, with a reason),
+        # never a zero that reads like a real count.
+        assert out["total_users"] is None
+        assert out["active_subscriptions"] is None
+        assert out["revenue_today_usd"] is None
+        assert out["ml_model_accuracy"] is None
+        assert out["open_positions"] is None
+        assert {"total_users", "active_subscriptions", "revenue_today_usd", "ml_model_accuracy"} <= set(
+            out["unmeasured_reasons"]
+        )
 
     def test_a_scalar_revenue_answer_is_accepted(self, monkeypatch):
         from database import connection

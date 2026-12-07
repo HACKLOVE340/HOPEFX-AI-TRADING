@@ -10523,3 +10523,33 @@ Measured on `claude/brave-hamilton-f9ih9s` at a3708c9fe and on the landing branc
   defensible. Repair the queue largest first and lower each ceiling with the commit that clears it:
   `test_stage_completion.py` +20; `test_finance_foundation.py` +18; `test_superadmin.py` +18; `test_risk_notification_extended.py` +12; `test_execution_modules.py` +10; `test_risk_enforcement_routes.py` +10; `test_distributed_approval_credentials.py` +9; `test_broker_factory_selection.py` +7; `test_mt5_connect_failure_paths.py` +6; `test_core_main_loop.py` +5. A file in that list is not being accused of anything except carrying findings nobody had
   counted here before; a ceiling that rises for any other reason is the bug this entry exists to catch.
+
+## 2026-12-07 — unmeasured figures in `api/trading.py` and `api/admin.py`: fixed, and what is still zero
+
+**Fixed (each with a test that failed on the pre-fix tree):** `/trading/regime` (futures fetch and
+starting defaults → own spot bars or `null` + reason), `/admin/overview` (every failed or unmeasured
+KPI → `null`, `unmeasured`, `unmeasured_reasons`), `/admin/redteam/observability` (unreadable
+findings were "0 open" → `null`, reason, `degraded`), `/trading/performance/{strategy_id}`
+(hard-coded flat record → `null`, `measured: false`), `/trading/brain-state` (confidence 0.75 or
+`1 - latency/1000` → the brain's own reported confidence or `null`). Frontend consumers of the
+regime (`Trading.tsx` regime panel, `AIChartDashboard.tsx` regime strip) now print "Unavailable".
+
+**Still zero-by-default, not changed (larger than this change, or decided earlier):**
+
+1. `GET /api/admin/dashboard-data` (`api/admin.py::get_dashboard_data` and its `_dashboard_*`
+   helpers) starts nine trading figures at `0`/`0.0` (`total_trades`, `open_positions`,
+   `daily_pnl`, `total_pnl`, `win_rate`, `active_orders`, `total_signals`, …) and keeps them when
+   a source is absent or raises (failures logged at DEBUG). `risk_status` defaults
+   `daily_pnl`/`drawdown_pct`/`current_balance` to `0.0`, and `market_data.data_feed` is the
+   literal `"Yahoo Finance"` whatever feed is configured. Its template renders all of them, so
+   changing the contract needs the template changed with it.
+2. `GET /api/trading/risk` keeps zero fields beside `available: false` on its unavailable path —
+   a 2026-10-02 decision "so nothing that renders them breaks". Consumers that ignore
+   `available` still show a flat account.
+3. `/api/admin/redteam/observability` `adapter_health` counts adapters whose spec is intact as
+   "healthy" — a structural check, not a health probe.
+4. Frontend follow-up for PR #427 (`AdminPanel.tsx`): two KPI sub-labels interpolate fields that
+   are now `null` — `` `${overview.active_users_24h} active (24h)` `` and
+   `` `${overview.open_positions} open positions` `` print "null active (24h)" / "null open
+   positions" (main values and `fmtUSD` already fall back to "—" via `Number.isFinite`, but
+   without the reason from `unmeasured_reasons`).
