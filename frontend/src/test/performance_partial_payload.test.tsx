@@ -129,6 +129,8 @@ describe('Dashboard market regime — partial payload (F1-03)', () => {
   it('renders the regime when the payload is complete', async () => {
     const { container } = await renderWith({
       regime: 'trending_up', confidence: 0.8, volatility: 'low', trend: 'up',
+      // T-03: the real server always says where a figure came from; without it the panel shows Unavailable.
+      data_source: 'yfinance', bars_analyzed: 100,
     });
     await waitFor(() => expect(container.textContent ?? '').toMatch(/Trending Up/));
   });
@@ -145,7 +147,7 @@ describe('Dashboard market regime — partial payload (F1-03)', () => {
   });
 
   it('does not print NaN% for a missing confidence', async () => {
-    const { container } = await renderWith({ regime: 'ranging', volatility: 'high', trend: 'flat' });
+    const { container } = await renderWith({ regime: 'ranging', volatility: 'high', trend: 'flat', data_source: 'yfinance', bars_analyzed: 100 });
     await waitFor(() => expect(container.textContent ?? '').toMatch(/Ranging/));
     expect(container.textContent ?? '').not.toMatch(/NaN/);
   });
