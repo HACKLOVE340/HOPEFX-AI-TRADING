@@ -105,6 +105,22 @@ array conversion preserves `None` with object dtype. Pinned by
 `tests/unit/test_ensemble_unmeasured_model_has_no_weight.py` and the adjacent
 ML model suites: **219 passed, 1 skipped**.
 
+## Generative UI audit — 2026-12-07 (read-only)
+
+`docs/audit/plans/2026-12-07-generative-ui-audit.md` answers the specification's §20 first step from the
+code. Open work it names, none built:
+
+* A typed `ui/v1` descriptor, a component registry, a validator and renderer that refuse unknown or invalid
+  input with a text fallback; first slice StatusPanel, MetricCard and ChartPanel on existing tools, no
+  actions.
+* Two tool-protocol leaks in `ai/assistant/agentic.py`: an unclosed or fenced `<tool_call>` is treated as the
+  answer, and a call after prose streams its tag to the user and is saved.
+* Small-model tool-call reliability is UNMEASURED (no local model here); measure before relying on it.
+* Floating progress needs one durable job source; only the AI job runner with `REDIS_URL` is durable across
+  workers while a job runs.
+* PROPOSED ADR 0074 (owner's 2026-12-07 direction: chat AI may run code in the terminal sandbox) awaits the
+  owner's acceptance; it depends on ADR 0064 item 2 and terminal gates T-01..T-28, all unbuilt.
+
 ## Perception providers — 2026-11-09
 
 Real providers now back `ai/perception/` when optional packages and pinned weights are present (`ai/perception/providers.py`, `ai/perception/weights.py`, evidence `docs/audit/evidence/perception-providers-2026-11-09.json`). Crosswalk rows 3.8.11, 3.8.12, 3.8.16, 3.8.17, 3.8.18 and 3.10.15 updated. Still open:

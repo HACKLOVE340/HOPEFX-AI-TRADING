@@ -7628,3 +7628,17 @@ subject = "research_intraday_feed_options_2026_12_06"
 owner = "hacklove340"
 state = "active"
 note = "Licensed intraday gold feed options with terms and costs. Snapshot of 2026-12-06; owner chose OANDA v20 pending written permission."
+
+[[document]]
+path = "docs/audit/plans/2026-12-07-generative-ui-audit.md"
+tier = "T3"
+owner = "hacklove340"
+state = "active"
+note = "Read-only audit for the Generative UI specification (its section 20 first step): what exists with file:line, model-output risk with small local models, job-state sources for progress panels, security map, smallest real first slice, and sandbox code execution from chat. No product code."
+
+[[document]]
+path = "docs/decisions/0074-chat-ai-may-run-code-in-the-terminal-sandbox.md"
+tier = "T3"
+owner = "hacklove340"
+state = "draft"
+note = "PROPOSED, not accepted: the owner's 2026-12-07 direction that the chat AI may run code in the gVisor terminal sandbox, as a separate superadmin spec with drafts-only output and live 2FA-verified turns only. Supersedes ADR 0059 guardrail 4 in part if accepted. Nothing built."
