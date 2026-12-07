@@ -1931,8 +1931,9 @@ workflow already uses `fetch-depth: 0`, so a shallow clone is the only way a pin
 Six production files carried lint-only edits (import order, blank lines, a stray unused name) that the PR quality gate
 wants, and the per-module coverage gate (`scripts/pre_commit_coverage.py`) measures every touched non-test module. Five
 now pass it with tests that exercise behaviour; the sixth, **`finance/__init__.py`, stays at HEAD**. Its coverage run is
-charged ten unrelated test files and cannot finish inside the gate's 180 s cap (next paragraph), and what to do about
-that is the owner's. `tests/unit/test_finance_package_startup_hook.py` is kept: it runs the registered
+charged ten unrelated test files and cannot finish inside the gate's 180 s cap (next paragraph). **Superseded the same
+day:** the owner decided to fix the pairing, and the edit was then applied (last section of this file).
+`tests/unit/test_finance_package_startup_hook.py` is kept: it runs the registered
 `financial_integrity_loop` startup hook and asserts what it hands to `finance.reconciliation.run_forever`.
 
 Measured with the gate's own functions (`_find_test_files` + `_run_coverage`, per module, floor 80 %), 4-core host,
@@ -1972,7 +1973,8 @@ copies the migrated file. The gate skips files under `tests/`, so it is not meas
   `test_evaluate_falls_back_to_chance_auc_when_the_metric_cannot_be_computed`, which simulates the raise, so **no test
   pins the NaN itself**.
 
-**Open owner decision: the coverage gate pairs `finance/__init__.py` with ten unrelated test files.**
+**Decided and fixed 2026-12-07 (last section of this file), was an open owner decision: the coverage gate paired
+`finance/__init__.py` with ten unrelated test files.**
 `scripts/pre_commit_coverage.py::_imports_module` matches the dotted name `finance.` as a substring, so
 `yfinance.` (and any other name ending in `finance.`) counts as an import of the `finance` package. Ten test files that
 only use `yfinance` are charged to `finance/__init__.py`, which is why its run exceeds 180 s. Fixing the match (anchor
@@ -1985,3 +1987,33 @@ untouched: nine vacuous tests were made to assert (seven in `test_vol_targeted_s
 the auditor cannot see, now a module-level helper it can; two in `test_experiment_lineage_pinned_revision.py` only
 called `validate_record`, now assert what it returns and that the working copy had moved on), and the compose test
 gained one that runs the repository's own `scripts/ci/gate_c_docker_compose.py` on the main file. VACUOUS is now 826.
+
+
+## The coverage gate pairs a test file only with a module it names — 2026-12-07
+
+`scripts/pre_commit_coverage.py::_imports_module` decides which test files the per-module coverage gate runs for a
+module (and so its time cap, `max(60, min(180, 10 × files))` s). Its dotted-name forms were bare substrings:
+`f"{dotted}."` found `finance.` inside `yfinance.download(...)`, so ten test files that import no `finance` module were
+charged to `finance/__init__.py` (about 145 s of unrelated model training) and its run timed out; `import {dotted}`
+had no right-hand boundary either (`import finance_tools`). Owner decision 2026-12-07: fix the match.
+
+* **The rule now.** A dotted name pairs only where it starts after a character that is neither an identifier
+  character nor a dot (`metadata.x` is not `data.x`, `legacy.acct.x` is not `acct.x`); `import <name>` pairs only
+  where the name ends; `from <name> import`, `from <package> import <stem>` (one line or parenthesised) and the
+  name-matched files are unchanged; `importlib.import_module("<name>")` and `__import__("<name>")` now pair too.
+* **Evidence.** `tests/unit/test_coverage_gate_pairs_only_real_imports.py`: 10 of 35 failed against the pre-fix
+  function (six longer-name refusals, four `import_module`/`__import__` positive controls), 35 pass with the fix;
+  the other 25 positive controls pass both ways. `docs/GATE_EVIDENCE.toml` `coverage-gate` row.
+* **Blast radius, computed statically over every module the gate could measure:** 80 modules changed; 961 pairs
+  removed across 69 modules, each checked by AST (no file imports the module it lost; 43 name it only as a plain
+  string, e.g. a `sys.modules` key the test replaces); 31 pairs added across 13 modules, all real
+  `import_module`/`__import__` calls but one docstring. **No module went to zero paired files.**
+* **Measured by the gate's own functions:** `finance/__init__.py` 45 files (was 55), 100.0 % at 104 s (load 4.2) and
+  141 s (load 9.6); its held-back lint-only edit was then applied and re-measured at 100.0 % in 94 s (load 5.1).
+  `kill_switch.py` (Tier-1, floor 85), 80 files (was 87), **timed out** at 180.2 s (load 6.5).
+
+**Not done.** `kill_switch.py` has no figure, and whether it timed out before the fix was not measured;
+`LARGE_MODULES` was not changed. The other 78 changed modules were not measured: a module that lost files may now
+read lower, and a small set also gets a smaller cap (`ops/__init__.py` 48 to 7 files, 180 to 70 s). A module with no
+paired file is still skipped silently by `main()`. The rule is narrower, not exact: a local variable named like a
+root module (`app.x`) or `from x import <name>` still pairs. `docs/ai/MASTER_OUTSTANDING.md` §A31 items 35, 36, 39.

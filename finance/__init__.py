@@ -12,7 +12,6 @@ outbox, and unified risk enforcement.
 All services use Decimal-only arithmetic for financial amounts.
 """
 
-
 # ── Startup hook registration ────────────────────────────────────────────────
 # `core` may not import `finance` (package_register.toml), so the startup
 # composition root keeps no reference to this package. Instead finance
@@ -25,9 +24,9 @@ All services use Decimal-only arithmetic for financial amounts.
 # `finance.reconciliation` at this point would pull the database and broker
 # stack into every `import finance`. The factory imports it on first call
 # instead, which only happens during real startup.
-from typing import Any as _Any  # noqa: E402
+from typing import Any as _Any
 
-from core.startup_factories import register_startup_hook as _register_startup_hook  # noqa: E402
+from core.startup_factories import register_startup_hook as _register_startup_hook
 
 
 async def _financial_integrity_loop(s: _Any, stop_event: _Any = None) -> _Any:
