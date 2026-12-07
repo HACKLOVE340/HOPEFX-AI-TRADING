@@ -10005,9 +10005,17 @@ def _p_test_fixture_restores_the_db_singleton() -> tuple[str, str]:
     # A fresh database: on a work tree holding a `hopefx.db` from an earlier run this pair passes,
     # and on a clean checkout it fails with `no such table: users`, so the answer has to be the
     # clean checkout's rather than whichever tree `--check` last ran in.
+    # The third file runs the second one's alias tests with every SPA-owned route taken out of the
+    # app. Until 2026-12-07 this answer depended on the gitignored `static/index.html`. The second
+    # file asserted the 405 that only the GET-only SPA catch-all gives, so the probe read:
+    #   - FIXED in a tree with a leftover shell;
+    #   - OPEN (404) on a fresh checkout with no shell;
+    #   - OPEN (500) when a concurrent probe's pytest session removed the root conftest's
+    #     placeholder and its directory mid-run.
     status, evidence = _run_witness_test(
         "tests/unit/test_superadmin.py",
         "tests/integration/test_money_and_access_boundaries.py",
+        "tests/integration/test_account_deletion_witness_holds_without_the_spa_shell.py",
         fresh_database=True,
     )
     if status != FIXED:
@@ -11727,7 +11735,8 @@ FINDINGS: list[Finding] = [
         "Write the ordering test before the fix: run `tests/unit/test_superadmin.py` and "
         "`tests/integration/test_money_and_access_boundaries.py` in one pytest process, in that order, and "
         "require zero errors — the assertion a per-file run cannot make.",
-        ".venv/bin/python -m pytest tests/unit/test_superadmin.py tests/integration/test_money_and_access_boundaries.py -q",
+        ".venv/bin/python -m pytest tests/unit/test_superadmin.py tests/integration/test_money_and_access_boundaries.py "
+        "tests/integration/test_account_deletion_witness_holds_without_the_spa_shell.py -q",
         _p_test_fixture_restores_the_db_singleton,
         [S_DEBUG, S_VBC],
     ),
