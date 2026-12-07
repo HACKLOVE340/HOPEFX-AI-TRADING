@@ -1931,8 +1931,9 @@ workflow already uses `fetch-depth: 0`, so a shallow clone is the only way a pin
 Six production files carried lint-only edits (import order, blank lines, a stray unused name) that the PR quality gate
 wants, and the per-module coverage gate (`scripts/pre_commit_coverage.py`) measures every touched non-test module. Five
 now pass it with tests that exercise behaviour; the sixth, **`finance/__init__.py`, stays at HEAD**. Its coverage run is
-charged ten unrelated test files and cannot finish inside the gate's 180 s cap (next paragraph), and what to do about
-that is the owner's. `tests/unit/test_finance_package_startup_hook.py` is kept: it runs the registered
+charged ten unrelated test files and cannot finish inside the gate's 180 s cap (next paragraph). **Superseded the same
+day:** the owner decided to fix the pairing, and the edit was then applied (last section of this file).
+`tests/unit/test_finance_package_startup_hook.py` is kept: it runs the registered
 `financial_integrity_loop` startup hook and asserts what it hands to `finance.reconciliation.run_forever`.
 
 Measured with the gate's own functions (`_find_test_files` + `_run_coverage`, per module, floor 80 %), 4-core host,
@@ -1973,7 +1974,8 @@ later the same day — see "No geopolitical data is no geopolitical signal — 2
   `test_evaluate_falls_back_to_chance_auc_when_the_metric_cannot_be_computed`, which simulates the raise, so **no test
   pins the NaN itself**.
 
-**Open owner decision: the coverage gate pairs `finance/__init__.py` with ten unrelated test files.**
+**Decided and fixed 2026-12-07 (last section of this file), was an open owner decision: the coverage gate paired
+`finance/__init__.py` with ten unrelated test files.**
 `scripts/pre_commit_coverage.py::_imports_module` matches the dotted name `finance.` as a substring, so
 `yfinance.` (and any other name ending in `finance.`) counts as an import of the `finance` package. Ten test files that
 only use `yfinance` are charged to `finance/__init__.py`, which is why its run exceeds 180 s. Fixing the match (anchor

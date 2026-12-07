@@ -3373,12 +3373,14 @@ kill switch, staleness or drift check, or the frozen split is weakened by any it
 34. **The PR quality gate lints with an unpinned ruff** (`ruff>=0.9.0`, 0.17.6 on the runner) over every changed
     production file, so it can fail on rules the pinned 0.16.0 hook does not have. Pin it to the hook's version
     or keep it stricter: owner decision.
-35. **`finance/__init__.py` is held back from the lint commit (2026-12-07).** Its lint-only edit (a blank line and an
+35. ~~**`finance/__init__.py` is held back from the lint commit (2026-12-07).** Its lint-only edit (a blank line and an
     import-order change) was not taken because the coverage gate cannot measure the module inside its 180 s cap: the
     gate pairs it with ten test files that merely use `yfinance` (item 36). Owner decision: fix the pairing, raise the
-    module's allowance, or accept the edit without a measurement. `tests/unit/test_finance_package_startup_hook.py`
-    covers the registered startup hook meanwhile.
-36. **`scripts/pre_commit_coverage.py::_imports_module` treats `yfinance.` as an import of `finance` (2026-12-07).**
+    module's allowance, or accept the edit without a measurement.~~ **Resolved 2026-12-07** by the owner's decision
+    to fix the pairing (item 36). With the fix the gate pairs 45 test files (was 55) and measured the module at
+    100.0 % twice, in 104 s (load 4.2) and 141 s (load 9.6), against the 180 s cap; the lint-only edit was then
+    applied and re-measured (see the 2026-12-07 section at the end of CLAUDE.md). `LARGE_MODULES` is unchanged.
+36. ~~**`scripts/pre_commit_coverage.py::_imports_module` treats `yfinance.` as an import of `finance` (2026-12-07).**
     The dotted-name match is a substring, so ten unrelated test files are charged to `finance/__init__.py`. Anchoring
     it changes which tests the gate runs for every module; owner decision.
 37. ~~**Defects in `news/geopolitical_risk.py` pinned by strict `xfail`, not fixed (2026-12-07).** All four are in
@@ -3406,6 +3408,19 @@ kill switch, staleness or drift check, or the frozen split is weakened by any it
     `test_load_cannot_restore_a_network_built_with_non_default_sizes`, which must be rewritten when fixed), and
     `evaluate()` yields a NaN AUC for single-class input on the installed scikit-learn (described in a docstring,
     not pinned by any test).
+39. **What the coverage-gate pairing fix (item 36) leaves open (2026-12-07).** Open work, nothing changed for it:
+    * **`kill_switch.py` (Tier-1, floor 85) timed out**: 80 paired files (was 87), no figure at 180.2 s, load 6.5.
+      Whether it timed out before the fix as well was not measured. Not added to `LARGE_MODULES` (owner's list).
+    * **Measured nowhere else.** 69 modules lost paired files and 13 gained some; none was measured. A module that
+      lost files may now read lower (lines the unrelated files reached transitively), and a small set also gets a
+      smaller time cap: e.g. `ops/__init__.py` 48 to 7 files (180 to 70 s), `support/__init__.py` 45 to 17,
+      `data/__init__.py` 348 to 133, `backtest/__init__.py` 20 to 9 (180 to 90 s), `market_data/__init__.py` 24 to 12,
+      `ml/features/__init__.py` 12 to 5, `cli.py` 11 to 5. Gained: `data_layer/orchestrator.py` 26 to 37,
+      `core/app_state.py` 64 to 70. Each is "set changed, not measured" until a commit touches it.
+    * **Zero pairs still means skipped.** No module went to zero paired files, but `main()` still skips a module
+      with none silently ("new module, not yet tested"); the fix did not change that.
+    * **Still loose.** A local variable named like a root module (`app.include_router`, `data.x`) or
+      `from x import <name>` still pairs; the rule is narrower, not exact.
 
 ## §B — Work, ranked
 

@@ -1,9 +1,8 @@
 {
  "_comment": "`ruff check .` findings per file and per rule, measured by scripts/ruff_ratchet.py under the ruff version below. A file's count may only fall; a file reaching zero must be DELETED from `files`. Per-rule counts are recorded for reading, the gate is per file.",
- "_files": 35,
- "_total": 88,
+ "_files": 34,
+ "_total": 86,
  "files": {
-  "finance/__init__.py": 2,
   "tests/integration/test_chat_inference.py": 5,
   "tests/unit/test_a_bar_carries_its_own_timestamp.py": 2,
   "tests/unit/test_a_failed_scan_does_not_hide_drift.py": 1,
@@ -48,7 +47,7 @@
   "F841": 3,
   "PLR0402": 2,
   "PLW1510": 8,
-  "RUF100": 14,
+  "RUF100": 12,
   "SIM115": 1,
   "SIM300": 2,
   "UP041": 1

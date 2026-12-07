@@ -1,5 +1,5 @@
 {
- "audited_files": 2171,
+ "audited_files": 2172,
  "by_file": {
   "tests/e2e/test_auth_billing_trading.py": 20,
   "tests/e2e/test_dashboard_realtime.py": 23,
