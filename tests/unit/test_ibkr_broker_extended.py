@@ -315,7 +315,7 @@ class TestWaitForFill:
     @pytest.mark.asyncio
     async def test_returns_rejected_on_cancelled_status(self):
         broker = _make_broker()
-        trade = _make_trade(status="Cancelled")
+        trade = _make_trade(status="Cancelled", filled=0.0)  # nothing filled (IBKR-001)
         result = await broker._wait_for_fill(trade, "ref-1")
         assert result["status"] == "rejected"
         assert "ibkr_status" in result["reason"]
@@ -323,7 +323,7 @@ class TestWaitForFill:
     @pytest.mark.asyncio
     async def test_returns_rejected_on_api_cancelled(self):
         broker = _make_broker()
-        trade = _make_trade(status="ApiCancelled")
+        trade = _make_trade(status="ApiCancelled", filled=0.0)
         result = await broker._wait_for_fill(trade, "ref-1")
         assert result["status"] == "rejected"
 
@@ -335,7 +335,8 @@ class TestWaitForFill:
         with patch("brokers.ibkr._ORDER_TIMEOUT", 0.05):
             result = await broker._wait_for_fill(trade, "ref-1")
 
-        assert result["status"] == "rejected"
+        # Re-pinned (IBKR-002): a timeout is outcome UNKNOWN, not a rejection.
+        assert result["status"] == "unknown"
         assert result["reason"] == "fill_timeout"
         broker._ib.cancelOrder.assert_called_once()
 
@@ -348,7 +349,7 @@ class TestWaitForFill:
         with patch("brokers.ibkr._ORDER_TIMEOUT", 0.05):
             result = await broker._wait_for_fill(trade, "ref-1")
 
-        assert result["status"] == "rejected"  # exception suppressed, not raised
+        assert result["status"] == "unknown"  # exception suppressed, not raised; outcome unknown (IBKR-002)
 
 
 # ── cancel_order ──────────────────────────────────────────────────────────────

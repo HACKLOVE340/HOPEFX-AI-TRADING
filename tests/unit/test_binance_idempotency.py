@@ -63,12 +63,22 @@ def test_duplicate_order_not_resubmitted(mock_session_cls):
     # Binance duplicate-clientOrderId rejection.
     sess.post.return_value = _resp({"code": -2010, "msg": "Duplicate order sent."}, status_code=400)
 
+    # Re-pinned (WP-D): the duplicate is looked up by origClientOrderId and the
+    # EXISTING order is returned -- still never a second submission.
+    sess.get.return_value = _resp(
+        {
+            "orderId": 7,
+            "origQty": "0.001",
+            "status": "FILLED",
+            "executedQty": "0.001",
+            "cummulativeQuoteQty": "60",
+            "transactTime": 1_700_000_000_000,
+        }
+    )
     broker = BinanceConnector(BINANCE_CONFIG)
     broker.connected = True
     broker.session = sess
     out = broker.place_order("BTCUSDT", OrderSide.BUY, 0.001, client_order_id="hopefx-abc-123")
 
-    # Already submitted on a prior attempt → no order object, and crucially the
-    # duplicate was not masked into a second submission.
-    assert out is None
+    assert out is not None and out.id == "7"
     assert sess.post.call_count == 1

@@ -272,7 +272,14 @@ class IBKRBroker:
 
         t0 = time.monotonic()
         symbol = order_request.get("symbol", "XAUUSD")
-        direction = order_request.get("direction", "long")
+        from core.side import UnknownSideError, normalise_side
+
+        try:
+            side = normalise_side(
+                order_request.get("direction") or order_request.get("side") or order_request.get("action")
+            )
+        except UnknownSideError:
+            return {"status": "rejected", "reason": "unknown_side", "broker": "ibkr"}
         quantity = float(order_request.get("quantity", 0))
         order_type = order_request.get("order_type", "MARKET").upper()
         client_ref = order_request.get("order_id", str(uuid.uuid4()))
@@ -280,13 +287,24 @@ class IBKRBroker:
         if quantity <= 0:
             return {"status": "rejected", "reason": "zero_quantity", "broker": "ibkr"}
 
-        action = "BUY" if direction.lower() in ("long", "buy") else "SELL"
+        action = side
 
         try:
             contract = self._build_gold_contract(symbol)
             ib_order = self._build_ib_order(action, quantity, order_type, order_request)
+        except Exception:
+            logger.exception("IBKRBroker place_order: order not built")
+            return {"status": "rejected", "reason": "order_not_built", "broker": "ibkr"}
 
+        # IBKR-002: from placeOrder on, the venue may hold the order. A failure
+        # after this point is an UNKNOWN outcome, never a rejection (a rejection
+        # lets SmartRouter send the order to another broker).
+        try:
             trade = self._ib.placeOrder(contract, ib_order)
+        except Exception:
+            logger.exception("IBKRBroker placeOrder raised -- outcome UNKNOWN")
+            return {"status": "unknown", "reason": "place_order_raised", "client_ref": client_ref, "broker": "ibkr"}
+        try:
             self._total_orders += 1
 
             # Wait for fill or timeout
@@ -299,8 +317,8 @@ class IBKRBroker:
             return fill_result
 
         except Exception:
-            logger.exception("IBKRBroker place_order")
-            return {"status": "rejected", "reason": "Order failed — check server logs", "broker": "ibkr"}
+            logger.exception("IBKRBroker place_order: failure after placeOrder -- outcome UNKNOWN")
+            return {"status": "unknown", "reason": "failure_after_submit", "client_ref": client_ref, "broker": "ibkr"}
 
     def _build_gold_contract(self, symbol: str, use_futures: bool = False) -> Any:
         """Build IBKR XAUUSD contract. Never fetches price data."""
@@ -348,19 +366,43 @@ class IBKRBroker:
                     "broker": "ibkr",
                 }
             if status in ("Cancelled", "ApiCancelled", "Inactive"):
+                filled = float(trade.orderStatus.filled or 0.0)
+                if filled > 0:
+                    # IBKR-001: a cancel after a partial fill is a PARTIAL with
+                    # its cumulative quantity and average price, not a rejection.
+                    return {
+                        "status": "partial",
+                        "fill_price": float(trade.orderStatus.avgFillPrice),
+                        "quantity": filled,
+                        "direction": "long" if trade.order.action == "BUY" else "short",
+                        "order_id": str(trade.order.orderId),
+                        "client_ref": client_ref,
+                        "reason": f"ibkr_status:{status}",
+                        "broker": "ibkr",
+                    }
                 return {
                     "status": "rejected",
                     "reason": f"ibkr_status:{status}",
                     "broker": "ibkr",
                 }
-        # Timeout — request cancellation when the connection is still present.
+        # Timeout -- request cancellation, but the order may still fill before
+        # IBKR acts on it: the outcome is UNKNOWN, never a rejection.
         ib = self._ib
         if ib is not None:
             try:
                 ib.cancelOrder(trade.order)
             except Exception as _exc:
                 logger.debug("Suppressed exception: %s", _exc)
-        return {"status": "rejected", "reason": "fill_timeout", "broker": "ibkr"}
+        filled_so_far = float(getattr(trade.orderStatus, "filled", 0.0) or 0.0)
+        logger.error("IBKR fill timeout for %s (filled so far %s) -- outcome UNKNOWN", client_ref, filled_so_far)
+        return {
+            "status": "unknown",
+            "reason": "fill_timeout",
+            "filled_so_far": filled_so_far,
+            "order_id": str(getattr(trade.order, "orderId", "")),
+            "client_ref": client_ref,
+            "broker": "ibkr",
+        }
 
     # ── Order cancellation ────────────────────────────────────────────────────
 
