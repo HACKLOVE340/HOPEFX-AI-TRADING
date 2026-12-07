@@ -3041,8 +3041,8 @@ platform): 17 jobs, ten of them new** and all read-only, measure or verify:
 `--check` / `check` / `--verify` flag fixed in the table, no env passthrough
 (`learning_resolve` is still the only one), and none can reach `--write`,
 `--sync`, `--adopt` or `--generate`. A non-zero exit is a real finding, not a job
-fault (`experiment_lineage_check` exits 1 today on a real lineage SHA-256 mismatch in
-`xgb-horizon5-v3-quarantined.json`: the job is truthful, keep it). `pytest tests/unit/test_admin_job_catalogue.py`. **Candidates
+fault (`experiment_lineage_check` exited 1 on a real lineage SHA-256 mismatch in
+`xgb-horizon5-v3-quarantined.json` until 2026-12-07, when the record was pinned, §A31.31: the job is truthful, keep it). `pytest tests/unit/test_admin_job_catalogue.py`. **Candidates
 skipped, with reason:** feed check (`check_feeds.py` needs provider API keys the
 scrub withholds, and calls out), dependency-audit report (`gate_dependency_audit_report.py`
 takes a report file and exit code, so it is a CI step not a one-shot), `ml_benchmark`
@@ -3344,12 +3344,23 @@ kill switch, staleness or drift check, or the frozen split is weakened by any it
     steps. Item 2 above ("Hosted GitHub Actions is billing-blocked, so no hosted result exists") is superseded: billing
     was unblocked on 2026-12-06 and the run on `17791342d` failed every `test` shard, `frontend`, `frontend-build`,
     `typecheck` and `dependency-scan`; no hosted rerun of the fixes exists yet, so no hosted pass is claimed.
-31. **OWNER DECISION — the lineage check fails on a pinned mutable file (2026-12-07).**
+31. ~~**OWNER DECISION — the lineage check fails on a pinned mutable file (2026-12-07).**
     `ml/experiments/xgb-horizon5-v3-quarantined.json` pins `ml/saved_models/registry.json` by sha256
     (`d14be4b2…`); three commits on 2026-11-18 rewrote the registry legitimately, so
     `scripts/experiment_lineage.py check` now refuses. Options: pin the registry as it was at the record's
-    commit (an immutable git blob), re-record against today's registry with a note, or drop that artifact row.
-    Nothing was changed; the workflow stays red on this step.
+    commit (an immutable git blob), re-record against today's registry with a note, or drop that artifact row.~~
+    **Resolved 2026-12-07, owner decision: pin the registry at the record's commit; do not re-record and do not drop
+    the row.** An artifact row may now carry `git_revision` (full 40-hex commit) and optionally `git_blob`; the
+    recorded sha256 is then verified against the bytes AT that commit (`git cat-file`), a commit or path missing from
+    the clone is a failure, and unpinned rows behave as before (`ml/experiment_lineage.py::_check_pinned_hash`). The
+    registry row names `c94db07bac1d` (the run commit recorded in the record; blob `7c9bd433b302…`, sha256 matches
+    `d14be4b2…`; the record's own commit `c5c4eb6ba` holds the same blob). **Found on the way:** the record's
+    model row (the retired `advanced_oos.pkl` model file, sha256 `dc7454d8…`) also failed `check`, because `30d097c28`
+    (2026-11-17, OD-07) deleted the file; the same blob at `c94db07ba` hashes to the recorded value, so that row is
+    pinned the same way. This second pin extends the decision to a second row and is the owner's to confirm.
+    Evidence: `tests/unit/test_experiment_lineage_pinned_revision.py` (21 of 25 cases failed on the unmodified
+    code); `python scripts/experiment_lineage.py check` exits 0. Not verified on a hosted runner (billing, item 33);
+    `ml-lineage.yml` already checks out with `fetch-depth: 0`.
 32. **Nothing pins the PostgreSQL client used for real backups (2026-12-07).** `database/backup.py` runs
     whatever `pg_dump` is on PATH and the app image ships none. Hosted CI showed the consequence: an 18 client's
     dump does not restore into the 16 server. CI now takes the client from the server's image; production and

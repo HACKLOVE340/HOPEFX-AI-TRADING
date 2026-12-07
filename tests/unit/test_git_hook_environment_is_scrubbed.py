@@ -101,16 +101,10 @@ def test_the_variable_list_comes_from_git_itself() -> None:
         assert must in names
 
 
-def test_the_lineage_module_scrubs_only_variables_git_calls_repository_local(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    """`ml/experiment_lineage.py` carries its own short list (production must not import `scripts`)."""
-    from ml import experiment_lineage as lineage
-
-    monkeypatch.setenv("GIT_DIR", "/nonexistent")
-    assert set(lineage._REPO_LOCATING_ENV) <= set(git_env.local_env_vars())
-    assert {"GIT_DIR", "GIT_INDEX_FILE", "GIT_WORK_TREE"} <= set(lineage._REPO_LOCATING_ENV)
-    assert "GIT_DIR" not in lineage._git_env()
+# The lineage module's own scrub list is tested in
+# tests/unit/test_lineage_git_environment_scrub.py. It moved there so that this
+# file, whose nested pytest runs take about 20 s, is no longer charged to that
+# module's 60 s coverage budget.
 
 
 def test_scrubbed_env_drops_locators_and_keeps_identity() -> None:

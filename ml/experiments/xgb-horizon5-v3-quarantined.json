@@ -2,8 +2,11 @@
   "artifacts": [
     {
       "bytes": 11360,
+      "git_blob": "7c9bd433b30208361e7052f059284edae30a1a5a",
+      "git_revision": "c94db07bac1d1a0d28dd302b3b443dece8e7d4c3",
       "git_tracked": true,
       "path": "ml/saved_models/registry.json",
+      "pin_note": "2026-12-07, owner decision: ml/saved_models/registry.json is rewritten legitimately (commits of 2026-11-18), so this row verifies the file as it was at git_revision (the run commit recorded below), not the working copy; sha256 below is unchanged. Re-recording against the current registry and dropping this row were both rejected.",
       "role": "artifact",
       "sha256": "d14be4b2c301fb73793aa019823eceeedba94ff3dace3f5761d38dff8bfc37f8"
     }
@@ -21,8 +24,11 @@
   "experiment_id": "xgb-horizon5-v3-quarantined",
   "model": {
     "bytes": 3713957,
+    "git_blob": "edbd3925ea2dca75356af175955b03148332fffb",
+    "git_revision": "c94db07bac1d1a0d28dd302b3b443dece8e7d4c3",
     "git_tracked": true,
     "path": "ml/saved_models/advanced_oos.pkl",
+    "pin_note": "2026-12-07: advanced_oos.pkl was retired and deleted from the tree by 30d097c28 (2026-11-17, OD-07), so the working copy no longer exists; same pin as the registry row (the lineage check could not otherwise pass without dropping this row). sha256 below is unchanged.",
     "role": "model",
     "sha256": "dc7454d8b0cae44e34d2d6b2f2882021e24a01062500cf30792447b546c87ed4"
   },

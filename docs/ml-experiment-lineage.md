@@ -16,6 +16,18 @@ Records live in `ml/experiments/<experiment_id>.json`. They bind:
 - the model registry version and expected registry state; and
 - an append-only state history with a reason for each transition.
 
+A row for a file that is legitimately rewritten later (a model registry) may be
+**pinned** to an immutable git object. Add `git_revision` (a full 40-hex commit id)
+and optionally `git_blob` (the 40-hex blob id) to the row. Validation then hashes
+the bytes of `path` AT that commit (`git cat-file`, argument lists, no shell) and
+compares them with the recorded `sha256`; the working copy is not read. The
+`sha256` is never removed, only given a location. A commit or path that is absent
+from the clone (for example a shallow checkout) is a **failure**, never a pass, and
+a revision that is not exactly 40 lowercase hex characters (a branch name, `HEAD`,
+an abbreviation, an option) is refused. Rows without `git_revision` behave as before:
+a mutable file with a stale hash fails. The workflow checks out with `fetch-depth: 0`
+so pinned commits are present. `pin_note` is free text for the reason.
+
 The record writer uses an atomic replace, flush, `fsync`, and directory `fsync`.
 An existing record cannot be overwritten with different bytes. Validation hashes
 all referenced files again, so a copied, edited, or stale artifact is refused.

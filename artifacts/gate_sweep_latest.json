@@ -1,60 +1,16 @@
 {
-  "generated_at": "2026-12-06T09:05:50.795362+00:00",
-  "git_head": "b08b1258d07b1c06bd1ce224456b84f49cc2ae8d",
+  "generated_at": "2026-12-07T02:51:06.926250+00:00",
+  "git_head": "aaf5e8bca043aad01447daebe6eac766fcfde409",
   "dirty": true,
   "dirty_paths": [
-    "ai/agent/agents.py",
-    "ai/agent/credentials.py",
-    "ai/assistant/inference.py",
-    "ai/assistant/operational.py",
-    "ai/assistant/semantic.py",
-    "ai/assistant/toolcalling.py",
-    "ai/authority/ladder.py",
-    "ai/capabilities/adapters/ahmia_reference.py",
-    "ai/capabilities/adapters/emailosint_reference.py",
-    "ai/capabilities/adapters/osiris_reference.py",
-    "ai/capabilities/catalog.py",
-    "ai/capabilities/reference.py",
-    "ai/core/demo_operating_system.py",
-    "ai/core/unified_intelligence.py",
-    "ai/core/world_model.py",
-    "ai/departments/redteam.py",
-    "ai/evaluation/deepeval_judge.py",
-    "ai/evaluation/harness.py",
-    "ai/governance/gates.py",
-    "ai/governed_tasks.py",
-    "ai/improvement/proposal.py",
-    "ai/instances/scaler.py",
-    "ai/knowledge/sql_registry.py",
-    "ai/learning/capability_evolution.py",
-    "ai/learning/decision_capture.py",
-    "ai/learning/experience.py",
-    "ai/learning/finetune_pipeline.py",
-    "ai/memory/categories.py",
-    "ai/memory/knowledge_graph.py",
-    "ai/nucleus/planner.py",
-    "ai/nucleus/resolver.py",
-    "ai/observability/benchmark.py",
-    "ai/observability/frontend_verify.py",
-    "ai/observability/langfuse_integration.py",
-    "ai/observability/monitor.py",
-    "ai/orchestration/dispatcher.py",
-    "ai/orchestration/handlers.py",
-    "ai/redteam/__init__.py",
-    "ai/redteam/adaptive.py",
-    "ai/redteam/assurance.py",
-    "ai/redteam/capabilities_assurance.py",
-    "ai/redteam/capabilities_extended.py",
-    "ai/redteam/challenge.py",
-    "ai/redteam/council.py",
-    "ai/redteam/council_pipeline.py",
-    "ai/redteam/detection.py",
-    "ai/redteam/executor.py",
-    "ai/redteam/framework_mapping.py",
-    "ai/redteam/independence.py",
-    "ai/redteam/intelligence.py"
+    "CLAUDE.md",
+    "docs/audit/CORRECTION_REGISTER.md",
+    "docs/audit/evidence/gate_m_trials.jsonl",
+    "scripts/correction_register.py",
+    "tests/unit/test_correction_register_gate.py",
+    "tests/unit/test_market_data_freshness_is_measured.py"
   ],
-  "gates_digest": "8e35a531a542dd04a9bbd801bbf67e27e27d846c948c6dd586c293dc34a0b28d",
+  "gates_digest": "25210ba12c29af8ff1f4d75731b285744f20b7dfe4210d9c229920d23bd7e4b7",
   "total": 23,
   "passed": 19,
   "failed": [
@@ -76,13 +32,13 @@
       "gate": "gate_b_env_consistency",
       "status": "passed",
       "exit_code": 0,
-      "output_tail": "Gate B PASSED \u2014 all 65 docker-compose env vars have .env.example entries (984 total in .env.example)."
+      "output_tail": "Gate B PASSED \u2014 all 65 docker-compose env vars have .env.example entries (986 total in .env.example)."
     },
     {
       "gate": "gate_background_task_handles",
       "status": "passed",
       "exit_code": 0,
-      "output_tail": "[gate-background-task-handles] scanned 3969 files \u00b7 279 task-scheduling calls \u00b7 0 discarded\n[gate-background-task-handles] PASS \u2014 every asyncio task created is referenced"
+      "output_tail": "[gate-background-task-handles] scanned 4029 files \u00b7 280 task-scheduling calls \u00b7 0 discarded\n[gate-background-task-handles] PASS \u2014 every asyncio task created is referenced"
     },
     {
       "gate": "gate_broken_imports",
@@ -100,7 +56,7 @@
       "gate": "gate_candidate_model",
       "status": "needs_args",
       "exit_code": 2,
-      "output_tail": "ib_insync not installed. Install with: pip install ib_insync==0.9.86\nPyTorch is not installed. The following ML components will be disabled: LSTM signal layer, RL/PPO agent (RLAgent), EWC online learner. Install with: pip install torch>=2.1.1  These components will fall back to stubs \u2014 predictions may be degraded.\nPyTorch not installed \u2014 deep models unavailable\nusage: gate_candidate_model.py [-h]\n                               (--candidate-dir CANDIDATE_DIR | --bundle-dir BUNDLE_DIR)\n                               [--manifest MANIFEST]\ngate_candidate_model.py: error: one of the arguments --candidate-dir --bundle-dir is required"
+      "output_tail": "usage: gate_candidate_model.py [-h]\n                               (--candidate-dir CANDIDATE_DIR | --bundle-dir BUNDLE_DIR)\n                               [--manifest MANIFEST]\ngate_candidate_model.py: error: one of the arguments --candidate-dir --bundle-dir is required"
     },
     {
       "gate": "gate_capability_execution_boundary",
@@ -112,13 +68,13 @@
       "gate": "gate_chroma_embedded_only",
       "status": "passed",
       "exit_code": 0,
-      "output_tail": "gate_chroma_embedded_only: PASS \u2014 embedded client only (4065 files scanned)"
+      "output_tail": "gate_chroma_embedded_only: PASS \u2014 embedded client only (4126 files scanned)"
     },
     {
       "gate": "gate_d_model_accuracy",
       "status": "failed",
       "exit_code": 1,
-      "output_tail": "Gate D FAILED \u2014 ml.verify_model exited 1\nib_insync not installed. Install with: pip install ib_insync==0.9.86\nPyTorch is not installed. The following ML components will be disabled: LSTM signal layer, RL/PPO agent (RLAgent), EWC online learner. Install with: pip install torch>=2.1.1  These components will fall back to stubs \u2014 predictions may be degraded.\nPyTorch not installed \u2014 deep models unavailable\n[verify_model] FAILED:\n  [1] active model 'xgb_horizon5_v3' has sharpe_gate_passed=False (sharpe=0.6822, n_trades=752)\n  [2] active model 'xgb_horizon5_v3' Sharpe=0.6822 < required 1.0\n  [3] trade evidence is a 'reconstructed_from_oos_probabilities', not a record of realised trades. A derivation from the model's own evaluation cannot qualify it for live trading, however well its arithmetic reconciles \u2014 reconciliation proves the ledger is self-consistent, not that anything was executed."
+      "output_tail": "Gate D FAILED \u2014 ml.verify_model exited 1\n[verify_model] FAILED:\n  [1] active model 'xgb_horizon5_v3' has sharpe_gate_passed=False (sharpe=0.6822, n_trades=752)\n  [2] active model 'xgb_horizon5_v3' Sharpe=0.6822 < required 1.0\n  [3] trade evidence is a 'reconstructed_from_oos_probabilities', not a record of realised trades. A derivation from the model's own evaluation cannot qualify it for live trading, however well its arithmetic reconciles \u2014 reconciliation proves the ledger is self-consistent, not that anything was executed."
     },
     {
       "gate": "gate_dependency_audit_report",
@@ -172,7 +128,7 @@
       "gate": "gate_j_circular_imports",
       "status": "passed",
       "exit_code": 0,
-      "output_tail": "Gate J PASSED \u2014 no circular imports detected across 556 modules in core, risk, execution, kill_switch, brokers, ml, brain, strategies, data_layer, auth, api."
+      "output_tail": "Gate J PASSED \u2014 no circular imports detected across 557 modules in core, risk, execution, kill_switch, brokers, ml, brain, strategies, data_layer, auth, api."
     },
     {
       "gate": "gate_k_requirements_consistency",
@@ -190,7 +146,7 @@
       "gate": "gate_m_ml_edge",
       "status": "failed",
       "exit_code": 1,
-      "output_tail": "stubs \u2014 predictions may be degraded.\nPyTorch not installed \u2014 deep models unavailable\n2026-12-06 09:04:16,218 INFO GoldSentimentScorer: VADER loaded\n2026-12-06 09:04:16,425 INFO GeopoliticalRiskProvider initialized with layers: ['conflicts', 'hotspots', 'sanctions', 'weather', 'outages', 'natural']\n2026-12-06 09:04:16,541 INFO Loading /home/user/w-stripe/data/frozen/XAUUSD_40Y_frozen.csv (dataset audit passed)\n2026-12-06 09:04:33,626 INFO Advanced features: 5246 bars \u00d7 100 features (filtered from 5984, horizon=5)\n2026-12-06 09:04:37,463 INFO Trial ledger /home/user/w-stripe/docs/audit/evidence/gate_m_trials.jsonl: appended\n2026-12-06 09:04:37,464 INFO \n================================================================\n2026-12-06 09:04:37,464 INFO A/B \u2014 ML vs RULE BASELINE  (OOS bars: 756, horizon: 5)\n2026-12-06 09:04:37,464 INFO ================================================================\n2026-12-06 09:04:37,464 INFO   baseline   acc=0.508  sharpe=0.50  (n=756)\n2026-12-06 09:04:37,464 INFO   ml         acc=0.503  sharpe=-0.03  (n=756)\n2026-12-06 09:04:37,464 INFO   ml_filter  acc=0.511  sharpe=0.71  (n=358, agree=47%)\n2026-12-06 09:04:37,464 INFO   ML lift    -0.5pp\n2026-12-06 09:04:37,464 INFO   VERDICT: ML UNDERPERFORMS the rule baseline (-0.5pp) \u2014 investigate before trusting Phase 2.\n2026-12-06 09:04:37,464 INFO ================================================================\n2026-12-06 09:04:37,464 INFO Report \u2192 /home/user/w-stripe/ml/saved_models/ab_baseline_report.json"
+      "output_tail": "AB_ML_VS_BASELINE.md and ADR 0058. Investigate features/labels/model before merging.\n2026-12-07 02:49:25,844 INFO GoldSentimentScorer: VADER loaded\n2026-12-07 02:49:26,073 INFO GeopoliticalRiskProvider initialized with layers: ['conflicts', 'hotspots', 'sanctions', 'weather', 'outages', 'natural']\n2026-12-07 02:49:26,204 INFO Loading /home/user/w-stripe/data/frozen/XAUUSD_40Y_frozen.csv (dataset audit passed)\n2026-12-07 02:49:44,360 INFO Advanced features: 5246 bars \u00d7 100 features (filtered from 5984, horizon=5)\n2026-12-07 02:49:48,108 INFO Trial ledger /home/user/w-stripe/docs/audit/evidence/gate_m_trials.jsonl: appended\n2026-12-07 02:49:48,110 INFO \n================================================================\n2026-12-07 02:49:48,110 INFO A/B \u2014 ML vs RULE BASELINE  (OOS bars: 756, horizon: 5)\n2026-12-07 02:49:48,110 INFO ================================================================\n2026-12-07 02:49:48,110 INFO   baseline   acc=0.508  sharpe=0.50  (n=756)\n2026-12-07 02:49:48,110 INFO   ml         acc=0.503  sharpe=-0.03  (n=756)\n2026-12-07 02:49:48,110 INFO   ml_filter  acc=0.511  sharpe=0.71  (n=358, agree=47%)\n2026-12-07 02:49:48,110 INFO   ML lift    -0.5pp\n2026-12-07 02:49:48,110 INFO   VERDICT: ML UNDERPERFORMS the rule baseline (-0.5pp) \u2014 investigate before trusting Phase 2.\n2026-12-07 02:49:48,110 INFO ================================================================\n2026-12-07 02:49:48,110 INFO Report \u2192 /home/user/w-stripe/ml/saved_models/ab_baseline_report.json"
     },
     {
       "gate": "gate_package_ownership",
@@ -202,7 +158,7 @@
       "gate": "gate_requirements_traceability",
       "status": "passed",
       "exit_code": 0,
-      "output_tail": "[gate-requirements-traceability] PASS \u2014 traceability: 1499 requirements \u00b7 P0 absent 0 \u00b7 P0 weak 0 \u00b7 mock-only 420 \u00b7 matrix current at HEAD 59d084e55"
+      "output_tail": "[gate-requirements-traceability] PASS \u2014 traceability: 1499 requirements \u00b7 P0 absent 0 \u00b7 P0 weak 0 \u00b7 mock-only 421 \u00b7 matrix current at HEAD 59d084e55"
     }
   ]
 }

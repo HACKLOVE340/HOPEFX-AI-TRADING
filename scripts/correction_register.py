@@ -62,6 +62,7 @@ import re
 import subprocess
 import sys
 import tempfile
+import threading
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import date, datetime, timezone
@@ -71,6 +72,14 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 from scripts.repo_scan import iter_tracked_files
+
+# Held around every first import of a first-party module a probe performs in this
+# process. `_measure_all` runs probes on threads, and two threads doing the FIRST
+# import of packages that import each other can hand one of them a partially
+# initialised module; the probe catches that as UNVERIFIED, which is a flaky
+# STALE with nothing wrong in the tree. Re-entrant because a locked import can
+# reach another locked helper.
+_IMPORT_LOCK = threading.RLock()
 
 # The document this script reads and writes. `HOPEFX_CORRECTION_REGISTER` points
 # it somewhere else, and exists for one reason: the gate's own tests need a
@@ -786,7 +795,8 @@ def _p_f218() -> tuple[str, str]:
         if spec is None or spec.loader is None:
             return UNVERIFIED, "scripts/schema_migration_check.py could not be loaded"
         mod = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(mod)
+        with _IMPORT_LOCK:
+            spec.loader.exec_module(mod)
     except Exception as exc:
         return UNVERIFIED, f"schema_migration_check unavailable: {type(exc).__name__}: {exc}"
 
@@ -1079,9 +1089,10 @@ def _derivation_probe() -> tuple[bool, str]:
     `_claimed_by_a_real_route` check was dead while reading as correct.
     """
     try:
-        from fastapi import APIRouter, FastAPI
+        with _IMPORT_LOCK:
+            from fastapi import APIRouter, FastAPI
 
-        from core.page_routes import server_namespaces
+            from core.page_routes import server_namespaces
     except Exception as exc:  # pragma: no cover - reported, never swallowed
         return False, f"could not import the derivation: {exc}"
 
@@ -4764,7 +4775,8 @@ def _p_ledger_best_effort() -> tuple[str, str]:
 def _p_frozen_dataset() -> tuple[str, str]:
     """The committed frozen dataset must still reproduce from its source."""
     try:
-        from scripts.freeze_market_dataset import verify
+        with _IMPORT_LOCK:
+            from scripts.freeze_market_dataset import verify
     except Exception as exc:  # pragma: no cover - import wiring
         return UNVERIFIED, f"cannot import the freeze script: {type(exc).__name__}: {exc}"
 
@@ -4786,7 +4798,8 @@ def _p_csv_audit() -> tuple[str, str]:
     this measures the thing itself rather than the suite that guards it.
     """
     try:
-        from scripts.audit_market_dataset import audit
+        with _IMPORT_LOCK:
+            from scripts.audit_market_dataset import audit
     except Exception as exc:  # pragma: no cover - import wiring
         return UNVERIFIED, f"cannot import the audit: {type(exc).__name__}: {exc}"
 
@@ -5578,7 +5591,8 @@ def _p_ai_scope() -> tuple[str, str]:
             "three of four reads like a record that answered all four",
         )
 
-    from ai.departments import DEPARTMENTS, directory, running_departments
+    with _IMPORT_LOCK:
+        from ai.departments import DEPARTMENTS, directory, running_departments
 
     derived: dict[str, str] = {}
     for key, dept in DEPARTMENTS.items():
@@ -6059,7 +6073,8 @@ def _ml_runtime() -> tuple[object | None, str]:
     falling back to a second opinion nobody reviewed.
     """
     try:
-        import ml.inference_engine as ie
+        with _IMPORT_LOCK:
+            import ml.inference_engine as ie
 
         return ie, ""
     except Exception as exc:  # pragma: no cover - exercised by the fallback test
@@ -6366,7 +6381,13 @@ def _last_price_import(root: Path | None = None) -> str:
     # Spelled through os.sep/gettempdir rather than literals: ruff's S108 reads
     # a hardcoded temp path in source as a security smell, and the intent here
     # is only "did this record come from a machine's scratch directory".
-    temp_roots = (f"{tempfile.gettempdir()}{os.sep}", os.path.join(os.sep, "var", "tmp") + os.sep)
+    # The fixed roots are listed as well as gettempdir(): with TMPDIR=/dev/shm (as a pytest
+    # run here sets it) a /tmp source lost its caveat, so the verdict text followed the shell.
+    temp_roots = (
+        f"{tempfile.gettempdir()}{os.sep}",
+        os.path.join(os.sep, "tmp") + os.sep,
+        os.path.join(os.sep, "var", "tmp") + os.sep,
+    )
     if any(source.startswith(root) for root in temp_roots):
         where = f"{source} (a temporary path: no vendor named)"
     return f"the last import added {added} bars{span} from {where}"
@@ -6771,7 +6792,8 @@ def _p_density_cannot_reach() -> tuple[str, str]:
     if not _glob("frontend/src/**/*.tsx"):
         return ("UNKNOWN", "no .tsx files were found under frontend/src — the scan matched nothing")
 
-    from scripts.frontend_size_ratchet import count_split
+    with _IMPORT_LOCK:
+        from scripts.frontend_size_ratchet import count_split
 
     token_uses, literal_sizes, literal_space = count_split(ROOT)
 
@@ -7558,18 +7580,30 @@ def _pytest_outcomes(nodes: tuple[str, ...]) -> tuple[set[str], set[str], int]:
     caller can tell "it passed" from "nothing was measured". The earlier parser
     counted only ``FAILED`` lines, so an ERROR read as a pass.
     """
+    with _PYTEST_OUTCOMES_LOCK:  # two probes share these node ids and may ask concurrently
+        return _pytest_outcomes_locked(nodes)
+
+
+_PYTEST_OUTCOMES_LOCK = threading.Lock()
+
+
+def _pytest_outcomes_locked(nodes: tuple[str, ...]) -> tuple[set[str], set[str], int]:
     if nodes not in _PYTEST_OUTCOMES:
         env = {**os.environ, **_HERMETIC_PYTEST_ENV}
+        env.pop("ASYNC_DATABASE_URL", None)
         try:
-            proc = subprocess.run(
-                [sys.executable, "-m", "pytest", "-q", "-rA", "-p", "no:cacheprovider", *nodes],
-                cwd=ROOT,
-                env=env,
-                capture_output=True,
-                text=True,
-                timeout=180,
-                check=False,
-            )
+            # Its own empty database, for the reason `_run_witness_test_uncached` gives.
+            with tempfile.TemporaryDirectory(prefix="register-outcomes-") as scratch:
+                env["DATABASE_URL"] = f"sqlite:///{Path(scratch) / 'outcomes.db'}"
+                proc = subprocess.run(
+                    [sys.executable, "-m", "pytest", "-q", "-rA", "-p", "no:cacheprovider", *nodes],
+                    cwd=ROOT,
+                    env=env,
+                    capture_output=True,
+                    text=True,
+                    timeout=180,
+                    check=False,
+                )
             passed: set[str] = set()
             not_passed: set[str] = set()
             for ln in proc.stdout.splitlines():
@@ -7953,7 +7987,8 @@ def _p_background_task_handles() -> tuple[str, str]:
         # Registered before exec because the gate declares a @dataclass, and
         # dataclasses resolve annotations through sys.modules[cls.__module__].
         sys.modules[spec.name] = mod
-        spec.loader.exec_module(mod)
+        with _IMPORT_LOCK:
+            spec.loader.exec_module(mod)
     except Exception as exc:
         return UNVERIFIED, f"the gate's scanner could not be imported ({type(exc).__name__}: {exc})"
     try:
@@ -8534,7 +8569,8 @@ def _p_frontend_chunk_shape() -> tuple[str, str]:
         if spec is None or spec.loader is None:
             raise ImportError("no loader for the gate module")
         mod = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(mod)
+        with _IMPORT_LOCK:
+            spec.loader.exec_module(mod)
     except Exception as exc:
         return UNVERIFIED, f"the gate's parser could not be imported ({type(exc).__name__}: {exc})"
     config = _read("frontend/vite.config.ts")
@@ -9086,7 +9122,7 @@ def _p_parametrised_findings_are_being_repaired() -> tuple[str, str]:
     kinds: dict[str, int] = {}
     for h in hits:
         kinds[h.split(":")[1]] = kinds.get(h.split(":")[1], 0) + 1
-    worst = ", ".join(f"{k} {v}" for k, v in sorted(kinds.items(), key=lambda kv: -kv[1])[:4])
+    worst = ", ".join(f"{k} {v}" for k, v in sorted(kinds.items(), key=lambda kv: (-kv[1], kv[0]))[:4])
     return (
         OPEN,
         f"{len(hits)} finding(s) still sit inside parametrised tests — the debt the ceiling re-pin made visible: {worst}",
@@ -9542,25 +9578,39 @@ def _p_requirements_traceability() -> tuple[str, str]:
     totals = payload.get("totals") or {}
     if "requirements" not in totals:
         return UNVERIFIED, "the artifact has no `totals.requirements` — it is not a matrix this probe understands"
-    head = subprocess.run(
+    rev = subprocess.run(
         ["git", "-C", str(ROOT), "rev-parse", "--short", "HEAD"],
         capture_output=True,
         text=True,
         check=False,
-    ).stdout.strip()
+    )
+    head = rev.stdout.strip() if rev.returncode == 0 else ""
     recorded = str(payload.get("head") or "")
+    if recorded and not head:
+        return UNVERIFIED, "git could not name HEAD here, so whether the matrix is current cannot be measured"
     absent = len(totals.get("p0_absent") or [])
     weak = len(totals.get("p0_weak") or [])
     mock_only = len(totals.get("covered_without_real_boundary") or [])
     shape = f"{totals['requirements']} requirements · P0 absent {absent} · P0 weak {weak} · mock-only {mock_only}"
     if recorded and head and recorded != head:
         # The stamp differs, so ask whether it can matter: only the evidence inputs can move a verdict.
-        moved = subprocess.run(
+        diff = subprocess.run(
             ["git", "-C", str(ROOT), "diff", "--name-only", f"{recorded}..{head}", "--", "tests/", "scripts/ci/"],
             capture_output=True,
             text=True,
             check=False,
-        ).stdout.split()
+        )
+        if diff.returncode != 0:
+            # A shallow clone (the hosted runner's default) does not hold the commit the
+            # matrix was measured at. `git diff` then fails with empty stdout, which this
+            # probe used to read as "nothing moved" — reporting a matrix of unknown age as
+            # current. Not being able to compare is not the same as nothing having changed.
+            return UNVERIFIED, (
+                f"the matrix was measured at {recorded} and git cannot compare that with {head} here "
+                f"({(diff.stderr or '').strip()[:120] or 'git diff failed'}) — e.g. a shallow clone; "
+                f"when measured it read: {shape}"
+            )
+        moved = diff.stdout.split()
         if moved:
             return OPEN, (
                 f"STALE — {len(moved)} file(s) the matrix draws evidence from changed since it was "
@@ -10195,16 +10245,77 @@ def _run_witness_test(*rels: str, fresh_database: bool = False) -> tuple[str, st
     for rel in rels:
         if not _exists(rel):
             return UNVERIFIED, f"{rel} is gone — the claim has no witness any more"
+    # The cache the docstring above promises. It did not exist: three findings ran
+    # `test_modify_order_risk_gate.py` three times and two ran the superadmin witness twice, ~7 s of
+    # pytest startup each. The per-key lock matters now that `_measure_all` runs probes concurrently:
+    # two probes asking for the same file wait for one run instead of racing two.
+    # Keyed on the files alone: isolation no longer depends on `fresh_database`, so
+    # the same files asked for with and without it are the same run.
+    key = rels
+    with _WITNESS_LOCK:
+        lock = _WITNESS_KEY_LOCKS.setdefault(key, threading.Lock())
+    with lock:
+        if key not in _WITNESS_RESULTS:
+            _WITNESS_RESULTS[key] = _run_witness_test_uncached(rels, fresh_database)
+        return _WITNESS_RESULTS[key]
+
+
+_WITNESS_LOCK = threading.Lock()
+_WITNESS_KEY_LOCKS: dict[tuple[str, ...], threading.Lock] = {}
+_WITNESS_RESULTS: dict[tuple[str, ...], tuple[str, str]] = {}
+
+
+def _run_witness_test_uncached(rels: tuple[str, ...], fresh_database: bool) -> tuple[str, str]:
+    """Run one witness in its own database and away from this machine's Redis.
+
+    `fresh_database` used to be opt-in, and only one witness opted in. Every other
+    witness inherited the ambient `DATABASE_URL` and `REDIS_URL`: on a laptop the
+    untracked `hopefx.db` an earlier run left in the work tree (the
+    TEST-FIXTURE-REPOINTS-... lesson), on the hosted runner a shared Postgres and
+    Redis db 15. So the same witness could answer differently by machine, and two
+    witnesses running at once — `_measure_all` now runs probes concurrently —
+    could read each other's rows. Every witness now gets an empty SQLite file of
+    its own and the refused Redis port `_HERMETIC_PYTEST_ENV` already gives
+    `_pytest_outcomes`. The parameter is kept so call sites still say which
+    witness the isolation was first proven necessary for.
+    """
+    del fresh_database  # isolation is now unconditional; see the docstring
     rel = rels[0]
-    env = {**os.environ, "APP_ENV": "test", "STARTUP_GATE": "false"}
-    scratch = tempfile.TemporaryDirectory(prefix="register-witness-") if fresh_database else None
-    if scratch is not None:
-        env["DATABASE_URL"] = f"sqlite:///{Path(scratch.name) / 'witness.db'}"
-    try:
+    env = {**os.environ, **_HERMETIC_PYTEST_ENV, "APP_ENV": "test", "STARTUP_GATE": "false"}
+    env.pop("ASYNC_DATABASE_URL", None)
+    with tempfile.TemporaryDirectory(prefix="register-witness-") as scratch:
+        env["DATABASE_URL"] = f"sqlite:///{Path(scratch) / 'witness.db'}"
         return _witness_outcome(rel, rels, env)
-    finally:
-        if scratch is not None:
-            scratch.cleanup()
+
+
+_PYTEST_SUMMARY = re.compile(
+    r"^=* ?(?:no tests ran|\d+ (?:passed|failed|errors?|skipped|deselected|xfailed|xpassed|warnings?)\b).* in \d"
+)
+_PYTEST_DURATION = re.compile(r" in \d+(?:\.\d+)?s(?: \(\d+:\d\d:\d\d\))?(?=(?: =+)?$)")
+
+
+def _pytest_tail(stdout: str, stderr: str) -> str:
+    """The line a witness's evidence quotes: pytest's summary, without its duration.
+
+    It used to be the last line of stdout+stderr, so a log line a library wrote to
+    stderr at exit (the refused Redis port, under the isolation the witnesses now
+    get) replaced the summary — a FIXED row whose evidence read like an error,
+    depending on which thread flushed first. stdout's last line is pytest's own
+    summary; stderr is quoted only when stdout is empty. The duration is dropped
+    because it is a property of the machine's load, not of the tree, and every
+    `--write` otherwise rewrote every witness row: "== 30 passed in 2.53s ==" and
+    "== 30 passed in 4.22s ==" say the same thing about the code.
+    """
+    lines = [ln.rstrip() for ln in stdout.strip().splitlines() if ln.strip()]
+    # A library's background thread can still print after pytest's summary (measured: the e2e
+    # witness's refused-Redis error, under load only), so look for the summary itself first.
+    for line in reversed(lines):
+        if _PYTEST_SUMMARY.match(line):
+            return _PYTEST_DURATION.sub("", line)
+    for text in (lines, [ln.rstrip() for ln in stderr.strip().splitlines() if ln.strip()]):
+        if text:
+            return _PYTEST_DURATION.sub("", text[-1])
+    return ""
 
 
 def _witness_outcome(rel: str, rels: tuple[str, ...], env: dict[str, str]) -> tuple[str, str]:
@@ -10232,7 +10343,7 @@ def _witness_outcome(rel: str, rels: tuple[str, ...], env: dict[str, str]) -> tu
     except (OSError, subprocess.TimeoutExpired) as exc:
         return UNVERIFIED, f"pytest could not run ({type(exc).__name__}: {exc})"
     out = (done.stdout or "") + (done.stderr or "")
-    tail = out.strip().splitlines()[-1] if out.strip() else ""
+    tail = _pytest_tail(done.stdout or "", done.stderr or "")
     if done.returncode == 0 and "passed" in out:
         return FIXED, f"{rel} → {tail}"
     if done.returncode == 5 or "no tests ran" in out:
@@ -17465,8 +17576,36 @@ FINDINGS: list[Finding] = [
 # ---------------------------------------------------------------------------
 
 
+def _measure_workers() -> int:
+    """How many probes run at once. `HOPEFX_REGISTER_WORKERS=1` restores the serial run.
+
+    A full measurement is ~230 s of mostly pytest-witness wall clock on a 4-core
+    machine, and the gate's own test file runs several of them, which is how it
+    reached 45 minutes on a hosted runner. The probes are independent reads of the
+    tree; the ones that share state are the pytest witnesses, which now each get a
+    private database and a refused Redis port (`_run_witness_test_uncached`), and
+    the two memoised runners, which are locked. A malformed value fails closed to
+    serial rather than guessing.
+    """
+    raw = os.environ.get("HOPEFX_REGISTER_WORKERS", "").strip()
+    if raw:
+        try:
+            return max(1, int(raw))
+        except ValueError:
+            return 1
+    return max(1, min(4, os.cpu_count() or 1))
+
+
 def _measure_all() -> list[tuple[Finding, str, str]]:
-    rows = [(f, *f.measure()) for f in FINDINGS]
+    workers = _measure_workers()
+    if workers == 1:
+        rows = [(f, *f.measure()) for f in FINDINGS]
+    else:
+        from concurrent.futures import ThreadPoolExecutor
+
+        with ThreadPoolExecutor(max_workers=workers, thread_name_prefix="register-probe") as pool:
+            measured = list(pool.map(lambda f: f.measure(), FINDINGS))
+        rows = [(f, status, evidence) for f, (status, evidence) in zip(FINDINGS, measured, strict=True)]
     rows.sort(key=lambda r: (_STATUS_ORDER[r[1]], r[0].priority, r[0].id))
     return rows
 
@@ -17550,6 +17689,12 @@ def cmd_markdown(rows: list[tuple[Finding, str, str]]) -> None:
             print()
             print(f"- **Priority** {f.priority} · **Area** {f.area}")
             print(f"- **Measured now** {evidence}")
+            if f.id in OUTSIDE_WORLD_ROWS:
+                print(
+                    f"- **Outside world** this status was read outside the repository when the document was "
+                    f"written: the probe {OUTSIDE_WORLD_ROWS[f.id]}. `--check` does not re-verify it; it judges "
+                    "the row at the status recorded here and prints a NOTE whenever it measures another"
+                )
             print(f"- **Fix** {f.fix}")
             print(f"- **Write this test first** {f.test_first}")
             print(f"- **Verify** `{f.verify}`")
@@ -17629,6 +17774,98 @@ def _owner_decision_error(rows: list[tuple[Finding, str, str]], body: str) -> st
     return None
 
 
+#: Findings whose status is a reading of the OUTSIDE WORLD, not of this tree, so two
+#: honest runs of the same commit can measure them differently. Named here, each
+#: with its reason, because the alternative was the gate failing for a reason that
+#: is not in the repository.
+#:
+#: Measured 2026-12-07. On the hosted runner, PR head d5be1543d, both shards'
+#: `--check` reported STALE: CI-GATES-NEVER-RAN measured UNVERIFIED there ("gh run
+#: list failed": the pytest step carries no GH_TOKEN) against the recorded FIXED.
+#: In this sandbox the same commit measured it OPEN, because the most recent run
+#: (47718933811, "ML experiment lineage") had completed in two seconds with zero
+#: steps and no runner. Neither run was wrong about what it saw; what it saw is
+#: GitHub's run history at that minute, which no commit controls.
+#:
+#: What the gate does with a declared row: the headline and §4 are judged at the
+#: status the document RECORDS, and a NOTE names the row, the recorded status and
+#: the measured one, every time they differ. It is never silently passed and never
+#: rendered FIXED by this path — `--write` still records what was measured. An ID
+#: here that is not a tracked finding is refused, and a row NOT named here that
+#: differs from the document still fails `--check`, naming the row.
+OUTSIDE_WORLD_ROWS: dict[str, str] = {
+    "CI-GATES-NEVER-RAN": (
+        "reads GitHub's three most recent workflow runs through `gh`: the answer moves whenever a run is "
+        "created, and a runner without a GitHub token cannot read it at all"
+    ),
+}
+
+_STATUS_HEADING = re.compile(r"^### (" + "|".join((OPEN, PARTIAL, OWNER, UNVERIFIED, FIXED)) + r") — \d+\s*$")
+
+
+def _recorded_statuses(body: str) -> dict[str, str]:
+    """The status group each `#### ID ·` heading sits under in the generated block."""
+    recorded: dict[str, str] = {}
+    start = body.find(GENERATED_MARKER)
+    if start < 0:
+        return recorded
+    current: str | None = None
+    for line in body[start:].splitlines():
+        if line.startswith("## "):
+            break
+        heading = _STATUS_HEADING.match(line)
+        if heading:
+            current = heading.group(1)
+            continue
+        entry = re.match(r"^#### (\S+) ·", line)
+        if entry and current:
+            recorded[entry.group(1)] = current
+    return recorded
+
+
+def _document_shape_error(body: str, finding_ids: list[str]) -> str | None:
+    """The refusals that need the document and the finding list, but no probe.
+
+    Run before measuring as well as after, so a document that is wrong in a way
+    the code can see without measuring is refused in seconds — and is refused for
+    THAT reason. On the hosted runner a stale headline fired first and hid "absent
+    from the register", which is how `test_a_dropped_finding_is_refused` failed
+    on a tree whose document had lost no finding.
+    """
+    m = re.search(r"\*\*(\d+) tracked[^*]*\*\*", body)
+    if not m:
+        return "STALE — the register has no `**N tracked · …**` headline"
+    if int(m.group(1)) != len(finding_ids):
+        return (
+            f"STALE — the register's headline says {m.group(1)} tracked; the code tracks {len(finding_ids)}.\n"
+            f"  document: {m.group(0)}\n  Regenerate: python scripts/correction_register.py --write"
+        )
+    missing = [fid for fid in finding_ids if f"#### {fid} ·" not in body]
+    if missing:
+        return f"STALE — {len(missing)} finding(s) tracked here but absent from the register: {', '.join(missing)}"
+    heading = "## 4. Owner decisions"
+    if body.count(heading) == 1:
+        section = body.split(heading, 1)[1].split("\n## ", 1)[0]
+        listed = re.findall(r"^\|\s*\*\*([^*]+)\*\*\s*\|", section, re.MULTILINE)
+        unknown = sorted(set(listed) - set(finding_ids))
+        if unknown:
+            return (
+                "STALE — owner-decision section does not match its allowlist "
+                f"(unapproved row(s) naming no tracked finding: {', '.join(unknown)})"
+            )
+    return None
+
+
+def _shown(path: Path) -> Path | str:
+    # `relative_to` raises for a register outside the tree, which is the normal
+    # case under HOPEFX_CORRECTION_REGISTER — and raising here would turn "the
+    # document is missing" into a traceback.
+    try:
+        return path.relative_to(ROOT)
+    except ValueError:
+        return path
+
+
 def cmd_check(rows: list[tuple[Finding, str, str]], path: Path = REGISTER) -> int:
     """Fail if the register document disagrees with the probes.
 
@@ -17637,38 +17874,69 @@ def cmd_check(rows: list[tuple[Finding, str, str]], path: Path = REGISTER) -> in
     so proving this gate can fail no longer requires breaking the real one.
     """
     if not path.exists():
-        # `relative_to` raises for a register outside the tree, which is the
-        # normal case under HOPEFX_CORRECTION_REGISTER — and raising here would
-        # turn "the document is missing" into a traceback.
-        try:
-            shown: Path | str = path.relative_to(ROOT)
-        except ValueError:
-            shown = path
-        print(f"MISSING {shown} — run --write")
+        print(f"MISSING {_shown(path)} — run --write")
         return 1
     body = path.read_text()
-    c = _counts(rows)
+    shape_error = _document_shape_error(body, [f.id for f, _, _ in rows])
+    if shape_error:
+        print(shape_error)
+        return 1
+
+    tracked = {f.id for f, _, _ in rows}
+    undeclared = sorted(set(OUTSIDE_WORLD_ROWS) - tracked)
+    if undeclared:
+        print(f"STALE — OUTSIDE_WORLD_ROWS names {', '.join(undeclared)}, which this script does not track")
+        return 1
+    recorded = _recorded_statuses(body)
+    # Every tracked finding must sit under a status heading. The shape check only
+    # asks that its `#### ID ·` line exists somewhere; a row outside the generated
+    # block, or above the first status heading, has no recorded status, and
+    # skipping it would quietly drop that row from the per-row comparison.
+    unrecorded = sorted(f.id for f, _, _ in rows if f.id not in recorded)
+    if unrecorded:
+        print(
+            f"STALE — {len(unrecorded)} finding(s) have no recorded status in the generated block: "
+            f"{', '.join(unrecorded)}\n  Regenerate: python scripts/correction_register.py --write"
+        )
+        return 1
+    judged: list[tuple[Finding, str, str]] = []
+    notes: list[str] = []
+    drifted: list[str] = []
+    for f, status, evidence in rows:
+        was = recorded.get(f.id)
+        if was is not None and was != status:
+            if f.id in OUTSIDE_WORLD_ROWS:
+                notes.append(
+                    f"NOTE {f.id}: the document records {was}, this run measured {status}; judged at {was} "
+                    f"and NOT re-verified here, because it {OUTSIDE_WORLD_ROWS[f.id]}"
+                )
+                judged.append((f, was, evidence))
+                continue
+            drifted.append(f"{f.id} ({was} → {status})")
+        judged.append((f, status, evidence))
+
+    c = _counts(judged)
     expected = (
-        f"**{len(rows)} tracked · OPEN {c[OPEN]} · PARTIAL {c[PARTIAL]} · "
+        f"**{len(judged)} tracked · OPEN {c[OPEN]} · PARTIAL {c[PARTIAL]} · "
         f"OWNER {c[OWNER]} · UNVERIFIED {c[UNVERIFIED]} · FIXED {c[FIXED]}**"
     )
-    if expected not in body:
+    for note in notes:
+        print(note)
+    if expected not in body or drifted:
         print("STALE — the register's headline does not match what the code measures.")
         print(f"  measured: {expected}")
         m = re.search(r"\*\*\d+ tracked[^*]*\*\*", body)
         print(f"  document: {m.group(0) if m else '(no headline found)'}")
+        if drifted:
+            print(f"  measured differently from the document: {', '.join(drifted)}")
         print("  Regenerate: python scripts/correction_register.py --write")
         return 1
-    missing = [f.id for f, _, _ in rows if f"#### {f.id} ·" not in body]
-    if missing:
-        print(f"STALE — {len(missing)} finding(s) tracked here but absent from the register: {', '.join(missing)}")
-        return 1
-    owner_error = _owner_decision_error(rows, body)
+    owner_error = _owner_decision_error(judged, body)
     if owner_error:
         print(f"STALE — {owner_error}")
         return 1
     print(
-        f"correction register: {len(rows)} findings · OPEN {c[OPEN]} · PARTIAL {c[PARTIAL]} "
+        f"correction register: {len(judged)} findings · OPEN {c[OPEN]} · PARTIAL {c[PARTIAL]} "
         f"· OWNER {c[OWNER]} · UNVERIFIED {c[UNVERIFIED]} · FIXED {c[FIXED]} · document agrees"
     )
     return 0
@@ -17683,25 +17951,43 @@ def cmd_selftest() -> int:
     `docs/audit/CORRECTION_REGISTER.md` holding a deliberately false headline for
     as long as the probes took to run, and anything that killed the process in
     that window left it there.
+
+    Two copies, one measurement. A wrong TOTAL is now refused before anything is
+    measured (`_document_shape_error`), so on its own it no longer proves the
+    measured half of the gate works; a wrong OPEN/PARTIAL split keeps the total and
+    can only be refused by comparing against the probes.
     """
     if not REGISTER.exists():
         print("selftest: no register to mutate")
         return 1
     original = REGISTER.read_text()
     m = re.search(r"\*\*(\d+) tracked", original)
-    if not m:
+    split = re.search(r"OPEN (\d+) · PARTIAL (\d+)", original)
+    if not m or not split:
         print("selftest: no headline to mutate")
         return 1
-    broken = original.replace(m.group(0), f"**{int(m.group(1)) + 99} tracked", 1)
+    opened, partial = int(split.group(1)), int(split.group(2))
+    moved = (opened - 1, partial + 1) if opened else (opened + 1, partial - 1)
+    mutations = {
+        "a wrong total": original.replace(m.group(0), f"**{int(m.group(1)) + 99} tracked", 1),
+        "a wrong OPEN/PARTIAL split": original.replace(split.group(0), f"OPEN {moved[0]} · PARTIAL {moved[1]}", 1),
+    }
+    rows = _measure_all()
     with tempfile.TemporaryDirectory() as tmp:
-        scratch = Path(tmp) / "CORRECTION_REGISTER.md"
-        scratch.write_text(broken, encoding="utf-8")
-        rc = cmd_check(_measure_all(), path=scratch)
-    if rc == 0:
-        print("SELFTEST FAILED: --check accepted a wrong count")
-        return 1
+        for label, broken in mutations.items():
+            scratch = Path(tmp) / "CORRECTION_REGISTER.md"
+            scratch.write_text(broken, encoding="utf-8")
+            if cmd_check(rows, path=scratch) == 0:
+                print(f"SELFTEST FAILED: --check accepted {label}")
+                return 1
     print("selftest: --check refused a wrong count, as it must")
     return 0
+
+
+def _write_rows_json(rows: list[tuple[Finding, str, str]], target: str) -> None:
+    """Record what this run measured, so a test can judge other documents against it."""
+    payload = [{"id": f.id, "status": status, "evidence": evidence} for f, status, evidence in rows]
+    Path(target).write_text(json.dumps(payload, indent=1), encoding="utf-8")
 
 
 def main() -> int:
@@ -17716,12 +18002,33 @@ def main() -> int:
     ap.add_argument("--check", action="store_true", help="fail if the document has drifted")
     ap.add_argument("--selftest", action="store_true", help="prove --check can fail")
     ap.add_argument("--id", help="one finding, with its full record")
+    ap.add_argument(
+        "--rows-json",
+        metavar="PATH",
+        help="also write every measured (id, status, evidence) to PATH as JSON; changes no verdict",
+    )
     args = ap.parse_args()
 
     if args.selftest:
         return cmd_selftest()
 
+    # `REGISTER` is read through the module at call time, not bound as a default
+    # argument at import, so a caller that points the module elsewhere is judged
+    # against the document it pointed at.
+    register = REGISTER
+    if args.check:
+        # Refuse what needs no probe before paying for every probe.
+        if not register.exists():
+            print(f"MISSING {_shown(register)} — run --write")
+            return 1
+        shape_error = _document_shape_error(register.read_text(), [f.id for f in FINDINGS])
+        if shape_error:
+            print(shape_error)
+            return 1
+
     rows = _measure_all()
+    if args.rows_json:
+        _write_rows_json(rows, args.rows_json)
 
     if args.id:
         for f, status, evidence in rows:
@@ -17740,9 +18047,9 @@ def main() -> int:
         return 1
 
     if args.check:
-        return cmd_check(rows)
+        return cmd_check(rows, path=register)
     if args.write:
-        return cmd_write(rows)
+        return cmd_write(rows, path=register)
     if args.markdown:
         cmd_markdown(rows)
         return 0

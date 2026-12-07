@@ -1823,6 +1823,104 @@ locally.
   built inside the test (a 130 s delay after collection reproduces the hosted
   failure on the old file). `data_layer/quality/engine.py` is unchanged.
 
-Not in this commit, being worked: the correction-register gate tests (45
-minutes on the runner, and a verdict that differs from the committed register
-there).
+The correction-register gate tests were deferred from this commit; see the
+next section.
+
+
+## The correction register measures in parallel, hermetically, and writes stable evidence — 2026-12-07
+
+**What was wrong.** On the hosted runner, shard 0 held only
+`tests/unit/test_correction_register_gate.py`, which took about 45 minutes
+(2,345 s in `scripts/ci/test_durations.json`) and failed. Its verdicts depended
+on the machine. CI-GATES-NEVER-RAN reads GitHub through `gh`. The pytest
+witnesses inherited the ambient `DATABASE_URL`/`REDIS_URL`, so the committed
+e2e row read `ValueError: Redis URL must specify one of the following schemes`.
+Every `--write` also rewrote every witness row, because the evidence carried
+pytest's duration.
+
+**What changed** (`scripts/correction_register.py`):
+
+* **Measuring.**
+  * Probes run on a thread pool. `HOPEFX_REGISTER_WORKERS` sets the pool size:
+    the default is min(4, cores), and a malformed value falls back to serial.
+  * Each pytest witness runs once per file set, behind a per-key lock, with a
+    private SQLite file, a refused Redis (`redis://127.0.0.1:1/0`) and no
+    `ASYNC_DATABASE_URL`.
+  * In-process first-party imports in probes hold one `_IMPORT_LOCK`. An AST
+    test keeps new probe imports under that lock.
+* **What `--check` refuses.**
+  * The document's shape is checked before any probe runs.
+  * The verdict is now per row: a finding with no recorded status in the
+    generated block is refused.
+* **The outside-world exemption.**
+  * It is one row, CI-GATES-NEVER-RAN, whose only probe is `gh`.
+  * `--check` judges that row at its recorded status and prints a NOTE when it
+    measures another.
+  * `--write` now prints an **Outside world** line under that row, so the
+    document says the row is not re-verified.
+* **Evidence text.**
+  * Witness evidence is pytest's summary line, without its duration. The summary
+    is found even when a library's error lands after it in stdout or stderr.
+  * Tied counts sort by (-count, name). PARAMETRIZED-WEAK-TESTS-BECAME-VISIBLE
+    had been swapping `TAUTOLOGY 3` and `RANGE-OK-5XX 3` with the hash seed.
+  * The `/tmp` caveat on the price import no longer depends on `TMPDIR`.
+* **Requirements traceability.** The probe returns UNVERIFIED when git cannot
+  compare the recorded commit with HEAD, for example on a shallow clone. Before,
+  it said nothing was stale.
+* **`--rows-json PATH`** dumps the measured rows for comparison.
+
+**Evidence** (local, 4 shared cores, loaded by other agents):
+
+* **Status identity.** All 252 statuses were identical in three runs:
+  serial (`HOPEFX_REGISTER_WORKERS=1`), parallel, and parallel under a hostile
+  `DATABASE_URL`/`ASYNC_DATABASE_URL`/`REDIS_URL` pointing at 203.0.113.9 (which
+  exits 0 with "document agrees"). Evidence differed only in what this change
+  removes: durations, the e2e tail and tie order.
+* **`--check` timing.**
+
+  | Mode | Wall time | Load average |
+  |---|---:|---|
+  | Parallel | 111 s | 4.1 → 4.8 |
+  | Serial | 181 s | 4.7 → 2.6 |
+
+* **The gate test file** ran 55 passed in 311 s at load 3.3 → 2.8. The 45-minute
+  baseline was a hosted figure and was not re-measured locally.
+* **Tests.** Each new test was proven to fail with its change reverted, then
+  passed when the change was restored.
+
+**Not done.**
+
+* No hosted run has been observed, so the CI duration and verdict there are
+  unverified.
+* `scripts/ci/test_durations.json` was not changed. It is a hosted measurement
+  whose run id a test pins.
+* `gates-self-hosted.yml` checks out without `fetch-depth: 0`. The traceability
+  probe will now read UNVERIFIED there, and `--check` will report STALE, until
+  that workflow fetches history or the matrix is regenerated.
+* `test_gate_sweep_artifact_is_not_stale.py` failed at aaf5e8bca: that commit
+  edited `scripts/ci/gate_a_auth_coverage.py` and did not commit the sweep it
+  re-ran, because the secrets scanner flagged the record's two new hashes. The
+  sweep is re-recorded in this commit (19 of 21 runnable gates pass; Gate D and
+  Gate M fail as they are meant to on the shipped model) and the two hashes are
+  in `.secrets.baseline`.
+
+
+## Lineage rows can pin a git revision; the quarantined record passes `check` again — 2026-12-07
+
+`.github/workflows/ml-lineage.yml` runs `python scripts/experiment_lineage.py check`, which refused
+`ml/experiments/xgb-horizon5-v3-quarantined.json`: the record hashes `ml/saved_models/registry.json` as it was on
+2026-10-10, and three legitimate commits on 2026-11-18 rewrote that file. The same record's model row
+(`advanced_oos.pkl`) also failed, because `30d097c28` retired and deleted the file on 2026-11-17.
+
+Owner decision (2026-12-07, MASTER_OUTSTANDING §A31.31): pin the registry at the record's commit; do not re-record
+and do not drop the row. `ml/experiment_lineage.py` now accepts `git_revision` (full 40-hex commit) and optional
+`git_blob` on an artifact, dataset or model row, and verifies the recorded sha256 against the blob at that commit
+(`git cat-file`, argument lists, no shell). A commit or path missing from the clone fails; a malformed revision is
+refused; unpinned rows are unchanged. Both rows name `c94db07bac1d` (the run commit in the record); the registry blob
+there (`7c9bd433b302…`) hashes to the recorded `d14be4b2…`, and the model blob to `dc7454d8…`. `.secrets.baseline`
+was updated for the new hex lines.
+
+Evidence: `tests/unit/test_experiment_lineage_pinned_revision.py` (21 of 25 failed on the unmodified code) plus
+`test_experiment_lineage.py` and `test_experiment_lineage_refusals.py`; `check` exits 0. **Not done:** no hosted
+runner run (billing is blocked); the model-row pin extends the owner's registry decision and awaits confirmation; the
+workflow already uses `fetch-depth: 0`, so a shallow clone is the only way a pinned commit goes missing, and it fails.
