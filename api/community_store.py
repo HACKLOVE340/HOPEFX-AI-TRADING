@@ -1040,6 +1040,11 @@ class CommunityStore:
                 raise Refused(403, "You are banned from the community.", code="banned")
             if self._active_sanction(session, caller.sub, "mute", None) is not None:
                 raise Refused(403, "You are muted.", code="muted")
+            # A globally banned user loses DMs in both directions (owner decision
+            # 2026-12-07): a stored DM would reach them through its notification.
+            # The refusal does not say why, so the sender does not learn of the ban.
+            if self._active_sanction(session, recipient, "ban", None) is not None:
+                raise Refused(403, "This user cannot receive direct messages.", code="recipient_unavailable")
             self._flood(session, caller.sub)
             row = CommunityDirectMessage(
                 public_id=str(uuid.uuid4()),

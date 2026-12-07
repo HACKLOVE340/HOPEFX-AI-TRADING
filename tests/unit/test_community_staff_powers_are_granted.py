@@ -241,6 +241,19 @@ class TestAGlobalBanKeepsSupportOpen:
         assert c.post(f"/api/chat/dm/{BOB}", json={"content": "hi"}, headers=h(ALICE)).status_code == 403
         assert c.get(f"/api/chat/dm/{BOB}", headers=h(ALICE)).status_code == 403
 
+    def test_nobody_can_dm_a_banned_user_and_no_text_reaches_them(self, env):
+        """A DM stored for the banned user notified them with its first 200 characters."""
+        c, sent = env["client"], env["sent"]
+        self._ban_alice(c)
+        r = c.post(f"/api/chat/dm/{ALICE}", json={"content": "secret via notification"}, headers=h(BOB))
+        assert r.status_code == 403, r.text
+        assert "banned" not in r.text.lower(), "the refusal must not disclose the sanction"
+        assert not [n for n in sent if n[0] == ALICE], "the banned user was notified of a DM"
+        from database.community_models import CommunityDirectMessage
+
+        with env["store"]._session_factory() as s:
+            assert s.query(CommunityDirectMessage).filter_by(recipient_sub=ALICE).count() == 0
+
     def test_the_banned_user_still_opens_a_support_socket(self, env):
         c = env["client"]
         self._ban_alice(c)

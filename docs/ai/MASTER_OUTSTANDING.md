@@ -183,7 +183,9 @@ store directly):
      (shows only that room), `search` (only that room) and the WebSocket all keep it; a global eviction
      skips that room's socket. A sanction scoped to a support room is refused (422 `support_room`). A
      globally banned user can no longer READ DMs either (`GET /api/chat/dm/{id}` 403); sending was
-     already refused.
+     already refused. Nobody can DM a globally banned user (403 "cannot receive direct messages",
+     which does not name the ban): a stored DM notified them with its first 200 characters. That test
+     failed first on `a68d68766` (200 and the notification sent).
   Existing tests that assumed admin-by-role were changed to grant first: `test_community_foundation.py`,
   `test_community_store_rules.py`, `test_community_cross_worker_and_privacy.py`,
   `test_community_on_the_migrated_schema.py` (also asserts the new primary key and the grant audit rows on
