@@ -160,6 +160,14 @@ class NotificationPreferences(BaseModel):
 # ============ MOBILE API APPLICATION ============
 
 
+#: An override for tests; production reads core.order_handlers.mobile_order_handler,
+#: which api/trading.py sets when it is imported -- the platform's order path
+#: (``api.trading.place_mobile_order`` -> ``place_order_for_user``: kill switch,
+#: pre-trade gates, per-user account, Idempotency-Key, ledger). ``mobile`` may
+#: not import ``api``, so it is injected. ``None`` means orders are refused.
+ORDER_HANDLER: Any = None
+
+
 class MobileAPIServer:
     """Production mobile API server with enterprise features"""
 
@@ -521,73 +529,48 @@ class MobileAPIServer:
         async def place_order(
             order: PlaceOrderRequest,
             background_tasks: BackgroundTasks,
-            user_id: str = Depends(self._verify_token),
+            claims: dict[str, Any] = Depends(self._verify_trader_claims),
+            idempotency_key: str | None = Header(None, alias="Idempotency-Key", max_length=200),
         ):
-            """Place new order"""
+            """Place new order -- through the platform's REST order path (D1).
 
-            try:
-                broker = self._resolve_broker()
-                if not broker:
-                    raise HTTPException(status_code=503, detail="Broker offline")
+            No gate is re-implemented here and no broker is called from here:
+            the registered ORDER_HANDLER runs the kill switch, every pre-trade
+            gate, the per-user account and the Idempotency-Key. Without one the
+            order is refused.
+            """
+            user_id = str(claims["sub"])
+            handler = ORDER_HANDLER
+            if handler is None:
+                import core.order_handlers as _order_handlers
 
-                # Validate order
-                if order.quantity <= 0:
-                    raise ValueError("Quantity must be positive")
+                handler = _order_handlers.mobile_order_handler
+            if handler is None:
+                logger.error("Mobile order refused for %s: no platform order handler registered", user_id)
+                raise HTTPException(status_code=503, detail="Order path unavailable — order not sent")
+            if order.order_type in ("LIMIT", "STOP") and order.price is None:
+                raise HTTPException(status_code=400, detail="Price required for LIMIT/STOP orders")
+            payload = {
+                "symbol": order.symbol,
+                "side": order.side.lower(),
+                "order_type": order.order_type.lower(),
+                "quantity": order.quantity,
+                "price": order.price,
+                "stop_loss": order.stop_loss,
+                "take_profit": order.take_profit,
+                "comment": order.comment or None,
+            }
+            result = await handler(payload, claims, idempotency_key)
 
-                if order.order_type == "LIMIT" and order.price is None:
-                    raise ValueError("Price required for LIMIT orders")
-
-                if order.order_type == "STOP" and order.price is None:
-                    raise ValueError("Price required for STOP orders")
-
-                # Check risk limits
-                if hasattr(broker, "check_risk"):
-                    is_ok, reason = await self._call_broker(broker.check_risk, user_id, order)
-                    if not is_ok:
-                        raise ValueError(f"Risk check failed: {reason}")
-
-                # Place order
-                result = await self._call_broker(
-                    broker.place_order,
+            if self.notification_service:
+                background_tasks.add_task(
+                    self.notification_service.send,
                     user_id=user_id,
-                    symbol=order.symbol,
-                    side=order.side,
-                    order_type=order.order_type,
-                    quantity=order.quantity,
-                    price=order.price,
-                    stop_loss=order.stop_loss,
-                    take_profit=order.take_profit,
-                    comment=order.comment,
+                    title="Order Placed",
+                    body=f"{order.side} {order.quantity} {order.symbol}",
                 )
-
-                # Send notification async
-                if self.notification_service:
-                    background_tasks.add_task(
-                        self.notification_service.send,
-                        user_id=user_id,
-                        title="Order Placed",
-                        body=f"{order.side} {order.quantity} {order.symbol}",
-                    )
-
-                logger.info("Order placed by %s: %s", user_id, order.symbol)
-
-                return {
-                    "order_id": result.get("order_id", str(uuid.uuid4())),
-                    "status": result.get("status", "pending"),
-                    "entry_price": order.price or result.get("entry_price", 0),
-                    "quantity": order.quantity,
-                    "timestamp": datetime.now(UTC).isoformat(),
-                }
-
-            except ValueError as e:
-                logger.warning("Order validation failed for %s: %s", user_id, e)
-                raise HTTPException(status_code=400, detail="Invalid order parameters") from None
-            except HTTPException:
-                raise
-            except Exception as e:
-                logger.error("Order placement failed: %s", e)
-
-                raise HTTPException(status_code=500, detail="Order placement failed") from None
+            logger.info("Order placed by %s: %s", user_id, order.symbol)
+            return dict(result)
 
         @self.app.get("/api/v2/trades", response_model=list[TradeData], tags=["Trading"])
         async def get_open_trades(user_id: str = Depends(self._verify_token)):
@@ -891,6 +874,43 @@ class MobileAPIServer:
         }
         return jwt.encode(payload, self.jwt_secret, algorithm="HS256")
 
+    async def _verify_claims(self, authorization: str | None = Header(None)) -> dict[str, Any]:
+        """Verify a Bearer access token and return its claims.
+
+        D1: decoded by ``auth.jwt.decode_access_token`` -- signature, ``iss``,
+        ``aud``, ``jti``, ``type == "access"`` and the revocation list. An
+        unavailable revocation store refuses (503); it is never a pass.
+        """
+        parts = (authorization or "").split()
+        if len(parts) != 2 or parts[0].lower() != "bearer":
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="Invalid auth scheme — expected 'Bearer <token>'",
+            )
+        try:
+            from auth.jwt import decode_access_token
+            from auth.service import TokenRevocationUnavailable
+        except Exception as exc:  # cannot verify -> refuse
+            logger.error("Token verification unavailable: %s", exc)
+            raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail="Auth unavailable") from exc
+        try:
+            payload = decode_access_token(parts[1])
+        except TokenRevocationUnavailable as exc:
+            logger.error("Token revocation status unavailable; rejecting request: %s", exc)
+            raise HTTPException(
+                status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail="Token revocation status unavailable"
+            ) from exc
+        except jwt.ExpiredSignatureError:
+            raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Token expired") from None
+        except jwt.InvalidTokenError:
+            raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid token") from None
+        except Exception as exc:
+            logger.error("Token verification failed: %s", exc)
+            raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Authentication failed") from exc
+        if not payload.get("sub"):
+            raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Missing sub claim")
+        return payload
+
     async def _verify_token(self, authorization: str = Header(...)) -> str:
         """Verify JWT Bearer token and return the user id (sub claim)."""
         parts = authorization.split()
@@ -938,6 +958,16 @@ class MobileAPIServer:
                 logger.warning("Token blacklist check failed: %s", _exc)
 
         return str(user_id)
+
+    async def _verify_trader_claims(self, authorization: str | None = Header(None)) -> dict[str, Any]:
+        """``_verify_claims`` plus role >= trader, the role ``POST /api/trading/orders`` requires.
+
+        The ranks mirror ``api.auth._ROLE_RANK`` (``mobile`` may not import ``api``).
+        """
+        claims = await self._verify_claims(authorization)
+        if claims.get("role") not in ("trader", "admin", "superadmin"):
+            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Role 'trader' required")
+        return claims
 
     def run(self, reload: bool = False):
         """Run the API server"""

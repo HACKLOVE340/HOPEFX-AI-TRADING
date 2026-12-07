@@ -2654,6 +2654,43 @@ async def place_order(
     )
 
 
+async def place_mobile_order(
+    order: dict[str, Any], claims: dict[str, Any], idempotency_key: str | None
+) -> dict[str, Any]:
+    """The mobile v2 order route's handler (D1): the REST /orders path, nothing else.
+
+    Same checks as ``POST /orders``' dependencies -- role >= trader, KYC, the
+    order rate limit -- then ``place_order_for_user`` (kill switch, every
+    pre-trade gate, the per-user account, Idempotency-Key, ledger).
+    """
+    from api.auth import _ROLE_RANK, require_kyc
+
+    user = TokenPayload(**claims)
+    if _ROLE_RANK.get(user.role, -1) < _ROLE_RANK.get("trader", 999):
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Role 'trader' required")
+    require_kyc(None, user)  # type: ignore[arg-type]
+    _check_order_rate_limit(user.sub)
+    request = OrderRequest(**{k: v for k, v in order.items() if v is not None})
+    return await place_order_for_user(
+        request, user, idempotency_key=idempotency_key, source="mobile.api_v2.place_order"
+    )
+
+
+def _register_mobile_order_handler() -> None:
+    """D1: the mobile v2 order route places orders through place_mobile_order only.
+
+    ``mobile`` may not import ``api``, so the handler is published in
+    ``core.order_handlers``; the mobile route reads it per request and refuses
+    while it is None.
+    """
+    # Through core.order_handlers, never by importing mobile.api_v2: that import
+    # built the mobile app before the JWT secret was loaded (a placeholder with
+    # no auth routes), because api/__init__.py imports this module.
+    import core.order_handlers as _order_handlers
+
+    _order_handlers.mobile_order_handler = place_mobile_order
+
+
 async def place_order_for_user(
     order: "OrderRequest",
     user: TokenPayload,
@@ -8720,3 +8757,6 @@ async def get_microstructure_alias(
         "twap": 0,
         "marketImpact": 0,
     }
+
+
+_register_mobile_order_handler()
