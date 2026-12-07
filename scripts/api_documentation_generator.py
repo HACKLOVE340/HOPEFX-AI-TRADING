@@ -137,6 +137,10 @@ _AUTH_CALL = re.compile(
     r"\w*decode_access_token"
     r"|\w*decode_token"
     r"|\w*verify_token"
+    # mobile/api_v2.py::_verify_trader_claims gates POST /mobile/api/v2/orders
+    # by calling _verify_claims (auth.jwt.decode_access_token) directly, not
+    # through a Depends, so the recursion below never reaches the decode.
+    r"|\w*verify_claims"
     r"|\w*get_current_user"
     r"|\w*require_(?:auth|admin|superadmin|role|plan|user)"
     r"|_assert_self_or_operator"

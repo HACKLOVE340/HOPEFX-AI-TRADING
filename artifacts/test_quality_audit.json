@@ -1,5 +1,5 @@
 {
- "audited_files": 2188,
+ "audited_files": 2193,
  "by_file": {
   "tests/e2e/test_auth_billing_trading.py": 20,
   "tests/e2e/test_dashboard_realtime.py": 23,
@@ -488,6 +488,7 @@
   "tests/unit/test_the_engine_reports_a_brain_it_cannot_count.py": 1,
   "tests/unit/test_the_lint_scope_covers_the_operative_packages.py": 1,
   "tests/unit/test_the_lock_is_installable_where_it_claims.py": 1,
+  "tests/unit/test_the_nuclear_snapshot_requires_a_token.py": 2,
   "tests/unit/test_the_open_items_need_the_world_not_a_patch.py": 1,
   "tests/unit/test_tick_feed.py": 4,
   "tests/unit/test_trade_executor_comprehensive.py": 1,
@@ -525,7 +526,7 @@
  "counts": {
   "MOCK-ONLY": 293,
   "NO-PRODUCTION": 98,
-  "RANGE-OK-4XX": 110,
+  "RANGE-OK-4XX": 112,
   "RANGE-OK-5XX": 49,
   "SKIP-SKIPIF": 33,
   "SKIP-XFAIL": 6,
@@ -16230,6 +16231,36 @@
      403
     ]
    },
+   "file": "tests/unit/test_the_nuclear_snapshot_requires_a_token.py",
+   "kind": "RANGE-OK-4XX",
+   "line": 85,
+   "note": "passing on [401, 403]",
+   "snippet": "response.status_code in (401, 403)",
+   "test": "test_the_snapshot_is_refused_without_a_token"
+  },
+  {
+   "extra": {
+    "severe": [],
+    "statuses": [
+     401,
+     403
+    ]
+   },
+   "file": "tests/unit/test_the_nuclear_snapshot_requires_a_token.py",
+   "kind": "RANGE-OK-4XX",
+   "line": 114,
+   "note": "passing on [401, 403]",
+   "snippet": "response.status_code in (401, 403)",
+   "test": "test_an_under_privileged_role_is_refused"
+  },
+  {
+   "extra": {
+    "severe": [],
+    "statuses": [
+     401,
+     403
+    ]
+   },
    "file": "tests/unit/test_trading_auth.py",
    "kind": "RANGE-OK-4XX",
    "line": 253,
@@ -16682,5 +16713,5 @@
    "test": "test_a_real_client_crosses_loops_with_the_factory_and_only_with_it"
   }
  ],
- "test_functions": 37540
+ "test_functions": 37578
 }

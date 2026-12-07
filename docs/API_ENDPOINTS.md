@@ -621,7 +621,7 @@ They are excluded from the OpenAPI schema for the same reason.
 | `POST` | `/api/nuclear/kill_switch/deactivate` | JWT | Deactivate the kill switch |  |
 | `POST` | `/api/nuclear/resume` | JWT | Manually resume trading after nuclear halt |  |
 | `POST` | `/api/nuclear/set_risk` | JWT | Override the global max-risk fraction |  |
-| `GET` | `/api/nuclear/snapshot` | None | Real-time NuclearChartState snapshot (HTTP polling fallback) |  |
+| `GET` | `/api/nuclear/snapshot` | JWT | Real-time NuclearChartState snapshot (HTTP polling fallback) |  |
 | `GET` | `/api/nuclear/status` | JWT | Nuclear supervisor + risk orchestrator status |  |
 | `GET` | `/api/nucleus/agents` | JWT | Select agents for a request by matching division keywords. | AI Nucleus |
 | `GET` | `/api/nucleus/authority` | JWT | Return the full authority ladder with the authenticated user's | AI Nucleus |
@@ -1364,7 +1364,7 @@ They are excluded from the OpenAPI schema for the same reason.
 | `GET` | `/mobile/api/v2/news` | JWT | Get latest financial news | Mobile, News |
 | `GET` | `/mobile/api/v2/notifications/preferences` | JWT | Get notification preferences | Mobile, Notifications |
 | `POST` | `/mobile/api/v2/notifications/preferences` | JWT | Update notification preferences | Mobile, Notifications |
-| `POST` | `/mobile/api/v2/orders` | JWT | Place new order | Mobile, Trading |
+| `POST` | `/mobile/api/v2/orders` | JWT | Place new order -- through the platform's REST order path (D1). | Mobile, Trading |
 | `GET` | `/mobile/api/v2/performance` | JWT | Get performance data | Mobile, Analytics |
 | `GET` | `/mobile/api/v2/quotes/{symbol}` | JWT | Get real-time quote | Mobile, Trading |
 | `GET` | `/mobile/api/v2/trades` | JWT | Get all open trades | Mobile, Trading |
