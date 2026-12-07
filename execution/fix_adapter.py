@@ -25,6 +25,7 @@ The adapter tries quickfix first; falls back to pyfixmsg if unavailable.
 from __future__ import annotations
 
 import asyncio
+import dataclasses
 import logging
 import os
 import threading
@@ -736,6 +737,9 @@ class FIXAdapter:
         # cl_ord_id -> (loop, queue). Every report goes into one ordered queue,
         # registered before the wire send, so none is lost or reordered.
         self._streams: dict[str, tuple[asyncio.AbstractEventLoop, asyncio.Queue[FIXFillReport]]] = {}
+        #: The latest partial-fill report of each order awaited by send_order,
+        #: held until its terminal report arrives (or the wait times out).
+        self._pending_partial: dict[str, FIXFillReport] = {}
 
         # quickfix objects (set in start())
         self._initiator: Any | None = None
@@ -1199,8 +1203,11 @@ class FIXAdapter:
         Raises RuntimeError if the circuit breaker is open.
         Raises TimeoutError if no fill arrives within 30 s.
 
-        Returns the FIRST execution report. A caller that must book every fill
-        of a partially filled order uses :meth:`open_order_stream` instead.
+        Returns the order's TERMINAL execution report: a partial fill leaves the
+        order pending, and after one the returned report's ``filled_qty`` is the
+        order's CumQty. A partial fill followed by silence raises
+        ``FIXOrderOutcomeUnknown`` naming what was filled. A caller that must book
+        each execution as it arrives uses :meth:`open_order_stream` instead.
         """
         self._refuse_unsendable(order)
 
@@ -1228,6 +1235,14 @@ class FIXAdapter:
         except TimeoutError as exc:
             if not send_attempted:
                 raise
+            with self._pending_lock:
+                partial = self._pending_partial.get(order.cl_ord_id)
+            if partial is not None:
+                raise FIXOrderOutcomeUnknown(
+                    order.cl_ord_id,
+                    f"partially filled (cum_qty={partial.cum_qty} at avg_px={partial.avg_px}), "
+                    "then no terminal ExecutionReport",
+                ) from exc
             raise FIXOrderOutcomeUnknown(order.cl_ord_id, "ExecutionReport timed out") from exc
         except Exception as exc:
             if not send_attempted:
@@ -1242,6 +1257,7 @@ class FIXAdapter:
             # nothing ever removed it.  Cancellation left the same residue.
             with self._pending_lock:
                 self._pending.pop(order.cl_ord_id, None)
+                self._pending_partial.pop(order.cl_ord_id, None)
 
     @property
     def streams_reports(self) -> bool:
@@ -1460,7 +1476,37 @@ class FIXAdapter:
             if bare_ack and report.cl_ord_id in self._pending:
                 logger.info("fix_adapter: NEW acknowledgement for cl_ord_id=%s; awaiting fill", report.cl_ord_id)
                 return
+            # A partial fill is not the order's outcome. Resolving on it returned
+            # a part of the order and dropped every later report as unsolicited
+            # (independent review of #434). Hold it; the terminal report resolves
+            # the order and silence still ends in the timeout -> outcome unknown.
+            # A FILL whose LeavesQty and OrdStatus are both absent still resolves
+            # as before: nothing says more is coming.
+            if (
+                recognised
+                and report.cl_ord_id in self._pending
+                and report.exec_type != FIXExecType.REJECTED
+                and (report.cum_qty > 0.0 or report.filled_qty > 0.0)
+                and not report_is_terminal(report)
+                and (
+                    report.exec_type == FIXExecType.PARTIAL_FILL
+                    or bool(getattr(report, "ord_status", ""))
+                    or (bool(getattr(report, "leaves_known", True)) and report.leaves_qty > 0.0)
+                )
+            ):
+                self._pending_partial[report.cl_ord_id] = report
+                logger.info(
+                    "fix_adapter: partial fill for cl_ord_id=%s cum_qty=%s leaves=%s; awaiting the terminal report",
+                    report.cl_ord_id,
+                    report.cum_qty,
+                    report.leaves_qty,
+                )
+                return
             future = self._pending.pop(report.cl_ord_id, None)
+            had_partial = self._pending_partial.pop(report.cl_ord_id, None) is not None
+            if had_partial and report.exec_type in (FIXExecType.FILL, FIXExecType.TRADE):
+                # The order's total, not this report's last execution.
+                report = dataclasses.replace(report, filled_qty=report.cum_qty)
 
         if future is None:
             logger.debug(

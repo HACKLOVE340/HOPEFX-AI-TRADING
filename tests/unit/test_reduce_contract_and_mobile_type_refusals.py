@@ -204,4 +204,7 @@ def test_a_reduce_whose_save_fails_is_not_reported_recorded(monkeypatch):
     state, err = _record(t)
     assert state == "unresolved"
     assert "save_position" in err
-    assert pm.get_position("XAUUSD").quantity == 8.0  # rolled back, reported unresolved
+    # The broker reduced it: the manager keeps 5, not a phantom 8, and the stale
+    # persisted state is recorded (test_a_closed_position_is_not_resurrected_by_a_failed_write).
+    assert pm.get_position("XAUUSD").quantity == pytest.approx(5.0)
+    assert "XAUUSD" in pm.unresolved_persistence()

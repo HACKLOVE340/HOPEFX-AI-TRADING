@@ -1868,3 +1868,31 @@ kind = "runtime_guard"
 runs = "execution/redis_state.py:AsyncRedisStateStore.save_position, remove_position (PositionStateWriteError); read by execution/position_manager.py open/reduce/close rollbacks"
 evidence = "tests/unit/test_reduce_contract_and_mobile_type_refusals.py"
 injected = "Codex P2 on PR #434 (950cb99da): a Redis client whose writes raise OSError. Pre-fix save_position and remove_position logged and returned (DID NOT RAISE), so a reduce was answered 'reduced' while Redis kept the old quantity. Now both raise PositionStateWriteError; the manager rolls back and the REST path answers 'unresolved' naming save_position. No Redis server was exercised."
+
+[[gate]]
+id = "mobile_trade_close_goes_through_the_rest_close"
+kind = "runtime_guard"
+runs = "mobile/api_v2.py:MobileAPIServer close_trade (POST /api/v2/trades/{trade_id}/close) -> core.order_handlers.mobile_close_handler -> api/trading.py:close_mobile_trade -> close_position"
+evidence = "tests/unit/test_mobile_trade_close_is_owned_and_confirmed.py"
+injected = "Independent review of ab440644e: a shared broker whose close answers False, None or {'status': 'rejected'} for a trade id the caller does not own. Pre-fix, with a token the legacy verifier accepted, every case answered 200 'closed' and called the shared broker, and a viewer token closed too (11 of 11 failed on 00ce0144e). Now the route calls no broker: a refused handler is 403 and the broker is never called, no handler is 503, a viewer is 403, and the handler (the REST close) refuses an unowned trade with 403 and reads rejected/None/False as 409/502/404. No broker run."
+
+[[gate]]
+id = "risk_gate_counts_net_positions_from_router_fills"
+kind = "runtime_guard"
+runs = "execution/order_gate.py:RiskManagerGate.record_fill, _reduce_only_quantity, check (called by execution/fix_router.py:FIXRouter._on_fill and _route)"
+evidence = "tests/unit/test_risk_gate_tracks_net_position_from_router_fills.py"
+injected = "Independent review of ab440644e: router-shaped fills (direction/units, no is_unwind). Pre-fix BUY, SELL, BUY recorded three openings, three round trips exhausted a limit of 3, and an unwind at the limit was refused (6 of 7 failed on 00ce0144e). Now the net position decides open/close/reversal, adds and partial reduces change no count, and a reducing order is approved reduce_only capped at the held size. Control passing before and after: while the position state is unknown a reducing order still goes through assess. No venue run."
+
+[[gate]]
+id = "fix_send_order_waits_past_partial_fills"
+kind = "runtime_guard"
+runs = "execution/fix_adapter.py:FIXAdapter._dispatch_exec_report and send_order; execution/fix_router.py:FIXRouter._apply_fill (bounded ExecID set)"
+evidence = "tests/unit/test_fix_send_order_waits_past_partial_fills.py"
+injected = "Independent review of ab440644e: a stubbed quickfix wire send dispatching PARTIAL(1/3), PARTIAL(2/3), FILL(3/3). Pre-fix send_order returned the first PARTIAL and the rest were dropped as unsolicited; a partial then silence returned the partial instead of outcome-unknown; the router's ExecID set held all 12 of 12 ids with a cap of 5 (3 of 4 failed on 00ce0144e). Now the terminal FILL is returned with filled_qty = CumQty 3.0, partial then silence raises FIXOrderOutcomeUnknown naming cum_qty, and the set keeps the newest 5 while still dropping a recent redelivery. Control: a single full FILL is unchanged. No quickfix session or venue run."
+
+[[gate]]
+id = "a_broker_close_is_not_undone_by_a_failed_state_write"
+kind = "runtime_guard"
+runs = "execution/position_manager.py:PositionManager.close_position, reduce_position, open_position (unresolved refusal), retry_unresolved_persistence; api/trading.py:_record_close_in_position_manager"
+evidence = "tests/unit/test_a_closed_position_is_not_resurrected_by_a_failed_write.py"
+injected = "Independent review of ab440644e: a Redis store whose writes raise PositionStateWriteError after a broker-proven close/reduce. Pre-fix the manager rolled back, so a closed XAUUSD 8.0 came back open and a reduce of 3 left 8 tracked where the broker held 5 (4 of 4 failed on 00ce0144e). Now the close/reduce stays in memory, the symbol is listed in unresolved_persistence(), PositionStateUnresolved is raised, open_position in that symbol is refused until retry_unresolved_persistence() succeeds, and the REST close answers 'unresolved ... reconcile' without reopening. No Redis server run."

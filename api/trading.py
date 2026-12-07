@@ -2045,13 +2045,24 @@ async def _record_close_in_position_manager(
                 f"the broker closed a {closed_side} position but the position manager holds "
                 f"{held.side} {held.quantity}, which was left untouched — reconcile against the broker",
             )
-        await _pm.close_position(symbol, fill_price, metadata={"source": "rest_order_close"})
         import contextlib
 
+        from execution.position_manager import PositionStateUnresolved
+
+        try:
+            await _pm.close_position(symbol, fill_price, metadata={"source": "rest_order_close"})
+        except PositionStateUnresolved as exc:
+            # The manager keeps the broker's close; only its persistence failed.
+            unresolved: str | None = str(exc)
+        else:
+            unresolved = None
         with contextlib.suppress(Exception):
             _rm = getattr(_pm, "risk_manager", None)
             if _rm is not None:
                 _rm.notify_position_closed(symbol)
+        if unresolved is not None:
+            logger.error("REST path: close of %s recorded in memory but not persisted: %s", symbol, unresolved)
+            return "unresolved", unresolved
         return "closed", None
     except Exception as exc:
         error = f"{type(exc).__name__}: {exc}"
@@ -2726,6 +2737,23 @@ async def place_mobile_order(
     )
 
 
+async def close_mobile_trade(trade_id: str, claims: dict[str, Any]) -> dict[str, Any]:
+    """The mobile v2 trade-close route's handler: the REST ``DELETE /positions/{id}``.
+
+    Role >= trader, then ``close_position`` itself: ownership on a shared venue
+    (403 when it cannot be verified), the caller's own account, and the broker's
+    answer read by ``interpret_broker_ack`` -- 404 absent, 409 refused, 502
+    unknown. The mobile route used to close any id on the shared broker and say
+    "closed" whatever came back.
+    """
+    from api.auth import _ROLE_RANK
+
+    user = TokenPayload(**claims)
+    if _ROLE_RANK.get(user.role, -1) < _ROLE_RANK.get("trader", 999):
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Role 'trader' required")
+    return await close_position(trade_id, user)
+
+
 async def _broker_margin(user_id: str) -> tuple[float | None, float | None]:
     """(margin_used, margin_available) as the user's broker reports them, else unknown (WP-H).
 
@@ -2767,6 +2795,7 @@ def _register_mobile_order_handler() -> None:
     import core.order_handlers as _order_handlers
 
     _order_handlers.mobile_order_handler = place_mobile_order
+    _order_handlers.mobile_close_handler = close_mobile_trade
 
 
 async def place_order_for_user(

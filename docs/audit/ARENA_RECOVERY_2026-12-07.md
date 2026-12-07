@@ -291,3 +291,48 @@ Each fix has a test that failed on 950cb99da
    `update_position` still logs a failed write of a stop/target/mark change as a
    warning (unchanged). The synchronous `RedisStateStore` used by the paper broker
    still logs and returns; its callers were not changed.
+
+## Independent review of ab440644e: follow-ups (claude/arena-followups, #439)
+
+Each fix has a test that failed on 00ce0144e and a row in `docs/GATE_EVIDENCE.toml`.
+
+* **Mobile trade close closed anyone's trade (security, pre-existing).**
+  `POST /api/v2/trades/{trade_id}/close` called `close_trade`/`close_position`
+  on the shared broker for any trade id and any token, and answered "closed"
+  whatever the broker returned. It now calls no broker: it requires role >= trader
+  (the same claims check as mobile orders) and delegates to
+  `api.trading.close_mobile_trade` -> `close_position`, the REST close, which
+  verifies ownership on a shared venue (403), uses the caller's own account and
+  reads the broker's answer with `interpret_broker_ack` (404/409/502). With no
+  registered handler (`core.order_handlers.mobile_close_handler`), it answers 503
+  and sends nothing. Pre-fix, with a legacy token: `False`, `None` and
+  `{"status": "rejected"}` all returned 200 "closed", and so did a viewer token.
+  Not changed: `GET /api/v2/trades` still lists the shared broker's positions to
+  any token (a read leak, not a mutation).
+* **The trading service's risk gate counted every fill as an opening.**
+  `RiskManagerGate.record_fill` closed a position only for a fill flagged
+  `is_unwind`, which no FIXRouter fill carries. It now keeps a net position per
+  symbol: 0 -> non-zero opens one, non-zero -> 0 closes one, a sign flip is both,
+  and an add or a partial reduce changes no count. An order that only reduces a
+  net position this gate saw filled is approved `reduce_only`, capped at the held
+  size and without the open-position limit (refused that way while the risk
+  manager's position state is unknown). Latent today: `data_quality:unmeasured`
+  still refuses every opening first.
+* **`FIXAdapter.send_order` returned the first partial fill.** Later reports were
+  dropped as unsolicited. A recognised non-terminal report that carries fills now
+  leaves the order pending; the terminal report resolves it with `filled_qty` set
+  to CumQty, and a partial followed by silence is `FIXOrderOutcomeUnknown` naming
+  the filled quantity. FIXRouter uses `open_order_stream` on a real backend
+  already; this is for `IBKRFIXBridge`, `CMEComexBroker` and `route_hook`. The
+  router's ExecID seen-set is bounded (`FIX_SEEN_EXEC_IDS_MAX`, default 100000,
+  oldest evicted). The router's `partial` field remains informational: the gate
+  now reads each fill's units, so it needs no consumer.
+* **A Redis failure after a broker close resurrected the position.** Since
+  `PositionStateWriteError` propagates, `PositionManager.close_position` and
+  `reduce_position` restored the pre-close state, although the broker had
+  already acted. They now keep the broker's change in memory, record the symbol in
+  `unresolved_persistence()`, raise `PositionStateUnresolved`, and refuse
+  `open_position` in that symbol until `retry_unresolved_persistence()` succeeds.
+  The REST close still tells the risk manager the position closed and answers
+  `unresolved`. Not changed: `open_position` still rolls back on a failed save,
+  and `update_position` (stop/target/mark) still only warns.

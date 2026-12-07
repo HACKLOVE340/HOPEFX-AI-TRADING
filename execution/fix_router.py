@@ -68,6 +68,8 @@ FIX_USERNAME: str = os.environ.get("FIX_USERNAME", "")
 FIX_PASSWORD: str = os.environ.get("FIX_PASSWORD", "")
 DEFAULT_UNITS: float = float(os.environ.get("FIX_DEFAULT_UNITS", "1000"))
 LATENCY_WARN_MS: float = float(os.environ.get("FIX_LATENCY_WARN_MS", "50"))
+#: How many applied ExecIDs FIXRouter remembers for redelivery dedupe (FIX-002).
+SEEN_EXEC_IDS_MAX: int = int(os.environ.get("FIX_SEEN_EXEC_IDS_MAX", "100000"))
 #: How long a sent FIX market order may stay non-terminal before its outcome is
 #: treated as unknown (halt, no resend). The adapter's single-report wait is 30 s.
 FIX_ORDER_DEADLINE_S: float = float(os.environ.get("FIX_ORDER_DEADLINE_S", "30"))
@@ -1032,11 +1034,18 @@ class FIXRouter:
         """
         exec_id = str(fill.get("exec_id") or "")
         if exec_id:
-            seen = self.__dict__.setdefault("_seen_exec_ids", set())
+            seen = self.__dict__.setdefault("_seen_exec_ids", {})
             if exec_id in seen:
                 logger.warning("FIXRouter: duplicate ExecID %s ignored (already applied)", exec_id)
                 return
-            seen.add(exec_id)
+            seen[exec_id] = None
+            # Bounded, oldest first (a dict keeps insertion order): it grew by one
+            # entry per fill for the life of the process. A redelivery comes in
+            # the same session soon after; an evicted ExecID belongs to an order
+            # whose stream has closed, whose late reports the adapter already
+            # drops as unsolicited.
+            while len(seen) > SEEN_EXEC_IDS_MAX:
+                seen.pop(next(iter(seen)))
         await self._on_fill(fill)
 
     async def _on_fill(self, fill: dict[str, Any]) -> None:

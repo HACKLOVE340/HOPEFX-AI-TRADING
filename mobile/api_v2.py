@@ -683,44 +683,42 @@ class MobileAPIServer:
         async def close_trade(
             trade_id: str,
             background_tasks: BackgroundTasks,
-            user_id: str = Depends(self._verify_token),
+            claims: dict[str, Any] = Depends(self._verify_trader_claims),
         ):
-            """Close specific trade"""
+            """Close a trade -- through the platform's REST close (``DELETE /positions/{id}``).
 
-            try:
-                broker = self._resolve_broker()
-                if not broker:
-                    raise HTTPException(status_code=503, detail="Broker offline")
+            This route used to call ``close_trade``/``close_position`` on the
+            SHARED broker for any trade id and any authenticated token, and
+            answered "closed" whatever the broker returned (False and None
+            included). It now calls no broker: the registered close handler runs
+            the REST close -- role >= trader, ownership on a shared venue, the
+            caller's own account, and the broker's answer read by
+            ``interpret_broker_ack`` (refused 409, unknown 502, absent 404).
+            Without a handler nothing is sent (503).
+            """
+            import core.order_handlers as _order_handlers
 
-                closer = getattr(broker, "close_trade", None) or getattr(broker, "close_position", None)
-                if closer is None:
-                    raise HTTPException(status_code=503, detail="Broker does not support trade close")
-                result = await self._call_broker(closer, trade_id)
-
-                if background_tasks and self.notification_service:
-                    result_dict = result if isinstance(result, dict) else {}
-                    background_tasks.add_task(
-                        self.notification_service.send,
-                        user_id=user_id,
-                        title="Trade Closed",
-                        body=f"Trade #{trade_id} closed with P&L: {result_dict.get('pnl', 0)}",
-                    )
-
-                result_dict = result if isinstance(result, dict) else {}
-                return {
-                    "trade_id": trade_id,
-                    "status": "closed",
-                    "close_price": result_dict.get("close_price", 0),
-                    "pnl": result_dict.get("pnl", 0),
-                    "timestamp": datetime.now(UTC).isoformat(),
-                }
-
-            except HTTPException:
-                raise
-            except Exception as e:
-                logger.error("Failed to close trade: %s", e)
-
-                raise HTTPException(status_code=500, detail="Failed to close trade") from e
+            user_id = str(claims["sub"])
+            handler = _order_handlers.mobile_close_handler
+            if handler is None:
+                logger.error("Mobile close refused for %s: no platform close handler registered", user_id)
+                raise HTTPException(status_code=503, detail="Close path unavailable — close not sent")
+            result = await handler(trade_id, claims)
+            result_dict = dict(result) if isinstance(result, dict) else {}
+            if background_tasks and self.notification_service:
+                background_tasks.add_task(
+                    self.notification_service.send,
+                    user_id=user_id,
+                    title="Trade Closed",
+                    body=f"Trade #{trade_id} closed",
+                )
+            return {
+                "trade_id": trade_id,
+                "status": "closed",
+                "accounting_state": result_dict.get("accounting_state"),
+                "accounting_error": result_dict.get("accounting_error"),
+                "timestamp": datetime.now(UTC).isoformat(),
+            }
 
     # ── Performance ───────────────────────────────────────────────────────────
 
