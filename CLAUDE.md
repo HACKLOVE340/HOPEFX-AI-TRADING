@@ -887,9 +887,10 @@ Evidence: `tests/unit/test_broker_adopted_positions_use_canonical_sides.py` (39
 of 42 failed on the pre-fix tree; the adopted-long P&L tests had the wrong
 sign) and 892 passing tests across the 27 files that touch the position manager.
 `tests/unit/test_oanda_reconciliation_contract.py` previously asserted the
-inverted spelling (`side == "short"`) and now asserts `"SELL"`. Not done:
-nothing yet blocks new risk while `unadopted_broker_positions()` is non-empty
-(wire it into the reconciliation-health latch), and the position map is still
+inverted spelling (`side == "short"`) and now asserts `"SELL"`. Since
+2026-12-07 (K5, commit 8c29b7d37, `docs/audit/ARENA_RECOVERY_2026-12-07.md`)
+`core/position_reconciler` keeps the risk latch set while
+`unadopted_broker_positions()` is non-empty. Not done: the position map is still
 keyed by symbol (HFX-EXEC-010). No broker or practice-venue run.
 
 
@@ -916,8 +917,13 @@ idempotency suites. Not covered: a request WITHOUT an Idempotency-Key still
 has no duplicate protection (the audit asks for the key to be required on live
 routes — an owner decision); a client that retries with a NEW key is warned in
 the response but not blocked; the broker is not asked for the order's real
-state by client order ID (HFX-EXEC-006); the engine, SmartRouter, mobile and
-copy-trading routes have their own submit paths. No broker run.
+state by client order ID (HFX-EXEC-006); the engine, SmartRouter and
+copy-trading routes have their own submit paths. The mobile v2 route
+(`mobile/api_v2.py`, `POST /mobile/api/v2/orders`) now goes through the REST
+order path and its Idempotency-Key (D1, commit 96578a1df, 2026-12-07); the
+older `mobile/api.py` server mounted at `/api/mobile` still has a direct
+`broker.place_order` route, but it is built with no broker and answers 503.
+No broker run.
 
 **2026-11-25 follow-up.** The route now sends a client order id with every order
 (`api/trading.py::_venue_client_order_id`: `hopefx-` + 24 hex of
@@ -1301,16 +1307,13 @@ down (the router halts instead). This finding is not yet in
 Also not done, found by review and confirmed by reading the code; none of
 these was changed:
 
-* `RiskManager.assess` and `size_order` read the order with `getattr`
-  (`risk/manager.py` `_signal_symbol` / `_signal_direction`, and the first
-  lines of `size_order`). A dict has no such attributes, so a dict order is
-  assessed as `XAU_USD`, `long`, confidence 0.0, whatever its keys say. If data
-  quality were measured, this order would be refused as `zero_size` (a
-  scratch-copy mutation showed exactly that). The router's gate approves or
-  refuses without having read the order.
-* The router's `_on_fill` only publishes the fill on `hopefx:order`; nothing
-  feeds it back to the gate's private RiskManager. Open-position, exposure and
-  drawdown limits would not bind once orders start passing.
+* ~~`RiskManager.assess` and `size_order` read a dict order with `getattr`, so
+  it was assessed as `XAU_USD`, `long`, confidence 0.0.~~ Fixed 2026-12-07
+  (K2, commit f5523a31b): a dict order is read by key or refused, and it cannot
+  report its own data quality, tick or features.
+* ~~The router's `_on_fill` only published the fill; nothing fed it back to
+  the gate's private RiskManager.~~ Fixed 2026-12-07 (D5, commit 722759feb):
+  FIXRouter fills reach the gate's RiskManager.
 * `risk/gatekeeper.py::_breach_listener` still matches the kill switch on
   `reason` alone (`reason in ("kill_switch", "kill_event")`), the defect fixed
   here in the router.

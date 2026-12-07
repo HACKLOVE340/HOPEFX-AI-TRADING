@@ -49,7 +49,9 @@ REPO = Path(__file__).resolve().parents[2]
 #: summaries as public. The 27 left: 21 the owner has not decided by name, plus 6
 #: a real caller uses without a token (/metrics, /health/invariants, the API docs),
 #: each recorded "needs owner decision" with the caller named.
-UNDECIDED_CEILING = 27
+#: 2026-12-07: 25. GET /api/nuclear/snapshot and its /api/v1 alias now require
+#: `trader` (recovered from arena/340fc2bc 76be82371, docs/audit/ARENA_RECOVERY_2026-12-07.md).
+UNDECIDED_CEILING = 25
 
 
 @pytest.fixture(scope="module")

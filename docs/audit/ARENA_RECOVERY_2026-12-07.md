@@ -23,7 +23,7 @@ the gate was taken) and the generated `docs/API_ENDPOINTS.md` (regenerated).
 
 | Source | Subject | Outcome |
 |---|---|---|
-| f7240a5dd | mobile v2 order route through the REST order path (D1) | landed in **96578a1df** (with e6ce3738f, 87cbe9e7d); 76 tests passed |
+| f7240a5dd | mobile v2 order route through the REST order path (D1) | landed in **96578a1df** (with e6ce3738f, 87cbe9e7d); red 10/11 (2 failed, 8 errors) with `api/trading.py`, `mobile/api*.py` and `core/order_handlers.py` at their pre-commit versions; green 11/11; 76 tests across the order suites passed |
 | e6ce3738f | drop the mobile route from the order-gate OPEN_BASELINE | landed in **96578a1df** |
 | 87cbe9e7d | register the mobile order handler through core | landed in **96578a1df** |
 | 7af6a1c65 | unknown broker equity refuses engine startup (WP-A) | landed in **8ae1e646a**; red 9/9; 16 engine files 314 passed |
@@ -76,7 +76,52 @@ and run against this branch:
 |---|---|
 | `test_ai_core_governed_action_paths.py` | landed in **95ed5826f** (12 passed) |
 | `test_the_nuclear_snapshot_requires_a_token.py` | landed in **95ed5826f** together with its fix (below) |
-| the other 32 | **deferred** with input 4: they import or assert modules, routes, scripts or frontend files that exist only on 340fc2bc (`ai.hub.kit_verifier`, `ai.media.scene`, `ai.assistant.subagents`, `backtesting.symbol_history`, `ml.runtime_status`, `api.symbol_catalogue`, `execution-kits/runner`, the symbol universe, the drilldown and caller censuses, `audit-2026-10/` probes, `frontend/src/features/chart-bot/lib/*`). Landing them without their subjects would only add failing tests. |
+| the other 32 | **deferred** with input 4. Each was run with `-x` against this branch and its first error recorded below. |
+
+The 32 deferred tests fall into two classes.
+
+**Subject missing.** The test needs a module, file or route that exists only on
+340fc2bc, so landing it alone would only add a failing test:
+
+| Test | First error on this branch |
+|---|---|
+| `test_a_job_carries_a_reviewed_kit_identity.py` | `execution-kits/kits` absent |
+| `test_a_produced_artifact_can_be_verified.py` | no module `hopefx_runner` |
+| `test_a_zero_is_not_an_absence_on_the_overview.py` | `tests.unit.test_superadmin._ensure_db_tables` absent |
+| `test_animation_scene.py`, `test_animation_supervisor.py` | no module `ai.media` |
+| `test_bounded_runner_completes_a_job_end_to_end.py`, `test_runner_lists_what_it_has_run.py` | no module `hopefx_runner` |
+| `test_bounded_runner_executes_a_reviewed_kit.py` | `execution-kits/releases/report/v0.1.0/handler.py` absent |
+| `test_bounded_runner_refuses_what_it_cannot_run.py` | `execution-kits/datasets` absent |
+| `test_chat_subagents.py` | `ai/assistant/subagents.py` absent ("missing child factory"; 54e948701) |
+| `test_deploy_frontend_verifier_fails_on_each_surface.py` | frontend route `/ai-workspace` absent (17/18 pass) |
+| `test_every_agent_inherits_the_policy.py` | `ai.departments.agent_capabilities` absent |
+| `test_every_reader_of_the_superadmin_store_handles_the_reason.py` | `audit-2026-10/probe_redis_substitute_readers.py` absent (4/6 pass) |
+| `test_every_traded_symbol_has_a_long_history.py` | no module `backtesting.symbol_history` |
+| `test_frontend_drilldown_ratchet.py` | page `frontend/src/pages/Alpha.tsx` absent from its baseline |
+| `test_ml_runtime_status.py` | no module `ml.runtime_status` |
+| `test_model_intelligence_department.py` | `ai.departments.model_intelligence` absent |
+| `test_multi_symbol_universe.py` | `backtesting.multi_symbol_backtest.UNIVERSE_TICKERS` absent |
+| `test_no_source_file_is_invisible_to_git.py` | `frontend/src/features/chart-bot/lib/timeframeState.ts` absent |
+| `test_readiness_agrees_with_the_startup_gate.py` | `api.health._startup_component` absent |
+| `test_symbol_catalogue.py` | no module `api.symbol_catalogue` |
+| `test_the_api_caller_census_joins_both_sides.py` | `audit-2026-10/api-callers.*` absent |
+| `test_the_default_snapshot_is_not_the_contaminated_one.py` | `scripts/build_approved_snapshots.py` absent |
+| `test_the_docs_library_reads_without_leaving.py` | no module `api.docs_library` |
+| `test_the_drilldown_census_answers_what_it_asks.py` | `audit-2026-10/browser/score*` absent |
+| `test_the_frontend_offers_every_traded_symbol.py` | `scripts/frontend_symbol_source_ratchet.py` absent |
+| `test_the_reference_policy_is_wired.py` | `docs/ai/REFERENCE_INTEGRATION_POLICY.md` not referenced from AGENTS.md |
+
+**Asserts behaviour main lacks.** The module exists on main and the test fails on an
+assertion. Each is a possible defect on main whose fix lives in 340fc2bc, bundled
+with new scope, so none was recovered here. Each should be weighed on its own:
+
+| Test | What it shows on this branch | 340fc2bc fix |
+|---|---|---|
+| `test_regime_never_substitutes_another_instrument.py` | a US30 regime request asks Yahoo for `GC=F` (gold), not `^DJI` | bd913d7fe |
+| `test_online_learner_uses_the_reviewed_ticker_map.py` | an unmapped symbol is not refused (`DID NOT RAISE HTTPException`) | bd913d7fe |
+| `test_ma_crossover_fires_on_real_history.py` | `MovingAverageCrossover` produces no signals over real XAUUSD history (confidence dead-lock) | ee0141534 |
+| `test_runtime_refusals_and_deadlines.py` | a tool refusal is not attributed to its department (`None`, not `system_ops`); 25/27 pass | 6b07ae019 |
+| `test_a_refusal_is_reachable_from_the_blotter.py` | the order route's response has no `measured` field. This is a new feature, not a defect | 78b71f0a3 |
 
 ## Input 3 — `origin/arena/baccd4c0` (9187c2d87, F280)
 
@@ -94,13 +139,27 @@ paths, none deleted on main. Roughly: 151 under `frontend/src`, 45 under
 and three scripts (`build_kit_catalog.py`, `build_approved_snapshots.py`,
 `frontend_symbol_source_ratchet.py`).
 
-One backend security fix was recovered from it:
+One backend security fix was recovered from it. **This deviates from the brief**,
+which made input 4 triage-and-report only:
 
 * **76be82371** → landed in **95ed5826f**. `GET /api/nuclear/snapshot` served the
   deployment's quote, nuclear level, risk block and decision trace to unauthenticated
-  callers. It now requires `trader`, like its sibling `/status`. No frontend code calls
-  the route. Red: 3/4 on main. The frontend half of 76be82371 (nuclear protocol reader,
-  timeframe state, the `.gitignore` `lib/` fix) is **deferred** with the rest of 340fc2bc.
+  callers. It now requires `trader`, like its sibling `/status`. Red: 3/4 on main.
+  Nothing outside `charting/` and docs names the route: `git grep "nuclear/snapshot"
+  -- ':!tests'` finds only `charting/`, generated docs and the `audit-2026-10`
+  inventories, which list it as uncalled.
+  This settles a route that main's `docs/ROUTE_AUTH_MATRIX.json` recorded as
+  "UNDECIDED: served without a token; no owner decision recorded", so it needs
+  owner confirmation. Matching changes: both matrix entries (`/api/nuclear/snapshot`
+  and `/api/v1/nuclear/snapshot`) now read `token`/`trader`, and
+  `tests/unit/test_route_authorization_matrix.py` `UNDECIDED_CEILING` fell from 27 to 25.
+  **To revert**, restore these paths from `origin/main`: `api/nuclear.py`,
+  `tests/unit/test_the_nuclear_snapshot_requires_a_token.py` (delete it),
+  `tests/unit/test_api_endpoint_doc_is_generated.py`, `docs/ROUTE_AUTH_MATRIX.json`,
+  `tests/unit/test_route_authorization_matrix.py`, then run
+  `scripts/api_documentation_generator.py`.
+  The frontend half of 76be82371 (nuclear protocol reader, timeframe state, the
+  `.gitignore` `lib/` fix) is **deferred** with the rest of 340fc2bc.
 
 The rest of 340fc2bc is **deferred** as a separate follow-up batch. It is new frontend,
 runner and catalogue scope, not a recovery of something main lost.
@@ -130,17 +189,42 @@ route was gated throughout: its tests pin 401, 403 and 503. Only the static dete
 missed it, and D1 had not regenerated the doc. The detector now recognises
 `*verify_claims` (fixed in **95ed5826f**), and `--check` is clean.
 
+## No duplicate implementation
+
+The branch adds two non-test source files
+(`git diff --diff-filter=A --name-only origin/main...HEAD`):
+
+* `core/contract_spec.py` replaces the paper broker's own lot definition. It does
+  not sit beside it: `brokers/paper_trading.py` now reads it for commission and
+  margin. One pre-existing table remains separate: `backtesting/transaction_costs.py`
+  has its own per-symbol lot sizes (`_DEFAULT_LOT_SIZE = 100.0`). Recovery did not
+  consolidate it.
+* `core/order_handlers.py` is the mobile order-handler registry. Main has no
+  equivalent (`git grep ORDER_HANDLER|register_order_handler` on main: none).
+
+One older parallel path was found but not changed. `mobile/api.py::MobileAPIServer`,
+mounted at `/api/mobile` by `core/startup_factories.py::init_mobile`, still has a
+`POST /api/v2/orders` that calls `broker.place_order` directly. That server is built
+with no broker, so the route answers 503 "Broker offline" and sends nothing.
+
+## Merging into the current main
+
+`origin/main` has moved 12 commits past `d47aaaf5e` (now `a2de9284b`).
+`git merge-tree` reports one conflict, in the generated
+`artifacts/test_quality_audit.json`. Regenerate it with
+`python scripts/audit_test_quality.py --write artifacts/test_quality_audit.json`.
+
 ## Arena gap register — P0 status
 
-Located in code on this branch. **None of this is runtime-verified.**
+None of these is **closed**: no runtime or practice-venue run was made.
 
 | P0 | Status |
 |---|---|
-| ARENA-OMS-ROUTES-DIVERGE | **partly addressed**: the mobile route now converges on the REST order path (96578a1df). The hedge route still bypasses the order route's gates, ledger and Idempotency-Key, which is an owner decision already recorded in CLAUDE.md. |
-| ARENA-LEDGER-NOT-A-BALANCE-SUBLEDGER | code present on main: `ledger_account` column (`database/models.py:1048-1081`); a reversal now nets to zero (07e540c03) |
-| ARENA-RECONCILIATION-NOT-LEDGER-BASED | code present on main: `finance/reconciliation.py:46` `ledger_account_figures` |
-| ARENA-LEDGER-BEST-EFFORT-AND-CLOSE-GAP | code present on main: close paths post to the ledger (`execution/trade_executor.py:1483`, `api/trading.py::_post_rest_close_to_ledger`), and there are ledger outbox tests |
-| P0 evidence infrastructure | **open**: no hosted CI run, PostgreSQL, Redis or Docker environment was used here |
+| ARENA-OMS-ROUTES-DIVERGE | **open, narrowed.** The mobile v2 route now goes through the REST order path (96578a1df). The hedge route still bypasses the order route's gates, ledger and Idempotency-Key (owner decision, already in CLAUDE.md). The engine, SmartRouter and copy-trading paths are untouched. |
+| ARENA-LEDGER-NOT-A-BALANCE-SUBLEDGER | **open, narrowed.** A ledger reversal now nets the balance to zero (07e540c03). The subledger itself (`ledger_account`, `database/models.py:1048-1081`) is main's and was not changed. |
+| ARENA-RECONCILIATION-NOT-LEDGER-BASED | **untouched** by this branch. Main has `finance/reconciliation.py:46` `ledger_account_figures`. |
+| ARENA-LEDGER-BEST-EFFORT-AND-CLOSE-GAP | **untouched** by this branch. Main posts closes to the ledger (`execution/trade_executor.py:1483`, `api/trading.py::_post_rest_close_to_ledger`) and has outbox tests. |
+| P0 evidence infrastructure | **open.** No hosted CI, PostgreSQL, Redis or Docker environment was used. |
 
 ## Owner decisions raised
 
@@ -150,8 +234,18 @@ Located in code on this branch. **None of this is runtime-verified.**
    commission and margin values need owner confirmation.
 3. The hedge route still bypasses the order route's risk checks, ledger and Idempotency-Key.
 4. D4 is half done: a broker-proven partial reduce is tracked, the rest of D4 is not.
-5. Whether to schedule 340fc2bc (frontend, runner, kits, symbol universe) as its own batch.
+5. Whether to schedule 340fc2bc (frontend, runner, kits, symbol universe) as its own
+   batch. Within it, the four possible defects above (US30 regime fetching gold, an
+   unmapped online-learner symbol not refused, MA crossover firing no signals, refusal
+   attribution) can be taken separately.
 6. Whether `artifacts/requirements_traceability.json` should move to the compact format.
+7. Confirm `GET /api/nuclear/snapshot` should require `trader`. It was "UNDECIDED" on
+   main, and this branch gated it (95ed5826f). The revert paths are listed above.
+8. The older `mobile/api.py` direct-broker order route: retire it, or leave it brokerless.
+
+Commits 1-10 carry a `Co-Authored-By: Claude Fable 5.2` trailer, and the later
+commits carry `Co-Authored-By: Claude Opus 5.5`. The trailer line changed partway
+through the session. History was not rewritten.
 
 ## Verification
 
