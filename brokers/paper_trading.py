@@ -436,7 +436,6 @@ class PaperTradingBroker(BrokerConnector):
         # Commission per standard lot (100 000 units).  Charged on open AND close.
         # Default 0.0 so existing callers that don't pass commission_per_lot are unaffected.
         self._commission_per_lot: float = float(config.get("commission_per_lot", 0.0))
-        self._standard_lot_units: float = 100_000.0  # 1 standard lot = 100 000 units
 
         self.orders: dict[str, Order] = {}
         self.positions: dict[str, Position] = {}
@@ -1314,7 +1313,7 @@ class PaperTradingBroker(BrokerConnector):
             order.average_price = fill_price
 
             # Deduct opening commission
-            commission = self._deduct_commission(quantity)
+            commission = self._deduct_commission(quantity, symbol)
             # The fill reports the fee it was charged, so the open can post it as
             # its own ledger line. Without this the REST route read `commission`
             # from an object that had none and posted no fee at all.
@@ -1396,16 +1395,24 @@ class PaperTradingBroker(BrokerConnector):
             self._sync_model_outcomes()
         return order
 
-    def _deduct_commission(self, quantity: float) -> float:
+    def _deduct_commission(self, quantity: float, symbol: str) -> float:
         """
         Deduct commission for a fill and return the commission amount charged.
 
-        Commission is proportional to lot size:
-            commission = (quantity / standard_lot) * commission_per_lot
+        ``quantity`` is in instrument units (oz for XAUUSD); a lot is what the
+        versioned contract spec says it is for ``symbol`` (core.contract_spec,
+        D6/D7: XAUUSD 100 oz, FX 100,000). It used to be 100,000 for every
+        instrument, so gold commission was 1/1000th of the rate. An instrument
+        the spec does not list raises UnknownInstrumentError: no fee is guessed.
+
+            commission = (quantity / units_per_lot(symbol)) * commission_per_lot
         """
         if self._commission_per_lot <= 0:
             return 0.0
-        commission = (quantity / self._standard_lot_units) * self._commission_per_lot
+        from core.contract_spec import units_to_lots
+
+        lots = units_to_lots(symbol, quantity)
+        commission = lots * self._commission_per_lot
         self.balance -= commission
         self.equity = self.balance
         self._save_balance_to_redis()
@@ -1413,7 +1420,7 @@ class PaperTradingBroker(BrokerConnector):
             "Commission charged: $%.4f (qty=%.0f lots=%.4f rate=%.2f/lot)",
             commission,
             quantity,
-            quantity / self._standard_lot_units,
+            lots,
             self._commission_per_lot,
         )
         return commission
@@ -2017,16 +2024,38 @@ class PaperTradingBroker(BrokerConnector):
             )
             return False
 
+    @staticmethod
+    def _margin_snapshot(positions: list, equity: float) -> tuple[float, float]:
+        """Margin the open positions use, from the contract spec (WP-H).
+
+        It was ``margin_used=0.0, margin_available=equity`` whatever was open.
+        A position the spec cannot price leaves no free margin (fail closed):
+        new risk is refused until it is priced, rather than measured as free.
+        """
+        from core.contract_spec import UnknownInstrumentError, margin_required
+
+        used = 0.0
+        for p in positions:
+            price = getattr(p, "current_price", None) or getattr(p, "entry_price", None)
+            try:
+                used += margin_required(p.symbol, float(p.quantity), float(price))
+            except (UnknownInstrumentError, TypeError, ValueError):
+                logger.error("Paper margin: cannot price %s -- free margin reported as 0", getattr(p, "symbol", "?"))
+                return equity, 0.0
+        return used, equity - used
+
     @_consistent_account
     def _get_account_info_sync(self) -> AccountInfo:
         """Sync helper — returns AccountInfo dataclass."""
-        total_unrealized = sum(p.unrealized_pnl for p in self._get_positions_sync())
+        positions = self._get_positions_sync()
+        total_unrealized = sum(p.unrealized_pnl for p in positions)
         equity = self.balance + total_unrealized
+        margin_used, margin_available = self._margin_snapshot(positions, equity)
         return AccountInfo(
             balance=self.balance,
             equity=equity,
-            margin_used=0.0,
-            margin_available=equity,
+            margin_used=margin_used,
+            margin_available=margin_available,
             positions_count=len(self.positions),
             account_id=self._user_id,
             unrealized_pnl=total_unrealized,

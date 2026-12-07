@@ -94,7 +94,7 @@ def gql(monkeypatch):
     from brokers.base import OrderSide, OrderType
     from brokers.paper_trading import PaperTradingBroker
 
-    broker = PaperTradingBroker(initial_balance=100_000.0, commission_per_lot=700_000.0, slippage_model="zero")
+    broker = PaperTradingBroker(initial_balance=100_000.0, commission_per_lot=700.0, slippage_model="zero")
     broker.connected = True
     broker.update_market_price("XAUUSD", 2000.0)
     broker.place_order("XAUUSD", OrderSide.BUY, OrderType.MARKET, 2.0)

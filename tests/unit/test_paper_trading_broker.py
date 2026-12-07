@@ -293,14 +293,14 @@ class TestDeductCommission:
     def test_zero_commission_per_lot_returns_zero(self):
         broker = _connected_broker(commission_per_lot=0.0)
         initial = broker.balance
-        commission = broker._deduct_commission(100_000.0)
+        commission = broker._deduct_commission(100.0, "XAUUSD")
         assert commission == 0.0
         assert broker.balance == initial
 
     def test_commission_deducted_from_balance(self):
         broker = _connected_broker(commission_per_lot=10.0)
         initial = broker.balance
-        commission = broker._deduct_commission(100_000.0)
+        commission = broker._deduct_commission(100.0, "XAUUSD")  # D6/D7: XAUUSD lot = 100 oz (core.contract_spec)
         assert commission == pytest.approx(10.0)
         assert broker.balance == pytest.approx(initial - 10.0)
 
