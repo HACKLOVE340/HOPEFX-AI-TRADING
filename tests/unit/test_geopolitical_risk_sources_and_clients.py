@@ -755,15 +755,55 @@ class TestRefreshCache:
         provider._cache_timestamp = datetime.now(UTC) - timedelta(minutes=50)
         _Sources(provider)
 
+        stamp = provider._cache_timestamp
         await provider._refresh_cache()  # 50 min: still served from the stale cache
-        assert provider._served_stale_cache is True
+        assert provider._cache_timestamp == stamp
         provider._cache_timestamp -= timedelta(minutes=20)  # time passes; the age is not reset
         await provider._refresh_cache()  # 70 min > 60 min limit: falls through to the static baseline
 
-        assert provider._served_stale_cache is False
         assessment = await provider.get_risk_assessment()
         assert assessment.data_available is False
         assert "stale limit" in assessment.unavailable_reason
+
+    async def test_one_refresh_serving_stale_does_not_mark_an_overlapping_live_refresh_stale(self, provider):
+        """Regression (2026-12-07, review of PR 421): "served stale" was one flag on the provider.
+
+        A refresh that got live events while another refresh fell back to the stale cache read the
+        other's flag, treated its own live result as stale, and neither stamped the cache nor reset
+        the recovery state.
+        """
+        import asyncio
+
+        old = _ev(title="old", source="worldmonitor/ucdp")
+        fresh = _ev(title="fresh", source="reliefweb")
+        provider._cache["events"] = [old]
+        provider._cache_timestamp = datetime.now(UTC) - timedelta(minutes=30)
+        stamp = provider._cache_timestamp
+        provider._all_sources_warned = True
+        _Sources(provider)
+        gate = asyncio.Event()
+        calls = 0
+
+        async def reliefweb(*args, **kwargs):
+            nonlocal calls
+            calls += 1
+            if calls == 1:  # the first refresh: live, but slow
+                await gate.wait()
+                return [fresh]
+            return []  # the second refresh: every source down -> stale cache
+
+        provider._fetch_events_from_reliefweb = reliefweb
+
+        slow_live = asyncio.create_task(provider._refresh_cache())
+        await asyncio.sleep(0)  # let it reach the slow source
+        await provider._refresh_cache()  # overlaps: serves the stale cache
+        assert provider._cache_timestamp == stamp
+        gate.set()
+        await slow_live
+
+        assert [e.title for e in provider._cache["events"]] == ["fresh"]
+        assert provider._cache_timestamp > stamp
+        assert provider._all_sources_warned is False
 
     async def test_a_static_only_result_seeds_an_empty_cache_without_a_timestamp(self, provider):
         _Sources(provider)

@@ -203,6 +203,14 @@ class GeopoliticalRiskAssessment:
         }
 
 
+class _StaleEvents(list):
+    """Events answered from the stale cache, not measured now.
+
+    _refresh_cache must not re-stamp these as a fresh measurement (that kept the age limit from ever
+    tripping), so the fetch marks the result itself rather than setting state on the provider.
+    """
+
+
 class GeopoliticalRiskProvider:
     """
     Provides geopolitical risk intelligence from World Monitor.
@@ -396,10 +404,6 @@ class GeopoliticalRiskProvider:
         self._stale_cache_max_age_s: float = float(
             self.config.get("stale_cache_max_age_s", 3600)  # 1 hour default
         )
-        # Set by _fetch_events_from_source when it answers with the stale cache, so _refresh_cache does not
-        # re-stamp old events as a fresh measurement (which kept the age limit from ever tripping).
-        self._served_stale_cache: bool = False
-
         logger.info("GeopoliticalRiskProvider initialized with layers: %s", self.data_layers)
 
     # ── Lifecycle ─────────────────────────────────────────────────────────────
@@ -452,9 +456,11 @@ class GeopoliticalRiskProvider:
             return
 
         try:
-            self._served_stale_cache = False
             events = await self._fetch_events_from_source()
-            served_stale = self._served_stale_cache
+            # The stale cache comes back as a _StaleEvents list. The marker travels with THIS result: a flag
+            # on the provider was shared by overlapping refreshes, so one refresh's fallback made another's
+            # live events look stale.
+            served_stale = isinstance(events, _StaleEvents)
             for event in events:
                 event.gold_impact = self._assess_gold_impact(event)
                 event.risk_score = self._calculate_risk_score(event)
@@ -727,8 +733,7 @@ class GeopoliticalRiskProvider:
                     self._stale_cache_max_age_s,
                     ", ".join(_failed_sources),
                 )
-                self._served_stale_cache = True
-                return cached
+                return _StaleEvents(cached)
             else:
                 logger.warning(
                     "Stale cache too old (age=%.0fs > max=%.0fs) — skipping stale cache, "
