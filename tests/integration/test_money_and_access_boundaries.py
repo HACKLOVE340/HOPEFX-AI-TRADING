@@ -150,18 +150,44 @@ class TestAccountDeletion:
             "DELETE /api/auth/account is answered by the SPA fallback, so the route is not mounted"
         )
 
-    def test_the_v1_alias_does_not_accept_the_deletion(self, client):
-        """Documented asymmetry, asserted so it cannot change unnoticed.
+    def test_the_doubled_prefix_is_not_an_api_route(self, client, monkeypatch):
+        """``/api/v1/api/auth/account`` names no API route, so the API answers it 404.
 
-        ``/api/v1`` mounts the auth router, and that mount answers the path —
-        but not with DELETE: 405, not 401.  A client that assumes the two
-        prefixes are interchangeable would read 405 as "the server is broken"
-        and retry, and a future edit that quietly opens the v1 alias to DELETE
-        would double the surface of an irreversible route.  Both directions are
-        caught by asserting the exact code.
+        This test used to assert 405 and explain it as the ``/api/v1`` alias answering the path
+        but refusing DELETE. That is not what happens. The v1 alias of ``/api/auth/account`` is
+        ``/api/v1/auth/account`` (one ``api``); nothing API-side is registered at the doubled path.
+        The 405 came from the SPA catch-all, a GET-only ``/{full_path:path}`` that
+        ``core/page_routes.py`` registers only when the gitignored ``static/index.html`` exists.
+        With no shell the answer was 404. While another pytest session in the same tree removed
+        the placeholder the root ``conftest.py`` writes, the answer was 500 from a ``static/``
+        mount whose directory had just gone (measured 2026-12-07). The claim here is about the
+        API, so the SPA-owned routes are set aside for the request, and the answer no longer
+        depends on what the work tree happens to hold.
         """
+        from core.page_routes import _serves_the_spa
+
+        monkeypatch.setattr(
+            client.app.router, "routes", [r for r in client.app.router.routes if not _serves_the_spa(r)]
+        )
         r = client.delete("/api/v1/api/auth/account", headers=_headers("nobody"))
-        assert r.status_code == 405, (r.status_code, r.text[:200])
+        assert r.status_code == 404, (r.status_code, r.text[:200])
+        assert "deleted" not in r.text and "Account deletion" not in r.text, r.text[:200]
+
+    def test_the_v1_alias_reaches_the_same_deletion_handler(self, client):
+        """``/api/v1/auth/account`` is the deletion route under a second URL. Pinned as it is.
+
+        ``core/router_registry.py`` re-registers every ``/api/*`` route under ``/api/v1``, and it
+        re-registers it with the route's methods. DELETE is included. So the irreversible route
+        has two URLs. Both refuse an anonymous caller, and an authenticated caller reaches the
+        same handler at either one. Whether the v1 alias should carry DELETE is the owner's
+        decision. This test pins the current behaviour so that any change to it is a visible one.
+        """
+        anon = client.delete("/api/v1/auth/account")
+        assert anon.status_code in (401, 403), anon.text[:200]
+        assert "text/html" not in anon.headers.get("content-type", "")
+        bare = client.delete("/api/auth/account", headers=_headers("nobody"))
+        alias = client.delete("/api/v1/auth/account", headers=_headers("nobody"))
+        assert (alias.status_code, alias.text) == (bare.status_code, bare.text)
 
     def test_deletes_the_callers_row_and_leaves_every_other_row(self, client, user_row):
         sub, headers = user_row
