@@ -323,7 +323,12 @@ store directly):
   4. *`WS_AUTH_REQUIRED` turned socket auth OFF for `1`, `yes`, `on`* (both readers compared to exactly
      `true`). `api/ws_live.py::ws_auth_required` is now the one parser: only `0`/`false`/`no`/`off`
      disable it, unset or empty keeps it on, an unrecognised value keeps it on and logs a WARNING. The
-     production guard in `ws_live.py` uses the same parser.
+     production guard in `ws_live.py` uses the same parser. Fourth review follow-up: the startup safety
+     report (`core/safety_config_report.py`) kept its own list (`false`, `0`), so `off`, `no` and
+     `' Off '` turned auth off while the report said it was on; it now asks `ws_auth_required()` itself
+     (`SafetyFlag.unsafe_check`). The production guard read `APP_ENV` without stripping, so
+     `'production '` skipped it; it now strips. Tests: the last three groups in
+     `tests/unit/test_ws_auth_required_fails_closed.py` (off/no/' Off ' and the guard failed first).
   5. `api/community_chat.py` is in the coverage gate's `LARGE_MODULES` (600 s): 10 paired test files,
      96 s of a 100 s budget, 85% measured. The 80% floor is unchanged.
   Tests: `TestARoomBanEndsPlatformModerationOfThatRoom` and `TestABannedOwnerCannotAppoint` in
@@ -363,7 +368,10 @@ store directly):
   another non-staff platform moderator, which ends that one's moderation while the ban lasts (a
   superadmin recovers it). Unchanged.
 * **OWNER DECISION — `set_grant` does not check whether the calling superadmin is banned.** Superadmin
-  trust sits above community bans; recorded only.
+  trust sits above community bans; recorded only. The fourth independent review ran a concrete chain on
+  `c13bbe470`: superadmin A, globally banned by superadmin B, granted an accomplice the moderator right;
+  the accomplice lifted A's ban; A then revoked B's moderator grant. So a banned superadmin can undo
+  their own ban and strip the superadmin who imposed it. Say if a ban should bind `set_grant`.
 * **No per-user WebSocket connection cap or connect rate limit (follow-up, backlog).** Predates this PR;
   only the per-room cap (500) exists.
 * **Daily room cap (follow-up).** `COMMUNITY_ROOMS_PER_DAY` counts the user's support room too, and the

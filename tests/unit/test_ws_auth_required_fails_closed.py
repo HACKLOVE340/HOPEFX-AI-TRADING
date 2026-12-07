@@ -65,3 +65,47 @@ def test_the_chat_socket_refuses_a_tokenless_client(monkeypatch, value):
     monkeypatch.setenv("WS_AUTH_REQUIRED", value)
     with K.client().websocket_connect("/ws/chat/general") as ws:
         assert ws.receive_json()["code"] == "AUTH_REQUIRED"
+
+
+def _ws_flag():
+    from core.safety_config_report import SAFETY_FLAGS
+
+    return next(f for f in SAFETY_FLAGS if f.env_var == "WS_AUTH_REQUIRED")
+
+
+@pytest.mark.parametrize("value", ["off", "no", " Off ", "False ", "0", "false"])
+def test_the_safety_report_flags_every_spelling_that_turns_auth_off(monkeypatch, value):
+    """The safety report had its own list (false, 0), so off/no/' Off '/'False '
+    turned auth off while the report said it was on (fourth independent review of
+    PR #438). It now asks ws_auth_required() itself. off, no and ' Off ' failed on c13bbe470;
+    'False ', 0 and false passed there too (the report already stripped and lower-cased)."""
+    monkeypatch.setenv("WS_AUTH_REQUIRED", value)
+    assert _ws_flag().is_unsafe is True
+
+
+@pytest.mark.parametrize("value", ["true", "1", "yes", "on", "flase", ""])
+def test_the_safety_report_does_not_flag_a_value_that_keeps_auth_on(monkeypatch, value):
+    """Positive control."""
+    monkeypatch.setenv("WS_AUTH_REQUIRED", value)
+    assert _ws_flag().is_unsafe is False
+
+
+def test_the_production_guard_ignores_surrounding_whitespace():
+    """APP_ENV='production ' skipped the guard (lower() without strip()). Failed on c13bbe470."""
+    import os
+    import subprocess
+    import sys
+    from pathlib import Path
+
+    env = {**os.environ, "APP_ENV": "production ", "WS_AUTH_REQUIRED": "false"}
+    run = subprocess.run(
+        [sys.executable, "-c", "import api.ws_live"],
+        cwd=str(Path(__file__).resolve().parents[2]),
+        env=env,
+        capture_output=True,
+        text=True,
+        timeout=120,
+        check=False,
+    )
+    assert run.returncode != 0
+    assert "WS_AUTH_REQUIRED=false is not permitted in production" in run.stderr

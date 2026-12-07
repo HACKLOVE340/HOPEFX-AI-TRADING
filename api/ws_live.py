@@ -116,7 +116,7 @@ def ws_auth_required() -> bool:
 
 WS_AUTH_REQUIRED: bool = ws_auth_required()
 
-_APP_ENV: str = os.getenv("APP_ENV", "development").lower()
+_APP_ENV: str = os.getenv("APP_ENV", "development").strip().lower()
 if _APP_ENV == "production" and not WS_AUTH_REQUIRED:
     raise RuntimeError(
         "WS_AUTH_REQUIRED=false is not permitted in production (APP_ENV=production). "
