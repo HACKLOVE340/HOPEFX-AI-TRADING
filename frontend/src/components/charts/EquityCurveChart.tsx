@@ -39,6 +39,11 @@ export function EquityCurveChart() {
   const rawCurve = useStore((s) => s.equityCurve);
   const perf     = useStore((s) => s.performanceSummary);
   const [range, setRange] = useState<Range>('ALL');
+  // The chart container only exists once there is a curve, so the chart is
+  // created when the first points arrive — not on mount, when the panel is
+  // still "Awaiting equity data…" and there is nothing to attach to.
+  const hasCurve = rawCurve.length > 0;
+  const [rangeEmpty, setRangeEmpty] = useState(false);
 
   const containerRef  = useRef<HTMLDivElement>(null);
   const chartApiRef   = useRef<IChartApi | null>(null);
@@ -47,9 +52,9 @@ export function EquityCurveChart() {
   const priceLineRef  = useRef<ReturnType<ISeriesApi<'Area'>['createPriceLine']> | null>(null);
   const rafRef        = useRef<number>(0);
 
-  // ── Chart init (mount once) ────────────────────────────────────────────────
+  // ── Chart init (once the container exists) ─────────────────────────────────
   useEffect(() => {
-    if (!containerRef.current) return;
+    if (!hasCurve || !containerRef.current) return;
 
     const chart = createChart(containerRef.current, {
       layout:    { background: { color: tokenColor('--surface') }, textColor: tokenColor('--text-muted') },
@@ -104,7 +109,7 @@ export function EquityCurveChart() {
       ddSerRef.current     = null;
       priceLineRef.current = null;
     };
-  }, []);
+  }, [hasCurve]);
 
   // ── Data update ────────────────────────────────────────────────────────────
   useEffect(() => {
@@ -113,6 +118,7 @@ export function EquityCurveChart() {
     const cutoff = range === 'ALL' ? 0 : Date.now() - RANGE_MS[range];
     const filtered = rawCurve.filter((pt: EquityPoint) => new Date(pt.timestamp).getTime() >= cutoff);
 
+    setRangeEmpty(filtered.length === 0);
     if (!filtered.length) {
       equitySerRef.current.setData([]);
       ddSerRef.current.setData([]);
@@ -156,7 +162,7 @@ export function EquityCurveChart() {
     });
 
     chartApiRef.current?.timeScale().fitContent();
-  }, [rawCurve, range]);
+  }, [rawCurve, range, hasCurve]);
 
   // ── Derived header stats ───────────────────────────────────────────────────
   //
@@ -238,8 +244,13 @@ export function EquityCurveChart() {
         </div>
       ) : (
         <div className="flex flex-col h-full">
-          <div className="flex-1 min-h-0 px-2 pt-3">
-            <div ref={containerRef} className="w-full h-full" />
+          <div className="relative flex-1 min-h-[260px] px-2 pt-3">
+            <div ref={containerRef} className="w-full h-full min-h-[260px]" />
+            {rangeEmpty && (
+              <div role="status" className="absolute inset-0 flex items-center justify-center text-[var(--text-muted)] text-sm">
+                No equity points in the last {range} — choose a longer range or ALL.
+              </div>
+            )}
           </div>
 
           {perf && (

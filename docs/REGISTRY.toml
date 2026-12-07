@@ -2981,6 +2981,14 @@ owner = "owner"
 state = "draft"
 
 [[document]]
+path = "docs/ai/CHAT_CONTRACT.md"
+tier = "T2"
+subject = "assistant_chat_contract"
+owner = "hacklove340"
+state = "active"
+note = "Backend contract for the trader and superadmin assistant pages: send/stream frames, saved conversations, errors, deprecated routes, measured latency and the CPU local-model runbook."
+
+[[document]]
 path = "docs/ai/SHARED_ML_RL_TRAINING.md"
 tier = "T1"
 subject = "shared_ml_rl_training_lifecycle"

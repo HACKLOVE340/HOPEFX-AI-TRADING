@@ -2124,7 +2124,13 @@ Return the complete fixed file:"""
         logger.info("SelfHealer: router mounted at /api/security/heal")
 
     def _build_router(self) -> APIRouter:
-        router = APIRouter(prefix="/api/security/heal", tags=["self-healer"])
+        router = APIRouter(
+            prefix="/api/security/heal",
+            tags=["self-healer"],
+            # Every route, reads included: the page is admin-only and the data
+            # (file paths, scan matches, patch diffs) is operations data (audit S-01).
+            dependencies=[Depends(_admin_gate())],
+        )
         healer = self
 
         class RebuildResponse(BaseModel):
@@ -2297,8 +2303,27 @@ def _heal_require_admin(request: Request) -> None:
         raise HTTPException(status_code=401, detail="Authentication failed") from exc
 
 
+def _admin_gate() -> Any:
+    """The platform's admin dependency (``api.auth.require_role("admin")``).
+
+    Imported when a router is built, not at module import, so this module stays
+    importable without the API layer. A starter token was answered 200 by every
+    read route here (page audit 2026-12, S-01): they checked only that the token
+    decoded.
+    """
+    from api.auth import require_role
+
+    return require_role("admin")
+
+
 def _build_eager_heal_router() -> APIRouter:
-    r = APIRouter(prefix="/api/security/heal", tags=["self-healer"])
+    r = APIRouter(
+        prefix="/api/security/heal",
+        tags=["self-healer"],
+        # Every route, reads included: the page is admin-only and the data
+        # (file paths, scan matches, patch diffs) is operations data (audit S-01).
+        dependencies=[Depends(_admin_gate())],
+    )
 
     @r.get("/status")
     async def _status(_: None = Depends(_heal_require_auth)):
