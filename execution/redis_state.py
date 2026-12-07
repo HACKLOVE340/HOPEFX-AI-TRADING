@@ -446,6 +446,10 @@ class RedisStateStore:
         return state
 
 
+class PositionStateWriteError(RuntimeError):
+    """A position write to Redis failed; the caller must not report it recorded."""
+
+
 class AsyncRedisStateStore:
     """
     Async version of :class:`RedisStateStore` for use with ``redis.asyncio``.
@@ -596,15 +600,19 @@ class AsyncRedisStateStore:
         try:
             await self._r.set(key, payload, ex=_POSITION_TTL)
             await self._r.sadd(self._position_index, symbol)
-        except (OSError, ValueError) as exc:
+        except Exception as exc:
+            # Raised, not logged and swallowed: the position manager reports an
+            # open, reduce or update as recorded only when it was (Codex P2, PR #434).
             logger.error("AsyncRedisStateStore.save_position error: %s", exc)
+            raise PositionStateWriteError(f"save_position({symbol!r}) failed: {type(exc).__name__}: {exc}") from exc
 
     async def remove_position(self, symbol: str) -> None:
         try:
             await self._r.delete(f"{self._position_prefix}{symbol}")
             await self._r.srem(self._position_index, symbol)
-        except (OSError, ValueError) as exc:
+        except Exception as exc:
             logger.error("AsyncRedisStateStore.remove_position error: %s", exc)
+            raise PositionStateWriteError(f"remove_position({symbol!r}) failed: {type(exc).__name__}: {exc}") from exc
 
     async def load_positions(self) -> list[dict[str, Any]]:
         positions: list[dict[str, Any]] = []

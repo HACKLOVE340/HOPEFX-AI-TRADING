@@ -1779,6 +1779,14 @@ async def _route_to_broker(order: "OrderRequest", user_id: str, *, client_order_
         # naming what would work); orders now match it. The generic handler keeps
         # the "check server logs" shape for genuinely unexpected faults, where
         # that is the truthful message.
+        if type(exc).__name__ == "ContractSpecMissing":
+            # The instrument has no contract-spec row: no lot, fee or margin basis,
+            # so the paper broker refused before filling (Codex P2, PR #434).
+            logger.warning("Order refused: no contract spec for %s (user=%s)", order.symbol, user_id)
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail={"error": "no_contract_spec", "message": str(exc), "symbol": order.symbol},
+            ) from None
         logger.warning("Order refused: %s for %s (user=%s)", _price_refusal_code(exc), order.symbol, user_id)
         if _price_refusal_code(exc) == "conversion_rate_unavailable":
             raise HTTPException(
@@ -1990,6 +1998,19 @@ async def _record_close_in_position_manager(
                     held_side = normalise_side(held.side)
                 except UnknownSideError:
                     held_side = None
+                tracked_matches = pre_order_quantity is not None and math.isclose(
+                    float(held.quantity), float(pre_order_quantity), rel_tol=1e-9, abs_tol=1e-9
+                )
+                if held_side is not None and held_side == closed_side and not tracked_matches:
+                    # Codex P2 (PR #434): the manager must have tracked exactly what
+                    # the broker held before the order, or "tracked - fill" is not
+                    # the broker's remainder (tracked 10, broker 8, reduce 3: 7 vs 5).
+                    return (
+                        "unresolved",
+                        f"reduce of {filled_quantity} was posted, but the position manager tracked "
+                        f"{held.quantity} where the broker held {pre_order_quantity} before the order; "
+                        "nothing was changed — reconcile against the broker",
+                    )
                 if held_side is not None and held_side == closed_side:
                     try:
                         await _pm.reduce_position(symbol, filled_quantity, position_id=str(closed_position_id))

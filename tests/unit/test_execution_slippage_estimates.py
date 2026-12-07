@@ -1006,7 +1006,12 @@ class TestAsyncRedisStateStoreFull:
         r = self._mock_r()
         r.set = AsyncMock(side_effect=ConnectionError("down"))
         store = AsyncRedisStateStore(r)
-        await store.save_position({"symbol": "XAUUSD"})  # must not raise
+        from execution.redis_state import PositionStateWriteError
+
+        # A failed position write raises (Codex P2, PR #434): it used to be
+        # logged and swallowed, so the caller reported it recorded.
+        with pytest.raises(PositionStateWriteError, match="save_position"):
+            await store.save_position({"symbol": "XAUUSD"})
 
     @pytest.mark.asyncio
     async def test_remove_position_success(self):
@@ -1025,7 +1030,12 @@ class TestAsyncRedisStateStoreFull:
         r = self._mock_r()
         r.delete = AsyncMock(side_effect=ConnectionError("down"))
         store = AsyncRedisStateStore(r)
-        await store.remove_position("XAUUSD")  # must not raise
+        from execution.redis_state import PositionStateWriteError
+
+        # A failed position write raises (Codex P2, PR #434): it used to be
+        # logged and swallowed, so the caller reported it recorded.
+        with pytest.raises(PositionStateWriteError, match="remove_position"):
+            await store.remove_position("XAUUSD")
 
     @pytest.mark.asyncio
     async def test_load_positions_with_data(self):
