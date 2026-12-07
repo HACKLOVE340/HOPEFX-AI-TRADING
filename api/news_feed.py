@@ -11,6 +11,8 @@ Connected to: news/nuclear_wordmap_scorer.py, data_layer/feeds/news/
 
 from __future__ import annotations
 
+import asyncio
+
 import logging
 from datetime import datetime, timezone
 
@@ -151,13 +153,14 @@ async def get_news_feed(
         except Exception as e:
             logger.error(f"News feed fetch failed: {e}")
 
-    _attach_market_mood(articles)
-
     # Apply impact filter
     if impact:
         articles = [a for a in articles if a.get("impact") == impact]
 
-    return {"articles": articles[:limit], "total": len(articles)}
+    shown = articles[:limit]
+    # model inference is CPU work: off the event loop, and only for what is returned
+    await asyncio.to_thread(_attach_market_mood, shown)
+    return {"articles": shown, "total": len(articles)}
 
 
 @router.get("/nuclear-score")
