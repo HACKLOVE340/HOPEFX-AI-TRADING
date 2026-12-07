@@ -49,6 +49,9 @@ class ContractSpec:
     paper_margin_rate: Decimal = Decimal("0.02")
     #: True while paper_margin_rate is the 0.02 placeholder and not a rate the
     #: owner has set for this instrument (owner decision 2026-11-30).
+    #: Owner decision 2026-12-07 (MASTER_OUTSTANDING §A33.4): XAUUSD takes
+    #: OANDA's published margin and commission. Not applied yet: www.oanda.com
+    #: was unreachable from the agent's network, and no figure is invented.
     margin_rate_is_placeholder: bool = True
 
 

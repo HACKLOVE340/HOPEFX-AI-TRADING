@@ -136,7 +136,6 @@ OPEN_BASELINE: frozenset[str] = frozenset(
         "execution/oms.py::ComplexOrderManager._reveal_slice",
         "execution/oms.py::OrderLifecycleManager._async_submit",
         "execution/sl_tp_monitor.py::SLTPMonitor._close_position",
-        "mobile/api.py::MobileAPIServer._register_trading_routes.place_order",
         "mobile/trading.py::MobileTradingEngine.place_order_async",
         "risk/orchestrator.py::RiskOrchestrator.activate_hedge_mode",
         "risk/orchestrator.py::RiskOrchestrator.deactivate_hedge_mode",

@@ -202,10 +202,13 @@ The branch adds two non-test source files
 * `core/order_handlers.py` is the mobile order-handler registry. Main has no
   equivalent (`git grep ORDER_HANDLER|register_order_handler` on main: none).
 
-One older parallel path was found but not changed. `mobile/api.py::MobileAPIServer`,
-mounted at `/api/mobile` by `core/startup_factories.py::init_mobile`, still has a
-`POST /api/v2/orders` that calls `broker.place_order` directly. That server is built
-with no broker, so the route answers 503 "Broker offline" and sends nothing.
+One older parallel path was found: `mobile/api.py::MobileAPIServer`, mounted at
+`/api/mobile` by `core/startup_factories.py::init_mobile`, had a `POST /api/v2/orders`
+that called `broker.place_order` directly (built with no broker, so it answered 503).
+**Retired 2026-12-07 by owner decision (MASTER_OUTSTANDING §A33.3):** the route, its
+request model and the mount are removed, and `init_mobile` starts push notifications
+only. No caller existed (the mobile app uses `/api/trading/*` and the `api/mobile.py`
+router). `tests/unit/test_the_old_mobile_order_route_is_retired.py` failed 4/4 before.
 
 ## Merging into the current main
 
@@ -253,3 +256,11 @@ through the session. History was not rewritten.
   (`.local_ci` venv, no xdist) for the paper lifecycle set plus batch-1 tests, the
   ollama suite, and every recovered test.
 * No live trading, broker, Redis, PostgreSQL or hosted-CI run.
+
+## Owner decisions of 2026-12-07
+
+Recorded in `docs/ai/MASTER_OUTSTANDING.md` §A33: the nuclear snapshot gate is kept; the
+mobile v2 route is accepted for paper only; the old `mobile/api.py` order route is
+retired (above); paper XAUUSD margin and commission are to take OANDA's published
+values, which is **not applied** because `www.oanda.com` is not reachable from this
+environment, so the 0.02 placeholder stays labelled.

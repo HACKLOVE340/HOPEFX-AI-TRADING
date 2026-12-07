@@ -923,9 +923,10 @@ the response but not blocked; the broker is not asked for the order's real
 state by client order ID (HFX-EXEC-006); the engine, SmartRouter and
 copy-trading routes have their own submit paths. The mobile v2 route
 (`mobile/api_v2.py`, `POST /mobile/api/v2/orders`) now goes through the REST
-order path and its Idempotency-Key (D1, commit 96578a1df, 2026-12-07); the
-older `mobile/api.py` server mounted at `/api/mobile` still has a direct
-`broker.place_order` route, but it is built with no broker and answers 503.
+order path and its Idempotency-Key (D1, commit 96578a1df, 2026-12-07; accepted
+by the owner for paper only, MASTER_OUTSTANDING §A33). The older `mobile/api.py`
+direct-broker order route and its `/api/mobile` mount were retired the same day;
+`tests/unit/test_the_old_mobile_order_route_is_retired.py`.
 No broker run.
 
 **2026-11-25 follow-up.** The route now sends a client order id with every order

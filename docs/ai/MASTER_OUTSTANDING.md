@@ -9,7 +9,7 @@
 This is the single place that answers "what is outstanding". It has two halves and
 they are not equally trustworthy, so they are separated:
 
-* **§A — Decisions only the owner can make.** 24 of them; A31 (2026-12-06) records the owner's merge, order-safety, research and approval decisions and the open work they leave; A30 (2026-12-04) lists, in one place, every decision open at the usage-limit handover; A29 (2026-12-04) records the owner's storage-volume decisions, A28 (2026-12-04) records ten owner decisions taken that day, A27 (2026-11-17) is open as this is written, and the last three decided were A6, A16 and A17 on 2026-10-24. Nothing below them
+* **§A — Decisions only the owner can make.** 25 of them; A33 (2026-12-07) records the owner's Arena recovery decisions; A31 (2026-12-06) records the owner's merge, order-safety, research and approval decisions and the open work they leave; A30 (2026-12-04) lists, in one place, every decision open at the usage-limit handover; A29 (2026-12-04) records the owner's storage-volume decisions, A28 (2026-12-04) records ten owner decisions taken that day, A27 (2026-11-17) is open as this is written, and the last three decided were A6, A16 and A17 on 2026-10-24. Nothing below them
   moves until they are picked, and each is stated with what it costs either way.
   This read "Four of them" until 2026-09-13, when there were already seventeen —
   a reader who trusted it would have believed the owner's queue was a quarter of
@@ -3421,6 +3421,33 @@ kill switch, staleness or drift check, or the frozen split is weakened by any it
       with none silently ("new module, not yet tested"); the fix did not change that.
     * **Still loose.** A local variable named like a root module (`app.include_router`, `data.x`) or
       `from x import <name>` still pairs; the rule is narrower, not exact.
+
+### A33. Owner decisions of 2026-12-07 (Arena recovery) *(new, 2026-12-07; recorded by an agent, decisions are the owner's)*
+
+Taken on the Arena recovery report (`docs/audit/ARENA_RECOVERY_2026-12-07.md`, branch `claude/arena-recovery`).
+Numbered A33, not A32, because A32 is being written on another branch. No gate, kill switch, staleness or drift
+check is weakened by any item, and nothing here enables live trading.
+
+1. **`GET /api/nuclear/snapshot` stays gated at `trader` login.** It served the deployment's quote, nuclear level,
+   risk block and decision trace without a token; main recorded it as UNDECIDED in `docs/ROUTE_AUTH_MATRIX.json`.
+   Built in 95ed5826f; the matrix entries and `UNDECIDED_CEILING` (27 → 25) follow. Decided and built.
+2. **The mobile v2 order route through the REST order path is accepted, paper only.** `POST /mobile/api/v2/orders`
+   (`mobile/api_v2.py`, D1, 96578a1df) runs the kill switch, every pre-trade gate, the per-user account and the
+   Idempotency-Key. Live stays behind the existing live-trading gates (`LIVE_TRADING_ENABLED` and the deployment
+   gates); nothing was added that enables live. Decided and built.
+3. **The old direct-broker order route in `mobile/api.py` is retired.** Its `POST /api/v2/orders` called
+   `broker.place_order` around every gate; `core/startup_factories.py::init_mobile` mounted that server at
+   `/api/mobile` (built with no broker, so it answered 503). The route, its request model and the mount are removed;
+   `init_mobile` now starts push notifications only. No caller existed: the mobile app uses `/api/trading/*` and the
+   `api/mobile.py` router, and the frontend calls neither. `tests/unit/test_the_old_mobile_order_route_is_retired.py`
+   (4/4 failed on the pre-change tree) asserts the route and mount are gone and that `mobile/api_v2.py`'s route is the
+   only mobile order entry. Decided and built.
+4. **Paper XAUUSD margin and commission take OANDA's published values.** Decided, **not built**: `www.oanda.com` is
+   not reachable from the agent's network (proxy 403, DNS refused for the fetch tool), so no figure was fetched and
+   none was invented. `core/contract_spec.py` keeps `paper_margin_rate` 0.02 labelled as a placeholder. To finish:
+   allow `www.oanda.com` in the session's network settings (or supply the page), then record the source URL, retrieval
+   date and exact figure next to the constant and in the docs; use the highest published retail margin if it differs
+   by jurisdiction and name the jurisdiction; set commission to 0 if the page says spot gold is spread-only.
 
 ## §B — Work, ranked
 

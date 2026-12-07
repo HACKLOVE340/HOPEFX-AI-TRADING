@@ -280,7 +280,12 @@ class TestInitBrokerSelection:
 
                 import core.startup_factories as sf
 
+                # reload() re-executes the module into the same object, which
+                # empties its startup-hook registry; packages imported earlier
+                # (finance) do not register again, so later tests saw no hook.
+                _hooks = dict(sf._STARTUP_HOOKS)
                 importlib.reload(sf)
+                sf._STARTUP_HOOKS.update(_hooks)
                 broker = await sf.init_broker(mock_state)
             finally:
                 # Restore only the injected keys; leave everything else intact.
@@ -317,7 +322,12 @@ class TestInitBrokerSelection:
 
                 import core.startup_factories as sf
 
+                # reload() re-executes the module into the same object, which
+                # empties its startup-hook registry; packages imported earlier
+                # (finance) do not register again, so later tests saw no hook.
+                _hooks = dict(sf._STARTUP_HOOKS)
                 importlib.reload(sf)
+                sf._STARTUP_HOOKS.update(_hooks)
                 broker = await sf.init_broker(mock_state)
             finally:
                 for k, v in _saved.items():
