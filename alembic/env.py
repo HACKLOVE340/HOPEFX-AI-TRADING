@@ -33,6 +33,14 @@ try:
 except Exception as _exc:
     logger.debug("Suppressed exception: %s", _exc)
 
+try:
+    # Community rooms, messages and moderation (migration cm1a2b3c4d5e).
+    import database.community_models as _community_models
+
+    _ = _community_models
+except Exception as _exc:
+    logger.debug("Suppressed exception: %s", _exc)
+
 config = context.config
 
 # Allow DATABASE_URL env var to override alembic.ini.

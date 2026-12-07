@@ -105,6 +105,54 @@ array conversion preserves `None` with object dtype. Pinned by
 `tests/unit/test_ensemble_unmeasured_model_has_no_weight.py` and the adjacent
 ML model suites: **219 passed, 1 skipped**.
 
+## Community foundation — 2026-12-07 (owner decision: finish Community, foundation first)
+
+**Done, with tests that failed on the pre-change router** (`tests/unit/test_community_foundation.py`:
+33 of 35 failed against `origin/main`'s `api/community_chat.py`; the 2 that passed exercise the new
+store directly):
+
+* **Durable storage.** Rooms, members, messages, reactions, DMs, reports, sanctions and the moderation
+  log are database tables (`database/community_models.py`, migration `cm1a2b3c4d5e`, store
+  `api/community_store.py`). Every row carries `tenant_id` (`COMMUNITY_TENANT_ID`); room ids are unique
+  per tenant. History is paged oldest-first with a `before` cursor. A database outage is 503; nothing
+  falls back to process memory. **Existing Redis rooms and messages are not imported** — the migration
+  starts empty.
+* **Limits.** 4,000 characters (422 naming the limit), 5 attachment references, flood control counted
+  in rows across workers (burst 5/10 s, rate 30/60 s, room posts and DMs together; 429 + `Retry-After`),
+  reactions from a fixed allow-list, `reply_to` stored and refused (422) unless it names a message in
+  the same room.
+* **Moderation.** Report a message (once per reporter, never your own); a queue scoped to the rooms the
+  caller moderates; mute and ban per room or global, optional expiry, lift; slow mode; moderator delete
+  needs a reason and leaves a tombstone. Every action writes `community_moderation_actions` (actor,
+  target, room, message, report, reason, time) in the same transaction — proven by making the audit row
+  unwritable and seeing the sanction roll back. Moderators are explicit: room owner/moderator members,
+  or a platform moderator granted by an admin (`POST /api/chat/moderation/moderators/{id}`). Nobody
+  sanctions, lifts, resolves a report on, or grants moderation to themselves.
+* **Privacy.** A DM to an unknown user is 404, to yourself 422, and a failed user lookup is 503 (fail
+  closed). The DM pair is two columns, so `("a_b","c")` and `("a","b_c")` cannot collide.
+  `/api/chat/online` returns display names only. "support" resolves to each customer's own room,
+  readable by them and support staff (admin+); the WebSocket keys on the resolved room. A private room
+  is readable only by active members; an invitation must be joined; a moderator reading a private room
+  is logged and does not become a member.
+* **Membership, search, mentions.** Invite / join / leave / remove / room moderators; search filtered
+  to readable rooms inside the SQL; an `@username` mention notifies the user only if they can read the
+  room; DMs and invites notify the recipient.
+* **Fan-out.** Redis pub/sub across workers, each frame delivered once per worker; a ban or removal
+  closes the target's sockets (close 4403) on every worker. **Measured only with a fake Redis in one
+  process** — two real workers against a real Redis were not run. Without Redis it is per process, and
+  `GET /api/chat/status` says so.
+
+**Still open:**
+
+* Owner question: admin and superadmin are platform moderators and support staff by role. Keep that,
+  or require an explicit grant for them too?
+* Frontend: ChatPage reads the same `message` frame (pinned), but there is no UI yet for reporting,
+  the moderator queue, sanctions, slow mode, invites, search, `message_deleted` tombstones or the
+  `evicted` frame. Listed for the pages agent.
+* The existing Redis data is not migrated; a deployment that wants it needs a one-off import.
+* Migration `cm1a2b3c4d5e` and PR #425's `c8h9a0t1c2v3` share the parent `a7t8o9t0p1s2`; whichever
+  merges second must re-point its `down_revision`.
+
 ## Perception providers — 2026-11-09
 
 Real providers now back `ai/perception/` when optional packages and pinned weights are present (`ai/perception/providers.py`, `ai/perception/weights.py`, evidence `docs/audit/evidence/perception-providers-2026-11-09.json`). Crosswalk rows 3.8.11, 3.8.12, 3.8.16, 3.8.17, 3.8.18 and 3.10.15 updated. Still open:

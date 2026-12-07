@@ -1,0 +1,1283 @@
+# HOPEFX-AI-TRADING
+# Copyright (c) 2025-2026
+# Licensed under GNU Affero General Public License v3.0 (AGPL-3.0)
+"""The durable side of community chat: rooms, members, messages, DMs, moderation.
+
+`api/community_chat.py` is the HTTP and WebSocket surface; every durable read and
+write it makes comes here. Synchronous on an injected session factory (the
+``support.tickets`` pattern), so the routes run in FastAPI's thread pool and the
+WebSocket path calls it through ``asyncio.to_thread``.
+
+Rules this module keeps, each pinned by a test:
+
+* **Tenant.** Every query filters on ``COMMUNITY_TENANT_ID`` (default
+  ``"default"``), never a value from a request or a token.
+* **Limits are measured in the database**, so they hold across workers without
+  Redis: message length, attachments, per-user burst and rate, room slow mode.
+* **A moderation action and its audit row commit together.** `_audit` runs in
+  the same session before the commit; if it raises, the action is rolled back.
+* **Nobody moderates themselves**: not a sanction, a lift, a report on their
+  own message, a moderator grant, or a member removal.
+* **A deleted message is a tombstone** (who, when, why), never a vanished row.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+import re
+import uuid
+from collections.abc import Callable, Iterable
+from dataclasses import dataclass
+from datetime import UTC, datetime, timedelta
+from typing import Any
+
+from sqlalchemy import and_, func, or_, select
+
+from database.community_models import (
+    CommunityDirectMessage,
+    CommunityMessage,
+    CommunityModerationAction,
+    CommunityModerator,
+    CommunityReaction,
+    CommunityReport,
+    CommunityRoom,
+    CommunityRoomMember,
+    CommunitySanction,
+)
+
+# ── limits ───────────────────────────────────────────────────────────────────
+
+#: Longest message or DM, in characters (PAGE_DEFECTS M-03: 20,000 was stored).
+MAX_MESSAGE_CHARS = 4000
+MAX_ATTACHMENTS = 5
+MAX_ATTACHMENT_CHARS = 500
+MAX_ROOM_NAME = 80
+MAX_ROOM_DESCRIPTION = 500
+MAX_REASON = 500
+MAX_SLOW_MODE_S = 3600
+
+#: The reactions a message can carry (M-08: any string was stored as a key).
+ALLOWED_REACTIONS: tuple[str, ...] = ("👍", "👎", "❤️", "😂", "🎯", "🚀", "👀", "🔥", "✅", "❓")
+
+REPORT_REASONS = ("spam", "abuse", "financial_promotion", "impersonation", "off_topic", "other")
+
+#: Platform roles that moderate every room by default (owner question: keep?).
+PLATFORM_MODERATOR_ROLES = frozenset({"admin", "superadmin"})
+#: Who reads every customer's support room: the same floor as the support queue
+#: (`api/support.py::_OPERATOR_ROLE`).
+SUPPORT_STAFF_ROLES = frozenset({"admin", "superadmin"})
+
+SUPPORT_ROOM_ID = "support"
+_DEFAULT_ROOMS = (
+    ("general", "General", "General trading discussion", True),
+    ("signals", "Signals", "AI signal alerts and discussion", True),
+    ("gold-xauusd", "Gold / XAUUSD", "Gold trading strategies", False),
+)
+
+_MENTION = re.compile(r"(?<![\w@])@([A-Za-z0-9_.\-]{2,100})")
+
+
+def _int_env(name: str, default: int) -> int:
+    """A positive integer, or *default*. A zero, negative or garbage value must not
+    quietly become a one-second window that disables flood control."""
+    try:
+        value = int(os.getenv(name, "") or default)
+    except ValueError:
+        return default
+    return value if value >= 1 else default
+
+
+def burst_limit() -> tuple[int, int]:
+    """(messages, seconds): the short window."""
+    return _int_env("COMMUNITY_BURST_MESSAGES", 5), _int_env("COMMUNITY_BURST_WINDOW_S", 10)
+
+
+def rate_limit() -> tuple[int, int]:
+    """(messages, seconds): the long window."""
+    return _int_env("COMMUNITY_RATE_MESSAGES", 30), _int_env("COMMUNITY_RATE_WINDOW_S", 60)
+
+
+def tenant_id() -> str:
+    return (os.getenv("COMMUNITY_TENANT_ID", "") or "default").strip()[:64] or "default"
+
+
+def _now() -> datetime:
+    return datetime.now(UTC)
+
+
+def _aware(value: datetime | None) -> datetime | None:
+    if value is None:
+        return None
+    return value if value.tzinfo else value.replace(tzinfo=UTC)
+
+
+def _iso(value: datetime | None) -> str | None:
+    value = _aware(value)
+    return value.isoformat() if value else None
+
+
+class Refused(Exception):
+    """A request the rules turn down; the router maps it to an HTTP status."""
+
+    def __init__(self, status: int, message: str, *, code: str = "refused", retry_after: int | None = None):
+        super().__init__(message)
+        self.status = status
+        self.message = message
+        self.code = code
+        self.retry_after = retry_after
+
+
+NOT_FOUND = "Room not found"
+
+
+@dataclass(frozen=True)
+class Caller:
+    sub: str
+    role: str | None
+    name: str
+
+    @property
+    def is_staff(self) -> bool:
+        return (self.role or "") in SUPPORT_STAFF_ROLES
+
+
+# ── shapes ───────────────────────────────────────────────────────────────────
+
+
+def room_view(row: CommunityRoom) -> dict[str, Any]:
+    return {
+        "id": row.id,
+        "name": row.name,
+        "description": row.description,
+        "type": row.kind,
+        "pinned": bool(row.pinned),
+        "slow_mode_s": int(row.slow_mode_s or 0),
+        "created_by": row.created_by,
+        "created_at": _iso(row.created_at),
+        "last_message_at": _iso(row.last_message_at),
+    }
+
+
+def message_view(row: CommunityMessage, reactions: dict[str, int] | None = None) -> dict[str, Any]:
+    deleted = row.deleted_at is not None
+    return {
+        "id": row.public_id,
+        "room_id": row.room_id,
+        "user_id": row.author_sub,
+        "username": row.author_name,
+        "content": "" if deleted else row.content,
+        "attachments": [] if deleted else json.loads(row.attachments_json or "[]"),
+        "reply_to": row.reply_to,
+        "created_at": _iso(row.created_at),
+        "edited": bool(row.edited),
+        "deleted": deleted,
+        "deleted_by_moderator": bool(deleted and row.deleted_by and row.deleted_by != row.author_sub),
+        "reactions": reactions or {},
+    }
+
+
+def dm_view(row: CommunityDirectMessage) -> dict[str, Any]:
+    return {
+        "id": row.public_id,
+        "from_user_id": row.sender_sub,
+        "to_user_id": row.recipient_sub,
+        "content": row.content,
+        "created_at": _iso(row.created_at),
+        "read": row.read_at is not None,
+    }
+
+
+def report_view(row: CommunityReport) -> dict[str, Any]:
+    return {
+        "id": row.id,
+        "message_id": row.message_id,
+        "room_id": row.room_id,
+        "reporter_id": row.reporter_sub,
+        "reason": row.reason,
+        "note": row.note,
+        "state": row.state,
+        "created_at": _iso(row.created_at),
+        "resolved_by": row.resolved_by,
+        "resolved_at": _iso(row.resolved_at),
+    }
+
+
+def sanction_view(row: CommunitySanction) -> dict[str, Any]:
+    return {
+        "id": row.id,
+        "kind": row.kind,
+        "room_id": row.room_id,
+        "scope": "room" if row.room_id else "global",
+        "target_id": row.target_sub,
+        "actor_id": row.actor_sub,
+        "reason": row.reason,
+        "created_at": _iso(row.created_at),
+        "expires_at": _iso(row.expires_at),
+        "lifted_at": _iso(row.lifted_at),
+    }
+
+
+def action_view(row: CommunityModerationAction) -> dict[str, Any]:
+    return {
+        "id": row.id,
+        "actor_id": row.actor_sub,
+        "action": row.action,
+        "target_id": row.target_sub,
+        "room_id": row.room_id,
+        "message_id": row.message_id,
+        "report_id": row.report_id,
+        "reason": row.reason,
+        "at": _iso(row.created_at),
+    }
+
+
+def validate_content(content: str, attachments: Iterable[str] | None = None) -> tuple[str, list[str]]:
+    text = (content or "").strip()
+    if not text:
+        raise Refused(422, "Message content must not be empty", code="empty")
+    if len(text) > MAX_MESSAGE_CHARS:
+        raise Refused(
+            422,
+            f"Message is {len(text)} characters; the limit is {MAX_MESSAGE_CHARS}.",
+            code="too_long",
+        )
+    items = [str(a) for a in (attachments or [])]
+    if len(items) > MAX_ATTACHMENTS:
+        raise Refused(422, f"At most {MAX_ATTACHMENTS} attachments per message.", code="too_many_attachments")
+    if any(len(a) > MAX_ATTACHMENT_CHARS for a in items):
+        raise Refused(
+            422,
+            f"An attachment reference is longer than {MAX_ATTACHMENT_CHARS} characters.",
+            code="attachment_too_long",
+        )
+    return text, items
+
+
+def _reason(reason: str | None) -> str:
+    text = (reason or "").strip()
+    if len(text) < 3:
+        raise Refused(422, "A moderation action needs a reason (at least 3 characters).", code="reason_required")
+    return text[:MAX_REASON]
+
+
+# ── the store ────────────────────────────────────────────────────────────────
+
+
+class CommunityStore:
+    def __init__(self, session_factory: Callable[[], Any], *, tenant: str | None = None) -> None:
+        self._session_factory = session_factory
+        self.tenant = tenant or tenant_id()
+        self.defaults_seeded = False
+
+    # ── plumbing ──────────────────────────────────────────────────────────
+
+    def _audit(
+        self,
+        session: Any,
+        *,
+        actor: str,
+        action: str,
+        reason: str,
+        target: str | None = None,
+        room_id: str | None = None,
+        message_id: str | None = None,
+        report_id: str | None = None,
+    ) -> None:
+        """Append the audit row in the caller's transaction (committed with the action)."""
+        session.add(
+            CommunityModerationAction(
+                tenant_id=self.tenant,
+                actor_sub=actor,
+                action=action,
+                target_sub=target,
+                room_id=room_id,
+                message_id=message_id,
+                report_id=report_id,
+                reason=reason[:MAX_REASON],
+                created_at=_now(),
+            )
+        )
+
+    def _room(self, session: Any, room_id: str) -> CommunityRoom | None:
+        return session.query(CommunityRoom).filter_by(tenant_id=self.tenant, id=room_id).one_or_none()
+
+    def _member(self, session: Any, room_id: str, sub: str) -> CommunityRoomMember | None:
+        return (
+            session.query(CommunityRoomMember)
+            .filter_by(tenant_id=self.tenant, room_id=room_id, user_sub=sub)
+            .one_or_none()
+        )
+
+    def _active_sanction(self, session: Any, sub: str, kind: str, room_id: str | None) -> CommunitySanction | None:
+        now = _now()
+        scopes = [CommunitySanction.room_id.is_(None)]
+        if room_id is not None:
+            scopes.append(CommunitySanction.room_id == room_id)
+        rows = (
+            session.query(CommunitySanction)
+            .filter(
+                CommunitySanction.tenant_id == self.tenant,
+                CommunitySanction.target_sub == sub,
+                CommunitySanction.kind == kind,
+                CommunitySanction.lifted_at.is_(None),
+                or_(*scopes),
+            )
+            .all()
+        )
+        live = [r for r in rows if r.expires_at is None or _aware(r.expires_at) > now]
+        return max(live, key=lambda r: _aware(r.expires_at) or datetime.max.replace(tzinfo=UTC)) if live else None
+
+    def _is_platform_moderator(self, session: Any, caller: Caller) -> bool:
+        if (caller.role or "") in PLATFORM_MODERATOR_ROLES:
+            return True
+        row = session.query(CommunityModerator).filter_by(tenant_id=self.tenant, user_sub=caller.sub).one_or_none()
+        return row is not None and row.revoked_at is None
+
+    def _is_room_moderator(self, session: Any, caller: Caller, room: CommunityRoom) -> bool:
+        if self._is_platform_moderator(session, caller):
+            return True
+        member = self._member(session, room.id, caller.sub)
+        return bool(member and member.state == "active" and member.role in ("owner", "moderator"))
+
+    # ── rooms and access ──────────────────────────────────────────────────
+
+    def seed_defaults(self) -> None:
+        with self._session_factory() as session:
+            have = {r.id for r in session.query(CommunityRoom.id).filter_by(tenant_id=self.tenant)}
+            now = _now()
+            added = False
+            for rid, name, desc, pinned in _DEFAULT_ROOMS:
+                if rid not in have:
+                    session.add(
+                        CommunityRoom(
+                            id=rid,
+                            tenant_id=self.tenant,
+                            name=name,
+                            description=desc,
+                            kind="public",
+                            pinned=pinned,
+                            slow_mode_s=0,
+                            created_at=now,
+                            last_message_at=now,
+                        )
+                    )
+                    added = True
+            if added:
+                session.commit()
+
+    def _support_room(self, session: Any, owner: str, *, create: bool) -> CommunityRoom | None:
+        row = (
+            session.query(CommunityRoom).filter_by(tenant_id=self.tenant, kind="support", owner_sub=owner).one_or_none()
+        )
+        if row is None and create:
+            now = _now()
+            row = CommunityRoom(
+                id=f"support-{uuid.uuid4().hex[:24]}",
+                tenant_id=self.tenant,
+                name="Support",
+                description="Your conversation with platform support. Only you and support staff can read it.",
+                kind="support",
+                owner_sub=owner,
+                created_by=owner,
+                pinned=False,
+                slow_mode_s=0,
+                created_at=now,
+                last_message_at=now,
+            )
+            session.add(row)
+            session.commit()
+        return row
+
+    def resolve(self, caller: Caller, room_id: str, *, invited_ok: bool = False) -> tuple[dict[str, Any], str] | None:
+        """(room, access) when *caller* may read *room_id*; None reads exactly like a missing room.
+
+        Access is "open", "member", "staff" (support staff in a customer's support
+        room) or "moderator" (a platform moderator in a private room, logged by the
+        caller). A ban — in this room or global — hides the room.
+        The legacy id ``support`` resolves to the caller's OWN support room.
+        ``invited_ok`` lets an invited (not yet joined) caller see the room, for
+        the join route only: access "invited" reads nothing.
+        """
+        with self._session_factory() as session:
+            if room_id == SUPPORT_ROOM_ID:
+                room = self._support_room(session, caller.sub, create=True)
+            else:
+                room = self._room(session, room_id)
+            if room is None or room.archived_at is not None:
+                return None
+            if self._active_sanction(session, caller.sub, "ban", room.id) is not None:
+                return None
+            if room.kind == "public":
+                access = "open"
+            elif room.kind == "support":
+                if room.owner_sub == caller.sub:
+                    access = "member"
+                elif caller.is_staff:
+                    access = "staff"
+                else:
+                    return None
+            else:
+                member = self._member(session, room.id, caller.sub)
+                if member is not None and member.state == "active":
+                    access = "member"
+                elif invited_ok and member is not None and member.state == "invited":
+                    access = "invited"
+                elif self._is_platform_moderator(session, caller):
+                    access = "moderator"
+                else:
+                    return None
+            return room_view(room), access
+
+    def record_private_access(self, caller: Caller, room_id: str, action: str) -> None:
+        with self._session_factory() as session:
+            self._audit(
+                session, actor=caller.sub, action="private_room_access", room_id=room_id, reason=f"moderator {action}"
+            )
+            session.commit()
+
+    def list_rooms(self, caller: Caller) -> list[dict[str, Any]]:
+        """Public rooms, the caller's own private rooms and their own support room.
+
+        A moderator is not shown other people's private rooms: listing is not
+        moderation. Support staff see every support room (their queue).
+        """
+        with self._session_factory() as session:
+            member_rooms = select(CommunityRoomMember.room_id).where(
+                CommunityRoomMember.tenant_id == self.tenant,
+                CommunityRoomMember.user_sub == caller.sub,
+                CommunityRoomMember.state == "active",
+            )
+            support_clause = CommunityRoom.kind == "support"
+            if not caller.is_staff:
+                support_clause = and_(support_clause, CommunityRoom.owner_sub == caller.sub)
+            rows = (
+                session.query(CommunityRoom)
+                .filter(
+                    CommunityRoom.tenant_id == self.tenant,
+                    CommunityRoom.archived_at.is_(None),
+                    or_(
+                        CommunityRoom.kind == "public",
+                        support_clause,
+                        and_(CommunityRoom.kind == "private", CommunityRoom.id.in_(member_rooms)),
+                    ),
+                )
+                .all()
+            )
+            banned = self._banned_room_ids(session, caller.sub)
+            if banned is None:
+                return []
+            out = [room_view(r) for r in rows if r.id not in banned]
+            if not caller.is_staff and not any(r["type"] == "support" for r in out):
+                out.append(
+                    {
+                        "id": SUPPORT_ROOM_ID,
+                        "name": "Support",
+                        "type": "support",
+                        "pinned": False,
+                        "slow_mode_s": 0,
+                        "description": "Your conversation with platform support. Only you and support staff can read it.",
+                        "created_by": None,
+                        "created_at": None,
+                        "last_message_at": None,
+                    }
+                )
+            out.sort(key=lambda r: (not r.get("pinned", False), r.get("name", "")))
+            return out
+
+    def _banned_room_ids(self, session: Any, sub: str) -> set[str] | None:
+        """Room ids the caller is banned from; None when banned everywhere."""
+        now = _now()
+        rows = (
+            session.query(CommunitySanction)
+            .filter_by(tenant_id=self.tenant, target_sub=sub, kind="ban")
+            .filter(CommunitySanction.lifted_at.is_(None))
+            .all()
+        )
+        live = [r for r in rows if r.expires_at is None or _aware(r.expires_at) > now]
+        if any(r.room_id is None for r in live):
+            return None
+        return {r.room_id for r in live if r.room_id}
+
+    def create_room(self, caller: Caller, *, name: str, description: str, kind: str) -> dict[str, Any]:
+        name = (name or "").strip()
+        if not name or len(name) > MAX_ROOM_NAME:
+            raise Refused(422, f"A room name is 1 to {MAX_ROOM_NAME} characters.", code="bad_name")
+        if len(description or "") > MAX_ROOM_DESCRIPTION:
+            raise Refused(
+                422, f"A room description is at most {MAX_ROOM_DESCRIPTION} characters.", code="bad_description"
+            )
+        legacy = (kind or "public").strip()
+        normal = legacy.lower()
+        # Fail closed: only these two spellings make a room everyone can read.
+        resolved = "public" if normal in ("public", "community") else "private"
+        now = _now()
+        with self._session_factory() as session:
+            row = CommunityRoom(
+                id=str(uuid.uuid4()),
+                tenant_id=self.tenant,
+                name=name,
+                description=description or "",
+                kind=resolved,
+                legacy_type=legacy[:32],
+                created_by=caller.sub,
+                pinned=False,
+                slow_mode_s=0,
+                created_at=now,
+                last_message_at=now,
+            )
+            session.add(row)
+            session.add(
+                CommunityRoomMember(
+                    tenant_id=self.tenant,
+                    room_id=row.id,
+                    user_sub=caller.sub,
+                    role="owner",
+                    state="active",
+                    joined_at=now,
+                )
+            )
+            session.commit()
+            view = room_view(row)
+            view["member_count"] = 1
+            return view
+
+    def set_slow_mode(self, caller: Caller, room_id: str, seconds: int, reason: str) -> dict[str, Any]:
+        reason = _reason(reason)
+        if seconds < 0 or seconds > MAX_SLOW_MODE_S:
+            raise Refused(422, f"Slow mode is 0 to {MAX_SLOW_MODE_S} seconds.", code="bad_slow_mode")
+        with self._session_factory() as session:
+            room = self._room(session, room_id)
+            if room is None:
+                raise Refused(404, NOT_FOUND)
+            if not self._is_room_moderator(session, caller, room):
+                raise Refused(403, "Only a moderator of this room can change slow mode.", code="not_moderator")
+            room.slow_mode_s = seconds
+            self._audit(
+                session, actor=caller.sub, action="set_slow_mode", room_id=room.id, reason=f"{seconds}s: {reason}"
+            )
+            session.commit()
+            return room_view(room)
+
+    # ── membership ────────────────────────────────────────────────────────
+
+    def members(self, room_id: str) -> list[dict[str, Any]]:
+        with self._session_factory() as session:
+            rows = session.query(CommunityRoomMember).filter_by(tenant_id=self.tenant, room_id=room_id).all()
+            return [
+                {"user_id": r.user_sub, "role": r.role, "state": r.state, "joined_at": _iso(r.joined_at)}
+                for r in rows
+                if r.state in ("active", "invited")
+            ]
+
+    def join(self, caller: Caller, room_id: str) -> dict[str, Any]:
+        with self._session_factory() as session:
+            room = self._room(session, room_id)
+            if room is None or room.kind == "support":
+                raise Refused(404, NOT_FOUND)
+            if self._active_sanction(session, caller.sub, "ban", room.id) is not None:
+                raise Refused(404, NOT_FOUND)
+            member = self._member(session, room.id, caller.sub)
+            if room.kind == "private" and (member is None or member.state not in ("invited", "active")):
+                raise Refused(404, NOT_FOUND)
+            if member is None:
+                member = CommunityRoomMember(tenant_id=self.tenant, room_id=room.id, user_sub=caller.sub, role="member")
+                session.add(member)
+            if member.state != "active":
+                member.state = "active"
+                member.joined_at = _now()
+            session.commit()
+            return {"room_id": room.id, "state": "active", "role": member.role}
+
+    def leave(self, caller: Caller, room_id: str) -> dict[str, Any]:
+        with self._session_factory() as session:
+            member = self._member(session, room_id, caller.sub)
+            if member is None or member.state != "active":
+                raise Refused(404, "You are not a member of this room.", code="not_member")
+            if member.role == "owner":
+                raise Refused(409, "The owner cannot leave their room.", code="owner_cannot_leave")
+            member.state = "left"
+            session.commit()
+            return {"room_id": room_id, "state": "left"}
+
+    def invite(self, caller: Caller, room_id: str, invitee: str) -> dict[str, Any]:
+        if invitee == caller.sub:
+            raise Refused(409, "You cannot invite yourself.", code="self")
+        with self._session_factory() as session:
+            room = self._room(session, room_id)
+            if room is None or room.kind != "private":
+                raise Refused(404, NOT_FOUND)
+            if not self._is_room_moderator(session, caller, room):
+                raise Refused(403, "Only the owner or a moderator of this room can invite.", code="not_moderator")
+            member = self._member(session, room.id, invitee)
+            if member is not None and member.state == "active":
+                return {"room_id": room.id, "user_id": invitee, "state": "active"}
+            if member is None:
+                member = CommunityRoomMember(tenant_id=self.tenant, room_id=room.id, user_sub=invitee, role="member")
+                session.add(member)
+            member.state = "invited"
+            member.invited_by = caller.sub
+            session.commit()
+            return {"room_id": room.id, "user_id": invitee, "state": "invited", "room_name": room.name}
+
+    def remove_member(self, caller: Caller, room_id: str, target: str, reason: str) -> dict[str, Any]:
+        reason = _reason(reason)
+        if target == caller.sub:
+            raise Refused(403, "You cannot moderate yourself.", code="self_moderation")
+        with self._session_factory() as session:
+            room = self._room(session, room_id)
+            if room is None:
+                raise Refused(404, NOT_FOUND)
+            if not self._is_room_moderator(session, caller, room):
+                raise Refused(403, "Only a moderator of this room can remove members.", code="not_moderator")
+            member = self._member(session, room.id, target)
+            if member is None or member.state not in ("active", "invited"):
+                raise Refused(404, "That user is not a member of this room.", code="not_member")
+            if member.role == "owner":
+                raise Refused(409, "The owner cannot be removed.", code="owner")
+            member.state = "removed"
+            self._audit(
+                session, actor=caller.sub, action="remove_member", target=target, room_id=room.id, reason=reason
+            )
+            session.commit()
+            return {"room_id": room.id, "user_id": target, "state": "removed"}
+
+    def set_room_moderator(self, caller: Caller, room_id: str, target: str, grant: bool, reason: str) -> dict[str, Any]:
+        reason = _reason(reason)
+        if target == caller.sub:
+            raise Refused(403, "You cannot moderate yourself.", code="self_moderation")
+        with self._session_factory() as session:
+            room = self._room(session, room_id)
+            if room is None:
+                raise Refused(404, NOT_FOUND)
+            owner = self._member(session, room.id, caller.sub)
+            if not (
+                self._is_platform_moderator(session, caller)
+                or (owner and owner.role == "owner" and owner.state == "active")
+            ):
+                raise Refused(
+                    403, "Only the room owner or a platform moderator can appoint room moderators.", code="not_owner"
+                )
+            member = self._member(session, room.id, target)
+            if member is None or member.state != "active":
+                raise Refused(404, "That user is not a member of this room.", code="not_member")
+            if member.role == "owner":
+                raise Refused(409, "The owner already moderates the room.", code="owner")
+            member.role = "moderator" if grant else "member"
+            self._audit(
+                session,
+                actor=caller.sub,
+                action="grant_room_moderator" if grant else "revoke_room_moderator",
+                target=target,
+                room_id=room.id,
+                reason=reason,
+            )
+            session.commit()
+            return {"room_id": room.id, "user_id": target, "role": member.role}
+
+    # ── platform moderators ──────────────────────────────────────────────
+
+    def set_platform_moderator(self, caller: Caller, target: str, grant: bool, reason: str) -> dict[str, Any]:
+        reason = _reason(reason)
+        if target == caller.sub:
+            raise Refused(403, "You cannot moderate yourself.", code="self_moderation")
+        with self._session_factory() as session:
+            row = session.query(CommunityModerator).filter_by(tenant_id=self.tenant, user_sub=target).one_or_none()
+            now = _now()
+            if grant:
+                if row is None:
+                    row = CommunityModerator(
+                        tenant_id=self.tenant, user_sub=target, granted_by=caller.sub, granted_at=now
+                    )
+                    session.add(row)
+                else:
+                    row.granted_by, row.granted_at, row.revoked_by, row.revoked_at = caller.sub, now, None, None
+            else:
+                if row is None or row.revoked_at is not None:
+                    raise Refused(404, "That user is not a community moderator.", code="not_moderator")
+                row.revoked_by, row.revoked_at = caller.sub, now
+            self._audit(
+                session,
+                actor=caller.sub,
+                action="grant_moderator" if grant else "revoke_moderator",
+                target=target,
+                reason=reason,
+            )
+            session.commit()
+            return {"user_id": target, "moderator": grant}
+
+    def is_moderator_anywhere(self, caller: Caller) -> bool:
+        with self._session_factory() as session:
+            if self._is_platform_moderator(session, caller):
+                return True
+            return (
+                session.query(CommunityRoomMember)
+                .filter_by(tenant_id=self.tenant, user_sub=caller.sub, state="active")
+                .filter(CommunityRoomMember.role.in_(("owner", "moderator")))
+                .first()
+                is not None
+            )
+
+    # ── messages ─────────────────────────────────────────────────────────
+
+    def _flood(self, session: Any, sub: str) -> None:
+        """Burst and rate, counted in rows (rooms and DMs together), so every worker agrees."""
+        now = _now()
+        for limit, window in (burst_limit(), rate_limit()):
+            since = now - timedelta(seconds=window)
+            sent = (
+                session.query(func.count(CommunityMessage.id))
+                .filter(
+                    CommunityMessage.tenant_id == self.tenant,
+                    CommunityMessage.author_sub == sub,
+                    CommunityMessage.created_at >= since,
+                )
+                .scalar()
+                or 0
+            ) + (
+                session.query(func.count(CommunityDirectMessage.id))
+                .filter(
+                    CommunityDirectMessage.tenant_id == self.tenant,
+                    CommunityDirectMessage.sender_sub == sub,
+                    CommunityDirectMessage.created_at >= since,
+                )
+                .scalar()
+                or 0
+            )
+            if sent >= limit:
+                raise Refused(
+                    429, f"Slow down: at most {limit} messages per {window} seconds.", code="flood", retry_after=window
+                )
+
+    def post(
+        self,
+        caller: Caller,
+        room_id: str,
+        content: str,
+        *,
+        attachments: list[str] | None = None,
+        reply_to: str | None = None,
+    ) -> dict[str, Any]:
+        text, items = validate_content(content, attachments)
+        with self._session_factory() as session:
+            room = self._room(session, room_id)
+            if room is None:
+                raise Refused(404, NOT_FOUND)
+            moderator = self._is_room_moderator(session, caller, room)
+            mute = self._active_sanction(session, caller.sub, "mute", room.id)
+            if mute is not None:
+                until = _iso(mute.expires_at)
+                raise Refused(403, f"You are muted here{' until ' + until if until else ''}.", code="muted")
+            if reply_to is not None:
+                parent = (
+                    session.query(CommunityMessage).filter_by(tenant_id=self.tenant, public_id=reply_to).one_or_none()
+                )
+                if parent is None or parent.room_id != room.id:
+                    raise Refused(422, "reply_to must be a message in this room.", code="bad_reply_to")
+            if room.slow_mode_s and not moderator:
+                since = _now() - timedelta(seconds=int(room.slow_mode_s))
+                last = (
+                    session.query(func.max(CommunityMessage.created_at))
+                    .filter(
+                        CommunityMessage.tenant_id == self.tenant,
+                        CommunityMessage.room_id == room.id,
+                        CommunityMessage.author_sub == caller.sub,
+                        CommunityMessage.created_at >= since,
+                    )
+                    .scalar()
+                )
+                if last is not None:
+                    wait = int((_aware(last) + timedelta(seconds=int(room.slow_mode_s)) - _now()).total_seconds()) + 1
+                    raise Refused(
+                        429,
+                        f"Slow mode: one message every {room.slow_mode_s} seconds.",
+                        code="slow_mode",
+                        retry_after=max(1, wait),
+                    )
+            self._flood(session, caller.sub)
+            now = _now()
+            row = CommunityMessage(
+                public_id=str(uuid.uuid4()),
+                tenant_id=self.tenant,
+                room_id=room.id,
+                author_sub=caller.sub,
+                author_name=caller.name[:100],
+                content=text,
+                attachments_json=json.dumps(items),
+                reply_to=reply_to,
+                created_at=now,
+                edited=False,
+            )
+            session.add(row)
+            room.last_message_at = now
+            session.commit()
+            return message_view(row)
+
+    def history(self, room_id: str, *, limit: int = 50, before: str | None = None) -> dict[str, Any]:
+        """Oldest first within the page; ``before`` pages back from a message id."""
+        with self._session_factory() as session:
+            query = session.query(CommunityMessage).filter_by(tenant_id=self.tenant, room_id=room_id)
+            if before:
+                anchor = (
+                    session.query(CommunityMessage)
+                    .filter_by(tenant_id=self.tenant, room_id=room_id, public_id=before)
+                    .one_or_none()
+                )
+                if anchor is None:
+                    raise Refused(422, "before must be a message in this room.", code="bad_cursor")
+                query = query.filter(CommunityMessage.id < anchor.id)
+            rows = query.order_by(CommunityMessage.id.desc()).limit(limit + 1).all()
+            more = len(rows) > limit
+            rows = list(reversed(rows[:limit]))
+            reactions = self._reaction_counts(session, [r.public_id for r in rows])
+            return {
+                "messages": [message_view(r, reactions.get(r.public_id)) for r in rows],
+                "has_more": more,
+                "next_before": rows[0].public_id if more and rows else None,
+            }
+
+    def message(self, room_id: str, message_id: str) -> dict[str, Any]:
+        with self._session_factory() as session:
+            row = (
+                session.query(CommunityMessage)
+                .filter_by(tenant_id=self.tenant, room_id=room_id, public_id=message_id)
+                .one_or_none()
+            )
+            if row is None:
+                raise Refused(404, "Message not found")
+            return message_view(row)
+
+    def delete(self, caller: Caller, room_id: str, message_id: str, reason: str | None) -> dict[str, Any]:
+        """The author deletes their own; a moderator deletes anyone's with a reason. Both leave a tombstone."""
+        with self._session_factory() as session:
+            room = self._room(session, room_id)
+            row = (
+                session.query(CommunityMessage)
+                .filter_by(tenant_id=self.tenant, room_id=room_id, public_id=message_id)
+                .one_or_none()
+                if room
+                else None
+            )
+            if row is None:
+                raise Refused(404, "Message not found")
+            own = row.author_sub == caller.sub
+            if not own:
+                if not self._is_room_moderator(session, caller, room):
+                    # 404, not 403: a caller should not learn the message exists.
+                    raise Refused(404, "Message not found")
+                why = _reason(reason)
+            else:
+                why = (reason or "deleted by the author").strip()[:MAX_REASON] or "deleted by the author"
+            if row.deleted_at is not None:
+                return message_view(row)
+            row.deleted_at = _now()
+            row.deleted_by = caller.sub
+            row.delete_reason = why
+            if not own:
+                self._audit(
+                    session,
+                    actor=caller.sub,
+                    action="delete_message",
+                    target=row.author_sub,
+                    room_id=room_id,
+                    message_id=message_id,
+                    reason=why,
+                )
+            session.commit()
+            return message_view(row)
+
+    # ── reactions ────────────────────────────────────────────────────────
+
+    def _reaction_counts(self, session: Any, ids: list[str]) -> dict[str, dict[str, int]]:
+        if not ids:
+            return {}
+        out: dict[str, dict[str, int]] = {}
+        rows = (
+            session.query(CommunityReaction.message_id, CommunityReaction.emoji, func.count())
+            .filter(CommunityReaction.tenant_id == self.tenant, CommunityReaction.message_id.in_(ids))
+            .group_by(CommunityReaction.message_id, CommunityReaction.emoji)
+            .all()
+        )
+        for mid, emoji, n in rows:
+            out.setdefault(mid, {})[emoji] = int(n)
+        return out
+
+    def react(self, caller: Caller, room_id: str, message_id: str, emoji: str, add: bool) -> dict[str, Any]:
+        emoji = (emoji or "").strip()
+        if emoji not in ALLOWED_REACTIONS:
+            raise Refused(422, f"Reaction must be one of: {' '.join(ALLOWED_REACTIONS)}", code="bad_reaction")
+        with self._session_factory() as session:
+            msg = (
+                session.query(CommunityMessage)
+                .filter_by(tenant_id=self.tenant, room_id=room_id, public_id=message_id)
+                .one_or_none()
+            )
+            if msg is None or msg.deleted_at is not None:
+                raise Refused(404, "Message not found")
+            row = (
+                session.query(CommunityReaction)
+                .filter_by(tenant_id=self.tenant, message_id=message_id, user_sub=caller.sub, emoji=emoji)
+                .one_or_none()
+            )
+            if add and row is None:
+                session.add(
+                    CommunityReaction(
+                        tenant_id=self.tenant,
+                        message_id=message_id,
+                        user_sub=caller.sub,
+                        emoji=emoji,
+                        created_at=_now(),
+                    )
+                )
+            elif not add and row is not None:
+                session.delete(row)
+            session.commit()
+            counts = self._reaction_counts(session, [message_id]).get(message_id, {})
+            return {"msg_id": message_id, "emoji": emoji, "count": counts.get(emoji, 0), "reactions": counts}
+
+    # ── read state ───────────────────────────────────────────────────────
+
+    def mark_read(self, caller: Caller, room_id: str) -> None:
+        """Record the read position. Only a PUBLIC room adds a membership row for a
+        reader; in a private or support room, reading as staff or as a moderator
+        must never turn into membership."""
+        with self._session_factory() as session:
+            member = self._member(session, room_id, caller.sub)
+            if member is None:
+                room = self._room(session, room_id)
+                if room is None or room.kind != "public":
+                    return
+                member = CommunityRoomMember(
+                    tenant_id=self.tenant,
+                    room_id=room_id,
+                    user_sub=caller.sub,
+                    role="member",
+                    state="active",
+                    joined_at=_now(),
+                )
+                session.add(member)
+            member.last_read_at = _now()
+            session.commit()
+
+    # ── direct messages ──────────────────────────────────────────────────
+
+    def send_dm(self, caller: Caller, recipient: str, content: str) -> dict[str, Any]:
+        if recipient == caller.sub:
+            raise Refused(422, "You cannot send a direct message to yourself.", code="self")
+        text, _ = validate_content(content)
+        low, high = sorted((caller.sub, recipient))
+        with self._session_factory() as session:
+            if self._active_sanction(session, caller.sub, "mute", None) is not None:
+                raise Refused(403, "You are muted.", code="muted")
+            self._flood(session, caller.sub)
+            row = CommunityDirectMessage(
+                public_id=str(uuid.uuid4()),
+                tenant_id=self.tenant,
+                user_low=low,
+                user_high=high,
+                sender_sub=caller.sub,
+                recipient_sub=recipient,
+                content=text,
+                created_at=_now(),
+            )
+            session.add(row)
+            session.commit()
+            return dm_view(row)
+
+    def dms(self, caller: Caller, other: str, *, limit: int = 50, before: str | None = None) -> dict[str, Any]:
+        low, high = sorted((caller.sub, other))
+        with self._session_factory() as session:
+            query = session.query(CommunityDirectMessage).filter_by(tenant_id=self.tenant, user_low=low, user_high=high)
+            if before:
+                anchor = query.filter_by(public_id=before).one_or_none()
+                if anchor is None:
+                    raise Refused(422, "before must be a message in this conversation.", code="bad_cursor")
+                query = query.filter(CommunityDirectMessage.id < anchor.id)
+            rows = query.order_by(CommunityDirectMessage.id.desc()).limit(limit + 1).all()
+            more = len(rows) > limit
+            rows = list(reversed(rows[:limit]))
+            return {
+                "messages": [dm_view(r) for r in rows],
+                "has_more": more,
+                "next_before": rows[0].public_id if more and rows else None,
+            }
+
+    # ── reports, sanctions, audit ────────────────────────────────────────
+
+    def report(self, caller: Caller, room_id: str, message_id: str, reason: str, note: str | None) -> dict[str, Any]:
+        if reason not in REPORT_REASONS:
+            raise Refused(422, f"reason must be one of: {', '.join(REPORT_REASONS)}", code="bad_reason")
+        with self._session_factory() as session:
+            msg = (
+                session.query(CommunityMessage)
+                .filter_by(tenant_id=self.tenant, room_id=room_id, public_id=message_id)
+                .one_or_none()
+            )
+            if msg is None:
+                raise Refused(404, "Message not found")
+            if msg.author_sub == caller.sub:
+                raise Refused(409, "You cannot report your own message.", code="self")
+            exists = (
+                session.query(CommunityReport)
+                .filter_by(tenant_id=self.tenant, reporter_sub=caller.sub, message_id=message_id)
+                .one_or_none()
+            )
+            if exists is not None:
+                raise Refused(409, "You have already reported this message.", code="duplicate")
+            row = CommunityReport(
+                id=str(uuid.uuid4()),
+                tenant_id=self.tenant,
+                reporter_sub=caller.sub,
+                message_id=message_id,
+                room_id=room_id,
+                reason=reason,
+                note=(note or "")[:500] or None,
+                state="open",
+                created_at=_now(),
+            )
+            session.add(row)
+            session.commit()
+            return report_view(row)
+
+    def _moderated_room_ids(self, session: Any, caller: Caller) -> set[str] | None:
+        """None = every room (platform moderator)."""
+        if self._is_platform_moderator(session, caller):
+            return None
+        return {
+            r.room_id
+            for r in session.query(CommunityRoomMember)
+            .filter_by(tenant_id=self.tenant, user_sub=caller.sub, state="active")
+            .filter(CommunityRoomMember.role.in_(("owner", "moderator")))
+        }
+
+    def reports(self, caller: Caller, state: str = "open") -> list[dict[str, Any]]:
+        with self._session_factory() as session:
+            rooms = self._moderated_room_ids(session, caller)
+            query = session.query(CommunityReport).filter_by(tenant_id=self.tenant, state=state)
+            if rooms is not None:
+                if not rooms:
+                    raise Refused(403, "Only moderators can read the report queue.", code="not_moderator")
+                query = query.filter(CommunityReport.room_id.in_(rooms))
+            rows = query.order_by(CommunityReport.created_at).limit(200).all()
+            out = []
+            for r in rows:
+                view = report_view(r)
+                msg = (
+                    session.query(CommunityMessage)
+                    .filter_by(tenant_id=self.tenant, public_id=r.message_id)
+                    .one_or_none()
+                )
+                view["message"] = message_view(msg) if msg else None
+                out.append(view)
+            return out
+
+    def resolve_report(self, caller: Caller, report_id: str, action: str, reason: str) -> dict[str, Any]:
+        reason = _reason(reason)
+        if action not in ("dismiss", "delete_message"):
+            raise Refused(422, "action must be dismiss or delete_message", code="bad_action")
+        with self._session_factory() as session:
+            report = session.query(CommunityReport).filter_by(tenant_id=self.tenant, id=report_id).one_or_none()
+            if report is None:
+                raise Refused(404, "Report not found")
+            room = self._room(session, report.room_id)
+            if room is None or not self._is_room_moderator(session, caller, room):
+                raise Refused(404, "Report not found")
+            msg = (
+                session.query(CommunityMessage)
+                .filter_by(tenant_id=self.tenant, public_id=report.message_id)
+                .one_or_none()
+            )
+            if msg is not None and msg.author_sub == caller.sub:
+                raise Refused(403, "You cannot moderate yourself.", code="self_moderation")
+            if report.state != "open":
+                raise Refused(409, "This report is already resolved.", code="resolved")
+            now = _now()
+            if action == "delete_message" and msg is not None and msg.deleted_at is None:
+                msg.deleted_at, msg.deleted_by, msg.delete_reason = now, caller.sub, reason
+                self._audit(
+                    session,
+                    actor=caller.sub,
+                    action="delete_message",
+                    target=msg.author_sub,
+                    room_id=room.id,
+                    message_id=msg.public_id,
+                    report_id=report.id,
+                    reason=reason,
+                )
+            report.state = "actioned" if action == "delete_message" else "dismissed"
+            report.resolved_by, report.resolved_at = caller.sub, now
+            self._audit(
+                session,
+                actor=caller.sub,
+                action=f"report_{report.state}",
+                target=msg.author_sub if msg else None,
+                room_id=room.id,
+                message_id=report.message_id,
+                report_id=report.id,
+                reason=reason,
+            )
+            session.commit()
+            view = report_view(report)
+            view["message"] = message_view(msg) if msg else None
+            return view
+
+    def sanction(
+        self, caller: Caller, *, kind: str, target: str, room_id: str | None, minutes: int | None, reason: str
+    ) -> dict[str, Any]:
+        reason = _reason(reason)
+        if kind not in ("mute", "ban"):
+            raise Refused(422, "kind must be mute or ban", code="bad_kind")
+        if target == caller.sub:
+            raise Refused(403, "You cannot moderate yourself.", code="self_moderation")
+        if minutes is not None and (minutes < 1 or minutes > 525_600):
+            raise Refused(422, "minutes is 1 to 525600, or omitted for no expiry.", code="bad_expiry")
+        with self._session_factory() as session:
+            if room_id is None:
+                if not self._is_platform_moderator(session, caller):
+                    raise Refused(
+                        403, "Only a platform moderator can sanction across every room.", code="not_moderator"
+                    )
+            else:
+                room = self._room(session, room_id)
+                if room is None or not self._is_room_moderator(session, caller, room):
+                    raise Refused(403, "Only a moderator of this room can sanction in it.", code="not_moderator")
+            now = _now()
+            row = CommunitySanction(
+                id=str(uuid.uuid4()),
+                tenant_id=self.tenant,
+                kind=kind,
+                room_id=room_id,
+                target_sub=target,
+                actor_sub=caller.sub,
+                reason=reason,
+                created_at=now,
+                expires_at=now + timedelta(minutes=minutes) if minutes else None,
+            )
+            session.add(row)
+            self._audit(session, actor=caller.sub, action=kind, target=target, room_id=room_id, reason=reason)
+            session.commit()
+            return sanction_view(row)
+
+    def lift(self, caller: Caller, sanction_id: str, reason: str) -> dict[str, Any]:
+        reason = _reason(reason)
+        with self._session_factory() as session:
+            row = session.query(CommunitySanction).filter_by(tenant_id=self.tenant, id=sanction_id).one_or_none()
+            if row is None:
+                raise Refused(404, "Sanction not found")
+            if row.target_sub == caller.sub:
+                raise Refused(403, "You cannot moderate yourself.", code="self_moderation")
+            if row.room_id is None:
+                allowed = self._is_platform_moderator(session, caller)
+            else:
+                room = self._room(session, row.room_id)
+                allowed = room is not None and self._is_room_moderator(session, caller, room)
+            if not allowed:
+                raise Refused(403, "Only a moderator of that scope can lift it.", code="not_moderator")
+            if row.lifted_at is None:
+                row.lifted_at, row.lifted_by = _now(), caller.sub
+                self._audit(
+                    session,
+                    actor=caller.sub,
+                    action=f"lift_{row.kind}",
+                    target=row.target_sub,
+                    room_id=row.room_id,
+                    reason=reason,
+                )
+                session.commit()
+            return sanction_view(row)
+
+    def sanctions(self, caller: Caller) -> list[dict[str, Any]]:
+        with self._session_factory() as session:
+            rooms = self._moderated_room_ids(session, caller)
+            query = (
+                session.query(CommunitySanction)
+                .filter_by(tenant_id=self.tenant)
+                .filter(CommunitySanction.lifted_at.is_(None))
+            )
+            if rooms is not None:
+                if not rooms:
+                    raise Refused(403, "Only moderators can read sanctions.", code="not_moderator")
+                query = query.filter(CommunitySanction.room_id.in_(rooms))
+            now = _now()
+            return [sanction_view(r) for r in query.all() if r.expires_at is None or _aware(r.expires_at) > now]
+
+    def actions(self, caller: Caller, limit: int = 200) -> list[dict[str, Any]]:
+        with self._session_factory() as session:
+            rooms = self._moderated_room_ids(session, caller)
+            query = session.query(CommunityModerationAction).filter_by(tenant_id=self.tenant)
+            if rooms is not None:
+                if not rooms:
+                    raise Refused(403, "Only moderators can read the moderation log.", code="not_moderator")
+                query = query.filter(CommunityModerationAction.room_id.in_(rooms))
+            return [action_view(r) for r in query.order_by(CommunityModerationAction.id.desc()).limit(limit)]
+
+    # ── search ───────────────────────────────────────────────────────────
+
+    def search(self, caller: Caller, q: str, *, room_id: str | None = None, limit: int = 50) -> list[dict[str, Any]]:
+        """Messages containing *q*, only in rooms the caller can read — filtered IN the query."""
+        text = (q or "").strip()
+        if len(text) < 2 or len(text) > 200:
+            raise Refused(422, "Search text is 2 to 200 characters.", code="bad_query")
+        with self._session_factory() as session:
+            banned = self._banned_room_ids(session, caller.sub)
+            if banned is None:
+                return []
+            member_rooms = select(CommunityRoomMember.room_id).where(
+                CommunityRoomMember.tenant_id == self.tenant,
+                CommunityRoomMember.user_sub == caller.sub,
+                CommunityRoomMember.state == "active",
+            )
+            support = and_(CommunityRoom.kind == "support", CommunityRoom.owner_sub == caller.sub)
+            if caller.is_staff:
+                support = CommunityRoom.kind == "support"
+            readable = select(CommunityRoom.id).where(
+                CommunityRoom.tenant_id == self.tenant,
+                CommunityRoom.archived_at.is_(None),
+                or_(
+                    CommunityRoom.kind == "public",
+                    support,
+                    and_(CommunityRoom.kind == "private", CommunityRoom.id.in_(member_rooms)),
+                ),
+            )
+            escaped = text.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+            query = session.query(CommunityMessage).filter(
+                CommunityMessage.tenant_id == self.tenant,
+                CommunityMessage.deleted_at.is_(None),
+                CommunityMessage.room_id.in_(readable),
+                CommunityMessage.content.ilike(f"%{escaped}%", escape="\\"),
+            )
+            if banned:
+                query = query.filter(CommunityMessage.room_id.notin_(banned))
+            if room_id:
+                query = query.filter(CommunityMessage.room_id == room_id)
+            rows = query.order_by(CommunityMessage.id.desc()).limit(max(1, min(limit, 100))).all()
+            return [message_view(r) for r in rows]
+
+    # ── mentions ─────────────────────────────────────────────────────────
+
+    @staticmethod
+    def mentioned_handles(content: str) -> list[str]:
+        seen: list[str] = []
+        for raw in _MENTION.findall(content or ""):
+            handle = raw.rstrip(".-")
+            if handle and handle.lower() not in (h.lower() for h in seen):
+                seen.append(handle)
+        return seen[:10]
+
+
+def default_store() -> CommunityStore:
+    from database.connection import SessionLocal
+
+    return CommunityStore(SessionLocal)
+
+
+__all__ = [
+    "ALLOWED_REACTIONS",
+    "MAX_MESSAGE_CHARS",
+    "REPORT_REASONS",
+    "Caller",
+    "CommunityStore",
+    "Refused",
+    "default_store",
+    "tenant_id",
+]

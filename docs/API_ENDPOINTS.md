@@ -295,22 +295,40 @@ They are excluded from the OpenAPI schema for the same reason.
 | `POST` | `/api/chaos/scenario/{scenario_name}` | JWT | Run a single named chaos scenario. | Chaos & Mutation Testing |
 | `GET` | `/api/chaos/status` | JWT | Combined chaos + mutation testing status. | Chaos & Mutation Testing |
 | `POST` | `/api/chat` | JWT | Send a message to the AI assistant | AI Chat |
-| `GET` | `/api/chat/dm/{target_user_id}` | JWT |  | Community Chat |
-| `POST` | `/api/chat/dm/{target_user_id}` | JWT |  | Community Chat |
+| `GET` | `/api/chat/dm/{target_user_id}` | JWT |  | Community Chat, Community Chat |
+| `POST` | `/api/chat/dm/{target_user_id}` | JWT |  | Community Chat, Community Chat |
 | `POST` | `/api/chat/feedback` | JWT | Attach explicit feedback to one assistant answer | AI Chat |
 | `DELETE` | `/api/chat/history` | JWT | Clear conversation history for a session | AI Chat |
+| `GET` | `/api/chat/moderation/actions` | JWT |  | Community Chat, Community Chat |
+| `GET` | `/api/chat/moderation/me` | JWT |  | Community Chat, Community Chat |
+| `POST` | `/api/chat/moderation/moderators/{target_user_id}` | JWT |  | Community Chat, Community Chat |
+| `POST` | `/api/chat/moderation/moderators/{target_user_id}/revoke` | JWT |  | Community Chat, Community Chat |
+| `GET` | `/api/chat/moderation/reports` | JWT |  | Community Chat, Community Chat |
+| `POST` | `/api/chat/moderation/reports/{report_id}/resolve` | JWT |  | Community Chat, Community Chat |
+| `GET` | `/api/chat/moderation/sanctions` | JWT |  | Community Chat, Community Chat |
+| `POST` | `/api/chat/moderation/sanctions` | JWT |  | Community Chat, Community Chat |
+| `POST` | `/api/chat/moderation/sanctions/{sanction_id}/lift` | JWT |  | Community Chat, Community Chat |
 | `GET` | `/api/chat/notices` | JWT | What the assistant raised on its own since you last looked | AI Chat |
 | `POST` | `/api/chat/notices/seen` | JWT | Mark proactive notices seen | AI Chat |
-| `GET` | `/api/chat/online` | JWT |  | Community Chat |
-| `GET` | `/api/chat/rooms` | JWT |  | Community Chat |
-| `POST` | `/api/chat/rooms` | JWT |  | Community Chat |
-| `GET` | `/api/chat/rooms/{room_id}` | JWT |  | Community Chat |
-| `GET` | `/api/chat/rooms/{room_id}/messages` | JWT |  | Community Chat |
-| `POST` | `/api/chat/rooms/{room_id}/messages` | JWT |  | Community Chat |
-| `DELETE` | `/api/chat/rooms/{room_id}/messages/{msg_id}` | JWT |  | Community Chat |
-| `POST` | `/api/chat/rooms/{room_id}/messages/{msg_id}/reactions` | JWT | Add an emoji reaction to a message. Idempotent — adding the same emoji twice is a no-op. | Community Chat |
-| `DELETE` | `/api/chat/rooms/{room_id}/messages/{msg_id}/reactions/{emoji}` | JWT | Remove the current user's emoji reaction from a message. | Community Chat |
-| `POST` | `/api/chat/rooms/{room_id}/read` | JWT | Mark all messages in a room as read for the current user. | Community Chat |
+| `GET` | `/api/chat/online` | JWT | Who was seen in the last 60 s, as display names — never raw user ids. | Community Chat, Community Chat |
+| `GET` | `/api/chat/rooms` | JWT |  | Community Chat, Community Chat |
+| `POST` | `/api/chat/rooms` | JWT |  | Community Chat, Community Chat |
+| `GET` | `/api/chat/rooms/{room_id}` | JWT |  | Community Chat, Community Chat |
+| `POST` | `/api/chat/rooms/{room_id}/invite` | JWT |  | Community Chat, Community Chat |
+| `POST` | `/api/chat/rooms/{room_id}/join` | JWT |  | Community Chat, Community Chat |
+| `POST` | `/api/chat/rooms/{room_id}/leave` | JWT |  | Community Chat, Community Chat |
+| `GET` | `/api/chat/rooms/{room_id}/members` | JWT |  | Community Chat, Community Chat |
+| `POST` | `/api/chat/rooms/{room_id}/members/{target_user_id}/remove` | JWT |  | Community Chat, Community Chat |
+| `GET` | `/api/chat/rooms/{room_id}/messages` | JWT | History, oldest first within the page. ``before=<message id>`` pages back. | Community Chat, Community Chat |
+| `POST` | `/api/chat/rooms/{room_id}/messages` | JWT |  | Community Chat, Community Chat |
+| `DELETE` | `/api/chat/rooms/{room_id}/messages/{msg_id}` | JWT | The author deletes their own; a moderator deletes anyone's WITH a reason. | Community Chat, Community Chat |
+| `POST` | `/api/chat/rooms/{room_id}/messages/{msg_id}/reactions` | JWT | Add an allow-listed emoji reaction. Idempotent; the response carries counts, never who. | Community Chat, Community Chat |
+| `DELETE` | `/api/chat/rooms/{room_id}/messages/{msg_id}/reactions/{emoji}` | JWT |  | Community Chat, Community Chat |
+| `POST` | `/api/chat/rooms/{room_id}/messages/{msg_id}/report` | JWT |  | Community Chat, Community Chat |
+| `POST` | `/api/chat/rooms/{room_id}/moderators/{target_user_id}` | JWT |  | Community Chat, Community Chat |
+| `POST` | `/api/chat/rooms/{room_id}/read` | JWT |  | Community Chat, Community Chat |
+| `POST` | `/api/chat/rooms/{room_id}/slow-mode` | JWT |  | Community Chat, Community Chat |
+| `GET` | `/api/chat/search` | JWT | Messages containing *q*, only from rooms the caller can read (filtered in the query). | Community Chat, Community Chat |
 | `GET` | `/api/chat/status` | JWT | AI chat readiness check | AI Chat |
 | `POST` | `/api/chat/stream` | JWT | Stream a message from the AI assistant | AI Chat |
 | `GET` | `/api/control-plane/audit` | JWT |  | Control Plane |
