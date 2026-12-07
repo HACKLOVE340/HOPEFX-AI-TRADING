@@ -63,3 +63,25 @@ def test_no_trading_or_signal_module_imports_it():
                 elif isinstance(node, ast.Import):
                     names = [a.name for a in node.names]
                 assert not any(n.startswith(banned) for n in names), path
+
+
+def test_only_returned_articles_are_scored_off_the_event_loop(monkeypatch):
+    import threading
+
+    seen = {}
+
+    class _Spy:
+        def predict(self, texts):
+            seen["n"] = len(texts)
+            seen["thread"] = threading.current_thread() is threading.main_thread()
+            return ["neutral"] * len(texts)
+
+    class _Many:
+        async def get_latest(self, limit, symbol):
+            return [{"id": str(i), "title": f"t{i}", "impact": "high" if i % 2 else "low"} for i in range(10)]
+
+    monkeypatch.setattr(news_feed, "_get_news_manager", lambda: _Many())
+    monkeypatch.setattr(news_feed, "_get_nuclear_scorer", lambda: None)
+    monkeypatch.setattr(fs, "active_model", lambda: _Spy())
+    out = asyncio.run(news_feed.get_news_feed(limit=3, symbol=None, impact="high"))
+    assert len(out["articles"]) == 3 and seen["n"] == 3 and seen["thread"] is False
