@@ -1833,3 +1833,31 @@ kind = "runtime_guard"
 runs = "execution/fix_adapter.py:FIXAdapter._dispatch_exec_report (read by execution/fix_router.py:FIXRouter._send_fix)"
 evidence = "tests/unit/test_fix_new_ack_keeps_the_order_pending.py"
 injected = "Codex P1 on PR #434: a stubbed quickfix wire send dispatches ExecType=NEW then FILL; pre-fix the NEW popped the pending future, the router halted with FIXOrderOutcomeUnknown and the FILL was dropped as unsolicited (2 of 4 failed: NEW->FILL lost the fill, NEW->REJECTED did not raise the rejection). The halt guards pass before and after: NEW then silence still times out to outcome unknown, halts and never calls REST; a NEW carrying quantity still halts. No venue or quickfix session run."
+
+[[gate]]
+id = "rest_reduce_requires_the_tracked_quantity_to_match_the_broker"
+kind = "runtime_guard"
+runs = "api/trading.py:_record_close_in_position_manager"
+evidence = "tests/unit/test_reduce_contract_and_mobile_type_refusals.py"
+injected = "Codex P2 on PR #434 (950cb99da): manager tracked 10, broker held 8 before the order, fill 3. Pre-fix the manager was reduced to 7 (broker 5) and the answer was 'reduced' (2 tests failed: 'reduced' == 'unresolved'). Now a mismatch, or no pre-order quantity, answers 'unresolved' naming both figures and changes nothing. Control: tracked 8, broker 8, fill 3 still records 'reduced' and leaves 5. No broker run."
+
+[[gate]]
+id = "paper_fill_requires_a_contract_spec_row"
+kind = "runtime_guard"
+runs = "brokers/paper_trading.py:PaperTradingBroker.place_order (ContractSpecMissing); api/trading.py:_route_to_broker (422 no_contract_spec)"
+evidence = "tests/unit/test_reduce_contract_and_mobile_type_refusals.py"
+injected = "Codex P2 on PR #434 (950cb99da): with commission_per_lot=0, _deduct_commission returned before units_to_lots, so XPTUSD (no spec row) filled. Pre-fix: DID NOT RAISE, and the REST route answered 502 outcome-unknown for the refusal. Now the spec is read before the fee and the fill; nothing changes (balance, orders, positions) and REST answers 422 no_contract_spec. No broker run."
+
+[[gate]]
+id = "mobile_orders_are_market_only_before_the_order_path"
+kind = "runtime_guard"
+runs = "mobile/api_v2.py:MobileAPIServer place_order route (POST /api/v2/orders)"
+evidence = "tests/unit/test_reduce_contract_and_mobile_type_refusals.py"
+injected = "Codex P2 on PR #434 (950cb99da): LIMIT and STOP passed the schema and reached the order handler, which the market-only REST path refuses with 422 after the gates. Pre-fix both parametrised cases answered 200 through a stub handler (the handler was called). Now 422 'orders are market-only. Order not sent.' and the handler is never called. No new route to a broker was added."
+
+[[gate]]
+id = "async_position_writes_fail_loudly"
+kind = "runtime_guard"
+runs = "execution/redis_state.py:AsyncRedisStateStore.save_position, remove_position (PositionStateWriteError); read by execution/position_manager.py open/reduce/close rollbacks"
+evidence = "tests/unit/test_reduce_contract_and_mobile_type_refusals.py"
+injected = "Codex P2 on PR #434 (950cb99da): a Redis client whose writes raise OSError. Pre-fix save_position and remove_position logged and returned (DID NOT RAISE), so a reduce was answered 'reduced' while Redis kept the old quantity. Now both raise PositionStateWriteError; the manager rolls back and the REST path answers 'unresolved' naming save_position. No Redis server was exercised."
