@@ -80,3 +80,36 @@ describe('opening a room reads it', () => {
     await waitFor(() => expect(screen.queryByText('3')).toBeNull());
   });
 });
+
+describe('the server keeps one copy of each message and shows tombstones', () => {
+  const frame = (ws: { onmessage: ((ev: { data: string }) => void) | null }, body: unknown) =>
+    act(() => ws.onmessage?.({ data: JSON.stringify(body) }));
+  const m = { id: 'm9', room_id: 'r1', user_id: 'u2', username: 'bob', content: 'buy now, guaranteed', created_at: '2026-12-07T10:00:00Z' };
+
+  it('replaces a message with its tombstone when a message_deleted frame arrives', async () => {
+    renderPage();
+    await waitFor(() => expect(sockets.length).toBeGreaterThan(0));
+    const ws = sockets[sockets.length - 1]!;
+    frame(ws, { type: 'message', message: m });
+    expect(await screen.findByText('buy now, guaranteed')).toBeTruthy();
+    frame(ws, { type: 'message_deleted', room_id: 'r1', message: { ...m, content: '', deleted: true, deleted_by_moderator: true } });
+    expect(await screen.findByText('Message removed by a moderator')).toBeTruthy();
+    expect(screen.queryByText('buy now, guaranteed')).toBeNull();
+  });
+
+  it('does not show the same message twice when its frame arrives again', async () => {
+    renderPage();
+    await waitFor(() => expect(sockets.length).toBeGreaterThan(0));
+    const ws = sockets[sockets.length - 1]!;
+    frame(ws, { type: 'message', message: m });
+    frame(ws, { type: 'message', message: m });
+    await screen.findByText('buy now, guaranteed');
+    expect(screen.getAllByText('buy now, guaranteed')).toHaveLength(1);
+  });
+
+  it('renders a tombstone from history as removed, not as a blank bubble', async () => {
+    chat.messages.mockResolvedValueOnce({ data: { messages: [{ ...m, content: '', deleted: true }] } } as never);
+    renderPage();
+    expect(await screen.findByText('Message deleted')).toBeTruthy();
+  });
+});

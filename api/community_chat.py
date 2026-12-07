@@ -204,7 +204,7 @@ async def _ws_room_for(sub: str | None, role: str | None, room_id: str) -> dict 
 _CHAT_CONNECTIONS: dict[str, list[WebSocket]] = {}
 #: socket -> the user it belongs to (for eviction).
 _SOCKET_OWNER: dict[WebSocket, str | None] = {}
-_SUBSCRIBER: dict[str, Any] = {"task": None}
+_SUBSCRIBER: dict[str, Any] = {"task": None, "connected": False}
 
 
 def _redis() -> Any:
@@ -286,25 +286,49 @@ async def _on_remote(raw: str | bytes) -> None:
     await _apply(envelope)
 
 
-async def _subscribe_forever() -> None:
-    from cache.redis_client import redis_url_for_clients
-    from redis_url import redis_url_with_password
-
-    url = redis_url_for_clients()
-    if not url:
-        return
+async def _subscribe_once(url: str) -> None:
     import redis.asyncio as aredis
 
-    client = aredis.from_url(redis_url_with_password(url))
+    client = aredis.from_url(url)
     pubsub = client.pubsub()
-    await pubsub.subscribe(_FANOUT_CHANNEL)
     try:
+        await pubsub.subscribe(_FANOUT_CHANNEL)
+        _SUBSCRIBER["connected"] = True
         async for message in pubsub.listen():
             if message.get("type") == "message":
                 await _on_remote(message.get("data"))
     finally:
-        await pubsub.unsubscribe(_FANOUT_CHANNEL)
-        await client.aclose()
+        _SUBSCRIBER["connected"] = False
+        try:
+            await pubsub.aclose()
+            await client.aclose()
+        except Exception:  # noqa: S110  # nosec B110 — the connection is already gone
+            pass
+
+
+async def _subscribe_forever() -> None:
+    """Listen for other workers' frames; reconnect with backoff when Redis drops.
+
+    Without the loop, one Redis restart ended cross-worker delivery (and ban
+    eviction) for the life of the process while status still said "pub/sub".
+    """
+    from cache.redis_client import redis_url_for_clients
+    from redis_url import redis_url_with_password
+
+    delay = 1.0
+    while True:
+        url = redis_url_for_clients()
+        if not url:
+            return
+        try:
+            await _subscribe_once(redis_url_with_password(url))
+            delay = 1.0
+        except asyncio.CancelledError:
+            raise
+        except Exception as exc:
+            logger.warning("community chat: fan-out subscriber lost Redis (%s); retrying", type(exc).__name__)
+        await asyncio.sleep(delay)
+        delay = min(delay * 2, 30.0)
 
 
 def _ensure_subscriber() -> None:
@@ -575,7 +599,11 @@ async def join_room(room_id: str, user: TokenPayload = Depends(get_current_user)
 @router.post("/rooms/{room_id}/leave")
 async def leave_room(room_id: str, user: TokenPayload = Depends(get_current_user)) -> dict:
     room = await _room_for(user, room_id, "leave")
-    return await _call(_store().leave, _caller(user), room["id"])
+    result = await _call(_store().leave, _caller(user), room["id"])
+    if room["type"] == "private":
+        # A member who left must stop receiving the room's frames on open sockets.
+        _spawn(_fanout_evict(str(user.sub), room["id"]), name=f"chat_evict_leave_{room['id']}")
+    return result
 
 
 @router.post("/rooms/{room_id}/invite")
@@ -726,9 +754,12 @@ async def online_users(user: TokenPayload = Depends(get_current_user)) -> dict:
 async def chat_status(user: TokenPayload = Depends(get_current_user)) -> dict:
     """What this deployment's community chat can and cannot do, measured now."""
     redis_ok = await run_in_threadpool(_redis) is not None
+    task = _SUBSCRIBER.get("task")
     return {
         "storage": "database",
         "fanout": "redis_pubsub" if redis_ok else "this_process_only",
+        # Whether THIS worker is currently receiving other workers' frames.
+        "fanout_subscriber_connected": bool(_SUBSCRIBER.get("connected") and task is not None and not task.done()),
         "presence": "all_workers" if redis_ok else "this_process_only",
         "max_message_chars": MAX_MESSAGE_CHARS,
     }

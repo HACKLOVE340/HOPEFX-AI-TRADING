@@ -27,8 +27,8 @@ injected = "Use two actual runners over one store: the reader formerly reported 
 id = "community_room_privacy"
 kind = "runtime_guard"
 runs = "api/community_chat.py:_room_for; _ws_room_for; api/community_store.py:CommunityStore.resolve; CommunityStore.search; CommunityStore.mark_read"
-evidence = "tests/unit/test_community_foundation.py; tests/unit/test_community_chat_private_rooms.py"
-injected = "Against the pre-change router (tagged stash of api/community_chat.py): Bob read Alice's support-room message through the shared 'support' room, /api/chat/online returned raw user ids, a DM to a nonexistent user and to oneself returned 200, and search/mention/invite routes did not exist; all now refuse (404/422/503) or filter in SQL. A moderator's read of a private room no longer creates a membership row. Positive controls: the owner, an invited-then-joined member and support staff still read."
+evidence = "tests/unit/test_community_foundation.py; tests/unit/test_community_chat_private_rooms.py; tests/unit/test_community_cross_worker_and_privacy.py"
+injected = "Against the pre-change router (tagged stash of api/community_chat.py): Bob read Alice's support-room message through the shared 'support' room, /api/chat/online returned raw user ids, a DM to a nonexistent user and to oneself returned 200, and search/mention/invite routes did not exist; all now refuse (404/422/503) or filter in SQL. A moderator's read of a private room no longer creates a membership row. Second pass: a non-staff community moderator read support content through the report queue, a globally banned user could DM, and a member who left kept their socket; each failed against 4ee06df98 and now refuses or evicts. Positive controls: the owner, an invited-then-joined member and support staff still read."
 [[gate]]
 id = "community_moderation_audit"
 kind = "runtime_guard"

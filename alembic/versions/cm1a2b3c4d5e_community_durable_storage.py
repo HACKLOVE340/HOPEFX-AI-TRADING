@@ -139,7 +139,7 @@ def upgrade() -> None:
             sa.Column("content", sa.Text(), nullable=False),
             sa.Column("created_at", sa.DateTime(timezone=True), nullable=False),
             sa.Column("read_at", sa.DateTime(timezone=True), nullable=True),
-            sa.CheckConstraint("user_low < user_high", name="ck_community_dm_pair_order"),
+            sa.CheckConstraint("user_low <> user_high", name="ck_community_dm_pair_order"),
             sa.PrimaryKeyConstraint("id"),
             sa.UniqueConstraint("public_id"),
         )

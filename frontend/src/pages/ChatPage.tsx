@@ -36,7 +36,23 @@ interface ChatMessage {
   content: string;
   created_at: string;
   edited?: boolean;
+  /** A tombstone: the server keeps the row and blanks its content. */
+  deleted?: boolean;
+  deleted_by_moderator?: boolean;
+  reply_to?: string | null;
 }
+
+/** Append, or replace in place when the id is already shown (own echo, tombstone). */
+const upsertMessage = (list: ChatMessage[], msg: ChatMessage): ChatMessage[] =>
+  list.some(m => m.id === msg.id) ? list.map(m => (m.id === msg.id ? msg : m)) : [...list, msg];
+
+/** The refusal the server gave (too long, slow mode, muted), or a generic line. */
+const sendFailure = (err: unknown): string => {
+  const detail = (err as { response?: { data?: { detail?: unknown } } })?.response?.data?.detail;
+  return typeof detail === 'string' && detail
+    ? detail
+    : 'Message failed to send — check your connection and try again.';
+};
 
 const ROOM_ICONS: Record<string, LucideIcon> = {
   community: MessagesSquare,
@@ -56,6 +72,9 @@ const ChatPage: React.FC = () => {
   const token = useStore(s => s.token);
 
   const toast = useToast();
+  // The socket effect must not reconnect when the toast object changes identity.
+  const toastRef = useRef(toast);
+  toastRef.current = toast;
   const [rooms, setRooms]           = useState<ChatRoom[]>([]);
   const [activeRoom, setActiveRoom] = useState<ChatRoom | null>(null);
   const [messages, setMessages]     = useState<ChatMessage[]>([]);
@@ -134,8 +153,11 @@ const ChatPage: React.FC = () => {
       ws.onmessage = (ev) => {
         try {
           const msg = JSON.parse(ev.data as string) as { type?: string; message?: ChatMessage };
-          if (msg.type === 'message' && msg.message) {
-            setMessages(prev => [...prev, msg.message!]);
+          if ((msg.type === 'message' || msg.type === 'message_deleted') && msg.message) {
+            setMessages(prev => upsertMessage(prev, msg.message!));
+          } else if (msg.type === 'evicted') {
+            setMessages([]);
+            toastRef.current.error('You no longer have access to this room.');
           }
         } catch { /* ignore */ }
       };
@@ -159,12 +181,15 @@ const ChatPage: React.FC = () => {
     };
     setMessages(prev => [...prev, optimistic]);
     try {
-      await chatApi.sendMessage(activeRoom.id, content);
-    } catch {
-      // Remove optimistic message, restore the draft, and tell the user.
+      const res = await chatApi.sendMessage(activeRoom.id, content);
+      const saved = (res as { data?: ChatMessage } | undefined)?.data;
+      // The live frame may already have delivered this message: keep one copy.
+      if (saved?.id) setMessages(prev => upsertMessage(prev.filter(m => m.id !== optimistic.id), saved));
+    } catch (err) {
+      // Remove optimistic message, restore the draft, and tell the user why.
       setMessages(prev => prev.filter(m => m.id !== optimistic.id));
       setInput(content);
-      toast.error('Message failed to send — check your connection and try again.');
+      toast.error(sendFailure(err));
     } finally { setSending(false); inputRef.current?.focus(); }
   };
 
@@ -264,7 +289,9 @@ const ChatPage: React.FC = () => {
                   borderRadius: isOwn(msg) ? '12px 12px 2px 12px' : '12px 12px 12px 2px',
                   padding: '8px 12px', fontSize: 'var(--fs-body)', color: 'var(--text-strong)', lineHeight: 1.5,
                 }}>
-                  {msg.content}
+                  {msg.deleted
+                    ? <em style={{ color: 'var(--text-muted)' }}>{msg.deleted_by_moderator ? 'Message removed by a moderator' : 'Message deleted'}</em>
+                    : msg.content}
                 </div>
                 <div style={{ fontSize: 'var(--fs-micro)', color: 'var(--text-faint)', marginTop: 'var(--space-3)', textAlign: isOwn(msg) ? 'right' : 'left' }}>
                   {new Date(msg.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}

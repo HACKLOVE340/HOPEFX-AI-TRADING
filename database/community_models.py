@@ -151,7 +151,9 @@ class CommunityDirectMessage(Base):
     read_at = Column(DateTime(timezone=True), nullable=True)
 
     __table_args__ = (
-        CheckConstraint("user_low < user_high", name="ck_community_dm_pair_order"),
+        # "<>" not "<": the pair is ordered by Python's code-point sort, and a
+        # database comparing text under its own collation could disagree.
+        CheckConstraint("user_low <> user_high", name="ck_community_dm_pair_order"),
         Index("ix_community_dm_pair", "tenant_id", "user_low", "user_high", "id"),
         Index("ix_community_dm_sender", "tenant_id", "sender_sub", "created_at"),
     )

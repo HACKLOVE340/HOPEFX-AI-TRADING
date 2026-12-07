@@ -967,6 +967,8 @@ class CommunityStore:
         text, _ = validate_content(content)
         low, high = sorted((caller.sub, recipient))
         with self._session_factory() as session:
+            if self._active_sanction(session, caller.sub, "ban", None) is not None:
+                raise Refused(403, "You are banned from the community.", code="banned")
             if self._active_sanction(session, caller.sub, "mute", None) is not None:
                 raise Refused(403, "You are muted.", code="muted")
             self._flood(session, caller.sub)
@@ -1058,6 +1060,13 @@ class CommunityStore:
                 if not rooms:
                     raise Refused(403, "Only moderators can read the report queue.", code="not_moderator")
                 query = query.filter(CommunityReport.room_id.in_(rooms))
+            if not caller.is_staff:
+                # A support conversation is the customer's and support staff's alone:
+                # a community moderator does not see it through the queue either.
+                support_rooms = select(CommunityRoom.id).where(
+                    CommunityRoom.tenant_id == self.tenant, CommunityRoom.kind == "support"
+                )
+                query = query.filter(CommunityReport.room_id.notin_(support_rooms))
             rows = query.order_by(CommunityReport.created_at).limit(200).all()
             out = []
             for r in rows:
@@ -1081,6 +1090,8 @@ class CommunityStore:
                 raise Refused(404, "Report not found")
             room = self._room(session, report.room_id)
             if room is None or not self._is_room_moderator(session, caller, room):
+                raise Refused(404, "Report not found")
+            if room.kind == "support" and not caller.is_staff:
                 raise Refused(404, "Report not found")
             msg = (
                 session.query(CommunityMessage)
