@@ -125,6 +125,15 @@ class StalePriceError(RuntimeError):
     """
 
 
+class ConversionRateUnavailable(StalePriceError):
+    """A cross-pair order refused: no live quote->USD rate (owner decision 2026-12-07).
+
+    Raised before any fee, fill or state change, so the order was not executed.
+    A ``StalePriceError`` so every caller that already treats a missing price as
+    a designed, not-executed refusal does the same here.
+    """
+
+
 # ── Per-symbol spread table (bid-ask half-spread in price units) ──────────────
 # Sources: typical retail broker spreads during liquid hours.
 # Used as the base spread; actual slippage adds a random component on top.
@@ -944,6 +953,10 @@ class PaperTradingBroker(BrokerConnector):
                     "entry_commission": pos_dict.get("entry_commission", 0),
                     "model_realized_pnl": pos_dict.get("model_realized_pnl", 0),
                 }
+                if measurements["unrealized_pnl"] is None:
+                    # An unknown mark (a cross with no live USD rate): recomputed
+                    # on every read, so it is restored as unknown, not refused.
+                    measurements.pop("unrealized_pnl")
                 if any(
                     isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value)
                     for value in measurements.values()
@@ -983,7 +996,9 @@ class PaperTradingBroker(BrokerConnector):
                     quantity=qty,
                     entry_price=entry,
                     current_price=current if current > 0 else entry,
-                    unrealized_pnl=float(pos_dict.get("unrealized_pnl", 0)),
+                    unrealized_pnl=(
+                        None if pos_dict.get("unrealized_pnl", 0) is None else float(pos_dict.get("unrealized_pnl", 0))
+                    ),
                     realized_pnl=float(pos_dict.get("realized_pnl", 0)),
                     stop_loss=pos_dict.get("stop_loss"),
                     take_profit=pos_dict.get("take_profit"),
@@ -1237,6 +1252,13 @@ class PaperTradingBroker(BrokerConnector):
                 )
             logger.warning("%s Set PAPER_PRICE_STALE_SECONDS=0 to suppress in offline demo mode.", msg)
 
+        # A cross pair's P&L needs a live quote->USD rate (owner decision
+        # 2026-12-07, OWNER_DIRECTIVES 110). Without one, any order on it --
+        # open, add, reverse or close -- is refused here, before the fee and the
+        # fill, rather than booking yen or pounds as dollars. The rate read now
+        # is the one the fill books with, so it cannot vanish between the two.
+        usd_rate = self._frozen_usd_rate(symbol)
+
         # Create order
         order = Order(
             id=order_id,
@@ -1331,6 +1353,7 @@ class PaperTradingBroker(BrokerConnector):
                 model_version=model_version,
                 order_id=order_id,
                 reference_mid=current_price,
+                usd_rate=usd_rate,
             )
             order.brackets_requested = stop_loss is not None or take_profit is not None
             order.brackets_applied = True
@@ -1576,7 +1599,16 @@ class PaperTradingBroker(BrokerConnector):
         stop_hit = sl is not None and (price <= sl if is_buy else price >= sl)
         profit_hit = tp is not None and (price >= tp if is_buy else price <= tp)
         if stop_hit or profit_hit:
-            self.close_position(symbol)
+            try:
+                self.close_position(symbol)
+            except ConversionRateUnavailable:
+                # Refused before anything was booked; the position stays open
+                # and the bracket is re-checked on the next mark.
+                logger.error(
+                    "Paper %s %s hit but not closed: no live USD rate for the cross",
+                    symbol,
+                    "stop-loss" if stop_hit else "take-profit",
+                )
 
     def _read_tick(self, symbol: str):
         tick = self._latest_ticks.get(symbol)
@@ -1723,7 +1755,10 @@ class PaperTradingBroker(BrokerConnector):
                 unrealized_pnl = (current_price - position.entry_price) * position.quantity
             else:
                 unrealized_pnl = (position.entry_price - current_price) * position.quantity
-            unrealized_pnl = self._pnl_in_account_currency(position.symbol, unrealized_pnl, current_price)
+            try:
+                unrealized_pnl = self._pnl_in_account_currency(position.symbol, unrealized_pnl, current_price)
+            except ConversionRateUnavailable:
+                unrealized_pnl = None  # unknown: never the quote amount, never 0
             position.current_price = current_price
             position.unrealized_pnl = unrealized_pnl
             if not hasattr(position, "id") or not position.id:
@@ -2036,24 +2071,59 @@ class PaperTradingBroker(BrokerConnector):
                 return self.market_prices.get(alias)
         return None
 
-    def _pnl_in_account_currency(self, symbol: str, amount_quote: float, price: float) -> float:
+    def _frozen_usd_rate(self, symbol: str):
+        """The live quote->USD rate a fill on ``symbol`` books with, read once.
+
+        ``None`` for a USD-quoted or USD-base row, which needs no other quote.
+        For a cross, a ``usd_rate`` callable holding the two live readings taken
+        now; :class:`ConversionRateUnavailable` when neither is usable.
+        """
+        from core.contract_spec import MarginConversionUnavailable, UnknownInstrumentError, usd_conversion_currency
+
+        try:
+            quote = usd_conversion_currency(symbol)
+        except UnknownInstrumentError:
+            return None  # no spec row: unchanged here; margin already reports no free margin
+        if quote is None:
+            return None
+        readings = {pair: self._live_usd_rate(pair) for pair in (f"{quote}USD", f"USD{quote}")}
+
+        def usd_rate(pair: str):
+            return readings.get(pair)
+
+        from core.contract_spec import pnl_to_usd
+
+        try:
+            pnl_to_usd(symbol, 1.0, 1.0, usd_rate=usd_rate)
+        except MarginConversionUnavailable:
+            raise ConversionRateUnavailable(
+                f"no live {quote}USD rate (nor USD{quote}); cross-pair paper positions need one -- "
+                f"{symbol} is not filled, so nothing is booked in {quote} as if it were USD"
+            ) from None
+        return usd_rate
+
+    def _pnl_in_account_currency(self, symbol: str, amount_quote: float, price: float, usd_rate=None) -> float:
         """Quote-currency P&L in USD, by ``core.contract_spec.pnl_to_usd``.
 
         (price difference) x units is in the QUOTE currency; it was added to the
         USD balance and equity as if it were dollars (a 1.00 move on 100,000
-        USDJPY showed +$100,000 instead of +$662). A cross with no live
-        quote->USD rate cannot be converted: the amount is left in its quote
-        currency and logged at ERROR. What to book then is an owner decision
-        (a close cannot be refused); margin for the same position already
-        reports no free margin (``_margin_snapshot``), so no new risk is opened.
+        USDJPY showed +$100,000 instead of +$662). ``usd_rate`` is the reading a
+        fill froze (``_frozen_usd_rate``); without it the live rate is read now.
+        A cross with no live quote->USD rate raises
+        :class:`ConversionRateUnavailable` -- never the quote amount as dollars
+        (owner decision 2026-12-07): a fill is refused, a mark is unknown.
         """
-        from core.contract_spec import MarginConversionUnavailable, pnl_to_usd
+        from core.contract_spec import MarginConversionUnavailable, UnknownInstrumentError, pnl_to_usd
 
         try:
-            return pnl_to_usd(symbol, amount_quote, price, usd_rate=self._live_usd_rate)
-        except MarginConversionUnavailable:
-            logger.error("Paper P&L: no live USD rate for %s -- amount left in its quote currency", symbol)
+            return pnl_to_usd(symbol, amount_quote, price, usd_rate=usd_rate or self._live_usd_rate)
+        except UnknownInstrumentError:
+            # No spec row, so no quote currency is known: the amount is left as
+            # it was before this conversion existed. Such a position already
+            # reports no free margin (``_margin_snapshot``).
             return amount_quote
+        except MarginConversionUnavailable as exc:
+            raise ConversionRateUnavailable(str(exc)) from None
 
     def _margin_snapshot(self, positions: list, equity: float) -> tuple[float, float]:
         """Margin the open positions use, from the contract spec (WP-H), in USD.
@@ -2079,7 +2149,8 @@ class PaperTradingBroker(BrokerConnector):
     def _get_account_info_sync(self) -> AccountInfo:
         """Sync helper — returns AccountInfo dataclass."""
         positions = self._get_positions_sync()
-        total_unrealized = sum(p.unrealized_pnl for p in positions)
+        unmeasured = tuple(p.symbol for p in positions if p.unrealized_pnl is None)
+        total_unrealized = sum(p.unrealized_pnl for p in positions if p.unrealized_pnl is not None)
         equity = self.balance + total_unrealized
         margin_used, margin_available = self._margin_snapshot(positions, equity)
         return AccountInfo(
@@ -2090,6 +2161,7 @@ class PaperTradingBroker(BrokerConnector):
             positions_count=len(self.positions),
             account_id=self._user_id,
             unrealized_pnl=total_unrealized,
+            pnl_unmeasured_symbols=unmeasured,
             timestamp=datetime.now(UTC),
         )
 
@@ -2323,6 +2395,7 @@ class PaperTradingBroker(BrokerConnector):
         model_version: str | None = None,
         order_id: str | None = None,
         reference_mid: float | None = None,
+        usd_rate=None,
     ):
         """Update or create position.
 
@@ -2339,7 +2412,7 @@ class PaperTradingBroker(BrokerConnector):
             entry_fee = getattr(position, "entry_commission", 0.0) * closed_qty / position.quantity
             exit_fee = commission * closed_qty / quantity
             gross = (price - position.entry_price) * closed_qty * (1 if position.side == OrderSide.BUY else -1)
-            gross = self._pnl_in_account_currency(symbol, gross, price)
+            gross = self._pnl_in_account_currency(symbol, gross, price, usd_rate=usd_rate)
             closed = Position(
                 id=position.id,
                 symbol=symbol,

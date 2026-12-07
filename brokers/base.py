@@ -360,6 +360,10 @@ class AccountInfo:
     account_id: str = ""
     currency: str = "USD"
     unrealized_pnl: float = 0.0
+    #: Open positions whose unrealized P&L cannot be measured in ``currency``
+    #: (a paper cross pair with no live quote->USD rate). Their P&L is left
+    #: out of ``unrealized_pnl`` and ``equity``, which are then incomplete.
+    pnl_unmeasured_symbols: tuple[str, ...] = ()
 
     @property
     def nav(self) -> float:

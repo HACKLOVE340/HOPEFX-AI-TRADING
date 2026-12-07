@@ -532,3 +532,9 @@ MASTER_OUTSTANDING §A32.
 104. **Upgrade the npm dependencies with known vulnerabilities in `dashboard/` and `mobile-app/`** (decided, not built).
 105. **Market data: wait for OANDA's written permission** (directive 91); the owner sends the drafted request; no feed
      is bought now; intraday charts keep saying unavailable, with the reason.
+110. **Paper cross pairs need a live quote→USD rate (2026-12-07).** A paper order on a cross pair (quote currency
+     neither USD nor a USD-base row: EURGBP, EURJPY, GBPJPY) is REFUSED, before any fee, fill or state change, when no
+     live quote→USD rate exists; never a rate of 1.0. An open cross position whose rate later disappears has UNKNOWN
+     unrealized P&L (left out of equity, reported as unknown, not 0), and its close is refused until a rate is back
+     rather than booking an unconverted amount. MASTER_OUTSTANDING §A33.5 (scope: paper broker; built 2026-12-07 on
+     `claude/arena-followups`). Numbers 106–109 are taken on `claude/community-foundation`.

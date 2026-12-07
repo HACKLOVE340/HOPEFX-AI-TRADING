@@ -1677,6 +1677,11 @@ def _stale_price_error() -> type[BaseException]:
 _StalePriceError = _stale_price_error()
 
 
+def _price_refusal_code(exc: BaseException) -> str:
+    """``conversion_rate_unavailable`` for a cross pair with no live USD rate, else ``stale_price``."""
+    return "conversion_rate_unavailable" if type(exc).__name__ == "ConversionRateUnavailable" else "stale_price"
+
+
 class OrderOutcomeUnknown(HTTPException):
     """The broker was asked to place an order and we cannot say whether it exists.
 
@@ -1774,7 +1779,20 @@ async def _route_to_broker(order: "OrderRequest", user_id: str, *, client_order_
         # naming what would work); orders now match it. The generic handler keeps
         # the "check server logs" shape for genuinely unexpected faults, where
         # that is the truthful message.
-        logger.warning("Order refused: stale price for %s (user=%s)", order.symbol, user_id)
+        logger.warning("Order refused: %s for %s (user=%s)", _price_refusal_code(exc), order.symbol, user_id)
+        if _price_refusal_code(exc) == "conversion_rate_unavailable":
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail={
+                    "error": "conversion_rate_unavailable",
+                    "message": str(exc),
+                    "symbol": order.symbol,
+                    "remedy": [
+                        "Wait for a live quote on the USD pair of this cross's quote currency "
+                        "(e.g. USDJPY for EURJPY), then resubmit; nothing was filled.",
+                    ],
+                },
+            ) from None
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
             detail={
@@ -4065,7 +4083,16 @@ async def close_position(
     # both. The pre-close record is the only place those figures exist.
     _pos_before_close = await _find_open_position(user.sub, position_id)
 
-    success = await _user_broker_call(user.sub, "close_position", position_id)
+    try:
+        success = await _user_broker_call(user.sub, "close_position", position_id)
+    except _StalePriceError as exc:
+        # The paper broker refused before booking anything: no current price, or
+        # a cross pair with no live quote->USD rate (owner decision 2026-12-07).
+        # Not a fault and not an unknown outcome -- the position is still open.
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail={"error": _price_refusal_code(exc), "message": str(exc), "position_id": position_id},
+        ) from None
     if success is False:
         # BaseBroker contract: False means there was no such position to close.
         raise HTTPException(

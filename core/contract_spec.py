@@ -33,6 +33,7 @@ __all__ = [
     "pnl_to_usd",
     "units_per_lot",
     "units_to_lots",
+    "usd_conversion_currency",
 ]
 
 CONTRACT_SPEC_VERSION = "2026-11-30.2"  # .1: BTCUSD/ETHUSD/XAGUSD rows (owner decision); .2: margin and P&L in USD
@@ -179,6 +180,7 @@ def pnl_to_usd(
     needs a live ``<Q>USD`` / ``USD<Q>`` rate from ``usd_rate`` and raises
     :class:`MarginConversionUnavailable` without one -- never a rate of 1.0.
     """
+    contract_spec(symbol)  # an unlisted instrument is refused, never sliced into currencies
     key = _canonical(symbol)
     amount = Decimal(repr(float(amount_quote)))
     base, quote = key[:3], key[-3:]
@@ -190,3 +192,19 @@ def pnl_to_usd(
             raise MarginConversionUnavailable(f"no usable {key} price to convert {quote} P&L to {ACCOUNT_CURRENCY}")
         return float(amount / rate)
     return float(amount * _usd_per_quote_unit(quote, usd_rate))
+
+
+def usd_conversion_currency(symbol: str) -> str | None:
+    """The quote currency that needs a live ``<Q>USD`` rate, or ``None``.
+
+    ``None`` for a USD-quoted row (XAUUSD, EURUSD) and a USD-base row (USDJPY),
+    whose USD value needs no other quote. A cross (EURGBP, EURJPY, GBPJPY)
+    returns its quote currency. Read from the spec row, so an instrument the
+    spec does not list raises :class:`UnknownInstrumentError`.
+    """
+    contract_spec(symbol)
+    key = _canonical(symbol)
+    base, quote = key[:3], key[-3:]
+    if ACCOUNT_CURRENCY in (base, quote):
+        return None
+    return quote
