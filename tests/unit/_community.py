@@ -114,18 +114,20 @@ def install(monkeypatch):
     return store, directory, sent
 
 
-def token(sub: str, role: str | None = None, email: str | None = None) -> str:
+def token(sub: str, role: str | None = None, email: str | None = None, two_factor: bool = False) -> str:
     from auth.jwt import ALGORITHM, _get_secret
 
     role = role or DIRECTORY.get(sub, ("", "trader"))[1]
     claims = {"sub": sub, "type": "access", "role": role, "exp": int(time.time()) + 600}
+    if two_factor:
+        claims["two_factor_verified"] = True
     if email:
         claims["email"] = email
     return pyjwt.encode(claims, _get_secret(), algorithm=ALGORITHM)
 
 
-def h(sub: str, role: str | None = None, email: str | None = None) -> dict[str, str]:
-    return {"Authorization": "Bearer " + token(sub, role, email)}
+def h(sub: str, role: str | None = None, email: str | None = None, two_factor: bool = False) -> dict[str, str]:
+    return {"Authorization": "Bearer " + token(sub, role, email, two_factor)}
 
 
 def grant(c, who: str, kind: str = "moderator", by: str = SUPER) -> None:

@@ -87,6 +87,8 @@ def upgrade() -> None:
             sa.Column("granted_at", sa.DateTime(timezone=True), nullable=False),
             sa.Column("revoked_by", sa.String(length=64), nullable=True),
             sa.Column("revoked_at", sa.DateTime(timezone=True), nullable=True),
+            # A superadmin's fresh-TOTP self-grant (directive 109); never NULL.
+            sa.Column("self_approved", sa.Boolean(), nullable=False, server_default=sa.false()),
             sa.PrimaryKeyConstraint("tenant_id", "user_sub", "kind"),
             sa.CheckConstraint("kind IN ('moderator', 'support')", name="ck_community_moderators_kind"),
         )
@@ -211,6 +213,7 @@ def upgrade() -> None:
             sa.Column("message_id", sa.String(length=36), nullable=True),
             sa.Column("report_id", sa.String(length=36), nullable=True),
             sa.Column("reason", sa.String(length=500), nullable=False),
+            sa.Column("self_approved", sa.Boolean(), nullable=False, server_default=sa.false()),
             sa.Column("created_at", sa.DateTime(timezone=True), nullable=False),
             sa.PrimaryKeyConstraint("id"),
         )

@@ -229,6 +229,7 @@ def action_view(row: CommunityModerationAction) -> dict[str, Any]:
         "message_id": row.message_id,
         "report_id": row.report_id,
         "reason": row.reason,
+        "self_approved": bool(row.self_approved),
         "at": _iso(row.created_at),
     }
 
@@ -284,6 +285,7 @@ class CommunityStore:
         room_id: str | None = None,
         message_id: str | None = None,
         report_id: str | None = None,
+        self_approved: bool = False,
     ) -> None:
         """Append the audit row in the caller's transaction (committed with the action)."""
         session.add(
@@ -296,6 +298,7 @@ class CommunityStore:
                 message_id=message_id,
                 report_id=report_id,
                 reason=reason[:MAX_REASON],
+                self_approved=bool(self_approved),
                 created_at=_now(),
             )
         )
@@ -715,20 +718,41 @@ class CommunityStore:
     def set_platform_moderator(self, caller: Caller, target: str, grant: bool, reason: str) -> dict[str, Any]:
         return self.set_grant(caller, target, "moderator", grant, reason)
 
-    def set_grant(self, caller: Caller, target: str, kind: str, grant: bool, reason: str) -> dict[str, Any]:
+    def set_grant(
+        self,
+        caller: Caller,
+        target: str,
+        kind: str,
+        grant: bool,
+        reason: str,
+        *,
+        fresh_totp_verified: bool = False,
+    ) -> dict[str, Any]:
         """Grant or revoke ``kind`` ("moderator" or "support"), audited in the same transaction.
 
-        Owner decision 2026-12-07 — the bootstrap: only a superadmin grants or
-        revokes, never to or from itself, and granting gives the granter no power.
-        The router also requires the role; this check holds for any other caller.
+        Owner decisions 2026-12-07 — the bootstrap: only a superadmin grants or
+        revokes, and granting gives the granter no power. A superadmin may grant
+        ITSELF only when the caller has just verified a fresh TOTP code
+        (directive 109, ADR 0060): ``fresh_totp_verified`` is set by the route
+        after ``core.step_up._default_second_factor`` accepts a code presented
+        with this request, never from a session claim. Such a grant, and its
+        audit row, carry ``self_approved = True``. Revoking one's own right is
+        still refused (unchanged). The router also requires the role.
         """
         reason = _reason(reason)
         if kind not in ("moderator", "support"):
             raise Refused(422, "kind must be moderator or support", code="bad_kind")
         if (caller.role or "") != GRANTER_ROLE:
             raise Refused(403, "Only a superadmin can grant or revoke community rights.", code="not_granter")
-        if target == caller.sub:
-            raise Refused(403, "You cannot grant or revoke your own community rights.", code="self_moderation")
+        self_approved = target == caller.sub
+        if self_approved and not grant:
+            raise Refused(403, "You cannot revoke your own community rights.", code="self_moderation")
+        if self_approved and not fresh_totp_verified:
+            raise Refused(
+                403,
+                "Granting yourself a community right needs a fresh TOTP code with this request (totp_code).",
+                code="self_grant_needs_fresh_totp",
+            )
         with self._session_factory() as session:
             row = (
                 session.query(CommunityModerator)
@@ -739,11 +763,17 @@ class CommunityStore:
             if grant:
                 if row is None:
                     row = CommunityModerator(
-                        tenant_id=self.tenant, user_sub=target, kind=kind, granted_by=caller.sub, granted_at=now
+                        tenant_id=self.tenant,
+                        user_sub=target,
+                        kind=kind,
+                        granted_by=caller.sub,
+                        granted_at=now,
+                        self_approved=self_approved,
                     )
                     session.add(row)
                 else:
                     row.granted_by, row.granted_at, row.revoked_by, row.revoked_at = caller.sub, now, None, None
+                    row.self_approved = self_approved
             else:
                 if row is None or row.revoked_at is not None:
                     raise Refused(404, f"That user does not hold the {kind} grant.", code="not_granted")
@@ -754,12 +784,17 @@ class CommunityStore:
                 action=f"{'grant' if grant else 'revoke'}_{kind}",
                 target=target,
                 reason=reason,
+                self_approved=self_approved,
             )
             session.commit()
-            return {"user_id": target, "kind": kind, "granted": grant, kind: grant}
+            return {"user_id": target, "kind": kind, "granted": grant, kind: grant, "self_approved": self_approved}
 
-    def grants(self, caller: Caller) -> list[dict[str, Any]]:
-        """Current (unrevoked) grants, for the superadmin who must be able to revoke them."""
+    def grants(self, caller: Caller, *, self_approved: bool | None = None) -> list[dict[str, Any]]:
+        """Current (unrevoked) grants, for the superadmin who must be able to revoke them.
+
+        ``self_approved=True`` lists only fresh-TOTP self-grants: the queryable
+        stand-in for ADR 0060's weekly self-approval list, which does not exist yet.
+        """
         if (caller.role or "") != GRANTER_ROLE:
             raise Refused(403, "Only a superadmin can list community grants.", code="not_granter")
         with self._session_factory() as session:
@@ -771,8 +806,15 @@ class CommunityStore:
                 .all()
             )
             return [
-                {"user_id": r.user_sub, "kind": r.kind, "granted_by": r.granted_by, "granted_at": _iso(r.granted_at)}
+                {
+                    "user_id": r.user_sub,
+                    "kind": r.kind,
+                    "granted_by": r.granted_by,
+                    "granted_at": _iso(r.granted_at),
+                    "self_approved": bool(r.self_approved),
+                }
                 for r in rows
+                if self_approved is None or bool(r.self_approved) is self_approved
             ]
 
     def is_moderator_anywhere(self, caller: Caller) -> bool:

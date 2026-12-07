@@ -539,3 +539,7 @@ MASTER_OUTSTANDING §A32.
      only a superadmin can, audited. Self-sanction stays refused (scope: Community; built 2026-12-07).
 108. **Community: a global ban keeps support open.** A globally banned user loses public rooms and DMs, and can still
      read and post in their own support room with staff (scope: Community; built 2026-12-07).
+109. **Community: a superadmin may grant itself the moderator or support right, with a fresh 2FA step-up.** Only with
+     a TOTP code verified at that moment (ADR 0060 pattern: superadmin role + fresh TOTP at approval); without it the
+     self-grant is refused. The grant and its audit entry carry `self_approved`, and self-approved grants are listable
+     for the weekly review ADR 0060 describes. Granting others is unchanged (scope: Community; built 2026-12-07).

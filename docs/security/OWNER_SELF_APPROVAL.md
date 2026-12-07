@@ -1,7 +1,8 @@
 # Owner self-approval — design
 
-- State: **draft design. Nothing here is implemented; every site below still
-  refuses self-approval today.**
+- State: **draft design. One site implements it (row 15, Community grants,
+  directive 109, 2026-12-07); every other site below still refuses
+  self-approval today.**
 - Decision: [ADR 0059](../decisions/0059-a-sandboxed-superadmin-terminal-presence-actions-and-owner-self-approval.md)
   and [owner directive 16](../ai/OWNER_DIRECTIVES.md), 2026-11-12.
 - Rule, in the owner's words: the "approver must differ from the proposer"
@@ -24,7 +25,7 @@ separation-of-duties sites were found then; row 14 was added on 2026-11-25,
 when its creator-only approval was found and fixed. Then the near-misses that
 look similar and are not approvals.
 
-### 1a. Separation-of-duties sites (14)
+### 1a. Separation-of-duties sites (15)
 
 | # | Site | What it guards | Today | Verdict |
 |---|---|---|---|---|
@@ -42,6 +43,7 @@ look similar and are not approvals.
 | 12 | `ai/policy/roles.py` quorum, called by `api/security/fixes.py`, `api/safe_agent_platform.py`, `api/superadmin/auto_healing.py` | AI-authored code patches and repairs: ≥2 distinct approvers, one a superadmin | Distinct-approver count | **Must not** — code reaching the order path; also inside the `ai/vault/protected.py` floor; ADR 0022 stands |
 | 13 | `invariants/governance.py:146` `verify_segregation_of_duties` | The constitutional predicate | creator == approver is a violation | **Unchanged.** Honouring sites call a new, separate predicate (§5); this one is not loosened |
 | 14 | `api/safe_agent_platform.py` `approve_supervisor_task` (`POST /api/safe-platform/supervisor/tasks/{task_id}/approve`) | Approving a supervisor task's plan for restricted execution (execution itself is a separate superadmin-2FA step) | Refuses (403) an approver who is the task's creator or the plan's author, whatever the role, and a task with no recorded creator. Until 2026-11-25 it loaded the task with `created_by=user.sub`, so the creator was the **only** possible approver. The approval records a sha256 digest of the prompt, plan and delegation, and `execute_supervisor_task` refuses (409) when it is missing or no longer matches, so agents attached after approval do not run. The eligible approver reads the prompt, plan, delegation and digest at `GET /api/safe-platform/supervisor/reviews[/{task_id}]` (same eligibility rule; the creator and plan author are refused) and must present that digest to approve (422 without it, 409 if it changed since the review). `tests/unit/test_supervisor_task_approval_needs_a_second_person.py`, `tests/unit/test_supervisor_approval_covers_the_delegation.py`, `tests/unit/test_supervisor_reviewer_sees_what_they_approve.py` | **Undecided (owner, D6)** — self-approval is refused outright because the §3 path is not implemented; whether this site joins the honour list or the "must not" list is open |
+| 15 | `api/community_store.py` `CommunityStore.set_grant`, via `api/community_chat.py` `_self_grant_step_up` (`POST /api/chat/moderation/moderators/{id}`, `POST /api/chat/moderation/support-staff/{id}`) | A superadmin granting a Community moderator or support right — to someone else, or to itself | Granting others: superadmin role. Granting **itself**: superadmin role + the session's 2FA claim + a TOTP code (`totp_code`) verified at that moment by `core.step_up._default_second_factor` → `AuthService.verify_totp_for_user` (the account's own secret, ±1 step, each step single-use via `auth.totp_replay`); the session claim alone, a spent code and a code from minutes ago are refused. The grant row and its audit row carry `self_approved` (never NULL). Self-revoke is refused (unchanged). `tests/unit/test_community_self_grant_needs_a_fresh_totp.py` | **Honour — implemented** (owner, directive 109, 2026-12-07). Non-financial. Freshness is the ±1-step TOTP window (about 90 s), tighter than §3's 5 minutes. No weekly list exists yet: self-grants are listed by `GET /api/chat/moderation/grants?self_approved=true` |
 
 ### 1b. Look alike, but are not approver ≠ proposer (unchanged)
 

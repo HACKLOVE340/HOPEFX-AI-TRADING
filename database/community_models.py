@@ -104,6 +104,9 @@ class CommunityModerator(Base):
     tenant_id = Column(String(64), primary_key=True)
     user_sub = Column(String(64), primary_key=True)
     kind = Column(String(16), primary_key=True, default="moderator")
+    #: True only when a superadmin granted the right to itself with a fresh TOTP
+    #: step-up (directive 109, ADR 0060). Never NULL, so a missing marker is a defect.
+    self_approved = Column(Boolean, nullable=False, default=False)
     granted_by = Column(String(64), nullable=False)
     granted_at = Column(DateTime(timezone=True), nullable=False, default=_utcnow)
     revoked_by = Column(String(64), nullable=True)
@@ -229,6 +232,8 @@ class CommunityModerationAction(Base):
     message_id = Column(String(36), nullable=True)
     report_id = Column(String(36), nullable=True)
     reason = Column(String(500), nullable=False)
+    #: The action was approved by the person it benefits (directive 109). Never NULL.
+    self_approved = Column(Boolean, nullable=False, default=False)
     created_at = Column(DateTime(timezone=True), nullable=False, default=_utcnow)
 
     __table_args__ = (Index("ix_community_actions_tenant", "tenant_id", "created_at"),)

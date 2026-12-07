@@ -445,6 +445,12 @@ class ReasonBody(BaseModel):
     reason: str = ""
 
 
+class GrantBody(ReasonBody):
+    #: Required only when a superadmin grants ITSELF (directive 109): a TOTP code
+    #: verified at that moment. Ignored when granting someone else.
+    totp_code: str | None = None
+
+
 class ResolveReportBody(BaseModel):
     action: str
     reason: str = ""
@@ -851,17 +857,57 @@ async def moderation_actions(
 
 
 @router.get("/moderation/grants")
-async def moderation_grants(user: TokenPayload = Depends(require_role("superadmin"))) -> dict:
-    rows = await _call(_store().grants, _caller(user))
+async def moderation_grants(
+    self_approved: bool | None = Query(None), user: TokenPayload = Depends(require_role("superadmin"))
+) -> dict:
+    """Current grants. ``?self_approved=true`` lists the fresh-TOTP self-grants: the
+    queryable stand-in for ADR 0060's weekly self-approval list, which is not built."""
+    rows = await _call(_store().grants, _caller(user), self_approved=self_approved)
     return {"grants": rows, "total": len(rows)}
+
+
+async def _self_grant_step_up(user: TokenPayload, target_sub: str, code: str | None) -> bool:
+    """True when this is a self-grant whose fresh TOTP step-up just verified.
+
+    Directive 109 (ADR 0060 pattern): superadmin role (the route's dependency),
+    the session's 2FA claim, AND a TOTP code presented with THIS request and
+    verified now by the same verifier the step-up path uses
+    (`core.step_up._default_second_factor` -> `AuthService.verify_totp_for_user`:
+    the account's own secret, +/-1 time step, each step single-use). The session
+    claim alone is stale — it survives token refresh — so it never suffices.
+    Granting someone else returns False and needs no code.
+    """
+    if target_sub != str(user.sub):
+        return False
+    if getattr(user, "two_factor_verified", False) is not True:
+        raise HTTPException(
+            status_code=403,
+            detail="Granting yourself a community right needs a 2FA-verified session and a fresh TOTP code.",
+        )
+    from core.step_up import _default_second_factor
+
+    ok, message = await run_in_threadpool(_default_second_factor, str(user.sub), code)
+    if not ok:
+        raise HTTPException(
+            status_code=403,
+            detail=f"A fresh TOTP code is required to grant yourself a community right ({message}).",
+        )
+    return True
+
+
+async def _grant(user: TokenPayload, target_user_id: str, kind: str, body: GrantBody) -> dict:
+    target = await _known_user(target_user_id)
+    fresh = await _self_grant_step_up(user, target.sub, body.totp_code)
+    return await _call(
+        _store().set_grant, _caller(user), target.sub, kind, True, body.reason, fresh_totp_verified=fresh
+    )
 
 
 @router.post("/moderation/moderators/{target_user_id}")
 async def moderation_grant(
-    target_user_id: str, body: ReasonBody, user: TokenPayload = Depends(require_role("superadmin"))
+    target_user_id: str, body: GrantBody, user: TokenPayload = Depends(require_role("superadmin"))
 ) -> dict:
-    target = await _known_user(target_user_id)
-    return await _call(_store().set_grant, _caller(user), target.sub, "moderator", True, body.reason)
+    return await _grant(user, target_user_id, "moderator", body)
 
 
 @router.post("/moderation/moderators/{target_user_id}/revoke")
@@ -873,10 +919,9 @@ async def moderation_revoke(
 
 @router.post("/moderation/support-staff/{target_user_id}")
 async def moderation_grant_support(
-    target_user_id: str, body: ReasonBody, user: TokenPayload = Depends(require_role("superadmin"))
+    target_user_id: str, body: GrantBody, user: TokenPayload = Depends(require_role("superadmin"))
 ) -> dict:
-    target = await _known_user(target_user_id)
-    return await _call(_store().set_grant, _caller(user), target.sub, "support", True, body.reason)
+    return await _grant(user, target_user_id, "support", body)
 
 
 @router.post("/moderation/support-staff/{target_user_id}/revoke")

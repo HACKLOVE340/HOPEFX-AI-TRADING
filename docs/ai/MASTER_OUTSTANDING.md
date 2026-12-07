@@ -172,8 +172,17 @@ store directly):
      `POST /api/chat/moderation/moderators/{id}[/revoke]`, `POST /api/chat/moderation/support-staff/{id}[/revoke]`,
      `GET /api/chat/moderation/grants`. Each grant and revoke writes `grant_<kind>` / `revoke_<kind>` to
      `community_moderation_actions` in the same transaction. **Bootstrap:** only a superadmin grants or
-     revokes; never to or from itself; granting gives the granter nothing. The store refuses a non-superadmin
-     too (`set_grant`), not only the route.
+     revokes; granting gives the granter nothing. The store refuses a non-superadmin too (`set_grant`), not
+     only the route. **Self-grant (directive 109):** a superadmin may grant ITSELF either right only with a
+     TOTP code (`totp_code`) verified at that moment, plus the session's 2FA claim. The code goes through
+     `core.step_up._default_second_factor` → `AuthService.verify_totp_for_user` (the account's own secret,
+     ±1 time step ≈ 90 s, each step single-use via `auth.totp_replay`), so the session claim alone, a spent
+     code and an old code are refused. The grant row and its audit row carry `self_approved` (never NULL);
+     `GET /api/chat/moderation/grants?self_approved=true` lists them, standing in for ADR 0060's weekly
+     review list, which is not built. Self-REVOKE was already refused before this decision and still is.
+     Tests: `tests/unit/test_community_self_grant_needs_a_fresh_totp.py` (14; 7 failed on `23ab42adc`,
+     the other 7 are refusals the blanket rule already gave, kept as guards), against the real
+     `AuthService` over SQLite with an encrypted TOTP secret.
   2. *Only a superadmin sanctions staff.* `store.sanction` takes a required `target_role` (no default);
      the route looks the target up through `_known_user` (unknown 404, directory failure 503, no row
      written). A mute or ban on an admin or superadmin account, global or per room, needs the caller to be
@@ -199,12 +208,11 @@ store directly):
 
 **Still open:**
 
-* **Flag — bootstrap with one superadmin.** Self-grant is refused (approver ≠ proposer; owner
-  self-approval needs the fresh 2FA step of ADR 0060, which is not built). So a deployment with one
-  superadmin can grant moderators and support staff (no lockout), but that superadmin can never moderate
-  itself, and therefore nobody can sanction an admin or superadmin account until a SECOND superadmin
-  exists to grant the first one the moderator right. Say if the owner should be able to self-grant with
-  a fresh 2FA step instead.
+* **Self-revoke is refused.** A superadmin cannot revoke its own grant (another superadmin must). This
+  predates directive 109, which asked that self-revoke "stay allowed as before"; it was never allowed, so
+  it was left refused. Say if it should be allowed.
+* **No weekly self-approval list.** ADR 0060's weekly list and digest do not exist; Community self-grants
+  are queryable at `GET /api/chat/moderation/grants?self_approved=true` and in the moderation log.
 * **Not covered by decision 2 (rules as written, say if they should change):** a moderator can still
   delete a staff account's message and remove a staff account from a private room it moderates; lifting
   a sanction on a staff account needs only the scope's moderator right.
@@ -3592,7 +3600,11 @@ or the frozen split is weakened by any item.
     power until granted; (b) only a superadmin can mute or ban an admin or superadmin account, audited; self-sanction
     stays refused; (c) a global ban removes public rooms and DMs but keeps the user's own support room.
     *Decided and built 2026-12-07* on `claude/community-foundation` (see "Community foundation" above, including the
-    one-superadmin bootstrap flag).
+    self-grant rule).
+14. **Community self-grant with a fresh 2FA step-up** (directive 109): a superadmin may grant itself the moderator or
+    support right only with a TOTP code verified at that moment; the grant and its audit entry carry `self_approved`
+    and are listable. *Decided and built 2026-12-07* on `claude/community-foundation`. This resolves the one-superadmin
+    bootstrap gap: a single superadmin can now moderate, and so sanction staff.
 
 Later the same day the owner also decided four trading items (nuclear snapshot gate kept at trader login; mobile v2
 order route accepted, paper only; the old `mobile/api.py` order route retired; paper margin and commission from OANDA's

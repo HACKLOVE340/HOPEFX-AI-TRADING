@@ -306,7 +306,7 @@ They are excluded from the OpenAPI schema for the same reason.
 | `POST` | `/api/chat/feedback` | JWT | Attach explicit feedback to one assistant answer | AI Chat |
 | `DELETE` | `/api/chat/history` | JWT | Clear conversation history for a session | AI Chat |
 | `GET` | `/api/chat/moderation/actions` | JWT |  | Community Chat |
-| `GET` | `/api/chat/moderation/grants` | JWT |  | Community Chat |
+| `GET` | `/api/chat/moderation/grants` | JWT | Current grants. ``?self_approved=true`` lists the fresh-TOTP self-grants: the | Community Chat |
 | `GET` | `/api/chat/moderation/me` | JWT |  | Community Chat |
 | `POST` | `/api/chat/moderation/moderators/{target_user_id}` | JWT |  | Community Chat |
 | `POST` | `/api/chat/moderation/moderators/{target_user_id}/revoke` | JWT |  | Community Chat |
