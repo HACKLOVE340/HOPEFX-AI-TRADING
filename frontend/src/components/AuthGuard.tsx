@@ -65,13 +65,34 @@ export const AuthGuard: React.FC<AuthGuardProps> = ({ children, requiredRole }) 
   // no component trusts it before the silent-refresh round-trip completes).
   // Start syncing if we have a persisted user OR if isAuth is already true
   // (covers the case where setAuth was called before this component mounts).
-  const [syncing, setSyncing] = useState(isAuth || user !== null);
+  // A cold deep link with NO persisted user (site storage cleared, a new
+  // browser profile restored from cookies, a link opened in a fresh window)
+  // still carries the httpOnly refresh cookie. Try it once before sending the
+  // person to /login (audit O-01: such a link went straight to /login and
+  // never called refresh, although the session was valid).
+  const coldTried = useRef(false);
+  const [syncing, setSyncing] = useState(true);
 
   useEffect(() => {
-    // No session at all — nothing to sync.
+    // No session in the store. Ask the refresh cookie once; _silentRefresh
+    // fetches the profile and calls setAuth itself when it succeeds, which
+    // re-runs this effect with a session.
     if (!isAuth && user === null) {
       syncedToken.current = undefined;
-      setSyncing(false);
+      if (coldTried.current) {
+        setSyncing(false);
+        return;
+      }
+      coldTried.current = true;
+      setSyncing(true);
+      // Through a resolved promise so a synchronous throw is caught too.
+      Promise.resolve()
+        .then(() => authApi.restoreSessionEx())
+        .catch(() => undefined)
+        .finally(() => {
+          const st = useStore.getState();
+          if (!st.isAuthenticated && st.user === null) setSyncing(false);
+        });
       return;
     }
 

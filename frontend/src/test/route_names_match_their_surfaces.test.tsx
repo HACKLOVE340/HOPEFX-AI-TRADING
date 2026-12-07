@@ -51,7 +51,8 @@ describe('route names and the surfaces behind them', () => {
     const entry = /path: '\/backtest'[^}]*}/.exec(NAV);
     expect(entry, 'no /backtest entry in navConfig.ts').not.toBeNull();
     expect(entry![0]).toContain("featureKey: 'backtest'");
-    expect(entry![0]).toContain("hub: 'analytics'");
+    // The sidebar has no hubs since 2026-12-07; the page sits in its own group.
+    expect(entry![0]).toContain("group: 'strategy'");
   });
 
   it('gates the page at the same tier the API enforces', () => {

@@ -1,12 +1,13 @@
 /**
- * AISupportWidget — floating AI support chat, available on every authenticated
- * page. A launcher in the bottom-right corner opens a compact support assistant.
+ * AISupportWidget — a floating LAUNCHER for the assistant, on every
+ * authenticated page. Clicking it opens the role's one assistant page
+ * (`/assistant`, or `/admin/assistant` for a superadmin).
  *
- * Uses the shared <AIChat> core with a dedicated "support" session so its
- * history stays separate from the full-page assistant. Backed by POST /api/chat
- * (the gateway chain configured on AI Core — hosted or local Ollama — with an
- * offline fallback that answers from the platform reference), so it always
- * responds, can take an attached image, and names the model that answered.
+ * Until 2026-12-07 it opened a second, compact chat with its own "support"
+ * session, so a trader had two conversations with two histories. The owner
+ * asked for one assistant page per role, so this is now a launcher only.
+ * Everything the support chat could do (answer, take an image, name its model)
+ * is done by the assistant page.
  *
  * ## It can be moved and parked
  *
@@ -31,21 +32,9 @@
  * See `scripts/frontend_colour_ratchet.py` for the measurement behind that.
  */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Headphones, MessageSquare, X } from 'lucide-react';
-import AIChat from './AIChat';
-import { releaseLane, reserveLane, subscribeLanes, readLanes, isRailLane, SUPPORT_PANEL_LANE, LANE_GAP_PX } from '../../hub/floatingLanes';
+import { MessageSquare } from 'lucide-react';
+import { releaseLane, reserveLane, subscribeLanes, readLanes, isRailLane, LANE_GAP_PX } from '../../hub/floatingLanes';
 import type { Rect } from '../../hub/spatial';
-
-const SUPPORT_INTRO =
-  '**HOPEFX Support.** I can help with logging in, subscriptions and billing, ' +
-  'connecting a broker, KYC, deposits/withdrawals, and finding features. How can I help?';
-
-const SUPPORT_SUGGESTIONS = [
-  'How do I connect my broker account?',
-  'How do I upgrade my plan?',
-  'Where do I complete KYC verification?',
-  'How do deposits and withdrawals work?',
-];
 
 /** Where the launcher sits when nobody has moved it, measured from the bottom. */
 const DEFAULT_BOTTOM = 20;
@@ -77,34 +66,6 @@ export const LAUNCHER_SIZE_PX = 56;
 export const LAUNCHER_RIGHT_PX = 20;
 export const SLIVER_WIDTH_PX = 6;
 export const SLIVER_HEIGHT_PX = 72;
-
-/* Geometry of the open chat panel, mirrored from `.support-panel` in
-   index.css the same way. */
-export const PANEL_WIDTH_PX = 380;
-export const PANEL_HEIGHT_PX = 560;
-export const PANEL_RIGHT_PX = 20;
-/** The panel sits this much above its launcher (inline style, component). */
-export const PANEL_ABOVE_LAUNCHER_PX = 68;
-
-/**
- * Where the open chat panel will be, given a placement and a viewport.
- *
- * Pure, like `launcherRect`: the presence dock needs the panel's box before
- * the browser has laid it out. The min() mirrors the stylesheet's
- * `width: min(380px, calc(100vw - 40px))` and
- * `height: min(560px, calc(100vh - 130px))`.
- */
-export function panelRect(placement: Placement, viewport: Rect): Rect {
-  const width = Math.min(PANEL_WIDTH_PX, viewport.width - 2 * PANEL_RIGHT_PX);
-  const height = Math.min(PANEL_HEIGHT_PX, viewport.height - 130);
-  const panelBottom = placement.bottom + PANEL_ABOVE_LAUNCHER_PX;
-  return {
-    x: viewport.x + viewport.width - PANEL_RIGHT_PX - width,
-    y: viewport.y + viewport.height - panelBottom - height,
-    width,
-    height,
-  };
-}
 
 /**
  * Where the launcher will be, given a placement and a viewport.
@@ -204,14 +165,10 @@ function writePlacement(placement: Placement): void {
 }
 
 const AISupportWidget: React.FC = () => {
-  const [open, setOpen] = useState(false);
+  // A launcher, not a second chat (owner 2026-12-07: one assistant page per
+  // role). It opens the role's assistant page, where the one conversation and
+  // its history live; it no longer holds a separate "support" conversation.
   const launcherRef = useRef<HTMLButtonElement | null>(null);
-  // Closing the panel from inside it returns focus to the launcher, so a
-  // keyboard user is not dropped at the top of the page (plan 1.3, row 9).
-  const closePanel = useCallback(() => {
-    setOpen(false);
-    requestAnimationFrame(() => launcherRef.current?.focus());
-  }, []);
   const [placement, setPlacement] = useState<Placement>(DEFAULT_PLACEMENT);
   const [dragging, setDragging] = useState(false);
   /** The minimum bottom the other lanes demand — 0 when none of them do. */
@@ -279,32 +236,6 @@ const AISupportWidget: React.FC = () => {
     };
   }, [effectivePlacement]);
 
-  // The open chat claims its own box. Measured at 1440x800 with the chat
-  // open: the presence docked top-right against a launcher-sized lane and
-  // silently covered ~200px of the panel — the dock's own contract says a
-  // control this size is "what the operator is currently using", and the
-  // honest-cover sentence it renders when no corner is clear cannot fire
-  // for a control nobody told it about. The closed chat releases instantly,
-  // so a dock recompute (drag, resize, summon) drops the lane.
-  useEffect(() => {
-    if (!open) {
-      releaseLane(SUPPORT_PANEL_LANE);
-      return;
-    }
-    const publish = () => {
-      reserveLane(
-        SUPPORT_PANEL_LANE,
-        panelRect(effectivePlacement, { x: 0, y: 0, width: window.innerWidth, height: window.innerHeight }),
-      );
-    };
-    publish();
-    window.addEventListener('resize', publish);
-    return () => {
-      window.removeEventListener('resize', publish);
-      releaseLane(SUPPORT_PANEL_LANE);
-    };
-  }, [open, effectivePlacement]);
-
   const commit = useCallback((next: Placement) => {
     setPlacement(next);
     writePlacement(next);
@@ -350,7 +281,9 @@ const AISupportWidget: React.FC = () => {
       if (wasDocked) {
         commit({ ...placement, docked: false });
       } else {
-        setOpen((o) => !o);
+        // The shell, which is inside the router, navigates (App.tsx). The
+        // launcher stays router-free so it can be mounted and tested alone.
+        window.dispatchEvent(new CustomEvent(OPEN_ASSISTANT_EVENT));
       }
       return;
     }
@@ -361,7 +294,6 @@ const AISupportWidget: React.FC = () => {
         !(state.startX - event.clientX > DRAG_SLOP_PX)
       : shouldDock(event.clientX, window.innerWidth);
 
-    if (docked && open) setOpen(false);
     commit({ bottom, docked });
   };
 
@@ -371,8 +303,8 @@ const AISupportWidget: React.FC = () => {
         type="button"
         className="support-sliver"
         style={{ bottom: effectivePlacement.bottom }}
-        aria-label="Show support chat"
-        title="Support — click or drag out"
+        aria-label="Show the assistant launcher"
+        title="Assistant launcher — click or drag out"
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
         onPointerUp={(event) => endDrag(event, true)}
@@ -381,19 +313,16 @@ const AISupportWidget: React.FC = () => {
     );
   }
 
-  const panelBottom = effectivePlacement.bottom + 68;
-
   return (
     <>
       <button
         type="button"
         ref={launcherRef}
         className="support-launcher"
-        data-open={open}
         data-dragging={dragging}
         style={{ bottom: effectivePlacement.bottom }}
-        aria-label={open ? 'Close support chat' : 'Open support chat'}
-        title="Support — drag to move, push to the edge to park"
+        aria-label="Open the assistant"
+        title="Assistant — drag to move, push to the edge to park"
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
         onPointerUp={(event) => endDrag(event, false)}
@@ -403,37 +332,19 @@ const AISupportWidget: React.FC = () => {
             it cannot inherit currentColor and ignores the launcher's hover,
             focus and parked states — and a screen reader announces it by its
             Unicode name. The button's accessible name is on aria-label above. */}
-        {open
-          ? <X size={20} strokeWidth={2} aria-hidden="true" />
-          : <MessageSquare size={20} strokeWidth={2} aria-hidden="true" />}
+        <MessageSquare size={20} strokeWidth={2} aria-hidden="true" />
       </button>
 
-      {open && (
-        <div className="support-panel" style={{ bottom: panelBottom }} role="dialog" aria-label="AI Support"
-          onKeyDown={(event) => { if (event.key === 'Escape') { event.stopPropagation(); closePanel(); } }}>
-          <div className="support-panel-head">
-            <Headphones size={18} strokeWidth={1.75} aria-hidden="true" />
-            <div style={{ flex: 1 }}>
-              <div className="support-panel-title">AI Support</div>
-              <div className="support-panel-sub">Typically replies instantly</div>
-            </div>
-            <button type="button" className="support-panel-close" onClick={closePanel} aria-label="Close">
-              <X size={16} strokeWidth={2} aria-hidden="true" />
-            </button>
-          </div>
-          <div className="support-panel-body">
-            <AIChat
-              sessionId="support"
-              intro={SUPPORT_INTRO}
-              suggestions={SUPPORT_SUGGESTIONS}
-              placeholder="Ask support…"
-              compact
-            />
-          </div>
-        </div>
-      )}
     </>
   );
 };
+
+/** Fired by the launcher; App.tsx's shell answers it by opening the page. */
+export const OPEN_ASSISTANT_EVENT = 'hopefx:open-assistant';
+
+/** The one assistant page for a role (standard: one conversation UI per role). */
+export function assistantPathFor(role: string | undefined): string {
+  return role === 'superadmin' ? '/admin/assistant' : '/assistant';
+}
 
 export default AISupportWidget;

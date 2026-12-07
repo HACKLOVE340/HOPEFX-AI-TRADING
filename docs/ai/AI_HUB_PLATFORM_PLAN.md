@@ -66,7 +66,7 @@ The audits establish the following baseline; these are facts about the audited r
 - `ai/hub/capabilities.py`, `ai/hub/app_surface.py`, `ai/hub/contracts.py`
 - `api/ai_core.py`, `api/ai_core_actions.py`
 - `frontend/src/hub/PresenceAnywhereMount.tsx`, `PresenceAnywhere.tsx`, `pageCapabilities.ts`, `pageContext.ts`
-- `frontend/src/pages/Hub.tsx`, `frontend/src/components/sidebar/navConfig.ts`
+- frontend/src/pages/Hub.tsx (deleted 2026-12-07, ADR 0073), `frontend/src/components/sidebar/navConfig.ts`
 - `scripts/ai_platform_catalogue.py`, `scripts/capability_callers.py`
 - `frontend/src/test/hub_presence_anywhere.test.ts`, navigation tests, `tests/unit/test_hub_capability_registry.py`, `tests/unit/test_app_surface_is_discoverable.py`
 
@@ -195,7 +195,7 @@ The audits establish the following baseline; these are facts about the audited r
 
 **File scope:**
 
-- `frontend/src/pages/Hub.tsx`, `frontend/src/pages/AIAssistant.tsx`, `frontend/src/pages/AICore.tsx`
+- frontend/src/pages/Hub.tsx (deleted 2026-12-07, ADR 0073), `frontend/src/pages/AIAssistant.tsx`, `frontend/src/pages/AICore.tsx`
 - `frontend/src/components/ai/AIChat.tsx`, `AISupportWidget.tsx`, `PresencePanel.tsx`
 - `frontend/src/hub/PresenceStage.tsx`, `workspaceStore.ts`, `speechBus.ts`, `PresenceAnywhere*.tsx`, `pageContext.ts`, `pageCapabilities.ts`
 - `frontend/src/hooks/useVoice.ts`, `frontend/src/pages/settings/AccessibilitySection.tsx`

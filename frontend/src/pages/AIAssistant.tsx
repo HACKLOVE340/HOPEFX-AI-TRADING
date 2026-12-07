@@ -1,6 +1,6 @@
 /**
  * AI Assistant — one conversational assistant, backed by AI Core. A trader and
- * user surface at /ai-assistant; it is not part of the Super Admin's AI Hub
+ * user surface at /assistant (the old /ai-assistant redirects there); it is not part of the Super Admin's AI Hub
  * (AI_HUB_DECISIONS D5).
  *
  * Wraps the shared <AIChat> core (POST /api/chat). The answering model is the

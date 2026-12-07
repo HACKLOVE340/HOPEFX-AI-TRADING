@@ -271,6 +271,28 @@ interface UiSlice {
   pushRecentPath:  (path: string) => void;
 }
 
+// ─── Continuity slice ─────────────────────────────────────────────────────────
+// Work in progress that must survive leaving a page, a reload and the app's own
+// reloads (standard: docs/frontend/INSTITUTIONAL_PAGE_STANDARD.md, section S).
+// Keys are `${userId}:${scope}`, so one user's drafts are never read as
+// another's; clearAuth() empties both maps. Nothing here may hold a token,
+// password or idempotency key — lib/continuity.ts is the only writer.
+
+/** One assistant conversation as the page last saw it. */
+export interface ChatThreadState {
+  turns:   import('../components/chat/core/types').ChatTurn[];
+  /** True while a reply is being produced, even if no page is showing it. */
+  sending: boolean;
+}
+
+interface ContinuitySlice {
+  drafts:      Record<string, unknown>;
+  chatThreads: Record<string, ChatThreadState>;
+  setDraft:    (key: string, value: unknown) => void;
+  clearDraft:  (key: string) => void;
+  updateChatThread: (key: string, update: (prev: ChatThreadState) => ChatThreadState) => void;
+}
+
 // ─── Combined store type ──────────────────────────────────────────────────────
 
 export type AppStore =
@@ -284,6 +306,7 @@ export type AppStore =
   WsSlice &
   SystemEventSlice &
   AiJobSlice &
+  ContinuitySlice &
   UiSlice;
 
 // ─── Constants ────────────────────────────────────────────────────────────────
@@ -300,6 +323,29 @@ const MAX_SIGNALS      = 50;
 // wait before firing authenticated queries.
 
 let _hasHydrated = false;
+
+/** Keep at most this many turns of one conversation in browser storage. */
+const MAX_PERSISTED_TURNS = 100;
+
+function persistableThreads(threads: Record<string, ChatThreadState>): Record<string, ChatThreadState> {
+  const out: Record<string, ChatThreadState> = {};
+  for (const [key, thread] of Object.entries(threads ?? {})) {
+    out[key] = {
+      sending: false,
+      turns: thread.turns.slice(-MAX_PERSISTED_TURNS).map((t) => {
+        const { images, ...rest } = t;
+        return {
+          ...rest,
+          ...(images?.length ? { images: images.map((i) => ({ name: i.name, preview: '' })) } : {}),
+          // A reply that was still arriving when the page went away is
+          // labelled, not shown as if it finished.
+          ...(t.streaming ? { streaming: false, notice: t.notice ?? 'The page reloaded before this reply finished.' } : {}),
+        };
+      }),
+    };
+  }
+  return out;
+}
 
 export function getHasHydrated(): boolean {
   return _hasHydrated;
@@ -343,7 +389,9 @@ export const useStore = create<AppStore>()(
           resetCsrfCache();
           set({ token: null, refreshToken: null, user: null, isAuthenticated: false, plan: 'free', trial: false, trialDaysRemaining: null,
             positions: [], account: null, equityCurve: [], performanceSummary: null,
-            equitySnapshot: null, riskSnapshot: null }, false, 'auth/clearAuth');
+            equitySnapshot: null, riskSnapshot: null,
+            // A signed-out browser keeps no one's drafts or conversations.
+            drafts: {}, chatThreads: {} }, false, 'auth/clearAuth');
         },
 
         setPlan: (plan, trial = false, trialDaysRemaining = null) =>
@@ -515,6 +563,25 @@ export const useStore = create<AppStore>()(
           set({ systemAlert: null }, false, 'system/clear'),
 
         // ── AI jobs ────────────────────────────────────────────────────────────
+        drafts: {},
+        chatThreads: {},
+        setDraft: (key, value) =>
+          set((state) => ({ drafts: { ...state.drafts, [key]: value } }), false, 'continuity/setDraft'),
+        clearDraft: (key) =>
+          set((state) => {
+            if (!(key in state.drafts)) return state;
+            const next = { ...state.drafts };
+            delete next[key];
+            return { drafts: next };
+          }, false, 'continuity/clearDraft'),
+        updateChatThread: (key, update) =>
+          set((state) => ({
+            chatThreads: {
+              ...state.chatThreads,
+              [key]: update(state.chatThreads[key] ?? { turns: [], sending: false }),
+            },
+          }), false, 'continuity/updateChatThread'),
+
         aiJobs: {},
 
         upsertAiJob: (job) =>
@@ -594,6 +661,12 @@ export const useStore = create<AppStore>()(
           favorites:          state.favorites,
           collapsedGroups:    state.collapsedGroups,
           recentPaths:        state.recentPaths,
+          // Work in progress (standard section S). Drafts are written only by
+          // lib/continuity.ts, which refuses secret-shaped fields; a
+          // conversation is stored without image previews and without the
+          // in-flight flag, because a reload ends the request it described.
+          drafts:             state.drafts,
+          chatThreads:        persistableThreads(state.chatThreads),
         }),
         onRehydrateStorage: () => (rehydratedState) => {
           // Called once localStorage rehydration is complete.

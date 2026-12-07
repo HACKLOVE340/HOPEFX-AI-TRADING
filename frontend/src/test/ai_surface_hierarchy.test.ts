@@ -66,8 +66,10 @@ describe('confirmed AI surface hierarchy', () => {
     expect(routes).toContain('path="/ai-assistant"');
     expect(routes).toContain('path="/ai-workspace"');
     expect(routes).toContain('path="/ai"');
-    // The assistant is a tab on /ai-workspace; its gate is on that tab's element.
-    expect(routes).toMatch(/id: 'assistant'[^\n]*<AuthGuard><AIAssistant \/><\/AuthGuard>/);
+    // Since 2026-12-07 the assistant is its own page, /assistant, one per role
+    // (standard: docs/frontend/INSTITUTIONAL_PAGE_STANDARD.md, Chat). Its gate
+    // is on the route; /ai-assistant above is a redirect to it.
+    expect(routes).toMatch(/path="\/assistant"[^\n]*<AuthGuard><AssistantForRole \/><\/AuthGuard>/);
     expect(routes).toMatch(/path="\/ai-core"[\s\S]*adminOnly/);
   });
 });

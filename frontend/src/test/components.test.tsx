@@ -305,14 +305,17 @@ describe('AuthGuard', () => {
     );
   });
 
-  it('redirects to /login when not authenticated', () => {
+  it('redirects to /login when not authenticated', async () => {
     renderWithRouter(
       <Routes>
         <Route path="/" element={<AuthGuard><div>Protected</div></AuthGuard>} />
         <Route path="/login" element={<div>Login Page</div>} />
       </Routes>
     );
-    expect(screen.getByText('Login Page')).toBeInTheDocument();
+    // Asynchronous since audit O-01: an empty store first asks the refresh
+    // cookie once, then redirects. The protected content never shows.
+    expect(screen.queryByText('Protected')).not.toBeInTheDocument();
+    expect(await screen.findByText('Login Page')).toBeInTheDocument();
     expect(screen.queryByText('Protected')).not.toBeInTheDocument();
   });
 

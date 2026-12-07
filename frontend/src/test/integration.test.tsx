@@ -457,7 +457,8 @@ describe('auth flow integration', () => {
       </MemoryRouter>
     );
     expect(screen.queryByText('Secret')).not.toBeInTheDocument();
-    expect(screen.getByText('Login')).toBeInTheDocument();
+    // Asynchronous since audit O-01: the refresh cookie is asked once first.
+    expect(await screen.findByText('Login')).toBeInTheDocument();
   });
 
   it('AuthGuard allows authenticated access', async () => {

@@ -369,7 +369,7 @@ re-measured green, and two register findings were closed by code, not prose:
 | `scripts/correction_register.py --check` | 110 findings · OPEN 2 · PARTIAL 1 · OWNER 1 · UNVERIFIED 2 · FIXED 104 · document agrees |
 | `REGISTER-WITNESS-COUNTED-BLINDNESS` | Opened and closed in this session: `test_the_verdict_does_not_depend_on_pythonpath` witnessed blindness with `UNVERIFIED 0`, so it was red on a tree whose register agreed with itself (reproduced at `7d45264`). The witness now reads `_ml_runtime()`'s own degradation reason in both runs; the negative control forces `import ml.inference_engine` to raise and shows the asserted string is really emitted |
 | `A8` (model manifest) | FIXED — the `lstm_signal.pt` row was removed from `ml/saved_models/model_checksums.json`; `tests/unit/test_model_artifact_manifest_gate.py` 9/9 |
-| `DENSITY-CANNOT-REACH` | FIXED — the last inline `fontSize: 13` in `frontend/src/pages/UnifiedChatPage.tsx` became `var(--fs-body)`; `frontend_size_ratchet.py --check` reports 0 unreachable sizes |
+| `DENSITY-CANNOT-REACH` | FIXED — the last inline `fontSize: 13` in frontend/src/pages/UnifiedChatPage.tsx (since deleted, 2026-12-07) became `var(--fs-body)`; `frontend_size_ratchet.py --check` reports 0 unreachable sizes |
 | Frontend | `npm ci` 0, `tsc --noEmit` 0, vitest 56/56 (`unified_chat_page.test.tsx` 53, `density_is_not_a_dead_control.test.ts` 3) |
 | `scripts/ci/gate_sweep.py` | 17 of 18 runnable gates pass; `gate_d_model_accuracy` fails on absent trade evidence, by design |
 

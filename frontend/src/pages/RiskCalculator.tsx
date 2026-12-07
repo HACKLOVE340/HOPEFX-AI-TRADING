@@ -10,6 +10,7 @@
 
 import { PageShell } from '../components/system/PageShell';
 import React, { useState, useCallback, useEffect, useRef } from 'react';
+import { usePersistedDraft } from '../lib/continuity';
 import { Link } from 'react-router-dom';
 import { RelatedPages } from '../components';
 import { AlertTriangle, BarChart3, BookOpen, Briefcase, Calculator, CheckCircle2, ClipboardList, NotebookPen, Save, Shield, X, Zap } from 'lucide-react';
@@ -239,6 +240,16 @@ const ResultRow: React.FC<{ label: string; value: string; highlight?: boolean }>
 
 // ─── Main component ───────────────────────────────────────────────────────────
 
+
+/** The inputs worth remembering: never the balance or a price. */
+function pickRemembered(v: Partial<CalcState>): Partial<CalcState> {
+  const out: Partial<CalcState> = {};
+  for (const k of ['symbol', 'riskPercent', 'stopLoss', 'takeProfit', 'leverage'] as const) {
+    if (typeof v[k] === 'string') out[k] = v[k];
+  }
+  return out;
+}
+
 const RiskCalculator: React.FC = () => {
   const account = useStore(selectAccount);
   const prices  = useStore((s) => s.prices);
@@ -250,15 +261,22 @@ const RiskCalculator: React.FC = () => {
   // because this page's whole output is derived from these numbers (F1-01).
   const instruments = useInstrumentSpecs();
 
-  const [state, setState] = useState<CalcState>({
+  // The inputs a trader typed survive leaving the page and reloading it
+  // (standard §S2). The balance and the entry price are NOT restored: both are
+  // read live again below, because a remembered price is a stale price.
+  const inputs = usePersistedDraft<Partial<CalcState>>('risk-calculator', {});
+  const [state, setState] = useState<CalcState>(() => ({
     symbol:         'XAU/USD',
     accountBalance: '10000',
     riskPercent:    '1',
-    entryPrice:     '',
     stopLoss:       '',
     takeProfit:     '',
     leverage:       '100',
-  });
+    ...pickRemembered(inputs.value),
+    entryPrice:     '',
+  }));
+  const { save: saveInputs } = inputs;
+  useEffect(() => { saveInputs(pickRemembered(state)); }, [state, saveInputs]);
 
   const [livePrice, setLivePrice]   = useState<number | null>(null);
   const [livePriceAge, setLivePriceAge] = useState<number>(0);
