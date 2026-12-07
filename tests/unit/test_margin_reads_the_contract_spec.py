@@ -20,7 +20,8 @@ pytestmark = pytest.mark.unit
 def test_the_spec_states_the_paper_margin_rate_per_instrument():
     from core.contract_spec import margin_required
 
-    assert margin_required("XAUUSD", 10, 2000.0) == pytest.approx(400.0)
+    # XAUUSD: OANDA's published 5.00% since 2026-12-07 (§A33.4); EURUSD: the 2% placeholder.
+    assert margin_required("XAUUSD", 10, 2000.0) == pytest.approx(1000.0)
     assert margin_required("EURUSD", 100_000, 1.1) == pytest.approx(2200.0)
 
 
@@ -33,8 +34,8 @@ def test_the_paper_broker_reports_the_margin_its_positions_use():
     broker.update_market_price("XAUUSD", 2000.0)
     broker.place_order("XAUUSD", OrderSide.BUY, OrderType.MARKET, 10.0)
     info = broker._get_account_info_sync()
-    assert info.margin_used == pytest.approx(400.0)
-    assert info.margin_available == pytest.approx(info.equity - 400.0)
+    assert info.margin_used == pytest.approx(1000.0)
+    assert info.margin_available == pytest.approx(info.equity - 1000.0)
 
 
 def test_a_position_the_spec_cannot_price_leaves_no_free_margin():
