@@ -75,10 +75,10 @@ reason = "initial pin of the text approved into the corpus manifest in a5002a8d0
 approved_at = "2026-11-24T22:34:53.011148+00:00"
 
 [pins."hopefx.assistant:document_registry"]
-sha256 = "dccc2a3b46cd6b4fa1bdf97e0fbe1f21465b8b4f46e760ba29f98ccf792c542e"  # pragma: allowlist secret
+sha256 = "7e56e1865067a50f8794e8348a7ee561f494e456fdc094a1d155a1b60a11918a"  # pragma: allowlist secret
 approved_by = "owner:hacklove340 (approved in session 2026-12-07, applied by the orchestrating agent)"
-reason = "Owner reviewed 2026-12-07: PR #423 adds /assistant and /admin/assistant, regroups pages for ADR 0073, adds the T1 page standard; no instructions, URLs, secrets or trading claims"
-approved_at = "2026-12-07T09:05:31.496085+00:00"
+reason = "Owner approved 2026-12-07: release-qualification note corrected \u2014 hosted runners have run partial suites; no hosted run passed the full gate set; Actions now billing-blocked (Codex review on #424)"
+approved_at = "2026-12-07T09:14:27.024881+00:00"
 
 [pins."hopefx.assistant:page_catalogue"]
 sha256 = "b639136fe038b93289b83d65ff58da8aa50c722849c75a6394ceca2334287831"  # pragma: allowlist secret

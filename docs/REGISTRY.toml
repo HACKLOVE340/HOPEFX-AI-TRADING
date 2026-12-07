@@ -2587,7 +2587,7 @@ tier = "T1"
 subject = "release_qualification"
 owner = "hacklove340"
 state = "active"
-note = "What was executed against a fresh clone rather than the working tree, and what that cannot prove. Not a CI result: no runner has ever been assigned (F95)."
+note = "What was executed against a fresh clone rather than the working tree, and what that cannot prove. Not a CI result: hosted runners have run partial suites, but no hosted run has passed the full gate set, and GitHub Actions is now billing-blocked (CI-GATES-NEVER-RAN)."
 
 [[document]]
 path = "docs/RISK_MANAGEMENT.md"
