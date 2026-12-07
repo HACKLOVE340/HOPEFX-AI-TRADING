@@ -3461,6 +3461,10 @@ or the frozen split is weakened by any item.
 12. **Market data:** wait for OANDA's written permission (directive 91); the owner sends the drafted request. No feed is
     purchased now. Intraday charts keep saying unavailable, with the reason. *Decided; waiting on OANDA.*
 
+Later the same day the owner also decided four trading items (nuclear snapshot gate kept at trader login; mobile v2
+order route accepted, paper only; the old `mobile/api.py` order route retired; paper margin and commission from OANDA's
+published XAU/USD rates). They land on the Arena branch and are recorded there as §A33, not here.
+
 ## §B — Work, ranked
 
 Numbers measured 2026-09-08. Re-run `scripts/backlog_report.py` for current ones.
