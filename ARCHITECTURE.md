@@ -27,11 +27,14 @@ does not change routes, authentication, authorization, or any permission.
    the Hub with model routing, capability metadata, telemetry, and evidence;
    it is not the ultimate authority or the primary product interface.
 4. **AI Assistant is one conversational interface.** It is a trader and user
-   surface at `/ai-assistant`, backed by AI Core. It is not part of the AI Hub
-   and is not a separate authority.
+   surface at `/assistant` (`/ai-assistant` redirects there), backed by AI
+   Core. The superadmin's one assistant page is `/admin/assistant`. Every other
+   place that held an assistant chat is now a launcher or a link to the role's
+   page (2026-12-07, `docs/frontend/INSTITUTIONAL_PAGE_STANDARD.md`, Chat). It
+   is not part of the AI Hub and is not a separate authority.
 
-The existing `/ai-core`, `/ai-assistant`, and Hub routes and their auth guards
-remain unchanged. This hierarchy describes responsibility and presentation,
+The `/ai-core` route and its auth guard remain unchanged; the assistant routes
+keep their guards, and the Hub page was replaced by grouped navigation (ADR 0073). This hierarchy describes responsibility and presentation,
 not a new grant of access.
 
 The measured Python package boundary is [`package_register.toml`](package_register.toml).

@@ -70,6 +70,7 @@ export const NAV_DESCRIPTIONS: Record<string, string> = {
   '/whitelabel': 'Tenant branding and per-tenant configuration.',
   '/master-control': 'Superadmin control plane.',
   '/reliability': 'SLOs, error budgets and incident history.',
+  '/admin/assistant': 'The superadmin assistant: ask, look things up, and propose controls that run only after you confirm their card.',
   '/red-team': 'Adversarial probes against the model chain and the risk gates, and what each one found.',
   '/system-status': 'Live component status, as customers see it.',
   '/trading-terminal': 'Chart, ticket, order book and the working position in one workspace. Mode, feed age and risk headroom are shown first.',

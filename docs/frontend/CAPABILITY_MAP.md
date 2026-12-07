@@ -4,7 +4,7 @@
 
 Every HTTP route and websocket channel the application mounts (`docs/ROUTE_AUTH_MATRIX.json`) and every GraphQL resolver (`api/graphql_schema.py`), against the routed page whose code calls it. Static: a call that exists is not proof that it runs or renders. Standard: `docs/frontend/INSTITUTIONAL_PAGE_STANDARD.md`, Appendix A.
 
-**1429 capabilities: 396 owned by one page, 265 called by several pages with no single owner, 8 reached only by the app shell, 760 UNOWNED.** 86 routed pages scanned; 6 call sites in files the pages reach build their whole path at runtime and could not be resolved.
+**1429 capabilities: 385 owned by one page, 275 called by several pages with no single owner, 8 reached only by the app shell, 761 UNOWNED.** 86 routed pages scanned; 6 call sites in files the pages reach build their whole path at runtime and could not be resolved.
 
 ## By area
 
@@ -29,7 +29,7 @@ Every HTTP route and websocket channel the application mounts (`docs/ROUTE_AUTH_
 | `/api/broker` | 1 | 0 | 0 | 3 |
 | `/api/calendar` | 4 | 0 | 0 | 6 |
 | `/api/chaos` | 0 | 0 | 0 | 6 |
-| `/api/chat` | 5 | 6 | 0 | 8 |
+| `/api/chat` | 4 | 6 | 0 | 9 |
 | `/api/control-plane` | 5 | 0 | 0 | 5 |
 | `/api/copy` | 4 | 0 | 0 | 2 |
 | `/api/copy-trading` | 0 | 0 | 0 | 8 |
@@ -94,7 +94,7 @@ Every HTTP route and websocket channel the application mounts (`docs/ROUTE_AUTH_
 | `/api/status` | 5 | 1 | 0 | 3 |
 | `/api/strategies` | 0 | 0 | 0 | 8 |
 | `/api/stream` | 0 | 0 | 0 | 4 |
-| `/api/superadmin` | 22 | 179 | 0 | 74 |
+| `/api/superadmin` | 12 | 189 | 0 | 74 |
 | `/api/support` | 10 | 0 | 0 | 0 |
 | `/api/system` | 0 | 0 | 0 | 2 |
 | `/api/tca` | 5 | 0 | 0 | 1 |
@@ -143,19 +143,19 @@ Job sentence from `navDescriptions.ts` (blank = the page has no job sentence, a 
 | `/ab-testing` | signed-in | Two strategies, the same market, side by side. | 2 | 0 |
 | `/academy` | signed-in | Learn the platform and the strategy behind it. | 2 | 3 |
 | `/admin` | admin | User, plan and platform administration. | 5 | 1 |
+| `/admin/assistant` | superadmin | The superadmin assistant: ask, look things up, and propose controls that run only after you confirm their card. | 41 | 16 |
 | `/affiliate` | signed-in | Your referrals, conversions and commission. | 6 | 0 |
-| `/ai-core` | superadmin | Which model answered, what it cost, and what was refused. | 22 | 14 |
+| `/ai-core` | superadmin | Which model answered, what it cost, and what was refused. | 22 | 15 |
 | `/alerting/fired/:eventId` | superadmin |  | 4 | 0 |
 | `/alerting/rules/:ruleId/incidents` | superadmin |  | 1 | 0 |
 | `/alerts` | signed-in | Price and condition alerts you have set, and the ones that have fired. | 5 | 1 |
 | `/alerts/:id` | signed-in |  | 1 | 1 |
-| `/assistant` | signed-in | Ask the platform assistant about your account, risk and the market; it can look things up, not trade. | 0 | 9 |
 | `/audit` | admin | Every privileged action, who took it and when. | 2 | 1 |
 | `/auto-heal` | admin | What the platform repaired without being asked. | 9 | 3 |
 | `/backtest` | signed-in | Run one strategy over a range on this deployment\'s own history. | 2 | 1 |
 | `/bot` | signed-in | The trading bot at a glance: running state, uptime, and the controls to start, pause, or stop it. | 6 | 8 |
 | `/calendar` | signed-in | Scheduled releases that move the market, with prior impact. | 4 | 17 |
-| `/chat` | signed-in | Community rooms: talk with other traders. The assistant has its own page. | 16 | 4 |
+| `/chat` | signed-in | Community rooms: talk with other traders. The assistant has its own page. | 4 | 3 |
 | `/checkout` | signed-in |  | 4 | 1 |
 | `/copy-trading` | signed-in | Mirror another trader, with your own sizing and limits. | 4 | 1 |
 | `/correlation` | signed-in | What in your book moves together — and is therefore one bet. | 2 | 0 |
@@ -166,7 +166,7 @@ Job sentence from `navDescriptions.ts` (blank = the page has no job sentence, a 
 | `/forgot-password` | public |  | 1 | 0 |
 | `/geopolitical` | signed-in | Events that move gold, and how much they have historically. | 0 | 16 |
 | `/indicators` | signed-in | Build and test your own indicators against real history. | 4 | 0 |
-| `/intelligence` | signed-in | Regime, sentiment and flow read together rather than separately. | 11 | 19 |
+| `/intelligence` | signed-in | Regime, sentiment and flow read together rather than separately. | 12 | 19 |
 | `/journal` | signed-in | Why you took each trade, written down while it is still true. | 7 | 0 |
 | `/journal/:id` | signed-in |  | 1 | 0 |
 | `/kyc` | signed-in | Identity verification — required before a withdrawal. | 3 | 0 |
@@ -174,7 +174,7 @@ Job sentence from `navDescriptions.ts` (blank = the page has no job sentence, a 
 | `/leaderboard` | public | Who is performing, over what period, on what risk. | 0 | 1 |
 | `/login` | public |  | 0 | 1 |
 | `/marketplace` | public | Strategies and indicators published by other traders. | 6 | 0 |
-| `/master-control` | superadmin | Superadmin control plane. | 50 | 199 |
+| `/master-control` | superadmin | Superadmin control plane. | 9 | 198 |
 | `/ml-ops` | admin | Training runs, model registry and promotion gates. | 5 | 0 |
 | `/mobile-app` | signed-in | Get the app, and pair this account with it. | 4 | 0 |
 | `/news` | signed-in | Headlines scored for sentiment, newest first. | 2 | 0 |
@@ -204,7 +204,7 @@ Job sentence from `navDescriptions.ts` (blank = the page has no job sentence, a 
 | `/risk-calculator` | signed-in | Size a position from your stop and the risk you accept. | 4 | 1 |
 | `/risk-disclosure` | public |  | 0 | 0 |
 | `/security` | admin | Threats seen, blocked and pending review. | 6 | 3 |
-| `/settings` | signed-in | Your account, security, notifications and how the platform behaves for you. | 46 | 192 |
+| `/settings` | signed-in | Your account, security, notifications and how the platform behaves for you. | 46 | 202 |
 | `/signals` | signed-in | Live model signals with confidence, entry and bracket. | 8 | 0 |
 | `/strategy-builder` | signed-in | Compose entry, exit and sizing rules without writing code. | 3 | 0 |
 | `/sub-accounts` | signed-in | Separate books under one login. | 9 | 0 |
@@ -374,6 +374,7 @@ Job sentence from `navDescriptions.ts` (blank = the page has no job sentence, a 
 | UNOWNED | DELETE | `/api/chat/rooms/{room_id}/messages/{msg_id}` | starter |  |  |
 | UNOWNED | POST | `/api/chat/rooms/{room_id}/messages/{msg_id}/reactions` | starter |  |  |
 | UNOWNED | DELETE | `/api/chat/rooms/{room_id}/messages/{msg_id}/reactions/{emoji}` | starter |  |  |
+| UNOWNED | POST | `/api/chat/rooms/{room_id}/read` | starter |  |  |
 | UNOWNED | POST | `/api/control-plane/configuration/apply` | admin |  |  |
 | UNOWNED | POST | `/api/control-plane/startup/restart` | admin |  |  |
 | UNOWNED | GET | `/api/control-plane/versions` | admin |  |  |
@@ -998,21 +999,21 @@ Job sentence from `navDescriptions.ts` (blank = the page has no job sentence, a 
 | SHELL | GET | `/api/health` |  | (shell) |  |
 | SHELL | GET | `/api/health/` |  | (shell) |  |
 | SHARED | GET | `/api/admin/audit-log` | admin |  | `/admin`, `/audit` |
-| SHARED | GET | `/api/ai-core/agent-thread` | admin |  | `/ai-core`, `/master-control` |
-| SHARED | GET | `/api/ai-core/council` | superadmin |  | `/ai-core`, `/master-control` |
-| SHARED | GET | `/api/ai-core/models` | superadmin |  | `/master-control`, `/settings` |
-| SHARED | GET | `/api/ai-core/review-tasks` | admin |  | `/ai-core`, `/master-control` |
+| SHARED | GET | `/api/ai-core/agent-thread` | admin |  | `/admin/assistant`, `/ai-core` |
+| SHARED | GET | `/api/ai-core/council` | superadmin |  | `/admin/assistant`, `/ai-core` |
+| SHARED | GET | `/api/ai-core/models` | superadmin |  | `/admin/assistant`, `/settings` |
+| SHARED | GET | `/api/ai-core/review-tasks` | admin |  | `/admin/assistant`, `/ai-core` |
 | SHARED | GET | `/api/alerts/history/triggers` | starter |  | `/alerts`, `/alerts/:id` |
 | SHARED | POST | `/api/auth/login` |  |  | `/login`, `/register` |
 | SHARED | POST | `/api/backtesting/run` | starter |  | `/backtest`, `/onboarding` |
 | SHARED | GET | `/api/billing/plans` |  |  | `/checkout`, `/pricing`, `/upgrade` |
-| SHARED | GET | `/api/brain/health` | starter |  | `/calendar`, `/master-control`, `/portfolio`, `/terminal`, `/trade` |
-| SHARED | POST | `/api/chat/feedback` | starter |  | `/ai-core`, `/assistant`, `/intelligence` |
-| SHARED | DELETE | `/api/chat/history` | starter |  | `/ai-core`, `/assistant`, `/intelligence` |
-| SHARED | GET | `/api/chat/notices` | starter |  | `/ai-core`, `/assistant`, `/intelligence` |
-| SHARED | POST | `/api/chat/notices/seen` | starter |  | `/ai-core`, `/assistant`, `/intelligence` |
-| SHARED | GET | `/api/chat/status` | starter |  | `/assistant`, `/intelligence` |
-| SHARED | POST | `/api/chat/stream` | starter |  | `/ai-core`, `/assistant`, `/intelligence`, `/master-control` |
+| SHARED | GET | `/api/brain/health` | starter |  | `/admin/assistant`, `/calendar`, `/portfolio`, `/terminal`, `/trade` |
+| SHARED | POST | `/api/chat` | starter |  | `/admin/assistant`, `/ai-core`, `/intelligence` |
+| SHARED | POST | `/api/chat/feedback` | starter |  | `/ai-core`, `/intelligence` |
+| SHARED | DELETE | `/api/chat/history` | starter |  | `/ai-core`, `/intelligence` |
+| SHARED | GET | `/api/chat/notices` | starter |  | `/ai-core`, `/intelligence` |
+| SHARED | POST | `/api/chat/notices/seen` | starter |  | `/ai-core`, `/intelligence` |
+| SHARED | POST | `/api/chat/stream` | starter |  | `/admin/assistant`, `/ai-core`, `/intelligence` |
 | SHARED | GET | `/api/data-layer/feeds` | starter |  | `/calendar`, `/observability`, `/portfolio`, `/terminal`, `/trade` |
 | SHARED | GET | `/api/data-layer/health` | starter |  | `/calendar`, `/intelligence`, `/observability`, `/portfolio`, `/terminal`, `/trade` |
 | SHARED | GET | `/api/data-layer/macro` | starter |  | `/calendar`, `/portfolio`, `/terminal`, `/trade` |
@@ -1046,14 +1047,14 @@ Job sentence from `navDescriptions.ts` (blank = the page has no job sentence, a 
 | SHARED | GET | `/api/profiles/{trader_id}/strategies` |  |  | `/profile`, `/profile/:id` |
 | SHARED | GET | `/api/public/prices` |  |  | `/`, `/landing` |
 | SHARED | GET | `/api/public/signals` |  |  | `/`, `/landing` |
-| SHARED | GET | `/api/safe-platform/diagnostics/graph` | admin |  | `/intelligence`, `/master-control` |
-| SHARED | POST | `/api/safe-platform/diagnostics/run` | admin |  | `/master-control`, `/settings` |
+| SHARED | GET | `/api/safe-platform/diagnostics/graph` | admin |  | `/admin/assistant`, `/intelligence` |
+| SHARED | POST | `/api/safe-platform/diagnostics/run` | admin |  | `/admin/assistant`, `/settings` |
 | SHARED | POST | `/api/safe-platform/generate` | admin |  | `/ai-core`, `/intelligence` |
 | SHARED | POST | `/api/safe-platform/generate/{job_id}/cancel` | admin |  | `/ai-core`, `/intelligence` |
 | SHARED | GET | `/api/safe-platform/overview` | admin |  | `/intelligence`, `/settings` |
-| SHARED | GET | `/api/safe-platform/schedules` | admin |  | `/ai-core`, `/master-control` |
-| SHARED | POST | `/api/safe-platform/supervisor/tasks` | admin |  | `/master-control`, `/settings` |
-| SHARED | POST | `/api/safe-platform/vision/interpret` | admin |  | `/intelligence`, `/master-control` |
+| SHARED | GET | `/api/safe-platform/schedules` | admin |  | `/admin/assistant`, `/ai-core` |
+| SHARED | POST | `/api/safe-platform/supervisor/tasks` | admin |  | `/admin/assistant`, `/settings` |
+| SHARED | POST | `/api/safe-platform/vision/interpret` | admin |  | `/admin/assistant`, `/intelligence` |
 | SHARED | GET | `/api/security/fixes` | admin |  | `/auto-heal`, `/security` |
 | SHARED | POST | `/api/security/fixes/approve` | admin |  | `/auto-heal`, `/security` |
 | SHARED | POST | `/api/security/fixes/decline` | admin |  | `/auto-heal`, `/security` |
@@ -1109,10 +1110,11 @@ Job sentence from `navDescriptions.ts` (blank = the page has no job sentence, a 
 | SHARED | GET | `/api/superadmin/diagnostics/summary` | superadmin |  | `/master-control`, `/reliability`, `/settings` |
 | SHARED | GET | `/api/superadmin/engine/config` | superadmin |  | `/master-control`, `/settings` |
 | SHARED | PATCH | `/api/superadmin/engine/config` | superadmin |  | `/master-control`, `/settings` |
-| SHARED | POST | `/api/superadmin/engine/kill-switch` | superadmin |  | `/bot`, `/master-control`, `/settings` |
+| SHARED | POST | `/api/superadmin/engine/kill-switch` | superadmin |  | `/admin/assistant`, `/bot`, `/master-control`, `/settings` |
 | SHARED | GET | `/api/superadmin/engine/metrics` | superadmin |  | `/master-control`, `/settings` |
-| SHARED | POST | `/api/superadmin/engine/resume` | superadmin |  | `/bot`, `/master-control`, `/settings` |
-| SHARED | GET | `/api/superadmin/engine/status` | superadmin |  | `/bot`, `/chat`, `/master-control`, `/settings` |
+| SHARED | POST | `/api/superadmin/engine/resume` | superadmin |  | `/admin/assistant`, `/bot`, `/master-control`, `/settings` |
+| SHARED | GET | `/api/superadmin/engine/status` | superadmin |  | `/admin/assistant`, `/bot`, `/master-control`, `/settings` |
+| SHARED | GET | `/api/superadmin/feature-flags` | superadmin |  | `/master-control`, `/settings` |
 | SHARED | GET | `/api/superadmin/feature-flags/overrides/{target_user_id}` | superadmin |  | `/master-control`, `/settings` |
 | SHARED | PATCH | `/api/superadmin/feature-flags/overrides/{target_user_id}/{flag_name}` | superadmin |  | `/master-control`, `/settings` |
 | SHARED | PATCH | `/api/superadmin/feature-flags/{flag_name}` | superadmin |  | `/master-control`, `/settings` |
@@ -1126,6 +1128,7 @@ Job sentence from `navDescriptions.ts` (blank = the page has no job sentence, a 
 | SHARED | PATCH | `/api/superadmin/financial/reconciliation/{recon_id}` | superadmin |  | `/master-control`, `/settings` |
 | SHARED | GET | `/api/superadmin/financial/refund-policy` | superadmin |  | `/master-control`, `/settings` |
 | SHARED | PUT | `/api/superadmin/financial/refund-policy` | superadmin |  | `/master-control`, `/settings` |
+| SHARED | GET | `/api/superadmin/financial/revenue` | superadmin |  | `/master-control`, `/settings` |
 | SHARED | GET | `/api/superadmin/financial/subscriptions` | superadmin |  | `/master-control`, `/settings` |
 | SHARED | GET | `/api/superadmin/financial/tax-reports` | superadmin |  | `/master-control`, `/settings` |
 | SHARED | POST | `/api/superadmin/financial/tax-reports` | superadmin |  | `/master-control`, `/settings` |
@@ -1148,15 +1151,18 @@ Job sentence from `navDescriptions.ts` (blank = the page has no job sentence, a 
 | SHARED | GET | `/api/superadmin/infra/db` | superadmin |  | `/master-control`, `/settings` |
 | SHARED | GET | `/api/superadmin/infra/health` | superadmin |  | `/master-control`, `/settings` |
 | SHARED | GET | `/api/superadmin/infra/queues` | superadmin |  | `/master-control`, `/settings` |
+| SHARED | GET | `/api/superadmin/logs` | superadmin |  | `/master-control`, `/settings` |
 | SHARED | GET | `/api/superadmin/logs/export` | superadmin |  | `/master-control`, `/settings` |
 | SHARED | GET | `/api/superadmin/logs/levels` | superadmin |  | `/master-control`, `/settings` |
 | SHARED | PATCH | `/api/superadmin/logs/levels` | superadmin |  | `/master-control`, `/settings` |
 | SHARED | POST | `/api/superadmin/ml/deploy` | superadmin |  | `/master-control`, `/settings` |
+| SHARED | GET | `/api/superadmin/ml/metrics` | superadmin |  | `/master-control`, `/settings` |
 | SHARED | GET | `/api/superadmin/ml/models` | superadmin |  | `/master-control`, `/settings` |
 | SHARED | POST | `/api/superadmin/ml/retrain/{model_name}` | superadmin |  | `/master-control`, `/settings` |
 | SHARED | POST | `/api/superadmin/ml/rl/control` | superadmin |  | `/master-control`, `/settings` |
 | SHARED | GET | `/api/superadmin/ml/rl/status` | superadmin |  | `/master-control`, `/settings` |
 | SHARED | POST | `/api/superadmin/ml/rollback/{model_name}` | superadmin |  | `/master-control`, `/settings` |
+| SHARED | GET | `/api/superadmin/ml/status` | superadmin |  | `/admin/assistant`, `/master-control`, `/settings` |
 | SHARED | POST | `/api/superadmin/nuclear/halt` | superadmin |  | `/master-control`, `/settings` |
 | SHARED | POST | `/api/superadmin/nuclear/hedge/activate` | superadmin |  | `/master-control`, `/settings` |
 | SHARED | POST | `/api/superadmin/nuclear/hedge/deactivate` | superadmin |  | `/master-control`, `/settings` |
@@ -1164,6 +1170,8 @@ Job sentence from `navDescriptions.ts` (blank = the page has no job sentence, a 
 | SHARED | POST | `/api/superadmin/nuclear/resume` | superadmin |  | `/master-control`, `/settings` |
 | SHARED | POST | `/api/superadmin/nuclear/risk-override` | superadmin |  | `/master-control`, `/settings` |
 | SHARED | GET | `/api/superadmin/nuclear/status` | superadmin |  | `/master-control`, `/settings` |
+| SHARED | GET | `/api/superadmin/overview` | superadmin |  | `/master-control`, `/settings` |
+| SHARED | GET | `/api/superadmin/platform/config` | superadmin |  | `/master-control`, `/settings` |
 | SHARED | PATCH | `/api/superadmin/platform/config` | superadmin |  | `/master-control`, `/settings` |
 | SHARED | PUT | `/api/superadmin/platform/config/full` | superadmin |  | `/master-control`, `/settings` |
 | SHARED | GET | `/api/superadmin/platform/config/validate` | superadmin |  | `/master-control`, `/settings` |
@@ -1205,6 +1213,8 @@ Job sentence from `navDescriptions.ts` (blank = the page has no job sentence, a 
 | SHARED | POST | `/api/superadmin/security/block-ip` | superadmin |  | `/master-control`, `/settings` |
 | SHARED | GET | `/api/superadmin/security/blocked-ips` | superadmin |  | `/master-control`, `/settings` |
 | SHARED | DELETE | `/api/superadmin/security/blocked-ips/{ip}` | superadmin |  | `/master-control`, `/settings` |
+| SHARED | GET | `/api/superadmin/security/events` | superadmin |  | `/master-control`, `/settings` |
+| SHARED | GET | `/api/superadmin/security/sessions` | superadmin |  | `/master-control`, `/settings` |
 | SHARED | DELETE | `/api/superadmin/security/sessions/user/{target_user_id}` | superadmin |  | `/master-control`, `/settings` |
 | SHARED | DELETE | `/api/superadmin/security/sessions/{session_id}` | superadmin |  | `/master-control`, `/settings` |
 | SHARED | GET | `/api/superadmin/security/threat-intel` | superadmin |  | `/master-control`, `/settings` |
@@ -1218,6 +1228,7 @@ Job sentence from `navDescriptions.ts` (blank = the page has no job sentence, a 
 | SHARED | POST | `/api/superadmin/system/jobs/{job_id}/trigger` | superadmin |  | `/master-control`, `/settings` |
 | SHARED | GET | `/api/superadmin/system/services` | superadmin |  | `/master-control`, `/settings` |
 | SHARED | GET | `/api/superadmin/trading/engine/fills` | superadmin |  | `/master-control`, `/settings` |
+| SHARED | GET | `/api/superadmin/users` | superadmin |  | `/master-control`, `/settings` |
 | SHARED | POST | `/api/superadmin/users/bulk/ban` | superadmin |  | `/master-control`, `/settings` |
 | SHARED | POST | `/api/superadmin/users/bulk/export` | superadmin |  | `/master-control`, `/settings` |
 | SHARED | POST | `/api/superadmin/users/bulk/unban` | superadmin |  | `/master-control`, `/settings` |
@@ -1256,9 +1267,9 @@ Job sentence from `navDescriptions.ts` (blank = the page has no job sentence, a 
 | SHARED | GET | `/api/trading/symbols` | starter |  | `/intelligence`, `/observability`, `/risk-calculator`, `/terminal`, `/trade`, `/trading-terminal` |
 | SHARED | GET | `/api/trading/trades` | starter |  | `/bot`, `/performance`, `/portfolio`, `/positioning`, `/terminal`, `/trade` |
 | SHARED | GET | `/api/trading/trendlines` | starter |  | `/geopolitical`, `/nuclear`, `/terminal`, `/trading-terminal` |
-| SHARED | GET | `/api/voice/status` | starter |  | `/academy`, `/ai-core`, `/assistant`, `/chat`, `/intelligence`, `/master-control`, `/notifications`, `/orders`, `/portfolio`, `/settings`, `/teams`, `/trade` |
-| SHARED | POST | `/api/voice/stt` | starter |  | `/academy`, `/ai-core`, `/assistant`, `/chat`, `/intelligence`, `/master-control`, `/notifications`, `/orders`, `/portfolio`, `/settings`, `/teams`, `/trade` |
-| SHARED | POST | `/api/voice/tts` | starter |  | `/academy`, `/ai-core`, `/assistant`, `/chat`, `/intelligence`, `/master-control`, `/notifications`, `/orders`, `/portfolio`, `/settings`, `/teams`, `/trade` |
+| SHARED | GET | `/api/voice/status` | starter |  | `/academy`, `/ai-core`, `/chat`, `/intelligence`, `/master-control`, `/notifications`, `/orders`, `/portfolio`, `/settings`, `/teams`, `/trade` |
+| SHARED | POST | `/api/voice/stt` | starter |  | `/academy`, `/ai-core`, `/chat`, `/intelligence`, `/master-control`, `/notifications`, `/orders`, `/portfolio`, `/settings`, `/teams`, `/trade` |
+| SHARED | POST | `/api/voice/tts` | starter |  | `/academy`, `/ai-core`, `/chat`, `/intelligence`, `/master-control`, `/notifications`, `/orders`, `/portfolio`, `/settings`, `/teams`, `/trade` |
 | SHARED | WS | `/ws/live` |  |  | `/geopolitical`, `/nuclear`, `/support-console` |
 | SHARED | WS | `/ws/nuclear` |  |  | `/geopolitical`, `/nuclear` |
 | SHARED | WS | `/ws/public` |  |  | `/`, `/landing` |
@@ -1298,17 +1309,17 @@ Job sentence from `navDescriptions.ts` (blank = the page has no job sentence, a 
 | OWNED | POST | `/api/advanced/ab-tests/run` | starter | `/ab-testing` |  |
 | OWNED | GET | `/api/advanced/correlation` | starter | `/correlation` |  |
 | OWNED | GET | `/api/advanced/cot-sentiment` | starter | `/correlation` |  |
-| OWNED | GET | `/api/ai-core/budget` | superadmin | `/ai-core` | `/master-control` |
-| OWNED | GET | `/api/ai-core/cache` | superadmin | `/ai-core` | `/master-control` |
-| OWNED | GET | `/api/ai-core/calls` | superadmin | `/ai-core` | `/master-control` |
+| OWNED | GET | `/api/ai-core/budget` | superadmin | `/ai-core` | `/admin/assistant` |
+| OWNED | GET | `/api/ai-core/cache` | superadmin | `/ai-core` | `/admin/assistant` |
+| OWNED | GET | `/api/ai-core/calls` | superadmin | `/ai-core` | `/admin/assistant` |
 | OWNED | GET | `/api/ai-core/capabilities` | superadmin | `/ai-core` |  |
-| OWNED | GET | `/api/ai-core/capabilities/app` | superadmin | `/master-control` |  |
-| OWNED | GET | `/api/ai-core/capabilities/readiness` | superadmin | `/master-control` |  |
-| OWNED | GET | `/api/ai-core/capabilities/registry` | superadmin | `/master-control` |  |
-| OWNED | GET | `/api/ai-core/chain` | superadmin | `/ai-core` | `/master-control`, `/settings` |
-| OWNED | GET | `/api/ai-core/defensive-intelligence` | superadmin | `/ai-core` | `/master-control` |
-| OWNED | GET | `/api/ai-core/departments` | superadmin | `/master-control` |  |
-| OWNED | GET | `/api/ai-core/evals` | superadmin | `/ai-core` | `/master-control` |
+| OWNED | GET | `/api/ai-core/capabilities/app` | superadmin | `/admin/assistant` |  |
+| OWNED | GET | `/api/ai-core/capabilities/readiness` | superadmin | `/admin/assistant` |  |
+| OWNED | GET | `/api/ai-core/capabilities/registry` | superadmin | `/admin/assistant` |  |
+| OWNED | GET | `/api/ai-core/chain` | superadmin | `/ai-core` | `/admin/assistant`, `/settings` |
+| OWNED | GET | `/api/ai-core/defensive-intelligence` | superadmin | `/ai-core` | `/admin/assistant` |
+| OWNED | GET | `/api/ai-core/departments` | superadmin | `/admin/assistant` |  |
+| OWNED | GET | `/api/ai-core/evals` | superadmin | `/ai-core` | `/admin/assistant` |
 | OWNED | POST | `/api/ai-core/explanation` | admin | `/ai-core` |  |
 | OWNED | POST | `/api/ai-core/jobs` | admin | `/ai-core` |  |
 | OWNED | GET | `/api/ai-core/jobs/catalog` | admin | `/ai-core` |  |
@@ -1316,23 +1327,23 @@ Job sentence from `navDescriptions.ts` (blank = the page has no job sentence, a 
 | OWNED | POST | `/api/ai-core/jobs/{job_id}/cancel` | admin | `/ai-core` |  |
 | OWNED | GET | `/api/ai-core/presence` | superadmin | `/ai-core` |  |
 | OWNED | GET | `/api/ai-core/presence-capabilities` | admin | `/ai-core` |  |
-| OWNED | GET | `/api/ai-core/review-status` | superadmin | `/master-control` |  |
+| OWNED | GET | `/api/ai-core/review-status` | superadmin | `/admin/assistant` |  |
 | OWNED | POST | `/api/ai-core/review-tasks` | admin | `/ai-core` |  |
 | OWNED | POST | `/api/ai-core/review-tasks/{task_id}/decision` | admin | `/ai-core` |  |
-| OWNED | GET | `/api/ai-core/self/calibration` | superadmin | `/master-control` |  |
-| OWNED | GET | `/api/ai-core/self/context` | superadmin | `/master-control` |  |
-| OWNED | GET | `/api/ai-core/self/depths` | superadmin | `/master-control` |  |
+| OWNED | GET | `/api/ai-core/self/calibration` | superadmin | `/admin/assistant` |  |
+| OWNED | GET | `/api/ai-core/self/context` | superadmin | `/admin/assistant` |  |
+| OWNED | GET | `/api/ai-core/self/depths` | superadmin | `/admin/assistant` |  |
 | OWNED | GET | `/api/ai-core/summary` | superadmin | `/ai-core` |  |
-| OWNED | GET | `/api/ai-core/tasks` | admin | `/master-control` |  |
-| OWNED | POST | `/api/ai-core/tasks` | admin | `/master-control` |  |
-| OWNED | POST | `/api/ai-core/tasks/{task_id}/cancel` | admin | `/master-control` |  |
-| OWNED | GET | `/api/ai-core/telemetry` | superadmin | `/master-control` |  |
+| OWNED | GET | `/api/ai-core/tasks` | admin | `/admin/assistant` |  |
+| OWNED | POST | `/api/ai-core/tasks` | admin | `/admin/assistant` |  |
+| OWNED | POST | `/api/ai-core/tasks/{task_id}/cancel` | admin | `/admin/assistant` |  |
+| OWNED | GET | `/api/ai-core/telemetry` | superadmin | `/admin/assistant` |  |
 | OWNED | POST | `/api/ai-core/tools/{tool_name}` | admin | `/ai-core` |  |
 | OWNED | GET | `/api/ai-core/widget-layout` | superadmin | `/ai-core` |  |
 | OWNED | PUT | `/api/ai-core/widget-layout` | superadmin | `/ai-core` |  |
-| OWNED | GET | `/api/ai-notifications` | starter | `/master-control` |  |
-| OWNED | GET | `/api/ai-notifications/policy` | starter | `/master-control` |  |
-| OWNED | GET | `/api/ai-notifications/watches` | starter | `/master-control` |  |
+| OWNED | GET | `/api/ai-notifications` | starter | `/admin/assistant` |  |
+| OWNED | GET | `/api/ai-notifications/policy` | starter | `/admin/assistant` |  |
+| OWNED | GET | `/api/ai-notifications/watches` | starter | `/admin/assistant` |  |
 | OWNED | GET | `/api/ai-os/missions` | superadmin | `/ai-core` |  |
 | OWNED | GET | `/api/ai-os/status` | superadmin | `/ai-core` |  |
 | OWNED | GET | `/api/alerts/` | starter | `/alerts` |  |
@@ -1367,19 +1378,18 @@ Job sentence from `navDescriptions.ts` (blank = the page has no job sentence, a 
 | OWNED | GET | `/api/billing/subscription` | starter | `/wallet` | `/checkout`, `/settings` |
 | OWNED | POST | `/api/billing/subscription/cancel` | starter | `/wallet` |  |
 | OWNED | GET | `/api/billing/transactions` | starter | `/wallet` | `/settings` |
-| OWNED | GET | `/api/brain/insights` | starter | `/master-control` |  |
-| OWNED | GET | `/api/brain/market-analysis` | starter | `/master-control` |  |
-| OWNED | GET | `/api/brain/status` | starter | `/master-control` |  |
+| OWNED | GET | `/api/brain/insights` | starter | `/admin/assistant` |  |
+| OWNED | GET | `/api/brain/market-analysis` | starter | `/admin/assistant` |  |
+| OWNED | GET | `/api/brain/status` | starter | `/admin/assistant` |  |
 | OWNED | POST | `/api/broker/test-connection` | starter | `/settings` |  |
 | OWNED | GET | `/api/calendar/auto-pause` | starter | `/calendar` |  |
 | OWNED | POST | `/api/calendar/auto-pause` | starter | `/calendar` |  |
 | OWNED | GET | `/api/calendar/high-impact` | starter | `/calendar` | `/portfolio`, `/terminal`, `/trade` |
 | OWNED | GET | `/api/calendar/upcoming` | starter | `/calendar` |  |
-| OWNED | POST | `/api/chat` | starter | `/chat` | `/ai-core`, `/assistant`, `/intelligence`, `/master-control` |
 | OWNED | GET | `/api/chat/rooms` | starter | `/chat` |  |
 | OWNED | GET | `/api/chat/rooms/{room_id}/messages` | starter | `/chat` |  |
 | OWNED | POST | `/api/chat/rooms/{room_id}/messages` | starter | `/chat` |  |
-| OWNED | POST | `/api/chat/rooms/{room_id}/read` | starter | `/chat` |  |
+| OWNED | GET | `/api/chat/status` | starter | `/intelligence` |  |
 | OWNED | GET | `/api/control-plane/audit` | admin | `/settings` |  |
 | OWNED | GET | `/api/control-plane/configuration` | admin | `/settings` |  |
 | OWNED | GET | `/api/control-plane/readiness` | admin | `/settings` |  |
@@ -1456,24 +1466,24 @@ Job sentence from `navDescriptions.ts` (blank = the page has no job sentence, a 
 | OWNED | POST | `/api/notifications/test` | starter | `/settings` |  |
 | OWNED | DELETE | `/api/notifications/{notif_id}` | starter | `/notifications` |  |
 | OWNED | PATCH | `/api/notifications/{notif_id}/read` | starter | `/notifications` |  |
-| OWNED | GET | `/api/nucleus/agents` | superadmin | `/master-control` |  |
-| OWNED | GET | `/api/nucleus/authority` | superadmin | `/master-control` |  |
-| OWNED | POST | `/api/nucleus/authority/approval` | superadmin | `/master-control` |  |
-| OWNED | GET | `/api/nucleus/classify` | superadmin | `/master-control` |  |
-| OWNED | POST | `/api/nucleus/execute` | superadmin | `/master-control` |  |
-| OWNED | GET | `/api/nucleus/instances` | superadmin | `/master-control` |  |
-| OWNED | POST | `/api/nucleus/instances/scale-down` | superadmin | `/master-control` |  |
-| OWNED | POST | `/api/nucleus/instances/spawn` | superadmin | `/master-control` |  |
-| OWNED | POST | `/api/nucleus/instances/{instance_id}/complete` | superadmin | `/master-control` |  |
-| OWNED | POST | `/api/nucleus/instances/{instance_id}/start` | superadmin | `/master-control` |  |
-| OWNED | GET | `/api/nucleus/orchestration` | superadmin | `/master-control` |  |
-| OWNED | POST | `/api/nucleus/orchestration/pipeline` | superadmin | `/master-control` |  |
-| OWNED | GET | `/api/nucleus/orchestration/stats` | superadmin | `/master-control` |  |
-| OWNED | POST | `/api/nucleus/plan` | superadmin | `/master-control` |  |
-| OWNED | GET | `/api/nucleus/verification` | superadmin | `/master-control` |  |
-| OWNED | GET | `/api/nucleus/workspace` | superadmin | `/master-control` |  |
-| OWNED | POST | `/api/nucleus/workspace/deposit` | superadmin | `/master-control` |  |
-| OWNED | GET | `/api/nucleus/workspace/stats` | superadmin | `/master-control` |  |
+| OWNED | GET | `/api/nucleus/agents` | superadmin | `/admin/assistant` |  |
+| OWNED | GET | `/api/nucleus/authority` | superadmin | `/admin/assistant` |  |
+| OWNED | POST | `/api/nucleus/authority/approval` | superadmin | `/admin/assistant` |  |
+| OWNED | GET | `/api/nucleus/classify` | superadmin | `/admin/assistant` |  |
+| OWNED | POST | `/api/nucleus/execute` | superadmin | `/admin/assistant` |  |
+| OWNED | GET | `/api/nucleus/instances` | superadmin | `/admin/assistant` |  |
+| OWNED | POST | `/api/nucleus/instances/scale-down` | superadmin | `/admin/assistant` |  |
+| OWNED | POST | `/api/nucleus/instances/spawn` | superadmin | `/admin/assistant` |  |
+| OWNED | POST | `/api/nucleus/instances/{instance_id}/complete` | superadmin | `/admin/assistant` |  |
+| OWNED | POST | `/api/nucleus/instances/{instance_id}/start` | superadmin | `/admin/assistant` |  |
+| OWNED | GET | `/api/nucleus/orchestration` | superadmin | `/admin/assistant` |  |
+| OWNED | POST | `/api/nucleus/orchestration/pipeline` | superadmin | `/admin/assistant` |  |
+| OWNED | GET | `/api/nucleus/orchestration/stats` | superadmin | `/admin/assistant` |  |
+| OWNED | POST | `/api/nucleus/plan` | superadmin | `/admin/assistant` |  |
+| OWNED | GET | `/api/nucleus/verification` | superadmin | `/admin/assistant` |  |
+| OWNED | GET | `/api/nucleus/workspace` | superadmin | `/admin/assistant` |  |
+| OWNED | POST | `/api/nucleus/workspace/deposit` | superadmin | `/admin/assistant` |  |
+| OWNED | GET | `/api/nucleus/workspace/stats` | superadmin | `/admin/assistant` |  |
 | OWNED | GET | `/api/observability/alerts` | admin | `/observability` |  |
 | OWNED | GET | `/api/observability/metrics` | admin | `/observability` |  |
 | OWNED | GET | `/api/observability/services` | admin | `/observability` |  |
@@ -1527,15 +1537,15 @@ Job sentence from `navDescriptions.ts` (blank = the page has no job sentence, a 
 | OWNED | POST | `/api/risk/prop-firm/breach-alerts/{alert_id}/acknowledge` | starter | `/prop-firm` |  |
 | OWNED | GET | `/api/risk/prop-firm/daily-stats` | starter | `/prop-firm` |  |
 | OWNED | GET | `/api/risk/prop-firm/history` | starter | `/prop-firm` |  |
-| OWNED | GET | `/api/safe-platform/chat/capabilities` | admin | `/master-control` |  |
+| OWNED | GET | `/api/safe-platform/chat/capabilities` | admin | `/admin/assistant` |  |
 | OWNED | GET | `/api/safe-platform/generate/jobs` | admin | `/intelligence` | `/ai-core` |
-| OWNED | GET | `/api/safe-platform/integrations` | admin | `/master-control` |  |
+| OWNED | GET | `/api/safe-platform/integrations` | admin | `/admin/assistant` |  |
 | OWNED | POST | `/api/safe-platform/integrations/action` | superadmin | `/settings` |  |
-| OWNED | GET | `/api/safe-platform/models/health` | admin | `/master-control` |  |
-| OWNED | GET | `/api/safe-platform/models/routes` | admin | `/master-control` |  |
-| OWNED | GET | `/api/safe-platform/proposals` | admin | `/master-control` |  |
+| OWNED | GET | `/api/safe-platform/models/health` | admin | `/admin/assistant` |  |
+| OWNED | GET | `/api/safe-platform/models/routes` | admin | `/admin/assistant` |  |
+| OWNED | GET | `/api/safe-platform/proposals` | admin | `/admin/assistant` |  |
 | OWNED | POST | `/api/safe-platform/proposals` | admin | `/settings` |  |
-| OWNED | GET | `/api/safe-platform/supervisor/tasks` | admin | `/intelligence` | `/master-control` |
+| OWNED | GET | `/api/safe-platform/supervisor/tasks` | admin | `/intelligence` | `/admin/assistant` |
 | OWNED | GET | `/api/security/alerts` | admin | `/security` |  |
 | OWNED | POST | `/api/security/av/quarantine` | admin | `/auto-heal` |  |
 | OWNED | POST | `/api/security/av/scan` | admin | `/auto-heal` |  |
@@ -1586,23 +1596,13 @@ Job sentence from `navDescriptions.ts` (blank = the page has no job sentence, a 
 | OWNED | POST | `/api/superadmin/alerting/fired/{event_id}/acknowledge` | superadmin | `/alerting/fired/:eventId` |  |
 | OWNED | GET | `/api/superadmin/alerting/rules/{rule_id}/incidents` | superadmin | `/alerting/rules/:ruleId/incidents` |  |
 | OWNED | POST | `/api/superadmin/alerting/rules/{rule_id}/silence` | superadmin | `/alerting/fired/:eventId` | `/master-control`, `/settings` |
-| OWNED | POST | `/api/superadmin/engine/pause` | superadmin | `/bot` | `/master-control`, `/settings` |
-| OWNED | GET | `/api/superadmin/feature-flags` | superadmin | `/chat` | `/master-control`, `/settings` |
-| OWNED | GET | `/api/superadmin/financial/revenue` | superadmin | `/chat` | `/master-control`, `/settings` |
-| OWNED | GET | `/api/superadmin/logs` | superadmin | `/chat` | `/master-control`, `/settings` |
-| OWNED | GET | `/api/superadmin/ml/metrics` | superadmin | `/chat` | `/master-control`, `/settings` |
-| OWNED | GET | `/api/superadmin/ml/status` | superadmin | `/chat` | `/master-control`, `/settings` |
-| OWNED | GET | `/api/superadmin/overview` | superadmin | `/chat` | `/master-control`, `/settings` |
+| OWNED | POST | `/api/superadmin/engine/pause` | superadmin | `/bot` | `/admin/assistant`, `/master-control`, `/settings` |
 | OWNED | POST | `/api/superadmin/platform/broadcast` | superadmin | `/admin` | `/master-control`, `/settings` |
-| OWNED | GET | `/api/superadmin/platform/config` | superadmin | `/chat` | `/master-control`, `/settings` |
 | OWNED | GET | `/api/superadmin/reliability/history` | superadmin | `/dashboard/reliability` | `/master-control`, `/reliability`, `/settings` |
 | OWNED | GET | `/api/superadmin/reliability/metrics` | superadmin | `/dashboard/reliability` | `/master-control`, `/reliability`, `/settings` |
 | OWNED | POST | `/api/superadmin/reliability/probe` | superadmin | `/dashboard/reliability` | `/master-control`, `/reliability`, `/settings` |
 | OWNED | POST | `/api/superadmin/reliability/self-test` | superadmin | `/dashboard/reliability` | `/master-control`, `/reliability`, `/settings` |
 | OWNED | GET | `/api/superadmin/reliability/status` | superadmin | `/dashboard/reliability` | `/master-control`, `/reliability`, `/settings` |
-| OWNED | GET | `/api/superadmin/security/events` | superadmin | `/chat` | `/master-control`, `/settings` |
-| OWNED | GET | `/api/superadmin/security/sessions` | superadmin | `/chat` | `/master-control`, `/settings` |
-| OWNED | GET | `/api/superadmin/users` | superadmin | `/chat` | `/master-control`, `/settings` |
 | OWNED | GET | `/api/support/queue` | admin | `/support-console` |  |
 | OWNED | GET | `/api/support/queue/{ticket_id}` | admin | `/support-console` |  |
 | OWNED | POST | `/api/support/queue/{ticket_id}/claim` | admin | `/support-console` |  |

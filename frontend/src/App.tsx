@@ -19,6 +19,7 @@ import {
   Route,
   Navigate,
   useLocation,
+  useNavigate,
 } from 'react-router-dom';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 
@@ -31,7 +32,7 @@ import TrialBanner from './components/TrialBanner';
 import MobileDrawer from './components/sidebar/MobileDrawer';
 import Sidebar from './components/sidebar/Sidebar';
 import TopBar from './components/sidebar/TopBar';
-import AISupportWidget from './components/ai/AISupportWidget';
+import AISupportWidget, { OPEN_ASSISTANT_EVENT, assistantPathFor } from './components/ai/AISupportWidget';
 import { PresenceAnywhereMount } from './hub/PresenceAnywhereMount';
 import { ThemeToggle } from './components/ThemeToggle';
 import { ToastProvider } from './components/Toast';
@@ -134,8 +135,8 @@ const Settings            = React.lazy(() => import('./pages/Settings'));
 const TwoFactorSetup      = React.lazy(() => import('./pages/TwoFactorSetup'));
 const NotificationsPage   = React.lazy(() => import('./pages/NotificationsPage'));
 const KYCPage             = React.lazy(() => import('./pages/KYCPage'));
-const UnifiedChatPage     = React.lazy(() => import('./pages/UnifiedChatPage'));
 const ChatPage            = React.lazy(() => import('./pages/ChatPage'));
+const AdminAssistant      = React.lazy(() => import('./pages/AdminAssistant'));
 const AIAssistant         = React.lazy(() => import('./pages/AIAssistant'));
 const AIWorkspace         = React.lazy(() => import('./pages/AIWorkspace').then(m => ({ default: m.AIWorkspace })));
 const MobilePage          = React.lazy(() => import('./pages/MobilePage'));
@@ -418,6 +419,20 @@ const LegacyTab = ({ tab }: { tab: string }) => {
   return <Navigate to={`/ai-workspace?tab=${tab}`} replace state={location.state} />;
 };
 
+/** An old assistant path. Keeps the router state, which carries page context. */
+const AssistantRedirect = () => {
+  const location = useLocation();
+  return <Navigate to="/assistant" replace state={location.state} />;
+};
+
+/** The trader assistant, or the superadmin's own page for a superadmin. */
+const AssistantForRole = () => {
+  const location = useLocation();
+  const role = useStore((s) => (s.user as { role?: string } | null)?.role);
+  if (role === 'superadmin') return <Navigate to="/admin/assistant" replace state={location.state} />;
+  return <AIAssistant />;
+};
+
 const gated = (featureKey: string, el: React.ReactNode) => (
   <AuthGuard>
     <SubscriptionGate featureKey={featureKey}>
@@ -525,6 +540,14 @@ const AppShell: React.FC = () => {
   useWebSocket(isAuth && hydrated);
   // Back/forward returns each page at the position it was left at (standard §S).
   useScrollRestoration();
+  // The floating launcher opens the role's ONE assistant page.
+  const navigateToAssistant = useNavigate();
+  const shellRole = useStore((s) => (s.user as { role?: string } | null)?.role);
+  useEffect(() => {
+    const open = () => navigateToAssistant(assistantPathFor(shellRole));
+    window.addEventListener(OPEN_ASSISTANT_EVENT, open);
+    return () => window.removeEventListener(OPEN_ASSISTANT_EVENT, open);
+  }, [navigateToAssistant, shellRole]);
   usePlan();
   // Bootstrap all global data (orchestrator health, positions, signals, ML health,
   // calendar, feeds, etc.) for every authenticated session — not just TradingDashboard.
@@ -637,7 +660,6 @@ const AppShell: React.FC = () => {
                 { id: 'chart', label: 'Chart Bot', featureKey: 'ai-chart', element: gated('ai-chart', <ChartDashboard />) },
                 { id: 'dashboard', label: 'Chart Dashboard', featureKey: 'ai-chart', element: gated('ai-chart', <AIChartDashboard />) },
                 { id: 'strategy', label: 'Strategy', featureKey: 'ai-strategy', element: gated('ai-strategy', <AIStrategyGenerator />) },
-                { id: 'assistant', label: 'Assistant', element: <AuthGuard><AIAssistant /></AuthGuard> },
               ]} />
             )} />
             <Route path="/ai-chart"           element={<LegacyTab tab="chart" />} />
@@ -713,9 +735,16 @@ const AppShell: React.FC = () => {
             <Route path="/support"         element={wrap(<AuthGuard><Support /></AuthGuard>)} />
             <Route path="/kyc"             element={wrap(<AuthGuard><KYCPage /></AuthGuard>)} />
             {/* The one assistant page for traders (owner, 2026-12-07). */}
-            <Route path="/assistant"       element={wrap(<AuthGuard><AIAssistant /></AuthGuard>)} />
-            <Route path="/chat"            element={wrap(<AuthGuard><UnifiedChatPage /></AuthGuard>)} />
-            <Route path="/ai-assistant"    element={<LegacyTab tab="assistant" />} />
+            {/* One conversation page per role (owner 2026-12-07). The trader's is
+                /assistant; a superadmin is sent to /admin/assistant, which carries
+                the superadmin assistant whole. Old assistant paths redirect. */}
+            <Route path="/assistant"       element={wrap(<AuthGuard><AssistantForRole /></AuthGuard>)} />
+            <Route path="/admin/assistant" element={wrap(superAdminOnly(<AdminAssistant />))} />
+            {/* Community rooms only: people talking to people. The assistant and the
+                admin panels UnifiedChatPage also held live on /assistant,
+                /admin/assistant and /master-control. */}
+            <Route path="/chat"            element={wrap(<AuthGuard><ChatPage /></AuthGuard>)} />
+            <Route path="/ai-assistant"    element={<AssistantRedirect />} />
             <Route path="/mobile-app"      element={wrap(<AuthGuard><MobilePage /></AuthGuard>)} />
             <Route path="/academy"         element={wrap(<AuthGuard><Academy /></AuthGuard>)} />
 

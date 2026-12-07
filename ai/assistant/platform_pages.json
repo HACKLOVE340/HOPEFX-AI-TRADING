@@ -577,6 +577,15 @@
    "plan": "",
    "access": "superadmin",
    "description": "SLOs, error budgets and incident history."
+  },
+  {
+   "path": "/admin/assistant",
+   "label": "Admin Assistant",
+   "group": "superadmin",
+   "hub": "",
+   "plan": "",
+   "access": "superadmin",
+   "description": "The superadmin assistant: ask, look things up, and propose controls that run only after you confirm their card."
   }
  ]
 }

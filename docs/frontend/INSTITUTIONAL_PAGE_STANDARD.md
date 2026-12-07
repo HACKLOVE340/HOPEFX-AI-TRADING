@@ -310,14 +310,69 @@ The superadmin assistant needs the same routes under its own profile.
 
 ---
 
-## Chat: one conversation page per role
+## Chat: one conversation page per role — [IMPLEMENTED, two gaps]
 
-The details are in section "Chat consolidation" of this file's companion
-change. The capability matrix is in the branch report. **Rule:** one
-conversation UI for each role, built on `components/chat/core/`, with one
-history. Image input, strategy generation, lookups, status and voice are
-modes or tools inside it. Every other place that used to hold a chat becomes a
-launcher that opens that page.
+**Rule.** Each role has one conversation UI and one history. Image input,
+lookups, model route, feedback and (for the superadmin) commands are modes or
+tools inside it. Every other place that used to hold an assistant chat is now a
+launcher or a link that opens that page. Community rooms (`/chat`) are people
+talking to people, not the assistant, so they stay a separate page.
+
+| Role | The page | What it is |
+|---|---|---|
+| Member, admin | `/assistant` | `pages/AIAssistant.tsx`, on `components/chat/core/` |
+| Superadmin | `/admin/assistant` | `pages/AdminAssistant.tsx`, wrapping `pages/superadmin/AIAssistantSection.tsx` whole. A superadmin who opens `/assistant` is redirected here |
+
+Where every earlier surface went (MERGED, not deleted):
+
+| Earlier surface | Its conversation | Now |
+|---|---|---|
+| `/ai-workspace?tab=assistant` and `/ai-assistant` | session `assistant` | redirect to `/assistant` |
+| Floating support widget | session `support` | a launcher that fires `OPEN_ASSISTANT_EVENT`; the shell opens the role's page. Its four suggestion chips are gone (minor gap) |
+| Ask AI on `/intelligence` | session `command-center` | a link to `/assistant`, model route badge kept |
+| `UnifiedChatPage` AI tab | its own off-core send, a decorative model picker | `/assistant` (the page file is deleted) |
+| `UnifiedChatPage` admin panels | — | already Master Control tabs; nothing lost |
+| `UnifiedChatPage` rooms | — | `ChatPage` at `/chat`, titled Community Rooms |
+| Master Control `ai-assistant` tab | `AIAssistantSection`: commands, read-only lookups, CONTROL confirmation cards, capability dashboards | moved whole to `/admin/assistant`; the tab is now a link to it |
+| Generation Workbench follow-up | per `generationId` | **GAP**: still its own `<AIChat>`, because a follow-up is bound to one generation and the assistant page has no generation context yet |
+| Presence panel voice | — | **GAP**: still its own voice path |
+
+**UnifiedChatPage inventory** (1,138 lines, deleted in this change; every
+capability has a home):
+
+| Capability in UnifiedChatPage | Now |
+|---|---|
+| AI chat (`aiAssistantApi.send`, off-core, session per page) | `/assistant` on the chat core (streaming, images, feedback, model route) |
+| Model picker (Auto / Hosted / Ollama) and Agent/Chat mode toggle | dropped: both were decorative, never sent with the message. The real route is shown by the core's model-route badge |
+| Suggestion cards, intro message, new chat, sidebar search | `/assistant` has its own suggestions and new conversation |
+| Community rooms: list, history, live WebSocket, send | `/chat` (`ChatPage`). The live frame is read in the server's nested shape; UnifiedChatPage read it flat and crashed (M-01) |
+| Mark a room read on open (`chatApi.markRead`) | added to `ChatPage` in this change (it was missing there) |
+| Admin panels: overview, users, ml-ai, audit, security, trading, financial, feature-flags, logs, platform, reliability | Master Control tabs of the same names (`overview`, `users`, `ml-ai`, `audit-trail`, `security`, `trading-engine`, `financial`, `feature-flags`, `logs`, `platform`, `reliability`) |
+
+**AIAssistantSection** (5,149 lines) moved whole, so all of its tabs are
+on `/admin/assistant`: AI Chat, Model Chain, Budget, Capabilities, Evals,
+Council, Departments, Telemetry, Call History, Cache, Self-Context, Agents,
+Tasks, Proposals, Diagnostics, Integrations, Model Health, Schedules, Memory,
+Notices, Presence, Market Intel, Agent Thread, Defensive, Review Queue, Vision,
+Agent Mode, Task Runner, Nucleus, Workspace, Verification, Authority, Instances,
+Orchestration (34).
+
+Not merged and why: `AIAssistantSection` keeps its own streaming instead of the
+chat core. Moving it onto the core is a change to the superadmin command path
+(CONTROL cards, confirmation), which needs its own review. Images, model route
+and feedback are on the core already, on `/assistant`.
+
+History survives navigation and reload in the browser (S3). A server-side
+history that survives a new device needs the S4 contract.
+
+**Owner action (corpus pins).** The navigation change regenerated
+`ai/assistant/platform_pages.json`, and the routing rows changed
+`docs/REGISTRY.toml`. Both are content-pinned in
+`ai/assistant/corpus_pins.toml` (`hopefx.assistant:page_catalogue`,
+`hopefx.assistant:document_registry`), so the assistant's corpus gate drops
+them, and logs an ERROR, until someone other than this branch's author re-approves
+the new hashes. This branch does not edit the pins: approving its own text is
+the thing the pin exists to stop.
 
 ---
 
@@ -354,7 +409,7 @@ into Appendix B and scores them against the checklist.
 |---|---|
 | Every route is in exactly one sidebar group or the reasoned list; no hub; every row has a job sentence | `npx vitest run src/test/sidebar_lists_every_page.test.tsx` (13 of 15 failed on the previous tree) |
 | Every page uses the shell | `python scripts/frontend_page_shell_ratchet.py --check` |
-| One assistant route per role | `npx vitest run src/test/one_assistant_page_per_role.test.tsx` (lands with the chat change) |
+| One assistant page per role; no other surface holds an assistant conversation | `npx vitest run src/test/one_assistant_page_per_role.test.tsx` (5 of 5 failed on the previous tree) |
 | State continuity mechanism | `npx vitest run src/test/state_continuity.test.tsx` (5 of 10 failed on the previous tree) |
 | No self-triggered reload on an idle Tier 1 page | OWED: a Playwright run that watches for a `load` or `beforeunload` event over N minutes idle |
 | Capability ownership (measurement) | `python scripts/frontend_capability_map.py` · `pytest --noconftest tests/unit/test_frontend_capability_map.py` |

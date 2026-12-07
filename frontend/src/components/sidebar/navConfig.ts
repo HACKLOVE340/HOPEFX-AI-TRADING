@@ -221,6 +221,7 @@ export const NAV_ITEMS: NavItem[] = [
   { path: '/ai-core',         label: 'AI Core',         icon: Brain, group: 'superadmin', superAdminOnly: true },
   { path: '/master-control',  label: 'Master Control',  icon: Gauge, group: 'superadmin', superAdminOnly: true },
   { path: '/reliability',     label: 'Reliability',     icon: Microscope, group: 'superadmin', superAdminOnly: true },
+  { path: '/admin/assistant', label: 'Admin Assistant', icon: MessageSquare, group: 'superadmin', superAdminOnly: true },
 ];
 
 /** True when this role may see the item at all (plan locks are separate). */
