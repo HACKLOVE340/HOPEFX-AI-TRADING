@@ -162,6 +162,30 @@ path that returns `_simulate_fill` without that label, and check
 a FIX "fill". Test the
 quickfix path with the stand-in in `tests/unit/test_execution_fix_adapter.py`.
 
+## Execution reports: one order, many reports
+
+A market order can be answered by several ExecutionReports: an ack (`150=0`
+NEW or `150=A` Pending New), one or more partial fills, then a terminal one.
+FIX 4.4 venues report fills as `150=F` (Trade) and put the order's state in
+OrdStatus (`39`). Since 2026-12-07:
+
+- `classify_exec_type()` is the one ExecType reader for both parsers. An
+  unknown code is `recognised=False`: never a fill, and answered at once as
+  `FIXOrderOutcomeUnknown` (the router halts; nothing is resent).
+- `report_is_terminal()` reads OrdStatus when present (Filled, Canceled,
+  Rejected, Expired, Done for day). An absent LeavesQty is not zero.
+- `FIXRouter` follows a real-backend order through
+  `FIXAdapter.open_order_stream()`, one ordered queue registered before the
+  wire send, and books each report's **CumQty delta** at LastPx (or the price
+  AvgPx implies for the delta). Fill dicts carry `units` = that delta and
+  `cum_qty` = the total. CumQty falling, LastQty not equal to the delta, or no
+  terminal report within `FIX_ORDER_DEADLINE_S` (30 s) halts after booking
+  what was proven.
+- `send_order()` still returns only the FIRST report. The IBKR bridge, the
+  CME adapter and `route_hook` use it, so a partial fill there is still the
+  whole answer: move a caller to `open_order_stream()` before it can see
+  partial fills.
+
 ## Common mistakes
 
 | Mistake | Consequence |

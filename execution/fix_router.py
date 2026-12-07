@@ -50,6 +50,7 @@ from execution.fix_adapter import (
     FIXOrder,
     FIXOrdType,
     FIXSide,
+    report_is_terminal,
 )
 
 if TYPE_CHECKING:  # pragma: no cover - typing only
@@ -67,6 +68,10 @@ FIX_USERNAME: str = os.environ.get("FIX_USERNAME", "")
 FIX_PASSWORD: str = os.environ.get("FIX_PASSWORD", "")
 DEFAULT_UNITS: float = float(os.environ.get("FIX_DEFAULT_UNITS", "1000"))
 LATENCY_WARN_MS: float = float(os.environ.get("FIX_LATENCY_WARN_MS", "50"))
+#: How long a sent FIX market order may stay non-terminal before its outcome is
+#: treated as unknown (halt, no resend). The adapter's single-report wait is 30 s.
+FIX_ORDER_DEADLINE_S: float = float(os.environ.get("FIX_ORDER_DEADLINE_S", "30"))
+_QTY_EPS = 1e-9
 
 # Paper trading mode: when PAPER_TRADING=true, route all orders through
 # PaperTradingBroker instead of FIX/OANDA. This is the required first step
@@ -656,7 +661,11 @@ class FIXRouter:
             if not cb.is_open:
                 try:
                     fill = await self._send_fix(symbol, direction, units, order_request)
-                    await self._apply_fill(fill)
+                    # A tracked order's fills were booked one by one inside
+                    # _send_fix, as they arrived; only a single-report answer
+                    # is applied here.
+                    if not fill.get("_applied"):
+                        await self._apply_fill(fill)
                     return
                 except FIXOrderOutcomeUnknown as exc:
                     await self._latch_unknown_fix_outcome(
@@ -745,6 +754,8 @@ class FIXRouter:
 
         if self._adapter is None:
             raise FIXOrderNotSent(fix_order.cl_ord_id, "FIXAdapter not initialised")
+        if getattr(self._adapter, "streams_reports", False) is True:
+            return await self._send_fix_tracked(fix_order, symbol, direction, order_request, t0)
         # FIXAdapter.send_order is async-compatible (returns a coroutine or future)
         report: FIXFillReport = await self._adapter.send_order(fix_order)
 
@@ -763,7 +774,7 @@ class FIXRouter:
         # fill_confirmation. A NEW ack, a cancel, or a report without a positive
         # cumulative quantity and price is not evidence of exposure either way.
         _good = (
-            report.exec_type in (FIXExecType.FILL, FIXExecType.PARTIAL_FILL)
+            report.exec_type in (FIXExecType.FILL, FIXExecType.PARTIAL_FILL, FIXExecType.TRADE)
             and math.isfinite(float(report.cum_qty or 0.0))
             and float(report.cum_qty or 0.0) > 0
             and math.isfinite(float(report.avg_px or 0.0))
@@ -793,6 +804,118 @@ class FIXRouter:
             "price": report.avg_px,
             "exec_type": report.exec_type.name,
             "latency_ms": round(latency_ms, 2),
+            "timestamp": datetime.now(UTC).isoformat(),
+        }
+
+    async def _send_fix_tracked(
+        self,
+        fix_order: FIXOrder,
+        symbol: str,
+        direction: str,
+        order_request: dict[str, Any],
+        t0: float,
+    ) -> dict[str, Any]:
+        """Send, then follow the order report by report until it is terminal.
+
+        A partial fill used to resolve the adapter's one future; every later
+        report for the order was dropped as unsolicited, so the rest of the fill
+        was never booked. Each report now books the CumQty DELTA since the last
+        booked one, priced at LastPx (or at the price AvgPx implies for the
+        delta), through ``_apply_fill``, as it arrives. A redelivery books
+        nothing. Anything that does not reconcile -- CumQty falling, LastQty not
+        equal to the delta, quantity on a non-execution report, an unreadable
+        ExecType, no terminal report by the deadline -- raises
+        ``FIXOrderOutcomeUnknown`` after booking only what was proven; the
+        router then halts and never resends.
+        """
+        cl = fix_order.cl_ord_id
+        adapter = self._adapter
+        queue = await adapter.open_order_stream(fix_order)  # type: ignore[union-attr]
+        loop = asyncio.get_running_loop()
+        deadline = loop.time() + FIX_ORDER_DEADLINE_S
+        booked_cum = 0.0
+        booked_notional = 0.0
+        last_fill: dict[str, Any] | None = None
+        try:
+            while True:
+                remaining = deadline - loop.time()
+                try:
+                    report: FIXFillReport = await asyncio.wait_for(queue.get(), timeout=max(remaining, 0.001))
+                except TimeoutError:
+                    raise FIXOrderOutcomeUnknown(
+                        cl, f"order not terminal within {FIX_ORDER_DEADLINE_S:g}s (booked CumQty {booked_cum:g})"
+                    ) from None
+                if not getattr(report, "exec_type_recognised", True):
+                    raise FIXOrderOutcomeUnknown(cl, "unrecognised ExecType in the execution report")
+                if report.exec_type == FIXExecType.REJECTED:
+                    zero = all(float(v or 0.0) == 0.0 for v in (report.filled_qty, report.cum_qty, report.leaves_qty))
+                    if report.raw is not None and zero and booked_cum == 0.0:
+                        raise FIXOrderRejected(cl, report.text, 0.0)
+                    raise FIXOrderOutcomeUnknown(cl, "rejection after fills, or not a parsed venue response")
+
+                cum = float(report.cum_qty or 0.0)
+                if not math.isfinite(cum) or cum < 0.0 or cum < booked_cum - _QTY_EPS:
+                    raise FIXOrderOutcomeUnknown(cl, f"CumQty {cum} below the {booked_cum} already booked")
+                delta = cum - booked_cum
+                if delta > _QTY_EPS:
+                    fill = self._fill_from_delta(report, delta, cum, booked_notional, symbol, direction, t0)
+                    booked_cum = cum
+                    booked_notional += delta * fill["price"]
+                    self._log_fill(report, fill["latency_ms"], order_request)
+                    await self._apply_fill(fill)
+                    last_fill = fill
+
+                if report_is_terminal(report):
+                    if last_fill is None:
+                        raise FIXOrderOutcomeUnknown(
+                            cl, f"terminal report {report.exec_type.name} with nothing filled is not a fill"
+                        )
+                    return {**last_fill, "_applied": True, "cum_qty": booked_cum, "partial": False}
+        finally:
+            adapter.close_order_stream(cl)  # type: ignore[union-attr]
+
+    def _fill_from_delta(
+        self,
+        report: FIXFillReport,
+        delta: float,
+        cum: float,
+        booked_notional: float,
+        symbol: str,
+        direction: str,
+        t0: float,
+    ) -> dict[str, Any]:
+        cl = report.cl_ord_id
+        if report.exec_type not in (FIXExecType.FILL, FIXExecType.PARTIAL_FILL, FIXExecType.TRADE):
+            raise FIXOrderOutcomeUnknown(cl, f"quantity {delta:g} on a {report.exec_type.name} report")
+        last_qty = float(report.filled_qty or 0.0)
+        if last_qty > 0.0 and abs(last_qty - delta) > _QTY_EPS:
+            raise FIXOrderOutcomeUnknown(cl, f"LastQty {last_qty:g} does not equal the CumQty delta {delta:g}")
+        last_px = float(getattr(report, "last_px", 0.0) or 0.0)
+        if math.isfinite(last_px) and last_px > 0.0:
+            price = last_px
+        else:
+            avg = float(report.avg_px or 0.0)
+            price = (cum * avg - booked_notional) / delta if math.isfinite(avg) and avg > 0.0 else 0.0
+        if not math.isfinite(price) or price <= 0.0:
+            raise FIXOrderOutcomeUnknown(cl, "execution report carries no usable price")
+        return {
+            "type": "fill_confirmation",
+            "partial": not report_is_terminal(report),
+            "exec_id": getattr(report, "exec_id", "") or "",
+            "exec_ref_id": getattr(report, "exec_ref_id", "") or "",
+            "source": "fix",
+            "simulated": False,
+            "cl_ord_id": cl,
+            "order_id": report.order_id,
+            "symbol": symbol,
+            "direction": direction,
+            # The quantity THIS report added, never the cumulative total, so
+            # booking every report sums to CumQty exactly once.
+            "units": delta,
+            "cum_qty": cum,
+            "price": price,
+            "exec_type": report.exec_type.name,
+            "latency_ms": round((time.monotonic() - t0) * 1000, 2),
             "timestamp": datetime.now(UTC).isoformat(),
         }
 

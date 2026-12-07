@@ -1833,3 +1833,10 @@ kind = "runtime_guard"
 runs = "execution/fix_adapter.py:FIXAdapter._dispatch_exec_report (read by execution/fix_router.py:FIXRouter._send_fix)"
 evidence = "tests/unit/test_fix_new_ack_keeps_the_order_pending.py"
 injected = "Codex P1 on PR #434: a stubbed quickfix wire send dispatches ExecType=NEW then FILL; pre-fix the NEW popped the pending future, the router halted with FIXOrderOutcomeUnknown and the FILL was dropped as unsolicited (2 of 4 failed: NEW->FILL lost the fill, NEW->REJECTED did not raise the rejection). The halt guards pass before and after: NEW then silence still times out to outcome unknown, halts and never calls REST; a NEW carrying quantity still halts. No venue or quickfix session run."
+
+[[gate]]
+id = "fix_order_tracked_until_terminal"
+kind = "runtime_guard"
+runs = "execution/fix_router.py:FIXRouter._send_fix_tracked via execution/fix_adapter.py:FIXAdapter.open_order_stream, _dispatch_exec_report, classify_exec_type, report_is_terminal"
+evidence = "tests/unit/test_fix_order_is_tracked_until_terminal.py"
+injected = "Raw pyfixmsg ExecutionReports delivered back to back from a stubbed quickfix wire send. Pre-fix 14 of 16 failed: the second report of a partially filled order was dropped (booked [(0.5, 1950.0)] of 2.0), a 150=F FIX 4.4 Trade booked nothing, and unrecognised codes (C, 3, E, Z) waited the full deadline (5.0 s in the test) before outcome-unknown. Now each CumQty delta is booked once at LastPx; a redelivery books nothing; CumQty falling, LastQty disagreeing, or no terminal report by the deadline halts after booking what was proven, with no REST resend. Controls passing before and after: partial-then-cancel books the partial only, Pending New keeps waiting. No venue or quickfix session run."

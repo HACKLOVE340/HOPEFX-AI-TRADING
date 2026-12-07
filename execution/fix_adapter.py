@@ -163,6 +163,34 @@ class FIXExecType(Enum):
     FILL = "2"
     CANCELLED = "4"
     REJECTED = "8"
+    #: Pending New (150=A): an acknowledgement, like NEW.
+    PENDING_NEW = "A"
+    #: Trade (150=F): FIX 4.4's execution report for a fill; OrdStatus (39)
+    #: says whether the order is partially or fully filled.
+    TRADE = "F"
+
+
+#: Exec types that carry an execution (a quantity that changed hands).
+EXECUTION_TYPES = frozenset({FIXExecType.PARTIAL_FILL, FIXExecType.FILL, FIXExecType.TRADE})
+#: Exec types that only acknowledge the order.
+ACK_TYPES = frozenset({FIXExecType.NEW, FIXExecType.PENDING_NEW})
+#: OrdStatus (39) values after which the venue sends nothing more for the order:
+#: Filled, Canceled, Rejected, Expired, Done for day.
+TERMINAL_ORD_STATUS = frozenset({"2", "4", "8", "C", "3"})
+
+
+def classify_exec_type(code: object) -> tuple[FIXExecType, bool]:
+    """``(exec_type, recognised)`` for a raw ExecType (150) value.
+
+    The one reading both parsers use. An unrecognised code is returned as NEW
+    with ``recognised=False`` -- never as a fill -- and the dispatcher turns it
+    into outcome-unknown at once instead of waiting for a fill that the status
+    says will not come.
+    """
+    try:
+        return FIXExecType(str(code)), True
+    except ValueError:
+        return FIXExecType.NEW, False
 
 
 @dataclass
@@ -201,6 +229,33 @@ class FIXFillReport:
     #: applied once (FIX-002).
     exec_id: str = ""
     exec_ref_id: str = ""
+    #: OrdStatus (39) as sent, "" when absent. Absent is NOT terminal.
+    ord_status: str = ""
+    #: LastPx (31), the price of this execution; 0.0 when absent.
+    last_px: float = 0.0
+    #: False when ExecType (150) was a code ``classify_exec_type`` does not know.
+    exec_type_recognised: bool = True
+    #: False when LeavesQty (151) was absent (pyfixmsg reads it as 0.0).
+    leaves_known: bool = True
+
+
+def report_is_terminal(report: FIXFillReport) -> bool:
+    """True when the venue will send nothing more for this order.
+
+    OrdStatus decides when present. Without it, only a REJECTED or CANCELLED
+    report, or a FILL whose LeavesQty is known to be zero, is terminal; an
+    absent LeavesQty is not read as zero.
+    """
+    status = str(getattr(report, "ord_status", "") or "")
+    if status:
+        return status in TERMINAL_ORD_STATUS
+    if report.exec_type in (FIXExecType.REJECTED, FIXExecType.CANCELLED):
+        return True
+    return (
+        report.exec_type == FIXExecType.FILL
+        and bool(getattr(report, "leaves_known", True))
+        and float(report.leaves_qty or 0.0) == 0.0
+    )
 
 
 class FIXOrderNotSent(RuntimeError):
@@ -489,13 +544,19 @@ class _QuickfixApp(_QuickfixBase):
 
         exec_id = _opt(fix.ExecID()) if hasattr(fix, "ExecID") else ""
         exec_ref_id = _opt(fix.ExecRefID()) if hasattr(fix, "ExecRefID") else ""
+        ord_status = _opt(fix.OrdStatus()) if hasattr(fix, "OrdStatus") else ""
+        last_px_raw = _opt(fix.LastPx()) if hasattr(fix, "LastPx") else ""
+        exec_type, recognised = classify_exec_type(exec_type_f.getValue())
 
         return {
             "exec_id": exec_id,
             "exec_ref_id": exec_ref_id,
             "cl_ord_id": cl_ord_id_f.getString(),
             "order_id": order_id_f.getString(),
-            "exec_type": FIXExecType(exec_type_f.getValue()),
+            "exec_type": exec_type,
+            "exec_type_recognised": recognised,
+            "ord_status": ord_status,
+            "last_px": float(last_px_raw) if last_px_raw else 0.0,
             "symbol": symbol_f.getString(),
             "side": FIXSide(side_f.getValue()),
             "filled_qty": float(last_qty_f.getValue()),
@@ -535,6 +596,9 @@ class _QuickfixApp(_QuickfixBase):
                 raw=message,
                 exec_id=fields.get("exec_id", ""),
                 exec_ref_id=fields.get("exec_ref_id", ""),
+                ord_status=fields.get("ord_status", ""),
+                last_px=fields.get("last_px", 0.0),
+                exec_type_recognised=fields.get("exec_type_recognised", True),
             )
             self._on_exec_report(report)
 
@@ -668,6 +732,10 @@ class FIXAdapter:
         # Pending order futures: cl_ord_id → asyncio.Future
         self._pending: dict[str, asyncio.Future[FIXFillReport]] = {}
         self._pending_lock = threading.Lock()
+        # Orders tracked report-by-report until terminal (open_order_stream):
+        # cl_ord_id -> (loop, queue). Every report goes into one ordered queue,
+        # registered before the wire send, so none is lost or reordered.
+        self._streams: dict[str, tuple[asyncio.AbstractEventLoop, asyncio.Queue[FIXFillReport]]] = {}
 
         # quickfix objects (set in start())
         self._initiator: Any | None = None
@@ -1056,11 +1124,7 @@ class FIXAdapter:
             msg_type = fields.get("35", "")
             if msg_type == "8":  # ExecutionReport
                 cl_ord_id = fields.get("11", "<unknown>")
-                exec_type_raw = fields.get("150", "0")
-                try:
-                    exec_type = FIXExecType(exec_type_raw)
-                except ValueError:
-                    exec_type = FIXExecType.NEW
+                exec_type, recognised = classify_exec_type(fields.get("150", "0"))
 
                 report = FIXFillReport(
                     cl_ord_id=cl_ord_id,
@@ -1076,6 +1140,10 @@ class FIXAdapter:
                     raw=fields,
                     exec_id=fields.get("17", ""),  # ExecID
                     exec_ref_id=fields.get("19", ""),  # ExecRefID
+                    ord_status=fields.get("39", ""),  # OrdStatus
+                    last_px=float(fields.get("31", 0)),  # LastPx
+                    exec_type_recognised=recognised,
+                    leaves_known="151" in fields,
                 )
                 self._dispatch_exec_report(report)
 
@@ -1130,26 +1198,11 @@ class FIXAdapter:
 
         Raises RuntimeError if the circuit breaker is open.
         Raises TimeoutError if no fill arrives within 30 s.
-        """
-        try:
-            self.circuit_breaker.check()
-        except Exception as exc:
-            raise FIXOrderNotSent(order.cl_ord_id, f"{type(exc).__name__}: {exc}") from exc
 
-        # Failures proven to precede the wire send may use the router's existing
-        # alternate route. Once a sender is entered, its exception is ambiguous.
-        if _FIX_BACKEND == "quickfix" and self._session_id is None:
-            raise FIXOrderNotSent(order.cl_ord_id, "FIX session is not established")
-        if _FIX_BACKEND == "pyfixmsg" and self._pyfixmsg_sock is None:
-            raise FIXOrderNotSent(order.cl_ord_id, "FIX socket is not connected")
-        if _FIX_BACKEND not in _REAL_BACKENDS:
-            refusal = self._simulation_refusal()
-            if refusal is not None:
-                raise FIXOrderNotSent(
-                    order.cl_ord_id,
-                    _MISSING_REAL_BACKEND.format(backend=_FIX_BACKEND)
-                    + f"; simulated fills are refused because {refusal}",
-                )
+        Returns the FIRST execution report. A caller that must book every fill
+        of a partially filled order uses :meth:`open_order_stream` instead.
+        """
+        self._refuse_unsendable(order)
 
         loop = asyncio.get_running_loop()
         future: asyncio.Future[FIXFillReport] = loop.create_future()
@@ -1159,12 +1212,9 @@ class FIXAdapter:
 
         send_attempted = False
         try:
-            if _FIX_BACKEND == "quickfix":
+            if _FIX_BACKEND in _REAL_BACKENDS:
                 send_attempted = True
-                await loop.run_in_executor(None, self._send_quickfix, order)
-            elif _FIX_BACKEND == "pyfixmsg":
-                send_attempted = True
-                await loop.run_in_executor(None, self._send_pyfixmsg, order)
+                await self._wire_send(order, loop)
             else:
                 # Simulation (development/test only, checked above): resolve
                 # immediately with a fill LABELLED simulated.
@@ -1192,6 +1242,68 @@ class FIXAdapter:
             # nothing ever removed it.  Cancellation left the same residue.
             with self._pending_lock:
                 self._pending.pop(order.cl_ord_id, None)
+
+    @property
+    def streams_reports(self) -> bool:
+        """True when :meth:`open_order_stream` talks to a real venue session."""
+        return _FIX_BACKEND in _REAL_BACKENDS
+
+    async def open_order_stream(self, order: FIXOrder) -> asyncio.Queue[FIXFillReport]:
+        """Send ``order`` and return the queue its execution reports arrive on, in order.
+
+        The queue is registered before the wire send, so a report the reader
+        thread delivers before this coroutine resumes is not lost. The adapter
+        stops routing reports to it after a terminal or unrecognised report;
+        the caller calls :meth:`close_order_stream` when done in any case.
+        """
+        self._refuse_unsendable(order)
+        if _FIX_BACKEND not in _REAL_BACKENDS:
+            raise FIXOrderNotSent(order.cl_ord_id, "order streams need a real FIX backend")
+        loop = asyncio.get_running_loop()
+        queue: asyncio.Queue[FIXFillReport] = asyncio.Queue()
+        with self._pending_lock:
+            self._streams[order.cl_ord_id] = (loop, queue)
+        try:
+            await self._wire_send(order, loop)
+        except (FIXOrderNotSent, FIXOrderRejected, FIXOrderOutcomeUnknown):
+            self.close_order_stream(order.cl_ord_id)
+            raise
+        except Exception as exc:
+            self.close_order_stream(order.cl_ord_id)
+            raise FIXOrderOutcomeUnknown(order.cl_ord_id, "send failed after the sender was entered") from exc
+        return queue
+
+    def close_order_stream(self, cl_ord_id: str) -> None:
+        with self._pending_lock:
+            self._streams.pop(cl_ord_id, None)
+
+    async def _wire_send(self, order: FIXOrder, loop: asyncio.AbstractEventLoop) -> None:
+        if _FIX_BACKEND == "quickfix":
+            await loop.run_in_executor(None, self._send_quickfix, order)
+        else:
+            await loop.run_in_executor(None, self._send_pyfixmsg, order)
+
+    def _refuse_unsendable(self, order: FIXOrder) -> None:
+        """Raise FIXOrderNotSent for every condition proven to precede the wire send."""
+        try:
+            self.circuit_breaker.check()
+        except Exception as exc:
+            raise FIXOrderNotSent(order.cl_ord_id, f"{type(exc).__name__}: {exc}") from exc
+
+        # Failures proven to precede the wire send may use the router's existing
+        # alternate route. Once a sender is entered, its exception is ambiguous.
+        if _FIX_BACKEND == "quickfix" and self._session_id is None:
+            raise FIXOrderNotSent(order.cl_ord_id, "FIX session is not established")
+        if _FIX_BACKEND == "pyfixmsg" and self._pyfixmsg_sock is None:
+            raise FIXOrderNotSent(order.cl_ord_id, "FIX socket is not connected")
+        if _FIX_BACKEND not in _REAL_BACKENDS:
+            refusal = self._simulation_refusal()
+            if refusal is not None:
+                raise FIXOrderNotSent(
+                    order.cl_ord_id,
+                    _MISSING_REAL_BACKEND.format(backend=_FIX_BACKEND)
+                    + f"; simulated fills are refused because {refusal}",
+                )
 
     def _send_quickfix(self, order: FIXOrder) -> None:
         """Build and send a FIX 4.4 NewOrderSingle via quickfix."""
@@ -1329,8 +1441,22 @@ class FIXAdapter:
         # report resolves it, and silence still ends in send_order's timeout ->
         # FIXOrderOutcomeUnknown. A NEW claiming any quantity is contradictory
         # and resolves as before, which the router reads as unknown.
-        bare_ack = report.exec_type == FIXExecType.NEW and report.cum_qty == 0.0 and report.filled_qty == 0.0
+        recognised = bool(getattr(report, "exec_type_recognised", True))
+        bare_ack = recognised and report.exec_type in ACK_TYPES and report.cum_qty == 0.0 and report.filled_qty == 0.0
         with self._pending_lock:
+            # An order tracked report-by-report gets every report, in arrival
+            # order, on its one queue; tracking ends at a terminal or an
+            # unreadable report (the consumer decides what each one means).
+            stream = self._streams.get(report.cl_ord_id)
+            if stream is not None:
+                if not recognised or report_is_terminal(report):
+                    self._streams.pop(report.cl_ord_id, None)
+                loop_s, queue = stream
+                try:
+                    loop_s.call_soon_threadsafe(queue.put_nowait, report)
+                except RuntimeError as exc:  # loop closed: the consumer is gone
+                    logger.warning("fix_adapter: report for closed stream %s: %s", report.cl_ord_id, exc)
+                return
             if bare_ack and report.cl_ord_id in self._pending:
                 logger.info("fix_adapter: NEW acknowledgement for cl_ord_id=%s; awaiting fill", report.cl_ord_id)
                 return
@@ -1346,7 +1472,15 @@ class FIXAdapter:
         if not future.done():
             try:
                 loop = future.get_loop() if hasattr(future, "get_loop") else asyncio.get_running_loop()
-                if report.exec_type == FIXExecType.REJECTED:
+                if not recognised:
+                    # A status this adapter cannot read is not a fill and not an
+                    # ack; waiting 30 s for a fill it may say will never come
+                    # only delays the same answer.
+                    loop.call_soon_threadsafe(
+                        future.set_exception,
+                        FIXOrderOutcomeUnknown(report.cl_ord_id, "unrecognised ExecType in the execution report"),
+                    )
+                elif report.exec_type == FIXExecType.REJECTED:
                     if report.raw is None:
                         exc = FIXOrderOutcomeUnknown(
                             report.cl_ord_id,
