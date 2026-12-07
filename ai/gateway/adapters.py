@@ -903,6 +903,29 @@ class OllamaAdapter(_HttpAdapter):
     def probe_url(self) -> str:  # type: ignore[override]
         return _ollama_base() + "/api/tags"
 
+    #: Model names the last successful probe listed, or None before one has.
+    #: The probe already fetches `/api/tags`; reading its body costs nothing
+    #: and turns "the server is up" into "this model is on the server".
+    last_listed: tuple[str, ...] | None = None
+
+    def probe(self, *, timeout_s: float = 5.0) -> tuple[bool, str]:
+        try:
+            with _borrow_http_client(trust_environment=self.trust_environment) as client:
+                response = client.get(self.probe_url, headers=self.probe_headers(), timeout=timeout_s)
+        except Exception as exc:
+            return False, f"{self.provider} unreachable ({reason_for_exception(exc)})"
+        status = int(getattr(response, "status_code", 0) or 0)
+        if status != HTTPStatus.OK:
+            return False, f"{self.provider} returned HTTP {status} ({reason_for_status(status)})"
+        try:
+            listed = response.json().get("models") or []
+            OllamaAdapter.last_listed = tuple(
+                str(item.get("name") or item.get("model") or "") for item in listed if isinstance(item, dict)
+            )
+        except Exception:  # an odd body is still a server that answered
+            OllamaAdapter.last_listed = None
+        return True, ""
+
     supports_streaming = True
 
     #: The VENDOR can carry an image; whether a given MODEL can see is

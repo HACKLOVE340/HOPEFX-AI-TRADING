@@ -25,6 +25,7 @@ from __future__ import annotations
 import hashlib
 import logging
 import math
+import threading
 import time
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field, replace
@@ -38,6 +39,46 @@ from ai.guardrails.input import screen_input
 from ai.guardrails.output import GuardrailViolation, StreamScanner, scan_output, validate_output
 
 logger = logging.getLogger(__name__)
+
+#: The last real attempt per (provider, model): what happened, how long it
+#: took, and when. Read by `/api/chat/status` so readiness is a measurement,
+#: not an assumption; nothing is generated to fill it. Names and timings only.
+_LEG_OUTCOMES: dict[tuple[str, str], dict[str, Any]] = {}
+_LEG_OUTCOMES_LOCK = threading.Lock()
+
+
+def _note_attempts(attempts: list[dict[str, Any]]) -> None:
+    now = time.monotonic()
+    with _LEG_OUTCOMES_LOCK:
+        for attempt in attempts:
+            provider, model = attempt.get("provider"), attempt.get("model")
+            if not provider or not model or attempt.get("skipped"):
+                continue
+            _LEG_OUTCOMES[(str(provider), str(model))] = {
+                "reason": str(attempt.get("reason") or ""),
+                "elapsed_ms": attempt.get("elapsed_ms"),
+                "monotonic": now,
+            }
+
+
+def leg_outcomes() -> dict[tuple[str, str], dict[str, Any]]:
+    """(provider, model) -> {reason, elapsed_ms, age_s} for the last attempt."""
+    now = time.monotonic()
+    with _LEG_OUTCOMES_LOCK:
+        return {
+            key: {
+                "reason": value["reason"],
+                "elapsed_ms": value["elapsed_ms"],
+                "age_s": round(now - value["monotonic"], 1),
+            }
+            for key, value in _LEG_OUTCOMES.items()
+        }
+
+
+def reset_leg_outcomes() -> None:
+    with _LEG_OUTCOMES_LOCK:
+        _LEG_OUTCOMES.clear()
+
 
 DEFAULT_TIMEOUT_S = 60.0
 
@@ -1275,6 +1316,7 @@ class GatewayClient:
         timings: dict[str, Any] | None = None,
         sampling_block: dict[str, Any] | None = None,
     ) -> None:
+        _note_attempts(attempts)
         self._record_audit(
             operator=operator,
             role=request.role,
@@ -1323,4 +1365,7 @@ __all__ = [
     "NoProviderAvailable",
     "Provider",
     "ProviderError",
+    "breaker_key",
+    "leg_outcomes",
+    "reset_leg_outcomes",
 ]

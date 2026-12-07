@@ -1057,6 +1057,9 @@ async def chat_status(user: TokenPayload = Depends(get_current_user)) -> dict[st
         "local": routing["local"],
         "egress": routing["egress"],
         "chain": routing["chain"].get("reasoning", []),
+        # Every model that could answer, its state, and which one is answering
+        # (owner decision 2026-12-07). `model` above stays the first chain leg.
+        "candidates": routing.get("candidates", []),
         "detail": routing["detail"],
         "active_sessions": len(user_sessions),
         "max_history_turns": int(os.getenv("CHAT_MAX_HISTORY_TURNS", "20")),

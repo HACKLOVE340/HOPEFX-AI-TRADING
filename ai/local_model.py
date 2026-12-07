@@ -328,6 +328,8 @@ def _default_probe() -> bool:
             "monotonic": time.monotonic(),
             "measured_at": time.time(),
             "took_s": round(time.perf_counter() - started, 3),
+            # What the server listed, so status can say "not pulled" per model.
+            "models": OllamaAdapter.last_listed if reachable else None,
         }
         if not reachable:
             logger.warning(
@@ -380,6 +382,7 @@ def last_probe() -> dict[str, Any] | None:
             "age_s": round(time.monotonic() - cached["monotonic"], 1),
             "took_s": cached["took_s"],
             "cached_for_s": probe_cache_ttl_s(),
+            "models": list(cached["models"]) if cached.get("models") is not None else None,
         }
 
 

@@ -35,7 +35,7 @@ the per-user AI quota (`core/ai_quota.py`, feature `chat`).
 | `GET` | `/api/chat/conversations/{id}` | One conversation with its messages, oldest first (at most 500, newest kept). |
 | `PATCH` | `/api/chat/conversations/{id}` | Rename. Body `{"title": "..."}` (1–200 chars). |
 | `DELETE` | `/api/chat/conversations/{id}` | Delete the conversation and every message in it. |
-| `GET` | `/api/chat/status` | Who would answer, why not, the fallback, and your `profile`. Makes no paid call. |
+| `GET` | `/api/chat/status` | Who would answer, why not, the fallback, your `profile`, and `candidates`: every model with its state and which one is answering. Makes no paid call. |
 | `POST` | `/api/chat/feedback` | `{"output_event_id": uuid, "label": "helpful" \| "needs_correction"}`. |
 | `GET` | `/api/chat/notices` | Things the assistant raised on its own (risk thresholds). |
 | `POST` | `/api/chat/notices/seen` | Mark them seen. |
@@ -202,6 +202,66 @@ LOCAL_MODEL_PROBE_TTL_S=15
 Then confirm what answers: `GET /api/chat/status` shows `backend`, `model`,
 `local.ready` and `local.probe` (reachable, detail, took_s, age_s). Each
 `done` frame names `provider`/`model` or says `mode: "offline"`.
+
+### Your own model and Ollama, side by side (owner decision 2026-12-07)
+
+Every local model you configure is a candidate, tried in this order:
+`llm_local_model` on AI Core (or `OLLAMA_MODEL`), then the other text models in
+`LOCAL_MODEL_NAMES`, then `LOCAL_MODEL_FALLBACKS`; at most four. Ollama is the
+only local runtime the gateway speaks to, so your own model joins as an Ollama
+import:
+
+```bash
+python scripts/import_unsloth_gguf.py /path/to/your-model.gguf --name hopefx-assistant:trial
+ollama list                                   # both names must appear
+```
+
+```env
+OLLAMA_MODEL=hopefx-assistant:trial   # your model answers first
+LOCAL_MODEL_NAMES=llama3.2:3b         # Ollama's model: pulled at startup, answers when yours cannot
+LOCAL_MODEL_FALLBACKS=                # more imports, not pulled at startup (comma-separated)
+CHAT_LEG_TIMEOUT_S=60                 # how long one model may take before the next is asked
+CHAT_TIMEOUT_S=120                    # the whole turn; the last model gets whatever is left
+```
+
+How a turn chooses:
+
+* A model the server does not have, or one that errors, is skipped at once.
+* A model that has not produced its first token within `CHAT_LEG_TIMEOUT_S`
+  hands the turn to the next one. The default, 60 s, comes from the measured
+  CPU prompt evaluation here (~13 tokens/s: 3,743 tokens took 278 s), so a
+  ~1,000-token prompt needs ~75 s. A stalled model is dropped, and the next one
+  still has ~60 s before the 120 s turn ends. `0` turns it off. The cap applies
+  only while another model could still answer; the last one always gets the
+  rest of the turn.
+* **Once a model has started answering, it finishes or fails.** It is never
+  continued by another model, because that would splice two answers into one.
+  A failure after the first token is an `error` frame with the partial text
+  saved.
+* Each local model has its own circuit breaker, so a broken import does not
+  take Ollama's model out of rotation.
+* If every model fails, the labelled local-retrieval answer replies
+  (`mode: "offline"`). No hosted vendor is used unless the egress policy
+  allows it (§A22); this setting authorises no egress.
+
+**Which one answered.** Each `done` frame and each saved reply carries
+`provider` and `model`. `GET /api/chat/status` lists `candidates` in the order
+they would be tried. Each row has `provider`, `model`, `state`, `probe_ms`,
+`last_attempt` (`reason`, `elapsed_ms`, `age_s` of the last real call), and
+`answering`, which marks the one a turn would use now. The states are:
+
+| `state` | Meaning |
+|---|---|
+| `ready` | The server answered the probe and lists this model. |
+| `slow` | Its last real call timed out, or the probe took longer than 2 s. It is still tried. |
+| `not_pulled` | The server answered but does not list this model (run `ollama pull` / the import). |
+| `unreachable` | The model server did not answer the probe, or this model's breaker is open. |
+| `not_configured` | No adapter for this vendor. |
+| `blocked_by_egress` | A hosted vendor has a key, but the egress policy keeps it from answering. |
+
+The status reads only measurements already taken: the cached server probe and
+the last real call per model. It never generates text to find out. `model` and
+`chain` keep their old meaning (the first chain leg) for existing clients.
 
 **With a hosted key instead** (fast on any CPU): set the vendor key (for
 example `ANTHROPIC_API_KEY` or `OPENAI_API_KEY`), then a superadmin must save
