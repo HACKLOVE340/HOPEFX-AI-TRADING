@@ -59,7 +59,6 @@ for _file, _iid, _lic, _sha, _size in COCO_IMAGES:
     register(HFPin(f"coco.{_iid}", *_C, _file, _sha, _size, f"{_CL} (this image: licence id {_lic})",
                    "https://cocodataset.org/#termsofuse", "eval-coco"))  # fmt: skip
 
-_GREY_NDIM = 2
 _KEYS = ("rtdetr_r18.safetensors", "rtdetr_r18.config.json", "rtdetr_r18.preprocessor_config.json")
 
 
@@ -172,8 +171,9 @@ class RTDetrProvider:
         return out
 
     def run(self, request: PerceptionRequest) -> Sequence[Label]:
-        px = request.frames[0].pixels
-        rgb = np.repeat(px[:, :, None], 3, 2) if px.ndim == _GREY_NDIM else px[:, :, :3]
+        from ai.perception.providers import _rgb  # grey, H x W x 1 and RGBA all become RGB
+
+        rgb = _rgb(request.frames[0].pixels)
         return self.detect_array(rgb)
 
 

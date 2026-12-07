@@ -534,6 +534,10 @@ def available_providers() -> list[Any]:
 
     if not _has("transformers"):
         skip("rtdetr_r18", "transformers is not installed")
+    elif not _has("torch"):
+        # the wrapper imports torch on first load; registering it here would make the
+        # registry pick it for detection and fail there instead of using yolox_nano
+        skip("rtdetr_r18", "torch is not installed (requirements-cpu.txt)")
     elif not rtdetr.available():
         skip("rtdetr_r18", "pinned RT-DETR files not cached (scripts/fetch_hf_models.py --group rtdetr)")
     elif not rtdetr.adopted():
@@ -546,6 +550,8 @@ def available_providers() -> list[Any]:
 
     if not _has("transformers"):
         skip("florence2_ocr", "transformers is not installed")
+    elif not _has("torch"):
+        skip("florence2_ocr", "torch is not installed (requirements-cpu.txt)")
     elif not florence.available():
         skip("florence2_ocr", "pinned Florence-2 files not cached (scripts/fetch_hf_models.py --group florence)")
     elif not florence.adopted():

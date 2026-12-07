@@ -66,7 +66,6 @@ _FILES = (
 for _key, _path, _sha, _size in _FILES:
     register(HFPin(_key, *_R, _path, _sha, _size, *_L, "florence"))
 
-_GREY_NDIM = 2
 _TAGS = re.compile(r"</?s>|<pad>")
 
 
@@ -140,6 +139,7 @@ class FlorenceOcrProvider:
         return [Label("text", 1.0, box=(0.0, 0.0, float(w), float(h)), text=text, extra={"region": "full_frame"})]
 
     def run(self, request: PerceptionRequest) -> Sequence[Label]:
-        px = request.frames[0].pixels
-        rgb = np.repeat(px[:, :, None], 3, 2) if px.ndim == _GREY_NDIM else px[:, :, :3]
+        from ai.perception.providers import _rgb  # grey, H x W x 1 and RGBA all become RGB
+
+        rgb = _rgb(request.frames[0].pixels)
         return self.ocr_array(np.ascontiguousarray(rgb))
