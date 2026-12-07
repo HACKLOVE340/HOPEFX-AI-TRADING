@@ -399,6 +399,30 @@ Batches are split so that **no two batches touch the same file**.
 | 10 Super admin | `/master-control`, `/ai-core`, `/reliability` | those pages and `pages/superadmin/*` | M5/M6 splits, 74 unowned `/api/superadmin`, 15 GraphQL operations with no client |
 | 11 AI | `/ai-workspace`, `/intelligence`, `/nuclear` | those pages | M6 split, `ai_pages_show_no_fake_live_figures` stays green |
 
+### Audit input (PAGE_DEFECTS, measured 2026-12-07) and where each finding goes
+
+Priority 0 is a backend authorization defect and is routed separately. It is
+listed here so no batch is planned around it.
+
+| ID | Finding | Status on this branch | Batch |
+|---|---|---|---|
+| S-01 | 11 `/api/security/heal/*` and `/api/security/av/*` GET routes answer a starter trader (file paths, YARA matches) | **P0, backend.** The frontend no longer polls the self-healer for a trader (`useSecurityHealStatus` is operator-only), which removes the shell's own call, not the exposure | backend (security routers) |
+| T-01 | Order-ticket quantity and the portfolio filter reset after leaving and returning | FIXED and tested: the /trade ticket pre-filled by a signal now keeps a draft keyed by that pre-fill, and the /portfolio trade-history filters persist (`state_continuity.test.tsx`, both new cases failed on the previous commit) | 1, 2 |
+| T-02 | ~75 shell API calls a minute against 120/minute/user | FIXED and tested: 74 → 46 calls a minute idle, measured with fake time (`shell_polling_fits_the_rate_limit.test.tsx`); polling stops while the tab is hidden | 0 |
+| O-01 | Cold deep link with a valid refresh cookie but empty storage goes to /login | FIXED and tested: AuthGuard asks the refresh cookie once (`cold_deep_link_tries_the_refresh_cookie.test.tsx`, failed on the previous commit) | 0 |
+| O-02 | All non-auth calls 500 → user ends on /login | NOT REPRODUCED in code. The interceptor and AuthGuard end a session only on a definite 401/403. The harness reused a storage state whose refresh token the preceding normal run had already rotated, so the error run presented a revoked token. Guard test `a_server_error_never_signs_anyone_out.test.ts`. Re-measure with a fresh login per run before acting further | 0 |
+| R-01 | Risk strip shows "—" where `/api/trading/risk` measured 0.0 | FIXED and tested: the `risk_update` frame replaced the snapshot and erased the REST zeros; daily loss also read dollars, not percent (`frontend/src/lib/riskSnapshot.ts`, `risk_strip_shows_measured_zero.test.ts`) | 3 |
+| T-05 | Dashboard shows `Run: python ml/train_with_macro.py` | FIXED and tested in the client (`frontend/src/lib/userFacingNote.ts`). The backend note in `api/ml.py` still says it | 5 |
+| M-01 | A live Community message crashed the receiver | FIXED by the consolidation: the flat-frame reader was in UnifiedChatPage (deleted); ChatPage reads the server frame, pinned by `community_rooms_read_the_server_frame.test.tsx` | 8 |
+| C-01, C-02 | Conversation lost on navigate, reload, re-login; reply in flight lost | Client half DONE (commit 10ef2dfa5: conversation in the persisted store per user, stream not aborted on unmount). Server history read routes belong to the chat backend lane (S4 contract); not built here | 11 + backend |
+| T-10 | /trade "Trade History" tab does nothing | PLANNED. The tab's code switches state and queries `/trading/trades`; a hit-test overlay (floating launcher or presence) is the likely cause. Needs a browser run | 1 |
+| T-07 | /trading-terminal `15m` button does nothing; others 503 | PLANNED | 1 |
+| — | /portfolio `3M` control does nothing | PLANNED | 2 |
+| T-03 | Dashboard shows default regime figures (Ranging, 50 %, Medium) beside "Insufficient data" | PLANNED: render Unavailable when `data_source` says insufficient | 5 |
+| A-01 | /admin: "Invalid Date", raw JSON, ML accuracy 0.0 % as a measurement | PLANNED | 9 |
+| T-11 | Several `/ws/live` sockets per page (32 on /master-control) | PLANNED: one shared socket, reference-counted | 0 |
+| M-02…M-09 | Community backend gaps (DM recipients, flood control, `reply_to` dropped, online ids, support room) | backend lane | 8 + backend |
+
 Tier 1, in priority order: trading, orders, positions, risk, engine, account,
 dashboard, assistant. Each batch owner writes the hand targets for their pages
 into Appendix B and scores them against the checklist.
@@ -410,7 +434,9 @@ into Appendix B and scores them against the checklist.
 | Every route is in exactly one sidebar group or the reasoned list; no hub; every row has a job sentence | `npx vitest run src/test/sidebar_lists_every_page.test.tsx` (13 of 15 failed on the previous tree) |
 | Every page uses the shell | `python scripts/frontend_page_shell_ratchet.py --check` |
 | One assistant page per role; no other surface holds an assistant conversation | `npx vitest run src/test/one_assistant_page_per_role.test.tsx` (5 of 5 failed on the previous tree) |
-| State continuity mechanism | `npx vitest run src/test/state_continuity.test.tsx` (5 of 10 failed on the previous tree) |
+| State continuity mechanism | `npx vitest run src/test/state_continuity.test.tsx` (5 of 10 failed on the tree before 10ef2dfa5; the 2 audit T-01 cases failed on 806a4d570) |
+| Shell polling within the rate limit | `npx vitest run src/test/shell_polling_fits_the_rate_limit.test.tsx` (2 of 3 failed on the previous tree: 74 calls/min) |
+| A cold deep link tries the refresh cookie | `npx vitest run src/test/cold_deep_link_tries_the_refresh_cookie.test.tsx` (2 of 2 failed on the previous tree) |
 | No self-triggered reload on an idle Tier 1 page | OWED: a Playwright run that watches for a `load` or `beforeunload` event over N minutes idle |
 | Capability ownership (measurement) | `python scripts/frontend_capability_map.py` · `pytest --noconftest tests/unit/test_frontend_capability_map.py` |
 

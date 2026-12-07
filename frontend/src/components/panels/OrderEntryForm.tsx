@@ -238,21 +238,33 @@ function OrderEntryFormInner({ symbol: symbolProp, defaultSide, defaultLimitPx, 
   // an order. It is cleared the moment the order is SENT — not when it
   // succeeds — so a reload while the outcome is unknown cannot offer the same
   // order again.
+  //
+  // A ticket the caller pre-filled (a signal on /trade) keeps its own draft,
+  // keyed by exactly what it was pre-filled with: editing the quantity of the
+  // same signal, leaving and coming back restores the edit (audit T-01), while
+  // a different signal, or a plain ticket, never inherits it.
   const prefilled = defaultSide !== undefined || defaultQty !== undefined || defaultLimitPx !== undefined
     || defaultSl !== undefined || defaultTp !== undefined;
-  const draft = usePersistedDraft<TicketDraft | null>(TICKET_DRAFT_SCOPE, null);
-  const restoredDraft = !prefilled && draft.restored ? draft.value : null;
+  const prefill = {
+    side: defaultSide ?? 'buy', qty: defaultQty ?? '0.01', limitPx: defaultLimitPx ?? '',
+    sl: defaultSl ?? '', tp: defaultTp ?? '',
+  };
+  const draftScope = prefilled
+    ? `${TICKET_DRAFT_SCOPE}:${symbolProp ?? ''}:${JSON.stringify(prefill)}`
+    : TICKET_DRAFT_SCOPE;
+  const draft = usePersistedDraft<TicketDraft | null>(draftScope, null);
+  const restoredDraft = draft.restored ? draft.value : null;
   const [showRestored, setShowRestored] = useState(restoredDraft !== null);
 
   const [internalSymbol, setInternalSymbol] = useState(restoredDraft?.symbol ?? symbols[0] ?? 'XAU/USD');
   const symbol = symbolProp ?? internalSymbol;
   const setSymbol = setInternalSymbol;
-  const [side,      setSide]      = useState<Side>(defaultSide ?? restoredDraft?.side ?? 'buy');
+  const [side,      setSide]      = useState<Side>(restoredDraft?.side ?? defaultSide ?? 'buy');
   const [orderType, setOrderType] = useState<OrderType>(restoredDraft?.orderType ?? 'market');
-  const [qty,       setQty]       = useState(defaultQty ?? restoredDraft?.qty ?? '0.01');
-  const [limitPx,   setLimitPx]   = useState(defaultLimitPx ?? restoredDraft?.limitPx ?? '');
-  const [sl,        setSl]        = useState(defaultSl ?? restoredDraft?.sl ?? '');
-  const [tp,        setTp]        = useState(defaultTp ?? restoredDraft?.tp ?? '');
+  const [qty,       setQty]       = useState(restoredDraft?.qty ?? defaultQty ?? '0.01');
+  const [limitPx,   setLimitPx]   = useState(restoredDraft?.limitPx ?? defaultLimitPx ?? '');
+  const [sl,        setSl]        = useState(restoredDraft?.sl ?? defaultSl ?? '');
+  const [tp,        setTp]        = useState(restoredDraft?.tp ?? defaultTp ?? '');
   const [submitting, setSubmitting] = useState(false);
 
   // The fields as they were when an order was last SENT. While the ticket
@@ -260,15 +272,20 @@ function OrderEntryFormInner({ symbol: symbolProp, defaultSide, defaultLimitPx, 
   const sentRef = useRef<string | null>(null);
   const { save: saveDraft, clear: clearDraft } = draft;
   useEffect(() => {
-    if (prefilled) return;
     const current: TicketDraft = { symbol: internalSymbol, side, orderType, qty, limitPx, sl, tp };
     const json = JSON.stringify(current);
     if (json === sentRef.current) return;
     sentRef.current = null;
-    const untouched = side === 'buy' && orderType === 'market' && qty === '0.01' && !limitPx && !sl && !tp;
+    // Untouched = exactly what the ticket opened with (the caller's pre-fill,
+    // or the plain defaults). There is nothing to remember then.
+    const untouched = side === prefill.side && orderType === 'market' && qty === prefill.qty
+      && limitPx === prefill.limitPx && sl === prefill.sl && tp === prefill.tp;
     if (untouched) clearDraft();
     else saveDraft(current);
-  }, [prefilled, internalSymbol, side, orderType, qty, limitPx, sl, tp, saveDraft, clearDraft]);
+    // prefill is derived from the default* props, which are in draftScope;
+    // saveDraft/clearDraft change with it.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [internalSymbol, side, orderType, qty, limitPx, sl, tp, saveDraft, clearDraft]);
 
   // S10-04: `b` / `s` set the direction without reaching for the mouse. Bare
   // letters are safe here only because `useHotkeys` refuses to fire from inside

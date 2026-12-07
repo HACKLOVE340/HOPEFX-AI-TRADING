@@ -15,6 +15,7 @@
 import { useEffect, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useStore, useHasHydrated, selectIsAuth, selectFeedLive } from '../store';
+import { riskSnapshotFromRest } from '../lib/riskSnapshot';
 import {
   dataLayerApi, performanceApi, tradingApi, signalsApi, mlExtendedApi, calendarApi,
   newsApi, regimeApi, positionSizingApi, drawdownApi, allocatorApi,
@@ -68,8 +69,9 @@ export function useOrchestratorHealth() {
       return res.data;
     },
     enabled:         hydrated && isAuth,
-    refetchInterval: 10_000,
-    staleTime:       5_000,
+    // 30 s, not 10 s: see SHELL POLLING BUDGET below.
+    refetchInterval: 30_000,
+    staleTime:       15_000,
   });
 
   useEffect(() => {
@@ -98,8 +100,11 @@ export function useMicrostructure(symbol = 'XAU_USD') {
       return res.data as { snapshot: MicrostructureSnapshot | null; features: Record<string, number> };
     },
     enabled:         hydrated && isAuth,
-    refetchInterval: 3_000,
-    staleTime:       1_500,
+    // 15 s, not 3 s. At 3 s this one query was 20 of the shell's ~75 calls a
+    // minute (audit T-02). Pages that draw microstructure live read the
+    // feature module's own hook (features/chart-bot), not this store copy.
+    refetchInterval: 15_000,
+    staleTime:       7_500,
   });
 
   useEffect(() => {
@@ -178,7 +183,7 @@ export function useQualityReport(symbol = 'XAU_USD') {
       return res.data;
     },
     enabled:         hydrated && isAuth && delayed,
-    refetchInterval: 15_000,
+    refetchInterval: 60_000,
     staleTime:       7_500,
   });
 
@@ -283,7 +288,7 @@ export function useAccount() {
     // open, nothing errors. Keyed to the connection flag, the fallback was
     // switched off during precisely the outage it was written for. Keyed to the
     // feed, a stall now repairs itself within one interval.
-    refetchInterval: feedLive ? false : 10_000,
+    refetchInterval: feedLive ? false : 15_000,
     // If account is already populated from WS, treat cached data as fresh for
     // 30s. If account is null (first load), staleTime=0 forces an immediate fetch.
     staleTime: account !== null ? 30_000 : 0,
@@ -334,7 +339,7 @@ export function usePositions() {
     // open, nothing errors. Keyed to the connection flag, the fallback was
     // switched off during precisely the outage it was written for. Keyed to the
     // feed, a stall now repairs itself within one interval.
-    refetchInterval: feedLive ? false : 10_000,
+    refetchInterval: feedLive ? false : 15_000,
     // staleTime=0 ensures an immediate fetch on mount even when WS is up,
     // since WS only pushes changes — not the initial snapshot.
     staleTime: 0,
@@ -520,13 +525,7 @@ export function useRiskSnapshot() {
 
   useEffect(() => {
     if (!query.data) return;
-    const d = query.data as Record<string, unknown>;
-    setRiskSnapshot({
-      daily_loss_pct:     typeof d.daily_pnl === 'number' ? Math.abs(d.daily_pnl as number) : undefined,
-      max_drawdown_pct:   typeof d.max_drawdown === 'number' ? (d.max_drawdown as number) : undefined,
-      open_risk_pct:      typeof d.open_risk_pct === 'number' ? (d.open_risk_pct as number) : undefined,
-      kill_switch_active: typeof d.kill_switch === 'boolean' ? (d.kill_switch as boolean) : false,
-    });
+    setRiskSnapshot(riskSnapshotFromRest(query.data as Record<string, unknown>));
   }, [query.data, setRiskSnapshot]);
 
   return query;
@@ -688,6 +687,11 @@ export function useLLMHealth() {
 
 export function useSecurityHealStatus() {
   const isAuth   = useStore(selectIsAuth);
+  // The self-healer is an operator's surface (audit S-01: its routes answer a
+  // trader today, which is a backend defect). The shell polls it only for the
+  // roles that can act on it, and nothing a trader sees reads it.
+  const role     = useStore((s) => (s.user as { role?: string } | null)?.role);
+  const operator = role === 'admin' || role === 'superadmin';
   const hydrated = useHasHydrated();
   const delayed  = useDelayedEnabled(BOOTSTRAP_DELAY_MS);
 
@@ -697,7 +701,7 @@ export function useSecurityHealStatus() {
       const res = await securityHealingApi.healStatus();
       return res.data;
     },
-    enabled:         hydrated && isAuth && delayed,
+    enabled:         hydrated && isAuth && delayed && operator,
     refetchInterval: 60_000,
     staleTime:       30_000,
   });
@@ -723,6 +727,14 @@ export function useProfilesList(params?: { limit?: number; sort_by?: string }) {
 }
 
 // ── Bootstrap all data on mount ───────────────────────────────────────────────
+//
+// SHELL POLLING BUDGET. Everything below runs on every authenticated page and
+// shares the per-user limit of 120 requests a minute with the page's own
+// reads and any second tab. Measured 2026-12-07 (audit T-02, and
+// test/shell_polling_fits_the_rate_limit.test.tsx with fake time): 74 calls a
+// minute idle before this budget, 46 after. TanStack Query already
+// dedupes by key and stops interval refetches while the tab is hidden; keep
+// both true. A new shell query must fit the budget the test holds.
 
 export function useBootstrapData() {
   useOrchestratorHealth();

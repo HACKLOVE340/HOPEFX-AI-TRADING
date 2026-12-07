@@ -40,6 +40,7 @@ vi.mock('../components/ConfirmDialog', async (orig) => {
 import { useStore } from '../store';
 import { usePersistedDraft, useUrlState, hasSecretField } from '../lib/continuity';
 import { OrderEntryForm } from '../components/panels/OrderEntryForm';
+import Portfolio from '../pages/Portfolio';
 import { useChatStream } from '../components/chat/core/useChatStream';
 
 function signIn(id: string) {
@@ -132,6 +133,40 @@ describe('the order ticket comes back as an unsent draft, never as an order', ()
     first.unmount();
     render(<OrderEntryForm defaultQty="0.05" />, { wrapper: qcWrap });
     expect(qtyField().value).toBe('0.05');
+  });
+});
+
+describe('the audit T-01 reproductions (2026-12-07)', () => {
+  const qtyField = () => screen.getByLabelText(/quantity|lots|size/i) as HTMLInputElement;
+
+  it('/trade: a ticket pre-filled by a signal keeps the edited quantity for that same signal', () => {
+    const signal = { defaultSide: 'buy' as const, defaultQty: '0.10', defaultSl: '2300' };
+    const first = render(<OrderEntryForm symbol="XAU/USD" {...signal} />, { wrapper: qcWrap });
+    fireEvent.change(qtyField(), { target: { value: '7' } });
+    first.unmount(); // sidebar away
+
+    const back = render(<OrderEntryForm symbol="XAU/USD" {...signal} />, { wrapper: qcWrap });
+    expect(qtyField().value).toBe('7');
+    expect(screen.getByTestId('order-draft-restored').textContent).toMatch(/nothing has been sent/i);
+    back.unmount();
+
+    // A different signal is a different ticket: it opens with its own figures.
+    render(<OrderEntryForm symbol="XAU/USD" defaultSide="sell" defaultQty="0.20" />, { wrapper: qcWrap });
+    expect(qtyField().value).toBe('0.20');
+    expect(placeOrder).not.toHaveBeenCalled();
+  });
+
+  it('/portfolio: the trade-history symbol filter is still there after leaving and coming back', async () => {
+    const wrap = ({ children }: { children: React.ReactNode }) => (
+      <MemoryRouter>{qcWrap({ children })}</MemoryRouter>
+    );
+    const first = render(<Portfolio />, { wrapper: wrap });
+    const symbolFilter = () => screen.getByRole('textbox', { name: 'Symbol' }) as HTMLInputElement;
+    fireEvent.change(symbolFilter(), { target: { value: 'AUDIT-STATE-123' } });
+    first.unmount();
+
+    render(<Portfolio />, { wrapper: wrap });
+    expect(symbolFilter().value).toBe('AUDIT-STATE-123');
   });
 });
 
