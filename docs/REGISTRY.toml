@@ -7590,3 +7590,11 @@ subject = "research_intraday_feed_options_2026_12_06"
 owner = "hacklove340"
 state = "active"
 note = "Licensed intraday gold feed options with terms and costs. Snapshot of 2026-12-06; owner chose OANDA v20 pending written permission."
+
+[[document]]
+path = "docs/architecture/broker-connect-unification.md"
+tier = "T2"
+subject = "broker-connect-unification"
+owner = "engineering"
+state = "active"
+note = "Audit + design: broker-agnostic execution/candles and Connect-only broker credentials (owner directive 2026-11-30). Design only."
