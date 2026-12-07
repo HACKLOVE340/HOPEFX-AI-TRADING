@@ -607,7 +607,14 @@ interface MarketRegime {
   volatility: string | null;
   trend: string | null;
   description?: string;
+  /** "fallback" = nothing was measured; the other fields are the server's defaults. */
+  data_source?: string;
+  /** Bars the classifier saw. Volatility and trend need at least 20. */
+  bars_analyzed?: number;
 }
+
+/** Bars `api/trading.py::get_regime_status` needs before it measures anything. */
+const REGIME_MIN_BARS = 20;
 
 export const MarketRegimePanel: React.FC = () => {
   const [regime, setRegime] = useState<MarketRegime | null>(null);
@@ -636,6 +643,24 @@ export const MarketRegimePanel: React.FC = () => {
     );
   }
 
+  // T-03: the server starts from defaults (ranging / 0.5 / medium / neutral)
+  // and returns them unchanged when it measured nothing. Show only what was
+  // measured; everything else is Unavailable, with the server's reason.
+  const bars = typeof regime.bars_analyzed === 'number' ? regime.bars_analyzed : null;
+  const barsMeasured = bars != null && bars >= REGIME_MIN_BARS;
+  const regimeMeasured = regime.data_source === 'regime_router' || (regime.data_source !== 'fallback' && barsMeasured);
+  const marketMeasured = barsMeasured && regime.data_source !== 'fallback';
+  const reason = regime.description && !regimeMeasured
+    ? regime.description
+    : !marketMeasured
+      ? `Volatility and trend need at least ${REGIME_MIN_BARS} price bars; ${bars == null ? 'none were reported' : `${bars} analysed`}.`
+      : null;
+  const trendUp   = regime.trend === 'up'   || regime.trend === 'bullish';
+  const trendDown = regime.trend === 'down' || regime.trend === 'bearish';
+  const unavailable = (
+    <div style={{ fontSize: 'var(--fs-title)', fontWeight: 700, color: 'var(--text-muted)' }}>Unavailable</div>
+  );
+
   const regimeColor =
     regime.regime === 'trending_up'   ? tokenColor('--gain') :
     regime.regime === 'trending_down' ? tokenColor('--loss') :
@@ -645,27 +670,38 @@ export const MarketRegimePanel: React.FC = () => {
     <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(120px, 1fr))', gap: 'var(--space-16)' }}>
       <div>
         <div style={{ fontSize: 'var(--fs-micro)', color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: 0.5, marginBottom: 'var(--space-4)' }}>Regime</div>
-        <div style={{ fontSize: 'var(--fs-title)', fontWeight: 700, color: regimeColor }}>
-          {regime.regime.replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase())}
-        </div>
-        {regime.description && <div style={{ fontSize: 'var(--fs-label)', color: 'var(--text-muted)', marginTop: 'var(--space-2)' }}>{regime.description}</div>}
+        {regimeMeasured ? (
+          <div style={{ fontSize: 'var(--fs-title)', fontWeight: 700, color: regimeColor }}>
+            {regime.regime.replace(/_/g, ' ').replace(/\b\w/g, c => c.toUpperCase())}
+          </div>
+        ) : unavailable}
+        {regimeMeasured && regime.description && <div style={{ fontSize: 'var(--fs-label)', color: 'var(--text-muted)', marginTop: 'var(--space-2)' }}>{regime.description}</div>}
       </div>
       <div>
         <div style={{ fontSize: 'var(--fs-micro)', color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: 0.5, marginBottom: 'var(--space-4)' }}>Confidence</div>
-        <div style={{ fontSize: 'var(--fs-title)', fontWeight: 700, color: 'var(--text-strong)' }}>{regime.confidence != null ? `${(regime.confidence * 100).toFixed(1)}%` : '—'}</div>
+        {regimeMeasured
+          ? <div style={{ fontSize: 'var(--fs-title)', fontWeight: 700, color: 'var(--text-strong)' }}>{regime.confidence != null ? `${(regime.confidence * 100).toFixed(1)}%` : '—'}</div>
+          : unavailable}
       </div>
       <div>
         <div style={{ fontSize: 'var(--fs-micro)', color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: 0.5, marginBottom: 'var(--space-4)' }}>Volatility</div>
-        <div style={{ fontSize: 'var(--fs-title)', fontWeight: 700, color: regime.volatility === 'high' ? 'var(--loss)' : regime.volatility === 'medium' ? 'var(--warn)' : 'var(--gain)' }}>
-          {regime.volatility ? regime.volatility.charAt(0).toUpperCase() + regime.volatility.slice(1) : '—'}
-        </div>
+        {marketMeasured ? (
+          <div style={{ fontSize: 'var(--fs-title)', fontWeight: 700, color: regime.volatility === 'high' ? 'var(--loss)' : regime.volatility === 'medium' ? 'var(--warn)' : 'var(--gain)' }}>
+            {regime.volatility ? regime.volatility.charAt(0).toUpperCase() + regime.volatility.slice(1) : '—'}
+          </div>
+        ) : unavailable}
       </div>
       <div>
         <div style={{ fontSize: 'var(--fs-micro)', color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: 0.5, marginBottom: 'var(--space-4)' }}>Trend</div>
-        <div style={{ fontSize: 'var(--fs-title)', fontWeight: 700, color: regime.trend === 'up' ? 'var(--gain)' : regime.trend === 'down' ? 'var(--loss)' : 'var(--text-dim)' }}>
-          {regime.trend === 'up' ? '↑ Bullish' : regime.trend === 'down' ? '↓ Bearish' : '→ Neutral'}
-        </div>
+        {marketMeasured ? (
+          <div style={{ fontSize: 'var(--fs-title)', fontWeight: 700, color: trendUp ? 'var(--gain)' : trendDown ? 'var(--loss)' : 'var(--text-dim)' }}>
+            {trendUp ? '↑ Bullish' : trendDown ? '↓ Bearish' : '→ Neutral'}
+          </div>
+        ) : unavailable}
       </div>
+      {reason && (
+        <div role="note" style={{ gridColumn: '1 / -1', fontSize: 'var(--fs-label)', color: 'var(--text-muted)' }}>{reason}</div>
+      )}
     </div>
   );
 };

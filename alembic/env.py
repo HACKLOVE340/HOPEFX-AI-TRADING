@@ -41,6 +41,14 @@ try:
 except Exception as _exc:
     logger.debug("Suppressed exception: %s", _exc)
 
+try:
+    # Saved assistant conversations (migration c8h9a0t1c2v3) live in their own module.
+    import database.assistant_models as _assistant_models
+
+    _ = _assistant_models
+except Exception as _exc:
+    logger.debug("Suppressed exception: %s", _exc)
+
 config = context.config
 
 # Allow DATABASE_URL env var to override alembic.ini.

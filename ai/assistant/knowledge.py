@@ -584,6 +584,49 @@ def platform_brief(question: str = "", *, max_chars: int = MAX_BRIEF_CHARS) -> s
         return ("# HOPEFX platform reference\n\n" + RULES)[:max_chars]
 
 
+#: Operator ceiling on the brief, in characters. A CPU-only local model pays
+#: for every prompt token on every turn (the brief is ranked per question, so
+#: it is never a cached prefix): 3,743 tokens took 278 s to evaluate with
+#: Llama 3.2 3B on 4 shared cores (2026-12-07). Lower it on such a host.
+BRIEF_MAX_CHARS_ENV: Final = "CHAT_BRIEF_MAX_CHARS"
+
+
+def rules_block() -> str:
+    """The rules exactly as they open every brief, so the two share a cached prefix."""
+    return "# HOPEFX platform reference\n\n" + RULES
+
+
+def brief_max_chars() -> int:
+    """`CHAT_BRIEF_MAX_CHARS`, never below the rules and never above `MAX_BRIEF_CHARS`."""
+    import os
+
+    floor = len(rules_block())
+    raw = (os.getenv(BRIEF_MAX_CHARS_ENV, "") or "").strip()
+    if not raw:
+        return MAX_BRIEF_CHARS
+    try:
+        value = int(raw)
+    except ValueError:
+        logger.warning("assistant brief: ignoring invalid %s=%r", BRIEF_MAX_CHARS_ENV, raw)
+        return MAX_BRIEF_CHARS
+    return max(floor, min(MAX_BRIEF_CHARS, value))
+
+
+def chat_brief(question: str = "") -> str:
+    """The brief one chat turn is sent, sized to the turn.
+
+    Small talk ("hi", "thanks", "bye" — ``ai.assistant.turn_kind``) gets the
+    rules only: the honesty rules still apply, the page list and facts would
+    cost thousands of prompt tokens to answer a greeting. Every other turn gets
+    ``platform_brief`` within ``CHAT_BRIEF_MAX_CHARS``.
+    """
+    from ai.assistant.turn_kind import is_small_talk
+
+    if is_small_talk(question):
+        return rules_block()
+    return platform_brief(question, max_chars=brief_max_chars())
+
+
 def pages_matching(question: str, *, limit: int = 4) -> list[dict]:
     """The pages whose name or description best match `question`.
 
@@ -605,8 +648,12 @@ def facts_matching(question: str, *, limit: int = 1) -> list[Section]:
 
 
 __all__ = [
+    "BRIEF_MAX_CHARS_ENV",
     "DOC_SOURCES",
     "MAX_BRIEF_CHARS",
+    "brief_max_chars",
+    "chat_brief",
+    "rules_block",
     "Brief",
     "RULES",
     "Section",

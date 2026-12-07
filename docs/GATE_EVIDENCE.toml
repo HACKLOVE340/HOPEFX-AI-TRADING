@@ -1824,3 +1824,10 @@ kind = "runtime_guard"
 runs = "auth/jwt.py:decode_access_token (callers: api/graphql_schema.py, api/ws_live.py, core/router_registry.py, charting/websocket_server.py, portfolio/strategy_allocator.py, security/self_healer.py, security/antivirus.py)"
 evidence = "tests/unit/test_revocation_check_unavailable_refuses_the_token.py"
 injected = "Force sys.modules['auth.service']=None, and separately make is_access_token_revoked raise ImportError: before the fix a validly signed token was returned as accepted (3 tests failed with DID NOT RAISE); now jwt.InvalidTokenError('revocation check unavailable') is raised. Control: the same token is accepted with the real _TokenBlacklist over an answering fake store, and a JTI present in that store is refused as revoked. No Redis server or deployed route was exercised."
+
+[[gate]]
+id = "security_heal_av_routes_require_admin"
+kind = "runtime_guard"
+runs = "security/self_healer.py:_build_eager_heal_router, SelfHealer._build_router; security/antivirus.py:_build_eager_av_router, AntivirusScanner._build_router (router-level Depends(api.auth.require_role('admin')))"
+evidence = "tests/unit/test_security_routes_refuse_non_admins.py"
+injected = "Page audit 2026-12 S-01: a starter token got 200 from 11 GET routes under /api/security/heal/* and /api/security/av/* (file paths, YARA matches). Pre-fix (security/*.py stashed) 22 of 108 cases failed: exactly those 11 routes for a starter and a professional token. The route list is read from the five /api/security routers (heal, av, dashboard, fortress, fixes), so a route added later without a gate fails. Control: an admin token gets 200 on all 11. No deployed server was exercised."

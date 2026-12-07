@@ -18,6 +18,7 @@
 import { useTradingMode } from '../hooks/useTradingMode';
 import React, { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
+import { extractApiError } from '../lib/utils';
 import { Zap, TrendingUp, ArrowRight } from 'lucide-react';
 import { PageShell } from '../components/system/PageShell';
 import { CandleChart, type OHLCBar } from '../components/CandleChart';
@@ -150,12 +151,37 @@ const StatusStrip: React.FC = () => {
   );
 };
 
+/** The server's own refusal for a timeframe, when it sent one. */
+function ohlcvRefusal(err: unknown): { message: string; available: string[] | null } | null {
+  const detail = (err as { response?: { data?: { detail?: unknown } } })?.response?.data?.detail;
+  if (!detail || typeof detail !== 'object') return null;
+  const d = detail as { message?: unknown; available_timeframes?: unknown };
+  if (typeof d.message !== 'string' || !d.message) return null;
+  const available = Array.isArray(d.available_timeframes)
+    ? d.available_timeframes.filter((x): x is string => typeof x === 'string')
+    : null;
+  return { message: d.message, available };
+}
+
 // ── Chart panel ──────────────────────────────────────────────────────────────
 
 const ChartPanel: React.FC<{ symbol: string }> = ({ symbol }) => {
   const [tf, setTf] = useState<(typeof TIMEFRAMES)[number]>('5m');
   const ohlcv = useOHLCV(symbol, tf, 500);
   const bars = useMemo(() => toBars(ohlcv.data as unknown[] | undefined), [ohlcv.data]);
+  // The server says which timeframes it cannot serve and which it can
+  // (503 `ohlcv_unavailable` with `available_timeframes`). Keep that answer so
+  // the button, the empty state and the offer all say the same thing.
+  const refusal = ohlcvRefusal(ohlcv.error);
+  const [noData, setNoData] = useState<Record<string, string>>({});
+  const [servable, setServable] = useState<string[] | null>(null);
+  useEffect(() => {
+    if (!refusal) return;
+    setNoData((m) => (m[tf] === refusal.message ? m : { ...m, [tf]: refusal.message }));
+    if (refusal.available) setServable(refusal.available);
+  }, [tf, refusal?.message, refusal?.available?.join(',')]); // eslint-disable-line react-hooks/exhaustive-deps
+  const offer = (servable ?? []).filter((t): t is (typeof TIMEFRAMES)[number] =>
+    (TIMEFRAMES as readonly string[]).includes(t) && t !== tf);
   const tick = useStore((st) => st.prices[symbol]);
   const feedLive = useStore(selectFeedLive);
   const price = tick?.mid;
@@ -176,6 +202,7 @@ const ChartPanel: React.FC<{ symbol: string }> = ({ symbol }) => {
               key={t}
               type="button"
               aria-pressed={tf === t}
+              title={noData[t] ? `No data for ${t}: ${noData[t]}` : undefined}
               onClick={() => setTf(t)}
               style={{
                 minHeight: 32, padding: '0 10px', borderRadius: 6, cursor: 'pointer',
@@ -186,6 +213,7 @@ const ChartPanel: React.FC<{ symbol: string }> = ({ symbol }) => {
               }}
             >
               {t}
+              {noData[t] && <span aria-hidden style={{ marginLeft: 4, color: 'var(--warn)' }}>·</span>}
             </button>
           ))}
         </div>
@@ -195,8 +223,18 @@ const ChartPanel: React.FC<{ symbol: string }> = ({ symbol }) => {
       ) : ohlcv.isError || bars.length === 0 ? (
         <EmptyState
           icon={TrendingUp}
-          title={`No price history for ${symbol}`}
-          description="The market feed has not returned bars for this instrument and timeframe. The chart stays empty rather than showing another instrument’s data."
+          title={`No ${tf} price history for ${symbol}`}
+          description="The chart stays empty rather than showing another timeframe’s or instrument’s data."
+          serverNote={refusal?.message ?? (ohlcv.isError ? extractApiError(ohlcv.error, 'No response from the server.') : null)}
+          action={offer.length > 0 ? (
+            <div style={{ display: 'flex', gap: 'var(--space-6)', flexWrap: 'wrap', justifyContent: 'center' }}>
+              {offer.map((t) => (
+                <button key={t} type="button" className="btn btn-secondary" onClick={() => setTf(t)}>
+                  Show {t}
+                </button>
+              ))}
+            </div>
+          ) : undefined}
           compact
         />
       ) : (
@@ -378,4 +416,5 @@ const linkStyle: React.CSSProperties = {
   color: 'var(--link)', textDecoration: 'none', minHeight: 44,
 };
 
+export { ChartPanel as TerminalChartPanel };
 export default TraderTerminal;
