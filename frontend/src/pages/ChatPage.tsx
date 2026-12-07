@@ -61,6 +61,9 @@ const sendFailure = (err: unknown): string => {
     : 'Message failed to send — check your connection and try again.';
 };
 
+/** Closes after which the room socket is not reopened: evicted, room not found, unauthorised. */
+const TERMINAL_CLOSE_CODES = new Set([4403, 4404, 4001]);
+
 const ROOM_ICONS: Record<string, LucideIcon> = {
   community: MessagesSquare,
   support:   Headphones,
@@ -157,19 +160,29 @@ const ChatPage: React.FC = () => {
     bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [messages]);
 
-  // WebSocket for real-time messages
+  // WebSocket for real-time messages. A dropped socket reconnects with backoff,
+  // except after a terminal close: 4403 evicted, 4404 room not found, 4001
+  // unauthorised. A failed server-side access check closes with 1013 and
+  // reconnects, and the reconnect checks again (second independent review of PR 438).
   useEffect(() => {
     if (!readable || !token) return;
     wsRef.current?.close();
     let ws: WebSocket | null = null;
-    try {
-      ws = openAuthenticatedWebSocket(`/ws/chat/${readable.id}`, token);
+    let disposed = false;
+    let retry: ReturnType<typeof setTimeout> | null = null;
+    let attempt = 0;
+    const connect = () => {
+      if (disposed) return;
+      try {
+        ws = openAuthenticatedWebSocket(`/ws/chat/${readable.id}`, token);
+      } catch { return; /* WS unavailable */ }
       wsRef.current = ws;
       const own = ws;
-      ws.onmessage = (ev) => {
+      own.onmessage = (ev) => {
         // A late frame from the socket of the room just left is not this room's.
         // Compared by socket, not room id: "support" resolves to another id.
         if (wsRef.current !== own) return;
+        attempt = 0;
         try {
           const msg = JSON.parse(ev.data as string) as { type?: string; message?: ChatMessage };
           if ((msg.type === 'message' || msg.type === 'message_deleted') && msg.message) {
@@ -180,8 +193,21 @@ const ChatPage: React.FC = () => {
           }
         } catch { /* ignore */ }
       };
-    } catch { /* WS unavailable */ }
-    return () => { ws?.close(); };
+      own.onclose = (ev) => {
+        if (disposed || wsRef.current !== own) return;
+        if (TERMINAL_CLOSE_CODES.has(ev.code)) return;
+        const backoff = Math.min(30_000, 1_000 * 2 ** attempt);
+        attempt += 1;
+        const jitteredDelay = backoff * (0.8 + Math.random() * 0.4);
+        retry = setTimeout(connect, jitteredDelay);
+      };
+    };
+    connect();
+    return () => {
+      disposed = true;
+      if (retry) clearTimeout(retry);
+      ws?.close();
+    };
   }, [readable, token]);
 
   const handleJoin = async () => {

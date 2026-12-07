@@ -29,6 +29,7 @@ import asyncio
 import json
 import logging
 import os
+import random
 import time
 import uuid
 from collections.abc import Callable
@@ -46,6 +47,7 @@ from api.community_store import (
     Caller,
     CommunityStore,
     Refused,
+    _reason,
     default_store,
 )
 
@@ -61,6 +63,11 @@ _WORKER_ID = uuid.uuid4().hex
 _MAX_CONNECTIONS_PER_ROOM = 500
 #: Close code sent to a socket whose owner was banned or removed.
 WS_EVICTED = 4403
+#: Close code for a socket whose access could not be CHECKED (e.g. a brief
+#: database error). Still fail-closed, but no "evicted" frame: the client
+#: reconnects, and the reconnect checks again (second independent review of
+#: PR #438). 1013 is the standard "try again later".
+WS_RECHECK_FAILED = 1013
 
 # ── store and user lookup (both injectable) ──────────────────────────────────
 
@@ -180,9 +187,13 @@ async def _room_for(user: TokenPayload, room_id: str, action: str, *, invited_ok
 async def _ws_room_for(sub: str | None, role: str | None, room_id: str) -> dict | None:
     """The WebSocket form of `_room_for`: None instead of raising.
 
-    An anonymous socket (``WS_AUTH_REQUIRED=false``) reaches public rooms only.
+    An anonymous socket (``WS_AUTH_REQUIRED=false``) reaches public rooms only,
+    and is refused ``support`` before resolving it, because resolving creates
+    the caller's support room (second independent review of PR #438).
     """
     anonymous = sub is None
+    if anonymous and room_id == "support":
+        return None
     caller = Caller(f"anonymous-{uuid.uuid4().hex}", None, "anonymous") if anonymous else Caller(sub, role, sub)
     try:
         found = await run_in_threadpool(_store().resolve, caller, room_id)
@@ -253,19 +264,27 @@ async def _evict_local(target: str, room_id: str | None) -> int:
     return closed
 
 
-async def _close_room_sockets(target: str, rid: str) -> int:
+async def _close_room_sockets(target: str, rid: str, *, check_failed: bool = False) -> int:
     conns = _CHAT_CONNECTIONS.get(rid, [])
     closed = 0
     for ws in [w for w in conns if _SOCKET_OWNER.get(w) == target]:
         conns.remove(ws)
         _SOCKET_OWNER.pop(ws, None)
         closed += 1
-        try:
+        await _send_close(ws, rid, check_failed=check_failed)
+    return closed
+
+
+async def _send_close(ws: WebSocket, rid: str, *, check_failed: bool) -> None:
+    """Close *ws*: evicted (frame + 4403) or a failed check (1013, no frame)."""
+    try:
+        if check_failed:
+            await ws.close(code=WS_RECHECK_FAILED)
+        else:
             await ws.send_json({"type": "evicted", "room_id": rid})
             await ws.close(code=WS_EVICTED)
-        except Exception:  # noqa: S110  # nosec B110 — the client may already be gone
-            pass
-    return closed
+    except Exception:  # noqa: S110  # nosec B110 — the client may already be gone
+        pass
 
 
 async def _reauthorise_local(target: str) -> int:
@@ -275,7 +294,8 @@ async def _reauthorise_local(target: str) -> int:
     a new check, so a revoked grant has to reach the open sockets too (Codex
     review of PR #438). Their own support room, public rooms and private rooms
     they belong to stay open: those were never the grant's to give. A room that
-    cannot be checked is closed: the client can reconnect, which re-checks.
+    cannot be checked is closed with `WS_RECHECK_FAILED` and no evicted frame:
+    the client reconnects, which re-checks.
     """
     rooms = [
         rid for rid, conns in list(_CHAT_CONNECTIONS.items()) if any(_SOCKET_OWNER.get(w) == target for w in conns)
@@ -287,7 +307,8 @@ async def _reauthorise_local(target: str) -> int:
             found = await run_in_threadpool(_store().resolve, caller, rid)
         except Exception as exc:
             logger.error("community chat: socket re-check failed, closing: %s", type(exc).__name__)
-            found = None
+            closed += await _close_room_sockets(target, rid, check_failed=True)
+            continue
         # "moderator" access is the grant itself: after a moderator revoke it is gone,
         # and before one it still reads (the revoke has committed when this runs).
         if found is None:
@@ -304,11 +325,18 @@ def _recheck_interval() -> float:
     return value if value > 0 else 30.0
 
 
-async def _still_allowed(sub: str | None, role: str | None, room_id: str) -> bool:
+def _jittered(interval: float) -> float:
+    """*interval* +/- 20%, so sockets opened together do not re-check (or
+    reconnect after a failed check) in lockstep."""
+    return interval * random.uniform(0.8, 1.2)  # nosec B311 — spreading load, not security
+
+
+async def _still_allowed(sub: str | None, role: str | None, room_id: str) -> bool | None:
     """Whether the socket's owner may still read *room_id*. Writes no access row.
 
-    A check that raises answers False: the socket closes and the client's
-    reconnect checks again.
+    None means the check itself failed (e.g. a brief database error). The
+    socket still closes, but as `WS_RECHECK_FAILED` without an evicted frame,
+    so the client reconnects instead of being told it lost access.
     """
     anonymous = sub is None
     caller = Caller(f"anonymous-{uuid.uuid4().hex}", None, "anonymous") if anonymous else Caller(sub, role, sub)
@@ -316,22 +344,18 @@ async def _still_allowed(sub: str | None, role: str | None, room_id: str) -> boo
         found = await run_in_threadpool(_store().resolve, caller, room_id)
     except Exception as exc:
         logger.error("community chat: socket re-check failed, closing: %s", type(exc).__name__)
-        return False
+        return None
     if found is None:
         return False
     return not anonymous or found[1] == "open"
 
 
-async def _close_socket(ws: WebSocket, rid: str) -> None:
+async def _close_socket(ws: WebSocket, rid: str, *, check_failed: bool = False) -> None:
     conns = _CHAT_CONNECTIONS.get(rid, [])
     if ws in conns:
         conns.remove(ws)
     _SOCKET_OWNER.pop(ws, None)
-    try:
-        await ws.send_json({"type": "evicted", "room_id": rid})
-        await ws.close(code=WS_EVICTED)
-    except Exception:  # noqa: S110  # nosec B110 — the client may already be gone
-        pass
+    await _send_close(ws, rid, check_failed=check_failed)
 
 
 async def _apply(envelope: dict) -> None:
@@ -993,6 +1017,12 @@ async def _self_grant_step_up(user: TokenPayload, target_sub: str, code: str | N
 
 async def _grant(user: TokenPayload, target_user_id: str, kind: str, body: GrantBody) -> dict:
     target = await _known_user(target_user_id)
+    # Validate the reason BEFORE the step-up spends the TOTP code: a bad reason
+    # must not burn a valid code (second independent review of PR #438).
+    try:
+        _reason(body.reason)
+    except Refused as exc:
+        raise HTTPException(status_code=exc.status, detail=exc.message) from exc
     fresh = await _self_grant_step_up(user, target.sub, body.totp_code)
     return await _call(
         _store().set_grant, _caller(user), target.sub, kind, True, body.reason, fresh_totp_verified=fresh
@@ -1112,18 +1142,27 @@ async def chat_ws(room_id: str, websocket: WebSocket) -> None:
 
     interval = _recheck_interval()
     last_check = time.monotonic()
+    next_check = _jittered(interval)
     try:
         while True:
             # Authorised at subscribe, and again every interval: a lost evict or
             # reauthorise envelope heals within one interval (independent review
             # of PR #438).
-            if time.monotonic() - last_check >= interval:
+            if time.monotonic() - last_check >= next_check:
                 last_check = time.monotonic()
-                if not await _still_allowed(chat_user_id, chat_role, key):
+                next_check = _jittered(interval)
+                allowed = await _still_allowed(chat_user_id, chat_role, key)
+                if allowed is None:
+                    await _close_socket(websocket, key, check_failed=True)
+                    break
+                if not allowed:
                     await _close_socket(websocket, key)
                     break
             try:
-                raw = await asyncio.wait_for(websocket.receive_text(), timeout=interval)
+                # Wake for whichever comes first: the heartbeat or the jittered re-check.
+                remaining = next_check - (time.monotonic() - last_check)
+                wait = min(interval, max(0.05, remaining))
+                raw = await asyncio.wait_for(websocket.receive_text(), timeout=wait)
                 try:
                     data = json.loads(raw)
                     if data.get("type") == "ping":

@@ -271,6 +271,35 @@ store directly):
   `frontend/src/test/community_pending_invites_and_room_switches.test.tsx`.
   `test_community_store_rules.py` expected a platform moderator appointing on the owner to reach the
   owner check (409); it is now refused first (403).
+* **Second independent review of PR #438 at `30e0989dc` (2026-12-07)**, each fixed test-first (red on a
+  `git archive` copy of `30e0989dc`):
+  1. *A banned moderator kept the moderation routes.* The report queue, resolving a report, lifting,
+     listing sanctions, the action log, the global branch of `sanction` and store-level `invite` never
+     checked the caller's own ban, and a room ban left the membership active with role `moderator`. So
+     a moderator banned from a private room read what was said there AFTER the ban through the report
+     queue, and a globally banned platform moderator kept banning people and reading every room's
+     queue. Now `_is_platform_moderator` is false while the caller is globally banned,
+     `_is_member_moderator` (so `_is_room_moderator`) is false while banned in that room or globally,
+     `_moderated_room_ids` is EMPTY (not "every room") for a globally banned caller and drops rooms the
+     caller is banned from, `/moderation/me` follows it, and a room ban demotes a room moderator to
+     member (lifting the ban does not restore the appointment). This changes authorization logic.
+  2. *A failed periodic re-check looked like an eviction.* A brief database error sent `evicted` plus
+     4403, so ChatPage cleared the room, said "You no longer have access" and never reconnected. A failed
+     check now closes with 1013 (`WS_RECHECK_FAILED`) and no frame (still fail-closed), the same in the
+     revoke re-check; the per-socket interval is jittered +/-20%; ChatPage reconnects with backoff
+     (1 s doubling to 30 s, jittered) on any close except 4403, 4404 and 4001.
+  3. *A globally or room-banned user could be invited*, and the notification named the private room.
+     Now 403 "This user cannot be invited." (`recipient_unavailable`, the ban is not named), with no
+     invite row and no notification.
+  4. *A too-short reason burned a self-grant's TOTP code* before its 422. The reason is checked first.
+  5. *An anonymous `/ws/chat/support` socket created a support room* before being refused (only with
+     `WS_AUTH_REQUIRED=false`). It is now refused before resolving, and nothing is written.
+  Tests: `tests/unit/test_community_banned_moderators_lose_moderation.py` (18 of 20 failed; the 2 that
+  passed are positive controls), the last test in `test_community_self_grant_needs_a_fresh_totp.py`, the
+  last two in `test_community_sockets_are_rechecked.py`, and
+  `frontend/src/test/community_chat_socket_reconnects.test.tsx` (2 of 3 failed; the 4403 guard passed).
+  `test_community_revoked_grants_close_sockets.py` expected a socket whose room cannot be checked to
+  close with 4403; it now expects 1013 and no frame.
 * **Frontend (minimal).** ChatPage still reads the nested `message` frame; it now replaces a message
   in place on `message_deleted`, keeps one copy when its own echo arrives, renders tombstones as
   "Message deleted" / "Message removed by a moderator", clears the room on `evicted`, and shows the
@@ -293,8 +322,15 @@ store directly):
 * **Not covered by decision 2 (rules as written, say if they should change):** a moderator can still
   delete a staff account's message and remove a staff account from a private room it moderates; lifting
   a sanction on a staff account needs only the scope's moderator right.
-* **Global mute still blocks posting in the user's own support room** (only the BAN was exempted, as
-  decided). Say if a mute should spare support too.
+* **OWNER DECISION — does a global mute leave the user's own support room open?** A global MUTE blocks
+  posting and reacting in their own support room, while a global BAN leaves it open (directive 108).
+  Raised again by the second independent review; unchanged, the coordinator will ask the owner.
+* **Daily room cap (follow-up).** `COMMUNITY_ROOMS_PER_DAY` counts the user's support room too, and the
+  count is not locked against concurrent creates (two simultaneous creates can both pass).
+* **A public-room owner cannot be room-sanctioned (follow-up).** The owner guard refuses every room
+  sanction of the owner, so only a global ban reaches them.
+* **The report-queue audit row is written on every GET (follow-up).** A moderator polling the queue
+  writes one `private_room_access` row per private room per poll; consider once per room per interval.
 * The support queue in `api/support.py` (`_OPERATOR_ROLE`) is still role-based; only the Community
   support rooms moved to an explicit grant. On deploy, a superadmin must grant support staff, or no one
   reads customers' Community support rooms.

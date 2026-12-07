@@ -173,4 +173,7 @@ class TestFailsClosed:
 
         monkeypatch.setattr(cc._store(), "resolve", boom)
         asyncio.run(cc._reauthorise_local(ADMIN))
-        assert public.closed == cc.WS_EVICTED
+        # Closed, but as a failed CHECK: no evicted frame, so the client reconnects
+        # (second independent review of PR #438; was 4403 + "evicted").
+        assert public.closed == cc.WS_RECHECK_FAILED
+        assert public.frames == []

@@ -152,6 +152,19 @@ class TestAFreshTotpSelfGrant:
         assert _self_grant(c, kind="moderator", code=code).status_code == 200
         assert _self_grant(c, kind="support", code=code).status_code == 403
 
+    def test_a_bad_reason_does_not_spend_the_code(self, env):
+        """Second independent review of PR #438: the code was consumed before the
+        reason was validated, so a too-short reason burned a valid code (failed on 30e0989dc)."""
+        c = env["client"]
+        code = pyotp.TOTP(SECRETS[SUPER]).now()
+        r = c.post(
+            f"/api/chat/moderation/moderators/{SUPER}",
+            json={"reason": "x", "totp_code": code},
+            headers=h(SUPER, two_factor=True),
+        )
+        assert r.status_code == 422
+        assert _self_grant(c, code=code).status_code == 200
+
     def test_self_approved_grants_are_listable(self, env):
         c = env["client"]
         assert _self_grant(c, code=pyotp.TOTP(SECRETS[SUPER]).now()).status_code == 200

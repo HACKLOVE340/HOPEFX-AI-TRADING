@@ -349,8 +349,15 @@ class CommunityStore:
         return row is not None and row.revoked_at is None
 
     def _is_platform_moderator(self, session: Any, caller: Caller) -> bool:
-        """An explicit moderator grant; no account role is one (owner decision 2026-12-07)."""
-        return self._has_grant(session, caller.sub, "moderator")
+        """An explicit moderator grant; no account role is one (owner decision 2026-12-07).
+
+        A globally banned moderator moderates nothing while the ban lasts: the
+        grant stays on record, the power does not (second independent review of
+        PR #438).
+        """
+        return self._has_grant(session, caller.sub, "moderator") and (
+            self._active_sanction(session, caller.sub, "ban", None) is None
+        )
 
     def _is_support_staff(self, session: Any, caller: Caller) -> bool:
         """An explicit support grant; no account role is one (owner decision 2026-12-07)."""
@@ -373,7 +380,11 @@ class CommunityStore:
         moderator's (independent review of PR #438).
         """
         member = self._member(session, room.id, caller.sub)
-        return bool(member and member.state == "active" and member.role in ("owner", "moderator"))
+        if not (member and member.state == "active" and member.role in ("owner", "moderator")):
+            return False
+        # Banned here or everywhere: no moderation of this room, whatever the
+        # membership says (second independent review of PR #438).
+        return self._active_sanction(session, caller.sub, "ban", room.id) is None
 
     # ── rooms and access ──────────────────────────────────────────────────
 
@@ -711,6 +722,10 @@ class CommunityStore:
                 raise Refused(404, NOT_FOUND)
             if not self._is_member_moderator(session, caller, room):
                 raise Refused(403, "Only the owner or a moderator of this room can invite.", code="not_moderator")
+            # A banned invitee gets no invite row and so no notification naming the
+            # room. The refusal does not say why (as for DMs).
+            if self._active_sanction(session, invitee, "ban", room.id) is not None:
+                raise Refused(403, "This user cannot be invited.", code="recipient_unavailable")
             member = self._member(session, room.id, invitee)
             if member is not None and member.state == "active":
                 return {"room_id": room.id, "user_id": invitee, "state": "active"}
@@ -885,15 +900,7 @@ class CommunityStore:
 
     def is_moderator_anywhere(self, caller: Caller) -> bool:
         with self._session_factory() as session:
-            if self._is_platform_moderator(session, caller):
-                return True
-            return (
-                session.query(CommunityRoomMember)
-                .filter_by(tenant_id=self.tenant, user_sub=caller.sub, state="active")
-                .filter(CommunityRoomMember.role.in_(("owner", "moderator")))
-                .first()
-                is not None
-            )
+            return self._moderated_room_ids(session, caller) != set()
 
     # ── messages ─────────────────────────────────────────────────────────
 
@@ -1259,7 +1266,15 @@ class CommunityStore:
             return report_view(row)
 
     def _moderated_room_ids(self, session: Any, caller: Caller) -> set[str] | None:
-        """None = every room (platform moderator)."""
+        """None = every room (platform moderator); an empty set = none.
+
+        A globally banned caller moderates no room (empty, never "every room"),
+        and a room the caller is banned from is dropped (second independent
+        review of PR #438).
+        """
+        banned = self._banned_room_ids(session, caller.sub)
+        if banned is None:
+            return set()
         if self._is_platform_moderator(session, caller):
             return None
         return {
@@ -1267,7 +1282,7 @@ class CommunityStore:
             for r in session.query(CommunityRoomMember)
             .filter_by(tenant_id=self.tenant, user_sub=caller.sub, state="active")
             .filter(CommunityRoomMember.role.in_(("owner", "moderator")))
-        }
+        } - banned
 
     def reports(self, caller: Caller, state: str = "open") -> list[dict[str, Any]]:
         with self._session_factory() as session:
@@ -1435,6 +1450,12 @@ class CommunityStore:
                 expires_at=now + timedelta(minutes=minutes) if minutes else None,
             )
             session.add(row)
+            if kind == "ban" and room_id is not None:
+                # A ban ends a room-moderator appointment, as a removal does; lifting
+                # the ban does not restore it (second independent review of PR #438).
+                member = self._member(session, room_id, target)
+                if member is not None and member.role == "moderator":
+                    member.role = "member"
             self._audit(session, actor=caller.sub, action=kind, target=target, room_id=room_id, reason=reason)
             session.commit()
             return sanction_view(row)

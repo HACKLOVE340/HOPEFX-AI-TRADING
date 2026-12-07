@@ -131,3 +131,42 @@ def test_a_failed_publish_on_an_eviction_is_an_error(tc, monkeypatch, caplog):
         asyncio.run(cc._fanout_reauthorise(ADMIN))
     errors = [r for r in caplog.records if r.levelno >= logging.ERROR]
     assert len(errors) == 2
+
+
+@pytest.mark.timeout(10)
+def test_a_failed_recheck_closes_without_an_evicted_frame(tc, monkeypatch):
+    """A brief database error during the periodic re-check is not an eviction.
+
+    It closed with an ``evicted`` frame and 4403, so ChatPage cleared the room,
+    said "You no longer have access" and never reconnected (second independent
+    review of PR #438). It still closes (fail-closed), with 1013 and no frame.
+    Failed on 30e0989dc.
+    """
+    from api import community_chat as cc
+
+    c, store = tc
+    with c.websocket_connect("/ws/chat/general", subprotocols=["hopefx.auth.bearer", K.token(ALICE)]) as ws:
+
+        def boom(*_a, **_k):
+            raise RuntimeError("database blip")
+
+        monkeypatch.setattr(store, "resolve", boom)
+        frames = []
+        code = None
+        for _ in range(60):
+            try:
+                frames.append(ws.receive_json())
+            except WebSocketDisconnect as exc:
+                code = exc.code
+                break
+        assert code == cc.WS_RECHECK_FAILED
+        assert all(f.get("type") != "evicted" for f in frames)
+
+
+def test_the_recheck_interval_is_jittered():
+    """Sockets opened together must not re-check, or reconnect, in lockstep. Failed on 30e0989dc."""
+    from api import community_chat as cc
+
+    draws = {round(cc._jittered(30.0), 6) for _ in range(50)}
+    assert len(draws) > 1
+    assert all(24.0 <= d <= 36.0 for d in draws)
