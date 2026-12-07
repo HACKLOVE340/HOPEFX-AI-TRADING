@@ -743,7 +743,13 @@ rule SuspiciousImport {
         logger.info("AntivirusScanner: router mounted at /api/security/av")
 
     def _build_router(self) -> APIRouter:
-        router = APIRouter(prefix="/api/security/av", tags=["antivirus"])
+        router = APIRouter(
+            prefix="/api/security/av",
+            tags=["antivirus"],
+            # Every route, reads included: the page is admin-only and the data
+            # (file paths, scan matches, patch diffs) is operations data (audit S-01).
+            dependencies=[Depends(_admin_gate())],
+        )
         scanner = self
 
         class ScanRequest(BaseModel):
@@ -925,8 +931,27 @@ def _av_require_admin(request: Request) -> None:
         raise HTTPException(status_code=401, detail="Authentication failed") from exc
 
 
+def _admin_gate() -> Any:
+    """The platform's admin dependency (``api.auth.require_role("admin")``).
+
+    Imported when a router is built, not at module import, so this module stays
+    importable without the API layer. A starter token was answered 200 by every
+    read route here (page audit 2026-12, S-01): they checked only that the token
+    decoded.
+    """
+    from api.auth import require_role
+
+    return require_role("admin")
+
+
 def _build_eager_av_router() -> APIRouter:
-    r = APIRouter(prefix="/api/security/av", tags=["antivirus"])
+    r = APIRouter(
+        prefix="/api/security/av",
+        tags=["antivirus"],
+        # Every route, reads included: the page is admin-only and the data
+        # (file paths, scan matches, patch diffs) is operations data (audit S-01).
+        dependencies=[Depends(_admin_gate())],
+    )
 
     @r.get("/status")
     async def _av_status(_: None = Depends(_av_require_auth)):

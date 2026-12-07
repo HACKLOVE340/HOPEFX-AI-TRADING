@@ -6988,21 +6988,27 @@ async def get_brain_state(
                     )
             except Exception:  # nosec B110  # noqa: S110
                 pass
-            # Derive confidence from performance metrics
-            confidence = 0.0
-            try:
-                perf = raw.get("performance", {})
-                # Use inverse of latency as a proxy for confidence when no ML score
-                lat = perf.get("latency_ms", 0)
-                confidence = max(0.0, min(1.0, 1.0 - lat / 1000.0)) if lat > 0 else 0.75
-            except Exception:  # nosec B110  # noqa: S110
-                pass
+            # Confidence only if the brain reports one in [0, 1]. Until 2026-12-07
+            # this was 1 - latency_ms/1000 (a speed, not a confidence), or 0.75
+            # when no latency was reported — a figure nobody measured.
+            confidence: float | None = None
+            confidence_reason: str | None = "the brain reports no confidence"
+            reported = raw.get("confidence")
+            if (
+                isinstance(reported, (int, float))
+                and not isinstance(reported, bool)
+                and math.isfinite(reported)
+                and 0.0 <= reported <= 1.0
+            ):
+                confidence = float(reported)
+                confidence_reason = None
             return {
                 **raw,
                 "mode": system_state,
                 "status": system_state,
                 "active_strategies": active_strategies,
                 "confidence": confidence,
+                "confidence_reason": confidence_reason,
                 "updated_at": (
                     datetime.fromtimestamp(raw.get("timestamp", 0), tz=UTC).isoformat()
                     if raw.get("timestamp")
@@ -7017,7 +7023,8 @@ async def get_brain_state(
         "status": "initialising",
         "mode": "paper",
         "active_strategies": [],
-        "confidence": 0.0,
+        "confidence": None,
+        "confidence_reason": "the brain is not initialised",
         "updated_at": datetime.now(UTC).isoformat(),
         "note": "Brain not yet initialised — paper trading mode",
     }
@@ -7695,13 +7702,18 @@ def _register_risk_performance_routes(r: Any) -> None:
         key = _resolve(strategy_id)
         if key is None:
             raise HTTPException(404, "Strategy not found")
+        # No per-strategy performance source is read here. Until 2026-12-07 this
+        # answered every strategy with a hard-coded flat record (0.0 return,
+        # 0.0 Sharpe, 0 trades), shaped exactly like a measurement.
         return {
             "strategy_id": strategy_id,
-            "total_return": 0.0,
-            "sharpe_ratio": 0.0,
-            "max_drawdown": 0.0,
-            "win_rate": 0.0,
-            "total_trades": 0,
+            "measured": False,
+            "reason": "per-strategy performance is not recorded; see /trading/performance/summary",
+            "total_return": None,
+            "sharpe_ratio": None,
+            "max_drawdown": None,
+            "win_rate": None,
+            "total_trades": None,
         }
 
 
@@ -7919,112 +7931,130 @@ def _ema(values: list[float], alpha: float) -> float:
     return ema
 
 
+#: Bars the classifier needs before it measures anything.
+_REGIME_MIN_BARS = 20
+#: Newest bar older than this is a past market, not the current regime. Three
+#: days, as in ``ml.cached_series.DEFAULT_STALE_AFTER``, so a weekend is not an alarm.
+_REGIME_STALE_AFTER_S = 3 * 86400
+
+
+def _bar_epoch(ts: Any) -> float | None:
+    """A bar's timestamp as epoch seconds, whatever shape the source sent."""
+    if isinstance(ts, int | float) and math.isfinite(ts):
+        return float(ts) / 1000.0 if ts > 1e12 else float(ts)
+    if isinstance(ts, datetime):
+        return (ts if ts.tzinfo else ts.replace(tzinfo=timezone.utc)).timestamp()
+    if isinstance(ts, str):
+        try:
+            d = datetime.fromisoformat(ts.replace("Z", "+00:00"))
+        except ValueError:
+            return None
+        return (d if d.tzinfo else d.replace(tzinfo=timezone.utc)).timestamp()
+    return None
+
+
+async def _regime_bars(symbol: str, user: TokenPayload) -> tuple[list[dict], str, str | None, str | None]:
+    """Spot bars from the chain ``GET /trading/ohlcv`` serves, or ``([], "", reason, None)``.
+
+    Price engine, then live tick bars, then the approved bundled exports. Hourly
+    first; daily when hourly is unavailable (XAUUSD has no intraday source without
+    a live feed). For XAUUSD no yfinance ticker is configured, so COMEX futures
+    (``GC=F``) can never stand in for spot here (CLAUDE.md, "Do not put a yfinance
+    ticker back"). Returns ``(bars, source, reason, timeframe)``.
+    """
+    reasons: list[str] = []
+    for timeframe in ("1h", "1d"):
+        try:
+            bars = await get_ohlcv(symbol, timeframe=timeframe, limit=100, user=user)
+        except HTTPException as exc:
+            detail = exc.detail
+            msg = detail.get("message") if isinstance(detail, dict) else str(detail)
+            reasons.append(f"{timeframe}: {msg}")
+            continue
+        except Exception as exc:  # a broken source is unmeasured, not a default regime
+            logger.warning("regime: %s spot bars failed for %s: %s", timeframe, symbol, exc)
+            reasons.append(f"{timeframe}: the bar sources failed ({type(exc).__name__})")
+            continue
+        usable = [b for b in bars or [] if isinstance(b, dict) and all(k in b for k in ("high", "low", "close"))]
+        if len(usable) < _REGIME_MIN_BARS:
+            reasons.append(f"{timeframe}: {len(usable)} usable bars")
+            continue
+        source = str(usable[-1].get("source") or "price_engine")
+        return usable, source, None, timeframe
+    return [], "", f"No spot bars for {symbol}: " + "; ".join(reasons), None
+
+
 @router.get("/regime", response_model=None, summary="Current market regime and active strategy")
 async def get_regime_status(
     symbol: str = "XAUUSD",
     user: TokenPayload = Depends(get_current_user),
 ) -> Any:
     """
-    Return the current detected market regime, confidence score, and the
-    strategy selected by the RegimeRouter for that regime.
+    Return the current market regime, measured from the platform's own spot bars.
 
-    Uses real OHLCV from yfinance for regime detection.
+    Every figure that was not measured is ``None``, with ``reason`` saying why,
+    and ``data_source`` is ``"unavailable"``. It used to fetch yfinance ``GC=F``
+    (futures, not spot) and, when that failed, return its starting defaults
+    (ranging / 0.5 / medium / neutral) as if they had been measured.
     """
-
-    # Normalise symbol — guard against None (optional query param)
     symbol = symbol or "XAUUSD"
-    # Normalise XAU/USD, XAU_USD → XAUUSD
     symbol_norm = symbol.replace("/", "").replace("%2F", "").replace("_", "").upper()
 
-    _YF_MAP = {
-        "XAUUSD": "GC=F",
-        "XAGUSD": "SI=F",
-        "EURUSD": "EURUSD=X",
-        "GBPUSD": "GBPUSD=X",
-        "USDJPY": "JPY=X",
-        "BTCUSD": "BTC-USD",
-        "ETHUSD": "ETH-USD",
-        "NAS100": "NQ=F",
-    }
-    ticker_sym = _YF_MAP.get(symbol_norm, "GC=F")
-    app_env = os.getenv("APP_ENV", os.getenv("ENVIRONMENT", "")).lower()
-    allow_remote_market_fetch = app_env not in {"ci", "test", "testing"}
+    bars, bar_source, reason, bar_timeframe = await _regime_bars(symbol_norm, user)
+    closes = [float(b["close"]) for b in bars]
+    highs = [float(b["high"]) for b in bars]
+    lows = [float(b["low"]) for b in bars]
+    last_ts = _bar_epoch(bars[-1].get("timestamp")) if bars else None
+    as_of = datetime.fromtimestamp(last_ts, tz=timezone.utc).isoformat() if last_ts is not None else None
 
-    closes: list[float] = []
-    highs: list[float] = []
-    lows: list[float] = []
+    if bars and len(closes) < _REGIME_MIN_BARS:
+        reason = f"Only {len(closes)} spot bars for {symbol_norm}; the regime needs at least {_REGIME_MIN_BARS}."
+    elif bars and last_ts is None:
+        reason = f"The spot bars for {symbol_norm} carry no usable timestamp, so their age is unknown."
+    elif bars and time.time() - last_ts > _REGIME_STALE_AFTER_S:
+        age_days = (time.time() - last_ts) / 86400
+        reason = (
+            f"The newest spot bar for {symbol_norm} is {age_days:.0f} days old (as of {as_of}, source "
+            f"{bar_source}); a past market's regime is not the current one."
+        )
 
-    try:
-        if not allow_remote_market_fetch:
-            raise RuntimeError("remote market-data fetch disabled in CI/test environment")
-        _yf = importlib.import_module("yfinance")
+    measured = reason is None and len(closes) >= _REGIME_MIN_BARS
+    regime: str | None = None
+    confidence: float | None = None
+    volatility: str | None = None
+    trend: str | None = None
+    description: str | None = None
 
-        loop = asyncio.get_running_loop()
-
-        def _fetch() -> Any:
-            t = _yf.Ticker(ticker_sym)
-            df = t.history(period="60d", interval="1h", auto_adjust=True)
-            if df.empty:
-                return [], [], []
-            df = df.tail(100)
-            return (
-                [float(r["Close"]) for _, r in df.iterrows()],
-                [float(r["High"]) for _, r in df.iterrows()],
-                [float(r["Low"]) for _, r in df.iterrows()],
-            )
-
-        closes, highs, lows = await asyncio.wait_for(loop.run_in_executor(None, _fetch), timeout=25.0)
-    except TimeoutError:
-        logger.warning("regime: yfinance fetch timed out for %s", symbol_norm)
-    except Exception as exc:
-        logger.warning("regime: yfinance fetch failed for %s: %s", symbol_norm, exc)
-
-    # ── Regime detection ──────────────────────────────────────────────────────
-    regime = "ranging"
-    confidence = 0.5
-    volatility = "medium"
-    trend = "neutral"
-    description = "Insufficient data for regime detection"
-
-    if len(closes) >= 20:
-        # EMA 20 and EMA 50
+    if measured:
         ema20 = _ema(closes[-20:], 0.1)
         ema50 = _ema(closes[-min(50, len(closes)) :], 0.04)
-
         ema_spread = (ema20 - ema50) / ema50 if ema50 > 0 else 0
         price_vs_ema20 = (closes[-1] - ema20) / ema20 if ema20 > 0 else 0
 
-        # ATR for volatility
         trs = [
             max(highs[i] - lows[i], abs(highs[i] - closes[i - 1]), abs(lows[i] - closes[i - 1]))
-            for i in range(1, min(15, len(closes)))
+            for i in range(len(closes) - 14, len(closes))
         ]
-        atr = sum(trs) / len(trs) if trs else closes[-1] * 0.005
+        atr = sum(trs) / len(trs)
         atr_pct = atr / closes[-1] if closes[-1] > 0 else 0
+        volatility = "high" if atr_pct > 0.015 else "low" if atr_pct < 0.005 else "medium"
 
-        if atr_pct > 0.015:
-            volatility = "high"
-        elif atr_pct < 0.005:
-            volatility = "low"
-
-        # Regime
         if ema_spread > 0.005 and price_vs_ema20 > 0.002:
-            regime = "trending_up"
-            trend = "bullish"
+            regime, trend = "trending_up", "bullish"
             confidence = min(0.90, 0.55 + abs(ema_spread) * 15)
             description = f"Bullish trend: EMA20 ({ema20:.2f}) > EMA50 ({ema50:.2f}), price above EMA20"
         elif ema_spread < -0.005 and price_vs_ema20 < -0.002:
-            regime = "trending_down"
-            trend = "bearish"
+            regime, trend = "trending_down", "bearish"
             confidence = min(0.90, 0.55 + abs(ema_spread) * 15)
             description = f"Bearish trend: EMA20 ({ema20:.2f}) < EMA50 ({ema50:.2f}), price below EMA20"
         else:
-            regime = "ranging"
-            trend = "neutral"
+            regime, trend = "ranging", "neutral"
             confidence = 0.65
             description = f"Ranging market: EMA spread {ema_spread * 100:.2f}%, ATR {atr_pct * 100:.2f}%"
 
-    # Try regime router if available
+    # The regime router, when it has classified something, is its own measurement
+    # of the regime. It says nothing about volatility or trend, so those stay as
+    # measured above (or None).
     try:
         from core.app_state import app_state as _as
 
@@ -8034,12 +8064,16 @@ async def get_regime_status(
             if status_dict.get("current_regime", "unknown") != "unknown":
                 return {
                     **status_dict,
-                    "regime": status_dict.get("current_regime", regime),
-                    "confidence": status_dict.get("confidence", confidence),
+                    "regime": status_dict.get("current_regime"),
+                    "confidence": status_dict.get("confidence"),
                     "volatility": volatility,
                     "trend": trend,
                     "description": description,
                     "data_source": "regime_router",
+                    "bars_analyzed": len(closes) if measured else 0,
+                    "as_of": as_of,
+                    "timeframe": bar_timeframe if measured else None,
+                    "reason": reason,
                 }
     except Exception:  # nosec B110  # noqa: S110
         pass
@@ -8047,14 +8081,19 @@ async def get_regime_status(
     return {
         "regime": regime,
         "current_regime": regime,
-        "confidence": round(confidence, 3),
+        "confidence": round(confidence, 3) if confidence is not None else None,
         "volatility": volatility,
         "trend": trend,
         "description": description,
-        "selected_strategy": "TrendFollowing" if "trending" in regime else "MeanReversion",
+        "selected_strategy": (
+            None if regime is None else "TrendFollowing" if "trending" in regime else "MeanReversion"
+        ),
         "manifest_entries": {},
-        "data_source": "yfinance" if closes else "fallback",
-        "bars_analyzed": len(closes),
+        "data_source": bar_source if measured else "unavailable",
+        "bars_analyzed": len(closes) if measured else 0,
+        "as_of": as_of,
+        "timeframe": bar_timeframe if measured else None,
+        "reason": reason,
     }
 
 

@@ -9,7 +9,7 @@
 This is the single place that answers "what is outstanding". It has two halves and
 they are not equally trustworthy, so they are separated:
 
-* **§A — Decisions only the owner can make.** 25 of them; A33 (2026-12-07) records the owner's Arena recovery decisions; A31 (2026-12-06) records the owner's merge, order-safety, research and approval decisions and the open work they leave; A30 (2026-12-04) lists, in one place, every decision open at the usage-limit handover; A29 (2026-12-04) records the owner's storage-volume decisions, A28 (2026-12-04) records ten owner decisions taken that day, A27 (2026-11-17) is open as this is written, and the last three decided were A6, A16 and A17 on 2026-10-24. Nothing below them
+* **§A — Decisions only the owner can make.** 26 of them; A33 (2026-12-07) records the owner's Arena recovery decisions; A32 (2026-12-07) records the owner's merge order, community, chat-model, presence and housekeeping decisions; A31 (2026-12-06) records the owner's merge, order-safety, research and approval decisions and the open work they leave; A30 (2026-12-04) lists, in one place, every decision open at the usage-limit handover; A29 (2026-12-04) records the owner's storage-volume decisions, A28 (2026-12-04) records ten owner decisions taken that day, A27 (2026-11-17) is open as this is written, and the last three decided were A6, A16 and A17 on 2026-10-24. Nothing below them
   moves until they are picked, and each is stated with what it costs either way.
   This read "Four of them" until 2026-09-13, when there were already seventeen —
   a reader who trusted it would have believed the owner's queue was a quarter of
@@ -3422,10 +3422,53 @@ kill switch, staleness or drift check, or the frozen split is weakened by any it
     * **Still loose.** A local variable named like a root module (`app.include_router`, `data.x`) or
       `from x import <name>` still pairs; the rule is narrower, not exact.
 
+### A32. Owner decisions of 2026-12-07 *(new, 2026-12-07; recorded by the orchestrating agent from session pop-ups; decisions are the owner's)*
+
+Recorded as given. Directives 94 to 105 in `docs/ai/OWNER_DIRECTIVES.md` hold the wording. "Decided, not built" means
+open work: this record changed no code, test or configuration for it. No gate, kill switch, staleness or drift check,
+or the frozen split is weakened by any item.
+
+1. **Merge order: #421, then #422, then #423.** The orchestrator resolves conflicts between merges; the owner performs
+   each merge. *Decided; the owner's action.*
+2. **Corpus pins for #423** (`page_catalogue`, `document_registry` in `ai/assistant/corpus_pins.toml`): the
+   orchestrator prepared a review of the drift; the owner read it and approved the pins in session. The orchestrator
+   applied them with `corpus_pins.py --reapprove` (the actor records the owner) in commit `f52f913f0`, PR #424. No other
+   agent re-approves pins. *Decided and done (PR #424).*
+3. **Community: foundation first**, in this order: database storage; moderation (report, mute, ban, slow mode);
+   message length and flood limits; privacy fixes (a DM recipient must exist, no raw user ids on the online list,
+   support-room access); then membership, search and mentions; the market context rail and an AI participant later.
+   *Decided, not built.*
+4. **Chat models:** the assistant uses every available model, the owner's own models and Ollama, routed by availability
+   with failover. Hosted egress stays local-only per §A28.5. The `claude/chat-latency` branch builds it.
+   *Decided, not built.*
+5. **GitHub billing:** the owner fixes it. Until then CI evidence is local runs (`python scripts/local_ci.py`).
+   *Decided; the owner's action.*
+6. **Cloudflare "Workers Builds":** the owner disconnects the repository from that Cloudflare project.
+   *Decided; the owner's action.*
+7. **Branches `claude/hf-adoption-2` and `claude/dep-security`:** rebase and open one PR each after #421 to #423 merge.
+   *Decided, not done.*
+8. **Branch cleanup:** the owner deletes 38 listed branches (8 merged, 30 duplicates). Session deletes are refused, so
+   no agent deletes them. *Decided; the owner's action.*
+9. **Presence (ADR 0061): option (a), the rigged 3D character REPLACES the artwork.** Superadmin only; no fabricated
+   thinking, speaking or acting; clearly licensed models before shipping (Mixamo-derived models for private review only,
+   ADR 0060). *Decided, not built.* This confirms what ADR 0066 (accepted 2026-11-27) already recorded: ADR 0061's status
+   on this branch is `superseded by 0066`, not "proposed", and the CLAUDE.md routing row already reads "Decided — ADR
+   0066". So 0061 was **not** re-marked "accepted" (that would contradict the superseding record) and no outcome file
+   was added; `python scripts/adr.py --check` was run on this commit.
+10. **C1 reformat lands file by file**, as each file's lint and coverage debt is paid. No single big-bang commit.
+    *Decided, standing rule.*
+11. **npm vulnerabilities in `dashboard/` and `mobile-app/`: upgrade them.** *Decided, not built.*
+12. **Market data:** wait for OANDA's written permission (directive 91); the owner sends the drafted request. No feed is
+    purchased now. Intraday charts keep saying unavailable, with the reason. *Decided; waiting on OANDA.*
+
+Later the same day the owner also decided four trading items (nuclear snapshot gate kept at trader login; mobile v2
+order route accepted, paper only; the old `mobile/api.py` order route retired; paper margin and commission from OANDA's
+published XAU/USD rates). They landed from the Arena branch and are recorded below as §A33.
+
 ### A33. Owner decisions of 2026-12-07 (Arena recovery) *(new, 2026-12-07; recorded by an agent, decisions are the owner's)*
 
 Taken on the Arena recovery report (`docs/audit/ARENA_RECOVERY_2026-12-07.md`, branch `claude/arena-recovery`).
-Numbered A33, not A32, because A32 is being written on another branch. No gate, kill switch, staleness or drift
+No gate, kill switch, staleness or drift
 check is weakened by any item, and nothing here enables live trading.
 
 1. **`GET /api/nuclear/snapshot` stays gated at `trader` login.** It served the deployment's quote, nuclear level,
@@ -10550,3 +10593,31 @@ Measured on `claude/brave-hamilton-f9ih9s` at a3708c9fe and on the landing branc
   defensible. Repair the queue largest first and lower each ceiling with the commit that clears it:
   `test_stage_completion.py` +20; `test_finance_foundation.py` +18; `test_superadmin.py` +18; `test_risk_notification_extended.py` +12; `test_execution_modules.py` +10; `test_risk_enforcement_routes.py` +10; `test_distributed_approval_credentials.py` +9; `test_broker_factory_selection.py` +7; `test_mt5_connect_failure_paths.py` +6; `test_core_main_loop.py` +5. A file in that list is not being accused of anything except carrying findings nobody had
   counted here before; a ceiling that rises for any other reason is the bug this entry exists to catch.
+
+## 2026-12-07 — S-01: the /api/security heal and AV read routes now require admin
+
+Page audit 2026-12 (S-01), measured: a starter-plan trader's token got 200 from
+11 GET routes — `/api/security/heal/{status,drift,patches,code-analysis/issues,
+log-analysis/issues,claude-queue,diagnostics/report,diagnostics/remediation-log,
+full-status}` and `/api/security/av/{status,threats}` (file paths, YARA matches).
+Their read routes checked only that the token decoded; the pages (`/security`,
+`/auto-heal`) are `adminOnly` in `navConfig.ts`. Fixed by a router-level
+`Depends(require_role("admin"))` on the heal and AV routers (eager and instance).
+Route inventory at the fix (every route in each router):
+
+| Router | Gate before | Gate after |
+|---|---|---|
+| `security/self_healer.py` eager `/api/security/heal/*` (15 route-methods) | reads: token decodes; writes: role admin/superadmin from the token | `require_role("admin")` on every route, plus the old per-route checks |
+| `security/antivirus.py` eager `/api/security/av/*` (5 route-methods) | same | same |
+| `api/security_dashboard.py` `/api/security/*` (18 route-methods, incl. duplicate `/heal/*`, `/av/*` paths) | `require_role("admin")` per route | unchanged |
+| `security/global_fortress.py` `security_router` (3) | router-level `require_role("admin")` | unchanged |
+| `api/security/fixes.py` `/api/security/fixes/*` (7) | router-level `require_role("admin")` | unchanged |
+| `security/authorized_scan` at `/api/superadmin/scans` | `require_superadmin_2fa` | unchanged (two-person rules untouched) |
+
+Evidence: `tests/unit/test_security_routes_refuse_non_admins.py` (22 of 108 fail
+pre-fix; gate row `security_heal_av_routes_require_admin`). Still OPEN, found on
+the way and not changed: the heal/AV modules' own token helpers skip the check
+when `auth.jwt` cannot be imported (fail-open `ImportError` branch); with the
+router-level gate this no longer opens a route, but the branch remains. In the
+test harness an admin token got 401 from every `GET /api/security/fixes*` route
+(its own auth helper); not investigated.

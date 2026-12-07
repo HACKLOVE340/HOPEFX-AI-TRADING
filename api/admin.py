@@ -14,6 +14,7 @@ from redis_url import redis_url_with_password
 
 import asyncio
 import json
+import math
 import logging
 import os as _os
 import re
@@ -1014,8 +1015,15 @@ def get_redteam_observability(user: TokenPayload = Depends(require_role("superad
             "open_findings": open_findings,
             "closed_findings": sum(1 for f in findings if f.status == "closed"),
         }
-    except Exception:
-        findings_summary = {"total_findings": 0, "open_findings": 0, "closed_findings": 0}
+    except Exception as exc:
+        # Not read is not zero: a clean record here would hide open findings.
+        logger.warning("redteam observability: findings not readable: %s", type(exc).__name__)
+        findings_summary = {
+            "total_findings": None,
+            "open_findings": None,
+            "closed_findings": None,
+            "reason": f"red-team findings not readable ({type(exc).__name__})",
+        }
 
     return {
         "available": True,
@@ -1025,7 +1033,11 @@ def get_redteam_observability(user: TokenPayload = Depends(require_role("superad
         "adapter_health": adapter_health,
         "findings": findings_summary,
         "overall_status": "healthy"
-        if (gate_summary["all_passed"] and not gateway_status["kill_switch_active"])
+        if (
+            gate_summary["all_passed"]
+            and not gateway_status["kill_switch_active"]
+            and findings_summary["open_findings"] is not None
+        )
         else "degraded",
     }
 
@@ -1117,20 +1129,25 @@ def admin_monitoring(user: TokenPayload = Depends(require_role("admin"))) -> Any
 def get_admin_overview(user: TokenPayload = Depends(require_role("admin"))) -> dict:
     """
     Return platform-wide KPIs for the admin landing dashboard.
-    Aggregates data from trading engine, subscription manager, and system metrics.
+
+    A figure that was not measured is ``None``, named in ``unmeasured`` and
+    explained in ``unmeasured_reasons``. Every KPI used to start at 0 and keep it
+    when its source was missing or raised, so a broken source read as "zero"; a
+    measured zero (a running engine with no fills today) is still 0.
     """
-    total_users = 0
-    active_users_24h = 0
-    active_subscriptions = 0
-    total_trades_today = 0
-    open_positions = 0
-    revenue_today_usd = 0.0
-    revenue_mtd_usd = 0.0
-    platform_uptime_pct: float | None = None
-    pending_withdrawals = 0
-    flagged_accounts = 0
-    ml_model_accuracy = 0.0
-    ws_connections = 0
+    reasons: dict[str, str] = {}
+
+    def _unmeasured(fields: tuple[str, ...], why: str) -> None:
+        for f in fields:
+            reasons[f] = why
+
+    total_users: int | None = None
+    active_users_24h: int | None = None
+    active_subscriptions: int | None = None
+    total_trades_today: int | None = None
+    open_positions: int | None = None
+    revenue_today_usd: float | None = None
+    revenue_mtd_usd: float | None = None
 
     # Users come from the SQL user table: the record login checks. The previous
     # source was the subscription manager, which counts subscriptions, not users.
@@ -1150,38 +1167,45 @@ def get_admin_overview(user: TokenPayload = Depends(require_role("admin"))) -> d
         finally:
             db.close()
     except Exception as exc:
-        logger.debug("admin overview users: %s", exc)
+        logger.warning("admin overview users: %s", exc)
+        total_users = active_users_24h = None
+        _unmeasured(("total_users", "active_users_24h"), f"user table not readable ({type(exc).__name__})")
     try:
         from monetization.subscription import subscription_manager
 
-        subs = (
-            subscription_manager.get_all_subscriptions()
-            if hasattr(subscription_manager, "get_all_subscriptions")
-            else []
-        )
-        active_subscriptions = sum(1 for s in subs if getattr(s, "status", "") in ("active", "trialing"))
+        if not hasattr(subscription_manager, "get_all_subscriptions"):
+            _unmeasured(("active_subscriptions",), "the subscription manager cannot list subscriptions")
+        else:
+            subs = subscription_manager.get_all_subscriptions()
+            active_subscriptions = sum(1 for s in subs if getattr(s, "status", "") in ("active", "trialing"))
     except Exception as exc:
-        logger.debug("admin overview subscriptions: %s", exc)
+        logger.warning("admin overview subscriptions: %s", exc)
+        _unmeasured(("active_subscriptions",), f"subscriptions not readable ({type(exc).__name__})")
 
-    # Trading stats from engine
+    # Trading stats from the shared engine. No engine is "not measured", not zero:
+    # personal paper accounts trade without it (CLAUDE.md, ENGINE_AUTOSTART).
     try:
         from core.app_state import app_state as _as
 
         engine = getattr(_as, "hopefx_engine", None)
-        if engine is not None:
+        if engine is None:
+            _unmeasured(("total_trades_today", "open_positions"), "the shared trading engine is not running")
+        else:
             fills = list(getattr(engine, "_fill_history", []))
             open_pos = dict(getattr(engine, "_open_positions", {}))
-            open_positions = len(open_pos)
-            # Today's trades
             from datetime import datetime as _dt2, timezone as _tz2
 
             today = _dt2.now(_tz2.utc).date()
-            for f in fills:
-                fa = getattr(f, "filled_at", None)
-                if fa and hasattr(fa, "date") and fa.date() == today:
-                    total_trades_today += 1
+            total_trades_today = sum(
+                1
+                for f in fills
+                if getattr(f, "filled_at", None) and hasattr(f.filled_at, "date") and f.filled_at.date() == today
+            )
+            open_positions = len(open_pos)
     except Exception as exc:
-        logger.debug("admin overview engine: %s", exc)
+        logger.warning("admin overview engine: %s", exc)
+        total_trades_today = open_positions = None
+        _unmeasured(("total_trades_today", "open_positions"), f"engine not readable ({type(exc).__name__})")
 
     # Revenue from analytics
     try:
@@ -1196,38 +1220,50 @@ def get_admin_overview(user: TokenPayload = Depends(require_role("admin"))) -> d
         revenue_today_usd = float(sum(rev_today.values())) if isinstance(rev_today, dict) else float(rev_today or 0)  # type: ignore[arg-type]
         revenue_mtd_usd = float(sum(rev_mtd.values())) if isinstance(rev_mtd, dict) else float(rev_mtd or 0)  # type: ignore[arg-type]
     except Exception as exc:
-        logger.debug("admin overview revenue: %s", exc)
+        logger.warning("admin overview revenue: %s", exc)
+        revenue_today_usd = revenue_mtd_usd = None
+        _unmeasured(("revenue_today_usd", "revenue_mtd_usd"), f"revenue analytics not readable ({type(exc).__name__})")
 
-    # ML accuracy
+    # ML accuracy. This read SignalFilter().get_stats()["accuracy"] with a 0.0
+    # default; the real get_stats() has no such key and the filter is constructed
+    # empty here, so the admin page showed "0.0%" on every call. Only a finite
+    # value the filter actually reports counts.
+    ml_model_accuracy: float | None = None
     try:
         from ml.signal_filter import SignalFilter
 
         sf = SignalFilter()
         stats = sf.get_stats() if hasattr(sf, "get_stats") else {}
-        ml_model_accuracy = float(stats.get("accuracy", 0.0))
+        raw = stats.get("accuracy") if isinstance(stats, dict) else None
+        if isinstance(raw, int | float) and math.isfinite(raw):
+            ml_model_accuracy = float(raw)
+        else:
+            _unmeasured(("ml_model_accuracy",), "the signal filter reports no evaluated accuracy")
     except Exception as exc:
-        logger.debug("admin overview ml: %s", exc)
-
-    # Uptime: no availability probe exists, so none is reported. The old value
-    # was uptime/uptime, always 99.99 by construction.
-    platform_uptime_pct = None
+        logger.warning("admin overview ml: %s", exc)
+        _unmeasured(("ml_model_accuracy",), f"the signal filter is not readable ({type(exc).__name__})")
+    _unmeasured(("flagged_accounts",), "no account-flagging source is wired to this endpoint")
+    _unmeasured(("pending_withdrawals",), "no withdrawal queue is read by this endpoint")
+    _unmeasured(("ws_connections",), "the WebSocket connection count is not read by this endpoint")
+    # Uptime: no availability probe exists. The old value was uptime/uptime,
+    # always 99.99 by construction.
+    _unmeasured(("platform_uptime_pct",), "no availability probe exists")
 
     return {
         "total_users": total_users,
         "active_users_24h": active_users_24h,
         "total_trades_today": total_trades_today,
         "open_positions": open_positions,
-        "revenue_today_usd": round(revenue_today_usd, 2),
-        "revenue_mtd_usd": round(revenue_mtd_usd, 2),
-        "platform_uptime_pct": platform_uptime_pct,
+        "revenue_today_usd": round(revenue_today_usd, 2) if revenue_today_usd is not None else None,
+        "revenue_mtd_usd": round(revenue_mtd_usd, 2) if revenue_mtd_usd is not None else None,
+        "platform_uptime_pct": None,
         "active_subscriptions": active_subscriptions,
-        "pending_withdrawals": pending_withdrawals,
-        "flagged_accounts": flagged_accounts,
-        "ml_model_accuracy": round(ml_model_accuracy, 4),
-        "ws_connections": ws_connections,
-        # Fields above that are not measured here stay at zero; they are listed
-        # so a client can show them as unknown rather than as a real count.
-        "unmeasured": ["pending_withdrawals", "flagged_accounts", "ws_connections"],
+        "pending_withdrawals": None,
+        "flagged_accounts": None,
+        "ml_model_accuracy": round(ml_model_accuracy, 4) if ml_model_accuracy is not None else None,
+        "ws_connections": None,
+        "unmeasured": sorted(reasons),
+        "unmeasured_reasons": reasons,
     }
 
 

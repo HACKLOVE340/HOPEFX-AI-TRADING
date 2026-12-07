@@ -245,7 +245,7 @@ function TradeHistoryTab() {
   const isAuth   = useStore(selectIsAuth);
   const hydrated = useHasHydrated();
 
-  const { data, isLoading, isError } = useQuery<ClosedTrade[]>({
+  const { data, isPending, isError, error } = useQuery<ClosedTrade[]>({
     queryKey: ['recent-trades-tab', userId],
     queryFn: async () => {
       const r   = await tradingApi.trades({ limit: 30 });
@@ -255,10 +255,21 @@ function TradeHistoryTab() {
     enabled:         hydrated && isAuth,
     refetchInterval: 30_000,
     staleTime:       15_000,
+    // T-10: an HTTP answer (4xx/5xx, 503 included) is the server's verdict —
+    // show it now rather than sit on a skeleton through the app-wide 503
+    // retries (2 s + 4 s + 8 s). Only a request that got no answer retries.
+    retry: (failureCount, err) =>
+      !(err as { response?: unknown })?.response && failureCount < 2,
   });
 
-  if (isLoading) return <div className="p-4"><PanelSkeleton rows={5} /></div>;
-  if (isError)   return <div className="p-4 text-[11px] text-[var(--bear)]">Failed to load trade history</div>;
+  // isPending (not isLoading): a query that has not been allowed to run yet
+  // has no data either, and must not read as "No closed trades yet".
+  if (isError) return (
+    <div role="alert" className="p-4 text-[11px] text-[var(--bear)]">
+      Failed to load trade history: {extractApiError(error, 'no response from the server')}
+    </div>
+  );
+  if (isPending) return <div className="p-4"><PanelSkeleton rows={5} /></div>;
   if (!data?.length) return (
     <div className="flex items-center justify-center h-20 text-[var(--text-muted)] text-[12px]">
       No closed trades yet
@@ -678,4 +689,5 @@ const Trade: React.FC = () => {
   );
 };
 
+export { BottomSection as TradeBottomSection };
 export default Trade;

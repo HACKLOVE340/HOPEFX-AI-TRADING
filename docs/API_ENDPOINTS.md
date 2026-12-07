@@ -294,7 +294,12 @@ They are excluded from the OpenAPI schema for the same reason.
 | `POST` | `/api/chaos/run` | JWT | Run all chaos scenarios against the live data pipeline (paper mode only). | Chaos & Mutation Testing |
 | `POST` | `/api/chaos/scenario/{scenario_name}` | JWT | Run a single named chaos scenario. | Chaos & Mutation Testing |
 | `GET` | `/api/chaos/status` | JWT | Combined chaos + mutation testing status. | Chaos & Mutation Testing |
-| `POST` | `/api/chat` | JWT | Send a message to the AI assistant | AI Chat |
+| `POST` | `/api/chat` | JWT | Send a message to the AI assistant (deprecated: use POST /api/chat/stream) | AI Chat |
+| `GET` | `/api/chat/conversations` | JWT | Your saved assistant conversations, most recent first | AI Chat |
+| `POST` | `/api/chat/conversations` | JWT | Start a new saved conversation | AI Chat |
+| `GET` | `/api/chat/conversations/{conversation_id}` | JWT | One of your conversations, with its messages | AI Chat |
+| `PATCH` | `/api/chat/conversations/{conversation_id}` | JWT | Rename one of your conversations | AI Chat |
+| `DELETE` | `/api/chat/conversations/{conversation_id}` | JWT | Delete one of your conversations and its messages | AI Chat |
 | `GET` | `/api/chat/dm/{target_user_id}` | JWT |  | Community Chat |
 | `POST` | `/api/chat/dm/{target_user_id}` | JWT |  | Community Chat |
 | `POST` | `/api/chat/feedback` | JWT | Attach explicit feedback to one assistant answer | AI Chat |

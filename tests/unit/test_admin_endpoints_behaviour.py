@@ -353,7 +353,11 @@ def test_overview_counts_users_from_the_sql_table(client, db, su, monkeypatch) -
     assert body["total_users"] == 3
     assert body["active_users_24h"] == 1
     assert body["platform_uptime_pct"] is None, "no availability probe exists; it must not be reported"
-    assert set(body["unmeasured"]) == {"pending_withdrawals", "flagged_accounts", "ws_connections"}
+    # 2026-12-07: every figure this endpoint did not measure is None and named,
+    # including the engine figures (no shared engine here) and ML accuracy.
+    assert {"pending_withdrawals", "flagged_accounts", "ws_connections"} <= set(body["unmeasured"])
+    assert {"total_trades_today", "open_positions", "ml_model_accuracy"} <= set(body["unmeasured"])
+    assert "total_users" not in body["unmeasured"]
 
 
 # ── persistence and delivery are reported, not assumed ───────────────────────
@@ -894,7 +898,9 @@ def test_overview_tolerates_missing_revenue_and_ml(client, su, monkeypatch) -> N
 
     monkeypatch.setattr(sf, "SignalFilter", no_filter)
     body = client.get("/api/v1/admin/overview", headers=su).json()
-    assert body["revenue_today_usd"] == 4.5 and body["ml_model_accuracy"] == 0.0
+    # A missing model is "not measured" (None with a reason), not 0.0% accuracy.
+    assert body["revenue_today_usd"] == 4.5 and body["ml_model_accuracy"] is None
+    assert "ml_model_accuracy" in body["unmeasured_reasons"]
 
 
 def test_backup_writes_into_the_backups_tree(client, su, tmp_path, monkeypatch) -> None:

@@ -53,6 +53,15 @@ const MAX_RECONNECT_MS       = 30_000;
 // After the cap we fall back to REST polling and re-arm on a browser 'online'
 // event (or a page refresh), so a transient outage still recovers.
 const MAX_RECONNECT_ATTEMPTS = 15;
+/**
+ * Close codes that are the server's verdict on the credentials (api/ws_live.py
+ * closes refused auth with 4001, refused access with 4003, a foreign origin
+ * with 4403). Reconnecting with the same token gets the same answer, so the
+ * hook waits for the token to change instead (T-11).
+ */
+const AUTH_REFUSED_CODES = new Set([4001, 4003, 4403]);
+/** A socket must stay up this long before its success resets the backoff. */
+const STABLE_CONNECTION_MS = 5_000;
 // Poll REST prices when WS is not connected so the UI shows live-ish data.
 const REST_POLL_INTERVAL_MS  = 5_000;
 // How long without ANY server message before the feed is treated as stale.
@@ -123,6 +132,9 @@ export function useWebSocket(enabled = true) {
   // calls the current version rather than a stale closure captured at the
   // time the WebSocket was created.
   const connectRef     = useRef<() => void>(() => {});
+  // The token a socket was refused with. While the store still holds it, no
+  // reconnect is attempted; a new token (login, refresh) re-arms the socket.
+  const refusedTokenRef = useRef<string | null | undefined>(undefined);
 
   // Stable ref to useStore.getState — never changes, so it's safe in
   // useCallback deps without causing reconnect loops on every render.
@@ -470,10 +482,15 @@ export function useWebSocket(enabled = true) {
     const ws = new WebSocket(WS_URL);
     wsRef.current = ws;
 
+    let openedAt = 0;
     ws.onopen = () => {
       if (unmounted.current) { ws.close(); return; }
-      reconnectDelay.current = INITIAL_RECONNECT_MS;
-      reconnectAttempts.current = 0; // connected — reset the attempt counter
+      // The backoff is NOT reset here. A server that accepts the TCP/upgrade
+      // and then closes (refused auth, overload) used to reset it on every
+      // attempt, so the hook opened a new socket every second for ever (T-11:
+      // 60 sockets a minute, measured). It is reset in onclose only when the
+      // socket stayed up for STABLE_CONNECTION_MS.
+      openedAt = Date.now();
       stopRestPoll(); // WS is up — stop REST polling
       startHeartbeat(ws);
       startFeedWatchdog();
@@ -488,12 +505,23 @@ export function useWebSocket(enabled = true) {
       getState().setWsStatus('error');
     };
 
-    ws.onclose = () => {
+    ws.onclose = (event?: CloseEvent) => {
       if (heartbeatTimer.current) clearInterval(heartbeatTimer.current);
       if (staleTimer.current) clearInterval(staleTimer.current);
       if (unmounted.current) return;
       getState().setWsStatus('disconnected');
       authedRef.current = false;
+      if (openedAt && Date.now() - openedAt >= STABLE_CONNECTION_MS) {
+        reconnectDelay.current = INITIAL_RECONNECT_MS;
+        reconnectAttempts.current = 0;
+      }
+      if (event && AUTH_REFUSED_CODES.has(event.code)) {
+        // Refused credentials: REST polling carries the page; the token
+        // subscription below reconnects when the session gets a new token.
+        refusedTokenRef.current = getState().token ?? null;
+        startRestPoll();
+        return;
+      }
       // Start REST fallback only here — onclose is the definitive signal that
       // the connection is gone (fires after onerror when there is an error,
       // and directly when the server closes cleanly).
@@ -536,9 +564,22 @@ export function useWebSocket(enabled = true) {
     };
     window.addEventListener('online', onOnline);
 
+    // A socket refused for its credentials waits for new ones (T-11).
+    const unsubToken = useStore.subscribe((state, prev) => {
+      if (state.token === prev.token) return;
+      if (refusedTokenRef.current === undefined) return;
+      if (state.token === refusedTokenRef.current) return;
+      refusedTokenRef.current = undefined;
+      reconnectAttempts.current = 0;
+      reconnectDelay.current = INITIAL_RECONNECT_MS;
+      if (reconnectTimer.current) clearTimeout(reconnectTimer.current);
+      connectRef.current();
+    });
+
     return () => {
       unmounted.current = true;
       window.removeEventListener('online', onOnline);
+      unsubToken();
       if (reconnectTimer.current) clearTimeout(reconnectTimer.current);
       if (heartbeatTimer.current) clearInterval(heartbeatTimer.current);
       if (staleTimer.current) clearInterval(staleTimer.current);
