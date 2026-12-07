@@ -25,6 +25,8 @@ import type { ChatAttachment } from '../../../lib/imageAttach';
 import type { ProactiveNotice } from '../../ai/proactiveNotices';
 import { AI_NOTICE_EVENT } from '../../ai/proactiveNotices';
 import type { ChatProfile, ChatReply, ChatToolOutcome, ChatTurn, FeedbackLabel } from './types';
+import type { ServerConversationDetail } from './serverHistory';
+import { hasPendingReply, mergeServerTurns, servedByOf as savedServedBy, statusOf } from './serverHistory';
 
 export interface ChatStreamOptions {
   profile: ChatProfile;
@@ -37,6 +39,12 @@ export interface ChatStreamOptions {
   /** Load the assistant's own notices (default true). The presence speaks
    *  turns and shows no notice list, so it turns this off. */
   withNotices?: boolean;
+  /** Read and continue the conversation saved server-side (GET/POST
+   *  /api/chat/conversations*). Off by default: the widget, Ask AI, the
+   *  Workbench and the presence keep their browser-only threads. */
+  serverHistory?: boolean;
+  /** How often a reply still being answered is fetched again (default 3 s). */
+  historyPollMs?: number;
 }
 
 export interface ChatStream {
@@ -56,6 +64,15 @@ export interface ChatStream {
   /** What the assistant raised on its own (risk thresholds). */
   notices: ProactiveNotice[];
   dismissNotice: (id: string) => Promise<void>;
+  /** The saved conversation on screen (serverHistory only), or null. */
+  serverConversationId: string | null;
+  /** Show another saved conversation; null shows an empty one. False while a reply is arriving. */
+  selectConversation: (id: string | null) => boolean;
+  /** Start a new saved conversation. */
+  newConversation: () => Promise<void>;
+  /** Why saved history could not be read or this turn was not saved, in the server's words. */
+  historyError: string | null;
+  historyLoading: boolean;
 }
 
 /** The server's reason for a refusal, or a sentence that matches what happened. */
@@ -78,9 +95,11 @@ export function describeFailure(err: unknown): string {
 export const DEFAULT_IMAGE_QUESTION = 'What does this image show?';
 
 function servedByOf(data: ChatReply): string | undefined {
-  if (data.mode === 'offline') return 'offline — platform reference';
-  return data.provider ? data.provider + (data.model ? ' · ' + data.model : '') : undefined;
+  return savedServedBy(data.mode, data.provider, data.model);
 }
+
+/** A reply still pending after this many checks is left as pending (about the turn's 120 s cap at 3 s). */
+const MAX_HISTORY_POLLS = 50;
 
 const NO_TURNS: ChatTurn[] = [];
 
@@ -92,7 +111,10 @@ const NO_TURNS: ChatTurn[] = [];
 const IN_FLIGHT = new Map<string, AbortController>();
 
 export function useChatStream(opts: ChatStreamOptions): ChatStream {
-  const { profile, conversationId, generationId, hubContext, onSettled, withNotices: wantNotices = true } = opts;
+  const {
+    profile, conversationId, generationId, hubContext, onSettled, withNotices: wantNotices = true,
+    serverHistory = false, historyPollMs = 3000,
+  } = opts;
   if (profile !== 'user') {
     throw new Error(`The ${profile} assistant is not available yet.`);
   }
@@ -113,6 +135,18 @@ export function useChatStream(opts: ChatStreamOptions): ChatStream {
   const setSending = useCallback((value: boolean) => {
     updateThread(threadKey, (t) => ({ ...t, sending: value }));
   }, [threadKey, updateThread]);
+  // The saved conversation this thread shows. The thread key stays the page's
+  // label, so switching conversations replaces the turns rather than moving
+  // the reply that is arriving to another key.
+  const storedServerId = useStore((s) => s.chatThreads[threadKey]?.serverConversationId ?? null);
+  const serverId = serverHistory ? storedServerId : null;
+  const serverIdRef = useRef(serverId);
+  serverIdRef.current = serverId;
+  const setServerId = useCallback((id: string | null) => {
+    updateThread(threadKey, (t) => ({ ...t, serverConversationId: id }));
+  }, [threadKey, updateThread]);
+  const [historyError, setHistoryError] = useState<string | null>(null);
+  const [historyLoading, setHistoryLoading] = useState(false);
   const [, forceRender] = useState(0);
   const canCancel = sending && IN_FLIGHT.has(threadKey);
   const [clearing, setClearing] = useState(false);
@@ -156,6 +190,47 @@ export function useChatStream(opts: ChatStreamOptions): ChatStream {
     try { await aiAssistantApi.noticesSeen([id]); } catch { /* shown again next visit — acceptable */ }
   }, []);
 
+  // Saved history: fetched when the page opens on a saved conversation or
+  // switches to another. A reply still being answered (the user left, or
+  // another device asked) is fetched again until it finishes; there is no
+  // re-attach to the live stream (CHAT_CONTRACT.md). Not re-fetched after this
+  // page's own send — the stream already delivered that reply.
+  useEffect(() => {
+    if (!serverHistory || !serverId) return undefined;
+    let cancelled = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const load = async (attempt: number) => {
+      if (attempt === 0) setHistoryLoading(true);
+      try {
+        const res = await aiAssistantApi.conversation(serverId);
+        if (cancelled) return;
+        const detail = res.data as ServerConversationDetail;
+        const messages = Array.isArray(detail?.messages) ? detail.messages : [];
+        // A send that started meanwhile owns the turns; it will deliver its reply.
+        if (useStore.getState().chatThreads[threadKey]?.sending) return;
+        setTurns((prev) => mergeServerTurns(prev, messages));
+        setHistoryError(null);
+        if (hasPendingReply(messages) && attempt + 1 < MAX_HISTORY_POLLS) {
+          timer = setTimeout(() => { void load(attempt + 1); }, historyPollMs);
+        }
+      } catch (err) {
+        if (cancelled) return;
+        if (statusOf(err) === 404) {
+          // Deleted, or not this user's: forget it rather than retrying.
+          setServerId(null);
+          setTurns([]);
+          setHistoryError('That saved conversation was not found. It may have been deleted.');
+        } else {
+          setHistoryError(`Saved conversations could not be read. ${describeFailure(err)}`);
+        }
+      } finally {
+        if (!cancelled && attempt === 0) setHistoryLoading(false);
+      }
+    };
+    void load(0);
+    return () => { cancelled = true; if (timer) clearTimeout(timer); };
+  }, [serverHistory, serverId, threadKey, historyPollMs, setTurns, setServerId]);
+
   const feedback = useCallback(async (turnId: string, eventId: string, label: FeedbackLabel) => {
     if (feedbackPending) return;
     setFeedbackPending(turnId);
@@ -185,6 +260,8 @@ export function useChatStream(opts: ChatStreamOptions): ChatStream {
     const imagesPayload = images.length ? images : undefined;
     const assistantId = 'a-' + Date.now();
     let receivedStreamText = false;
+    let replyMessageId: string | undefined;
+    const sendConversationId = serverHistory ? serverIdRef.current ?? undefined : undefined;
 
     const finishStream = (data: ChatReply, failed = false) => {
       const servedBy = servedByOf(data);
@@ -203,6 +280,7 @@ export function useChatStream(opts: ChatStreamOptions): ChatStream {
           experienceEventId: data.experience_event_id ?? undefined,
           failed: failed || data.mode === 'partial',
           streaming: false,
+          ...(replyMessageId ? { serverMessageId: replyMessageId } : {}),
         };
         if (index < 0) return [...prev, completed];
         const copy = [...prev];
@@ -222,7 +300,24 @@ export function useChatStream(opts: ChatStreamOptions): ChatStream {
           imagesPayload,
           generationId,
           (event) => {
-            if (event.type === 'delta' && event.text) {
+            if (event.type === 'status') {
+              if (serverHistory && event.conversation_id && event.conversation_id !== serverIdRef.current) {
+                serverIdRef.current = event.conversation_id;
+                setServerId(event.conversation_id);
+              }
+              if (serverHistory) {
+                // Tie the two turns to their saved messages, so a later reload
+                // merges them instead of showing them twice.
+                setTurns(prev => prev.map(t => (
+                  t.id === userTurn.id && event.user_message_id ? { ...t, serverMessageId: event.user_message_id }
+                    : t.id === assistantId && event.reply_message_id ? { ...t, serverMessageId: event.reply_message_id }
+                      : t)));
+                replyMessageId = event.reply_message_id ?? undefined;
+                if (event.persisted === false) {
+                  setHistoryError(`This turn is answered but not saved: ${event.unsaved_reason || 'the conversation store could not be reached'}.`);
+                }
+              }
+            } else if (event.type === 'delta' && event.text) {
               receivedStreamText = true;
               setTurns(prev => {
                 const index = prev.findIndex(t => t.id === assistantId);
@@ -230,6 +325,7 @@ export function useChatStream(opts: ChatStreamOptions): ChatStream {
                   return [...prev, {
                     id: assistantId, role: 'assistant', content: event.text || '',
                     ts: Date.now(), streaming: true,
+                    ...(replyMessageId ? { serverMessageId: replyMessageId } : {}),
                   }];
                 }
                 const copy = [...prev];
@@ -259,9 +355,11 @@ export function useChatStream(opts: ChatStreamOptions): ChatStream {
             }
           },
           controller.signal,
-          // Only pass the context when there is one, so a caller without it
-          // calls the stream exactly as before (the presence pins that call).
-          ...(hubContext === undefined ? [] : [hubContext]),
+          // Only pass the context (and a saved conversation) when there is one,
+          // so a caller without them calls the stream exactly as before (the
+          // presence pins that call).
+          ...(hubContext === undefined && !sendConversationId ? [] : [hubContext]),
+          ...(sendConversationId ? [sendConversationId] : []),
         );
       } else {
         // The non-streaming path gets its own controller, registered in the same
@@ -274,8 +372,13 @@ export function useChatStream(opts: ChatStreamOptions): ChatStream {
         const res = generationId
           ? await aiAssistantApi.send(content, sessionId, imagesPayload, generationId, hubContext, controller.signal)
           : await aiAssistantApi.send(content, sessionId, imagesPayload, undefined, hubContext, controller.signal);
-        const data = (res.data ?? {}) as ChatReply;
+        const data = (res.data ?? {}) as ChatReply & { conversation_id?: string; reply_message_id?: string };
+        if (serverHistory && data.conversation_id && data.conversation_id !== serverIdRef.current) {
+          serverIdRef.current = data.conversation_id;
+          setServerId(data.conversation_id);
+        }
         setTurns(prev => [...prev, {
+          ...(serverHistory && data.reply_message_id ? { serverMessageId: data.reply_message_id } : {}),
           id: assistantId, role: 'assistant', content: data.response ?? 'No response.', ts: Date.now(),
           servedBy: servedByOf(data), offline: data.mode === 'offline', notice: data.notice ?? undefined,
           tools: Array.isArray(data.tools) ? data.tools : undefined,
@@ -320,7 +423,7 @@ export function useChatStream(opts: ChatStreamOptions): ChatStream {
       setSending(false);
       if (mountedRef.current) onSettledRef.current?.();
     }
-  }, [sessionId, generationId, hubContext, releaseOperation, threadKey, setTurns, setSending]);
+  }, [sessionId, generationId, hubContext, releaseOperation, threadKey, setTurns, setSending, serverHistory, setServerId]);
 
   const send = useCallback((text: string, images: ChatAttachment[] = []) => {
     const content = text.trim() || (images.length ? DEFAULT_IMAGE_QUESTION : '');
@@ -338,7 +441,26 @@ export function useChatStream(opts: ChatStreamOptions): ChatStream {
     setClearing(true);
     setClearError(null);
     try {
-      await aiAssistantApi.clearHistory(sessionId);
+      if (serverHistory) {
+        // DELETE /chat/history clears only an in-memory agent; the saved
+        // messages would come back on reload. Delete the saved conversation
+        // and continue in a new one.
+        const current = serverIdRef.current;
+        if (current) {
+          try {
+            await aiAssistantApi.deleteConversation(current);
+          } catch (err) {
+            if (statusOf(err) !== 404) throw err;
+          }
+        }
+        const created = await aiAssistantApi.createConversation('');
+        const nextId = (created?.data as { conversation_id?: string } | undefined)?.conversation_id ?? null;
+        serverIdRef.current = nextId;
+        setServerId(nextId);
+        setHistoryError(null);
+      } else {
+        await aiAssistantApi.clearHistory(sessionId);
+      }
       setTurns([]);
     } catch (err) {
       if (mountedRef.current) setClearError(`Conversation could not be cleared. ${describeFailure(err)}`);
@@ -346,12 +468,34 @@ export function useChatStream(opts: ChatStreamOptions): ChatStream {
       releaseOperation();
       if (mountedRef.current) { setClearing(false); onSettledRef.current?.(); }
     }
-  }, [sessionId, releaseOperation, setTurns]);
+  }, [sessionId, releaseOperation, setTurns, serverHistory, setServerId]);
+
+  const selectConversation = useCallback((id: string | null) => {
+    if (!serverHistory || operationRef.current || IN_FLIGHT.has(threadKey)) return false;
+    if (id === serverIdRef.current) return true;
+    serverIdRef.current = id;
+    setTurns([]);
+    setHistoryError(null);
+    setServerId(id);
+    return true;
+  }, [serverHistory, threadKey, setTurns, setServerId]);
+
+  const newConversation = useCallback(async () => {
+    if (!serverHistory || operationRef.current || IN_FLIGHT.has(threadKey)) return;
+    try {
+      const created = await aiAssistantApi.createConversation('');
+      const id = (created?.data as { conversation_id?: string } | undefined)?.conversation_id ?? null;
+      selectConversation(id);
+    } catch (err) {
+      if (mountedRef.current) setHistoryError(`A new conversation could not be started. ${describeFailure(err)}`);
+    }
+  }, [serverHistory, threadKey, selectConversation]);
 
   const stop = useCallback(() => { IN_FLIGHT.get(threadKey)?.abort(); }, [threadKey]);
 
   return {
     turns, send, stop, clear, feedback, sending, canCancel, clearing, clearError,
     feedbackPending, notices, dismissNotice,
+    serverConversationId: serverId, selectConversation, newConversation, historyError, historyLoading,
   };
 }

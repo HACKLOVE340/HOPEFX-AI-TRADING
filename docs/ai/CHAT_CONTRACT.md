@@ -44,21 +44,24 @@ Deprecated (still served, marked `deprecated` in OpenAPI):
 
 | Route | Remaining callers (2026-12-07, after #423) | Move to |
 |---|---|---|
-| `POST /api/chat` (buffered) | `frontend/src/hooks/useApi.ts` `aiAssistantApi.send`, used by `components/chat/core/useChatStream.ts:275` (fallback when `stream` is missing) and `pages/superadmin/AIAssistantSection.tsx:632` | `POST /api/chat/stream` |
+| `POST /api/chat` (buffered) | `frontend/src/hooks/useApi.ts` `aiAssistantApi.send`, used by `components/chat/core/useChatStream.ts` (fallback when `stream` is missing) and `pages/superadmin/AIAssistantSection.tsx` (fallback when the stream fails) | `POST /api/chat/stream` |
 | `POST /api/brain/chat` | none in `frontend/src` | `POST /api/chat/stream` |
 | `DELETE /api/brain/chat/history` | none in `frontend/src` | `DELETE /api/chat/conversations/{id}` |
-| `DELETE /api/chat/history` | `useApi.ts` `aiAssistantApi.clearHistory`, called from `useChatStream.ts:341` | `DELETE /api/chat/conversations/{id}` (the old route still clears the in-memory agent of a `session_id` label; it does not delete saved messages) |
+| `DELETE /api/chat/history` | `useApi.ts` `aiAssistantApi.clearHistory`, called from `useChatStream.ts` `clear()` only when `serverHistory` is off (the widget, Ask AI, the Workbench); `/assistant` deletes the saved conversation instead | `DELETE /api/chat/conversations/{id}` (the old route still clears the in-memory agent of a `session_id` label; it does not delete saved messages) |
 
-**What the client sends today (after #423).** `useChatStream` keeps each
-thread in the persisted client store (`chatThreadKey(user, profile,
-conversation)` in `lib/continuity.ts`) and sends a `session_id` label, not a
-`conversation_id`. The server maps that label, per authenticated subject, to
-one saved conversation (`ConversationStore.for_client_session`). So every turn
-the current client sends is saved server-side unchanged, and the `status` and
-`done` frames carry the `conversation_id`. The client does not yet read
-`GET /api/chat/conversations*`. Wiring server history into the page (so a
-second device or a cleared browser sees it) is frontend work that has not
-been done.
+**What the client sends today (2026-12-07, `claude/assistant-chat-history`).**
+`/assistant` and `/admin/assistant` read and continue saved conversations:
+they keep only the `conversation_id` in the persisted client store (per user
+and page), load `GET /api/chat/conversations/{id}` on open, send
+`conversation_id` with every turn, adopt the id from the first `status` frame,
+re-read a `pending` reply every 3 s (at most 50 times), and list
+`GET /api/chat/conversations` to resume, rename (`PATCH`) or delete
+(`DELETE`). A 404 drops the remembered id. Until a conversation is chosen or
+assigned, they still send their `session_id` label (`assistant`,
+`superadmin-ai-assistant`), so a first turn continues the conversation that
+label already maps to. The floating widget, Ask AI, the Workbench and the
+presence still use browser-only threads with a `session_id` label
+(`useChatStream` without `serverHistory`).
 
 `POST /api/chat` saves its turns exactly as the stream route does, and returns
 `conversation_id`, `reply_message_id` and `persisted` in its body.
@@ -261,7 +264,10 @@ How a turn chooses:
 `provider` and `model`. `GET /api/chat/status` lists `candidates` in the order
 they would be tried. Each row has `provider`, `model`, `state`, `probe_ms`,
 `last_attempt` (`reason`, `elapsed_ms`, `age_s` of the last real call), and
-`answering`, which marks the one a turn would use now. The states are:
+`answering`, which marks the one a turn would use now. `/assistant` lists
+these rows under its model badge
+(`frontend/src/components/ai/ModelRouteBadge.tsx`,
+`src/test/model_badge_lists_every_candidate.test.tsx`). The states are:
 
 | `state` | Meaning |
 |---|---|

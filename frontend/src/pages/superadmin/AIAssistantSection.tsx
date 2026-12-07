@@ -35,6 +35,13 @@ import { extractApiError } from '../../lib/utils';
 import { ActionBanner } from '../../components/ActionBanner';
 import { ErrorBanner } from '../../components';
 import { Sparkline } from '../../components/ui/Sparkline';
+import { chatThreadKey } from '../../lib/continuity';
+import ConversationList from '../../components/chat/core/ConversationList';
+import type { ServerConversationDetail } from '../../components/chat/core/serverHistory';
+import { hasPendingReply, statusOf, turnFromServer } from '../../components/chat/core/serverHistory';
+
+/** The store thread that remembers which saved conversation /admin/assistant shows. */
+export const ADMIN_ASSISTANT_THREAD = 'superadmin-ai-assistant';
 
 // ── Types ──────────────────────────────────────────────────────────────────
 
@@ -395,8 +402,25 @@ function CommandConfirmCard({ command, busy, onConfirm, onCancel }: {
 function AIChatPanel() {
   const user = useStore(selectUser);
   const [messages, setMessages] = useState<ChatMessage[]>([]);
+  // The saved server conversation (docs/ai/CHAT_CONTRACT.md). Only its id is
+  // kept in the browser store; the messages are read from the server, so the
+  // conversation survives a reload, Back and leaving the page. Lookup answers
+  // and control cards are produced here, not by the model, and are not saved.
+  const threadKey = chatThreadKey((user as { id?: string | number } | null)?.id, 'superadmin', ADMIN_ASSISTANT_THREAD);
+  const serverId = useStore((s) => s.chatThreads[threadKey]?.serverConversationId ?? null);
+  const updateThread = useStore((s) => s.updateChatThread);
+  const serverIdRef = useRef(serverId);
+  serverIdRef.current = serverId;
+  const setServerId = useCallback((id: string | null) => {
+    serverIdRef.current = id;
+    updateThread(threadKey, (t) => ({ ...t, serverConversationId: id }));
+  }, [threadKey, updateThread]);
+  const [historyError, setHistoryError] = useState<string | null>(null);
+  const busyRef = useRef(false);
   const [input, setInput] = useState('');
   const [busy, setBusy] = useState(false);
+  // A saved-history read that lands while a reply is arriving must not replace it.
+  busyRef.current = busy;
   const [streaming, setStreaming] = useState(false);
   const [pending, setPending] = useState<{ id: string; command: ControlCommand } | null>(null);
   const [pendingBusy, setPendingBusy] = useState(false);
@@ -410,6 +434,55 @@ function AIChatPanel() {
   }, [messages]);
 
   useEffect(() => () => { abortRef.current?.abort(); }, []);
+
+  // Read the saved conversation on open and when another is chosen; a reply
+  // still being answered is read again every 3 s (at most 50 times).
+  useEffect(() => {
+    if (!serverId) return undefined;
+    let cancelled = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const load = async (attempt: number) => {
+      try {
+        const res = await aiAssistantApi.conversation(serverId);
+        if (cancelled || busyRef.current) return;
+        const saved = (res.data as ServerConversationDetail)?.messages ?? [];
+        setMessages(saved.map((m) => {
+          const t = turnFromServer(m);
+          return { id: t.id, role: t.role, content: t.content, ts: t.ts, servedBy: t.servedBy, notice: t.notice, failed: t.failed, streaming: t.streaming };
+        }));
+        setHistoryError(null);
+        if (hasPendingReply(saved) && attempt < 50) timer = setTimeout(() => { void load(attempt + 1); }, 3000);
+      } catch (err) {
+        if (cancelled) return;
+        if (statusOf(err) === 404) {
+          setServerId(null);
+          setMessages([]);
+          setHistoryError('That saved conversation was not found. It may have been deleted.');
+        } else {
+          setHistoryError(`Saved conversations could not be read: ${extractApiError(err, 'unknown error')}`);
+        }
+      }
+    };
+    void load(0);
+    return () => { cancelled = true; if (timer) clearTimeout(timer); };
+  }, [serverId, setServerId]);
+
+  const selectConversation = useCallback((id: string | null) => {
+    if (busyRef.current || id === serverIdRef.current) return;
+    setMessages([]);
+    setHistoryError(null);
+    setServerId(id);
+  }, [setServerId]);
+
+  const newConversation = useCallback(async () => {
+    if (busyRef.current) return;
+    try {
+      const res = await aiAssistantApi.createConversation('');
+      selectConversation((res.data as { conversation_id?: string })?.conversation_id ?? null);
+    } catch (err) {
+      setHistoryError(`A new conversation could not be started: ${extractApiError(err, 'unknown error')}`);
+    }
+  }, [selectConversation]);
 
   // ── Item 6: Cross-tab AI awareness ────────────────────────────────────────
   // Build hub context that includes the active superadmin tab's live status,
@@ -585,7 +658,16 @@ function AIChatPanel() {
         undefined,
         undefined,
         async (event) => {
-          if (event.type === 'delta' && event.text) {
+          if (event.type === 'status') {
+            if (event.conversation_id && event.conversation_id !== serverIdRef.current) {
+              // Remember it, but do not re-read: this stream delivers the reply.
+              serverIdRef.current = event.conversation_id;
+              updateThread(threadKey, (t) => ({ ...t, serverConversationId: event.conversation_id ?? null }));
+            }
+            if (event.persisted === false) {
+              setHistoryError(`This turn is answered but not saved: ${event.unsaved_reason || 'the conversation store could not be reached'}.`);
+            }
+          } else if (event.type === 'delta' && event.text) {
             setMessages((prev) =>
               prev.map((m) =>
                 m.id === assistantMsg.id
@@ -616,6 +698,7 @@ function AIChatPanel() {
         },
         controller.signal,
         hubContext as never,
+        serverIdRef.current ?? undefined,
       );
     } catch (err: unknown) {
       // If streaming fails, fall back to buffered send
@@ -666,7 +749,7 @@ function AIChatPanel() {
       setBusy(false);
       abortRef.current = null;
     }
-  }, [input, busy, pending, runLookup, buildHubContext]);
+  }, [input, busy, pending, runLookup, buildHubContext, threadKey, updateThread]);
 
   const cancel = useCallback(() => {
     abortRef.current?.abort();
@@ -714,14 +797,32 @@ function AIChatPanel() {
         }
         actions={
           <button
-            onClick={() => { cancel(); setPending(null); setPendingBusy(false); setMessages([]); }}
+            // Starts a new saved conversation. The old one stays in the list
+            // below (delete it there): clearing only the screen would bring it
+            // back on the next reload.
+            onClick={() => { cancel(); setPending(null); setPendingBusy(false); setMessages([]); void newConversation(); }}
             className="inline-flex items-center gap-1 text-xs text-[var(--text-muted)] hover:text-[var(--text)] bg-transparent border-0 cursor-pointer"
           >
-            <RefreshCw size={13} /> Clear
+            <RefreshCw size={13} /> New conversation
           </button>
         }
       >
         <div style={{ padding: 'var(--space-16)' }}>
+          <details style={{ marginBottom: 'var(--space-10)' }}>
+            <summary style={{ cursor: 'pointer', color: 'var(--text-muted)', fontSize: 'var(--fs-label)' }}>
+              Saved conversations
+            </summary>
+            <div style={{ padding: 'var(--space-8) 0', maxHeight: 260, overflowY: 'auto' }}>
+              <ConversationList
+                activeId={serverId}
+                onSelect={selectConversation}
+                onNew={() => { void newConversation(); }}
+                refreshKey={`${serverId ?? ''}:${busy ? 1 : 0}`}
+                busy={busy}
+              />
+            </div>
+          </details>
+          {historyError && <div role="alert" style={{ color: 'var(--warn)', fontSize: 'var(--fs-label)', marginBottom: 'var(--space-8)' }}>{historyError}</div>}
           {messages.length === 0 ? (
             <div style={{ textAlign: 'center', padding: 'var(--space-30) 0' }}>
               <div style={{

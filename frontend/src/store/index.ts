@@ -283,6 +283,9 @@ export interface ChatThreadState {
   turns:   import('../components/chat/core/types').ChatTurn[];
   /** True while a reply is being produced, even if no page is showing it. */
   sending: boolean;
+  /** The saved server conversation this thread shows (GET /api/chat/conversations/{id}),
+   *  or null/absent when none is chosen yet. Only an id, never message content. */
+  serverConversationId?: string | null;
 }
 
 interface ContinuitySlice {
@@ -332,6 +335,7 @@ function persistableThreads(threads: Record<string, ChatThreadState>): Record<st
   for (const [key, thread] of Object.entries(threads ?? {})) {
     out[key] = {
       sending: false,
+      ...(thread.serverConversationId ? { serverConversationId: thread.serverConversationId } : {}),
       turns: thread.turns.slice(-MAX_PERSISTED_TURNS).map((t) => {
         const { images, ...rest } = t;
         return {
