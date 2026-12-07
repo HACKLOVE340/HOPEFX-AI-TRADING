@@ -237,6 +237,8 @@ class TestFloodIsSerialisedPerSender:
         from database.community_models import CommunityDirectMessage, CommunityMessage
 
         monkeypatch.setenv("COMMUNITY_BURST_MESSAGES", "3")
+        # A long window: a slow machine must not let the first sends age out of it.
+        monkeypatch.setenv("COMMUNITY_BURST_WINDOW_S", "3600")
         engine = create_engine(f"sqlite:///{tmp_path / 'flood.db'}", connect_args={"timeout": 30})
         cm.CommunityRoom.metadata.create_all(engine)
         store = cs.CommunityStore(sessionmaker(bind=engine, expire_on_commit=False), tenant="t")

@@ -231,6 +231,9 @@ store directly):
   5. *Default-room seeding raced across workers* (4826819784, 4826819841): the loser's insert raised
      IntegrityError outside the route's error mapping (500). Each default room now commits on its own;
      a duplicate key means another worker made it, and theirs is kept.
+  6. *A send answered after a room switch landed in the new room* (4826819857). ChatPage now applies a
+     send's saved message only while its room is still the active one, and a failed send restores its
+     draft only into the room it was written for. Same vitest file as 4.
   7. *Removal kept the room-moderator role* (4826819870): a removed moderator re-invited (or re-joining
      a public room, or leaving and re-joining) came back as moderator. `remove_member`, `leave` and
      `invite` now set the role to `member`; moderation needs a new appointment.
@@ -238,9 +241,6 @@ store directly):
      after a removal or ban. `post` now re-runs `resolve()`'s rule (`CommunityStore._access`, shared by
      both) in its own transaction and answers 404. A ban that commits while that transaction is open can
      still be missed: this narrows the window to one transaction, it does not lock the membership row.
-  6. *A send answered after a room switch landed in the new room* (4826819857). ChatPage now applies a
-     send's saved message only while its room is still the active one, and a failed send restores its
-     draft only into the room it was written for. Same vitest file as 4.
   Tests for 2, 3, 5, 7 and 8: `tests/unit/test_community_store_write_path_is_rechecked.py` (12 of 14
   failed on `84f20b565`; the 2 that passed are positive controls).
 * **Frontend (minimal).** ChatPage still reads the nested `message` frame; it now replaces a message
