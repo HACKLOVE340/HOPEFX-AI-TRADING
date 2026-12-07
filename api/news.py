@@ -121,11 +121,13 @@ async def get_sentiment_for_symbol(symbol: str) -> dict[str, Any]:
 
                 geopolitical_provider = get_geopolitical_provider()
                 risk = await geopolitical_provider.get_risk_assessment()
-                # global_risk_score is 0–100; normalise to 0–1
-                raw_risk = float(getattr(risk, "global_risk_score", 0.0))
-                geo_score = round(raw_risk / 100.0, 4)
-                # High geopolitical risk → bullish gold
-                gold_score = min(geo_score * 0.8, 1.0)
+                # global_risk_score is 0–100; normalise to 0–1.  When nothing was measured
+                # (data_available False, score None) contribute nothing rather than a number.
+                raw = getattr(risk, "global_risk_score", None)
+                if getattr(risk, "data_available", True) and raw is not None:
+                    geo_score = round(float(raw) / 100.0, 4)
+                    # High geopolitical risk → bullish gold
+                    gold_score = min(geo_score * 0.8, 1.0)
             except Exception:  # nosec B110  # noqa: S110
                 pass
 

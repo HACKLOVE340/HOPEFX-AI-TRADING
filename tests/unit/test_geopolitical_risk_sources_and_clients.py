@@ -12,8 +12,9 @@ replaced except, where a test is about the *cascade* or the *cache* rather than 
 sibling fetch methods (so one function is under test at a time).  No test sleeps: the poll loop's
 sleeps are replaced, and the background task is cancelled during its own stagger.
 
-Observed defects are pinned as ``xfail(strict=True)`` with the reproduction in the docstring, so they
-turn red the day they are fixed and nobody has to remember to delete a note.
+The four defects once pinned here as ``xfail(strict=True)`` (no data read as bearish, the stale cache
+re-stamped fresh on every poll, the gold factory damping again on every call, layer config leaking between
+instances) were fixed on 2026-12-07; their tests are now ordinary regression tests.
 """
 
 from __future__ import annotations
@@ -723,18 +724,8 @@ class TestRefreshCache:
         assert provider._cache_timestamp == stamp
         assert len(provider.event_history) == 9  # history still records what was served
 
-    @pytest.mark.xfail(
-        strict=True,
-        reason=(
-            "DEFECT: the stale-cache age limit never trips in the poll loop. With every source down, "
-            "_fetch_events_from_source returns the stale cached events (source is not 'static_fallback'), so "
-            "_refresh_cache counts them as live and re-stamps _cache_timestamp = now. Reproduce: set "
-            "_cache_timestamp 30 minutes back, stub all four fetchers to [], await _refresh_cache(): "
-            "the timestamp is now() and the 30-minute-old events look fresh; repeat every poll and they "
-            "never age past stale_cache_max_age_s."
-        ),
-    )
     async def test_serving_the_stale_cache_does_not_make_it_fresh(self, provider):
+        """Regression (2026-12-07): serving the stale cache re-stamped it now(), so its age never grew."""
         live = _ev(title="live", source="worldmonitor/ucdp")
         provider._cache["events"] = [live]
         provider._cache_timestamp = datetime.now(UTC) - timedelta(minutes=30)
@@ -744,6 +735,35 @@ class TestRefreshCache:
         await provider._refresh_cache()
 
         assert provider._cache_timestamp == stamp
+
+    async def test_serving_the_stale_cache_is_not_a_recovery(self, provider):
+        live = _ev(title="live", source="worldmonitor/ucdp")
+        provider._cache["events"] = [live]
+        provider._cache_timestamp = datetime.now(UTC) - timedelta(minutes=30)
+        provider._all_sources_warned = True
+        _Sources(provider)
+
+        await provider._refresh_cache()
+
+        assert provider._all_sources_warned is True  # still down: no "sources recovered"
+        assert provider._source_failures["worldmonitor"] == 1
+        assert provider.event_history == []  # the stale events are not recorded again as new
+
+    async def test_the_stale_cache_ages_past_its_limit_across_polls(self, provider):
+        live = _ev(title="live", source="worldmonitor/ucdp")
+        provider._cache["events"] = [live]
+        provider._cache_timestamp = datetime.now(UTC) - timedelta(minutes=50)
+        _Sources(provider)
+
+        await provider._refresh_cache()  # 50 min: still served from the stale cache
+        assert provider._served_stale_cache is True
+        provider._cache_timestamp -= timedelta(minutes=20)  # time passes; the age is not reset
+        await provider._refresh_cache()  # 70 min > 60 min limit: falls through to the static baseline
+
+        assert provider._served_stale_cache is False
+        assessment = await provider.get_risk_assessment()
+        assert assessment.data_available is False
+        assert "stale limit" in assessment.unavailable_reason
 
     async def test_a_static_only_result_seeds_an_empty_cache_without_a_timestamp(self, provider):
         _Sources(provider)
@@ -799,6 +819,96 @@ class TestGetCurrentEvents:
         sources = _Sources(provider, worldmonitor=[_ev(title="never")])
         assert [e.title for e in await provider.get_current_events()] == ["old"]
         assert sources.calls == []
+
+
+class TestNothingMeasuredIsNoSignal:
+    """Regression (2026-12-07): with every source down the provider scored the hard-coded static baseline as
+    live and answered BUY / strongly_bullish / risk 100 / confidence ~1.0.  Nothing measured is no direction."""
+
+    @staticmethod
+    def _assert_no_direction(signal):
+        assert signal["direction"] not in ("BUY", "SELL")
+        assert signal["direction"] == "HOLD"
+        assert signal["strength"] == 0.0 and signal["confidence"] == 0.0
+        assert signal["risk_score"] is None
+        assert signal["gold_outlook"] == "unknown"
+        assert signal["data_available"] is False
+        assert signal["unavailable_reason"]
+        assert signal["key_regions"] == [] and signal["active_conflicts"] == 0
+
+    async def test_all_sources_down_gives_neither_buy_nor_sell(self, provider):
+        _Sources(provider)  # every live source down -> static baseline only
+        signal = await provider.get_gold_trading_signal()
+        self._assert_no_direction(signal)
+        assert "static baseline" in signal["unavailable_reason"]
+        assert all(e.source == "static_fallback" for e in provider._cache["events"])  # still held for display
+
+    async def test_all_sources_down_via_the_module_helper(self, provider, monkeypatch):
+        monkeypatch.setattr(geo, "_geopolitical_provider", provider)
+        _Sources(provider)
+        signal = await geo.get_gold_geopolitical_signal()
+        self._assert_no_direction(signal)
+        assert signal["direction"] == "HOLD"
+
+    async def test_the_kill_switch_gives_no_direction(self, provider, monkeypatch):
+        monkeypatch.setenv("ENABLE_GEOPOLITICAL_RISK", "false")
+        signal = await provider.get_gold_trading_signal()
+        self._assert_no_direction(signal)
+        assert "no geopolitical events were measured" in signal["unavailable_reason"]
+
+    async def test_a_live_cache_past_the_stale_limit_gives_no_direction(self, provider):
+        provider._cache["events"] = [
+            _ev(source="worldmonitor/acled", gold_impact=GoldImpact.STRONGLY_BULLISH, risk_score=90.0)
+        ]
+        provider._cache_timestamp = datetime.now(UTC) - timedelta(hours=2)
+        _Sources(provider)
+        signal = await provider.get_gold_trading_signal()
+        self._assert_no_direction(signal)
+        assert "stale limit" in signal["unavailable_reason"]
+
+    async def test_the_assessment_says_it_measured_nothing(self, provider):
+        _Sources(provider)
+        assessment = await provider.get_risk_assessment()
+        assert assessment.gold_outlook is GoldImpact.UNKNOWN
+        assert assessment.global_risk_score is None
+        assert assessment.key_events == [] and assessment.high_risk_regions == []
+        d = assessment.to_dict()
+        assert d["data_available"] is False and d["global_risk_score"] is None and d["gold_outlook"] == "unknown"
+        assert d["trading_recommendations"][0].startswith("GEOPOLITICAL DATA UNAVAILABLE")
+        assert not any("long XAU/USD" in r or "LOW RISK" in r for r in d["trading_recommendations"])
+
+    async def test_an_unknown_assessment_from_elsewhere_still_holds(self, provider, monkeypatch):
+        unknown = GeopoliticalRiskAssessment(
+            global_risk_score=None,
+            gold_outlook=GoldImpact.UNKNOWN,
+            active_conflicts=0,
+            sanctions_count=0,
+            hotspots=0,
+            high_risk_regions=[],
+            key_events=[],
+            country_risks={},
+            trading_recommendations=[],
+        )
+
+        async def assess():
+            return unknown
+
+        monkeypatch.setattr(provider, "get_risk_assessment", assess)
+        signal = await provider.get_gold_trading_signal()
+        self._assert_no_direction(signal)
+        assert signal["unavailable_reason"] == "geopolitical outlook unknown"
+
+    async def test_live_events_still_give_a_measured_signal(self, provider):
+        provider._cache["events"] = [
+            _ev(source="worldmonitor/acled", gold_impact=GoldImpact.STRONGLY_BULLISH, risk_score=90.0),
+            _ev(title="baseline", source="static_fallback", gold_impact=GoldImpact.BEARISH, risk_score=5.0),
+        ]
+        provider._cache_timestamp = datetime.now(UTC)
+        signal = await provider.get_gold_trading_signal()
+        assert signal["data_available"] is True and signal["unavailable_reason"] is None
+        assert signal["direction"] == "BUY"
+        assessment = await provider.get_risk_assessment()
+        assert [e.title for e in assessment.key_events] == ["t"]  # the static baseline is not scored as live
 
 
 class TestLifecycleAndPollLoop:
@@ -1374,22 +1484,25 @@ class TestApiClientRiskScore:
         assert scores == {"conflicts": 4, "outages": 0, "country_intel": 1}
         assert result["layer_scores"]["country_intel"]["weight"] == 0.9
 
-    async def test_no_data_at_all_scores_zero(self, client, http):
+    async def test_no_data_at_all_has_no_score(self, client, http):
+        # Was ``global_risk_score == 0``: a 0 from no data is a fabricated measurement (it was read as a calm,
+        # gold-bearish world).  Nothing measured now means no score, said explicitly.
         result = await client.calculate_gold_risk_score()
-        assert result["global_risk_score"] == 0
+        assert result["global_risk_score"] is None
         assert result["layer_scores"] == {}
+        assert result["data_available"] is False
+        assert result["unavailable_reason"] == "no World Monitor layer returned data"
 
-    @pytest.mark.xfail(
-        strict=True,
-        reason=(
-            "DEFECT: with every source down, calculate_gold_risk_score() reports gold_outlook 'bearish' "
-            "(score 0 < _RISK_LOW). Reproduce: WorldMonitorAPIClient(); await calculate_gold_risk_score() "
-            "with the network unreachable. 'No data' is read as 'calm, bearish for gold'."
-        ),
-    )
+    async def test_a_measured_result_says_it_was_measured(self, client, http):
+        http.route("list-acled-events", {"events": [1]})
+        result = await client.calculate_gold_risk_score()
+        assert result["data_available"] is True and result["unavailable_reason"] is None
+
     async def test_no_data_is_not_a_bearish_signal(self, client, http):
+        """Regression (2026-12-07): every source down reported gold_outlook 'bearish' (score 0 < _RISK_LOW)."""
         result = await client.calculate_gold_risk_score()
         assert result["gold_outlook"] != "bearish"
+        assert result["gold_outlook"] == "unknown"
 
 
 # ── Self-host helper ──────────────────────────────────────────────────────────
@@ -1431,7 +1544,7 @@ class TestSelfHostConfig:
 
 @pytest.fixture
 def isolated_layers(monkeypatch):
-    """Give each test its own copy of the class-level table (see the defect tests below)."""
+    """Give each test its own copy of the class-level table (a guard kept from when instances leaked into it)."""
     monkeypatch.setattr(CustomDataLayerConfig, "LAYER_CONFIGS", copy.deepcopy(CustomDataLayerConfig.LAYER_CONFIGS))
 
 
@@ -1518,38 +1631,30 @@ class TestCustomDataLayerConfig:
 
 
 class TestCustomDataLayerConfigSharedStateDefects:
-    """Both reproduce from a clean interpreter with no fixture isolation (the fixture only keeps the
-    damage inside one test)."""
+    """Regressions for two defects fixed on 2026-12-07; both reproduced from a clean interpreter with no
+    fixture isolation (the fixture only keeps any damage inside one test)."""
 
     @pytest.fixture(autouse=True)
     def _restore(self, isolated_layers):
         return None
 
-    @pytest.mark.xfail(
-        strict=True,
-        reason=(
-            "DEFECT: __init__ shallow-copies LAYER_CONFIGS, so every instance mutates the class-level layer "
-            "dicts. Reproduce: a = CustomDataLayerConfig(); a.disable_layer('conflicts'); "
-            "'conflicts' in CustomDataLayerConfig().get_enabled_layers() -> False."
-        ),
-    )
     def test_one_instance_does_not_change_another(self):
+        """Regression (2026-12-07): __init__ shallow-copied LAYER_CONFIGS, so instances shared layer dicts."""
         a = CustomDataLayerConfig()
         a.disable_layer("conflicts")
         assert "conflicts" in CustomDataLayerConfig().get_enabled_layers()
+        assert CustomDataLayerConfig.LAYER_CONFIGS["conflicts"]["enabled"] is True
+        added = {"enabled": True, "weight": 0.2}
+        CustomDataLayerConfig({"cables": added}).set_weight("cables", 0.9)
+        assert added["weight"] == 0.2  # a caller's override dict is copied, not aliased
 
-    @pytest.mark.xfail(
-        strict=True,
-        reason=(
-            "DEFECT: get_custom_layer_config() feeds the damped weights back through the leaking constructor, "
-            "so each call damps again: 'natural' goes 0.5 -> 0.35 -> 0.245 -> ... Reproduce: call "
-            "get_custom_layer_config().layers['natural']['weight'] twice."
-        ),
-    )
     def test_the_gold_optimised_factory_is_repeatable(self):
+        """Regression (2026-12-07): each call damped 'natural' again: 0.5 -> 0.35 -> 0.245."""
         first = geo.get_custom_layer_config().layers["natural"]["weight"]
         second = geo.get_custom_layer_config().layers["natural"]["weight"]
         assert second == pytest.approx(first)
+        assert first == pytest.approx(0.35)  # damped exactly once
+        assert CustomDataLayerConfig.LAYER_CONFIGS["natural"]["weight"] == 0.5
 
 
 # ── Module-level singletons and convenience functions ─────────────────────────
@@ -1593,3 +1698,50 @@ class TestModuleHelpers:
         assert result["gold_outlook"] == "bullish"
         assert geo.get_api_client() is geo.get_api_client()
         assert http.urls() == ["http://wm/api/conflict/v1/list-acled-events"]
+
+
+# ── A consumer of the assessment ──────────────────────────────────────────────
+
+
+class TestSentimentConsumerSkipsAnUnmeasuredRisk:
+    """``api.news.get_sentiment_for_symbol`` turns the assessment into a gold score; an unmeasured
+    assessment (no score) must contribute nothing, not a number."""
+
+    @staticmethod
+    def _assessment(score, available):
+        return GeopoliticalRiskAssessment(
+            global_risk_score=score,
+            gold_outlook=GoldImpact.NEUTRAL if available else GoldImpact.UNKNOWN,
+            active_conflicts=0,
+            sanctions_count=0,
+            hotspots=0,
+            high_risk_regions=[],
+            key_events=[],
+            country_risks={},
+            trading_recommendations=[],
+            data_available=available,
+        )
+
+    @pytest.mark.parametrize(
+        ("score", "available", "geo_score"), [(None, False, 0.0), (50.0, False, 0.0), (50.0, True, 0.5)]
+    )
+    async def test_gold_score_only_from_a_measured_risk(self, provider, monkeypatch, score, available, geo_score):
+        import types
+
+        import news.sentiment as sentiment_mod
+        from api import news as api_news
+
+        class _Analyzer:  # the lexical sentiment path is not under test here
+            def analyze_batch(self, texts):
+                return types.SimpleNamespace(polarity=0.0, confidence=0.5, label="neutral")
+
+        monkeypatch.setattr(sentiment_mod, "FinancialSentimentAnalyzer", _Analyzer)
+
+        async def assess():
+            return self._assessment(score, available)
+
+        monkeypatch.setattr(provider, "get_risk_assessment", assess)
+        monkeypatch.setattr(geo, "_geopolitical_provider", provider)
+        result = await api_news.get_sentiment_for_symbol("XAUUSD")
+        assert result["geopolitical_score"] == geo_score
+        assert result["gold_score"] == round(geo_score * 0.8, 4)

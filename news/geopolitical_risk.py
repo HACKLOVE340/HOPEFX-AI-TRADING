@@ -39,6 +39,7 @@ _BLACKOUT_MINUTES = 60
 
 import asyncio
 import contextlib
+import copy
 import json
 import logging
 import os
@@ -100,6 +101,9 @@ class GoldImpact(Enum):
     NEUTRAL = "neutral"
     BEARISH = "bearish"
     STRONGLY_BEARISH = "strongly_bearish"
+    # Nothing was measured: every live source was down, only the static baseline is held, or the last live
+    # measurement is past ``stale_cache_max_age_s``.  Not a direction, and never mapped to BUY or SELL.
+    UNKNOWN = "unknown"
 
 
 @dataclass
@@ -168,7 +172,7 @@ class CountryRisk:
 class GeopoliticalRiskAssessment:
     """Overall geopolitical risk assessment"""
 
-    global_risk_score: float  # 0-100
+    global_risk_score: float | None  # 0-100; None when nothing was measured (see data_available)
     gold_outlook: GoldImpact
     active_conflicts: int
     sanctions_count: int
@@ -178,6 +182,8 @@ class GeopoliticalRiskAssessment:
     country_risks: dict[str, CountryRisk]
     trading_recommendations: list[str]
     timestamp: datetime = field(default_factory=_utc_now)
+    data_available: bool = True
+    unavailable_reason: str | None = None
 
     def to_dict(self) -> dict:
         """Convert to dictionary"""
@@ -192,6 +198,8 @@ class GeopoliticalRiskAssessment:
             "country_risks": {k: v.to_dict() for k, v in self.country_risks.items()},
             "trading_recommendations": self.trading_recommendations,
             "timestamp": self.timestamp.isoformat(),
+            "data_available": self.data_available,
+            "unavailable_reason": self.unavailable_reason,
         }
 
 
@@ -388,6 +396,9 @@ class GeopoliticalRiskProvider:
         self._stale_cache_max_age_s: float = float(
             self.config.get("stale_cache_max_age_s", 3600)  # 1 hour default
         )
+        # Set by _fetch_events_from_source when it answers with the stale cache, so _refresh_cache does not
+        # re-stamp old events as a fresh measurement (which kept the age limit from ever tripping).
+        self._served_stale_cache: bool = False
 
         logger.info("GeopoliticalRiskProvider initialized with layers: %s", self.data_layers)
 
@@ -441,7 +452,9 @@ class GeopoliticalRiskProvider:
             return
 
         try:
+            self._served_stale_cache = False
             events = await self._fetch_events_from_source()
+            served_stale = self._served_stale_cache
             for event in events:
                 event.gold_impact = self._assess_gold_impact(event)
                 event.risk_score = self._calculate_risk_score(event)
@@ -450,7 +463,8 @@ class GeopoliticalRiskProvider:
             # Only update the cache when we received live events (not static
             # fallback events).  Static fallback events carry source="static_fallback"
             # and should not overwrite a previously valid live cache entry.
-            live_events = [e for e in events if e.source != "static_fallback"]
+            # The stale cache is not a new measurement either: keep its timestamp so its age keeps growing.
+            live_events = [] if served_stale else [e for e in events if e.source != "static_fallback"]
             if live_events:
                 self._cache["events"] = live_events
                 self._cache_timestamp = datetime.now(UTC)
@@ -467,13 +481,16 @@ class GeopoliticalRiskProvider:
                 for src in sources_seen:
                     if src in self._source_failures:
                         self._source_failures[src] = 0
+            elif served_stale:
+                pass  # cache and its timestamp left exactly as they were
             elif events:
                 # Static fallback only — don't overwrite cache timestamp so the
                 # stale-cache guard continues to apply correctly.
                 self._cache.setdefault("events", events)
 
             cutoff = datetime.now(UTC) - timedelta(days=7)
-            self.event_history.extend(live_events if live_events else events)
+            if not served_stale:  # the stale events are already in the history
+                self.event_history.extend(live_events if live_events else events)
             self.event_history = [e for e in self.event_history if e.timestamp > cutoff]
 
             logger.debug(
@@ -504,9 +521,48 @@ class GeopoliticalRiskProvider:
         await self._refresh_cache()
         return self._cache.get("events", [])
 
+    def _measurement_gap(self, events: list[GeopoliticalEvent]) -> str | None:
+        """Why ``events`` are not a current measurement, or None when they are.
+
+        The static baseline is curated context, not a measurement; a live cache older than
+        ``stale_cache_max_age_s`` is no longer one.  Either way there is nothing to derive a direction from.
+        """
+        if not events:
+            return "no geopolitical events were measured (every source unavailable, or ENABLE_GEOPOLITICAL_RISK is off)"
+        if all(e.source == "static_fallback" for e in events):
+            return "every live geopolitical source is unavailable; only the static baseline is held, which is not a measurement"
+        if self._cache_timestamp is not None:
+            age_s = (datetime.now(UTC) - self._cache_timestamp).total_seconds()
+            if age_s > self._stale_cache_max_age_s:
+                return (
+                    f"the last live geopolitical measurement is {age_s:.0f}s old, past the "
+                    f"{self._stale_cache_max_age_s:.0f}s stale limit"
+                )
+        return None
+
     async def get_risk_assessment(self) -> GeopoliticalRiskAssessment:
-        """Return a comprehensive geopolitical risk assessment."""
+        """Return a comprehensive geopolitical risk assessment.
+
+        When nothing current was measured the assessment says so (``data_available`` False, outlook
+        UNKNOWN, no score) instead of scoring the static baseline or an expired cache as if it were live.
+        """
         events = await self.get_current_events()
+        gap = self._measurement_gap(events)
+        if gap is not None:
+            return GeopoliticalRiskAssessment(
+                global_risk_score=None,
+                gold_outlook=GoldImpact.UNKNOWN,
+                active_conflicts=0,
+                sanctions_count=0,
+                hotspots=0,
+                high_risk_regions=[],
+                key_events=[],
+                country_risks={},
+                trading_recommendations=[f"GEOPOLITICAL DATA UNAVAILABLE: {gap} - no geopolitical signal"],
+                data_available=False,
+                unavailable_reason=gap,
+            )
+        events = [e for e in events if e.source != "static_fallback"]
 
         conflicts = [e for e in events if e.event_type == GeopoliticalEventType.CONFLICT]
         sanctions = [e for e in events if e.event_type == GeopoliticalEventType.SANCTIONS]
@@ -531,8 +587,28 @@ class GeopoliticalRiskProvider:
         )
 
     async def get_gold_trading_signal(self) -> dict[str, Any]:
-        """Return a geopolitical-based gold trading signal."""
+        """Return a geopolitical-based gold trading signal.
+
+        Fails closed: when nothing was measured the direction is HOLD with zero strength and confidence,
+        ``data_available`` is False and the reason is given.  An unknown outlook is never BUY or SELL.
+        """
         assessment = await self.get_risk_assessment()
+        if not assessment.data_available or assessment.gold_outlook is GoldImpact.UNKNOWN:
+            reason = assessment.unavailable_reason or "geopolitical outlook unknown"
+            return {
+                "symbol": "XAUUSD",
+                "direction": "HOLD",
+                "strength": 0.0,
+                "confidence": 0.0,
+                "risk_score": None,
+                "gold_outlook": GoldImpact.UNKNOWN.value,
+                "active_conflicts": 0,
+                "key_regions": [],
+                "recommendations": assessment.trading_recommendations,
+                "data_available": False,
+                "unavailable_reason": reason,
+                "timestamp": datetime.now(UTC).isoformat(),
+            }
 
         signal_map = {
             GoldImpact.STRONGLY_BULLISH: {"direction": "BUY", "strength": 1.0},
@@ -555,6 +631,8 @@ class GeopoliticalRiskProvider:
             "active_conflicts": assessment.active_conflicts,
             "key_regions": assessment.high_risk_regions[:3],
             "recommendations": assessment.trading_recommendations,
+            "data_available": True,
+            "unavailable_reason": None,
             "timestamp": datetime.now(UTC).isoformat(),
         }
 
@@ -649,6 +727,7 @@ class GeopoliticalRiskProvider:
                     self._stale_cache_max_age_s,
                     ", ".join(_failed_sources),
                 )
+                self._served_stale_cache = True
                 return cached
             else:
                 logger.warning(
@@ -2106,8 +2185,21 @@ class WorldMonitorAPIClient:
         return results
 
     async def calculate_gold_risk_score(self) -> dict[str, Any]:
-        """Calculate gold-relevant risk score from all layers."""
+        """Calculate gold-relevant risk score from all layers.
+
+        When no layer answered, nothing was measured: the outlook is "unknown" with no score and the reason,
+        never "bearish" (a score of 0 from no data read as a calm, gold-bearish world).
+        """
         all_data = await self.get_all_layers()
+        if not all_data:
+            return {
+                "global_risk_score": None,
+                "gold_outlook": GoldImpact.UNKNOWN.value,
+                "layer_scores": {},
+                "data_available": False,
+                "unavailable_reason": "no World Monitor layer returned data",
+                "timestamp": datetime.now(UTC).isoformat(),
+            }
 
         total_score = 0.0
         total_weight = 0.0
@@ -2146,6 +2238,8 @@ class WorldMonitorAPIClient:
             "global_risk_score": round(final_score, 1),
             "gold_outlook": outlook.value,
             "layer_scores": layer_scores,
+            "data_available": True,
+            "unavailable_reason": None,
             "timestamp": datetime.now(UTC).isoformat(),
         }
 
@@ -2400,14 +2494,16 @@ class CustomDataLayerConfig:
         Args:
             config: Override default configurations
         """
-        self.layers = {**self.LAYER_CONFIGS}
+        # Deep copy: a shallow copy shared the per-layer dicts with the class table, so one instance's
+        # changes leaked into every later instance (and the gold factory damped weights again on each call).
+        self.layers = copy.deepcopy(self.LAYER_CONFIGS)
 
         if config:
             for layer, settings in config.items():
                 if layer in self.layers:
                     self.layers[layer].update(settings)
                 else:
-                    self.layers[layer] = settings
+                    self.layers[layer] = dict(settings)
 
     def get_enabled_layers(self) -> list[str]:
         """Get list of enabled layer names."""
