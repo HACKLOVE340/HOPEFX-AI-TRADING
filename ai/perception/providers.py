@@ -542,6 +542,16 @@ def available_providers() -> list[Any]:
         # measured win over yolox_nano: serve detection first (the registry uses the
         # first provider that supports a task); yolox_nano stays registered behind it
         found.insert(0, rtdetr.RTDetrProvider())
+    from ai.perception import florence  # local: keeps this module importable without the HF pins
+
+    if not _has("transformers"):
+        skip("florence2_ocr", "transformers is not installed")
+    elif not florence.available():
+        skip("florence2_ocr", "pinned Florence-2 files not cached (scripts/fetch_hf_models.py --group florence)")
+    elif not florence.adopted():
+        skip("florence2_ocr", "no measured win over rapidocr recorded in florence_verdict.json")
+    else:
+        found.insert(0, florence.FlorenceOcrProvider())
     mp_reason = mediapipe_legacy_solutions_reason()
     if mp_reason is None:
         found.extend([MediaPipeHandsProvider(), MediaPipeFaceExpressionProvider()])
