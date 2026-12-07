@@ -10495,3 +10495,31 @@ Measured on `claude/brave-hamilton-f9ih9s` at a3708c9fe and on the landing branc
   defensible. Repair the queue largest first and lower each ceiling with the commit that clears it:
   `test_stage_completion.py` +20; `test_finance_foundation.py` +18; `test_superadmin.py` +18; `test_risk_notification_extended.py` +12; `test_execution_modules.py` +10; `test_risk_enforcement_routes.py` +10; `test_distributed_approval_credentials.py` +9; `test_broker_factory_selection.py` +7; `test_mt5_connect_failure_paths.py` +6; `test_core_main_loop.py` +5. A file in that list is not being accused of anything except carrying findings nobody had
   counted here before; a ceiling that rises for any other reason is the bug this entry exists to catch.
+
+## 2026-12-07 — S-01: the /api/security heal and AV read routes now require admin
+
+Page audit 2026-12 (S-01), measured: a starter-plan trader's token got 200 from
+11 GET routes — `/api/security/heal/{status,drift,patches,code-analysis/issues,
+log-analysis/issues,claude-queue,diagnostics/report,diagnostics/remediation-log,
+full-status}` and `/api/security/av/{status,threats}` (file paths, YARA matches).
+Their read routes checked only that the token decoded; the pages (`/security`,
+`/auto-heal`) are `adminOnly` in `navConfig.ts`. Fixed by a router-level
+`Depends(require_role("admin"))` on the heal and AV routers (eager and instance).
+Route inventory at the fix (every route in each router):
+
+| Router | Gate before | Gate after |
+|---|---|---|
+| `security/self_healer.py` eager `/api/security/heal/*` (15 route-methods) | reads: token decodes; writes: role admin/superadmin from the token | `require_role("admin")` on every route, plus the old per-route checks |
+| `security/antivirus.py` eager `/api/security/av/*` (5 route-methods) | same | same |
+| `api/security_dashboard.py` `/api/security/*` (18 route-methods, incl. duplicate `/heal/*`, `/av/*` paths) | `require_role("admin")` per route | unchanged |
+| `security/global_fortress.py` `security_router` (3) | router-level `require_role("admin")` | unchanged |
+| `api/security/fixes.py` `/api/security/fixes/*` (7) | router-level `require_role("admin")` | unchanged |
+| `security/authorized_scan` at `/api/superadmin/scans` | `require_superadmin_2fa` | unchanged (two-person rules untouched) |
+
+Evidence: `tests/unit/test_security_routes_refuse_non_admins.py` (22 of 108 fail
+pre-fix; gate row `security_heal_av_routes_require_admin`). Still OPEN, found on
+the way and not changed: the heal/AV modules' own token helpers skip the check
+when `auth.jwt` cannot be imported (fail-open `ImportError` branch); with the
+router-level gate this no longer opens a route, but the branch remains. In the
+test harness an admin token got 401 from every `GET /api/security/fixes*` route
+(its own auth helper); not investigated.
