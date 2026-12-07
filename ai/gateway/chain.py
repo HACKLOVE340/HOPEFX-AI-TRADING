@@ -354,6 +354,34 @@ def _local_leg(config: dict, role: str = "reasoning") -> ChainLeg:
     return ChainLeg(LOCAL_PROVIDER, model)
 
 
+#: Local models that are candidates but not pulled at startup — typically the
+#: owner's own GGUF imports (`scripts/import_unsloth_gguf.py`). Comma-separated.
+LOCAL_MODEL_FALLBACKS_ENV: Final = "LOCAL_MODEL_FALLBACKS"
+#: More local legs than this only adds time before the retrieval fallback.
+MAX_LOCAL_LEGS: Final = 4
+
+
+def _local_legs(config: dict, role: str = "reasoning") -> list[ChainLeg]:
+    """Every local model that may answer `role`, in order, without duplicates.
+
+    Owner decision 2026-12-07: the owner's own model and Ollama's are both
+    candidates. First the one `_local_leg` names (`llm_local_model` /
+    `OLLAMA_MODEL`), then the other text models in `LOCAL_MODEL_NAMES`, then
+    `LOCAL_MODEL_FALLBACKS`. One model configured gives exactly one leg, as
+    before. The vision role keeps its single vision leg: a text model handed an
+    image is skipped anyway.
+    """
+    first = _local_leg(config, role)
+    if role == "vision":
+        return [first]
+    names = [first.model]
+    extra = (os.getenv(LOCAL_MODEL_FALLBACKS_ENV, "") or "").split(",")
+    for name in [*_models_told_to_pull(), *(part.strip() for part in extra)]:
+        if name and not _is_vision_family(name) and name not in names:
+            names.append(name)
+    return [ChainLeg(LOCAL_PROVIDER, name) for name in names[:MAX_LOCAL_LEGS]]
+
+
 def _sovereign_local_endpoint() -> bool:
     """Local-only may reach loopback or an explicitly approved deployment host.
 
@@ -420,7 +448,7 @@ def resolve_chain(role: str) -> tuple[ChainLeg, ...]:
         if not _sovereign_local_endpoint():
             logger.error("chain[%s]: local-only endpoint is not approved; refusing inference", role)
             return ()
-        return (_local_leg(config, role),)
+        return tuple(_local_legs(config, role))
 
     legs = _configured_legs(config, role)
     if legs is None:
@@ -434,7 +462,7 @@ def resolve_chain(role: str) -> tuple[ChainLeg, ...]:
                 legs = [legs[0]] + [fallback] + [leg for leg in legs[1:] if leg != fallback]
 
     if _truthy(config.get("llm_local_enabled")) and not any(leg.provider == LOCAL_PROVIDER for leg in legs):
-        legs = [*legs, _local_leg(config, role)]
+        legs = [*legs, *_local_legs(config, role)]
 
     # ── Local as primary ────────────────────────────────────────────────────
     #
@@ -467,15 +495,15 @@ def resolve_chain(role: str) -> tuple[ChainLeg, ...]:
     # probe cannot improve this decision and delays every local-first turn.
     local_ready = _local_is_ready()
     if local_ready and not any(leg.provider == LOCAL_PROVIDER for leg in legs):
-        legs = [*legs, _local_leg(config, role)]
+        legs = [*legs, *_local_legs(config, role)]
 
     wants_local_first = _truthy(config.get("llm_local_first"))
     nothing_else_can_answer = not any(leg.provider in _credentialed_providers() for leg in legs)
 
     if (wants_local_first or nothing_else_can_answer) and local_ready:
-        local = _local_leg(config, role)
-        if not legs or legs[0] != local:
-            legs = [local] + [leg for leg in legs if leg != local]
+        local = _local_legs(config, role)
+        if legs[: len(local)] != local:
+            legs = local + [leg for leg in legs if leg not in local]
             if nothing_else_can_answer and not wants_local_first:
                 logger.warning(
                     "chain[%s]: no credentialed provider — leading with the local model. "

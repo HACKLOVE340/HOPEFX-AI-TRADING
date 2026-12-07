@@ -33,7 +33,11 @@ export function useOHLCV(symbol: string, timeframe: string, limit = 500) {
     queryFn:  () => fetchOHLCV({ symbol, timeframe, limit }),
     staleTime: 30_000,
     refetchInterval: 60_000,
-    retry: 2,
+    // A server answer (e.g. 503 `ohlcv_unavailable` naming the timeframes it
+    // CAN serve) is definitive: show it now. Only a request that got no
+    // answer at all is retried.
+    retry: (failureCount, err) =>
+      !(err as { response?: unknown })?.response && failureCount < 2,
   });
 }
 

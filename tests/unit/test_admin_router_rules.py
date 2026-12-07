@@ -764,6 +764,12 @@ class TestRedTeamObservability:
         )
         gates = out["acceptance_gates"]
         assert gates["gates_total"] >= gates["passed_gates"] + gates["failed_gates"]
-        expected = "healthy" if gates["all_passed"] and not out["policy_gateway"]["kill_switch_active"] else "degraded"
+        expected = (
+            "healthy"
+            if gates["all_passed"]
+            and not out["policy_gateway"]["kill_switch_active"]
+            and out["findings"]["open_findings"] is not None
+            else "degraded"
+        )
         assert out["overall_status"] == expected
-        assert set(out["findings"]) == {"total_findings", "open_findings", "closed_findings"}
+        assert {"total_findings", "open_findings", "closed_findings"} <= set(out["findings"])

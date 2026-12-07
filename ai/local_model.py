@@ -60,10 +60,12 @@ import platform
 import shutil
 import subprocess  # nosec B404 - fixed argv, no shell; see _default_launch/_default_pull
 import sys
+import threading
+import time
 from collections.abc import Callable, Iterable
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Final
+from typing import Any, Final
 
 logger = logging.getLogger(__name__)
 
@@ -307,10 +309,87 @@ def _default_probe() -> bool:
     replaced answered `not_performed`, which is the same defect this module
     exists to remove one layer up.
     """
-    from ai.gateway.adapters import OllamaAdapter
+    from ai.gateway.adapters import OllamaAdapter, _ollama_base
 
-    reachable, _detail = OllamaAdapter().probe(timeout_s=PROBE_TIMEOUT_S)
-    return bool(reachable)
+    base = _ollama_base()
+    ttl = probe_cache_ttl_s()
+    # One probe at a time: concurrent callers wait for the one in flight and
+    # read its answer instead of each opening their own 3-second request.
+    with _PROBE_LOCK:
+        cached = _PROBE_CACHE.get(base)
+        now = time.monotonic()
+        if cached is not None and ttl > 0 and now - cached["monotonic"] < ttl:
+            return bool(cached["reachable"])
+        started = time.perf_counter()
+        reachable, detail = OllamaAdapter().probe(timeout_s=PROBE_TIMEOUT_S)
+        _PROBE_CACHE[base] = {
+            "reachable": bool(reachable),
+            "detail": str(detail or ""),
+            "monotonic": time.monotonic(),
+            "measured_at": time.time(),
+            "took_s": round(time.perf_counter() - started, 3),
+            # What the server listed, so status can say "not pulled" per model.
+            "models": OllamaAdapter.last_listed if reachable else None,
+        }
+        if not reachable:
+            logger.warning(
+                "local model: readiness probe did not succeed in %.1fs (%s); not asking again for %.0fs",
+                time.perf_counter() - started,
+                detail,
+                ttl,
+            )
+        return bool(reachable)
+
+
+#: How long one readiness measurement stands, in seconds. Every chat turn asks
+#: "can the local leg answer?" from ~20-40 places (provider map, chain, routing
+#: facts, status). Measured 2026-12-07 against a server that accepted the TCP
+#: connection but did not answer: each ask was a fresh 3 s probe, 23 of them on
+#: the event loop for ONE GET /api/chat/status (73 s, /health stalled 60 s) and
+#: ~43 for one "hi". A short-lived shared answer makes that one probe.
+PROBE_CACHE_TTL_ENV: Final = "LOCAL_MODEL_PROBE_TTL_S"
+DEFAULT_PROBE_CACHE_TTL_S: Final = 15.0
+_PROBE_LOCK = threading.Lock()
+_PROBE_CACHE: dict[str, dict[str, Any]] = {}
+
+
+def probe_cache_ttl_s() -> float:
+    raw = os.getenv(PROBE_CACHE_TTL_ENV, "").strip()
+    if not raw:
+        return DEFAULT_PROBE_CACHE_TTL_S
+    try:
+        return max(0.0, float(raw))
+    except ValueError:
+        return DEFAULT_PROBE_CACHE_TTL_S
+
+
+def last_probe() -> dict[str, Any] | None:
+    """The most recent readiness measurement of the configured server, or None.
+
+    For status pages: whether it answered, the reason when it did not (no URL,
+    no key — the adapter's own wording), when, and how long the probe took.
+    """
+    from ai.gateway.adapters import _ollama_base
+
+    with _PROBE_LOCK:
+        cached = _PROBE_CACHE.get(_ollama_base())
+        if cached is None:
+            return None
+        return {
+            "reachable": cached["reachable"],
+            "detail": cached["detail"] or None,
+            "measured_at": cached["measured_at"],
+            "age_s": round(time.monotonic() - cached["monotonic"], 1),
+            "took_s": cached["took_s"],
+            "cached_for_s": probe_cache_ttl_s(),
+            "models": list(cached["models"]) if cached.get("models") is not None else None,
+        }
+
+
+def reset_probe_cache() -> None:
+    """Forget every readiness measurement. Tests, and an operator's restart of Ollama."""
+    with _PROBE_LOCK:
+        _PROBE_CACHE.clear()
 
 
 def _default_launch() -> None:
@@ -570,6 +649,7 @@ def reset_local_model_runtime() -> None:
     """Drop the singleton. For tests only."""
     global _RUNTIME
     _RUNTIME = None
+    reset_probe_cache()
 
 
 __all__ = [
@@ -593,6 +673,9 @@ __all__ = [
     "get_local_model_runtime",
     "measure_capacity",
     "reset_local_model_runtime",
+    "reset_probe_cache",
+    "last_probe",
+    "probe_cache_ttl_s",
     "tier_fits",
     "total_ram_gib",
     "total_vram_gib",

@@ -171,6 +171,23 @@ def _restore_known_secret_registry():
         _guardrail_output._KNOWN.update(known)
 
 
+@pytest.fixture(autouse=True)
+def _forget_local_model_probe():
+    """Each test measures the local model server for itself.
+
+    ``ai.local_model`` keeps one readiness measurement for a few seconds so a
+    chat turn does not probe Ollama dozens of times. Within one pytest process
+    that would carry a test's patched answer into the next test.
+    """
+    import ai.local_model as _local_model
+
+    _local_model.reset_probe_cache()
+    try:
+        yield
+    finally:
+        _local_model.reset_probe_cache()
+
+
 @pytest.fixture(scope="module", autouse=True)
 def _restore_app_lifespan_globals_per_module():
     """Undo what a MODULE-scoped app boot leaves in the process.

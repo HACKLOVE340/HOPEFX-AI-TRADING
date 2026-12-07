@@ -44,11 +44,15 @@ interface BrainState {
   updated_at?:        string;
 }
 
+// Every figure is null when `/trading/regime` measured nothing (no current
+// spot bars); `reason` then says why. Never render a null as 0%.
 interface MarketRegime {
-  regime:     string;
-  confidence: number;
-  volatility: string;
-  trend:      string;
+  regime:     string | null;
+  confidence: number | null;
+  volatility: string | null;
+  trend:      string | null;
+  data_source?: string;
+  reason?:    string | null;
   description?: string;
 }
 
@@ -66,7 +70,7 @@ function regimeColor(r?: string): string {
 
 // ── Regime strip ──────────────────────────────────────────────────────────────
 
-function RegimeStrip() {
+export function RegimeStrip() {
   const isAuth   = useStore(selectIsAuth);
   const hydrated = useHasHydrated();
   const wsStatus = useStore(selectWsStatus);
@@ -112,7 +116,7 @@ function RegimeStrip() {
       <div className="w-px h-4 bg-[var(--border)]" />
 
       {/* Regime */}
-      {regime ? (
+      {regime?.regime ? (
         <>
           <div className="flex items-center gap-1.5">
             <span className="text-[var(--text-muted)]">Regime</span>
@@ -122,22 +126,26 @@ function RegimeStrip() {
           </div>
           <div className="flex items-center gap-1.5">
             <span className="text-[var(--text-muted)]">Volatility</span>
-            <span className="text-[var(--text)] uppercase font-semibold">{regime.volatility}</span>
+            <span className="text-[var(--text)] uppercase font-semibold">{regime.volatility ?? 'Unavailable'}</span>
           </div>
           <div className="flex items-center gap-1.5">
             <span className="text-[var(--text-muted)]">Trend</span>
-            <span className="text-[var(--text)] uppercase font-semibold">{regime.trend}</span>
+            <span className="text-[var(--text)] uppercase font-semibold">{regime.trend ?? 'Unavailable'}</span>
           </div>
           <div className="flex items-center gap-1.5">
             <span className="text-[var(--text-muted)]">Conf</span>
             <span
               className="font-bold tabular-nums"
-              style={{ color: regime.confidence >= 0.7 ? 'var(--bull)' : 'var(--warn)' }}
+              style={{ color: (regime.confidence ?? 0) >= 0.7 ? 'var(--bull)' : 'var(--warn)' }}
             >
-              {(regime.confidence * 100).toFixed(0)}%
+              {regime.confidence != null ? `${(regime.confidence * 100).toFixed(0)}%` : 'Unavailable'}
             </span>
           </div>
         </>
+      ) : regime ? (
+        <span className="text-[var(--text-muted)]">
+          Regime unavailable{regime.reason ? ` — ${regime.reason}` : ''}
+        </span>
       ) : (
         <span className="text-[var(--text-muted)]">Awaiting regime data…</span>
       )}

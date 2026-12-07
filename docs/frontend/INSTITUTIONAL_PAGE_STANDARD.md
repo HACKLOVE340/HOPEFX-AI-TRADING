@@ -96,12 +96,49 @@ section G.
 
 ### The 30-method tiered page test checklist
 
-**PLACEHOLDER.** The brief says this list comes from the top of
-`PAGE_TRUTH_TABLE.md`, which the browser-measurement agent writes. When this
-version was committed the file did not exist at
-`/tmp/claude-0/-home-user/fd9ab4f6-ca83-51a7-9064-4433b13faa38/scratchpad/PAGE_TRUTH_TABLE.md`.
-It has to be copied in verbatim when it lands. This list must not be rewritten
-from memory.
+Copied verbatim from the top of `PAGE_TRUTH_TABLE.md` (the browser-measurement
+agent's file, measured 2026-12-07 on origin/main `d47aaaf5e`; session scratchpad,
+not in the repository). Only this checklist and its tiering are copied; the
+table's per-route verdicts are evidence, not a standard, and are summarised in
+the Audit input table instead.
+
+Run these, in this order, on every page. Record a result per method per page; "NOT RUN" with the reason, never blank, never inferred as pass.
+
+| # | Method | What to do | Pass means |
+|---|---|---|---|
+| 1 | Cold deep-link independence | Fresh context, session restored from cookie + persisted store, go straight to the URL with nothing else visited | Page renders its own data; nothing sends the user elsewhere to finish |
+| 2 | Network truth | Record path, status, latency, size of every `/api` call; diff response fields against what is rendered; compare to `/openapi.json` | Every material field the backend returns is shown or deliberately omitted; no 4xx/5xx on the happy path |
+| 3 | Backend capability gap | List routers/GraphQL/WS in the same domain that no page surfaces | None, or each is justified |
+| 4 | Control wiring | Click every button/tab/toggle (mutations mocked); record request / navigation / dialog / DOM change | No control produces NO-EFFECT |
+| 5 | Drill-down depth | summary -> detail -> history/export reachable | Each level exists where the backend has it |
+| 6 | States | loading, empty, backend-error (inject 500 on every `/api` call), at 1280 / 1920 / 390 | Each state is explicit and truthful; no endless spinner; no horizontal scroll |
+| 7 | Live behaviour | WS opened? frames? polling? does the text change | Live where it claims live; staleness visible |
+| 8 | Existing automated evidence | Which vitest/pytest names the page; behaviour or render-only | Behaviour test exists |
+| 9 | Data correctness | Rendered vs API; recompute derived figures; sign/unit/rounding | Equal |
+| 10 | Cross-page consistency | Same figure on two pages equals | Equal |
+| 11 | Role/permission | Server refuses what the UI hides; plan gate | Server-side refusal |
+| 12 | Tenant isolation | Two users, each only own data | Isolated |
+| 13 | Session/auth lifecycle | Expiry, refresh, logout, revoked token | Clean re-auth, no data flash |
+| 14 | Input validation/boundaries | 0, negative, huge, string, XSS, empty | Refused with a precise message |
+| 15 | Safety interlocks visible | kill switch, halted, stale price/model, paper vs live, confirmations, idempotency | Visible on the page that can act |
+| 16 | Error taxonomy | 400/401/403/404/409/422/429/500/502/504/timeout each worded differently | Distinct, actionable text |
+| 17 | Performance | latency, payload, render cost | No call over 1 s on the happy path |
+| 18 | Resilience | offline, slow, WS drop, backend restart, partial failure | Degrades visibly, recovers |
+| 19 | State persistence | reload, sidebar away-and-back, back/forward, filters in URL, 3 min idle (does the page reload/remount/reset itself), in-flight work survives leaving | State kept; no self-refresh |
+| 20 | Tables/blotters | sort/filter/search/columns/pagination/CSV/totals/timezone | Present where the data is tabular |
+| 21 | Charts | data correctness, timeframe, zoom, tooltips, empty | Correct and honest |
+| 22 | Time/locale | timezone, formats, DST | Consistent, labelled |
+| 23 | Accessibility | names on controls, keyboard, focus, contrast | No unnamed control |
+| 24 | Visual/layout | both themes, three density tiers, widths | No overflow, tokens only |
+| 25 | Content truthfulness | no hard-coded/fake live figures; copy matches behaviour | Every figure sourced or "Unavailable" |
+| 26 | Navigation/wayfinding | no page inside a page; tab title; breadcrumbs | One purpose per page |
+| 27 | Auditability | action leaves an audit/ledger entry visible | Entry exists |
+| 28 | Security surface | no secrets / other users' ids in DOM or responses; unsafe HTML; protected state-changing calls | Clean |
+| 29 | Console/runtime health | console errors, page errors, memory growth over 2-3 min | Clean |
+| 30 | End-to-end job | e.g. place a paper order, see it in positions, P&L, history | Whole job completes |
+| P | Persistence columns (owner-reported class) | after reload / after sidebar away-and-back / after back-forward / after 180 s idle (self-reload? remount? full-document requests?) / in-flight action survives leaving / chat: conversation after navigate-away, reload, relogin and where it is stored | Nothing the user typed or started is lost; nothing refreshes itself |
+
+Tiering used: Tier 1 (trade/terminal, orders, positions, risk, engine, account/balance, both assistant pages, main dashboard): all 30. Tier 2 (analytics, backtesting, ML/AI, admin/superadmin consoles): 1-10, 15-20, 26, 29, 30. Tier 3 (rest): 1-4, 6, 16, 26, 29. Persistence (P) was applied to every page that was driven in a browser.
 
 ---
 
@@ -415,12 +452,13 @@ listed here so no batch is planned around it.
 | T-05 | Dashboard shows `Run: python ml/train_with_macro.py` | FIXED and tested in the client (`frontend/src/lib/userFacingNote.ts`). The backend note in `api/ml.py` still says it | 5 |
 | M-01 | A live Community message crashed the receiver | FIXED by the consolidation: the flat-frame reader was in UnifiedChatPage (deleted); ChatPage reads the server frame, pinned by `community_rooms_read_the_server_frame.test.tsx` | 8 |
 | C-01, C-02 | Conversation lost on navigate, reload, re-login; reply in flight lost | Client half DONE (commit 10ef2dfa5: conversation in the persisted store per user, stream not aborted on unmount). Server history read routes belong to the chat backend lane (S4 contract); not built here | 11 + backend |
-| T-10 | /trade "Trade History" tab does nothing | PLANNED. The tab's code switches state and queries `/trading/trades`; a hit-test overlay (floating launcher or presence) is the likely cause. Needs a browser run | 1 |
-| T-07 | /trading-terminal `15m` button does nothing; others 503 | PLANNED | 1 |
-| — | /portfolio `3M` control does nothing | PLANNED | 2 |
-| T-03 | Dashboard shows default regime figures (Ranging, 50 %, Medium) beside "Insufficient data" | PLANNED: render Unavailable when `data_source` says insufficient | 5 |
-| A-01 | /admin: "Invalid Date", raw JSON, ML accuracy 0.0 % as a measurement | PLANNED | 9 |
-| T-11 | Several `/ws/live` sockets per page (32 on /master-control) | PLANNED: one shared socket, reference-counted | 0 |
+| T-10 | /trade "Trade History" tab does nothing | FIXED and tested 2026-12-07; confirmed on the production build the same day. Browser run (Playwright, vite + `run.py --mode api`): the tab is NOT covered (`elementFromPoint` at its centre is the tab itself), the click switches the tab and fires `GET /api/trading/trades`. The cause was the failure branch: with every authenticated call answering 503 (token-revocation store unreachable — Redis down in the audit environment), the app-wide retry policy kept the panel on a skeleton ~14 s (2+4+8 s) and then said only "Failed to load trade history". The tab now retries only requests that got no answer and shows the server's reason at once; a not-yet-enabled query shows a skeleton, never "No closed trades yet". `src/test/trade_history_tab_answers_the_click.test.tsx` (503 case red on the previous tree). With Redis up the same click renders "No closed trades yet" | 1 |
+| T-07 | /trading-terminal `15m` button does nothing; others 503 | FIXED and tested 2026-12-07. Browser run: the button is not covered; the click fires `GET /trading/ohlcv/...?timeframe=15m` three times (hook `retry: 2`), each a 503 `ohlcv_unavailable` naming `available_timeframes: ["1d","1w"]`, and the panel showed "Loading…" through the retries then a generic empty state. No intraday feed is licensed (directives 91, 105), so the fix is the reason, not data: a server answer is no longer retried, the empty state quotes the server, offers "Show 1d", and a refused timeframe's button carries the reason in its `title` and a marker. `src/test/terminal_timeframe_says_why_it_is_empty.test.tsx` (3/3 red before) | 1 |
+| — | /portfolio `3M` control does nothing | FIXED and tested 2026-12-07. Browser run: the control selects and `/performance/account/equity-curve` answers 200 with points, but the Equity Curve body was blank under EVERY range: `EquityCurveChart` created its chart in a mount-once effect while the curve was still empty (no container yet), so the chart never existed. It is now created when the first points arrive, the container has a 260px floor, and a range holding no points says so. `src/test/portfolio_range_control_draws_the_curve.test.tsx` (3/3 red before) | 2 |
+| T-03 | Dashboard shows default regime figures (Ranging, 50 %, Medium) beside "Insufficient data" | FIXED and tested 2026-12-07. `api/trading.py::get_regime_status` starts from defaults and returns them unchanged with `data_source: "fallback"` when it fetched fewer than 20 bars. The panel now shows a figure only when the payload says it was measured (`regime_router`, or `bars_analyzed >= 20` and not fallback); everything else is "Unavailable" with the server's reason. Also fixed: the server sends `trend: "bullish"/"bearish"` and the panel only knew "up"/"down", so a measured trend always read "→ Neutral". `src/test/regime_panel_shows_unmeasured_as_unavailable.test.tsx` (3/3 red before). Backend: the endpoint read yfinance `GC=F` (futures) for XAUUSD, which CLAUDE.md says must not stand in for spot; PR #428 (merged 2026-12-07, `fce36dd36`) replaced it with the platform's own spot bars or `null` plus a reason | 5 |
+| A-01 | /admin: "Invalid Date", raw JSON, ML accuracy 0.0 % as a measurement | FIXED and tested 2026-12-07 (data half). `api/admin.py::_normalise_audit_row` sends `id` and `timestamp`; the page read `event_id` and `created_at`, and `new Date(undefined)` prints "Invalid Date" rather than throwing. Rows now read the serializer's names, a bad date shows "—", and `detail` JSON is summarised as `key: value · …`. `/admin/overview` defaults `ml_model_accuracy` to 0.0 when no evaluation exists, so 0 is shown as "Unavailable — no evaluation recorded"; `flagged_accounts` is in the server's `unmeasured` list and gets its own "Unavailable" tile instead of the claim "No flagged accounts". `src/test/admin_panel_reads_the_audit_serializer.test.tsx` (3/3 red before). Production-build browser run (same day): no "Invalid Date", no raw JSON, ML tile reads "Unavailable — no evaluation recorded". Follow-up 2026-12-07 for PR #428, which makes `/admin/overview` send `null` plus `unmeasured_reasons[field]` for every unmeasured KPI: the "Total Users" and "Trades Today" sub-labels interpolated the value and would print "null active (24h)" / "null open positions". Every KPI now goes through `measuredFigure` / `unmeasuredReason` in `AdminPanel.tsx`: a null sub-label reads "Unavailable — <server reason>", a main value that falls back to "—" carries the reason as its `title`, and the ML and flagged tiles show the server's reason when it sends one. `src/test/admin_overview_null_is_unavailable_with_reason.test.tsx` (3/3 red before; the first on a literal "null") | 9 |
+| A-02 | /admin tiles Auto-Heal, Whitelabel, System Status, Super Admin errored on click | NOT A DEFECT, measured 2026-12-07 on the production build: each tile navigates (`/auto-heal`, `/whitelabel`, `/system-status`, `/master-control`), no page errors. "Super Admin" matches two buttons (the sidebar group toggle and the tile), which is the likely source of the deep run's click-error | 9 |
+| T-11 | Several `/ws/live` sockets per page (32 on /master-control) | FIXED and tested 2026-12-07. Measured with Playwright on this branch, superadmin, healthy backend, 38 s per page: ONE `/ws/live` per page load on /ai-workspace?tab=assistant, /admin, /master-control (12 section tabs clicked) and /trading-terminal — the shell's `useWebSocket` is mounted once, so a shared reference-counted socket would change nothing. The audit's counts were sequential reconnects: its harness reused a rotated refresh token (O-02), the server closed each socket with 4001, and the hook reset its backoff in `onopen`, so a server that accepts the upgrade and then closes got a new socket EVERY SECOND, indefinitely (unit measurement: 60 sockets in 60 s; browser counts in `docs/audit/evidence/frontend-ws-per-page-2026-12-07.json`, whose `maxConcurrent` is not meaningful because Playwright does not report closes on navigation). Now the backoff resets only after a socket stayed up 5 s, and a 4001/4003/4403 close stops reconnecting (REST polling carries the page) until the session's token changes. After: 1 socket in 60 s on a refused token; an ordinary 1006 drop still reconnects with backoff. `src/test/live_socket_does_not_loop_on_auth_refusal.test.tsx` (the 4001 case red before: 60). Not changed: /support opens a second `/ws/live` for its own `support_queue` channel (`useSupportQueue`) | 0 |
 | M-02…M-09 | Community backend gaps (DM recipients, flood control, `reply_to` dropped, online ids, support room) | backend lane | 8 + backend |
 
 Tier 1, in priority order: trading, orders, positions, risk, engine, account,
