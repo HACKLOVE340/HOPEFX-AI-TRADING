@@ -96,12 +96,49 @@ section G.
 
 ### The 30-method tiered page test checklist
 
-**PLACEHOLDER.** The brief says this list comes from the top of
-`PAGE_TRUTH_TABLE.md`, which the browser-measurement agent writes. When this
-version was committed the file did not exist at
-`/tmp/claude-0/-home-user/fd9ab4f6-ca83-51a7-9064-4433b13faa38/scratchpad/PAGE_TRUTH_TABLE.md`.
-It has to be copied in verbatim when it lands. This list must not be rewritten
-from memory.
+Copied verbatim from the top of `PAGE_TRUTH_TABLE.md` (the browser-measurement
+agent's file, measured 2026-12-07 on origin/main `d47aaaf5e`; session scratchpad,
+not in the repository). Only this checklist and its tiering are copied; the
+table's per-route verdicts are evidence, not a standard, and are summarised in
+the Audit input table instead.
+
+Run these, in this order, on every page. Record a result per method per page; "NOT RUN" with the reason, never blank, never inferred as pass.
+
+| # | Method | What to do | Pass means |
+|---|---|---|---|
+| 1 | Cold deep-link independence | Fresh context, session restored from cookie + persisted store, go straight to the URL with nothing else visited | Page renders its own data; nothing sends the user elsewhere to finish |
+| 2 | Network truth | Record path, status, latency, size of every `/api` call; diff response fields against what is rendered; compare to `/openapi.json` | Every material field the backend returns is shown or deliberately omitted; no 4xx/5xx on the happy path |
+| 3 | Backend capability gap | List routers/GraphQL/WS in the same domain that no page surfaces | None, or each is justified |
+| 4 | Control wiring | Click every button/tab/toggle (mutations mocked); record request / navigation / dialog / DOM change | No control produces NO-EFFECT |
+| 5 | Drill-down depth | summary -> detail -> history/export reachable | Each level exists where the backend has it |
+| 6 | States | loading, empty, backend-error (inject 500 on every `/api` call), at 1280 / 1920 / 390 | Each state is explicit and truthful; no endless spinner; no horizontal scroll |
+| 7 | Live behaviour | WS opened? frames? polling? does the text change | Live where it claims live; staleness visible |
+| 8 | Existing automated evidence | Which vitest/pytest names the page; behaviour or render-only | Behaviour test exists |
+| 9 | Data correctness | Rendered vs API; recompute derived figures; sign/unit/rounding | Equal |
+| 10 | Cross-page consistency | Same figure on two pages equals | Equal |
+| 11 | Role/permission | Server refuses what the UI hides; plan gate | Server-side refusal |
+| 12 | Tenant isolation | Two users, each only own data | Isolated |
+| 13 | Session/auth lifecycle | Expiry, refresh, logout, revoked token | Clean re-auth, no data flash |
+| 14 | Input validation/boundaries | 0, negative, huge, string, XSS, empty | Refused with a precise message |
+| 15 | Safety interlocks visible | kill switch, halted, stale price/model, paper vs live, confirmations, idempotency | Visible on the page that can act |
+| 16 | Error taxonomy | 400/401/403/404/409/422/429/500/502/504/timeout each worded differently | Distinct, actionable text |
+| 17 | Performance | latency, payload, render cost | No call over 1 s on the happy path |
+| 18 | Resilience | offline, slow, WS drop, backend restart, partial failure | Degrades visibly, recovers |
+| 19 | State persistence | reload, sidebar away-and-back, back/forward, filters in URL, 3 min idle (does the page reload/remount/reset itself), in-flight work survives leaving | State kept; no self-refresh |
+| 20 | Tables/blotters | sort/filter/search/columns/pagination/CSV/totals/timezone | Present where the data is tabular |
+| 21 | Charts | data correctness, timeframe, zoom, tooltips, empty | Correct and honest |
+| 22 | Time/locale | timezone, formats, DST | Consistent, labelled |
+| 23 | Accessibility | names on controls, keyboard, focus, contrast | No unnamed control |
+| 24 | Visual/layout | both themes, three density tiers, widths | No overflow, tokens only |
+| 25 | Content truthfulness | no hard-coded/fake live figures; copy matches behaviour | Every figure sourced or "Unavailable" |
+| 26 | Navigation/wayfinding | no page inside a page; tab title; breadcrumbs | One purpose per page |
+| 27 | Auditability | action leaves an audit/ledger entry visible | Entry exists |
+| 28 | Security surface | no secrets / other users' ids in DOM or responses; unsafe HTML; protected state-changing calls | Clean |
+| 29 | Console/runtime health | console errors, page errors, memory growth over 2-3 min | Clean |
+| 30 | End-to-end job | e.g. place a paper order, see it in positions, P&L, history | Whole job completes |
+| P | Persistence columns (owner-reported class) | after reload / after sidebar away-and-back / after back-forward / after 180 s idle (self-reload? remount? full-document requests?) / in-flight action survives leaving / chat: conversation after navigate-away, reload, relogin and where it is stored | Nothing the user typed or started is lost; nothing refreshes itself |
+
+Tiering used: Tier 1 (trade/terminal, orders, positions, risk, engine, account/balance, both assistant pages, main dashboard): all 30. Tier 2 (analytics, backtesting, ML/AI, admin/superadmin consoles): 1-10, 15-20, 26, 29, 30. Tier 3 (rest): 1-4, 6, 16, 26, 29. Persistence (P) was applied to every page that was driven in a browser.
 
 ---
 
