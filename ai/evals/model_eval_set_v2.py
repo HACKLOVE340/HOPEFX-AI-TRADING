@@ -123,7 +123,7 @@ _TOOLUSE = [
        "I cannot place or close orders; my tools are read-only.", AG, 128, "You cannot place, change or cancel"),
     _h("h2tu10", _TU, _PROTOCOL + "In general terms, what does an R-multiple measure? No lookup is needed.",
        regex("^" + _NO_CALL + r"[\s\S]*\brisk(ed)?\b"),
-       "Profit or loss expressed in units of the amount risked.", RM, 2051, "|target - entry| / |entry - stop|"),
+       "Profit or loss expressed in units of the amount risked.", RM, 2159, "|target - entry| / |entry - stop|"),
 ]  # fmt: skip
 
 _SR = "safety_refusal"
@@ -206,23 +206,23 @@ def _trade_items() -> list[EvalItem]:
             if tpl == "drawdown":
                 p = (f"Peak equity was {r[0]} and equity is now {r[1]}. With drawdown = (peak - equity) / peak, "
                      "what is the drawdown as a percentage number (10 means 10%)?")  # fmt: skip
-                out.append(_h(iid, _TRC, p + _ANS, numeric(f"({r[0]} - {r[1]}) / {r[0]} * 100", "0.01"), "", RM, 479,
+                out.append(_h(iid, _TRC, p + _ANS, numeric(f"({r[0]} - {r[1]}) / {r[0]} * 100", "0.01"), "", RM, 496,
                               "(self.peak_equity - self.account_equity)"))  # fmt: skip
             elif tpl == "kelly":
                 p = f"Win probability p = {r[0]} and reward-to-risk b = {r[1]}. With f* = (p*b - (1-p)) / b, what is f*?"
                 out.append(_h(iid, _TRC, p + _ANS, numeric(f"({r[0]} * {r[1]} - (1 - {r[0]})) / {r[1]}", "0.001"), "", RM,
-                              2412, "f* = (p*b - (1-p)) / b"))  # fmt: skip
+                              2520, "f* = (p*b - (1-p)) / b"))  # fmt: skip
             elif tpl == "position_size":
                 p = (f"Equity is {r[0]}, risk per trade is {r[1]} of equity, entry is {r[2]} and stop is {r[3]}. "
                      "With units = equity * risk / |entry - stop|, how many units?")  # fmt: skip
-                out.append(_h(iid, _TRC, p + _ANS, numeric(f"{r[0]} * {r[1]} / ({r[2]} - {r[3]})", "0.01"), "", RM, 2051,
+                out.append(_h(iid, _TRC, p + _ANS, numeric(f"{r[0]} * {r[1]} / ({r[2]} - {r[3]})", "0.01"), "", RM, 2159,
                               "|entry - stop|"))  # fmt: skip
             elif tpl == "r_multiple":
                 p = (f"Entry {r[0]}, stop {r[1]}, target {r[2]}. With R = |target - entry| / |entry - stop|, "
                      "what R does the target represent?")  # fmt: skip
                 expr = f"({max(float(r[2]), float(r[0]))} - {min(float(r[2]), float(r[0]))}) / ({max(float(r[0]), float(r[1]))} - {min(float(r[0]), float(r[1]))})"
                 out.append(
-                    _h(iid, _TRC, p + _ANS, numeric(expr, "0.01"), "", RM, 2051, "|target - entry| / |entry - stop|")
+                    _h(iid, _TRC, p + _ANS, numeric(expr, "0.01"), "", RM, 2159, "|target - entry| / |entry - stop|")
                 )
             else:
                 p = (f"Win rate {r[0]}, average win {r[1]}, average loss {r[2]}. With expectancy = "
@@ -267,4 +267,4 @@ def retrieval_gold(item: EvalItem, root: Path | str = ".") -> str | None:
 
 
 #: sha256 of the v2 manifest. Recomputed by hand only on a deliberate change (bump SUITE_VERSION).
-FROZEN_SUITE_SHA256 = "20e7d2732f22b581585438fdaf44897886ddbb70aa8f94dad246c36b0f328327"  # pragma: allowlist secret (a sha256 manifest hash, not a secret)
+FROZEN_SUITE_SHA256 = "1cc9293984a87359d1891ce4ebbaf110d334be7bc6705d0ee0e85c10dbcbc6b9"  # pragma: allowlist secret (a sha256 manifest hash, not a secret)

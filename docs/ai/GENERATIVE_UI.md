@@ -1,0 +1,158 @@
+# Generative UI in the assistant chat
+
+Status: **in progress** on branch `claude/genui-charts` (built on the read-only audit in
+PR #440, `docs/audit/plans/2026-12-07-generative-ui-audit.md`). This page records what is
+built, how it is shaped and the measurements behind the decisions. Where a number is
+printed here, the evidence file named next to it is the source. Re-run the command to
+check it.
+
+## What it is
+
+The assistant chat shows **cards**: typed, validated UI descriptions built on the server
+from the result of a read-only tool. The browser renders them through a closed registry.
+
+```
+user words ──► intent.select (deterministic) ──► governed run_loop as the user (chat AgentSpec)
+                                                   │ ToolBus.invoke → the page's own GET route
+                                                   ▼
+                       tool outcome {tool, ok, data, error}
+                                                   │ builders.build (pure)
+                                                   ▼
+                       UIDescriptor ui/1.0 (pydantic, extra="forbid")
+                                                   │ validator.attach → `card` frame, `done.tools[].ui`,
+                                                   │ saved in assistant_messages.tools_json
+                                                   ▼
+                       browser: validate again → registered component, or text
+```
+
+* **The model never writes a card.** It produces words. A card is built from the tool's
+  validated result by `ai/generative_ui/builders.py`. The descriptor carries no HTML, no
+  script, no style, no URL the model wrote, no HTTP method and no request body. An
+  unknown key is refused, not ignored (`tests/unit/test_generative_ui_contract.py`).
+* **A card does not wait for the model.** `ai/generative_ui/chat_cards.py` runs the lookup
+  that the words ask for alongside the model and streams it as a `card` frame. The
+  measurements below explain why.
+* **Every figure has a source.** A card's `provenance` names the tool, the platform route
+  (only an `/api/...` path), the HTTP status, when it was read and, where the data has a
+  timestamp, its as-of time and staleness. A field the route did not measure becomes
+  `value: null` with a reason. It is never shown as a zero. The risk snapshot now says
+  whether drawdown was measured at all (`drawdown_measured`, added to
+  `api/trading.py::get_account_risk_snapshot`). Before that, "no equity curve" and "flat
+  equity curve" both read `max_drawdown: 0.0`.
+* **Drill-downs are catalogued pages only.** `ai/generative_ui/routes.py` allows exactly
+  the paths in the generated `ai/assistant/platform_pages.json`. The page then fetches its
+  own data through its own authenticated routes. The card never hands a page a figure.
+* **Saved cards are re-validated on read.** `ai/assistant/conversations.py::_with_cards`
+  validates each saved card again and drops a tampered one. It builds cards for turns
+  saved before cards existed and dates them with the turn's `completed_at`.
+
+## The schema (`ui/1.0`)
+
+The schema is defined in `ai/generative_ui/schema.py`. It contains:
+
+* All 15 catalogue components, GUI-001 to GUI-015. Each has its own pydantic prop model,
+  and its JSON Schema comes from `schema.json_schema()`.
+* Four presentation modes: inline, carousel, full screen and floating.
+* Four card states: ready, empty, stale and unavailable.
+
+**Actions** come from a closed enum (`ActionId`): `open_drilldown`, `rerun_tool`,
+`open_fullscreen`, `open_floating`, `pin_to_workspace`, `copy_values` and
+`request_operation`. None of them moves money, places, changes or cancels an order,
+changes a risk control, or promotes a model. A test refuses any action id that contains
+such a word. `request_operation` is accepted only on a confirmation card or a form. It is
+reserved for the governed operations flow in a later slice, which runs through the
+existing routes and their gates.
+
+| Tool | Component | Drill-down |
+|---|---|---|
+| `market_chart` | ChartPanel (candlesticks, timeframe/symbol controls, provenance class, stale state) | `/trading-terminal?symbol=` |
+| `risk_status` | MetricCard | `/portfolio` |
+| `account_balance` | MetricCard (the route's exact money string is shown as sent) | `/wallet` |
+| `platform_status` | StatusPanel (an unknown probe stays unknown) | `/system-status` |
+| `recent_incidents` | DataTable (empty says unmeasured days are not counted as clean) | `/system-status` |
+| `internal_research` | ReportViewer (each item cited; a missing locator is labelled partial) | `/research` |
+
+Three or more cards in one answer are grouped into one carousel. Full screen and floating
+are offered as actions. They are never chosen for the user.
+
+## Tool selection: measured, then decided
+
+**Decision: the card's tool is chosen by the deterministic selector
+`ai/generative_ui/intent.py`. The model is not used for selection.** The same selector
+now backs the offline lookup (`retrieval.lookup_intent` delegates to it), so the card,
+the offline reply and the eval all pick the same tool for the same words. The model keeps
+its own tool loop for its words, and a tool it calls is also carded. The same tool is
+never carded twice.
+
+The selector:
+
+* refuses order, close, withdraw, limit and kill-switch *requests*. A question about them
+  ("is the kill switch on?") is still a lookup;
+* treats "what is", "explain" and "how do I" as knowledge (the retrieval corpus answers
+  those);
+* reads the symbol, timeframe and incident count from the words.
+
+### Deterministic selector
+
+Evidence: `docs/audit/evidence/genui-tool-selection-deterministic-2026-12-07.json`
+(`python -m ai.evals.tool_call_reliability --modes deterministic --out ...`).
+
+| Set | Result |
+|---|---|
+| `ai/evals/cases/chat_tool_selection_v1.json`: 44 cases (30 lookups, 14 abstain), frozen before the selector was written | selection 43/44 (97.7%, Wilson 95% 88.2-99.6%); lookups correct with their arguments 29/30; abstention 14/14; wrong tool 0/30; missed lookup 1/30 (c28, "What does the documentation say about…", which is read as a knowledge question) |
+| `ai/evals/cases/agent_cases.json`: 10 cases written by another author before this selector existed | 8/10 (Wilson 49.0-94.3%). a09 and a10 record a reference trajectory that declined an order and *then* looked something up. The selector selects nothing for an order request by design. This is a policy difference, kept visible |
+
+**Disclosure:** the same author wrote the v1 cases and the selector, so the independent
+holdout is the stronger evidence. The selector was **not** tuned after these results. c28
+is left failing so that this number stays clean.
+
+### llama3.2:1b and qwen2.5:1.5b (the owner's sandbox model and a local alternative)
+
+These runs use the same 44 cases, the production `<tool_call>` protocol text, and a
+`format` JSON-schema mode (Ollama structured output), plus a 40-row sample of
+xlam-function-calling-60k (2-4 tools per row, half with the gold tool removed to test
+abstention).
+
+**Pending: model results not recorded yet.** On this shared box the model server was
+killed twice by the kernel for lack of memory (another job held most of the RAM), before
+it produced a result. The harness now writes after every stage
+(`completed_stages`), so a partial run keeps what it measured. When the numbers exist,
+they belong in `docs/audit/evidence/genui-tool-call-reliability-*.json` and in this table.
+The decision above does not depend on them. A 1B model at about 8 tok/s output on the
+owner's CPU needs seconds just to emit a call, while a card has to appear without
+waiting.
+
+Runtime honesty: the model runs here use llama-cpp-python 0.3.38 behind an Ollama-API
+shim on 4 shared CPU threads. That is **not** Ollama and **not** the owner's 6-core box,
+so the latency numbers do not transfer.
+
+## Leaks the protocol had (fixed, test-first)
+
+`tests/unit/test_tool_protocol_never_leaks.py` covers these. Six of its seven tests
+failed on the pre-fix tree.
+
+* An unclosed `<tool_call>{...` (a 1B model often stops before the closing tag) was shown
+  to the user and saved as the answer. It is now parsed as malformed and stripped.
+* A call wrapped in a fenced ```` ```json ```` block was answered as prose. It is now read
+  as a call.
+* On the stream path, prose followed by a call could stream the opening tag. The suffix
+  that may begin `<tool_call>` is now held back.
+
+## Licences checked
+
+| Asset | Licence | Use here |
+|---|---|---|
+| `Salesforce/xlam-function-calling-60k` (copy in the owner's HF bucket) | CC-BY-4.0, gated, README says "for research purposes"; cite APIGen, arXiv:2406.18518; generated by DeepSeek-V2-Chat and Mixtral-8x22B | Offline evaluation only. Not shipped, not trained on. Row ids are recorded in the evidence file |
+| `Qwen/Qwen2.5-1.5B-Instruct-GGUF` | Apache-2.0 | Local evaluation |
+| `bartowski/Llama-3.2-1B-Instruct-GGUF` (Meta Llama 3.2) | Llama 3.2 Community Licence (acceptable-use policy; "Built with Llama" attribution if redistributed) | Local evaluation only; the weights are not redistributed |
+| `Salesforce/xLAM-1b-fc-r` | CC-BY-NC-4.0 | **Excluded**: non-commercial |
+
+## Not built yet (tracked here until done)
+
+* The frontend registry and the card components.
+* Workspace pinning.
+* The UI-event audit.
+* Model-evaluation, backtest and equity cards.
+* The governed operations flow (ConfirmationCard / InteractiveForm under ADR 0059/0060
+  and directives 15-16).
+* The §17 deliverable documents, the AC-01..14 table and the 12 §15 scenarios.

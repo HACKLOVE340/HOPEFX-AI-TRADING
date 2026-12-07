@@ -7637,6 +7637,13 @@ state = "active"
 note = "Read-only audit for the Generative UI specification (its section 20 first step): what exists with file:line, model-output risk with small local models, job-state sources for progress panels, security map, smallest real first slice, and sandbox code execution from chat. No product code."
 
 [[document]]
+path = "docs/ai/GENERATIVE_UI.md"
+tier = "T3"
+owner = "hacklove340"
+state = "active"
+note = "Generative UI in the assistant chat: the ui/1.0 descriptor contract (ai/generative_ui/), what each read-only tool's card shows and where it drills down, the measured tool-selection decision (deterministic selector, not the model) with its evidence, protocol-leak fixes, licences checked, and what is not built yet."
+
+[[document]]
 path = "docs/decisions/0074-chat-ai-may-run-code-in-the-terminal-sandbox.md"
 tier = "T3"
 owner = "hacklove340"

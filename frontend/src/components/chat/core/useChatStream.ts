@@ -350,6 +350,23 @@ export function useChatStream(opts: ChatStreamOptions): ChatStream {
                 }
                 return copy;
               });
+            } else if (event.type === 'card' && event.tool && typeof event.tool === 'object') {
+              // The selector's card, before the model has answered (ai/generative_ui/chat_cards.py).
+              // `done` replaces the list with the merged one.
+              const early = event.tool as ChatToolOutcome;
+              setTurns(prev => {
+                const index = prev.findIndex(t => t.id === assistantId);
+                if (index < 0) {
+                  return [...prev, {
+                    id: assistantId, role: 'assistant', content: '', ts: Date.now(), streaming: true, tools: [early],
+                    ...(replyMessageId ? { serverMessageId: replyMessageId } : {}),
+                  }];
+                }
+                const copy = [...prev];
+                const current = copy[index];
+                if (current) copy[index] = { ...current, tools: [...(current.tools ?? []), early] };
+                return copy;
+              });
             } else if (event.type === 'done') {
               finishStream({
                 response: event.response,

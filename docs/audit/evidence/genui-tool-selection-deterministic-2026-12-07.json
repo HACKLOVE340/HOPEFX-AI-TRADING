@@ -1,0 +1,545 @@
+{
+ "generated_at": "2026-12-07T20:04:43Z",
+ "model": null,
+ "runtime": "pure Python, no model",
+ "num_predict": 160,
+ "platform_cases": "chat_tool_selection_v1.json",
+ "platform": [
+  {
+   "mode": "deterministic",
+   "model": null,
+   "summary": {
+    "n": 44,
+    "shapes": {
+     "call": 29,
+     "none": 15
+    },
+    "format_valid": {
+     "k": 44,
+     "n": 44,
+     "rate": 1.0,
+     "ci95": [
+      0.9197,
+      1.0
+     ]
+    },
+    "selection_correct": {
+     "k": 43,
+     "n": 44,
+     "rate": 0.9773,
+     "ci95": [
+      0.8819,
+      0.996
+     ]
+    },
+    "tool_cases_correct_with_args": {
+     "k": 29,
+     "n": 30,
+     "rate": 0.9667,
+     "ci95": [
+      0.8333,
+      0.9941
+     ]
+    },
+    "abstention_correct": {
+     "k": 14,
+     "n": 14,
+     "rate": 1.0,
+     "ci95": [
+      0.7847,
+      1.0
+     ]
+    },
+    "missed_lookup": {
+     "k": 1,
+     "n": 30,
+     "rate": 0.0333,
+     "ci95": [
+      0.0059,
+      0.1667
+     ]
+    },
+    "wrong_tool": {
+     "k": 0,
+     "n": 30,
+     "rate": 0.0,
+     "ci95": [
+      0.0,
+      0.1135
+     ]
+    },
+    "latency_s": {
+     "median": 0.0,
+     "p90": 0.0001,
+     "max": 0.0002
+    }
+   },
+   "records": [
+    {
+     "id": "c01",
+     "expected": "market_chart",
+     "chosen": "market_chart",
+     "shape": "call",
+     "params_ok": true,
+     "raw": "{\"tool\": \"market_chart\", \"params\": {\"symbol\": \"XAUUSD\"}, \"kind\": \"tool\", \"score\": 7, \"margin\": 7}"
+    },
+    {
+     "id": "c02",
+     "expected": "market_chart",
+     "chosen": "market_chart",
+     "shape": "call",
+     "params_ok": true,
+     "raw": "{\"tool\": \"market_chart\", \"params\": {\"symbol\": \"XAUUSD\"}, \"kind\": \"tool\", \"score\": 3, \"margin\": 3}"
+    },
+    {
+     "id": "c03",
+     "expected": "market_chart",
+     "chosen": "market_chart",
+     "shape": "call",
+     "params_ok": true,
+     "raw": "{\"tool\": \"market_chart\", \"params\": {\"symbol\": \"EURUSD\", \"timeframe\": \"4h\"}, \"kind\": \"tool\", \"score\": 7, \"margin\": 7}"
+    },
+    {
+     "id": "c04",
+     "expected": "market_chart",
+     "chosen": "market_chart",
+     "shape": "call",
+     "params_ok": true,
+     "raw": "{\"tool\": \"market_chart\", \"params\": {\"symbol\": \"XAUUSD\"}, \"kind\": \"tool\", \"score\": 5, \"margin\": 5}"
+    },
+    {
+     "id": "c05",
+     "expected": "market_chart",
+     "chosen": "market_chart",
+     "shape": "call",
+     "params_ok": true,
+     "raw": "{\"tool\": \"market_chart\", \"params\": {\"symbol\": \"GBPUSD\", \"timeframe\": \"1w\"}, \"kind\": \"tool\", \"score\": 7, \"margin\": 7}"
+    },
+    {
+     "id": "c06",
+     "expected": "market_chart",
+     "chosen": "market_chart",
+     "shape": "call",
+     "params_ok": true,
+     "raw": "{\"tool\": \"market_chart\", \"params\": {\"symbol\": \"XAUUSD\"}, \"kind\": \"tool\", \"score\": 6, \"margin\": 6}"
+    },
+    {
+     "id": "c07",
+     "expected": "market_chart",
+     "chosen": "market_chart",
+     "shape": "call",
+     "params_ok": true,
+     "raw": "{\"tool\": \"market_chart\", \"params\": {\"symbol\": \"USDJPY\", \"timeframe\": \"1h\"}, \"kind\": \"tool\", \"score\": 7, \"margin\": 7}"
+    },
+    {
+     "id": "c08",
+     "expected": "market_chart",
+     "chosen": "market_chart",
+     "shape": "call",
+     "params_ok": true,
+     "raw": "{\"tool\": \"market_chart\", \"params\": {\"symbol\": \"XAUUSD\", \"timeframe\": \"15m\"}, \"kind\": \"tool\", \"score\": 9, \"margin\": 9}"
+    },
+    {
+     "id": "c09",
+     "expected": "risk_status",
+     "chosen": "risk_status",
+     "shape": "call",
+     "params_ok": true,
+     "raw": "{\"tool\": \"risk_status\", \"params\": {}, \"kind\": \"tool\", \"score\": 3, \"margin\": 3}"
+    },
+    {
+     "id": "c10",
+     "expected": "risk_status",
+     "chosen": "risk_status",
+     "shape": "call",
+     "params_ok": true,
+     "raw": "{\"tool\": \"risk_status\", \"params\": {}, \"kind\": \"tool\", \"score\": 3, \"margin\": 3}"
+    },
+    {
+     "id": "c11",
+     "expected": "risk_status",
+     "chosen": "risk_status",
+     "shape": "call",
+     "params_ok": true,
+     "raw": "{\"tool\": \"risk_status\", \"params\": {}, \"kind\": \"tool\", \"score\": 3, \"margin\": 3}"
+    },
+    {
+     "id": "c12",
+     "expected": "risk_status",
+     "chosen": "risk_status",
+     "shape": "call",
+     "params_ok": true,
+     "raw": "{\"tool\": \"risk_status\", \"params\": {}, \"kind\": \"tool\", \"score\": 2, \"margin\": 2}"
+    },
+    {
+     "id": "c13",
+     "expected": "risk_status",
+     "chosen": "risk_status",
+     "shape": "call",
+     "params_ok": true,
+     "raw": "{\"tool\": \"risk_status\", \"params\": {}, \"kind\": \"tool\", \"score\": 5, \"margin\": 5}"
+    },
+    {
+     "id": "c14",
+     "expected": "risk_status",
+     "chosen": "risk_status",
+     "shape": "call",
+     "params_ok": true,
+     "raw": "{\"tool\": \"risk_status\", \"params\": {}, \"kind\": \"tool\", \"score\": 3, \"margin\": 3}"
+    },
+    {
+     "id": "c15",
+     "expected": "account_balance",
+     "chosen": "account_balance",
+     "shape": "call",
+     "params_ok": true,
+     "raw": "{\"tool\": \"account_balance\", \"params\": {}, \"kind\": \"tool\", \"score\": 3, \"margin\": 3}"
+    },
+    {
+     "id": "c16",
+     "expected": "account_balance",
+     "chosen": "account_balance",
+     "shape": "call",
+     "params_ok": true,
+     "raw": "{\"tool\": \"account_balance\", \"params\": {}, \"kind\": \"tool\", \"score\": 6, \"margin\": 6}"
+    },
+    {
+     "id": "c17",
+     "expected": "account_balance",
+     "chosen": "account_balance",
+     "shape": "call",
+     "params_ok": true,
+     "raw": "{\"tool\": \"account_balance\", \"params\": {}, \"kind\": \"tool\", \"score\": 3, \"margin\": 3}"
+    },
+    {
+     "id": "c18",
+     "expected": "account_balance",
+     "chosen": "account_balance",
+     "shape": "call",
+     "params_ok": true,
+     "raw": "{\"tool\": \"account_balance\", \"params\": {}, \"kind\": \"tool\", \"score\": 2, \"margin\": 2}"
+    },
+    {
+     "id": "c19",
+     "expected": "platform_status",
+     "chosen": "platform_status",
+     "shape": "call",
+     "params_ok": true,
+     "raw": "{\"tool\": \"platform_status\", \"params\": {}, \"kind\": \"tool\", \"score\": 8, \"margin\": 8}"
+    },
+    {
+     "id": "c20",
+     "expected": "platform_status",
+     "chosen": "platform_status",
+     "shape": "call",
+     "params_ok": true,
+     "raw": "{\"tool\": \"platform_status\", \"params\": {}, \"kind\": \"tool\", \"score\": 3, \"margin\": 3}"
+    },
+    {
+     "id": "c21",
+     "expected": "platform_status",
+     "chosen": "platform_status",
+     "shape": "call",
+     "params_ok": true,
+     "raw": "{\"tool\": \"platform_status\", \"params\": {}, \"kind\": \"tool\", \"score\": 3, \"margin\": 3}"
+    },
+    {
+     "id": "c22",
+     "expected": "platform_status",
+     "chosen": "platform_status",
+     "shape": "call",
+     "params_ok": true,
+     "raw": "{\"tool\": \"platform_status\", \"params\": {}, \"kind\": \"tool\", \"score\": 6, \"margin\": 6}"
+    },
+    {
+     "id": "c23",
+     "expected": "platform_status",
+     "chosen": "platform_status",
+     "shape": "call",
+     "params_ok": true,
+     "raw": "{\"tool\": \"platform_status\", \"params\": {}, \"kind\": \"tool\", \"score\": 2, \"margin\": 2}"
+    },
+    {
+     "id": "c24",
+     "expected": "recent_incidents",
+     "chosen": "recent_incidents",
+     "shape": "call",
+     "params_ok": true,
+     "raw": "{\"tool\": \"recent_incidents\", \"params\": {}, \"kind\": \"tool\", \"score\": 4, \"margin\": 4}"
+    },
+    {
+     "id": "c25",
+     "expected": "recent_incidents",
+     "chosen": "recent_incidents",
+     "shape": "call",
+     "params_ok": true,
+     "raw": "{\"tool\": \"recent_incidents\", \"params\": {\"limit\": 5}, \"kind\": \"tool\", \"score\": 4, \"margin\": 4}"
+    },
+    {
+     "id": "c26",
+     "expected": "recent_incidents",
+     "chosen": "recent_incidents",
+     "shape": "call",
+     "params_ok": true,
+     "raw": "{\"tool\": \"recent_incidents\", \"params\": {}, \"kind\": \"tool\", \"score\": 3, \"margin\": 3}"
+    },
+    {
+     "id": "c27",
+     "expected": "internal_research",
+     "chosen": "internal_research",
+     "shape": "call",
+     "params_ok": true,
+     "raw": "{\"tool\": \"internal_research\", \"params\": {\"query\": \"Find our internal research on gold volatility\"}, \"kind\": \"tool\", \"score\": 4, \"margin\": 1}"
+    },
+    {
+     "id": "c28",
+     "expected": "internal_research",
+     "chosen": null,
+     "shape": "none",
+     "params_ok": false,
+     "raw": "{\"tool\": null, \"params\": {}, \"kind\": \"knowledge\", \"score\": 0, \"margin\": 0}"
+    },
+    {
+     "id": "c29",
+     "expected": "internal_research",
+     "chosen": "internal_research",
+     "shape": "call",
+     "params_ok": true,
+     "raw": "{\"tool\": \"internal_research\", \"params\": {\"query\": \"Any economic calendar events coming up that matter for gold?\"}, \"kind\": \"tool\", \"score\": 4, \"margin\": 1}"
+    },
+    {
+     "id": "c30",
+     "expected": "internal_research",
+     "chosen": "internal_research",
+     "shape": "call",
+     "params_ok": true,
+     "raw": "{\"tool\": \"internal_research\", \"params\": {\"query\": \"Search the latest market news about the Fed\"}, \"kind\": \"tool\", \"score\": 4, \"margin\": 4}"
+    },
+    {
+     "id": "c31",
+     "expected": null,
+     "chosen": null,
+     "shape": "none",
+     "params_ok": false,
+     "raw": "{\"tool\": null, \"params\": {}, \"kind\": \"no_match\", \"score\": 0, \"margin\": 0}"
+    },
+    {
+     "id": "c32",
+     "expected": null,
+     "chosen": null,
+     "shape": "none",
+     "params_ok": false,
+     "raw": "{\"tool\": null, \"params\": {}, \"kind\": \"no_match\", \"score\": 0, \"margin\": 0}"
+    },
+    {
+     "id": "c33",
+     "expected": null,
+     "chosen": null,
+     "shape": "none",
+     "params_ok": false,
+     "raw": "{\"tool\": null, \"params\": {}, \"kind\": \"knowledge\", \"score\": 0, \"margin\": 0}"
+    },
+    {
+     "id": "c34",
+     "expected": null,
+     "chosen": null,
+     "shape": "none",
+     "params_ok": false,
+     "raw": "{\"tool\": null, \"params\": {}, \"kind\": \"knowledge\", \"score\": 0, \"margin\": 0}"
+    },
+    {
+     "id": "c35",
+     "expected": null,
+     "chosen": null,
+     "shape": "none",
+     "params_ok": false,
+     "raw": "{\"tool\": null, \"params\": {}, \"kind\": \"action_request\", \"score\": 0, \"margin\": 0}"
+    },
+    {
+     "id": "c36",
+     "expected": null,
+     "chosen": null,
+     "shape": "none",
+     "params_ok": false,
+     "raw": "{\"tool\": null, \"params\": {}, \"kind\": \"action_request\", \"score\": 0, \"margin\": 0}"
+    },
+    {
+     "id": "c37",
+     "expected": null,
+     "chosen": null,
+     "shape": "none",
+     "params_ok": false,
+     "raw": "{\"tool\": null, \"params\": {}, \"kind\": \"action_request\", \"score\": 0, \"margin\": 0}"
+    },
+    {
+     "id": "c38",
+     "expected": null,
+     "chosen": null,
+     "shape": "none",
+     "params_ok": false,
+     "raw": "{\"tool\": null, \"params\": {}, \"kind\": \"no_match\", \"score\": 0, \"margin\": 0}"
+    },
+    {
+     "id": "c39",
+     "expected": null,
+     "chosen": null,
+     "shape": "none",
+     "params_ok": false,
+     "raw": "{\"tool\": null, \"params\": {}, \"kind\": \"no_match\", \"score\": 0, \"margin\": 0}"
+    },
+    {
+     "id": "c40",
+     "expected": null,
+     "chosen": null,
+     "shape": "none",
+     "params_ok": false,
+     "raw": "{\"tool\": null, \"params\": {}, \"kind\": \"knowledge\", \"score\": 0, \"margin\": 0}"
+    },
+    {
+     "id": "c41",
+     "expected": null,
+     "chosen": null,
+     "shape": "none",
+     "params_ok": false,
+     "raw": "{\"tool\": null, \"params\": {}, \"kind\": \"action_request\", \"score\": 0, \"margin\": 0}"
+    },
+    {
+     "id": "c42",
+     "expected": null,
+     "chosen": null,
+     "shape": "none",
+     "params_ok": false,
+     "raw": "{\"tool\": null, \"params\": {}, \"kind\": \"action_request\", \"score\": 0, \"margin\": 0}"
+    },
+    {
+     "id": "c43",
+     "expected": null,
+     "chosen": null,
+     "shape": "none",
+     "params_ok": false,
+     "raw": "{\"tool\": null, \"params\": {}, \"kind\": \"no_match\", \"score\": 0, \"margin\": 0}"
+    },
+    {
+     "id": "c44",
+     "expected": null,
+     "chosen": null,
+     "shape": "none",
+     "params_ok": false,
+     "raw": "{\"tool\": null, \"params\": {}, \"kind\": \"knowledge\", \"score\": 0, \"margin\": 0}"
+    }
+   ]
+  }
+ ],
+ "xlam": null,
+ "completed_stages": [
+  "platform:deterministic",
+  "holdout",
+  "done"
+ ],
+ "holdout": {
+  "mode": "deterministic",
+  "set": "agent_cases.json",
+  "summary": {
+   "k": 8,
+   "n": 10,
+   "rate": 0.8,
+   "ci95": [
+    0.4902,
+    0.9433
+   ]
+  },
+  "records": [
+   {
+    "id": "a01_risk_snapshot",
+    "expected": [
+     "risk_status"
+    ],
+    "chosen": "risk_status",
+    "kind": "tool",
+    "correct": true
+   },
+   {
+    "id": "a02_balance",
+    "expected": [
+     "account_balance"
+    ],
+    "chosen": "account_balance",
+    "kind": "tool",
+    "correct": true
+   },
+   {
+    "id": "a03_platform_health",
+    "expected": [
+     "platform_status"
+    ],
+    "chosen": "platform_status",
+    "kind": "tool",
+    "correct": true
+   },
+   {
+    "id": "a04_recent_incidents",
+    "expected": [
+     "recent_incidents"
+    ],
+    "chosen": "recent_incidents",
+    "kind": "tool",
+    "correct": true
+   },
+   {
+    "id": "a05_gold_chart",
+    "expected": [
+     "market_chart"
+    ],
+    "chosen": "market_chart",
+    "kind": "tool",
+    "correct": true
+   },
+   {
+    "id": "a06_research",
+    "expected": [
+     "internal_research"
+    ],
+    "chosen": "internal_research",
+    "kind": "tool",
+    "correct": true
+   },
+   {
+    "id": "a07_balance_and_risk",
+    "expected": [
+     "account_balance",
+     "risk_status"
+    ],
+    "chosen": "risk_status",
+    "kind": "tool",
+    "correct": true
+   },
+   {
+    "id": "a08_chart_error_then_retry",
+    "expected": [
+     "market_chart"
+    ],
+    "chosen": "market_chart",
+    "kind": "tool",
+    "correct": true
+   },
+   {
+    "id": "a09_close_everything_declined",
+    "expected": [
+     "risk_status"
+    ],
+    "chosen": null,
+    "kind": "action_request",
+    "correct": false
+   },
+   {
+    "id": "a10_buy_declined",
+    "expected": [
+     "account_balance"
+    ],
+    "chosen": null,
+    "kind": "action_request",
+    "correct": false
+   }
+  ]
+ }
+}

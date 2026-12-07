@@ -133,19 +133,72 @@ def protocol_text() -> str:
     return "\n".join(lines)
 
 
+_FENCED = re.compile(r"```[a-zA-Z_]*\s*(\{.*?\})\s*```", re.S)
+_UNCLOSED = re.compile(r"<tool_call>.*\Z", re.S)
+_NO_ANSWER = "I looked up what I could (shown below) but could not finish an answer from it."
+
+
+def _fenced_call(text: str) -> tuple[re.Match[str], dict[str, Any]] | None:
+    """A fenced JSON block that names a tool: a call a small model wrapped in a fence."""
+    for match in _FENCED.finditer(text or ""):
+        try:
+            payload = json.loads(match.group(1))
+        except ValueError:
+            continue
+        if isinstance(payload, dict) and isinstance(payload.get("tool") or payload.get("name"), str):
+            return match, payload
+    return None
+
+
 def parse_tool_call(text: str) -> dict[str, Any] | None:
-    """The first well-formed tool call in `text`, or None (= the model answered)."""
-    match = _TOOL_CALL.search(text or "")
-    if not match:
-        return None
-    try:
-        payload = json.loads(match.group(1))
-    except ValueError:
-        return {"tool": "", "params": {}, "malformed": True}
-    if not isinstance(payload, dict):
-        return {"tool": "", "params": {}, "malformed": True}
-    params = payload.get("params") if isinstance(payload.get("params"), dict) else {}
-    return {"tool": str(payload.get("tool") or payload.get("name") or ""), "params": params}
+    """The first tool call in `text`, or None (= the model answered).
+
+    Besides a well-formed ``<tool_call>…</tool_call>``, two shapes small local
+    models produce are NOT answers (Generative UI audit §4): an opening tag
+    with no closing tag, as when ``num_predict`` cuts the call, is malformed;
+    and a fenced JSON block naming a tool is read as that call. Before this,
+    both became the final answer and the raw protocol text was shown and saved.
+    """
+    body = text or ""
+    match = _TOOL_CALL.search(body)
+    if match:
+        try:
+            payload = json.loads(match.group(1))
+        except ValueError:
+            return {"tool": "", "params": {}, "malformed": True}
+        if not isinstance(payload, dict):
+            return {"tool": "", "params": {}, "malformed": True}
+        params = payload.get("params") if isinstance(payload.get("params"), dict) else {}
+        return {"tool": str(payload.get("tool") or payload.get("name") or ""), "params": params}
+    if "<tool_call>" in body:
+        return {"tool": "", "params": {}, "malformed": True, "unclosed": True}
+    fenced = _fenced_call(body)
+    if fenced is not None:
+        payload = fenced[1]
+        params = payload.get("params") if isinstance(payload.get("params"), dict) else {}
+        if not params and isinstance(payload.get("arguments"), dict):
+            params = payload["arguments"]
+        return {"tool": str(payload.get("tool") or payload.get("name") or ""), "params": params}
+    return None
+
+
+def strip_protocol(text: str) -> str:
+    """`text` with every tool-call shape removed: closed, unclosed and fenced."""
+    out = _TOOL_CALL.sub("", text or "")
+    out = _UNCLOSED.sub("", out)
+    found = _fenced_call(out)
+    while found is not None:
+        out = out[: found[0].start()] + out[found[0].end() :]
+        found = _fenced_call(out)
+    return out.strip()
+
+
+def _marker_suffix(text: str, marker: str) -> int:
+    """Length of the longest suffix of `text` that could begin `marker`."""
+    for size in range(min(len(marker) - 1, len(text)), 0, -1):
+        if marker.startswith(text[-size:]):
+            return size
+    return 0
 
 
 def resolve(name: str) -> ChatTool | None:
@@ -409,12 +462,10 @@ async def converse_with_tools(
         )
         if getattr(agent, "last_error", None):
             return final, [o.as_dict() for o in turn.outcomes]
-    if _TOOL_CALL.search(final or ""):
-        # Told not to, and did anyway. Nothing more runs; the user gets an
-        # honest sentence instead of a tag.
-        final = _TOOL_CALL.sub("", final).strip() or (
-            "I looked up what I could (shown below) but could not finish an answer from it."
-        )
+    if strip_protocol(final or "") != (final or "").strip():
+        # Told not to, and did anyway (closed, unclosed or fenced). Nothing
+        # more runs; the user gets an honest sentence instead of a tag.
+        final = strip_protocol(final) or _NO_ANSWER
     agent.remember_exchange(message, final, images=len(images))
     return final, [o.as_dict() for o in turn.outcomes]
 
@@ -452,7 +503,27 @@ async def converse_with_tools_stream(
     async def consume(final: bool, remaining_seconds: float | None) -> tuple[str, bool]:
         held = ""
         direct = False
+        # In direct mode: text withheld because it may be the start of a
+        # tool call. A call after prose is never streamed (audit §4).
+        tail = ""
+        suppressed = False
         pieces: list[str] = []
+
+        async def release(chunk: str) -> None:
+            nonlocal tail, suppressed
+            tail += chunk
+            index = tail.find(marker)
+            if index >= 0:
+                if tail[:index]:
+                    await emit(tail[:index])
+                tail = ""
+                suppressed = True
+                return
+            keep = _marker_suffix(tail, marker)
+            out, tail = tail[: len(tail) - keep], tail[len(tail) - keep :]
+            if out:
+                await emit(out)
+
         turn_context = "\n\n".join(part for part in (extra_context, _FINAL if final else protocol_text()) if part)
         available = min(call_timeout, max(0.001, remaining_seconds)) if remaining_seconds is not None else call_timeout
         async for piece in agent.stream_chat(
@@ -464,8 +535,10 @@ async def converse_with_tools_stream(
             timeout_s=available,
         ):
             pieces.append(piece)
+            if suppressed:
+                continue
             if direct:
-                await emit(piece)
+                await release(piece)
                 continue
             held += piece
             stripped = held.lstrip()
@@ -474,14 +547,16 @@ async def converse_with_tools_stream(
             if marker.startswith(stripped) or stripped.startswith(marker):
                 continue
             direct = True
-            await emit(held)
-            held = ""
+            chunk, held = held, ""
+            await release(chunk)
 
         if not direct and held:
             stripped = held.lstrip()
             if not stripped.startswith(marker):
                 direct = True
-                await emit(held)
+                await release(held)
+        if direct and tail and not suppressed:
+            await emit(tail)
         return "".join(pieces), direct
 
     def emit_from_thread(text: str, remaining_seconds: float | None = None) -> None:
@@ -524,9 +599,7 @@ async def converse_with_tools_stream(
 
         call = None if force_final else parse_tool_call(text)
         if force_final:
-            clean = _TOOL_CALL.sub("", text).strip() or (
-                "I looked up what I could (shown below) but could not finish an answer from it."
-            )
+            clean = strip_protocol(text) or _NO_ANSWER
             emit_from_thread(clean, ctx.remaining_seconds)
             turn.final = clean
             turn.streamed_final = True
@@ -598,14 +671,11 @@ async def converse_with_tools_stream(
         if getattr(agent, "last_error", None):
             return final, [o.as_dict() for o in turn.outcomes]
         if not emitted:
-            final = _TOOL_CALL.sub("", final).strip() or (
-                "I looked up what I could (shown below) but could not finish an answer from it."
-            )
+            final = strip_protocol(final) or _NO_ANSWER
             await emit(final)
-    if _TOOL_CALL.search(final or "") and not turn.streamed_final:
-        final = _TOOL_CALL.sub("", final).strip() or (
-            "I looked up what I could (shown below) but could not finish an answer from it."
-        )
+    if strip_protocol(final or "") != (final or "").strip():
+        # What is saved is what was shown: the streamed prose, never a tag.
+        final = strip_protocol(final) or _NO_ANSWER
     agent.remember_exchange(message, final, images=len(images))
     return final, [o.as_dict() for o in turn.outcomes]
 
@@ -652,4 +722,5 @@ __all__ = [
     "parse_tool_call",
     "protocol_text",
     "resolve",
+    "strip_protocol",
 ]

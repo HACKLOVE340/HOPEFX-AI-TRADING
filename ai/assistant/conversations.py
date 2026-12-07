@@ -104,6 +104,19 @@ def _conv_view(row: Any) -> ConversationView:
     )
 
 
+def _with_cards(tools: Any, read_at: str | None) -> list[Any]:
+    """Saved tool outcomes with their cards re-validated (a saved card is never trusted
+    as-is) and built for turns saved before cards existed, dated when the turn ran."""
+    if not isinstance(tools, list):
+        return []
+    try:
+        from ai.generative_ui.validator import attach
+
+        return attach(tools, read_at=read_at)
+    except Exception:  # a card is optional; the saved turn is not
+        return tools
+
+
 def _msg_view(row: Any) -> MessageView:
     try:
         tools = json.loads(row.tools_json) if row.tools_json else []
@@ -118,7 +131,7 @@ def _msg_view(row: Any) -> MessageView:
         provider=row.provider,
         model=row.model,
         notice=row.notice,
-        tools=tools if isinstance(tools, list) else [],
+        tools=_with_cards(tools, _iso(row.completed_at)),
         created_at=_iso(row.created_at),
         completed_at=_iso(row.completed_at),
         experience_event_id=getattr(row, "experience_event_id", None),

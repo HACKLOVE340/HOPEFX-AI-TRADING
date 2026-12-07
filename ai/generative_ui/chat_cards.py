@@ -1,0 +1,68 @@
+# HOPEFX-AI-TRADING
+# Copyright (c) 2025-2026
+# Licensed under GNU Affero General Public License v3.0 (AGPL-3.0)
+"""The chat's card path: a card from the deterministic selector, before the model answers.
+
+On a weak CPU a 1B model takes tens of seconds to answer and is unreliable at
+choosing a tool (``docs/ai/GENERATIVE_UI.md`` has the measurements). So the
+card does not wait for it: ``ai.generative_ui.intent.select`` picks the one
+read-only tool the words ask for, the governed loop runs it as the signed-in
+user under the chat AgentSpec (``retrieval.lookup_outcome``), and the result
+becomes a card. The model still answers in words, and any tool IT calls also
+becomes a card; the same tool is never shown twice.
+"""
+
+from __future__ import annotations
+
+import asyncio
+import logging
+from typing import Any
+
+from ai.generative_ui.builders import tool_name
+from ai.generative_ui.validator import attach
+
+logger = logging.getLogger(__name__)
+
+PREFETCH_TIMEOUT_S = 10.0
+
+
+async def prefetch(message: str, caller: Any) -> dict[str, Any] | None:
+    """The deterministic lookup for this message, with its card; ``None`` when none applies."""
+    if caller is None:
+        return None
+    try:
+        from ai.assistant.retrieval import lookup_outcome
+
+        outcome = await lookup_outcome(message, caller, timeout_s=PREFETCH_TIMEOUT_S)
+    except Exception as exc:  # a card is optional; the answer is not
+        logger.warning("generative_ui: prefetch failed (%s)", type(exc).__name__)
+        return None
+    if outcome is None:
+        return None
+    outcome["source"] = "selector"
+    attach([outcome])
+    return outcome
+
+
+async def settle(task: asyncio.Task[Any] | None, timeout_s: float = 2.0) -> dict[str, Any] | None:
+    """The prefetch result if it finishes within ``timeout_s``; never raises, never cancels a done task."""
+    if task is None:
+        return None
+    try:
+        return await asyncio.wait_for(asyncio.shield(task), timeout=timeout_s)
+    except Exception:
+        return None
+
+
+def merge(model_tools: list[dict[str, Any]] | None, prefetched: dict[str, Any] | None) -> list[dict[str, Any]]:
+    """The model's own tool outcomes, carded, plus the prefetched one unless the model ran the same tool."""
+    # Non-dict entries (none come from the tool loop today) are passed through untouched.
+    tools = attach([dict(t) if isinstance(t, dict) else t for t in (model_tools or [])])
+    if prefetched is not None:
+        seen = {tool_name(t.get("tool", "")) for t in tools if isinstance(t, dict)}
+        if tool_name(prefetched.get("tool", "")) not in seen:
+            tools.insert(0, prefetched)
+    return tools
+
+
+__all__ = ["PREFETCH_TIMEOUT_S", "merge", "prefetch", "settle"]

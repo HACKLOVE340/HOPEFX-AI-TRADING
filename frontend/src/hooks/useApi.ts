@@ -1900,8 +1900,10 @@ export interface ChatImagePayload {
 
 export interface AIChatStreamEvent {
   /** `status` is the first frame: the saved conversation and message ids. */
-  type: 'status' | 'delta' | 'done' | 'error';
+  type: 'status' | 'delta' | 'card' | 'done' | 'error';
   state?: 'accepted' | 'working' | string;
+  /** `card`: one read-only lookup outcome carrying its ui/1.0 card, sent before the model answers. */
+  tool?: unknown;
   conversation_id?: string | null;
   user_message_id?: string | null;
   reply_message_id?: string | null;
